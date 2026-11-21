@@ -1,5 +1,5 @@
 import { type ReactNode, useMemo } from 'react';
-import { codeLowlight, normalizeSyntaxLanguage, syntaxLanguageLabel } from '../../../editor/node-views/syntax-languages';
+import { codeLowlight, normalizeSyntaxLanguage, syntaxLanguageLabel } from '../../../../ui/syntax-languages';
 import '../../../editor/editor-content.css';
 import { truncatePreviewText } from './file-loader';
 
@@ -73,7 +73,9 @@ export function CodeTextPreview({
           <span>{language ? syntaxLanguageLabel(language) : '纯文本'}</span>
         )}
         <div className="flex shrink-0 items-center gap-2">
-          {headerMeta && <span className="text-kb-fg-faint">{language ? syntaxLanguageLabel(language) : '纯文本'}</span>}
+          {headerMeta && (
+            <span className="text-kb-fg-faint">{language ? syntaxLanguageLabel(language) : '纯文本'}</span>
+          )}
           {truncated && <span>预览显示前 {slice.length.toLocaleString('zh-CN')} 个字符，下载可获得完整文件</span>}
         </div>
       </div>

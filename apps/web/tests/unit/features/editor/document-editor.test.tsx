@@ -1,5 +1,5 @@
 import { createEmptyDocument, type EditorDocument } from '@dontskb/editor';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Editor } from '@tiptap/react';
 import { StrictMode, useState } from 'react';
@@ -1106,4 +1106,16 @@ it('exposes /问 AI 写作 only inside AskAgentContext and triggers askAgent aft
 
   expect(askAgent).toHaveBeenCalledWith({ text: '', from: 1, to: 1 });
   expect(editor.textContent).toBe('');
+
+  await user.type(editor, '待提炼段落/ai');
+  const intentsGroup = await screen.findByRole('group', { name: '快捷 AI 意图' });
+  await user.click(within(intentsGroup).getByRole('button', { name: '提取关键信息' }));
+  expect(askAgent).toHaveBeenLastCalledWith({
+    text: '待提炼段落',
+    from: 1,
+    to: 6,
+    prompt: expect.stringContaining('提取关键信息'),
+    autoSend: true,
+  });
+  expect(editor.textContent).toBe('待提炼段落');
 });

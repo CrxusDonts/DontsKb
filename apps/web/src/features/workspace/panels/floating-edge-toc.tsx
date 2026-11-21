@@ -43,6 +43,10 @@ export function FloatingEdgeToc({ documentId, content, editorRoot, onOpen }: Flo
   };
 
   const jumpToHeading = (blockId: string) => {
+    if (documentId && onOpen) {
+      void onOpen(documentId, blockId);
+      return;
+    }
     const heading = editorRoot.current?.querySelector<HTMLElement>(
       `.document-editor-content [data-blockid="${CSS.escape(blockId)}"]`,
     );
@@ -50,7 +54,6 @@ export function FloatingEdgeToc({ documentId, content, editorRoot, onOpen }: Flo
       behavior: reducedMotion ? 'instant' : 'smooth',
       block: 'start',
     });
-    if (documentId) void onOpen?.(documentId, blockId);
   };
 
   return (

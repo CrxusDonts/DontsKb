@@ -1,3 +1,4 @@
+import type { EditorDocument } from '@dontskb/editor';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useCallback, useState } from 'react';
@@ -14,6 +15,8 @@ export async function createPage({
   queryClient,
   parentId,
   navigate,
+  title = '未命名页面',
+  content,
   intent = new PageCreation(`new:${parentId ?? 'root'}`),
 }: {
   intent?: PageCreation;
@@ -21,11 +24,13 @@ export async function createPage({
   queryClient: QueryClient;
   parentId: string | null;
   navigate: (documentId: string) => Promise<void>;
+  title?: string;
+  content?: EditorDocument;
 }) {
-  const { createEmptyDocument } = await import('@dontskb/editor');
+  const resolvedContent = content ?? (await import('@dontskb/editor')).createEmptyDocument(crypto.randomUUID());
   const document = await intent.create(api, {
-    title: '未命名页面',
-    content: createEmptyDocument(crypto.randomUUID()),
+    title,
+    content: resolvedContent,
     parentId,
   });
   queryClient.setQueryData(queryKeys.documents.detail(document.id), document);
@@ -49,7 +54,15 @@ export async function createPage({
   });
   await navigate(document.id);
   intent.finish();
-  void queryClient.invalidateQueries({ queryKey: documentTreeQueryKey });
+  void queryClient.invalidateQueries({
+    predicate: query => {
+      const root = query.queryKey[0];
+      return (
+        root === documentTreeQueryKey[0] ||
+        (root === queryKeys.documents.root[0] && query.queryKey[1] === queryKeys.documents.allDocsRoot[1])
+      );
+    },
+  });
 }
 
 export function useCreatePage(providedApi?: DocumentApi) {

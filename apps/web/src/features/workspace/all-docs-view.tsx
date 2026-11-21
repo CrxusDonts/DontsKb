@@ -9,8 +9,10 @@ import { useQuery } from '@tanstack/react-query';
 import { Eye, FileText, Hash, LayoutGrid, List, Plus, Search, X } from 'lucide-react';
 import { useContext, useMemo, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
+import { queryKeys } from '../../app/query-keys';
 import { useAccountId } from '../auth/account-scope';
-import { PeekDocumentContext } from '../documents/peek-document-dialog';
+import { formatDocumentAncestorPath, formatRelativeDocumentDate } from '../documents/document-contract';
+import { PeekDocumentContext } from '../documents/peek-document-context';
 import {
   createDocumentTagsApi,
   type DocumentTag,
@@ -18,7 +20,6 @@ import {
   workspaceTagsQueryKey,
 } from '../documents/tags/use-document-tags';
 import { useDocumentDisplayTitle } from '../navigation/document-display-title';
-import { documentAncestors } from './navigation/document-breadcrumbs';
 import type { DocumentTreeItem } from './tree/document-tree';
 
 export interface AllDocsSummaryItem {
@@ -60,21 +61,6 @@ function readInitialViewMode(): ViewMode {
   } catch {
     return 'list';
   }
-}
-
-function formatUpdatedAt(value: string | undefined, now: Date): string {
-  if (!value) return '未记录时间';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '未记录时间';
-  const minutes = Math.max(0, Math.floor((now.getTime() - date.getTime()) / 60_000));
-  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-  if (date.toDateString() === now.toDateString()) {
-    if (minutes < 1) return '刚刚';
-    if (minutes < 60) return `${minutes} 分钟前`;
-    return `${Math.floor(minutes / 60)} 小时前`;
-  }
-  if (date.toDateString() === yesterday.toDateString()) return '昨天';
-  return `${date.getMonth() + 1} 月 ${date.getDate()} 日`;
 }
 
 export function AllDocsView({
@@ -161,7 +147,7 @@ export function AllDocsView({
   );
 
   const recentDocsQuery = useQuery({
-    queryKey: ['all-docs', 'list'] as const,
+    queryKey: queryKeys.documents.allDocsList(workspaceId),
     queryFn: ({ signal }) => dataApi.listDocuments(signal),
     enabled: normalizedActiveTag === undefined,
     staleTime: 30_000,
@@ -169,7 +155,7 @@ export function AllDocsView({
   });
 
   const tagDocsQuery = useQuery({
-    queryKey: ['all-docs', 'tag', matchedTag?.id ?? normalizedActiveTag ?? ''] as const,
+    queryKey: queryKeys.documents.allDocsTag(matchedTag?.id ?? normalizedActiveTag ?? '', workspaceId),
     queryFn: ({ signal }) => dataApi.listTagDocuments(matchedTag!.id!, signal),
     enabled: Boolean(normalizedActiveTag && matchedTag?.id),
     staleTime: 30_000,
@@ -190,16 +176,18 @@ export function AllDocsView({
   const pathById = useMemo(() => {
     const map = new Map<string, string>();
     for (const item of items) {
-      const ancestors = documentAncestors(items, item.id);
       map.set(
         item.id,
-        ancestors
-          .map(parent => displayTitle(parent.id, parent.title, parent.previewText ?? '', workspaceId))
-          .join(' / ') || '个人空间',
+        formatDocumentAncestorPath(
+          treeById,
+          item.id,
+          parent => displayTitle(parent.id, parent.title, parent.previewText ?? '', workspaceId),
+          '个人空间',
+        ),
       );
     }
     return map;
-  }, [displayTitle, items, workspaceId]);
+  }, [displayTitle, items, treeById, workspaceId]);
 
   const mergedDocs = useMemo(() => {
     if (normalizedActiveTag) {
@@ -293,7 +281,15 @@ export function AllDocsView({
     ? workspaceTagsQuery.isPending || (Boolean(matchedTag?.id) && tagDocsQuery.isPending)
     : treePending && recentDocsQuery.isPending;
 
-  const activeError = normalizedActiveTag ? tagDocsQuery.error : treeError && recentDocsQuery.error;
+  const activeError = normalizedActiveTag
+    ? (workspaceTagsQuery.error ?? tagDocsQuery.error)
+    : treeError && recentDocsQuery.error;
+  const missingTag = Boolean(
+    normalizedActiveTag && !workspaceTagsQuery.isPending && !workspaceTagsQuery.error && !matchedTag,
+  );
+  const isTruncated = normalizedActiveTag
+    ? (tagDocsQuery.data?.length ?? 0) >= 100
+    : (recentDocsQuery.data?.length ?? 0) >= 100;
   const now = new Date();
 
   return (
@@ -318,7 +314,7 @@ export function AllDocsView({
             )}
           </div>
           <p className="mt-1.5 mb-0 text-[13px] text-kb-fg-muted">
-            {isLoading ? '正在整理知识库文档…' : `共 ${filteredDocs.length} 篇文档`}
+            {isLoading ? '正在整理知识库文档…' : missingTag ? '未找到对应标签' : `共 ${filteredDocs.length} 篇文档`}
           </p>
         </div>
 
@@ -437,8 +433,12 @@ export function AllDocsView({
               type="button"
               onClick={() => {
                 retryTree();
-                if (normalizedActiveTag) void tagDocsQuery.refetch();
-                else void recentDocsQuery.refetch();
+                if (normalizedActiveTag) {
+                  if (workspaceTagsQuery.error) void workspaceTagsQuery.refetch();
+                  if (matchedTag?.id) void tagDocsQuery.refetch();
+                } else {
+                  void recentDocsQuery.refetch();
+                }
               }}
             >
               重试加载
@@ -447,7 +447,11 @@ export function AllDocsView({
         ) : filteredDocs.length === 0 ? (
           <div className="rounded-kb-card border border-kb-line/70 bg-kb-subtle/40 px-6 py-10 text-center">
             <p className="mt-0 mb-4 text-[13.5px] text-kb-fg-muted">
-              {keyword.trim() || normalizedActiveTag ? '没有符合当前筛选条件的文档。' : '工作区还没有文档。'}
+              {missingTag
+                ? `未找到标签“${activeTag}”，可能已被删除或暂未关联任何文档。`
+                : keyword.trim() || normalizedActiveTag
+                  ? '没有符合当前筛选条件的文档。'
+                  : '工作区还没有文档。'}
             </p>
             <div className="flex flex-wrap justify-center gap-2">
               {(keyword.trim() || normalizedActiveTag) && (
@@ -477,6 +481,7 @@ export function AllDocsView({
                 <button
                   type="button"
                   onMouseEnter={() => onPrefetchDocument?.(doc.id)}
+                  onPointerDown={() => onPrefetchDocument?.(doc.id)}
                   onFocus={() => onPrefetchDocument?.(doc.id)}
                   onClick={() => void onOpenDocument(doc.id)}
                   className="flex min-h-10 min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-lg border-0 bg-transparent px-1.5 py-1 text-left text-kb-fg focus-visible:outline-kb-primary"
@@ -494,7 +499,7 @@ export function AllDocsView({
                     dateTime={doc.updatedAt}
                     className="hidden shrink-0 tabular-nums text-[12px] text-kb-fg-faint sm:inline"
                   >
-                    {formatUpdatedAt(doc.updatedAt, now)}
+                    {formatRelativeDocumentDate(doc.updatedAt, now)}
                   </time>
                 </button>
                 {openPeek && (
@@ -523,6 +528,7 @@ export function AllDocsView({
                 <button
                   type="button"
                   onMouseEnter={() => onPrefetchDocument?.(doc.id)}
+                  onPointerDown={() => onPrefetchDocument?.(doc.id)}
                   onFocus={() => onPrefetchDocument?.(doc.id)}
                   onClick={() => void onOpenDocument(doc.id)}
                   className="flex min-w-0 flex-1 cursor-pointer flex-col items-start gap-2 border-0 bg-transparent p-0 text-left text-kb-fg focus-visible:outline-kb-primary"
@@ -539,7 +545,7 @@ export function AllDocsView({
                 </button>
                 <div className="mt-4 flex items-center justify-between gap-2 border-t border-kb-line/60 pt-2.5 text-[11.5px] text-kb-fg-faint">
                   <time dateTime={doc.updatedAt} className="tabular-nums">
-                    {formatUpdatedAt(doc.updatedAt, now)}
+                    {formatRelativeDocumentDate(doc.updatedAt, now)}
                   </time>
                   {openPeek && (
                     <Button
@@ -558,6 +564,11 @@ export function AllDocsView({
               </li>
             ))}
           </ul>
+        )}
+        {!isLoading && !activeError && filteredDocs.length > 0 && isTruncated && (
+          <p role="status" className="mt-3 mb-0 text-center text-[12px] text-kb-fg-muted">
+            当前最多展示最近 100 篇文档；可输入关键词缩小筛选范围。
+          </p>
         )}
       </section>
     </div>

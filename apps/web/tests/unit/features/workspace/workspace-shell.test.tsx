@@ -752,3 +752,51 @@ it('wires insertIntoDocument (cursor, append, replace, undoable) and createPageF
   );
   expect(onOpenDocument).toHaveBeenCalledWith('created-ai-doc');
 });
+
+it.each(['home', 'all-docs', 'collection'] as const)(
+  'renders a consistent Agent (Cmd+J) trigger in the TopBar for %s layout',
+  async contentLayout => {
+    render(<WorkspaceShell contentLayout={contentLayout} editor={<div />} />);
+    const trigger = screen.getByRole('button', { name: '打开 Agent 面板' });
+    expect(trigger).toBeVisible();
+    await userEvent.click(trigger);
+    expect(screen.getByRole('complementary', { name: 'Agent' })).toBeVisible();
+  },
+);
+
+it('waits until documentLoading and documentPreparing finish before restoring readingReturnAnchorKey', async () => {
+  const anchorKey = 'dontskb:reading-return-anchor';
+  window.sessionStorage.setItem(
+    anchorKey,
+    JSON.stringify({ documentId: 'doc-return', blockId: 'b-target', offset: 120, scrollY: 320 }),
+  );
+  const view = render(
+    <WorkspaceShell
+      currentDocumentId="doc-return"
+      documentLoading
+      documentPreparing
+      editor={<div data-blockid="b-target" />}
+    />,
+  );
+  expect(window.sessionStorage.getItem(anchorKey)).not.toBeNull();
+
+  view.rerender(
+    <WorkspaceShell
+      currentDocumentId="doc-return"
+      documentLoading={false}
+      documentPreparing
+      editor={<div data-blockid="b-target" />}
+    />,
+  );
+  expect(window.sessionStorage.getItem(anchorKey)).not.toBeNull();
+
+  view.rerender(
+    <WorkspaceShell
+      currentDocumentId="doc-return"
+      documentLoading={false}
+      documentPreparing={false}
+      editor={<div data-blockid="b-target" />}
+    />,
+  );
+  await waitFor(() => expect(window.sessionStorage.getItem(anchorKey)).toBeNull());
+});

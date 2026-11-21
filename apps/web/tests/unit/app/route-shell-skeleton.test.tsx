@@ -1,6 +1,13 @@
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from '@tanstack/react-router';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { AgentRoutePending, RouteShellSkeleton } from '../../../src/app/route-shell-skeleton';
+import { AgentRoutePending, KnowledgeRoutePending, RouteShellSkeleton } from '../../../src/app/route-shell-skeleton';
 
 afterEach(() => {
   cleanup();
@@ -32,5 +39,41 @@ describe('RouteShellSkeleton', () => {
     window.history.replaceState(null, '', '/agent?c=conv-123');
     render(<AgentRoutePending />);
     expect(screen.getByRole('status', { name: '正在载入对话…' })).toBeInTheDocument();
+  });
+
+  it('KnowledgeRoutePending 与 AgentRoutePending 在 Router 上下文中优先读取路由器位置并跳过桌面顶栏', async () => {
+    window.history.replaceState(null, '', '/');
+    const root = createRootRoute();
+    const allDocs = createRoute({
+      getParentRoute: () => root,
+      path: '/all-docs',
+      component: KnowledgeRoutePending,
+    });
+    const agent = createRoute({
+      getParentRoute: () => root,
+      path: '/agent',
+      component: AgentRoutePending,
+    });
+    const router = createRouter({
+      routeTree: root.addChildren([allDocs, agent]),
+      history: createMemoryHistory({ initialEntries: ['/all-docs'] }),
+    });
+    try {
+      render(<RouterProvider router={router} />);
+      expect(await screen.findByRole('status', { name: '正在载入全部文档…' })).toBeInTheDocument();
+
+      await router.navigate({ href: '/agent?c=conv-99' });
+      expect(await screen.findByRole('status', { name: '正在载入对话…' })).toBeInTheDocument();
+    } finally {
+      router.history.destroy();
+    }
+
+    cleanup();
+    const { container: settingsContainer } = render(<RouteShellSkeleton variant="settings" label="正在载入设置…" />);
+    expect(settingsContainer.querySelector('[data-route-skeleton-topbar]')).toHaveClass('md:hidden');
+
+    cleanup();
+    const { container: homeContainer } = render(<RouteShellSkeleton variant="home" label="正在载入首页…" />);
+    expect(homeContainer.querySelector('[data-route-skeleton-topbar]')).not.toHaveClass('md:hidden');
   });
 });

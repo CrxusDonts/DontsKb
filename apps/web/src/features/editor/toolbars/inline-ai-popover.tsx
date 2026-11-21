@@ -5,10 +5,10 @@ import type { Editor } from '@tiptap/react';
 import {
   ArrowUp,
   Expand,
+  FileText,
   Languages,
   ListChecks,
   MessageSquarePlus,
-  Minimize2,
   Sparkles,
   Wand2,
   Workflow,
@@ -16,53 +16,18 @@ import {
 import { type ReactNode, useContext, useLayoutEffect, useRef, useState } from 'react';
 import { isImeComposing } from '../../../ui/ime';
 import { type AskAgentAction, AskAgentContext } from '../selection/ask-agent-context';
+import { EDITOR_AI_INTENTS, type EditorAiIntent, type EditorAiIntentId } from '../selection/editor-ai-intents';
 
-export interface InlineAiIntent {
-  id: string;
-  label: string;
-  prompt: string;
-}
+export type InlineAiIntent = EditorAiIntent;
+export const INLINE_AI_INTENTS: readonly InlineAiIntent[] = EDITOR_AI_INTENTS;
 
-export const INLINE_AI_INTENTS: readonly InlineAiIntent[] = [
-  {
-    id: 'polish',
-    label: '润色表达',
-    prompt: '请润色这段表达，使其更清晰自然流畅，保持原意不变。',
-  },
-  {
-    id: 'shorten',
-    label: '精简缩写',
-    prompt: '请精简这段内容，去掉冗余表述，保留核心信息。',
-  },
-  {
-    id: 'expand',
-    label: '扩写补充',
-    prompt: '请扩写补充这段内容，丰富细节与论证，保持原有风格。',
-  },
-  {
-    id: 'summarize',
-    label: '提炼要点',
-    prompt: '请将这段内容提炼为简洁清晰的要点列表。',
-  },
-  {
-    id: 'translate',
-    label: '翻译为英文/中文',
-    prompt: '请识别这段文字的语言：若为中文则翻译为地道英文，若为英文或其他语言则翻译为流畅中文。',
-  },
-  {
-    id: 'visualize',
-    label: '转为表格或流程图',
-    prompt: '请根据这段内容的结构，将其整理为清晰的 Markdown 表格或 Mermaid 流程图。',
-  },
-] as const;
-
-const intentIcons: Record<string, typeof Wand2> = {
+const intentIcons: Record<EditorAiIntentId, typeof Wand2> = {
   polish: Wand2,
-  shorten: Minimize2,
+  summarize: FileText,
   expand: Expand,
-  summarize: ListChecks,
+  extract: ListChecks,
   translate: Languages,
-  visualize: Workflow,
+  diagram: Workflow,
 };
 
 export interface InlineAiPopoverProps {
@@ -128,6 +93,7 @@ export function InlineAiPopover({
   }, [editor, open]);
 
   const resolveSnapshot = (): SelectionSnapshot | null => {
+    if (editor.isDestroyed) return snapshotRef.current;
     const bookmark = bookmarkRef.current;
     if (bookmark !== null) {
       try {
@@ -146,6 +112,7 @@ export function InlineAiPopover({
   };
 
   const restoreSelectionAndFocus = () => {
+    if (editor.isDestroyed) return;
     const bookmark = bookmarkRef.current;
     if (bookmark !== null) {
       try {

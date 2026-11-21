@@ -109,4 +109,79 @@ describe('PeekDocumentDialog', () => {
     expect(await screen.findByRole('heading', { name: '目标预览文档' })).toBeVisible();
     expect(api.getDocument).not.toHaveBeenCalled();
   });
+
+  it('resets scroll position on documentId change, guards invalid updatedAt, and preserves color/highlight marks', async () => {
+    const secondSnapshot: DocumentSnapshot = {
+      id: 'doc-second',
+      ownerId: 'workspace-1',
+      title: '第二篇预览文档',
+      content: {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            attrs: { blockId: 'p-2' },
+            content: [
+              {
+                type: 'text',
+                text: '彩色高亮正文',
+                marks: [
+                  { type: 'textColor', attrs: { color: '#326b46' } },
+                  { type: 'highlight', attrs: { color: '#dcecdf' } },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      contentSchemaVersion: 10,
+      revision: 1,
+      updatedAt: 'not-a-valid-date',
+    };
+    const api = makeApi({
+      getDocument: vi.fn(async id => (id === 'doc-second' ? secondSnapshot : snapshot)),
+    });
+    const tagsApi: DocumentTagsApi = {
+      listWorkspaceTags: vi.fn(async () => []),
+      listDocumentTags: vi.fn(async () => []),
+      replaceDocumentTags: vi.fn(async () => []),
+    };
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    const rendered = render(
+      <QueryClientProvider client={queryClient}>
+        <PeekDocumentDialog
+          documentId="doc-child"
+          api={api}
+          tagsApi={tagsApi}
+          onClose={vi.fn()}
+          onOpenFullPage={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+    await screen.findByRole('heading', { name: '目标预览文档' });
+
+    const dialog = screen.getByRole('dialog');
+    const scrollContainer = dialog.querySelector<HTMLElement>('.overflow-y-auto')!;
+    scrollContainer.scrollTop = 240;
+
+    rendered.rerender(
+      <QueryClientProvider client={queryClient}>
+        <PeekDocumentDialog
+          documentId="doc-second"
+          api={api}
+          tagsApi={tagsApi}
+          onClose={vi.fn()}
+          onOpenFullPage={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    await screen.findByRole('heading', { name: '第二篇预览文档' });
+    expect(scrollContainer.scrollTop).toBe(0);
+    expect(dialog).not.toHaveTextContent('Invalid Date');
+    const coloredText = screen.getByText('彩色高亮正文');
+    expect(coloredText).toHaveAttribute('data-text-color', '#326b46');
+    expect(coloredText.closest('mark')).toHaveAttribute('data-color', '#dcecdf');
+  });
 });

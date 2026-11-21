@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  codeLowlight,
-  syntaxLanguageLabel,
-  syntaxLanguages,
-} from '../../../../src/features/editor/node-views/syntax-languages';
+import { codeLowlight, syntaxLanguageLabel, syntaxLanguages } from '../../../../src/ui/syntax-languages';
+
 const samples = [
   ['kotlin', 'fun main() { val name = "hello" }'],
   ['go', 'package main\nfunc main() { println("hello") }'],

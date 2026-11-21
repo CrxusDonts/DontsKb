@@ -12,7 +12,12 @@ import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { isImeComposing } from '../../ui/ime';
 import { PagePicker } from '../../ui/page-picker';
-import type { DocumentSnapshot } from '../documents/document-contract';
+import {
+  countDocumentCharacters,
+  type DocumentSnapshot,
+  formatDocumentAncestorPath,
+  formatShortDateTime,
+} from '../documents/document-contract';
 import {
   createDocumentTagsApi,
   type DocumentTagsApi,
@@ -31,7 +36,6 @@ import {
   useDocumentSearch,
 } from '../search/use-document-search';
 import { flattenDocumentTree } from '../workspace/tree/document-tree';
-import { documentTreeQueryKey } from '../workspace/tree/use-document-tree';
 export interface PaletteCommand {
   id: string;
   label: string;
@@ -57,18 +61,11 @@ export interface CommandPaletteProps {
   commands: ReadonlyArray<PaletteCommand>;
 }
 
-const previewDateFormatter = new Intl.DateTimeFormat('zh-CN', {
-  month: 'short',
-  day: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-});
-
-function formatPreviewTime(value: string | undefined): string | null {
-  if (!value) return null;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return previewDateFormatter.format(date);
+function startOfUpdatedRange(days: number): string {
+  const date = new Date();
+  date.setHours(0, 0, 0, 0);
+  date.setDate(date.getDate() - days);
+  return date.toISOString();
 }
 
 export function CommandPalette({
@@ -110,7 +107,7 @@ export function CommandPalette({
   const documents = useMemo(() => documentApi ?? createDocumentApi(backend), [backend, documentApi]);
   const tags = useMemo(() => tagsApi ?? createDocumentTagsApi(backend), [backend, tagsApi]);
   const tree = useQuery({
-    queryKey: documentTreeQueryKey,
+    queryKey: queryKeys.documents.tree,
     queryFn: () => documents.listDocumentTree(),
     enabled: open && workspaceId !== undefined,
     staleTime: 30_000,
@@ -150,19 +147,15 @@ export function CommandPalette({
     const items = tree.data ?? [];
     const byId = new Map(items.map(item => [item.id, item]));
     return new Map(
-      items.map(item => {
-        const names: string[] = [];
-        const visited = new Set([item.id]);
-        let parentId = item.parentId;
-        while (parentId && !visited.has(parentId)) {
-          visited.add(parentId);
-          const parent = byId.get(parentId);
-          if (!parent) break;
-          names.unshift(displayTitle(parent.id, parent.title, parent.previewText ?? '', parent.workspaceId));
-          parentId = parent.parentId;
-        }
-        return [item.id, names.join(' / ')] as const;
-      }),
+      items.map(
+        item =>
+          [
+            item.id,
+            formatDocumentAncestorPath(byId, item.id, parent =>
+              displayTitle(parent.id, parent.title, parent.previewText ?? '', parent.workspaceId),
+            ),
+          ] as const,
+      ),
     );
   }, [tree.data, displayTitle]);
   const activeFilterCount = Number(Boolean(tag)) + Number(Boolean(rootDocumentId)) + Number(Boolean(updatedAfter));
@@ -208,8 +201,7 @@ export function CommandPalette({
   const previewQuery = useQuery({
     queryKey: queryKeys.documents.detail(previewDocumentId ?? ''),
     queryFn: ({ signal }) => documents.getDocument(previewDocumentId!, signal),
-    enabled:
-      open && previewDocumentId !== undefined && cachedPreviewSnapshot === undefined && documentApi !== undefined,
+    enabled: open && previewDocumentId !== undefined && cachedPreviewSnapshot === undefined,
     staleTime: 30_000,
     retry: false,
   });
@@ -221,8 +213,7 @@ export function CommandPalette({
     return plain.length > 260 ? `${plain.slice(0, 260)}…` : plain;
   }, [previewSnapshot]);
   const previewCharCount = useMemo(
-    () =>
-      previewSnapshot ? Array.from(extractPlainText(previewSnapshot.content).replace(/\s/g, '')).length : undefined,
+    () => (previewSnapshot ? countDocumentCharacters(previewSnapshot.content) : undefined),
     [previewSnapshot],
   );
 
@@ -383,9 +374,7 @@ export function CommandPalette({
                   value={updatedRange}
                   onValueChange={value => {
                     setUpdatedRange(value);
-                    setUpdatedAfter(
-                      value === 'all' ? undefined : new Date(Date.now() - Number(value) * 86_400_000).toISOString(),
-                    );
+                    setUpdatedAfter(value === 'all' ? undefined : startOfUpdatedRange(Number(value)));
                   }}
                 >
                   <SelectTrigger aria-label="筛选更新时间">
@@ -541,8 +530,8 @@ export function CommandPalette({
               </p>
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] tabular-nums text-kb-fg-faint">
                 {previewCharCount !== undefined && <span>{previewCharCount.toLocaleString('zh-CN')} 字</span>}
-                {formatPreviewTime(previewSnapshot?.updatedAt ?? activeResult.updatedAt) && (
-                  <span>更新于 {formatPreviewTime(previewSnapshot?.updatedAt ?? activeResult.updatedAt)}</span>
+                {formatShortDateTime(previewSnapshot?.updatedAt ?? activeResult.updatedAt) && (
+                  <span>更新于 {formatShortDateTime(previewSnapshot?.updatedAt ?? activeResult.updatedAt)}</span>
                 )}
               </div>
               <p className="m-0 line-clamp-8 flex-1 whitespace-pre-wrap leading-relaxed text-kb-fg-muted">
@@ -579,9 +568,9 @@ export function CommandPalette({
               <p className="m-0 text-[13.5px] leading-snug font-semibold break-words text-kb-fg">
                 {activeResult.title || '未命名卡片'}
               </p>
-              {formatPreviewTime(activeResult.updatedAt) && (
+              {formatShortDateTime(activeResult.updatedAt) && (
                 <span className="text-[11px] tabular-nums text-kb-fg-faint">
-                  更新于 {formatPreviewTime(activeResult.updatedAt)}
+                  更新于 {formatShortDateTime(activeResult.updatedAt)}
                 </span>
               )}
               <p className="m-0 line-clamp-8 whitespace-pre-wrap leading-relaxed text-kb-fg-muted">

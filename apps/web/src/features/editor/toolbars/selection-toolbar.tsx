@@ -11,7 +11,7 @@ import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { type Editor, isTextSelection, useEditorState } from '@tiptap/react';
 import { BubbleMenu, type BubbleMenuProps } from '@tiptap/react/menus';
 import { Bold, ChevronDown, Code, Italic, Link, Quote, Sparkles, Strikethrough, Underline } from 'lucide-react';
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { isImeComposing } from '../../../ui/ime';
 import { AskAgentContext } from '../selection/ask-agent-context';
 import { InlineAiPopover } from './inline-ai-popover';
@@ -71,13 +71,17 @@ export function selectionToolbarOptions(boundary: HTMLElement | null, coarsePoin
 export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps) {
   const agent = useContext(AskAgentContext);
   const [quoteNotice, setQuoteNotice] = useState('');
-  const [composing, setComposing] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
   const [colorOpen, setColorOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
-  const [dismissedSelection, setDismissedSelection] = useState('');
+  const composingRef = useRef(false);
+  const externalComposingRef = useRef(isComposing);
+  externalComposingRef.current = isComposing;
+  const dismissedSelectionRef = useRef('');
+  const anySubmenuOpenRef = useRef(false);
+  anySubmenuOpenRef.current = menuOpen || moreOpen || linkOpen || colorOpen || aiOpen;
   const workspaceMain = editor.view.dom.closest<HTMLElement>('.workspace-main');
   const coarsePointer = globalThis.matchMedia?.('(pointer: coarse)').matches ?? false;
   const state = useEditorState({
@@ -108,21 +112,43 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
   });
   const selectionKey = `${state.from}:${state.to}`;
   useEffect(() => {
-    setDismissedSelection('');
+    dismissedSelectionRef.current = '';
   }, [selectionKey]);
+  useEffect(() => {
+    if (!quoteNotice) return;
+    const timer = setTimeout(() => setQuoteNotice(''), 2500);
+    return () => clearTimeout(timer);
+  }, [quoteNotice]);
   const run = (command: () => unknown) => {
     if (editor.isEditable && !editor.isDestroyed && !isComposing()) command();
   };
   useEffect(() => {
     const start = () => {
-      setComposing(true);
+      composingRef.current = true;
       setLinkOpen(false);
       setColorOpen(false);
       setMenuOpen(false);
       setMoreOpen(false);
       setAiOpen(false);
+      if (!editor.isDestroyed) {
+        editor.view.dispatch(editor.state.tr.setMeta(selectionToolbarPluginKey, 'hide'));
+      }
     };
-    const end = () => setComposing(false);
+    const end = () => {
+      composingRef.current = false;
+      if (editor.isDestroyed || externalComposingRef.current()) return;
+      const { selection, doc } = editor.state;
+      const { from, to } = selection;
+      if (
+        isTextSelection(selection) &&
+        from < to &&
+        doc.textBetween(from, to).trim().length > 0 &&
+        dismissedSelectionRef.current !== `${from}:${to}` &&
+        (editor.view.hasFocus() || !editor.isEditable)
+      ) {
+        editor.view.dispatch(editor.state.tr.setMeta(selectionToolbarPluginKey, 'show'));
+      }
+    };
     const dom = editor.view.dom;
     dom.addEventListener('compositionstart', start);
     dom.addEventListener('compositionend', end);
@@ -140,11 +166,15 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
       if (event.key === 'Escape' && editor.view.hasFocus() && state.from < state.to) {
         event.preventDefault();
         event.stopPropagation();
-        setDismissedSelection(selectionKey);
+        dismissedSelectionRef.current = selectionKey;
         setLinkOpen(false);
         setColorOpen(false);
         setMenuOpen(false);
+        setMoreOpen(false);
         setAiOpen(false);
+        if (!editor.isDestroyed) {
+          editor.view.dispatch(editor.state.tr.setMeta(selectionToolbarPluginKey, 'hide'));
+        }
         editor.view.focus();
       }
     };
@@ -185,7 +215,6 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
       </Button>
     </Tooltip>
   );
-  if (dismissedSelection === selectionKey || composing || isComposing()) return null;
   const hasColorStyle = state.textColor !== null || state.highlight;
   return (
     <TooltipProvider>
@@ -202,15 +231,12 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
           isTextSelection(current.selection) &&
           from < to &&
           current.doc.textBetween(from, to).trim().length > 0 &&
-          dismissedSelection !== `${from}:${to}` &&
+          dismissedSelectionRef.current !== `${from}:${to}` &&
+          !composingRef.current &&
           !isComposing() &&
           (view.hasFocus() ||
             element.contains(document.activeElement) ||
-            menuOpen ||
-            moreOpen ||
-            linkOpen ||
-            colorOpen ||
-            aiOpen ||
+            anySubmenuOpenRef.current ||
             (!editor.isEditable && view.dom.contains(window.getSelection()?.anchorNode ?? null)))
         }
         options={selectionToolbarOptions(workspaceMain, coarsePointer)}

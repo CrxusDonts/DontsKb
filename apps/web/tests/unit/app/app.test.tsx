@@ -8,7 +8,7 @@ import { createBrowserHistory, createMemoryHistory, RouterProvider } from '@tans
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createAppRouter, createPage, DocumentWorkspace } from '../../../src/app/app';
+import { createAppRouter, createPage } from '../../../src/app/app';
 import type { AssetApi } from '../../../src/features/assets/asset-api';
 import { createAuthSession } from '../../../src/features/auth/auth-session';
 import type {
@@ -590,21 +590,30 @@ it('mounts the interactive document editor in the workspace writing slot', async
     ],
   };
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <QueryClientProvider client={queryClient}>
-      <DocumentWorkspace documentId="doc-test" api={api} />
-    </QueryClientProvider>,
-  );
+  const appRouter = createAppRouter({
+    history: createMemoryHistory({ initialEntries: ['/documents/doc-test'] }),
+    sessionAuth: { hasSession: async () => true },
+    documentApi: api,
+  });
+  try {
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={appRouter} />
+      </QueryClientProvider>,
+    );
 
-  await waitFor(() => expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveValue('Loaded from API'));
-  const editor = await screen.findByRole('textbox', { name: '正文编辑器' });
-  await waitFor(() =>
-    expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
-  );
-  await user.click(editor);
-  await user.keyboard('/');
+    await waitFor(() => expect(screen.getByRole('textbox', { name: '页面标题' })).toHaveValue('Loaded from API'));
+    const editor = await screen.findByRole('textbox', { name: '正文编辑器' });
+    await waitFor(() =>
+      expect(screen.getByRole('textbox', { name: '正文编辑器' })).toHaveAttribute('contenteditable', 'true'),
+    );
+    await user.click(editor);
+    await user.keyboard('/');
 
-  expect(screen.getByRole('listbox', { name: '插入块' })).toBeVisible();
+    expect(screen.getByRole('listbox', { name: '插入块' })).toBeVisible();
+  } finally {
+    appRouter.history.destroy();
+  }
 });
 
 it('opens the created page without waiting for the document tree refresh', async () => {

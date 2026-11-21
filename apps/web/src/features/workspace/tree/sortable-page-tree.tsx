@@ -27,6 +27,7 @@ import { useTree } from '@headless-tree/react';
 import { ChevronRight, Ellipsis, Folder, FolderOpen, GripVertical } from 'lucide-react';
 import { type CSSProperties, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { isImeComposing } from '../../../ui/ime';
+import { formatDocumentAncestorPath } from '../../documents/document-contract';
 import { isUnnamedDocument } from '../../navigation/document-display-title';
 import { PageNameButton } from '../navigation/page-name-button';
 import {
@@ -112,17 +113,8 @@ function pageLabel(item: { title: string; displayTitle?: string }): string {
   return item.displayTitle ?? (item.title || '未命名页面');
 }
 function parentPath(item: DocumentTreeNode, byId: ReadonlyMap<string, DocumentTreeItem>): string {
-  const names: string[] = [];
-  const visited = new Set([item.id]);
-  let parentId = item.parentId;
-  while (parentId && !visited.has(parentId)) {
-    visited.add(parentId);
-    const parent = byId.get(parentId);
-    if (!parent) break;
-    names.unshift(pageLabel(parent));
-    parentId = parent.parentId;
-  }
-  return names.length ? `工作区 / ${names.join(' / ')}` : '工作区顶层';
+  const path = formatDocumentAncestorPath(byId, item.id, pageLabel);
+  return path ? `工作区 / ${path}` : '工作区顶层';
 }
 
 interface PageMenuState {

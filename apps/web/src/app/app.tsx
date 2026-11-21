@@ -20,17 +20,13 @@ import { LoginPage } from '../features/auth/login-page';
 import { SessionBoundary } from '../features/auth/logout-button';
 import type { CaptureApi, CaptureFilters } from '../features/captures/capture-api';
 import { captureFiltersFromState, filtersFromSearch } from '../features/captures/listing/capture-filter-model';
-import type { DocumentDepartureGuard } from '../features/documents/editing/document-departure';
-import type { DraftStore } from '../features/documents/editing/draft-store';
 import type { DocumentVersionApi } from '../features/documents/history/use-document-versions';
 import type { DocumentApi } from '../features/documents/use-document';
 import { FavoriteUndoNotice } from '../features/navigation/favorite-undo-notice';
 import { agentSearch } from '../features/personal-agent/conversation/conversation-location';
-import type { DocumentSearchApi } from '../features/search/use-document-search';
 import { parseSettingsSearch } from '../features/settings/settings-search';
 import { parseToolSearch } from '../features/tool-plugin/protocol';
 import { getPlatform } from '../platform/runtime';
-import { LoadingPlaceholder } from '../ui/loading-placeholder';
 import { clearNotifications, NotificationViewport } from '../ui/notifications';
 import { PreferencesBoundary } from './preferences-boundary';
 import { loadAllDocsRoute, loadDocumentRoute, loadWorkspaceRoute } from './route-preload';
@@ -39,86 +35,20 @@ import {
   AllDocsInlinePending,
   BlogRoutePending,
   CapturesRoutePending,
-  DocumentRoutePending,
+  DocumentInlinePending,
   HomeInlinePending,
   HomeRoutePending,
   KnowledgeRoutePending,
   SettingsRoutePending,
+  ToolRoutePending,
 } from './route-shell-skeleton';
 
 export { createPage } from '../features/documents/creation/use-create-page';
 
-const LazyDocumentPage = lazy(() =>
-  import('../features/documents/document-page').then(m => ({ default: m.DocumentPage })),
-);
 const LazyMobileShareInbox = lazy(() =>
   import('../features/captures/composing/mobile-share-inbox').then(m => ({ default: m.MobileShareInbox })),
 );
 const LazyToolBridge = lazy(() => import('../features/tool-plugin/tool-bridge').then(m => ({ default: m.ToolBridge })));
-
-interface DocumentWorkspaceProps {
-  documentId: string;
-  api?: DocumentApi;
-  drafts?: DraftStore;
-  onOpenDocument?: (documentId: string, blockId?: string) => void;
-  onCreatePage?: (parentId: string | null) => void;
-  createPageBusy?: boolean;
-  createPageError?: string | null | undefined;
-  targetBlockId?: string | undefined;
-  blockNavigationToken?: string | undefined;
-  searchQuery?: string | undefined;
-  onSearchQueryChange?: ((query: string | undefined) => void) | undefined;
-  searchApi?: DocumentSearchApi | undefined;
-  assetApi?: AssetApi | undefined;
-  onPendingUploadsChange?: ((pending: boolean) => void) | undefined;
-  versionApi?: DocumentVersionApi | undefined;
-  onDepartureGuardChange?: ((guard: DocumentDepartureGuard | undefined) => void) | undefined;
-  onTrashed?: (() => void) | undefined;
-}
-
-export function DocumentWorkspace({
-  documentId,
-  api,
-  drafts,
-  onOpenDocument,
-  onCreatePage,
-  createPageBusy,
-  createPageError,
-  targetBlockId,
-  blockNavigationToken,
-  searchQuery,
-  onSearchQueryChange,
-  searchApi,
-  assetApi,
-  onPendingUploadsChange,
-  versionApi,
-  onDepartureGuardChange,
-  onTrashed,
-}: DocumentWorkspaceProps) {
-  return (
-    <Suspense fallback={<DocumentRoutePending />}>
-      <LazyDocumentPage
-        documentId={documentId}
-        api={api}
-        drafts={drafts}
-        onOpenDocument={onOpenDocument}
-        onCreatePage={onCreatePage}
-        createPageBusy={createPageBusy}
-        createPageError={createPageError}
-        targetBlockId={targetBlockId}
-        blockNavigationToken={blockNavigationToken}
-        searchQuery={searchQuery}
-        onSearchQueryChange={onSearchQueryChange}
-        searchApi={searchApi}
-        assetApi={assetApi}
-        onPendingUploadsChange={onPendingUploadsChange}
-        versionApi={versionApi}
-        onDepartureGuardChange={onDepartureGuardChange}
-        onTrashed={onTrashed}
-      />
-    </Suspense>
-  );
-}
 
 type SessionAuth = Pick<AuthSession, 'hasSession'> & Partial<Pick<AuthSession, 'logout' | 'subscribe'>>;
 
@@ -149,8 +79,7 @@ function SessionRoot() {
   const isMobilePlatform = getPlatform().kind === 'mobile';
   const tool =
     location.pathname === '/tool' ||
-    (location.pathname === '/login' &&
-      new URLSearchParams(window.location.search).get('redirect')?.startsWith('/tool'));
+    (location.pathname === '/login' && new URLSearchParams(location.searchStr).get('redirect')?.startsWith('/tool'));
   const publicRoute =
     location.pathname === '/login' || location.pathname === '/tool' || location.pathname === '/dev/design-system';
   const loginRedirect =
@@ -161,7 +90,7 @@ function SessionRoot() {
     <SessionBoundary
       session={sessionAuth}
       enforceSession={!publicRoute}
-      loginRedirectTo={tool ? '/tool' + (location.pathname === '/tool' ? window.location.search : '') : loginRedirect}
+      loginRedirectTo={tool ? '/tool' + (location.pathname === '/tool' ? location.searchStr : '') : loginRedirect}
     >
       <PreferencesBoundary session={sessionAuth}>
         <Outlet />
@@ -225,6 +154,7 @@ const toolRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/tool',
   validateSearch: parseToolSearch,
+  pendingComponent: ToolRoutePending,
   component: lazyRouteComponent(() => import('./routes/tool-route'), 'ToolRoute'),
 });
 
@@ -257,14 +187,6 @@ const publishingRoute = createRoute({
   pendingComponent: BlogRoutePending,
   component: lazyRouteComponent(() => import('./routes/publishing-route'), 'PublishingRoute'),
 });
-
-function DocumentInlinePending() {
-  return (
-    <div className="mx-auto w-full max-w-[680px] px-5 pt-9 md:px-10">
-      <LoadingPlaceholder article label="正在加载文档…" />
-    </div>
-  );
-}
 
 const knowledgeLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,

@@ -2,11 +2,11 @@ import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { ArrowRight, FileText, Inbox, Plus, Upload } from 'lucide-react';
-import type { RefObject } from 'react';
+import { type RefObject, useMemo } from 'react';
 import { useAccountId } from '../auth/account-scope';
+import { formatDocumentAncestorPath, formatRelativeDocumentDate } from '../documents/document-contract';
 import { useDocumentDisplayTitle } from '../navigation/document-display-title';
 import { type NavigationApi, useDocumentNavigation } from '../navigation/use-document-navigation';
-import { documentAncestors } from './navigation/document-breadcrumbs';
 import type { DocumentTreeItem } from './tree/document-tree';
 
 interface WorkspaceHomeProps {
@@ -23,19 +23,6 @@ interface WorkspaceHomeProps {
   onPrefetchDocument?: ((id: string) => void) | undefined;
   onOpenCaptures: () => void;
   navigationApi?: NavigationApi | undefined;
-}
-
-function relativeUpdate(value: string, now: Date) {
-  const date = new Date(value);
-  const minutes = Math.max(0, Math.floor((now.getTime() - date.getTime()) / 60_000));
-  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
-  if (date.toDateString() === now.toDateString()) {
-    if (minutes < 1) return '刚刚';
-    if (minutes < 60) return `${minutes} 分钟前`;
-    return `${Math.floor(minutes / 60)} 小时前`;
-  }
-  if (date.toDateString() === yesterday.toDateString()) return '昨天';
-  return `${date.getMonth() + 1} 月 ${date.getDate()} 日`;
 }
 
 export function WorkspaceHome({
@@ -57,8 +44,8 @@ export function WorkspaceHome({
   const workspaceId = accountId ?? items[0]?.ownerId ?? items[0]?.workspaceId;
   const displayTitle = useDocumentDisplayTitle();
   const navigation = useDocumentNavigation(workspaceId, true, navigationApi);
-  const activeIds = new Set(items.map(item => item.id));
-  const recent = navigation.recent.filter(item => activeIds.has(item.documentId)).slice(0, 8);
+  const itemsById = useMemo(() => new Map(items.map(item => [item.id, item])), [items]);
+  const recent = navigation.recent.filter(item => itemsById.has(item.documentId)).slice(0, 8);
   const now = new Date();
   const greeting = now.getHours() < 12 ? '早上好' : now.getHours() < 18 ? '下午好' : '晚上好';
   const date = `${now.getMonth() + 1} 月 ${now.getDate()} 日 ${now.toLocaleDateString('zh-CN', { weekday: 'long' })}`;
@@ -156,13 +143,16 @@ export function WorkspaceHome({
                       {displayTitle(item.documentId, item.title, item.previewText ?? '', workspaceId)}
                     </span>
                     <span className="block truncate text-[12px] text-kb-fg-muted">
-                      {documentAncestors(items, item.documentId)
-                        .map(parent => displayTitle(parent.id, parent.title, parent.previewText ?? '', workspaceId))
-                        .join(' / ') || '个人空间'}
+                      {formatDocumentAncestorPath(
+                        itemsById,
+                        item.documentId,
+                        parent => displayTitle(parent.id, parent.title, parent.previewText ?? '', workspaceId),
+                        '个人空间',
+                      )}
                     </span>
                   </span>
                   <time dateTime={item.updatedAt} className="shrink-0 tabular-nums text-[12px] text-kb-fg-muted">
-                    {relativeUpdate(item.updatedAt, now)}
+                    {formatRelativeDocumentDate(item.updatedAt, now)}
                   </time>
                   <ArrowRight
                     size={14}

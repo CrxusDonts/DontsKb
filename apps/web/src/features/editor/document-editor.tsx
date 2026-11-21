@@ -12,42 +12,21 @@ import { isImeComposing } from '../../ui/ime';
 import { type AssetApi, createAssetApi } from '../assets/asset-api';
 import { createAssetNodeViewExtensions, ImageReplacementServicesProvider } from '../assets/asset-node-view';
 import { AssetUploadController, type AssetUploadKind } from '../assets/asset-upload-controller';
-import { authSession } from '../auth/auth-client';
 import { createDiagramNodeViewExtension, DiagramServicesProvider } from '../diagrams/diagram-node-view';
 import { documentLinkTarget } from '../documents/references/document-link-target';
-import { HtmlDialog, rememberHtmlDialogTrigger } from '../html/html-dialog';
-import { type HtmlDraft } from '../html/html-draft-store';
-import { decodeHtmlInput } from '../html/html-input';
+import { HtmlDialog } from '../html/html-dialog';
 import { createHtmlNodeViewExtension } from '../html/html-node-view';
 import { HtmlServicesProvider } from '../html/html-services';
 import { ClipboardExtension } from './clipboard/clipboard-extension';
 import { EditorEditabilityProvider } from './editability-context';
 import { FindReplacePanel } from './find-replace-panel';
 import { createAssetUploadExtension, startAssetUpload } from './insertion/asset-upload-extension';
-import {
-  captureHtmlInsertionTarget,
-  type HtmlInsertionTarget,
-  insertHtmlAtTarget,
-  mapHtmlInsertionTarget,
-} from './insertion/html-insertion-target';
-import {
-  canStartInternalLink,
-  canStartSlash,
-  detectComposedMenuTrigger,
-  type InternalLinkSession,
-  insertInternalLink,
-  internalLinkQuery,
-  internalLinkTextInRange,
-  menuAnchor,
-  runSlashCommand,
-  type SlashSession,
-  slashQuery,
-  slashTextInRange,
-} from './menus/editor-menu-commands';
-import { filterInternalLinkItems, type InternalLinkItem } from './menus/internal-link-items';
+import { useHtmlInsertionSession } from './insertion/use-html-insertion-session';
+import { menuAnchor } from './menus/editor-menu-commands';
+import type { InternalLinkItem } from './menus/internal-link-items';
 import { InternalLinkMenu } from './menus/internal-link-menu';
-import { filterSlashItems, type SlashItem } from './menus/slash-items';
 import { SlashMenu } from './menus/slash-menu';
+import { useEditorMenuSession } from './menus/use-editor-menu-session';
 import { createCalloutNodeViewExtension } from './node-views/callout-node-view';
 import { createCodeBlockNodeViewExtension } from './node-views/code-block-node-view';
 import { createColumnsNodeViewExtension } from './node-views/columns-node-view';
@@ -56,6 +35,7 @@ import { revealDetails } from './reveal-details';
 import { AskAgentContext } from './selection/ask-agent-context';
 import { BlockControls } from './selection/block-controls';
 import { BlockTarget, type BlockTargetStorage } from './selection/block-target-extension';
+import { EDITOR_AI_INTENTS, type EditorAiIntent } from './selection/editor-ai-intents';
 import { EditorToolbarHost } from './toolbars/format-toolbar';
 import { LinkHoverCard } from './toolbars/link-hover-card';
 import { SelectionToolbar } from './toolbars/selection-toolbar';
@@ -152,27 +132,16 @@ export function DocumentEditor({
   const owner = `${workspaceId ?? anonymousScope}:${documentId ?? anonymousScope}`;
   const ownerRef = useRef({ owner, editable });
   ownerRef.current = { owner, editable };
-  const [htmlSession, setHtmlSession] = useState<{
-    owner: string;
-    target: HtmlInsertionTarget;
-    initial?: HtmlDraft;
-    sessionCurrent: () => boolean;
-  } | null>(null);
-  const htmlSessionRef = useRef(htmlSession);
-  const htmlReadGeneration = useRef(0);
-  const [htmlInputError, setHtmlInputError] = useState('');
-  const [slashSession, setSlashSession] = useState<SlashSession | null>(null);
-  const [selectedIndex, setSelectedIndex] = useState(0);
-  const [internalLinkSession, setInternalLinkSession] = useState<InternalLinkSession | null>(null);
-  const [internalLinkSelectedIndex, setInternalLinkSelectedIndex] = useState(0);
-  const slashSessionRef = useRef<SlashSession | null>(null);
-  const selectedIndexRef = useRef(0);
-  const internalLinkSessionRef = useRef<InternalLinkSession | null>(null);
-  const internalLinkSelectedIndexRef = useRef(0);
-  const internalLinkItemsRef = useRef(internalLinkItems);
   const editorRef = useRef<Editor | null>(null);
   const composingRef = useRef(false);
-  const pendingCompositionTriggerRef = useRef(false);
+  const { htmlSession, htmlInputError, setHtmlInputError, openHtml, mapHtmlTargets, closeHtml, submitHtml } =
+    useHtmlInsertionSession({
+      editorRef,
+      ownerRef,
+      owner,
+      editable,
+      composingRef,
+    });
   const localEchoRef = useRef<{ content: EditorDocument; node: Editor['state']['doc'] } | null>(null);
   const onChangeRef = useRef(onChange);
   const onCompositionChangeRef = useRef(onCompositionChange);
@@ -188,7 +157,6 @@ export function DocumentEditor({
   onOpenInternalLinkRef.current = onOpenInternalLink;
   onBlockTargetMissingRef.current = onBlockTargetMissing;
   onPendingUploadsChangeRef.current = onPendingUploadsChange;
-  internalLinkItemsRef.current = internalLinkItems;
   const onMediaPending = useCallback(
     (blockId: string, pending: boolean) => {
       if (pending) pendingMedia.current.add(blockId);
@@ -211,79 +179,8 @@ export function DocumentEditor({
     }),
     [workspaceId, documentId, anonymousScope, assetApi, defaultAssetApi, onMediaPending],
   );
-  const openHtml = useCallback(
-    async (options: { slash?: SlashSession; position?: number; file?: File; trigger?: HTMLElement } = {}) => {
-      const currentEditor = editorRef.current;
-      if (
-        !currentEditor ||
-        !currentEditor.isEditable ||
-        !ownerRef.current.editable ||
-        composingRef.current ||
-        htmlSessionRef.current
-      )
-        return;
-      const currentOwner = ownerRef.current.owner;
-      const sessionCurrent = authSession.createSessionGuard();
-      const request = ++htmlReadGeneration.current;
-      let pending: NonNullable<typeof htmlSession> | undefined;
-      let displayed = false;
-      try {
-        const target = captureHtmlInsertionTarget(currentEditor, options.slash, options.position);
-        pending = { owner: currentOwner, target, sessionCurrent };
-        htmlSessionRef.current = pending;
-        rememberHtmlDialogTrigger(options.trigger ?? currentEditor.view.dom);
-        let initial: HtmlDraft | undefined;
-        if (options.file) {
-          const bytes = new Uint8Array(await options.file.arrayBuffer());
-          const input = decodeHtmlInput(bytes, options.file.name);
-          if (
-            request !== htmlReadGeneration.current ||
-            ownerRef.current.owner !== currentOwner ||
-            !ownerRef.current.editable ||
-            currentEditor.isDestroyed ||
-            !sessionCurrent()
-          )
-            return;
-          const key = `html:${currentOwner}:insert`;
-          initial = {
-            key,
-            version: 1,
-            revision: crypto.randomUUID(),
-            sourceRevision: crypto.randomUUID(),
-            source: input.source,
-            bytes,
-            filename: input.filename,
-            title: input.title,
-            caption: '',
-            height: 420,
-            externalResources: true,
-            updatedAt: Date.now(),
-          };
-        }
-        if (
-          request !== htmlReadGeneration.current ||
-          ownerRef.current.owner !== currentOwner ||
-          !ownerRef.current.editable ||
-          currentEditor.isDestroyed ||
-          !sessionCurrent()
-        )
-          return;
-        setHtmlInputError('');
-        const next = { owner: currentOwner, target, sessionCurrent, ...(initial ? { initial } : {}) };
-        htmlSessionRef.current = next;
-        setHtmlSession(next);
-        displayed = true;
-      } catch (error) {
-        if (request === htmlReadGeneration.current && ownerRef.current.owner === currentOwner && sessionCurrent())
-          setHtmlInputError(error instanceof Error ? error.message : '无法读取 HTML 文件，请重试。');
-      } finally {
-        if (!displayed && htmlSessionRef.current === pending) htmlSessionRef.current = null;
-      }
-    },
-    [],
-  );
   const isComposing = useCallback(() => composingRef.current, []);
-  const requestAiFromSlash = useCallback(() => {
+  const requestAiFromSlash = useCallback((intent?: EditorAiIntent) => {
     const currentEditor = editorRef.current;
     const agent = askAgentRef.current;
     if (!currentEditor || !agent || composingRef.current) return;
@@ -295,6 +192,7 @@ export function DocumentEditor({
       text: blockText,
       from: blockText ? blockStart : from,
       to: blockText ? blockEnd : from,
+      ...(intent ? { prompt: intent.prompt, autoSend: Boolean(blockText) } : {}),
     });
   }, []);
   const requestAsset = useCallback((kind: AssetUploadKind) => {
@@ -308,25 +206,34 @@ export function DocumentEditor({
     currentEditor.commands.focus();
   };
 
-  const updateSlashSession = (session: SlashSession | null) => {
-    slashSessionRef.current = session;
-    setSlashSession(session);
-  };
-
-  const updateSelectedIndex = (index: number) => {
-    selectedIndexRef.current = index;
-    setSelectedIndex(index);
-  };
-
-  const updateInternalLinkSession = (session: InternalLinkSession | null) => {
-    internalLinkSessionRef.current = session;
-    setInternalLinkSession(session);
-  };
-
-  const updateInternalLinkSelectedIndex = (index: number) => {
-    internalLinkSelectedIndexRef.current = index;
-    setInternalLinkSelectedIndex(index);
-  };
+  const hasAskAgent = askAgent !== null;
+  const {
+    slashSession,
+    currentSlashQuery,
+    filteredItems,
+    safeSelectedIndex,
+    slashMenuOpen,
+    internalLinkSession,
+    currentInternalLinkQuery,
+    filteredInternalLinkItems,
+    safeInternalLinkSelectedIndex,
+    internalLinkMenuOpen,
+    menuHandlersRef,
+    resetMenuSessions,
+    selectSlashItem,
+    selectSlashAiIntent,
+    selectInternalLinkItem,
+  } = useEditorMenuSession({
+    editorRef,
+    editable,
+    composingRef,
+    internalLinkItems,
+    hasAskAgent,
+    askAgentRef,
+    requestAsset,
+    openHtml,
+    requestAiFromSlash: () => requestAiFromSlash(),
+  });
 
   const editor = useEditor({
     immediatelyRender: true,
@@ -343,212 +250,24 @@ export function DocumentEditor({
       },
       handleKeyDown: (_view, event) => {
         const currentEditor = editorRef.current;
-        if (currentEditor === null || !currentEditor.isEditable || event.isComposing || composingRef.current) {
-          return false;
-        }
-
-        const currentInternalLinkSession = internalLinkSessionRef.current;
-        if (currentInternalLinkSession !== null) {
-          const query = internalLinkQuery(currentEditor, currentInternalLinkSession);
-          if (query === null) {
-            updateInternalLinkSession(null);
-            updateInternalLinkSelectedIndex(0);
-            return false;
-          }
-
-          const items = filterInternalLinkItems(internalLinkItemsRef.current, query);
-          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-            event.preventDefault();
-            if (items.length > 0) {
-              const direction = event.key === 'ArrowDown' ? 1 : -1;
-              updateInternalLinkSelectedIndex(
-                (internalLinkSelectedIndexRef.current + direction + items.length) % items.length,
-              );
-            }
-            return true;
-          }
-          if (event.key === 'Enter') {
-            event.preventDefault();
-            const item = items[internalLinkSelectedIndexRef.current];
-            if (item !== undefined && insertInternalLink(currentEditor, item, currentInternalLinkSession)) {
-              updateInternalLinkSession(null);
-              updateInternalLinkSelectedIndex(0);
-            }
-            return true;
-          }
-          if (event.key === 'Escape') {
-            event.preventDefault();
-            updateInternalLinkSession(null);
-            updateInternalLinkSelectedIndex(0);
-            return true;
-          }
-          if (event.key === 'Backspace') {
-            event.preventDefault();
-            const cursor = currentEditor.state.selection.from;
-            if (cursor > currentInternalLinkSession.from) {
-              currentEditor.commands.deleteRange({ from: cursor - 1, to: cursor });
-            }
-            updateInternalLinkSelectedIndex(0);
-            return true;
-          }
-          if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
-            event.preventDefault();
-            currentEditor.commands.insertContent(event.key);
-            updateInternalLinkSelectedIndex(0);
-            return true;
-          }
-          return false;
-        }
-
-        const currentSlashSession = slashSessionRef.current;
-        if (currentSlashSession !== null) {
-          const query = slashQuery(currentEditor, currentSlashSession);
-          if (query === null) {
-            updateSlashSession(null);
-            updateSelectedIndex(0);
-            return false;
-          }
-
-          const items = filterSlashItems(query).filter(item => askAgentRef.current !== null || item.id !== 'ask-ai');
-          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-            event.preventDefault();
-            if (items.length > 0) {
-              const direction = event.key === 'ArrowDown' ? 1 : -1;
-              updateSelectedIndex((selectedIndexRef.current + direction + items.length) % items.length);
-            }
-            return true;
-          }
-          if (event.key === 'Enter') {
-            event.preventDefault();
-            const item = items[selectedIndexRef.current];
-            if (item !== undefined) {
-              const result = runSlashCommand(
-                currentEditor,
-                item.id,
-                currentSlashSession,
-                requestAsset,
-                session => {
-                  void openHtml({ slash: session });
-                },
-                askAgentRef.current ? requestAiFromSlash : undefined,
-              );
-              if (result) {
-                updateSlashSession(null);
-                updateSelectedIndex(0);
-              }
-            }
-            return true;
-          }
-          if (event.key === 'Escape') {
-            event.preventDefault();
-            updateSlashSession(null);
-            updateSelectedIndex(0);
-            return true;
-          }
-          if (event.key === 'Backspace') {
-            event.preventDefault();
-            const cursor = currentEditor.state.selection.from;
-            if (cursor > currentSlashSession.from) {
-              currentEditor.commands.deleteRange({ from: cursor - 1, to: cursor });
-            }
-            updateSelectedIndex(0);
-            return true;
-          }
-          if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
-            event.preventDefault();
-            currentEditor.commands.insertContent(event.key);
-            updateSelectedIndex(0);
-            return true;
-          }
-          return false;
-        }
-
-        if (event.metaKey || event.ctrlKey || event.altKey) {
-          return false;
-        }
-        pendingCompositionTriggerRef.current = false;
-        if (
-          (event.key === '/' || event.key === '／' || event.key === '、') &&
-          canStartSlash(currentEditor, event.key)
-        ) {
-          event.preventDefault();
-          const from = currentEditor.state.selection.from;
-          currentEditor.commands.insertContent(event.key);
-          updateSelectedIndex(0);
-          updateSlashSession({ from, to: currentEditor.state.selection.from });
-          return true;
-        }
-        if ((event.key === '[' || event.key === '【') && canStartInternalLink(currentEditor, event.key)) {
-          event.preventDefault();
-          const from = currentEditor.state.selection.from - 1;
-          currentEditor.commands.insertContent(event.key);
-          updateInternalLinkSelectedIndex(0);
-          updateInternalLinkSession({ from, to: currentEditor.state.selection.from });
-          return true;
-        }
-        return false;
+        return currentEditor ? menuHandlersRef.current.handleKeyDown(currentEditor, event) : false;
       },
       handleDOMEvents: {
         keydown: (_view, event) => isImeComposing(event) || composingRef.current,
         compositionstart: () => {
           composingRef.current = true;
-          pendingCompositionTriggerRef.current = false;
+          menuHandlersRef.current.onCompositionStart();
           onCompositionChangeRef.current?.(true);
           return false;
         },
         compositionend: (_view, event) => {
           composingRef.current = false;
           onCompositionChangeRef.current?.(false);
-          const currentEditor = editorRef.current;
-          const currentSlashSession = slashSessionRef.current;
-          if (
-            currentEditor !== null &&
-            currentSlashSession !== null &&
-            slashQuery(currentEditor, currentSlashSession) !== null
-          ) {
-            updateSlashSession({ ...currentSlashSession });
-            updateSelectedIndex(0);
-          } else if (currentSlashSession !== null) {
-            updateSlashSession(null);
-            updateSelectedIndex(0);
-          }
-          const currentInternalLinkSession = internalLinkSessionRef.current;
-          if (
-            currentEditor !== null &&
-            currentInternalLinkSession !== null &&
-            internalLinkQuery(currentEditor, currentInternalLinkSession) !== null
-          ) {
-            updateInternalLinkSession({ ...currentInternalLinkSession });
-            updateInternalLinkSelectedIndex(0);
-          } else if (currentInternalLinkSession !== null) {
-            updateInternalLinkSession(null);
-            updateInternalLinkSelectedIndex(0);
-          }
-          if (
-            currentEditor !== null &&
-            slashSessionRef.current === null &&
-            internalLinkSessionRef.current === null &&
-            /[／/、【[]/.test(event.data ?? '')
-          ) {
-            const detected = detectComposedMenuTrigger(currentEditor);
-            if (detected?.kind === 'slash') {
-              updateSelectedIndex(0);
-              updateSlashSession(detected.session);
-            } else if (detected?.kind === 'internalLink') {
-              updateInternalLinkSelectedIndex(0);
-              updateInternalLinkSession(detected.session);
-            } else {
-              pendingCompositionTriggerRef.current = true;
-            }
-          }
+          menuHandlersRef.current.onCompositionEnd(editorRef.current, event);
           return false;
         },
         blur: () => {
-          pendingCompositionTriggerRef.current = false;
-          updateSlashSession(null);
-          updateSelectedIndex(0);
-          updateInternalLinkSession(null);
-          updateInternalLinkSelectedIndex(0);
+          menuHandlersRef.current.onBlur();
           return false;
         },
         click: (_view, event) => {
@@ -616,78 +335,10 @@ export function DocumentEditor({
       }
     },
     onTransaction: ({ editor: updatedEditor, transaction, appendedTransactions }) => {
-      if (htmlSessionRef.current)
-        for (const current of [transaction, ...appendedTransactions])
-          mapHtmlInsertionTarget(htmlSessionRef.current.target, current);
-      const documentChanged =
-        transaction.docChanged || appendedTransactions.some(appendedTransaction => appendedTransaction.docChanged);
-
-      const currentSlashSession = slashSessionRef.current;
-      if (currentSlashSession !== null) {
-        const mappedSlashSession = [transaction, ...appendedTransactions].reduce<SlashSession>(
-          (session, currentTransaction) => ({
-            from: currentTransaction.mapping.map(session.from, -1),
-            to: currentTransaction.mapping.map(session.to, 1),
-          }),
-          currentSlashSession,
-        );
-        const nextSlashQuery = composingRef.current
-          ? slashTextInRange(updatedEditor, mappedSlashSession)
-          : slashQuery(updatedEditor, mappedSlashSession);
-        if (nextSlashQuery === null) {
-          updateSlashSession(null);
-          updateSelectedIndex(0);
-        } else if (
-          documentChanged ||
-          mappedSlashSession.from !== currentSlashSession.from ||
-          mappedSlashSession.to !== currentSlashSession.to
-        ) {
-          updateSlashSession(mappedSlashSession);
-          updateSelectedIndex(0);
-        }
-      }
-
-      const currentInternalLinkSession = internalLinkSessionRef.current;
-      if (currentInternalLinkSession !== null) {
-        const mappedInternalLinkSession = [transaction, ...appendedTransactions].reduce<InternalLinkSession>(
-          (session, currentTransaction) => ({
-            from: currentTransaction.mapping.map(session.from, -1),
-            to: currentTransaction.mapping.map(session.to, 1),
-          }),
-          currentInternalLinkSession,
-        );
-        const nextInternalLinkQuery = composingRef.current
-          ? internalLinkTextInRange(updatedEditor, mappedInternalLinkSession)
-          : internalLinkQuery(updatedEditor, mappedInternalLinkSession);
-        if (nextInternalLinkQuery === null) {
-          updateInternalLinkSession(null);
-          updateInternalLinkSelectedIndex(0);
-        } else if (
-          documentChanged ||
-          mappedInternalLinkSession.from !== currentInternalLinkSession.from ||
-          mappedInternalLinkSession.to !== currentInternalLinkSession.to
-        ) {
-          updateInternalLinkSession(mappedInternalLinkSession);
-          updateInternalLinkSelectedIndex(0);
-        }
-      }
-      if (
-        pendingCompositionTriggerRef.current &&
-        !composingRef.current &&
-        documentChanged &&
-        slashSessionRef.current === null &&
-        internalLinkSessionRef.current === null
-      ) {
-        pendingCompositionTriggerRef.current = false;
-        const detected = detectComposedMenuTrigger(updatedEditor);
-        if (detected?.kind === 'slash') {
-          updateSelectedIndex(0);
-          updateSlashSession(detected.session);
-        } else if (detected?.kind === 'internalLink') {
-          updateInternalLinkSelectedIndex(0);
-          updateInternalLinkSession(detected.session);
-        }
-      }
+      const transactions = [transaction, ...appendedTransactions];
+      mapHtmlTargets(transactions);
+      const documentChanged = transactions.some(currentTransaction => currentTransaction.docChanged);
+      menuHandlersRef.current.syncOnTransaction(updatedEditor, transactions, documentChanged);
     },
   });
   editorRef.current = editor;
@@ -704,26 +355,6 @@ export function DocumentEditor({
     });
     return () => cancelAnimationFrame(frame);
   }, [editor, editable, focusOnReady]);
-
-  useEffect(() => {
-    const unsubscribe = authSession.subscribe(event => {
-      if (event !== 'signed-out') return;
-      htmlReadGeneration.current += 1;
-      htmlSessionRef.current = null;
-      setHtmlSession(null);
-    });
-    return () => {
-      htmlReadGeneration.current += 1;
-      unsubscribe();
-    };
-  }, []);
-  useEffect(() => {
-    if (htmlSessionRef.current && (htmlSessionRef.current.owner !== owner || !editable)) {
-      htmlSessionRef.current = null;
-      setHtmlSession(null);
-    }
-    htmlReadGeneration.current += 1;
-  }, [owner, editable]);
 
   useEffect(() => {
     const warnBeforeUnload = (event: BeforeUnloadEvent) => {
@@ -761,10 +392,7 @@ export function DocumentEditor({
       editor.view.dispatch(editor.state.tr.setSelection(editor.state.selection));
     }
     if (!editable) {
-      updateSlashSession(null);
-      updateSelectedIndex(0);
-      updateInternalLinkSession(null);
-      updateInternalLinkSelectedIndex(0);
+      resetMenuSessions();
     }
     if (retainedRange) {
       requestAnimationFrame(() => {
@@ -774,7 +402,7 @@ export function DocumentEditor({
         selection?.addRange(retainedRange);
       });
     }
-  }, [editable, editor]);
+  }, [editable, editor, resetMenuSessions]);
 
   useEffect(() => {
     // The session echoes the exact snapshot we emitted. Its immutable document
@@ -784,17 +412,14 @@ export function DocumentEditor({
     // Parsed JSON may reorder text/marks keys or omit default attributes. Compare
     // ProseMirror content so a local echo cannot replace the document and map undo away.
     if (!editor.state.doc.eq(editor.schema.nodeFromJSON(normalizedContent))) {
-      updateSlashSession(null);
-      updateSelectedIndex(0);
-      updateInternalLinkSession(null);
-      updateInternalLinkSelectedIndex(0);
+      resetMenuSessions();
       editor.chain().setContent(normalizedContent, { emitUpdate: false }).setMeta('addToHistory', false).run();
     }
     if (normalizedContent !== content && lastNormalizationNotificationRef.current !== normalizedContent) {
       lastNormalizationNotificationRef.current = normalizedContent;
       onChangeRef.current(parseEditorDocument(editor.getJSON()));
     }
-  }, [content, editor]);
+  }, [content, editor, resetMenuSessions]);
 
   useEffect(() => {
     const storage = (editor.storage as unknown as Record<string, BlockTargetStorage>)[BlockTarget.name]!;
@@ -874,60 +499,6 @@ export function DocumentEditor({
     };
   }, [editor, documentId]);
 
-  const currentSlashQuery = slashSession === null ? null : slashQuery(editor, slashSession);
-  const hasAskAgent = askAgent !== null;
-  const filteredItems = useMemo(
-    () => filterSlashItems(currentSlashQuery ?? '').filter(item => hasAskAgent || item.id !== 'ask-ai'),
-    [currentSlashQuery, hasAskAgent],
-  );
-  const safeSelectedIndex = filteredItems.length === 0 ? 0 : Math.min(selectedIndex, filteredItems.length - 1);
-  const slashMenuOpen = editable && slashSession !== null && currentSlashQuery !== null;
-  const currentInternalLinkQuery = internalLinkSession === null ? null : internalLinkQuery(editor, internalLinkSession);
-  const filteredInternalLinkItems = useMemo(
-    () => filterInternalLinkItems(internalLinkItems, currentInternalLinkQuery ?? ''),
-    [currentInternalLinkQuery, internalLinkItems],
-  );
-  const safeInternalLinkSelectedIndex =
-    filteredInternalLinkItems.length === 0
-      ? 0
-      : Math.min(internalLinkSelectedIndex, filteredInternalLinkItems.length - 1);
-  const internalLinkMenuOpen = editable && internalLinkSession !== null && currentInternalLinkQuery !== null;
-
-  useEffect(() => {
-    const editorElement = editor.view.dom;
-    const selectedSlashItem = slashMenuOpen ? filteredItems[safeSelectedIndex] : undefined;
-    const selectedInternalLinkItem = internalLinkMenuOpen
-      ? filteredInternalLinkItems[safeInternalLinkSelectedIndex]
-      : undefined;
-    if (!slashMenuOpen && !internalLinkMenuOpen) {
-      editorElement.removeAttribute('aria-controls');
-      editorElement.removeAttribute('aria-activedescendant');
-      return;
-    }
-
-    editorElement.setAttribute('aria-controls', internalLinkMenuOpen ? 'internal-link-menu' : 'slash-menu');
-    if (selectedInternalLinkItem !== undefined) {
-      editorElement.setAttribute('aria-activedescendant', `internal-link-item-${selectedInternalLinkItem.documentId}`);
-    } else if (selectedSlashItem !== undefined) {
-      editorElement.setAttribute('aria-activedescendant', `slash-item-${selectedSlashItem.id}`);
-    } else {
-      editorElement.removeAttribute('aria-activedescendant');
-    }
-
-    return () => {
-      editorElement.removeAttribute('aria-controls');
-      editorElement.removeAttribute('aria-activedescendant');
-    };
-  }, [
-    editor,
-    filteredInternalLinkItems,
-    filteredItems,
-    internalLinkMenuOpen,
-    safeInternalLinkSelectedIndex,
-    safeSelectedIndex,
-    slashMenuOpen,
-  ]);
-
   const openFind = useCallback(() => {
     if (editor?.isEditable && !editor.isDestroyed && !isComposing()) setFindOpen(true);
   }, [editor, isComposing]);
@@ -957,39 +528,6 @@ export function DocumentEditor({
     document.addEventListener('keydown', keydown);
     return () => document.removeEventListener('keydown', keydown);
   }, [editor, isComposing, openFind]);
-
-  const selectSlashItem = (item: SlashItem, trigger?: HTMLElement) => {
-    const session = slashSessionRef.current;
-    if (session === null || composingRef.current || !editor.isEditable) {
-      return;
-    }
-    if (
-      runSlashCommand(
-        editor,
-        item.id,
-        session,
-        requestAsset,
-        captured => {
-          void openHtml({ slash: captured, ...(trigger ? { trigger } : {}) });
-        },
-        askAgentRef.current ? requestAiFromSlash : undefined,
-      )
-    ) {
-      updateSlashSession(null);
-      updateSelectedIndex(0);
-    }
-  };
-
-  const selectInternalLinkItem = (item: InternalLinkItem) => {
-    const session = internalLinkSessionRef.current;
-    if (session === null || composingRef.current || !editor.isEditable) {
-      return;
-    }
-    if (insertInternalLink(editor, item, session)) {
-      updateInternalLinkSession(null);
-      updateInternalLinkSelectedIndex(0);
-    }
-  };
 
   return (
     <EditorEditabilityProvider value={editable}>
@@ -1047,20 +585,8 @@ export function DocumentEditor({
             assetApi={assetApi ?? defaultAssetApi}
             {...(htmlSession.initial ? { initial: htmlSession.initial } : {})}
             onPending={pending => onMediaPending('__html-insertion', pending)}
-            onClose={() => {
-              htmlSessionRef.current = null;
-              setHtmlSession(null);
-            }}
-            onSubmit={attrs => {
-              if (
-                htmlSessionRef.current !== htmlSession ||
-                ownerRef.current.owner !== htmlSession.owner ||
-                !ownerRef.current.editable ||
-                !htmlSession.sessionCurrent()
-              )
-                throw new Error('插入位置已失效，编辑会话已改变；HTML 草稿已保留。');
-              insertHtmlAtTarget(editor, htmlSession.target, attrs);
-            }}
+            onClose={closeHtml}
+            onSubmit={attrs => submitHtml(editor, htmlSession, attrs)}
           />
         ) : null}
         <PagePreview editor={editor} {...(onOpenInternalLink ? { onOpenDocument: onOpenInternalLink } : {})} />
@@ -1077,6 +603,8 @@ export function DocumentEditor({
             selectedIndex={safeSelectedIndex}
             anchor={menuAnchor(editor, slashSession)}
             onSelect={selectSlashItem}
+            aiIntents={hasAskAgent ? EDITOR_AI_INTENTS : undefined}
+            onSelectAiIntent={intent => selectSlashAiIntent(() => requestAiFromSlash(intent))}
           />
         )}
         {!internalLinkMenuOpen || internalLinkSession === null ? null : (

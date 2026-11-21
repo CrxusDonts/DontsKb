@@ -147,10 +147,14 @@ describe('block menu AI actions', () => {
     expect(screen.getByText('让 AI 处理此块')).toBeVisible();
     await user.click(screen.getByRole('menuitem', { name: '润色此块' }));
     await user.click(screen.getByRole('menuitem', { name: '总结解释' }));
+    await user.click(screen.getByRole('menuitem', { name: '提取关键信息' }));
+    await user.click(screen.getByRole('menuitem', { name: '转为表格或流程图' }));
     await user.click(screen.getByRole('menuitem', { name: '加入 Agent 上下文' }));
     expect(onAskAgentBlock).toHaveBeenNthCalledWith(1, 'polish');
     expect(onAskAgentBlock).toHaveBeenNthCalledWith(2, 'summarize');
-    expect(onAskAgentBlock).toHaveBeenNthCalledWith(3, 'attach');
+    expect(onAskAgentBlock).toHaveBeenNthCalledWith(3, 'extract');
+    expect(onAskAgentBlock).toHaveBeenNthCalledWith(4, 'diagram');
+    expect(onAskAgentBlock).toHaveBeenNthCalledWith(5, 'attach');
   });
 
   it('extracts plain text for ordinary text/list/blockquote/callout blocks and ignores empty or divider blocks', () => {

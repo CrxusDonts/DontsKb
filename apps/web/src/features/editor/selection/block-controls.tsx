@@ -27,6 +27,7 @@ import { isImeComposing } from '../../../ui/ime';
 import { blockMenuIndex } from '../menus/block-menu-keyboard';
 import { AskAgentContext } from './ask-agent-context';
 import { useBlockDrag } from './block-drag';
+import { EDITOR_AI_INTENTS, type EditorAiIntentId, getEditorAiIntent } from './editor-ai-intents';
 
 type ProseMirrorNode = Editor['state']['doc'];
 
@@ -58,7 +59,7 @@ function targetControlGutter(editor: Editor, pos: number): number {
   return blockControlGutter(targetLeft, list?.matches('ol, ul') ? list.getBoundingClientRect().left : undefined);
 }
 
-export type BlockAiAction = 'polish' | 'summarize' | 'attach';
+export type BlockAiAction = EditorAiIntentId | 'attach';
 
 const NON_TEXT_AI_BLOCKS = new Set(['diagram', 'image', 'horizontalRule', 'asset']);
 
@@ -68,11 +69,6 @@ export function extractBlockAiText(editor: Editor, target: BlockTarget | null): 
   if (target.pos >= end) return '';
   return editor.state.doc.textBetween(target.pos, end, '\n').trim();
 }
-
-const BLOCK_AI_PROMPTS: Record<Exclude<BlockAiAction, 'attach'>, string> = {
-  polish: '请润色这一段内容，使其更清晰自然流畅，保持原意不变。',
-  summarize: '请总结并清晰解释这一段内容的核心要点。',
-};
 
 interface BlockActionsMenuProps {
   anchorRef?: RefObject<HTMLButtonElement | null>;
@@ -246,12 +242,11 @@ export function BlockActionsMenu({
           <div className="flex items-center gap-1.5 px-2 py-1 text-[11.5px] font-medium text-kb-tint-fg">
             <Sparkles aria-hidden size={13} />让 AI 处理此块
           </div>
-          <MenuItem type="button" role="menuitem" onClick={() => onAskAgentBlock('polish')}>
-            润色此块
-          </MenuItem>
-          <MenuItem type="button" role="menuitem" onClick={() => onAskAgentBlock('summarize')}>
-            总结解释
-          </MenuItem>
+          {EDITOR_AI_INTENTS.map(intent => (
+            <MenuItem key={intent.id} type="button" role="menuitem" onClick={() => onAskAgentBlock(intent.id)}>
+              {intent.blockLabel ?? intent.label}
+            </MenuItem>
+          ))}
           <MenuItem type="button" role="menuitem" onClick={() => onAskAgentBlock('attach')}>
             加入 Agent 上下文
           </MenuItem>
@@ -457,7 +452,7 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
     if (action === 'attach') {
       agent.askAgent({ text, from, to, autoSend: false });
     } else {
-      agent.askAgent({ text, from, to, prompt: BLOCK_AI_PROMPTS[action], autoSend: true });
+      agent.askAgent({ text, from, to, prompt: getEditorAiIntent(action).prompt, autoSend: true });
     }
     closeMenu();
     setMessage('');

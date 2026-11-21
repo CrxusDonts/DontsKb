@@ -55,7 +55,7 @@ export function prefetchDocument(
   preloadDocumentRoute();
   if (!queryClient || !api || !documentId || documentMutations(queryClient).isPending(documentId)) return;
   void queryClient
-    .prefetchQuery({
+    .query({
       queryKey: queryKeys.documents.detail(documentId),
       queryFn: ({ signal }) => api.getDocument(documentId, signal),
       staleTime: 30_000,

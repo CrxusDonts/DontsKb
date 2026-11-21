@@ -1,0 +1,339 @@
+import { type EditorBlock, type EditorDocument, extractPlainText, isEditorColor } from '@dontskb/editor';
+import { FileText, Paperclip } from 'lucide-react';
+import { type ReactNode, useEffect, useRef } from 'react';
+
+function isSafeExternalHref(href: string): boolean {
+  try {
+    const parsed = new URL(href, window.location.origin);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' || parsed.protocol === 'mailto:';
+  } catch {
+    return false;
+  }
+}
+
+function renderInlineMarks(node: EditorBlock, key: string): ReactNode {
+  let content: ReactNode = node.text ?? '';
+  for (const mark of node.marks ?? []) {
+    switch (mark.type) {
+      case 'bold':
+        content = <strong>{content}</strong>;
+        break;
+      case 'italic':
+        content = <em>{content}</em>;
+        break;
+      case 'underline':
+        content = <u>{content}</u>;
+        break;
+      case 'strike':
+        content = <s>{content}</s>;
+        break;
+      case 'code':
+        content = (
+          <code className="rounded bg-kb-subtle px-1 py-0.5 font-mono text-[0.875em] text-kb-fg">{content}</code>
+        );
+        break;
+      case 'textColor': {
+        const color =
+          typeof mark.attrs?.color === 'string' && isEditorColor(mark.attrs.color) ? mark.attrs.color : null;
+        if (color) {
+          content = (
+            <span data-text-color={color} style={{ color }}>
+              {content}
+            </span>
+          );
+        }
+        break;
+      }
+      case 'highlight': {
+        const color =
+          typeof mark.attrs?.color === 'string' && isEditorColor(mark.attrs.color, true) ? mark.attrs.color : null;
+        content = color ? (
+          <mark data-color={color} className="rounded px-0.5 text-inherit" style={{ backgroundColor: color }}>
+            {content}
+          </mark>
+        ) : (
+          <mark className="rounded bg-kb-tint px-0.5 text-inherit">{content}</mark>
+        );
+        break;
+      }
+      case 'link': {
+        const href = typeof mark.attrs?.href === 'string' ? mark.attrs.href : '';
+        if (href && isSafeExternalHref(href)) {
+          content = (
+            <a
+              href={href}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="text-kb-primary underline decoration-kb-primary/40 underline-offset-2 hover:decoration-kb-primary"
+            >
+              {content}
+            </a>
+          );
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+  return <span key={key}>{content}</span>;
+}
+
+function renderBlock(
+  node: EditorBlock,
+  key: string,
+  onNavigateInternal: (documentId: string, blockId?: string) => void,
+  depth = 0,
+): ReactNode {
+  if (depth > 32) return null;
+  const blockId = typeof node.attrs?.blockId === 'string' ? node.attrs.blockId : undefined;
+  const children = (node.content ?? []).map((child, index) =>
+    renderBlock(child, `${key}-${index}`, onNavigateInternal, depth + 1),
+  );
+
+  switch (node.type) {
+    case 'text':
+      return renderInlineMarks(node, key);
+    case 'hardBreak':
+      return <br key={key} />;
+    case 'internalLink': {
+      const targetId = typeof node.attrs?.targetDocumentId === 'string' ? node.attrs.targetDocumentId : '';
+      const targetBlock = typeof node.attrs?.targetBlockId === 'string' ? node.attrs.targetBlockId : undefined;
+      const label = typeof node.attrs?.label === 'string' && node.attrs.label ? node.attrs.label : '引用页面';
+      if (!targetId) return <span key={key}>{label}</span>;
+      return (
+        <button
+          key={key}
+          type="button"
+          onClick={() => onNavigateInternal(targetId, targetBlock)}
+          className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-kb-line bg-kb-subtle/70 px-1.5 py-0.5 align-baseline text-[0.9em] text-kb-primary transition-colors hover:bg-kb-tint hover:text-kb-tint-fg"
+        >
+          <FileText size={12} aria-hidden="true" className="shrink-0" />
+          <span>{label}</span>
+        </button>
+      );
+    }
+    case 'paragraph':
+      return (
+        <p key={key} data-blockid={blockId} className="my-2.5 min-h-[1.5em] leading-[1.8] text-kb-fg">
+          {children.length > 0 ? children : <br />}
+        </p>
+      );
+    case 'heading': {
+      const level = typeof node.attrs?.level === 'number' ? Math.min(6, Math.max(1, node.attrs.level)) : 2;
+      const headingClass =
+        level === 1
+          ? 'mt-7 mb-3 text-[24px] leading-snug font-semibold tracking-tight'
+          : level === 2
+            ? 'mt-6 mb-2.5 text-[20px] leading-snug font-semibold tracking-tight'
+            : 'mt-5 mb-2 text-[16.5px] leading-snug font-semibold';
+      if (level === 1)
+        return (
+          <h1 key={key} data-blockid={blockId} className={headingClass}>
+            {children}
+          </h1>
+        );
+      if (level === 2)
+        return (
+          <h2 key={key} data-blockid={blockId} className={headingClass}>
+            {children}
+          </h2>
+        );
+      if (level === 3)
+        return (
+          <h3 key={key} data-blockid={blockId} className={headingClass}>
+            {children}
+          </h3>
+        );
+      return (
+        <h4 key={key} data-blockid={blockId} className={headingClass}>
+          {children}
+        </h4>
+      );
+    }
+    case 'bulletList':
+      return (
+        <ul key={key} data-blockid={blockId} className="my-2.5 list-disc space-y-1 pl-6">
+          {children}
+        </ul>
+      );
+    case 'orderedList':
+      return (
+        <ol key={key} data-blockid={blockId} className="my-2.5 list-decimal space-y-1 pl-6">
+          {children}
+        </ol>
+      );
+    case 'listItem':
+      return (
+        <li key={key} data-blockid={blockId} className="[&>p]:my-1">
+          {children}
+        </li>
+      );
+    case 'taskList':
+      return (
+        <ul key={key} data-blockid={blockId} className="my-2.5 list-none space-y-1.5 pl-1">
+          {children}
+        </ul>
+      );
+    case 'taskItem': {
+      const checked = Boolean(node.attrs?.checked);
+      return (
+        <li key={key} data-blockid={blockId} className="flex items-start gap-2 [&>div>p]:my-0">
+          <input type="checkbox" checked={checked} readOnly tabIndex={-1} className="mt-1.5 accent-kb-primary" />
+          <div className={checked ? 'min-w-0 flex-1 text-kb-fg-muted line-through' : 'min-w-0 flex-1'}>{children}</div>
+        </li>
+      );
+    }
+    case 'blockquote':
+      return (
+        <blockquote
+          key={key}
+          data-blockid={blockId}
+          className="my-3 rounded-r-lg border-l-[3px] border-kb-primary/45 bg-kb-subtle/45 py-1.5 pr-4 pl-4 text-kb-fg-muted [&>p]:my-1"
+        >
+          {children}
+        </blockquote>
+      );
+    case 'callout':
+      return (
+        <div
+          key={key}
+          data-blockid={blockId}
+          className="my-3 rounded-xl border border-kb-line bg-kb-subtle/60 px-4 py-3 text-[14.5px] [&>p]:my-1"
+        >
+          {children}
+        </div>
+      );
+    case 'codeBlock': {
+      const language =
+        typeof node.attrs?.language === 'string' && node.attrs.language ? node.attrs.language : undefined;
+      return (
+        <pre
+          key={key}
+          data-blockid={blockId}
+          className="my-3 overflow-x-auto rounded-xl border border-kb-line bg-kb-subtle/75 p-4 font-mono text-[13px] leading-relaxed text-kb-fg"
+        >
+          {language && <div className="mb-2 text-[11px] uppercase tracking-wider text-kb-fg-faint">{language}</div>}
+          <code>{children}</code>
+        </pre>
+      );
+    }
+    case 'horizontalRule':
+      return <hr key={key} className="my-6 border-0 border-t border-kb-line" />;
+    case 'table':
+      return (
+        <div key={key} data-blockid={blockId} className="my-4 overflow-x-auto">
+          <table className="w-full border-collapse text-[13.5px]">
+            <tbody>{children}</tbody>
+          </table>
+        </div>
+      );
+    case 'tableRow':
+      return <tr key={key}>{children}</tr>;
+    case 'tableHeader':
+      return (
+        <th key={key} className="border border-kb-line bg-kb-subtle/60 px-3 py-2 text-left font-semibold">
+          {children}
+        </th>
+      );
+    case 'tableCell':
+      return (
+        <td key={key} className="border border-kb-line px-3 py-2 align-top [&>p]:my-0.5">
+          {children}
+        </td>
+      );
+    case 'columns':
+      return (
+        <div key={key} data-blockid={blockId} className="my-3 grid gap-4 md:grid-cols-2">
+          {children}
+        </div>
+      );
+    case 'column':
+      return (
+        <div key={key} className="min-w-0">
+          {children}
+        </div>
+      );
+    case 'details':
+      return (
+        <details key={key} data-blockid={blockId} open className="my-3 rounded-xl border border-kb-line p-3">
+          {children}
+        </details>
+      );
+    case 'detailsSummary':
+      return (
+        <summary key={key} className="cursor-pointer font-medium text-kb-fg">
+          {children}
+        </summary>
+      );
+    case 'detailsContent':
+      return (
+        <div key={key} className="mt-2 [&>p]:my-1">
+          {children}
+        </div>
+      );
+    case 'image':
+    case 'fileAttachment':
+    case 'diagram':
+    case 'htmlBlock': {
+      const label =
+        (typeof node.attrs?.title === 'string' && node.attrs.title) ||
+        (typeof node.attrs?.alt === 'string' && node.attrs.alt) ||
+        (typeof node.attrs?.filename === 'string' && node.attrs.filename) ||
+        (node.type === 'image'
+          ? '图片'
+          : node.type === 'diagram'
+            ? '图表'
+            : node.type === 'htmlBlock'
+              ? '嵌入 HTML'
+              : '附件');
+      return (
+        <div
+          key={key}
+          data-blockid={blockId}
+          className="my-3 flex items-center gap-2 rounded-xl border border-kb-line bg-kb-subtle/50 px-3.5 py-2.5 text-[13px] text-kb-fg-muted"
+        >
+          <Paperclip size={14} aria-hidden="true" className="shrink-0" />
+          <span className="truncate">{label}</span>
+        </div>
+      );
+    }
+    default:
+      return children.length > 0 ? (
+        <div key={key} data-blockid={blockId}>
+          {children}
+        </div>
+      ) : null;
+  }
+}
+
+export function ReadOnlyDocumentContent({
+  content,
+  targetBlockId,
+  onNavigateInternal,
+}: {
+  content: EditorDocument;
+  targetBlockId?: string | undefined;
+  onNavigateInternal: (documentId: string, blockId?: string) => void;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!targetBlockId) return;
+    const target = containerRef.current?.querySelector<HTMLElement>(`[data-blockid="${CSS.escape(targetBlockId)}"]`);
+    target?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+  }, [targetBlockId, content]);
+
+  const blocks = content.content ?? [];
+  const hasVisibleText = extractPlainText(content).trim().length > 0 || blocks.some(b => b.type !== 'paragraph');
+
+  if (!hasVisibleText) {
+    return <p className="my-4 text-[14px] text-kb-fg-muted">此页面暂无正文内容。</p>;
+  }
+
+  return (
+    <div ref={containerRef} aria-label="就地预览正文" className="text-[15.5px] leading-[1.8] text-kb-fg">
+      {blocks.map((block, index) => renderBlock(block, `block-${index}`, onNavigateInternal))}
+    </div>
+  );
+}

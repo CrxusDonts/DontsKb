@@ -29,18 +29,16 @@ import { getPlatform } from '../../platform/runtime';
 import { isImeComposing } from '../../ui/ime';
 import { useAccountId } from '../auth/account-scope';
 import type { SaveStatus } from '../documents/editing/save-controller';
-import { PeekDocumentContext, type PeekDocumentController } from '../documents/peek-document-dialog';
+import { PeekDocumentContext, type PeekDocumentController } from '../documents/peek-document-context';
 import type { ReferenceTargets } from '../documents/references/document-references';
 import type { BacklinksState } from '../documents/references/use-backlinks';
 import type { DocumentTagsApi } from '../documents/tags/use-document-tags';
-import type { DocumentApi } from '../documents/use-document';
-import { useDocumentApi } from '../documents/use-document';
-import { type AgentInsertMode, AskAgentContext } from '../editor/selection/ask-agent-context';
+import { type DocumentApi, useDocumentApi } from '../documents/use-document';
+import { AskAgentContext } from '../editor/selection/ask-agent-context';
 import { EditorToolbarHost, type ToolbarBinding } from '../editor/toolbars/format-toolbar';
 import type { WorkspaceExportApi } from '../exports/export-api';
 import type { WorkspaceImportApi } from '../imports/import-api';
 import { FavoriteButton } from '../navigation/favorite-pages';
-import type { AgentSelection } from '../personal-agent/conversation/agent-selection';
 import type { DocumentSearchApi } from '../search/use-document-search';
 import { AppShell, type AppShellProps } from '../shell/app-shell';
 import { type CollectionPanelRequest, CollectionPanelSlotContext } from '../shell/collection-panel-slot';
@@ -52,26 +50,20 @@ import { shellCommands } from '../shell/shell-commands';
 import { useShellLayout } from '../shell/shell-layout-state';
 import { Sidebar } from '../shell/sidebar';
 import { TopBar } from '../shell/top-bar';
-import { DocumentUndoNotice } from '../trash/document-undo-notice';
 import type { TrashApi } from '../trash/trash-api';
 import { DocumentTitleInput } from './document-title-input';
 import { DocumentBreadcrumbs } from './navigation/document-breadcrumbs';
 import type { ContextTab } from './panels/context-panel';
 import { readingWidthWillChangeEvent, useReadingFontPreference, useReadingWidthPreference } from './reading-preference';
 import { documentTreeQueryKey } from './tree/use-document-tree';
+import { useAgentDocumentBridge } from './use-agent-document-bridge';
+import { WorkspaceOverlays } from './workspace-overlays';
 import '../../styles/base.css';
 
 const ReferencesSummary = lazy(() =>
   import('../documents/references/references-summary').then(m => ({ default: m.ReferencesSummary })),
 );
-const PeekDocumentDialog = lazy(() =>
-  import('../documents/peek-document-dialog').then(m => ({ default: m.PeekDocumentDialog })),
-);
 const FloatingEdgeToc = lazy(() => import('./panels/floating-edge-toc').then(m => ({ default: m.FloatingEdgeToc })));
-const ExportDialog = lazy(() => import('../exports/export-dialog').then(m => ({ default: m.ExportDialog })));
-const HtmlPageDialog = lazy(() => import('../html/html-page-dialog').then(m => ({ default: m.HtmlPageDialog })));
-const ImportDialog = lazy(() => import('../imports/import-dialog').then(m => ({ default: m.ImportDialog })));
-const CommandPalette = lazy(() => import('../shell/command-palette').then(m => ({ default: m.CommandPalette })));
 const KnowledgeSidebar = lazy(() => import('../shell/knowledge-sidebar').then(m => ({ default: m.KnowledgeSidebar })));
 const DocumentPageMoreMenu = lazy(() =>
   import('./document-page-more-menu').then(m => ({ default: m.DocumentPageMoreMenu })),
@@ -103,7 +95,7 @@ export interface WorkspaceShellProps {
   sidebarContext?: ReactNode | ((closeSidebar: () => void) => ReactNode);
   pageTopBar?: ReactNode;
   collectionTitle?: string;
-  contentLayout?: 'document' | 'collection' | 'home' | 'all-docs' | 'settings' | 'agent';
+  contentLayout?: 'document' | 'collection' | 'home' | 'all-docs' | 'settings' | 'agent' | 'pending';
   activeTag?: string | undefined;
   beforeWorkspaceNavigation?: (() => Promise<boolean>) | undefined;
   documentTitle?: string | undefined;
@@ -147,21 +139,6 @@ export interface WorkspaceShellProps {
 }
 const readingReturnAnchorKey = 'dontskb:reading-return-anchor';
 
-function deriveTitleFromMarkdown(markdown: string): string {
-  const heading = markdown.match(/^\s*#{1,6}\s+(.+)$/m)?.[1];
-  const firstLine =
-    heading ??
-    markdown
-      .split(/\r?\n/)
-      .map(line => line.trim())
-      .find(Boolean) ??
-    '';
-  const cleaned = firstLine
-    .replace(/^[-*+>\s]+/, '')
-    .replace(/[`*_~[\]]/g, '')
-    .trim();
-  return cleaned ? Array.from(cleaned).slice(0, 48).join('') : 'AI 生成页面';
-}
 export function WorkspaceShell({
   editor,
   sidebarContext,
@@ -210,9 +187,6 @@ export function WorkspaceShell({
   exportDisabledReason,
 }: WorkspaceShellProps) {
   const [layout, dispatch] = useShellLayout();
-  const [agentSelection, setAgentSelection] = useState<AgentSelection>();
-  const agentDocument = useRef(currentDocumentId);
-  agentDocument.current = currentDocumentId;
   const [collectionPanel, setCollectionPanel] = useState<CollectionPanelRequest | null>(null);
   const [, setCollectionHostMountCount] = useState(0);
   const [collectionContainer] = useState(() => {
@@ -283,9 +257,6 @@ export function WorkspaceShell({
   const [searchOpen, setSearchOpen] = useState(searchQuery !== undefined);
   const [localContextTab, setLocalContextTab] = useState<ContextTab>('Outline');
   const [toolbarBinding, setToolbarBinding] = useState<ToolbarBinding | null>(null);
-  const toolbarBindingRef = useRef<ToolbarBinding | null>(null);
-  toolbarBindingRef.current = toolbarBinding;
-  const lastAgentSelectionRef = useRef<{ documentId?: string | undefined; from: number; to: number } | null>(null);
   const accountId = useAccountId();
   const accountScope = accountId ?? workspaceId;
   const [readingWidth] = useReadingWidthPreference();
@@ -302,6 +273,9 @@ export function WorkspaceShell({
     if (!contextOpen) dispatch({ type: 'togglePanel', panel: 'details' });
   };
   const closePanel = () => dispatch({ type: 'closePanel' });
+  const openAgentPanel = useCallback(() => {
+    dispatch({ type: 'togglePanel', panel: 'agent' });
+  }, [dispatch]);
   const openSearch = () => {
     setSearchMounted(true);
     setSearchOpen(true);
@@ -313,10 +287,9 @@ export function WorkspaceShell({
   const openShortcuts = () => void navigate(utilityHref('shortcuts'));
   const openTrash = () => void navigate(utilityHref('trash'));
   useEffect(() => {
-    lastAgentSelectionRef.current = null;
     dispatch({ type: 'setDrawer', open: false });
     setTopBarScrolled(false);
-  }, [currentDocumentId, contentLayout]);
+  }, [currentDocumentId, contentLayout, dispatch]);
   useEffect(() => {
     if (!documentLayout && layout.focusMode) {
       dispatch({ type: 'setFocusMode', active: false });
@@ -407,7 +380,7 @@ export function WorkspaceShell({
     restoreScrollAnchor(anchor);
   }, [readingWidth, readingFont, restoreScrollAnchor]);
   useLayoutEffect(() => {
-    if (!currentDocumentId) return;
+    if (!currentDocumentId || documentLoading || documentPreparing) return;
     const raw = globalThis.sessionStorage?.getItem(readingReturnAnchorKey);
     if (!raw) return;
     try {
@@ -423,7 +396,7 @@ export function WorkspaceShell({
     } catch {
       globalThis.sessionStorage?.removeItem(readingReturnAnchorKey);
     }
-  }, [currentDocumentId, restoreScrollAnchor]);
+  }, [currentDocumentId, documentLoading, documentPreparing, restoreScrollAnchor]);
   const navigate = async (href: string) => {
     if (workspaceNavigationPending.current) return false;
     workspaceNavigationPending.current = true;
@@ -469,14 +442,15 @@ export function WorkspaceShell({
           void (async () => {
             try {
               if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return false;
-              const [{ rememberHtmlDialogTrigger }, authResult] = await Promise.all([
+              const [{ rememberHtmlDialogTrigger }, resolvedAccountId] = await Promise.all([
                 import('../html/html-dialog'),
-                backendClient.GET('/api/v1/auth/me'),
+                accountId
+                  ? Promise.resolve(accountId)
+                  : backendClient.GET('/api/v1/auth/me').then(authResult => backendData(authResult).id),
               ]);
               if (trigger) rememberHtmlDialogTrigger(trigger);
-              const data = backendData(authResult);
               setHtmlOpenError(null);
-              setHtmlWorkspace(data.id);
+              setHtmlWorkspace(resolvedAccountId);
             } catch {
               setHtmlOpenError('无法打开 HTML，请重试。');
             }
@@ -608,91 +582,28 @@ export function WorkspaceShell({
             await router.navigate({ to: '/documents/$documentId', params: { documentId: created.id }, search: {} });
         }
       : undefined);
-  const canInsertIntoDocument =
-    documentLayout && !documentEditingDisabled && toolbarBinding !== null && toolbarBinding.editor.isEditable;
-  const insertIntoDocument = useCallback(async (markdown: string, mode: AgentInsertMode) => {
-    const binding = toolbarBindingRef.current;
-    const targetDocId = agentDocument.current;
-    if (!binding || binding.editor.isDestroyed || !binding.editor.isEditable || binding.isComposing()) return;
-    const trimmed = markdown.trim();
-    if (!trimmed) return;
-    const [{ fromMarkdown, repairMissingBlockIds }, { Fragment, Slice }] = await Promise.all([
-      import('@dontskb/editor'),
-      import('@tiptap/pm/model'),
-    ]);
-    const currentBinding = toolbarBindingRef.current;
-    if (
-      !currentBinding ||
-      currentBinding.editor !== binding.editor ||
-      currentBinding.editor.isDestroyed ||
-      !currentBinding.editor.isEditable ||
-      currentBinding.isComposing() ||
-      agentDocument.current !== targetDocId
-    )
-      return;
-    const activeEditor = currentBinding.editor;
-    const parsed = repairMissingBlockIds(fromMarkdown(trimmed).content);
-    const jsonNodes = parsed.content ?? [];
-    if (jsonNodes.length === 0) return;
-    const pmNodes = jsonNodes.map(node => activeEditor.state.schema.nodeFromJSON(node));
-    const { doc, selection } = activeEditor.state;
-    const tr = activeEditor.state.tr;
-    if (mode === 'append') {
-      const slice = new Slice(Fragment.fromArray(pmNodes), 0, 0);
-      if (activeEditor.isEmpty) {
-        tr.replaceRange(0, doc.content.size, slice);
-      } else {
-        tr.replaceRange(doc.content.size, doc.content.size, slice);
-      }
-    } else if (mode === 'replace') {
-      const openStart = pmNodes[0]?.type.name === 'paragraph' ? 1 : 0;
-      const openEnd = pmNodes.at(-1)?.type.name === 'paragraph' ? 1 : 0;
-      const slice = new Slice(Fragment.fromArray(pmNodes), openStart, openEnd);
-      const remembered = lastAgentSelectionRef.current;
-      const range =
-        selection.from < selection.to
-          ? { from: selection.from, to: selection.to }
-          : remembered && remembered.documentId === targetDocId
-            ? {
-                from: Math.max(0, Math.min(remembered.from, doc.content.size)),
-                to: Math.max(0, Math.min(remembered.to, doc.content.size)),
-              }
-            : { from: selection.to, to: selection.to };
-      tr.replaceRange(range.from, range.to, slice);
-      lastAgentSelectionRef.current = null;
-    } else {
-      const openStart = pmNodes[0]?.type.name === 'paragraph' ? 1 : 0;
-      const openEnd = pmNodes.at(-1)?.type.name === 'paragraph' ? 1 : 0;
-      if (activeEditor.isEmpty) {
-        tr.replaceRange(0, doc.content.size, new Slice(Fragment.fromArray(pmNodes), 0, 0));
-      } else {
-        tr.replaceRange(selection.to, selection.to, new Slice(Fragment.fromArray(pmNodes), openStart, openEnd));
-      }
-    }
-    activeEditor.view.dispatch(tr.scrollIntoView());
-    activeEditor.view.focus();
-  }, []);
-  const createPageFromAnswer =
-    queryClient && (onOpenDocument || router)
-      ? async (markdown: string) => {
-          const trimmed = markdown.trim();
-          if (!trimmed) return;
-          if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return;
-          const { fromMarkdown, repairMissingBlockIds } = await import('@dontskb/editor');
-          const content = repairMissingBlockIds(fromMarkdown(trimmed).content);
-          const created = await htmlDocumentApi.createDocument({
-            operationId: crypto.randomUUID(),
-            title: deriveTitleFromMarkdown(trimmed),
-            content,
-            parentId: null,
-          });
-          queryClient.setQueryData(queryKeys.documents.detail(created.id), created);
-          void queryClient.invalidateQueries({ queryKey: documentTreeQueryKey });
-          if (onOpenDocument) await onOpenDocument(created.id);
-          else if (router)
-            await router.navigate({ to: '/documents/$documentId', params: { documentId: created.id }, search: {} });
-        }
-      : undefined;
+  const {
+    agentSelection,
+    clearAgentSelection,
+    canInsertIntoDocument,
+    hasActiveSelection,
+    insertIntoDocument,
+    createPageFromAnswer,
+    askAgentContextValue,
+  } = useAgentDocumentBridge({
+    currentDocumentId,
+    documentLayout,
+    documentEditingDisabled,
+    toolbarBinding,
+    rightPanel: layout.rightPanel,
+    onOpenAgentPanel: openAgentPanel,
+    beforeWorkspaceNavigation,
+    beforeAgentEdit,
+    api: htmlDocumentApi,
+    queryClient,
+    router,
+    onOpenDocument,
+  });
   const paletteCommands: PaletteCommand[] = [
     ...(createHtml ? [{ id: 'open-html', label: '打开 HTML 文件', group: '创建' as const, run: createHtml }] : []),
     ...(onCreatePage
@@ -753,7 +664,10 @@ export function WorkspaceShell({
             ) : (
               sidebarContext
             )
-          ) : contentLayout === 'home' || contentLayout === 'all-docs' || documentLayout ? (
+          ) : contentLayout === 'home' ||
+            contentLayout === 'all-docs' ||
+            documentLayout ||
+            contentLayout === 'pending' ? (
             <Suspense
               fallback={
                 <div aria-hidden="true" className="space-y-2 px-1.5 py-1">
@@ -798,106 +712,59 @@ export function WorkspaceShell({
     setMoreOpen(false);
   };
   const overlays = (
-    <>
-      {exportDocumentId && (
-        <Suspense fallback={null}>
-          <ExportDialog
-            key={exportDocumentId}
-            treeApi={htmlDocumentApi}
-            api={exportApi}
-            workspaceId={accountScope}
-            initialDocumentIds={[exportDocumentId]}
-            returnFocusTo={moreTrigger.current}
-            beforeExport={beforeExport}
-            disabledReason={exportDisabledReason}
-            onClose={() => {
-              setExportDocumentId(null);
-            }}
-          />
-        </Suspense>
-      )}
-      {htmlWorkspace && queryClient && router && (
-        <Suspense fallback={null}>
-          <HtmlPageDialog
-            workspaceId={htmlWorkspace}
-            api={htmlDocumentApi}
-            onClose={() => setHtmlWorkspace(null)}
-            onCreated={id => {
-              void router.navigate({ to: '/documents/$documentId', params: { documentId: id }, search: {} });
-            }}
-          />
-        </Suspense>
-      )}
-      {searchMounted && (
-        <Suspense fallback={null}>
-          <CommandPalette
-            open={searchOpen}
-            query={searchInput}
-            workspaceId={accountScope}
-            documentApi={api}
-            tagsApi={tagsApi}
-            searchApi={searchApi}
-            commands={paletteCommands}
-            onCreatePageWithTitle={createPageWithTitle}
-            onPeekDocument={peekController.openPeek}
-            onQueryChange={query => {
-              setSearchInput(query);
-              onSearchQueryChange?.(query.length ? query : undefined);
-            }}
-            onOpenChange={open => {
-              setSearchOpen(open);
-              if (!open) {
-                setSearchInput('');
-                if (!searchSelection.current) onSearchQueryChange?.(undefined);
-                searchSelection.current = false;
-              }
-            }}
-            onOpenCapture={async id => {
-              searchSelection.current = true;
-              await navigate('/captures/' + id);
-            }}
-            onOpenDocument={async (id, blockId) => {
-              searchSelection.current = true;
-              await onOpenDocument?.(id, blockId);
-            }}
-          />
-        </Suspense>
-      )}
-      {peekTarget && (
-        <Suspense fallback={null}>
-          <PeekDocumentDialog
-            documentId={peekTarget.documentId}
-            targetBlockId={peekTarget.blockId}
-            api={api}
-            tagsApi={tagsApi}
-            workspaceId={accountScope}
-            onClose={() => setPeekTarget(null)}
-            onPeekDocument={peekController.openPeek}
-            onOpenFullPage={async (id, blockId) => {
-              if (onOpenDocument) await onOpenDocument(id, blockId);
-              else await navigate(`/documents/${id}${blockId ? `?block=${encodeURIComponent(blockId)}` : ''}`);
-            }}
-          />
-        </Suspense>
-      )}
-      {importOpen && (
-        <Suspense fallback={null}>
-          <ImportDialog
-            open
-            {...(importApi === undefined ? {} : { api: importApi })}
-            onClose={() => setImportOpen(false)}
-          />
-        </Suspense>
-      )}
-      {queryClient && (
-        <DocumentUndoNotice
-          api={trashApi}
-          onOpenDocument={id => {
-            void onOpenDocument?.(id);
-          }}
-        />
-      )}
-    </>
+    <WorkspaceOverlays
+      exportDocumentId={exportDocumentId}
+      onCloseExport={() => setExportDocumentId(null)}
+      moreTriggerElement={moreTrigger.current}
+      beforeExport={beforeExport}
+      exportDisabledReason={exportDisabledReason}
+      exportApi={exportApi}
+      htmlWorkspace={htmlWorkspace}
+      onCloseHtml={() => setHtmlWorkspace(null)}
+      htmlDocumentApi={htmlDocumentApi}
+      queryClient={queryClient}
+      router={router}
+      searchMounted={searchMounted}
+      searchOpen={searchOpen}
+      searchInput={searchInput}
+      onSearchInputChange={setSearchInput}
+      onSearchQueryChange={onSearchQueryChange}
+      onSearchOpenChange={setSearchOpen}
+      onResetSearchSelection={() => {
+        const hadSelection = searchSelection.current;
+        searchSelection.current = false;
+        return hadSelection;
+      }}
+      onMarkSearchSelection={() => {
+        searchSelection.current = true;
+      }}
+      accountScope={accountScope}
+      api={api}
+      tagsApi={tagsApi}
+      searchApi={searchApi}
+      paletteCommands={paletteCommands}
+      createPageWithTitle={createPageWithTitle}
+      onPeekDocument={peekController.openPeek}
+      onNavigate={navigate}
+      onOpenDocument={onOpenDocument}
+      peekTarget={peekTarget}
+      onClosePeek={() => setPeekTarget(null)}
+      importOpen={importOpen}
+      onCloseImport={() => setImportOpen(false)}
+      importApi={importApi}
+      trashApi={trashApi}
+    />
+  );
+  const agentTrigger = (
+    <Tooltip content="Agent" shortcut="⌘J">
+      <IconButton
+        label={documentLayout ? '与 Agent 讨论这篇文章' : '打开 Agent 面板'}
+        icon={<Sparkles aria-hidden="true" />}
+        aria-expanded={layout.rightPanel === 'agent'}
+        className={cn(layout.rightPanel === 'agent' && 'bg-kb-tint text-kb-primary')}
+        onClick={() => dispatch({ type: 'togglePanel', panel: 'agent' })}
+      />
+    </Tooltip>
   );
   const shell = (
     <EditorToolbarHost.Provider value={setToolbarBinding}>
@@ -954,6 +821,8 @@ export function WorkspaceShell({
                       '全部文档'
                     ) : contentLayout === 'collection' ? (
                       collectionTitle
+                    ) : contentLayout === 'pending' ? (
+                      documentTitle || ''
                     ) : (
                       '设置'
                     )
@@ -983,15 +852,7 @@ export function WorkspaceShell({
                             />
                           </Tooltip>
                         </div>
-                        <Tooltip content="Agent" shortcut="⌘J">
-                          <IconButton
-                            label="与 Agent 讨论这篇文章"
-                            icon={<Sparkles aria-hidden="true" />}
-                            aria-expanded={layout.rightPanel === 'agent'}
-                            className={cn(layout.rightPanel === 'agent' && 'bg-kb-tint text-kb-primary')}
-                            onClick={() => dispatch({ type: 'togglePanel', panel: 'agent' })}
-                          />
-                        </Tooltip>
+                        {agentTrigger}
                         <div className="hidden md:block">
                           <Tooltip content="详情" shortcut="⌘⇧I">
                             <IconButton
@@ -1096,6 +957,8 @@ export function WorkspaceShell({
                           </PopoverContent>
                         </Popover>
                       </>
+                    ) : contentLayout === 'home' || contentLayout === 'all-docs' || contentLayout === 'collection' ? (
+                      agentTrigger
                     ) : undefined
                   }
                 />
@@ -1170,7 +1033,7 @@ export function WorkspaceShell({
                     <ShellAgentPanel
                       visible
                       selection={agentSelection}
-                      onSelectionConsumed={() => setAgentSelection(undefined)}
+                      onSelectionConsumed={clearAgentSelection}
                       onOpenFullPage={href =>
                         void navigate(href).then(accepted => {
                           if (accepted) closePanel();
@@ -1184,6 +1047,7 @@ export function WorkspaceShell({
                       beforeConfirm={beforeAgentApply}
                       onInsertToDocument={canInsertIntoDocument ? insertIntoDocument : undefined}
                       onCreatePageFromAnswer={createPageFromAnswer}
+                      hasActiveSelection={hasActiveSelection}
                       onClose={closePanel}
                     />
                   </div>
@@ -1293,49 +1157,7 @@ export function WorkspaceShell({
                   aria-busy={documentLoading || documentPreparing}
                   className="editor-slot md:max-[1180px]:has-[.document-editor[data-editable=true]]:pl-9 min-h-64 text-base leading-[1.8] text-kb-fg"
                 >
-                  <AskAgentContext.Provider
-                    value={
-                      documentLayout
-                        ? {
-                            askAgent: selection => {
-                              if (selection.from < selection.to) {
-                                lastAgentSelectionRef.current = {
-                                  documentId: currentDocumentId,
-                                  from: selection.from,
-                                  to: selection.to,
-                                };
-                              }
-                              setAgentSelection({ ...selection, id: crypto.randomUUID() });
-                              if (layout.rightPanel !== 'agent') dispatch({ type: 'togglePanel', panel: 'agent' });
-                            },
-                            insertIntoDocument: canInsertIntoDocument ? insertIntoDocument : undefined,
-                            createPageFromAnswer,
-                            ...(currentDocumentId && beforeAgentEdit
-                              ? {
-                                  askAgentDiagram: async (blockId: string) => {
-                                    const baseRevision = await beforeAgentEdit();
-                                    if (agentDocument.current !== currentDocumentId) return;
-                                    setAgentSelection({
-                                      id: crypto.randomUUID(),
-                                      text: '',
-                                      workflow: {
-                                        type: 'replace_article_diagram',
-                                        documentId: currentDocumentId,
-                                        baseRevision,
-                                        blockId,
-                                      },
-                                    });
-                                    if (layout.rightPanel !== 'agent')
-                                      dispatch({ type: 'togglePanel', panel: 'agent' });
-                                  },
-                                }
-                              : {}),
-                          }
-                        : null
-                    }
-                  >
-                    {editor}
-                  </AskAgentContext.Provider>
+                  <AskAgentContext.Provider value={askAgentContextValue}>{editor}</AskAgentContext.Provider>
                 </div>
               </article>
             )}

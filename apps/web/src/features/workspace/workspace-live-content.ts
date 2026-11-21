@@ -27,6 +27,11 @@ export function createWorkspaceLiveContent() {
       snapshot = next;
       listeners.forEach(listener => listener());
     },
+    reset() {
+      if (Object.keys(snapshot).length === 0) return;
+      snapshot = {};
+      listeners.forEach(listener => listener());
+    },
   };
 }
 export const WorkspaceLiveContext = createContext<ReturnType<typeof createWorkspaceLiveContent> | null>(null);

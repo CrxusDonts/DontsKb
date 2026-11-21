@@ -1,32 +1,87 @@
-import {
-  createContext,
-  createElement,
-  type Dispatch,
-  type ReactNode,
-  type SetStateAction,
-  useContext,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
-import { createWorkspaceLiveContent, WorkspaceLiveContext } from './workspace-live-content';
+import { createContext, createElement, type ReactNode, useContext, useLayoutEffect, useRef, useState } from 'react';
+import { createWorkspaceLiveContent, type WorkspaceLiveContent, WorkspaceLiveContext } from './workspace-live-content';
 
 import { WorkspaceShell, type WorkspaceShellProps } from './workspace-shell';
 
 type ChromeProps = Omit<WorkspaceShellProps, 'editor'>;
-const WorkspaceChrome = createContext<Dispatch<SetStateAction<ChromeProps>> | null>(null);
+
+const DEFAULT_PENDING_CHROME: ChromeProps = { contentLayout: 'pending' };
+
+interface WorkspaceHostController {
+  publish: (owner: symbol, nextLive: WorkspaceLiveContent, nextChrome: ChromeProps) => number;
+  unregister: (owner: symbol, generation: number) => void;
+}
+
+const WorkspaceHostContext = createContext<WorkspaceHostController | null>(null);
 
 /** The document controller can remount without replacing the workspace chrome. */
 export const DocumentChromeRenderer = createContext<((props: WorkspaceShellProps) => ReactNode) | null>(null);
 
-export function DocumentWorkspaceHost({ children }: { children: ReactNode }) {
-  const existingChrome = useContext(WorkspaceChrome);
+function shallowEqualRecords(left: Record<string, unknown>, right: Record<string, unknown>): boolean {
+  const rightKeys = Object.keys(right);
+  return Object.keys(left).length === rightKeys.length && rightKeys.every(key => Object.is(left[key], right[key]));
+}
+
+export function DocumentWorkspaceHost({
+  children,
+  fallbackChrome = DEFAULT_PENDING_CHROME,
+}: {
+  children: ReactNode;
+  fallbackChrome?: ChromeProps;
+}) {
+  const existingHost = useContext(WorkspaceHostContext);
   const renderChrome = useContext(DocumentChromeRenderer);
-  const [chrome, setChrome] = useState<ChromeProps>({});
+  const [chrome, setChrome] = useState<ChromeProps>(fallbackChrome);
   const [live] = useState(createWorkspaceLiveContent);
-  if (existingChrome !== null) return <>{children}</>;
+  const fallbackRef = useRef<ChromeProps>(fallbackChrome);
+  fallbackRef.current = fallbackChrome;
+  const ownershipRef = useRef<{ activeOwner: symbol | null; activeGeneration: number }>({
+    activeOwner: null,
+    activeGeneration: 0,
+  });
+
+  const [controller] = useState<WorkspaceHostController>(() => ({
+    publish(owner, nextLive, nextChrome) {
+      const nextGeneration = ownershipRef.current.activeGeneration + 1;
+      ownershipRef.current.activeOwner = owner;
+      ownershipRef.current.activeGeneration = nextGeneration;
+      live.publish(nextLive);
+      setChrome(previous =>
+        shallowEqualRecords(previous as Record<string, unknown>, nextChrome as Record<string, unknown>)
+          ? previous
+          : nextChrome,
+      );
+      return nextGeneration;
+    },
+    unregister(owner, generation) {
+      // Ignore stale cleanups from a previous generation or after another route took ownership.
+      if (ownershipRef.current.activeOwner !== owner || ownershipRef.current.activeGeneration !== generation) {
+        return;
+      }
+      ownershipRef.current.activeOwner = null;
+      live.reset();
+      const nextFallback = fallbackRef.current;
+      setChrome(previous =>
+        shallowEqualRecords(previous as Record<string, unknown>, nextFallback as Record<string, unknown>)
+          ? previous
+          : nextFallback,
+      );
+    },
+  }));
+
+  useLayoutEffect(() => {
+    if (ownershipRef.current.activeOwner !== null) return;
+    const nextFallback = fallbackRef.current;
+    setChrome(previous =>
+      shallowEqualRecords(previous as Record<string, unknown>, nextFallback as Record<string, unknown>)
+        ? previous
+        : nextFallback,
+    );
+  }, [fallbackChrome]);
+
+  if (existingHost !== null) return <>{children}</>;
   return (
-    <WorkspaceChrome.Provider value={setChrome}>
+    <WorkspaceHostContext.Provider value={controller}>
       <WorkspaceLiveContext.Provider value={live}>
         {renderChrome ? (
           createElement(renderChrome, { ...chrome, editor: children })
@@ -34,28 +89,24 @@ export function DocumentWorkspaceHost({ children }: { children: ReactNode }) {
           <WorkspaceShell {...chrome} editor={children} />
         )}
       </WorkspaceLiveContext.Provider>
-    </WorkspaceChrome.Provider>
+    </WorkspaceHostContext.Provider>
   );
 }
 
 export function WorkspaceContent({ editor, ...chrome }: WorkspaceShellProps) {
-  const setChrome = useContext(WorkspaceChrome);
-  const live = useContext(WorkspaceLiveContext);
+  const controller = useContext(WorkspaceHostContext);
   const latest = useRef(chrome);
   const callbacks = useRef(new Map<string, (...args: unknown[]) => unknown>());
+  const ownerRef = useRef<symbol | null>(null);
+  ownerRef.current ??= Symbol('workspace-content');
+  const publishedGenerationRef = useRef(0);
+
   useLayoutEffect(() => {
+    if (!controller || !ownerRef.current) return;
     // Publish callbacks only after commit; stable wrappers must not expose an
     // abandoned concurrent render's closures to navigation or save guards.
     latest.current = chrome;
     const { documentContent, history, currentPageAction, referenceTargets, backlinks, ...shell } = chrome;
-    live?.publish({
-      currentDocumentId: chrome.currentDocumentId,
-      documentContent,
-      history,
-      currentPageAction,
-      referenceTargets,
-      backlinks,
-    });
     const stable: Record<string, unknown> = { ...shell, hasDocumentContent: documentContent !== undefined };
     for (const [key, value] of Object.entries(shell)) {
       if (typeof value !== 'function') continue;
@@ -69,12 +120,27 @@ export function WorkspaceContent({ editor, ...chrome }: WorkspaceShellProps) {
       }
       stable[key] = callback;
     }
-    setChrome?.(previous =>
-      Object.keys(previous).length === Object.keys(stable).length &&
-      Object.keys(stable).every(key => Object.is((previous as Record<string, unknown>)[key], stable[key]))
-        ? previous
-        : (stable as ChromeProps),
+    publishedGenerationRef.current = controller.publish(
+      ownerRef.current,
+      {
+        currentDocumentId: chrome.currentDocumentId,
+        documentContent,
+        history,
+        currentPageAction,
+        referenceTargets,
+        backlinks,
+      },
+      stable as ChromeProps,
     );
   });
+
+  useLayoutEffect(() => {
+    const owner = ownerRef.current;
+    if (!controller || !owner) return;
+    return () => {
+      controller.unregister(owner, publishedGenerationRef.current);
+    };
+  }, [controller]);
+
   return editor;
 }

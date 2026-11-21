@@ -337,11 +337,36 @@ it('shows Ask Agent only with context, opens InlineAiPopover, and passes the sel
   });
 });
 
-it('hides an already visible toolbar immediately when composition starts', async () => {
+it('hides an already visible toolbar immediately when composition starts without unmounting BubbleMenu, and recovers on compositionend', async () => {
   const current = await selectParagraph();
+  const unregisterSpy = vi.spyOn(current, 'unregisterPlugin');
   await screen.findByRole('toolbar', { name: '文字格式' });
   fireEvent.compositionStart(current.view.dom);
   await waitFor(() => expect(screen.queryByRole('toolbar', { name: '文字格式' })).not.toBeInTheDocument());
+  expect(unregisterSpy).not.toHaveBeenCalled();
+
+  fireEvent.compositionEnd(current.view.dom);
+  expect(await screen.findByRole('toolbar', { name: '文字格式' })).toBeVisible();
+});
+
+it('auto-clears the readonly quote copied status notice', async () => {
+  const user = userEvent.setup();
+  vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+  const current = renderToolbar(textDocument, 'readonly-document');
+  act(() => {
+    current.setEditable(false);
+    const range = document.createRange();
+    const text = current.view.dom.querySelector('p')!.firstChild!;
+    range.setStart(text, 0);
+    range.setEnd(text, 8);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+    current.commands.setTextSelection({ from: 1, to: 9 });
+  });
+  await user.click(await screen.findByRole('button', { name: '引用选区' }));
+  expect(screen.getByRole('status')).toHaveTextContent('已复制引用');
+
+  await waitFor(() => expect(screen.queryByText('已复制引用')).not.toBeInTheDocument(), { timeout: 3500 });
 });
 
 it('shows the toolbar when a previously dismissed range is selected again', async () => {

@@ -1,6 +1,8 @@
 import { cn } from '@dontskb/ui/kit/cn';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
+import { useLocation, useRouter } from '@tanstack/react-router';
 import { readInitialShellLayout } from '../features/shell/shell-layout-state';
+import { LoadingPlaceholder } from '../ui/loading-placeholder';
 
 export type RouteSkeletonVariant =
   | 'home'
@@ -107,7 +109,7 @@ function HomeBodySkeleton() {
 
 function DocumentBodySkeleton() {
   return (
-    <div className="mx-auto box-border w-full max-w-[740px] px-6 pt-12 pb-16 sm:px-10">
+    <div className="mx-auto box-border w-full max-w-[680px] px-5 pt-9 pb-16 md:px-10">
       <Skeleton className="mb-8 h-9 w-3/5 rounded-lg" />
       <div className="space-y-4">
         <Skeleton className="h-3.5 w-11/12 rounded-full" />
@@ -309,6 +311,7 @@ export function RouteShellSkeleton({
 }) {
   const { sidebarCollapsed } = readInitialShellLayout();
   const hideHeaderBorder = variant === 'agent-hero';
+  const hideDesktopTopBar = variant === 'settings' || variant === 'captures' || variant === 'blog';
   return (
     <div
       role="status"
@@ -324,9 +327,11 @@ export function RouteShellSkeleton({
       )}
       <div className="workspace-main bg-kb-surface flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden md:rounded-kb-surface md:shadow-kb-surface max-md:pb-[calc(58px+env(safe-area-inset-bottom))]">
         <div
+          data-route-skeleton-topbar
           className={cn(
             'flex h-[46px] shrink-0 items-center justify-between border-b px-4',
             hideHeaderBorder ? 'border-transparent' : 'border-kb-line',
+            hideDesktopTopBar && 'md:hidden',
           )}
         >
           <Skeleton className="h-4 w-28 rounded-full bg-kb-subtle" />
@@ -384,24 +389,42 @@ export function AllDocsInlinePending() {
   );
 }
 
+export function DocumentInlinePending() {
+  return (
+    <div className="mx-auto w-full max-w-[680px] px-5 pt-9 md:px-10">
+      <LoadingPlaceholder article label="正在加载文档…" />
+    </div>
+  );
+}
+
 export function DocumentRoutePending() {
   return <RouteShellSkeleton variant="document" label="正在载入文档…" />;
 }
 
-export function KnowledgeRoutePending() {
-  const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
+function resolveKnowledgePending(pathname: string) {
   if (pathname === '/all-docs') return <AllDocsRoutePending />;
   if (pathname.startsWith('/documents/')) return <DocumentRoutePending />;
   return <HomeRoutePending />;
+}
+
+function RouterLocationKnowledgeRoutePending() {
+  const pathname = useLocation({ select: location => location.pathname });
+  return resolveKnowledgePending(pathname);
+}
+
+export function KnowledgeRoutePending() {
+  const router = useRouter({ warn: false });
+  if (router) return <RouterLocationKnowledgeRoutePending />;
+  const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
+  return resolveKnowledgePending(pathname);
 }
 
 export function CapturesRoutePending() {
   return <RouteShellSkeleton variant="captures" label="正在载入收集箱…" />;
 }
 
-export function AgentRoutePending() {
-  const hasConversation =
-    typeof window !== 'undefined' && Boolean(new URLSearchParams(window.location.search).get('c'));
+function resolveAgentPending(searchStr: string) {
+  const hasConversation = Boolean(new URLSearchParams(searchStr).get('c'));
   return (
     <RouteShellSkeleton
       variant={hasConversation ? 'agent-conversation' : 'agent-hero'}
@@ -410,10 +433,43 @@ export function AgentRoutePending() {
   );
 }
 
+function RouterLocationAgentRoutePending() {
+  const searchStr = useLocation({ select: location => location.searchStr });
+  return resolveAgentPending(searchStr);
+}
+
+export function AgentRoutePending() {
+  const router = useRouter({ warn: false });
+  if (router) return <RouterLocationAgentRoutePending />;
+  const searchStr = typeof window !== 'undefined' ? window.location.search : '';
+  return resolveAgentPending(searchStr);
+}
+
 export function BlogRoutePending() {
   return <RouteShellSkeleton variant="blog" label="正在载入博客…" />;
 }
 
 export function SettingsRoutePending() {
   return <RouteShellSkeleton variant="settings" label="正在载入设置…" />;
+}
+
+export function ToolRoutePending() {
+  return (
+    <main
+      role="status"
+      aria-label="正在载入扩展工具…"
+      aria-busy="true"
+      className="grid min-h-dvh place-items-center bg-kb-shell px-4 py-8 text-kb-fg"
+    >
+      <span className="sr-only">正在载入扩展工具…</span>
+      <div className="w-full max-w-md space-y-4 rounded-kb-surface border border-kb-line bg-kb-surface p-6 shadow-kb-surface">
+        <Skeleton className="h-5 w-32 rounded-md" />
+        <Skeleton className="h-24 w-full rounded-kb-card bg-kb-subtle" />
+        <div className="flex justify-end gap-2">
+          <Skeleton className="h-9 w-20 rounded-kb-control bg-kb-subtle" />
+          <Skeleton className="h-9 w-24 rounded-kb-control" />
+        </div>
+      </div>
+    </main>
+  );
 }

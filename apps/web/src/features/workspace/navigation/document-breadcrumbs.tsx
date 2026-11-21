@@ -1,23 +1,13 @@
 import { Button } from '@dontskb/ui/kit/button';
 import { useQuery } from '@tanstack/react-query';
+import { queryKeys } from '../../../app/query-keys';
+import { collectDocumentAncestors } from '../../documents/document-contract';
 import type { DocumentApi } from '../../documents/use-document';
 import { useDocumentDisplayTitle } from '../../navigation/document-display-title';
 import type { DocumentTreeItem } from '../tree/document-tree';
-import { documentTreeQueryKey } from '../tree/use-document-tree';
 
 export function documentAncestors(items: readonly DocumentTreeItem[], currentId?: string): DocumentTreeItem[] {
-  const byId = new Map(items.map(item => [item.id, item]));
-  const visited = new Set([currentId]);
-  const ancestors: DocumentTreeItem[] = [];
-  let parentId = currentId === undefined ? undefined : byId.get(currentId)?.parentId;
-  while (parentId && !visited.has(parentId)) {
-    visited.add(parentId);
-    const parent = byId.get(parentId);
-    if (!parent) break;
-    ancestors.unshift(parent);
-    parentId = parent.parentId;
-  }
-  return ancestors;
+  return collectDocumentAncestors(items, currentId);
 }
 
 type Props = {
@@ -98,7 +88,7 @@ export function DocumentBreadcrumbs(props: Props & { api?: DocumentApi | undefin
 }
 function ConnectedPath({ api, ...props }: Props & { api: DocumentApi }) {
   const displayTitle = useDocumentDisplayTitle();
-  const tree = useQuery({ queryKey: documentTreeQueryKey, queryFn: () => api.listDocumentTree() });
+  const tree = useQuery({ queryKey: queryKeys.documents.tree, queryFn: () => api.listDocumentTree() });
   const items = (tree.data ?? []).filter(
     item => props.workspaceId === undefined || item.workspaceId === props.workspaceId,
   );

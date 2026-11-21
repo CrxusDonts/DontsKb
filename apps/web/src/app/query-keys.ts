@@ -2,6 +2,10 @@ export const queryKeys = {
   documents: {
     root: ['document'] as const,
     detail: (documentId: string) => ['document', documentId] as const,
+    allDocsRoot: ['document', 'all-docs'] as const,
+    allDocsList: (accountScope?: string) => ['document', 'all-docs', 'list', accountScope ?? 'default'] as const,
+    allDocsTag: (tagKey: string, accountScope?: string) =>
+      ['document', 'all-docs', 'tag', accountScope ?? 'default', tagKey] as const,
     tree: ['document-tree'] as const,
     trash: ['document-trash'] as const,
     versionsRoot: ['document-versions'] as const,

@@ -1,16 +1,17 @@
-import { isImeComposing } from '../../../ui/ime';
-import { History, Plus } from 'lucide-react';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button } from '@dontskb/ui/kit/button';
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@dontskb/ui/kit/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { Segmented } from '@dontskb/ui/kit/segmented';
-import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@dontskb/ui/kit/select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
 import { useQueryClient } from '@tanstack/react-query';
+import { History, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { EmptyState } from '../../../ui/empty-state';
+import { isImeComposing } from '../../../ui/ime';
 import { LoadingPlaceholder } from '../../../ui/loading-placeholder';
 import { detachNotificationRetry, type NotificationInput, notify } from '../../../ui/notifications';
 import { DocumentEditor } from '../../editor/document-editor';
+import { formatShortDateTime } from '../document-contract';
 import type { DocumentVersionSnapshot } from './use-document-versions';
 import {
   type DocumentVersionApi,
@@ -39,13 +40,6 @@ const reasonLabels = {
   'before-change': '外部修改前',
   change: '外部修改',
 } as const;
-
-const dateFormatter = new Intl.DateTimeFormat('zh-CN', {
-  month: 'short',
-  day: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-});
 
 const ignorePreviewChanges = () => undefined;
 
@@ -269,8 +263,8 @@ export function VersionHistory({
                         key={documentVersionKey(version)}
                         value={documentVersionKey(version)}
                       >
-                        {dateFormatter.format(new Date(version.savedAt ?? version.createdAt!))} · 修订{' '}
-                        {version.revision} · {version.summary || version.title}
+                        {formatShortDateTime(version.savedAt ?? version.createdAt) ?? ''} · 修订 {version.revision} ·{' '}
+                        {version.summary || version.title}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -294,7 +288,7 @@ export function VersionHistory({
                   >
                     <span className="grid min-w-0 gap-1.5">
                       <time className="text-[13px]" dateTime={version.savedAt ?? version.createdAt}>
-                        {dateFormatter.format(new Date(version.savedAt ?? version.createdAt!))}
+                        {formatShortDateTime(version.savedAt ?? version.createdAt) ?? ''}
                       </time>
                       <span className="flex flex-wrap items-center gap-2 text-xs text-kb-fg-muted">
                         <Badge>

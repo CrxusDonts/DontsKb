@@ -39,6 +39,10 @@ export function useWorkspaceShortcuts(options: {
     onShortcuts,
     dialogSelector,
   } = options;
+  const hasModalDialog = () =>
+    Array.from(document.querySelectorAll(dialogSelector)).some(
+      node => !node.hasAttribute('data-shell-right-panel-sheet'),
+    );
   const togglePanel = (panel: 'agent' | 'details') => {
     if (closeDrawerOnPanelToggle) dispatch({ type: 'setDrawer', open: false });
     dispatch({ type: 'togglePanel', panel });
@@ -51,16 +55,28 @@ export function useWorkspaceShortcuts(options: {
           ...(onCreatePage
             ? {
                 onCreatePage: () => {
-                  if (!document.querySelector(dialogSelector)) onCreatePage();
+                  if (!hasModalDialog()) onCreatePage();
                 },
               }
             : {}),
           onShortcutHelp: () => {
-            if (!document.querySelector(dialogSelector)) onShortcuts();
+            if (!hasModalDialog()) onShortcuts();
           },
           onToggleSidebar: () => dispatch({ type: 'toggleSidebar' }),
-          ...(detailsEnabled ? { onDetails: () => togglePanel('details') } : {}),
-          ...(agentPanelEnabled ? { onAgent: () => togglePanel('agent') } : {}),
+          ...(detailsEnabled
+            ? {
+                onDetails: () => {
+                  if (!hasModalDialog()) togglePanel('details');
+                },
+              }
+            : {}),
+          ...(agentPanelEnabled
+            ? {
+                onAgent: () => {
+                  if (!hasModalDialog()) togglePanel('agent');
+                },
+              }
+            : {}),
         },
   );
   return { togglePanel };

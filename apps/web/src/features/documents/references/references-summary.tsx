@@ -1,4 +1,4 @@
-import { type EditorDocument, extractPlainText } from '@dontskb/editor';
+import type { EditorDocument } from '@dontskb/editor';
 import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { QueryClientContext, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -8,6 +8,7 @@ import { useBackendClient } from '../../../app/providers';
 import { getPlatform } from '../../../platform/runtime';
 import { isImeComposing } from '../../../ui/ime';
 import { useWorkspaceLiveContent } from '../../workspace/workspace-live-content';
+import { countDocumentCharacters } from '../document-contract';
 import { TagEditor } from '../tags/tag-editor';
 import {
   createDocumentTagsApi,
@@ -182,10 +183,7 @@ export function ReferencesSummary({
     incoming && !incoming.isPending && !incoming.error
       ? new Set(incoming.items.map(item => item.sourceDocumentId)).size
       : undefined;
-  const characters = useMemo(
-    () => (current ? Array.from(extractPlainText(current).replace(/\s/g, '')).length : undefined),
-    [current],
-  );
+  const characters = useMemo(() => (current ? countDocumentCharacters(current) : undefined), [current]);
   const pending = characters === undefined || outgoingCount === undefined || incomingCount === undefined;
   const failed = Boolean(currentTargets?.error || incoming?.error);
   const renderInlineTags = queryClient !== null && (showTags || tagsApi !== undefined);

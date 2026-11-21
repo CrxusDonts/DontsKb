@@ -20,6 +20,8 @@
     "features/documents/editing/use-document-editing-session.ts",
     "features/documents/editing/use-document-history-departure.ts",
     "features/documents/history/use-document-versions.ts",
+    "features/documents/peek-document-context.ts",
+    "features/documents/peek-document-dialog.tsx",
     "features/documents/references/backlinks-panel.tsx",
     "features/documents/references/document-link-target.ts",
     "features/documents/references/document-references.ts",
@@ -51,6 +53,7 @@
     "features/personal-agent/settings/connection-settings.tsx"
   ],
   "workspace": [
+    "features/workspace/all-docs-view.tsx",
     "features/workspace/document-title-input.tsx",
     "features/workspace/modal-focus.ts",
     "features/workspace/navigation/document-breadcrumbs.tsx",

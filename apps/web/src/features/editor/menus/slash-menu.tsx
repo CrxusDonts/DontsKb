@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { type ComponentType, Fragment } from 'react';
 
+import type { EditorAiIntent } from '../selection/editor-ai-intents';
 import { type SlashItem, type SlashItemId, slashItemCategoryLabels } from './slash-items';
 import { useCommandMenuPosition } from './use-command-menu-position';
 
@@ -33,6 +34,8 @@ interface SlashMenuProps {
   selectedIndex: number;
   anchor: VirtualElement;
   onSelect: (item: SlashItem, trigger?: HTMLElement) => void;
+  aiIntents?: readonly EditorAiIntent[] | undefined;
+  onSelectAiIntent?: ((intent: EditorAiIntent, trigger?: HTMLElement) => void) | undefined;
   query?: string;
 }
 
@@ -69,7 +72,15 @@ export const commandQueryClass =
 export const commandHintsClass =
   'flex justify-between border-t border-kb-line px-2 py-1.5 text-[11px] text-kb-fg-muted';
 
-export function SlashMenu({ items, selectedIndex, anchor, onSelect, query = '' }: SlashMenuProps) {
+export function SlashMenu({
+  items,
+  selectedIndex,
+  anchor,
+  onSelect,
+  aiIntents,
+  onSelectAiIntent,
+  query = '',
+}: SlashMenuProps) {
   const ref = useCommandMenuPosition(anchor, selectedIndex);
   return (
     <div
@@ -127,6 +138,25 @@ export function SlashMenu({ items, selectedIndex, anchor, onSelect, query = '' }
                   </span>
                 ) : null}
               </button>
+              {item.id === 'ask-ai' && aiIntents && aiIntents.length > 0 && onSelectAiIntent ? (
+                <div
+                  role="group"
+                  aria-label="快捷 AI 意图"
+                  className="mt-0.5 mb-1 flex flex-wrap gap-1 px-2 pt-0.5 pb-1"
+                >
+                  {aiIntents.map(intent => (
+                    <button
+                      key={intent.id}
+                      type="button"
+                      onPointerDown={event => event.preventDefault()}
+                      onClick={event => onSelectAiIntent(intent, event.currentTarget)}
+                      className="inline-flex h-6 cursor-pointer items-center rounded-md border border-kb-line bg-kb-subtle/60 px-2 text-[11px] font-medium text-kb-fg-muted transition-colors duration-(--kb-dur-fast) hover:border-kb-primary/35 hover:bg-kb-tint hover:text-kb-tint-fg"
+                    >
+                      {intent.label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
             </Fragment>
           );
         })

@@ -636,3 +636,33 @@ it('shows a live preview pane and quick-creates a page when no exact title match
   await userEvent.click(createButton);
   expect(onOpenChange).toHaveBeenCalledWith(false);
 });
+
+it('normalizes updatedAfter search filters to local start-of-day ISO timestamps', async () => {
+  const user = userEvent.setup();
+  const searchDocuments = vi.fn(
+    async (
+      _query: string,
+      _cursor: string | null,
+      _signal?: AbortSignal,
+      _filters?: { scope?: string; updatedAfter?: string },
+    ) => ({ items: [result()], nextCursor: null }),
+  );
+  renderDialog({ initiallyOpen: true, initialQuery: 'notes', api: { searchDocuments } });
+  await screen.findByRole('option', { name: /Architecture notes/ });
+
+  await user.click(screen.getByRole('radio', { name: '页面' }));
+  await user.click(screen.getByRole('button', { name: '筛选' }));
+  await user.click(screen.getByRole('combobox', { name: '筛选更新时间' }));
+  await user.click(screen.getByRole('option', { name: '最近 7 天' }));
+
+  await waitFor(() =>
+    expect(searchDocuments).toHaveBeenLastCalledWith('notes', null, expect.any(AbortSignal), {
+      scope: 'documents',
+      updatedAfter: expect.any(String),
+    }),
+  );
+  const filters = searchDocuments.mock.lastCall?.[3];
+  const parsed = new Date(filters?.updatedAfter ?? '');
+  expect(Number.isNaN(parsed.getTime())).toBe(false);
+  expect([parsed.getHours(), parsed.getMinutes(), parsed.getSeconds(), parsed.getMilliseconds()]).toEqual([0, 0, 0, 0]);
+});

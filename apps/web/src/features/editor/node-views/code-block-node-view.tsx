@@ -27,7 +27,7 @@ import {
   normalizeSyntaxLanguage,
   syntaxLanguageLabel,
   syntaxLanguages,
-} from './syntax-languages';
+} from '../../../ui/syntax-languages';
 
 type CopyStatus = 'copied' | 'failed' | null;
 const plainTextOption = '__plain__';

@@ -379,6 +379,7 @@ export function AppShell({
           {(!reducedMotion || panelModal) && (
             <SheetContent
               side="right"
+              data-shell-right-panel-sheet=""
               onKeyDownCapture={event => dismissSheet(event, () => onCloseRightPanel?.())}
               aria-describedby={undefined}
               className={cn(

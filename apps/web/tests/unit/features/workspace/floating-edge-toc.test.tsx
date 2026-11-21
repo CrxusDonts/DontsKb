@@ -52,4 +52,23 @@ describe('FloatingEdgeToc', () => {
     expect(screen.queryByRole('navigation', { name: '悬浮大纲目录' })).not.toBeInTheDocument();
     expect(trigger).toHaveFocus();
   });
+
+  it('skips redundant DOM scrollIntoView when onOpen owns block navigation', async () => {
+    const scrollIntoView = vi.fn();
+    const root = document.createElement('div');
+    const contentEl = document.createElement('div');
+    contentEl.className = 'document-editor-content';
+    const heading = document.createElement('h2');
+    heading.setAttribute('data-blockid', 'h-2');
+    heading.scrollIntoView = scrollIntoView;
+    contentEl.appendChild(heading);
+    root.appendChild(contentEl);
+
+    const open = vi.fn();
+    render(<FloatingEdgeToc documentId="doc-1" content={outlineDoc} editorRoot={{ current: root }} onOpen={open} />);
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '展开悬浮大纲' }).parentElement!);
+    await userEvent.click(screen.getByRole('button', { name: '设计原则' }));
+    expect(open).toHaveBeenCalledWith('doc-1', 'h-2');
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
 });

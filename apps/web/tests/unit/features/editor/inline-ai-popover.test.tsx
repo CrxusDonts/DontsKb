@@ -114,4 +114,21 @@ describe('InlineAiPopover', () => {
     expect(onOpenChange).toHaveBeenLastCalledWith(false);
     expect(currentEditor.isFocused).toBe(true);
   });
+
+  it('guards against dispatching into a destroyed editor when closing or submitting intents', async () => {
+    const { editor: currentEditor, onOpenChange, askAgent } = renderInlineAi();
+    currentEditor.destroy();
+    expect(() =>
+      fireEvent.keyDown(screen.getByRole('dialog', { name: '就地 AI 快捷动作' }), { key: 'Escape' }),
+    ).not.toThrow();
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+
+    await userEvent.click(screen.getByRole('menuitem', { name: '润色表达' }));
+    expect(askAgent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: '这是一段需要润色和',
+        prompt: INLINE_AI_INTENTS[0]!.prompt,
+      }),
+    );
+  });
 });

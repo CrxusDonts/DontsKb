@@ -9,7 +9,7 @@ import { queryKeys } from '../../app/query-keys';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { authSession } from '../auth/auth-client';
 import type { DocumentSnapshot } from '../documents/document-contract';
-import { PeekDocumentContext } from '../documents/peek-document-dialog';
+import { PeekDocumentContext } from '../documents/peek-document-context';
 
 type PreviewDocument = { title: string; content: unknown };
 type Props = {

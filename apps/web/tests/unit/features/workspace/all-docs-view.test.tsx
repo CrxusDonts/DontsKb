@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { queryKeys, workspaceContentQueryRoots } from '../../../../src/app/query-keys';
 import type { DocumentTagsApi } from '../../../../src/features/documents/tags/use-document-tags';
 import { type AllDocsDataApi, AllDocsView } from '../../../../src/features/workspace/all-docs-view';
 import type { DocumentTreeItem } from '../../../../src/features/workspace/tree/document-tree';
@@ -103,5 +104,96 @@ describe('AllDocsView', () => {
 
     await user.click(screen.getByRole('button', { name: '清除标签筛选' }));
     expect(onTagChange).toHaveBeenCalledWith(undefined);
+  });
+
+  it('scopes queries under queryKeys.documents, handles tag load errors, unknown tags, 100-item truncation, and pointerdown prefetch', async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const onPrefetchDocument = vi.fn();
+    const onTagChange = vi.fn();
+    const manyDocs = Array.from({ length: 100 }, (_, index) => ({
+      id: `doc-${index}`,
+      title: `文档 ${index}`,
+      updatedAt: '2026-11-21T08:00:00.000Z',
+      revision: 1,
+    }));
+
+    const view = render(
+      <QueryClientProvider client={queryClient}>
+        <AllDocsView
+          items={treeItems}
+          treePending={false}
+          treeError={null}
+          retryTree={vi.fn()}
+          onTagChange={onTagChange}
+          onCreate={vi.fn()}
+          onOpenDocument={vi.fn()}
+          onPrefetchDocument={onPrefetchDocument}
+          tagsApi={tagsApi}
+          allDocsApi={{
+            listDocuments: async () => manyDocs,
+            listTagDocuments: async () => [],
+          }}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('当前最多展示最近 100 篇文档；可输入关键词缩小筛选范围。')).toBeVisible();
+    const cachedKeys = queryClient
+      .getQueryCache()
+      .getAll()
+      .map(entry => String(entry.queryKey[0]));
+    expect(cachedKeys).toContain(queryKeys.documents.root[0]);
+    expect(workspaceContentQueryRoots.has(queryKeys.documents.root[0])).toBe(true);
+
+    fireEvent.pointerDown(screen.getByRole('button', { name: /^文档 0/ }));
+    expect(onPrefetchDocument).toHaveBeenCalledWith('doc-0');
+
+    // Unknown ?tag= resolves cleanly to a missing-tag state with clear action.
+    view.rerender(
+      <QueryClientProvider client={queryClient}>
+        <AllDocsView
+          items={treeItems}
+          treePending={false}
+          treeError={null}
+          retryTree={vi.fn()}
+          activeTag="不存在的标签"
+          onTagChange={onTagChange}
+          onCreate={vi.fn()}
+          onOpenDocument={vi.fn()}
+          tagsApi={tagsApi}
+          allDocsApi={allDocsApi}
+        />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText(/未找到标签“不存在的标签”/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: '清除筛选' }));
+    expect(onTagChange).toHaveBeenCalledWith(undefined);
+
+    // Workspace tags query failure surfaces an alert rather than hanging silently.
+    const failingClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={failingClient}>
+        <AllDocsView
+          items={treeItems}
+          treePending={false}
+          treeError={null}
+          retryTree={vi.fn()}
+          activeTag="架构"
+          onTagChange={vi.fn()}
+          onCreate={vi.fn()}
+          onOpenDocument={vi.fn()}
+          tagsApi={{
+            listWorkspaceTags: async () => {
+              throw new Error('tags offline');
+            },
+            listDocumentTags: async () => [],
+            replaceDocumentTags: async () => [],
+          }}
+          allDocsApi={allDocsApi}
+        />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent('暂时无法加载文档列表。');
   });
 });

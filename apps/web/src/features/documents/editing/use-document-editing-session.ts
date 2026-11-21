@@ -7,6 +7,9 @@ import { publishDocumentUndo } from '../../trash/document-undo';
 import type { TrashApi } from '../../trash/trash-api';
 import type { DocumentTreeItem } from '../../workspace/tree/document-tree';
 import { documentTreeQueryKey } from '../../workspace/tree/use-document-tree';
+import { PageCreation } from '../creation/page-creation';
+import type { DocumentVersionApi } from '../history/use-document-versions';
+import type { DocumentApi, DocumentSnapshot, MoveDocumentInput } from '../use-document';
 import {
   confirmDocumentDeparture,
   type DocumentDepartureOptions,
@@ -19,10 +22,7 @@ import {
   requireServerSaved,
 } from './document-operation-policy';
 import { type DocumentDraft, type DraftRepository, UnsupportedDraftContentVersionError } from './draft-store';
-import { PageCreation } from '../creation/page-creation';
 import { SaveController } from './save-controller';
-import type { DocumentApi, DocumentSnapshot, MoveDocumentInput } from '../use-document';
-import type { DocumentVersionApi } from '../history/use-document-versions';
 
 type DraftRecoveryState =
   | { kind: 'checking' }
@@ -113,6 +113,7 @@ export function useDocumentEditingSession({
     fallback?: DocumentSnapshot,
   ) => {
     void queryClient.invalidateQueries({ queryKey: queryKeys.documents.backlinksRoot });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.documents.allDocsRoot });
     updateNavigationTitle(queryClient, document.id, snapshot.title);
     queryClient.setQueryData<DocumentSnapshot>(['document', document.id], cached => {
       // 页面离开后完成的自动保存不能重建已清除的缓存；只有明确替换快照时才初始化缺失项。
@@ -557,6 +558,7 @@ export function useDocumentEditingSession({
       queryClient.invalidateQueries({ queryKey: queryKeys.workspaceTags.root }),
       queryClient.invalidateQueries({ queryKey: queryKeys.documents.tagsRoot }),
       queryClient.invalidateQueries({ queryKey: queryKeys.documents.backlinksRoot }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.documents.allDocsRoot }),
       queryClient.invalidateQueries({ queryKey: queryKeys.documents.trash }),
     ]);
   };
