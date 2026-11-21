@@ -146,7 +146,7 @@ describe('SelectionToolbar', () => {
     expect(currentEditor.getJSON().content?.[0]?.attrs?.blockId).toBe('link-paragraph');
   });
 
-  it('highlights selected text while preserving focus, selection and block identity', async () => {
+  it('highlights selected text from the primary color popover while preserving focus, selection and block identity', async () => {
     const currentEditor = renderToolbar({
       type: 'doc',
       content: [
@@ -161,8 +161,8 @@ describe('SelectionToolbar', () => {
     currentEditor.commands.setTextSelection({ from: 1, to: 9 });
     await waitFor(() => expect(screen.getByLabelText('文字格式')).toBeVisible());
 
-    await userEvent.click(screen.getByRole('button', { name: '更多格式' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: '高亮' }));
+    await userEvent.click(screen.getByRole('button', { name: '文字色与高亮' }));
+    await userEvent.click(screen.getByRole('button', { name: '高亮' }));
 
     expect(currentEditor.isFocused).toBe(true);
     expect(currentEditor.state.selection).toMatchObject({ from: 1, to: 9 });
@@ -217,14 +217,29 @@ it.each([
   ['下划线', 'underline'],
   ['删除线', 'strike'],
   ['行内代码', 'code'],
-  ['高亮', 'highlight'],
-  ['文字色：蓝色', 'textColor'],
-] as const)('more formatting executes %s on the retained selection', async (label, mark) => {
+] as const)('primary toolbar executes %s in one click on the retained selection', async (label, mark) => {
   const current = await selectParagraph();
-  await userEvent.click(await screen.findByRole('button', { name: '更多格式' }));
-  await userEvent.click(screen.getByRole('menuitem', { name: label }));
+  await userEvent.click(await screen.findByRole('button', { name: label }));
   expect(current.isActive(mark)).toBe(true);
-  if (mark === 'textColor') expect(current.getAttributes(mark).color).toBe('#245ea8');
+  expect(current.state.selection).toMatchObject({ from: 1, to: 9 });
+  expect(current.isFocused).toBe(true);
+});
+it('color popover applies text color and background highlight swatches and supports resetting them', async () => {
+  const current = await selectParagraph();
+  await userEvent.click(await screen.findByRole('button', { name: '文字色与高亮' }));
+  await userEvent.click(screen.getByRole('button', { name: '文字色：蓝色' }));
+  expect(current.isActive('textColor')).toBe(true);
+  expect(current.getAttributes('textColor').color).toBe('#245ea8');
+
+  await userEvent.click(screen.getByRole('button', { name: '高亮：绿色' }));
+  expect(current.isActive('highlight')).toBe(true);
+  expect(current.getAttributes('highlight').color).toBe('#dcecdf');
+
+  await userEvent.click(screen.getByRole('button', { name: '默认文字色' }));
+  expect(current.isActive('textColor')).toBe(false);
+
+  await userEvent.click(screen.getByRole('button', { name: '无背景高亮' }));
+  expect(current.isActive('highlight')).toBe(false);
   expect(current.state.selection).toMatchObject({ from: 1, to: 9 });
 });
 it.each([

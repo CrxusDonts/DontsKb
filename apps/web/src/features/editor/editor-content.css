@@ -24,7 +24,11 @@
   }
 
   .document-editor-content > * + * {
-    margin-block-start: 0.75em;
+    margin-block-start: 0.8em;
+  }
+
+  .document-editor-content > :is(h1, h2, h3):first-child {
+    margin-block-start: 0.3em;
   }
 
   .document-editor-content p {
@@ -36,7 +40,7 @@
   .document-editor-content h3 {
     color: var(--kb-fg);
     font-weight: 600;
-    letter-spacing: -0.015em;
+    letter-spacing: -0.018em;
     text-wrap: balance;
   }
 
@@ -45,25 +49,26 @@
   }
 
   .document-editor-content h1 {
-    margin-block-start: 1.6em;
-    margin-block-end: 0.65em;
-    font-weight: 600;
-    font-size: clamp(1.5rem, 2.25vw, 1.875rem);
-    line-height: 1.25;
+    margin-block-start: 1.8em;
+    margin-block-end: 0.6em;
+    font-weight: 650;
+    font-size: clamp(1.625rem, 2.3vw, 1.875rem);
+    line-height: 1.24;
   }
 
   .document-editor-content h2 {
-    margin-block-start: 1.7em;
-    margin-block-end: 0.6em;
-    font-weight: 600;
-    font-size: 19px;
-    line-height: 1.3;
+    margin-block-start: 1.75em;
+    margin-block-end: 0.55em;
+    font-weight: 620;
+    font-size: 1.3125rem;
+    line-height: 1.32;
   }
 
   .document-editor-content h3 {
-    margin-block-start: 1.4em;
-    margin-block-end: 0.5em;
-    font-size: 1.1875rem;
+    margin-block-start: 1.45em;
+    margin-block-end: 0.45em;
+    font-weight: 600;
+    font-size: 1.09375rem;
     line-height: 1.4;
   }
 
@@ -209,11 +214,20 @@
 
   .document-editor-content blockquote {
     margin-inline: 0;
-    border-inline-start: 3px solid var(--kb-primary);
-    border-radius: 0 8px 8px 0;
-    background: var(--kb-subtle);
-    padding: 0.65em 1.1rem;
-    color: var(--kb-fg-muted);
+    margin-block: 1em;
+    border-inline-start: 2.5px solid color-mix(in srgb, var(--kb-primary) 65%, transparent);
+    border-radius: 0 6px 6px 0;
+    background: color-mix(in srgb, var(--kb-tint) 32%, transparent);
+    padding: 0.45em 1.1rem;
+    color: color-mix(in srgb, var(--kb-fg-muted) 88%, var(--kb-fg));
+  }
+
+  .document-editor-content blockquote > :first-child {
+    margin-block-start: 0;
+  }
+
+  .document-editor-content blockquote > :last-child {
+    margin-block-end: 0;
   }
 
   .document-editor-content pre {
@@ -229,17 +243,21 @@
   }
 
   .document-editor-content code {
+    border: 1px solid color-mix(in srgb, var(--kb-primary) 16%, var(--kb-line));
     border-radius: 5px;
-    background: var(--kb-subtle);
-    padding: 2px 4px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: 0.88em;
+    background: color-mix(in srgb, var(--kb-tint) 58%, var(--kb-subtle));
+    padding: 0.08em 0.36em;
+    color: color-mix(in srgb, var(--kb-tint-fg) 78%, var(--kb-fg));
+    font-family: var(--kb-font-mono);
+    font-size: 0.86em;
   }
 
   .document-editor-content pre code {
+    border: 0;
     border-radius: 0;
     background: transparent;
     padding: 0;
+    color: inherit;
     font-size: inherit;
   }
 
@@ -367,10 +385,60 @@
     text-decoration-thickness: 2px;
   }
 
+  .document-editor-content a[data-internal-link] {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28em;
+    margin-inline: 0.08em;
+    padding: 0.03em 0.48em 0.05em 0.36em;
+    border: 1px solid color-mix(in srgb, var(--kb-primary) 22%, var(--kb-line));
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--kb-tint) 75%, transparent);
+    color: var(--kb-tint-fg);
+    font-weight: 500;
+    line-height: 1.45;
+    text-decoration: none;
+    vertical-align: baseline;
+    transition:
+      background-color var(--kb-dur-fast) ease,
+      border-color var(--kb-dur-fast) ease,
+      color var(--kb-dur-fast) ease;
+  }
+
+  .document-editor-content a[data-internal-link]::before {
+    content: "";
+    flex: none;
+    inline-size: 0.9em;
+    block-size: 0.9em;
+    background: currentColor;
+    opacity: 0.72;
+    mask:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M14 2v6h6M8 13h8M8 17h5' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+
+  .document-editor-content a[data-internal-link]:hover {
+    border-color: color-mix(in srgb, var(--kb-primary) 42%, transparent);
+    background: var(--kb-tint);
+    color: var(--kb-primary-hover);
+    text-decoration: none;
+  }
+
   .document-editor-content hr {
-    margin-block: 28px;
+    margin-block: 2rem;
+    padding-block: 6px;
     border: 0;
-    border-block-start: 1px solid var(--kb-line);
+    border-radius: 4px;
+    background: linear-gradient(var(--kb-line), var(--kb-line)) center / 100% 1px no-repeat;
+    cursor: pointer;
+    transition: background-color var(--kb-dur-fast) ease;
+  }
+
+  .document-editor-content hr.ProseMirror-selectednode {
+    outline: none;
+    background:
+      linear-gradient(var(--kb-primary), var(--kb-primary)) center / 100% 2px no-repeat,
+      var(--kb-tint);
   }
 
   .document-editor-content :is(p, h1, h2, h3).is-empty {
@@ -386,10 +454,13 @@
     white-space: nowrap;
     text-overflow: ellipsis;
     color: var(--kb-fg-faint);
+    opacity: 0.45;
     content: attr(data-placeholder);
     pointer-events: none;
   }
+
   .document-editor-content :is(p, h1, h2, h3).is-editor-empty::before {
+    opacity: 0.85;
     content: var(--empty-editor-hint, attr(data-placeholder));
   }
 
@@ -475,7 +546,9 @@
     padding: 4px 6px 4px 2px;
     border: 1px solid transparent;
     border-radius: var(--kb-radius-control);
-    transition: border-color var(--kb-dur-fast) ease, background-color var(--kb-dur-fast) ease;
+    transition:
+      border-color var(--kb-dur-fast) ease,
+      background-color var(--kb-dur-fast) ease;
   }
   .document-editor-content [data-type="details"]:hover {
     border-color: var(--kb-line);
@@ -490,7 +563,9 @@
     background: transparent;
     color: var(--kb-fg-muted);
     cursor: pointer;
-    transition: background-color var(--kb-dur-fast) ease, color var(--kb-dur-fast) ease;
+    transition:
+      background-color var(--kb-dur-fast) ease,
+      color var(--kb-dur-fast) ease;
   }
   .document-editor-content [data-type="details"] > button::before {
     content: "";

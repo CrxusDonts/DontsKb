@@ -27,6 +27,21 @@ describe('slash command filtering', () => {
     expect(filterSlashItems('ord list').map(item => item.id)).toEqual(['ordered-list']);
   });
 
+  it('finds commands by Chinese pinyin initial aliases', () => {
+    expect(filterSlashItems('bt').map(item => item.id)).toEqual(
+      expect.arrayContaining(['heading-1', 'heading-2', 'heading-3']),
+    );
+    expect(filterSlashItems('lb').map(item => item.id)).toEqual(
+      expect.arrayContaining(['bullet-list', 'ordered-list', 'task-list']),
+    );
+    expect(filterSlashItems('dm').map(item => item.id)).toContain('code-block');
+    expect(filterSlashItems('tp').map(item => item.id)).toContain('image');
+    expect(filterSlashItems('bg').map(item => item.id)).toContain('table');
+    expect(filterSlashItems('ts').map(item => item.id)).toContain('callout');
+    expect(filterSlashItems('zd').map(item => item.id)).toContain('details');
+    expect(filterSlashItems('fl').map(item => item.id)).toEqual(expect.arrayContaining(['columns-2', 'columns-3']));
+  });
+
   it('returns all commands for an empty query and no commands for an unknown query', () => {
     expect(filterSlashItems('')).toHaveLength(20);
     expect(filterSlashItems('definitely-missing')).toEqual([]);

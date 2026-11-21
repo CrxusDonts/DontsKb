@@ -12,6 +12,21 @@ export interface InternalLinkSession {
   from: number;
   to: number;
 }
+export function canStartSlash(editor: Editor, trigger: string): boolean {
+  const { selection } = editor.state;
+  const $from = selection.$from;
+  if (!editor.isEditable || !$from.parent.isTextblock || $from.parent.type.spec.code) {
+    return false;
+  }
+  if (trigger === '/' || trigger === '／') {
+    return true;
+  }
+  if (trigger === '、') {
+    return selection.empty && $from.parentOffset === 0;
+  }
+  return false;
+}
+
 export function slashTextInRange(editor: Editor, session: SlashSession): string | null {
   const { doc } = editor.state;
   if (!editor.isEditable || session.from < 0 || session.to <= session.from || session.to > doc.content.size) {
@@ -20,10 +35,11 @@ export function slashTextInRange(editor: Editor, session: SlashSession): string 
 
   const $from = doc.resolve(session.from);
   const $to = doc.resolve(session.to);
-  if (!$from.parent.isTextblock || $from.parent !== $to.parent) {
+  if (!$from.parent.isTextblock || $from.parent !== $to.parent || $from.parent.type.spec.code) {
     return null;
   }
-  if (doc.textBetween(session.from, session.from + 1, '', '') !== '/') {
+  const trigger = doc.textBetween(session.from, session.from + 1, '', '');
+  if (trigger !== '/' && trigger !== '／' && !(trigger === '、' && $from.parentOffset === 0)) {
     return null;
   }
 
@@ -46,10 +62,11 @@ export function internalLinkTextInRange(editor: Editor, session: InternalLinkSes
 
   const $from = doc.resolve(session.from);
   const $to = doc.resolve(session.to);
-  if (!$from.parent.isTextblock || $from.parent !== $to.parent) {
+  if (!$from.parent.isTextblock || $from.parent !== $to.parent || $from.parent.type.spec.code) {
     return null;
   }
-  if (doc.textBetween(session.from, session.from + 2, '', '') !== '[[') {
+  const prefix = doc.textBetween(session.from, session.from + 2, '', '');
+  if (prefix !== '[[' && prefix !== '【【') {
     return null;
   }
 
@@ -64,9 +81,9 @@ export function internalLinkQuery(editor: Editor, session: InternalLinkSession):
   return internalLinkTextInRange(editor, session);
 }
 
-export function canStartInternalLink(editor: Editor): boolean {
+export function canStartInternalLink(editor: Editor, trigger: '[' | '【' = '['): boolean {
   const { doc, selection } = editor.state;
-  if (!selection.empty || selection.from <= 0) {
+  if (!selection.empty || selection.from <= 0 || selection.$from.parent.type.spec.code) {
     return false;
   }
   const previousPosition = selection.from - 1;
@@ -74,7 +91,28 @@ export function canStartInternalLink(editor: Editor): boolean {
   if (!$previous.parent.isTextblock || $previous.parent !== selection.$from.parent) {
     return false;
   }
-  return doc.textBetween(previousPosition, selection.from, '', '') === '[';
+  return doc.textBetween(previousPosition, selection.from, '', '') === trigger;
+}
+
+export function detectComposedMenuTrigger(
+  editor: Editor,
+): { kind: 'slash'; session: SlashSession } | { kind: 'internalLink'; session: InternalLinkSession } | null {
+  const { selection } = editor.state;
+  const $from = selection.$from;
+  if (!editor.isEditable || !selection.empty || !$from.parent.isTextblock || $from.parent.type.spec.code) {
+    return null;
+  }
+  const textBefore = $from.parent.textBetween(0, $from.parentOffset, '', '');
+  if (textBefore.endsWith('【【') || textBefore.endsWith('[[')) {
+    return { kind: 'internalLink', session: { from: selection.from - 2, to: selection.from } };
+  }
+  if (textBefore.endsWith('／') || textBefore.endsWith('/')) {
+    return { kind: 'slash', session: { from: selection.from - 1, to: selection.from } };
+  }
+  if (textBefore === '、') {
+    return { kind: 'slash', session: { from: selection.from - 1, to: selection.from } };
+  }
+  return null;
 }
 
 function currentTextBlockId(editor: Editor): string | undefined {

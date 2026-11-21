@@ -980,3 +980,102 @@ it.each([
   await user.click(option!);
   expect(lastDocument(onChange).content?.some(node => node.type === type)).toBe(true);
 });
+
+it('opens slash menu with full-width ／ and line-start 、 while ignoring mid-sentence 、', async () => {
+  const user = userEvent.setup();
+  render(<DocumentEditor content={createEmptyDocument('cn-slash')} onChange={vi.fn()} />);
+  const editor = screen.getByRole('textbox', { name: '正文编辑器' });
+  await user.click(editor);
+
+  fireEvent.keyDown(editor, { key: '／' });
+  expect(await screen.findByRole('listbox', { name: '插入块' })).toBeVisible();
+  await user.keyboard('dm{Enter}');
+  expect(editor.querySelector('pre')).not.toBeNull();
+
+  const { unmount } = render(<DocumentEditor content={createEmptyDocument('cn-dunhao')} onChange={vi.fn()} />);
+  const editors = screen.getAllByRole('textbox', { name: '正文编辑器' });
+  const secondEditor = editors[1]!;
+  await user.click(secondEditor);
+  fireEvent.keyDown(secondEditor, { key: '、' });
+  expect(await screen.findByRole('listbox', { name: '插入块' })).toBeVisible();
+  fireEvent.keyDown(secondEditor, { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('listbox', { name: '插入块' })).not.toBeInTheDocument());
+  unmount();
+
+  render(
+    <DocumentEditor
+      content={{
+        type: 'doc',
+        content: [{ type: 'paragraph', attrs: { blockId: 'mid-line' }, content: [{ type: 'text', text: '苹果' }] }],
+      }}
+      onChange={vi.fn()}
+    />,
+  );
+  const thirdEditor = screen.getAllByRole('textbox', { name: '正文编辑器' }).at(-1)!;
+  await user.click(thirdEditor);
+  placeCursor(thirdEditor, 2);
+  fireEvent.keyDown(thirdEditor, { key: '、' });
+  expect(screen.queryByRole('listbox', { name: '插入块' })).not.toBeInTheDocument();
+});
+
+it('opens internal link menu with Chinese 【【 and respects IME composing state', async () => {
+  const user = userEvent.setup();
+  const onChange = vi.fn();
+  render(
+    <DocumentEditor
+      content={createEmptyDocument('cn-link')}
+      onChange={onChange}
+      internalLinkItems={internalLinkItems}
+    />,
+  );
+  const editor = screen.getByRole('textbox', { name: '正文编辑器' });
+  await user.click(editor);
+
+  // Typing 【【 opens the internal link menu and inserts the selected internal link
+  const dom = editor as HTMLElement & { editor: Editor };
+  dom.editor.commands.insertContent('【');
+  fireEvent.keyDown(editor, { key: '【' });
+  expect(await screen.findByRole('listbox', { name: '链接到页面' })).toBeVisible();
+  await user.keyboard('{Enter}');
+  expect(editor.querySelector('a[data-internal-link]')).toHaveTextContent('架构');
+});
+
+it('guards Chinese menu triggers during IME composition and activates after compositionEnd commits', async () => {
+  const user = userEvent.setup();
+  render(<DocumentEditor content={createEmptyDocument('cn-ime-guard')} onChange={vi.fn()} />);
+  const editor = screen.getByRole('textbox', { name: '正文编辑器' });
+  await user.click(editor);
+
+  fireEvent.compositionStart(editor);
+  fireEvent.keyDown(editor, { key: '／', isComposing: true, keyCode: 229 });
+  expect(screen.queryByRole('listbox', { name: '插入块' })).not.toBeInTheDocument();
+
+  const dom = editor as HTMLElement & { editor: Editor };
+  dom.editor.commands.insertContent('／');
+  fireEvent.compositionEnd(editor, { data: '／' });
+  expect(await screen.findByRole('listbox', { name: '插入块' })).toBeVisible();
+});
+
+it('mounts LinkHoverCard in editable mode when clicking an external link', async () => {
+  render(
+    <DocumentEditor
+      content={{
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            attrs: { blockId: 'ext-link' },
+            content: [
+              { type: 'text', text: '官网', marks: [{ type: 'link', attrs: { href: 'https://dontskb.test/home' } }] },
+            ],
+          },
+        ],
+      }}
+      onChange={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByRole('link', { name: '官网' }));
+  const card = await screen.findByRole('dialog', { name: '链接操作' });
+  expect(card).toBeVisible();
+  expect(card).toHaveTextContent('https://dontskb.test/home');
+});

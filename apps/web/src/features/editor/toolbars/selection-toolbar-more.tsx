@@ -1,28 +1,16 @@
-import { isImeComposing } from '../../../ui/ime';
-import { EDITOR_COLORS } from '@dontskb/editor';
 import { Button } from '@dontskb/ui/kit/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@dontskb/ui/kit/dropdown-menu';
 import { Tooltip } from '@dontskb/ui/kit/tooltip';
 import { type Editor, useEditorState } from '@tiptap/react';
-import {
-  AlignCenter,
-  AlignLeft,
-  AlignRight,
-  Code,
-  Ellipsis,
-  Eraser,
-  Highlighter,
-  Strikethrough,
-  Underline,
-} from 'lucide-react';
+import { AlignCenter, AlignLeft, AlignRight, Ellipsis, Eraser } from 'lucide-react';
 import { useState } from 'react';
+import { isImeComposing } from '../../../ui/ime';
 
 export function SelectionToolbarMore({
   editor,
@@ -61,7 +49,7 @@ export function SelectionToolbarMore({
           <Button
             variant="ghost"
             size="sm"
-            className="h-7 min-w-7 rounded-[7px] px-1.5 text-[12.5px] text-kb-fg-muted pointer-coarse:min-w-11"
+            className="h-7 min-w-7 rounded-[7px] px-1.5 text-[12.5px] text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg pointer-coarse:min-w-11"
             aria-label="更多格式"
             // A tall, flipped menu can cover this button; open after the pointer is released.
             onPointerDown={event => event.preventDefault()}
@@ -73,7 +61,7 @@ export function SelectionToolbarMore({
       </Tooltip>
       <DropdownMenuContent
         aria-label="更多格式"
-        className="w-56 max-w-[calc(100vw-1rem)]"
+        className="w-44 max-w-[calc(100vw-1rem)]"
         collisionPadding={8}
         onCloseAutoFocus={event => {
           event.preventDefault();
@@ -83,32 +71,6 @@ export function SelectionToolbarMore({
           if (isImeComposing(event) || isComposing()) event.stopPropagation();
         }}
       >
-        {item(
-          '下划线',
-          () => editor.chain().focus().toggleUnderline().run(),
-          editor.isActive('underline'),
-          <Underline aria-hidden />,
-        )}
-        {item(
-          '删除线',
-          () => editor.chain().focus().toggleStrike().run(),
-          editor.isActive('strike'),
-          <Strikethrough aria-hidden />,
-        )}
-        {item(
-          '行内代码',
-          () => editor.chain().focus().toggleCode().run(),
-          editor.isActive('code'),
-          <Code aria-hidden />,
-        )}
-        {item(
-          '高亮',
-          () => editor.chain().focus().toggleHighlight().run(),
-          editor.isActive('highlight'),
-          <Highlighter aria-hidden />,
-        )}
-        {item('清除文字格式', () => editor.chain().focus().unsetAllMarks().run(), false, <Eraser aria-hidden />)}
-        <DropdownMenuSeparator />
         {item(
           '左对齐',
           () => editor.chain().focus().setTextAlign('left').run(),
@@ -128,34 +90,7 @@ export function SelectionToolbarMore({
           <AlignRight aria-hidden />,
         )}
         <DropdownMenuSeparator />
-        <DropdownMenuLabel>文字颜色</DropdownMenuLabel>
-        {item('默认文字色', () => editor.chain().focus().unsetMark('textColor').run())}
-        <div className="grid grid-cols-3">
-          {EDITOR_COLORS.map(color =>
-            item(
-              `文字色：${color.name}`,
-              () => editor.chain().focus().setMark('textColor', { color: color.text }).run(),
-              editor.isActive('textColor', { color: color.text }),
-              <span aria-hidden style={{ color: color.text }}>
-                A
-              </span>,
-            ),
-          )}
-        </div>
-        <DropdownMenuLabel>背景高亮</DropdownMenuLabel>
-        {item('无背景高亮', () => editor.chain().focus().unsetHighlight().run())}
-        <div className="grid grid-cols-3">
-          {EDITOR_COLORS.map(color =>
-            item(
-              `高亮：${color.name}`,
-              () => editor.chain().focus().setHighlight({ color: color.background }).run(),
-              editor.isActive('highlight', { color: color.background }),
-              <span aria-hidden style={{ backgroundColor: color.background }} className="rounded px-1 text-kb-fg">
-                A
-              </span>,
-            ),
-          )}
-        </div>
+        {item('清除文字格式', () => editor.chain().focus().unsetAllMarks().run(), false, <Eraser aria-hidden />)}
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -5,13 +5,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { richHtml } from '../../../../../../packages/editor/tests/fixtures/markdown/samples';
 import { AssetUploadController } from '../../../../src/features/assets/asset-upload-controller';
 import {
-  createAssetUploadExtension,
-  startAssetUpload,
-} from '../../../../src/features/editor/insertion/asset-upload-extension';
-import {
   ClipboardExtension,
   INTERNAL_CLIPBOARD_MIME,
 } from '../../../../src/features/editor/clipboard/clipboard-extension';
+import {
+  createAssetUploadExtension,
+  startAssetUpload,
+} from '../../../../src/features/editor/insertion/asset-upload-extension';
 
 import { configurePlatform, getPlatform } from '../../../../src/platform/runtime';
 
@@ -641,4 +641,35 @@ it('pastes version seven diagram layout without losing dimensions', () => {
     widthPercent: 50,
     alignment: 'center',
   });
+});
+
+it('parses Markdown plaintext when clipboard HTML is only non-semantic IDE or terminal wrapper tags', () => {
+  setup();
+  editor.commands.setTextSelection(6);
+  const markdown = '## 架构要点\n\n- **核心模块** 独立演进\n- 保留块级 ID\n\n```ts\nconst ok = true;\n```';
+  const ideHtml =
+    '<meta charset="utf-8"><div style="color:#d4d4d4;background:#1e1e1e;font-family:monospace"><div><span>## 架构要点</span></div><div><span>- **核心模块** 独立演进</span></div><div><span>- 保留块级 ID</span></div></div>';
+  paste(markdown, ideHtml);
+
+  const types = editor.getJSON().content?.map(node => node.type);
+  expect(types).toEqual(expect.arrayContaining(['heading', 'bulletList', 'codeBlock']));
+  expect(editor.getHTML()).toContain('<strong>核心模块</strong>');
+  expect(parseEditorDocument(editor.getJSON())).toBeTruthy();
+
+  editor.destroy();
+  setup();
+  editor.commands.setTextSelection(6);
+  const terminalHtml = '<pre style="font-family:Menlo"><span># 终端标题\n\n- [ ] 待办事项</span></pre>';
+  paste('# 终端标题\n\n- [ ] 待办事项', terminalHtml);
+  expect(editor.getJSON().content?.map(node => node.type)).toEqual(expect.arrayContaining(['heading', 'taskList']));
+});
+
+it('keeps semantic HTML code blocks with language classes instead of re-parsing Python comments as headings', () => {
+  setup();
+  editor.commands.setTextSelection(6);
+  paste('# python comment\nx = 1', '<pre><code class="language-python"># python comment\nx = 1</code></pre>');
+  const codeBlock = editor.getJSON().content?.find(node => node.type === 'codeBlock');
+  expect(codeBlock).toBeDefined();
+  expect(codeBlock?.attrs?.language).toBe('python');
+  expect(editor.getJSON().content?.some(node => node.type === 'heading')).toBe(false);
 });

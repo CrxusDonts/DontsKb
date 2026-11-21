@@ -1,4 +1,3 @@
-import { isImeComposing } from '../../ui/ime';
 import {
   createEditorExtensions,
   type EditorDocument,
@@ -9,6 +8,7 @@ import { type Editor, EditorContent, useEditor } from '@tiptap/react';
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { getPlatform } from '../../platform/runtime';
+import { isImeComposing } from '../../ui/ime';
 import { type AssetApi, createAssetApi } from '../assets/asset-api';
 import { createAssetNodeViewExtensions, ImageReplacementServicesProvider } from '../assets/asset-node-view';
 import { AssetUploadController, type AssetUploadKind } from '../assets/asset-upload-controller';
@@ -20,16 +20,20 @@ import { type HtmlDraft } from '../html/html-draft-store';
 import { decodeHtmlInput } from '../html/html-input';
 import { createHtmlNodeViewExtension } from '../html/html-node-view';
 import { HtmlServicesProvider } from '../html/html-services';
-import { createAssetUploadExtension, startAssetUpload } from './insertion/asset-upload-extension';
-import { BlockControls } from './selection/block-controls';
-import { BlockTarget, type BlockTargetStorage } from './selection/block-target-extension';
-import { createCalloutNodeViewExtension } from './node-views/callout-node-view';
 import { ClipboardExtension } from './clipboard/clipboard-extension';
-import { createCodeBlockNodeViewExtension } from './node-views/code-block-node-view';
-import { createColumnsNodeViewExtension } from './node-views/columns-node-view';
 import { EditorEditabilityProvider } from './editability-context';
+import { FindReplacePanel } from './find-replace-panel';
+import { createAssetUploadExtension, startAssetUpload } from './insertion/asset-upload-extension';
+import {
+  captureHtmlInsertionTarget,
+  type HtmlInsertionTarget,
+  insertHtmlAtTarget,
+  mapHtmlInsertionTarget,
+} from './insertion/html-insertion-target';
 import {
   canStartInternalLink,
+  canStartSlash,
+  detectComposedMenuTrigger,
   type InternalLinkSession,
   insertInternalLink,
   internalLinkQuery,
@@ -40,21 +44,20 @@ import {
   slashQuery,
   slashTextInRange,
 } from './menus/editor-menu-commands';
-import { FindReplacePanel } from './find-replace-panel';
-import { EditorToolbarHost } from './toolbars/format-toolbar';
-import {
-  captureHtmlInsertionTarget,
-  type HtmlInsertionTarget,
-  insertHtmlAtTarget,
-  mapHtmlInsertionTarget,
-} from './insertion/html-insertion-target';
 import { filterInternalLinkItems, type InternalLinkItem } from './menus/internal-link-items';
 import { InternalLinkMenu } from './menus/internal-link-menu';
-import { PagePreview } from './page-preview';
-import { revealDetails } from './reveal-details';
-import { SelectionToolbar } from './toolbars/selection-toolbar';
 import { filterSlashItems, type SlashItem } from './menus/slash-items';
 import { SlashMenu } from './menus/slash-menu';
+import { createCalloutNodeViewExtension } from './node-views/callout-node-view';
+import { createCodeBlockNodeViewExtension } from './node-views/code-block-node-view';
+import { createColumnsNodeViewExtension } from './node-views/columns-node-view';
+import { PagePreview } from './page-preview';
+import { revealDetails } from './reveal-details';
+import { BlockControls } from './selection/block-controls';
+import { BlockTarget, type BlockTargetStorage } from './selection/block-target-extension';
+import { EditorToolbarHost } from './toolbars/format-toolbar';
+import { LinkHoverCard } from './toolbars/link-hover-card';
+import { SelectionToolbar } from './toolbars/selection-toolbar';
 import { TableToolbar } from './toolbars/table-toolbar';
 import { useEmptyEditorHint } from './use-empty-editor-hint';
 
@@ -165,6 +168,7 @@ export function DocumentEditor({
   const internalLinkItemsRef = useRef(internalLinkItems);
   const editorRef = useRef<Editor | null>(null);
   const composingRef = useRef(false);
+  const pendingCompositionTriggerRef = useRef(false);
   const localEchoRef = useRef<{ content: EditorDocument; node: Editor['state']['doc'] } | null>(null);
   const onChangeRef = useRef(onChange);
   const onCompositionChangeRef = useRef(onCompositionChange);
@@ -437,18 +441,22 @@ export function DocumentEditor({
         if (event.metaKey || event.ctrlKey || event.altKey) {
           return false;
         }
-        if (event.key === '/') {
+        pendingCompositionTriggerRef.current = false;
+        if (
+          (event.key === '/' || event.key === '／' || event.key === '、') &&
+          canStartSlash(currentEditor, event.key)
+        ) {
           event.preventDefault();
           const from = currentEditor.state.selection.from;
-          currentEditor.commands.insertContent('/');
+          currentEditor.commands.insertContent(event.key);
           updateSelectedIndex(0);
           updateSlashSession({ from, to: currentEditor.state.selection.from });
           return true;
         }
-        if (event.key === '[' && canStartInternalLink(currentEditor)) {
+        if ((event.key === '[' || event.key === '【') && canStartInternalLink(currentEditor, event.key)) {
           event.preventDefault();
           const from = currentEditor.state.selection.from - 1;
-          currentEditor.commands.insertContent('[');
+          currentEditor.commands.insertContent(event.key);
           updateInternalLinkSelectedIndex(0);
           updateInternalLinkSession({ from, to: currentEditor.state.selection.from });
           return true;
@@ -459,10 +467,11 @@ export function DocumentEditor({
         keydown: (_view, event) => isImeComposing(event) || composingRef.current,
         compositionstart: () => {
           composingRef.current = true;
+          pendingCompositionTriggerRef.current = false;
           onCompositionChangeRef.current?.(true);
           return false;
         },
-        compositionend: () => {
+        compositionend: (_view, event) => {
           composingRef.current = false;
           onCompositionChangeRef.current?.(false);
           const currentEditor = editorRef.current;
@@ -490,9 +499,27 @@ export function DocumentEditor({
             updateInternalLinkSession(null);
             updateInternalLinkSelectedIndex(0);
           }
+          if (
+            currentEditor !== null &&
+            slashSessionRef.current === null &&
+            internalLinkSessionRef.current === null &&
+            /[／/、【[]/.test(event.data ?? '')
+          ) {
+            const detected = detectComposedMenuTrigger(currentEditor);
+            if (detected?.kind === 'slash') {
+              updateSelectedIndex(0);
+              updateSlashSession(detected.session);
+            } else if (detected?.kind === 'internalLink') {
+              updateInternalLinkSelectedIndex(0);
+              updateInternalLinkSession(detected.session);
+            } else {
+              pendingCompositionTriggerRef.current = true;
+            }
+          }
           return false;
         },
         blur: () => {
+          pendingCompositionTriggerRef.current = false;
           updateSlashSession(null);
           updateSelectedIndex(0);
           updateInternalLinkSession(null);
@@ -617,6 +644,23 @@ export function DocumentEditor({
         ) {
           updateInternalLinkSession(mappedInternalLinkSession);
           updateInternalLinkSelectedIndex(0);
+        }
+      }
+      if (
+        pendingCompositionTriggerRef.current &&
+        !composingRef.current &&
+        documentChanged &&
+        slashSessionRef.current === null &&
+        internalLinkSessionRef.current === null
+      ) {
+        pendingCompositionTriggerRef.current = false;
+        const detected = detectComposedMenuTrigger(updatedEditor);
+        if (detected?.kind === 'slash') {
+          updateSelectedIndex(0);
+          updateSlashSession(detected.session);
+        } else if (detected?.kind === 'internalLink') {
+          updateInternalLinkSelectedIndex(0);
+          updateInternalLinkSession(detected.session);
         }
       }
     },
@@ -984,6 +1028,7 @@ export function DocumentEditor({
           />
         ) : null}
         <PagePreview editor={editor} {...(onOpenInternalLink ? { onOpenDocument: onOpenInternalLink } : {})} />
+        {editable ? <LinkHoverCard editor={editor} isComposing={isComposing} /> : null}
         {editable ? <TableToolbar editor={editor} isComposing={isComposing} /> : null}
         {editable || documentId ? (
           <SelectionToolbar editor={editor} documentId={documentId} isComposing={isComposing} />

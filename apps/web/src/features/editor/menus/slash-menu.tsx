@@ -61,10 +61,11 @@ const icons: Record<SlashItemId, ComponentType<{ 'aria-hidden': true; size: numb
 export const commandMenuClass =
   'kb-glass absolute z-40 box-border w-80 max-w-[calc(100vw-1rem)] max-h-[min(24rem,60vh)] overflow-y-auto rounded-kb-card border border-kb-line p-1.5 font-kb-ui text-kb-fg shadow-kb-overlay motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]';
 export const commandItemClass =
-  'group grid w-full cursor-pointer grid-cols-[2rem_minmax(0,1fr)] items-center gap-2 rounded-lg border-0 bg-transparent px-2 py-1.5 text-left text-kb-fg transition-colors duration-(--kb-dur-fast) hover:bg-kb-tint aria-selected:bg-kb-tint aria-selected:text-kb-tint-fg pointer-coarse:min-h-11';
+  'group grid w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-lg border-0 bg-transparent px-2 py-1 text-left text-kb-fg transition-colors duration-(--kb-dur-fast) hover:bg-kb-tint aria-selected:bg-kb-tint aria-selected:text-kb-tint-fg pointer-coarse:min-h-11';
 export const commandQueryClass =
-  'editor-command-query sticky top-0 z-10 flex items-center gap-2 border-b border-kb-line bg-kb-overlay px-2 py-2.5 text-[13px] text-kb-fg-muted [&>span]:min-w-0 [&>span]:flex-1 [&>span]:break-words [&>kbd]:rounded [&>kbd]:border [&>kbd]:border-kb-line [&>kbd]:px-1 [&>kbd]:text-[10px]';
-export const commandHintsClass = 'flex justify-between border-t border-kb-line p-2 text-[11px] text-kb-fg-muted';
+  'editor-command-query sticky top-0 z-10 flex items-center gap-2 border-b border-kb-line bg-kb-overlay px-2 py-2 text-[13px] text-kb-fg-muted [&>span]:min-w-0 [&>span]:flex-1 [&>span]:break-words [&>kbd]:rounded [&>kbd]:border [&>kbd]:border-kb-line [&>kbd]:px-1 [&>kbd]:text-[10px]';
+export const commandHintsClass =
+  'flex justify-between border-t border-kb-line px-2 py-1.5 text-[11px] text-kb-fg-muted';
 
 export function SlashMenu({ items, selectedIndex, anchor, onSelect, query = '' }: SlashMenuProps) {
   const ref = useCommandMenuPosition(anchor, selectedIndex);
@@ -79,7 +80,7 @@ export function SlashMenu({ items, selectedIndex, anchor, onSelect, query = '' }
       style={{ visibility: 'hidden' }}
     >
       <div className={commandQueryClass} aria-hidden="true">
-        <Search size={16} />
+        <Search size={15} />
         <span>{query ? `/${query}` : '搜索内容块…'}</span>
         <kbd>Esc</kbd>
       </div>
@@ -93,7 +94,7 @@ export function SlashMenu({ items, selectedIndex, anchor, onSelect, query = '' }
           return (
             <Fragment key={item.id}>
               {items[index - 1]?.category === item.category ? null : (
-                <div className="px-2 py-1.5 text-xs font-medium text-kb-fg-muted">
+                <div className="px-2 pt-1.5 pb-0.5 text-[11px] font-medium text-kb-fg-muted">
                   {slashItemCategoryLabels[item.category]}
                 </div>
               )}
@@ -106,13 +107,23 @@ export function SlashMenu({ items, selectedIndex, anchor, onSelect, query = '' }
                 onPointerDown={event => event.preventDefault()}
                 onClick={event => onSelect(item, event.currentTarget)}
               >
-                <span className="grid size-8 place-items-center rounded-lg border border-kb-line bg-kb-subtle text-kb-fg-muted transition-colors duration-(--kb-dur-fast) group-aria-selected:border-kb-primary/25 group-aria-selected:bg-kb-surface group-aria-selected:text-kb-primary">
-                  <Icon aria-hidden size={18} />
+                <span className="grid size-7 place-items-center rounded-md border border-kb-line bg-kb-subtle text-kb-fg-muted transition-colors duration-(--kb-dur-fast) group-aria-selected:border-kb-primary/25 group-aria-selected:bg-kb-surface group-aria-selected:text-kb-primary">
+                  <Icon aria-hidden size={15} />
                 </span>
-                <span>
-                  <span className="block text-[13px] font-medium">{item.label}</span>
-                  <span className="block text-xs text-kb-fg-muted">{item.description}</span>
+                <span className="min-w-0">
+                  <span className="block truncate text-[13px] leading-snug font-medium">{item.label}</span>
+                  <span className="block truncate text-[11.5px] leading-tight text-kb-fg-muted">
+                    {item.description}
+                  </span>
                 </span>
+                {item.shortcut ? (
+                  <span
+                    aria-hidden="true"
+                    className="shrink-0 pl-1 font-mono text-[11px] text-kb-fg-faint group-aria-selected:text-kb-tint-fg/80"
+                  >
+                    {item.shortcut}
+                  </span>
+                ) : null}
               </button>
             </Fragment>
           );
