@@ -5,17 +5,22 @@ import com.donts.backend.agent.application.serviceconfig.port.*;
 import com.donts.backend.common.error.*;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.ExecutionIdentity;
+import java.net.InetAddress;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.util.*;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 本人服务配置、不可变凭据版本与任务绑定。 */
 @Component
-@RequiredArgsConstructor
 public class ToolServiceSettings implements ToolServiceConnections {
+  /** 出站代理端点最大字符数。 */
+  private static final int MAX_ENDPOINT_URL_LENGTH = 512;
+
   /** 配置仓储。 */
   private final ToolServiceSettingsStore store;
 
@@ -24,6 +29,40 @@ public class ToolServiceSettings implements ToolServiceConnections {
 
   /** 认证会话校验。 */
   private final ExecutionIdentity identity;
+
+  /** 可选出站代理端点校验策略。 */
+  private final OutboundProxyEndpointPolicy endpointPolicy;
+
+  public ToolServiceSettings(
+      ToolServiceSettingsStore store,
+      ToolServiceCredentials credentials,
+      ExecutionIdentity identity) {
+    this(store, credentials, identity, (OutboundProxyEndpointPolicy) null);
+  }
+
+  public ToolServiceSettings(
+      ToolServiceSettingsStore store,
+      ToolServiceCredentials credentials,
+      ExecutionIdentity identity,
+      OutboundProxyEndpointPolicy endpointPolicy) {
+    this.store = store;
+    this.credentials = credentials;
+    this.identity = identity;
+    this.endpointPolicy = endpointPolicy;
+  }
+
+  @Autowired
+  public ToolServiceSettings(
+      ToolServiceSettingsStore store,
+      ToolServiceCredentials credentials,
+      ExecutionIdentity identity,
+      ObjectProvider<OutboundProxyEndpointPolicy> endpointPolicies) {
+    this(
+        store,
+        credentials,
+        identity,
+        endpointPolicies == null ? null : endpointPolicies.getIfAvailable());
+  }
 
   @Transactional
   public ToolServiceSettingsView read(ExecutionIdentity.SessionReference session, String code) {
@@ -64,6 +103,7 @@ public class ToolServiceSettings implements ToolServiceConnections {
     }
     String template = validateTemplate(provider, command);
     boolean allowInternet = validateAllowInternet(provider, command);
+    String endpointUrl = validateEndpointUrl(provider, command);
     String plain = validateKey(command);
     ToolServiceVersion current = store.current(owner, provider).orElse(null);
     if (plain == null
@@ -91,6 +131,7 @@ public class ToolServiceSettings implements ToolServiceConnections {
             .credential(encrypted)
             .templateId(template)
             .allowInternet(allowInternet)
+            .endpointUrl(endpointUrl)
             .build();
     ToolServiceSettingsView result = view(owner, provider, version);
     store.save(version, revision);
@@ -104,7 +145,7 @@ public class ToolServiceSettings implements ToolServiceConnections {
         command.templateId() == null || command.templateId().isBlank()
             ? null
             : command.templateId().strip();
-    if ((provider == ToolServiceProvider.TAVILY && template != null)
+    if ((provider != ToolServiceProvider.E2B && template != null)
         || (template != null && !template.matches("[a-zA-Z0-9_-]{1,100}"))
         || (provider == ToolServiceProvider.E2B && command.enabled() && template == null)) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
@@ -114,10 +155,97 @@ public class ToolServiceSettings implements ToolServiceConnections {
 
   private boolean validateAllowInternet(
       ToolServiceProvider provider, ToolServiceSettingsCommand command) {
-    if (provider == ToolServiceProvider.TAVILY && command.allowInternet()) {
+    if (provider != ToolServiceProvider.E2B && command.allowInternet()) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     return provider == ToolServiceProvider.E2B && command.allowInternet();
+  }
+
+  private String validateEndpointUrl(
+      ToolServiceProvider provider, ToolServiceSettingsCommand command) {
+    String raw = command.endpointUrl();
+    if (provider != ToolServiceProvider.OUTBOUND_PROXY) {
+      if (raw != null && !raw.isBlank()) {
+        throw new BusinessException(ErrorCode.INVALID_INPUT);
+      }
+      return null;
+    }
+    if (raw == null || raw.isBlank()) {
+      if (command.enabled()) {
+        throw new BusinessException(ErrorCode.INVALID_INPUT);
+      }
+      return null;
+    }
+    if (endpointPolicy != null) {
+      return endpointPolicy.normalizeBaseEndpoint(raw);
+    }
+    return normalizeEndpointFallback(raw);
+  }
+
+  private static String normalizeEndpointFallback(String raw) {
+    String normalized = raw.strip();
+    while (normalized.endsWith("/")) {
+      normalized = normalized.substring(0, normalized.length() - 1);
+    }
+    if (normalized.isEmpty() || normalized.length() > MAX_ENDPOINT_URL_LENGTH) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    boolean unsafeChars =
+        normalized
+            .codePoints()
+            .anyMatch(cp -> Character.isWhitespace(cp) || Character.isISOControl(cp));
+    if (unsafeChars) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    URI uri = parseHttpsEndpointFallback(normalized);
+    validateEndpointHostFallback(uri.getHost());
+    return normalized;
+  }
+
+  private static URI parseHttpsEndpointFallback(String normalized) {
+    try {
+      URI uri = URI.create(normalized);
+      boolean invalid =
+          uri.isOpaque()
+              || !"https".equals(uri.getScheme())
+              || uri.getHost() == null
+              || uri.getHost().isBlank();
+      boolean hasForbiddenPart =
+          uri.getRawUserInfo() != null
+              || uri.getRawQuery() != null
+              || uri.getRawFragment() != null
+              || uri.getPort() == 0
+              || uri.getPort() > 65535;
+      if (invalid || hasForbiddenPart) {
+        throw new IllegalArgumentException();
+      }
+      return uri;
+    } catch (RuntimeException invalid) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+  }
+
+  private static void validateEndpointHostFallback(String rawHost) {
+    String host = rawHost.toLowerCase(Locale.ROOT);
+    if (host.startsWith("[") && host.endsWith("]") && host.length() > 2) {
+      host = host.substring(1, host.length() - 1);
+    }
+    if ("localhost".equals(host) || host.endsWith(".localhost") || host.endsWith(".local")) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    try {
+      InetAddress literal = InetAddress.ofLiteral(host);
+      if (literal.isAnyLocalAddress()
+          || literal.isLoopbackAddress()
+          || literal.isLinkLocalAddress()
+          || literal.isSiteLocalAddress()) {
+        throw new BusinessException(ErrorCode.INVALID_INPUT);
+      }
+    } catch (IllegalArgumentException notIpLiteral) {
+      if (host.indexOf('.') < 0) {
+        throw new BusinessException(ErrorCode.INVALID_INPUT);
+      }
+    }
   }
 
   private String validateKey(ToolServiceSettingsCommand command) {
@@ -164,6 +292,7 @@ public class ToolServiceSettings implements ToolServiceConnections {
         .credentialStorageReady(credentials.available())
         .available(available)
         .allowInternet(version != null && version.allowInternet())
+        .endpointUrl(version == null ? null : version.endpointUrl())
         .build();
   }
 
@@ -229,12 +358,19 @@ public class ToolServiceSettings implements ToolServiceConnections {
   private ToolServiceConnection connection(
       String owner, ToolServiceProvider provider, ToolServiceVersion version) {
     if (version.credential() == null
-        || (provider == ToolServiceProvider.E2B && version.templateId() == null)) {
+        || (provider == ToolServiceProvider.E2B && version.templateId() == null)
+        || (provider == ToolServiceProvider.OUTBOUND_PROXY && version.endpointUrl() == null)) {
       throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
     }
     String plain = credentials.decrypt(owner, provider, version.id(), version.credential());
     return new ToolServiceConnection(
-        owner, provider, version.id(), plain, version.templateId(), version.allowInternet());
+        owner,
+        provider,
+        version.id(),
+        plain,
+        version.templateId(),
+        version.allowInternet(),
+        version.endpointUrl());
   }
 
   private static String hash(String value) {

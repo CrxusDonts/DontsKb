@@ -506,4 +506,42 @@ class OpenApiContractTest {
       }
     }
   }
+
+  @Test
+  void toolServiceSettingsIncludeOutboundProxyAndSessionsDocumentSlidingExpiry() throws Exception {
+    try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {
+      Map<?, ?> api = new Yaml(new SafeConstructor(new LoaderOptions())).load(source);
+      Map<?, ?> components = (Map<?, ?>) api.get("components");
+      Map<?, ?> headers = (Map<?, ?>) components.get("headers");
+      assertThat(headers.containsKey("SessionExpiresAt")).isTrue();
+      Map<?, ?> schemas = (Map<?, ?>) components.get("schemas");
+      Map<?, ?> settings = (Map<?, ?>) schemas.get("AgentToolServiceSettings");
+      Map<?, ?> settingsProps = (Map<?, ?>) settings.get("properties");
+      assertThat((List<?>) ((Map<?, ?>) settingsProps.get("provider")).get("enum"))
+          .extracting(Object::toString)
+          .containsExactlyInAnyOrder("tavily", "e2b", "outbound_proxy");
+      assertThat(settingsProps.containsKey("endpointUrl")).isTrue();
+
+      Map<?, ?> mutation = (Map<?, ?>) schemas.get("AgentToolServiceSettingsMutation");
+      assertThat(((Map<?, ?>) mutation.get("properties")).containsKey("endpointUrl")).isTrue();
+
+      Map<?, ?> paths = (Map<?, ?>) api.get("paths");
+      Map<?, ?> settingsPath = (Map<?, ?>) paths.get("/api/v1/agent/service-settings/{provider}");
+      List<?> params = (List<?>) settingsPath.get("parameters");
+      Map<?, ?> providerParamSchema = (Map<?, ?>) ((Map<?, ?>) params.getFirst()).get("schema");
+      assertThat((List<?>) providerParamSchema.get("enum"))
+          .extracting(Object::toString)
+          .containsExactlyInAnyOrder("tavily", "e2b", "outbound_proxy");
+
+      Map<?, ?> authMeHeaders =
+          (Map<?, ?>)
+              ((Map<?, ?>)
+                      ((Map<?, ?>)
+                              ((Map<?, ?>) ((Map<?, ?>) paths.get("/api/v1/auth/me")).get("get"))
+                                  .get("responses"))
+                          .get("200"))
+                  .get("headers");
+      assertThat(authMeHeaders.containsKey("X-Session-Expires-At")).isTrue();
+    }
+  }
 }

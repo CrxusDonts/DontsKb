@@ -24,7 +24,9 @@ import com.donts.backend.knowledge.domain.content.editor.model.text.HeadingNode;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
@@ -266,5 +268,138 @@ class CaptureCommandAndQueryFlowTest {
             node -> {
               assertThat(node).isInstanceOf(HeadingNode.class);
             });
+  }
+
+  @Test
+  void createReadsAndInspectsAssetsOutsideTransactionAndBeforeLockOwner() {
+    com.donts.backend.capture.domain.repository.CaptureRepository captures =
+        org.mockito.Mockito.mock(
+            com.donts.backend.capture.domain.repository.CaptureRepository.class);
+    com.donts.backend.capture.domain.snapshot.repository.CaptureSnapshotRepository snapshots =
+        org.mockito.Mockito.mock(
+            com.donts.backend.capture.domain.snapshot.repository.CaptureSnapshotRepository.class);
+    com.donts.backend.capture.domain.enrichment.repository.CaptureEnrichmentRepository enrichments =
+        org.mockito.Mockito.mock(
+            com.donts.backend.capture.domain.enrichment.repository.CaptureEnrichmentRepository
+                .class);
+    CaptureQueryService queries = org.mockito.Mockito.mock(CaptureQueryService.class);
+    CaptureDocumentPromoter promoter = org.mockito.Mockito.mock(CaptureDocumentPromoter.class);
+    @SuppressWarnings("unchecked")
+    org.springframework.beans.factory.ObjectProvider<com.donts.backend.asset.api.AssetApi>
+        assetProvider =
+            org.mockito.Mockito.mock(org.springframework.beans.factory.ObjectProvider.class);
+    com.donts.backend.asset.api.AssetApi assetApi =
+        org.mockito.Mockito.mock(com.donts.backend.asset.api.AssetApi.class);
+    com.donts.backend.capture.application.port.CaptureAssetInspector inspector =
+        org.mockito.Mockito.mock(
+            com.donts.backend.capture.application.port.CaptureAssetInspector.class);
+    com.donts.backend.capture.application.port.CaptureWorkerSignal signal =
+        org.mockito.Mockito.mock(
+            com.donts.backend.capture.application.port.CaptureWorkerSignal.class);
+
+    @SuppressWarnings("unchecked")
+    org.springframework.beans.factory.ObjectProvider<
+            org.springframework.transaction.PlatformTransactionManager>
+        txProvider =
+            org.mockito.Mockito.mock(org.springframework.beans.factory.ObjectProvider.class);
+    org.springframework.transaction.PlatformTransactionManager txManager =
+        new org.springframework.transaction.support.AbstractPlatformTransactionManager() {
+          @Override
+          protected Object doGetTransaction() {
+            return new Object();
+          }
+
+          @Override
+          protected void doBegin(
+              Object transaction,
+              org.springframework.transaction.TransactionDefinition definition) {}
+
+          @Override
+          protected void doCommit(
+              org.springframework.transaction.support.DefaultTransactionStatus status) {}
+
+          @Override
+          protected void doRollback(
+              org.springframework.transaction.support.DefaultTransactionStatus status) {}
+        };
+    org.mockito.Mockito.when(txProvider.getIfAvailable()).thenReturn(txManager);
+    org.mockito.Mockito.when(assetProvider.getIfAvailable()).thenReturn(assetApi);
+
+    Instant now = java.time.Instant.parse("2026-11-21T00:00:00Z");
+    String assetId = "00000000-0000-4000-8000-000000000777";
+    com.donts.backend.asset.api.AssetApi.AssetView view =
+        com.donts.backend.asset.api.AssetApi.AssetView.builder()
+            .id(assetId)
+            .fileName("photo.png")
+            .contentType("image/png")
+            .size(3)
+            .sha256("a".repeat(64))
+            .createdAt(now)
+            .build();
+    org.mockito.Mockito.when(assetApi.listOwned(OWNER, List.of(assetId))).thenReturn(List.of(view));
+    java.util.concurrent.atomic.AtomicBoolean readInsideTx =
+        new java.util.concurrent.atomic.AtomicBoolean(true);
+    org.mockito.Mockito.when(assetApi.read(OWNER, assetId))
+        .thenAnswer(
+            inv -> {
+              readInsideTx.set(
+                  org.springframework.transaction.support.TransactionSynchronizationManager
+                      .isActualTransactionActive());
+              return new com.donts.backend.asset.api.AssetApi.AssetDownload(
+                  view, new byte[] {1, 2, 3});
+            });
+    org.mockito.Mockito.when(inspector.inspect(new byte[] {1, 2, 3}))
+        .thenReturn(
+            Optional.of(
+                new com.donts.backend.capture.domain.snapshot.model.ImageMetadata(
+                    "png", "image/png", 100, 80)));
+
+    String opId = "00000000-0000-4000-8000-000000000778";
+    org.mockito.Mockito.when(captures.lockOwner(OWNER)).thenReturn(true);
+    org.mockito.Mockito.when(captures.findCreation(OWNER, opId)).thenReturn(Optional.empty());
+    org.mockito.Mockito.when(
+            queries.get(
+                org.mockito.ArgumentMatchers.eq(OWNER), org.mockito.ArgumentMatchers.anyString()))
+        .thenAnswer(
+            inv ->
+                com.donts.backend.capture.application.dto.CaptureDetailView.builder()
+                    .id(inv.getArgument(1))
+                    .kind(CaptureKind.IMAGE.getCode())
+                    .rawText("img")
+                    .pinned(false)
+                    .archived(false)
+                    .revision(1L)
+                    .createdAt(now)
+                    .updatedAt(now)
+                    .assets(List.of())
+                    .tags(List.of())
+                    .entries(List.of())
+                    .build());
+
+    CaptureCommandService service =
+        new CaptureCommandService(
+            captures,
+            snapshots,
+            enrichments,
+            queries,
+            promoter,
+            assetProvider,
+            inspector,
+            signal,
+            java.time.Clock.fixed(now, java.time.ZoneOffset.UTC),
+            txProvider);
+    CaptureCreationInput input =
+        CaptureCreationInput.builder()
+            .clientOperationId(opId)
+            .rawText("img")
+            .assetIds(List.of(assetId))
+            .build();
+
+    service.create(OWNER, input);
+
+    assertThat(readInsideTx.get()).isFalse();
+    org.mockito.InOrder order = org.mockito.Mockito.inOrder(assetApi, captures);
+    order.verify(assetApi).read(OWNER, assetId);
+    order.verify(captures).lockOwner(OWNER);
   }
 }

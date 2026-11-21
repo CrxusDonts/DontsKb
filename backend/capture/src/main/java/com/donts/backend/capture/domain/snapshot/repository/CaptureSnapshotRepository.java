@@ -44,4 +44,11 @@ public interface CaptureSnapshotRepository {
    * 遇到可重试的瞬时错误时释放租约并安排退避重试。
    */
   boolean scheduleRetry(SnapshotJob job, String errorCode, Instant nextAttemptAt, Instant now);
+
+  /**
+   * 停机中断时优雅释放当前租约回退到 pending 状态，并撤销本次认领递增的 attempts 计数。
+   */
+  default boolean releaseLease(SnapshotJob job, Instant now) {
+    return false;
+  }
 }

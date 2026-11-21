@@ -71,11 +71,11 @@ public class AgentSkillController {
   public ApiResponse<AgentSkillDetail> create(
       @RequestBody CreateAgentSkillRequest request, HttpServletResponse response) {
     noStore(response);
-    if (request == null) {
+    if (request == null || request.getSkillMd() == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     CreateAgentSkillCommand command =
-        new CreateAgentSkillCommand(request.skillMd(), request.files(), request.enabled());
+        new CreateAgentSkillCommand(request.getSkillMd(), request.getFiles(), request.getEnabled());
     AgentSkillDetail created = skills.create(identity.capture().ownerId(), command);
     return ApiResponse.success(created);
   }
@@ -86,12 +86,15 @@ public class AgentSkillController {
       @RequestBody UpdateAgentSkillRequest request,
       HttpServletResponse response) {
     noStore(response);
-    if (request == null || request.baseRevision() == null) {
+    if (request == null || request.getBaseRevision() == null || request.getSkillMd() == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     UpdateAgentSkillCommand command =
         new UpdateAgentSkillCommand(
-            request.baseRevision(), request.skillMd(), request.files(), request.enabled());
+            request.getBaseRevision(),
+            request.getSkillMd(),
+            request.getFiles(),
+            request.getEnabled());
     AgentSkillDetail updated = skills.update(identity.capture().ownerId(), id, command);
     return ApiResponse.success(updated);
   }
@@ -156,11 +159,11 @@ public class AgentSkillController {
   public ApiResponse<AgentSkillDetail> importUrl(
       @RequestBody ImportAgentSkillUrlRequest request, HttpServletResponse response) {
     noStore(response);
-    if (request == null) {
+    if (request == null || request.getUrl() == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     AgentSkillDetail imported =
-        skills.importUrl(identity.capture().ownerId(), request.url(), request.skillPath());
+        skills.importUrl(identity.capture().ownerId(), request.getUrl(), request.getSkillPath());
     return ApiResponse.success(imported);
   }
 

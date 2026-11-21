@@ -1,5 +1,8 @@
 package com.donts.backend.agent.application.skill;
 
+import com.donts.backend.agent.application.serviceconfig.dto.ToolServiceProvider;
+import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnection;
+import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections;
 import com.donts.backend.agent.application.skill.dto.AgentSkillDetail;
 import com.donts.backend.agent.application.skill.dto.AgentSkillSourceKind;
 import com.donts.backend.agent.application.skill.dto.AgentSkillSummary;
@@ -26,12 +29,16 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 标准 Agent Skills 管理、导入与任务运行时冻结服务。 */
 @Service
-@RequiredArgsConstructor
 public class AgentSkills {
   /** 单账号最多可创建的自定义技能数量。 */
   public static final int MAX_USER_SKILLS = 50;
@@ -56,6 +63,78 @@ public class AgentSkills {
 
   /** 可信系统时钟。 */
   private final Clock clock;
+
+  /** 可选工具服务配置（用于解析已启用的出站代理）。 */
+  private final ToolServiceConnections toolServices;
+
+  /** 持久化写入事务边界（网络抓取与归档解析不占用数据库事务）。 */
+  private final TransactionOperations transactions;
+
+  public AgentSkills(
+      BuiltInSkillCatalog builtIns,
+      AgentSkillStore store,
+      SkillUrlFetcher urlFetcher,
+      Clock clock) {
+    this(builtIns, store, urlFetcher, clock, null, TransactionOperations.withoutTransaction());
+  }
+
+  public AgentSkills(
+      BuiltInSkillCatalog builtIns,
+      AgentSkillStore store,
+      SkillUrlFetcher urlFetcher,
+      Clock clock,
+      ToolServiceConnections toolServices) {
+    this(
+        builtIns,
+        store,
+        urlFetcher,
+        clock,
+        toolServices,
+        TransactionOperations.withoutTransaction());
+  }
+
+  @Autowired
+  public AgentSkills(
+      BuiltInSkillCatalog builtIns,
+      AgentSkillStore store,
+      SkillUrlFetcher urlFetcher,
+      Clock clock,
+      ObjectProvider<ToolServiceConnections> toolServicesProvider,
+      ObjectProvider<PlatformTransactionManager> transactionManagerProvider) {
+    this(
+        builtIns,
+        store,
+        urlFetcher,
+        clock,
+        toolServicesProvider == null ? null : toolServicesProvider.getIfAvailable(),
+        toTransactionOperations(transactionManagerProvider));
+  }
+
+  private AgentSkills(
+      BuiltInSkillCatalog builtIns,
+      AgentSkillStore store,
+      SkillUrlFetcher urlFetcher,
+      Clock clock,
+      ToolServiceConnections toolServices,
+      TransactionOperations transactions) {
+    this.builtIns = builtIns;
+    this.store = store;
+    this.urlFetcher = urlFetcher;
+    this.clock = clock;
+    this.toolServices = toolServices;
+    this.transactions =
+        transactions == null ? TransactionOperations.withoutTransaction() : transactions;
+  }
+
+  private static TransactionOperations toTransactionOperations(
+      ObjectProvider<PlatformTransactionManager> transactionManagerProvider) {
+    PlatformTransactionManager manager =
+        transactionManagerProvider == null ? null : transactionManagerProvider.getIfAvailable();
+    if (manager == null) {
+      return TransactionOperations.withoutTransaction();
+    }
+    return new TransactionTemplate(manager);
+  }
 
   /** 列出内置技能（固定序在前）与本人自定义技能（按 updatedAt DESC 在后），支持按启用状态与关键字过滤。 */
   public List<AgentSkillSummary> list(String ownerId, Boolean enabledFilter, String query) {
@@ -94,6 +173,7 @@ public class AgentSkills {
   }
 
   /** 手动创建本人自定义技能。 */
+  @Transactional
   public AgentSkillDetail create(String ownerId, CreateAgentSkillCommand command) {
     if (command == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
@@ -104,6 +184,7 @@ public class AgentSkills {
   }
 
   /** 乐观锁更新本人自定义技能；内置技能返回 400，修订号冲突返回 409 REVISION_CONFLICT。 */
+  @Transactional
   public AgentSkillDetail update(String ownerId, String id, UpdateAgentSkillCommand command) {
     if (command == null || command.baseRevision() < 1) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
@@ -148,6 +229,7 @@ public class AgentSkills {
   }
 
   /** 切换内置技能或本人自定义技能的启用状态。 */
+  @Transactional
   public AgentSkillSummary toggleEnabled(String ownerId, String id, boolean enabled) {
     String skillId = normalizeSkillId(id);
     Instant now = clock.instant();
@@ -168,6 +250,7 @@ public class AgentSkills {
   }
 
   /** 删除本人自定义技能；内置技能不可删除返回 400。 */
+  @Transactional
   public void delete(String ownerId, String id) {
     String skillId = normalizeSkillId(id);
     if (BuiltInSkillCatalog.isBuiltInId(skillId)) {
@@ -179,6 +262,7 @@ public class AgentSkills {
   }
 
   /** 上传 .md 或 .zip 技能包导入。 */
+  @Transactional
   public AgentSkillDetail importFile(String ownerId, String filename, byte[] bytes) {
     SkillArchiveReader.ImportedSkill imported = SkillArchiveReader.read(filename, bytes);
     return persistNewSkill(
@@ -187,7 +271,7 @@ public class AgentSkills {
 
   /** 解析公开 HTTPS SKILL.md、.zip 或 GitHub 仓库中包含的可安装技能列表（不落库）。 */
   public AgentSkillUrlInspection inspectUrl(String ownerId, String url) {
-    SkillUrlFetcher.FetchedSkillSource fetched = urlFetcher.fetchSource(url);
+    SkillUrlFetcher.FetchedSkillSource fetched = fetchSkillSource(ownerId, url);
     Set<String> installedNames = new LinkedHashSet<>();
     for (AgentSkillSummary summary : store.listSummariesByOwner(ownerId)) {
       installedNames.add(summary.name());
@@ -241,8 +325,9 @@ public class AgentSkills {
    * @return 持久化后的技能完整详情
    */
   public AgentSkillDetail importUrl(String ownerId, String url, String skillPath) {
-    SkillUrlFetcher.FetchedSkillSource fetched = urlFetcher.fetchSource(url);
+    // 先在事务外完成远程抓取与压缩包校验，仅在持久化阶段持账号锁开启短事务。
     String requestedPath = normalizeOptionalSkillPath(skillPath);
+    SkillUrlFetcher.FetchedSkillSource fetched = fetchSkillSource(ownerId, url);
     if (fetched instanceof SkillUrlFetcher.FetchedSkillSource.SingleFile single) {
       if (requestedPath != null && !requestedPath.isEmpty()) {
         throw new BusinessException(ErrorCode.INVALID_INPUT);
@@ -252,15 +337,48 @@ public class AgentSkills {
       return persistNewSkill(ownerId, parsed, AgentSkillSourceKind.URL, sourceRef, true);
     }
     if (fetched instanceof SkillUrlFetcher.FetchedSkillSource.Archive archive) {
-      List<DiscoveredArchiveSkill> discovered =
-          SkillArchiveReader.discoverSkillsFromZip(
-              archive.zipBytes(), archive.subpathFilter(), true);
-      DiscoveredArchiveSkill selected = selectArchiveSkill(discovered, requestedPath);
+      DiscoveredArchiveSkill selected = selectArchiveSkillFromZip(archive, requestedPath);
       String sourceRef = truncateSourceRef(buildArchiveSourceRef(archive, selected.skillPath()));
       return persistNewSkill(
           ownerId, selected.document(), AgentSkillSourceKind.URL, sourceRef, true);
     }
     throw new BusinessException(ErrorCode.INVALID_INPUT);
+  }
+
+  private SkillUrlFetcher.FetchedSkillSource fetchSkillSource(String ownerId, String url) {
+    SkillUrlFetcher.OutboundProxy proxy = resolveOutboundProxy(ownerId);
+    return proxy == null ? urlFetcher.fetchSource(url) : urlFetcher.fetchSource(url, proxy);
+  }
+
+  private SkillUrlFetcher.OutboundProxy resolveOutboundProxy(String ownerId) {
+    if (toolServices == null) {
+      return null;
+    }
+    Optional<ToolServiceConnection> connection =
+        toolServices.current(ownerId, ToolServiceProvider.OUTBOUND_PROXY);
+    if (connection.isEmpty()) {
+      return null;
+    }
+    ToolServiceConnection proxy = connection.get();
+    return new SkillUrlFetcher.OutboundProxy(proxy.endpointUrl(), proxy.apiKey());
+  }
+
+  private static DiscoveredArchiveSkill selectArchiveSkillFromZip(
+      SkillUrlFetcher.FetchedSkillSource.Archive archive, String requestedPath) {
+    if (requestedPath != null) {
+      String baseFilter = archive.subpathFilter();
+      if (!baseFilter.isEmpty()
+          && !requestedPath.equals(baseFilter)
+          && !requestedPath.startsWith(baseFilter + "/")) {
+        throw new BusinessException(ErrorCode.NOT_FOUND);
+      }
+      List<DiscoveredArchiveSkill> matched =
+          SkillArchiveReader.discoverSkillsFromZip(archive.zipBytes(), requestedPath, true, true);
+      return selectArchiveSkill(matched, requestedPath);
+    }
+    List<DiscoveredArchiveSkill> discovered =
+        SkillArchiveReader.discoverSkillsFromZip(archive.zipBytes(), archive.subpathFilter(), true);
+    return selectArchiveSkill(discovered, null);
   }
 
   private static DiscoveredArchiveSkill selectArchiveSkill(
@@ -424,35 +542,41 @@ public class AgentSkills {
       AgentSkillSourceKind sourceKind,
       String sourceRef,
       boolean enabled) {
-    if (builtIns.isReservedName(parsed.name())) {
-      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-    }
-    if (store.findByName(ownerId, parsed.name()).isPresent()) {
-      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-    }
-    if (store.countByOwner(ownerId) >= MAX_USER_SKILLS) {
-      throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
-    }
-    Instant now = clock.instant();
-    StoredAgentSkill toSave =
-        StoredAgentSkill.builder()
-            .id(UUID.randomUUID().toString())
-            .ownerId(ownerId)
-            .name(parsed.name())
-            .description(parsed.description())
-            .skillMd(parsed.skillMd())
-            .files(parsed.files())
-            .enabled(enabled)
-            .sourceKind(sourceKind.getCode())
-            .sourceRef(sourceRef)
-            .revision(1L)
-            .createdAt(now)
-            .updatedAt(now)
-            .build();
-    if (!store.insert(toSave)) {
-      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-    }
-    return toSave.detail();
+    return transactions.execute(
+        status -> {
+          if (!store.lockOwner(ownerId)) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+          }
+          if (builtIns.isReservedName(parsed.name())) {
+            throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+          }
+          if (store.findByName(ownerId, parsed.name()).isPresent()) {
+            throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+          }
+          if (store.countByOwner(ownerId) >= MAX_USER_SKILLS) {
+            throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
+          }
+          Instant now = clock.instant();
+          StoredAgentSkill toSave =
+              StoredAgentSkill.builder()
+                  .id(UUID.randomUUID().toString())
+                  .ownerId(ownerId)
+                  .name(parsed.name())
+                  .description(parsed.description())
+                  .skillMd(parsed.skillMd())
+                  .files(parsed.files())
+                  .enabled(enabled)
+                  .sourceKind(sourceKind.getCode())
+                  .sourceRef(sourceRef)
+                  .revision(1L)
+                  .createdAt(now)
+                  .updatedAt(now)
+                  .build();
+          if (!store.insert(toSave)) {
+            throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+          }
+          return toSave.detail();
+        });
   }
 
   private static String normalizeSkillId(String raw) {

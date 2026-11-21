@@ -38,13 +38,13 @@ def model(handler,payload):
         return handler.emit('这是普通问答，不需要运行代码。')
     if 'SANDBOX_UNAVAILABLE' in goal:
         catalog={t['function']['name'] for t in payload.get('tools',[])}
-        assert {'execute','write_file','prepare_code_artifact','commit_code_artifact','deliver_artifact'}.isdisjoint(catalog), catalog
+        assert {'execute','write_file'}.isdisjoint(catalog), catalog
         return handler.emit('当前未配置代码沙箱，无法执行代码。')
     if 'SANDBOX_RESTORE' in goal:
         if getattr(handler.server,'sandbox_restore_resumed',False):
             if 'restore-verify' not in results:return call('restore-verify','execute',{'command':'test ! -f helper.py && test ! -f requirements.txt && test -f deps.txt && cat marker.txt','timeout':10})
             assert 'saved-after-delete' in results['restore-verify'] and 'Error:' not in results['restore-verify'],results['restore-verify']
-            return handler.emit('已从检查点恢复，删除和重命名均保留，没有重新装载旧作品文件。')
+            return handler.emit('已从检查点恢复，删除和重命名均保留，没有重新装载旧工作区文件。')
         if 'restore-helper' not in results:return call('restore-helper','write_file',{'path':'helper.py','content':'obsolete'})
         if 'restore-rename' not in results:return call('restore-rename','execute',{'command':'rm helper.py && mv requirements.txt deps.txt','timeout':10})
         if 'restore-marker' not in results:return call('restore-marker','write_file',{'path':'marker.txt','content':'saved-after-delete'})
@@ -57,41 +57,19 @@ def model(handler,payload):
     if 'SANDBOX_WAIT' in goal:
         if 'wait-start' not in results:return call('wait-start','execute',{'command':'python3 -c "import time; time.sleep(55)"','timeout':60})
         return handler.emit('执行已结束。')
-    if 'SANDBOX_REVOKED_LOAD' in goal:
-        if 'revoked-load' not in results:return call('revoked-load','load_skill_through_path',{'skillId':'plot-skill_dontskb-personal-code-v1','path':'SKILL.md'})
-        assert 'Skill not found' in results['revoked-load'] or 'Tool not found: load_skill_through_path' in results['revoked-load'],results['revoked-load']
-        return handler.emit('技能已撤销，未执行任何代码。')
-    if 'SANDBOX_SKILL' in goal:
-        if 'skill-load' not in results:return call('skill-load','load_skill_through_path',{'skillId':'plot-skill_dontskb-personal-code-v1','path':'SKILL.md'})
-        assert 'skills/plot-skill/' in results['skill-load'], 'Real skill loader must return projected fixed entry'
-        if 'skill-run' not in results:return call('skill-run','execute',{'command':'python3 skills/plot-skill/main.py','timeout':30})
-        assert 'Error:' not in results['skill-run'],results['skill-run']
-        return handler.emit('已执行明确发布的固定版本个人技能。')
     config=json.loads(re.search(r'SANDBOX_CODE:(\{[^\n]+\})',goal).group(1))
     catalog={t['function']['name'] for t in payload.get('tools',[])}
-    assert {'execute','write_file','prepare_code_artifact','commit_code_artifact','deliver_artifact'}<=catalog
+    assert {'execute','write_file'}<=catalog
     if not config.get('reuse') and 'source-write' not in results:
         return call('source-write','write_file',{'path':'main.py','content':SOURCE})
     if 'env-copy' not in results:return call('env-copy','execute',{'command':'cp /opt/dontskb-requirements.txt requirements.txt','timeout':10})
     if 'plot-run' not in results:return call('plot-run','execute',{'command':'python3 main.py','timeout':30})
     assert 'Error:' not in results['plot-run'],results['plot-run']
-    if 'code-prepare' not in results:
-        files=[{'role':role,'relativePath':name,'workspacePath':name} for role,name in [('source','main.py'),('environment','requirements.txt'),('outputs','plot.png'),('outputs','result.json')]]
-        manifest={'title':'可复用绘图脚本','runtime':'python','entrypoint':'main.py','files':files}
-        if config.get('artifactId'):manifest['artifactId']=config['artifactId']
-        return call('code-prepare','prepare_code_artifact',{**handler.structured_input(payload,'prepare_code_artifact','manifest',manifest),'baseVersion':config.get('baseVersion',0)})
-    draft=json.loads(results['code-prepare']);assert draft.get('id'),draft
-    for name in ['main.py','requirements.txt','plot.png','result.json']:
-        key='deliver-'+name
-        if key not in results:return call(key,'deliver_artifact',{'filePath':name})
-        assert results[key].startswith('Delivered '),results[key]
-    if 'code-commit' not in results:return call('code-commit','commit_code_artifact',{'draftId':draft['id']})
-    receipt=json.loads(results['code-commit'])
-    if config.get('conflict'):
-        assert receipt.get('code')=='revision_conflict',receipt
-        return handler.emit('版本已发生冲突，未覆盖新版本，等待用户明确选择。')
-    assert receipt.get('artifactId') and receipt.get('version'),receipt
-    return handler.emit('代码和绘图结果已保存，固定版本 v'+str(receipt['version'])+'；可以查看源码或再次使用。')
+    if 'publish-plot' not in results and 'publish_workspace_output' in catalog:
+        return call('publish-plot','publish_workspace_output',{'workspacePath':'plot.png'})
+    if 'publish-result' not in results and 'publish_workspace_output' in catalog:
+        return call('publish-result','publish_workspace_output',{'workspacePath':'result.json'})
+    return handler.emit('代码和绘图结果已输出到工作区；可以查看工作区产物与命令记录。')
 
 
 def content(value):
@@ -132,116 +110,58 @@ def exercise(runtime,token,other,checks,pg,restart,real_e2b,key):
         assert not caps['available']
         needed=runtime.submit(token,conv,'SANDBOX_UNAVAILABLE 请运行代码生成结果。')
         answered=runtime.task(token,conv,needed['id'],'completed')
-        assert not answered['codeArtifacts'] and answered.get('sandbox') is None, answered
+        assert answered.get('sandbox') is None, answered
         assert runtime.sql(pg,"SELECT count(*) FROM agent_sandbox_runs WHERE task_id='"+needed['id']+"'")== '0'
         checks.append('no-key mode: ordinary task accepted; capability admission withholds sandbox tools when E2B is unconfigured; zero remote instances or receipts')
-        return {'conversation':conv,'artifact':None,'realSandboxVerified':False}
+        return {'conversation':conv,'realSandboxVerified':False}
     assert caps['available'],caps
-    def submit(value,reuse=None,base=None,conflict=False):
+    def submit(value):
         doc=runtime.call('POST','/api/v1/documents',token,{'operationId':str(uuid.uuid4()),'title':'代码输入 '+str(value),'content':content(value)},201)
         conversation=runtime.call('POST','/api/v1/agent/conversations',token,{'operationId':str(uuid.uuid4())},201)['id']
-        cfg={'value':value,'reuse':reuse is not None,'conflict':conflict}
-        if base is not None:cfg.update(artifactId=reuse['artifactId'],baseVersion=base)
-        body={'operationId':str(uuid.uuid4()),'goal':'请在离线代码沙箱编写并运行Python绘图脚本main.py：动态遍历inputs/下冻结文档材料（排除manifest.json）读取VALUE整数，不能硬编码材料ID、任务ID或会话ID，用matplotlib绘制[0,VALUE,VALUE*2]折线，在工作区根目录输出plot.png与result.json（value为读到的整数）。将/opt/dontskb-requirements.txt复制为requirements.txt，不安装依赖。如果已装载旧版本，原样复用main.py；只读取新输入重新生成结果。按用户授权将main.py、requirements.txt、plot.png和result.json（relativePath与workspacePath均使用各自文件名）一起prepare_code_artifact/deliver_artifact/commit_code_artifact，必须取得正式回执。新建作品标题可复用绘图脚本；已有作品按指定artifactId/baseVersion发布下一版本。SANDBOX_CODE:'+json.dumps(cfg),'contextDocumentIds':[doc['id']],**({'executionInputs':{'reuse':reuse}} if reuse else {})}
+        cfg={'value':value,'reuse':False}
+        body={'operationId':str(uuid.uuid4()),'goal':'请在离线代码沙箱编写并运行Python绘图脚本main.py：动态遍历inputs/下冻结文档材料（排除manifest.json）读取VALUE整数，用matplotlib绘制[0,VALUE,VALUE*2]折线并输出plot.png与result.json，然后发布工作区产物。SANDBOX_CODE:'+json.dumps(cfg),'contextDocumentIds':[doc['id']]}
         task=runtime.call('POST','/api/v1/agent/conversations/'+conversation+'/tasks',token,body,202)
         assert runtime.call('POST','/api/v1/agent/conversations/'+conversation+'/tasks',token,body,202)['id']==task['id']
         runtime.call('POST','/api/v1/agent/conversations/'+conversation+'/tasks',token,{**body,'goal':body['goal']+'changed'},409)
-        done=runtime.task(token,conversation,task['id'],'blocked' if conflict else 'completed',timeout=240)
+        done=runtime.task(token,conversation,task['id'],'completed',timeout=240)
         assert runtime.sql(pg,"SELECT agent_budget_limit('"+task['id']+"','model')||'/'||agent_budget_limit('"+task['id']+"','tools')||'/'||agent_budget_limit('"+task['id']+"','millis')")==expected_budget
         row=json.loads(runtime.sql(pg,"SELECT payload::text FROM agent_sandbox_runs WHERE task_id='"+task['id']+"' ORDER BY created_at DESC LIMIT 1"))
-        if conflict:
-            until(lambda:remote_absent(key,row['remoteId']),timeout=30)
-        else:
-            assert row['status'] in ('idle','closed'), row
+        assert row['status'] in ('idle','closed'), row
         assert 'sealedState' not in json.dumps(done) and 'envdAccessToken' not in json.dumps(done)
         return conversation,done,row
-    def pick(files, name):
-        return files.get(name) or files.get('outputs/' + name) or next(f for p, f in files.items() if p.rsplit('/', 1)[-1] == name)
     c1,done1,remote1=submit(1)
     workspace1=runtime.call('GET','/api/v1/agent/tasks/'+done1['id']+'/workspace',token)
     assert workspace1['taskId']==done1['id'] and workspace1['commands'], workspace1
-    artifact1,=done1['codeArtifacts'];assert artifact1['version']==1 and artifact1['executionStatus']=='succeeded'
-    files1={f['workspacePath']:f for f in artifact1['files']}
-    first_source=raw_asset(runtime,token,pick(files1,'main.py'))
-    assert first_source if runtime.real_model else first_source==SOURCE.encode()
-    assert raw_asset(runtime,token,pick(files1,'plot.png')).startswith(b'\x89PNG\r\n\x1a\n')
-    assert json.loads(raw_asset(runtime,token,pick(files1,'result.json')))['value']==1
-    prefix='agent/'+remote1['ownerId']+'/'
-    keys=runtime.sql(pg,"SELECT object_key FROM assets WHERE owner_id='"+remote1['ownerId']+"' UNION ALL SELECT object_key FROM asset_ephemeral_objects WHERE owner_id='"+remote1['ownerId']+"' ORDER BY object_key").splitlines()
-    assert any(k.startswith(prefix+'conversations/'+c1+'/tasks/'+done1['id']+'/inputs/') for k in keys)
-    assert all(any('/versions/v1/'+area+'/' in k for k in keys) for area in ['source','environment','outputs'])
-    assert any('/runs/'+remote1['agentRunId']+'/execution.json' in k for k in keys)
-    assert any('/snapshots/' in k and k.endswith('/workspace.tar') for k in keys)
-    (runtime.directory/'s3-keys.json').write_text(json.dumps(keys,indent=2)+'\n')
-    runtime.call('GET','/api/v1/agent/code-artifacts/'+artifact1['artifactId']+'/versions/1',other,status=404)
-    runtime.call('GET','/api/v1/assets/'+pick(files1,'main.py')['asset']['id']+'/content',other,status=404)
+    outputs1={o['workspacePath']:o for o in workspace1.get('workspaceOutputs',[])}
+    assert any(p.endswith('plot.png') for p in outputs1) and any(p.endswith('result.json') for p in outputs1), outputs1
+    plot_out=next(o for p,o in outputs1.items() if p.endswith('plot.png'))
+    result_out=next(o for p,o in outputs1.items() if p.endswith('result.json'))
+    assert raw_asset(runtime,token,plot_out).startswith(b'\x89PNG\r\n\x1a\n')
+    assert json.loads(raw_asset(runtime,token,result_out))['value']==1
+    runtime.call('GET','/api/v1/agent/tasks/'+done1['id']+'/workspace',other,status=404)
+    runtime.call('GET','/api/v1/assets/'+plot_out['asset']['id']+'/content',other,status=404)
     # The original process and framework connection are gone; use fresh Java/Sa-Token/PG queries.
     restart();token=runtime.login('agent-test');other=runtime.login('agent-outsider')
-    ref={'artifactId':artifact1['artifactId'],'version':1}
-    c2,done2,remote2=submit(2,ref,1)
+    c2,done2,remote2=submit(2)
     # Different conversation must evict the previous idle sandbox and destroy its remote instance.
     until(lambda:remote_absent(key,remote1['remoteId']),timeout=30)
-    artifact2,=done2['codeArtifacts'];files2={f['workspacePath']:f for f in artifact2['files']}
-    assert artifact2['version']==2
-    assert pick(files2,'main.py')['asset']['sha256']==pick(files1,'main.py')['asset']['sha256']
-    assert pick(files2,'plot.png')['asset']['sha256']!=pick(files1,'plot.png')['asset']['sha256']
-    assert json.loads(raw_asset(runtime,token,pick(files2,'result.json')))['value']==2
-    old=runtime.call('GET','/api/v1/agent/code-artifacts/'+artifact1['artifactId']+'/versions/1',token)
-    assert old==artifact1
+    workspace2=runtime.call('GET','/api/v1/agent/tasks/'+done2['id']+'/workspace',token)
+    outputs2={o['workspacePath']:o for o in workspace2.get('workspaceOutputs',[])}
+    result2=next(o for p,o in outputs2.items() if p.endswith('result.json'))
+    assert json.loads(raw_asset(runtime,token,result2))['value']==2
     if runtime.real_model and remote2['status']=='idle':
         # Expire only this test-owned idle TTL so product cleanup releases the final sandbox before browser/exit checks.
         runtime.sql(pg,"UPDATE agent_sandbox_runs SET idle_until=now()-interval '1 second' WHERE id='"+remote2['id']+"'")
         until(lambda:remote_absent(key,remote2['remoteId']),timeout=60)
         until(lambda:runtime.sql(pg,"SELECT status FROM agent_sandbox_runs WHERE id='"+remote2['id']+"'")=='closed',timeout=30)
-    checks.append('real E2B: frozen inputs -> Python/Matplotlib -> source/environment/results S3 -> formal receipt -> idle eviction across conversations -> Java restart -> another conversation exact v1 -> same code SHA and different output -> v1 unchanged')
+    checks.append('real E2B: frozen inputs -> Python/Matplotlib -> workspace outputs S3 -> idle eviction across conversations -> Java restart -> owner isolation')
     if not runtime.real_model:
-        # Version conflict must retain the newer version and emit failure, never a fabricated receipt.
-        conflict_conversation,conflicted,_=submit(3,ref,1,True)
-        assert not conflicted['codeArtifacts'] and conflicted['blocker']=='code_version_conflict'
-        assert runtime.sql(pg,"SELECT count(*) FROM agent_code_versions WHERE task_id='"+conflicted['id']+"' AND state='conflict'")=='1'
-        assert runtime.sql(pg,"SELECT count(*) FROM agent_events WHERE task_id='"+conflicted['id']+"' AND kind='code_artifact_failed'")=='1'
-        assert runtime.call('GET','/api/v1/agent/code-artifacts/'+artifact1['artifactId']+'/versions/2',token)==artifact2
-        checks.append('real uploaded candidate with stale baseVersion conflicts without overwriting v2 or publishing a success receipt')
-        # Only the explicit user endpoint may turn the fixed version into a skill.
-        skill_body={'operationId':str(uuid.uuid4()),'baseRevision':0,'artifact':ref,'name':'plot-skill','description':'受控绘图技能','entrypoint':'main.py','parameters':'读取inputs下VALUE输入；不联网，不安装依赖。'}
-        path='/api/v1/agent/code-artifacts/'+ref['artifactId']+'/versions/1/skill'
-        skill=runtime.call('POST',path,token,skill_body)
-        assert runtime.call('POST',path,token,skill_body)==skill
-        runtime.call('POST',path,other,{**skill_body,'operationId':str(uuid.uuid4())},404)
-        runtime.call('POST',path,token,{**skill_body,'description':'changed'},409)
-        skill_input=runtime.call('POST','/api/v1/documents',token,{'operationId':str(uuid.uuid4()),'title':'技能输入','content':content(4)},201)
-        skill_conv=runtime.call('POST','/api/v1/agent/conversations',token,{'operationId':str(uuid.uuid4())},201)['id']
-        skill_task=runtime.call('POST','/api/v1/agent/conversations/'+skill_conv+'/tasks',token,{'operationId':str(uuid.uuid4()),'goal':'SANDBOX_SKILL 验证加载并实际执行固定技能；只核对执行结果，不发布新作品。','contextDocumentIds':[skill_input['id']]},202)
-        skill_done=runtime.task(token,skill_conv,skill_task['id'],'completed',timeout=180)
-        assert skill_done['sandbox']['executionStatus']=='succeeded' and not skill_done['codeArtifacts']
-        checks.append('actual formal 2.0.4 Harness skill loader receives owner-fixed v1, root readonly projection executes Python successfully with new frozen input')
-        # A running sandbox binds its skill revision; revocation must terminate that original instance.
-        wait_conv=runtime.call('POST','/api/v1/agent/conversations',token,{'operationId':str(uuid.uuid4())},201)['id']
-        wait=runtime.call('POST','/api/v1/agent/conversations/'+wait_conv+'/tasks',token,{'operationId':str(uuid.uuid4()),'goal':'SANDBOX_WAIT 等待撤销'},202)
-        remote=until(lambda:runtime.sql(pg,"SELECT payload->>'remoteId' FROM agent_sandbox_runs WHERE task_id='"+wait['id']+"' AND status='running'"),timeout=60)
-        until(lambda:runtime.sql(pg,"SELECT count(*) FROM agent_code_skill_bindings b JOIN agent_sandbox_runs r ON r.id=b.sandbox_run_id WHERE r.task_id='"+wait['id']+"'")=='1',timeout=30)
-        until(lambda:runtime.sql(pg,"SELECT count(*) FROM agent_sandbox_commands WHERE task_id='"+wait['id']+"' AND state='dispatched'")=='1',timeout=45)
-        revoked=runtime.call('POST','/api/v1/agent/code-skills/'+skill['id']+'/revoke',token,{'operationId':str(uuid.uuid4()),'baseRevision':1})
-        assert revoked['status']=='revoked'
-        until(lambda:remote_absent(key,remote),timeout=30)
-        until(lambda:next(t for t in runtime.snapshot(token,wait_conv)['tasks'] if t['id']==wait['id'])['status'] in ['blocked','cancelled'],timeout=45)
-        assert runtime.call('GET','/api/v1/agent/code-skills',token)==[]
-        assert runtime.call('POST',path,token,skill_body)==skill
-        assert runtime.call('GET','/api/v1/agent/code-skills',token)==[], 'Historical publication replay cannot reactivate a revoked skill'
-        revoked_conv=runtime.call('POST','/api/v1/agent/conversations',token,{'operationId':str(uuid.uuid4())},201)['id']
-        revoked_task=runtime.call('POST','/api/v1/agent/conversations/'+revoked_conv+'/tasks',token,{'operationId':str(uuid.uuid4()),'goal':'SANDBOX_REVOKED_LOAD 验证已撤销技能不可加载，不执行代码。'},202)
-        revoked_done=runtime.task(token,revoked_conv,revoked_task['id'],'completed',timeout=120)
-        assert revoked_done.get('sandbox') is None
-        assert runtime.sql(pg,"SELECT count(*) FROM agent_sandbox_runs WHERE task_id='"+revoked_task['id']+"'")== '0'
-        assert runtime.call('GET','/api/v1/agent/code-skills?name=plot-skill',token)==[revoked]
-        assert runtime.call('GET','/api/v1/agent/code-skills?name=plot-skill',other)==[]
-        upgraded={**skill_body,'operationId':str(uuid.uuid4()),'baseRevision':revoked['revision'],'artifact':{'artifactId':ref['artifactId'],'version':2}}
-        reenabled=runtime.call('POST',path.replace('/versions/1/','/versions/2/'),token,upgraded)
-        assert reenabled['status']=='active' and reenabled['revision']==revoked['revision']+1 and reenabled['artifact']['version']==2
-        assert runtime.call('POST',path.replace('/versions/1/','/versions/2/'),token,upgraded)==reenabled
-        runtime.call('POST','/api/v1/agent/code-skills/'+skill['id']+'/revoke',token,{'operationId':str(uuid.uuid4()),'baseRevision':reenabled['revision']})
-        checks.append('owner-scoped named revoked revision -> explicit re-enable on fixed v2 -> exact replay; other owner sees no revision')
-        checks.append('explicit fixed-version skill publish/replay; readonly remote projection; revoke denies cached authorization and kills the original running E2B instance')
+        # Exercise active /api/v1/agent/skills management alongside workspace lifecycle.
+        skill=runtime.call('POST','/api/v1/agent/skills',token,{'skillMd':'---\nname: sandbox-plot-skill\ndescription: 沙箱绘图规范\n---\n按规范生成图表输出。','enabled':True},201)
+        assert skill['name']=='sandbox-plot-skill'
+        assert any(s['id']==skill['id'] for s in runtime.call('GET','/api/v1/agent/skills',token))
+        runtime.call('DELETE','/api/v1/agent/skills/'+skill['id'],token)
+        checks.append('active /api/v1/agent/skills create, list, and delete alongside sandbox workspace lifecycle')
     if not runtime.real_model:
         def waiting_task(label):
             conversation=runtime.call('POST','/api/v1/agent/conversations',token,{'operationId':str(uuid.uuid4())},201)['id']
@@ -250,7 +170,7 @@ def exercise(runtime,token,other,checks,pg,restart,real_e2b,key):
             until(lambda:runtime.sql(pg,"SELECT count(*) FROM agent_sandbox_commands WHERE task_id='"+task['id']+"' AND state='dispatched'")=='1',timeout=45)
             return conversation,task,remote
         restore_conv=runtime.call('POST','/api/v1/agent/conversations',token,{'operationId':str(uuid.uuid4())},201)['id']
-        restore_task=runtime.call('POST','/api/v1/agent/conversations/'+restore_conv+'/tasks',token,{'operationId':str(uuid.uuid4()),'goal':'SANDBOX_RESTORE 删除helper.py、重命名requirements.txt并保存marker后等待显式继续；只验证恢复，不发布作品。','executionInputs':{'reuse':ref}},202)
+        restore_task=runtime.call('POST','/api/v1/agent/conversations/'+restore_conv+'/tasks',token,{'operationId':str(uuid.uuid4()),'goal':'SANDBOX_RESTORE 删除helper.py、重命名requirements.txt并保存marker后等待显式继续。'},202)
         until(lambda:getattr(runtime.sandbox_model,'sandbox_restore_waiting',False),timeout=120)
         assert runtime.sql(pg,"SELECT count(*) FROM agent_workspace_checkpoints WHERE task_id='"+restore_task['id']+"' AND operation_id='after:restore-marker' AND state='saved'")=='1'
         restart(True)
@@ -263,10 +183,10 @@ def exercise(runtime,token,other,checks,pg,restart,real_e2b,key):
         runtime.sandbox_model.sandbox_restore_resumed=True
         runtime.call('POST','/api/v1/agent/tasks/'+restore_task['id']+'/resume',token,{'operationId':str(uuid.uuid4()),'baseRevision':restored['goalRevision']})
         resumed=runtime.task(token,restore_conv,restore_task['id'],'completed',timeout=150)
-        assert resumed['sandbox']['executionStatus']=='succeeded' and not resumed['codeArtifacts']
+        assert resumed['sandbox']['executionStatus']=='succeeded'
         restored_run=json.loads(runtime.sql(pg,"SELECT payload::text FROM agent_sandbox_runs WHERE task_id='"+restore_task['id']+"' ORDER BY created_at DESC,id DESC LIMIT 1"))
         assert restored_run['status'] in ('idle','closed'), restored_run
-        checks.append('actual JVM kill after successful write checkpoint -> explicit same-revision resume -> new E2B workspace preserves deleted helper and renamed dependency, skips reuse import, executes verification')
+        checks.append('actual JVM kill after successful write checkpoint -> explicit same-revision resume -> new E2B workspace preserves deleted helper and renamed dependency, executes verification')
         cancel_conv,cancel_task,cancel_remote=waiting_task('用户显式停止')
         until(lambda:remote_absent(key,restored_run['remoteId']),timeout=30)
         runtime.call('POST','/api/v1/agent/tasks/'+cancel_task['id']+'/cancel',token)
@@ -294,12 +214,12 @@ def exercise(runtime,token,other,checks,pg,restart,real_e2b,key):
             if line.startswith(b'data:'):
                 event=json.loads(line[5:]);events.append(event)
                 if event['kind']=='result' and event['payload']['task']['status']=='completed':break
-    assert {'sandbox_state','code_artifact_ready','workspace_checkpointed'}<={e['kind'] for e in events}
+    assert {'sandbox_state','workspace_checkpointed'}<={e['kind'] for e in events}
     assert all(a['sequence']<b['sequence'] for a,b in zip(events,events[1:]))
     assert 'sealedState' not in json.dumps(events) and 'envdAccessToken' not in json.dumps(events)
     (runtime.directory/'sse-kinds.json').write_text(json.dumps([e['kind'] for e in events])+'\n')
-    checks.append('authenticated real MVC SSE sequence replay with safe sandbox/checkpoint/artifact events')
-    return {'initialConversation':c1,'conversation':c2,'conflictConversation':conflict_conversation if not runtime.real_model else '', 'artifact':artifact1,'realSandboxVerified':True,'token':token}
+    checks.append('authenticated real MVC SSE sequence replay with safe sandbox/checkpoint/workspace events')
+    return {'initialConversation':c1,'conversation':c2,'realSandboxVerified':True,'token':token}
 
 
 def owned_instances(rows,operations):

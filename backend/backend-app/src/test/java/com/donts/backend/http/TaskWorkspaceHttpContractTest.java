@@ -175,5 +175,39 @@ class TaskWorkspaceHttpContractTest {
     mvc.perform(get("/api/v1/agent/sandbox/capabilities"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.data.internetEnabled").value(true));
+
+    var proxySaved =
+        ToolServiceSettingsView.builder()
+            .provider("outbound_proxy")
+            .revision(1L)
+            .enabled(true)
+            .credentialConfigured(true)
+            .credentialStorageReady(true)
+            .available(true)
+            .endpointUrl("https://proxy.example.com")
+            .build();
+    when(serviceSettings.save(any(), eq("outbound_proxy"), any())).thenReturn(proxySaved);
+    mvc.perform(
+            put("/api/v1/agent/service-settings/outbound_proxy")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"operationId\":\""
+                        + UUID.randomUUID()
+                        + "\",\"baseRevision\":0,\"enabled\":true,\"clearCredential\":false,"
+                        + "\"apiKey\":\"proxy-token\",\"endpointUrl\":\"https://proxy.example.com/\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.data.provider").value("outbound_proxy"))
+        .andExpect(jsonPath("$.data.endpointUrl").value("https://proxy.example.com"));
+
+    mvc.perform(
+            put("/api/v1/agent/service-settings/e2b")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    "{\"operationId\":\""
+                        + UUID.randomUUID()
+                        + "\",\"baseRevision\":0,\"enabled\":true,\"clearCredential\":false,"
+                        + "\"allowInternet\":null}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("invalid_input"));
   }
 }

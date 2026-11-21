@@ -20,6 +20,11 @@ public interface AgentSkillStore {
 
   int countByOwner(String ownerId);
 
+  /** 在当前事务内获取账号级技能写入锁；账号不存在或不可用时返回 false。 */
+  default boolean lockOwner(String ownerId) {
+    return true;
+  }
+
   /** 插入新用户技能；同账号重名冲突时返回 false。 */
   boolean insert(StoredAgentSkill skill);
 

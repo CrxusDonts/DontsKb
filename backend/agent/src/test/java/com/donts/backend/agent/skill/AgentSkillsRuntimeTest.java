@@ -5,6 +5,9 @@ import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
+import com.donts.backend.agent.application.serviceconfig.dto.ToolServiceProvider;
+import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnection;
+import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections;
 import com.donts.backend.agent.application.skill.AgentSkills;
 import com.donts.backend.agent.application.skill.BuiltInSkillCatalog;
 import com.donts.backend.agent.application.skill.dto.AgentSkillDetail;
@@ -642,5 +645,85 @@ class AgentSkillsRuntimeTest {
         String ownerId, String skillId, boolean enabled, Instant updatedAt) {
       prefs.computeIfAbsent(ownerId, ignored -> new HashMap<>()).put(skillId, enabled);
     }
+  }
+
+  @Test
+  void inspectAndImportUseEnabledOutboundProxyNarrowSubpathFilterAndRejectOversizedFilesJson()
+      throws Exception {
+    InMemorySkillStore store = new InMemorySkillStore();
+    BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog();
+    SkillUrlFetcher fetcher = mock(SkillUrlFetcher.class);
+    ToolServiceConnections toolServices = mock(ToolServiceConnections.class);
+    Clock clock = Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC);
+    AgentSkills service = new AgentSkills(builtIns, store, fetcher, clock, toolServices);
+
+    ToolServiceConnection proxyConn =
+        new ToolServiceConnection(
+            "alice",
+            ToolServiceProvider.OUTBOUND_PROXY,
+            "ver-1",
+            "proxy-token",
+            null,
+            false,
+            "https://proxy.example.com");
+    when(toolServices.current("alice", ToolServiceProvider.OUTBOUND_PROXY))
+        .thenReturn(Optional.of(proxyConn));
+
+    // 多技能仓库中存在一个超大异常目录（> 10 MiB 原始技能）与合法目标目录；指定 skillPath 时跳过无关目录解压。
+    ByteArrayOutputStream zipBuffer = new ByteArrayOutputStream();
+    try (ZipOutputStream zip = new ZipOutputStream(zipBuffer)) {
+      zip.putNextEntry(new ZipEntry("repo-main/skills/valid-one/SKILL.md"));
+      zip.write(CUSTOM_SKILL_MD.getBytes(StandardCharsets.UTF_8));
+      zip.closeEntry();
+
+      zip.putNextEntry(new ZipEntry("repo-main/skills/broken-giant/SKILL.md"));
+      zip.write(
+          """
+          ---
+          name: broken-giant
+          description: huge sibling
+          ---
+          # Giant
+          """
+              .getBytes(StandardCharsets.UTF_8));
+      zip.closeEntry();
+
+      zip.putNextEntry(new ZipEntry("repo-main/skills/broken-giant/big.txt"));
+      zip.write("a".repeat(11 * 1024 * 1024).getBytes(StandardCharsets.UTF_8));
+      zip.closeEntry();
+    }
+    SkillUrlFetcher.FetchedSkillSource.Archive multiArchive =
+        new SkillUrlFetcher.FetchedSkillSource.Archive(
+            "github_repo",
+            "https://github.com/org/skills",
+            "org",
+            "skills",
+            "HEAD",
+            "",
+            zipBuffer.toByteArray());
+    when(fetcher.fetchSource(
+            eq("org/skills"),
+            eq(new SkillUrlFetcher.OutboundProxy("https://proxy.example.com", "proxy-token"))))
+        .thenReturn(multiArchive);
+
+    AgentSkillDetail imported = service.importUrl("alice", "org/skills", "skills/valid-one");
+    assertThat(imported.name()).isEqualTo("release-notes");
+    verify(fetcher)
+        .fetchSource(
+            "org/skills",
+            new SkillUrlFetcher.OutboundProxy("https://proxy.example.com", "proxy-token"));
+
+    // 验证 raw 内容虽 <= 10 MiB，但 JSON 转义（大量引号 \"）超出 16 MiB files_json 上限时返回 PAYLOAD_TOO_LARGE (413)。
+    String heavyQuotes = "\"".repeat(450 * 1024);
+    List<AgentSkillFileInput> escapingHeavyFiles = new ArrayList<>();
+    for (int i = 0; i < 20; i++) {
+      escapingHeavyFiles.add(new AgentSkillFileInput("part-" + i + ".txt", heavyQuotes));
+    }
+    CreateAgentSkillCommand oversizedJsonCmd =
+        new CreateAgentSkillCommand(CUSTOM_SKILL_MD, escapingHeavyFiles, true);
+    assertThatThrownBy(() -> service.create("alice", oversizedJsonCmd))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            err -> assertThat(err.getCode()).isEqualTo(ErrorCode.PAYLOAD_TOO_LARGE));
   }
 }

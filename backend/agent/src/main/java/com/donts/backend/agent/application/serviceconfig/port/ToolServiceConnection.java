@@ -7,9 +7,10 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
  * @param ownerId 可信账号
  * @param provider 服务标识
  * @param version 不可变版本标识
- * @param apiKey 仅请求内存持有的解密Key
+ * @param apiKey 仅请求内存持有的解密Key或代理令牌
  * @param templateId E2B模板标识
  * @param allowInternet 仅E2B有效；是否允许沙箱访问互联网
+ * @param endpointUrl 仅outbound_proxy有效；规范化后的代理根地址
  */
 public record ToolServiceConnection(
     String ownerId,
@@ -17,14 +18,25 @@ public record ToolServiceConnection(
     String version,
     @JsonIgnore String apiKey,
     String templateId,
-    boolean allowInternet) {
+    boolean allowInternet,
+    String endpointUrl) {
   public ToolServiceConnection(
       String ownerId,
       ToolServiceProvider provider,
       String version,
       String apiKey,
       String templateId) {
-    this(ownerId, provider, version, apiKey, templateId, false);
+    this(ownerId, provider, version, apiKey, templateId, false, null);
+  }
+
+  public ToolServiceConnection(
+      String ownerId,
+      ToolServiceProvider provider,
+      String version,
+      String apiKey,
+      String templateId,
+      boolean allowInternet) {
+    this(ownerId, provider, version, apiKey, templateId, allowInternet, null);
   }
 
   @Override

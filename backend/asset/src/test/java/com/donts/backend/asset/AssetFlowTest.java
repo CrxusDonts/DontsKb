@@ -239,6 +239,21 @@ class AssetFlowTest {
     verify(repository, never()).listOwned(anyString(), anyList());
   }
 
+  @Test
+  void discardUnreferencedDeletesObjectOnlyWhenMetadataRemovalSucceeds() {
+    Asset stored =
+        Asset.create("alice", "cover.png", "image/png", new byte[] {1, 2}, clock.instant());
+    when(repository.findOwned("alice", stored.id())).thenReturn(Optional.of(stored));
+    when(repository.deleteOwnedIfUnreferenced("alice", stored.id())).thenReturn(false);
+
+    service.discardUnreferenced("alice", stored.id());
+    verify(storage, never()).discardNew(anyString());
+
+    when(repository.deleteOwnedIfUnreferenced("alice", stored.id())).thenReturn(true);
+    service.discardUnreferenced("alice", stored.id());
+    verify(storage).discardNew(stored.objectKey());
+  }
+
   private void assertError(ErrorCode code, ThrowingCallable action) {
     assertThatThrownBy(action)
         .isInstanceOfSatisfying(

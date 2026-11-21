@@ -103,7 +103,7 @@ paths:
             schema:
               "$ref": "#/components/schemas/DeviceTokenRequest"
       security: [ ]
-      description: 只在可信登录浏览器allow后签发12小时opaque Bearer，无刷新凭据。成功挑战只消费一次；重复消费400 device_authorization_consumed。拒绝403
+      description: 只在可信登录浏览器allow后签发30天opaque Bearer，无刷新凭据；后续活跃请求且剩余有效期不足15天时自动滑动续期30天并通过 X-Session-Expires-At 响应头返回新过期时间。成功挑战只消费一次；重复消费400 device_authorization_consumed。拒绝403
         device_authorization_denied，过期400 device_authorization_expired。等待与过快轮询也提交轮询时间，Retry-After为5。
   "/api/v1/auth/device/inspect":
     post:

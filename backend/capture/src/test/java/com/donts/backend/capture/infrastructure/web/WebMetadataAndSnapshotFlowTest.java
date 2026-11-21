@@ -344,4 +344,143 @@ class WebMetadataAndSnapshotFlowTest {
             BusinessException.class,
             err -> assertThat(err.getCode()).isEqualTo(ErrorCode.OPERATION_CONFLICT));
   }
+
+  @Test
+  void compensatesOrphanCoverAssetWhenCompleteFailsAndReleasesLeaseOnInterrupt() throws Exception {
+    CaptureRepository captures = mock(CaptureRepository.class);
+    CaptureSnapshotRepository snapshots = mock(CaptureSnapshotRepository.class);
+    CaptureQueryService queries = mock(CaptureQueryService.class);
+    WebPageFetcher fetcher = mock(WebPageFetcher.class);
+    AssetApi assetApi = mock(AssetApi.class);
+    @SuppressWarnings("unchecked")
+    ObjectProvider<AssetApi> assetProvider = mock(ObjectProvider.class);
+    when(assetProvider.getIfAvailable()).thenReturn(assetApi);
+    CaptureWorkerSignal signal = mock(CaptureWorkerSignal.class);
+
+    CaptureSnapshotService service =
+        new CaptureSnapshotService(
+            captures,
+            snapshots,
+            queries,
+            fetcher,
+            new JsoupReadableExtractor(),
+            new ImageInspector(),
+            assetProvider,
+            signal,
+            Clock.fixed(NOW, ZoneOffset.UTC));
+
+    String captureId1 = "00000000-0000-4000-8000-000000000091";
+    SnapshotJob staleLeaseJob =
+        SnapshotJob.builder()
+            .captureId(captureId1)
+            .ownerId("owner-1")
+            .sourceUrl("https://example.com/orphan")
+            .origin(SnapshotOrigin.SERVER)
+            .attempts(1)
+            .leaseOwner("worker-1")
+            .build();
+    when(snapshots.claim(any(), eq(NOW), any())).thenReturn(Optional.of(staleLeaseJob));
+    when(fetcher.fetch("https://example.com/orphan"))
+        .thenReturn(
+            new FetchedPage(
+                URI.create("https://example.com/orphan"),
+                "text/html; charset=utf-8",
+                """
+                <html><head><title>Orphan Cover</title>
+                <meta property="og:image" content="https://cdn.example.com/cover.png" />
+                </head><body><article><p>Hello world</p></article></body></html>
+                """
+                    .getBytes(StandardCharsets.UTF_8)));
+    BufferedImage img = new BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB);
+    ByteArrayOutputStream pngOut = new ByteArrayOutputStream();
+    ImageIO.write(img, "png", pngOut);
+    byte[] png = pngOut.toByteArray();
+    when(fetcher.fetchImage("https://cdn.example.com/cover.png"))
+        .thenReturn(
+            new FetchedImage(URI.create("https://cdn.example.com/cover.png"), "image/png", png));
+    when(assetApi.upload(eq("owner-1"), eq("capture-cover.png"), eq("image/png"), any()))
+        .thenReturn(
+            AssetView.builder()
+                .id("orphan-cover-1")
+                .fileName("capture-cover.png")
+                .contentType("image/png")
+                .size(png.length)
+                .sha256("a".repeat(64))
+                .createdAt(NOW)
+                .build());
+    when(snapshots.complete(eq(staleLeaseJob), any())).thenReturn(false);
+
+    assertThat(service.runOne()).isTrue();
+    verify(assetApi).discardUnreferenced("owner-1", "orphan-cover-1");
+    verify(signal, never()).signalEnrichment();
+
+    // 若 snapshots.complete 抛异常（例如卡片已物理删除导致外键异常），仍补偿删除刚上传的孤儿封面。
+    String captureId2 = "00000000-0000-4000-8000-000000000092";
+    SnapshotJob deletedCaptureJob =
+        SnapshotJob.builder()
+            .captureId(captureId2)
+            .ownerId("owner-1")
+            .sourceUrl("https://example.com/deleted")
+            .origin(SnapshotOrigin.SERVER)
+            .attempts(1)
+            .leaseOwner("worker-2")
+            .build();
+    when(snapshots.claim(any(), eq(NOW), any())).thenReturn(Optional.of(deletedCaptureJob));
+    when(fetcher.fetch("https://example.com/deleted"))
+        .thenReturn(
+            new FetchedPage(
+                URI.create("https://example.com/deleted"),
+                "text/html; charset=utf-8",
+                """
+                <html><head><title>Deleted Capture</title>
+                <meta property="og:image" content="https://cdn.example.com/cover2.png" />
+                </head><body><article><p>Body</p></article></body></html>
+                """
+                    .getBytes(StandardCharsets.UTF_8)));
+    when(fetcher.fetchImage("https://cdn.example.com/cover2.png"))
+        .thenReturn(
+            new FetchedImage(URI.create("https://cdn.example.com/cover2.png"), "image/png", png));
+    when(assetApi.upload(eq("owner-1"), eq("capture-cover.png"), eq("image/png"), any()))
+        .thenReturn(
+            AssetView.builder()
+                .id("orphan-cover-2")
+                .fileName("capture-cover.png")
+                .contentType("image/png")
+                .size(png.length)
+                .sha256("b".repeat(64))
+                .createdAt(NOW)
+                .build());
+    when(snapshots.complete(eq(deletedCaptureJob), any()))
+        .thenThrow(new IllegalStateException("capture deleted"));
+
+    assertThat(service.runOne()).isTrue();
+    verify(assetApi).discardUnreferenced("owner-1", "orphan-cover-2");
+
+    // 停机中断时释放租约回退到 pending，不触发 handleFailure / scheduleRetry。
+    String captureId3 = "00000000-0000-4000-8000-000000000093";
+    SnapshotJob interruptedJob =
+        SnapshotJob.builder()
+            .captureId(captureId3)
+            .ownerId("owner-1")
+            .sourceUrl("https://example.com/slow")
+            .origin(SnapshotOrigin.SERVER)
+            .attempts(1)
+            .leaseOwner("worker-3")
+            .build();
+    when(snapshots.claim(any(), eq(NOW), any())).thenReturn(Optional.of(interruptedJob));
+    when(fetcher.fetch("https://example.com/slow"))
+        .thenAnswer(
+            inv -> {
+              Thread.currentThread().interrupt();
+              throw new IllegalStateException(new InterruptedException("shutdown"));
+            });
+    try {
+      assertThat(service.runOne()).isFalse();
+      assertThat(Thread.currentThread().isInterrupted()).isTrue();
+    } finally {
+      Thread.interrupted();
+    }
+    verify(snapshots).releaseLease(interruptedJob, NOW);
+    verify(snapshots, never()).scheduleRetry(eq(interruptedJob), any(), any(), any());
+  }
 }

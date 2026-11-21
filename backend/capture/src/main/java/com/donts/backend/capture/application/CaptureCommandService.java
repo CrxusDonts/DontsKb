@@ -41,18 +41,20 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 收集箱写命令用例服务：幂等创建、局部更新、标签增删、追记时间线、回收站及转正为知识库页面。
  */
 @Service
-@RequiredArgsConstructor
 public class CaptureCommandService {
   /**
    * 卡片主表、标签、追记及创建回执存储。
@@ -99,56 +101,143 @@ public class CaptureCommandService {
    */
   private final Clock clock;
 
-  @Transactional
-  public CaptureCreateResult create(String ownerId, CaptureCreationInput input) {
-    // 1. 账号行锁串行化同操作号幂等重试。
-    if (!captures.lockOwner(ownerId)) {
-      throw new BusinessException(ErrorCode.NOT_FOUND);
-    }
-    String requestHash = inputHash(input);
-    Optional<CaptureCreationReceipt> existing =
-        captures.findCreation(ownerId, input.clientOperationId());
-    if (existing.isPresent()) {
-      CaptureCreationReceipt receipt = existing.get();
-      if (!requestHash.equals(receipt.requestHash())) {
-        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-      }
-      CaptureDetailView detail = queries.get(ownerId, receipt.captureId());
-      return new CaptureCreateResult(detail.id(), detail.revision(), detail);
-    }
+  /**
+   * 编程式短事务模板，确保 S3 读取与宽高解析不占用数据库事务与账号锁。
+   */
+  private final TransactionOperations transactions;
 
-    // 2. 一次性校验附件归属并解码图片宽高。
+  public CaptureCommandService(
+      CaptureRepository captures,
+      CaptureSnapshotRepository snapshots,
+      CaptureEnrichmentRepository enrichments,
+      CaptureQueryService queries,
+      CaptureDocumentPromoter promoter,
+      ObjectProvider<AssetApi> assets,
+      CaptureAssetInspector imageInspector,
+      CaptureWorkerSignal workerSignal,
+      Clock clock) {
+    this(
+        captures,
+        snapshots,
+        enrichments,
+        queries,
+        promoter,
+        assets,
+        imageInspector,
+        workerSignal,
+        clock,
+        (TransactionOperations) null);
+  }
+
+  @Autowired
+  public CaptureCommandService(
+      CaptureRepository captures,
+      CaptureSnapshotRepository snapshots,
+      CaptureEnrichmentRepository enrichments,
+      CaptureQueryService queries,
+      CaptureDocumentPromoter promoter,
+      ObjectProvider<AssetApi> assets,
+      CaptureAssetInspector imageInspector,
+      CaptureWorkerSignal workerSignal,
+      Clock clock,
+      ObjectProvider<PlatformTransactionManager> transactionManagerProvider) {
+    this(
+        captures,
+        snapshots,
+        enrichments,
+        queries,
+        promoter,
+        assets,
+        imageInspector,
+        workerSignal,
+        clock,
+        toTransactionOperations(transactionManagerProvider));
+  }
+
+  private CaptureCommandService(
+      CaptureRepository captures,
+      CaptureSnapshotRepository snapshots,
+      CaptureEnrichmentRepository enrichments,
+      CaptureQueryService queries,
+      CaptureDocumentPromoter promoter,
+      ObjectProvider<AssetApi> assets,
+      CaptureAssetInspector imageInspector,
+      CaptureWorkerSignal workerSignal,
+      Clock clock,
+      TransactionOperations transactions) {
+    this.captures = captures;
+    this.snapshots = snapshots;
+    this.enrichments = enrichments;
+    this.queries = queries;
+    this.promoter = promoter;
+    this.assets = assets;
+    this.imageInspector = imageInspector;
+    this.workerSignal = workerSignal;
+    this.clock = clock;
+    this.transactions =
+        transactions == null ? TransactionOperations.withoutTransaction() : transactions;
+  }
+
+  private static TransactionOperations toTransactionOperations(
+      ObjectProvider<PlatformTransactionManager> provider) {
+    PlatformTransactionManager manager = provider == null ? null : provider.getIfAvailable();
+    if (manager == null) {
+      return TransactionOperations.withoutTransaction();
+    }
+    return new TransactionTemplate(manager);
+  }
+
+  public CaptureCreateResult create(String ownerId, CaptureCreationInput input) {
+    // 1. 先在事务与账号咨询锁之外完成归属校验、S3 原始字节读取及图片宽高解析。
+    String requestHash = inputHash(input);
     List<CaptureAsset> resolvedAssets = resolveOwnedAssets(ownerId, input.assetIds());
 
-    // 3. 写入卡片主记录、可选首条追记、初始快照状态、AI 理解任务与幂等回执。
-    Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-    Capture created = Capture.create(ownerId, input, resolvedAssets, now);
-    captures.insert(created);
-
-    if (input.entry() != null) {
-      CaptureEntry firstEntry =
-          new CaptureEntry(
-              UUID.randomUUID().toString(), ownerId, created.id(), input.entry(), now, now);
-      captures.insertEntry(firstEntry);
-    }
-
-    boolean needsSnapshotWorker =
-        scheduleInitialSnapshot(ownerId, created, input.clientSnapshot(), now);
-    enrichments.scheduleInitial(ownerId, created.id(), now);
-    captures.recordCreation(ownerId, input.clientOperationId(), requestHash, created.id(), now);
-
-    // 4. 提交后唤醒后台线程：无待抓取快照时直接唤醒 AI 理解，否则先抓网页快照。
-    afterCommit(
-        () -> {
-          if (needsSnapshotWorker) {
-            workerSignal.signalSnapshot();
-          } else {
-            workerSignal.signalEnrichment();
+    // 2. 仅持短事务与账号行锁执行幂等判断与本地落库。
+    return transactions.execute(
+        status -> {
+          if (!captures.lockOwner(ownerId)) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
           }
-        });
+          Optional<CaptureCreationReceipt> existing =
+              captures.findCreation(ownerId, input.clientOperationId());
+          if (existing.isPresent()) {
+            CaptureCreationReceipt receipt = existing.get();
+            if (!requestHash.equals(receipt.requestHash())) {
+              throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+            }
+            CaptureDetailView detail = queries.get(ownerId, receipt.captureId());
+            return new CaptureCreateResult(detail.id(), detail.revision(), detail);
+          }
 
-    CaptureDetailView detail = queries.get(ownerId, created.id());
-    return new CaptureCreateResult(detail.id(), detail.revision(), detail);
+          Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+          Capture created = Capture.create(ownerId, input, resolvedAssets, now);
+          captures.insert(created);
+
+          if (input.entry() != null) {
+            CaptureEntry firstEntry =
+                new CaptureEntry(
+                    UUID.randomUUID().toString(), ownerId, created.id(), input.entry(), now, now);
+            captures.insertEntry(firstEntry);
+          }
+
+          boolean needsSnapshotWorker =
+              scheduleInitialSnapshot(ownerId, created, input.clientSnapshot(), now);
+          enrichments.scheduleInitial(ownerId, created.id(), now);
+          captures.recordCreation(
+              ownerId, input.clientOperationId(), requestHash, created.id(), now);
+
+          afterCommit(
+              () -> {
+                if (needsSnapshotWorker) {
+                  workerSignal.signalSnapshot();
+                } else {
+                  workerSignal.signalEnrichment();
+                }
+              });
+
+          CaptureDetailView detail = queries.get(ownerId, created.id());
+          return new CaptureCreateResult(detail.id(), detail.revision(), detail);
+        });
   }
 
   @Transactional

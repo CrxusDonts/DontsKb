@@ -1,6 +1,7 @@
 package com.donts.backend.asset.infrastructure.persistence.metadata;
 
 import java.util.List;
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -57,4 +58,18 @@ public interface AssetMapper {
       </script>
       """)
   List<AssetRow> listOwned(@Param("ownerId") String ownerId, @Param("ids") List<String> ids);
+
+  @Delete(
+      """
+      DELETE FROM public.assets a
+      WHERE a.owner_id = #{ownerId}
+        AND a.id = #{id}
+        AND a.state = 'stored'
+        AND NOT EXISTS (
+          SELECT 1
+          FROM public.asset_placements ap
+          WHERE ap.owner_id = a.owner_id AND ap.asset_id = a.id
+        )
+      """)
+  int deleteOwnedIfUnreferenced(@Param("ownerId") String ownerId, @Param("id") String id);
 }

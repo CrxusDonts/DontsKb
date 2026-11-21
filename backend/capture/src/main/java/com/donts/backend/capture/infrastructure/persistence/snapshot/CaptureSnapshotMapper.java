@@ -183,4 +183,22 @@ public interface CaptureSnapshotMapper {
       @Param("errorCode") String errorCode,
       @Param("nextAttemptAt") Instant nextAttemptAt,
       @Param("now") Instant now);
+
+  @Update(
+      """
+      UPDATE public.capture_snapshots
+      SET status = 'pending',
+          attempts = GREATEST(attempts - 1, 0),
+          updated_at = #{now},
+          lease_owner = NULL,
+          lease_expires_at = NULL
+      WHERE capture_id = #{captureId}
+        AND owner_id = #{ownerId}
+        AND lease_owner = #{leaseOwner}
+      """)
+  int releaseLease(
+      @Param("captureId") String captureId,
+      @Param("ownerId") String ownerId,
+      @Param("leaseOwner") String leaseOwner,
+      @Param("now") Instant now);
 }

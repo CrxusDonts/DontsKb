@@ -14,7 +14,7 @@ StringCodec，避免 Redis 值进入 JDK/Kryo 原生对象反序列化路径；�
 `sa-token-jackson3` 插件按其类型白名单转换 JSON，业务正文与 HTTP 则继续使用 common 的统一 JsonUtils，双方不混用多态策略。没有自建
 Session DAO、过期管理器或锁管理器。
 
-认证公开契约保持不透明 Bearer、12 小时有效期、Redis 中持久化会话、注销撤销当前凭据。应用进程重启不会主动清空会话；是否仍有效取决于
+认证公开契约保持不透明 Bearer、30 天初始有效期及剩余不足 15 天自动滑动续期（通过 `X-Session-Expires-At` 响应头返回）、Redis 中持久化会话、注销撤销当前凭据。应用进程重启不会主动清空会话；是否仍有效取决于
 Redis 内记录及其 TTL。
 
 ## 配置

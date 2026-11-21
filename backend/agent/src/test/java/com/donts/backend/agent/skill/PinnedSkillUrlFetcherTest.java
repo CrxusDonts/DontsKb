@@ -9,9 +9,13 @@ import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
@@ -149,13 +153,9 @@ class PinnedSkillUrlFetcherTest {
           exchange.sendResponseHeaders(503, -1);
           exchange.close();
         });
-    ByteArrayOutputStream zipBuffer = new ByteArrayOutputStream();
-    try (ZipOutputStream zip = new ZipOutputStream(zipBuffer)) {
-      zip.putNextEntry(new ZipEntry("repo-main/skills/remote/SKILL.md"));
-      zip.write(validBody.getBytes(StandardCharsets.UTF_8));
-      zip.closeEntry();
-    }
-    byte[] zipBytes = zipBuffer.toByteArray();
+    byte[] zipBytes =
+        buildZip(
+            Map.of("repo-main/skills/remote/SKILL.md", validBody.getBytes(StandardCharsets.UTF_8)));
     server.createContext(
         "/pack/repo.zip",
         exchange -> {
@@ -207,5 +207,122 @@ class PinnedSkillUrlFetcherTest {
     } finally {
       server.stop(0);
     }
+  }
+
+  @Test
+  void supportsIpv6LoopbackAndRoutesViaAuthenticatedOutboundProxyWithoutRemoteDns()
+      throws Exception {
+    String validBody =
+        """
+        ---
+        name: proxied-skill
+        description: 代理导入测试技能。
+        ---
+
+        # Body
+        """;
+    byte[] zipBytes =
+        buildZip(
+            Map.of(
+                "repo-main/skills/proxied-skill/SKILL.md",
+                validBody.getBytes(StandardCharsets.UTF_8)));
+
+    HttpServer proxyServer =
+        HttpServer.create(new InetSocketAddress(InetAddress.getByName("::1"), 0), 0);
+    java.util.List<String> capturedRequests = new java.util.ArrayList<>();
+    proxyServer.createContext(
+        "/",
+        exchange -> {
+          String auth = exchange.getRequestHeaders().getFirst("Authorization");
+          String requestTarget = exchange.getRequestURI().toString();
+          capturedRequests.add(auth + " " + requestTarget);
+          String path = exchange.getRequestURI().getPath();
+          if ("/direct/SKILL.md".equals(path)) {
+            byte[] data = validBody.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, data.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+              out.write(data);
+            }
+            return;
+          }
+          if (!"Bearer proxy-secret-token".equals(auth)) {
+            exchange.sendResponseHeaders(401, -1);
+            return;
+          }
+          String query = exchange.getRequestURI().getRawQuery();
+          if (query != null && query.contains("repo.zip")) {
+            exchange.sendResponseHeaders(200, zipBytes.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+              out.write(zipBytes);
+            }
+          } else {
+            byte[] data = validBody.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, data.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+              out.write(data);
+            }
+          }
+        });
+    proxyServer.start();
+    try {
+      int port = proxyServer.getAddress().getPort();
+      String ipv6Base = "http://[::1]:" + port;
+      AgentSkillProperties props = new AgentSkillProperties();
+      props.setAllowLoopbackHttp(true);
+      PinnedSkillUrlFetcher fetcher = new PinnedSkillUrlFetcher(props);
+
+      // P1-4: IPv6 字面量主机名不再因方括号不匹配抛出 UnknownHostException。
+      SkillUrlFetcher.FetchedSkillUrl directIpv6 = fetcher.fetch(ipv6Base + "/direct/SKILL.md");
+      assertThat(directIpv6.content()).isEqualTo(validBody);
+
+      // 出站代理：使用不可本地解析的远端公网占位域名（.invalid），验证不执行远端 DNS 并带 Bearer 请求 <endpointUrl>/fetch?url=...
+      SkillUrlFetcher.OutboundProxy proxy =
+          new SkillUrlFetcher.OutboundProxy(ipv6Base + "/edge///", "proxy-secret-token");
+      assertThat(proxy.toString()).doesNotContain("proxy-secret-token");
+
+      String remoteMd = "https://skills.remote-unresolvable.example/team/SKILL.md";
+      SkillUrlFetcher.FetchedSkillSource proxiedSingle = fetcher.fetchSource(remoteMd, proxy);
+      assertThat(proxiedSingle).isInstanceOf(SkillUrlFetcher.FetchedSkillSource.SingleFile.class);
+      assertThat(((SkillUrlFetcher.FetchedSkillSource.SingleFile) proxiedSingle).content())
+          .isEqualTo(validBody);
+
+      String remoteZip = "https://skills.remote-unresolvable.example/archive/repo.zip";
+      SkillUrlFetcher.FetchedSkillSource proxiedZip = fetcher.fetchSource(remoteZip, proxy);
+      assertThat(proxiedZip).isInstanceOf(SkillUrlFetcher.FetchedSkillSource.Archive.class);
+      assertThat(((SkillUrlFetcher.FetchedSkillSource.Archive) proxiedZip).zipBytes())
+          .isEqualTo(zipBytes);
+
+      assertThat(capturedRequests)
+          .contains(
+              "Bearer proxy-secret-token /edge/fetch?url=https%3A%2F%2Fskills.remote-unresolvable.example%2Fteam%2FSKILL.md",
+              "Bearer proxy-secret-token /edge/fetch?url=https%3A%2F%2Fskills.remote-unresolvable.example%2Farchive%2Frepo.zip");
+
+      // 即使启用出站代理，也不得转发私网/保留地址字面量，防止二次 SSRF。
+      for (String blocked :
+          java.util.List.of(
+              "https://127.0.0.1/SKILL.md",
+              "https://169.254.169.254/latest",
+              "https://[2001::1]/SKILL.md",
+              "https://localhost/SKILL.md")) {
+        assertThatThrownBy(() -> fetcher.fetchSource(blocked, proxy))
+            .isInstanceOf(BusinessException.class)
+            .extracting(ex -> ((BusinessException) ex).getCode())
+            .isEqualTo(ErrorCode.INVALID_INPUT);
+      }
+    } finally {
+      proxyServer.stop(0);
+    }
+  }
+
+  private static byte[] buildZip(Map<String, byte[]> entries) throws IOException {
+    ByteArrayOutputStream zipBuffer = new ByteArrayOutputStream();
+    try (ZipOutputStream zip = new ZipOutputStream(zipBuffer)) {
+      for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
+        zip.putNextEntry(new ZipEntry(entry.getKey()));
+        zip.write(entry.getValue());
+        zip.closeEntry();
+      }
+    }
+    return zipBuffer.toByteArray();
   }
 }

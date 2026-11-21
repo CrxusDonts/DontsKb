@@ -1,6 +1,7 @@
 package com.donts.backend.agent.infrastructure.engine.capture;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -553,5 +554,82 @@ class AgentCaptureAiEnricherTest {
     ByteArrayOutputStream out = new ByteArrayOutputStream();
     ImageIO.write(image, "png", out);
     return out.toByteArray();
+  }
+
+  @Test
+  void enforcesSharedDeadlineAcrossRetriesAndPropagatesInterruptWithoutConvertingToFailure()
+      throws Exception {
+    AtomicInteger calls = new AtomicInteger();
+    HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext(
+        "/v1/responses",
+        exchange -> {
+          int n = calls.incrementAndGet();
+          byte[] body = exchange.getRequestBody().readAllBytes();
+          if (n == 1) {
+            try {
+              Thread.sleep(320L);
+            } catch (InterruptedException interrupted) {
+              Thread.currentThread().interrupt();
+            }
+            byte[] err =
+                "{\"error\":{\"message\":\"Unsupported parameter: temperature\",\"type\":\"invalid_request_error\"}}"
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(400, err.length);
+            exchange.getResponseBody().write(err);
+            exchange.close();
+          } else {
+            try {
+              Thread.sleep(600L);
+            } catch (InterruptedException interrupted) {
+              Thread.currentThread().interrupt();
+            }
+            writeSseTextResponse(
+                exchange, "{\"summary\":\"late\",\"imageCaption\":null,\"tags\":[]}");
+          }
+        });
+    server.start();
+    try {
+      String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+      ModelProfileStore store = mock(ModelProfileStore.class);
+      ModelCredentials credentials = mock(ModelCredentials.class);
+      when(store.head(OWNER)).thenReturn(new ModelCatalogHead("personal", PROFILE_ID));
+      when(store.find(OWNER, PROFILE_ID))
+          .thenReturn(Optional.of(profile(true, false, baseUrl, false)));
+      when(store.configuration(OWNER, VERSION_ID)).thenReturn(Optional.of(config(baseUrl, true)));
+      when(credentials.decrypt(OWNER, VERSION_ID, "cipher-text")).thenReturn(API_KEY);
+
+      AgentCaptureAiEnricher deadlineEnricher =
+          new AgentCaptureAiEnricher(store, credentials) {
+            @Override
+            java.time.Duration totalDeadline() {
+              return java.time.Duration.ofMillis(450);
+            }
+          };
+
+      EnrichmentRequest request =
+          EnrichmentRequest.builder()
+              .ownerId(OWNER)
+              .captureId("cap-deadline")
+              .kind("note")
+              .rawText("共享截止时间测试")
+              .build();
+      EnrichmentResult timedOut = deadlineEnricher.enrich(request);
+      assertThat(timedOut.outcome()).isEqualTo(EnrichmentOutcome.FAILED);
+      assertThat(timedOut.errorCode()).isEqualTo("model_timeout");
+
+      // 验证停机中断时传播异常且恢复中断标志，不转为 failed 扣减重试次数。
+      Thread.currentThread().interrupt();
+      try {
+        assertThatThrownBy(() -> deadlineEnricher.enrich(request))
+            .isInstanceOf(RuntimeException.class);
+        assertThat(Thread.currentThread().isInterrupted()).isTrue();
+      } finally {
+        Thread.interrupted();
+      }
+    } finally {
+      server.stop(0);
+    }
   }
 }

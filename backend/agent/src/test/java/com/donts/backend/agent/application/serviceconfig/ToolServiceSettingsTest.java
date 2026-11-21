@@ -137,6 +137,132 @@ class ToolServiceSettingsTest {
     assertTrue(settings.current("alice", TAVILY).isEmpty());
   }
 
+  @Test
+  void outboundProxyValidatesEndpointUrlStripsTrailingSlashAndRejectsForbiddenFields() {
+    var loopbackProperties =
+        new com.donts.backend.agent.infrastructure.skill.AgentSkillProperties();
+    loopbackProperties.setAllowLoopbackHttp(true);
+    var localAllowed =
+        new ToolServiceSettings(
+            store,
+            cipher,
+            identity,
+            new com.donts.backend.agent.infrastructure.serviceconfig.McpOutboundProxyEndpointPolicy(
+                loopbackProperties));
+
+    var proxySaved =
+        localAllowed.save(
+            identity.capture(),
+            "outbound_proxy",
+            ToolServiceSettingsCommand.builder()
+                .operationId(UUID.randomUUID().toString())
+                .baseRevision(0)
+                .enabled(true)
+                .apiKey("proxy-bearer-token")
+                .endpointUrl("https://proxy.example.com/v1///")
+                .clearCredential(false)
+                .build());
+    assertEquals("outbound_proxy", proxySaved.provider());
+    assertTrue(proxySaved.enabled());
+    assertTrue(proxySaved.available());
+    assertEquals("https://proxy.example.com/v1", proxySaved.endpointUrl());
+    var connection = localAllowed.current("alice", OUTBOUND_PROXY).orElseThrow();
+    assertEquals("https://proxy.example.com/v1", connection.endpointUrl());
+    assertEquals("proxy-bearer-token", connection.apiKey());
+
+    var loopbackSaved =
+        localAllowed.save(
+            identity.capture(),
+            "outbound_proxy",
+            ToolServiceSettingsCommand.builder()
+                .operationId(UUID.randomUUID().toString())
+                .baseRevision(1)
+                .enabled(true)
+                .endpointUrl("http://127.0.0.1:8787/")
+                .clearCredential(false)
+                .build());
+    assertEquals("http://127.0.0.1:8787", loopbackSaved.endpointUrl());
+
+    // 禁用或未传 endpointUrl / credential 时拒绝启用；禁止混用 templateId 与 allowInternet；其他 provider 禁止
+    // endpointUrl。
+    for (var bad :
+        List.of(
+            ToolServiceSettingsCommand.builder()
+                .operationId(UUID.randomUUID().toString())
+                .baseRevision(2)
+                .enabled(true)
+                .endpointUrl("https://user:pass@proxy.example.com")
+                .build(),
+            ToolServiceSettingsCommand.builder()
+                .operationId(UUID.randomUUID().toString())
+                .baseRevision(2)
+                .enabled(true)
+                .endpointUrl("https://proxy.example.com?q=1")
+                .build(),
+            ToolServiceSettingsCommand.builder()
+                .operationId(UUID.randomUUID().toString())
+                .baseRevision(2)
+                .enabled(true)
+                .endpointUrl("https://proxy.example.com#frag")
+                .build(),
+            ToolServiceSettingsCommand.builder()
+                .operationId(UUID.randomUUID().toString())
+                .baseRevision(2)
+                .enabled(true)
+                .endpointUrl("https://10.0.0.8")
+                .build(),
+            ToolServiceSettingsCommand.builder()
+                .operationId(UUID.randomUUID().toString())
+                .baseRevision(2)
+                .enabled(true)
+                .templateId("tpl")
+                .endpointUrl("https://proxy.example.com")
+                .build(),
+            ToolServiceSettingsCommand.builder()
+                .operationId(UUID.randomUUID().toString())
+                .baseRevision(2)
+                .enabled(true)
+                .allowInternet(true)
+                .endpointUrl("https://proxy.example.com")
+                .build(),
+            ToolServiceSettingsCommand.builder()
+                .operationId(UUID.randomUUID().toString())
+                .baseRevision(2)
+                .enabled(true)
+                .endpointUrl(null)
+                .build())) {
+      assertCode(
+          ErrorCode.INVALID_INPUT,
+          () -> localAllowed.save(identity.capture(), "outbound_proxy", bad));
+    }
+
+    assertCode(
+        ErrorCode.INVALID_INPUT,
+        () ->
+            localAllowed.save(
+                identity.capture(),
+                "tavily",
+                ToolServiceSettingsCommand.builder()
+                    .operationId(UUID.randomUUID().toString())
+                    .baseRevision(0)
+                    .enabled(true)
+                    .apiKey("tavily-key")
+                    .endpointUrl("https://proxy.example.com")
+                    .build()));
+    assertCode(
+        ErrorCode.INVALID_INPUT,
+        () ->
+            settings.save(
+                identity.capture(),
+                "outbound_proxy",
+                ToolServiceSettingsCommand.builder()
+                    .operationId(UUID.randomUUID().toString())
+                    .baseRevision(2)
+                    .enabled(true)
+                    .endpointUrl("http://127.0.0.1:8787")
+                    .build()));
+  }
+
   private static ToolServiceSettingsCommand command(
       long revision, boolean enabled, String key, String template, boolean clear) {
     return ToolServiceSettingsCommand.builder()

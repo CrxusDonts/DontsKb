@@ -19,18 +19,12 @@ Agent 根据任务需要调用远端文件与执行工具，首次实际使用�
 
 | 方法与路径（前缀 `/api/v1/agent`） | 行为 |
 | --- | --- |
-| `POST /conversations/{id}/tasks` | 可选 `executionInputs: {inputAssetIds?, reuse?}` 只携带材料（二者可并存）；Agent按需执行，旧sandbox开关字段严格拒绝 |
+| `POST /conversations/{id}/tasks` | 可选 `executionInputs: {inputAssetIds?, reuse?}` 只携带材料（二者可并存），可选 `skillIds` 指定激活技能；Agent按需执行，旧sandbox开关字段严格拒绝 |
 | `GET /sandbox/capabilities` | 当前可用性、配置缺项、限额与 `internetEnabled`（是否开启沙箱出网），不返回凭据 |
 | `GET /tasks/{id}/workspace` | 本人任务工作区只读聚合：本地输入资产、工作区产物、文件树、沙箱状态与终端命令日志 |
-| `POST /tasks/{id}/promote-code-artifact` | 从任务工作区产物与脚本一键固化为不可变代码作品（复用 `CodeArtifacts.promoteFromWorkspace`，缺环境文件时自动合成 `requirements.txt`） |
-| `GET /code-artifacts?q=&cursor=&limit=` | 本人已发布作品，默认 20、最多 50 |
-| `GET /code-artifacts/{id}/versions/{version}` | 本人固定已发布版本与真实文件回执 |
-| `GET /code-artifacts/{id}/versions?cursor=&limit=` | 明确选择历史版本 |
-| `GET /code-skills?name=` | 不传 name 返回本人当前有效技能（最多 20 项）；传稳定名称只精确返回 0/1 项，包含 revoked 修订 |
-| `POST /code-artifacts/{id}/versions/{version}/skill` | 显式发布，body 的 artifact 必须与 path 一致；operationId / baseRevision 防重和 CAS |
-| `POST /code-skills/{id}/revoke` | 显式撤销，精确重放原结果，终止绑定的旧运行 |
+| `GET /skills` / `POST /skills` / `POST /skills/import-url` | 标准 Agent Skills 管理与远程导入（可选经已启用的 `outbound_proxy` 出站代理转发） |
 
-文件读取沿既有私有 `GET /api/v1/assets/{id}/content`；工具服务设置接口（见[工具服务设置](tool-service-settings.md)）新增 `allowInternet` 字段（仅 E2B 可开启，默认 `false`，Tavily 禁止开启）。任务快照新增 `sandbox`（含 `idle` 状态、`idleUntil`、`allowInternet`）、`inputAssets`、`workspaceOutputs` 与必填、非空值数组 `codeArtifacts`（无作品时为 `[]`）；SSE 新增 `sandbox_state`、`code_artifact_ready`、`code_artifact_failed`、`workspace_checkpointed`、`workspace_output`、`sandbox_command`，沿现有 authenticated fetch、sequence 和快照重同步恢复，不把凭据放入 URL。
+文件读取沿既有私有 `GET /api/v1/assets/{id}/content`；工具服务设置接口（见[工具服务设置](tool-service-settings.md)）提供 `allowInternet`（仅 E2B 可开启，默认 `false`）与 `outbound_proxy`（技能 URL 抓取可选代理）配置。任务快照与工作区接口返回 `sandbox`（含 `idle` 状态、`idleUntil`、`allowInternet`）、`inputAssets` 与 `workspaceOutputs`；SSE 推送 `sandbox_state`、`workspace_checkpointed`、`workspace_output`、`sandbox_command`，沿现有 authenticated fetch、sequence 和快照重同步恢复，不把凭据放入 URL。
 
 `agent_sandbox_unavailable` 是执行前的 503 拒绝，用户可修改草稿或调整执行配置；不能将它误报为模型配置故障。派发前预算不足不会记为 unknown。真正派发后的未知创建或命令不自动重发；断线不等于取消。
 
@@ -100,7 +94,7 @@ python3 scripts/test_agent_sandbox.py --client-root /absolute/path/DontsKb --rea
 # 真实模型单独启用；缺 provider 配置明确失败，不降级成合成模型
 python3 scripts/test_agent_sandbox.py --client-root /absolute/path/DontsKb --real-e2b --real-model --env-file /absolute/private/agent-model.env
 # 专用真实数据库切片；脚本自己创建本次 TEST_DATABASE_URL，绝不回退日常库
-python3 scripts/test_agent_sandbox.py --client-root /absolute/path/DontsKb --database-only --test-class CodeArtifactPersistenceTest
+python3 scripts/test_agent_sandbox.py --client-root /absolute/path/DontsKb --database-only --test-class SandboxPersistenceTest
 ```
 
 初版证据见[沙箱实现报告](../verification/2026-11-14-agent-sandbox.md)，本次评审修复、红绿与重跑见[评审修复报告](../verification/2026-11-14-agent-sandbox-review.md)。浏览器窄屏不代表物理输入法、真机软键盘、原生壳或屏幕阅读器验收；真实模型和外部 MCP 也分别报告。

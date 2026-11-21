@@ -44,4 +44,11 @@ public interface CaptureEnrichmentRepository {
    * 遇到可重试错误时释放租约并安排退避重试。
    */
   boolean scheduleRetry(EnrichmentJob job, String errorCode, Instant nextAttemptAt, Instant now);
+
+  /**
+   * 停机中断时优雅释放当前租约回退到 pending 状态，并撤销本次认领递增的 attempts 计数。
+   */
+  default boolean releaseLease(EnrichmentJob job, Instant now) {
+    return false;
+  }
 }

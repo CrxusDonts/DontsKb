@@ -63,9 +63,28 @@ class McpSecurityTest {
             "https://169.254.169.254/mcp",
             "https://127.0.0.1/mcp",
             "https://[::1]/mcp",
-            "https://example.com/mcp#fragment"))
+            "https://192.0.2.1/mcp",
+            "https://198.51.100.1/mcp",
+            "https://203.0.113.1/mcp",
+            "https://[64:ff9b::1]/mcp",
+            "https://[2001::1]/mcp",
+            "https://[2002::1]/mcp",
+            "https://[2001:db8::1]/mcp",
+            "https://[fd00::1]/mcp",
+            "https://[3fff::1]/mcp",
+            "https://example.com/mcp#fragment")) {
       assertThatThrownBy(() -> McpEndpointPolicy.validate(value, false))
           .isInstanceOf(BusinessException.class);
+      assertThatThrownBy(() -> McpEndpointPolicy.validateTargetWithoutDns(value, false))
+          .isInstanceOf(BusinessException.class);
+    }
+    assertThat(McpEndpointPolicy.parse("https://proxy.example.com", false).getHost())
+        .isEqualTo("proxy.example.com");
+    assertThat(
+            McpEndpointPolicy.validateTargetWithoutDns(
+                    "https://raw.githubusercontent.com/org/repo/main/SKILL.md", false)
+                .getHost())
+        .isEqualTo("raw.githubusercontent.com");
     assertThat(McpEndpointPolicy.validate("http://127.0.0.1:12345/mcp", true).getHost())
         .isEqualTo("127.0.0.1");
   }

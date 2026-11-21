@@ -120,6 +120,25 @@ public class AssetService implements AssetApi {
     return List.copyOf(ordered);
   }
 
+  @Override
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  public void discardUnreferenced(String ownerId, String assetId) {
+    if (ownerId == null || ownerId.isBlank() || assetId == null || assetId.isBlank()) {
+      return;
+    }
+    Optional<Asset> target = assets.findOwned(ownerId, assetId);
+    if (target.isEmpty()) {
+      return;
+    }
+    if (assets.deleteOwnedIfUnreferenced(ownerId, assetId)) {
+      try {
+        storage.discardNew(target.get().objectKey());
+      } catch (RuntimeException cleanupFailed) {
+        log.warn("孤儿附件对象补偿删除未完成，附件标识={}，异常={}", assetId, cleanupFailed.getClass().getSimpleName());
+      }
+    }
+  }
+
   private AssetView view(Asset asset) {
     return AssetView.builder()
         .id(asset.id())

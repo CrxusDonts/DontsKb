@@ -138,7 +138,7 @@ paths:
       operationId: login
       summary: 用户名与密码登录
       security: [ ]
-      description: 用户名去除首尾空白并转小写。凭据为随机 64 字符不透明 Bearer，非 JWT； Redis 保存会话，有效期 12 小时。每次登录独立，可同时存在多个会话。
+      description: 用户名去除首尾空白并转小写。凭据为随机 64 字符不透明 Bearer，非 JWT； Redis 保存会话，初始有效期 30 天，并在活跃访问且剩余有效期不足 15 天时自动按 30 天滑动续期（响应头 X-Session-Expires-At 返回新过期时间）。每次登录独立，可同时存在多个会话。
         每账号 60 秒最多 10 次、每直接远端地址 60 秒最多 60 次尝试，成功登录也计数。 共享限流由Redisson RRateLimiter
         OVERALL实现，空闲5分钟清理；不是旧Lua固定窗口。
       requestBody:
@@ -201,6 +201,8 @@ paths:
           headers:
             Cache-Control:
               "$ref": "#/components/headers/NoStore"
+            X-Session-Expires-At:
+              "$ref": "#/components/headers/SessionExpiresAt"
           content:
             application/json:
               schema:
@@ -4115,7 +4117,7 @@ paths:
             schema:
               "$ref": "#/components/schemas/DeviceTokenRequest"
       security: [ ]
-      description: 只在可信登录浏览器allow后签发12小时opaque Bearer，无刷新凭据。成功挑战只消费一次；重复消费400 device_authorization_consumed。拒绝403
+      description: 只在可信登录浏览器allow后签发30天opaque Bearer，无刷新凭据；后续活跃请求且剩余有效期不足15天时自动滑动续期30天并通过 X-Session-Expires-At 返回新过期时间。成功挑战只消费一次；重复消费400 device_authorization_consumed。拒绝403
         device_authorization_denied，过期400 device_authorization_expired。等待与过快轮询也提交轮询时间，Retry-After为5。
   "/api/v1/auth/device/inspect":
     post:
@@ -4791,7 +4793,7 @@ paths:
       - in: path
         name: provider
         required: true
-        schema: {type: string, enum: [tavily, e2b]}
+        schema: {type: string, enum: [tavily, e2b, outbound_proxy]}
     get:
       operationId: getAgentToolServiceSettings
       tags: [Agent]
@@ -6163,13 +6165,18 @@ components:
       type: http
       scheme: bearer
       bearerFormat: opaque
-      description: Sa-Token 不透明随机凭据，只从 Authorization 请求头读取，不使用 Cookie 或 JWT。
+      description: Sa-Token 不透明随机凭据，只从 Authorization 请求头读取，不使用 Cookie 或 JWT；初始及滑动续期有效期 30 天，剩余有效期不足 15 天时自动续期并在响应头 X-Session-Expires-At 返回新的 ISO-8601 UTC 过期时间。
   headers:
     NoStore:
       description: 敏感业务响应禁止缓存
       schema:
         type: string
         const: no-store
+    SessionExpiresAt:
+      description: 已认证请求触发 30 天滑动续期时返回的新过期时间（ISO-8601 UTC）
+      schema:
+        type: string
+        format: date-time
   responses:
     InvalidInput:
       description: 参数、JSON 或正文结构不合法
@@ -11481,7 +11488,7 @@ components:
       additionalProperties: false
       required: [provider, revision, enabled, credentialConfigured, templateId, credentialStorageReady, available, allowInternet]
       properties:
-        provider: {type: string, enum: [tavily, e2b]}
+        provider: {type: string, enum: [tavily, e2b, outbound_proxy]}
         revision: {type: integer, minimum: 0}
         enabled: {type: boolean}
         credentialConfigured: {type: boolean}
@@ -11489,6 +11496,7 @@ components:
         credentialStorageReady: {type: boolean}
         available: {type: boolean, description: 仅表示配置完整且可解密，不代表远端连通性}
         allowInternet: {type: boolean, description: 仅E2B有效；默认false禁网，开启后仅允许沙箱出网，仍禁公网入站与业务凭据}
+        endpointUrl: {type: [string, 'null'], maxLength: 512, description: 仅outbound_proxy有效；代理服务根地址}
     AgentToolServiceSettingsMutation:
       type: object
       additionalProperties: false
@@ -11497,10 +11505,11 @@ components:
         operationId: {type: string, format: uuid}
         baseRevision: {type: integer, minimum: 0}
         enabled: {type: boolean}
-        apiKey: {type: [string, 'null'], maxLength: 4096, writeOnly: true, description: null保留原Key；清除需clearCredential}
-        templateId: {type: [string, 'null'], maxLength: 100, description: E2B启用时必填；Tavily必须为空}
+        apiKey: {type: [string, 'null'], maxLength: 4096, writeOnly: true, description: null保留原Key或令牌；清除需clearCredential}
+        templateId: {type: [string, 'null'], maxLength: 100, description: E2B启用时必填；Tavily与outbound_proxy必须为空}
         clearCredential: {type: boolean}
-        allowInternet: {type: boolean, description: E2B沙箱是否允许访问公网；默认false，Tavily必须为false或省略}
+        allowInternet: {type: boolean, description: E2B沙箱是否允许访问公网；默认false，Tavily与outbound_proxy必须为false或省略}
+        endpointUrl: {type: [string, 'null'], maxLength: 512, description: 仅outbound_proxy有效且启用时必填；仅允许HTTPS或受控回环HTTP，无凭据、查询参数与片段，末尾斜杠将被规范移除；Tavily与E2B必须为空}
     AgentToolServiceSettingsResponse:
       type: object
       additionalProperties: false
@@ -13786,9 +13795,7 @@ components:
           minLength: 1
           maxLength: 1024
         skillPath:
-          type:
-          - string
-          - 'null'
+          type: string
           maxLength: 200
     AgentSkillUrlCandidate:
       type: object

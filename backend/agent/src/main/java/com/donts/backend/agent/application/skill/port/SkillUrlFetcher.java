@@ -14,6 +14,30 @@ public interface SkillUrlFetcher {
   FetchedSkillSource fetchSource(String rawUrl);
 
   /**
+   * 规范化并抓取远程技能来源，按需经由已启用的出站代理转发。
+   *
+   * @param rawUrl 用户提交的 GitHub 仓库地址（支持 owner/repo、tree、blob）、.zip 或 SKILL.md 链接
+   * @param proxy 可选出站代理配置，null 表示服务端直接出站抓取
+   * @return 抓取到的远程技能来源
+   */
+  default FetchedSkillSource fetchSource(String rawUrl, OutboundProxy proxy) {
+    return fetchSource(rawUrl);
+  }
+
+  /**
+   * 技能抓取可选的出站代理配置（仅服务端解密持有，不输出日志）。
+   *
+   * @param endpointUrl 已规范化的出站代理根地址（无末尾斜杠）
+   * @param bearerToken 代理鉴权 Bearer 令牌
+   */
+  record OutboundProxy(String endpointUrl, String bearerToken) {
+    @Override
+    public String toString() {
+      return "OutboundProxy[endpointUrl=" + endpointUrl + ", bearerToken=REDACTED]";
+    }
+  }
+
+  /**
    * 规范化并抓取公开 SKILL.md 文本内容（仅适用于单文件直链场景）。
    *
    * @param rawUrl 用户提交的公开 HTTPS 链接

@@ -12,7 +12,12 @@ import java.net.InetAddress;
 import java.net.Proxy;
 import java.net.Socket;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.UnknownHostException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -108,13 +113,37 @@ public class PinnedSkillUrlFetcher implements SkillUrlFetcher {
 
   @Override
   public FetchedSkillSource fetchSource(String rawUrl) {
+    return fetchSource(rawUrl, null);
+  }
+
+  @Override
+  public FetchedSkillSource fetchSource(String rawUrl, OutboundProxy proxy) {
     ResolvedUrlTarget target = resolveTarget(rawUrl);
     boolean allowLocal = properties.isAllowLoopbackHttp();
-    URI uri = McpEndpointPolicy.parse(target.fetchUrl(), allowLocal);
-    InetAddress[] addresses = resolveApprovedAddresses(target.fetchUrl(), allowLocal);
+    URI requestUri;
+    InetAddress[] addresses;
+    String bearerToken = null;
+    String cacheKey;
+    if (proxy == null) {
+      requestUri = McpEndpointPolicy.parse(target.fetchUrl(), allowLocal);
+      addresses = resolveApprovedAddresses(target.fetchUrl(), allowLocal);
+      cacheKey = "direct:" + target.fetchUrl();
+    } else {
+      McpEndpointPolicy.validateTargetWithoutDns(target.fetchUrl(), allowLocal);
+      String cleanEndpoint =
+          McpEndpointPolicy.normalizeBaseEndpoint(proxy.endpointUrl(), allowLocal);
+      String token = proxy.bearerToken();
+      if (token == null || token.isBlank() || hasUnsafeHeaderChars(token)) {
+        throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
+      }
+      bearerToken = token.strip();
+      addresses = resolveApprovedAddresses(cleanEndpoint, allowLocal);
+      requestUri = buildProxyFetchUri(cleanEndpoint, target.fetchUrl());
+      cacheKey = "proxy:" + cleanEndpoint + ":" + sha256Hex(bearerToken) + ":" + target.fetchUrl();
+    }
 
     if (target.archive() && !allowLocal) {
-      byte[] cached = lookupCachedArchive(target.fetchUrl());
+      byte[] cached = lookupCachedArchive(cacheKey);
       if (cached != null) {
         return toArchiveSource(target, cached);
       }
@@ -126,11 +155,12 @@ public class PinnedSkillUrlFetcher implements SkillUrlFetcher {
         target.archive()
             ? "application/zip, application/octet-stream;q=0.9, */*;q=0.1"
             : "text/markdown, text/plain;q=0.9, */*;q=0.1";
-    byte[] bytes = executePinnedGet(uri, addresses, acceptHeader, maxBytes, timeout);
+    byte[] bytes =
+        executePinnedGet(requestUri, addresses, acceptHeader, maxBytes, timeout, bearerToken);
 
     if (target.archive()) {
       if (!allowLocal) {
-        storeCachedArchive(target.fetchUrl(), bytes);
+        storeCachedArchive(cacheKey, bytes);
       }
       return toArchiveSource(target, bytes);
     }
@@ -311,7 +341,12 @@ public class PinnedSkillUrlFetcher implements SkillUrlFetcher {
   }
 
   private byte[] executePinnedGet(
-      URI uri, InetAddress[] addresses, String acceptHeader, int maxBytes, Timeout timeout) {
+      URI uri,
+      InetAddress[] addresses,
+      String acceptHeader,
+      int maxBytes,
+      Timeout timeout,
+      String bearerToken) {
     PoolingHttpClientConnectionManager manager =
         buildPinnedManager(uri.getHost(), addresses, timeout);
     HttpClientBuilder clientBuilder =
@@ -336,6 +371,9 @@ public class PinnedSkillUrlFetcher implements SkillUrlFetcher {
       HttpGet request = new HttpGet(uri);
       request.setHeader("Accept", acceptHeader);
       request.setHeader("User-Agent", "DontsKb-SkillImport/1.0");
+      if (bearerToken != null) {
+        request.setHeader("Authorization", "Bearer " + bearerToken);
+      }
       try (ClassicHttpResponse response = client.executeOpen(null, request, null)) {
         int status = response.getCode();
         if (status < 200 || status >= 300) {
@@ -417,13 +455,40 @@ public class PinnedSkillUrlFetcher implements SkillUrlFetcher {
     return total;
   }
 
+  private static URI buildProxyFetchUri(String cleanEndpoint, String targetFetchUrl) {
+    String encoded = URLEncoder.encode(targetFetchUrl, StandardCharsets.UTF_8).replace("+", "%20");
+    return URI.create(cleanEndpoint + "/fetch?url=" + encoded);
+  }
+
+  private static boolean hasUnsafeHeaderChars(String token) {
+    return token.codePoints().anyMatch(Character::isISOControl);
+  }
+
+  private static String sha256Hex(String value) {
+    try {
+      return HexFormat.of()
+          .formatHex(
+              MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
+    } catch (NoSuchAlgorithmException impossible) {
+      throw new IllegalStateException(impossible);
+    }
+  }
+
+  private static String stripBrackets(String host) {
+    if (host != null && host.startsWith("[") && host.endsWith("]") && host.length() > 2) {
+      return host.substring(1, host.length() - 1);
+    }
+    return host;
+  }
+
   private static PoolingHttpClientConnectionManager buildPinnedManager(
       String host, InetAddress[] approved, Timeout timeout) {
+    String expectedHost = stripBrackets(host);
     DnsResolver pinned =
         new DnsResolver() {
           @Override
           public InetAddress[] resolve(String requested) throws UnknownHostException {
-            if (!requested.equalsIgnoreCase(host)) {
+            if (!stripBrackets(requested).equalsIgnoreCase(expectedHost)) {
               throw new UnknownHostException("Unapproved host");
             }
             return approved.clone();
@@ -431,10 +496,10 @@ public class PinnedSkillUrlFetcher implements SkillUrlFetcher {
 
           @Override
           public String resolveCanonicalHostname(String requested) throws UnknownHostException {
-            if (!requested.equalsIgnoreCase(host)) {
+            if (!stripBrackets(requested).equalsIgnoreCase(expectedHost)) {
               throw new UnknownHostException("Unapproved host");
             }
-            return host;
+            return expectedHost;
           }
         };
     PoolingHttpClientConnectionManagerBuilder builder =

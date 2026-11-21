@@ -125,34 +125,62 @@ public class CaptureSnapshotService implements CaptureSnapshotWorkerPort {
 
   @Override
   public boolean runOne() {
+    return runOne(null);
+  }
+
+  @Override
+  public boolean runOne(Runnable onClaimed) {
     Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
     Optional<SnapshotJob> claimed =
         snapshots.claim(UUID.randomUUID().toString(), now, now.plusSeconds(LEASE_SECONDS));
     if (claimed.isEmpty()) {
       return false;
     }
+    if (onClaimed != null) {
+      onClaimed.run();
+    }
     SnapshotJob job = claimed.get();
+    String[] uploadedCoverAssetId = new String[1];
+    boolean completedCommitted = false;
     try {
-      CaptureSnapshot completed = executeJob(job);
-      if (snapshots.complete(job, completed)) {
+      CaptureSnapshot completed = executeJob(job, uploadedCoverAssetId);
+      if (Thread.currentThread().isInterrupted()) {
+        releaseLeaseOnInterrupt(job);
+        return false;
+      }
+      completedCommitted = snapshots.complete(job, completed);
+      if (completedCommitted) {
         workerSignal.signalEnrichment();
       }
     } catch (SnapshotFailure failure) {
+      if (isInterrupted(failure)) {
+        releaseLeaseOnInterrupt(job);
+        return false;
+      }
       handleFailure(job, failure.getReason());
     } catch (RuntimeException unexpected) {
+      if (isInterrupted(unexpected)) {
+        releaseLeaseOnInterrupt(job);
+        return false;
+      }
       log.warn(
           "收集快照任务执行异常，captureId={}，异常={}", job.captureId(), unexpected.getClass().getSimpleName());
       handleFailure(job, SnapshotError.NETWORK_ERROR);
+    } finally {
+      if (!completedCommitted && uploadedCoverAssetId[0] != null) {
+        discardOrphanCoverAsset(job.ownerId(), uploadedCoverAssetId[0]);
+      }
     }
     return true;
   }
 
-  private CaptureSnapshot executeJob(SnapshotJob job) {
+  private CaptureSnapshot executeJob(SnapshotJob job, String[] uploadedCoverAssetId) {
     Instant finishedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
     if (job.origin() == SnapshotOrigin.EXTENSION
         && job.readableMarkdown() != null
         && !job.readableMarkdown().isBlank()) {
       CoverResult cover = fetchAndStoreCover(job.ownerId(), job.coverImageUrl());
+      uploadedCoverAssetId[0] = cover.assetId();
       return CaptureSnapshot.builder()
           .captureId(job.captureId())
           .ownerId(job.ownerId())
@@ -179,6 +207,7 @@ public class CaptureSnapshotService implements CaptureSnapshotWorkerPort {
     String coverUrl =
         extracted.coverImageUrl() != null ? extracted.coverImageUrl() : job.coverImageUrl();
     CoverResult cover = fetchAndStoreCover(job.ownerId(), coverUrl);
+    uploadedCoverAssetId[0] = cover.assetId();
 
     return CaptureSnapshot.builder()
         .captureId(job.captureId())
@@ -199,6 +228,58 @@ public class CaptureSnapshotService implements CaptureSnapshotWorkerPort {
         .fetchedAt(clock.instant().truncatedTo(ChronoUnit.MICROS))
         .updatedAt(clock.instant().truncatedTo(ChronoUnit.MICROS))
         .build();
+  }
+
+  private void discardOrphanCoverAsset(String ownerId, String coverAssetId) {
+    AssetApi api = assets.getIfAvailable();
+    if (api == null) {
+      return;
+    }
+    boolean wasInterrupted = Thread.interrupted();
+    try {
+      api.discardUnreferenced(ownerId, coverAssetId);
+    } catch (RuntimeException cleanupFailed) {
+      log.warn(
+          "快照未落库补偿清理封面附件失败，assetId={}，异常={}",
+          coverAssetId,
+          cleanupFailed.getClass().getSimpleName());
+    } finally {
+      if (wasInterrupted) {
+        Thread.currentThread().interrupt();
+      }
+    }
+  }
+
+  private void releaseLeaseOnInterrupt(SnapshotJob job) {
+    boolean wasInterrupted = Thread.interrupted();
+    try {
+      Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+      snapshots.releaseLease(job, now);
+    } catch (RuntimeException cleanupFailed) {
+      log.debug(
+          "停机释放快照租约失败，captureId={}，异常={}",
+          job.captureId(),
+          cleanupFailed.getClass().getSimpleName());
+    } finally {
+      if (wasInterrupted) {
+        Thread.currentThread().interrupt();
+      }
+    }
+  }
+
+  private static boolean isInterrupted(Throwable error) {
+    if (Thread.currentThread().isInterrupted()) {
+      return true;
+    }
+    Throwable cursor = error;
+    while (cursor != null) {
+      if (cursor instanceof InterruptedException
+          || cursor instanceof java.nio.channels.ClosedByInterruptException) {
+        return true;
+      }
+      cursor = cursor.getCause();
+    }
+    return false;
   }
 
   private CoverResult fetchAndStoreCover(String ownerId, String coverUrl) {

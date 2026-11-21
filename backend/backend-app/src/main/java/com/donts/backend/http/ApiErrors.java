@@ -1,6 +1,7 @@
 package com.donts.backend.http;
 
 import cn.dev33.satoken.exception.NotLoginException;
+import cn.dev33.satoken.exception.SaTokenException;
 import com.donts.backend.common.dto.ApiResponse;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -38,6 +39,19 @@ public class ApiErrors {
 
   @ExceptionHandler(NotLoginException.class)
   ApiResponse<Void> unauthenticated(NotLoginException error, HttpServletResponse response) {
+    return response(ErrorCode.UNAUTHENTICATED, response);
+  }
+
+  @ExceptionHandler(SaTokenException.class)
+  ApiResponse<Void> saToken(SaTokenException error, HttpServletResponse response) {
+    Throwable cause = error;
+    while (cause != null) {
+      if (cause instanceof RedisException) {
+        log.warn("依赖访问失败，异常类别：{}", cause.getClass().getSimpleName());
+        return response(ErrorCode.DEPENDENCY_UNAVAILABLE, response);
+      }
+      cause = cause.getCause();
+    }
     return response(ErrorCode.UNAUTHENTICATED, response);
   }
 

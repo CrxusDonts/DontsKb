@@ -14,15 +14,15 @@ public interface ToolServiceSettingsMapper {
   long lock(String owner, String provider);
 
   @Select(
-      "SELECT v.id,v.owner_id,v.provider,v.revision,v.enabled,v.credential,v.template_id,v.allow_internet FROM agent_tool_service_settings s JOIN agent_tool_service_versions v ON v.id=s.current_version_id AND v.owner_id=s.owner_id AND v.provider=s.provider WHERE s.owner_id=#{owner} AND s.provider=#{provider}")
+      "SELECT v.id,v.owner_id,v.provider,v.revision,v.enabled,v.credential,v.template_id,v.allow_internet,v.endpoint_url FROM agent_tool_service_settings s JOIN agent_tool_service_versions v ON v.id=s.current_version_id AND v.owner_id=s.owner_id AND v.provider=s.provider WHERE s.owner_id=#{owner} AND s.provider=#{provider}")
   ToolServiceVersion current(String owner, String provider);
 
   @Select(
-      "SELECT id,owner_id,provider,revision,enabled,credential,template_id,allow_internet FROM agent_tool_service_versions WHERE owner_id=#{owner} AND provider=#{provider} AND id=#{version}")
+      "SELECT id,owner_id,provider,revision,enabled,credential,template_id,allow_internet,endpoint_url FROM agent_tool_service_versions WHERE owner_id=#{owner} AND provider=#{provider} AND id=#{version}")
   ToolServiceVersion version(String owner, String provider, String version);
 
   @Insert(
-      "INSERT INTO agent_tool_service_versions(id,owner_id,provider,revision,enabled,credential,template_id,allow_internet) VALUES(#{id},#{ownerId},#{provider},#{revision},#{enabled},#{credential},#{templateId},#{allowInternet})")
+      "INSERT INTO agent_tool_service_versions(id,owner_id,provider,revision,enabled,credential,template_id,allow_internet,endpoint_url) VALUES(#{id},#{ownerId},#{provider},#{revision},#{enabled},#{credential},#{templateId},#{allowInternet},#{endpointUrl})")
   void insert(ToolServiceVersion version);
 
   @Update(

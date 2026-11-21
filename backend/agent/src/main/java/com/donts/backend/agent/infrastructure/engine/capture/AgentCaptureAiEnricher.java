@@ -49,6 +49,16 @@ public class AgentCaptureAiEnricher implements CaptureAiEnricher {
   private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(45);
 
   /**
+   * 含温度回退与纯文本视觉降级在内的单次理解总时间预算（小于 120 秒租约）。
+   */
+  private static final Duration TOTAL_DEADLINE = Duration.ofSeconds(70);
+
+  /**
+   * 剩余时间低于该阈值时不再发起新的模型尝试，避免无意义阻塞。
+   */
+  private static final long MIN_ATTEMPT_BUDGET_MILLIS = 100L;
+
+  /**
    * 默认使用的低采样温度，保证摘要与标签输出稳定。
    */
   private static final double LOW_TEMPERATURE = 0.2;
@@ -306,18 +316,44 @@ public class AgentCaptureAiEnricher implements CaptureAiEnricher {
     boolean sendTemperature =
         reasoningEffort == null || EFFORT_NONE.equalsIgnoreCase(reasoningEffort);
     int maxOutputTokens = resolveMaxOutputTokens(profileOptions, reasoningEffort);
+    long deadlineNanos = System.nanoTime() + totalDeadline().toNanos();
 
     try {
       return invokeOnce(
-          request, config, apiKey, maxOutputTokens, reasoningEffort, sendTemperature, sendImages);
+          request,
+          config,
+          apiKey,
+          maxOutputTokens,
+          reasoningEffort,
+          sendTemperature,
+          sendImages,
+          deadlineNanos);
     } catch (RuntimeException failure) {
+      if (isInterrupted(failure)) {
+        Thread.currentThread().interrupt();
+        throw failure;
+      }
       if (sendTemperature && isTemperatureUnsupportedError(failure)) {
         return retryWithoutTemperature(
-            request, config, apiKey, maxOutputTokens, reasoningEffort, sendImages, hasText);
+            request,
+            config,
+            apiKey,
+            maxOutputTokens,
+            reasoningEffort,
+            sendImages,
+            hasText,
+            deadlineNanos);
       }
       if (sendImages && isImageUnsupportedError(failure)) {
         return handleVisionFallback(
-            request, config, apiKey, maxOutputTokens, reasoningEffort, sendTemperature, hasText);
+            request,
+            config,
+            apiKey,
+            maxOutputTokens,
+            reasoningEffort,
+            sendTemperature,
+            hasText,
+            deadlineNanos);
       }
       logControlledFailure(request.captureId(), failure);
       return EnrichmentResult.failed(classifyFailure(failure));
@@ -331,14 +367,36 @@ public class AgentCaptureAiEnricher implements CaptureAiEnricher {
       int maxOutputTokens,
       String reasoningEffort,
       boolean sendImages,
-      boolean hasText) {
+      boolean hasText,
+      long deadlineNanos) {
+    if (remainingMillis(deadlineNanos) < MIN_ATTEMPT_BUDGET_MILLIS) {
+      return EnrichmentResult.failed(ERROR_MODEL_TIMEOUT);
+    }
     try {
       return invokeOnce(
-          request, config, apiKey, maxOutputTokens, reasoningEffort, false, sendImages);
+          request,
+          config,
+          apiKey,
+          maxOutputTokens,
+          reasoningEffort,
+          false,
+          sendImages,
+          deadlineNanos);
     } catch (RuntimeException retryFailure) {
+      if (isInterrupted(retryFailure)) {
+        Thread.currentThread().interrupt();
+        throw retryFailure;
+      }
       if (sendImages && isImageUnsupportedError(retryFailure)) {
         return handleVisionFallback(
-            request, config, apiKey, maxOutputTokens, reasoningEffort, false, hasText);
+            request,
+            config,
+            apiKey,
+            maxOutputTokens,
+            reasoningEffort,
+            false,
+            hasText,
+            deadlineNanos);
       }
       logControlledFailure(request.captureId(), retryFailure);
       return EnrichmentResult.failed(classifyFailure(retryFailure));
@@ -352,16 +410,31 @@ public class AgentCaptureAiEnricher implements CaptureAiEnricher {
       int maxOutputTokens,
       String reasoningEffort,
       boolean sendTemperature,
-      boolean hasText) {
+      boolean hasText,
+      long deadlineNanos) {
     if (!hasText) {
       log.warn("收集卡片仅有图片且默认模型不支持图片输入，captureId={}", request.captureId());
       return EnrichmentResult.failed(ERROR_VISION_UNSUPPORTED);
     }
+    if (remainingMillis(deadlineNanos) < MIN_ATTEMPT_BUDGET_MILLIS) {
+      return EnrichmentResult.failed(ERROR_MODEL_TIMEOUT);
+    }
     log.info("收集卡片默认模型不支持图片输入，已降级为纯文本理解，captureId={}", request.captureId());
     try {
       return invokeOnce(
-          request, config, apiKey, maxOutputTokens, reasoningEffort, sendTemperature, false);
+          request,
+          config,
+          apiKey,
+          maxOutputTokens,
+          reasoningEffort,
+          sendTemperature,
+          false,
+          deadlineNanos);
     } catch (RuntimeException fallbackFailure) {
+      if (isInterrupted(fallbackFailure)) {
+        Thread.currentThread().interrupt();
+        throw fallbackFailure;
+      }
       logControlledFailure(request.captureId(), fallbackFailure);
       return EnrichmentResult.failed(classifyFailure(fallbackFailure));
     }
@@ -374,14 +447,60 @@ public class AgentCaptureAiEnricher implements CaptureAiEnricher {
       int maxOutputTokens,
       String reasoningEffort,
       boolean sendTemperature,
-      boolean includeImages) {
+      boolean includeImages,
+      long deadlineNanos) {
+    long remainingMs = remainingMillis(deadlineNanos);
+    if (remainingMs < MIN_ATTEMPT_BUDGET_MILLIS) {
+      throw new IllegalStateException(
+          "enrichment deadline exceeded", new TimeoutException("enrichment_deadline_exceeded"));
+    }
+    Duration attemptTimeout = Duration.ofMillis(Math.min(REQUEST_TIMEOUT.toMillis(), remainingMs));
     OpenAIResponsesChatModel model =
-        createModel(config, apiKey, maxOutputTokens, reasoningEffort, sendTemperature);
+        createModel(
+            config, apiKey, maxOutputTokens, reasoningEffort, sendTemperature, attemptTimeout);
     List<Msg> messages = buildMessages(request, includeImages);
-    List<ChatResponse> responses =
-        model.stream(messages, List.of(), null).collectList().block(REQUEST_TIMEOUT.plusSeconds(5));
+    long blockMs =
+        Math.max(
+            1L, Math.min(attemptTimeout.plusSeconds(5).toMillis(), remainingMillis(deadlineNanos)));
+    List<ChatResponse> responses;
+    try {
+      responses =
+          model.stream(messages, List.of(), null).collectList().block(Duration.ofMillis(blockMs));
+    } catch (IllegalStateException blockingTimeout) {
+      if (blockingTimeout.getMessage() != null
+          && blockingTimeout.getMessage().contains("Timeout on blocking read")) {
+        throw new IllegalStateException(
+            blockingTimeout.getMessage(), new TimeoutException("enrichment_block_timeout"));
+      }
+      throw blockingTimeout;
+    }
     String rawOutput = collectResponseText(responses);
     return parseAndValidate(rawOutput, includeImages, config.modelName());
+  }
+
+  Duration totalDeadline() {
+    return TOTAL_DEADLINE;
+  }
+
+  private static long remainingMillis(long deadlineNanos) {
+    long remainingNanos = deadlineNanos - System.nanoTime();
+    return remainingNanos <= 0L ? 0L : Duration.ofNanos(remainingNanos).toMillis();
+  }
+
+  private static boolean isInterrupted(Throwable error) {
+    if (Thread.currentThread().isInterrupted()) {
+      return true;
+    }
+    Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+    Throwable current = error;
+    while (current != null && visited.add(current)) {
+      if (current instanceof InterruptedException
+          || current instanceof java.nio.channels.ClosedByInterruptException) {
+        return true;
+      }
+      current = current.getCause();
+    }
+    return false;
   }
 
   private OpenAIResponsesChatModel createModel(
@@ -389,9 +508,10 @@ public class AgentCaptureAiEnricher implements CaptureAiEnricher {
       String apiKey,
       int maxOutputTokens,
       String reasoningEffort,
-      boolean sendTemperature) {
+      boolean sendTemperature,
+      Duration attemptTimeout) {
     ExecutionConfig execution =
-        ExecutionConfig.builder().maxAttempts(1).timeout(REQUEST_TIMEOUT).build();
+        ExecutionConfig.builder().maxAttempts(1).timeout(attemptTimeout).build();
     GenerateOptions.Builder optionBuilder =
         GenerateOptions.builder().maxTokens(maxOutputTokens).executionConfig(execution);
     if (reasoningEffort != null) {

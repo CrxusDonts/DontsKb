@@ -3,6 +3,11 @@ package com.donts.backend.capture.infrastructure.worker;
 import com.donts.backend.capture.application.enrichment.port.CaptureEnrichmentWorkerPort;
 import com.donts.backend.capture.application.port.CaptureWorkerSignal;
 import java.time.Duration;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,6 +26,11 @@ import org.springframework.stereotype.Component;
     havingValue = "true",
     matchIfMissing = true)
 public class CaptureEnrichmentRunner implements SmartLifecycle {
+  /**
+   * 后台并行理解的最大并发任务槽位数。
+   */
+  private static final int MAX_CONCURRENT_JOBS = 4;
+
   /**
    * 兜底轮询周期，保障定时重试与快照完成后唤醒不漏单。
    */
@@ -47,7 +57,17 @@ public class CaptureEnrichmentRunner implements SmartLifecycle {
   private final AtomicBoolean running = new AtomicBoolean(false);
 
   /**
-   * 后台虚拟线程实例。
+   * 有界并发信号量。
+   */
+  private volatile Semaphore concurrencyPermits = new Semaphore(MAX_CONCURRENT_JOBS);
+
+  /**
+   * 虚拟线程任务执行器。
+   */
+  private volatile ExecutorService jobExecutor;
+
+  /**
+   * 后台调度虚拟线程实例。
    */
   private volatile Thread workerThread;
 
@@ -56,7 +76,14 @@ public class CaptureEnrichmentRunner implements SmartLifecycle {
     if (!running.compareAndSet(false, true)) {
       return;
     }
-    workerThread = Thread.ofVirtual().name("capture-enrichment-jobs").start(this::loop);
+    Semaphore permits = new Semaphore(MAX_CONCURRENT_JOBS);
+    ExecutorService executor =
+        Executors.newThreadPerTaskExecutor(
+            Thread.ofVirtual().name("capture-enrichment-job-", 0).factory());
+    this.concurrencyPermits = permits;
+    this.jobExecutor = executor;
+    workerThread =
+        Thread.ofVirtual().name("capture-enrichment-jobs").start(() -> loop(executor, permits));
   }
 
   @Override
@@ -67,6 +94,18 @@ public class CaptureEnrichmentRunner implements SmartLifecycle {
     Thread thread = workerThread;
     if (thread != null) {
       thread.interrupt();
+    }
+    ExecutorService executor = jobExecutor;
+    if (executor != null) {
+      executor.shutdownNow();
+      try {
+        executor.awaitTermination(2000L, TimeUnit.MILLISECONDS);
+      } catch (InterruptedException _) {
+        Thread.currentThread().interrupt();
+      }
+      jobExecutor = null;
+    }
+    if (thread != null) {
       try {
         thread.join(2000L);
       } catch (InterruptedException _) {
@@ -81,11 +120,18 @@ public class CaptureEnrichmentRunner implements SmartLifecycle {
     return running.get();
   }
 
-  private void loop() {
+  private void loop(ExecutorService executor, Semaphore permits) {
     while (running.get() && !Thread.currentThread().isInterrupted()) {
       try {
-        while (running.get() && worker.runOne()) {
-          // 连续处理所有可执行理解任务后再进入等待
+        permits.acquire();
+        boolean handedOff = false;
+        try {
+          executor.execute(() -> drainWorkerLoop(executor, permits));
+          handedOff = true;
+        } finally {
+          if (!handedOff) {
+            permits.release();
+          }
         }
         if (running.get()) {
           signal.awaitEnrichment(POLL_INTERVAL);
@@ -93,6 +139,11 @@ public class CaptureEnrichmentRunner implements SmartLifecycle {
       } catch (InterruptedException _) {
         Thread.currentThread().interrupt();
         break;
+      } catch (RejectedExecutionException stopped) {
+        if (!running.get()) {
+          break;
+        }
+        log.warn("收集卡片 AI 理解任务调度被拒绝: {}", stopped.getMessage());
       } catch (RuntimeException ex) {
         log.warn("收集卡片 AI 理解后台循环执行失败，稍后继续重试: {}", ex.getMessage(), ex);
         try {
@@ -101,6 +152,47 @@ public class CaptureEnrichmentRunner implements SmartLifecycle {
           Thread.currentThread().interrupt();
           break;
         }
+      }
+    }
+  }
+
+  private void drainWorkerLoop(ExecutorService executor, Semaphore permits) {
+    boolean[] helperSpawned = new boolean[1];
+    try {
+      while (running.get() && !Thread.currentThread().isInterrupted()) {
+        helperSpawned[0] = false;
+        boolean worked =
+            worker.runOne(
+                () -> {
+                  if (!helperSpawned[0] && running.get()) {
+                    helperSpawned[0] = true;
+                    trySpawnHelper(executor, permits);
+                  }
+                });
+        if (!worked) {
+          break;
+        }
+      }
+    } catch (RuntimeException ex) {
+      log.warn("收集卡片 AI 理解工作线程执行异常，稍后继续重试: {}", ex.getMessage(), ex);
+    } finally {
+      permits.release();
+    }
+  }
+
+  private void trySpawnHelper(ExecutorService executor, Semaphore permits) {
+    if (!permits.tryAcquire()) {
+      return;
+    }
+    boolean handedOff = false;
+    try {
+      executor.execute(() -> drainWorkerLoop(executor, permits));
+      handedOff = true;
+    } catch (RejectedExecutionException ignored) {
+      // 停机过程中执行器已关闭，忽略派生任务。
+    } finally {
+      if (!handedOff) {
+        permits.release();
       }
     }
   }

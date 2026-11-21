@@ -24,6 +24,7 @@ class MigrationBaselineContractTest {
             "V9__agent_skills.sql",
             "V10__performance_indexes.sql",
             "V11__expand_agent_skills_limits.sql",
-            "V12__capture_engine_v2.sql");
+            "V12__capture_engine_v2.sql",
+            "V13__agent_outbound_proxy_settings.sql");
   }
 }

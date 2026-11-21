@@ -96,7 +96,7 @@ def full_acceptance(runtime,args):
     from agent_config import read_agent_file,load_agent_config
     selected={}
     if not args.real_e2b:
-        database_acceptance(runtime,'CodeArtifactPersistenceTest',None)
+        database_acceptance(runtime,'SandboxPersistenceTest',None)
         import shutil
         shutil.copyfile(runtime.directory/'report.json',runtime.directory/'database-report.json')
     if args.real_e2b:
@@ -165,7 +165,7 @@ def main():
     parser.add_argument('--client-root', type=Path, default=ROOT.parent)
     parser.add_argument('--database-only',action='store_true')
     parser.add_argument('--runtime-only',action='store_true')
-    parser.add_argument('--test-class',choices=['ManagedAssetPersistenceTest','SandboxPersistenceTest','CodeArtifactPersistenceTest','AssetSafetyPersistenceTest','SandboxSafetyPersistenceTest'],default='ManagedAssetPersistenceTest')
+    parser.add_argument('--test-class',choices=['ManagedAssetPersistenceTest','SandboxPersistenceTest','AssetSafetyPersistenceTest','SandboxSafetyPersistenceTest'],default='ManagedAssetPersistenceTest')
     parser.add_argument('--schema-target')
     parser.add_argument('--real-e2b',action='store_true')
     parser.add_argument('--real-model',action='store_true')

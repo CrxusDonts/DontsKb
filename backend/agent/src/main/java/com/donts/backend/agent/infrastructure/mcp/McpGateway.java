@@ -64,7 +64,10 @@ public class McpGateway {
     if (p == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    McpEndpointPolicy.parse(p.getUrl(), p.isAllowLoopbackHttp());
+    URI parsed = McpEndpointPolicy.parse(p.getUrl(), p.isAllowLoopbackHttp());
+    if (parsed.getRawPath() == null || parsed.getRawPath().isBlank()) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
     return p;
   }
 

@@ -84,6 +84,11 @@ public class MybatisCaptureSnapshots implements CaptureSnapshotRepository {
         > 0;
   }
 
+  @Override
+  public boolean releaseLease(SnapshotJob job, Instant now) {
+    return mapper.releaseLease(job.captureId(), job.ownerId(), job.leaseOwner(), now) > 0;
+  }
+
   private static CaptureSnapshotRow toRow(CaptureSnapshot snapshot) {
     CaptureSnapshotRow row = new CaptureSnapshotRow();
     row.setCaptureId(snapshot.captureId());

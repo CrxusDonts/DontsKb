@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -99,6 +100,15 @@ public class MybatisAssets implements AssetRepository {
     }
     List<AssetRow> rows = mapper.listOwned(ownerId, assetIds);
     return rows.stream().map(this::toAsset).toList();
+  }
+
+  @Override
+  public boolean deleteOwnedIfUnreferenced(String ownerId, String assetId) {
+    try {
+      return mapper.deleteOwnedIfUnreferenced(ownerId, assetId) == 1;
+    } catch (DataIntegrityViolationException stillReferenced) {
+      return false;
+    }
   }
 
   private Asset toAsset(AssetRow row) {

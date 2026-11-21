@@ -290,9 +290,9 @@ public interface CaptureMapper {
             WHERE cs.owner_id = c.owner_id
               AND cs.capture_id = c.id
               AND (
-                lower(COALESCE(cs.title, '')) LIKE #{searchPattern} ESCAPE '\\'
-                OR lower(COALESCE(cs.description, '')) LIKE #{searchPattern} ESCAPE '\\'
-                OR lower(COALESCE(cs.readable_markdown, '')) LIKE #{searchPattern} ESCAPE '\\'
+                (cs.title IS NOT NULL AND lower(COALESCE(cs.title, '')) LIKE #{searchPattern} ESCAPE '\\')
+                OR (cs.description IS NOT NULL AND lower(COALESCE(cs.description, '')) LIKE #{searchPattern} ESCAPE '\\')
+                OR (cs.readable_markdown IS NOT NULL AND lower(COALESCE(cs.readable_markdown, '')) LIKE #{searchPattern} ESCAPE '\\')
               )
           )
           OR EXISTS (
@@ -301,8 +301,8 @@ public interface CaptureMapper {
             WHERE ce.owner_id = c.owner_id
               AND ce.capture_id = c.id
               AND (
-                lower(COALESCE(ce.summary, '')) LIKE #{searchPattern} ESCAPE '\\'
-                OR lower(COALESCE(ce.image_caption, '')) LIKE #{searchPattern} ESCAPE '\\'
+                (ce.summary IS NOT NULL AND lower(COALESCE(ce.summary, '')) LIKE #{searchPattern} ESCAPE '\\')
+                OR (ce.image_caption IS NOT NULL AND lower(COALESCE(ce.image_caption, '')) LIKE #{searchPattern} ESCAPE '\\')
               )
           )
         )

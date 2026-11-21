@@ -3,6 +3,7 @@ package com.donts.backend.identity.infrastructure.session;
 import cn.dev33.satoken.context.SaHolder;
 import cn.dev33.satoken.context.SaTokenContext;
 import cn.dev33.satoken.context.model.SaStorage;
+import cn.dev33.satoken.exception.SaTokenException;
 import cn.dev33.satoken.stp.StpUtil;
 import com.donts.backend.identity.api.CurrentActor;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
@@ -11,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import org.redisson.client.RedisException;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -67,8 +69,38 @@ public class SaTokenSessions implements SessionGateway, CurrentActor {
   }
 
   @Override
-  public void renewCurrent(long timeoutSeconds) {
-    StpUtil.renewTimeout(timeoutSeconds);
+  public boolean renewCurrent(long timeoutSeconds) {
+    String token = StpUtil.getTokenValue();
+    if (token == null || token.isBlank()) {
+      return false;
+    }
+    try {
+      if (StpUtil.getLoginIdByToken(token) == null) {
+        clearCurrentRequestCache();
+        return false;
+      }
+      StpUtil.renewTimeout(timeoutSeconds);
+      return true;
+    } catch (SaTokenException staleOrTransient) {
+      RedisException redis = findRedisCause(staleOrTransient);
+      if (redis != null) {
+        throw redis;
+      }
+      // 并发登出或设备撤销先移除了终端信息时视为未续期，避免返回 HTTP 500。
+      clearCurrentRequestCache();
+      return false;
+    }
+  }
+
+  private static RedisException findRedisCause(Throwable error) {
+    Throwable cursor = error;
+    while (cursor != null) {
+      if (cursor instanceof RedisException redis) {
+        return redis;
+      }
+      cursor = cursor.getCause();
+    }
+    return null;
   }
 
   @Override

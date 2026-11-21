@@ -3,8 +3,10 @@ package com.donts.backend.capture.application.enrichment;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -266,5 +268,77 @@ class CaptureEnrichmentFlowTest {
         .isInstanceOfSatisfying(
             BusinessException.class,
             err -> assertThat(err.getCode()).isEqualTo(ErrorCode.OPERATION_CONFLICT));
+  }
+
+  @Test
+  void releasesLeaseWithoutConsumingRetryQuotaWhenInterruptedDuringShutdown() {
+    CaptureRepository captures = mock(CaptureRepository.class);
+    CaptureSnapshotRepository snapshots = mock(CaptureSnapshotRepository.class);
+    CaptureEnrichmentRepository enrichments = mock(CaptureEnrichmentRepository.class);
+    CaptureQueryService queries = mock(CaptureQueryService.class);
+    CaptureAiEnricher enricher = mock(CaptureAiEnricher.class);
+    @SuppressWarnings("unchecked")
+    ObjectProvider<CaptureAiEnricher> spiProvider = mock(ObjectProvider.class);
+    when(spiProvider.getIfAvailable()).thenReturn(enricher);
+    @SuppressWarnings("unchecked")
+    ObjectProvider<AssetApi> assets = mock(ObjectProvider.class);
+    CaptureWorkerSignal signal = mock(CaptureWorkerSignal.class);
+
+    CaptureEnrichmentService service =
+        new CaptureEnrichmentService(
+            captures,
+            snapshots,
+            enrichments,
+            new EnrichmentOutcomeRecorder(enrichments, captures),
+            queries,
+            spiProvider,
+            assets,
+            new ImageInspector(),
+            signal,
+            Clock.fixed(NOW, ZoneOffset.UTC));
+
+    String captureId = "00000000-0000-4000-8000-000000000010";
+    EnrichmentJob job = new EnrichmentJob(captureId, "owner-1", 1, "worker-interrupt");
+    when(enrichments.claim(any(), eq(NOW), any())).thenReturn(Optional.of(job));
+    when(captures.findOwned("owner-1", captureId))
+        .thenReturn(
+            Optional.of(
+                new Capture(
+                    captureId,
+                    "owner-1",
+                    CaptureKind.NOTE,
+                    "测试中断退回租约",
+                    null,
+                    null,
+                    null,
+                    false,
+                    false,
+                    1L,
+                    null,
+                    NOW,
+                    NOW,
+                    List.of(),
+                    List.of(),
+                    List.of())));
+    when(snapshots.findOwned("owner-1", captureId)).thenReturn(Optional.empty());
+    when(captures.listEntriesByCaptureIds("owner-1", List.of(captureId))).thenReturn(List.of());
+    when(captures.listTagCounts(eq("owner-1"), anyInt())).thenReturn(List.of());
+    when(enricher.enrich(any()))
+        .thenAnswer(
+            inv -> {
+              Thread.currentThread().interrupt();
+              throw new IllegalStateException(new InterruptedException("shutdown"));
+            });
+
+    try {
+      assertThat(service.runOne()).isFalse();
+      assertThat(Thread.currentThread().isInterrupted()).isTrue();
+    } finally {
+      Thread.interrupted();
+    }
+
+    verify(enrichments).releaseLease(job, NOW);
+    verify(enrichments, never()).scheduleRetry(any(), any(), any(), any());
+    verify(enrichments, never()).complete(any(), any());
   }
 }

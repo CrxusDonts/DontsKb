@@ -43,9 +43,20 @@ public class IdentityService implements IdentityApi {
   private static final int MAX_RENEW_CHECK_CACHE_SIZE = 4096;
 
   /**
+   * 同令牌触发实际续期后的进程内短冷却期（秒），防止并发请求重复写 PG 与 Redis。
+   */
+  public static final long RENEW_COOLDOWN_SECONDS = 30L;
+
+  /**
    * 仅记录令牌摘要对应的下次 PTTL 检查时刻，不缓存鉴权结果；续期或登出时清除。
    */
   private final ConcurrentHashMap<String, Instant> renewCheckAfter = new ConcurrentHashMap<>();
+
+  /**
+   * 令牌摘要维度的短冷却去重表，保证同一令牌在并发请求进入续期窗口时最多仅执行一次续期。
+   */
+  private final ConcurrentHashMap<String, RenewalClaim> renewCooldownUntil =
+      new ConcurrentHashMap<>();
 
   /**
    * 账号持久化访问边界。
@@ -151,6 +162,7 @@ public class IdentityService implements IdentityApi {
     } finally {
       if (tokenDigest != null) {
         renewCheckAfter.remove(tokenDigest);
+        renewCooldownUntil.remove(tokenDigest);
       }
       sessions.clearCurrentRequestCache();
     }
@@ -170,6 +182,7 @@ public class IdentityService implements IdentityApi {
     if (remainingSeconds <= 0) {
       if (tokenDigest != null) {
         renewCheckAfter.remove(tokenDigest);
+        renewCooldownUntil.remove(tokenDigest);
       }
       return Optional.empty();
     }
@@ -181,25 +194,73 @@ public class IdentityService implements IdentityApi {
       }
       return Optional.empty();
     }
-    Instant newExpiresAt = now.truncatedTo(ChronoUnit.MICROS).plusSeconds(SESSION_TIMEOUT_SECONDS);
-    String deviceId = sessions.currentDeviceId();
-    if (deviceId != null) {
-      Optional<Instant> extended =
-          devices.extendSessionExpiry(sessions.currentUserId(), deviceId, newExpiresAt);
-      if (extended.isEmpty()) {
-        if (tokenDigest != null) {
-          renewCheckAfter.remove(tokenDigest);
+    RenewalClaim claim = tokenDigest == null ? null : claimRenewalCooldown(tokenDigest, now);
+    if (tokenDigest != null && claim == null) {
+      return Optional.empty();
+    }
+    try {
+      Instant newExpiresAt =
+          now.truncatedTo(ChronoUnit.MICROS).plusSeconds(SESSION_TIMEOUT_SECONDS);
+      String deviceId = sessions.currentDeviceId();
+      if (deviceId != null) {
+        Optional<Instant> extended =
+            devices.extendSessionExpiry(sessions.currentUserId(), deviceId, newExpiresAt);
+        if (extended.isEmpty()) {
+          clearRenewalTrackingOnAbort(tokenDigest, claim);
+          return Optional.empty();
         }
+        newExpiresAt = extended.orElseThrow();
+      }
+      if (!sessions.renewCurrent(SESSION_TIMEOUT_SECONDS)) {
+        clearRenewalTrackingOnAbort(tokenDigest, claim);
         return Optional.empty();
       }
-      newExpiresAt = extended.orElseThrow();
+      if (tokenDigest != null) {
+        renewCheckAfter.remove(tokenDigest);
+      }
+      return Optional.of(newExpiresAt);
+    } catch (RuntimeException error) {
+      if (tokenDigest != null && claim != null) {
+        renewCooldownUntil.remove(tokenDigest, claim);
+      }
+      throw error;
     }
-    sessions.renewCurrent(SESSION_TIMEOUT_SECONDS);
-    if (tokenDigest != null) {
-      renewCheckAfter.remove(tokenDigest);
-    }
-    return Optional.of(newExpiresAt);
   }
+
+  private void clearRenewalTrackingOnAbort(String tokenDigest, RenewalClaim claim) {
+    if (tokenDigest == null) {
+      return;
+    }
+    renewCheckAfter.remove(tokenDigest);
+    if (claim != null) {
+      renewCooldownUntil.remove(tokenDigest, claim);
+    }
+  }
+
+  private RenewalClaim claimRenewalCooldown(String tokenDigest, Instant now) {
+    if (renewCooldownUntil.size() >= MAX_RENEW_CHECK_CACHE_SIZE
+        && !renewCooldownUntil.containsKey(tokenDigest)) {
+      renewCooldownUntil.entrySet().removeIf(entry -> !now.isBefore(entry.getValue().until()));
+      if (renewCooldownUntil.size() >= MAX_RENEW_CHECK_CACHE_SIZE) {
+        renewCooldownUntil.clear();
+      }
+    }
+    Instant cooldownUntil = now.plusSeconds(RENEW_COOLDOWN_SECONDS);
+    RenewalClaim candidate = new RenewalClaim(UUID.randomUUID().toString(), cooldownUntil);
+    RenewalClaim[] acquired = new RenewalClaim[1];
+    renewCooldownUntil.compute(
+        tokenDigest,
+        (key, existing) -> {
+          if (existing != null && now.isBefore(existing.until())) {
+            return existing;
+          }
+          acquired[0] = candidate;
+          return candidate;
+        });
+    return acquired[0];
+  }
+
+  private record RenewalClaim(String attemptId, Instant until) {}
 
   private void putRenewCheckAfter(String tokenDigest, Instant nextCheckAt, Instant now) {
     if (renewCheckAfter.size() >= MAX_RENEW_CHECK_CACHE_SIZE

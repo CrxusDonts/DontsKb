@@ -114,6 +114,20 @@ class SaTokenSessionsTest {
     sessions.clearCurrentRequestCache();
   }
 
+  @Test
+  void renewCurrentTreatsConcurrentRemovedAccountSessionAsUnrenewedInsteadOfThrowing() {
+    bindRequest(null);
+    String token = sessions.login("user-3");
+    SaHolder.getContext().clearContext();
+
+    // 模拟并发登出/撤销先移除了 Account-Session 而 token 映射尚未清除的中间竞态。
+    countingDao.deleteSession("Authorization:login:session:user-3");
+    bindRequest("Bearer " + token);
+    assertThat(sessions.renewCurrent(3600)).isFalse();
+    assertThat(sessions.currentTokenDigest()).isNotNull();
+    SaHolder.getContext().clearContext();
+  }
+
   private static void bindRequest(String authorizationHeader) {
     SaRequestForMock request = new SaRequestForMock();
     if (authorizationHeader != null) {

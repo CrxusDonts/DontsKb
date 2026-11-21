@@ -19,6 +19,14 @@ public interface AssetApi {
   AssetDownload read(String ownerId, String assetId);
 
   /**
+   * 仅在任何业务表均未引用该归属附件时补偿删除元数据与原始对象；若仍被引用或不存在则安全跳过。
+   *
+   * @param ownerId 可信归属账号标识
+   * @param assetId 待补偿删除的附件标识
+   */
+  default void discardUnreferenced(String ownerId, String assetId) {}
+
+  /**
    * 可公开的私有附件元数据，不包含归属、桶、对象键或签名地址。
    *
    * @param id          附件标识

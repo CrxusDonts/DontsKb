@@ -86,6 +86,20 @@ public final class SkillArchiveReader {
    */
   public static List<DiscoveredArchiveSkill> discoverSkillsFromZip(
       byte[] bytes, String subpathFilter, boolean skipUnsupportedFiles) {
+    return discoverSkillsFromZip(bytes, subpathFilter, skipUnsupportedFiles, false);
+  }
+
+  /**
+   * 从 ZIP 归档中按可选子目录与精确匹配模式发现并提取标准技能目录。
+   *
+   * @param bytes ZIP 原始字节
+   * @param subpathFilter 可选子目录或精确技能目录路径
+   * @param skipUnsupportedFiles 为 true 时自动忽略技能目录内的二进制、隐藏或不支持扩展名文件
+   * @param exactRootMatch 为 true 时仅提取与 subpathFilter 精确相等的单一技能目录，不触发其他目录解压
+   * @return 校验通过的技能列表（按目录路径确定性排序）
+   */
+  public static List<DiscoveredArchiveSkill> discoverSkillsFromZip(
+      byte[] bytes, String subpathFilter, boolean skipUnsupportedFiles, boolean exactRootMatch) {
     if (bytes == null || bytes.length == 0) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
@@ -97,12 +111,24 @@ public final class SkillArchiveReader {
         throw new BusinessException(ErrorCode.INVALID_INPUT);
       }
       Map<String, ZipArchiveEntry> normalized = stripSingleTopDirectory(rawEntries);
-      List<String> matchedRoots = findMatchedSkillRoots(normalized, normalizedFilter);
-      if (matchedRoots.isEmpty()) {
+      List<String> allRoots = findMatchedSkillRoots(normalized, "");
+      if (allRoots.isEmpty()) {
         throw new BusinessException(ErrorCode.INVALID_INPUT);
       }
-      Map<String, List<EntryWithRelPath>> grouped =
-          groupEntriesBySkillRoot(normalized, matchedRoots);
+      List<String> matchedRoots = new ArrayList<>();
+      for (String root : allRoots) {
+        boolean matched =
+            exactRootMatch
+                ? root.equals(normalizedFilter)
+                : matchesSubpathFilter(root, normalizedFilter);
+        if (matched) {
+          matchedRoots.add(root);
+        }
+      }
+      if (matchedRoots.isEmpty()) {
+        throw new BusinessException(exactRootMatch ? ErrorCode.NOT_FOUND : ErrorCode.INVALID_INPUT);
+      }
+      Map<String, List<EntryWithRelPath>> grouped = groupEntriesBySkillRoot(normalized, allRoots);
       return extractDiscoveredSkills(
           zipFile, matchedRoots, grouped, normalizedFilter, skipUnsupportedFiles);
     } catch (BusinessException expected) {

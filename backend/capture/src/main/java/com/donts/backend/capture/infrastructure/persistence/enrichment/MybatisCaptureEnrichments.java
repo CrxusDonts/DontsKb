@@ -70,6 +70,11 @@ public class MybatisCaptureEnrichments implements CaptureEnrichmentRepository {
         > 0;
   }
 
+  @Override
+  public boolean releaseLease(EnrichmentJob job, Instant now) {
+    return mapper.releaseLease(job.captureId(), job.ownerId(), job.leaseOwner(), now) > 0;
+  }
+
   private static CaptureEnrichmentRow toRow(CaptureEnrichment enrichment) {
     CaptureEnrichmentRow row = new CaptureEnrichmentRow();
     row.setCaptureId(enrichment.captureId());

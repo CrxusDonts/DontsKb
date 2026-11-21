@@ -16,4 +16,11 @@ public interface AssetRepository {
   Optional<Asset> findOwned(String ownerId, String assetId);
 
   List<Asset> listOwned(String ownerId, List<String> assetIds);
+
+  /**
+   * 仅当归属附件未绑定任何放置位置或业务外键时删除元数据，成功返回 true。
+   */
+  default boolean deleteOwnedIfUnreferenced(String ownerId, String assetId) {
+    return false;
+  }
 }

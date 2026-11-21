@@ -1,12 +1,12 @@
 # 工具服务设置
 
-统一「设置 → 连接与授权」提供 Tavily 和 E2B 配置。每个账号单独管理启用状态、API Key 和 E2B 固定模板 ID；模型在「模型服务」管理。没有业务环境变量、旧别名或本地模板文件回退，未配置的工具不暴露给 Agent。
+统一「设置 → 连接与授权」提供 Tavily、E2B 与出站代理（`outbound_proxy`）配置。每个账号单独管理启用状态、API Key / 代理 Bearer 令牌、E2B 固定模板 ID 与出站代理 `endpointUrl`；模型在「模型服务」管理。没有业务环境变量、旧别名或本地模板文件回退，未配置的工具不暴露给 Agent。
 
 ## 保存和恢复
 
-GET/PUT `/api/v1/agent/service-settings/{provider}`，provider 为 `tavily` 或 `e2b`，使用 opaque Bearer 和统一 ApiResponse，响应 `Cache-Control: no-store`。只返回是否配置过 Key、revision、启用状态、模板、主密钥就绪和本地可用状态，不返回 Key/密文。`available=true` 仅说明配置完整且可解密，不表示真实供应商已连接或额度足够。
+GET/PUT `/api/v1/agent/service-settings/{provider}`，provider 为 `tavily`、`e2b` 或 `outbound_proxy`，使用 opaque Bearer 和统一 ApiResponse，响应 `Cache-Control: no-store`。只返回是否配置过 Key/令牌、revision、启用状态、模板、代理地址 `endpointUrl`、主密钥就绪和本地可用状态，不返回 Key/令牌/密文。`available=true` 仅说明配置完整且可解密，不表示真实供应商已连接或额度足够。
 
-保存携带 UUID operationId 和 baseRevision。`apiKey=null` 保留现有 Key；替换时填写新值，清除需 `clearCredential=true` 且关闭服务。启用必须有 Key，E2B 还要求有效模板 ID；Tavily 不接受模板。Key 上限4096字符，不接受空白或换行。模板只接受1–100字符的字母、数字、下划线、短横线。
+保存携带 UUID operationId 和 baseRevision。`apiKey=null` 保留现有 Key 或代理令牌；替换时填写新值，清除需 `clearCredential=true` 且关闭服务。启用必须有 Key/令牌；E2B 还要求有效模板 ID；`outbound_proxy` 启用时必须提供合法 `endpointUrl`（仅允许 HTTPS，测试回环模式下允许明确放行的回环 HTTP，禁止 userinfo/查询参数/片段与私网/本地字面量，规范化剥离末尾斜杠），且禁用 `templateId` 与 `allowInternet`；Tavily 与 E2B 不接受 `endpointUrl`。Key 上限4096字符，不接受空白或换行。模板只接受1–100字符的字母、数字、下划线、短横线。
 
 同操作同输入精确重放原始回执；异输入返回 operation_conflict。修订冲突返回 revision_conflict，不覆盖当前配置。前端保留未提交输入，读取最新版后须单独确认保存；未知网络结果重试复用原请求。切换账号/origin 清除表单和晚到响应，Key 不进入浏览器持久存储或查询缓存。
 

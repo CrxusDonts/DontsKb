@@ -14,8 +14,10 @@ public interface SessionGateway {
 
   /**
    * 延长当前不透明会话在存储中的剩余有效期（单位秒），不签发新令牌。
+   *
+   * @return 仅当底层会话或终端仍有效且成功续期时返回 true；会话已登出、撤销或失效返回 false
    */
-  void renewCurrent(long timeoutSeconds);
+  boolean renewCurrent(long timeoutSeconds);
 
   /**
    * 当前会话令牌的不可逆摘要（仅用于进程内续期检查节流，不含原始令牌）；无活跃令牌上下文时返回 null。

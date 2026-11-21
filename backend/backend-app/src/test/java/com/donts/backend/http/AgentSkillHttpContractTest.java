@@ -207,5 +207,37 @@ class AgentSkillHttpContractTest {
         .andExpect(status().isCreated())
         .andExpect(header().string("Cache-Control", "no-store"))
         .andExpect(jsonPath("$.data.id").value("skill-1"));
+
+    // 严格 JSON：拒绝显式 null 字段或数组中的 null 元素。
+    for (var payload :
+        List.of(
+            java.util.Map.entry("/api/v1/agent/skills", "{\"skillMd\":\"x\",\"files\":null}"),
+            java.util.Map.entry("/api/v1/agent/skills", "{\"skillMd\":\"x\",\"files\":[null]}"),
+            java.util.Map.entry(
+                "/api/v1/agent/skills",
+                "{\"skillMd\":\"x\",\"files\":[{\"path\":null,\"content\":\"y\"}]}"),
+            java.util.Map.entry("/api/v1/agent/skills/inspect-url", "{\"url\":null}"),
+            java.util.Map.entry(
+                "/api/v1/agent/skills/import-url",
+                "{\"url\":\"https://example.com\",\"skillPath\":null}"))) {
+      mvc.perform(
+              post(payload.getKey())
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content(payload.getValue()))
+          .andExpect(status().isBadRequest())
+          .andExpect(jsonPath("$.code").value("invalid_input"));
+    }
+    mvc.perform(
+            patch("/api/v1/agent/skills/skill-1/enabled")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"enabled\":null}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("invalid_input"));
+    mvc.perform(
+            put("/api/v1/agent/skills/skill-1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"baseRevision\":null,\"skillMd\":\"x\"}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("invalid_input"));
   }
 }

@@ -13,6 +13,8 @@ import com.donts.backend.agent.infrastructure.persistence.mcp.McpMapper;
 import com.donts.backend.agent.infrastructure.persistence.mcp.MybatisMcpConnectionStore;
 import com.donts.backend.agent.infrastructure.persistence.memory.MybatisPersonalMemoryStore;
 import com.donts.backend.agent.infrastructure.persistence.memory.PersonalMemoryMapper;
+import com.donts.backend.agent.infrastructure.persistence.skill.AgentSkillMapper;
+import com.donts.backend.agent.infrastructure.persistence.skill.MybatisAgentSkillStore;
 import com.donts.backend.agent.infrastructure.persistence.task.AgentMapper;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -56,5 +58,16 @@ class AgentOwnerLockTest {
         .isInstanceOfSatisfying(
             BusinessException.class, e -> assertThat(e.getCode()).isEqualTo(ErrorCode.NOT_FOUND));
     verify(ownerLocks).lockOwner("agent.mcp", "missing");
+  }
+
+  @Test
+  void skillStoreDelegatesOwnerLockToOwnerLockApiWithSkillScope() {
+    AgentSkillMapper mapper = mock(AgentSkillMapper.class);
+    OwnerLockApi ownerLocks = mock(OwnerLockApi.class);
+    MybatisAgentSkillStore store = new MybatisAgentSkillStore(mapper, ownerLocks);
+    when(ownerLocks.lockOwner("agent.skill", "missing")).thenReturn(false);
+
+    assertThat(store.lockOwner("missing")).isFalse();
+    verify(ownerLocks).lockOwner("agent.skill", "missing");
   }
 }

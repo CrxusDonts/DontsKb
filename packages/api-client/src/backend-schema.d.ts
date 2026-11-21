@@ -71,7 +71,7 @@ export interface paths {
         put?: never;
         /**
          * 用户名与密码登录
-         * @description 用户名去除首尾空白并转小写。凭据为随机 64 字符不透明 Bearer，非 JWT； Redis 保存会话，有效期 12 小时。每次登录独立，可同时存在多个会话。 每账号 60 秒最多 10 次、每直接远端地址 60 秒最多 60 次尝试，成功登录也计数。 共享限流由Redisson RRateLimiter OVERALL实现，空闲5分钟清理；不是旧Lua固定窗口。
+         * @description 用户名去除首尾空白并转小写。凭据为随机 64 字符不透明 Bearer，非 JWT； Redis 保存会话，初始有效期 30 天，并在活跃访问且剩余有效期不足 15 天时自动按 30 天滑动续期（响应头 X-Session-Expires-At 返回新过期时间）。每次登录独立，可同时存在多个会话。 每账号 60 秒最多 10 次、每直接远端地址 60 秒最多 60 次尝试，成功登录也计数。 共享限流由Redisson RRateLimiter OVERALL实现，空闲5分钟清理；不是旧Lua固定窗口。
          */
         post: operations["login"];
         delete?: never;
@@ -1496,7 +1496,7 @@ export interface paths {
         put?: never;
         /**
          * 按五秒间隔轮询并一次性交换设备会话
-         * @description 只在可信登录浏览器allow后签发12小时opaque Bearer，无刷新凭据。成功挑战只消费一次；重复消费400 device_authorization_consumed。拒绝403 device_authorization_denied，过期400 device_authorization_expired。等待与过快轮询也提交轮询时间，Retry-After为5。
+         * @description 只在可信登录浏览器allow后签发30天opaque Bearer，无刷新凭据；后续活跃请求且剩余有效期不足15天时自动滑动续期30天并通过 X-Session-Expires-At 返回新过期时间。成功挑战只消费一次；重复消费400 device_authorization_consumed。拒绝403 device_authorization_denied，过期400 device_authorization_expired。等待与过快轮询也提交轮询时间，Retry-After为5。
          */
         post: operations["exchangeDeviceToken"];
         delete?: never;
@@ -1798,7 +1798,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                provider: "tavily" | "e2b";
+                provider: "tavily" | "e2b" | "outbound_proxy";
             };
             cookie?: never;
         };
@@ -4328,7 +4328,7 @@ export interface components {
         };
         AgentToolServiceSettings: {
             /** @enum {string} */
-            provider: "tavily" | "e2b";
+            provider: "tavily" | "e2b" | "outbound_proxy";
             revision: number;
             enabled: boolean;
             credentialConfigured: boolean;
@@ -4338,19 +4338,23 @@ export interface components {
             available: boolean;
             /** @description 仅E2B有效；默认false禁网，开启后仅允许沙箱出网，仍禁公网入站与业务凭据 */
             allowInternet: boolean;
+            /** @description 仅outbound_proxy有效；代理服务根地址 */
+            endpointUrl?: string | null;
         };
         AgentToolServiceSettingsMutation: {
             /** Format: uuid */
             operationId: string;
             baseRevision: number;
             enabled: boolean;
-            /** @description null保留原Key；清除需clearCredential */
+            /** @description null保留原Key或令牌；清除需clearCredential */
             apiKey?: string | null;
-            /** @description E2B启用时必填；Tavily必须为空 */
+            /** @description E2B启用时必填；Tavily与outbound_proxy必须为空 */
             templateId?: string | null;
             clearCredential: boolean;
-            /** @description E2B沙箱是否允许访问公网；默认false，Tavily必须为false或省略 */
+            /** @description E2B沙箱是否允许访问公网；默认false，Tavily与outbound_proxy必须为false或省略 */
             allowInternet?: boolean;
+            /** @description 仅outbound_proxy有效且启用时必填；仅允许HTTPS或受控回环HTTP，无凭据、查询参数与片段，末尾斜杠将被规范移除；Tavily与E2B必须为空 */
+            endpointUrl?: string | null;
         };
         AgentToolServiceSettingsResponse: {
             code: string;
@@ -5352,7 +5356,7 @@ export interface components {
         };
         ImportAgentSkillUrlRequest: {
             url: string;
-            skillPath?: string | null;
+            skillPath?: string;
         };
         AgentSkillUrlCandidate: {
             skillPath: string;
@@ -5489,6 +5493,8 @@ export interface components {
     headers: {
         /** @description 敏感业务响应禁止缓存 */
         NoStore: "no-store";
+        /** @description 已认证请求触发 30 天滑动续期时返回的新过期时间（ISO-8601 UTC） */
+        SessionExpiresAt: string;
     };
     pathItems: never;
 }
@@ -5651,6 +5657,7 @@ export interface operations {
             200: {
                 headers: {
                     "Cache-Control": components["headers"]["NoStore"];
+                    "X-Session-Expires-At": components["headers"]["SessionExpiresAt"];
                     [name: string]: unknown;
                 };
                 content: {
@@ -9969,7 +9976,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                provider: "tavily" | "e2b";
+                provider: "tavily" | "e2b" | "outbound_proxy";
             };
             cookie?: never;
         };
@@ -9992,7 +9999,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                provider: "tavily" | "e2b";
+                provider: "tavily" | "e2b" | "outbound_proxy";
             };
             cookie?: never;
         };

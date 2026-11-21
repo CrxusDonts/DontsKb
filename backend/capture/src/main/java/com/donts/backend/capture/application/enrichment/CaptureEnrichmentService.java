@@ -62,9 +62,9 @@ public class CaptureEnrichmentService implements CaptureEnrichmentWorkerPort {
   private static final int MAX_ATTEMPTS = 3;
 
   /**
-   * 租约持有时间（秒）。
+   * 租约持有时间（秒），高于单次 AI 理解共享总 deadline（70 秒）以留足安全裕量。
    */
-  private static final long LEASE_SECONDS = 90L;
+  private static final long LEASE_SECONDS = 120L;
 
   /**
    * 传给 AI 理解的最大网页正文字符数预算。
@@ -167,45 +167,93 @@ public class CaptureEnrichmentService implements CaptureEnrichmentWorkerPort {
 
   @Override
   public boolean runOne() {
+    return runOne(null);
+  }
+
+  @Override
+  public boolean runOne(Runnable onClaimed) {
     Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
     Optional<EnrichmentJob> claimed =
         enrichments.claim(UUID.randomUUID().toString(), now, now.plusSeconds(LEASE_SECONDS));
     if (claimed.isEmpty()) {
       return false;
     }
+    if (onClaimed != null) {
+      onClaimed.run();
+    }
     EnrichmentJob job = claimed.get();
-    CaptureAiEnricher enricher = enricherProvider.getIfAvailable();
-    if (enricher == null) {
-      markSkipped(job);
-      return true;
-    }
-
-    Optional<Capture> loaded = captures.findOwned(job.ownerId(), job.captureId());
-    if (loaded.isEmpty() || loaded.get().trashedAt() != null) {
-      markSkipped(job);
-      return true;
-    }
-    Capture capture = loaded.get();
-    CaptureSnapshot snapshot = snapshots.findOwned(job.ownerId(), job.captureId()).orElse(null);
-    List<CaptureEntry> entries =
-        captures.listEntriesByCaptureIds(job.ownerId(), List.of(job.captureId()));
-    List<String> existingTagNames =
-        captures.listTagCounts(job.ownerId(), MAX_EXISTING_TAG_VOCAB).stream()
-            .map(CaptureTagCount::name)
-            .toList();
-    List<ImageSample> imageSamples = collectImageSamples(job.ownerId(), capture, snapshot);
-
-    EnrichmentRequest request =
-        buildRequest(capture, snapshot, entries, existingTagNames, imageSamples);
     try {
+      CaptureAiEnricher enricher = enricherProvider.getIfAvailable();
+      if (enricher == null) {
+        markSkipped(job);
+        return true;
+      }
+
+      Optional<Capture> loaded = captures.findOwned(job.ownerId(), job.captureId());
+      if (loaded.isEmpty() || loaded.get().trashedAt() != null) {
+        markSkipped(job);
+        return true;
+      }
+      Capture capture = loaded.get();
+      CaptureSnapshot snapshot = snapshots.findOwned(job.ownerId(), job.captureId()).orElse(null);
+      List<CaptureEntry> entries =
+          captures.listEntriesByCaptureIds(job.ownerId(), List.of(job.captureId()));
+      List<String> existingTagNames =
+          captures.listTagCounts(job.ownerId(), MAX_EXISTING_TAG_VOCAB).stream()
+              .map(CaptureTagCount::name)
+              .toList();
+      List<ImageSample> imageSamples = collectImageSamples(job.ownerId(), capture, snapshot);
+
+      EnrichmentRequest request =
+          buildRequest(capture, snapshot, entries, existingTagNames, imageSamples);
       EnrichmentResult result = enricher.enrich(request);
+      if (Thread.currentThread().isInterrupted()) {
+        releaseLeaseOnInterrupt(job);
+        return false;
+      }
       applyOutcome(job, result);
     } catch (RuntimeException failure) {
+      if (isInterrupted(failure)) {
+        releaseLeaseOnInterrupt(job);
+        return false;
+      }
       log.warn(
           "收集卡片 AI 理解异常，captureId={}，异常={}", job.captureId(), failure.getClass().getSimpleName());
       handleFailure(job, "enrichment_error");
     }
     return true;
+  }
+
+  private void releaseLeaseOnInterrupt(EnrichmentJob job) {
+    boolean wasInterrupted = Thread.interrupted();
+    try {
+      Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+      enrichments.releaseLease(job, now);
+    } catch (RuntimeException cleanupFailed) {
+      log.debug(
+          "停机释放 AI 理解租约失败，captureId={}，异常={}",
+          job.captureId(),
+          cleanupFailed.getClass().getSimpleName());
+    } finally {
+      if (wasInterrupted) {
+        Thread.currentThread().interrupt();
+      }
+    }
+  }
+
+  private static boolean isInterrupted(Throwable error) {
+    if (Thread.currentThread().isInterrupted()) {
+      return true;
+    }
+    Throwable cursor = error;
+    while (cursor != null) {
+      if (cursor instanceof InterruptedException
+          || cursor instanceof java.nio.channels.ClosedByInterruptException) {
+        return true;
+      }
+      cursor = cursor.getCause();
+    }
+    return false;
   }
 
   private void applyOutcome(EnrichmentJob job, EnrichmentResult result) {

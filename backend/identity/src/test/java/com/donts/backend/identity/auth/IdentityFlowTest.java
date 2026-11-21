@@ -156,6 +156,7 @@ class IdentityFlowTest {
 
     when(sessions.remainingSeconds()).thenReturn(IdentityService.RENEW_THRESHOLD_SECONDS);
     when(sessions.currentDeviceId()).thenReturn(null);
+    when(sessions.renewCurrent(IdentityService.SESSION_TIMEOUT_SECONDS)).thenReturn(true);
     Optional<Instant> renewed = fixedService.renewCurrentSessionIfNeeded();
     assertThat(renewed).contains(now.plusSeconds(IdentityService.SESSION_TIMEOUT_SECONDS));
     verify(sessions).renewCurrent(IdentityService.SESSION_TIMEOUT_SECONDS);
@@ -174,6 +175,7 @@ class IdentityFlowTest {
     when(sessions.currentDeviceId()).thenReturn("dev-1");
     when(devices.extendSessionExpiry("owner", "dev-1", expectedExpiry))
         .thenReturn(Optional.of(expectedExpiry));
+    when(sessions.renewCurrent(IdentityService.SESSION_TIMEOUT_SECONDS)).thenReturn(true);
 
     assertThat(fixedService.renewCurrentSessionIfNeeded()).contains(expectedExpiry);
     verify(sessions).renewCurrent(IdentityService.SESSION_TIMEOUT_SECONDS);
@@ -219,6 +221,7 @@ class IdentityFlowTest {
     current.set(current.get().plusSeconds(1));
     when(sessions.remainingSeconds()).thenReturn(IdentityService.RENEW_THRESHOLD_SECONDS);
     when(sessions.currentDeviceId()).thenReturn(null);
+    when(sessions.renewCurrent(IdentityService.SESSION_TIMEOUT_SECONDS)).thenReturn(true);
     Optional<Instant> renewed = timedService.renewCurrentSessionIfNeeded();
     assertThat(renewed)
         .contains(current.get().plusSeconds(IdentityService.SESSION_TIMEOUT_SECONDS));
@@ -264,6 +267,37 @@ class IdentityFlowTest {
 
     assertThat(fixedService.renewCurrentSessionIfNeeded()).isEmpty();
     verify(sessions, times(4)).remainingSeconds();
+  }
+
+  @Test
+  void slidingRenewalDeduplicatesPerTokenDigestWithinCooldownAndTreatsStaleSessionAsUnrenewed() {
+    AtomicReference<Instant> current = new AtomicReference<>(Instant.parse("2026-11-21T00:00:00Z"));
+    Clock mutableClock = mutableClock(current);
+    IdentityService timedService =
+        new IdentityService(accounts, sessions, throttle, encoder, mutableClock, devices);
+
+    when(sessions.currentTokenDigest()).thenReturn("digest-cooldown");
+    when(sessions.remainingSeconds()).thenReturn(IdentityService.RENEW_THRESHOLD_SECONDS);
+    when(sessions.currentDeviceId()).thenReturn(null);
+    when(sessions.renewCurrent(IdentityService.SESSION_TIMEOUT_SECONDS)).thenReturn(true);
+
+    // 冷却窗口内同令牌重复续期应去重：仅执行一次 renewCurrent。
+    assertThat(timedService.renewCurrentSessionIfNeeded())
+        .contains(current.get().plusSeconds(IdentityService.SESSION_TIMEOUT_SECONDS));
+    current.set(current.get().plusSeconds(IdentityService.RENEW_COOLDOWN_SECONDS - 1));
+    assertThat(timedService.renewCurrentSessionIfNeeded()).isEmpty();
+    verify(sessions, times(1)).renewCurrent(IdentityService.SESSION_TIMEOUT_SECONDS);
+
+    // 超过冷却窗口后再次续期，若会话在并发竞态中已失效返回 false，则返回 empty 且不锁死重试。
+    current.set(current.get().plusSeconds(1));
+    when(sessions.renewCurrent(IdentityService.SESSION_TIMEOUT_SECONDS)).thenReturn(false);
+    assertThat(timedService.renewCurrentSessionIfNeeded()).isEmpty();
+    verify(sessions, times(2)).renewCurrent(IdentityService.SESSION_TIMEOUT_SECONDS);
+
+    when(sessions.renewCurrent(IdentityService.SESSION_TIMEOUT_SECONDS)).thenReturn(true);
+    assertThat(timedService.renewCurrentSessionIfNeeded())
+        .contains(current.get().plusSeconds(IdentityService.SESSION_TIMEOUT_SECONDS));
+    verify(sessions, times(3)).renewCurrent(IdentityService.SESSION_TIMEOUT_SECONDS);
   }
 
   private static Clock mutableClock(AtomicReference<Instant> current) {

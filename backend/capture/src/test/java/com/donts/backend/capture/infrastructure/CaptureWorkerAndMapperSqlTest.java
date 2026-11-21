@@ -11,6 +11,7 @@ import com.donts.backend.capture.infrastructure.persistence.enrichment.CaptureEn
 import com.donts.backend.capture.infrastructure.persistence.enrichment.CaptureEnrichmentRow;
 import com.donts.backend.capture.infrastructure.persistence.snapshot.CaptureSnapshotMapper;
 import com.donts.backend.capture.infrastructure.persistence.snapshot.CaptureSnapshotRow;
+import com.donts.backend.capture.infrastructure.search.CaptureSearchMapper;
 import com.donts.backend.capture.infrastructure.worker.CaptureEnrichmentRunner;
 import com.donts.backend.capture.infrastructure.worker.CaptureSnapshotRunner;
 import com.donts.backend.capture.infrastructure.worker.InMemoryCaptureWorkerSignal;
@@ -73,6 +74,7 @@ class CaptureWorkerAndMapperSqlTest {
     cfg.addMapper(CaptureMapper.class);
     cfg.addMapper(CaptureSnapshotMapper.class);
     cfg.addMapper(CaptureEnrichmentMapper.class);
+    cfg.addMapper(CaptureSearchMapper.class);
 
     // 1. CaptureMapper listOwned across all 5 views + filters + cursor
     for (String view : List.of("all", "pinned", "archived", "trashed", "random")) {
@@ -93,7 +95,14 @@ class CaptureWorkerAndMapperSqlTest {
           cfg.getMappedStatement(CaptureMapper.class.getName() + ".listOwned")
               .getBoundSql(params)
               .getSql();
-      assertThat(sql).contains("public.captures").contains("LIMIT ?");
+      assertThat(sql)
+          .contains("public.captures")
+          .contains("LIMIT ?")
+          .contains("cs.title IS NOT NULL")
+          .contains("cs.description IS NOT NULL")
+          .contains("cs.readable_markdown IS NOT NULL")
+          .contains("ce.summary IS NOT NULL")
+          .contains("ce.image_caption IS NOT NULL");
       if ("trashed".equals(view)) {
         assertThat(sql).contains("c.trashed_at DESC");
       } else if ("random".equals(view)) {
@@ -174,5 +183,99 @@ class CaptureWorkerAndMapperSqlTest {
                 .getBoundSql(Map.of("row", enrichRow, "leaseOwner", "w1"))
                 .getSql())
         .contains("lease_owner = ?");
+
+    assertThat(
+            cfg.getMappedStatement(CaptureSnapshotMapper.class.getName() + ".releaseLease")
+                .getBoundSql(
+                    Map.of("captureId", "c1", "ownerId", "owner-1", "leaseOwner", "w1", "now", NOW))
+                .getSql())
+        .contains("GREATEST(attempts - 1, 0)");
+
+    assertThat(
+            cfg.getMappedStatement(CaptureEnrichmentMapper.class.getName() + ".releaseLease")
+                .getBoundSql(
+                    Map.of("captureId", "c1", "ownerId", "owner-1", "leaseOwner", "w1", "now", NOW))
+                .getSql())
+        .contains("GREATEST(attempts - 1, 0)");
+
+    // 4. CaptureSearchMapper search pushes EXISTS + IS NOT NULL into candidates before paged
+    // snippet reads
+    Map<String, Object> searchParams = new HashMap<>();
+    searchParams.put("ownerId", "owner-1");
+    searchParams.put("pattern", "%hello%");
+    searchParams.put("updatedAfter", NOW);
+    searchParams.put("afterScore", 2);
+    searchParams.put("afterUpdatedAt", NOW);
+    searchParams.put("afterId", "c0");
+    searchParams.put("afterType", "capture");
+    searchParams.put("limit", 20);
+    String searchSql =
+        cfg.getMappedStatement(CaptureSearchMapper.class.getName() + ".search")
+            .getBoundSql(searchParams)
+            .getSql();
+    assertThat(searchSql)
+        .contains("cs.title IS NOT NULL")
+        .contains("cs.description IS NOT NULL")
+        .contains("cs.readable_markdown IS NOT NULL")
+        .contains("ce.summary IS NOT NULL")
+        .contains("ce.image_caption IS NOT NULL")
+        .contains("paged AS (")
+        .contains("FROM paged p");
+  }
+
+  @Test
+  void workerRunnersExecuteConcurrentlyWithinBoundedSemaphoreOfFour() throws Exception {
+    InMemoryCaptureWorkerSignal signal = new InMemoryCaptureWorkerSignal();
+    AtomicInteger remainingJobs = new AtomicInteger(6);
+    AtomicInteger active = new AtomicInteger();
+    AtomicInteger maxActive = new AtomicInteger();
+    java.util.concurrent.CountDownLatch fourReached = new java.util.concurrent.CountDownLatch(4);
+    java.util.concurrent.CountDownLatch releaseBarrier = new java.util.concurrent.CountDownLatch(1);
+
+    CaptureEnrichmentWorkerPort concurrentWorker =
+        new CaptureEnrichmentWorkerPort() {
+          @Override
+          public boolean runOne() {
+            return runOne(null);
+          }
+
+          @Override
+          public boolean runOne(Runnable onClaimed) {
+            if (remainingJobs.getAndUpdate(n -> n > 0 ? n - 1 : 0) == 0) {
+              return false;
+            }
+            if (onClaimed != null) {
+              onClaimed.run();
+            }
+            int nowActive = active.incrementAndGet();
+            maxActive.accumulateAndGet(nowActive, Math::max);
+            fourReached.countDown();
+            try {
+              releaseBarrier.await(3, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException interrupted) {
+              Thread.currentThread().interrupt();
+            } finally {
+              active.decrementAndGet();
+            }
+            return true;
+          }
+        };
+
+    CaptureEnrichmentRunner runner = new CaptureEnrichmentRunner(concurrentWorker, signal);
+    runner.start();
+    try {
+      signal.signalEnrichment();
+      assertThat(fourReached.await(3, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+      // Give brief window to verify concurrency stays bounded at 4 even with 6 jobs queued.
+      Thread.sleep(50L);
+      assertThat(maxActive.get()).isEqualTo(4);
+      releaseBarrier.countDown();
+      await()
+          .atMost(Duration.ofSeconds(3))
+          .untilAsserted(() -> assertThat(remainingJobs.get()).isZero());
+    } finally {
+      releaseBarrier.countDown();
+      runner.stop();
+    }
   }
 }

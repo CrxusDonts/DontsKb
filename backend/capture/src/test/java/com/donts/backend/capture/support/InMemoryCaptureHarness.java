@@ -246,6 +246,14 @@ public final class InMemoryCaptureHarness {
       return toAssetView(store.get(id));
     }
 
+    @Override
+    public void discardUnreferenced(String ownerId, String assetId) {
+      StoredAsset existing = store.get(assetId);
+      if (existing != null && ownerId.equals(existing.ownerId())) {
+        store.remove(assetId);
+      }
+    }
+
     private static AssetView toAssetView(StoredAsset asset) {
       return AssetView.builder()
           .id(asset.id())
@@ -781,6 +789,36 @@ public final class InMemoryCaptureHarness {
         SnapshotJob job, String errorCode, Instant nextAttemptAt, Instant now) {
       return true;
     }
+
+    @Override
+    public boolean releaseLease(SnapshotJob job, Instant now) {
+      CaptureSnapshot current = snapshots.get(job.captureId());
+      if (current == null || !job.ownerId().equals(current.ownerId())) {
+        return false;
+      }
+      snapshots.put(
+          job.captureId(),
+          CaptureSnapshot.builder()
+              .captureId(current.captureId())
+              .ownerId(current.ownerId())
+              .status(SnapshotStatus.PENDING)
+              .origin(current.origin())
+              .title(current.title())
+              .description(current.description())
+              .siteName(current.siteName())
+              .author(current.author())
+              .coverAssetId(current.coverAssetId())
+              .coverWidth(current.coverWidth())
+              .coverHeight(current.coverHeight())
+              .coverImageUrl(current.coverImageUrl())
+              .readableMarkdown(current.readableMarkdown())
+              .errorCode(current.errorCode())
+              .attempts(Math.max(0, current.attempts() - 1))
+              .fetchedAt(current.fetchedAt())
+              .updatedAt(now)
+              .build());
+      return true;
+    }
   }
 
   public final class InMemoryEnrichmentRepository implements CaptureEnrichmentRepository {
@@ -845,6 +883,29 @@ public final class InMemoryCaptureHarness {
     @Override
     public boolean scheduleRetry(
         EnrichmentJob job, String errorCode, Instant nextAttemptAt, Instant now) {
+      return true;
+    }
+
+    @Override
+    public boolean releaseLease(EnrichmentJob job, Instant now) {
+      CaptureEnrichment current = store.get(job.captureId());
+      if (current == null || !job.ownerId().equals(current.ownerId())) {
+        return false;
+      }
+      store.put(
+          job.captureId(),
+          CaptureEnrichment.builder()
+              .captureId(current.captureId())
+              .ownerId(current.ownerId())
+              .status(EnrichmentStatus.PENDING)
+              .summary(current.summary())
+              .imageCaption(current.imageCaption())
+              .modelName(current.modelName())
+              .errorCode(current.errorCode())
+              .attempts(Math.max(0, current.attempts() - 1))
+              .enrichedAt(current.enrichedAt())
+              .updatedAt(now)
+              .build());
       return true;
     }
   }

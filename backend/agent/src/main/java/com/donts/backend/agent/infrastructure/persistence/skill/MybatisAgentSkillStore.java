@@ -6,21 +6,49 @@ import com.donts.backend.agent.application.skill.port.AgentSkillStore;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
+import com.donts.backend.identity.api.OwnerLockApi;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Repository;
 
 /** 用户自定义技能与内置技能偏好的 MyBatis 存储适配器。 */
 @Repository
-@RequiredArgsConstructor
 public class MybatisAgentSkillStore implements AgentSkillStore {
+  /** 允许的 files_json 序列化 UTF-8 字节上限（16 MiB，对齐 V11 约束）。 */
+  private static final int MAX_FILES_JSON_BYTES = 16 * 1024 * 1024;
+
+  /** 账号级咨询锁作用域。 */
+  private static final String LOCK_SCOPE = "agent.skill";
+
   /** SQL 映射器。 */
   private final AgentSkillMapper mapper;
+
+  /** 可选账号存在性与事务级咨询锁契约。 */
+  private final OwnerLockApi ownerLocks;
+
+  public MybatisAgentSkillStore(AgentSkillMapper mapper) {
+    this(mapper, null);
+  }
+
+  @Autowired
+  public MybatisAgentSkillStore(AgentSkillMapper mapper, OwnerLockApi ownerLocks) {
+    this.mapper = mapper;
+    this.ownerLocks = ownerLocks;
+  }
+
+  @Override
+  public boolean lockOwner(String ownerId) {
+    if (ownerLocks == null) {
+      return true;
+    }
+    return ownerLocks.lockOwner(LOCK_SCOPE, ownerId);
+  }
 
   @Override
   public List<StoredAgentSkill> listByOwner(String ownerId) {
@@ -49,7 +77,7 @@ public class MybatisAgentSkillStore implements AgentSkillStore {
 
   @Override
   public boolean insert(StoredAgentSkill skill) {
-    String filesJson = JsonUtils.toJson(skill.files());
+    String filesJson = encodeBoundedFilesJson(skill);
     try {
       return mapper.insert(
               skill.id(),
@@ -72,7 +100,7 @@ public class MybatisAgentSkillStore implements AgentSkillStore {
 
   @Override
   public boolean update(StoredAgentSkill skill, long expectedRevision) {
-    String filesJson = JsonUtils.toJson(skill.files());
+    String filesJson = encodeBoundedFilesJson(skill);
     try {
       return mapper.update(
               skill.ownerId(),
@@ -89,6 +117,14 @@ public class MybatisAgentSkillStore implements AgentSkillStore {
     } catch (DuplicateKeyException duplicate) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
+  }
+
+  private static String encodeBoundedFilesJson(StoredAgentSkill skill) {
+    String filesJson = JsonUtils.toJson(skill.files());
+    if (filesJson.getBytes(StandardCharsets.UTF_8).length > MAX_FILES_JSON_BYTES) {
+      throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
+    }
+    return filesJson;
   }
 
   @Override
