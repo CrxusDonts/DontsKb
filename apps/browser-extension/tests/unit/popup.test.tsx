@@ -9,6 +9,9 @@ const page = {
   title: '可收藏的文章',
   description: '简介',
   siteName: 'Example',
+  author: 'Alice',
+  coverImageUrl: 'https://example.com/cover.png',
+  readableMarkdown: '# 可收藏的文章\n\n正文段落',
   selection: null,
 };
 const status = {
@@ -35,14 +38,17 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-it('shows current page, focuses note and gives immediate stable saving feedback before durable reply', async () => {
+it('shows current page with snapshot status, focuses entry, sends v2 entry/tags/clientSnapshot', async () => {
   const x = setup();
   render(<App />);
   await screen.findByText('可收藏的文章');
-  const note = screen.getByLabelText('备注（可选）');
+  expect(screen.getByText('已提取网页正文快照')).toBeVisible();
+  const entry = screen.getByLabelText('追记（可选）');
+  const tags = screen.getByLabelText('标签（可选）');
   // The title is committed before the passive effect moves focus.
-  await waitFor(() => expect(note).toHaveFocus(), { timeout: 5_000 });
-  fireEvent.change(note, { target: { value: '以后阅读' } });
+  await waitFor(() => expect(entry).toHaveFocus(), { timeout: 5_000 });
+  fireEvent.change(entry, { target: { value: '以后阅读' } });
+  fireEvent.change(tags, { target: { value: '阅读, AI' } });
   let finish!: (value: unknown) => void;
   x.sendMessage.mockImplementation(message =>
     message.type === 'CAPTURE_CURRENT_PAGE'
@@ -54,12 +60,33 @@ it('shows current page, focuses note and gives immediate stable saving feedback 
   fireEvent.click(screen.getByRole('button', { name: '收藏' }));
   expect(screen.getByRole('button', { name: '正在保存…' })).toBeDisabled();
   expect(screen.getByRole('button', { name: '正在保存…' })).toHaveAttribute('data-slot', 'button');
-  expect(note).toHaveAttribute('data-slot', 'textarea');
-  const sent = x.sendMessage.mock.calls.find(([message]) => message.type === 'CAPTURE_CURRENT_PAGE')?.[0];
+  expect(entry).toHaveAttribute('data-slot', 'textarea');
+  const sent = x.sendMessage.mock.calls.find(
+    ([message]) => message.type === 'CAPTURE_CURRENT_PAGE',
+  )?.[0] as unknown as {
+    input: Record<string, unknown>;
+    expected: unknown;
+  };
   expect(sent).toMatchObject({
     expected: { server: status.server, identity: status.identity },
-    input: { rawText: '', sourceUrl: page.url, note: '以后阅读' },
+    input: {
+      rawText: '',
+      sourceUrl: page.url,
+      entry: '以后阅读',
+      tags: ['阅读', 'AI'],
+      clientSnapshot: {
+        title: page.title,
+        description: page.description,
+        siteName: page.siteName,
+        author: page.author,
+        coverImageUrl: page.coverImageUrl,
+        readableMarkdown: page.readableMarkdown,
+      },
+    },
   });
+  expect(sent.input).not.toHaveProperty('source');
+  expect(sent.input).not.toHaveProperty('note');
+  expect(sent.input).not.toHaveProperty('userTitle');
   await act(async () =>
     finish({
       ok: true,
@@ -68,7 +95,7 @@ it('shows current page, focuses note and gives immediate stable saving feedback 
         state: 'succeeded',
         server: status.server,
         input: {},
-        receipt: { id: 'c', previewStatus: 'pending', webPath: '/captures/c' },
+        receipt: { id: 'c', revision: 1 },
       },
     }),
   );

@@ -4,8 +4,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { writeJsonAtomic } from '../../src/files.js';
 import { profilePaths } from '../../src/cli.js';
+import { writeJsonAtomic } from '../../src/files.js';
 
 const CLI = new URL('../../dist/cli.js', import.meta.url).pathname;
 let dir: string;
@@ -141,9 +141,7 @@ it('real process consumes stdin for idempotent captures, preserves literal text 
     '原始 **Markdown** % _',
   );
   expect(result.code).toBe(6);
-  expect(inputs).toEqual([
-    { clientOperationId: operation, source: 'cli', rawText: '原始 **Markdown** % _', assetIds: [] },
-  ]);
+  expect(inputs).toEqual([{ clientOperationId: operation, rawText: '原始 **Markdown** % _' }]);
 });
 it('real device login persists only opaque credentials and prints no token/deviceCode', async () => {
   const deviceCode = 'd'.repeat(43);

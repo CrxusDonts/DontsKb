@@ -73,9 +73,60 @@ const server = createServer(async (req, res) => {
       {
         id: input.clientOperationId,
         revision: 1,
-        previewStatus: 'pending',
-        duplicateUrl: false,
-        webPath: `/captures/${input.clientOperationId}`,
+        capture: {
+          id: input.clientOperationId,
+          kind: input.rawText ? 'quote' : 'link',
+          rawText: input.rawText ?? '',
+          sourceUrl: input.sourceUrl ?? null,
+          sourceHostname: input.sourceUrl ? new URL(input.sourceUrl).hostname : null,
+          title: input.title ?? null,
+          displayTitle: input.title ?? input.clientSnapshot?.title ?? '链接',
+          pinned: false,
+          archived: false,
+          revision: 1,
+          assets: [],
+          tags: (input.tags ?? []).map((name: string) => ({ name, origin: 'user' })),
+          snapshot: input.sourceUrl
+            ? {
+                status:
+                  input.clientSnapshot?.readableMarkdown && !input.clientSnapshot?.coverImageUrl ? 'ready' : 'pending',
+                origin: 'extension',
+                title: input.clientSnapshot?.title ?? null,
+                description: input.clientSnapshot?.description ?? null,
+                siteName: input.clientSnapshot?.siteName ?? null,
+                author: input.clientSnapshot?.author ?? null,
+                coverAssetId: null,
+                coverWidth: null,
+                coverHeight: null,
+                readableMarkdown: input.clientSnapshot?.readableMarkdown ?? null,
+                hasReadableContent: Boolean(input.clientSnapshot?.readableMarkdown),
+                errorCode: null,
+                fetchedAt: null,
+              }
+            : null,
+          enrichment: {
+            status: 'pending',
+            summary: null,
+            imageCaption: null,
+            modelName: null,
+            errorCode: null,
+            enrichedAt: null,
+          },
+          entryCount: input.entry ? 1 : 0,
+          entries: input.entry
+            ? [
+                {
+                  id: crypto.randomUUID(),
+                  body: input.entry,
+                  createdAt: '2026-11-21T00:00:00Z',
+                  updatedAt: '2026-11-21T00:00:00Z',
+                },
+              ]
+            : [],
+          trashedAt: null,
+          createdAt: '2026-11-21T00:00:00Z',
+          updatedAt: '2026-11-21T00:00:00Z',
+        },
       },
       201,
     );
@@ -84,7 +135,7 @@ const server = createServer(async (req, res) => {
   res.end(
     path === '/plain'
       ? '<title>没有元数据</title><p>简单网页</p>'
-      : '<title>普通文章</title><meta name="description" content="文章简介"><meta property="og:site_name" content="测试站点"><p id="quote">值得留下的关键摘录</p><input value="private-form"><script>localStorage.setItem("private","page-secret")</script>',
+      : '<title>普通文章</title><meta name="description" content="文章简介"><meta property="og:site_name" content="测试站点"><meta name="author" content="测试作者"><meta property="og:image" content="https://cdn.example.com/cover.png"><article><h1>普通文章</h1><p id="quote">值得留下的关键摘录</p></article><input value="private-form"><script>localStorage.setItem("private","page-secret")</script>',
   );
 });
 async function message<T = unknown>(type: string, extra: Record<string, unknown> = {}): Promise<T> {
@@ -159,7 +210,13 @@ test('real MV3 permission, device auth and current-page capture', async () => {
   await popup.getByLabel('你的 DontsKb 服务器').fill(origin);
   await popup.getByRole('button', { name: '连接收集箱' }).click();
   await expect(popup.getByText('请在打开的页面确认授权。确认码', { exact: false })).toBeVisible({ timeout: 10000 });
-  const approval = context.pages().find(page => page.url().includes('/authorize-device'));
+  let approval: Page | undefined;
+  await expect
+    .poll(() => {
+      approval = context.pages().find(page => page.url().includes('/authorize-device'));
+      return Boolean(approval);
+    })
+    .toBe(true);
   if (!approval) throw new Error('approval page missing');
   await approval.getByRole('button', { name: 'Approve device' }).click();
   await expect
@@ -183,17 +240,29 @@ test('real MV3 permission, device auth and current-page capture', async () => {
   const article = await context.newPage();
   await article.goto(`${pageOrigin}/article`);
   await openFor(article);
-  await expect(popup.getByText('普通文章', { exact: true })).toBeVisible();
-  await popup.getByLabel('备注（可选）').fill('稍后阅读');
+  await expect(popup.getByRole('heading', { name: '普通文章', exact: true })).toBeVisible();
+  await expect(popup.getByText('已提取网页正文快照')).toBeVisible();
+  await popup.getByLabel('追记（可选）').fill('稍后阅读');
+  await popup.getByLabel('标签（可选）').fill('阅读, 精选');
   await popup.getByRole('button', { name: '收藏', exact: true }).click();
   await expect(popup.getByRole('button', { name: '打开卡片', exact: true })).toBeVisible();
   expect(captures[0]).toMatchObject({
     rawText: '',
-    source: 'extension',
     sourceUrl: `${pageOrigin}/article`,
-    note: '稍后阅读',
-    userTitle: '普通文章',
+    entry: '稍后阅读',
+    tags: ['阅读', '精选'],
+    clientSnapshot: {
+      title: '普通文章',
+      description: '文章简介',
+      siteName: '测试站点',
+      author: '测试作者',
+      coverImageUrl: 'https://cdn.example.com/cover.png',
+      readableMarkdown: '# 普通文章\n\n值得留下的关键摘录',
+    },
   });
+  expect(captures[0]).not.toHaveProperty('source');
+  expect(captures[0]).not.toHaveProperty('note');
+  expect(captures[0]).not.toHaveProperty('userTitle');
 });
 test('no metadata fallback, keyboard order, light/dark and reduced-motion layout', async () => {
   await popup.close();
@@ -201,14 +270,16 @@ test('no metadata fallback, keyboard order, light/dark and reduced-motion layout
   await article.goto(`${pageOrigin}/plain`);
   await openFor(article);
   await expect(popup.getByText('没有元数据', { exact: true })).toBeVisible();
-  const note = popup.getByLabel('备注（可选）');
-  await expect(note).toBeFocused();
+  const entry = popup.getByLabel('追记（可选）');
+  await expect(entry).toBeFocused();
+  await popup.keyboard.press('Tab');
+  await expect(popup.getByLabel('标签（可选）')).toBeFocused();
   await popup.keyboard.press('Tab');
   await expect(popup.getByRole('button', { name: '收藏', exact: true })).toBeFocused();
   const button = popup.getByRole('button', { name: '收藏', exact: true });
   const before = await button.boundingBox();
   expect(before!.height).toBeGreaterThanOrEqual(44);
-  expect(await note.evaluate(el => getComputedStyle(el).fontSize)).toBe('16px');
+  expect(await entry.evaluate(el => getComputedStyle(el).fontSize)).toBe('16px');
   await popup.screenshot({
     path: resolve('../web/test-results/redesign/legacy-extension-380-light.png'),
     animations: 'disabled',
@@ -231,8 +302,9 @@ test('no metadata fallback, keyboard order, light/dark and reduced-motion layout
   expect(after!.width).toBe(before!.width);
   expect(after!.height).toBe(before!.height);
   const own = captures.find(item => item.sourceUrl === `${pageOrigin}/plain`)!;
-  expect(own.userTitle).toBe('没有元数据');
+  expect((own.clientSnapshot as { title: string }).title).toBe('没有元数据');
   expect(own).not.toHaveProperty('browserPreview');
+  expect(own).not.toHaveProperty('source');
 });
 test('network uncertainty survives popup closure and explicit retry preserves exact request', async () => {
   await popup.close();
@@ -300,11 +372,9 @@ test('real selected DOM text goes through trusted popup transport, queue and bad
   await message('CAPTURE_CURRENT_PAGE', {
     input: {
       clientOperationId: crypto.randomUUID(),
-      source: 'extension',
       rawText: selected,
       sourceUrl: article.url(),
-      userTitle: await article.title(),
-      assetIds: [],
+      clientSnapshot: { title: await article.title() },
     },
   });
   await expect
@@ -319,7 +389,7 @@ test('real selected DOM text goes through trusted popup transport, queue and bad
       ),
     )
     .toBe('succeeded');
-  expect(captures.at(-1)).toMatchObject({ rawText: selected, sourceUrl: article.url(), source: 'extension' });
+  expect(captures.at(-1)).toMatchObject({ rawText: selected, sourceUrl: article.url() });
   expect(await worker.evaluate(() => chrome.action.getBadgeText({}))).toBe('✓');
 });
 test('old popup binding is rejected after a background account switch without creating a job', async () => {
@@ -348,7 +418,6 @@ test('old popup binding is rejected after a background account switch without cr
         expected,
         input: {
           clientOperationId: crypto.randomUUID(),
-          source: 'extension',
           rawText: 'private frozen content',
           sourceUrl: `${pageOrigin}/stale`,
         },

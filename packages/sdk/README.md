@@ -28,7 +28,7 @@ SDK 按五秒下限轮询，尊重 pending、slow_down、共享限流的 Retry-A
 
 默认会话仅存于内存。需要重启后继续使用时，提供 `SessionStore`：独立命名空间、0600 文件或可信扩展存储、原子写入，以及跨进程/实例共享的排他锁。记录包含协议标识 java-opaque-v1、服务地址、opaque token、到期时间和真实 user，不包含密码。服务地址不匹配的会话不会被使用或覆盖。日志不得输出记录、token 或 deviceCode。
 
-已封装正文创建/get/save、文档树与移动、软删除/恢复、修订历史/检查点/恢复、Markdown 交换、关系、独立附件绑定、收集 CRUD/归档/关联/批量与生成文档预览确认、全局搜索、私有附件上传/下载、工作区导入导出。剩余公开能力（标签、导航、偏好、发布等）可使用 `kb.call(api => api...)`，参数与返回值由 Java 权威 OpenAPI 生成类型约束并统一解包。`kb.api` 为带 Bearer 的原始 typed client，二进制接口保留媒体协议。
+已封装正文创建/get/save、文档树与移动、软删除/恢复、修订历史/检查点/恢复、Markdown 交换、关系、独立附件绑定、收集引擎 v2（幂等创建、支持扩展 `clientSnapshot` 直传、游标分页/随机漫步列表、局部更新与置顶/归档、用户/AI 标签、轻追记时间线、回收/恢复/永久删除、刷新快照、重跑 AI 理解、一键转正正式页面、标签计数与视图统计）、全局搜索、私有附件上传/下载、工作区导入导出。剩余公开能力（标签、导航、偏好、发布等）可使用 `kb.call(api => api...)`，参数与返回值由 Java 权威 OpenAPI 生成类型约束并统一解包。`kb.api` 为带 Bearer 的原始 typed client，二进制接口保留媒体协议。
 
 写请求不自动重试。创建正文与收集请冻结 operationId/clientOperationId 后重试；保存必须带最近真实 baseRevision。错误通过 SdkError 返回 status/code，不拼接正文、密码和凭据。私有字节只通过同源鉴权接口，省略 Cookie 并拒绝重定向。
 

@@ -3,13 +3,16 @@ import { execFileSync } from 'node:child_process';
 import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 test('root entry is standalone, has no legacy auth routes, and uses native envelope contracts', async () => {
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../../dist/index.js', import.meta.url), 'utf8');
-  assert.doesNotMatch(source, /from ["']node:|\/auth\/refresh|refreshToken|workspaceId/);
+  assert.doesNotMatch(
+    source,
+    /from ["']node:|\/auth\/refresh|refreshToken|workspaceId|document-previews|related-documents|document-links|organizationState/,
+  );
   const directory = await mkdtemp(join(tmpdir(), 'dontskb-sdk-artifact-'));
   try {
     await cp(new URL('../../dist/index.js', import.meta.url), join(directory, 'sdk.mjs'));
@@ -38,6 +41,40 @@ test('root SDK exposes the client', async () => {
   const { createClient, SdkError } = await import('../../dist/index.js');
   const client = createClient({ baseUrl: 'https://example.test' });
   assert.equal(typeof client.documents.get, 'function');
+  for (const method of [
+    'create',
+    'list',
+    'get',
+    'patch',
+    'addTag',
+    'removeTag',
+    'addEntry',
+    'updateEntry',
+    'deleteEntry',
+    'trash',
+    'restore',
+    'deletePermanently',
+    'refreshSnapshot',
+    'reEnrich',
+    'promoteToDocument',
+    'listTags',
+    'stats',
+  ]) {
+    assert.equal(typeof client.captures[method], 'function', `missing captures.${method}`);
+  }
+  for (const retired of [
+    'previewDocument',
+    'documentPreview',
+    'confirmDocument',
+    'batch',
+    'relatedDocuments',
+    'archive',
+    'unarchive',
+    'replaceLinks',
+    'update',
+  ]) {
+    assert.equal(client.captures[retired], undefined, `retired captures.${retired} must not exist`);
+  }
   assert.equal(typeof SdkError, 'function');
 });
 

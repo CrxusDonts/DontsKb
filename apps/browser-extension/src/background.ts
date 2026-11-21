@@ -2,7 +2,7 @@ import { createClient } from '@dontskb/sdk';
 import { ExtensionAuth } from './auth';
 import { CaptureQueue } from './capture-queue';
 import { parseMessage, type Reply, stableError, trustedSender } from './messages';
-import { readTabMetadata, toCaptureInput } from './page-metadata';
+import { type PageMetadata, readTabMetadata, toCaptureInput } from './page-metadata';
 import { ExtensionSessionStore } from './session-store';
 import { webLock } from './storage';
 
@@ -143,11 +143,14 @@ export async function handleSelectionMenu(info: chrome.contextMenus.OnClickData,
     if (!status.server) throw new Error('LOGIN_REQUIRED');
     const inFrame = !!info.frameUrl || (info.frameId !== undefined && info.frameId !== 0);
     const sourceUrl = info.frameUrl || (inFrame ? '' : info.pageUrl || tab.url || '');
-    let page = {
+    let page: PageMetadata = {
       url: sourceUrl,
       title: !inFrame && tab.title ? [...tab.title].slice(0, 300).join('') : null,
-      description: null as string | null,
-      siteName: null as string | null,
+      description: null,
+      siteName: null,
+      author: null,
+      coverImageUrl: null,
+      readableMarkdown: null,
       selection: info.selectionText,
     };
     try {

@@ -72,7 +72,7 @@ describe('Java SDK protocol', () => {
     );
     const sdk = createClient({ baseUrl: 'https://java.example', sessionStore: persistence, fetch: fetcher });
     await expect(
-      sdk.captures.create({ clientOperationId: crypto.randomUUID(), rawText: 'save', source: 'cli', assetIds: [] }),
+      sdk.captures.create({ clientOperationId: crypto.randomUUID(), rawText: 'save', assetIds: [] }),
     ).rejects.toMatchObject({ status: 401, code: 'unauthorized' });
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(await persistence.read()).toBeNull();
@@ -181,7 +181,7 @@ it('does not adopt a late device response after local logout', async () => {
   await expect(pending).rejects.toMatchObject({ kind: 'abort' });
   expect(await persistence.read()).toBeNull();
 });
-it('uses frozen workflow digests and real multipart exchange without legacy endpoints', async () => {
+it('supports full capture v2 endpoints and real multipart exchange without legacy capture routes', async () => {
   const persistence = store({
     version: 1,
     protocol: 'java-opaque-v1',
@@ -189,34 +189,139 @@ it('uses frozen workflow digests and real multipart exchange without legacy endp
     state: 'active',
     ...login,
   });
-  const requests: Request[] = [];
+  const requests: { method: string; url: string; body: unknown }[] = [];
   const sdk = createClient({
     baseUrl: 'https://java.example',
     sessionStore: persistence,
     fetch: async (input, init) => {
       const request = new Request(input, init);
-      requests.push(request);
-      return request.url.endsWith('/exports')
-        ? new Response(new Uint8Array([80, 75, 3, 4]))
-        : ok({ id: 'preview', digest: 'digest' });
+      const clone = request.clone();
+      const contentType = request.headers.get('content-type') ?? '';
+      const body =
+        request.method === 'GET' || request.method === 'DELETE'
+          ? undefined
+          : contentType.startsWith('multipart/form-data')
+            ? await clone.formData()
+            : await clone.text();
+      requests.push({
+        method: request.method,
+        url: request.url,
+        body: typeof body === 'string' ? (body ? JSON.parse(body) : undefined) : body,
+      });
+      if (request.url.endsWith('/exports')) return new Response(new Uint8Array([80, 75, 3, 4]));
+      if (request.method === 'DELETE' && /\/api\/v1\/captures\/cap-1$/.test(new URL(request.url).pathname))
+        return ok(null);
+      return ok({ id: 'cap-1', revision: 1 });
     },
   });
-  await sdk.captures.previewDocument({
-    clientOperationId: crypto.randomUUID(),
-    mode: 'create',
-    title: '材料',
-    items: [{ id: 'card', baseRevision: 1 }],
+  const opId = crypto.randomUUID();
+  await sdk.captures.create({
+    clientOperationId: opId,
+    rawText: '摘录',
+    sourceUrl: 'https://example.com/a',
+    title: '自定义标题',
+    entry: '初始追记',
+    tags: ['系统设计'],
+    clientSnapshot: {
+      title: '网页标题',
+      description: '简介',
+      siteName: 'Example',
+      author: 'Alice',
+      coverImageUrl: 'https://example.com/cover.png',
+      readableMarkdown: '# 正文\n\n内容。',
+    },
   });
-  await sdk.captures.confirmDocument('preview', 'digest');
+  await sdk.captures.list({ view: 'random', kind: 'quote', tag: '系统设计', q: '摘录', cursor: 'cur-1', limit: 12 });
+  await sdk.captures.get('cap-1');
+  await sdk.captures.patch('cap-1', { pinned: true, archived: false, clearTitle: true, baseRevision: 1 });
+  await sdk.captures.addTag('cap-1', '架构');
+  await sdk.captures.removeTag('cap-1', '系统设计');
+  await sdk.captures.addEntry('cap-1', '第二条追记');
+  await sdk.captures.updateEntry('cap-1', 'entry-1', '修订追记');
+  await sdk.captures.deleteEntry('cap-1', 'entry-1');
+  await sdk.captures.refreshSnapshot('cap-1');
+  await sdk.captures.reEnrich('cap-1');
+  await sdk.captures.promoteToDocument('cap-1', { title: '正式文档', position: 0 });
+  await sdk.captures.promoteToDocument('cap-1');
+  await sdk.captures.listTags();
+  await sdk.captures.stats();
+  await sdk.captures.trash('cap-1');
+  await sdk.captures.restore('cap-1');
+  expect(await sdk.captures.deletePermanently('cap-1')).toBeNull();
   await sdk.exchange.preview([
     { filename: 'note.md', mimeType: 'text/markdown', bytes: new TextEncoder().encode('# material') },
   ]);
   expect(await sdk.exchange.export({ documentIds: ['doc'], includeDescendants: false })).toEqual(
     new Uint8Array([80, 75, 3, 4]),
   );
-  expect(await requests[1]?.json()).toEqual({ digest: 'digest' });
-  expect(requests[2]?.headers.get('content-type')).toMatch(/^multipart\/form-data; boundary=/);
-  expect((await requests[2]?.formData())?.get('files')).toBeInstanceOf(File);
+
+  expect(requests[0]).toMatchObject({
+    method: 'POST',
+    url: 'https://java.example/api/v1/captures',
+    body: {
+      clientOperationId: opId,
+      rawText: '摘录',
+      sourceUrl: 'https://example.com/a',
+      title: '自定义标题',
+      entry: '初始追记',
+      tags: ['系统设计'],
+      clientSnapshot: {
+        title: '网页标题',
+        description: '简介',
+        siteName: 'Example',
+        author: 'Alice',
+        coverImageUrl: 'https://example.com/cover.png',
+        readableMarkdown: '# 正文\n\n内容。',
+      },
+    },
+  });
+  expect(requests[0]?.body).not.toHaveProperty('source');
+  expect(requests[0]?.body).not.toHaveProperty('note');
+  expect(requests[1]?.url).toBe(
+    'https://java.example/api/v1/captures?view=random&kind=quote&tag=%E7%B3%BB%E7%BB%9F%E8%AE%BE%E8%AE%A1&q=%E6%91%98%E5%BD%95&cursor=cur-1&limit=12',
+  );
+  expect(requests[3]).toEqual({
+    method: 'PATCH',
+    url: 'https://java.example/api/v1/captures/cap-1',
+    body: { pinned: true, archived: false, clearTitle: true, baseRevision: 1 },
+  });
+  expect(requests[4]).toEqual({
+    method: 'POST',
+    url: 'https://java.example/api/v1/captures/cap-1/tags',
+    body: { name: '架构' },
+  });
+  expect(requests[5]?.url).toBe('https://java.example/api/v1/captures/cap-1/tags/%E7%B3%BB%E7%BB%9F%E8%AE%BE%E8%AE%A1');
+  expect(requests[5]?.method).toBe('DELETE');
+  expect(requests[6]).toEqual({
+    method: 'POST',
+    url: 'https://java.example/api/v1/captures/cap-1/entries',
+    body: { body: '第二条追记' },
+  });
+  expect(requests[7]).toEqual({
+    method: 'PATCH',
+    url: 'https://java.example/api/v1/captures/cap-1/entries/entry-1',
+    body: { body: '修订追记' },
+  });
+  expect(requests[8]?.method).toBe('DELETE');
+  expect(requests[9]?.url).toBe('https://java.example/api/v1/captures/cap-1/refresh-snapshot');
+  expect(requests[10]?.url).toBe('https://java.example/api/v1/captures/cap-1/re-enrich');
+  expect(requests[11]).toEqual({
+    method: 'POST',
+    url: 'https://java.example/api/v1/captures/cap-1/promote-document',
+    body: { title: '正式文档', position: 0 },
+  });
+  expect(requests[12]).toEqual({
+    method: 'POST',
+    url: 'https://java.example/api/v1/captures/cap-1/promote-document',
+    body: undefined,
+  });
+  expect(requests[13]?.url).toBe('https://java.example/api/v1/captures/tags');
+  expect(requests[14]?.url).toBe('https://java.example/api/v1/captures/stats');
+  expect(requests[15]?.url).toBe('https://java.example/api/v1/captures/cap-1/trash');
+  expect(requests[16]?.url).toBe('https://java.example/api/v1/captures/cap-1/restore');
+  expect(requests[17]).toMatchObject({ method: 'DELETE', url: 'https://java.example/api/v1/captures/cap-1' });
+  expect(requests[18]?.body).toBeInstanceOf(FormData);
+  expect((requests[18]?.body as FormData).get('files')).toBeInstanceOf(File);
 });
 it('does not clear or replace a valid Java session belonging to another configured server', async () => {
   const previous: SessionRecord = {

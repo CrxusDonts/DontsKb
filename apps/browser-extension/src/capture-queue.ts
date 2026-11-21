@@ -1,4 +1,4 @@
-import { type Capture, type CaptureInput, type Identity, SdkError } from '@dontskb/sdk';
+import { type CaptureInput, type CaptureReceipt, type Identity, SdkError } from '@dontskb/sdk';
 import { type ExclusiveLock, type StorageArea, TrustedStorage } from './storage';
 export interface CaptureJob {
   id: string;
@@ -8,7 +8,7 @@ export interface CaptureJob {
   server: string;
   owner: Identity | null;
   state: 'queued' | 'sending' | 'succeeded' | 'failed' | 'unknown';
-  receipt?: Pick<Capture, 'id' | 'revision'>;
+  receipt?: CaptureReceipt;
   errorCode?: string;
   updatedAt: string;
   attempts: number;
@@ -23,7 +23,7 @@ export type QueueSender = {
   server: string;
   identity: Identity;
   isCurrent?(): boolean;
-  send(input: CaptureInput): Promise<Pick<Capture, 'id' | 'revision'>>;
+  send(input: CaptureInput): Promise<CaptureReceipt>;
 };
 export class CaptureQueue {
   private storage: TrustedStorage;
@@ -151,7 +151,7 @@ export class CaptureQueue {
           return job;
         });
         if (!claimed || sender.isCurrent?.() === false) break;
-        let receipt: Pick<Capture, 'id' | 'revision'> | undefined;
+        let receipt: CaptureReceipt | undefined;
         let state: CaptureJob['state'] = 'succeeded';
         let errorCode: string | undefined;
         try {

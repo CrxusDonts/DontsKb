@@ -2,13 +2,13 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { createClient, type ApiSchemas, type SessionRecord, type SessionStore, SdkError } from '@dontskb/sdk';
+import { type ApiSchemas, createClient, SdkError, type SessionRecord, type SessionStore } from '@dontskb/sdk';
+import { uploadAsset } from './asset-upload.js';
 import { openBrowser } from './browser.js';
 import { normalizeBaseUrl } from './config.js';
+import { editSchema, loadPrepared, makePrepared, prepareMedia, validatePlan, verifyBinding } from './content.js';
 import { ensureOutputDir, readJsonFile, writeAtomic, writeJsonAtomic } from './files.js';
 import { readTextInput } from './input.js';
-import { editSchema, loadPrepared, makePrepared, prepareMedia, validatePlan, verifyBinding } from './content.js';
-import { uploadAsset } from './asset-upload.js';
 import { isValidProfileName } from './paths.js';
 import { SESSION_LOCK_OPTIONS, withFileLock } from './session-store.js';
 
@@ -66,20 +66,70 @@ const HELP = `DontsKb CLI (独立 java-v1 配置与凭据)
  docs export <id> --out <file.md> | preview-markdown --file <file.md>
  search <query> [--scope documents|captures|all --tag <name> --root <id> --cursor <cursor> --limit <n>]
  tags list|create|rename|delete [<id>] [--name <name>]
- captures create [--url <url> | --text-file <file>] [--title <title> --note <note> --asset-id <id> --operation-id <uuid>]
- captures list [--query <q> --kind <kind> --source <source> --organization-state <state> --trashed --page <n> --page-size <n>]
- captures get <id> | update <id> --base-revision <n> [--title <text|null> --note <text|null>]
- captures trash|restore|archive|unarchive <id> --base-revision <n>
- captures link <id> --base-revision <n> [--document-id <id> (repeat)]
+ captures create [--url <url> | --text-file <file>] [--title <title> --entry <text> | --entry-file <file> --tag <name> (repeat) --asset-id <id> (repeat) --operation-id <uuid>]
+ captures list [--view all|pinned|archived|trashed|random --kind note|link|quote|image --tag <name> --q <text> --cursor <cursor> --limit <1..50>]
+ captures get <id> | patch <id> [--title <text> | --clear-title --pinned true|false --archived true|false --base-revision <n>]
+ captures pin|unpin|archive|unarchive <id> [--base-revision <n>]
+ captures tag add|remove <id> [--name <tag> | <tag>]
+ captures entry add <id> (--body <text> | --body-file <file>)
+ captures entry update <id> <entryId> (--body <text> | --body-file <file>) | entry delete <id> <entryId>
+ captures trash|restore|delete|refresh-snapshot|re-enrich <id>
+ captures promote <id> [--title <title> --parent-id <id> --position <n> --operation-id <uuid>]
+ captures tags | stats
  assets upload <file> [--mime-type <mime> --resume-asset-id <id>] | download <id> --out <file> | get <id>
  navigation get | favorite <id> --favorite true|false | visit <id>
  settings get | patch --theme system|light|dark --document-font sans|serif --document-width standard|wide
- captures document-preview --file <request.json> [--out <preview.json>]
- captures create-document <previewId> --digest <digest> | batch --file <request.json>
  exchange preview --file <workspace.zip|note.md> [--out <preview.json>]
  exchange confirm --file <same-file> --digest <digest> --operation-id <uuid> | operation <operationId>
  exchange export --document-id <id> (repeat) [--include-descendants] --out <workspace.zip>
  Agent运行时不在本CLI范围。局部编辑只通过公开edits协议，原生v4整篇正文使用docs get/save与CAS。
+`;
+const CAPTURES_HELP = `DontsKb 收集引擎 v2 命令 (dontskb captures)
+
+创建与查询:
+  dontskb captures create [--url <url> | --text-file <file>] [--title <title>]
+                          [--entry <text> | --entry-file <file>]
+                          [--tag <name> (repeat)] [--asset-id <id> (repeat)]
+                          [--operation-id <uuid>]
+      创建幂等收集卡片（支持纯文本、链接、摘录或图片附件；--text-file - / --entry-file - 读取标准输入）
+  dontskb captures list [--view all|pinned|archived|trashed|random]
+                        [--kind note|link|quote|image] [--tag <name>] [--q <text>]
+                        [--cursor <cursor>] [--limit <1..50>]
+      游标分页查询收集卡片或随机漫步（默认 view=all, limit=24）
+  dontskb captures get <id>
+      查看单张收集卡片完整详情（含网页主文 Markdown 快照、AI 理解与全部追记）
+  dontskb captures tags
+      列出当前账号未回收卡片的标签及计数
+  dontskb captures stats
+      统计各视图（total/pinned/archived/trashed）卡片数量
+
+整理与状态:
+  dontskb captures patch <id> [--title <text> | --clear-title]
+                         [--pinned true|false] [--archived true|false] [--base-revision <n>]
+      局部更新卡片标题、置顶或归档状态（base-revision 可选，提供时启用 CAS 冲突校验）
+  dontskb captures pin|unpin|archive|unarchive <id> [--base-revision <n>]
+      快捷置顶、取消置顶、归档或取消归档
+  dontskb captures tag add <id> (--name <tag> | <tag>)
+      添加单个用户标签（若原为 AI 标签则升级为 user）
+  dontskb captures tag remove <id> (--name <tag> | <tag>)
+      移除卡片上的指定标签（无论来源为 user 或 ai）
+
+轻追记时间线:
+  dontskb captures entry add <id> (--body <text> | --body-file <file>)
+      追加一条轻追记（--body-file - 读取标准输入）
+  dontskb captures entry update <id> <entryId> (--body <text> | --body-file <file>)
+      编辑卡片上已有轻追记
+  dontskb captures entry delete <id> <entryId>
+      删除卡片上已有轻追记
+
+生命周期与后台处理:
+  dontskb captures trash <id>              移入回收站
+  dontskb captures restore <id>            从回收站恢复
+  dontskb captures delete <id>             永久删除回收站中的卡片
+  dontskb captures refresh-snapshot <id>   重新排队抓取公开网页快照与封面图
+  dontskb captures re-enrich <id>          重新排队执行 AI 理解（不改写用户标签）
+  dontskb captures promote <id> [--title <title>] [--parent-id <id>] [--position <n>] [--operation-id <uuid>]
+      一步将收集卡片转正为知识库正式 schemaVersion=4 页面
 `;
 const commandOptions: Record<string, string[]> = {
   'auth.login': ['name', 'no-browser'],
@@ -119,22 +169,31 @@ const commandOptions: Record<string, string[]> = {
   'tags.create': ['name'],
   'tags.rename': ['name'],
   'tags.delete': [],
-  'captures.create': ['url', 'text-file', 'title', 'note', 'asset-id', 'operation-id'],
-  'captures.list': ['query', 'kind', 'source', 'organization-state', 'trashed', 'page', 'page-size'],
+  'captures.create': ['url', 'text-file', 'title', 'entry', 'entry-file', 'tag', 'asset-id', 'operation-id'],
+  'captures.list': ['view', 'kind', 'tag', 'q', 'cursor', 'limit'],
   'captures.get': [],
-  'captures.update': ['base-revision', 'title', 'note'],
-  'captures.trash': ['base-revision'],
-  'captures.restore': ['base-revision'],
+  'captures.patch': ['title', 'clear-title', 'pinned', 'archived', 'base-revision'],
+  'captures.pin': ['base-revision'],
+  'captures.unpin': ['base-revision'],
   'captures.archive': ['base-revision'],
   'captures.unarchive': ['base-revision'],
-  'captures.link': ['base-revision', 'document-id'],
+  'captures.tag.add': ['name'],
+  'captures.tag.remove': ['name'],
+  'captures.entry.add': ['body', 'body-file'],
+  'captures.entry.update': ['body', 'body-file'],
+  'captures.entry.delete': [],
+  'captures.trash': [],
+  'captures.restore': [],
+  'captures.delete': [],
+  'captures.refresh-snapshot': [],
+  'captures.re-enrich': [],
+  'captures.promote': ['title', 'parent-id', 'position', 'operation-id'],
+  'captures.tags': [],
+  'captures.stats': [],
   'assets.upload': ['mime-type', 'resume-asset-id'],
   'assets.download': ['out'],
   'assets.get': [],
   'search': ['scope', 'tag', 'root', 'cursor', 'limit'],
-  'captures.document-preview': ['file', 'out'],
-  'captures.create-document': ['digest'],
-  'captures.batch': ['file'],
   'exchange.preview': ['file', 'out'],
   'exchange.confirm': ['file', 'digest', 'operation-id'],
   'exchange.operation': [],
@@ -146,8 +205,8 @@ const commandOptions: Record<string, string[]> = {
   'settings.patch': ['theme', 'document-font', 'document-width'],
 };
 const globalOptions = ['config-dir', 'profile', 'server', 'format', 'timeout', 'help', 'version'];
-const multiple = ['asset-id', 'tag-id', 'document-id'];
-const booleans = ['trashed', 'help', 'version', 'no-browser', 'include-descendants'];
+const multiple = ['asset-id', 'tag-id', 'document-id', 'tag'];
+const booleans = ['clear-title', 'help', 'version', 'no-browser', 'include-descendants'];
 const allOptions = Object.fromEntries(
   [...new Set([...globalOptions, ...Object.values(commandOptions).flat()])].map(key => [
     key,
@@ -188,26 +247,47 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
     };
     const nullable = (key: string) => (text(key) === 'null' ? null : text(key));
     const ids = (key: string): string[] => (values[key] as string[] | undefined) ?? [];
+    const single = (key: string): string | undefined => {
+      const raw = values[key];
+      if (raw === undefined) return undefined;
+      if (typeof raw === 'string') return raw;
+      if (Array.isArray(raw)) {
+        if (raw.length > 1) throw new Error(`--${key}只能提供一个。`);
+        if (raw[0] === '') throw new Error(`缺少 --${key}。`);
+        return typeof raw[0] === 'string' ? raw[0] : undefined;
+      }
+      return undefined;
+    };
     if (values.version) {
       stdout(`${CLI_VERSION}\n`);
       return 0;
     }
-    if (values.help || parsed.positionals.length === 0) {
-      stdout(HELP);
+    if (
+      values.help ||
+      parsed.positionals.length === 0 ||
+      (parsed.positionals.length === 1 && parsed.positionals[0] === 'captures')
+    ) {
+      stdout(parsed.positionals[0] === 'captures' ? CAPTURES_HELP : HELP);
       return 0;
     }
     if (text('format') && !['json', 'text'].includes(required('format'))) throw new Error('--format需json或text。');
-    const [group, action, ...rest] = parsed.positionals;
-    const key = group === 'search' ? 'search' : `${group}.${action}`;
+    const [group, action, subAction, ...restAfterSub] = parsed.positionals;
+    const isThreeWord = group === 'captures' && (action === 'entry' || action === 'tag') && Boolean(subAction);
+    const key = group === 'search' ? 'search' : isThreeWord ? `${group}.${action}.${subAction}` : `${group}.${action}`;
     const allowed = commandOptions[key];
     if (!allowed) throw new Error('不支持该命令，请运行 --help 查看可用命令。');
     for (const option of Object.keys(values))
       if (!globalOptions.includes(option) && !allowed.includes(option)) throw new Error(`该命令不接受 --${option}。`);
-    const args = group === 'search' ? [action, ...rest].filter((value): value is string => !!value) : rest;
+    const args =
+      group === 'search'
+        ? [action, subAction, ...restAfterSub].filter((value): value is string => !!value)
+        : isThreeWord
+          ? restAfterSub
+          : [subAction, ...restAfterSub].filter((value): value is string => !!value);
     const expected =
       key === 'search'
         ? 1
-        : ['docs.version', 'docs.restore-version'].includes(key)
+        : ['docs.version', 'docs.restore-version', 'captures.entry.update', 'captures.entry.delete'].includes(key)
           ? 2
           : [
                 'docs.get',
@@ -232,24 +312,35 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
                 'tags.rename',
                 'tags.delete',
                 'captures.get',
-                'captures.update',
-                'captures.trash',
-                'captures.restore',
+                'captures.patch',
+                'captures.pin',
+                'captures.unpin',
                 'captures.archive',
                 'captures.unarchive',
-                'captures.link',
+                'captures.entry.add',
+                'captures.trash',
+                'captures.restore',
+                'captures.delete',
+                'captures.refresh-snapshot',
+                'captures.re-enrich',
+                'captures.promote',
                 'assets.upload',
                 'assets.download',
                 'assets.get',
                 'navigation.favorite',
                 'navigation.visit',
                 'config.use',
-                'captures.create-document',
                 'exchange.operation',
               ].includes(key)
             ? 1
             : 0;
-    if (args.length !== expected) throw new Error(`该命令需要${expected}个位置参数。`);
+    if (['captures.tag.add', 'captures.tag.remove'].includes(key)) {
+      const validTagArgCount =
+        (args.length === 1 && text('name') !== undefined) || (args.length === 2 && text('name') === undefined);
+      if (!validTagArgCount) throw new Error('需要提供 <id> 与标签名（--name <tag> 或第二个位置参数）。');
+    } else if (args.length !== expected) {
+      throw new Error(`该命令需要${expected}个位置参数。`);
+    }
     const id = args[0]!;
     const defaultPaths = profilePaths(text('config-dir'), 'default');
     const saved = await readJsonFile<Config>(defaultPaths.config);
@@ -518,55 +609,64 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
         );
       case 'tags.delete':
         return result(await client.call(api => api.DELETE('/api/v1/tags/{id}', { params: { path: { id } } })));
-      case 'search':
+      case 'search': {
+        const searchTag = single('tag');
         return result(
           await client.search({
             q: id,
             ...(text('scope') ? { scope: required('scope') as 'documents' | 'captures' | 'all' } : {}),
-            ...(text('tag') ? { tag: required('tag') } : {}),
+            ...(searchTag !== undefined ? { tag: searchTag } : {}),
             ...(text('root') ? { root: required('root') } : {}),
             ...(text('cursor') ? { cursor: required('cursor') } : {}),
             limit: integer('limit', 20),
           }),
         );
-      case 'captures.create':
+      }
+      case 'captures.create': {
+        if (text('entry') !== undefined && text('entry-file') !== undefined)
+          throw new Error('--entry与--entry-file不能同时提供。');
+        const rawText = text('text-file') ? await readTextInput(required('text-file'), 'text-file') : undefined;
+        const sourceUrl = text('url') ? required('url') : undefined;
+        const titleValue = text('title')?.trim();
+        const entryRaw = text('entry-file') ? await readTextInput(required('entry-file'), 'entry-file') : text('entry');
+        const entryValue = entryRaw?.trim();
+        const tags = ids('tag');
+        const assetIds = ids('asset-id');
+        if (!(rawText && rawText.trim()) && !sourceUrl && assetIds.length === 0)
+          throw new Error('请至少提供 --text-file、--url 或 --asset-id。');
         return result(
           await client.captures.create({
             clientOperationId: text('operation-id') ?? crypto.randomUUID(),
-            source: 'cli',
-            rawText: text('text-file') ? await readTextInput(required('text-file'), 'text-file') : '',
-            ...(text('url') ? { sourceUrl: required('url') } : {}),
-            ...(text('title') ? { userTitle: required('title') } : {}),
-            ...(text('note') ? { note: required('note') } : {}),
-            assetIds: ids('asset-id'),
+            ...(rawText !== undefined ? { rawText } : {}),
+            ...(sourceUrl !== undefined ? { sourceUrl } : {}),
+            ...(titleValue ? { title: titleValue } : {}),
+            ...(entryValue ? { entry: entryValue } : {}),
+            ...(tags.length > 0 ? { tags } : {}),
+            ...(assetIds.length > 0 ? { assetIds } : {}),
           }),
         );
-      case 'captures.list':
+      }
+      case 'captures.list': {
+        const view = text('view');
+        if (view !== undefined && !['all', 'pinned', 'archived', 'trashed', 'random'].includes(view))
+          throw new Error('--view需要all、pinned、archived、trashed或random。');
+        const kind = text('kind');
+        if (kind !== undefined && !['note', 'link', 'quote', 'image'].includes(kind))
+          throw new Error('--kind需要note、link、quote或image。');
+        const limit = text('limit') !== undefined ? integer('limit', undefined, 1) : undefined;
+        if (limit !== undefined && limit > 50) throw new Error('--limit最多50。');
+        const listTag = single('tag');
         return result(
           await client.captures.list({
-            page: integer('page', 1),
-            pageSize: integer('page-size', 20),
-            trashed: values.trashed === true,
-            ...(text('query') ? { q: required('query') } : {}),
-            ...(text('kind') ? { kind: required('kind') as ApiSchemas['Capture']['kind'] } : {}),
-            ...(text('source') ? { source: required('source') as ApiSchemas['Capture']['source'] } : {}),
-            ...(text('organization-state')
-              ? { organizationState: required('organization-state') as ApiSchemas['Capture']['organizationState'] }
-              : {}),
+            ...(view !== undefined ? { view: view as 'all' | 'pinned' | 'archived' | 'trashed' | 'random' } : {}),
+            ...(kind !== undefined ? { kind: kind as ApiSchemas['CaptureCard']['kind'] } : {}),
+            ...(listTag !== undefined ? { tag: listTag } : {}),
+            ...(text('q') ? { q: required('q') } : {}),
+            ...(text('cursor') ? { cursor: required('cursor') } : {}),
+            ...(limit !== undefined ? { limit } : {}),
           }),
         );
-      case 'captures.document-preview': {
-        const preview = await client.captures.previewDocument(
-          await input<ApiSchemas['CapturePreviewRequest']>(required('file')),
-        );
-        if (text('out'))
-          await writeFile(required('out'), JSON.stringify(preview, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
-        return result(preview);
       }
-      case 'captures.create-document':
-        return result(await client.captures.confirmDocument(id, required('digest')));
-      case 'captures.batch':
-        return result(await client.captures.batch(await input<ApiSchemas['CaptureBatchRequest']>(required('file'))));
       case 'exchange.preview':
       case 'exchange.confirm': {
         const file = required('file');
@@ -599,24 +699,96 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
       }
       case 'captures.get':
         return result(await client.captures.get(id));
-      case 'captures.update':
+      case 'captures.patch': {
+        const clearTitle = values['clear-title'] === true;
+        if (clearTitle && text('title') !== undefined) throw new Error('--title与--clear-title不能同时提供。');
+        const pinnedArg = text('pinned');
+        if (pinnedArg !== undefined && !['true', 'false'].includes(pinnedArg))
+          throw new Error('--pinned需true或false。');
+        const archivedArg = text('archived');
+        if (archivedArg !== undefined && !['true', 'false'].includes(archivedArg))
+          throw new Error('--archived需true或false。');
+        if (text('title') === undefined && !clearTitle && pinnedArg === undefined && archivedArg === undefined)
+          throw new Error('请至少提供 --title、--clear-title、--pinned 或 --archived。');
         return result(
-          await client.captures.update(id, {
-            ...revision(),
-            ...(text('title') !== undefined ? { userTitle: nullable('title')! } : {}),
-            ...(text('note') !== undefined ? { note: nullable('note')! } : {}),
+          await client.captures.patch(id, {
+            ...(text('title') !== undefined ? { title: required('title') } : {}),
+            ...(clearTitle ? { clearTitle: true } : {}),
+            ...(pinnedArg !== undefined ? { pinned: pinnedArg === 'true' } : {}),
+            ...(archivedArg !== undefined ? { archived: archivedArg === 'true' } : {}),
+            ...(text('base-revision') !== undefined ? revision() : {}),
           }),
         );
-      case 'captures.trash':
-        return result(await client.captures.trash(id, revision()));
-      case 'captures.restore':
-        return result(await client.captures.restore(id, revision()));
+      }
+      case 'captures.pin':
+      case 'captures.unpin':
+        return result(
+          await client.captures.patch(id, {
+            pinned: key === 'captures.pin',
+            ...(text('base-revision') !== undefined ? revision() : {}),
+          }),
+        );
       case 'captures.archive':
-        return result(await client.captures.archive(id, revision()));
       case 'captures.unarchive':
-        return result(await client.captures.unarchive(id, revision()));
-      case 'captures.link':
-        return result(await client.captures.replaceLinks(id, { ...revision(), documentIds: ids('document-id') }));
+        return result(
+          await client.captures.patch(id, {
+            archived: key === 'captures.archive',
+            ...(text('base-revision') !== undefined ? revision() : {}),
+          }),
+        );
+      case 'captures.tag.add':
+      case 'captures.tag.remove': {
+        const tagName = text('name') !== undefined ? required('name') : args[1]!;
+        if (!tagName.trim()) throw new Error('标签名不能为空。');
+        return result(
+          key === 'captures.tag.add'
+            ? await client.captures.addTag(id, tagName)
+            : await client.captures.removeTag(id, tagName),
+        );
+      }
+      case 'captures.entry.add':
+      case 'captures.entry.update': {
+        if (text('body') !== undefined && text('body-file') !== undefined)
+          throw new Error('--body与--body-file不能同时提供。');
+        if (text('body') === undefined && text('body-file') === undefined)
+          throw new Error('缺少 --body 或 --body-file。');
+        const entryBody = text('body-file')
+          ? await readTextInput(required('body-file'), 'body-file')
+          : required('body');
+        if (!entryBody.trim()) throw new Error('追记正文不能为空。');
+        return result(
+          key === 'captures.entry.add'
+            ? await client.captures.addEntry(id, entryBody)
+            : await client.captures.updateEntry(id, args[1]!, entryBody),
+        );
+      }
+      case 'captures.entry.delete':
+        return result(await client.captures.deleteEntry(id, args[1]!));
+      case 'captures.trash':
+        return result(await client.captures.trash(id));
+      case 'captures.restore':
+        return result(await client.captures.restore(id));
+      case 'captures.delete':
+        return result(await client.captures.deletePermanently(id));
+      case 'captures.refresh-snapshot':
+        return result(await client.captures.refreshSnapshot(id));
+      case 'captures.re-enrich':
+        return result(await client.captures.reEnrich(id));
+      case 'captures.promote': {
+        const position = text('position') !== undefined ? integer('position', undefined, 0) : undefined;
+        if (position !== undefined && position > 10000) throw new Error('--position最多10000。');
+        const body: ApiSchemas['CapturePromoteRequest'] = {
+          ...(text('operation-id') ? { clientOperationId: required('operation-id') } : {}),
+          ...(text('title') ? { title: required('title') } : {}),
+          ...(text('parent-id') ? { parentId: required('parent-id') } : {}),
+          ...(position !== undefined ? { position } : {}),
+        };
+        return result(await client.captures.promoteToDocument(id, Object.keys(body).length > 0 ? body : undefined));
+      }
+      case 'captures.tags':
+        return result(await client.captures.listTags());
+      case 'captures.stats':
+        return result(await client.captures.stats());
       case 'assets.get':
         return result(await client.assets.metadata(id));
       case 'assets.upload': {

@@ -6,15 +6,11 @@ import { area, locks } from '../support/storage';
 const input = {
   clientOperationId: '11111111-1111-4111-8111-111111111111',
   rawText: 'hello',
-  source: 'extension' as const,
 };
 const identity = { id: 'user', username: 'workspace' };
 const receipt = {
   id: 'c',
   revision: 1,
-  previewStatus: 'unavailable' as const,
-  duplicateUrl: false,
-  webPath: '/captures/c',
 };
 it('durably queues while signed out and sends exact input after authentication', async () => {
   const local = area();

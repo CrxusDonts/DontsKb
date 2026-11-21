@@ -22,6 +22,29 @@ function jobLabel(job: CaptureJob) {
   if (job.state === 'unknown') return '结果待确认，内容已保留';
   return '正在保存…';
 }
+function parseTags(raw: string): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const part of raw.split(/[\s,，]+/)) {
+    const tag = part.trim();
+    if (!tag || [...tag].length > 50) continue;
+    const lower = tag.toLowerCase();
+    if (seen.has(lower)) continue;
+    seen.add(lower);
+    result.push(tag);
+    if (result.length >= 20) break;
+  }
+  return result;
+}
+function jobTitle(item: CaptureJob) {
+  return (
+    item.input?.title ||
+    item.input?.clientSnapshot?.title ||
+    item.input?.rawText?.slice(0, 80) ||
+    item.input?.sourceUrl ||
+    '链接'
+  );
+}
 function openCard(job: CaptureJob) {
   if (job.receipt)
     void chrome.tabs.create({
@@ -35,14 +58,15 @@ export function App() {
   const [error, setError] = useState('');
   const [page, setPage] = useState<PageMetadata | null>(null);
   const [pageError, setPageError] = useState('');
-  const [note, setNote] = useState('');
+  const [entry, setEntry] = useState('');
+  const [tagsText, setTagsText] = useState('');
   const [saving, setSaving] = useState(false);
   const [job, setJob] = useState<CaptureJob | null>(null);
   const [jobs, setJobs] = useState<CaptureJob[]>([]);
   const frozen = useRef<CaptureInput | null>(null);
   const frozenOwner = useRef<CaptureBinding | null>(null);
   const jobId = useRef<string | null>(null);
-  const noteRef = useRef<HTMLTextAreaElement>(null);
+  const entryRef = useRef<HTMLTextAreaElement>(null);
   const openRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     let alive = true;
@@ -86,7 +110,7 @@ export function App() {
     };
   }, []);
   useEffect(() => {
-    if (page && status?.state === 'active') noteRef.current?.focus();
+    if (page && status?.state === 'active') entryRef.current?.focus();
   }, [page, status?.state]);
   useEffect(() => {
     if (job?.state === 'succeeded' && job.id === jobId.current) openRef.current?.focus();
@@ -147,7 +171,7 @@ export function App() {
       if (frozenOwner.current && JSON.stringify(frozenOwner.current) !== JSON.stringify(owner))
         throw new Error('CAPTURE_BINDING_MISMATCH');
       frozenOwner.current ??= structuredClone(owner);
-      frozen.current ??= toCaptureInput(page, note, crypto.randomUUID());
+      frozen.current ??= toCaptureInput(page, { entry, tags: parseTags(tagsText) }, crypto.randomUUID());
       const next = await request<CaptureJob>({
         type: 'CAPTURE_CURRENT_PAGE',
         input: frozen.current,
@@ -196,22 +220,39 @@ export function App() {
       {available && (
         <section aria-label="收藏当前页">
           <div className="mb-5 min-h-28 rounded-kb-card border border-kb-line bg-kb-surface p-4 shadow-kb-card">
-            <p className="text-kb-fg-muted">{page ? page.siteName || new URL(page.url).hostname : '当前页面'}</p>
+            <p className="text-kb-fg-muted">
+              {page
+                ? [page.siteName || new URL(page.url).hostname, page.author].filter(Boolean).join(' · ')
+                : '当前页面'}
+            </p>
             <h2>{page?.title || (page ? new URL(page.url).hostname : '准备收集…')}</h2>
             <p className="max-h-18 overflow-auto text-kb-fg-muted">{page?.url}</p>
+            {page?.readableMarkdown && <p className="text-xs text-kb-fg-muted">已提取网页正文快照</p>}
             {pageError && <p role="status">{pageError}</p>}
           </div>
-          <label htmlFor="note">备注（可选）</label>
+          <label htmlFor="entry">追记（可选）</label>
           <Textarea
-            id="note"
+            id="entry"
             className="text-base"
-            ref={noteRef}
-            value={note}
+            ref={entryRef}
+            value={entry}
             rows={3}
             maxLength={10000}
-            onChange={event => setNote(event.target.value)}
+            onChange={event => setEntry(event.target.value)}
             disabled={saving || !!frozen.current}
             placeholder="为什么想留下它？"
+          />
+          <label htmlFor="tags" className="mt-3">
+            标签（可选）
+          </label>
+          <Input
+            id="tags"
+            className="text-base"
+            type="text"
+            value={tagsText}
+            onChange={event => setTagsText(event.target.value)}
+            disabled={saving || !!frozen.current}
+            placeholder="用空格或逗号分隔，如：阅读, AI"
           />
           <Button
             variant="primary"
@@ -305,7 +346,7 @@ export function App() {
               .filter(item => item.id !== job?.id)
               .map(item => (
                 <li key={item.id} className="border-b border-kb-line py-3">
-                  <p className="font-semibold">{item.input.userTitle || item.input.rawText.slice(0, 80) || '链接'}</p>
+                  <p className="font-semibold">{jobTitle(item)}</p>
                   <p>{jobLabel(item)}</p>
                   {item.state === 'succeeded' ? (
                     <Button

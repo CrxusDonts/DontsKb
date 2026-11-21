@@ -13,11 +13,11 @@ node apps/cli/dist/cli.js --help
 
 登录只显示人类确认码和浏览器地址，不输出 deviceCode 或 Bearer。浏览器批准后会话最长12小时；到期/撤销后重新授权，没有 refresh。`auth logout` 清本地并撤销当前设备，其他设备与浏览器不受影响。SIGINT 结束等待时退出130且不会安装迟到凭据。
 
-基本命令覆盖：正文列表/树/原生读取与CAS保存、创建Markdown或原生正文、移动、软删除/恢复、历史分页/读取/检查点/恢复、Markdown导出、标签CRUD/绑定、关系、导航收藏/访问、账号偏好、附件元数据/上传/私有字节下载/绑定，收集创建/筛选分页/编辑/归档/回收/关联/批量、材料预览和确认，以及工作区导入/导出。参数以 `--help` 为准。
+基本命令覆盖：正文列表/树/原生读取与CAS保存、创建Markdown或原生正文、移动、软删除/恢复、历史分页/读取/检查点/恢复、Markdown导出、标签CRUD/绑定、关系、导航收藏/访问、账号偏好、附件元数据/上传/私有字节下载/绑定，收集引擎 v2（幂等创建、游标分页与随机漫步查询、局部 patch 与快捷 pin/archive、用户/AI 标签、轻追记时间线、回收/恢复/永久删除、刷新快照、重跑 AI 理解、一步转正正式页面、标签计数与视图统计），以及工作区导入/导出。参数以 `--help` 与 `captures --help` 为准。
 
-正文保存 `docs save <id> --base-revision <n> --file <content.json>` 的文件是完整版本化 DocumentContent（原生编辑器为 `{schemaVersion:4,editor:...}`），保留原 blockId 和 marks。`docs read` 返回有界 text、markdown 或 outline 视图及转换告警，通过 `nextCursor` 续读；`docs get` 读取完整原生 JSON，`docs export` 导出完整 Markdown。创建/收集失败需重试时复用首次 operationId；写入不自动重试。`--text-file -`、`--markdown-file -` 与 JSON `--file -` 支持标准输入。
+正文保存 `docs save <id> --base-revision <n> --file <content.json>` 的文件是完整版本化 DocumentContent（原生编辑器为 `{schemaVersion:4,editor:...}`），保留原 blockId 和 marks。`docs read` 返回有界 text、markdown 或 outline 视图及转换告警，通过 `nextCursor` 续读；`docs get` 读取完整原生 JSON，`docs export` 导出完整 Markdown。创建/收集失败需重试时复用首次 operationId；写入不自动重试。`--text-file -`、`--entry-file -`、`--body-file -`、`--markdown-file -` 与 JSON `--file -` 支持标准输入。
 
-`captures document-preview --file request.json --out preview.json` 只冻结材料，不创建正式页面。核对返回 digest 后用 `captures create-document <previewId> --digest <digest>` 确认。append模式请求必须包括目标文档与真实修订，不能同时提供标题/父节点；预览30分钟后过期，成功回执可重放。批量操作输入遵循生成SDK的 CaptureBatchRequest。
+`captures promote <id> [--title <title> --parent-id <id> --position <n> --operation-id <uuid>]` 一步将收集卡片沉淀为正式 schemaVersion=4 页面；可用 `--operation-id` 保障幂等重试。
 
 工作区交换：`exchange preview --file workspace.zip` 返回真实摘要和告警；核对后 `exchange confirm --file workspace.zip --digest <digest> --operation-id <uuid>`。来源文件变化会被服务端拒绝；中断后先 `exchange operation <operationId>` 核实状态。当前CLI入口接受单个Markdown或ZIP；多文件可先打包ZIP，SDK接受多文件。`exchange export --document-id <id> --include-descendants --out workspace.zip` 保存真实ZIP。下载与导出使用 wx，不覆盖既有本地文件。
 

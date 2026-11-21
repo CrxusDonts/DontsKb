@@ -49,12 +49,12 @@ Manifest 包含 `activeTab/contextMenus/scripting/storage/alarms` 五项权限�
 
 Chrome Web Locks 分别串行化认证生命周期、SDK 会话、队列存储更新与发送，退出使用 epoch fencing 丢弃旧响应。设备授权每个 alarm/事件最多发起一次有界请求，最短 30 秒轮询，保存 deadline/interval/failure count；浏览器启动会重建 watchdog。
 
-消息协议是严格判别联合：`GET_STATUS`、`START_LOGIN`、`LOGOUT`、`CAPTURE_CURRENT_PAGE`、`GET_JOB`、`LIST_JOBS`、`RETRY_JOB`。只接受扩展自己的确切 popup URL，网页/content script 与其他扩展不能调用；状态与错误不返回 device/access/refresh 凭据或原始异常。`CAPTURE_CURRENT_PAGE` 接收共享生成契约对应的经校验输入，打开扩展按钮才读取当前页 title、description、Open Graph 文本与 URL；右键只提供一个“收集选中文字”菜单，不采集表单内容、页面存储、Cookie、脚本或完整 HTML。
+消息协议是严格判别联合：`GET_STATUS`、`START_LOGIN`、`LOGOUT`、`CAPTURE_CURRENT_PAGE`、`GET_JOB`、`LIST_JOBS`、`RETRY_JOB`。只接受扩展自己的确切 popup URL，网页/content script 与其他扩展不能调用；状态与错误不返回 device/access/refresh 凭据或原始异常。`CAPTURE_CURRENT_PAGE` 接收收集引擎 v2 对应的经校验输入（含 `clientSnapshot`、`entry`、`tags`），打开扩展按钮或用户明确触发选区菜单才读取当前页公开可见 DOM 的元信息与主文 Markdown 快照（最多 100,000 字符）、封面图公开 URL 与作者，过滤导航/页眉/页脚/侧栏/表单/脚本/SVG，不采集表单输入、可编辑区、页面存储、Cookie、脚本内容或完整 HTML。
 
 图标 PNG 从 `apps/web/public/favicon.svg` 以 Chromium 原尺寸栅格化，尺寸为 16/32/48/128；使用项目正式品牌图形。
 
 
-收藏当前页时可添加备注；成功后点击“打开卡片”。链接保存不代表已抓取网页正文。最近收集显示当前服务器和账号绑定的任务，失败或结果未知时可明确重试；重试不修改原操作 ID 或请求体。主按钮立即进入保存状态，回执到达后聚焦“打开卡片”；亮暗主题和减少动态效果沿用系统设置。服务器访问权限被移除时显示“重新允许访问”，仅重新申请原服务器权限，保留会话和队列。
+收藏当前页时可添加初始追记与标签，并自动附带已渲染网页正文快照；成功后点击“打开卡片”。最近收集显示当前服务器和账号绑定的任务，失败或结果未知时可明确重试；重试不修改原操作 ID 或请求体。主按钮立即进入保存状态，回执到达后聚焦“打开卡片”；亮暗主题和减少动态效果沿用系统设置。服务器访问权限被移除时显示“重新允许访问”，仅重新申请原服务器权限，保留会话和队列。
 
 E2E 使用临时 Chromium profile 与内存 HTTP 协议 fixture，禁用 trace/HAR/video。加载构建后的真实 popup 文档（扩展标签页）、service worker、DOM 提取与网络路径。测试通过 Chrome 扩展管理页仅授权 同源 fixture 服务器/网页的一个具体 host，不改生产 manifest。选区验收在真实 DOM 选择文本，经可信 popup 消息进入真实队列和 HTTP；菜单注册、事件 handler 与元数据提取的连接另有单元测试。
 
@@ -64,4 +64,4 @@ E2E 使用临时 Chromium profile 与内存 HTTP 协议 fixture，禁用 trace/H
 
 当前 worker 使用 `@dontskb/sdk` 与opaque设备授权，最长12小时、没有刷新凭据。`dontskb.java.v1.*` 前缀隔离连接、令牌与收集队列，既有Nest凭据/待发送队列原样保留，不会自动认领或发送到Java服务。令牌仅在已限制TRUSTED_CONTEXTS的扩展local中保存，不同步、不返回给popup或网页；退出移除该新会话。新连接需要重新授权。
 
-页面标题映射到支持的 userTitle，选区原文与来源URL分别保存；不发送旧browserPreview字段，也不声称已抓取文章全文。返回的真实Capture.id用于打开收集卡片。共享限流与pending/slow_down遵循Retry-After，MV3 worker恢复时保留轮询截止时间。配置访问的是与确认页面同源的DontsKb入口（开发时为带Java API代理的Web端口）。
+页面元信息与主文快照映射到 `clientSnapshot`（`title`、`description`、`siteName`、`author`、`coverImageUrl`、`readableMarkdown`），用户补充 `entry` 与 `tags` 以及选区 `rawText` 与来源 `sourceUrl` 分别保存；不发送旧 `source`、`note`、`userTitle` 或 `browserPreview` 字段。返回的真实 `CaptureCreateResult.id` 用于打开收集卡片。共享限流与pending/slow_down遵循Retry-After，MV3 worker恢复时保留轮询截止时间。配置访问的是与确认页面同源的DontsKb入口（开发时为带Java API代理的Web端口）。

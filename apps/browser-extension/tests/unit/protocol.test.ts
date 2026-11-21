@@ -15,24 +15,37 @@ it('does not adopt legacy extension sessions or queued requests into the Java ac
   expect(local.data.session).toMatchObject({ refreshToken: 'legacy-sensitive' });
   expect(local.data.captureQueue).toMatchObject({ jobs: [{ id: 'legacy-job' }] });
 });
-it('maps page title to supported Java userTitle and never sends unsupported browserPreview', () => {
+
+it('assembles v2 clientSnapshot with entry/tags and never sends removed v1 fields', () => {
   const value = toCaptureInput(
     {
       url: 'https://example.com/article',
       title: '真实页面标题',
       description: '摘要',
       siteName: '站点',
+      author: '作者',
+      coverImageUrl: 'https://example.com/cover.png',
+      readableMarkdown: '# 真实页面标题\n\n正文段落',
       selection: '摘录',
     },
-    '备注',
+    { entry: '追记', tags: ['标签A'] },
     crypto.randomUUID(),
   );
   expect(value).toMatchObject({
     rawText: '摘录',
-    source: 'extension',
-    userTitle: '真实页面标题',
-    note: '备注',
-    assetIds: [],
+    sourceUrl: 'https://example.com/article',
+    entry: '追记',
+    tags: ['标签A'],
+    clientSnapshot: {
+      title: '真实页面标题',
+      description: '摘要',
+      siteName: '站点',
+      author: '作者',
+      coverImageUrl: 'https://example.com/cover.png',
+      readableMarkdown: '# 真实页面标题\n\n正文段落',
+    },
   });
-  expect(value).not.toHaveProperty('browserPreview');
+  for (const retired of ['source', 'note', 'userTitle', 'browserPreview']) {
+    expect(value).not.toHaveProperty(retired);
+  }
 });

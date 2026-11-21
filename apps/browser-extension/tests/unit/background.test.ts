@@ -77,6 +77,9 @@ it('installs a single selection menu and extracts only for its explicit click, k
           title: 'Frame title',
           description: 'Frame description',
           siteName: 'Frame',
+          author: 'Frame Author',
+          coverImageUrl: 'https://frame.example/cover.png',
+          readableMarkdown: '# Frame\n\nBody',
           selection: null,
         },
       },
@@ -98,7 +101,14 @@ it('installs a single selection menu and extracts only for its explicit click, k
     ).toMatchObject({
       sourceUrl: 'https://frame.example/article',
       rawText: 'iframe quote',
-      userTitle: 'Frame title',
+      clientSnapshot: {
+        title: 'Frame title',
+        description: 'Frame description',
+        siteName: 'Frame',
+        author: 'Frame Author',
+        coverImageUrl: 'https://frame.example/cover.png',
+        readableMarkdown: '# Frame\n\nBody',
+      },
     });
     await background.handleSelectionMenu(
       {
@@ -116,7 +126,6 @@ it('installs a single selection menu and extracts only for its explicit click, k
     ).toMatchObject({
       sourceUrl: 'https://restricted.example/article',
       rawText: 'restricted iframe',
-      assetIds: [],
     });
     expect(
       JSON.stringify((local.data['dontskb.java.v1.captureQueue'] as { jobs: unknown[] }).jobs.at(-1)),
@@ -152,7 +161,6 @@ it('installs a single selection menu and extracts only for its explicit click, k
     const expected = { server: old.server, identity: old.identity };
     const input = {
       clientOperationId: crypto.randomUUID(),
-      source: 'extension',
       sourceUrl: 'https://private.example/a',
       rawText: 'frozen A content',
     };

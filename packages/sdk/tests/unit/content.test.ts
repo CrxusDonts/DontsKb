@@ -66,7 +66,7 @@ it('distinguishes pre-aborted requests from cancellation after sending commit', 
   expect(fetcher).not.toHaveBeenCalled();
   const controller = new AbortController();
   const second = await client(async (input, init) => {
-    const request = new Request(input, init);
+    const request = input instanceof Request && init === undefined ? input : new Request(input, init);
     return new Promise((_resolve, reject) => {
       request.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true });
       controller.abort();
@@ -81,7 +81,7 @@ it('treats timeout or an invalid successful response as unknown after sending', 
     baseUrl: 'https://java.example',
     timeoutMs: 5,
     fetch: async (input, init) => {
-      const request = new Request(input, init);
+      const request = input instanceof Request && init === undefined ? input : new Request(input, init);
       return new Promise((_resolve, reject) =>
         request.signal.addEventListener('abort', () => reject(new DOMException('timed out', 'TimeoutError')), {
           once: true,

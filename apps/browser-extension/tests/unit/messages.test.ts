@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { parseMessage, stableError, trustedSender } from '../../src/messages';
 
-it('accepts only exact discriminated messages and bounded capture metadata', () => {
+it('accepts only exact discriminated messages and bounded v2 capture metadata', () => {
   expect(parseMessage({ type: 'GET_STATUS' })).toEqual({ type: 'GET_STATUS' });
   expect(parseMessage({ type: 'LOGOUT' })).toEqual({ type: 'LOGOUT' });
   for (const value of [
@@ -13,7 +13,21 @@ it('accepts only exact discriminated messages and bounded capture metadata', () 
     { type: 'CAPTURE_CURRENT_PAGE', input: { rawText: 'x' } },
   ])
     expect(parseMessage(value)).toBeNull();
-  const input = { clientOperationId: '11111111-1111-4111-8111-111111111111', rawText: 'hello', source: 'extension' };
+  const input = {
+    clientOperationId: '11111111-1111-4111-8111-111111111111',
+    rawText: 'hello',
+    sourceUrl: 'https://example.com/article',
+    entry: '初始追记',
+    tags: ['AI', '阅读'],
+    clientSnapshot: {
+      title: '标题',
+      description: '简介',
+      siteName: 'Example',
+      author: 'Alice',
+      coverImageUrl: 'https://cdn.example.com/cover.png',
+      readableMarkdown: '# 标题\n\n正文',
+    },
+  };
   const expected = { server: 'https://kb.example', identity: { id: 'u', username: 'w' } };
   expect(parseMessage({ type: 'CAPTURE_CURRENT_PAGE', input, expected })).not.toBeNull();
   expect(parseMessage({ type: 'CAPTURE_CURRENT_PAGE', input })).toBeNull();
@@ -31,11 +45,29 @@ it('accepts only exact discriminated messages and bounded capture metadata', () 
     { rawText: 'x'.repeat(20001) },
     { sourceUrl: 'file:///tmp/private' },
     { sourceUrl: 'https://u:p@example.com' },
-    { source: 'web' },
+    { source: 'extension' },
+    { note: 'legacy' },
+    { userTitle: 'legacy' },
     { browserPreview: { script: 'evil' } },
+    { tags: ['has space'] },
+    { clientSnapshot: { coverImageUrl: 'javascript:alert(1)' } },
+    { clientSnapshot: { readableMarkdown: 'a'.repeat(100_001) } },
   ])
     expect(parseMessage({ type: 'CAPTURE_CURRENT_PAGE', input: { ...input, ...extra }, expected })).toBeNull();
+
+  expect(
+    parseMessage({
+      type: 'CAPTURE_CURRENT_PAGE',
+      input: {
+        clientOperationId: input.clientOperationId,
+        rawText: 'note only',
+        clientSnapshot: { title: 'invalid without sourceUrl' },
+      },
+      expected,
+    }),
+  ).toBeNull();
 });
+
 it('rejects foreign extensions, content scripts, and unknown UI documents', () => {
   const popup = 'chrome-extension://our-id/src/popup/index.html';
   expect(trustedSender({ id: 'our-id', url: popup }, 'our-id', popup)).toBe(true);

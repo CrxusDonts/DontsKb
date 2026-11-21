@@ -23,9 +23,26 @@ export class DevicePollError extends SdkError {
     super('http', error.desc, { status: error.status, code: error.code });
   }
 }
-export type Capture = BackendComponents['schemas']['Capture'];
-export type CaptureInput = Omit<BackendComponents['schemas']['CaptureCreateRequest'], 'source' | 'assetIds' | 'tags'> &
-  Partial<Pick<BackendComponents['schemas']['CaptureCreateRequest'], 'source' | 'assetIds' | 'tags'>>;
+export type CaptureDetail = BackendComponents['schemas']['CaptureDetail'];
+export type CaptureCard = BackendComponents['schemas']['CaptureCard'];
+export type CaptureCreateResult = BackendComponents['schemas']['CaptureCreateResult'];
+export type CaptureInput = BackendComponents['schemas']['CaptureCreateRequest'];
+export type ClientSnapshotInput = BackendComponents['schemas']['ClientSnapshotRequest'];
+export type CapturePatchInput = BackendComponents['schemas']['CapturePatchRequest'];
+export type CapturePromoteInput = BackendComponents['schemas']['CapturePromoteRequest'];
+export type CapturePromoteResult = BackendComponents['schemas']['CapturePromoteResult'];
+export type CaptureListQuery = NonNullable<BackendOperations['listCaptures']['parameters']['query']>;
+export type CaptureListPage = BackendComponents['schemas']['CaptureListPage'];
+export type CaptureStats = BackendComponents['schemas']['CaptureStats'];
+export type CaptureTagList = BackendComponents['schemas']['CaptureTagList'];
+export type CaptureTagSummary = BackendComponents['schemas']['CaptureTagSummary'];
+export type CaptureEntry = BackendComponents['schemas']['CaptureEntry'];
+export type CaptureTag = BackendComponents['schemas']['CaptureTag'];
+export type CaptureAsset = BackendComponents['schemas']['CaptureAsset'];
+export type CaptureSnapshotSummary = BackendComponents['schemas']['CaptureSnapshotSummary'];
+export type CaptureSnapshotDetail = BackendComponents['schemas']['CaptureSnapshotDetail'];
+export type CaptureEnrichment = BackendComponents['schemas']['CaptureEnrichment'];
+export type CaptureReceipt = Pick<CaptureCreateResult, 'id' | 'revision'>;
 export type SessionRecord = LoginResult & { version: 1; protocol: 'java-opaque-v1'; origin: string; state: 'active' };
 /** Java Bearer 会话有有效期；持久化时要与其他会话分开，并用原子写入和排他锁保护。 */
 export interface SessionStore {
@@ -99,6 +116,19 @@ function sdkError(error: unknown): never {
   throw new SdkError('transport', '服务器请求失败。');
 }
 
+function createTimeoutSignal(signals: AbortSignal[], timeoutMs: number, pin?: () => unknown) {
+  const timeout = new AbortController();
+  const timer = setTimeout(() => {
+    void pin?.();
+    timeout.abort(new DOMException('The operation was aborted due to timeout', 'TimeoutError'));
+  }, timeoutMs);
+  return {
+    timeout: timeout.signal,
+    signal: AbortSignal.any([...signals, timeout.signal]),
+    dispose: () => clearTimeout(timer),
+  };
+}
+
 /** 只使用 Java 会话和接口；不读取旧 JWT、refresh、workspace 会话，也不回退到 Nest 接口。 */
 export function createClient(options: ClientOptions) {
   const baseUrl = normalizeBaseUrl(options.baseUrl);
@@ -136,32 +166,42 @@ export function createClient(options: ClientOptions) {
     const token = authenticated
       ? await persistence.withExclusiveLock(async () => (await readSession()).token)
       : undefined;
-    const timeout = AbortSignal.timeout(timeoutMs);
-    const signal = AbortSignal.any([request.signal, timeout, controller.signal]);
+    let pinnedRequest: Request | undefined;
+    const { timeout, signal, dispose } = createTimeoutSignal(
+      [request.signal, controller.signal],
+      timeoutMs,
+      () => pinnedRequest,
+    );
     const headers = new Headers(request.headers);
     if (token) headers.set('Authorization', `Bearer ${token}`);
     const path = new URL(request.url).pathname;
     const confirmingAsset = request.method === 'POST' && /^\/api\/v1\/assets\/uploads\/[^/]+\/complete$/.test(path);
     const committing = request.method === 'POST' && (path.endsWith('/edits/commit') || confirmingAsset);
     const retryHint = confirmingAsset ? '请使用已保存附件ID恢复上传。' : '请用同一计划和摘要重试。';
-    if (signal.aborted) throw new SdkError('abort', '请求尚未发送，已取消。');
-    const outgoing = new Request(request, {
-      headers,
-      signal,
-      credentials: 'omit',
-      redirect: 'error',
-      cache: 'no-store',
-    });
     let response: Response;
     try {
-      response = await fetcher(outgoing);
-    } catch (error) {
-      if (committing)
-        throw new SdkError('unknown_outcome', `提交请求已发送，结果未知；${retryHint}`, {
-          code: 'outcome_unknown',
-        });
-      if (signal.aborted) throw new SdkError(timeout.aborted ? 'timeout' : 'abort', '请求已取消或超时。');
-      return sdkError(error);
+      if (signal.aborted) throw new SdkError('abort', '请求尚未发送，已取消。');
+      const outgoing = new Request(request, {
+        headers,
+        signal,
+        credentials: 'omit',
+        redirect: 'error',
+        cache: 'no-store',
+      });
+      pinnedRequest = outgoing;
+      try {
+        response = await fetcher(outgoing);
+      } catch (error) {
+        if (committing)
+          throw new SdkError('unknown_outcome', `提交请求已发送，结果未知；${retryHint}`, {
+            code: 'outcome_unknown',
+          });
+        if (signal.aborted) throw new SdkError(timeout.aborted ? 'timeout' : 'abort', '请求已取消或超时。');
+        return sdkError(error);
+      }
+    } finally {
+      pinnedRequest = undefined;
+      dispose();
     }
     if (committing && response.status >= 500)
       throw new SdkError('unknown_outcome', `提交请求已发送，结果未知；${retryHint}`, {
@@ -481,45 +521,49 @@ export function createClient(options: ClientOptions) {
       search: (query: NonNullable<BackendOperations['globalSearch']['parameters']['query']>) =>
         call(client => client.GET('/api/v1/search', { params: { query } })),
       captures: {
-        previewDocument: (body: BackendComponents['schemas']['CapturePreviewRequest']) =>
-          call(client => client.POST('/api/v1/captures/document-previews', { body })),
-        documentPreview: (id: string) =>
-          call(client => client.GET('/api/v1/captures/document-previews/{id}', { params: { path: { id } } })),
-        confirmDocument: (id: string, digest: string) =>
-          call(client =>
-            client.POST('/api/v1/captures/document-previews/{id}/confirm', {
-              params: { path: { id } },
-              body: { digest },
-            }),
-          ),
-        batch: (body: BackendComponents['schemas']['CaptureBatchRequest']) =>
-          call(client => client.POST('/api/v1/captures/batch', { body })),
         create: (body: CaptureInput) =>
+          call(client => client.POST('/api/v1/captures', { body: structuredClone(body) })),
+        list: (query: CaptureListQuery = {}) => call(client => client.GET('/api/v1/captures', { params: { query } })),
+        get: (id: string) => call(client => client.GET('/api/v1/captures/{id}', { params: { path: { id } } })),
+        patch: (id: string, body: CapturePatchInput) =>
           call(client =>
-            client.POST('/api/v1/captures', {
-              body: { ...body, source: body.source ?? 'web', assetIds: body.assetIds ?? [], tags: body.tags ?? [] },
+            client.PATCH('/api/v1/captures/{id}', { params: { path: { id } }, body: structuredClone(body) }),
+          ),
+        addTag: (id: string, name: string) =>
+          call(client => client.POST('/api/v1/captures/{id}/tags', { params: { path: { id } }, body: { name } })),
+        removeTag: (id: string, name: string) =>
+          call(client => client.DELETE('/api/v1/captures/{id}/tags/{name}', { params: { path: { id, name } } })),
+        addEntry: (id: string, body: string) =>
+          call(client => client.POST('/api/v1/captures/{id}/entries', { params: { path: { id } }, body: { body } })),
+        updateEntry: (id: string, entryId: string, body: string) =>
+          call(client =>
+            client.PATCH('/api/v1/captures/{id}/entries/{entryId}', {
+              params: { path: { id, entryId } },
+              body: { body },
             }),
           ),
-        list: (query: NonNullable<BackendOperations['listCaptures']['parameters']['query']> = {}) =>
-          call(client => client.GET('/api/v1/captures', { params: { query } })),
-        listTags: () => call(client => client.GET('/api/v1/captures/tags')),
-        relatedDocuments: (id: string, limit = 3) =>
+        deleteEntry: (id: string, entryId: string) =>
           call(client =>
-            client.GET('/api/v1/captures/{id}/related-documents', { params: { path: { id }, query: { limit } } }),
+            client.DELETE('/api/v1/captures/{id}/entries/{entryId}', { params: { path: { id, entryId } } }),
           ),
-        get: (id: string) => call(client => client.GET('/api/v1/captures/{id}', { params: { path: { id } } })),
-        update: (id: string, body: BackendComponents['schemas']['CaptureEditRequest']) =>
-          call(client => client.PATCH('/api/v1/captures/{id}', { params: { path: { id } }, body })),
-        trash: (id: string, body: { baseRevision: number }) =>
-          call(client => client.POST('/api/v1/captures/{id}/trash', { params: { path: { id } }, body })),
-        restore: (id: string, body: { baseRevision: number }) =>
-          call(client => client.POST('/api/v1/captures/{id}/restore', { params: { path: { id } }, body })),
-        archive: (id: string, body: { baseRevision: number }) =>
-          call(client => client.POST('/api/v1/captures/{id}/archive', { params: { path: { id } }, body })),
-        unarchive: (id: string, body: { baseRevision: number }) =>
-          call(client => client.POST('/api/v1/captures/{id}/unarchive', { params: { path: { id } }, body })),
-        replaceLinks: (id: string, body: BackendComponents['schemas']['CaptureLinksRequest']) =>
-          call(client => client.PUT('/api/v1/captures/{id}/document-links', { params: { path: { id } }, body })),
+        trash: (id: string) => call(client => client.POST('/api/v1/captures/{id}/trash', { params: { path: { id } } })),
+        restore: (id: string) =>
+          call(client => client.POST('/api/v1/captures/{id}/restore', { params: { path: { id } } })),
+        deletePermanently: (id: string) =>
+          call(client => client.DELETE('/api/v1/captures/{id}', { params: { path: { id } } })),
+        refreshSnapshot: (id: string) =>
+          call(client => client.POST('/api/v1/captures/{id}/refresh-snapshot', { params: { path: { id } } })),
+        reEnrich: (id: string) =>
+          call(client => client.POST('/api/v1/captures/{id}/re-enrich', { params: { path: { id } } })),
+        promoteToDocument: (id: string, body?: CapturePromoteInput) =>
+          call(client =>
+            client.POST('/api/v1/captures/{id}/promote-document', {
+              params: { path: { id } },
+              ...(body !== undefined ? { body: structuredClone(body) } : {}),
+            }),
+          ),
+        listTags: () => call(client => client.GET('/api/v1/captures/tags')),
+        stats: () => call(client => client.GET('/api/v1/captures/stats')),
       },
       exchange: {
         preview(files: UploadFile[]) {
@@ -566,8 +610,10 @@ export function createClient(options: ClientOptions) {
           const bytes = input.bytes instanceof Blob ? input.bytes : new Blob([new Uint8Array(input.bytes)]);
           if (!settings.resumeAssetId && bytes.size > 6 * 1024 * 1024)
             throw new SdkError('invalid_input', '附件超过 6 MiB 上传上限。');
-          const timeout = AbortSignal.timeout(timeoutMs);
-          const signal = AbortSignal.any([controller.signal, timeout, ...(settings.signal ? [settings.signal] : [])]);
+          const { timeout, signal, dispose } = createTimeoutSignal(
+            [controller.signal, ...(settings.signal ? [settings.signal] : [])],
+            timeoutMs,
+          );
           try {
             return await uploadBackendAsset(
               api,
@@ -582,6 +628,8 @@ export function createClient(options: ClientOptions) {
             if (error instanceof SdkError && error.kind === 'unknown_outcome') throw error;
             if (signal.aborted) throw new SdkError(timeout.aborted ? 'timeout' : 'abort', '附件上传已取消或超时。');
             return sdkError(error);
+          } finally {
+            dispose();
           }
         },
         async download(id: string) {

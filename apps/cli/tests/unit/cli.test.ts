@@ -2,8 +2,8 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { main, profilePaths } from '../../src/cli.js';
 import { writeJsonAtomic } from '../../src/files.js';
-import { profilePaths, main } from '../../src/cli.js';
 
 let dir: string;
 beforeEach(async () => {
@@ -97,4 +97,213 @@ it('rejects unexpected arguments before invoking a write', async () => {
     }),
   ).toBe(2);
   expect(fetcher).not.toHaveBeenCalled();
+});
+
+it('prints self-explanatory v2 captures help and rejects retired v1 capture commands and flags', async () => {
+  const out = options();
+  const fetcher = vi.fn();
+  expect(await main(['--config-dir', dir, 'captures', '--help'], { ...out, fetch: fetcher })).toBe(0);
+  const help = out.output.join('');
+  for (const term of [
+    'captures create',
+    '--entry',
+    '--tag',
+    '--title',
+    '--view all|pinned|archived|trashed|random',
+    'captures pin|unpin|archive|unarchive',
+    'captures entry add',
+    'captures promote',
+    'captures trash',
+    'captures restore',
+    'captures stats',
+    'captures tags',
+  ])
+    expect(help).toContain(term);
+  for (const retired of ['--note', '--organization-state', 'document-preview', 'create-document', 'captures batch'])
+    expect(help).not.toContain(retired);
+
+  for (const cmd of [
+    ['captures', 'document-preview', '--file', 'req.json'],
+    ['captures', 'create-document', 'id', '--digest', 'd'],
+    ['captures', 'batch', '--file', 'req.json'],
+    ['captures', 'link', 'id', '--base-revision', '1'],
+    ['captures', 'update', 'id', '--base-revision', '1'],
+    ['captures', 'create', '--url', 'https://example.com', '--note', 'old'],
+    ['captures', 'list', '--organization-state', 'unorganized'],
+  ]) {
+    expect(await main(['--config-dir', dir, ...cmd], { ...options(), fetch: fetcher })).toBe(2);
+  }
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it('supports the full v2 captures command family against the v2 HTTP contract', async () => {
+  const paths = profilePaths(dir, 'default');
+  await writeJsonAtomic(paths.config, {
+    protocol: 'java-opaque-v1',
+    currentProfile: 'default',
+    profiles: { default: { baseUrl: 'https://java.example' } },
+  });
+  await writeJsonAtomic(paths.session, {
+    version: 1,
+    protocol: 'java-opaque-v1',
+    state: 'active',
+    origin: 'https://java.example',
+    token: 'private-device-token',
+    tokenType: 'Bearer',
+    expiresAt: '2099-01-01T00:00:00Z',
+    user: { id: 'owner', username: 'alice' },
+  });
+
+  const requests: { method: string; url: string; body: unknown }[] = [];
+  const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const req = new Request(input, init);
+    const textBody = req.method === 'GET' || req.method === 'DELETE' ? '' : await req.text();
+    requests.push({
+      method: req.method,
+      url: req.url,
+      body: textBody ? JSON.parse(textBody) : undefined,
+    });
+    if (req.method === 'DELETE' && /\/api\/v1\/captures\/cap-1$/.test(new URL(req.url).pathname))
+      return Response.json({ code: 'success', desc: '成功', data: null });
+    return Response.json({ code: 'success', desc: '成功', data: { id: 'cap-1', revision: 1 } });
+  });
+
+  const run = (args: string[]) => main(['--config-dir', dir, ...args], { ...options(), fetch: fetcher });
+
+  const opId = '00000000-0000-4000-8000-000000000001';
+  expect(
+    await run([
+      'captures',
+      'create',
+      '--url',
+      'https://example.com/post',
+      '--title',
+      '好文章',
+      '--entry',
+      '第一条追记',
+      '--tag',
+      '阅读',
+      '--tag',
+      'AI',
+      '--asset-id',
+      '00000000-0000-4000-8000-000000000002',
+      '--operation-id',
+      opId,
+    ]),
+  ).toBe(0);
+  expect(
+    await run([
+      'captures',
+      'list',
+      '--view',
+      'random',
+      '--kind',
+      'link',
+      '--tag',
+      'AI',
+      '--q',
+      '文章',
+      '--cursor',
+      'cur-1',
+      '--limit',
+      '12',
+    ]),
+  ).toBe(0);
+  expect(await run(['captures', 'get', 'cap-1'])).toBe(0);
+  expect(await run(['captures', 'pin', 'cap-1'])).toBe(0);
+  expect(await run(['captures', 'unpin', 'cap-1', '--base-revision', '2'])).toBe(0);
+  expect(await run(['captures', 'archive', 'cap-1'])).toBe(0);
+  expect(await run(['captures', 'unarchive', 'cap-1'])).toBe(0);
+  expect(await run(['captures', 'patch', 'cap-1', '--clear-title', '--pinned', 'true'])).toBe(0);
+  expect(await run(['captures', 'tag', 'add', 'cap-1', '--name', '架构'])).toBe(0);
+  expect(await run(['captures', 'tag', 'remove', 'cap-1', 'AI'])).toBe(0);
+  expect(await run(['captures', 'entry', 'add', 'cap-1', '--body', '补充想法'])).toBe(0);
+  expect(await run(['captures', 'entry', 'update', 'cap-1', 'entry-1', '--body', '更新想法'])).toBe(0);
+  expect(await run(['captures', 'entry', 'delete', 'cap-1', 'entry-1'])).toBe(0);
+  expect(await run(['captures', 'refresh-snapshot', 'cap-1'])).toBe(0);
+  expect(await run(['captures', 're-enrich', 'cap-1'])).toBe(0);
+  expect(await run(['captures', 'promote', 'cap-1', '--title', '正式页面', '--position', '0'])).toBe(0);
+  expect(await run(['captures', 'tags'])).toBe(0);
+  expect(await run(['captures', 'stats'])).toBe(0);
+  expect(await run(['captures', 'trash', 'cap-1'])).toBe(0);
+  expect(await run(['captures', 'restore', 'cap-1'])).toBe(0);
+  expect(await run(['captures', 'delete', 'cap-1'])).toBe(0);
+
+  expect(requests[0]).toEqual({
+    method: 'POST',
+    url: 'https://java.example/api/v1/captures',
+    body: {
+      clientOperationId: opId,
+      sourceUrl: 'https://example.com/post',
+      title: '好文章',
+      entry: '第一条追记',
+      tags: ['阅读', 'AI'],
+      assetIds: ['00000000-0000-4000-8000-000000000002'],
+    },
+  });
+  expect(requests[1]?.url).toBe(
+    'https://java.example/api/v1/captures?view=random&kind=link&tag=AI&q=%E6%96%87%E7%AB%A0&cursor=cur-1&limit=12',
+  );
+  expect(requests[3]).toEqual({
+    method: 'PATCH',
+    url: 'https://java.example/api/v1/captures/cap-1',
+    body: { pinned: true },
+  });
+  expect(requests[4]).toEqual({
+    method: 'PATCH',
+    url: 'https://java.example/api/v1/captures/cap-1',
+    body: { pinned: false, baseRevision: 2 },
+  });
+  expect(requests[5]?.body).toEqual({ archived: true });
+  expect(requests[6]?.body).toEqual({ archived: false });
+  expect(requests[7]?.body).toEqual({ clearTitle: true, pinned: true });
+  expect(requests[8]).toEqual({
+    method: 'POST',
+    url: 'https://java.example/api/v1/captures/cap-1/tags',
+    body: { name: '架构' },
+  });
+  expect(requests[9]).toEqual({
+    method: 'DELETE',
+    url: 'https://java.example/api/v1/captures/cap-1/tags/AI',
+    body: undefined,
+  });
+  expect(requests[10]).toEqual({
+    method: 'POST',
+    url: 'https://java.example/api/v1/captures/cap-1/entries',
+    body: { body: '补充想法' },
+  });
+  expect(requests[11]).toEqual({
+    method: 'PATCH',
+    url: 'https://java.example/api/v1/captures/cap-1/entries/entry-1',
+    body: { body: '更新想法' },
+  });
+  expect(requests[12]).toEqual({
+    method: 'DELETE',
+    url: 'https://java.example/api/v1/captures/cap-1/entries/entry-1',
+    body: undefined,
+  });
+  expect(requests[13]?.url).toBe('https://java.example/api/v1/captures/cap-1/refresh-snapshot');
+  expect(requests[14]?.url).toBe('https://java.example/api/v1/captures/cap-1/re-enrich');
+  expect(requests[15]).toEqual({
+    method: 'POST',
+    url: 'https://java.example/api/v1/captures/cap-1/promote-document',
+    body: { title: '正式页面', position: 0 },
+  });
+  expect(requests[16]?.url).toBe('https://java.example/api/v1/captures/tags');
+  expect(requests[17]?.url).toBe('https://java.example/api/v1/captures/stats');
+  expect(requests[18]).toEqual({
+    method: 'POST',
+    url: 'https://java.example/api/v1/captures/cap-1/trash',
+    body: undefined,
+  });
+  expect(requests[19]).toEqual({
+    method: 'POST',
+    url: 'https://java.example/api/v1/captures/cap-1/restore',
+    body: undefined,
+  });
+  expect(requests[20]).toEqual({
+    method: 'DELETE',
+    url: 'https://java.example/api/v1/captures/cap-1',
+    body: undefined,
+  });
 });
