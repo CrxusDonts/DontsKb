@@ -286,6 +286,17 @@ const workspaceRoute = createRoute({
   component: lazyRouteComponent(() => import('./routes/workspace-route'), 'WorkspaceRoute'),
 });
 
+const allDocsRoute = createRoute({
+  getParentRoute: () => knowledgeLayoutRoute,
+  path: '/all-docs',
+  beforeLoad: requireSession,
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(typeof search.tag === 'string' && search.tag.trim().length > 0 ? { tag: search.tag.trim() } : {}),
+    ...(typeof search.q === 'string' && search.q.length > 0 ? { q: search.q } : {}),
+  }),
+  component: lazyRouteComponent(() => import('./routes/all-docs-route'), 'AllDocsRoute'),
+});
+
 function captureSearch(search: Record<string, unknown>): CaptureFilters {
   const normalized = filtersFromSearch(search);
   const filters = captureFiltersFromState(normalized);
@@ -381,7 +392,7 @@ const routeTree = rootRoute.addChildren([
   toolRoute,
   settingsRoute,
   publishingRoute,
-  knowledgeLayoutRoute.addChildren([workspaceRoute, documentRoute]),
+  knowledgeLayoutRoute.addChildren([workspaceRoute, allDocsRoute, documentRoute]),
   capturesRoute,
   captureDetailRoute,
   authorizeDeviceRoute,

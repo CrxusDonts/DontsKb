@@ -1,0 +1,112 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { PeekDocumentDialog } from '../../../../src/features/documents/peek-document-dialog';
+import type { DocumentTagsApi } from '../../../../src/features/documents/tags/use-document-tags';
+import type { DocumentApi, DocumentSnapshot } from '../../../../src/features/documents/use-document';
+
+const snapshot: DocumentSnapshot = {
+  id: 'doc-child',
+  ownerId: 'workspace-1',
+  title: '目标预览文档',
+  content: {
+    type: 'doc',
+    content: [
+      {
+        type: 'paragraph',
+        attrs: { blockId: 'p-1' },
+        content: [{ type: 'text', text: '这是只读就地预览的正文内容。' }],
+      },
+    ],
+  },
+  contentSchemaVersion: 10,
+  revision: 3,
+  updatedAt: '2026-11-20T10:00:00.000Z',
+};
+
+function makeApi(overrides: Partial<DocumentApi> = {}): DocumentApi {
+  return {
+    getDocument: vi.fn(async () => snapshot),
+    updateDocument: vi.fn(async ({ baseRevision }) => ({ revision: baseRevision + 1 })),
+    createDocument: vi.fn(async () => snapshot),
+    listDocumentTree: vi.fn(async () => [
+      { id: 'doc-parent', workspaceId: 'workspace-1', title: '架构笔记', parentId: null, sortOrder: '00000001' },
+      {
+        id: 'doc-child',
+        workspaceId: 'workspace-1',
+        title: '目标预览文档',
+        parentId: 'doc-parent',
+        sortOrder: '00000001',
+      },
+    ]),
+    listBacklinks: vi.fn(async () => []),
+    moveDocument: vi.fn(async () => []),
+    ...overrides,
+  };
+}
+
+describe('PeekDocumentDialog', () => {
+  it('renders document title, path, word count, tags and read-only content without mutating drafts', async () => {
+    const api = makeApi();
+    const tagsApi: DocumentTagsApi = {
+      listWorkspaceTags: vi.fn(async () => []),
+      listDocumentTags: vi.fn(async () => [{ id: 't-1', name: '架构', normalizedName: '架构' }]),
+      replaceDocumentTags: vi.fn(async () => []),
+    };
+    const onClose = vi.fn();
+    const onOpenFullPage = vi.fn();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <PeekDocumentDialog
+          documentId="doc-child"
+          targetBlockId="p-1"
+          api={api}
+          tagsApi={tagsApi}
+          workspaceId="workspace-1"
+          onClose={onClose}
+          onOpenFullPage={onOpenFullPage}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByRole('heading', { name: '目标预览文档' })).toBeVisible();
+    await waitFor(() => expect(screen.getByText('架构笔记')).toBeVisible());
+    expect(screen.getByText('14 字')).toBeVisible();
+    expect(await screen.findByText('架构')).toBeVisible();
+    expect(await screen.findByText('这是只读就地预览的正文内容。')).toBeVisible();
+    expect(api.updateDocument).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: '在当前页打开' }));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onOpenFullPage).toHaveBeenCalledWith('doc-child', 'p-1');
+  });
+
+  it('reuses cached queryClient data without hitting getDocument again', async () => {
+    const api = makeApi();
+    const tagsApi: DocumentTagsApi = {
+      listWorkspaceTags: vi.fn(async () => []),
+      listDocumentTags: vi.fn(async () => []),
+      replaceDocumentTags: vi.fn(async () => []),
+    };
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(['document', 'doc-child'], snapshot);
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <PeekDocumentDialog
+          documentId="doc-child"
+          api={api}
+          tagsApi={tagsApi}
+          onClose={vi.fn()}
+          onOpenFullPage={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByRole('heading', { name: '目标预览文档' })).toBeVisible();
+    expect(api.getDocument).not.toHaveBeenCalled();
+  });
+});

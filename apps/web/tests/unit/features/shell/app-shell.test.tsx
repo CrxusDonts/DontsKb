@@ -315,3 +315,44 @@ it('keeps the collection list interactive beside a reading panel at laptop width
   expect(screen.getByRole('button', { name: '打开另一张卡片' })).toBeVisible();
   expect(screen.getByRole('complementary', { name: '收集详情' })).toBeVisible();
 });
+
+it('resizes the desktop right panel within 320px–560px, persists width, and resets on double click', () => {
+  viewport(1440);
+  render(
+    <AppShell
+      sidebar={<div />}
+      layout={{ ...initial, rightPanel: 'details' }}
+      dispatch={vi.fn()}
+      rightPanelLabel="页面详情"
+      rightPanel={<div>详情内容</div>}
+    >
+      <div>正文</div>
+    </AppShell>,
+  );
+  const handle = screen.getByRole('separator', { name: '调整右侧面板宽度' });
+  expect(handle).toHaveAttribute('aria-valuenow', '340');
+
+  fireEvent.pointerDown(handle, { button: 0, clientX: 1000 });
+  fireEvent.pointerMove(window, { clientX: 880 });
+  fireEvent.pointerUp(window);
+  expect(handle).toHaveAttribute('aria-valuenow', '460');
+  expect(localStorage.getItem('dontskb:shell-right-panel-width')).toBe('460');
+
+  fireEvent.pointerDown(handle, { button: 0, clientX: 880 });
+  fireEvent.pointerMove(window, { clientX: 400 });
+  fireEvent.pointerUp(window);
+  expect(handle).toHaveAttribute('aria-valuenow', '560');
+
+  fireEvent.doubleClick(handle);
+  expect(handle).toHaveAttribute('aria-valuenow', '340');
+  expect(localStorage.getItem('dontskb:shell-right-panel-width')).toBeNull();
+});
+
+it('toggles scroll-aware top bar appearance with seamlessAtTop and scrolled props', () => {
+  const { rerender } = render(<TopBar title="标题" seamlessAtTop scrolled={false} />);
+  const banner = screen.getByRole('banner');
+  expect(banner).toHaveAttribute('data-scrolled', 'false');
+  expect(banner).toHaveAttribute('data-seamless-top', 'true');
+  rerender(<TopBar title="标题" seamlessAtTop scrolled />);
+  expect(banner).toHaveAttribute('data-scrolled', 'true');
+});

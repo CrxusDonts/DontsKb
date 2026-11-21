@@ -82,6 +82,22 @@ it('navigates the tree by keyboard without opening pages or expanding on title c
   expect(screen.queryByRole('button', { name: 'child' })).not.toBeInTheDocument();
 });
 
+it('attaches application/x-dontskb-document payload on drag start for Agent composer drops', () => {
+  render(
+    <SortablePageTree
+      items={[{ ...treeItem('alpha', 'workspace-1', 'a'), title: '产品架构设计' }]}
+      onMoveDocument={async () => undefined}
+    />,
+  );
+  const row = screen.getByRole('treeitem', { name: '产品架构设计' });
+  const setData = vi.fn();
+  fireEvent.dragStart(row, { dataTransfer: { setData, effectAllowed: 'none' } });
+  expect(setData).toHaveBeenCalledWith(
+    'application/x-dontskb-document',
+    JSON.stringify({ id: 'alpha', title: '产品架构设计' }),
+  );
+});
+
 it('opens a target-specific context menu without navigating and restores focus on Escape', async () => {
   const open = vi.fn();
   const createPage = vi.fn();

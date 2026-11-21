@@ -2,12 +2,14 @@ import { backendData } from '@dontskb/api-client';
 import type { EditorDocument } from '@dontskb/editor';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
+import { cn } from '@dontskb/ui/kit/cn';
+import { Kbd } from '@dontskb/ui/kit/kbd';
 import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { QueryClientContext } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
-import { Check, Ellipsis, Info, Sparkles } from 'lucide-react';
+import { Check, Ellipsis, Info, Maximize2, Minimize2, Sparkles } from 'lucide-react';
 import {
   lazy,
   type ReactNode,
@@ -16,15 +18,18 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
 import { useBackendClient } from '../../app/providers';
+import { queryKeys } from '../../app/query-keys';
 import { useThemePreference } from '../../app/theme';
 import { getPlatform } from '../../platform/runtime';
 import { isImeComposing } from '../../ui/ime';
 import { useAccountId } from '../auth/account-scope';
 import type { SaveStatus } from '../documents/editing/save-controller';
+import { PeekDocumentContext, type PeekDocumentController } from '../documents/peek-document-dialog';
 import type { ReferenceTargets } from '../documents/references/document-references';
 import type { BacklinksState } from '../documents/references/use-backlinks';
 import type { DocumentTagsApi } from '../documents/tags/use-document-tags';
@@ -53,11 +58,16 @@ import { DocumentTitleInput } from './document-title-input';
 import { DocumentBreadcrumbs } from './navigation/document-breadcrumbs';
 import type { ContextTab } from './panels/context-panel';
 import { readingWidthWillChangeEvent, useReadingFontPreference, useReadingWidthPreference } from './reading-preference';
+import { documentTreeQueryKey } from './tree/use-document-tree';
 import '../../styles/base.css';
 
 const ReferencesSummary = lazy(() =>
   import('../documents/references/references-summary').then(m => ({ default: m.ReferencesSummary })),
 );
+const PeekDocumentDialog = lazy(() =>
+  import('../documents/peek-document-dialog').then(m => ({ default: m.PeekDocumentDialog })),
+);
+const FloatingEdgeToc = lazy(() => import('./panels/floating-edge-toc').then(m => ({ default: m.FloatingEdgeToc })));
 const ExportDialog = lazy(() => import('../exports/export-dialog').then(m => ({ default: m.ExportDialog })));
 const HtmlPageDialog = lazy(() => import('../html/html-page-dialog').then(m => ({ default: m.HtmlPageDialog })));
 const ImportDialog = lazy(() => import('../imports/import-dialog').then(m => ({ default: m.ImportDialog })));
@@ -93,7 +103,8 @@ export interface WorkspaceShellProps {
   sidebarContext?: ReactNode | ((closeSidebar: () => void) => ReactNode);
   pageTopBar?: ReactNode;
   collectionTitle?: string;
-  contentLayout?: 'document' | 'collection' | 'home' | 'settings' | 'agent';
+  contentLayout?: 'document' | 'collection' | 'home' | 'all-docs' | 'settings' | 'agent';
+  activeTag?: string | undefined;
   beforeWorkspaceNavigation?: (() => Promise<boolean>) | undefined;
   documentTitle?: string | undefined;
   documentRevision?: number | undefined;
@@ -111,6 +122,7 @@ export interface WorkspaceShellProps {
   referenceTargets?: ReferenceTargets | undefined;
   tagsApi?: DocumentTagsApi | undefined;
   onCreatePage?: ((parentId: string | null) => void) | undefined;
+  onCreatePageWithTitle?: ((title: string) => void | Promise<void>) | undefined;
   createPageBusy?: boolean | undefined;
   createPageError?: string | null | undefined;
   onDocumentTitleChange?: ((title: string) => void) | undefined;
@@ -140,6 +152,7 @@ export function WorkspaceShell({
   pageTopBar,
   collectionTitle = '收集箱',
   contentLayout = 'document',
+  activeTag,
   beforeWorkspaceNavigation,
   documentTitle = '未命名页面',
   documentRevision,
@@ -157,6 +170,7 @@ export function WorkspaceShell({
   referenceTargets,
   tagsApi,
   onCreatePage,
+  onCreatePageWithTitle,
   createPageBusy = false,
   createPageError,
   onDocumentTitleChange,
@@ -232,7 +246,19 @@ export function WorkspaceShell({
   const moreTrigger = useRef<HTMLButtonElement>(null);
   const moreFocusTransfer = useRef(false);
   const documentLayout = contentLayout === 'document';
-  const contextOpen = documentLayout && layout.rightPanel === 'details';
+  const focusMode = documentLayout && Boolean(layout.focusMode);
+  const contextOpen = documentLayout && !focusMode && layout.rightPanel === 'details';
+  const [topBarScrolled, setTopBarScrolled] = useState(false);
+  const [peekTarget, setPeekTarget] = useState<{ documentId: string; blockId?: string | undefined } | null>(null);
+  const peekController = useMemo<PeekDocumentController>(
+    () => ({
+      openPeek: (documentId, blockId) => {
+        if (!documentId) return;
+        setPeekTarget({ documentId, blockId });
+      },
+    }),
+    [],
+  );
   const [htmlWorkspace, setHtmlWorkspace] = useState<string | null>(null);
   const [htmlOpenError, setHtmlOpenError] = useState<string | null>(null);
   const [searchInput, setSearchInput] = useState(searchQuery ?? '');
@@ -269,7 +295,43 @@ export function WorkspaceShell({
   const openTrash = () => void navigate(utilityHref('trash'));
   useEffect(() => {
     dispatch({ type: 'setDrawer', open: false });
-  }, [currentDocumentId]);
+    setTopBarScrolled(false);
+  }, [currentDocumentId, contentLayout]);
+  useEffect(() => {
+    if (!documentLayout && layout.focusMode) {
+      dispatch({ type: 'setFocusMode', active: false });
+    }
+  }, [documentLayout, layout.focusMode, dispatch]);
+  useEffect(() => {
+    if (!documentLayout) return;
+    const onFocusKeyDown = (event: KeyboardEvent) => {
+      if (isImeComposing(event)) return;
+      if ((event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f') {
+        if (document.querySelector('[role="dialog"], dialog[open]')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        dispatch({ type: 'toggleFocusMode' });
+        return;
+      }
+      if (event.key === 'Escape' && focusMode && !event.defaultPrevented) {
+        if (
+          document.querySelector(
+            '[role="dialog"], dialog[open], [role="menu"], [role="listbox"], [data-slot="popover-content"]',
+          )
+        ) {
+          return;
+        }
+        const target = event.target instanceof Element ? event.target : null;
+        if (target?.closest('input, textarea, select, [contenteditable="true"], [role="textbox"]')) {
+          return;
+        }
+        event.preventDefault();
+        dispatch({ type: 'setFocusMode', active: false });
+      }
+    };
+    window.addEventListener('keydown', onFocusKeyDown, true);
+    return () => window.removeEventListener('keydown', onFocusKeyDown, true);
+  }, [documentLayout, focusMode, dispatch]);
   useEffect(() => {
     setSearchInput(searchQuery ?? '');
     if (searchQuery !== undefined) {
@@ -283,7 +345,7 @@ export function WorkspaceShell({
     dispatch,
     onSearch: openSearch,
     onCreatePage:
-      onCreatePage && !createPageBusy && (contentLayout === 'home' || documentLayout)
+      onCreatePage && !createPageBusy && (contentLayout === 'home' || contentLayout === 'all-docs' || documentLayout)
         ? () => onCreatePage(null)
         : undefined,
     onShortcuts: openShortcuts,
@@ -506,6 +568,26 @@ export function WorkspaceShell({
       </span>
     </Tooltip>
   );
+  const createPageWithTitle =
+    onCreatePageWithTitle ??
+    (queryClient && (onOpenDocument || router)
+      ? async (title: string) => {
+          const trimmed = title.trim();
+          if (!trimmed) return;
+          if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return;
+          const { createEmptyDocument } = await import('@dontskb/editor');
+          const created = await htmlDocumentApi.createDocument({
+            title: trimmed,
+            content: createEmptyDocument(crypto.randomUUID()),
+            parentId: null,
+          });
+          queryClient.setQueryData(queryKeys.documents.detail(created.id), created);
+          void queryClient.invalidateQueries({ queryKey: documentTreeQueryKey });
+          if (onOpenDocument) await onOpenDocument(created.id);
+          else if (router)
+            await router.navigate({ to: '/documents/$documentId', params: { documentId: created.id }, search: {} });
+        }
+      : undefined);
   const paletteCommands: PaletteCommand[] = [
     ...(createHtml ? [{ id: 'open-html', label: '打开 HTML 文件', group: '创建' as const, run: createHtml }] : []),
     ...(onCreatePage
@@ -519,6 +601,15 @@ export function WorkspaceShell({
         void (async () => {
           if (!beforeWorkspaceNavigation || (await beforeWorkspaceNavigation())) setImportOpen(true);
         })();
+      },
+    },
+    {
+      id: 'all-docs',
+      label: '全部文档',
+      group: '前往',
+      keywords: ['文档列表', '标签', 'all docs'],
+      run: () => {
+        void navigate('/all-docs');
       },
     },
     ...shellCommands({
@@ -557,7 +648,7 @@ export function WorkspaceShell({
             ) : (
               sidebarContext
             )
-          ) : contentLayout === 'home' || documentLayout ? (
+          ) : contentLayout === 'home' || contentLayout === 'all-docs' || documentLayout ? (
             <Suspense
               fallback={
                 <div aria-hidden="true" className="space-y-2 px-1.5 py-1">
@@ -576,6 +667,9 @@ export function WorkspaceShell({
             >
               <KnowledgeSidebar
                 isHome={contentLayout === 'home'}
+                isAllDocs={contentLayout === 'all-docs'}
+                activeTag={activeTag}
+                tagsApi={tagsApi}
                 onNavigate={href => {
                   void navigate(href);
                 }}
@@ -639,6 +733,8 @@ export function WorkspaceShell({
             tagsApi={tagsApi}
             searchApi={searchApi}
             commands={paletteCommands}
+            onCreatePageWithTitle={createPageWithTitle}
+            onPeekDocument={peekController.openPeek}
             onQueryChange={query => {
               setSearchInput(query);
               onSearchQueryChange?.(query.length ? query : undefined);
@@ -658,6 +754,23 @@ export function WorkspaceShell({
             onOpenDocument={async (id, blockId) => {
               searchSelection.current = true;
               await onOpenDocument?.(id, blockId);
+            }}
+          />
+        </Suspense>
+      )}
+      {peekTarget && (
+        <Suspense fallback={null}>
+          <PeekDocumentDialog
+            documentId={peekTarget.documentId}
+            targetBlockId={peekTarget.blockId}
+            api={api}
+            tagsApi={tagsApi}
+            workspaceId={accountScope}
+            onClose={() => setPeekTarget(null)}
+            onPeekDocument={peekController.openPeek}
+            onOpenFullPage={async (id, blockId) => {
+              if (onOpenDocument) await onOpenDocument(id, blockId);
+              else await navigate(`/documents/${id}${blockId ? `?block=${encodeURIComponent(blockId)}` : ''}`);
             }}
           />
         </Suspense>
@@ -710,11 +823,14 @@ export function WorkspaceShell({
             sidebar={sidebar}
             layout={layout}
             dispatch={dispatch}
+            onMainScroll={documentLayout ? scrollTop => setTopBarScrolled(scrollTop >= 48) : undefined}
             topBar={
-              contentLayout === 'agent' ? (
+              focusMode ? undefined : contentLayout === 'agent' ? (
                 pageTopBar
               ) : (
                 <TopBar
+                  seamlessAtTop={documentLayout}
+                  scrolled={topBarScrolled}
                   title={
                     documentLayout ? (
                       <div className="flex min-w-0 items-center gap-1 text-kb-fg">
@@ -729,6 +845,8 @@ export function WorkspaceShell({
                       </div>
                     ) : contentLayout === 'home' ? (
                       '首页'
+                    ) : contentLayout === 'all-docs' ? (
+                      '全部文档'
                     ) : contentLayout === 'collection' ? (
                       collectionTitle
                     ) : (
@@ -750,11 +868,22 @@ export function WorkspaceShell({
                               />
                             </div>
                           )}
+                        <div className="hidden md:block">
+                          <Tooltip content="专注模式" shortcut="⌘⇧F">
+                            <IconButton
+                              label="进入专注模式"
+                              icon={<Maximize2 aria-hidden="true" />}
+                              aria-pressed={focusMode}
+                              onClick={() => dispatch({ type: 'toggleFocusMode' })}
+                            />
+                          </Tooltip>
+                        </div>
                         <Tooltip content="Agent" shortcut="⌘J">
                           <IconButton
                             label="与 Agent 讨论这篇文章"
                             icon={<Sparkles aria-hidden="true" />}
                             aria-expanded={layout.rightPanel === 'agent'}
+                            className={cn(layout.rightPanel === 'agent' && 'bg-kb-tint text-kb-primary')}
                             onClick={() => dispatch({ type: 'togglePanel', panel: 'agent' })}
                           />
                         </Tooltip>
@@ -764,6 +893,7 @@ export function WorkspaceShell({
                               label={contextOpen ? '收起页面详情' : '展开页面详情'}
                               icon={<Info aria-hidden="true" />}
                               aria-expanded={contextOpen}
+                              className={cn(contextOpen && 'bg-kb-tint text-kb-primary')}
                               onClick={() => dispatch({ type: 'togglePanel', panel: 'details' })}
                             />
                           </Tooltip>
@@ -900,6 +1030,7 @@ export function WorkspaceShell({
                   <ContextPanel
                     embedded
                     onCollapse={closePanel}
+                    onSwitchToAgent={() => dispatch({ type: 'togglePanel', panel: 'agent' })}
                     editorRoot={shellRef}
                     documentId={documentLoading ? undefined : currentDocumentId}
                     documentRevision={documentLoading ? undefined : documentRevision}
@@ -914,27 +1045,62 @@ export function WorkspaceShell({
                   />
                 </Suspense>
               ) : layout.rightPanel === 'agent' && contentLayout !== 'settings' ? (
-                <ShellAgentPanel
-                  visible
-                  selection={agentSelection}
-                  onSelectionConsumed={() => setAgentSelection(undefined)}
-                  onOpenFullPage={href =>
-                    void navigate(href).then(accepted => {
-                      if (accepted) closePanel();
-                    })
-                  }
-                  currentDocument={
-                    currentDocumentId && documentRevision
-                      ? { id: currentDocumentId, title: documentTitle, revision: documentRevision }
-                      : undefined
-                  }
-                  beforeConfirm={beforeAgentApply}
-                  onClose={closePanel}
-                />
+                <div className="flex h-full min-h-0 flex-col">
+                  {documentLayout && (
+                    <div className="flex h-8 shrink-0 items-center justify-between border-b border-kb-line bg-kb-subtle/40 px-2.5">
+                      <span className="text-[11.5px] font-medium text-kb-fg-muted">助手模式</span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        type="button"
+                        className="h-6 gap-1 px-2 text-[11.5px] text-kb-fg-muted hover:text-kb-fg"
+                        onClick={() => dispatch({ type: 'togglePanel', panel: 'details' })}
+                      >
+                        <Info size={12} aria-hidden="true" />
+                        切换到页面详情
+                      </Button>
+                    </div>
+                  )}
+                  <div className="min-h-0 flex-1">
+                    <ShellAgentPanel
+                      visible
+                      selection={agentSelection}
+                      onSelectionConsumed={() => setAgentSelection(undefined)}
+                      onOpenFullPage={href =>
+                        void navigate(href).then(accepted => {
+                          if (accepted) closePanel();
+                        })
+                      }
+                      currentDocument={
+                        currentDocumentId && documentRevision
+                          ? { id: currentDocumentId, title: documentTitle, revision: documentRevision }
+                          : undefined
+                      }
+                      beforeConfirm={beforeAgentApply}
+                      onClose={closePanel}
+                    />
+                  </div>
+                </div>
               ) : null
             }
             {...collectionPanelProps}
           >
+            {focusMode && (
+              <div className="fixed top-3 right-4 z-30">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  type="button"
+                  aria-label="退出专注模式"
+                  onClick={() => dispatch({ type: 'setFocusMode', active: false })}
+                  className="kb-glass gap-1.5 rounded-full border border-kb-line/80 px-3 text-xs text-kb-fg-muted opacity-70 shadow-xs transition-opacity duration-200 hover:text-kb-fg hover:opacity-100 focus-visible:opacity-100"
+                >
+                  <Minimize2 size={13} aria-hidden="true" />
+                  <span>退出专注</span>
+                  <Kbd className="ml-0.5 text-[10px]">⌘⇧F</Kbd>
+                </Button>
+              </div>
+            )}
             {htmlOpenError && (
               <p role="alert" className="px-6 text-kb-danger">
                 {htmlOpenError}
@@ -959,9 +1125,11 @@ export function WorkspaceShell({
                     ? 'settings-canvas w-full min-w-0 [&>.editor-slot]:min-h-0'
                     : contentLayout === 'home'
                       ? 'workspace-home-canvas w-full min-w-0 max-w-[1280px]'
-                      : contentLayout === 'collection'
-                        ? 'collection-canvas mx-auto my-6 w-full min-w-0 max-w-[1440px] px-6 has-[.inbox-workspace]:my-0 has-[.inbox-workspace]:flex has-[.inbox-workspace]:max-w-none has-[.inbox-workspace]:flex-1 has-[.inbox-workspace]:flex-col has-[.inbox-workspace]:px-0 [&>.editor-slot:has(.inbox-workspace)]:flex [&>.editor-slot:has(.inbox-workspace)]:flex-1 [&>.editor-slot:has(.inbox-workspace)]:flex-col'
-                        : `writing-canvas box-border mx-auto mb-12 w-full min-w-0 px-5 md:px-10 pt-9 ${readingWidth === 'wide' ? 'max-w-none' : 'max-w-[680px]'}`
+                      : contentLayout === 'all-docs'
+                        ? 'workspace-all-docs-canvas mx-auto w-full min-w-0 max-w-[1280px]'
+                        : contentLayout === 'collection'
+                          ? 'collection-canvas mx-auto my-6 w-full min-w-0 max-w-[1440px] px-6 has-[.inbox-workspace]:my-0 has-[.inbox-workspace]:flex has-[.inbox-workspace]:max-w-none has-[.inbox-workspace]:flex-1 has-[.inbox-workspace]:flex-col has-[.inbox-workspace]:px-0 [&>.editor-slot:has(.inbox-workspace)]:flex [&>.editor-slot:has(.inbox-workspace)]:flex-1 [&>.editor-slot:has(.inbox-workspace)]:flex-col'
+                          : `writing-canvas box-border mx-auto mb-12 w-full min-w-0 px-5 md:px-10 pt-9 ${readingWidth === 'wide' ? 'max-w-none' : 'max-w-[680px]'}`
                 }
                 data-reading-width={readingWidth}
                 data-reading-font={readingFont}
@@ -986,7 +1154,7 @@ export function WorkspaceShell({
                   />
                 )}
                 {currentDocumentId &&
-                  contentLayout !== 'collection' &&
+                  contentLayout === 'document' &&
                   (documentLoading ? (
                     <div aria-hidden="true" className="mb-[22px] flex min-h-5 items-center gap-3">
                       <Skeleton className="h-3.5 w-14 rounded-full bg-kb-subtle" />
@@ -1004,6 +1172,9 @@ export function WorkspaceShell({
                         content={documentContent}
                         targets={referenceTargets}
                         backlinks={backlinks}
+                        tagsApi={tagsApi}
+                        showTags
+                        onOpenTag={tag => void navigate(`/all-docs?tag=${encodeURIComponent(tag)}`)}
                         onOpen={tab => {
                           selectContextTab(tab);
                           expandContext();
@@ -1052,6 +1223,16 @@ export function WorkspaceShell({
                 </div>
               </article>
             )}
+            {documentLayout && !documentLoading && (focusMode || layout.rightPanel === null) && (
+              <Suspense fallback={null}>
+                <FloatingEdgeToc
+                  documentId={currentDocumentId}
+                  content={documentContent}
+                  editorRoot={shellRef}
+                  onOpen={openFromPanel}
+                />
+              </Suspense>
+            )}
           </AppShell>
           {documentLayout && !documentLoading && (
             <Suspense fallback={null}>
@@ -1077,7 +1258,7 @@ export function WorkspaceShell({
       <CollectionPanelSlotContext.Provider
         value={{ container: collectionContainer, open: openCollectionPanel, close: closeCollectionPanel }}
       >
-        {shell}
+        <PeekDocumentContext.Provider value={peekController}>{shell}</PeekDocumentContext.Provider>
       </CollectionPanelSlotContext.Provider>
     </PageActionSlotContext.Provider>
   );

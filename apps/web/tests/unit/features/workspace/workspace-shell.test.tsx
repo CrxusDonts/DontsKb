@@ -594,3 +594,43 @@ it('renders the current collection state as its top bar title', () => {
   expect(screen.getByText('已归档')).toBeVisible();
   expect(screen.queryByText('未整理')).not.toBeInTheDocument();
 });
+
+it('updates top bar scroll state at 48px threshold and supports focus mode with Cmd+Shift+F and safe Escape', async () => {
+  render(
+    <WorkspaceShell currentDocumentId="doc-1" documentTitle="写作文档" editor={<input aria-label="输入测试" />} />,
+  );
+
+  const banner = screen.getByRole('banner');
+  expect(banner).toHaveAttribute('data-scrolled', 'false');
+  const main = screen.getByRole('main');
+  fireEvent.scroll(main, { target: { scrollTop: 64 } });
+  expect(banner).toHaveAttribute('data-scrolled', 'true');
+  fireEvent.scroll(main, { target: { scrollTop: 12 } });
+  expect(banner).toHaveAttribute('data-scrolled', 'false');
+
+  fireEvent.keyDown(window, { key: 'f', metaKey: true, shiftKey: true });
+  expect(screen.getByRole('button', { name: '退出专注模式' })).toBeVisible();
+  expect(screen.queryByRole('banner')).not.toBeInTheDocument();
+
+  const input = screen.getByRole('textbox', { name: '输入测试' });
+  input.focus();
+  fireEvent.keyDown(input, { key: 'Escape' });
+  expect(screen.getByRole('button', { name: '退出专注模式' })).toBeVisible();
+
+  input.blur();
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(screen.queryByRole('button', { name: '退出专注模式' })).not.toBeInTheDocument();
+  expect(screen.getByRole('banner')).toBeVisible();
+});
+
+it('switches smoothly between page details and Agent from the right panel header', async () => {
+  render(<WorkspaceShell currentDocumentId="doc-1" editor={<div />} />);
+  await userEvent.click(screen.getByRole('button', { name: '展开页面详情' }));
+  expect(screen.getByRole('complementary', { name: '页面详情' })).toBeVisible();
+
+  await userEvent.click(await screen.findByRole('button', { name: '切换到 Agent 面板' }));
+  expect(screen.getByRole('complementary', { name: 'Agent' })).toBeVisible();
+
+  await userEvent.click(screen.getByRole('button', { name: '切换到页面详情' }));
+  expect(screen.getByRole('complementary', { name: '页面详情' })).toBeVisible();
+});

@@ -1,7 +1,7 @@
 import type { EditorDocument } from '@dontskb/editor';
 import { IconButton } from '@dontskb/ui/kit/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dontskb/ui/kit/tabs';
-import { History, Info, PanelRight, X } from 'lucide-react';
+import { History, Info, PanelRight, Sparkles, X } from 'lucide-react';
 import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import { EmptyState } from '../../../ui/empty-state';
 import { isImeComposing } from '../../../ui/ime';
@@ -32,6 +32,7 @@ interface ContextPanelProps {
   history?: ReactNode | undefined;
   activeTab?: ContextTab | undefined;
   onActiveTabChange?: ((tab: ContextTab) => void) | undefined;
+  onSwitchToAgent?: (() => void) | undefined;
 }
 
 const tabLabels: Record<ContextTab, string> = {
@@ -65,6 +66,7 @@ export function ContextPanel({
   history,
   activeTab: controlledActiveTab,
   onActiveTabChange,
+  onSwitchToAgent,
 }: ContextPanelProps) {
   const panelRef = useRef<HTMLElement>(null);
   const present = useContextPanelMotion(open, panelRef);
@@ -97,7 +99,17 @@ export function ContextPanel({
         <span className="flex items-center gap-2 text-[13px] font-semibold">
           <PanelRight size={16} aria-hidden="true" /> 页面详情与关系
         </span>
-        <IconButton label="关闭页面详情面板" icon={<X aria-hidden="true" />} onClick={onCollapse} />
+        <div className="flex items-center gap-0.5">
+          {onSwitchToAgent && (
+            <IconButton
+              label="切换到 Agent 面板"
+              title="切换到 Agent (⌘J)"
+              icon={<Sparkles aria-hidden="true" />}
+              onClick={onSwitchToAgent}
+            />
+          )}
+          <IconButton label="关闭页面详情面板" icon={<X aria-hidden="true" />} onClick={onCollapse} />
+        </div>
       </div>
 
       <Tabs value={activeTab} onValueChange={value => selectTab(value as ContextTab)} className="min-h-0 flex-1 gap-2">

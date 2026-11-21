@@ -24,7 +24,7 @@ import {
 } from '@dontskb/ui/kit/dropdown-menu';
 import { hotkeysCoreFeature, type ItemInstance, syncDataLoaderFeature } from '@headless-tree/core';
 import { useTree } from '@headless-tree/react';
-import { ChevronRight, Ellipsis, Folder, FolderOpen } from 'lucide-react';
+import { ChevronRight, Ellipsis, Folder, FolderOpen, GripVertical } from 'lucide-react';
 import { type CSSProperties, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { isImeComposing } from '../../../ui/ime';
 import { isUnnamedDocument } from '../../navigation/document-display-title';
@@ -50,7 +50,8 @@ class PageRowPointerSensor extends PointerSensor {
       handler: (event, options) => {
         if (
           event.nativeEvent.pointerType === 'touch' ||
-          (event.target instanceof Element && event.target.closest('.page-collapse-button, .page-more-actions'))
+          (event.target instanceof Element &&
+            event.target.closest('.page-collapse-button, .page-more-actions, .page-drag-reference'))
         )
           return false;
         return PointerSensor.activators[0]!.handler(event, options);
@@ -326,6 +327,12 @@ function SortablePageRow({
       aria-describedby={attributes['aria-describedby']}
       data-dragging={isDragging}
       onPointerDown={event => listeners?.onPointerDown?.(event)}
+      onDragStart={event => {
+        const payload = JSON.stringify({ id: item.id, title });
+        event.dataTransfer?.setData('application/x-dontskb-document', payload);
+        event.dataTransfer?.setData('text/plain', title);
+        if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copyMove';
+      }}
       onClick={() => treeItem.setFocused()}
       onFocus={() => treeItem.setFocused()}
       onContextMenu={event => {
@@ -410,7 +417,15 @@ function SortablePageRow({
             }}
           />
         </div>
-        <span className="page-row-actions sticky right-0 z-2 self-stretch ml-auto grid w-6! shrink-0 place-items-center bg-inherit! before:hidden pointer-coarse:w-11!">
+        <span className="page-row-actions sticky right-0 z-2 self-stretch ml-auto flex shrink-0 items-center bg-inherit! before:hidden">
+          <span
+            draggable
+            aria-hidden="true"
+            title="拖拽到 Agent 输入框引用此页面"
+            className="page-drag-reference inline-grid h-8 w-4 shrink-0 cursor-grab place-items-center rounded-[7px] text-kb-fg-faint opacity-0 transition-opacity duration-150 motion-reduce:transition-none group-hover:opacity-75 hover:opacity-100 hover:bg-white/45 active:cursor-grabbing [[data-theme=dark]_&]:hover:bg-white/5"
+          >
+            <GripVertical size={12} aria-hidden="true" />
+          </span>
           <button
             type="button"
             className="page-more-actions inline-grid h-8 w-6 shrink-0 cursor-pointer place-items-center rounded-[9px] border-0 bg-transparent p-0 text-kb-fg-muted opacity-0 transition-opacity duration-150 motion-reduce:transition-none group-hover:opacity-100 group-focus-within:opacity-100 group-aria-selected:opacity-100 hover:bg-white/45 [[data-theme=dark]_&]:hover:bg-white/5 focus-visible:ring-[3px] focus-visible:ring-kb-ring [@media(hover:none)]:opacity-100 pointer-coarse:size-11 pointer-coarse:opacity-100"

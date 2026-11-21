@@ -174,3 +174,27 @@ it('hides empty favorites and renders a muted retry on failure', async () => {
   await userEvent.click(within(group).getByRole('button', { name: '重试' }));
   expect(retry).toHaveBeenCalledOnce();
 });
+
+it('navigates to all-docs and expands collapsible workspace tags in KnowledgeSidebar', async () => {
+  const navigate = vi.fn();
+  const tagsApi = {
+    listWorkspaceTags: vi.fn(async () => [{ id: 't-1', name: '设计', normalizedName: '设计' }]),
+    listDocumentTags: vi.fn(async () => []),
+    replaceDocumentTags: vi.fn(async () => []),
+  };
+  render(<KnowledgeSidebar isHome={false} workspaceId="owner" tagsApi={tagsApi} onNavigate={navigate} />, {
+    wrapper: QueryWrapper,
+  });
+
+  await userEvent.click(screen.getByRole('link', { name: '全部文档' }));
+  expect(navigate).toHaveBeenCalledWith('/all-docs');
+
+  const tagsToggle = screen.getByRole('button', { name: '标签' });
+  expect(tagsToggle).toHaveAttribute('aria-expanded', 'false');
+  await userEvent.click(tagsToggle);
+  expect(tagsToggle).toHaveAttribute('aria-expanded', 'true');
+
+  const tagLink = await screen.findByRole('link', { name: '设计' });
+  await userEvent.click(tagLink);
+  expect(navigate).toHaveBeenCalledWith('/all-docs?tag=%E8%AE%BE%E8%AE%A1');
+});

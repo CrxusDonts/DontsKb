@@ -162,3 +162,51 @@ it('reads the Java business envelope and native editor content without the retir
   expect(await screen.findByText('Java 正文摘要')).toBeVisible();
   expect(screen.getByText('Java 页面')).toBeVisible();
 });
+
+it('triggers Peek View from the hover card button and on Alt+click without normal navigation', async () => {
+  const peek = vi.fn();
+  const open = vi.fn();
+  const targetId = '00000000-0000-4000-8000-000000000002';
+  editor = new Editor({
+    extensions: createEditorExtensions(),
+    content: {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            {
+              type: 'internalLink',
+              attrs: { targetDocumentId: targetId, targetBlockId: 'blk-2', label: 'Peek Link' },
+            },
+          ],
+        },
+      ],
+    },
+  });
+  render(
+    <>
+      <EditorContent editor={editor} />
+      <PagePreview
+        editor={editor}
+        loadDocument={async () => ({
+          title: 'Target',
+          content: { type: 'doc', content: [{ type: 'text', text: 'Body' }] },
+        })}
+        onOpenDocument={open}
+        onPeekDocument={peek}
+      />
+    </>,
+  );
+  const anchor = editor.view.dom.querySelector('a')!;
+  fireEvent.focusIn(anchor);
+  await screen.findByText('Body');
+  fireEvent.click(screen.getByRole('button', { name: '就地预览' }));
+  expect(peek).toHaveBeenCalledWith(targetId, 'blk-2');
+  expect(open).not.toHaveBeenCalled();
+
+  peek.mockClear();
+  fireEvent.click(anchor, { altKey: true });
+  expect(peek).toHaveBeenCalledWith(targetId, 'blk-2');
+  expect(open).not.toHaveBeenCalled();
+});

@@ -3,16 +3,15 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { type ReactNode, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { DocumentApi } from '../../../../src/features/documents/use-document';
 import type { DocumentTagsApi } from '../../../../src/features/documents/tags/use-document-tags';
-
-import { CommandPalette, type PaletteCommand } from '../../../../src/features/shell/command-palette';
-import { useShellShortcuts } from '../../../../src/features/shell/use-shell-shortcuts';
+import type { DocumentApi } from '../../../../src/features/documents/use-document';
 import type {
   DocumentSearchApi,
   DocumentSearchPage,
   DocumentSearchResult,
 } from '../../../../src/features/search/use-document-search';
+import { CommandPalette, type PaletteCommand } from '../../../../src/features/shell/command-palette';
+import { useShellShortcuts } from '../../../../src/features/shell/use-shell-shortcuts';
 import { deferred } from '../../../support/deferred';
 
 const navigation = vi.hoisted(() => ({
@@ -591,4 +590,49 @@ it('keeps the palette open when Escape cancels IME composition or reports keyCod
   fireEvent.compositionEnd(input);
   fireEvent.keyDown(input, { key: 'Escape', keyCode: 229 });
   expect(screen.getByRole('dialog', { name: '命令面板' })).toBeVisible();
+});
+
+it('shows a live preview pane and quick-creates a page when no exact title matches', async () => {
+  const onCreatePageWithTitle = vi.fn();
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  queryClient.setQueryData(['document', 'document-1'], {
+    id: 'document-1',
+    title: 'Architecture notes',
+    content: {
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: '来自缓存的实时预览正文摘要。' }] }],
+    },
+    contentSchemaVersion: 10,
+    revision: 1,
+    updatedAt: '2026-11-20T09:00:00.000Z',
+  });
+  const onOpenChange = vi.fn();
+  render(
+    <QueryClientProvider client={queryClient}>
+      <CommandPalette
+        open
+        query="新想法"
+        onQueryChange={vi.fn()}
+        onOpenChange={onOpenChange}
+        onOpenDocument={vi.fn()}
+        onCreatePageWithTitle={onCreatePageWithTitle}
+        searchApi={{
+          searchDocuments: async () => ({
+            items: [result()],
+            nextCursor: null,
+          }),
+        }}
+        commands={[]}
+      />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByRole('option', { name: /Architecture notes/ })).toBeVisible();
+  const preview = screen.getByRole('complementary', { name: '结果预览' });
+  expect(preview).toHaveTextContent('来自缓存的实时预览正文摘要。');
+
+  const createButton = screen.getByRole('button', { name: '新建页面「新想法」' });
+  expect(createButton).toBeVisible();
+  await userEvent.click(createButton);
+  expect(onOpenChange).toHaveBeenCalledWith(false);
 });

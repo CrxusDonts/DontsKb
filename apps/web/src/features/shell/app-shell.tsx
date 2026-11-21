@@ -4,9 +4,25 @@ import { usePrefersReducedMotion } from '@dontskb/ui/kit/motion';
 import { Sheet, SheetContent, SheetTitle } from '@dontskb/ui/kit/sheet';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Menu, PanelLeft } from 'lucide-react';
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type PointerEvent as ReactPointerEvent,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { isImeComposing } from '../../ui/ime';
-import type { ShellLayout, ShellLayoutAction } from './shell-layout-state';
+import {
+  clampRightPanelWidth,
+  DEFAULT_RIGHT_PANEL_WIDTH,
+  MAX_RIGHT_PANEL_WIDTH,
+  MIN_RIGHT_PANEL_WIDTH,
+  readInitialRightPanelWidth,
+  rightPanelWidthKey,
+  type ShellLayout,
+  type ShellLayoutAction,
+} from './shell-layout-state';
 
 export interface AppShellProps {
   sidebar: ReactNode;
@@ -17,6 +33,7 @@ export interface AppShellProps {
   rightPanelLabel?: string;
   rightPanelSize?: 'utility' | 'reading';
   onCloseRightPanel?: () => void;
+  onMainScroll?: ((scrollTop: number) => void) | undefined;
   layout: ShellLayout;
   dispatch: (action: ShellLayoutAction) => void;
   mobileNav?: ReactNode;
@@ -69,6 +86,7 @@ export function AppShell({
   rightPanelLabel = '右侧面板',
   rightPanelSize = 'utility',
   onCloseRightPanel,
+  onMainScroll,
   layout,
   dispatch,
   mobileNav,
@@ -79,11 +97,52 @@ export function AppShell({
   const readingPanel = rightPanelSize === 'reading';
   const inlinePanel = readingPanel ? readingWide : wide;
   const reducedMotion = usePrefersReducedMotion();
-  const panelOpen = (rightPanelOpen ?? layout.rightPanel !== null) && rightPanel != null;
-  const drawerOpen = !desktop && layout.mobileDrawerOpen;
+  const focusMode = Boolean(layout.focusMode);
+  const sidebarCollapsed = layout.sidebarCollapsed || focusMode;
+  const panelOpen = !focusMode && (rightPanelOpen ?? layout.rightPanel !== null) && rightPanel != null;
+  const drawerOpen = !desktop && !focusMode && layout.mobileDrawerOpen;
   const panelModal = !inlinePanel && panelOpen && !drawerOpen;
+  const [rightPanelWidth, setRightPanelWidth] = useState(() => readInitialRightPanelWidth());
+  const [resizingPanel, setResizingPanel] = useState(false);
+  const resizeCleanupRef = useRef<(() => void) | null>(null);
   const drawerTrigger = useRef<HTMLElement | null>(null);
   const panelTrigger = useRef<HTMLElement | null>(null);
+  const persistRightPanelWidth = (width: number) => {
+    try {
+      if (width === DEFAULT_RIGHT_PANEL_WIDTH) window.localStorage.removeItem(rightPanelWidthKey);
+      else window.localStorage.setItem(rightPanelWidthKey, String(width));
+    } catch {
+      // 存储受限时仍允许本次会话调整宽度。
+    }
+  };
+  const updateRightPanelWidth = (width: number) => {
+    const clamped = clampRightPanelWidth(width);
+    setRightPanelWidth(clamped);
+    persistRightPanelWidth(clamped);
+  };
+  const startRightPanelResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || readingPanel || !inlinePanel || !panelOpen) return;
+    event.preventDefault();
+    resizeCleanupRef.current?.();
+    const startX = event.clientX;
+    const startWidth = rightPanelWidth;
+    setResizingPanel(true);
+    const onMove = (moveEvent: PointerEvent) => {
+      updateRightPanelWidth(startWidth + (startX - moveEvent.clientX));
+    };
+    const cleanup = () => {
+      setResizingPanel(false);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', cleanup);
+      window.removeEventListener('pointercancel', cleanup);
+      resizeCleanupRef.current = null;
+    };
+    resizeCleanupRef.current = cleanup;
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', cleanup);
+    window.addEventListener('pointercancel', cleanup);
+  };
+  useEffect(() => () => resizeCleanupRef.current?.(), []);
   const rememberFocus = (target: typeof panelTrigger) => {
     const active = document.activeElement;
     const visible = (selector: string) =>
@@ -143,7 +202,7 @@ export function AppShell({
     )
       event.preventDefault();
   };
-  const sidebarButton = !desktop ? (
+  const sidebarButton = focusMode ? null : !desktop ? (
     <Tooltip content="打开侧栏">
       <IconButton
         label="打开侧栏"
@@ -152,7 +211,7 @@ export function AppShell({
         onClick={() => dispatch({ type: 'setDrawer', open: true })}
       />
     </Tooltip>
-  ) : layout.sidebarCollapsed ? (
+  ) : sidebarCollapsed ? (
     <Tooltip content="展开侧栏" shortcut="⌘\\">
       <IconButton
         label="展开侧栏"
@@ -174,60 +233,105 @@ export function AppShell({
         @keyframes kb-shell-panel-out { from { transform: translateX(0); } to { transform: translateX(var(--kb-shell-offset)); } }
       `}</style>
       <div
+        data-focus-mode={focusMode ? 'true' : undefined}
         className={cn(
           'bg-kb-shell flex h-dvh box-border overflow-hidden font-kb-ui text-[13px] text-kb-fg',
           desktop ? 'gap-2 p-2' : 'p-0',
+          resizingPanel && 'select-none cursor-col-resize',
         )}
         inert={drawerOpen || panelModal}
       >
         {desktop && (
           <div
             data-shell-layout-transition
-            className={cn(
-              'shrink-0 overflow-hidden',
-              widthTransition,
-              layout.sidebarCollapsed ? '-mr-2 w-0' : 'w-[232px]',
-            )}
-            inert={layout.sidebarCollapsed || navigationDisabled}
-            aria-hidden={layout.sidebarCollapsed || undefined}
+            className={cn('shrink-0 overflow-hidden', widthTransition, sidebarCollapsed ? '-mr-2 w-0' : 'w-[232px]')}
+            inert={sidebarCollapsed || navigationDisabled}
+            aria-hidden={sidebarCollapsed || undefined}
           >
             <div className="flex h-full w-[232px] min-h-0 flex-col">{sidebar}</div>
           </div>
         )}
         <div
           className={cn(
-            'workspace-main bg-kb-surface flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
+            'workspace-main bg-kb-surface relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
             desktop ? 'rounded-kb-surface shadow-kb-surface' : 'rounded-none',
-            !desktop && mobileNav != null && 'pb-[calc(58px+env(safe-area-inset-bottom))]',
+            !desktop && mobileNav != null && !focusMode && 'pb-[calc(58px+env(safe-area-inset-bottom))]',
           )}
         >
-          <div className={cn('flex min-w-0 shrink-0 items-center', !desktop && 'bg-kb-shell')}>
-            {sidebarButton && <div className="shrink-0 pl-2">{sidebarButton}</div>}
-            <div className="min-w-0 flex-1">{topBar}</div>
-          </div>
-          <main className="kb-content-enter flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">{children}</main>
+          {(sidebarButton || topBar != null) && (
+            <div className={cn('flex min-w-0 shrink-0 items-center', !desktop && 'bg-kb-shell')}>
+              {sidebarButton && <div className="shrink-0 pl-2">{sidebarButton}</div>}
+              <div className="min-w-0 flex-1">{topBar}</div>
+            </div>
+          )}
+          <main
+            className="kb-content-enter relative flex min-h-0 min-w-0 flex-1 flex-col overflow-auto"
+            onScroll={onMainScroll ? event => onMainScroll(event.currentTarget.scrollTop) : undefined}
+          >
+            {children}
+          </main>
         </div>
         {inlinePanel && (
           <aside
             data-shell-layout-transition
+            data-resizing={resizingPanel ? 'true' : undefined}
             role="complementary"
             aria-label={rightPanelLabel}
             aria-hidden={!panelOpen || undefined}
             inert={!panelOpen}
             className={cn(
-              'bg-kb-surface rounded-kb-surface shadow-kb-surface shrink-0 overflow-hidden',
-              widthTransition,
-              panelOpen ? (readingPanel ? 'w-[clamp(420px,40vw,640px)]' : 'w-[340px]') : '-ml-2 w-0',
+              'bg-kb-surface rounded-kb-surface shadow-kb-surface relative shrink-0 overflow-hidden',
+              !resizingPanel && widthTransition,
+              panelOpen ? (readingPanel ? 'w-[clamp(420px,40vw,640px)]' : '') : '-ml-2 w-0',
             )}
+            style={panelOpen && !readingPanel ? { width: `${rightPanelWidth}px` } : undefined}
           >
+            {panelOpen && !readingPanel && (
+              <div
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="调整右侧面板宽度"
+                aria-valuemin={MIN_RIGHT_PANEL_WIDTH}
+                aria-valuemax={MAX_RIGHT_PANEL_WIDTH}
+                aria-valuenow={rightPanelWidth}
+                tabIndex={0}
+                title="拖拽调整宽度，双击重置默认宽度"
+                onPointerDown={startRightPanelResize}
+                onDoubleClick={() => updateRightPanelWidth(DEFAULT_RIGHT_PANEL_WIDTH)}
+                onKeyDown={event => {
+                  if (event.key === 'ArrowLeft') {
+                    event.preventDefault();
+                    updateRightPanelWidth(rightPanelWidth + 16);
+                  } else if (event.key === 'ArrowRight') {
+                    event.preventDefault();
+                    updateRightPanelWidth(rightPanelWidth - 16);
+                  } else if (event.key === 'Home') {
+                    event.preventDefault();
+                    updateRightPanelWidth(DEFAULT_RIGHT_PANEL_WIDTH);
+                  }
+                }}
+                className="group absolute inset-y-0 left-0 z-10 flex w-2 cursor-col-resize items-center justify-start focus-visible:outline-hidden"
+              >
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'h-full w-[2px] transition-colors duration-150',
+                    resizingPanel
+                      ? 'bg-kb-primary'
+                      : 'bg-transparent group-hover:bg-kb-primary/45 group-focus-visible:bg-kb-primary',
+                  )}
+                />
+              </div>
+            )}
             <div
-              className={cn('flex h-full min-h-0 flex-col', readingPanel ? 'w-[clamp(420px,40vw,640px)]' : 'w-[340px]')}
+              className={cn('flex h-full min-h-0 flex-col', readingPanel ? 'w-[clamp(420px,40vw,640px)]' : '')}
+              style={!readingPanel ? { width: `${rightPanelWidth}px` } : undefined}
             >
               {panelOpen && rightPanel}
             </div>
           </aside>
         )}
-        {!desktop && mobileNav != null && (
+        {!desktop && mobileNav != null && !focusMode && (
           <div
             data-slot="mobile-nav"
             inert={navigationDisabled}

@@ -975,7 +975,7 @@ describe('DocumentPage', () => {
     await expect(drafts.get('doc-1')).resolves.toBeUndefined();
   });
 
-  it('loads document tags only after the Properties panel is opened', async () => {
+  it('renders document tags inline under the title and loads workspace suggestions when Properties opens', async () => {
     const api = new TestDocumentApi();
     const tagsApi = {
       listWorkspaceTags: vi.fn(async () => []),
@@ -985,14 +985,15 @@ describe('DocumentPage', () => {
     renderPage({ api, tagsApi, drafts: new MemoryDraftRepository() });
     await waitForEditorText('Server content');
 
-    expect(tagsApi.listDocumentTags).not.toHaveBeenCalled();
+    expect(await screen.findByText('TypeScript')).toBeVisible();
+    expect(tagsApi.listDocumentTags).toHaveBeenCalledWith('doc-1');
     expect(tagsApi.listWorkspaceTags).not.toHaveBeenCalled();
 
     await openPageDetails();
     await userEvent.click(screen.getByRole('tab', { name: '属性' }));
 
-    expect(await screen.findByText('TypeScript')).toBeVisible();
-    expect(tagsApi.listDocumentTags).toHaveBeenCalledWith('doc-1');
+    const propertiesPanel = screen.getByRole('tabpanel', { name: '属性' });
+    expect(await within(propertiesPanel).findByText('TypeScript')).toBeVisible();
     expect(tagsApi.listWorkspaceTags).toHaveBeenCalledWith(undefined);
   });
 
@@ -1015,7 +1016,7 @@ describe('DocumentPage', () => {
     const tagInput = await screen.findByRole('combobox', { name: '添加标签' });
 
     await userEvent.type(tagInput, 'Pending{Enter}');
-    expect(await screen.findByText('Pending')).toBeVisible();
+    expect(await within(screen.getByRole('tabpanel', { name: '属性' })).findByText('Pending')).toBeVisible();
     const editor = screen.getByRole('textbox', { name: '正文编辑器' });
     await waitFor(() => expect(editor).toHaveAttribute('contenteditable', 'true'));
     await userEvent.click(editor);
@@ -1030,7 +1031,7 @@ describe('DocumentPage', () => {
     await userEvent.click(screen.getByRole('tab', { name: '反向链接' }));
     await openPageDetails();
     await userEvent.click(screen.getByRole('tab', { name: '属性' }));
-    expect(await screen.findByText('Pending')).toBeVisible();
+    expect(await within(screen.getByRole('tabpanel', { name: '属性' })).findByText('Pending')).toBeVisible();
     const reopenedInput = screen.getByRole('combobox', { name: '添加标签' });
     expect(reopenedInput).toHaveAttribute('aria-busy', 'true');
 
@@ -1040,7 +1041,7 @@ describe('DocumentPage', () => {
     serverTags = [{ name: 'Pending', normalizedName: 'pending' }];
     await act(async () => finishTagSave(serverTags));
     await waitFor(() => expect(reopenedInput).toHaveAttribute('aria-busy', 'false'));
-    expect(screen.getByText('Pending')).toBeVisible();
+    expect(within(screen.getByRole('tabpanel', { name: '属性' })).getByText('Pending')).toBeVisible();
   });
 
   it('rolls back and reports a tag PUT failure after the Properties editor remounts', async () => {
@@ -1062,18 +1063,18 @@ describe('DocumentPage', () => {
 
     const input = await screen.findByRole('combobox', { name: '添加标签' });
     await userEvent.type(input, 'Optimistic{Enter}');
-    expect(await screen.findByText('Optimistic')).toBeVisible();
+    expect(await within(screen.getByRole('tabpanel', { name: '属性' })).findByText('Optimistic')).toBeVisible();
 
     await openPageDetails();
     await userEvent.click(screen.getByRole('tab', { name: '反向链接' }));
     await openPageDetails();
     await userEvent.click(screen.getByRole('tab', { name: '属性' }));
-    expect(await screen.findByText('Optimistic')).toBeVisible();
+    expect(await within(screen.getByRole('tabpanel', { name: '属性' })).findByText('Optimistic')).toBeVisible();
 
     await act(async () => failTagSave(new Error('network unavailable')));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('无法保存标签');
-    expect(screen.getByText('Keep')).toBeVisible();
+    expect(within(screen.getByRole('tabpanel', { name: '属性' })).getByText('Keep')).toBeVisible();
     expect(screen.queryByText('Optimistic')).not.toBeInTheDocument();
   });
 

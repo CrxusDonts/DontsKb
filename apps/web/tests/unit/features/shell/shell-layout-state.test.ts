@@ -1,10 +1,16 @@
 import {
+  clampRightPanelWidth,
+  DEFAULT_RIGHT_PANEL_WIDTH,
+  MAX_RIGHT_PANEL_WIDTH,
+  MIN_RIGHT_PANEL_WIDTH,
+  readInitialRightPanelWidth,
   readInitialShellLayout,
+  rightPanelWidthKey,
   type ShellLayout,
   shellLayoutReducer,
 } from '../../../../src/features/shell/shell-layout-state';
 
-const initial: ShellLayout = { sidebarCollapsed: false, rightPanel: null, mobileDrawerOpen: false };
+const initial: ShellLayout = { sidebarCollapsed: false, rightPanel: null, mobileDrawerOpen: false, focusMode: false };
 
 function storage(values: Record<string, string>): Pick<Storage, 'getItem'> {
   return { getItem: key => values[key] ?? null };
@@ -34,9 +40,61 @@ describe('shell layout state', () => {
   });
 
   it('toggles the sidebar and closes the panel independently', () => {
-    const state: ShellLayout = { sidebarCollapsed: true, rightPanel: 'agent', mobileDrawerOpen: true };
+    const state: ShellLayout = {
+      sidebarCollapsed: true,
+      rightPanel: 'agent',
+      mobileDrawerOpen: true,
+      focusMode: false,
+    };
     expect(shellLayoutReducer(state, { type: 'toggleSidebar' })).toEqual({ ...state, sidebarCollapsed: false });
     expect(shellLayoutReducer(state, { type: 'closePanel' })).toEqual({ ...state, rightPanel: null });
+  });
+
+  it('toggles focus mode without discarding sidebar or panel preferences and exits on sidebar/panel actions', () => {
+    const state: ShellLayout = {
+      sidebarCollapsed: false,
+      rightPanel: 'details',
+      mobileDrawerOpen: true,
+      focusMode: false,
+    };
+    const focused = shellLayoutReducer(state, { type: 'toggleFocusMode' });
+    expect(focused).toEqual({
+      sidebarCollapsed: false,
+      rightPanel: 'details',
+      mobileDrawerOpen: false,
+      focusMode: true,
+    });
+    expect(shellLayoutReducer(focused, { type: 'setFocusMode', active: false })).toEqual({
+      sidebarCollapsed: false,
+      rightPanel: 'details',
+      mobileDrawerOpen: false,
+      focusMode: false,
+    });
+    expect(shellLayoutReducer(focused, { type: 'toggleSidebar' })).toEqual({
+      sidebarCollapsed: false,
+      rightPanel: 'details',
+      mobileDrawerOpen: false,
+      focusMode: false,
+    });
+    expect(shellLayoutReducer(focused, { type: 'togglePanel', panel: 'agent' })).toEqual({
+      sidebarCollapsed: false,
+      rightPanel: 'agent',
+      mobileDrawerOpen: false,
+      focusMode: false,
+    });
+  });
+
+  it('clamps and restores right panel width within 320px–560px', () => {
+    expect(clampRightPanelWidth(200)).toBe(MIN_RIGHT_PANEL_WIDTH);
+    expect(clampRightPanelWidth(700)).toBe(MAX_RIGHT_PANEL_WIDTH);
+    expect(clampRightPanelWidth(420.6)).toBe(421);
+    expect(clampRightPanelWidth(Number.NaN)).toBe(DEFAULT_RIGHT_PANEL_WIDTH);
+
+    expect(readInitialRightPanelWidth(storage({}))).toBe(DEFAULT_RIGHT_PANEL_WIDTH);
+    expect(readInitialRightPanelWidth(storage({ [rightPanelWidthKey]: '440' }))).toBe(440);
+    expect(readInitialRightPanelWidth(storage({ [rightPanelWidthKey]: '100' }))).toBe(MIN_RIGHT_PANEL_WIDTH);
+    expect(readInitialRightPanelWidth(storage({ [rightPanelWidthKey]: '999' }))).toBe(MAX_RIGHT_PANEL_WIDTH);
+    expect(readInitialRightPanelWidth(storage({ [rightPanelWidthKey]: 'bad' }))).toBe(DEFAULT_RIGHT_PANEL_WIDTH);
   });
 
   it('restores the supported preferences', () => {
@@ -47,7 +105,7 @@ describe('shell layout state', () => {
           'dontskb:shell-right-panel': 'details',
         }),
       ),
-    ).toEqual({ sidebarCollapsed: true, rightPanel: 'details', mobileDrawerOpen: false });
+    ).toEqual({ sidebarCollapsed: true, rightPanel: 'details', mobileDrawerOpen: false, focusMode: false });
     expect(readInitialShellLayout(storage({ 'dontskb:shell-sidebar-collapsed': 'false' }))).toEqual(initial);
   });
 

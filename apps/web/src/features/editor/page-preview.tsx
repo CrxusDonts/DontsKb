@@ -9,11 +9,13 @@ import { queryKeys } from '../../app/query-keys';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { authSession } from '../auth/auth-client';
 import type { DocumentSnapshot } from '../documents/document-contract';
+import { PeekDocumentContext } from '../documents/peek-document-dialog';
 
 type PreviewDocument = { title: string; content: unknown };
 type Props = {
   editor: Editor;
   onOpenDocument?: (documentId: string, blockId?: string) => void;
+  onPeekDocument?: (documentId: string, blockId?: string) => void;
   loadDocument?: (documentId: string, signal: AbortSignal) => Promise<PreviewDocument>;
 };
 
@@ -35,9 +37,13 @@ function summary(content: unknown): string {
   return text.trim() || '此页面暂无正文';
 }
 
-export function PagePreview({ editor, onOpenDocument, loadDocument }: Props) {
+export function PagePreview({ editor, onOpenDocument, onPeekDocument, loadDocument }: Props) {
   const client = useBackendClient();
   const queryClient = useContext(QueryClientContext);
+  const peekContext = useContext(PeekDocumentContext);
+  const peekDocument = onPeekDocument ?? peekContext?.openPeek;
+  const peekRef = useRef(peekDocument);
+  peekRef.current = peekDocument;
   const loader = useMemo(
     () =>
       loadDocument ??
@@ -101,6 +107,13 @@ export function PagePreview({ editor, onOpenDocument, loadDocument }: Props) {
     };
     const click = (event: MouseEvent) => {
       const target = link(event);
+      if (target && event.altKey && peekRef.current) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        dismiss();
+        peekRef.current(target.dataset.targetDocumentId ?? '', target.dataset.targetBlockId || undefined);
+        return;
+      }
       if (target && touch) {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -216,9 +229,23 @@ export function PagePreview({ editor, onOpenDocument, loadDocument }: Props) {
         )}
       </div>
       <div className="flex flex-wrap gap-2">
+        {peekDocument && (
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            onClick={() => {
+              peekDocument(anchor.dataset.targetDocumentId ?? '', anchor.dataset.targetBlockId || undefined);
+              dismiss();
+            }}
+          >
+            就地预览
+          </Button>
+        )}
         {onOpenDocument && (
           <Button
             type="button"
+            size="sm"
             onClick={() => {
               onOpenDocument?.(anchor.dataset.targetDocumentId ?? '', anchor.dataset.targetBlockId || undefined);
               dismiss();
@@ -229,6 +256,8 @@ export function PagePreview({ editor, onOpenDocument, loadDocument }: Props) {
         )}
         <Button
           type="button"
+          size="sm"
+          variant="ghost"
           onClick={() => {
             suppressed.current = anchor;
             anchor.focus();
