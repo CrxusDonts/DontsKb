@@ -8,7 +8,7 @@ Web 在 `/tool` 提供紧凑独立窗口，复用现有文章编辑控制器、�
 | --- | --- |
 | `/tool?mode=search&q=关键词` | 搜索文章；空关键词列出文章，可以新建 |
 | `/tool?mode=editor&documentId=ID&blockId=BLOCK` | 直接编辑文章，可定位块 |
-| `/tool?mode=inbox` | 收集箱与整理工作台，卡片在当前窗口展开 |
+| `/tool?mode=inbox` | 收集箱工作台（视图/类型快速切换、瀑布流/时间流与灯箱详情），支持当前窗口展开卡片与站内文章跳转 |
 | `/tool?mode=capture` | 快速收集，复用本机草稿、上传与未知写入结果重试 |
 
 `documentId`、`q` 和 `blockId` 均可省略。URL 中不传递 access token、refresh token 或待收集原文。登录沿用现有登录表单，并返回工具入口。Bearer JWT 仍只驻留内存，刷新凭据沿用同源 Web 存储；多个 WKWebView 由 Native 使用同一个 WKWebsiteDataStore。

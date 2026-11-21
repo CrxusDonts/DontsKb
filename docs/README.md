@@ -19,7 +19,7 @@
 | [使用指南](user-guide.md) | 打开即编辑、命令面板、收集箱、Agent、设置、发布与登录会话 |
 | [收藏、搜索筛选与版本对比](navigation-and-history.md) | 常用页面入口、组合搜索及恢复影响预览 |
 | [导入与回收站](imports-and-trash.md) | 批量导入、资源映射、页面子树删除与恢复 |
-| [收集卡片](capture-cards.md) | 多端收集、后台 AI 处理、卡片恢复与整理工作台 |
+| [收集卡片](capture-cards.md) | 多端收集、瀑布流与阅读灯箱、安全快照、AI 理解、轻追记与一步转正 |
 | [内置助手](internal-agent.md) | 模型与搜索设置、历史上下文、提案确认、Langfuse Cloud 和当前边界 |
 | [DontsTool 知识库插件](tool-plugin.md) | 紧凑文章编辑、收集箱、快速收集与 WKWebView bridge |
 | [macOS 桌面端](desktop.md) | 本机开发、Keychain、退出保护、打包与签名更新 |
@@ -32,7 +32,7 @@
 | [内容定义与分层校验](content-contracts.md) | 共享节点规则、局部校验、结构化错误与投影边界 |
 | [媒体操作与生命周期](media-operations.md) | 图片/图表替换、净变更摘要、孤立资源保护 |
 | [文档变更 API](content-changes-api.md) | 按块读取、预览、原子提交与幂等重试 |
-| [收集卡片 API](captures-api.md) | Java 卡片、预览、手工整理、回执及回收站 |
+| [收集卡片 API](captures-api.md) | Java 收集引擎 v2：卡片、视图分页、快照、AI 理解、追记、转正与回收站 |
 | [附件 API](assets-api.md) | 上传申请、完成校验、私有读取与错误响应 |
 | [浏览器扩展](../apps/browser-extension/README.md) | Chromium 开发者模式安装、设备授权、选区收集与队列 |
 | [Node.js SDK](../packages/sdk/README.md) | 认证会话、可恢复变更和附件流程 |

@@ -14,7 +14,7 @@
 
 ## 2. 当前证据与设计问题
 
-当前代码依据为 [公共组件规范](../../components.md)、[产品共识](../../product.md)、[公共主题](../../../packages/ui/src/tokens.css)、[Tailwind 映射](../../../packages/ui/src/tailwind.css)、[全局基础样式（原工作区布局）](../../../apps/web/src/styles/base.css)、[整理工作台](../../../apps/web/src/features/captures/capture-workbench.tsx)及[收集布局](../../../apps/web/src/features/captures/detail/capture-detail.tsx)。
+当前代码依据为 [公共组件规范](../../components.md)、[产品共识](../../product.md)、[公共主题](../../../packages/ui/src/tokens.css)、[Tailwind 映射](../../../packages/ui/src/tailwind.css)、[全局基础样式（原工作区布局）](../../../apps/web/src/styles/base.css)、[整理工作台](../../../apps/web/src/features/captures/capture-workbench.tsx)及原收集详情布局（历史文件 `apps/web/src/features/captures/detail/capture-detail.tsx`，现已演进为 `capture-detail-dialog.tsx`）。
 
 - 收集筛选、卡片和右侧操作栏使用同一 `bg-panel`。浅色 `--surface-panel` 为 `#eae8e2`，页面中多个大面积灰块争夺注意力。
 - 导航已有 `page-tree` 布局，新收集导航又增加独立的「收起整理筛选」文字行。标题同时出现在侧栏和内容区，顶部仍保留完整工作区标题高度。

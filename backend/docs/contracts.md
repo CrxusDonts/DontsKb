@@ -341,11 +341,7 @@ Markdown 扩展。OpenAPI 与正文约束继续随实现同步。
 - `GET /documents/{id}/backlinks` 返回当前双端归属活动引用及真实源块/上下文；`GET /documents/{id}/outbound-links`
   返回正文原有目标，不探测外部归属存在性。
 - `GET /search` 支持文档/收集、标签、子树、时间、实际块定位及跨业务keyset分页，见[搜索](features/search.md)。
-- 收集核心 CRUD、原始材料、CAS、幂等和状态分页见[收集箱](features/captures.md)；`POST /captures/document-previews` 与
-  `POST /captures/document-previews/{id}/confirm`
-  冻结材料及目标修订，确认以同一事务新建/追加和更新关联，具体路径与批量操作见[整理流程](features/capture-workflows.md)
-  。普通网页元数据在创建提交后后台首次抓取，`GET/POST /captures/{id}/url-preview`
-  检查状态或显式重试；只保存真实元数据，不改原文/业务修订、不转存远程图片，见[网页预览](features/capture-url-preview.md)。
+- 收集引擎 v2 接口位于 `/api/v1/captures/**`：支持幂等创建（含浏览器扩展 DOM 快照直传与附件尺寸解码）、`view` 视图游标分页/随机漫步、局部即时更新、`user`/`ai` 双源标签、flomo 式时间线轻追记、回收/恢复/永久删除、安全网页快照与封面转存刷新（`/refresh-snapshot`）、异步 AI 理解重跑（`/re-enrich`）及一步转正 `schemaVersion=4` 页面（`/promote-document`），完整契约见[收集引擎 v2](features/captures.md)与[收集接口片段](contracts/capture-openapi.yaml)。
 - 发布管理位于 `/publishing/**`：保存站点/文章草稿不公开；预览冻结来源与资料，
   `POST /publishing/publications {previewId,operationId}` 明确确认后生成独立不可变快照，私人原文后续变更不自动同步。站点与文章均有带
   CAS/幂等的 withdrawals；私有标签目录分页，tags/changes 对明确文章集合执行原子 CAS

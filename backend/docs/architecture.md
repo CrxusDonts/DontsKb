@@ -128,7 +128,7 @@ owner 与确切修订。无引用正文不解析可选附件 API。GET content-a
 
 ## 已实现链路与后续范围
 
-已实现：账号和独立设备会话、文档幂等创建与原子父位置、原生Tiptap正文v4直接保存与资源/块/链接投影、全局知识与收集检索、不可变历史与独立检查点、页面树与导航、回收恢复、标签与偏好、私有附件、收集与预览确认整理、普通网页元数据、快照发布及多文件/ZIP交换。当前已实际接入现有Web，并逐项完成真实Java联调；完整覆盖以[迁移矩阵](plans/2026-11-07-non-agent-migration.md)
+已实现：账号和独立设备会话、文档幂等创建与原子父位置、原生Tiptap正文v4直接保存与资源/块/链接投影、全局知识与收集检索、不可变历史与独立检查点、页面树与导航、回收恢复、标签与偏好、私有附件、收集引擎 v2（幂等收藏、网页快照与私有封面转存、AI 理解 SPI、追记时间线与一步转正）、快照发布及多文件/ZIP交换。当前已实际接入现有Web，并逐项完成真实Java联调；完整覆盖以[迁移矩阵](plans/2026-11-07-non-agent-migration.md)
 与本次执行报告为准。
 
 延后：独立Agent、多人协作、附件自动GC与保留策略，以及旧CLI的细粒度compile/changes/blocks协议。原生正文覆盖当前编辑器已声明的节点与marks，有明确属性、结构和预算约束；不是接受任意Tiptap
@@ -141,8 +141,8 @@ schema或任意Markdown扩展。
 与[附件](features/assets.md)。这些能力的自动化测试定义与执行入口见[测试说明](testing.md)，不以架构描述代替当前运行结果。
 
 账号偏好独立于知识库，位于identity各层preferences功能包；capture
-维护不可变原文、备注、CAS、幂等回执、归档回收与页面关联，整理采用冻结预览后明确确认。网页元数据在创建事务提交后由有界后台任务抓取；每跳执行全部
-DNS/IP 校验并钉住公共地址，禁止代理绕过、私网、凭据转发与远程图片转存，失败保存真实状态且不改卡片正文修订。backend-app的application.search/http.search组合
+维护不可变原文/来源、图片宽高解码、幂等回执、双源标签（`user`/`ai`）、追记时间线、归档回收与一步转正（`CaptureDocumentPromoter`）。网页正文快照与封面转存支持浏览器扩展直传或服务端后台抓取，后台每跳执行全部
+DNS/IP 校验并钉住公共地址，禁止代理绕过、私网与凭据转发，封面图转存至私有 S3（`AssetApi`），失败保存真实状态且不改卡片正文修订；AI 理解通过可选 `CaptureAiEnricher` SPI 解耦到下游 `agent` 实现。backend-app的application.search/http.search组合
 KnowledgeSearchApi/CaptureSearchApi，不直接读其他模块表。只有 backend-app 组装运行。
 
 blog通过 KnowledgeApi 读取完整可信快照，站点/文章草稿和可检查预览在明确确认后生成独立不可变版本；私人原文后续变化不自动改公开内容。HTML

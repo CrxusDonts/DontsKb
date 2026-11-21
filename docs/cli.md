@@ -137,15 +137,19 @@ dontskb docs set-tags <id> --tag-id <id>
 dontskb docs export <id> --out note.md
 dontskb docs preview-markdown --file note.md
 
-dontskb captures create [--url <url> | --text-file note.txt] [--title '标题' --note '说明' --asset-id <id> --operation-id <uuid>]
-dontskb captures list [--query '关键词' --kind note --source cli --organization-state unorganized --trashed --page 1 --page-size 20]
+dontskb captures create [--url <url> | --text-file note.txt] [--title '标题' --entry '追记' --tag '标签' --asset-id <id> --operation-id <uuid>]
+dontskb captures list [--view all|pinned|archived|trashed|random --kind note|link|quote|image --tag '标签' --q '关键词' --cursor <cursor> --limit 24]
 dontskb captures get <id>
-dontskb captures update <id> --base-revision <n> [--title <text|null> --note <text|null>]
-dontskb captures trash|restore|archive|unarchive <id> --base-revision <n>
-dontskb captures link <id> --base-revision <n> --document-id <id>
-dontskb captures document-preview --file request.json [--out preview.json]
-dontskb captures create-document <previewId> --digest <digest>
-dontskb captures batch --file request.json
+dontskb captures tags
+dontskb captures stats
+dontskb captures patch <id> [--title <text> | --clear-title --pinned true|false --archived true|false --base-revision <n>]
+dontskb captures pin|unpin|archive|unarchive <id> [--base-revision <n>]
+dontskb captures tag add|remove <id> (--name '标签' | '标签')
+dontskb captures entry add <id> (--body '追记' | --body-file entry.txt)
+dontskb captures entry update <id> <entryId> (--body '追记' | --body-file entry.txt)
+dontskb captures entry delete <id> <entryId>
+dontskb captures trash|restore|delete|refresh-snapshot|re-enrich <id>
+dontskb captures promote <id> [--title '标题' --parent-id <id> --position 0 --operation-id <uuid>]
 
 dontskb exchange preview --file workspace.zip [--out preview.json]
 dontskb exchange confirm --file workspace.zip --digest <digest> --operation-id <uuid>

@@ -39,8 +39,7 @@
 | 有界读取、精确块、语义编辑计划与CLI             | [对外内容操作](features/content-operations.md)                                                                       |
 | Markdown预览、告警与导出                        | [Markdown交换](features/markdown.md)                                                                                 |
 | 设备挑战、浏览器明确决定与单设备撤销            | [设备授权](features/device-authorization.md)                                                                         |
-| 普通网页预览、安全抓取与显式重试                | [网页元信息](features/capture-url-preview.md)                                                                        |
-| 原始收集、整理预览与批量操作                    | [收集箱](features/captures.md)、[收集整理](features/capture-workflows.md)                                            |
+| 收集引擎 v2（卡片、快照、AI 理解、追记与转正） | [收集引擎 v2](features/captures.md)                                                                                   |
 | 私有草稿、不可变公开快照、媒体授权与撤回        | [发布](features/publishing.md)                                                                                       |
 | 多文件与ZIP预览、原子导入、原生往返导出         | [工作区交换](features/exchange.md)                                                                                   |
 | 通用个人 Agent 阶段1与后续边界                  | [Agent 运行边界](agent-runtime.md)                                                                                   |

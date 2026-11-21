@@ -30,7 +30,7 @@ Boot为嵌入Tomcat启用虚拟请求线程；同一个请求内继续同步执�
 虚拟线程模式下，Tomcat工作线程池的max设置不再限制请求执行。当前显式配置 `server.tomcat.max-connections=200`、
 `server.tomcat.accept-count=100`，Hikari连接池仍为10、连接等待上限5秒。连接额度包含keep-alive空闲连接，accept-count是连接接入排队预算，两者不等同于业务任务信号量或接口限流。
 
-网页预览轮询显式使用单个JDK虚拟线程，服务停止时请求中断，轮询观察到停止状态后结束循环，已进入执行边界的任务可能继续收尾；DNS/HTTP抓取隔离池和socket绝对deadline定时器继续使用有界平台线程。认领、网络等待与结果写回的事务边界不变，详见[网页预览](features/capture-url-preview.md#并发实现与演进边界)
+收集引擎的网页快照与 AI 理解后台任务分别使用独立虚拟线程（`CaptureSnapshotRunner` 与 `CaptureEnrichmentRunner`），通过信号唤醒并配合 10 秒兜底轮询，服务停止时请求中断并在观察到停止状态后退出循环，已进入执行边界的任务按租约校验收尾；DNS/IP 校验与安全抓取、S3 封面上传及外部模型请求均位于数据库事务之外，详见[收集引擎并发与隔离边界](features/captures.md#后台任务并发与隔离边界)
 。Web进程由嵌入Tomcat维持生命周期；账号初始化仍在完成后关闭应用并退出，没有为本次调整打开全局keep-alive。
 
 配置依据见[Spring Boot虚拟线程说明](https://docs.spring.io/spring-boot/reference/features/spring-application.html#features.spring-application.virtual-threads)

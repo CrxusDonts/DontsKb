@@ -408,7 +408,7 @@ Java 类型或全局序列化配置猜测传输结果。
 - **验证可观察的并发行为。**
   按功能集中覆盖并发上限、失败、超时和迟到结果等实际边界，用可控阻塞或同步信号建立顺序，不依赖固定sleep。常规测试Mock外部依赖；涉及持久化任务或事务协作时，再执行对应真实集成验收。
 
-当前网页预览的单线程轮询、有界抓取隔离和后续调整条件见[网页预览](features/capture-url-preview.md#并发实现与演进边界)
+当前收集引擎的 `CaptureSnapshotRunner` 与 `CaptureEnrichmentRunner` 虚拟线程调度、数据库租约/短事务与无事务网络隔离见[收集引擎并发与隔离边界](features/captures.md#后台任务并发与隔离边界)
 。Agent 后台调度、审批恢复和工具执行须遵守现有 AgentScope 适配、持久租约与预算边界，见[运行说明](agent-runtime.md)
 ；不能仅因虚拟线程创建成本低就放开并发或跨线程拆事务。JDK适用范围见[Java 25虚拟线程说明](https://docs.oracle.com/en/java/javase/25/core/virtual-threads.html)。
 
