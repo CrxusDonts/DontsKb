@@ -3,6 +3,15 @@ name: Build and deploy backend on server
 on:
   push:
     branches: [main]
+    paths:
+      - 'backend/**'
+      - '!backend/docs/**'
+      - 'packages/api-client/**'
+      - 'deploy/release.py'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.github/workflows/deploy-backend.yml'
   workflow_dispatch:
     inputs:
       deploy:
