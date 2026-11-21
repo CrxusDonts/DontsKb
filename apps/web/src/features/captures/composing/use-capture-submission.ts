@@ -26,7 +26,17 @@ interface SubmissionOptions {
   onMessage?: (message: string) => void;
 }
 
-function pureHttpUrl(rawText: string): string | undefined {
+export const MAX_CAPTURE_RAW_TEXT = 20_000;
+export const MAX_CAPTURE_ENTRY = 10_000;
+export const MAX_CAPTURE_TITLE = 300;
+export const MAX_CAPTURE_TAGS = 20;
+export const MAX_CAPTURE_ASSETS = 20;
+
+export function codepointLength(value: string): number {
+  return [...value].length;
+}
+
+export function pureHttpUrl(rawText: string): string | undefined {
   const trimmed = rawText.trim();
   if (!trimmed || /\s/u.test(trimmed)) return undefined;
   try {
@@ -37,6 +47,27 @@ function pureHttpUrl(rawText: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+export function pureHttpHostname(rawText: string): string | null {
+  const url = pureHttpUrl(rawText);
+  if (!url) return null;
+  try {
+    return new URL(url).hostname || null;
+  } catch {
+    return null;
+  }
+}
+
+export function validateCaptureDraftLengths(value: Pick<CaptureDraft, 'rawText' | 'entry' | 'title'>): string | null {
+  if (
+    codepointLength(value.rawText) > MAX_CAPTURE_RAW_TEXT ||
+    codepointLength(value.entry) > MAX_CAPTURE_ENTRY ||
+    codepointLength(value.title) > MAX_CAPTURE_TITLE
+  ) {
+    return '内容过长：正文最多 20000 字，追记 10000 字，标题 300 字。';
+  }
+  return null;
 }
 
 export function buildCreateRequest(value: CaptureDraft): CaptureCreateRequest {
@@ -98,8 +129,9 @@ export function useCaptureSubmission(options: SubmissionOptions) {
     if (value.assetRecoveryRequired || value.uploads.length || (!value.rawText.trim() && !value.assetIds.length)) {
       return 'rejected';
     }
-    if ([...value.rawText].length > 20000 || [...value.entry].length > 10000 || [...value.title].length > 300) {
-      report('内容过长：正文最多 20000 字，追记 10000 字，标题 300 字。');
+    const lengthError = validateCaptureDraftLengths(value);
+    if (lengthError) {
+      report(lengthError);
       return 'rejected';
     }
     const operationGeneration = generation.current;

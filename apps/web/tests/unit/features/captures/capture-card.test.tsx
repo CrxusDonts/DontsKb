@@ -10,6 +10,7 @@ vi.mock('../../../../src/features/assets/asset-content', () => ({
 }));
 
 import { CaptureCardView } from '../../../../src/features/captures/listing/capture-card';
+import { captureCardCopy } from '../../../../src/features/captures/listing/capture-copy';
 import { captureFixture } from './capture-fixture';
 
 it('renders image card with aspect-ratio media from server asset dimensions and caption', () => {
@@ -124,4 +125,34 @@ it('renders note card with latest entry, user vs ai tags, one-click tag removal 
 
   fireEvent.click(screen.getByRole('button', { name: '打开收集：产品思考' }));
   expect(onOpen).toHaveBeenCalledWith(card);
+});
+
+it('renders custom title on image cards and falls back to hostname on URL-first notes without sourceUrl', () => {
+  const imageCard = captureFixture({
+    id: 'img-titled',
+    kind: 'image',
+    title: '架构白板照片',
+    displayTitle: '架构白板照片',
+    rawText: '',
+    sourceUrl: null,
+    sourceHostname: null,
+    snapshot: null,
+    enrichment: null,
+    assets: [{ assetId: 'asset-titled', position: 0, width: 800, height: 600 }],
+  });
+  render(<CaptureCardView capture={imageCard} onOpen={vi.fn()} />);
+  expect(screen.getByRole('heading', { name: '架构白板照片' })).toBeVisible();
+
+  const urlFirstNote = captureFixture({
+    id: 'note-url',
+    kind: 'note',
+    title: null,
+    displayTitle: 'https://notes.example.org/post',
+    rawText: 'https://notes.example.org/post\n第一段想法',
+    sourceUrl: null,
+    sourceHostname: null,
+    snapshot: null,
+    enrichment: null,
+  });
+  expect(captureCardCopy(urlFirstNote).title).toBe('notes.example.org');
 });

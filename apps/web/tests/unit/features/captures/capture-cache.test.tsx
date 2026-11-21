@@ -1,11 +1,14 @@
-import { QueryClient } from '@tanstack/react-query';
-import { expect, it } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, renderHook } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { expect, it, vi } from 'vitest';
 import { type CapturePage, captureKeys } from '../../../../src/features/captures/capture-api';
 import {
   removeCaptureFromLists,
   restoreCapturePositions,
   updateCaptureCaches,
 } from '../../../../src/features/captures/capture-cache';
+import { useCaptureCountEvents } from '../../../../src/features/captures/capture-count-events';
 import { captureDetailFixture, captureFixture } from './capture-fixture';
 
 it('removes and restores cards at their exact list positions', () => {
@@ -52,4 +55,62 @@ it('updates detail caches and filters archived or trashed cards out of incompati
   expect(client.getQueryData<{ pages: CapturePage[] }>(allKey)?.pages[0]?.items).toEqual([]);
   expect(client.getQueryData<{ pages: CapturePage[] }>(pinnedKey)?.pages[0]?.items).toEqual([]);
   expect(client.getQueryData(captureKeys.detail('cap-1'))).toEqual(archivedDetail);
+  expect(client.getQueryState(archivedKey)?.isInvalidated).toBe(true);
+});
+
+it('matches tag filters case-insensitively and avoids invalidating random caches on update', () => {
+  const client = new QueryClient();
+  const card = captureFixture({
+    id: 'cap-tag',
+    tags: [{ name: 'Design', origin: 'user' }],
+    pinned: false,
+    archived: false,
+  });
+  const tagLowerKey = captureKeys.list({ view: 'all', tag: 'design' });
+  const pinnedKey = captureKeys.list({ view: 'pinned' });
+  const randomKey = captureKeys.list({ view: 'random' });
+
+  client.setQueryData(tagLowerKey, { pages: [{ items: [card], nextCursor: null }], pageParams: [undefined] });
+  client.setQueryData(pinnedKey, { pages: [{ items: [], nextCursor: null }], pageParams: [undefined] });
+  client.setQueryData(randomKey, { pages: [{ items: [], nextCursor: null }], pageParams: [undefined] });
+
+  updateCaptureCaches(
+    client,
+    captureDetailFixture({
+      id: 'cap-tag',
+      pinned: true,
+      archived: false,
+      revision: 2,
+      tags: [{ name: 'Design', origin: 'user' }],
+    }),
+  );
+
+  expect(client.getQueryData<{ pages: CapturePage[] }>(tagLowerKey)?.pages[0]?.items).toHaveLength(1);
+  expect(client.getQueryState(pinnedKey)?.isInvalidated).toBe(true);
+  expect(client.getQueryState(randomKey)?.isInvalidated).toBe(false);
+});
+
+it('tracks count event subscriptions per (QueryClient, eventName) pair', () => {
+  const client = new QueryClient();
+  const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+
+  const first = renderHook(() => useCaptureCountEvents('dontskb:event-a'), { wrapper });
+  const second = renderHook(() => useCaptureCountEvents('dontskb:event-b'), { wrapper });
+
+  act(() => {
+    window.dispatchEvent(new Event('dontskb:event-b'));
+  });
+  expect(invalidateSpy).toHaveBeenCalledTimes(2);
+
+  first.unmount();
+  invalidateSpy.mockClear();
+  act(() => {
+    window.dispatchEvent(new Event('dontskb:event-b'));
+  });
+  expect(invalidateSpy).toHaveBeenCalledTimes(2);
+
+  second.unmount();
 });

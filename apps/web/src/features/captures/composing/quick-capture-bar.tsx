@@ -11,7 +11,6 @@ import {
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -21,18 +20,14 @@ import { authSession } from '../../auth/auth-client';
 import type { AuthSession } from '../../auth/auth-session';
 import type { CaptureWriterApi } from '../capture-api';
 import { CaptureImage } from '../listing/capture-card';
-import { type CaptureDraft, type CaptureStore, newCaptureDraft } from './capture-store';
-import { extractInlineTags, mergeCaptureTags, normalizeTagInput } from './capture-tags';
-import { useCaptureSubmission } from './use-capture-submission';
+import type { CaptureStore } from './capture-store';
+import { normalizeTagInput } from './capture-tags';
+import { LocalFileThumb } from './local-file-thumb';
+import { useCaptureDraftSession } from './use-capture-draft-session';
+import { codepointLength, MAX_CAPTURE_RAW_TEXT, useCaptureSubmission } from './use-capture-submission';
 
 export interface QuickCaptureHandle {
   expand: () => Promise<void>;
-}
-
-function LocalFileThumb({ file }: { file: File }) {
-  const url = useMemo(() => URL.createObjectURL(file), [file]);
-  useEffect(() => () => URL.revokeObjectURL(url), [url]);
-  return <img src={url} alt={file.name} className="size-full object-cover" />;
 }
 
 export function QuickCaptureBar({
@@ -58,148 +53,84 @@ export function QuickCaptureBar({
   disabled?: boolean;
   session?: AuthSession;
 }) {
-  const [draft, setDraft] = useState<CaptureDraft | null>(null);
-  const active = useRef<CaptureDraft | null>(null);
   const [error, setError] = useState('');
   const [created, setCreated] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [tagPopoverOpen, setTagPopoverOpen] = useState(false);
   const [tagInput, setTagInput] = useState('');
   const dragDepth = useRef(0);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const saves = useRef<Promise<unknown>>(Promise.resolve());
-  const uploads = useRef(new Map<string, AbortController>());
-  const generation = useRef(0);
   const input = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const composing = useRef(false);
-  const dirty = useRef(false);
-  const sessionGuard = useRef(session.createSessionGuard());
-  function display(value: CaptureDraft | null) {
-    active.current = value;
-    setDraft(value);
-  }
-  const lineage = useRef(new Map<string, { fromOperationId: string; saved: CaptureDraft }>());
-  function persist(snapshot: CaptureDraft) {
-    const currentGen = generation.current;
-    const versions = lineage.current;
-    const promise = saves.current
-      .catch(() => undefined)
-      .then(async () => {
-        const prior = versions.get(snapshot.id);
-        const ownPrior = prior?.fromOperationId === snapshot.clientOperationId ? prior.saved : undefined;
-        const payload = ownPrior
-          ? {
-              ...snapshot,
-              id: ownPrior.id,
-              clientOperationId: ownPrior.clientOperationId,
-              updatedAt: ownPrior.updatedAt,
-              ...(ownPrior.savedFingerprint ? { savedFingerprint: ownPrior.savedFingerprint } : {}),
-              ...(snapshot.submission
-                ? { submission: { ...snapshot.submission, clientOperationId: ownPrior.clientOperationId } }
-                : {}),
-            }
-          : snapshot;
-        const saved = await store.save(payload);
-        versions.set(snapshot.id, { fromOperationId: snapshot.clientOperationId, saved });
-        versions.set(saved.id, { fromOperationId: saved.clientOperationId, saved });
-        if (
-          generation.current === currentGen &&
-          active.current?.id === snapshot.id &&
-          active.current.clientOperationId === snapshot.clientOperationId
-        ) {
-          display({
-            ...active.current,
-            id: saved.id,
-            clientOperationId: saved.clientOperationId,
-            updatedAt: saved.updatedAt,
-            ...(saved.savedFingerprint ? { savedFingerprint: saved.savedFingerprint } : {}),
-            ...(active.current.submission
-              ? { submission: { ...active.current.submission, clientOperationId: saved.clientOperationId } }
-              : {}),
-          });
-          if (saved.id !== payload.id)
-            setError('另一标签页也修改了这份草稿。两份内容都已保留，当前内容已另存为新草稿。');
-        }
-        if (active.current?.rawText === snapshot.rawText) dirty.current = false;
-        return saved;
-      });
-    saves.current = promise;
-    onCheckpoint?.(promise);
-    return promise;
-  }
-  function edit(patch: Partial<CaptureDraft>, immediate = false) {
-    if (!active.current || !sessionGuard.current()) return;
-    const next = { ...active.current, ...patch };
-    dirty.current = true;
-    display(next);
-    setCreated(false);
-    clearTimeout(timer.current);
-    const save = () => {
-      void persist(next).catch(() => setError('本机草稿保存失败，请保持窗口打开并重试。'));
-    };
-    if (immediate) save();
-    else timer.current = setTimeout(save, 300);
-  }
+  const tagComposing = useRef(false);
+
+  const sessionState = useCaptureDraftSession({
+    store,
+    session,
+    enabled: !suspended,
+    assetApi,
+    existingTags,
+    resetOnDisable: false,
+    persistOnSignOut: 'always',
+    onCheckpoint,
+    onRestored: () => {
+      setError('');
+    },
+    onRestoreError: message => {
+      setError(message.replace(/，请重试打开。$/, ''));
+    },
+    onSignedOut: () => {
+      setCreated(false);
+      setTagInput('');
+      setTagPopoverOpen(false);
+      setError('登录账号已变更，草稿已保留在原账号下。请重新登录后继续。');
+    },
+    onDraftEdited: () => {
+      setCreated(false);
+    },
+    onUploadStarted: () => {
+      setError('');
+    },
+    onError: setError,
+  });
+
+  const {
+    draft,
+    active,
+    sessionGuard,
+    display,
+    persist,
+    edit,
+    clearSaveTimer,
+    resetNewDraft,
+    uploadItem,
+    addImageFiles,
+    removeUploadedAsset,
+    removePendingUpload,
+    effectiveTags,
+    getTagSuggestions,
+    addManualTag,
+    removeTag,
+    completedByAssetId,
+  } = sessionState;
+
   const submission = useCaptureSubmission({
     store,
     api,
     session,
     enabled: !suspended,
-    persist,
+    persist: snapshot => persist(snapshot),
     onDraft: display,
     onError: setError,
   });
-  useEffect(() => {
-    const current = ++generation.current;
-    sessionGuard.current = session.createSessionGuard();
-    const unsubscribe = session.subscribe(event => {
-      if (event !== 'signed-out') return;
-      ++generation.current;
-      clearTimeout(timer.current);
-      for (const controller of uploads.current.values()) controller.abort();
-      uploads.current.clear();
-      const value = active.current;
-      if (value) void persist(value).catch(() => undefined);
-      display(null);
-      setCreated(false);
-      setError('登录账号已变更，草稿已保留在原账号下。请重新登录后继续。');
-    });
-    if (!suspended)
-      void saves.current
-        .catch(() => undefined)
-        .then(() => store.latest())
-        .then(value => {
-          if (generation.current === current && sessionGuard.current()) {
-            lineage.current = new Map();
-            dirty.current = false;
-            const restored = value
-              ? { ...value, uploads: value.uploads.map(upload => ({ ...upload, status: 'failed' as const })) }
-              : newCaptureDraft(store.owner);
-            display(restored);
-            setError('');
-          }
-        })
-        .catch(reason => {
-          if (generation.current === current) setError(reason instanceof Error ? reason.message : '草稿读取失败');
-        });
-    return () => {
-      ++generation.current;
-      unsubscribe();
-      clearTimeout(timer.current);
-      for (const controller of uploads.current.values()) controller.abort();
-      uploads.current.clear();
-      // Suspending for the composer happens only after expand has awaited its checkpoint.
-      const value = active.current;
-      if (!suspended && dirty.current && value && !value.submission) void persist(value).catch(() => undefined);
-    };
-  }, [store, session, suspended]);
+
   useLayoutEffect(() => {
     const node = input.current;
     if (!node) return;
     node.style.height = 'auto';
     node.style.height = `${Math.max(44, Math.min(node.scrollHeight || 44, 132))}px`;
   }, [draft?.rawText]);
+
   useEffect(() => {
     if (!created) return;
     input.current?.focus({ preventScroll: true });
@@ -214,7 +145,7 @@ export function QuickCaptureBar({
     submission.status === 'submitting' ||
     submission.status === 'unknown' ||
     Boolean(draft?.submission);
-  const tooLong = [...(draft?.rawText ?? '')].length > 20000;
+  const tooLong = codepointLength(draft?.rawText ?? '') > MAX_CAPTURE_RAW_TEXT;
   const retryPending =
     submission.status === 'unknown' || Boolean(draft?.submission && submission.status !== 'submitting');
   const canSubmit = Boolean(
@@ -226,143 +157,13 @@ export function QuickCaptureBar({
       (draft.rawText.trim() || draft.assetIds.length),
   );
 
-  const inlineTags = useMemo(() => extractInlineTags(draft?.rawText ?? ''), [draft?.rawText]);
-  const effectiveTags = useMemo(
-    () => mergeCaptureTags(inlineTags, draft?.dismissedTags ?? [], draft?.tags ?? []),
-    [inlineTags, draft?.dismissedTags, draft?.tags],
-  );
-  const effectiveTagSet = useMemo(() => new Set(effectiveTags.map(tag => tag.toLocaleLowerCase())), [effectiveTags]);
-  const filteredSuggestions = useMemo(() => {
-    const query = tagInput.trim().replace(/^#+/u, '').toLocaleLowerCase();
-    return existingTags
-      .filter(tag => !effectiveTagSet.has(tag.toLocaleLowerCase()))
-      .filter(tag => !query || tag.toLocaleLowerCase().includes(query))
-      .slice(0, 8);
-  }, [existingTags, effectiveTagSet, tagInput]);
+  const filteredSuggestions = getTagSuggestions(tagInput);
 
-  async function uploadItem(id: string) {
-    if (!assetApi) return;
-    const item = active.current?.uploads.find(entry => entry.id === id);
-    if (!item || uploads.current.has(id) || !sessionGuard.current()) return;
-    const uploadGen = generation.current;
-    const currentSession = sessionGuard.current;
-    const isCurrentUpload = () => generation.current === uploadGen && currentSession();
-    const controller = new AbortController();
-    uploads.current.set(id, controller);
-    setError('');
-    edit(
-      { uploads: active.current!.uploads.map(entry => (entry.id === id ? { ...entry, status: 'uploading' } : entry)) },
-      true,
-    );
-    try {
-      const asset = await assetApi.upload(item.file, controller.signal);
-      if (!isCurrentUpload() || controller.signal.aborted || !active.current?.uploads.some(entry => entry.id === id))
-        return;
-      edit(
-        {
-          uploads: active.current.uploads.filter(entry => entry.id !== id),
-          assetIds: [...active.current.assetIds, asset.id],
-          completedUploads: [
-            ...(active.current.completedUploads ?? []),
-            { id: item.id, file: item.file, assetId: asset.id },
-          ],
-          assetRecoveryRequired: active.current.uploads.some(entry => entry.id !== id),
-        },
-        true,
-      );
-    } catch {
-      if (!isCurrentUpload() || controller.signal.aborted || !active.current) return;
-      edit(
-        { uploads: active.current.uploads.map(entry => (entry.id === id ? { ...entry, status: 'failed' } : entry)) },
-        true,
-      );
-      setError('图片上传失败，文字已保留。可点击重试或移除图片。');
-    } finally {
-      if (uploads.current.get(id) === controller) uploads.current.delete(id);
+  function handleAddManualTag(raw: string) {
+    if (locked) return;
+    if (addManualTag(raw, true)) {
+      setTagInput('');
     }
-  }
-
-  function addImageFiles(files: File[]) {
-    if (!assetApi || locked || !active.current) return;
-    const images = files.filter(file => file.type.startsWith('image/'));
-    if (!images.length) {
-      if (files.length) setError('快速收集暂仅支持图片附件。');
-      return;
-    }
-    const existingCount = active.current.uploads.length + active.current.assetIds.length;
-    if (existingCount + images.length > 20) {
-      setError('每张卡片最多添加 20 张图片。');
-      return;
-    }
-    setError('');
-    const added = images.map(file => ({
-      id: crypto.randomUUID(),
-      file,
-      status: 'uploading' as const,
-    }));
-    edit({ uploads: [...active.current.uploads, ...added] }, true);
-    for (const item of added) void uploadItem(item.id);
-  }
-
-  function removeUploadedAsset(assetId: string) {
-    if (locked || !active.current) return;
-    edit(
-      {
-        assetIds: active.current.assetIds.filter(id => id !== assetId),
-        completedUploads: (active.current.completedUploads ?? []).filter(entry => entry.assetId !== assetId),
-      },
-      true,
-    );
-  }
-
-  function removePendingUpload(id: string) {
-    if (locked || !active.current) return;
-    uploads.current.get(id)?.abort();
-    uploads.current.delete(id);
-    const remaining = active.current.uploads.filter(entry => entry.id !== id);
-    edit(
-      {
-        uploads: remaining,
-        assetRecoveryRequired: Boolean(remaining.length > 0 && active.current.assetRecoveryRequired),
-      },
-      true,
-    );
-  }
-
-  function addManualTag(raw: string) {
-    if (locked || !active.current) return;
-    const normalized = normalizeTagInput(raw);
-    if (!normalized) return;
-    const lower = normalized.toLocaleLowerCase();
-    if (effectiveTags.length >= 20 && !effectiveTagSet.has(lower)) {
-      setError('每张卡片最多添加 20 个标签。');
-      return;
-    }
-    const nextDismissed = (active.current.dismissedTags ?? []).filter(tag => tag.toLocaleLowerCase() !== lower);
-    const manual = active.current.tags ?? [];
-    const existsInManual = manual.some(tag => tag.toLocaleLowerCase() === lower);
-    const existsInInline = inlineTags.some(tag => tag.toLocaleLowerCase() === lower);
-    edit(
-      {
-        tags: existsInManual || existsInInline ? manual : [...manual, normalized],
-        dismissedTags: nextDismissed,
-      },
-      true,
-    );
-    setTagInput('');
-  }
-
-  function removeTag(tag: string) {
-    if (locked || !active.current) return;
-    const lower = tag.toLocaleLowerCase();
-    const isInline = inlineTags.some(entry => entry.toLocaleLowerCase() === lower);
-    const nextManual = (active.current.tags ?? []).filter(entry => entry.toLocaleLowerCase() !== lower);
-    const currentDismissed = active.current.dismissedTags ?? [];
-    const nextDismissed =
-      isInline && !currentDismissed.some(entry => entry.toLocaleLowerCase() === lower)
-        ? [...currentDismissed, tag]
-        : currentDismissed;
-    edit({ tags: nextManual, dismissedTags: nextDismissed }, true);
   }
 
   function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>) {
@@ -410,17 +211,27 @@ export function QuickCaptureBar({
 
   async function submit(retry = false) {
     if (disabled || suspended || !sessionGuard.current() || !active.current || tooLong) return;
-    clearTimeout(timer.current);
+    clearSaveTimer();
     const result = retry ? await submission.retry() : await submission.submit(active.current);
     if (!sessionGuard.current()) return;
     if (result === 'created') {
-      display(newCaptureDraft(store.owner));
+      resetNewDraft();
+      setTagInput('');
+      setTagPopoverOpen(false);
       setCreated(true);
     }
   }
+
   async function expand() {
-    if (locked || !active.current || !sessionGuard.current()) return;
-    clearTimeout(timer.current);
+    if (disabled || suspended || !sessionGuard.current()) return;
+    if (!active.current) {
+      onExpand();
+      return;
+    }
+    if (submission.status === 'submitting' || submission.status === 'unknown' || Boolean(active.current.submission)) {
+      return;
+    }
+    clearSaveTimer();
     try {
       await persist(active.current);
       if (sessionGuard.current()) onExpand();
@@ -428,12 +239,8 @@ export function QuickCaptureBar({
       setError('本机草稿保存失败，请保持窗口打开并重试。');
     }
   }
-  useImperativeHandle(ref, () => ({ expand }));
 
-  const completedByAssetId = useMemo(
-    () => new Map((draft?.completedUploads ?? []).map(item => [item.assetId, item.file])),
-    [draft?.completedUploads],
-  );
+  useImperativeHandle(ref, () => ({ expand }));
 
   return (
     <div
@@ -585,27 +392,36 @@ export function QuickCaptureBar({
             />
           </Tooltip>
           <Popover open={tagPopoverOpen} onOpenChange={setTagPopoverOpen}>
-            <Tooltip content="添加标签">
-              <PopoverTrigger asChild>
-                <IconButton size="sm" label="添加标签" icon={<Hash aria-hidden="true" />} disabled={locked} />
-              </PopoverTrigger>
+            <Tooltip content="添加标签" disabled={tagPopoverOpen}>
+              <span className="inline-flex">
+                <PopoverTrigger asChild>
+                  <IconButton size="sm" label="添加标签" icon={<Hash aria-hidden="true" />} disabled={locked} />
+                </PopoverTrigger>
+              </span>
             </Tooltip>
             <PopoverContent align="start" className="w-60 p-2.5">
               <form
                 className="flex items-center gap-1.5"
                 onSubmit={event => {
                   event.preventDefault();
-                  addManualTag(tagInput);
+                  handleAddManualTag(tagInput);
                 }}
               >
                 <Input
                   value={tagInput}
+                  onCompositionStart={() => {
+                    tagComposing.current = true;
+                  }}
+                  onCompositionEnd={() => {
+                    tagComposing.current = false;
+                  }}
                   onChange={event => setTagInput(event.target.value)}
                   placeholder="输入标签名…"
                   aria-label="输入标签名"
                   className="h-8 text-xs"
                   onKeyDown={event => {
-                    if (event.key === 'Enter' && isImeComposing(event)) event.preventDefault();
+                    if (event.key === 'Enter' && (tagComposing.current || isImeComposing(event)))
+                      event.preventDefault();
                   }}
                 />
                 <Button size="sm" type="submit" disabled={!normalizeTagInput(tagInput)}>
@@ -621,7 +437,7 @@ export function QuickCaptureBar({
                       size="sm"
                       variant="ghost"
                       className="h-6 rounded-full bg-kb-subtle px-2 text-[11.5px] font-normal"
-                      onClick={() => addManualTag(tag)}
+                      onClick={() => handleAddManualTag(tag)}
                     >
                       #{tag}
                     </Button>

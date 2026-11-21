@@ -255,8 +255,8 @@ export function TrashBrowser({ api, captureApi, onRestored }: TrashBrowserProps)
       </fieldset>
       <p className="my-3 shrink-0 text-[12px] leading-relaxed text-kb-fg-muted">
         {kind === 'pages'
-          ? '恢复后的页面位于工作区顶层。移入回收站时，直接子页面仍作为顶层页面保留，其后代结构保留。已发布的博客版本需要在设置 → 博客中单独撤回。'
-          : '恢复后的卡片会回到收集箱，并保留原有来源和关联页面。'}
+          ? '恢复后的页面位于工作区顶层。移入回收站时，直接子页面仍作为顶层页面保留，其后代结构保留。已发布的博客版本需要在博客发布页中单独撤回。'
+          : '恢复后的卡片会回到收集箱，并保留原有来源、标签与追记。'}
       </p>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {showInitialLoading && (

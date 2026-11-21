@@ -7,8 +7,10 @@ import { InlineNotice } from '../../../ui/inline-notice';
 import {
   type CaptureApi,
   type CaptureCard,
+  type CaptureDetail,
   type CaptureFilters,
   type CapturePage,
+  type CaptureView,
   captureCreatedEvent,
   captureKeys,
   useCaptureApi,
@@ -113,27 +115,37 @@ export function CaptureInbox({
     onItemsChange?.(items);
   }, [items, onItemsChange]);
 
-  // 本地新建卡片时即刻插入顶部，避免用户等待网络重新列表刷新。
+  // 本地新建卡片时即刻插入列表（未置顶卡片排在星标置顶之后），并同步失效其余受影响视图缓存。
   useEffect(() => {
     const onCreated = (event: Event) => {
       const created = (event as CustomEvent<CaptureCard | undefined>).detail;
       const view = filters.view ?? 'all';
       const acceptsAll = view === 'all' && !filters.kind && !filters.tag && !filters.q;
+      const serializedCurrentKey = JSON.stringify(queryKey);
       if (created && acceptsAll) {
         client.setQueryData<InfiniteData<CapturePage, string | undefined>>(queryKey, old => {
           if (!old || old.pages.length === 0) return old;
           const first = old.pages[0]!;
           if (first.items.some(item => item.id === created.id)) return old;
+          const insertIndex = created.pinned ? 0 : first.items.findIndex(item => !item.pinned);
+          const nextItems = [...first.items];
+          nextItems.splice(insertIndex === -1 ? nextItems.length : insertIndex, 0, created);
           return {
             ...old,
-            pages: [{ ...first, items: [created, ...first.items] }, ...old.pages.slice(1)],
+            pages: [{ ...first, items: nextItems }, ...old.pages.slice(1)],
           };
         });
-        return;
       }
-      if (view !== 'random' && view !== 'trashed') {
-        void client.invalidateQueries({ queryKey });
-      }
+      void client.invalidateQueries({
+        queryKey: ['captures', 'list'],
+        predicate: query => {
+          const filter = query.queryKey[2] as { view?: CaptureView } | undefined;
+          const queryView = filter?.view ?? 'all';
+          if (queryView === 'random' || queryView === 'trashed') return false;
+          if (created && acceptsAll && JSON.stringify(query.queryKey) === serializedCurrentKey) return false;
+          return true;
+        },
+      });
     };
     window.addEventListener(captureCreatedEvent, onCreated);
     return () => window.removeEventListener(captureCreatedEvent, onCreated);
@@ -149,28 +161,40 @@ export function CaptureInbox({
         .map(item => item.id),
     [items],
   );
+  const pendingKey = pendingIds.join(',');
+  const pendingIdsRef = useRef(pendingIds);
+  pendingIdsRef.current = pendingIds;
 
   useEffect(() => {
     pollCountRef.current = 0;
-  }, [pendingIds.join(',')]);
+  }, [pendingKey]);
 
   useEffect(() => {
-    if (!pendingIds.length) return;
+    if (!pendingKey) return;
+    const controller = new AbortController();
     const timer = window.setInterval(() => {
       if (pollCountRef.current >= 16) {
         window.clearInterval(timer);
         return;
       }
       pollCountRef.current += 1;
-      for (const id of pendingIds) {
+      for (const id of pendingIdsRef.current) {
         void api
-          .get(id)
-          .then(fresh => updateCaptureCaches(client, fresh))
+          .get(id, controller.signal)
+          .then(fresh => {
+            if (controller.signal.aborted) return;
+            const cached = client.getQueryData<CaptureDetail>(captureKeys.detail(id));
+            if (cached && fresh.revision < cached.revision) return;
+            updateCaptureCaches(client, fresh);
+          })
           .catch(() => undefined);
       }
     }, 2500);
-    return () => window.clearInterval(timer);
-  }, [api, client, pendingIds]);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, [api, client, pendingKey]);
 
   if (listQuery.isPending) {
     return (

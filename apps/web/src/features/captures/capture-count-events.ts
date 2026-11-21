@@ -7,16 +7,21 @@ export function invalidateCaptureCounts(client: QueryClient) {
   void client.invalidateQueries({ queryKey: ['captures', 'tags'] });
 }
 
-// 多个收集箱消费者共享同一个 QueryClient 事件监听。
-const subscriptions = new WeakMap<QueryClient, { users: number; receive: () => void }>();
+// 多个收集箱消费者按 (QueryClient, eventName) 共享事件监听。
+const subscriptions = new WeakMap<QueryClient, Map<string, { users: number; receive: () => void }>>();
 export function useCaptureCountEvents(eventName: string) {
   const client = useContext(QueryClientContext);
   useEffect(() => {
     if (!client) return;
-    let subscription = subscriptions.get(client);
+    let byEvent = subscriptions.get(client);
+    if (!byEvent) {
+      byEvent = new Map();
+      subscriptions.set(client, byEvent);
+    }
+    let subscription = byEvent.get(eventName);
     if (!subscription) {
       subscription = { users: 0, receive: () => invalidateCaptureCounts(client) };
-      subscriptions.set(client, subscription);
+      byEvent.set(eventName, subscription);
       window.addEventListener(eventName, subscription.receive);
     }
     subscription.users++;
@@ -24,7 +29,8 @@ export function useCaptureCountEvents(eventName: string) {
       subscription.users--;
       if (subscription.users === 0) {
         window.removeEventListener(eventName, subscription.receive);
-        subscriptions.delete(client);
+        byEvent.delete(eventName);
+        if (byEvent.size === 0) subscriptions.delete(client);
       }
     };
   }, [client, eventName]);

@@ -1,7 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
+import { queryKeys } from '../../../../src/app/query-keys';
+import { captureKeys } from '../../../../src/features/captures/capture-api';
 import { CaptureDetailDialog } from '../../../../src/features/captures/detail/capture-detail-dialog';
 import { captureApiMock, captureDetailFixture, captureFixture } from './capture-fixture';
 
@@ -125,8 +127,10 @@ it('renders link readable markdown reader, inline auto-save title, tags, AI card
   fireEvent.click(screen.getAllByRole('button', { name: '删除追记' })[0]!);
   await waitFor(() => expect(api.deleteEntry).toHaveBeenCalledWith('cap-1', 'entry-1'));
 
-  // 问问 Agent
-  fireEvent.click(screen.getByRole('button', { name: '问问 Agent' }));
+  // 问问 Agent + ⌘J 提示
+  const askButton = screen.getByRole('button', { name: '问问 Agent' });
+  expect(askButton).toHaveTextContent('⌘J');
+  fireEvent.click(askButton);
   expect(onAskAgent).toHaveBeenCalledWith(expect.objectContaining({ id: 'cap-1' }));
 });
 
@@ -157,12 +161,293 @@ it('supports J/K keyboard card navigation and promote-to-document redirect via m
 
   await screen.findByText('这是提取后的站内纯净正文内容。');
 
+  const user = userEvent.setup();
+  // 打开菜单时 J/K 导航应被屏蔽
+  await user.click(screen.getByRole('button', { name: '更多操作' }));
+  await screen.findByRole('menuitem', { name: '一键转为知识库文章' });
+  fireEvent.keyDown(window, { key: 'j' });
+  expect(onSelectId).not.toHaveBeenCalled();
+
+  await user.keyboard('{Escape}');
   fireEvent.keyDown(window, { key: 'j' });
   expect(onSelectId).toHaveBeenCalledWith('cap-2');
 
-  const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: '更多操作' }));
   await user.click(await screen.findByRole('menuitem', { name: '一键转为知识库文章' }));
   await waitFor(() => expect(api.promoteToDocument).toHaveBeenCalledWith('cap-1', expect.any(Object)));
   await waitFor(() => expect(onPromotedDocument).toHaveBeenCalledWith('doc-new'));
+});
+
+it('serializes detail mutations against latest revision, flushes dirty title before close/switch, and reuses promoteOperationId', async () => {
+  const initial = captureDetailFixture({ id: 'cap-s', title: null, pinned: false, revision: 2 });
+  let releaseTitle!: (value: typeof initial) => void;
+  const patchCalls: { title?: string; pinned?: boolean; baseRevision?: number }[] = [];
+  const promoteOps: string[] = [];
+
+  const api = captureApiMock({
+    get: vi.fn(async () => initial),
+    patch: vi.fn(async (_id, input) => {
+      patchCalls.push({
+        ...(input.title !== undefined ? { title: input.title } : {}),
+        ...(input.pinned !== undefined ? { pinned: input.pinned } : {}),
+        ...(input.baseRevision !== undefined ? { baseRevision: input.baseRevision } : {}),
+      });
+      if (input.title !== undefined && patchCalls.length === 1) {
+        return new Promise<typeof initial>(resolve => {
+          releaseTitle = resolve;
+        });
+      }
+      return {
+        ...initial,
+        title: input.title ?? '同步标题',
+        pinned: input.pinned ?? initial.pinned,
+        revision: (input.baseRevision ?? 2) + 1,
+      };
+    }),
+    promoteToDocument: vi.fn(async (_id, input) => {
+      if (input?.clientOperationId) promoteOps.push(input.clientOperationId);
+      if (promoteOps.length === 1) throw new Error('网络超时');
+      return { documentId: 'doc-promoted', title: '同步标题' };
+    }),
+  });
+
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
+  const onClose = vi.fn();
+
+  render(
+    <QueryClientProvider client={client}>
+      <CaptureDetailDialog api={api} captureId="cap-s" onClose={onClose} onPromotedDocument={vi.fn()} />
+    </QueryClientProvider>,
+  );
+
+  const titleInput = await screen.findByRole('textbox', { name: '卡片标题' });
+  fireEvent.change(titleInput, { target: { value: '同步标题' } });
+  fireEvent.blur(titleInput);
+  fireEvent.click(screen.getByRole('button', { name: '星标' }));
+
+  await waitFor(() => expect(patchCalls).toHaveLength(1));
+  expect(patchCalls[0]).toEqual({ title: '同步标题', baseRevision: 2 });
+  expect(patchCalls).toHaveLength(1);
+
+  await act(async () => {
+    releaseTitle({ ...initial, title: '同步标题', revision: 3 });
+  });
+
+  await waitFor(() => expect(patchCalls).toHaveLength(2));
+  expect(patchCalls[1]).toEqual({ pinned: true, baseRevision: 3 });
+
+  // 失败后重试转正沿用同一 clientOperationId，并失效 documents.tree
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: '更多操作' }));
+  await user.click(await screen.findByRole('menuitem', { name: '一键转为知识库文章' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('网络超时');
+
+  await user.click(screen.getByRole('button', { name: '更多操作' }));
+  await user.click(await screen.findByRole('menuitem', { name: '一键转为知识库文章' }));
+  await waitFor(() => expect(promoteOps).toHaveLength(2));
+  expect(promoteOps[1]).toBe(promoteOps[0]);
+  expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: queryKeys.documents.tree });
+
+  // 未失焦直接点关闭应先保存脏标题再关闭
+  fireEvent.change(titleInput, { target: { value: '关闭前标题' } });
+  fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+  await waitFor(() => expect(patchCalls[2]).toEqual({ title: '关闭前标题', baseRevision: 4 }));
+  await waitFor(() => expect(onClose).toHaveBeenCalled());
+});
+
+it('awaits onTrashed before closing, keeps raw link view across background snapshot updates, and toggles agent with Mod+J', async () => {
+  let resolveTrash!: () => void;
+  const onTrashed = vi.fn(
+    () =>
+      new Promise<void>(resolve => {
+        resolveTrash = resolve;
+      }),
+  );
+  const onClose = vi.fn();
+  const onToggleAgent = vi.fn();
+  const pendingSnap = captureDetailFixture({
+    id: 'cap-poll',
+    revision: 1,
+    snapshot: {
+      status: 'pending',
+      origin: 'server',
+      title: null,
+      description: null,
+      siteName: null,
+      author: null,
+      coverAssetId: null,
+      coverWidth: null,
+      coverHeight: null,
+      hasReadableContent: false,
+      readableMarkdown: null,
+      errorCode: null,
+      fetchedAt: null,
+    },
+    enrichment: null,
+  });
+  const readySnap = captureDetailFixture({
+    id: 'cap-poll',
+    revision: 2,
+    snapshot: {
+      status: 'ready',
+      origin: 'server',
+      title: '已完成',
+      description: '描述',
+      siteName: null,
+      author: null,
+      coverAssetId: null,
+      coverWidth: null,
+      coverHeight: null,
+      hasReadableContent: true,
+      readableMarkdown: '# 新正文',
+      errorCode: null,
+      fetchedAt: '2026-09-14T00:00:00Z',
+    },
+    enrichment: null,
+  });
+
+  const pollSignals: (AbortSignal | undefined)[] = [];
+  const api = captureApiMock({
+    get: vi.fn(async (_id, signal) => {
+      pollSignals.push(signal);
+      return pollSignals.length === 1 ? pendingSnap : readySnap;
+    }),
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const randomKey = captureKeys.list({ view: 'random' });
+  client.setQueryData(randomKey, {
+    pages: [{ items: [captureFixture({ id: 'cap-poll' })], nextCursor: null }],
+    pageParams: [undefined],
+  });
+
+  render(
+    <QueryClientProvider client={client}>
+      <CaptureDetailDialog
+        api={api}
+        captureId="cap-poll"
+        onClose={onClose}
+        onTrashed={onTrashed}
+        onToggleAgent={onToggleAgent}
+        agentPanel={<aside aria-label="内嵌 Agent">Agent</aside>}
+        agentOpen={false}
+      />
+    </QueryClientProvider>,
+  );
+
+  expect((await screen.findAllByText('https://example.com/article')).length).toBeGreaterThanOrEqual(1);
+  expect(screen.getByRole('radio', { name: '原始输入 / 快照' })).toHaveAttribute('aria-checked', 'true');
+
+  // 后台快照轮询就绪后，仍停留在用户所选的 raw 视图，不会被强行切回 reader
+  await waitFor(() => expect(pollSignals.length).toBeGreaterThanOrEqual(2), { timeout: 4000 });
+  expect(screen.getByRole('radio', { name: '原始输入 / 快照' })).toHaveAttribute('aria-checked', 'true');
+  expect(screen.queryByText('新正文')).not.toBeInTheDocument();
+
+  // Cmd+J / Ctrl+J 触发切换内嵌 Agent
+  fireEvent.keyDown(window, { key: 'j', metaKey: true });
+  expect(onToggleAgent).toHaveBeenCalledWith(expect.objectContaining({ id: 'cap-poll' }));
+
+  // 移入回收站必须等待 onTrashed 完成后才关闭弹窗
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: '更多操作' }));
+  await user.click(await screen.findByRole('menuitem', { name: '移入回收站' }));
+  await waitFor(() => expect(onTrashed).toHaveBeenCalledOnce());
+  expect(onClose).not.toHaveBeenCalled();
+
+  await act(async () => resolveTrash());
+  await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+});
+
+it('handles trashed permanent delete safely without invalidating random lists, checks a11y labels, and flushes dirty title on J/K', async () => {
+  const c1 = captureFixture({ id: 'cap-1', displayTitle: '第一张', revision: 1 });
+  const c2 = captureFixture({ id: 'cap-2', displayTitle: '第二张', revision: 1 });
+  const detail1 = captureDetailFixture({ ...c1, title: null, tags: [{ name: 'Design', origin: 'user' }] });
+  const patch = vi.fn(async () => ({ ...detail1, title: '切卡前保存', revision: 2 }));
+  const onSelectId = vi.fn();
+
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const api = captureApiMock({
+    get: vi.fn(async () => detail1),
+    patch,
+  });
+
+  const view = render(
+    <QueryClientProvider client={client}>
+      <CaptureDetailDialog
+        api={api}
+        captureId="cap-1"
+        items={[c1, c2]}
+        existingTags={['design', 'Architecture']}
+        onSelectId={onSelectId}
+        onClose={vi.fn()}
+      />
+    </QueryClientProvider>,
+  );
+
+  const titleInput = await screen.findByRole('textbox', { name: '卡片标题' });
+  const datalistOptions = Array.from(document.querySelectorAll('#capture-detail-tag-suggestions option')).map(
+    o => (o as HTMLOptionElement).value,
+  );
+  expect(datalistOptions).toEqual(['Architecture']);
+
+  fireEvent.change(titleInput, { target: { value: '切卡前保存' } });
+  fireEvent.keyDown(window, { key: 'j' });
+  expect(onSelectId).not.toHaveBeenCalled();
+  await waitFor(() => expect(patch).toHaveBeenCalledWith('cap-1', { title: '切卡前保存', baseRevision: 1 }));
+  await waitFor(() => expect(onSelectId).toHaveBeenCalledWith('cap-2'));
+  view.unmount();
+
+  // 回收站卡片永久删除：禁用取消按钮，不重抽 random 视图
+  const trashedDetail = captureDetailFixture({
+    id: 'cap-trash',
+    title: null,
+    displayTitle: '',
+    trashedAt: '2026-09-14T00:00:00Z',
+    snapshot: null,
+    enrichment: null,
+  });
+  let resolveDelete!: () => void;
+  const deleteApi = captureApiMock({
+    get: vi.fn(async () => trashedDetail),
+    deletePermanently: vi.fn(
+      () =>
+        new Promise<void>(resolve => {
+          resolveDelete = resolve;
+        }),
+    ),
+  });
+  const trashClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const randomKey = captureKeys.list({ view: 'random' });
+  const trashedKey = captureKeys.list({ view: 'trashed' });
+  trashClient.setQueryData(randomKey, {
+    pages: [{ items: [captureFixture({ id: 'keep' })], nextCursor: null }],
+    pageParams: [undefined],
+  });
+  trashClient.setQueryData(trashedKey, {
+    pages: [{ items: [captureFixture({ id: 'cap-trash' })], nextCursor: null }],
+    pageParams: [undefined],
+  });
+
+  const onTrashClose = vi.fn();
+  render(
+    <QueryClientProvider client={trashClient}>
+      <CaptureDetailDialog api={deleteApi} captureId="cap-trash" onClose={onTrashClose} />
+    </QueryClientProvider>,
+  );
+
+  const trashedTitle = await screen.findByRole('textbox', { name: '卡片标题' });
+  expect(trashedTitle).toHaveAttribute('readonly');
+  expect(trashedTitle).not.toHaveAttribute('placeholder', '添加标题…');
+
+  fireEvent.click(screen.getByRole('button', { name: '永久删除' }));
+  const confirmBtn = await screen.findByRole('button', { name: '确认永久删除' });
+  const cancelBtn = screen.getByRole('button', { name: '取消' });
+  fireEvent.click(confirmBtn);
+  expect(cancelBtn).toBeDisabled();
+  await waitFor(() => expect(deleteApi.deletePermanently).toHaveBeenCalledOnce());
+
+  await act(async () => resolveDelete());
+  await waitFor(() => expect(onTrashClose).toHaveBeenCalledOnce());
+  expect(trashClient.getQueryState(randomKey)?.isInvalidated).toBe(false);
+  expect(trashClient.getQueryData<{ pages: { items: unknown[] }[] }>(trashedKey)?.pages[0]?.items).toEqual([]);
 });

@@ -114,23 +114,29 @@ export function updateCaptureCaches(client: QueryClient, capture: CaptureCard | 
     );
   }
 
-  for (const [key] of client.getQueriesData<Listing>({ queryKey: ['captures', 'list'] })) {
+  for (const [key, existing] of client.getQueriesData<Listing>({ queryKey: ['captures', 'list'] })) {
     const filter = key[2] as CachedListFilter | undefined;
     const stays = matchesListFilter(card, filter);
     const kindMatch = !filter?.kind || filter.kind === card.kind;
-    const tagMatch = !filter?.tag || card.tags.some(t => t.name === filter.tag);
+    const normalizedTag = filter?.tag?.trim().toLocaleLowerCase();
+    const tagMatch = !normalizedTag || card.tags.some(t => t.name.toLocaleLowerCase() === normalizedTag);
     const visible = stays && kindMatch && tagMatch;
+    const alreadyInList = Boolean(existing?.pages.some(page => page.items.some(item => item.id === card.id)));
 
-    client.setQueryData<Listing>(
-      key,
-      old =>
-        old && {
-          ...old,
-          pages: old.pages.map(page => ({
-            ...page,
-            items: page.items.flatMap(item => (item.id !== card.id ? [item] : visible ? [card] : [])),
-          })),
-        },
-    );
+    if (alreadyInList) {
+      client.setQueryData<Listing>(
+        key,
+        old =>
+          old && {
+            ...old,
+            pages: old.pages.map(page => ({
+              ...page,
+              items: page.items.flatMap(item => (item.id !== card.id ? [item] : visible ? [card] : [])),
+            })),
+          },
+      );
+    } else if (visible && filter?.view !== 'random') {
+      void client.invalidateQueries({ queryKey: key, exact: true });
+    }
   }
 }

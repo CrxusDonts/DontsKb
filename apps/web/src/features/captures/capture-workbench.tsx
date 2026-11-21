@@ -12,7 +12,16 @@ import { Segmented } from '@dontskb/ui/kit/segmented';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { Search, Shuffle, X } from 'lucide-react';
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ComponentProps,
+  type ComponentType,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { isImeComposing } from '../../ui/ime';
 import { InlineNotice } from '../../ui/inline-notice';
 import { ContextAgentSidebar } from '../personal-agent/agent-panel';
@@ -29,6 +38,7 @@ import {
 } from './capture-api';
 import { removeCaptureFromLists, updateCaptureCaches } from './capture-cache';
 import { CaptureComposerHost } from './composing/capture-compose-surface';
+import type { CaptureComposerProps } from './composing/capture-composer';
 import { CaptureDetailDialog } from './detail/capture-detail-dialog';
 import {
   CaptureFilterNavigationContext,
@@ -41,6 +51,13 @@ import {
 } from './listing/capture-filter-model';
 import { CaptureInbox } from './listing/capture-inbox';
 import { CaptureUndoNotice, captureUndoKey, snapshotCapturePositions } from './workflow/capture-undo';
+
+// Sibling `fix-web-agent-settings` is adding `onOpenFullPage` to `ContextAgentSidebar` in parallel;
+// widen the parameter type contravariantly so both pre-merge and post-merge typecheck cleanly.
+type EmbeddedCaptureAgentProps = ComponentProps<typeof ContextAgentSidebar> & {
+  onOpenFullPage?: ((href: string) => void) | undefined;
+};
+const CaptureContextAgentSidebar: ComponentType<EmbeddedCaptureAgentProps> = ContextAgentSidebar;
 
 type CaptureLayoutMode = 'masonry' | 'list';
 const LAYOUT_STORAGE_KEY = 'dontskb:capture-layout';
@@ -61,6 +78,8 @@ export function CaptureWorkbench({
   initialId,
   inlineNavigation = false,
   compactFilters = false,
+  pendingText,
+  onPromotedDocument,
 }: {
   filters: CaptureFilters;
   onFiltersChange: (value: CaptureFilters) => void;
@@ -68,6 +87,8 @@ export function CaptureWorkbench({
   initialId?: string | undefined;
   inlineNavigation?: boolean | undefined;
   compactFilters?: boolean | undefined;
+  pendingText?: CaptureComposerProps['pendingText'];
+  onPromotedDocument?: ((documentId: string) => void) | undefined;
 }) {
   const api = useCaptureApi(overrideApi);
   const client = useQueryClient();
@@ -76,15 +97,22 @@ export function CaptureWorkbench({
 
   const filterState = useMemo(() => filtersFromSearch({ ...rawFilters }), [rawFilters]);
   const filters = useMemo(() => captureFiltersFromState(filterState), [filterState]);
+  const filtersRef = useRef(filters);
+  filtersRef.current = filters;
+  const filterStateRef = useRef(filterState);
+  filterStateRef.current = filterState;
 
   const [layout, setLayout] = useState<CaptureLayoutMode>(readInitialLayout);
   const [randomNonce, setRandomNonce] = useState(0);
   const [items, setItems] = useState<CaptureCard[]>([]);
   const [activeId, setActiveId] = useState<string | null>(initialId ?? null);
+  const activeIdRef = useRef(activeId);
+  activeIdRef.current = activeId;
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [deleteCandidate, setDeleteCandidate] = useState<CaptureCard | null>(null);
   const [agentCapture, setAgentCapture] = useState<{ id: string; title: string; revision: number } | null>(null);
+  const promotedNavigationRef = useRef(false);
 
   const [searchInput, setSearchInput] = useState(filters.q ?? '');
   const composingSearch = useRef(false);
@@ -122,6 +150,7 @@ export function CaptureWorkbench({
   useEffect(() => {
     return filterController?.register(async (nextState: CaptureFilterState) => {
       setActiveId(null);
+      setAgentCapture(null);
       applyFilters(captureFiltersFromState(nextState));
     });
   }, [filterController, applyFilters]);
@@ -142,7 +171,7 @@ export function CaptureWorkbench({
     clearTimeout(searchTimer.current);
     searchTimer.current = setTimeout(() => {
       const trimmed = value.trim();
-      const nextFilters: CaptureFilters = { ...filters };
+      const nextFilters: CaptureFilters = { ...filtersRef.current };
       if (trimmed) nextFilters.q = trimmed;
       else delete nextFilters.q;
       applyFilters(nextFilters);
@@ -152,22 +181,45 @@ export function CaptureWorkbench({
   function clearSearch() {
     clearTimeout(searchTimer.current);
     setSearchInput('');
-    const nextFilters: CaptureFilters = { ...filters };
+    const nextFilters: CaptureFilters = { ...filtersRef.current };
     delete nextFilters.q;
     applyFilters(nextFilters);
   }
 
   const closeDetail = useCallback(() => {
+    const hadActive = Boolean(activeIdRef.current);
     setActiveId(null);
     setAgentCapture(null);
+    if (!hadActive) return;
+    if (promotedNavigationRef.current) {
+      promotedNavigationRef.current = false;
+      return;
+    }
     if (initialId && router && !inlineNavigation) {
       void router.navigate({
         to: '/captures',
-        search: searchFromFilters(filterState),
+        search: searchFromFilters(filterStateRef.current),
         resetScroll: false,
       });
     }
-  }, [filterState, initialId, inlineNavigation, router]);
+  }, [initialId, inlineNavigation, router]);
+
+  const selectDetail = useCallback(
+    (id: string) => {
+      setActiveId(id);
+      setAgentCapture(prev => (prev && prev.id !== id ? null : prev));
+      if (initialId && router && !inlineNavigation) {
+        void router.navigate({
+          to: '/captures/$captureId',
+          params: { captureId: id },
+          search: searchFromFilters(filterStateRef.current),
+          replace: true,
+          resetScroll: false,
+        });
+      }
+    },
+    [initialId, inlineNavigation, router],
+  );
 
   async function handlePinToggle(card: CaptureCard) {
     if (actionBusy || card.trashedAt !== null) return;
@@ -211,7 +263,7 @@ export function CaptureWorkbench({
     }
   }
 
-  async function handleTrash(cardOrDetail: CaptureCard | CaptureDetail) {
+  async function handleTrash(cardOrDetail: CaptureCard | CaptureDetail, options?: { rethrow?: boolean }) {
     if (actionBusy) return;
     setActionBusy(true);
     setActionError(null);
@@ -225,9 +277,11 @@ export function CaptureWorkbench({
         positions,
         expiresAt: Date.now() + 5000,
       });
-      if (activeId === cardOrDetail.id) setActiveId(null);
+      if (activeIdRef.current === cardOrDetail.id) closeDetail();
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : '移入回收站失败，请重试。');
+      const message = error instanceof Error ? error.message : '移入回收站失败，请重试。';
+      setActionError(message);
+      if (options?.rethrow) throw error;
     } finally {
       setActionBusy(false);
     }
@@ -258,7 +312,7 @@ export function CaptureWorkbench({
       client.removeQueries({ queryKey: captureKeys.detail(deleteCandidate.id) });
       void client.invalidateQueries({ queryKey: captureKeys.stats });
       void client.invalidateQueries({ queryKey: captureKeys.tags });
-      if (activeId === deleteCandidate.id) setActiveId(null);
+      if (activeIdRef.current === deleteCandidate.id) closeDetail();
       setDeleteCandidate(null);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : '永久删除失败，请重试。');
@@ -269,35 +323,55 @@ export function CaptureWorkbench({
 
   async function handleRemoveTag(card: CaptureCard, tagName: string) {
     if (actionBusy || card.trashedAt !== null) return;
+    setActionBusy(true);
     setActionError(null);
     try {
       const updated = await api.removeTag(card.id, tagName);
       updateCaptureCaches(client, updated);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : '移除标签失败，请重试。');
+    } finally {
+      setActionBusy(false);
     }
   }
 
   function handleTagClick(tag: string) {
-    const nextFilters: CaptureFilters = { ...filters };
-    if (filters.tag === tag) delete nextFilters.tag;
+    const current = filtersRef.current;
+    const nextFilters: CaptureFilters = { ...current };
+    if (current.tag?.toLocaleLowerCase() === tag.toLocaleLowerCase()) delete nextFilters.tag;
     else nextFilters.tag = tag;
     applyFilters(nextFilters);
   }
 
+  const handlersRef = useRef({
+    handlePinToggle,
+    handleArchiveToggle,
+    handleTrash,
+    handleRestore,
+    handleTagClick,
+    handleRemoveTag,
+  });
+  handlersRef.current = {
+    handlePinToggle,
+    handleArchiveToggle,
+    handleTrash,
+    handleRestore,
+    handleTagClick,
+    handleRemoveTag,
+  };
+
   const cardActions = useMemo(
     () => ({
       disabled: actionBusy,
-      onPinToggle: (card: CaptureCard) => void handlePinToggle(card),
-      onArchiveToggle: (card: CaptureCard) => void handleArchiveToggle(card),
-      onTrash: (card: CaptureCard) => void handleTrash(card),
-      onRestore: (card: CaptureCard) => void handleRestore(card),
+      onPinToggle: (card: CaptureCard) => void handlersRef.current.handlePinToggle(card),
+      onArchiveToggle: (card: CaptureCard) => void handlersRef.current.handleArchiveToggle(card),
+      onTrash: (card: CaptureCard) => void handlersRef.current.handleTrash(card),
+      onRestore: (card: CaptureCard) => void handlersRef.current.handleRestore(card),
       onDeletePermanently: (card: CaptureCard) => setDeleteCandidate(card),
-      onTagClick: handleTagClick,
-      onRemoveTag: (card: CaptureCard, tagName: string) => void handleRemoveTag(card, tagName),
+      onTagClick: (tag: string) => handlersRef.current.handleTagClick(tag),
+      onRemoveTag: (card: CaptureCard, tagName: string) => void handlersRef.current.handleRemoveTag(card, tagName),
     }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [actionBusy, filters],
+    [actionBusy],
   );
 
   const views: CaptureView[] = ['all', 'pinned', 'random', 'archived', 'trashed'];
@@ -308,8 +382,8 @@ export function CaptureWorkbench({
       data-capture-workbench
       className="inbox-workspace mx-auto flex w-full max-w-[1380px] flex-col gap-5 px-4 pt-5 pb-14 sm:px-6"
     >
-      {/* 顶栏：零摩擦万能收集框 + 实时搜索与视图切换 */}
-      {filterState.view !== 'trashed' && <CaptureComposerHost quick />}
+      {/* 顶栏：零摩擦万能收集框（回收站视图仅保留快捷键/事件弹窗宿主） + 实时搜索与视图切换 */}
+      <CaptureComposerHost quick={filterState.view !== 'trashed'} pendingText={pendingText} />
 
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -449,7 +523,7 @@ export function CaptureWorkbench({
         activeId={activeId ?? undefined}
         randomNonce={randomNonce}
         actions={cardActions}
-        onOpen={card => setActiveId(card.id)}
+        onOpen={card => selectDetail(card.id)}
         onFiltersChange={applyFilters}
         onItemsChange={setItems}
         onCollect={() => window.dispatchEvent(new Event('dontskb:capture-compose'))}
@@ -467,28 +541,50 @@ export function CaptureWorkbench({
         existingTags={existingTags}
         agentOpen={Boolean(agentCapture)}
         agentPanel={
-          agentCapture ? <ContextAgentSidebar capture={agentCapture} onClose={() => setAgentCapture(null)} /> : null
+          agentCapture ? (
+            <CaptureContextAgentSidebar
+              embedded
+              capture={agentCapture}
+              onOpenFullPage={href => {
+                setAgentCapture(null);
+                setActiveId(null);
+                void router?.navigate({ href });
+              }}
+              onClose={() => setAgentCapture(null)}
+            />
+          ) : null
         }
         onClose={closeDetail}
-        onSelectId={id => setActiveId(id)}
-        onAskAgent={detail =>
-          setAgentCapture({
-            id: detail.id,
-            title: detail.displayTitle,
-            revision: detail.revision,
-          })
+        onSelectId={selectDetail}
+        onToggleAgent={detail =>
+          setAgentCapture(prev =>
+            prev?.id === detail.id
+              ? null
+              : {
+                  id: detail.id,
+                  title: detail.displayTitle,
+                  revision: detail.revision,
+                },
+          )
         }
         onPromotedDocument={documentId => {
-          void router?.navigate({ to: '/documents/$documentId', params: { documentId } });
+          promotedNavigationRef.current = true;
+          setActiveId(null);
+          setAgentCapture(null);
+          if (onPromotedDocument) {
+            onPromotedDocument(documentId);
+          } else {
+            void router?.navigate({ to: '/documents/$documentId', params: { documentId } });
+          }
         }}
-        onTrashed={detail => void handleTrash(detail)}
+        onTrashed={detail => handleTrash(detail, { rethrow: true })}
       />
 
       {/* 回收站卡片永久删除二次确认 */}
       <Dialog
         open={Boolean(deleteCandidate)}
         onOpenChange={open => {
-          if (!open) setDeleteCandidate(null);
+          if (!open && !actionBusy) setDeleteCandidate(null);
         }}
       >
         <DialogContent size="sm">
@@ -497,7 +593,7 @@ export function CaptureWorkbench({
             <DialogDescription>永久删除后无法恢复，相关追记与快照内容也会一并清除。</DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setDeleteCandidate(null)}>
+            <Button variant="ghost" disabled={actionBusy} onClick={() => setDeleteCandidate(null)}>
               取消
             </Button>
             <Button

@@ -25,12 +25,13 @@ export function captureHostname(capture: Pick<CaptureCard, 'sourceUrl' | 'source
 export function captureCardCopy(capture: CaptureCard | CaptureDetail): { title: string; summary: string } {
   const parsedSource = parseUrl(capture.sourceUrl);
   const displayUrl = parseUrl(capture.displayTitle);
-  const hostname = captureHostname(capture);
+  const hostname = captureHostname(capture) || displayUrl?.hostname || null;
   const title =
     capture.title?.trim() ||
     (displayUrl ? '' : capture.displayTitle.trim()) ||
     capture.snapshot?.title?.trim() ||
     hostname ||
+    capture.displayTitle.trim() ||
     '无标题卡片';
 
   const latestBody = 'latestEntry' in capture ? capture.latestEntry?.body.trim() : capture.entries.at(-1)?.body.trim();

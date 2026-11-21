@@ -1,34 +1,34 @@
+import { Button } from '@dontskb/ui/kit/button';
+import { Input } from '@dontskb/ui/kit/input';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button } from '@dontskb/ui/kit/button';
-import { Input } from '@dontskb/ui/kit/input';
-import { LogoutButton, useLogoutDeparture } from '../auth/logout-button';
+import type { AssetApi } from '../assets/asset-api';
 import { LoginPage } from '../auth/login-page';
-import { CaptureComposer } from '../captures/composing/capture-composer';
-import { CaptureWorkbench } from '../captures/capture-workbench';
+import { LogoutButton, useLogoutDeparture } from '../auth/logout-button';
 import type { CaptureApi, CaptureFilters } from '../captures/capture-api';
-import { DocumentPage } from '../documents/document-page';
-import { documentLinkTarget } from '../documents/references/document-link-target';
-import type { DocumentDepartureGuard } from '../documents/editing/document-departure';
+import { CaptureWorkbench } from '../captures/capture-workbench';
+import { CaptureComposer } from '../captures/composing/capture-composer';
 import { PageCreation } from '../documents/creation/page-creation';
 import { createPage } from '../documents/creation/use-create-page';
-import { useDocumentApi, type DocumentApi } from '../documents/use-document';
-import type { AssetApi } from '../assets/asset-api';
+import { DocumentPage } from '../documents/document-page';
+import type { DocumentDepartureGuard } from '../documents/editing/document-departure';
 import type { DocumentVersionApi } from '../documents/history/use-document-versions';
+import { documentLinkTarget } from '../documents/references/document-link-target';
+import { type DocumentApi, useDocumentApi } from '../documents/use-document';
 import { useDocumentSearch } from '../search/use-document-search';
+import { DocumentTitleInput } from '../workspace/document-title-input';
 import { useDocumentTree } from '../workspace/tree/use-document-tree';
 import { DocumentChromeRenderer } from '../workspace/workspace-content';
 import { useWorkspaceLiveContent } from '../workspace/workspace-live-content';
 import type { WorkspaceShellProps } from '../workspace/workspace-shell';
-import { DocumentTitleInput } from '../workspace/document-title-input';
 import { postToolMessage, type ToolSearch } from './protocol';
 import {
   clearCaptureText,
   confirmCaptureQueueDeparture,
   pendingCaptureEvent,
-  takeCaptureText,
   type ToolSession,
+  takeCaptureText,
 } from './tool-bridge';
 import '../../styles/base.css';
 
@@ -212,11 +212,14 @@ function AuthenticatedToolPage({
     const update = () => {
       const text = takeCaptureText();
       setPendingText(text);
-      if (text) setComposer(true);
+      if (text) {
+        if (search.mode === 'inbox') window.dispatchEvent(new Event('dontskb:capture-compose'));
+        else setComposer(true);
+      }
     };
     window.addEventListener(pendingCaptureEvent, update);
     return () => window.removeEventListener(pendingCaptureEvent, update);
-  }, []);
+  }, [search.mode]);
   useEffect(() => {
     if (search.mode !== 'editor')
       postToolMessage({
@@ -279,9 +282,18 @@ function AuthenticatedToolPage({
         item.type === 'capture' ? [] : [{ id: item.documentId, title: item.title, excerpt: item.snippet }],
       )
     : tree.items.map(item => ({ id: item.id, title: item.title, excerpt: '' }));
+  const pendingCaptureText = pendingText
+    ? {
+        text: pendingText,
+        onApplied: () => {
+          clearCaptureText();
+          setPendingText('');
+        },
+      }
+    : undefined;
   return (
     <main
-      className="tool-plugin min-h-dvh bg-kb-subtle text-kb-fg [&_.inbox-content]:min-h-[calc(100dvh-64px)]"
+      className="tool-plugin min-h-dvh bg-kb-subtle text-kb-fg"
       onClickCapture={event => {
         if (
           search.mode !== 'inbox' ||
@@ -331,7 +343,14 @@ function AuthenticatedToolPage({
           <Button variant="ghost" type="button" onClick={() => void onNavigate({ mode: 'inbox' })}>
             收集箱
           </Button>
-          <Button variant="ghost" type="button" onClick={() => setComposer(true)}>
+          <Button
+            variant="ghost"
+            type="button"
+            onClick={() => {
+              if (search.mode === 'inbox') window.dispatchEvent(new Event('dontskb:capture-compose'));
+              else setComposer(true);
+            }}
+          >
             快速收集
           </Button>
           <Button type="button" disabled={creating} onClick={() => void create()}>
@@ -363,6 +382,8 @@ function AuthenticatedToolPage({
           api={captureApi}
           filters={filters}
           onFiltersChange={setFilters}
+          pendingText={pendingCaptureText}
+          onPromotedDocument={documentId => void openDocument(documentId)}
         />
       ) : (
         <section
@@ -416,21 +437,9 @@ function AuthenticatedToolPage({
           ) : null}
         </section>
       )}
-      <CaptureComposer
-        open={composer}
-        onClose={() => setComposer(false)}
-        pendingText={
-          pendingText
-            ? {
-                text: pendingText,
-                onApplied: () => {
-                  clearCaptureText();
-                  setPendingText('');
-                },
-              }
-            : undefined
-        }
-      />
+      {search.mode !== 'inbox' && (
+        <CaptureComposer open={composer} onClose={() => setComposer(false)} pendingText={pendingCaptureText} />
+      )}
     </main>
   );
 }

@@ -137,3 +137,53 @@ it('maps 409 conflicts to typed revision and operation errors', async () => {
   await expect(api.refreshSnapshot('cap-1')).rejects.toBeInstanceOf(CaptureOperationConflictError);
   await expect(api.reEnrich('cap-1')).rejects.toBeInstanceOf(CaptureOperationConflictError);
 });
+
+it('excludes 401/403 and asset-less 404 from CaptureRejectedError and forwards signal in writer get', async () => {
+  const signals: (AbortSignal | undefined)[] = [];
+  const fetchSpy = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      new Response(JSON.stringify({ code: 'unauthenticated', desc: '请先登录', data: null }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/problem+json' },
+      }),
+    )
+    .mockResolvedValueOnce(
+      new Response(JSON.stringify({ code: 'forbidden', desc: 'Forbidden', data: null }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/problem+json' },
+      }),
+    )
+    .mockResolvedValueOnce(
+      new Response(JSON.stringify({ code: 'not_found', desc: 'Endpoint missing', data: null }), {
+        status: 404,
+        headers: { 'Content-Type': 'application/problem+json' },
+      }),
+    )
+    .mockImplementationOnce(async input => {
+      signals.push((input as Request).signal);
+      return jsonSuccess(captureDetailFixture({ id: 'cap-signal' }));
+    });
+
+  const writer = createCaptureWriterApi(createBackendClient('https://kb.test', fetchSpy));
+  const auth401 = await writer.create({ clientOperationId: 'op-401', rawText: 'hello' }).catch(e => e);
+  expect(auth401).toBeInstanceOf(UnknownOutcomeError);
+  expect(auth401).not.toBeInstanceOf(CaptureRejectedError);
+
+  const auth403 = await writer.create({ clientOperationId: 'op-403', rawText: 'hello' }).catch(e => e);
+  expect(auth403).toBeInstanceOf(UnknownOutcomeError);
+  expect(auth403).not.toBeInstanceOf(CaptureRejectedError);
+
+  const missingEndpoint404 = await writer.create({ clientOperationId: 'op-404', rawText: 'hello' }).catch(e => e);
+  expect(missingEndpoint404).toBeInstanceOf(UnknownOutcomeError);
+  expect(missingEndpoint404).not.toBeInstanceOf(CaptureAssetRejectedError);
+  expect(missingEndpoint404).not.toBeInstanceOf(CaptureRejectedError);
+
+  const controller = new AbortController();
+  const detail = await writer.get('cap-signal', controller.signal);
+  expect(detail.id).toBe('cap-signal');
+  expect(signals[0]).toBeDefined();
+  expect(signals[0]?.aborted).toBe(false);
+  controller.abort();
+  expect(signals[0]?.aborted).toBe(true);
+});

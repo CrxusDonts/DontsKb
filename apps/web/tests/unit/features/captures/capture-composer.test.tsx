@@ -41,6 +41,7 @@ function setup(
     upload?: AssetApi['upload'];
     store?: CaptureStore;
     pendingText?: { text: string; onApplied: () => void };
+    existingTags?: readonly string[];
   } = {},
 ) {
   const store = options.store ?? new CaptureStore(`composer-${crypto.randomUUID()}`, owner);
@@ -52,6 +53,7 @@ function setup(
     <CaptureComposer
       open
       pendingText={options.pendingText}
+      existingTags={options.existingTags}
       onClose={onClose}
       store={store}
       api={{
@@ -669,4 +671,68 @@ it('keeps existing draft until the user explicitly appends native capture text',
   expect(input).toHaveValue('Existing draft\n\nNative selection');
   expect(applied).toHaveBeenCalledOnce();
   expect(view.create).not.toHaveBeenCalled();
+});
+
+it('supports per-image removal, tag suggestions with IME guard, v2 wording and clearing empty drafts', async () => {
+  const store = new CaptureStore(`composer-extras-${crypto.randomUUID()}`, owner);
+  stores.push(store);
+  await store.save({ ...newCaptureDraft(owner), rawText: '旧草稿将被清空' });
+
+  const upload = vi.fn<AssetApi['upload']>().mockResolvedValueOnce({ id: 'a1' } as never);
+  const view = setup({ store, upload, existingTags: ['系统设计', '读书笔记'] });
+
+  const input = await screen.findByRole('textbox', { name: '收集内容' });
+  expect(screen.queryByText(/归属：收集箱/)).not.toBeInTheDocument();
+
+  // 清空旧草稿并直接关闭后，不应再恢复旧内容
+  fireEvent.change(input, { target: { value: '' } });
+  fireEvent.click(screen.getByRole('button', { name: '关闭收集' }));
+  await waitFor(() => expect(view.onClose).toHaveBeenCalledOnce());
+  expect(await store.latest()).toBeUndefined();
+  view.unmount();
+
+  // 重新打开测试标签联想与单图移除/取消上传
+  const view2 = setup({ store, upload, existingTags: ['系统设计', '读书笔记'] });
+  const input2 = await screen.findByRole('textbox', { name: '收集内容' });
+  fireEvent.change(input2, { target: { value: '带图和标签' } });
+  fireEvent.click(screen.getByRole('button', { name: '标题、追记与图片' }));
+
+  const tagInput = screen.getByLabelText('添加卡片标签');
+  fireEvent.compositionStart(tagInput);
+  fireEvent.change(tagInput, { target: { value: '系统' } });
+  fireEvent.keyDown(tagInput, { key: 'Enter' });
+  expect(screen.queryByRole('button', { name: '移除标签：系统' })).not.toBeInTheDocument();
+  fireEvent.compositionEnd(tagInput);
+  fireEvent.click(screen.getByRole('button', { name: '#系统设计' }));
+  expect(screen.getByRole('button', { name: '移除标签：系统设计' })).toBeInTheDocument();
+
+  const file = new File(['x'], 'photo.png', { type: 'image/png' });
+  fireEvent.change(screen.getByLabelText('添加图片'), { target: { files: [file] } });
+  await screen.findByText('已上传 1 张图片');
+  fireEvent.click(screen.getByRole('button', { name: '移除图片' }));
+  await waitFor(() => expect(screen.queryByText('已上传 1 张图片')).not.toBeInTheDocument());
+
+  // 失败上传支持逐条取消，避免无正文卡死
+  const failUpload = vi.fn<AssetApi['upload']>().mockRejectedValueOnce(new Error('failed'));
+  view2.unmount();
+  const view3 = setup({ upload: failUpload });
+  fireEvent.click(await screen.findByRole('button', { name: '标题、追记与图片' }));
+  fireEvent.change(screen.getByLabelText('添加图片'), { target: { files: [file] } });
+  await screen.findByRole('button', { name: '重试上传' });
+  fireEvent.click(screen.getByRole('button', { name: '取消上传' }));
+  await waitFor(() => expect(screen.queryByRole('button', { name: '重试上传' })).not.toBeInTheDocument());
+  view3.unmount();
+});
+
+it('measures astral codepoints accurately when checking pendingText append limit', async () => {
+  const astralDraft = '😀'.repeat(19995);
+  const store = new CaptureStore(`composer-cp-${crypto.randomUUID()}`, owner);
+  stores.push(store);
+  await store.save({ ...newCaptureDraft(owner), rawText: astralDraft });
+  setup({
+    store,
+    pendingText: { text: '😀😀', onApplied: vi.fn() },
+  });
+  await screen.findByRole('textbox', { name: '收集内容' });
+  expect(screen.getByRole('button', { name: '追加到收集内容' })).toBeEnabled();
 });

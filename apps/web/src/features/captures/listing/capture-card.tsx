@@ -94,7 +94,9 @@ function CardTagList({
             className="inline-flex min-w-0 cursor-pointer appearance-none items-center gap-0.5 truncate border-0 bg-transparent p-0 text-inherit hover:text-kb-fg"
             title={tag.origin === 'ai' ? 'AI 自动标签（点击筛选）' : '点击筛选标签'}
           >
-            {tag.origin === 'ai' && <Sparkles size={10} className="shrink-0 text-kb-primary" aria-label="AI 标签" />}
+            {tag.origin === 'ai' && (
+              <Sparkles size={10} className="shrink-0 text-kb-primary" role="img" aria-label="AI 标签" />
+            )}
             <span className="truncate">#{tag.name}</span>
           </button>
           {onRemoveTag && (
@@ -105,7 +107,7 @@ function CardTagList({
                 event.stopPropagation();
                 onRemoveTag(tag.name);
               }}
-              className="grid size-3.5 shrink-0 cursor-pointer appearance-none place-items-center rounded-full border-0 bg-transparent p-0 text-kb-fg-faint opacity-70 hover:bg-kb-fg/10 hover:text-kb-fg sm:opacity-0 sm:group-hover/tag:opacity-100 sm:focus-visible:opacity-100"
+              className="grid size-3.5 shrink-0 cursor-pointer appearance-none place-items-center rounded-full border-0 bg-transparent p-0 text-kb-fg-faint opacity-70 hover:bg-kb-fg/10 hover:text-kb-fg sm:opacity-0 sm:group-hover/tag:opacity-100 sm:focus-visible:opacity-100 pointer-coarse:opacity-100"
             >
               <X size={10} aria-hidden />
             </button>
@@ -222,10 +224,10 @@ export const CaptureCardView = memo(function CaptureCardView({
         </span>
       )}
 
-      {/* 悬停轻动作栏：3 个即时操作（或回收站恢复/永久删除） */}
+      {/* 悬停轻动作栏：窄屏置于卡片底栏避免遮挡徽标与首行，桌面端悬停浮现并适配触屏 */}
       {actions && (
         <TooltipProvider delayDuration={300}>
-          <div className="kb-glass absolute top-2 right-2 z-20 flex items-center gap-0.5 rounded-full border border-kb-line px-1 py-0.5 shadow-sm transition-opacity duration-150 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+          <div className="kb-glass pointer-events-none relative z-20 order-last flex items-center justify-end gap-0.5 border-t border-kb-line/70 px-2 py-1 transition-opacity duration-150 sm:pointer-events-auto sm:order-none sm:absolute sm:top-2 sm:right-2 sm:rounded-full sm:border sm:border-kb-line sm:px-1 sm:py-0.5 sm:shadow-sm sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 pointer-coarse:opacity-100 [&_button]:pointer-events-auto">
             {!trashed ? (
               <>
                 {actions.onPinToggle && (
@@ -316,14 +318,20 @@ export const CaptureCardView = memo(function CaptureCardView({
       {capture.kind === 'image' && (
         <div className="pointer-events-none relative z-[1] flex flex-col">
           <ImageGalleryMedia assets={capture.assets} title={title} />
-          {(capture.rawText.trim() ||
+          {(capture.title?.trim() ||
+            capture.rawText.trim() ||
             capture.enrichment?.imageCaption?.trim() ||
             capture.tags.length > 0 ||
             capture.entryCount > 0) && (
             <div className="flex flex-col gap-2 px-3.5 py-3">
-              {(capture.title?.trim() || capture.rawText.trim() || capture.enrichment?.imageCaption?.trim()) && (
+              {capture.title?.trim() && (
+                <h3 className="line-clamp-2 text-[14.5px] leading-[1.4] font-medium text-kb-fg">
+                  {capture.title.trim()}
+                </h3>
+              )}
+              {(capture.rawText.trim() || capture.enrichment?.imageCaption?.trim()) && (
                 <p className="line-clamp-3 text-[13px] leading-[1.55] text-kb-fg-muted">
-                  {capture.title?.trim() || capture.rawText.trim() || capture.enrichment?.imageCaption?.trim()}
+                  {capture.rawText.trim() || capture.enrichment?.imageCaption?.trim()}
                 </p>
               )}
               {capture.entryCount > 0 && capture.latestEntry && (

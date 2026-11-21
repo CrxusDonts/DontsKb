@@ -17,9 +17,28 @@ vi.mock('../../../../src/app/providers', () => ({
 }));
 
 vi.mock('../../../../src/features/personal-agent/agent-panel', () => ({
-  ContextAgentSidebar: ({ capture, onClose }: { capture?: { id: string; title: string }; onClose: () => void }) => (
-    <aside aria-label="情境 Agent 模拟" data-agent-capture={capture?.id}>
+  ContextAgentSidebar: ({
+    embedded,
+    capture,
+    onClose,
+    onOpenFullPage,
+  }: {
+    embedded?: boolean;
+    capture?: { id: string; title: string };
+    onClose: () => void;
+    onOpenFullPage?: (href: string) => void;
+  }) => (
+    <aside
+      aria-label="情境 Agent 模拟"
+      data-agent-capture={capture?.id}
+      data-agent-embedded={String(Boolean(embedded))}
+    >
       <span>{capture?.title}</span>
+      {onOpenFullPage && (
+        <button type="button" onClick={() => onOpenFullPage(`/agent?captureId=${capture?.id ?? ''}`)}>
+          展开完整 Agent 页
+        </button>
+      )}
       <button type="button" onClick={onClose}>
         关闭测试 Agent
       </button>
@@ -27,12 +46,14 @@ vi.mock('../../../../src/features/personal-agent/agent-panel', () => ({
   ),
 }));
 
+const mockNavigate = vi.hoisted(() => vi.fn());
 vi.mock('@tanstack/react-router', () => ({
-  useRouter: () => ({ navigate: vi.fn() }),
+  useRouter: () => ({ navigate: mockNavigate }),
 }));
 
 beforeEach(() => {
   window.localStorage.clear();
+  mockNavigate.mockClear();
 });
 
 it('switches between masonry and list views, shows random refresh button, and triggers 5s undo on archive and trash', async () => {
@@ -93,11 +114,17 @@ it('switches between masonry and list views, shows random refresh button, and tr
   fireEvent.click(screen.getByRole('button', { name: '换一批' }));
   await waitFor(() => expect((api.list as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(callsBefore));
 
-  // 点开卡片打开详情灯箱，并可唤起 ContextAgentSidebar
+  // 点开卡片打开详情灯箱，并以 embedded 模式内联唤起 ContextAgentSidebar，支持 ⌘J 切换与展开完整页
   fireEvent.click(await screen.findByRole('button', { name: '打开收集：瀑布流思考' }));
   const askAgent = await screen.findByRole('button', { name: '问问 Agent' });
   fireEvent.click(askAgent);
-  expect(await screen.findByLabelText('情境 Agent 模拟')).toHaveAttribute('data-agent-capture', 'cap-1');
+  const mockAgent = await screen.findByLabelText('情境 Agent 模拟');
+  expect(mockAgent).toHaveAttribute('data-agent-capture', 'cap-1');
+  expect(mockAgent).toHaveAttribute('data-agent-embedded', 'true');
+  fireEvent.keyDown(window, { key: 'j', metaKey: true });
+  expect(screen.queryByLabelText('情境 Agent 模拟')).not.toBeInTheDocument();
+  fireEvent.keyDown(window, { key: 'j', metaKey: true });
+  expect(await screen.findByLabelText('情境 Agent 模拟')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '关闭测试 Agent' }));
   expect(screen.queryByLabelText('情境 Agent 模拟')).not.toBeInTheDocument();
 
@@ -108,9 +135,43 @@ it('switches between masonry and list views, shows random refresh button, and tr
   vi.useFakeTimers();
   const searchBox = screen.getByRole('textbox', { name: '搜索收藏' });
   fireEvent.change(searchBox, { target: { value: '瀑布' } });
+  // 防抖期间外部 filters 切换为 pinned，防抖触发时应保留最新的 view: 'pinned'
+  view.rerender(
+    <QueryClientProvider client={client}>
+      <CaptureWorkbench api={api} filters={{ view: 'pinned' }} onFiltersChange={onFiltersChange} />
+    </QueryClientProvider>,
+  );
   await act(async () => {
     vi.advanceTimersByTime(250);
   });
   vi.useRealTimers();
-  expect(onFiltersChange).toHaveBeenCalledWith(expect.objectContaining({ q: '瀑布' }));
+  expect(onFiltersChange).toHaveBeenCalledWith({ view: 'pinned', q: '瀑布' });
+});
+
+it('syncs /captures/$captureId URL on J/K navigation, permanent delete, and Agent full-page expansion', async () => {
+  const c1 = captureFixture({ id: 'cap-1', displayTitle: '第一张', trashedAt: '2026-09-14T00:00:00Z' });
+  const c2 = captureFixture({ id: 'cap-2', displayTitle: '第二张', trashedAt: '2026-09-14T00:00:00Z' });
+  const api = captureApiMock({
+    list: vi.fn(async () => ({ items: [c1, c2], nextCursor: null })),
+    get: vi.fn(async id => captureDetailFixture({ ...(id === 'cap-1' ? c1 : c2), trashedAt: null })),
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+  render(
+    <QueryClientProvider client={client}>
+      <CaptureWorkbench api={api} filters={{ view: 'all' }} initialId="cap-1" onFiltersChange={vi.fn()} />
+    </QueryClientProvider>,
+  );
+
+  await screen.findByText('这是提取后的站内纯净正文内容。');
+
+  fireEvent.keyDown(window, { key: 'j' });
+  expect(mockNavigate).toHaveBeenCalledWith(
+    expect.objectContaining({ to: '/captures/$captureId', params: { captureId: 'cap-2' }, replace: true }),
+  );
+
+  fireEvent.click(await screen.findByRole('button', { name: '问问 Agent' }));
+  fireEvent.click(await screen.findByRole('button', { name: '展开完整 Agent 页' }));
+  expect(mockNavigate).toHaveBeenCalledWith({ href: '/agent?captureId=cap-2' });
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 });

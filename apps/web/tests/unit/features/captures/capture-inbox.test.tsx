@@ -57,3 +57,80 @@ it('shows clear empty filter reset action when filtered list has no matches', as
   fireEvent.click(screen.getByRole('button', { name: '清空筛选' }));
   expect(onFiltersChange).toHaveBeenCalledWith({ view: 'pinned' });
 });
+
+it('inserts new unpinned captures after pinned cards and aborts pending polling on unmount', async () => {
+  const pinned = captureFixture({
+    id: 'cap-pin',
+    kind: 'note',
+    pinned: true,
+    rawText: '置顶参考',
+    displayTitle: '置顶参考',
+    snapshot: null,
+    enrichment: null,
+  });
+  const unpinned = captureFixture({
+    id: 'cap-old',
+    kind: 'note',
+    pinned: false,
+    rawText: '旧普通卡片',
+    displayTitle: '旧普通卡片',
+    snapshot: {
+      status: 'pending',
+      origin: 'server',
+      title: null,
+      description: null,
+      siteName: null,
+      author: null,
+      coverAssetId: null,
+      coverWidth: null,
+      coverHeight: null,
+      hasReadableContent: false,
+      errorCode: null,
+      fetchedAt: null,
+    },
+    enrichment: null,
+  });
+  const pollSignals: (AbortSignal | undefined)[] = [];
+  const api = captureApiMock({
+    list: vi.fn(async () => ({ items: [pinned, unpinned], nextCursor: null })),
+    get: vi.fn(async (id, signal) => {
+      pollSignals.push(signal);
+      return captureDetailFixture({ ...unpinned, id });
+    }),
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+  const view = render(
+    <QueryClientProvider client={client}>
+      <CaptureInbox api={api} filters={{ view: 'all' }} layout="list" onOpen={vi.fn()} onFiltersChange={vi.fn()} />
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByText('置顶参考')).toBeVisible();
+
+  act(() => {
+    notifyCaptureCreated(
+      captureDetailFixture({
+        id: 'cap-created',
+        kind: 'note',
+        pinned: false,
+        rawText: '刚新建的普通卡片',
+        displayTitle: '刚新建的普通卡片',
+        snapshot: null,
+        enrichment: null,
+      }),
+    );
+  });
+
+  await waitFor(() => expect(screen.getByText('刚新建的普通卡片')).toBeVisible());
+  const cards = Array.from(document.querySelectorAll<HTMLElement>('[data-capture-card]')).map(
+    el => el.dataset.captureCard,
+  );
+  expect(cards).toEqual(['cap-pin', 'cap-created', 'cap-old']);
+
+  await waitFor(() => expect(pollSignals.length).toBeGreaterThanOrEqual(1), { timeout: 4000 });
+  expect(pollSignals[0]).toBeDefined();
+  expect(pollSignals[0]?.aborted).toBe(false);
+  view.unmount();
+  expect(pollSignals[0]?.aborted).toBe(true);
+});

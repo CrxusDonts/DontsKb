@@ -154,6 +154,9 @@ export async function getCapture(client: Client, id: string, signal?: AbortSigna
   );
 }
 
+const AUTH_FAILURE_STATUSES = new Set([401, 403, 407]);
+const AUTH_FAILURE_CODES = new Set(['unauthenticated', 'invalid_credentials']);
+
 export async function createCapture(client: Client, input: CaptureCreateRequest): Promise<CaptureCreateResult> {
   try {
     const body: CaptureCreateRequest = {
@@ -167,17 +170,25 @@ export async function createCapture(client: Client, input: CaptureCreateRequest)
       ...(input.clientSnapshot !== undefined ? { clientSnapshot: input.clientSnapshot } : {}),
     };
     const result = await client.POST('/api/v1/captures', { body });
+    const status = result.response.status;
     if (
       !result.response.ok &&
-      result.response.status >= 400 &&
-      result.response.status < 500 &&
-      ![408, 429].includes(result.response.status)
+      status >= 400 &&
+      status < 500 &&
+      !AUTH_FAILURE_STATUSES.has(status) &&
+      ![408, 429].includes(status)
     ) {
       try {
         backendData(result);
       } catch (error) {
-        if (error instanceof BackendApiError && result.response.status === 404 && error.code === 'not_found') {
-          throw new CaptureAssetRejectedError();
+        if (error instanceof BackendApiError && AUTH_FAILURE_CODES.has(error.code)) {
+          throw error;
+        }
+        if (status === 404) {
+          if (error instanceof BackendApiError && error.code === 'not_found' && (input.assetIds?.length ?? 0) > 0) {
+            throw new CaptureAssetRejectedError();
+          }
+          throw new UnknownOutcomeError();
         }
         throw new CaptureRejectedError(error instanceof Error ? error.message : '保存被拒绝，请检查内容。');
       }
@@ -374,7 +385,7 @@ export function createCaptureApi(client: Client): CaptureApi {
 export function createCaptureWriterApi(client: Client): CaptureWriterApi {
   return {
     create: input => createCapture(client, input),
-    get: id => getCapture(client, id),
+    get: (id, signal) => getCapture(client, id, signal),
   };
 }
 

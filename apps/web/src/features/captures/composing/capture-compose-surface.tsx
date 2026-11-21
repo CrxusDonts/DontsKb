@@ -6,12 +6,20 @@ import { platformStorageName } from '../../../platform/storage-scope';
 import { createAssetApi } from '../../assets/asset-api';
 import { authSession } from '../../auth/auth-client';
 import { captureKeys, createCaptureApi, createCaptureWriterApi } from '../capture-api';
-import { CaptureComposer } from './capture-composer';
+import { CaptureComposer, type CaptureComposerProps } from './capture-composer';
 import { CaptureStore } from './capture-store';
 import { QuickCaptureBar, type QuickCaptureHandle } from './quick-capture-bar';
 
 /** One account-owned draft shared by the inline input and the complete composer. */
-export function CaptureComposerHost({ quick = false, disabled = false }: { quick?: boolean; disabled?: boolean }) {
+export function CaptureComposerHost({
+  quick = false,
+  disabled = false,
+  pendingText,
+}: {
+  quick?: boolean;
+  disabled?: boolean;
+  pendingText?: CaptureComposerProps['pendingText'];
+}) {
   const [open, setOpen] = useState(false);
   const pending = useRef(new Set<Promise<unknown>>());
   const trackCheckpoint = (promise: Promise<unknown>) => {
@@ -28,10 +36,12 @@ export function CaptureComposerHost({ quick = false, disabled = false }: { quick
   const tagSuggestions = useQuery({
     queryKey: captureKeys.tags,
     queryFn: ({ signal }) => readApi.listTags!(signal),
-    enabled: Boolean(store && quick),
+    enabled: Boolean(store && (quick || open)),
     refetchOnWindowFocus: false,
     staleTime: 30_000,
   });
+  const existingTags = Array.isArray(tagSuggestions.data) ? tagSuggestions.data.map(item => item.name) : undefined;
+
   useEffect(() => {
     const controller = new AbortController();
     const isCurrent = authSession.createSessionGuard();
@@ -64,6 +74,7 @@ export function CaptureComposerHost({ quick = false, disabled = false }: { quick
           .then(() => owned?.close());
     };
   }, [client]);
+
   useEffect(() => {
     const compose = () => {
       if (disabled) return;
@@ -73,6 +84,11 @@ export function CaptureComposerHost({ quick = false, disabled = false }: { quick
     window.addEventListener('dontskb:capture-compose', compose);
     return () => window.removeEventListener('dontskb:capture-compose', compose);
   }, [disabled]);
+
+  useEffect(() => {
+    if (!disabled && pendingText?.text) setOpen(true);
+  }, [disabled, pendingText?.text]);
+
   return (
     <>
       {quick && store ? (
@@ -82,7 +98,7 @@ export function CaptureComposerHost({ quick = false, disabled = false }: { quick
           store={store}
           api={api}
           assetApi={assetApi}
-          existingTags={Array.isArray(tagSuggestions.data) ? tagSuggestions.data.map(item => item.name) : undefined}
+          existingTags={existingTags}
           suspended={open}
           disabled={disabled}
           onExpand={() => setOpen(true)}
@@ -109,6 +125,9 @@ export function CaptureComposerHost({ quick = false, disabled = false }: { quick
           open={open}
           store={store}
           api={api}
+          assetApi={assetApi}
+          existingTags={existingTags}
+          pendingText={pendingText}
           onClose={() => setOpen(false)}
         />
       ) : null}

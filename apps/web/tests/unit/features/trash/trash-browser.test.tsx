@@ -147,7 +147,12 @@ it('switches to the capture trash and restores a capture with its own revision',
     </QueryClientProvider>,
   );
 
+  expect(screen.getByText(/博客发布页中单独撤回/)).toBeVisible();
+  expect(screen.queryByText(/设置 → 博客/)).not.toBeInTheDocument();
+
   await userEvent.click(screen.getByRole('radio', { name: '收集' }));
+  expect(screen.getByText(/保留原有来源、标签与追记/)).toBeVisible();
+  expect(screen.queryByText(/关联页面/)).not.toBeInTheDocument();
   await waitFor(() =>
     expect(captureList).toHaveBeenNthCalledWith(1, { view: 'trashed', limit: 50 }, expect.any(AbortSignal)),
   );
@@ -305,7 +310,12 @@ it('cancels an in-flight capture request when switching trash kinds', async () =
     </QueryClientProvider>,
   );
 
+  expect(screen.getByText(/博客发布页中单独撤回/)).toBeVisible();
+  expect(screen.queryByText(/设置 → 博客/)).not.toBeInTheDocument();
+
   await userEvent.click(screen.getByRole('radio', { name: '收集' }));
+  expect(screen.getByText(/保留原有来源、标签与追记/)).toBeVisible();
+  expect(screen.queryByText(/关联页面/)).not.toBeInTheDocument();
   await waitFor(() => expect(requestSignal).toBeDefined());
   await userEvent.click(screen.getByRole('radio', { name: '页面' }));
 
