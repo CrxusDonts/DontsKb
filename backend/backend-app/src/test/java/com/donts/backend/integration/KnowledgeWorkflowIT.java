@@ -174,7 +174,7 @@ class KnowledgeWorkflowIT extends BackendTestSupport {
                         UUID.randomUUID().toString(),
                         "rawText",
                         marker,
-                        "userTitle",
+                        "title",
                         "收集标题")))
             .get("id")
             .asString();
@@ -239,7 +239,7 @@ class KnowledgeWorkflowIT extends BackendTestSupport {
             request("GET", query + "&scope=captures&tag=" + encode(marker), token, null)
                 .statusCode())
         .isEqualTo(400);
-    request("POST", "/api/v1/captures/" + capture + "/trash", token, Map.of("baseRevision", 1));
+    request("POST", "/api/v1/captures/" + capture + "/trash", token, null);
     assertThat(
             responseData(request("GET", query + "&scope=captures", token, null))
                 .get("items")
