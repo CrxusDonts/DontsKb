@@ -8,9 +8,12 @@ import {
 } from '../../../../src/features/settings/settings-search';
 
 describe('settings navigation search', () => {
-  it('keeps the account menu trash destination available without adding a settings category', () => {
+  it('exposes the trash destination inside settings categories', () => {
     expect(initialSettingsSection(parseSettingsSearch({ section: 'trash' }).section)).toBe('回收站');
-    expect(settingsSections).not.toContain('回收站');
+    expect(settingsSections).toContain('回收站');
+  });
+  it('allows returning to all-docs safely', () => {
+    expect(parseSettingsSearch({ returnTo: '/all-docs' }).returnTo).toBe('/all-docs');
   });
   it('opens the model service category directly', () => {
     expect(initialSettingsSection(parseSettingsSearch({ section: 'models' }).section)).toBe('模型服务');

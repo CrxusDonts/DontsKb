@@ -7,6 +7,7 @@ import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tip
 import { Download, FileArchive, FileText, LoaderCircle } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { getPlatform } from '../../platform/runtime';
+import { formatAssetSize } from '../../ui/format-bytes';
 import { useEditorEditable } from '../editor/editability-context';
 import { ZoomableImage } from '../media/image-viewer';
 import type { AssetApi } from './asset-api';
@@ -14,11 +15,7 @@ import { useAssetContent, useProtectedImage } from './asset-content';
 import { ImagePresentationFrame } from './image-controls';
 import '../editor/editor-content.css';
 
-export function formatAssetSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`;
-}
+export { formatAssetSize };
 
 export const ImageReplacementServicesContext = createContext<{
   assetApi: AssetApi;

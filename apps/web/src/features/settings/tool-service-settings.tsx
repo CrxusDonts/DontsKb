@@ -11,8 +11,108 @@ import type {
   ToolServiceSettingsMutation,
 } from './tool-service-settings-api';
 
-type Draft = { enabled: boolean; apiKey: string; templateId: string; clearCredential: boolean; allowInternet: boolean };
+type Draft = {
+  enabled: boolean;
+  apiKey: string;
+  templateId: string;
+  endpointUrl: string;
+  clearCredential: boolean;
+  allowInternet: boolean;
+};
 type Conflict = 'read' | 'confirm' | null;
+
+const PROVIDER_META: Record<
+  ToolServiceProvider,
+  {
+    shortName: string;
+    title: string;
+    description?: string | undefined;
+    switchLabel: string;
+    switchDescription: string;
+    keyLabel: string;
+    keyPlaceholder?: string | undefined;
+    keyConfiguredDescription: string;
+    keyMissingDescription: string;
+    clearLabel: string;
+    undoClearLabel: string;
+    saveLabel: string;
+    confirmSaveLabel: string;
+    retryLabel: string;
+  }
+> = {
+  tavily: {
+    shortName: 'Tavily',
+    title: 'Tavily 网页搜索',
+    switchLabel: '启用 Tavily',
+    switchDescription: '关闭后阻止后续新调用；在途调用与资源清理可能继续。',
+    keyLabel: 'Tavily API Key',
+    keyConfiguredDescription: '已配置。留空保留现有 Key；输入新值将替换。',
+    keyMissingDescription: '尚未配置。首次保存需要 API Key。',
+    clearLabel: '清除 Tavily Key',
+    undoClearLabel: '撤销清除 Tavily Key',
+    saveLabel: '保存 Tavily',
+    confirmSaveLabel: '按最新版本保存 Tavily',
+    retryLabel: '重试读取 Tavily',
+  },
+  e2b: {
+    shortName: 'E2B',
+    title: 'E2B 代码沙箱',
+    switchLabel: '启用 E2B',
+    switchDescription: '关闭后阻止后续新调用；在途调用与资源清理可能继续。',
+    keyLabel: 'E2B API Key',
+    keyConfiguredDescription: '已配置。留空保留现有 Key；输入新值将替换。',
+    keyMissingDescription: '尚未配置。首次保存需要 API Key。',
+    clearLabel: '清除 E2B Key',
+    undoClearLabel: '撤销清除 E2B Key',
+    saveLabel: '保存 E2B',
+    confirmSaveLabel: '按最新版本保存 E2B',
+    retryLabel: '重试读取 E2B',
+  },
+  outbound_proxy: {
+    shortName: '出站代理',
+    title: '出站代理（技能加载）',
+    description: '用于后端通过 Cloudflare Worker 代理访问 GitHub 等外部站点加载 Agent 技能',
+    switchLabel: '启用出站代理',
+    switchDescription: '开启后，导入外部技能仓库的请求将经由下方 HTTPS Worker 代理转发。',
+    keyLabel: '访问密钥',
+    keyPlaceholder: '对应 Worker 的 PROXY_AUTH_TOKEN',
+    keyConfiguredDescription: '已配置。留空保留现有密钥；输入新值将替换。',
+    keyMissingDescription: '尚未配置。首次保存需要访问密钥。',
+    clearLabel: '清除访问密钥',
+    undoClearLabel: '撤销清除访问密钥',
+    saveLabel: '保存代理配置',
+    confirmSaveLabel: '按最新版本保存代理配置',
+    retryLabel: '重试读取代理配置',
+  },
+};
+
+function validateOutboundProxyEndpoint(raw: string): { valid: boolean; normalized: string | null } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { valid: true, normalized: null };
+  if (trimmed.length > 512 || /[\s\x00-\x1f\x7f]/.test(trimmed)) return { valid: false, normalized: null };
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase();
+    if (
+      parsed.protocol !== 'https:' ||
+      parsed.username ||
+      parsed.password ||
+      parsed.search ||
+      parsed.hash ||
+      !host.includes('.') ||
+      host === 'localhost' ||
+      host.endsWith('.local') ||
+      host.endsWith('.localhost') ||
+      /^\d{1,3}(\.\d{1,3}){3}$/.test(host)
+    ) {
+      return { valid: false, normalized: null };
+    }
+    return { valid: true, normalized: trimmed.replace(/\/+$/, '') };
+  } catch {
+    return { valid: false, normalized: null };
+  }
+}
+
 export function ToolServiceSettingsPanel(props: { api: ToolServiceSettingsApi; scope: string }) {
   return <ScopedToolServices key={props.scope} api={props.api} />;
 }
@@ -21,17 +121,19 @@ function ScopedToolServices({ api }: { api: ToolServiceSettingsApi }) {
     <>
       <ToolServiceForm key="tavily" api={api} provider="tavily" />
       <ToolServiceForm key="e2b" api={api} provider="e2b" />
+      <ToolServiceForm key="outbound_proxy" api={api} provider="outbound_proxy" />
     </>
   );
 }
 function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provider: ToolServiceProvider }) {
-  const name = provider === 'tavily' ? 'Tavily' : 'E2B';
+  const meta = PROVIDER_META[provider];
   const id = useId();
   const [data, setData] = useState<ToolServiceSettings | null>(null);
   const [draft, setDraft] = useState<Draft>({
     enabled: false,
     apiKey: '',
     templateId: '',
+    endpointUrl: '',
     clearCredential: false,
     allowInternet: false,
   });
@@ -69,6 +171,7 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
           enabled: result.enabled,
           apiKey: '',
           templateId: result.templateId ?? '',
+          endpointUrl: result.endpointUrl ?? '',
           clearCredential: false,
           allowInternet: provider === 'e2b' ? !!result.allowInternet : false,
         });
@@ -87,13 +190,18 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
   }
   const key = draft.apiKey;
   const template = draft.templateId.trim();
+  const parsedEndpoint = validateOutboundProxyEndpoint(draft.endpointUrl);
   const validKey = !key || (key.length <= 4096 && !/[\s\x00-\x1f\x7f]/.test(key));
   const credentialPresent = !!key || (!!data?.credentialConfigured && !draft.clearCredential);
   const templateValid = provider !== 'e2b' || !draft.enabled || /^[a-zA-Z0-9_-]{1,100}$/.test(template);
+  const endpointValid =
+    provider !== 'outbound_proxy' ||
+    (draft.enabled ? parsedEndpoint.normalized !== null && parsedEndpoint.valid : parsedEndpoint.valid);
   const canSave =
     !!data?.credentialStorageReady &&
     validKey &&
     templateValid &&
+    endpointValid &&
     (credentialPresent || (draft.clearCredential && !!data?.credentialConfigured)) &&
     (!draft.enabled || credentialPresent) &&
     !busy &&
@@ -109,6 +217,7 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
         templateId: provider === 'e2b' ? template || null : null,
         clearCredential: draft.clearCredential,
         ...(provider === 'e2b' ? { allowInternet: draft.allowInternet } : {}),
+        ...(provider === 'outbound_proxy' ? { endpointUrl: parsedEndpoint.normalized } : {}),
       };
     const current = ++sequence.current;
     setPending(body);
@@ -124,6 +233,7 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
         enabled: result.enabled,
         apiKey: '',
         templateId: result.templateId ?? '',
+        endpointUrl: result.endpointUrl ?? '',
         clearCredential: false,
         allowInternet: provider === 'e2b' ? !!result.allowInternet : false,
       });
@@ -159,7 +269,7 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
     }
   }
   return (
-    <SettingsGroup title={provider === 'tavily' ? 'Tavily 网页搜索' : 'E2B 代码沙箱'}>
+    <SettingsGroup title={meta.title} description={meta.description}>
       {!data ? (
         <SettingsRow label={busy ? '正在读取服务设置…' : '无法读取服务设置'}>
           {error && (
@@ -169,38 +279,61 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
           )}
           {!busy && (
             <Button size="sm" onClick={() => void read(false)}>
-              重试读取 {name}
+              {meta.retryLabel}
             </Button>
           )}
         </SettingsRow>
       ) : (
         <>
           <SettingsRow
-            label={`启用 ${name}`}
-            description="关闭后阻止后续新调用；在途调用与资源清理可能继续。"
+            label={meta.switchLabel}
+            description={meta.switchDescription}
             control={
               <Switch
-                aria-label={`启用 ${name}`}
+                aria-label={meta.switchLabel}
                 checked={draft.enabled}
                 disabled={busy || !data.credentialStorageReady || draft.clearCredential}
                 onCheckedChange={enabled => change({ enabled })}
               />
             }
           />
+          {provider === 'outbound_proxy' && (
+            <SettingsRow
+              label="代理地址"
+              htmlFor={`${id}-endpoint`}
+              description="通过公开 HTTPS Worker 代理（如 https://proxy.ddonts.com）访问外部站点；不接受查询参数或凭据。"
+            >
+              <Input
+                id={`${id}-endpoint`}
+                type="url"
+                placeholder="https://proxy.ddonts.com"
+                spellCheck={false}
+                className="max-w-[360px]"
+                value={draft.endpointUrl}
+                disabled={busy || !data.credentialStorageReady}
+                aria-invalid={!endpointValid}
+                onChange={event => change({ endpointUrl: event.target.value })}
+              />
+              {!endpointValid && (
+                <p role="alert" className="mt-2 text-xs text-kb-warning">
+                  {draft.enabled && !draft.endpointUrl.trim()
+                    ? '启用出站代理时必须填写 HTTPS 代理地址。'
+                    : '请输入有效的公开 HTTPS 代理地址（例如 https://proxy.ddonts.com），不能包含凭据、查询参数或片段。'}
+                </p>
+              )}
+            </SettingsRow>
+          )}
           <SettingsRow
-            label={`${name} API Key`}
+            label={meta.keyLabel}
             htmlFor={`${id}-key`}
-            description={
-              data.credentialConfigured
-                ? '已配置。留空保留现有 Key；输入新值将替换。'
-                : '尚未配置。首次保存需要 API Key。'
-            }
+            description={data.credentialConfigured ? meta.keyConfiguredDescription : meta.keyMissingDescription}
           >
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <Input
                 id={`${id}-key`}
                 type="password"
                 autoComplete="new-password"
+                placeholder={meta.keyPlaceholder}
                 spellCheck={false}
                 className="max-w-[360px]"
                 value={draft.apiKey}
@@ -222,7 +355,7 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
                     })
                   }
                 >
-                  {draft.clearCredential ? `撤销清除 ${name} Key` : `清除 ${name} Key`}
+                  {draft.clearCredential ? meta.undoClearLabel : meta.clearLabel}
                 </Button>
               )}
             </div>
@@ -231,7 +364,7 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
             )}
             {draft.clearCredential && (
               <p role="status" className="mt-2 text-xs text-kb-warning">
-                保存后将清除 Key 并关闭此服务。
+                保存后将清除凭据并关闭此服务。
               </p>
             )}
           </SettingsRow>
@@ -277,7 +410,13 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
           <SettingsRow
             label="配置状态"
             description={
-              data.credentialConfigured ? 'Key 已保存；保存配置不会测试服务连通性。' : '未配置 Key，默认关闭。'
+              data.credentialConfigured
+                ? provider === 'outbound_proxy'
+                  ? '密钥已保存；保存配置不会测试代理连通性。'
+                  : 'Key 已保存；保存配置不会测试服务连通性。'
+                : provider === 'outbound_proxy'
+                  ? '未配置访问密钥，默认关闭。'
+                  : '未配置 Key，默认关闭。'
             }
           >
             {!data.credentialStorageReady && (
@@ -287,7 +426,9 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
             )}
             {data.enabled && !data.available && data.credentialStorageReady && (
               <p role="status" className="mb-3 text-sm text-kb-warning">
-                当前已保存配置不可用于新调用；可重新保存 Key，或联系部署管理员。
+                {provider === 'outbound_proxy'
+                  ? '当前已保存配置不可用于技能请求代理；可检查代理地址与密钥，或联系部署管理员。'
+                  : '当前已保存配置不可用于新调用；可重新保存 Key，或联系部署管理员。'}
               </p>
             )}
             {error && (
@@ -307,8 +448,8 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
                     ? '正在保存…'
                     : '正在读取…'
                   : conflict === 'confirm'
-                    ? `按最新版本保存 ${name}`
-                    : `保存 ${name}`}
+                    ? meta.confirmSaveLabel
+                    : meta.saveLabel}
               </Button>
               {pending && !busy && (
                 <Button size="sm" onClick={() => void save(pending)}>

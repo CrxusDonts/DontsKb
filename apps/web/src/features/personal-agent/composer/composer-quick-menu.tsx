@@ -1,9 +1,22 @@
 import { cn } from '@dontskb/ui/kit/cn';
+import { QueryClientContext } from '@tanstack/react-query';
 import { Check, FileText, Inbox, LoaderCircle, Sparkles } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { AgentSkillSummary, AgentSkillsApi } from '../skills/agent-skills-api';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { type AgentSkillSummary, type AgentSkillsApi, agentSkillsQueryKey } from '../skills/agent-skills-api';
 import { MAX_SELECTED_SKILLS } from '../skills/skill-frontmatter';
 import type { SearchAttachments } from './attachment-picker';
+
+const skillsApiIds = new WeakMap<AgentSkillsApi, number>();
+let nextSkillsApiId = 1;
+
+function getSkillsApiId(api: AgentSkillsApi): number {
+  let id = skillsApiIds.get(api);
+  if (!id) {
+    id = nextSkillsApiId++;
+    skillsApiIds.set(api, id);
+  }
+  return id;
+}
 
 export interface QuickMenuTrigger {
   mode: 'mention' | 'skill';
@@ -37,7 +50,7 @@ export type QuickMenuItem =
     };
 
 const MENTION_PATTERN = /(^|[^A-Za-z0-9._-])@([^\s@\n]{0,60})$/;
-const SKILL_PATTERN = /(^|[\s\n])\/([^\s/\n]{0,60})$/;
+const SKILL_PATTERN = /(^|[^A-Za-z0-9._/:-])\/([^\s/\n]{0,60})$/;
 
 export function detectQuickMenuTrigger(
   text: string,
@@ -123,11 +136,28 @@ export function useComposerQuickMenu({
   const [mentionLoading, setMentionLoading] = useState(false);
   const [mentionError, setMentionError] = useState(false);
 
+  const queryClient = useContext(QueryClientContext);
   const [skillsCache, setSkillsCache] = useState<{ api: AgentSkillsApi; items: AgentSkillSummary[] } | null>(null);
   const [skillsLoading, setSkillsLoading] = useState(false);
   const [skillsError, setSkillsError] = useState(false);
+  const [skillsCacheRevision, setSkillsCacheRevision] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
   const prevOpenMode = useRef<QuickMenuTrigger['mode'] | null>(null);
+
+  useEffect(() => {
+    if (!queryClient) return;
+    return queryClient.getQueryCache().subscribe(event => {
+      const key = event.query.queryKey;
+      if (key[0] !== agentSkillsQueryKey[0] || key[1] !== agentSkillsQueryKey[1]) return;
+      if (
+        event.type === 'removed' ||
+        (event.type === 'updated' && (event.action.type === 'invalidate' || event.query.state.isInvalidated))
+      ) {
+        setSkillsCache(null);
+        setSkillsCacheRevision(value => value + 1);
+      }
+    });
+  }, [queryClient]);
 
   const mode = trigger?.mode ?? null;
   const query = trigger?.query ?? '';
@@ -174,6 +204,37 @@ export function useComposerQuickMenu({
       setSkillsError(false);
       return;
     }
+    const queryKey = [...agentSkillsQueryKey, getSkillsApiId(skillsApi)] as const;
+    if (queryClient) {
+      const cached = queryClient.getQueryData<AgentSkillSummary[]>(queryKey);
+      const state = queryClient.getQueryState(queryKey);
+      if (cached && state && !state.isInvalidated && Date.now() - state.dataUpdatedAt < 30_000) {
+        setSkillsCache({ api: skillsApi, items: cached });
+        setSkillsLoading(false);
+        setSkillsError(false);
+        return;
+      }
+      const controller = new AbortController();
+      setSkillsLoading(true);
+      setSkillsError(false);
+      void skillsApi
+        .list(undefined, controller.signal)
+        .then(items => {
+          if (!controller.signal.aborted) {
+            queryClient.setQueryData(queryKey, items);
+            setSkillsCache({ api: skillsApi, items });
+          }
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setSkillsError(true);
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setSkillsLoading(false);
+        });
+      return () => {
+        controller.abort();
+      };
+    }
     if (skillsCache?.api === skillsApi) {
       setSkillsLoading(false);
       setSkillsError(false);
@@ -196,7 +257,7 @@ export function useComposerQuickMenu({
         if (!controller.signal.aborted) setSkillsLoading(false);
       });
     return () => controller.abort();
-  }, [mode, skillsApi, skillsCache]);
+  }, [mode, skillsApi, skillsCache, queryClient, skillsCacheRevision]);
 
   useEffect(() => {
     prevOpenMode.current = mode;

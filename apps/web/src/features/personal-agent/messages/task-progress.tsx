@@ -221,7 +221,7 @@ export function TaskProgress({
         ? task.workflow
           ? {
               read_source: '正在读取材料',
-              draft: task.workflow.type === 'organize_capture' ? '正在写草稿' : '正在生成新图',
+              draft: task.workflow.type === 'organize_capture' ? '正在起草内容' : '正在生成新图',
               render: '正在渲染图表',
               visual_review: '正在检查图表',
               prepare_review: '正在准备审阅',

@@ -376,3 +376,20 @@ it('disables idle polling for conversation model and converges conversation list
   expect(view.result.current.pendingEdit).toBe(firstPendingEdit);
   expect(view.result.current.refreshAfterWrite).toBe(firstRefresh);
 });
+
+it('syncs scopeGeneration when selectionContext changes while conversationId stays null', async () => {
+  const renders: Array<{ ctx: string; busy: boolean }> = [];
+  const view = renderHook(
+    ({ ctx }: { ctx: string }) => {
+      const a = usePersonalAgent(undefined, undefined, ctx);
+      renders.push({ ctx, busy: a.busy });
+      return a;
+    },
+    { initialProps: { ctx: 'capture:one' } },
+  );
+  await waitFor(() => expect(view.result.current.selectionReady).toBe(true));
+  view.rerender({ ctx: 'capture:two' });
+  await waitFor(() => expect(renders.at(-1)?.ctx).toBe('capture:two'));
+  expect(view.result.current.error).toBeNull();
+  expect(view.result.current.busy).toBe(false);
+});

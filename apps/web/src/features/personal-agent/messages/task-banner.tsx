@@ -34,7 +34,7 @@ const reasons: Record<string, string> = {
   revision_conflict: '文章已更新，原提案未应用。',
   proposal_expired: '提案已过期。',
   proposal_rejected: '提案已拒绝。',
-  tavily_not_configured: '连接网页读取服务后，可以重新整理这张卡片。',
+  tavily_not_configured: '连接网页读取服务后，可以重新抓取并读取该网页。',
   capture_source_unavailable: '这次未能取得网页正文。',
   diagram_preview_unavailable: '图表预览暂不可用。',
   diagram_visual_review_failed: '这张图还需要调整。',

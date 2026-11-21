@@ -8,8 +8,11 @@ import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useNavigate } from '@tanstack/react-router';
 import { Clock, Cpu, Info, PanelRight, Wrench } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useBackendClient } from '../../app/providers';
 import { isImeComposing } from '../../ui/ime';
 import { notify } from '../../ui/notifications';
+import { createCaptureApi } from '../captures/capture-api';
+import { createDocumentApi } from '../documents/use-document';
 import { WorkspaceShell } from '../workspace/workspace-shell';
 import type { ExternalReviewHost } from './approval/review-host';
 import { AgentHistory } from './conversation/agent-history';
@@ -47,13 +50,65 @@ function useIsSplitViewport() {
   return matches;
 }
 
-export default function AgentPage({ c, task, proposal }: AgentSearch) {
+export default function AgentPage({ c, task, proposal, captureId, docId }: AgentSearch) {
   const [locationRequest, setLocationRequest] = useState(0);
   const navigate = useNavigate();
-  const agent = usePersonalAgent(c, id => void navigate({ to: '/agent', search: { c: id } }));
+  const backend = useBackendClient();
+  const contextScope = !c && captureId ? `capture:${captureId}` : !c && docId ? `doc:${docId}` : undefined;
+  const agent = usePersonalAgent(
+    c,
+    id => void navigate({ to: '/agent', search: { c: id } }),
+    ...(contextScope ? [contextScope] : []),
+  );
   useEffect(() => {
     if (!c && agent.conversationId) void navigate({ to: '/agent', search: { c: agent.conversationId }, replace: true });
   }, [c, agent.conversationId, navigate]);
+
+  const [routeCapture, setRouteCapture] = useState<{ id: string; title: string; revision: number } | undefined>();
+  useEffect(() => {
+    if (c || !captureId) {
+      setRouteCapture(undefined);
+      return;
+    }
+    let cancelled = false;
+    setRouteCapture(undefined);
+    void createCaptureApi(backend)
+      .get?.(captureId)
+      .then(item => {
+        if (!cancelled && item) {
+          setRouteCapture({ id: item.id, title: item.displayTitle, revision: item.revision });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setRouteCapture({ id: captureId, title: '收集卡片', revision: 0 });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [backend, c, captureId]);
+
+  const [routeDocument, setRouteDocument] = useState<{ id: string; title: string; revision: number } | undefined>();
+  useEffect(() => {
+    if (c || !docId) {
+      setRouteDocument(undefined);
+      return;
+    }
+    let cancelled = false;
+    setRouteDocument(undefined);
+    void createDocumentApi(backend)
+      .getDocument(docId)
+      .then(item => {
+        if (!cancelled && item) {
+          setRouteDocument({ id: item.id, title: item.title || '未命名页面', revision: item.revision });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setRouteDocument({ id: docId, title: '当前页面', revision: 0 });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [backend, c, docId]);
 
   const tasks = agent.snapshot?.tasks ?? [];
   const usage = tasks.reduce(
@@ -363,7 +418,8 @@ export default function AgentPage({ c, task, proposal }: AgentSearch) {
       }}
       onCreate={() => {
         closeSidebar();
-        void agent.create();
+        agent.select(null);
+        void navigate({ to: '/agent', search: {} });
       }}
       busy={agent.busy}
       loading={agent.list.isPending}
@@ -460,6 +516,8 @@ export default function AgentPage({ c, task, proposal }: AgentSearch) {
                 <AgentConversation
                   layout="page"
                   agent={agent}
+                  currentCapture={routeCapture}
+                  currentDocument={routeDocument}
                   externalReviewHost={externalReviewHost}
                   onOpenWorkspaceOutput={openWorkspaceOutput}
                   onOpenWorkspaceFiles={openWorkspaceFiles}

@@ -2,9 +2,9 @@ import { Badge } from '@dontskb/ui/kit/badge';
 import { Button } from '@dontskb/ui/kit/button';
 import { type ReactNode, useEffect, useState } from 'react';
 import { SettingsRow } from '../../settings/settings-layout';
-import { AgentSettingsSurface } from './agent-settings-surface';
-import { definitelyRejected } from '../runtime/operation-outcome';
 import type { PersonalAgentApi } from '../personal-agent-api';
+import { definitelyRejected } from '../runtime/operation-outcome';
+import { AgentSettingsSurface } from './agent-settings-surface';
 export function CapturePermissions({
   api,
   conversation,
@@ -23,11 +23,13 @@ export function CapturePermissions({
   emptyState?: ReactNode;
 }) {
   return (
-    <AgentSettingsSurface title="收集授权" presentation={presentation} close={close} titleControl={titleControl}>
-      <SettingsRow
-        label="新建收集条目授权"
-        description="仅允许此设备、此会话接下来一小时内受理的任务，新建未发布的纯文字条目。不会修改已有内容、创建链接或附加文件。随时可撤销，其他设备不继承授权。"
-      />
+    <AgentSettingsSurface
+      title="收集授权"
+      description="仅允许此设备、此会话接下来一小时内受理的任务，新建未发布的纯文字条目。不会修改已有内容、创建链接或附加文件。随时可撤销，其他设备不继承授权。"
+      presentation={presentation}
+      close={close}
+      titleControl={titleControl}
+    >
       {conversation ? (
         <CapturePermissionControls
           key={JSON.stringify([scope, conversation])}
@@ -36,7 +38,7 @@ export function CapturePermissions({
           conversation={conversation}
         />
       ) : (
-        <div className="px-3.5 py-2.75 text-[12px] text-kb-fg-muted">{emptyState ?? '选择会话后管理收集授权。'}</div>
+        <div className="px-4 py-3.5 text-[12px] text-kb-fg-muted">{emptyState ?? '选择会话后管理收集授权。'}</div>
       )}
     </AgentSettingsSurface>
   );

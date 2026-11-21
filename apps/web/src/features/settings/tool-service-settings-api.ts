@@ -1,7 +1,7 @@
 import { type BackendComponents, backendData, type createBackendClient } from '@dontskb/api-client';
 
 type Schemas = BackendComponents['schemas'];
-export type ToolServiceProvider = 'tavily' | 'e2b';
+export type ToolServiceProvider = 'tavily' | 'e2b' | 'outbound_proxy';
 export type ToolServiceSettings = Schemas['AgentToolServiceSettings'];
 export type ToolServiceSettingsMutation = Schemas['AgentToolServiceSettingsMutation'];
 export interface ToolServiceSettingsApi {

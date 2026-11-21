@@ -45,4 +45,6 @@ it('retains only bounded consistent location parameters', () => {
   expect(agentSearch({ task: 't', proposal: 'p' })).toEqual({});
   expect(agentSearch({ c: 'c', proposal: 'p' })).toEqual({ c: 'c' });
   expect(agentSearch({ c: 'c', task: 'x'.repeat(129) })).toEqual({ c: 'c' });
+  expect(agentSearch({ captureId: ' cap-1 ', docId: 'doc-2' })).toEqual({ captureId: 'cap-1', docId: 'doc-2' });
+  expect(agentSearch({ c: 'c', captureId: 'cap-1' })).toEqual({ c: 'c' });
 });

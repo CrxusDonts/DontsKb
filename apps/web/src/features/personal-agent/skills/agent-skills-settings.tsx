@@ -10,12 +10,13 @@ import {
   DialogTitle,
 } from '@dontskb/ui/kit/dialog';
 import { Switch } from '@dontskb/ui/kit/switch';
+import { QueryClientContext } from '@tanstack/react-query';
 import { Plus, Upload } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { isImeComposing } from '../../../ui/ime';
+import { SettingsListSkeleton } from '../../../ui/settings-list-skeleton';
 import { SettingsGroup, SettingsRow } from '../../settings/settings-layout';
-import { SettingsListSkeleton } from '../settings/settings-list-skeleton';
-import type { AgentSkillSummary, AgentSkillsApi } from './agent-skills-api';
+import { type AgentSkillSummary, type AgentSkillsApi, agentSkillsQueryKey } from './agent-skills-api';
 import { SkillEditorDialog } from './skill-editor-dialog';
 import { formatSkillSourceLabel } from './skill-frontmatter';
 import { SkillImportDialog } from './skill-import-dialog';
@@ -31,6 +32,10 @@ function errorText(failure: unknown, fallback: string): string {
 }
 
 export function AgentSkillsSettings({ api, scope }: { api: AgentSkillsApi; scope: string }) {
+  const queryClient = useContext(QueryClientContext);
+  const invalidateSkills = () => {
+    if (queryClient) void queryClient.invalidateQueries({ queryKey: agentSkillsQueryKey });
+  };
   const mounted = useRef(true);
   const composing = useRef(false);
   useEffect(() => {
@@ -83,6 +88,7 @@ export function AgentSkillsSettings({ api, scope }: { api: AgentSkillsApi; scope
       const updated = await api.setEnabled(skill.id, nextEnabled);
       if (!mounted.current) return;
       setItems(prev => prev.map(item => (item.id === updated.id ? updated : item)));
+      invalidateSkills();
     } catch (failure) {
       if (!mounted.current) return;
       setActionError(errorText(failure, `切换「${skill.name}」状态失败，请重试。`));
@@ -106,6 +112,7 @@ export function AgentSkillsSettings({ api, scope }: { api: AgentSkillsApi; scope
       if (!mounted.current) return;
       setItems(prev => prev.filter(item => item.id !== deleteTarget.id));
       setDeleteTarget(null);
+      invalidateSkills();
     } catch (failure) {
       if (!mounted.current) return;
       setDeleteError(errorText(failure, '删除技能失败，请重试。'));
@@ -115,8 +122,7 @@ export function AgentSkillsSettings({ api, scope }: { api: AgentSkillsApi; scope
   }
 
   function formatDescription(skill: AgentSkillSummary): string {
-    const desc = skill.description.length > 140 ? `${skill.description.slice(0, 140).trimEnd()}…` : skill.description;
-    const parts = [desc];
+    const parts = [skill.description];
     if (!skill.builtin) parts.push(formatSkillSourceLabel(skill.sourceKind));
     if (skill.fileCount > 0) parts.push(`${skill.fileCount} 个附带文件`);
     return parts.join(' · ');
@@ -124,9 +130,14 @@ export function AgentSkillsSettings({ api, scope }: { api: AgentSkillsApi; scope
 
   return (
     <section aria-label="技能" className="min-w-0">
-      <header className="mb-2 flex min-h-7 flex-wrap items-center justify-between gap-2">
-        <h2 className="m-0 text-[12px] font-normal text-kb-fg-muted">技能</h2>
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+        <div className="min-w-[min(220px,100%)] flex-1">
+          <h2 className="m-0 text-[12px] font-medium text-kb-fg-muted">技能</h2>
+          <p className="mt-1 mb-0 text-[12px] leading-relaxed text-kb-fg-muted">
+            基于标准 SKILL.md 编写或导入技能，启用后在普通对话与沙箱任务中自动可用，也可在发送消息时指定使用。
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
           <Button size="sm" variant="secondary" onClick={() => setImportOpen(true)}>
             <Upload aria-hidden className="size-3.5" />
             导入技能
@@ -136,20 +147,23 @@ export function AgentSkillsSettings({ api, scope }: { api: AgentSkillsApi; scope
             新建技能
           </Button>
         </div>
-      </header>
+      </div>
 
-      <SettingsGroup>
-        <SettingsRow
-          label="Agent 技能"
-          description="基于标准 SKILL.md 编写或导入技能。启用后在普通对话与沙箱任务中自动可用，也可在发送消息时指定使用。"
-        />
-        {actionError && (
-          <div role="alert" className="border-b border-kb-line bg-kb-danger-tint px-3.5 py-2 text-xs text-kb-danger">
-            {actionError}
-          </div>
-        )}
-        {loading && items.length === 0 && <SettingsListSkeleton label="正在读取技能" />}
-        {failed && (
+      {actionError && (
+        <div
+          role="alert"
+          className="mb-3 rounded-[12px] border border-solid border-kb-danger/25 bg-kb-danger-tint px-4 py-2.5 text-xs text-kb-danger"
+        >
+          {actionError}
+        </div>
+      )}
+      {loading && items.length === 0 && (
+        <div className="mb-4">
+          <SettingsListSkeleton label="正在读取技能" />
+        </div>
+      )}
+      {failed && (
+        <SettingsGroup>
           <SettingsRow
             label="未能读取技能"
             control={
@@ -158,8 +172,8 @@ export function AgentSkillsSettings({ api, scope }: { api: AgentSkillsApi; scope
               </Button>
             }
           />
-        )}
-      </SettingsGroup>
+        </SettingsGroup>
+      )}
 
       {(!loading || items.length > 0) && !failed && builtinSkills.length > 0 && (
         <SettingsGroup title="内置技能">
@@ -197,17 +211,7 @@ export function AgentSkillsSettings({ api, scope }: { api: AgentSkillsApi; scope
           {userSkills.length === 0 ? (
             <SettingsRow
               label="还没有自定义技能"
-              description="支持直接粘贴 GitHub 仓库链接一键导入，或上传本地 .md / .zip 与手动新建 SKILL.md。"
-              control={
-                <div className="flex items-center gap-1.5">
-                  <Button size="sm" variant="ghost" onClick={() => setImportOpen(true)}>
-                    导入
-                  </Button>
-                  <Button size="sm" variant="secondary" onClick={() => setEditor({ kind: 'create' })}>
-                    新建技能
-                  </Button>
-                </div>
-              }
+              description="可使用右上角「导入技能」或「新建技能」添加你的第一个技能。"
             />
           ) : (
             userSkills.map(skill => (
@@ -256,7 +260,10 @@ export function AgentSkillsSettings({ api, scope }: { api: AgentSkillsApi; scope
           skillId={editor.kind === 'create' ? null : editor.skill.id}
           initialName={editor.kind === 'create' ? undefined : editor.skill.name}
           readOnly={editor.kind === 'view'}
-          onSaved={() => setRefreshSeq(v => v + 1)}
+          onSaved={() => {
+            invalidateSkills();
+            setRefreshSeq(v => v + 1);
+          }}
           onClose={() => setEditor(null)}
         />
       )}
@@ -264,7 +271,10 @@ export function AgentSkillsSettings({ api, scope }: { api: AgentSkillsApi; scope
       {importOpen && (
         <SkillImportDialog
           api={api}
-          onImported={() => setRefreshSeq(v => v + 1)}
+          onImported={() => {
+            invalidateSkills();
+            setRefreshSeq(v => v + 1);
+          }}
           onClose={() => setImportOpen(false)}
         />
       )}

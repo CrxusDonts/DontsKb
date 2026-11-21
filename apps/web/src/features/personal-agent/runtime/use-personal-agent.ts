@@ -230,7 +230,7 @@ export function usePersonalAgent(
       controller.abort();
       generation.current++;
     };
-  }, [api, owner, conversationId, reconnect]);
+  }, [api, owner, conversationId, reconnect, scopeGeneration]);
   function readPendingCreate(): {
     operationId: string;
     initialModelSelection?: BackendComponents['schemas']['AgentModelSelection'];

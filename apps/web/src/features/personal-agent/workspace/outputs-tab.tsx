@@ -12,7 +12,7 @@ import {
   Layers,
 } from 'lucide-react';
 import { useState } from 'react';
-import { formatAssetSize } from '../../assets/asset-node-view';
+import { formatAssetSize } from '../../../ui/format-bytes';
 import { OutputActionBar } from './output-action-bar';
 import { detectPreviewKind } from './previewers/file-loader';
 import { type PreviewLoadedPayload, PreviewRouter } from './previewers/preview-router';

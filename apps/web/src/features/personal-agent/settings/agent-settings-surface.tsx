@@ -1,20 +1,22 @@
-import { isImeComposing } from '../../../ui/ime';
 import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { type KeyboardEvent, type ReactNode, useRef } from 'react';
+import { isImeComposing } from '../../../ui/ime';
 import { SettingsGroup } from '../../settings/settings-layout';
 
 export function AgentSettingsSurface({
   title,
+  description,
   presentation = 'dialog',
   close,
   children,
   titleControl,
 }: {
   title: string;
+  description?: string | undefined;
   presentation?: 'dialog' | 'page';
   close: () => void;
   children: ReactNode;
-  titleControl?: ReactNode;
+  titleControl?: ReactNode | undefined;
 }) {
   const composing = useRef(false);
   const guard = (event: KeyboardEvent) => {
@@ -38,13 +40,9 @@ export function AgentSettingsSurface({
   );
   if (presentation === 'page')
     return (
-      <section role="group" aria-label={title} className="min-w-0">
-        <header className="mb-2 flex min-h-7 items-center justify-between gap-3">
-          <h2 className="m-0 text-[12px] font-normal text-kb-fg-muted">{title}</h2>
-          {titleControl}
-        </header>
-        <SettingsGroup>{content}</SettingsGroup>
-      </section>
+      <SettingsGroup title={title} description={description} actions={titleControl}>
+        {content}
+      </SettingsGroup>
     );
   return (
     <Dialog

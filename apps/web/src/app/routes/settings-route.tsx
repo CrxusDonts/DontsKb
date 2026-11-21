@@ -22,9 +22,6 @@ export function SettingsRoute() {
           search: parseSettingsSearch({ ...search, section: settingsSectionSearch(section), tab: undefined }),
         })
       }
-      onAgentTabChange={tab =>
-        void navigate({ search: { ...search, section: tab === 'memory' ? 'agent' : 'connections', tab } })
-      }
     />
   );
 }

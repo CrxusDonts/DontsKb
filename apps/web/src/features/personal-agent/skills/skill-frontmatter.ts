@@ -63,15 +63,9 @@ export function utf8ByteLength(text: string): number {
   return UTF8_ENCODER.encode(text).length;
 }
 
-export function formatSkillBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes >= 1024 * 1024) {
-    const mib = bytes / (1024 * 1024);
-    return mib >= 100 ? `${Math.round(mib)} MiB` : `${mib.toFixed(1).replace(/\.0$/, '')} MiB`;
-  }
-  const kib = bytes / 1024;
-  return kib >= 100 ? `${Math.round(kib)} KiB` : `${kib.toFixed(1).replace(/\.0$/, '')} KiB`;
-}
+import { formatSkillBytes } from '../../../ui/format-bytes';
+
+export { formatSkillBytes };
 
 export function validateSkillImportUrlInput(raw: string): string | null {
   const trimmed = raw.trim();

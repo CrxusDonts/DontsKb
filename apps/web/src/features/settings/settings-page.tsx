@@ -27,7 +27,6 @@ export function SettingsPage({
   conversation?: string | undefined;
   returnTo?: string | undefined;
   onSectionChange?: ((section: SettingsSection) => void) | undefined;
-  onAgentTabChange?: ((tab: AgentSettingsTab) => void) | undefined;
 } = {}) {
   const navigate = useNavigate();
   const available = (value: SettingsSection) =>

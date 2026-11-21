@@ -107,6 +107,19 @@ export function SkillEditorDialog({
   const [error, setError] = useState<string | null>(null);
   const [revisionConflict, setRevisionConflict] = useState(false);
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(
+    () => () => {
+      mountedRef.current = false;
+      if (copyTimerRef.current !== null) {
+        clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+    },
+    [],
+  );
 
   const effectiveReadOnly = readOnly || Boolean(detail?.builtin);
 
@@ -262,8 +275,13 @@ export function SkillEditorDialog({
   async function handleCopySkillMd() {
     try {
       await navigator.clipboard?.writeText(detail?.skillMd ?? currentSkillMd);
+      if (!mountedRef.current) return;
+      if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
       setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      copyTimerRef.current = setTimeout(() => {
+        copyTimerRef.current = null;
+        if (mountedRef.current) setCopied(false);
+      }, 1800);
     } catch {
       /* Clipboard unavailable */
     }

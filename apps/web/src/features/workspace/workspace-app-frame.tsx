@@ -1,4 +1,8 @@
-import { lazy, type ReactNode, Suspense, useState } from 'react';
+import { IconButton } from '@dontskb/ui/kit/button';
+import { cn } from '@dontskb/ui/kit/cn';
+import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
+import { Sparkles } from 'lucide-react';
+import { createContext, lazy, type ReactNode, Suspense, useContext, useState } from 'react';
 import { useThemePreference } from '../../app/theme';
 import { useAccountId } from '../auth/account-scope';
 import { AppShell } from '../shell/app-shell';
@@ -10,6 +14,27 @@ import { Sidebar } from '../shell/sidebar';
 import { TopBar } from '../shell/top-bar';
 
 const CommandPalette = lazy(() => import('../shell/command-palette').then(m => ({ default: m.CommandPalette })));
+
+const WorkspaceAgentToggleContext = createContext<{ open: boolean; toggle: () => void } | null>(null);
+
+/** 在 `WorkspaceAppFrame` 内提供一致的 Agent 面板切换按钮 (`⌘J`)。 */
+export function WorkspaceAgentTrigger({ className }: { className?: string }) {
+  const agent = useContext(WorkspaceAgentToggleContext);
+  if (!agent) return null;
+  return (
+    <TooltipProvider>
+      <Tooltip content="Agent" shortcut="⌘J">
+        <IconButton
+          label="打开 Agent 面板"
+          icon={<Sparkles aria-hidden="true" />}
+          aria-expanded={agent.open}
+          className={cn(agent.open && 'bg-kb-tint text-kb-primary', className)}
+          onClick={agent.toggle}
+        />
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
 
 export type WorkspaceArea = 'knowledge' | 'captures' | 'agent' | 'blog' | 'settings';
 
@@ -92,7 +117,16 @@ function StandaloneFrame({
     </Suspense>
   ) : null;
   return (
-    <>
+    <WorkspaceAgentToggleContext.Provider
+      value={
+        active === 'settings' || active === 'agent'
+          ? null
+          : {
+              open: layout.rightPanel === 'agent',
+              toggle: () => dispatch({ type: 'togglePanel', panel: 'agent' }),
+            }
+      }
+    >
       <AppShell
         rightPanel={
           active !== 'settings' && layout.rightPanel === 'agent' ? (
@@ -102,21 +136,22 @@ function StandaloneFrame({
         rightPanelLabel="Agent"
         onCloseRightPanel={() => dispatch({ type: 'closePanel' })}
         topBar={
-          <div className="md:hidden">
-            <TopBar
-              title={
-                active === 'agent'
-                  ? 'Agent'
-                  : active === 'blog'
-                    ? '博客'
-                    : active === 'settings'
-                      ? null
+          active === 'settings' ? undefined : (
+            <div className="md:hidden">
+              <TopBar
+                title={
+                  active === 'agent'
+                    ? 'Agent'
+                    : active === 'blog'
+                      ? '博客'
                       : active === 'captures'
                         ? '收集箱'
                         : '知识库'
-              }
-            />
-          </div>
+                }
+                actions={active === 'blog' ? <WorkspaceAgentTrigger /> : undefined}
+              />
+            </div>
+          )
         }
         mobileNav={
           <MobileNav
@@ -150,6 +185,6 @@ function StandaloneFrame({
       >
         {children}
       </AppShell>
-    </>
+    </WorkspaceAgentToggleContext.Provider>
   );
 }

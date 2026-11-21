@@ -199,7 +199,7 @@ export const TaskRow = memo(function TaskRow({
                     disabled={busy || recoveryBusy}
                     onClick={() => void restartCapture()}
                   >
-                    重新整理
+                    重新读取并生成
                   </Button>
                 </>
               )}
@@ -220,7 +220,7 @@ export const TaskRow = memo(function TaskRow({
                     disabled={!providedText.trim() || recoveryBusy}
                     onClick={() => void restartCapture(providedText)}
                   >
-                    用这段正文整理
+                    用这段正文生成
                   </Button>
                 </div>
               )}
@@ -236,7 +236,7 @@ export const TaskRow = memo(function TaskRow({
           ) : task.status === 'blocked' && blocker === 'proposal_rejected' && canRestartCapture ? (
             <>
               <Button variant="ghost" size="sm" disabled={recoveryBusy} onClick={() => void restartCapture()}>
-                重新整理
+                重新读取并生成
               </Button>
               {recoveryError && <span role="alert">未能读取当前卡片，请重试。</span>}
             </>

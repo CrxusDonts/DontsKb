@@ -1,5 +1,5 @@
 import { Kbd } from '@dontskb/ui/kit/kbd';
-import { SettingsGroup } from '../features/settings/settings-layout';
+import { type ReactNode, useId } from 'react';
 
 export const shortcutGroups = [
   {
@@ -49,19 +49,35 @@ export const shortcutGroups = [
   },
 ] as const;
 
-export function KeyboardShortcutsContent() {
+function DefaultShortcutGroup({ title, children }: { title: string; children: ReactNode }) {
+  const headingId = useId();
+  return (
+    <div role="group" aria-labelledby={headingId} className="mb-3.5 min-w-0">
+      <h2 id={headingId} className="mb-1.5 text-[11px] font-semibold tracking-wider text-kb-fg-faint uppercase">
+        {title}
+      </h2>
+      <div className="overflow-hidden rounded-[14px] border border-solid border-kb-line bg-kb-surface">{children}</div>
+    </div>
+  );
+}
+
+export function KeyboardShortcutsContent({
+  renderGroup,
+}: {
+  renderGroup?: ((props: { title: string; children: ReactNode }) => ReactNode) | undefined;
+} = {}) {
   const mac = /Mac|iPhone|iPad|iPod/i.test(
     (navigator as Navigator & { userAgentData?: { platform: string } }).userAgentData?.platform ?? navigator.userAgent,
   );
   return (
     <>
-      {shortcutGroups.map(group => (
-        <SettingsGroup key={group.title} title={group.title}>
+      {shortcutGroups.map(group => {
+        const list = (
           <dl className="m-0">
             {group.shortcuts.map(([keys, action]) => (
               <div
                 key={action}
-                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-0 border-b border-solid border-kb-line px-3.5 py-2.75 last:border-b-0"
+                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-0 border-b border-solid border-kb-line px-4 py-3.5 last:border-b-0"
               >
                 <dt className="text-[13px]">{action}</dt>
                 {keys && (
@@ -79,8 +95,15 @@ export function KeyboardShortcutsContent() {
               </div>
             ))}
           </dl>
-        </SettingsGroup>
-      ))}
+        );
+        return renderGroup ? (
+          renderGroup({ title: group.title, children: list })
+        ) : (
+          <DefaultShortcutGroup key={group.title} title={group.title}>
+            {list}
+          </DefaultShortcutGroup>
+        );
+      })}
     </>
   );
 }

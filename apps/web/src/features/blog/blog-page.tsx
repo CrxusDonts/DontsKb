@@ -2,7 +2,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useLayoutEffect, useRef } from 'react';
 import { getPlatform } from '../../platform/runtime';
 import { useAccountId } from '../auth/account-scope';
-import { WorkspaceAppFrame } from '../workspace/workspace-app-frame';
+import { WorkspaceAgentTrigger, WorkspaceAppFrame } from '../workspace/workspace-app-frame';
 import { BlogSettings } from './blog-settings';
 
 export function BlogPage({ initialTab }: { initialTab?: 'site' | 'posts' | 'tags' | undefined }) {
@@ -42,8 +42,9 @@ export function BlogPage({ initialTab }: { initialTab?: 'site' | 'posts' | 'tags
       onNavigate={href => void navigate({ href })}
     >
       <section aria-label="博客管理" className="flex min-h-0 min-w-0 flex-1 flex-col bg-kb-surface text-kb-fg">
-        <header className="hidden h-[46px] shrink-0 items-center border-b border-kb-line px-4 font-semibold md:flex">
-          博客
+        <header className="hidden h-[46px] shrink-0 items-center justify-between border-b border-kb-line px-4 font-semibold md:flex">
+          <span>博客</span>
+          <WorkspaceAgentTrigger />
         </header>
         <div
           ref={content}

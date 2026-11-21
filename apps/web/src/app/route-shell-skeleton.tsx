@@ -235,7 +235,7 @@ function BlogBodySkeleton() {
 function SettingsBodySkeleton() {
   return (
     <div className="flex min-h-0 flex-1 max-[840px]:flex-col">
-      <div className="w-[216px] shrink-0 space-y-1.5 border-r border-kb-line p-3 max-[840px]:flex max-[840px]:w-full max-[840px]:gap-2 max-[840px]:space-y-0 max-[840px]:overflow-hidden max-[840px]:border-r-0 max-[840px]:border-b">
+      <div className="w-[190px] shrink-0 space-y-1.5 border-r border-kb-line p-3 max-[840px]:flex max-[840px]:w-full max-[840px]:gap-2 max-[840px]:space-y-0 max-[840px]:overflow-hidden max-[840px]:border-r-0 max-[840px]:border-b">
         {[72, 88, 64, 96, 80, 72].map((width, index) => (
           <div
             key={index}

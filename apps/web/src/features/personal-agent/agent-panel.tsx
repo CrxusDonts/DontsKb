@@ -10,7 +10,7 @@ import { Sheet, SheetContent, SheetTitle } from '@dontskb/ui/kit/sheet';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useNavigate } from '@tanstack/react-router';
 import { ChevronDown, Maximize2, Plus, X } from 'lucide-react';
-import { lazy, Suspense } from 'react';
+import { lazy, type ReactNode, Suspense } from 'react';
 import { isImeComposing } from '../../ui/ime';
 import type { AgentConversationProps } from './conversation/agent-conversation';
 import { AgentRouteLoading } from './conversation/agent-route-loading';
@@ -23,10 +23,12 @@ const AgentConversation = lazy(() =>
 export function AgentPanel({
   onClose,
   onOpenFullPage,
+  headerAccessory,
   ...props
 }: Omit<AgentConversationProps, 'agent'> & {
   onClose: () => void;
   onOpenFullPage?: ((href: string) => void) | undefined;
+  headerAccessory?: ReactNode | undefined;
 }) {
   const captureSelectionContext = props.currentCapture
     ? `capture:${props.currentCapture.id}`
@@ -38,12 +40,13 @@ export function AgentPanel({
       : undefined;
   const agent = usePersonalAgent(undefined, undefined, captureSelectionContext);
   const navigate = useNavigate();
-  const isCaptureContext = Boolean(props.currentCapture || props.currentCaptures?.length);
-  const defaultTitle = props.currentCaptures?.length
-    ? `整理 ${props.currentCaptures.length} 张收集卡片`
+  const fullPageSearch: { c?: string; captureId?: string; docId?: string } = agent.conversationId
+    ? { c: agent.conversationId }
     : props.currentCapture
-      ? '整理卡片'
-      : 'Agent';
+      ? { captureId: props.currentCapture.id }
+      : props.currentDocument
+        ? { docId: props.currentDocument.id }
+        : {};
   return (
     <TooltipProvider>
       <section
@@ -55,37 +58,38 @@ export function AgentPanel({
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" className="min-w-0 flex-1 justify-start">
-                <span className="truncate">{agent.snapshot?.conversation.title ?? defaultTitle}</span>
+                <span className="truncate">{agent.snapshot?.conversation.title ?? 'Agent'}</span>
                 <ChevronDown className="size-3.5" aria-hidden />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
-              <DropdownMenuItem onSelect={() => void agent.create()}>
+              <DropdownMenuItem onSelect={() => agent.select(null)}>
                 <Plus aria-hidden />
                 新对话
               </DropdownMenuItem>
-              {!isCaptureContext && (agent.list.data?.length ?? 0) > 0 && <DropdownMenuSeparator />}
-              {!isCaptureContext &&
-                agent.list.data?.slice(0, 10).map(c => (
-                  <DropdownMenuItem key={c.id} onSelect={() => agent.select(c.id)}>
-                    {c.title}
-                  </DropdownMenuItem>
-                ))}
+              {(agent.list.data?.length ?? 0) > 0 && <DropdownMenuSeparator />}
+              {agent.list.data?.slice(0, 10).map(c => (
+                <DropdownMenuItem key={c.id} onSelect={() => agent.select(c.id)}>
+                  {c.title}
+                </DropdownMenuItem>
+              ))}
             </DropdownMenuContent>
           </DropdownMenu>
+          {headerAccessory}
           <Tooltip content="展开为完整页">
             <IconButton
               label="展开为完整页"
               icon={<Maximize2 aria-hidden />}
               onClick={() => {
                 if (onOpenFullPage) {
-                  onOpenFullPage(
-                    '/agent' + (agent.conversationId ? '?c=' + encodeURIComponent(agent.conversationId) : ''),
-                  );
+                  const query = new URLSearchParams(
+                    Object.entries(fullPageSearch).filter((entry): entry is [string, string] => Boolean(entry[1])),
+                  ).toString();
+                  onOpenFullPage('/agent' + (query ? '?' + query : ''));
                   return;
                 }
                 onClose();
-                void navigate({ to: '/agent', search: agent.conversationId ? { c: agent.conversationId } : {} });
+                void navigate({ to: '/agent', search: fullPageSearch });
               }}
             />
           </Tooltip>
@@ -107,6 +111,7 @@ export function ContextAgentSidebar({
   capture,
   captures,
   onClose,
+  onOpenFullPage,
   beforeConfirm,
   onInsertToDocument,
   onCreatePageFromAnswer,
@@ -117,6 +122,7 @@ export function ContextAgentSidebar({
   capture?: { id: string; title: string; revision: number } | undefined;
   captures?: { id: string; title: string; revision: number }[] | undefined;
   onClose: () => void;
+  onOpenFullPage?: ((href: string) => void) | undefined;
   onOpenSettings?: ((href: string) => void) | undefined;
   beforeConfirm?: ((id: string) => Promise<boolean>) | undefined;
   onInsertToDocument?: AgentConversationProps['onInsertToDocument'];
@@ -138,6 +144,7 @@ export function ContextAgentSidebar({
       currentCapture={capture}
       currentCaptures={captures}
       onClose={onClose}
+      onOpenFullPage={onOpenFullPage}
       beforeConfirm={beforeConfirm}
       onInsertToDocument={onInsertToDocument}
       onCreatePageFromAnswer={onCreatePageFromAnswer}

@@ -1,12 +1,13 @@
-import { isImeComposing } from '../../ui/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { settingsCategories, type SettingsSection } from './settings-categories';
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { isImeComposing } from '../../ui/ime';
+import { type SettingsSection, settingsCategories } from './settings-categories';
 
 export type { SettingsSection } from './settings-categories';
-const navigationCategories = settingsCategories.filter(category => category.slug !== 'trash');
+
+const navigationCategories = settingsCategories;
 export const settingsSections = navigationCategories.map(category => category.label);
 
 export function SettingsNavigation({

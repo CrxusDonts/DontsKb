@@ -1,5 +1,7 @@
 import { BackendApiError, type BackendComponents, backendData, type createBackendClient } from '@dontskb/api-client';
 
+export const agentSkillsQueryKey = ['personal-agent', 'skills'] as const;
+
 export type AgentSkillSummary = BackendComponents['schemas']['AgentSkillSummary'];
 export type AgentSkillDetail = BackendComponents['schemas']['AgentSkillDetail'];
 export type AgentSkillFile = BackendComponents['schemas']['AgentSkillFile'];

@@ -52,6 +52,13 @@
     "features/personal-agent/settings/capture-permissions.tsx",
     "features/personal-agent/settings/connection-settings.tsx"
   ],
+  "settings": [
+    "features/settings/model-intent-storage.ts",
+    "features/settings/model-profiles-api.ts",
+    "features/settings/settings-layout.tsx",
+    "features/settings/settings-page.tsx",
+    "features/settings/settings-search.ts"
+  ],
   "workspace": [
     "features/workspace/all-docs-view.tsx",
     "features/workspace/document-title-input.tsx",

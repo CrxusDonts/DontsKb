@@ -1,7 +1,7 @@
 import { Button } from '@dontskb/ui/kit/button';
 import { File, FileSpreadsheet, FileText, Image as ImageIcon, LoaderCircle, Paperclip } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { formatAssetSize } from '../../assets/asset-node-view';
+import { formatAssetSize } from '../../../ui/format-bytes';
 import {
   hasMaterialCardContent,
   type MaterialCard,

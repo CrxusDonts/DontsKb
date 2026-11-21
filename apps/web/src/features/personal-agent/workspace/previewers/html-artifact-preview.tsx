@@ -49,11 +49,7 @@ export function HtmlArtifactPreview({
           {mode === 'preview' && detectedOrigins.length > 0 && (
             <div className="flex items-center gap-1.5 text-xs text-kb-fg-muted">
               <span>{allowExternal ? '已允许外部静态资源' : `已拦截 ${detectedOrigins.length} 个外部资源源`}</span>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => setAllowExternal(current => !current)}
-              >
+              <Button size="sm" variant="ghost" onClick={() => setAllowExternal(current => !current)}>
                 {allowExternal ? '恢复离线隔离' : '允许外部资源'}
               </Button>
             </div>
@@ -73,12 +69,7 @@ export function HtmlArtifactPreview({
 
       {mode === 'preview' ? (
         <div className="flex min-h-[380px] min-w-0 flex-1 flex-col">
-          <HtmlPreview
-            source={source}
-            externalResources={allowExternal}
-            title={title || fileName}
-            height="100%"
-          />
+          <HtmlPreview source={source} externalResources={allowExternal} title={title || fileName} height="100%" />
         </div>
       ) : (
         <CodeTextPreview text={source} fileName={fileName} languageHint="html" />

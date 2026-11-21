@@ -3,7 +3,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { ChevronRight, File, FileCode2, FolderOpen, Globe, Terminal, WifiOff } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { formatAssetSize } from '../../assets/asset-node-view';
+import { formatAssetSize } from '../../../ui/format-bytes';
 import { PreviewRouter } from './previewers/preview-router';
 import type { WorkspaceCommandEntry, WorkspaceFileEntry } from './workspace-types';
 
@@ -15,7 +15,10 @@ const areaLabels: Record<WorkspaceFileEntry['area'], string> = {
 
 function commandTone(command: WorkspaceCommandEntry): 'success' | 'danger' | 'warning' | 'neutral' {
   if (command.state === 'succeeded' && (command.exitCode ?? 0) === 0) return 'success';
-  if (command.state === 'failed' || (command.exitCode !== null && command.exitCode !== undefined && command.exitCode !== 0))
+  if (
+    command.state === 'failed' ||
+    (command.exitCode !== null && command.exitCode !== undefined && command.exitCode !== 0)
+  )
     return 'danger';
   if (command.state === 'unknown') return 'warning';
   return 'neutral';
@@ -31,7 +34,10 @@ function commandBadgeLabel(command: WorkspaceCommandEntry): string {
 
 function matchWorkspaceFile(files: WorkspaceFileEntry[], target?: string | null): WorkspaceFileEntry | undefined {
   if (!target) return undefined;
-  const normalized = target.replace(/^\/home\/user\/workspace\/+/i, '').replace(/^\.\//, '').replace(/^\/+/, '');
+  const normalized = target
+    .replace(/^\/home\/user\/workspace\/+/i, '')
+    .replace(/^\.\//, '')
+    .replace(/^\/+/, '');
   return (
     files.find(file => file.path === target || file.path === normalized) ??
     files.find(file => file.path.endsWith(`/${normalized}`) || file.fileName === normalized)
@@ -242,10 +248,7 @@ export function FilesTerminalTab({
         </div>
 
         {/* Lower area: collapsible terminal logs */}
-        <section
-          aria-label="命令与运行日志"
-          className="shrink-0 border-t border-kb-line bg-kb-surface"
-        >
+        <section aria-label="命令与运行日志" className="shrink-0 border-t border-kb-line bg-kb-surface">
           <button
             type="button"
             aria-expanded={terminalOpen}
@@ -269,10 +272,7 @@ export function FilesTerminalTab({
                 <p className="m-0 text-kb-fg-muted">本次任务尚未运行终端命令。</p>
               ) : (
                 commands.map(cmd => (
-                  <div
-                    key={cmd.callId}
-                    className="rounded-kb-control border border-kb-line bg-kb-surface p-2.5"
-                  >
+                  <div key={cmd.callId} className="rounded-kb-control border border-kb-line bg-kb-surface p-2.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="min-w-0 flex-1 break-all font-medium text-kb-fg">
                         $ {cmd.command || '(命令摘要未记录)'}

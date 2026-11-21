@@ -40,8 +40,7 @@ import type { WorkspaceExportApi } from '../exports/export-api';
 import type { WorkspaceImportApi } from '../imports/import-api';
 import { FavoriteButton } from '../navigation/favorite-pages';
 import type { DocumentSearchApi } from '../search/use-document-search';
-import { AppShell, type AppShellProps } from '../shell/app-shell';
-import { type CollectionPanelRequest, CollectionPanelSlotContext } from '../shell/collection-panel-slot';
+import { AppShell } from '../shell/app-shell';
 import type { PaletteCommand } from '../shell/command-palette';
 import { MobileNav } from '../shell/mobile-nav';
 import { PageActionSlotContext } from '../shell/page-action-slot';
@@ -187,41 +186,6 @@ export function WorkspaceShell({
   exportDisabledReason,
 }: WorkspaceShellProps) {
   const [layout, dispatch] = useShellLayout();
-  const [collectionPanel, setCollectionPanel] = useState<CollectionPanelRequest | null>(null);
-  const [, setCollectionHostMountCount] = useState(0);
-  const [collectionContainer] = useState(() => {
-    const container = globalThis.document?.createElement('div') ?? null;
-    if (container) container.className = 'flex h-full min-h-0 flex-col';
-    return container;
-  });
-  const mountCollectionPanel = useCallback(
-    (container: HTMLDivElement | null) => {
-      if (container && collectionContainer) {
-        const wasConnected = collectionContainer.isConnected;
-        container.appendChild(collectionContainer);
-        if (!wasConnected && collectionContainer.isConnected) setCollectionHostMountCount(count => count + 1);
-      }
-    },
-    [collectionContainer],
-  );
-  const openCollectionPanel = useCallback(
-    (request: CollectionPanelRequest) => {
-      setCollectionPanel(request);
-      dispatch({ type: 'closePanel' });
-    },
-    [dispatch],
-  );
-  const closeCollectionPanel = useCallback(() => setCollectionPanel(null), []);
-  const collectionPanelProps: Partial<AppShellProps> =
-    contentLayout === 'collection' && layout.rightPanel !== 'agent'
-      ? {
-          rightPanel: <div ref={mountCollectionPanel} className="flex h-full min-h-0 flex-col" />,
-          rightPanelOpen: collectionPanel !== null,
-          rightPanelLabel: collectionPanel?.label ?? '收集详情',
-          rightPanelSize: 'reading',
-          onCloseRightPanel: () => collectionPanel?.onClose(),
-        }
-      : {};
   const backendClient = useBackendClient();
   const queryClient = useContext(QueryClientContext);
   const htmlDocumentApi = useDocumentApi(api);
@@ -1013,48 +977,39 @@ export function WorkspaceShell({
                   />
                 </Suspense>
               ) : layout.rightPanel === 'agent' && contentLayout !== 'settings' ? (
-                <div className="flex h-full min-h-0 flex-col">
-                  {documentLayout && (
-                    <div className="flex h-8 shrink-0 items-center justify-between border-b border-kb-line bg-kb-subtle/40 px-2.5">
-                      <span className="text-[11.5px] font-medium text-kb-fg-muted">助手模式</span>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        type="button"
-                        className="h-6 gap-1 px-2 text-[11.5px] text-kb-fg-muted hover:text-kb-fg"
-                        onClick={() => dispatch({ type: 'togglePanel', panel: 'details' })}
-                      >
-                        <Info size={12} aria-hidden="true" />
-                        切换到页面详情
-                      </Button>
-                    </div>
-                  )}
-                  <div className="min-h-0 flex-1">
-                    <ShellAgentPanel
-                      visible
-                      selection={agentSelection}
-                      onSelectionConsumed={clearAgentSelection}
-                      onOpenFullPage={href =>
-                        void navigate(href).then(accepted => {
-                          if (accepted) closePanel();
-                        })
-                      }
-                      currentDocument={
-                        currentDocumentId && documentRevision
-                          ? { id: currentDocumentId, title: documentTitle, revision: documentRevision }
-                          : undefined
-                      }
-                      beforeConfirm={beforeAgentApply}
-                      onInsertToDocument={canInsertIntoDocument ? insertIntoDocument : undefined}
-                      onCreatePageFromAnswer={createPageFromAnswer}
-                      hasActiveSelection={hasActiveSelection}
-                      onClose={closePanel}
-                    />
-                  </div>
-                </div>
+                <ShellAgentPanel
+                  visible
+                  selection={agentSelection}
+                  onSelectionConsumed={clearAgentSelection}
+                  headerAccessory={
+                    documentLayout ? (
+                      <Tooltip content="切换到页面详情" shortcut="⌘⇧I">
+                        <IconButton
+                          label="切换到页面详情"
+                          icon={<Info aria-hidden />}
+                          onClick={() => dispatch({ type: 'togglePanel', panel: 'details' })}
+                        />
+                      </Tooltip>
+                    ) : undefined
+                  }
+                  onOpenFullPage={href =>
+                    void navigate(href).then(accepted => {
+                      if (accepted) closePanel();
+                    })
+                  }
+                  currentDocument={
+                    currentDocumentId && documentRevision
+                      ? { id: currentDocumentId, title: documentTitle, revision: documentRevision }
+                      : undefined
+                  }
+                  beforeConfirm={beforeAgentApply}
+                  onInsertToDocument={canInsertIntoDocument ? insertIntoDocument : undefined}
+                  onCreatePageFromAnswer={createPageFromAnswer}
+                  hasActiveSelection={hasActiveSelection}
+                  onClose={closePanel}
+                />
               ) : null
             }
-            {...collectionPanelProps}
           >
             {focusMode && (
               <div className="fixed top-3 right-4 z-30">
@@ -1193,11 +1148,7 @@ export function WorkspaceShell({
         returnFocus: () => moreTrigger.current?.focus({ preventScroll: true }),
       }}
     >
-      <CollectionPanelSlotContext.Provider
-        value={{ container: collectionContainer, open: openCollectionPanel, close: closeCollectionPanel }}
-      >
-        <PeekDocumentContext.Provider value={peekController}>{shell}</PeekDocumentContext.Provider>
-      </CollectionPanelSlotContext.Provider>
+      <PeekDocumentContext.Provider value={peekController}>{shell}</PeekDocumentContext.Provider>
     </PageActionSlotContext.Provider>
   );
 }

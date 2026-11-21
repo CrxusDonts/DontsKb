@@ -2,6 +2,7 @@ import { BackendApiError } from '@dontskb/api-client';
 import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
 import { useEffect, useRef, useState } from 'react';
+import { SettingsListSkeleton } from '../../../ui/settings-list-skeleton';
 import { SettingsGroup, SettingsRow } from '../../settings/settings-layout';
 import { definitelyRejected } from '../runtime/operation-outcome';
 import type {
@@ -10,7 +11,6 @@ import type {
   ExecutionSettingsApi,
   ExecutionValues,
 } from './execution-settings-api';
-import { SettingsListSkeleton } from './settings-list-skeleton';
 
 type Field = keyof ExecutionValues;
 type Draft = Record<Field, string>;
@@ -140,10 +140,9 @@ function ScopedExecutionSettings({ api, scope }: { api: ExecutionSettingsApi; sc
   }
   const values = data && draft ? parseDraft(draft, data.deploymentBounds, pending?.requested ?? data.requested) : null;
   return (
-    <SettingsGroup>
+    <SettingsGroup title="执行限制" description="新一轮处理时生效">
       <SettingsRow
-        label="执行限制"
-        description="新一轮处理时生效"
+        label="自定义执行上限"
         control={
           <Button variant="ghost" size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>
             {open ? '收起执行限制' : '展开执行限制'}
@@ -154,7 +153,7 @@ function ScopedExecutionSettings({ api, scope }: { api: ExecutionSettingsApi; sc
           <div className="space-y-3">
             {!data && !message && <SettingsListSkeleton label="正在读取执行限制" />}
             {message && (
-              <p role="status" className="text-xs text-kb-danger">
+              <p role="alert" className="text-xs text-kb-danger">
                 {message}
               </p>
             )}
@@ -189,7 +188,7 @@ function ScopedExecutionSettings({ api, scope }: { api: ExecutionSettingsApi; sc
                     />
                   </div>
                 ))}
-                {!values && <p className="text-xs text-kb-warning">请输入范围内的整数。</p>}
+                {!values && <p className="text-xs text-kb-warning">请输入范围内的有效数值。</p>}
                 <div className="flex flex-wrap gap-2">
                   {pending ? (
                     <Button size="sm" disabled={busy} onClick={() => void save(pending)}>

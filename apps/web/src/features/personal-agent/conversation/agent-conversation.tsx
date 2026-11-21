@@ -1,6 +1,5 @@
 import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
 import {
   ArrowDown,
   ArrowUpRight,
@@ -26,6 +25,15 @@ import type { usePersonalAgent } from '../runtime/use-personal-agent';
 import { AgentMessagesSkeleton } from './agent-route-loading';
 import type { AgentDocumentWorkflow, AgentSelection } from './agent-selection';
 import type { ConversationFocusTarget } from './conversation-location';
+
+function resolveModelSettingsHref(): string {
+  const path =
+    typeof window !== 'undefined' && window.location.pathname && window.location.pathname !== '/'
+      ? window.location.pathname
+      : '/agent';
+  return `/settings?section=models&returnTo=${encodeURIComponent(path)}`;
+}
+
 export interface AgentConversationProps {
   layout?: 'page' | 'panel' | undefined;
   embeddedReview?: boolean;
@@ -141,6 +149,11 @@ function AgentConversationContent({
     conversationId: string;
   }>();
   const [selectionTriggerDocId, setSelectionTriggerDocId] = useState<string | undefined>(undefined);
+  const [selectionOrigin, setSelectionOrigin] = useState<{
+    documentId: string;
+    countAtSubmit: number;
+    taskId?: string;
+  } | null>(null);
   const selectionHandled = useRef<string | undefined>(undefined);
   const selectionSource = useRef<{ id: string; document: AgentConversationProps['currentDocument'] } | undefined>(
     undefined,
@@ -268,41 +281,42 @@ function AgentConversationContent({
     if (selectionTriggerDocId && currentDocument?.id !== selectionTriggerDocId) {
       setSelectionTriggerDocId(undefined);
     }
-  }, [currentDocument?.id, selectionTriggerDocId]);
+    if (selectionOrigin && currentDocument?.id !== selectionOrigin.documentId) {
+      setSelectionOrigin(null);
+    }
+  }, [currentDocument?.id, selectionTriggerDocId, selectionOrigin]);
   useEffect(() => {
-    // Capture the source before session restoration or conversation creation can yield to navigation.
+    setSelectionOrigin(null);
+  }, [agent.conversationId]);
+  useEffect(() => {
+    if (!selectionOrigin || selectionOrigin.taskId) return;
+    if (tasks.length > selectionOrigin.countAtSubmit) {
+      const latest = tasks.at(-1);
+      if (latest) {
+        setSelectionOrigin(prev => (prev ? { ...prev, taskId: latest.id } : null));
+      }
+    }
+  }, [tasks, selectionOrigin]);
+  useEffect(() => {
+    // Capture the source before session restoration or sending from a lazy draft conversation.
     if (selection && selectionSource.current?.id !== selection.id) {
       selectionSource.current = { id: selection.id, document: currentDocument };
       if (selection.text.trim()) {
         setSelectionTriggerDocId(currentDocument?.id);
       }
     }
-    if (
-      !agent.owner ||
-      !agent.selectionReady ||
-      !selection ||
-      selectionHandled.current === selection.id ||
-      creating.current
-    )
-      return;
-    if (agent.conversationId) {
-      selectionHandled.current = selection.id;
-      setStarter({
-        id: selection.id,
-        text: selection.text,
-        prompt: selection.prompt,
-        autoSend: selection.autoSend,
-        selection: true,
-        workflow: selection.workflow,
-        document: selectionSource.current?.document,
-        conversationId: agent.conversationId,
-      });
-    } else {
-      creating.current = true;
-      void agent.create().finally(() => {
-        creating.current = false;
-      });
-    }
+    if (!agent.owner || !agent.selectionReady || !selection || selectionHandled.current === selection.id) return;
+    selectionHandled.current = selection.id;
+    setStarter({
+      id: selection.id,
+      text: selection.text,
+      prompt: selection.prompt,
+      autoSend: selection.autoSend,
+      selection: true,
+      workflow: selection.workflow,
+      document: selectionSource.current?.document,
+      conversationId: agent.conversationId ?? '__new__',
+    });
   }, [selection?.id, agent.conversationId, agent.selectionReady, agent.owner]);
   const handledExternalStarter = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -333,8 +347,8 @@ function AgentConversationContent({
       behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     });
   }, [scrollToTaskRequest, tasks.length]);
-  const isPageHeroEmpty =
-    layout === 'page' && !currentCapture && tasks.length === 0 && (!agent.conversationId || !!agent.snapshot);
+  const isEmptyState = tasks.length === 0 && (!agent.conversationId || !!agent.snapshot);
+  const isHeroLayout = layout === 'page' && isEmptyState;
   const activeConversationKey = agent.conversationId ?? '__new__';
   const composerScope = JSON.stringify([agent.origin, agent.owner, activeConversationKey]);
   const [draftSyncSeq, setDraftSyncSeq] = useState(0);
@@ -350,28 +364,18 @@ function AgentConversationContent({
     initialProfile ??
     catalog?.items.find(item => item.id === catalog.defaultProfileId && item.enabled && !item.archived);
 
-  async function suggest(text: string) {
+  function suggest(text: string) {
     const attachedCaptures = currentCaptures?.length
       ? currentCaptures.slice(0, 5).map(item => ({ id: item.id, title: item.title }))
-      : undefined;
-    if (isPageHeroEmpty && !agent.conversationId) {
-      setStarter({
-        id: crypto.randomUUID(),
-        conversationId: '__new__',
-        text,
-        ...(attachedCaptures ? { captures: attachedCaptures } : {}),
-      });
-      return;
-    }
-    const id = agent.conversationId ?? (await agent.create(initialSelection));
-    if (id) {
-      setStarter({
-        id: crypto.randomUUID(),
-        conversationId: id,
-        text,
-        ...(attachedCaptures ? { captures: attachedCaptures } : {}),
-      });
-    }
+      : currentCapture
+        ? [{ id: currentCapture.id, title: currentCapture.title }]
+        : undefined;
+    setStarter({
+      id: crypto.randomUUID(),
+      conversationId: activeConversationKey,
+      text,
+      ...(attachedCaptures ? { captures: attachedCaptures } : {}),
+    });
   }
   async function sendFromDraftConversation(
     operationId: string,
@@ -456,28 +460,6 @@ function AgentConversationContent({
     }
     setDraftSyncSeq(value => value + 1);
     return outcome;
-  }
-  async function organizeCapture() {
-    if (!currentCapture || creating.current || agent.busy) return;
-    creating.current = true;
-    const workflow: AgentDocumentWorkflow = {
-      type: 'organize_capture',
-      captureId: currentCapture.id,
-      captureRevision: currentCapture.revision,
-      sourceMode: 'auto',
-    };
-    const id = agent.conversationId ?? (await agent.create(initialSelection));
-    if (!id) {
-      creating.current = false;
-      return;
-    }
-    setStarter({
-      id: crypto.randomUUID(),
-      conversationId: id,
-      workflow,
-      autoSend: true,
-      text: '把这张收集卡片整理成一篇文章。',
-    });
   }
   const onOpenWorkspaceOutputRef = useRef(onOpenWorkspaceOutput);
   onOpenWorkspaceOutputRef.current = onOpenWorkspaceOutput;
@@ -569,47 +551,74 @@ function AgentConversationContent({
           Icon: ListChecks,
         },
       ]
-    : currentDocument
+    : currentCapture
       ? [
           {
-            text: '总结这个页面',
-            title: '总结当前页面',
-            description: '快速提炼核心论点与关键结论',
+            text: '总结这张卡片的核心要点',
+            title: '总结核心要点',
+            description: '提炼关键论点、事实与结构化摘要',
             Icon: FileText,
           },
           {
-            text: '检查这篇文章的错别字',
-            title: '校对错别字',
-            description: '排查语病、错字与表达细节',
-            Icon: SpellCheck,
-          },
-          {
-            text: '整理这篇文章的要点',
-            title: '提炼文章要点',
-            description: '梳理结构化大纲与重点摘录',
-            Icon: ListChecks,
-          },
-        ]
-      : [
-          {
-            text: '帮我整理收集箱里的卡片',
-            title: '整理收集箱',
-            description: '提炼碎片要点并起草文章',
-            Icon: Inbox,
-          },
-          {
-            text: '查找知识库中的资料',
-            title: '检索知识库',
-            description: '跨文章查找依据与历史笔记',
+            text: '在知识库中检索与这张卡片相关的笔记',
+            title: '检索相关笔记',
+            description: '查找已有文章与上下文关联线索',
             Icon: Search,
           },
           {
-            text: '解释一个概念',
-            title: '拆解一个概念',
-            description: '梳理脉络并与笔记对照',
-            Icon: Lightbulb,
+            text: '围绕这张卡片起草一篇文章',
+            title: '起草一篇文章',
+            description: '结合卡片内容生成完整文章草稿',
+            Icon: Sparkles,
           },
-        ];
+          {
+            text: '提取这张卡片里的行动项与待办',
+            title: '提取行动项',
+            description: '整理可执行步骤与后续计划',
+            Icon: ListChecks,
+          },
+        ]
+      : currentDocument
+        ? [
+            {
+              text: '总结这个页面',
+              title: '总结当前页面',
+              description: '快速提炼核心论点与关键结论',
+              Icon: FileText,
+            },
+            {
+              text: '检查这篇文章的错别字',
+              title: '校对错别字',
+              description: '排查语病、错字与表达细节',
+              Icon: SpellCheck,
+            },
+            {
+              text: '整理这篇文章的要点',
+              title: '提炼文章要点',
+              description: '梳理结构化大纲与重点摘录',
+              Icon: ListChecks,
+            },
+          ]
+        : [
+            {
+              text: '帮我整理收集箱里的卡片',
+              title: '整理收集箱',
+              description: '提炼碎片要点并起草文章',
+              Icon: Inbox,
+            },
+            {
+              text: '查找知识库中的资料',
+              title: '检索知识库',
+              description: '跨文章查找依据与历史笔记',
+              Icon: Search,
+            },
+            {
+              text: '解释一个概念',
+              title: '拆解一个概念',
+              description: '梳理脉络并与笔记对照',
+              Icon: Lightbulb,
+            },
+          ];
   const composerModelChoice = catalog
     ? agent.conversationId
       ? {
@@ -661,13 +670,16 @@ function AgentConversationContent({
       }
       modelChoice={composerModelChoice}
       starter={starter?.conversationId === activeConversationKey ? starter : undefined}
+      onSelectionTaskSubmitted={(_operationId, documentId) => {
+        setSelectionOrigin({ documentId, countAtSubmit: tasks.length });
+      }}
       onStarterConsumed={() => {
         if (starter?.workflow?.type === 'organize_capture') creating.current = false;
         if (starter?.selection) onSelectionConsumed?.();
         setStarter(undefined);
       }}
       onStop={
-        currentTask && ['running', 'waiting_confirmation'].includes(currentTask.status)
+        currentTask && ['running', 'stopping', 'queued', 'waiting_confirmation'].includes(currentTask.status)
           ? () => void agent.cancel(currentTask.id)
           : undefined
       }
@@ -678,7 +690,9 @@ function AgentConversationContent({
       initialCaptures={
         currentCaptures?.length
           ? currentCaptures.slice(0, 5).map(item => ({ id: item.id, title: item.title }))
-          : undefined
+          : currentCapture
+            ? [{ id: currentCapture.id, title: currentCapture.title }]
+            : undefined
       }
     />
   );
@@ -725,7 +739,7 @@ function AgentConversationContent({
         >
           <span className="mr-auto">模型尚未就绪，输入会保留在本机。</span>
           <Button size="sm" variant="ghost" asChild>
-            <a href="/settings?section=models&returnTo=/agent">配置模型服务</a>
+            <a href={resolveModelSettingsHref()}>配置模型服务</a>
           </Button>
           <Button size="sm" variant="ghost" onClick={() => void agent.catalog.refetch()}>
             重新检查模型
@@ -737,7 +751,7 @@ function AgentConversationContent({
           ref={scroll}
           role="log"
           aria-label="Agent 对话"
-          className={cn('min-h-0 flex-1 overflow-y-auto px-4', isPageHeroEmpty ? 'py-4 sm:px-6' : 'pt-5 pb-16')}
+          className={cn('min-h-0 flex-1 overflow-y-auto px-4', isHeroLayout ? 'py-4 sm:px-6' : 'pt-5 pb-16')}
           onClickCapture={event => {
             if (event.target instanceof Element && event.target.closest('summary, [data-cot-trigger]')) {
               alignedTarget.current = null;
@@ -793,7 +807,9 @@ function AgentConversationContent({
                       (index === tasks.length - 1 &&
                         currentDocument?.id &&
                         selectionTriggerDocId === currentDocument.id &&
-                        task.goal.startsWith('> ')),
+                        selectionOrigin &&
+                        selectionOrigin.documentId === currentDocument.id &&
+                        (!selectionOrigin.taskId || selectionOrigin.taskId === task.id)),
                   )}
                   activeWorkspaceOutputId={
                     activeWorkspaceOutputId && task.workspaceOutputs?.some(item => item.id === activeWorkspaceOutputId)
@@ -815,7 +831,7 @@ function AgentConversationContent({
                   onAdjust={handleAdjust}
                 />
               ))
-            ) : isPageHeroEmpty ? (
+            ) : isHeroLayout ? (
               <div className="mx-auto my-auto flex w-full max-w-[700px] flex-col items-center pb-6 pt-3 sm:pb-[8vh] sm:pt-4">
                 <div
                   aria-hidden
@@ -827,14 +843,18 @@ function AgentConversationContent({
                   今天想完成什么？
                 </h2>
                 <p className="mb-0 mt-1.5 text-center text-[13px] leading-6 text-kb-fg-muted sm:mt-2 sm:text-[13.5px]">
-                  检索知识库、整理收集卡片，或调用技能展开深度协作
+                  {currentCapture
+                    ? `已挂载卡片「${currentCapture.title}」，可直接提问、检索或起草文章`
+                    : currentDocument
+                      ? `已关联页面「${currentDocument.title}」，可直接提问、核对或改写`
+                      : '检索知识库、整合收集卡片，或调用技能展开深度协作'}
                 </p>
                 {agent.owner && <div className="mt-5 w-full sm:mt-6">{renderComposer('hero')}</div>}
                 <div
                   aria-label="开始一个任务"
                   className={cn(
                     'mt-3.5 grid w-full grid-cols-1 gap-2 sm:mt-4 sm:gap-2.5',
-                    heroSuggestions.length === 2 ? 'sm:grid-cols-2' : 'sm:grid-cols-3',
+                    heroSuggestions.length === 2 || heroSuggestions.length === 4 ? 'sm:grid-cols-2' : 'sm:grid-cols-3',
                   )}
                 >
                   {heroSuggestions.map(({ text, title, description, Icon }) => (
@@ -843,7 +863,7 @@ function AgentConversationContent({
                       type="button"
                       aria-label={text}
                       disabled={agent.busy}
-                      onClick={() => void suggest(text)}
+                      onClick={() => suggest(text)}
                       className="group flex cursor-pointer flex-row items-center gap-3 rounded-kb-card border border-kb-line bg-kb-surface p-3 text-left transition-all duration-(--kb-dur-fast) hover:border-kb-primary/35 hover:bg-kb-subtle/60 hover:shadow-kb-card focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11 sm:flex-col sm:items-start sm:gap-2 sm:p-3.5 [[data-theme=dark]_&]:bg-kb-subtle/45 [[data-theme=dark]_&]:hover:bg-kb-subtle"
                     >
                       <div className="flex shrink-0 items-center justify-between sm:w-full">
@@ -870,64 +890,35 @@ function AgentConversationContent({
                 </p>
               </div>
             ) : (
-              <div className="flex flex-1 flex-col items-center justify-center gap-3 pb-12 text-center">
-                <h2 className="text-lg font-semibold">{currentCapture ? '整理这张卡片' : '今天想完成什么？'}</h2>
-                <p className="text-sm text-kb-fg-muted">
-                  {currentCapture ? currentCapture.title : '描述你的问题或想做的事。'}
+              <div className="flex flex-1 flex-col items-center justify-center gap-3 pb-10 text-center">
+                <h2 className="m-0 text-base font-semibold text-kb-fg">今天想完成什么？</h2>
+                <p className="m-0 max-w-xs text-xs leading-relaxed text-kb-fg-muted">
+                  {currentCapture
+                    ? `已挂载「${currentCapture.title}」，可直接发送需求或点击快捷提示`
+                    : currentDocument
+                      ? `围绕「${currentDocument.title}」提问、改写或调用技能`
+                      : '在下方输入问题，或选择常用提示开始对话'}
                 </p>
-                {currentCapture && (
-                  <p className="m-0 px-4 text-xs leading-6 text-kb-fg-muted">读取内容、提炼要点，准备文章供你确认。</p>
-                )}
-                {!currentCapture && (
-                  <div className="flex flex-wrap justify-center gap-2" aria-label="开始一个任务">
-                    {heroSuggestions.map(({ text, Icon }) => (
-                      <Button
-                        key={text}
-                        variant="secondary"
-                        size="sm"
-                        disabled={agent.busy}
-                        onClick={() => void suggest(text)}
-                      >
-                        <Icon aria-hidden className="size-3.5 text-kb-primary" />
-                        {text}
-                      </Button>
-                    ))}
-                  </div>
-                )}
-                {(!agent.conversationId || currentCapture) && (
-                  <div className="flex flex-wrap items-center justify-center gap-2 px-3">
-                    {!agent.conversationId && modelChoices.length > 0 && (
-                      <Select value={initialModel} onValueChange={setInitialModel}>
-                        <SelectTrigger aria-label="新会话模型">
-                          <SelectValue placeholder="使用默认模型" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {modelChoices.map(item => (
-                            <SelectItem key={item.id} value={item.id}>
-                              {item.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    )}
+                <div className="flex flex-wrap justify-center gap-2 px-1" aria-label="开始一个任务">
+                  {heroSuggestions.map(({ text, title, Icon }) => (
                     <Button
-                      variant="primary"
-                      busy={agent.busy}
-                      disabled={agent.busy || (currentCapture && !available)}
-                      onClick={() => (currentCapture ? void organizeCapture() : void agent.create(initialSelection))}
+                      key={text}
+                      variant="secondary"
+                      size="sm"
+                      disabled={agent.busy}
+                      aria-label={currentCapture ? title : text}
+                      onClick={() => suggest(text)}
                     >
-                      {currentCapture && agent.busy && (
-                        <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />
-                      )}
-                      {currentCapture ? (agent.busy ? '正在准备…' : '开始整理') : '新对话'}
+                      <Icon aria-hidden className="size-3.5 text-kb-primary" />
+                      {currentCapture ? title : text}
                     </Button>
-                  </div>
-                )}
+                  ))}
+                </div>
               </div>
             )}
           </div>
         </div>
-        {!isPageHeroEmpty && tasks.length > 0 && (
+        {!isHeroLayout && tasks.length > 0 && (
           <div
             aria-hidden
             className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-kb-surface via-kb-surface/80 to-transparent"
@@ -981,7 +972,7 @@ function AgentConversationContent({
           </Button>
         </p>
       )}
-      {!isPageHeroEmpty && agent.owner && agent.conversationId && renderComposer('docked')}
+      {!isHeroLayout && agent.owner && renderComposer('docked')}
     </div>
   );
 }

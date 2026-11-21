@@ -8,12 +8,13 @@ import {
   type ToolServiceSettingsMutation,
 } from '../../../../src/features/settings/tool-service-settings-api';
 
-const settings = (provider: 'tavily' | 'e2b', extra = {}) => ({
+const settings = (provider: 'tavily' | 'e2b' | 'outbound_proxy', extra = {}) => ({
   provider,
   revision: 0,
   enabled: false,
   credentialConfigured: false,
   templateId: null,
+  endpointUrl: null,
   credentialStorageReady: true,
   available: false,
   allowInternet: false,
@@ -21,8 +22,8 @@ const settings = (provider: 'tavily' | 'e2b', extra = {}) => ({
 });
 function fake(extra = {}) {
   return {
-    get: vi.fn(async (provider: 'tavily' | 'e2b') => settings(provider, extra)),
-    put: vi.fn(async (provider: 'tavily' | 'e2b', body: ToolServiceSettingsMutation) =>
+    get: vi.fn(async (provider: 'tavily' | 'e2b' | 'outbound_proxy') => settings(provider, extra)),
+    put: vi.fn(async (provider: 'tavily' | 'e2b' | 'outbound_proxy', body: ToolServiceSettingsMutation) =>
       settings(provider, { ...body, revision: 1, credentialConfigured: !body.clearCredential, apiKey: undefined }),
     ),
   };
@@ -117,7 +118,13 @@ describe('personal tool service settings', () => {
     expect(panel.queryByText(/风险提示/)).toBeNull();
   });
   it('hides E2B internet risk warning when E2B itself is toggled off', async () => {
-    const api = fake({ credentialConfigured: true, enabled: true, allowInternet: true, templateId: 'tpl-1', revision: 3 });
+    const api = fake({
+      credentialConfigured: true,
+      enabled: true,
+      allowInternet: true,
+      templateId: 'tpl-1',
+      revision: 3,
+    });
     render(<ToolServiceSettingsPanel api={api} scope="owner" />);
     const panel = group('E2B 代码沙箱');
     expect(await panel.findByText(/风险提示/)).toBeVisible();
@@ -245,5 +252,48 @@ describe('personal tool service settings', () => {
     expect(request.url).toBe('https://example.test/api/v1/agent/service-settings/e2b');
     expect(request.method).toBe('PUT');
     expect(await request.json()).toEqual(body);
+  });
+  it('validates, normalizes, and persists outbound_proxy settings', async () => {
+    const api = fake();
+    render(<ToolServiceSettingsPanel api={api} scope="owner" />);
+    const panel = group('出站代理（技能加载）');
+    const urlInput = await panel.findByLabelText('代理地址');
+    const keyInput = panel.getByLabelText('访问密钥');
+    const toggle = panel.getByRole('switch', { name: '启用出站代理' });
+    const save = panel.getByRole('button', { name: '保存代理配置' });
+
+    fireEvent.change(keyInput, { target: { value: 'proxy-token-secret' } });
+    fireEvent.click(toggle);
+    expect(save).toBeDisabled();
+    expect(panel.getByRole('alert')).toHaveTextContent('启用出站代理时必须填写 HTTPS 代理地址');
+
+    for (const invalidUrl of [
+      'http://proxy.ddonts.com',
+      'https://user:pass@proxy.ddonts.com',
+      'https://localhost',
+      'https://proxy.ddonts.com?x=1',
+      'https://proxy.ddonts.com#frag',
+    ]) {
+      fireEvent.change(urlInput, { target: { value: invalidUrl } });
+      expect(save).toBeDisabled();
+    }
+
+    fireEvent.change(urlInput, { target: { value: 'https://proxy.ddonts.com/' } });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(api.put).toHaveBeenCalledWith(
+        'outbound_proxy',
+        expect.objectContaining({
+          baseRevision: 0,
+          enabled: true,
+          endpointUrl: 'https://proxy.ddonts.com',
+          apiKey: 'proxy-token-secret',
+          clearCredential: false,
+          templateId: null,
+        }),
+      ),
+    );
+    await panel.findByText('已保存配置，未测试服务连通性。');
   });
 });

@@ -271,12 +271,26 @@ it('retains a near-limit draft when adjustment would exceed storage limits', asy
   expect(props.onSend).not.toHaveBeenCalled();
 });
 
-it('opens model service settings from the current model chip', () => {
-  render(<AgentComposer {...defaults} onSend={vi.fn()} modelName="configured-model" />);
-  expect(screen.getByRole('link', { name: '配置模型服务' })).toHaveAttribute(
-    'href',
-    '/settings?section=models&returnTo=/agent',
-  );
+it('opens model service settings from the current model chip with dynamic returnTo', () => {
+  const originalPath = window.location.pathname;
+  try {
+    window.history.replaceState(null, '', '/');
+    const view = render(<AgentComposer {...defaults} onSend={vi.fn()} modelName="configured-model" />);
+    expect(screen.getByRole('link', { name: '配置模型服务' })).toHaveAttribute(
+      'href',
+      '/settings?section=models&returnTo=%2Fagent',
+    );
+    view.unmount();
+
+    window.history.replaceState(null, '', '/documents/doc-42');
+    render(<AgentComposer {...defaults} onSend={vi.fn()} modelName="configured-model" />);
+    expect(screen.getByRole('link', { name: '配置模型服务' })).toHaveAttribute(
+      'href',
+      '/settings?section=models&returnTo=%2Fdocuments%2Fdoc-42',
+    );
+  } finally {
+    window.history.replaceState(null, '', originalPath);
+  }
 });
 
 it('auto-sends a selection starter with preset prompt without clobbering an existing unsent draft', async () => {
@@ -344,4 +358,83 @@ it('mounts a dragged application/x-dontskb-document page directly as context', (
   fireEvent.drop(form, { dataTransfer });
   expect(screen.queryByText('松开以挂载页面为上下文')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: '移除上下文 拖拽进来的页面' })).toBeVisible();
+});
+
+it('clears stale selection when starter selection text is empty and preserves text across concurrent upload completion', async () => {
+  const view = render(<AgentComposer {...defaults} onSend={vi.fn()} currentDocument={document} />);
+  view.rerender(
+    <AgentComposer
+      {...defaults}
+      onSend={vi.fn()}
+      currentDocument={document}
+      starter={{ id: 's1', text: '旧选区', selection: true }}
+    />,
+  );
+  expect(screen.getByRole('button', { name: '移除选区' })).toBeVisible();
+
+  view.rerender(
+    <AgentComposer
+      {...defaults}
+      onSend={vi.fn()}
+      currentDocument={document}
+      starter={{ id: 's2', text: '', selection: true }}
+    />,
+  );
+  expect(screen.queryByRole('button', { name: '移除选区' })).not.toBeInTheDocument();
+  view.unmount();
+
+  let resolveUpload!: (asset: { id: string; filename: string; mimeType: string; size: number; sha256: string }) => void;
+  const assetApi = {
+    upload: vi.fn(
+      () =>
+        new Promise(resolve => {
+          resolveUpload = resolve as typeof resolveUpload;
+        }),
+    ),
+  };
+  const { container } = render(
+    <AgentComposer {...defaults} onSend={vi.fn()} assetApi={assetApi as never} currentDocument={document} />,
+  );
+  const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+  const file = new File(['hello'], 'notes.txt', { type: 'text/plain' });
+  fireEvent.change(fileInput, { target: { files: [file] } });
+  const textbox = screen.getByRole('textbox', { name: '给 Agent 发送消息' });
+  fireEvent.change(textbox, { target: { value: '同步输入的正文' } });
+
+  resolveUpload({ id: 'asset-1', filename: 'notes.txt', mimeType: 'text/plain', size: 5, sha256: 'a'.repeat(64) });
+  await waitFor(() => expect(screen.getByRole('button', { name: '移除文件 notes.txt' })).toBeVisible());
+  expect(textbox).toHaveValue('同步输入的正文');
+});
+
+it('handles Enter on a disabled quick-menu item at capacity without sending', async () => {
+  localStorage.setItem(
+    key,
+    JSON.stringify({
+      text: '',
+      options: {
+        contexts: [
+          { id: 'd1', title: 'D1' },
+          { id: 'd2', title: 'D2' },
+          { id: 'd3', title: 'D3' },
+          { id: 'd4', title: 'D4' },
+          { id: 'd5', title: 'D5' },
+        ],
+      },
+    }),
+  );
+  const onSend = vi.fn(async () => true as const);
+  render(
+    <AgentComposer
+      {...defaults}
+      onSend={onSend}
+      onSearch={async () => [{ id: 'd6', title: '第六篇文章', snippet: '' }]}
+    />,
+  );
+  const textbox = screen.getByRole('textbox', { name: '给 Agent 发送消息' }) as HTMLTextAreaElement;
+  fireEvent.change(textbox, { target: { value: '@第六', selectionStart: 3 } });
+  expect(await screen.findByRole('option', { name: /第六篇文章/ })).toBeVisible();
+  fireEvent.keyDown(textbox, { key: 'Enter' });
+  expect(onSend).not.toHaveBeenCalled();
+  expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  expect(screen.getByRole('alert')).toHaveTextContent('最多挂载 5 个页面或收集卡片');
 });

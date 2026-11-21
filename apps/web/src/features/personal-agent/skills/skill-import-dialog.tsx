@@ -13,7 +13,7 @@ import {
 import { Input } from '@dontskb/ui/kit/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dontskb/ui/kit/tabs';
 import { CheckCircle2, FileUp, FolderGit2, LoaderCircle, Package, Search, Upload } from 'lucide-react';
-import { type DragEvent, useId, useMemo, useRef, useState } from 'react';
+import { type DragEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { isImeComposing } from '../../../ui/ime';
 import type {
   AgentSkillDetail,
@@ -107,6 +107,24 @@ export function SkillImportDialog({
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(
+    () => () => {
+      mountedRef.current = false;
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+    },
+    [],
+  );
+
+  function beginRequest(): AbortController {
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    return controller;
+  }
 
   const installedSet = useMemo(() => new Set(justInstalledPaths), [justInstalledPaths]);
   const selectedSet = useMemo(() => new Set(selectedPaths), [selectedPaths]);
@@ -147,17 +165,21 @@ export function SkillImportDialog({
     setInspection(null);
     setSelectedPaths([]);
     setJustInstalledPaths([]);
+    const controller = beginRequest();
     try {
-      const result = await api.inspectUrl(url.trim());
+      const result = await api.inspectUrl(url.trim(), controller.signal);
+      if (controller.signal.aborted || !mountedRef.current) return;
       setInspection(result);
       const installable = result.skills.filter(item => !item.alreadyInstalled && !item.conflictWithBuiltIn);
       if (installable.length === 1) {
         setSelectedPaths([installable[0]!.skillPath]);
       }
     } catch (failure) {
+      if (controller.signal.aborted || !mountedRef.current) return;
       setError(mapImportError(failure));
     } finally {
-      setInspecting(false);
+      if (abortControllerRef.current === controller) abortControllerRef.current = null;
+      if (mountedRef.current && !controller.signal.aborted) setInspecting(false);
     }
   }
 
@@ -185,6 +207,7 @@ export function SkillImportDialog({
       return;
     }
 
+    const controller = beginRequest();
     setBusy(true);
     setError(null);
     setInstallProgress({ current: 0, total: targets.length });
@@ -192,9 +215,11 @@ export function SkillImportDialog({
     const newlyInstalled: string[] = [];
     try {
       for (let i = 0; i < targets.length; i++) {
+        if (controller.signal.aborted || !mountedRef.current) return;
         const candidate = targets[i]!;
         setInstallProgress({ current: i + 1, total: targets.length });
-        const detail = await api.importUrl(inspection.canonicalUrl, candidate.skillPath);
+        const detail = await api.importUrl(inspection.canonicalUrl, candidate.skillPath, controller.signal);
+        if (controller.signal.aborted || !mountedRef.current) return;
         lastImported = detail;
         newlyInstalled.push(candidate.skillPath);
         setJustInstalledPaths(prev => [...prev, candidate.skillPath]);
@@ -204,6 +229,7 @@ export function SkillImportDialog({
       }
       onClose();
     } catch (failure) {
+      if (controller.signal.aborted || !mountedRef.current) return;
       if (lastImported) {
         onImported(lastImported);
       }
@@ -217,8 +243,11 @@ export function SkillImportDialog({
           : mapImportError(failure),
       );
     } finally {
-      setBusy(false);
-      setInstallProgress(null);
+      if (abortControllerRef.current === controller) abortControllerRef.current = null;
+      if (mountedRef.current) {
+        setBusy(false);
+        setInstallProgress(null);
+      }
     }
   }
 
@@ -233,16 +262,20 @@ export function SkillImportDialog({
       setError(validation);
       return;
     }
+    const controller = beginRequest();
     setBusy(true);
     setError(null);
     try {
-      const imported = await api.importFile(selectedFile);
+      const imported = await api.importFile(selectedFile, controller.signal);
+      if (controller.signal.aborted || !mountedRef.current) return;
       onImported(imported);
       onClose();
     } catch (failure) {
+      if (controller.signal.aborted || !mountedRef.current) return;
       setError(mapImportError(failure));
     } finally {
-      setBusy(false);
+      if (abortControllerRef.current === controller) abortControllerRef.current = null;
+      if (mountedRef.current && !controller.signal.aborted) setBusy(false);
     }
   }
 

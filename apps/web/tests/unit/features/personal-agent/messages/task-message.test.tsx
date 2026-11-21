@@ -880,3 +880,35 @@ it('renders one-click document reflow buttons on completed answers with status f
   expect(screen.queryByRole('button', { name: '插入光标' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '存为新页' })).not.toBeInTheDocument();
 });
+
+it('locks reflow actions while pending and surfaces an alert on rejection', async () => {
+  let rejectInsert!: (error: Error) => void;
+  const onInsertToDocument = vi.fn(
+    () =>
+      new Promise<void>((_resolve, reject) => {
+        rejectInsert = reject;
+      }),
+  );
+  render(
+    <TaskMessage
+      {...props}
+      isLatest
+      canReplaceSelection
+      onInsertToDocument={onInsertToDocument}
+      onCreatePageFromAnswer={vi.fn()}
+      task={{ ...task, status: 'completed', materials: [], answer: '生成段落' }}
+    />,
+  );
+
+  const cursorBtn = screen.getByRole('button', { name: '插入光标' });
+  const appendBtn = screen.getByRole('button', { name: '追加文末' });
+  fireEvent.click(cursorBtn);
+  expect(cursorBtn).toBeDisabled();
+  expect(appendBtn).toBeDisabled();
+  fireEvent.click(appendBtn);
+  expect(onInsertToDocument).toHaveBeenCalledTimes(1);
+
+  rejectInsert(new Error('写入文档失败'));
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('写入文档失败'));
+  expect(cursorBtn).toBeEnabled();
+});

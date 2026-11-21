@@ -13,7 +13,7 @@ export function parseSettingsSearch(search: Record<string, unknown>): SettingsSe
   const category = settingsCategories.find(category => category.slug === search.section);
   const returnTo =
     typeof search.returnTo === 'string' &&
-    /^\/(?:agent|publishing|captures(?:\/[\w-]+)?|documents\/[\w-]+)?$/.test(search.returnTo)
+    /^\/(?:agent|publishing|all-docs|captures(?:\/[\w-]+)?|documents\/[\w-]+)?$/.test(search.returnTo)
       ? search.returnTo
       : undefined;
   const conversation =

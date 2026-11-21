@@ -9,11 +9,11 @@ import {
 import { Switch } from '@dontskb/ui/kit/switch';
 import { Textarea } from '@dontskb/ui/kit/textarea';
 import { useEffect, useRef, useState } from 'react';
+import { SettingsListSkeleton } from '../../../ui/settings-list-skeleton';
 import { SettingsRow } from '../../settings/settings-layout';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import { definitelyRejected } from '../runtime/operation-outcome';
 import { AgentSettingsSurface } from './agent-settings-surface';
-import { SettingsListSkeleton } from './settings-list-skeleton';
 
 type Memory = Awaited<ReturnType<PersonalAgentApi['memories']>>[number];
 type Intent = {
@@ -175,17 +175,21 @@ export function MemorySettingsPanel({
               setEditing(false);
             }}
           >
-            取消纠正
+            {selected ? '取消纠正' : '取消'}
           </Button>
         }
       </div>
     </div>
   );
   return (
-    <AgentSettingsSurface title="长期记忆" presentation={presentation} close={close}>
+    <AgentSettingsSurface
+      title="长期记忆"
+      description="让 Agent 记住你的偏好，供之后的对话使用。关闭后已保存的记忆仍会保留。"
+      presentation={presentation}
+      close={close}
+    >
       <SettingsRow
-        label="长期记忆"
-        description="让 Agent 记住你的偏好，供之后的对话使用。关闭后已保存的记忆仍会保留。"
+        label="启用长期记忆"
         control={
           <div className="flex items-center gap-2">
             <Switch
@@ -235,7 +239,25 @@ export function MemorySettingsPanel({
           }
         />
       )}
-      {ready && !rows.length && <SettingsRow label="还没有记忆" />}
+      {ready && !rows.length && !editing && (
+        <SettingsRow
+          label="还没有记忆"
+          description="添加偏好后，Agent 会在之后的对话中参考使用。"
+          control={
+            <Button
+              size="sm"
+              disabled={busy || !!pending}
+              onClick={() => {
+                setSelected(null);
+                setText('');
+                setEditing(true);
+              }}
+            >
+              添加记忆
+            </Button>
+          }
+        />
+      )}
       {rows.map(m => (
         <SettingsRow
           key={m.id}
@@ -266,25 +288,28 @@ export function MemorySettingsPanel({
         >
           {editing && selected?.id === m.id ? editor : null}
           {remove?.id === m.id && (
-            <div>
-              <p>之后的对话将不再使用这条记忆，历史回答保留。</p>
-              <Button
-                size="sm"
-                disabled={busy || !!pending}
-                onClick={() =>
-                  void perform({ operationId: crypto.randomUUID(), kind: 'revoke', id: m.id, revision: m.revision })
-                }
-              >
-                确认撤销记忆
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => setRemove(null)}>
-                取消
-              </Button>
+            <div className="space-y-2 text-xs text-kb-fg-muted">
+              <p className="m-0">之后的对话将不再使用这条记忆，历史回答保留。</p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  variant="danger"
+                  disabled={busy || !!pending}
+                  onClick={() =>
+                    void perform({ operationId: crypto.randomUUID(), kind: 'revoke', id: m.id, revision: m.revision })
+                  }
+                >
+                  确认撤销记忆
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => setRemove(null)}>
+                  取消
+                </Button>
+              </div>
             </div>
           )}
         </SettingsRow>
       ))}
-      {ready && !editing && (
+      {ready && rows.length > 0 && !editing && (
         <SettingsRow
           label="添加记忆"
           control={
@@ -308,9 +333,10 @@ export function MemorySettingsPanel({
           label={`清空全部 ${rows.length} 条记忆？`}
           description="之后的对话将不再使用这些记忆，历史回答保留。"
           control={
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button
                 size="sm"
+                variant="danger"
                 disabled={busy || !!pending}
                 onClick={() => void perform({ operationId: crypto.randomUUID(), kind: 'clear', revision: 0 })}
               >

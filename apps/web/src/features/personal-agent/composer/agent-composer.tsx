@@ -110,6 +110,13 @@ function readDraft(key: string): Draft {
   }
   return { text: '' };
 }
+function resolveModelSettingsHref(): string {
+  const path =
+    typeof window !== 'undefined' && window.location.pathname && window.location.pathname !== '/'
+      ? window.location.pathname
+      : '/agent';
+  return `/settings?section=models&returnTo=${encodeURIComponent(path)}`;
+}
 export function AgentComposer({
   scope,
   presentation = 'docked',
@@ -131,6 +138,7 @@ export function AgentComposer({
   onStop,
   starter,
   onStarterConsumed,
+  onSelectionTaskSubmitted,
   skillsApi,
   assetApi,
   maxInputAssets = 5,
@@ -158,6 +166,7 @@ export function AgentComposer({
   selectionRevision?: number | undefined;
   modelChoice?: AgentModelChoice | undefined;
   onStop?: (() => void) | undefined;
+  onSelectionTaskSubmitted?: ((operationId: string, documentId: string) => void) | undefined;
   starter?:
     | {
         id: string;
@@ -179,7 +188,9 @@ export function AgentComposer({
   useEffect(() => {
     if (prevSyncSeq.current === draftSyncSeq) return;
     prevSyncSeq.current = draftSyncSeq;
-    setDraft(readDraft(key));
+    const restored = readDraft(key);
+    draftRef.current = restored;
+    setDraft(restored);
   }, [draftSyncSeq, key]);
   const [adjustmentTooLong, setAdjustmentTooLong] = useState(false);
   const [storageError, setStorageError] = useState(false);
@@ -236,36 +247,54 @@ export function AgentComposer({
     !draft.operationId &&
     steering &&
     (contexts.length + captures.length + inputAssets.length + selectedSkills.length > 0 || !!executionInputs);
-  function updateSelectedSkills(next: SelectedSkill[]) {
+  function persist(nextOrUpdater: Draft | ((prev: Draft) => Draft)): boolean {
+    const next = typeof nextOrUpdater === 'function' ? nextOrUpdater(draftRef.current) : nextOrUpdater;
+    draftRef.current = next;
+    autoSendStarter.current = null;
+    setDraft(next);
+    try {
+      localStorage.setItem(key, JSON.stringify(next));
+      setStorageError(false);
+      return true;
+    } catch {
+      setStorageError(true);
+      return false;
+    }
+  }
+  function updateSelectedSkills(next: SelectedSkill[] | ((prev: SelectedSkill[]) => SelectedSkill[])) {
     if (frozenInput) return;
-    const bounded = next.slice(0, MAX_SELECTED_SKILLS);
-    const nextSkillIds = bounded.map(item => item.id);
-    const nextOptions: SendOptions = { ...draft.options };
-    if (nextSkillIds.length) nextOptions.skillIds = nextSkillIds;
-    else delete nextOptions.skillIds;
-    persist({
-      ...draft,
-      selectedSkills: bounded,
-      options: nextOptions,
+    persist(prev => {
+      const resolved = typeof next === 'function' ? next(prev.selectedSkills ?? []) : next;
+      const bounded = resolved.slice(0, MAX_SELECTED_SKILLS);
+      const nextSkillIds = bounded.map(item => item.id);
+      const nextOptions: SendOptions = { ...prev.options };
+      if (nextSkillIds.length) nextOptions.skillIds = nextSkillIds;
+      else delete nextOptions.skillIds;
+      return {
+        ...prev,
+        selectedSkills: bounded,
+        options: nextOptions,
+      };
     });
   }
   function removeSelectedSkill(id: string) {
-    updateSelectedSkills(selectedSkills.filter(item => item.id !== id));
+    updateSelectedSkills(prev => prev.filter(item => item.id !== id));
   }
   function removeUploadedFile(id: string) {
     if (frozenInput) return;
-    const latest = draftRef.current;
-    const nextAssets = (latest.inputAssets ?? []).filter(item => item.id !== id);
-    const nextIds = nextAssets.map(item => item.id);
-    persist({
-      ...latest,
-      inputAssets: nextAssets,
-      options: {
-        ...latest.options,
-        executionInputs: mergeExecutionInputs(latest.options?.executionInputs, {
-          inputAssetIds: nextIds,
-        }),
-      },
+    persist(prev => {
+      const nextAssets = (prev.inputAssets ?? []).filter(item => item.id !== id);
+      const nextIds = nextAssets.map(item => item.id);
+      return {
+        ...prev,
+        inputAssets: nextAssets,
+        options: {
+          ...prev.options,
+          executionInputs: mergeExecutionInputs(prev.options?.executionInputs, {
+            inputAssetIds: nextIds,
+          }),
+        },
+      };
     });
   }
   function startFileUploads(fileList: FileList | File[]) {
@@ -294,32 +323,31 @@ export function AgentComposer({
       remaining--;
       const kind = file.type.startsWith('image/') ? 'image' : 'attachment';
       uploadController.start(file, kind, (_uploadId, asset) => {
-        const latest = draftRef.current;
-        if (latest.operationId) return;
-        const currentAssets = latest.inputAssets ?? [];
-        if (currentAssets.some(item => item.id === asset.id)) return;
-        const nextAssets: ComposerInputAsset[] = [
-          ...currentAssets,
-          {
-            id: asset.id,
-            fileName: asset.filename,
-            contentType: asset.mimeType,
-            size: asset.size,
-            sha256: asset.sha256,
-          },
-        ];
-        const nextDraft: Draft = {
-          ...latest,
-          inputAssets: nextAssets,
-          options: {
-            ...latest.options,
-            executionInputs: mergeExecutionInputs(latest.options?.executionInputs, {
-              inputAssetIds: nextAssets.map(item => item.id),
-            }),
-          },
-        };
-        draftRef.current = nextDraft;
-        persist(nextDraft);
+        persist(latest => {
+          if (latest.operationId) return latest;
+          const currentAssets = latest.inputAssets ?? [];
+          if (currentAssets.some(item => item.id === asset.id)) return latest;
+          const nextAssets: ComposerInputAsset[] = [
+            ...currentAssets,
+            {
+              id: asset.id,
+              fileName: asset.filename,
+              contentType: asset.mimeType,
+              size: asset.size,
+              sha256: asset.sha256,
+            },
+          ];
+          return {
+            ...latest,
+            inputAssets: nextAssets,
+            options: {
+              ...latest.options,
+              executionInputs: mergeExecutionInputs(latest.options?.executionInputs, {
+                inputAssetIds: nextAssets.map(item => item.id),
+              }),
+            },
+          };
+        });
       });
     }
     if (errors.length) setUploadError(errors[0]!);
@@ -385,12 +413,19 @@ export function AgentComposer({
         setUploadError('最多挂载 5 个页面或收集卡片。');
         return;
       }
-      persist({
-        ...draft,
-        options: {
-          ...draft.options,
-          contexts: [...contexts, draggedDoc],
-        },
+      persist(prev => {
+        const prevContexts = prev.options?.contexts ?? [];
+        const prevCaptures = prev.options?.captures ?? [];
+        if (prevContexts.some(item => item.id === draggedDoc.id) || prevContexts.length + prevCaptures.length >= 5) {
+          return prev;
+        }
+        return {
+          ...prev,
+          options: {
+            ...prev.options,
+            contexts: [...prevContexts, draggedDoc],
+          },
+        };
       });
       input.current?.focus({ preventScroll: true });
       return;
@@ -399,18 +434,6 @@ export function AgentComposer({
     if (!event.dataTransfer?.files?.length) return;
     event.preventDefault();
     startFileUploads(event.dataTransfer.files);
-  }
-  function persist(next: Draft) {
-    autoSendStarter.current = null;
-    setDraft(next);
-    try {
-      localStorage.setItem(key, JSON.stringify(next));
-      setStorageError(false);
-      return true;
-    } catch {
-      setStorageError(true);
-      return false;
-    }
   }
   const appliedInitialCaptures = useRef<string | null>(null);
   const initialCapturesKey = initialCaptures?.length ? initialCaptures.map(item => item.id).join(',') : '';
@@ -427,39 +450,55 @@ export function AgentComposer({
     )
       return;
     appliedInitialCaptures.current = `${scope}:${initialCapturesKey}`;
-    persist({
-      ...latest,
-      options: {
-        ...latest.options,
-        captures: initialCaptures.slice(0, 5),
-      },
+    persist(prev => {
+      if (
+        prev.operationId ||
+        prev.text ||
+        (prev.options?.captures?.length ?? 0) > 0 ||
+        (prev.options?.contexts?.length ?? 0) > 0 ||
+        prev.options?.workflow
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        options: {
+          ...prev.options,
+          captures: initialCaptures.slice(0, 5),
+        },
+      };
     });
   }, [scope, initialCapturesKey]);
   useEffect(() => {
     if (!starter || consumedStarter.current === starter.id || frozenInput || storageError) return;
+    const latest = draftRef.current;
     if (starter.workflow) {
+      const latestContexts = latest.options?.contexts ?? [];
+      const latestCaptures = latest.options?.captures ?? [];
+      const latestInputAssets = latest.inputAssets ?? [];
+      const latestSkills = latest.selectedSkills ?? [];
       if (
-        contexts.length ||
-        captures.length ||
-        inputAssets.length ||
-        selectedSkills.length ||
+        latestContexts.length ||
+        latestCaptures.length ||
+        latestInputAssets.length ||
+        latestSkills.length ||
         hasPendingUploads ||
-        executionInputs ||
-        draft.selection
+        latest.options?.executionInputs ||
+        latest.selection
       ) {
         setSelectionError(true);
         return;
       }
       if (
-        !persist({
-          ...draft,
-          text: draft.text || starter.text,
+        !persist(prev => ({
+          ...prev,
+          text: prev.text || starter.text,
           sendMode: 'queue',
           options: { workflow: starter.workflow },
-        })
+        }))
       )
         return;
-      if ((!draft.text || draft.text === starter.text) && starter.autoSend) {
+      if ((!latest.text || latest.text === starter.text) && starter.autoSend) {
         autoSendStarter.current = { text: starter.text, workflow: starter.workflow };
       }
       setSelectionError(false);
@@ -467,31 +506,38 @@ export function AgentComposer({
     } else if (starter.selection) {
       const source = starter.document ?? currentDocument;
       if (!source) return;
-      const attached = contexts.some(item => item.id === source.id);
-      if (!attached && full) {
+      const latestContexts = latest.options?.contexts ?? [];
+      const latestCaptures = latest.options?.captures ?? [];
+      const attached = latestContexts.some(item => item.id === source.id);
+      if (!attached && latestContexts.length + latestCaptures.length >= 5) {
         setSelectionError(true);
         return;
       }
       const presetPrompt = starter.prompt?.trim();
       const hasSelectionText = starter.text.trim().length > 0;
-      const canFillPrompt = Boolean(presetPrompt) && (!draft.text.trim() || draft.text === presetPrompt);
-      const nextText = canFillPrompt && presetPrompt ? presetPrompt : draft.text;
+      const canFillPrompt = Boolean(presetPrompt) && (!latest.text.trim() || latest.text === presetPrompt);
+      const nextText = canFillPrompt && presetPrompt ? presetPrompt : latest.text;
       const shouldAutoSend = Boolean(starter.autoSend && canFillPrompt && presetPrompt);
       if (
-        !persist({
-          ...draft,
-          text: nextText,
-          selection: hasSelectionText ? { id: starter.id, text: starter.text, documentId: source.id } : draft.selection,
-          ...(shouldAutoSend && steering ? { sendMode: 'queue' as const } : {}),
-          options: {
-            ...draft.options,
-            contexts: attached ? contexts : [...contexts, { id: source.id, title: source.title }],
-            ...(shouldAutoSend && steering ? { steer: undefined } : {}),
-          },
+        !persist(prev => {
+          const prevContexts = prev.options?.contexts ?? [];
+          const prevAttached = prevContexts.some(item => item.id === source.id);
+          const prevCanFillPrompt = Boolean(presetPrompt) && (!prev.text.trim() || prev.text === presetPrompt);
+          return {
+            ...prev,
+            text: prevCanFillPrompt && presetPrompt ? presetPrompt : prev.text,
+            selection: hasSelectionText ? { id: starter.id, text: starter.text, documentId: source.id } : undefined,
+            ...(shouldAutoSend && steering ? { sendMode: 'queue' as const } : {}),
+            options: {
+              ...prev.options,
+              contexts: prevAttached ? prevContexts : [...prevContexts, { id: source.id, title: source.title }],
+              ...(shouldAutoSend && steering ? { steer: undefined } : {}),
+            },
+          };
         })
       )
         return;
-      if (shouldAutoSend && presetPrompt) {
+      if (shouldAutoSend && presetPrompt && nextText === presetPrompt) {
         autoSendStarter.current = {
           text: presetPrompt,
           ...(hasSelectionText ? { selectionId: starter.id } : {}),
@@ -499,8 +545,8 @@ export function AgentComposer({
       }
       setSelectionError(false);
       input.current?.focus({ preventScroll: true });
-    } else if (!draft.text || starter.append) {
-      const text = starter.append && draft.text ? `${draft.text}\n\n${starter.text}` : starter.text;
+    } else if (!latest.text || starter.append) {
+      const text = starter.append && latest.text ? `${latest.text}\n\n${starter.text}` : starter.text;
       if (text.length > 18000) {
         consumedStarter.current = starter.id;
         onStarterConsumed?.();
@@ -508,22 +554,32 @@ export function AgentComposer({
         return;
       }
       setAdjustmentTooLong(false);
+      const hadText = Boolean(latest.text);
       if (
-        !persist({
-          ...draft,
-          text,
-          ...(starter.captures?.length
-            ? {
-                options: {
-                  ...draft.options,
-                  captures: starter.captures.slice(0, 5),
-                },
-              }
-            : {}),
+        !persist(prev => {
+          const prevCaptures = prev.options?.captures ?? [];
+          const mergedCaptures = starter.captures?.length
+            ? [
+                ...prevCaptures,
+                ...starter.captures.filter(item => !prevCaptures.some(existing => existing.id === item.id)),
+              ].slice(0, 5)
+            : undefined;
+          return {
+            ...prev,
+            text: starter.append && prev.text ? `${prev.text}\n\n${starter.text}` : starter.text,
+            ...(mergedCaptures
+              ? {
+                  options: {
+                    ...prev.options,
+                    captures: mergedCaptures,
+                  },
+                }
+              : {}),
+          };
         })
       )
         return;
-      if (!draft.text && starter.autoSend && text.trim()) {
+      if (!hadText && starter.autoSend && text.trim()) {
         autoSendStarter.current = { text };
       }
       input.current?.focus({ preventScroll: true });
@@ -544,31 +600,45 @@ export function AgentComposer({
   function add(kind: 'page' | 'capture', item: Attachment) {
     if (frozenInput || full) return;
     const field = kind === 'page' ? 'contexts' : 'captures';
-    const items = draft.options?.[field] ?? [];
-    if (!items.some(value => value.id === item.id))
-      persist({ ...draft, options: { ...draft.options, [field]: [...items, item] } });
+    persist(prev => {
+      const items = prev.options?.[field] ?? [];
+      const total = (prev.options?.contexts?.length ?? 0) + (prev.options?.captures?.length ?? 0);
+      if (total >= 5 || items.some(value => value.id === item.id)) return prev;
+      return { ...prev, options: { ...prev.options, [field]: [...items, item] } };
+    });
     setPicker(null);
     input.current?.focus({ preventScroll: true });
   }
   async function send() {
-    if (sendingNow.current || busy || !available || !draft.text.trim() || incompatibleAttachments || hasPendingUploads)
+    const currentDraft = draftRef.current;
+    if (
+      sendingNow.current ||
+      busy ||
+      !available ||
+      !currentDraft.text.trim() ||
+      incompatibleAttachments ||
+      hasPendingUploads
+    )
       return;
-    const options = draft.operationId
-      ? draft.options
+    const options = currentDraft.operationId
+      ? currentDraft.options
       : {
-          ...draft.options,
+          ...currentDraft.options,
           steer: steering ? activeTask : undefined,
           expectedSelectionRevision: steering ? undefined : selectionRevision,
         };
-    const frozen = {
-      ...draft,
+    const frozen: Draft = {
+      ...currentDraft,
       options: options && Object.values(options).some(value => value !== undefined) ? options : undefined,
       sendMode,
-      operationId: draft.operationId ?? crypto.randomUUID(),
+      operationId: currentDraft.operationId ?? crypto.randomUUID(),
     };
     if (!persist(frozen)) return;
     sendingNow.current = true;
     setSending(true);
+    if (frozen.selection && frozen.operationId) {
+      onSelectionTaskSubmitted?.(frozen.operationId, frozen.selection.documentId);
+    }
     const goal = frozen.selection
       ? `${frozen.selection.text
           .replace(/\r\n?/g, '\n')
@@ -578,16 +648,20 @@ export function AgentComposer({
       : frozen.text;
     try {
       const outcome = frozen.options
-        ? await onSend(frozen.operationId, goal, frozen.options)
-        : await onSend(frozen.operationId, goal);
+        ? await onSend(frozen.operationId!, goal, frozen.options)
+        : await onSend(frozen.operationId!, goal);
       const current = readDraft(key);
       if (JSON.stringify(current) !== JSON.stringify(frozen)) {
+        draftRef.current = current;
         setDraft(current);
         return;
       }
-      if (outcome === 'rejected') persist({ ...frozen, operationId: undefined });
-      if (outcome === true)
+      if (outcome === 'rejected') {
+        persist(prev => (prev.operationId === frozen.operationId ? { ...frozen, operationId: undefined } : prev));
+      }
+      if (outcome === true) {
         persist({ text: '', sendMode, inputAssets: [], selectedSkills: [], options: { contexts: [], captures: [] } });
+      }
     } catch {
       /* Unknown result keeps the exact operation and frozen input for replay. */
     } finally {
@@ -668,35 +742,52 @@ export function AgentComposer({
   });
   function selectQuickMenuItem(item: QuickMenuItem) {
     if (frozenInput || !quickTrigger) return;
-    const { text: nextText, caret: nextCaret } = removeQuickMenuToken(draft.text, quickTrigger);
-    if (item.kind === 'page' || item.kind === 'capture') {
-      if (!item.attached && full) return;
-      const field = item.kind === 'page' ? 'contexts' : 'captures';
-      const existing = draft.options?.[field] ?? [];
-      const nextList = existing.some(entry => entry.id === item.id)
-        ? existing
-        : [...existing, { id: item.id, title: item.title }];
-      persist({
-        ...draft,
-        text: nextText,
-        options: { ...draft.options, [field]: nextList },
-      });
-    } else {
-      if (!item.attached && selectedSkills.length >= MAX_SELECTED_SKILLS) return;
-      const nextSkills = selectedSkills.some(entry => entry.id === item.id)
-        ? selectedSkills
-        : [...selectedSkills, { id: item.id, name: item.name, builtin: item.builtin }].slice(0, MAX_SELECTED_SKILLS);
+    if ((item.kind === 'page' || item.kind === 'capture') && !item.attached && full) {
+      setUploadError('最多挂载 5 个页面或收集卡片。');
+      setDismissedTrigger(`${quickTrigger.mode}:${quickTrigger.start}`);
+      input.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (item.kind === 'skill' && !item.attached && selectedSkills.length >= MAX_SELECTED_SKILLS) {
+      setUploadError(`最多挂载 ${MAX_SELECTED_SKILLS} 个技能。`);
+      setDismissedTrigger(`${quickTrigger.mode}:${quickTrigger.start}`);
+      input.current?.focus({ preventScroll: true });
+      return;
+    }
+    let nextCaret = caret;
+    persist(prev => {
+      const removed = removeQuickMenuToken(prev.text, quickTrigger);
+      nextCaret = removed.caret;
+      if (item.kind === 'page' || item.kind === 'capture') {
+        const field = item.kind === 'page' ? 'contexts' : 'captures';
+        const existing = prev.options?.[field] ?? [];
+        const total = (prev.options?.contexts?.length ?? 0) + (prev.options?.captures?.length ?? 0);
+        if (!item.attached && total >= 5) return { ...prev, text: removed.text };
+        const nextList = existing.some(entry => entry.id === item.id)
+          ? existing
+          : [...existing, { id: item.id, title: item.title }];
+        return {
+          ...prev,
+          text: removed.text,
+          options: { ...prev.options, [field]: nextList },
+        };
+      }
+      const prevSkills = prev.selectedSkills ?? [];
+      if (!item.attached && prevSkills.length >= MAX_SELECTED_SKILLS) return { ...prev, text: removed.text };
+      const nextSkills = prevSkills.some(entry => entry.id === item.id)
+        ? prevSkills
+        : [...prevSkills, { id: item.id, name: item.name, builtin: item.builtin }].slice(0, MAX_SELECTED_SKILLS);
       const nextSkillIds = nextSkills.map(entry => entry.id);
-      const nextOptions: SendOptions = { ...draft.options };
+      const nextOptions: SendOptions = { ...prev.options };
       if (nextSkillIds.length) nextOptions.skillIds = nextSkillIds;
       else delete nextOptions.skillIds;
-      persist({
-        ...draft,
-        text: nextText,
+      return {
+        ...prev,
+        text: removed.text,
         selectedSkills: nextSkills,
         options: nextOptions,
-      });
-    }
+      };
+    });
     setCaret(nextCaret);
     setDismissedTrigger(null);
     requestAnimationFrame(() => {
@@ -727,15 +818,16 @@ export function AgentComposer({
             icon={<X aria-hidden />}
             disabled={frozenInput}
             onClick={() =>
-              persist({
-                ...draft,
-                selection: kind === 'page' && draft.selection?.documentId === item.id ? undefined : draft.selection,
-                options: {
-                  ...draft.options,
-                  [kind === 'page' ? 'contexts' : 'captures']: (kind === 'page' ? contexts : captures).filter(
-                    value => value.id !== item.id,
-                  ),
-                },
+              persist(prev => {
+                const prevItems = prev.options?.[kind === 'page' ? 'contexts' : 'captures'] ?? [];
+                return {
+                  ...prev,
+                  selection: kind === 'page' && prev.selection?.documentId === item.id ? undefined : prev.selection,
+                  options: {
+                    ...prev.options,
+                    [kind === 'page' ? 'contexts' : 'captures']: prevItems.filter(value => value.id !== item.id),
+                  },
+                };
               })
             }
           />
@@ -807,7 +899,7 @@ export function AgentComposer({
                 <>
                   <span className="inline-flex items-center gap-1.5 font-medium text-kb-fg">
                     <Sparkles aria-hidden className="size-3.5 text-kb-primary" />
-                    {workflow.type === 'organize_capture' ? '整理当前卡片' : '修改选定图表'}
+                    {workflow.type === 'organize_capture' ? '按卡片生成文章' : '修改选定图表'}
                   </span>
                   <IconButton
                     size="sm"
@@ -815,7 +907,7 @@ export function AgentComposer({
                     label="移除任务目标"
                     icon={<X aria-hidden />}
                     disabled={frozenInput}
-                    onClick={() => persist({ ...draft, options: undefined })}
+                    onClick={() => persist(prev => ({ ...prev, options: undefined }))}
                   />
                 </>
               )}
@@ -864,7 +956,7 @@ export function AgentComposer({
                       label="移除选区"
                       icon={<X aria-hidden />}
                       disabled={frozenInput}
-                      onClick={() => persist({ ...draft, selection: undefined })}
+                      onClick={() => persist(prev => ({ ...prev, selection: undefined }))}
                     />
                   </Tooltip>
                 </span>
@@ -928,7 +1020,7 @@ export function AgentComposer({
               const nextValue = event.target.value;
               const nextCaret = event.target.selectionStart ?? nextValue.length;
               setCaret(nextCaret);
-              persist({ ...draft, text: nextValue });
+              persist(prev => ({ ...prev, text: nextValue }));
               setAdjustmentTooLong(false);
             }}
             onSelect={event => {
@@ -1064,7 +1156,7 @@ export function AgentComposer({
                 modelName && (
                   <Tooltip content="配置模型服务">
                     <a
-                      href="/settings?section=models&returnTo=/agent"
+                      href={resolveModelSettingsHref()}
                       aria-label="配置模型服务"
                       title="配置模型服务"
                       className="max-w-36 truncate rounded-full bg-kb-subtle px-2.5 py-1 text-xs text-kb-fg-muted no-underline hover:text-kb-fg [[data-theme=dark]_&]:bg-kb-surface/65"
@@ -1086,11 +1178,11 @@ export function AgentComposer({
                       aria-pressed={sendMode === 'queue'}
                       disabled={frozenInput}
                       onClick={() =>
-                        persist({
-                          ...draft,
+                        persist(prev => ({
+                          ...prev,
                           sendMode: 'queue',
-                          options: { ...draft.options, steer: undefined },
-                        })
+                          options: { ...prev.options, steer: undefined },
+                        }))
                       }
                       className={`inline-flex h-6 cursor-pointer items-center rounded-full border-0 px-2.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11 ${
                         sendMode === 'queue'
@@ -1107,11 +1199,11 @@ export function AgentComposer({
                       aria-pressed={sendMode === 'steer'}
                       disabled={frozenInput}
                       onClick={() =>
-                        persist({
-                          ...draft,
+                        persist(prev => ({
+                          ...prev,
                           sendMode: 'steer',
-                          options: { ...draft.options, steer: undefined },
-                        })
+                          options: { ...prev.options, steer: undefined },
+                        }))
                       }
                       className={`inline-flex h-6 cursor-pointer items-center rounded-full border-0 px-2.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11 ${
                         sendMode === 'steer'
@@ -1189,7 +1281,7 @@ export function AgentComposer({
         {storageError && (
           <div role="alert" className="mt-2 text-xs text-kb-danger">
             草稿尚未保存到本机。
-            <Button size="sm" onClick={() => persist(draft)}>
+            <Button size="sm" onClick={() => persist(prev => prev)}>
               重试保存草稿
             </Button>
           </div>

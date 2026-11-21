@@ -1,12 +1,12 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
+import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@dontskb/ui/kit/dropdown-menu';
-import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { useQueryClient } from '@tanstack/react-query';
 import { FileText, MoreHorizontal } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -422,11 +422,9 @@ function ProposalViewerInstance({
                 onClick={() => (reviewHost ? reviewHost.open(proposal.id) : setLocalReview(true))}
               >
                 {status === 'pending'
-                  ? workflow?.type === 'organize_capture'
-                    ? '审阅草稿'
-                    : workflow?.type === 'replace_article_diagram'
-                      ? '审阅图表'
-                      : '查看并确认'
+                  ? workflow?.type === 'replace_article_diagram'
+                    ? '审阅图表'
+                    : '查看并确认'
                   : '查看原提案'}
               </Button>
             </>

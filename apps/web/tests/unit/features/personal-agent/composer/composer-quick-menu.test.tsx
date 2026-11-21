@@ -185,4 +185,44 @@ describe('AgentComposer @ and / quick menu interactions', () => {
     fireEvent.keyDown(textbox, { key: 'Escape' });
     expect(screen.queryByRole('listbox', { name: '快捷选择技能' })).not.toBeInTheDocument();
   });
+
+  it('triggers skill search after Chinese text, ignores URL slashes, and refetches on query invalidation', async () => {
+    const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
+    const { agentSkillsQueryKey } = await import('../../../../../src/features/personal-agent/skills/agent-skills-api');
+    const { detectQuickMenuTrigger } = await import(
+      '../../../../../src/features/personal-agent/composer/composer-quick-menu'
+    );
+    expect(detectQuickMenuTrigger('帮我/dia', 6, { mention: true, skill: true })).toEqual({
+      mode: 'skill',
+      start: 2,
+      end: 6,
+      query: 'dia',
+    });
+    expect(detectQuickMenuTrigger('https://example.com/dia', 23, { mention: true, skill: true })).toBeNull();
+
+    const list = vi.fn(async () => sampleSkills);
+    const skillsApi = { list } as unknown as AgentSkillsApi;
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AgentComposer
+          scope="quick-query-invalidation"
+          running={false}
+          available
+          busy={false}
+          onSend={vi.fn(async () => true as const)}
+          skillsApi={skillsApi}
+        />
+      </QueryClientProvider>,
+    );
+
+    const textbox = screen.getByRole('textbox', { name: '给 Agent 发送消息' }) as HTMLTextAreaElement;
+    fireEvent.change(textbox, { target: { value: '请帮我/dia', selectionStart: 7 } });
+    const menu = await screen.findByRole('listbox', { name: '快捷选择技能' });
+    expect(await within(menu).findByRole('option', { name: /diagram-design/ })).toBeVisible();
+    expect(list).toHaveBeenCalledTimes(1);
+
+    await queryClient.invalidateQueries({ queryKey: agentSkillsQueryKey });
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+  });
 });

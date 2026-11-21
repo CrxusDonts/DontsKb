@@ -2,16 +2,7 @@ import type { BackendComponents } from '@dontskb/api-client';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button } from '@dontskb/ui/kit/button';
 import { ChainOfThoughtStep, type ChainOfThoughtStepStatus } from '@dontskb/ui/kit/chain-of-thought';
-import {
-  ArrowUpRight,
-  ChevronRight,
-  Code,
-  FileCode2,
-  Globe,
-  LoaderCircle,
-  Search,
-  Terminal,
-} from 'lucide-react';
+import { ArrowUpRight, ChevronRight, Code, FileCode2, Globe, LoaderCircle, Search, Terminal } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import {
@@ -136,10 +127,7 @@ function SemanticDetailBody({
     const hasCode = parsed.code !== undefined;
     return (
       <div className="space-y-2">
-        <div
-          data-detail-view="file"
-          className="overflow-hidden rounded-kb-control border border-kb-line bg-kb-subtle"
-        >
+        <div data-detail-view="file" className="overflow-hidden rounded-kb-control border border-kb-line bg-kb-subtle">
           <div className="flex items-center justify-between gap-2 border-b border-kb-line bg-kb-surface/75 px-2.5 py-1.5 text-[11.5px]">
             <span className="flex min-w-0 items-center gap-1.5">
               <FileCode2 aria-hidden className="size-3! shrink-0 text-kb-fg-muted" />
@@ -255,7 +243,9 @@ function SemanticDetailBody({
                     )}
                     {entry.domain && <span className="shrink-0 text-[11px] text-kb-fg-faint">{entry.domain}</span>}
                   </div>
-                  {entry.snippet && <p className="m-0 mt-0.5 line-clamp-2 leading-5 text-kb-fg-muted">{entry.snippet}</p>}
+                  {entry.snippet && (
+                    <p className="m-0 mt-0.5 line-clamp-2 leading-5 text-kb-fg-muted">{entry.snippet}</p>
+                  )}
                 </li>
               ))}
             </ul>
@@ -493,12 +483,7 @@ export function ExecutionItemView({
           </p>
         ) : (
           <>
-            <SemanticDetailBody
-              parsed={parsed}
-              item={item}
-              failed={failed}
-              onOpenWorkspaceFile={onOpenWorkspaceFile}
-            />
+            <SemanticDetailBody parsed={parsed} item={item} failed={failed} onOpenWorkspaceFile={onOpenWorkspaceFile} />
             {detail.inputTruncated && <p className="m-0 text-kb-fg-faint">输入较长，显示部分内容。</p>}
             {detail.outputTruncated && <p className="m-0 text-kb-fg-faint">返回较长，显示部分内容。</p>}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-0.5">

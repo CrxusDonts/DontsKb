@@ -80,7 +80,7 @@ it('shows switching inside the model control and pauses sending until the result
   expect(screen.queryByText(/尚未确认|核实模型切换/)).not.toBeInTheDocument();
 });
 
-it('keeps the selection source while waiting for a new conversation across page navigation', async () => {
+it('keeps the selection source across page navigation and creates the conversation lazily on send', async () => {
   let finish!: (id: string) => void;
   const create = vi.fn(
     () =>
@@ -88,15 +88,24 @@ it('keeps the selection source while waiting for a new conversation across page 
         finish = resolve;
       }),
   );
+  const send = vi.fn().mockResolvedValue(true);
   const agent = {
     owner: 'owner',
     origin: 'http://localhost:5174',
     selectionReady: true,
     conversationId: null,
     snapshot: null,
-    models: { data: [{ available: true, name: '绑定模型' }] },
+    catalog: {
+      data: {
+        revision: 1,
+        defaultSource: 'personal',
+        defaultProfileId: 'model',
+        items: [{ id: 'model', name: '绑定模型', enabled: true, archived: false }],
+      },
+    },
+    conversationModel: { data: null },
     create,
-    send: vi.fn(),
+    send,
     busy: false,
   };
   const selection = { id: 'selection', text: '来自文章 A 的选区', from: 1, to: 8 };
@@ -105,27 +114,27 @@ it('keeps the selection source while waiting for a new conversation across page 
     <AgentConversation {...props} selection={undefined} currentDocument={{ id: 'A', title: '文章 A', revision: 1 }} />,
   );
   view.rerender(<AgentConversation {...props} currentDocument={{ id: 'A', title: '文章 A', revision: 1 }} />);
-  await waitFor(() => expect(create).toHaveBeenCalledOnce());
-  view.rerender(<AgentConversation {...props} currentDocument={{ id: 'B', title: '文章 B', revision: 1 }} />);
-  await act(async () => finish('created'));
-  view.rerender(
-    <AgentConversation
-      {...props}
-      agent={
-        { ...agent, conversationId: 'created', snapshot: { tasks: [] } } as unknown as ReturnType<
-          typeof usePersonalAgent
-        >
-      }
-      currentDocument={{ id: 'B', title: '文章 B', revision: 1 }}
-    />,
-  );
   await waitFor(() => expect(screen.getByRole('button', { name: '移除选区' })).toBeVisible());
+  expect(create).not.toHaveBeenCalled();
+
+  view.rerender(<AgentConversation {...props} currentDocument={{ id: 'B', title: '文章 B', revision: 1 }} />);
+  expect(create).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: '移除选区' })).toBeVisible();
   expect(screen.getByRole('button', { name: '移除上下文 文章 A' })).toBeVisible();
   expect(screen.queryByRole('button', { name: '移除上下文 文章 B' })).not.toBeInTheDocument();
   expect(screen.getByRole('textbox')).toHaveValue('');
+
+  fireEvent.change(screen.getByRole('textbox', { name: '给 Agent 发送消息' }), { target: { value: '解释这一段' } });
+  fireEvent.click(screen.getByRole('button', { name: '发送' }));
+  await waitFor(() => expect(create).toHaveBeenCalledOnce());
+  await act(async () => finish('created'));
+  await waitFor(() => expect(send).toHaveBeenCalledOnce());
+  expect(send.mock.calls[0]?.[1]).toBe('> 来自文章 A 的选区\n\n解释这一段');
+  expect(send.mock.calls[0]?.[2]).toMatchObject({ contexts: [{ id: 'A', title: '文章 A' }] });
+  expect(send.mock.calls[0]?.[3]).toBe('created');
 });
 
-it('starts a card-specific organization task after creating the conversation and attaches its actual identity', async () => {
+it('renders composer-first UI with capture context chip and contextual prompts without a splash modal', async () => {
   const send = vi.fn().mockResolvedValue(true);
   const create = vi.fn().mockResolvedValue('card-conversation');
   const base = {
@@ -134,40 +143,45 @@ it('starts a card-specific organization task after creating the conversation and
     selectionReady: true,
     conversationId: null,
     snapshot: null,
-    catalog: { data: { revision: 1, items: [{ id: 'model', name: '已配置模型', enabled: true, archived: false }] } },
+    catalog: {
+      data: {
+        revision: 1,
+        defaultSource: 'personal',
+        defaultProfileId: 'model',
+        items: [{ id: 'model', name: '已配置模型', enabled: true, archived: false }],
+      },
+    },
     conversationModel: { data: null },
     create,
     send,
     busy: false,
   };
   const currentCapture = { id: 'actual-card', title: '当前资料', revision: 7 };
-  const view = render(
+  render(
     <AgentConversation
       agent={base as unknown as ReturnType<typeof usePersonalAgent>}
       currentCapture={currentCapture}
     />,
   );
-  expect(screen.getByRole('heading', { name: '整理这张卡片' })).toBeVisible();
-  expect(screen.queryByText('今天想完成什么？')).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '开始整理' }));
+  expect(screen.queryByRole('heading', { name: '整理这张卡片' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '开始整理' })).not.toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: '给 Agent 发送消息' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '移除卡片 当前资料' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '总结核心要点' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '检索相关笔记' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '起草一篇文章' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '提取行动项' })).toBeVisible();
+
+  fireEvent.click(screen.getByRole('button', { name: '起草一篇文章' }));
+  expect(create).not.toHaveBeenCalled();
+  expect(screen.getByRole('textbox', { name: '给 Agent 发送消息' })).toHaveValue('围绕这张卡片起草一篇文章');
+
+  fireEvent.click(screen.getByRole('button', { name: '发送' }));
   await waitFor(() => expect(create).toHaveBeenCalledOnce());
-  view.rerender(
-    <AgentConversation
-      agent={
-        {
-          ...base,
-          conversationId: 'card-conversation',
-          snapshot: { conversation: { id: 'card-conversation' }, tasks: [] },
-        } as unknown as ReturnType<typeof usePersonalAgent>
-      }
-      currentCapture={currentCapture}
-    />,
-  );
   await waitFor(() => expect(send).toHaveBeenCalledOnce());
-  expect(send.mock.calls[0]?.[2]).toMatchObject({
-    workflow: { type: 'organize_capture', captureId: 'actual-card', captureRevision: 7, sourceMode: 'auto' },
-  });
-  expect(send.mock.calls[0]?.[2]?.captures).toBeUndefined();
+  expect(send.mock.calls[0]?.[1]).toBe('围绕这张卡片起草一篇文章');
+  expect(send.mock.calls[0]?.[2]).toMatchObject({ captures: [{ id: 'actual-card', title: '当前资料' }] });
+  expect(send.mock.calls[0]?.[2]?.workflow).toBeUndefined();
 });
 
 it('renders a centered hero composer on full-page zero-state without a conversationId, fills suggestions locally, and creates then sends on submit', async () => {
@@ -491,4 +505,48 @@ it('keeps pendingCreate selection and replays the same operationId when create()
   await waitFor(() => expect(send).toHaveBeenCalledOnce());
   expect(send.mock.calls[0]?.[0]).toBe(firstOpId);
   expect(send.mock.calls[0]?.[3]).toBe('recovered-conversation');
+});
+
+it('tracks explicit selection replacement metadata separately from manual quote text and keeps docked composer in panel mode', async () => {
+  const manualAgent = {
+    owner: 'owner',
+    origin: 'http://localhost:5174',
+    conversationId: 'c-manual',
+    snapshot: { conversation: { id: 'c-manual' }, tasks: [{ id: 't-1', status: 'completed', goal: '> 手动引用' }] },
+    catalog: {
+      data: {
+        revision: 1,
+        defaultSource: 'personal',
+        defaultProfileId: 'm',
+        items: [{ id: 'm', name: 'M', enabled: true, archived: false }],
+      },
+    },
+    conversationModel: { data: null },
+    send: vi.fn(),
+    busy: false,
+  };
+  const view = render(
+    <AgentConversation
+      layout="panel"
+      agent={manualAgent as unknown as ReturnType<typeof usePersonalAgent>}
+      currentDocument={{ id: 'doc-1', title: 'Doc 1', revision: 1 }}
+    />,
+  );
+  expect(screen.getByRole('textbox', { name: '给 Agent 发送消息' })).toBeVisible();
+  view.unmount();
+
+  const panelAgent = {
+    ...manualAgent,
+    conversationId: null,
+    snapshot: null,
+  };
+  render(
+    <AgentConversation
+      layout="panel"
+      agent={panelAgent as unknown as ReturnType<typeof usePersonalAgent>}
+      currentDocument={{ id: 'doc-1', title: 'Doc 1', revision: 1 }}
+    />,
+  );
+  expect(screen.getByRole('textbox', { name: '给 Agent 发送消息' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '总结这个页面' })).toBeVisible();
 });

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useBackendClient } from '../../../app/providers';
 import { getPlatform } from '../../../platform/runtime';
+import { SettingsListSkeleton } from '../../../ui/settings-list-skeleton';
 import { useAccountId } from '../../auth/account-scope';
 import { authenticatedFetch } from '../../auth/auth-client';
 import { createPersonalAgentApi } from '../personal-agent-api';
@@ -9,7 +10,6 @@ import { AgentSkillsSettings } from '../skills/agent-skills-settings';
 import { ExecutionSettingsPanel } from './execution-settings';
 import { createExecutionSettingsApi } from './execution-settings-api';
 import { MemorySettingsPanel } from './memory-settings';
-import { SettingsListSkeleton } from './settings-list-skeleton';
 
 export function PersonalAgentSettings({
   conversation,

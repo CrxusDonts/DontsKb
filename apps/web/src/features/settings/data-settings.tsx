@@ -21,7 +21,7 @@ export function DataSettings() {
           label="导入 Markdown"
           description="导入 Markdown 文件、目录或 DontsKb 导出包，提交前先预览。"
           control={
-            <Button onClick={() => setImportOpen(true)}>
+            <Button size="sm" onClick={() => setImportOpen(true)}>
               <Upload size={16} aria-hidden="true" />
               导入…
             </Button>
@@ -33,7 +33,7 @@ export function DataSettings() {
           label="导出 Markdown 与附件"
           description="选择页面并下载可迁移的 ZIP，附件与页面结构一并保留。导出不包含服务器完整备份。"
           control={
-            <Button onClick={() => setExportOpen(true)}>
+            <Button size="sm" onClick={() => setExportOpen(true)}>
               <Download size={16} aria-hidden="true" />
               导出…
             </Button>

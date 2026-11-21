@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { getPlatform } from '../../platform/runtime';
+import { SettingsListSkeleton } from '../../ui/settings-list-skeleton';
 import { useAccountId } from '../auth/account-scope';
-import { SettingsListSkeleton } from '../personal-agent/settings/settings-list-skeleton';
 import { ModelProfilesPanel } from './model-profiles';
 import { createModelProfilesApi } from './model-profiles-api';
 

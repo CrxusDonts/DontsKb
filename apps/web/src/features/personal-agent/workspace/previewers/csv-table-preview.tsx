@@ -21,8 +21,7 @@ export function parseDelimitedTable(rawText: string, fileName: string): ParsedTa
   const { slice: source, truncated: truncatedBytes } = truncatePreviewText(text, MAX_PARSE_CHARS);
 
   const firstLine = source.split(/\r?\n/, 1)[0] ?? '';
-  const delimiter: ',' | '\t' =
-    isTsv || (firstLine.includes('\t') && !firstLine.includes(',')) ? '\t' : ',';
+  const delimiter: ',' | '\t' = isTsv || (firstLine.includes('\t') && !firstLine.includes(',')) ? '\t' : ',';
 
   const records: string[][] = [];
   let row: string[] = [];
@@ -89,15 +88,9 @@ export function parseDelimitedTable(rawText: string, fileName: string): ParsedTa
 
   const headers = records[0] ?? [];
   const dataRows = records.slice(1);
-  const colCount = Math.max(
-    headers.length,
-    ...dataRows.map(current => current.length),
-    0,
-  );
+  const colCount = Math.max(headers.length, ...dataRows.map(current => current.length), 0);
   const normalizedHeaders = Array.from({ length: colCount }, (_, idx) => headers[idx] || `列 ${idx + 1}`);
-  const normalizedRows = dataRows.map(current =>
-    Array.from({ length: colCount }, (_, idx) => current[idx] ?? ''),
-  );
+  const normalizedRows = dataRows.map(current => Array.from({ length: colCount }, (_, idx) => current[idx] ?? ''));
 
   return {
     delimiter,
@@ -129,8 +122,7 @@ export function CsvTablePreview({
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-xs text-kb-fg-muted">
           {headerMeta}
           <span className="shrink-0 tabular-nums text-kb-fg-faint">
-            {parsed.rows.length} 行 · {parsed.headers.length} 列
-            {parsed.delimiter === '\t' ? ' · TSV' : ' · CSV'}
+            {parsed.rows.length} 行 · {parsed.headers.length} 列{parsed.delimiter === '\t' ? ' · TSV' : ' · CSV'}
             {truncated ? '（已截断预览）' : ''}
           </span>
         </div>
@@ -155,7 +147,10 @@ export function CsvTablePreview({
           </p>
         ) : (
           <div className="min-h-0 min-w-0 flex-1 overflow-auto rounded-kb-control border border-kb-line bg-kb-surface">
-            <table aria-label={`表格预览 ${fileName}`} className="w-full border-collapse text-left text-xs tabular-nums">
+            <table
+              aria-label={`表格预览 ${fileName}`}
+              className="w-full border-collapse text-left text-xs tabular-nums"
+            >
               <thead className="sticky top-0 z-1 bg-kb-subtle text-kb-fg-muted">
                 <tr>
                   <th

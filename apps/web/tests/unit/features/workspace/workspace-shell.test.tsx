@@ -8,7 +8,6 @@ import { SessionBoundary } from '../../../../src/features/auth/logout-button';
 import type { DocumentApi } from '../../../../src/features/documents/use-document';
 import { DocumentEditor } from '../../../../src/features/editor/document-editor';
 import { type AskAgentAction, AskAgentContext } from '../../../../src/features/editor/selection/ask-agent-context';
-import { CollectionPanelPortal } from '../../../../src/features/shell/collection-panel-slot';
 import { PageActionTrigger } from '../../../../src/features/shell/page-action-slot';
 import { setReadingWidthPreference } from '../../../../src/features/workspace/reading-preference';
 import { WorkspaceShell } from '../../../../src/features/workspace/workspace-shell';
@@ -524,69 +523,6 @@ it('renders collection sidebar context only for collection layouts', () => {
   expect(screen.queryByText('收集箱筛选上下文')).not.toBeInTheDocument();
 });
 
-it('keeps collection detail form mounted through parent renders and closes its portal', async () => {
-  const onClose = vi.fn();
-  function Detail({ open }: { open: boolean }) {
-    return (
-      <CollectionPanelPortal request={open ? { label: '收集详情', onClose } : null}>
-        <input autoFocus aria-label="面板备注" defaultValue="原始备注" />
-      </CollectionPanelPortal>
-    );
-  }
-  const view = render(<WorkspaceShell contentLayout="collection" editor={<Detail open />} />);
-  const input = await screen.findByRole('textbox', { name: '面板备注' });
-  expect(input).toHaveFocus();
-  fireEvent.change(input, { target: { value: '未保存备注' } });
-  view.rerender(<WorkspaceShell contentLayout="collection" editor={<Detail open />} />);
-  expect(screen.getByRole('textbox', { name: '面板备注' })).toBe(input);
-  expect(input).toHaveValue('未保存备注');
-  view.rerender(<WorkspaceShell contentLayout="collection" editor={<Detail open={false} />} />);
-  await waitFor(() => expect(screen.queryByRole('complementary', { name: '收集详情' })).not.toBeInTheDocument());
-});
-
-it('preserves the collection detail form when crossing the panel overlay breakpoint', async () => {
-  let width = 1280;
-  const listeners = new Set<() => void>();
-  vi.stubGlobal(
-    'matchMedia',
-    vi.fn((media: string) => ({
-      get matches() {
-        return media === '(min-width: 768px)' ? width >= 768 : media === '(min-width: 1180px)' ? width >= 1180 : false;
-      },
-      media,
-      addEventListener: (_name: string, listener: () => void) => listeners.add(listener),
-      removeEventListener: (_name: string, listener: () => void) => listeners.delete(listener),
-    })),
-  );
-  try {
-    render(
-      <WorkspaceShell
-        contentLayout="collection"
-        editor={
-          <CollectionPanelPortal request={{ label: '收集详情', onClose: vi.fn() }}>
-            <input aria-label="跨断点备注" defaultValue="" />
-          </CollectionPanelPortal>
-        }
-      />,
-    );
-    const input = await screen.findByRole('textbox', { name: '跨断点备注' });
-    fireEvent.change(input, { target: { value: '不可丢失的草稿' } });
-    act(() => {
-      width = 900;
-      for (const listener of listeners) listener();
-    });
-    await waitFor(() => expect(screen.getByRole('textbox', { name: '跨断点备注' })).toBe(input));
-    expect(input).toHaveValue('不可丢失的草稿');
-    act(() => {
-      width = 1280;
-      for (const listener of listeners) listener();
-    });
-    await waitFor(() => expect(screen.getByRole('textbox', { name: '跨断点备注' })).toBe(input));
-  } finally {
-    vi.unstubAllGlobals();
-  }
-});
-
 it('renders the current collection state as its top bar title', () => {
   const view = render(<WorkspaceShell contentLayout="collection" collectionTitle="未整理" editor={<div />} />);
   expect(screen.getByText('未整理')).toBeVisible();
@@ -624,15 +560,19 @@ it('updates top bar scroll state at 48px threshold and supports focus mode with 
   expect(screen.getByRole('banner')).toBeVisible();
 });
 
-it('switches smoothly between page details and Agent from the right panel header', async () => {
+it('switches smoothly between page details and Agent from the single right panel header', async () => {
   render(<WorkspaceShell currentDocumentId="doc-1" editor={<div />} />);
   await userEvent.click(screen.getByRole('button', { name: '展开页面详情' }));
   expect(screen.getByRole('complementary', { name: '页面详情' })).toBeVisible();
 
   await userEvent.click(await screen.findByRole('button', { name: '切换到 Agent 面板' }));
-  expect(screen.getByRole('complementary', { name: 'Agent' })).toBeVisible();
+  const agentPanel = screen.getByRole('complementary', { name: 'Agent' });
+  expect(agentPanel).toBeVisible();
+  expect(within(agentPanel).queryByText('助手模式')).not.toBeInTheDocument();
 
-  await userEvent.click(screen.getByRole('button', { name: '切换到页面详情' }));
+  const detailsSwitch = await screen.findByRole('button', { name: '切换到页面详情' });
+  expect(detailsSwitch.closest('header')).not.toBeNull();
+  await userEvent.click(detailsSwitch);
   expect(screen.getByRole('complementary', { name: '页面详情' })).toBeVisible();
 });
 

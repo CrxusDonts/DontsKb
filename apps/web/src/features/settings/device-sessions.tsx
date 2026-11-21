@@ -67,18 +67,17 @@ export function DeviceSessionsSection() {
 
   return (
     <section aria-label="设备授权">
-      <SettingsGroup>
-        <SettingsRow
-          label="已登录的 CLI 与浏览器扩展"
-          description="会话最长 12 小时。撤销后对应设备立即失去访问权限；名称由设备自报，不可作为信任依据。"
-        />
+      <SettingsGroup
+        title="已登录的 CLI 与浏览器扩展"
+        description="会话有效期 30 天（活跃访问自动续期）。撤销后对应设备立即失去访问权限；名称由设备自报，不可作为信任依据。"
+      >
         {query.isPending && (
-          <div className="px-3.5 py-2.75">
+          <div className="px-4 py-3.5">
             <LoadingPlaceholder list compact label="正在读取已授权设备…" />
           </div>
         )}
         {query.isError && (
-          <div role="alert" className="px-3.5 py-2.75 text-[12px] text-kb-danger">
+          <div role="alert" className="px-4 py-3.5 text-[12px] text-kb-danger">
             {query.error instanceof Error ? query.error.message : '无法读取已授权设备。'}
             <Button size="sm" variant="ghost" onClick={() => void query.refetch()}>
               重试
@@ -91,7 +90,7 @@ export function DeviceSessionsSection() {
           return (
             <div
               key={item.id}
-              className="flex items-start gap-2 border-0 border-b border-solid border-kb-line px-3.5 py-2.75 last:border-b-0"
+              className="flex items-start gap-2 border-0 border-b border-solid border-kb-line px-4 py-3.5 last:border-b-0"
             >
               <Monitor size={16} aria-hidden="true" className="mt-1 shrink-0 text-kb-fg-muted" />
               <div className="min-w-0 flex-1">
@@ -100,13 +99,7 @@ export function DeviceSessionsSection() {
                   <div className="flex items-center gap-2">
                     <Badge tone={status.active ? 'success' : 'neutral'}>{status.label}</Badge>
                     {status.active && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="text-kb-danger"
-                        disabled={busyId !== null}
-                        onClick={() => void revoke(item)}
-                      >
+                      <Button size="sm" variant="danger" disabled={busyId !== null} onClick={() => void revoke(item)}>
                         <LogOut size={14} aria-hidden="true" />
                         {busyId === item.id ? '正在撤销…' : '撤销'}
                       </Button>

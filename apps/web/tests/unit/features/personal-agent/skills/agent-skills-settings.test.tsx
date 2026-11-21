@@ -223,6 +223,7 @@ describe('AgentSkillsSettings', () => {
       expect(api.importUrl).toHaveBeenCalledWith(
         'https://github.com/cathrynlavery/diagram-design',
         'skills/diagram-design',
+        expect.any(AbortSignal),
       ),
     );
 
@@ -290,8 +291,46 @@ describe('AgentSkillsSettings', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '安装已选 (2)' }));
 
     await waitFor(() => {
-      expect(api.importUrl).toHaveBeenCalledWith('https://github.com/acme/agent-skills', 'skills/alpha');
-      expect(api.importUrl).toHaveBeenCalledWith('https://github.com/acme/agent-skills', 'skills/beta');
+      expect(api.importUrl).toHaveBeenCalledWith(
+        'https://github.com/acme/agent-skills',
+        'skills/alpha',
+        expect.any(AbortSignal),
+      );
+      expect(api.importUrl).toHaveBeenCalledWith(
+        'https://github.com/acme/agent-skills',
+        'skills/beta',
+        expect.any(AbortSignal),
+      );
     });
+  });
+
+  it('renders unified skill header without duplicate card and aborts URL inspection on unmount', async () => {
+    let seenSignal: AbortSignal | undefined;
+    const api = makeApi({
+      list: vi.fn(async () => [builtinSkill]),
+      inspectUrl: vi.fn<AgentSkillsApi['inspectUrl']>(
+        (_url, signal) =>
+          new Promise(() => {
+            seenSignal = signal;
+          }),
+      ),
+    });
+    const view = render(<AgentSkillsSettings api={api} scope="s1" />);
+    await screen.findByText('knowledge-synthesis');
+    expect(screen.queryByText('Agent 技能')).not.toBeInTheDocument();
+    const myGroup = screen.getByRole('group', { name: '我的技能' });
+    expect(within(myGroup).getByText('还没有自定义技能')).toBeVisible();
+    expect(within(myGroup).queryByRole('button')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '导入技能' }));
+    const dialog = screen.getByRole('dialog', { name: '导入技能' });
+    fireEvent.change(within(dialog).getByLabelText('GitHub 仓库或公开链接'), {
+      target: { value: 'https://github.com/acme/repo' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: '解析技能' }));
+    await waitFor(() => expect(seenSignal).toBeDefined());
+    expect(seenSignal?.aborted).toBe(false);
+    view.unmount();
+    expect(seenSignal?.aborted).toBe(true);
   });
 });

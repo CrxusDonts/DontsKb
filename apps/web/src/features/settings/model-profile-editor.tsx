@@ -5,6 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@dontskb/ui/kit/switch';
 import { useBlocker } from '@tanstack/react-router';
 import { useEffect, useId, useRef, useState } from 'react';
+import { confirmAction } from '../../ui/confirm-action';
 import { isImeComposing } from '../../ui/ime';
 import { clearModelIntent, writeModelIntent } from './model-intent-storage';
 import { type ProfileSaveIntent, profileIntentKey, readProfileIntents } from './model-profile-intent';
@@ -89,11 +90,22 @@ export function ModelProfileEditor({
   useBlocker({
     disabled: !dirty && error !== 'unknown' && !busy,
     enableBeforeUnload: dirty || error === 'unknown' || busy,
-    shouldBlockFn: () =>
-      busy ||
-      (error === 'unknown'
-        ? !window.confirm('操作尚未确认，离开后可恢复并重新输入 Key。')
-        : dirty && !window.confirm('放弃未保存的模型配置？')),
+    shouldBlockFn: async () => {
+      if (busy) return true;
+      if (error === 'unknown') {
+        return !(await confirmAction('操作尚未确认，离开后可恢复并重新输入 Key。', {
+          title: '未确认的模型保存',
+          confirmLabel: '仍然离开',
+          cancelLabel: '继续等待',
+        }));
+      }
+      if (!dirty) return false;
+      return !(await confirmAction('离开后将放弃未保存的模型配置改动。', {
+        title: '放弃未保存的模型配置？',
+        confirmLabel: '放弃',
+        cancelLabel: '继续编辑',
+      }));
+    },
   });
   function edit() {
     if (error === 'conflict') return;
@@ -235,8 +247,19 @@ export function ModelProfileEditor({
         <Button
           type="button"
           variant="ghost"
+          size="sm"
           onClick={() => {
-            if (error === 'unknown' || !dirty || window.confirm('放弃未保存的模型配置？')) onClose();
+            if (error === 'unknown' || !dirty) {
+              onClose();
+              return;
+            }
+            void confirmAction('离开后将放弃未保存的模型配置改动。', {
+              title: '放弃未保存的模型配置？',
+              confirmLabel: '放弃',
+              cancelLabel: '继续编辑',
+            }).then(confirmed => {
+              if (confirmed) onClose();
+            });
           }}
           disabled={busy}
         >

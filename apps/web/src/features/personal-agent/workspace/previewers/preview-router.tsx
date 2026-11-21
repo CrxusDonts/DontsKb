@@ -1,7 +1,7 @@
 import { Button } from '@dontskb/ui/kit/button';
 import { Download, File, LoaderCircle } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
-import { formatAssetSize } from '../../../assets/asset-node-view';
+import { formatAssetSize } from '../../../../ui/format-bytes';
 import type { LoadedWorkspaceAsset } from '../workspace-types';
 import { CodeTextPreview } from './code-text-preview';
 import { CsvTablePreview } from './csv-table-preview';

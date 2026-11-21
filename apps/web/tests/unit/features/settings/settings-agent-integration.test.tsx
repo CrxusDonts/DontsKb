@@ -190,3 +190,17 @@ it('positions legacy capture-permissions links after the category scroll reset',
     scroll.mockRestore();
   }
 });
+
+it('exposes an Agent (Cmd+J) trigger in BlogPage desktop header', async () => {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <BlogPage />
+    </QueryClientProvider>,
+  );
+  const triggers = screen.getAllByRole('button', { name: '打开 Agent 面板' });
+  expect(triggers.length).toBeGreaterThanOrEqual(1);
+  expect(triggers[0]).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(triggers[0]!);
+  await waitFor(() => expect(triggers[0]).toHaveAttribute('aria-expanded', 'true'));
+  expect(screen.getByRole('complementary', { name: 'Agent' })).toBeVisible();
+});

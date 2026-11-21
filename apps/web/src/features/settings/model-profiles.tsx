@@ -3,10 +3,10 @@ import { Button } from '@dontskb/ui/kit/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { SettingsListSkeleton } from '../personal-agent/settings/settings-list-skeleton';
+import { SettingsListSkeleton } from '../../ui/settings-list-skeleton';
 import { clearModelIntent, listModelIntents, writeModelIntent } from './model-intent-storage';
 import { ModelProfileEditor } from './model-profile-editor';
-import { type ProfileSaveIntent, readProfileIntent, readProfileIntents } from './model-profile-intent';
+import { type ProfileSaveIntent, readProfileIntents } from './model-profile-intent';
 import type {
   ModelArchiveMutation,
   ModelCatalog,
@@ -17,6 +17,14 @@ import type {
   ModelSelection,
 } from './model-profiles-api';
 import { SettingsGroup, SettingsRow } from './settings-layout';
+
+function safeHost(baseUrl: string): string {
+  try {
+    return new URL(baseUrl).host || baseUrl;
+  } catch {
+    return baseUrl;
+  }
+}
 
 type Intent =
   | { kind: 'default'; body: ModelDefaultMutation }
@@ -42,7 +50,7 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
   const cache = useQueryClient();
   const [catalog, setCatalog] = useState<ModelCatalog | null>(null);
   const [editor, setEditor] = useState<ModelProfile | 'new' | null>(null);
-  const [recovery, setRecovery] = useState(() => readProfileIntent(scope));
+  const [, setRecoveryVersion] = useState(0);
   const [selectedRecovery, setSelectedRecovery] = useState<ProfileSaveIntent | null>(null);
   const recoveries = readProfileIntents(scope);
   const [archive, setArchive] = useState<ModelProfile | null>(null);
@@ -62,7 +70,7 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
   useEffect(() => {
     const changed = (event: StorageEvent) => {
       if (event.key?.startsWith('dontskb:model-')) {
-        setRecovery(readProfileIntent(scope));
+        setRecoveryVersion(v => v + 1);
         if (!busy) {
           const value = readIntent();
           setPending(value);
@@ -176,12 +184,12 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
         scope={scope}
         recoveryIntent={selectedRecovery}
         onClose={() => {
-          setRecovery(readProfileIntent(scope));
+          setRecoveryVersion(v => v + 1);
           setSelectedRecovery(null);
           setEditor(null);
         }}
         onSaved={() => {
-          setRecovery(readProfileIntent(scope));
+          setRecoveryVersion(v => v + 1);
           setSelectedRecovery(null);
           setEditor(null);
           void load();
@@ -219,9 +227,11 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
         <div>
           <p className="text-xs text-kb-fg-muted">保存配置与选择默认模型分别进行。</p>
         </div>
-        <Button variant="primary" size="sm" disabled={busy || !!pending || !!recovery} onClick={() => setEditor('new')}>
-          添加模型
-        </Button>
+        {catalog.items.length > 0 && (
+          <Button variant="primary" size="sm" disabled={busy || !!pending} onClick={() => setEditor('new')}>
+            添加模型
+          </Button>
+        )}
       </div>
       {recoveries.map(item => (
         <div key={item.body.operationId} role="status" className="mb-3 text-sm text-kb-warning">
@@ -238,99 +248,102 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
           </Button>
         </div>
       ))}
-      <SettingsGroup title="默认模型">
-        <SettingsRow label={currentDefault} description="只影响新会话；已有会话保留自己的选择。" />
+      <SettingsGroup title="默认模型" description="只影响新会话；已有会话保留自己的选择。">
+        <SettingsRow label={currentDefault} />
       </SettingsGroup>
       <SettingsGroup title="已保存模型">
         {catalog.items.length ? (
-          catalog.items.map(profile => (
-            <SettingsRow
-              key={profile.id}
-              label={profile.name}
-              description={`${profile.modelName} · ${new URL(profile.baseUrl).host}${profile.enabled ? '' : ' · 已暂停'}${catalog.defaultProfileId === profile.id && catalog.defaultSource === 'personal' ? ' · 默认' : ''}`}
-              control={
-                <div className="flex flex-wrap gap-1">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy || !!pending || !!recovery}
-                    onClick={() => setEditor(profile)}
-                  >
-                    编辑
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy || !!pending || !!recovery}
-                    onClick={() =>
-                      void execute({
-                        kind: 'update',
-                        id: profile.id,
-                        body: {
-                          operationId: crypto.randomUUID(),
-                          baseRevision: profile.revision,
-                          name: profile.name,
-                          baseUrl: profile.baseUrl,
-                          modelName: profile.modelName,
-                          apiKey: null,
-                          enabled: !profile.enabled,
-                          reasoningSummary: profile.reasoningSummary,
-                          reasoningEffort: profile.options.reasoningEffort ?? null,
-                          maxOutputTokens: profile.options.maxOutputTokens,
-                          requestTimeoutSeconds: profile.options.requestTimeoutSeconds,
-                          supportedEfforts: profile.supportedEfforts,
-                          supportsVision: profile.supportsVision ?? null,
-                        },
-                      })
-                    }
-                  >
-                    {profile.enabled ? '暂停新任务' : '恢复新任务'}
-                  </Button>
-                  {profile.enabled &&
-                    !(catalog.defaultSource === 'personal' && catalog.defaultProfileId === profile.id) && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={busy || !!pending || !!recovery}
-                        onClick={() =>
-                          void execute({
-                            kind: 'default',
-                            body: {
-                              operationId: crypto.randomUUID(),
-                              catalogRevision: catalog.revision,
-                              selection: selection(profile),
-                            },
-                          })
-                        }
-                      >
-                        设为默认
-                      </Button>
-                    )}
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy || !!pending || !!recovery}
-                    onClick={() => {
-                      setArchive(profile);
-                      setReplacement('');
-                    }}
-                  >
-                    移除
-                  </Button>
-                </div>
-              }
-            />
-          ))
+          catalog.items.map(profile => {
+            const hasProfileRecovery = recoveries.some(item => item.profile?.id === profile.id);
+            const rowDisabled = busy || !!pending || hasProfileRecovery;
+            return (
+              <SettingsRow
+                key={profile.id}
+                label={profile.name}
+                description={`${profile.modelName} · ${safeHost(profile.baseUrl)}${profile.enabled ? '' : ' · 已暂停'}${catalog.defaultProfileId === profile.id && catalog.defaultSource === 'personal' ? ' · 默认' : ''}`}
+                control={
+                  <div className="flex flex-wrap gap-1">
+                    <Button size="sm" variant="ghost" disabled={rowDisabled} onClick={() => setEditor(profile)}>
+                      编辑
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={rowDisabled}
+                      onClick={() =>
+                        void execute({
+                          kind: 'update',
+                          id: profile.id,
+                          body: {
+                            operationId: crypto.randomUUID(),
+                            baseRevision: profile.revision,
+                            name: profile.name,
+                            baseUrl: profile.baseUrl,
+                            modelName: profile.modelName,
+                            apiKey: null,
+                            enabled: !profile.enabled,
+                            reasoningSummary: profile.reasoningSummary,
+                            reasoningEffort: profile.options.reasoningEffort ?? null,
+                            maxOutputTokens: profile.options.maxOutputTokens,
+                            requestTimeoutSeconds: profile.options.requestTimeoutSeconds,
+                            supportedEfforts: profile.supportedEfforts,
+                            supportsVision: profile.supportsVision ?? null,
+                          },
+                        })
+                      }
+                    >
+                      {profile.enabled ? '暂停新任务' : '恢复新任务'}
+                    </Button>
+                    {profile.enabled &&
+                      !(catalog.defaultSource === 'personal' && catalog.defaultProfileId === profile.id) && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={rowDisabled}
+                          onClick={() =>
+                            void execute({
+                              kind: 'default',
+                              body: {
+                                operationId: crypto.randomUUID(),
+                                catalogRevision: catalog.revision,
+                                selection: selection(profile),
+                              },
+                            })
+                          }
+                        >
+                          设为默认
+                        </Button>
+                      )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={rowDisabled}
+                      onClick={() => {
+                        setArchive(profile);
+                        setReplacement('');
+                      }}
+                    >
+                      移除
+                    </Button>
+                  </div>
+                }
+              />
+            );
+          })
         ) : (
-          <SettingsRow label="还没有保存的模型" description="添加模型后可选择用于新会话。" />
+          <SettingsRow
+            label="还没有保存的模型"
+            description="添加模型后可选择用于新会话。"
+            control={
+              <Button variant="primary" size="sm" disabled={busy || !!pending} onClick={() => setEditor('new')}>
+                添加模型
+              </Button>
+            }
+          />
         )}
       </SettingsGroup>
       {catalog.nextCursor && (
-        <Button
-          size="sm"
-          disabled={busy || !!pending || !!recovery}
-          onClick={() => void load(catalog.nextCursor ?? undefined)}
-        >
+        <Button size="sm" disabled={busy || !!pending} onClick={() => void load(catalog.nextCursor ?? undefined)}>
           加载更多
         </Button>
       )}
@@ -358,6 +371,7 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
           <div className="flex gap-2">
             <Button
               size="sm"
+              variant="danger"
               disabled={
                 busy ||
                 !!pending ||
@@ -380,12 +394,7 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
             >
               确认移除
             </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={busy || !!pending || !!recovery}
-              onClick={() => setArchive(null)}
-            >
+            <Button size="sm" variant="ghost" disabled={busy || !!pending} onClick={() => setArchive(null)}>
               取消
             </Button>
           </div>

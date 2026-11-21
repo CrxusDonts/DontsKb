@@ -5,12 +5,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { getPlatform } from '../../platform/runtime';
 import { isImeComposing } from '../../ui/ime';
+import { SettingsListSkeleton } from '../../ui/settings-list-skeleton';
 import { useAccountId } from '../auth/account-scope';
 import { authenticatedFetch } from '../auth/auth-client';
 import { createPersonalAgentApi } from '../personal-agent/personal-agent-api';
 import { CapturePermissions } from '../personal-agent/settings/capture-permissions';
 import { ConnectionSettingsPanel } from '../personal-agent/settings/connection-settings';
-import { SettingsListSkeleton } from '../personal-agent/settings/settings-list-skeleton';
 import { ToolServiceSettingsPanel } from './tool-service-settings';
 import { createToolServiceSettingsApi } from './tool-service-settings-api';
 

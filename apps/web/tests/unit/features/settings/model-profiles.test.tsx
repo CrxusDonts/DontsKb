@@ -228,7 +228,7 @@ it('recovers a lost create response after reopening without persisting the key',
   first.unmount();
   setup({ create });
   await screen.findByRole('button', { name: '恢复未确认保存' });
-  expect(screen.getAllByRole('button', { name: '编辑' })[0]).toBeDisabled();
+  expect(screen.getAllByRole('button', { name: '编辑' })[0]).toBeEnabled();
   fireEvent.click(await screen.findByRole('button', { name: '恢复未确认保存' }));
   expect(screen.getByLabelText('API Key')).toHaveValue('');
   fireEvent.change(screen.getByLabelText('API Key'), { target: { value: 'secret-recovery' } });
@@ -508,4 +508,21 @@ it('keeps an unset default empty and asks for a confirmed personal model', async
   expect(await screen.findByText('选择默认模型')).toBeVisible();
   expect(screen.queryByText('系统默认')).not.toBeInTheDocument();
   expect(api.selectDefault).not.toHaveBeenCalled();
+});
+
+it('renders empty-state CTA and handles malformed baseUrl safely without crashing', async () => {
+  const emptyView = setup({
+    list: vi.fn().mockResolvedValue({ ...catalog, items: [], defaultSource: null, defaultProfileId: null }),
+  });
+  expect(await screen.findByText('还没有保存的模型')).toBeVisible();
+  expect(screen.getByRole('button', { name: '添加模型' })).toBeVisible();
+  emptyView.unmount();
+
+  setup({
+    list: vi.fn().mockResolvedValue({
+      ...catalog,
+      items: [{ ...a, baseUrl: 'not-a-valid-url' }],
+    }),
+  });
+  expect(await screen.findByText(/not-a-valid-url/)).toBeVisible();
 });
