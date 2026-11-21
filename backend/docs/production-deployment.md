@@ -18,7 +18,7 @@ Tavily 与 E2B 的启用、Key 与模板来自账号服务设置；MCP 的独立
 
 根 [deploy-backend.yml](../../.github/workflows/deploy-backend.yml) 与 [deploy-web.yml](../../.github/workflows/deploy-web.yml) 分别触发后端和 Web 发布。Actions 只通过 SSH/scp 将 `release.py` 交给服务器并触发指定完整 SHA 的部署，不在 runner 编译，不传镜像归档。验证工作流独立运行，部署不以缓存或历史测试结果冒充本次验收。
 
-本仓库 `production` 环境使用 `PRODUCTION_SSH_KEY`、`PRODUCTION_KNOWN_HOSTS`，宿主参数由 `PRODUCTION_HOST`、`PRODUCTION_PORT`、`PRODUCTION_USER`、`PRODUCTION_ROOT` 指定。部署账号为 `root`。SSH 严格核验宿主密钥，私钥不进入 Git、构建上下文或报告。
+在 GitHub Actions 的 `production` 环境 Secrets 中配置 `PRODUCTION_SSH_KEY`、`PRODUCTION_KNOWN_HOSTS`、`PRODUCTION_HOST`、`PRODUCTION_PORT`、`PRODUCTION_USER` 和 `PRODUCTION_ROOT`。从 Variables 迁移时，先配置 Secrets，再发布工作流，最后清理同名 Variables。SSH 严格核验宿主密钥，私钥不进入 Git、构建上下文或报告。
 
 服务器使用独立的 GitHub 只读 deploy key 拉取本仓，不使用跨仓库 token。业务配置留在宿主 `shared/backend.env`，权限为 600，只包含数据库、S3、origin 与基础设施主密钥；模型、Tavily/E2B 在账号页面管理。
 

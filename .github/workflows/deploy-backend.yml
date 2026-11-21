@@ -34,10 +34,10 @@ jobs:
         env:
           SSH_KEY: ${{ secrets.PRODUCTION_SSH_KEY }}
           KNOWN_HOSTS: ${{ secrets.PRODUCTION_KNOWN_HOSTS }}
-          HOST: ${{ vars.PRODUCTION_HOST }}
-          PORT: ${{ vars.PRODUCTION_PORT }}
-          USER: ${{ vars.PRODUCTION_USER }}
-          ROOT: ${{ vars.PRODUCTION_ROOT }}
+          HOST: ${{ secrets.PRODUCTION_HOST }}
+          PORT: ${{ secrets.PRODUCTION_PORT }}
+          USER: ${{ secrets.PRODUCTION_USER }}
+          ROOT: ${{ secrets.PRODUCTION_ROOT }}
         run: |
           set -euo pipefail
           [[ "$HOST" =~ ^[a-zA-Z0-9.-]+$ && "$PORT" =~ ^[0-9]+$ ]]

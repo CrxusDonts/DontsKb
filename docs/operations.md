@@ -6,7 +6,7 @@
 
 服务器通过 Docker 多阶段构建 Web 与 Java 独立镜像，博客模板和浏览器资源来自同一提交。Node/pnpm、JDK25/Maven 与 Java25 JRE 均在构建/运行容器内，宿主无需安装 Node 或 JDK。BuildKit 缓存 Maven、Wrapper 和 pnpm 下载；验证工作流与部署独立，缓存不代表实际验收。
 
-本仓库 production 环境使用 `PRODUCTION_SSH_KEY` / `PRODUCTION_KNOWN_HOSTS`，宿主参数由 `PRODUCTION_HOST` / `PRODUCTION_PORT` / `PRODUCTION_USER` / `PRODUCTION_ROOT` 指定。部署根为 `/home/ubuntu/dontskb-java`。Web 默认绑定 `127.0.0.1:80`，可用 `WEB_HTTP_PORT=18081` 覆盖；后端绑定 `127.0.0.1:18080`。现有远程配置 Cloudflare Tunnel 回源宿主 80，无需宿主 nginx/Caddy。
+在 GitHub Actions 的 `production` 环境 Secrets 中配置 `PRODUCTION_SSH_KEY`、`PRODUCTION_KNOWN_HOSTS`、`PRODUCTION_HOST`、`PRODUCTION_PORT`、`PRODUCTION_USER` 和 `PRODUCTION_ROOT`，使 GitHub 遮蔽步骤日志中的连接参数。Web 默认绑定 `127.0.0.1:80`，可用 `WEB_HTTP_PORT=18081` 覆盖；后端绑定 `127.0.0.1:18080`。现有远程配置 Cloudflare Tunnel 回源宿主 80，无需宿主 nginx/Caddy。
 
 组件发布共用宿主锁，镜像 revision label 使用完整 SHA，Compose healthy 后才写成功 marker。不传 `image.tar.gz`，不保留旧版本，不自动回退；清理仅涉及本组件受管版本和闲置镜像，不涉及 volumes、S3、数据库或附件。生产 env 权限为 600，只承载基础设施配置；模型/Tavily/E2B 在账号页面管理。
 
