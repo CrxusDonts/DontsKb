@@ -4,6 +4,7 @@ import { Textarea } from '@dontskb/ui/kit/textarea';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { FileText as FileTextIcon, Info, X as XIcon } from 'lucide-react';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import type { AgentInsertMode } from '../../editor/selection/ask-agent-context';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import { ProposalViewer } from '../proposals/proposal-controller';
 import type { ActionOutcome } from '../runtime/operation-outcome';
@@ -42,6 +43,9 @@ export const TaskRow = memo(function TaskRow({
   onOpenWorkspaceFiles,
   onOpenWorkspaceFile,
   activeWorkspaceOutputId,
+  onInsertToDocument,
+  onCreatePageFromAnswer,
+  canReplaceSelection,
   isLatest = false,
 }: {
   task: PersonalTask;
@@ -49,6 +53,9 @@ export const TaskRow = memo(function TaskRow({
   onOpenWorkspaceFiles?: ((taskId: string) => void) | undefined;
   onOpenWorkspaceFile?: ((taskId: string, filePath: string) => void) | undefined;
   activeWorkspaceOutputId?: string | null | undefined;
+  onInsertToDocument?: ((markdown: string, mode: AgentInsertMode) => void | Promise<void>) | undefined;
+  onCreatePageFromAnswer?: ((markdown: string) => void | Promise<void>) | undefined;
+  canReplaceSelection?: boolean | undefined;
   isLatest?: boolean | undefined;
   busy: boolean;
   cancel: (id: string) => Promise<void>;
@@ -168,6 +175,9 @@ export const TaskRow = memo(function TaskRow({
         onOpenWorkspaceOutput={onOpenWorkspaceOutput ? handleOpenWorkspaceOutput : undefined}
         onOpenWorkspaceFile={onOpenWorkspaceFile ? handleOpenWorkspaceFile : undefined}
         activeWorkspaceOutputId={activeWorkspaceOutputId}
+        onInsertToDocument={onInsertToDocument}
+        onCreatePageFromAnswer={onCreatePageFromAnswer}
+        canReplaceSelection={canReplaceSelection}
         isLatest={isLatest}
         busy={busy}
         pending={pendingEdit(task)}

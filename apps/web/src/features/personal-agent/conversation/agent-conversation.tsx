@@ -17,6 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
 import { createAssetApi } from '../../assets/asset-api';
 import { createCaptureApi } from '../../captures/capture-api';
+import type { AgentInsertMode } from '../../editor/selection/ask-agent-context';
 import { type ExternalReviewHost, ReviewHost } from '../approval/review-host';
 import { AgentComposer, type SendOptions } from '../composer/agent-composer';
 import { TaskRow } from '../messages/task-row';
@@ -45,6 +46,9 @@ export interface AgentConversationProps {
   beforeConfirm?: ((id: string) => Promise<boolean>) | undefined;
   selection?: AgentSelection | undefined;
   onSelectionConsumed?: (() => void) | undefined;
+  onInsertToDocument?: ((markdown: string, mode: AgentInsertMode) => void | Promise<void>) | undefined;
+  onCreatePageFromAnswer?: ((markdown: string) => void | Promise<void>) | undefined;
+  hasActiveSelection?: boolean | undefined;
 }
 export function AgentConversation(props: AgentConversationProps) {
   return (
@@ -69,6 +73,9 @@ function AgentConversationContent({
   beforeConfirm,
   selection,
   onSelectionConsumed,
+  onInsertToDocument,
+  onCreatePageFromAnswer,
+  hasActiveSelection,
   onOpenWorkspaceOutput,
   onOpenWorkspaceFiles,
   onOpenWorkspaceFile,
@@ -124,6 +131,7 @@ function AgentConversationContent({
   const [starter, setStarter] = useState<{
     id: string;
     text: string;
+    prompt?: string | undefined;
     selection?: boolean;
     append?: boolean;
     document?: { id: string; title: string } | undefined;
@@ -132,6 +140,7 @@ function AgentConversationContent({
     autoSend?: boolean | undefined;
     conversationId: string;
   }>();
+  const [selectionTriggerDocId, setSelectionTriggerDocId] = useState<string | undefined>(undefined);
   const selectionHandled = useRef<string | undefined>(undefined);
   const selectionSource = useRef<{ id: string; document: AgentConversationProps['currentDocument'] } | undefined>(
     undefined,
@@ -256,9 +265,17 @@ function AgentConversationContent({
     return () => observer.disconnect();
   }, []);
   useEffect(() => {
+    if (selectionTriggerDocId && currentDocument?.id !== selectionTriggerDocId) {
+      setSelectionTriggerDocId(undefined);
+    }
+  }, [currentDocument?.id, selectionTriggerDocId]);
+  useEffect(() => {
     // Capture the source before session restoration or conversation creation can yield to navigation.
     if (selection && selectionSource.current?.id !== selection.id) {
       selectionSource.current = { id: selection.id, document: currentDocument };
+      if (selection.text.trim()) {
+        setSelectionTriggerDocId(currentDocument?.id);
+      }
     }
     if (
       !agent.owner ||
@@ -273,6 +290,8 @@ function AgentConversationContent({
       setStarter({
         id: selection.id,
         text: selection.text,
+        prompt: selection.prompt,
+        autoSend: selection.autoSend,
         selection: true,
         workflow: selection.workflow,
         document: selectionSource.current?.document,
@@ -466,6 +485,10 @@ function AgentConversationContent({
   onOpenWorkspaceFilesRef.current = onOpenWorkspaceFiles;
   const onOpenWorkspaceFileRef = useRef(onOpenWorkspaceFile);
   onOpenWorkspaceFileRef.current = onOpenWorkspaceFile;
+  const onInsertToDocumentRef = useRef(onInsertToDocument);
+  onInsertToDocumentRef.current = onInsertToDocument;
+  const onCreatePageFromAnswerRef = useRef(onCreatePageFromAnswer);
+  onCreatePageFromAnswerRef.current = onCreatePageFromAnswer;
   const beforeConfirmRef = useRef(beforeConfirm);
   beforeConfirmRef.current = beforeConfirm;
   const handleOpenWorkspaceOutput = useCallback((taskId: string, outputId: string) => {
@@ -476,6 +499,12 @@ function AgentConversationContent({
   }, []);
   const handleOpenWorkspaceFile = useCallback((taskId: string, filePath: string) => {
     onOpenWorkspaceFileRef.current?.(taskId, filePath);
+  }, []);
+  const handleInsertToDocument = useCallback((markdown: string, mode: AgentInsertMode) => {
+    return onInsertToDocumentRef.current?.(markdown, mode);
+  }, []);
+  const handleCreatePageFromAnswer = useCallback((markdown: string) => {
+    return onCreatePageFromAnswerRef.current?.(markdown);
   }, []);
   const handleBeforeConfirm = useCallback((id: string) => beforeConfirmRef.current!(id), []);
   const loadCapture = useCallback(
@@ -755,6 +784,15 @@ function AgentConversationContent({
                   onOpenWorkspaceOutput={onOpenWorkspaceOutput ? handleOpenWorkspaceOutput : undefined}
                   onOpenWorkspaceFiles={onOpenWorkspaceFiles ? handleOpenWorkspaceFiles : undefined}
                   onOpenWorkspaceFile={onOpenWorkspaceFile ? handleOpenWorkspaceFile : undefined}
+                  onInsertToDocument={onInsertToDocument ? handleInsertToDocument : undefined}
+                  onCreatePageFromAnswer={onCreatePageFromAnswer ? handleCreatePageFromAnswer : undefined}
+                  canReplaceSelection={Boolean(
+                    hasActiveSelection ||
+                      (index === tasks.length - 1 &&
+                        currentDocument?.id &&
+                        selectionTriggerDocId === currentDocument.id &&
+                        task.goal.startsWith('> ')),
+                  )}
                   activeWorkspaceOutputId={
                     activeWorkspaceOutputId && task.workspaceOutputs?.some(item => item.id === activeWorkspaceOutputId)
                       ? activeWorkspaceOutputId

@@ -10,7 +10,7 @@ import {
 import { Textarea } from '@dontskb/ui/kit/textarea';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { ArrowUp, FileText, Inbox, Paperclip, Plus, Sparkles, Square, TextQuote, X } from 'lucide-react';
-import { type ClipboardEvent, type DragEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type ClipboardEvent, type DragEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { isImeComposing } from '../../../ui/ime';
 import type { AssetApi } from '../../assets/asset-api';
 import { AssetUploadController, type AssetUploadSnapshot } from '../../assets/asset-upload-controller';
@@ -20,7 +20,45 @@ import { MAX_SELECTED_SKILLS } from '../skills/skill-frontmatter';
 import { type SelectedSkill, SkillPickerPopover } from '../skills/skill-picker-popover';
 import { type AgentModelChoice, AgentModelControl } from './agent-model-control';
 import { type Attachment, AttachmentPicker, type SearchAttachments } from './attachment-picker';
+import {
+  ComposerQuickMenu,
+  detectQuickMenuTrigger,
+  type QuickMenuItem,
+  removeQuickMenuToken,
+  useComposerQuickMenu,
+} from './composer-quick-menu';
 import { ComposerDropOverlay, ComposerFileChips, type ComposerInputAsset } from './file-upload-bar';
+
+export const DONTSKB_DOCUMENT_DRAG_MIME = 'application/x-dontskb-document';
+
+function parseDraggedDocument(data: DataTransfer | null | undefined): Attachment | null {
+  if (!data) return null;
+  const raw = data.getData?.(DONTSKB_DOCUMENT_DRAG_MIME);
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      'id' in parsed &&
+      typeof parsed.id === 'string' &&
+      parsed.id.trim().length > 0
+    ) {
+      const title =
+        'title' in parsed && typeof parsed.title === 'string' && parsed.title.trim().length > 0
+          ? parsed.title.trim()
+          : '未命名页面';
+      return { id: parsed.id.trim(), title };
+    }
+  } catch {
+    /* Ignore malformed drag payload. */
+  }
+  return null;
+}
+
+function dataTransferTypes(data: DataTransfer | null | undefined): string[] {
+  return Array.from(data?.types ?? []);
+}
 
 type ExecutionInputs = BackendComponents['schemas']['AgentExecutionInputs'];
 
@@ -124,6 +162,7 @@ export function AgentComposer({
     | {
         id: string;
         text: string;
+        prompt?: string | undefined;
         append?: boolean;
         selection?: boolean;
         document?: Attachment | undefined;
@@ -148,13 +187,21 @@ export function AgentComposer({
   const [sending, setSending] = useState(false);
   const sendingNow = useRef(false);
   const composing = useRef(false);
+  const [isComposingState, setIsComposingState] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
+  const quickMenuId = useId();
+  const [caret, setCaret] = useState(() => draft.text.length);
+  const [dismissedTrigger, setDismissedTrigger] = useState<string | null>(null);
   const consumedStarter = useRef<string | undefined>(undefined);
-  const autoSendStarter = useRef<{ text: string; workflow: AgentDocumentWorkflow } | null>(null);
+  const autoSendStarter = useRef<{
+    text: string;
+    workflow?: AgentDocumentWorkflow | undefined;
+    selectionId?: string | undefined;
+  } | null>(null);
   const [skillPicker, setSkillPicker] = useState(false);
   const [picker, setPicker] = useState<'page' | 'capture' | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [dragging, setDragging] = useState(false);
+  const [dragMode, setDragMode] = useState<'file' | 'document' | null>(null);
   const dragDepth = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const draftRef = useRef(draft);
@@ -278,23 +325,30 @@ export function AgentComposer({
     if (errors.length) setUploadError(errors[0]!);
   }
   function handleDragEnter(event: DragEvent<HTMLFormElement>) {
-    if (!uploadController || frozenInput || steering || !!workflow) return;
-    if (!event.dataTransfer?.types?.includes('Files')) return;
+    if (frozenInput || steering || !!workflow) return;
+    const types = dataTransferTypes(event.dataTransfer);
+    const isDocument = types.includes(DONTSKB_DOCUMENT_DRAG_MIME);
+    const isFiles = Boolean(uploadController) && types.includes('Files');
+    if (!isDocument && !isFiles) return;
     event.preventDefault();
     dragDepth.current++;
-    setDragging(true);
+    setDragMode(isDocument ? 'document' : 'file');
   }
   function handleDragOver(event: DragEvent<HTMLFormElement>) {
-    if (!uploadController || frozenInput || steering || !!workflow) return;
-    if (!event.dataTransfer?.types?.includes('Files')) return;
+    if (frozenInput || steering || !!workflow) return;
+    const types = dataTransferTypes(event.dataTransfer);
+    const isDocument = types.includes(DONTSKB_DOCUMENT_DRAG_MIME);
+    const isFiles = Boolean(uploadController) && types.includes('Files');
+    if (!isDocument && !isFiles) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'copy';
+    setDragMode(isDocument ? 'document' : 'file');
   }
   function handleDragLeave(event: DragEvent<HTMLFormElement>) {
     if (!dragDepth.current) return;
     event.preventDefault();
     dragDepth.current = Math.max(0, dragDepth.current - 1);
-    if (dragDepth.current === 0) setDragging(false);
+    if (dragDepth.current === 0) setDragMode(null);
   }
   function extractClipboardFiles(data: DataTransfer | null | undefined): File[] {
     if (!data) return [];
@@ -317,8 +371,31 @@ export function AgentComposer({
   }
   function handleDrop(event: DragEvent<HTMLFormElement>) {
     dragDepth.current = 0;
-    setDragging(false);
-    if (!uploadController || frozenInput || steering || !!workflow) return;
+    setDragMode(null);
+    if (frozenInput || steering || !!workflow) return;
+    const draggedDoc = parseDraggedDocument(event.dataTransfer);
+    if (draggedDoc) {
+      event.preventDefault();
+      setUploadError(null);
+      if (contexts.some(item => item.id === draggedDoc.id)) {
+        input.current?.focus({ preventScroll: true });
+        return;
+      }
+      if (full) {
+        setUploadError('最多挂载 5 个页面或收集卡片。');
+        return;
+      }
+      persist({
+        ...draft,
+        options: {
+          ...draft.options,
+          contexts: [...contexts, draggedDoc],
+        },
+      });
+      input.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (!uploadController) return;
     if (!event.dataTransfer?.files?.length) return;
     event.preventDefault();
     startFileUploads(event.dataTransfer.files);
@@ -395,17 +472,27 @@ export function AgentComposer({
         setSelectionError(true);
         return;
       }
+      const presetPrompt = starter.prompt?.trim();
+      const canFillPrompt = Boolean(presetPrompt) && (!draft.text.trim() || draft.text === presetPrompt);
+      const nextText = canFillPrompt && presetPrompt ? presetPrompt : draft.text;
+      const shouldAutoSend = Boolean(starter.autoSend && canFillPrompt && presetPrompt);
       if (
         !persist({
           ...draft,
+          text: nextText,
           selection: { id: starter.id, text: starter.text, documentId: source.id },
+          ...(shouldAutoSend && steering ? { sendMode: 'queue' as const } : {}),
           options: {
             ...draft.options,
             contexts: attached ? contexts : [...contexts, { id: source.id, title: source.title }],
+            ...(shouldAutoSend && steering ? { steer: undefined } : {}),
           },
         })
       )
         return;
+      if (shouldAutoSend && presetPrompt) {
+        autoSendStarter.current = { text: presetPrompt, selectionId: starter.id };
+      }
       setSelectionError(false);
       input.current?.focus({ preventScroll: true });
     } else if (!draft.text || starter.append) {
@@ -432,6 +519,9 @@ export function AgentComposer({
         })
       )
         return;
+      if (!draft.text && starter.autoSend && text.trim()) {
+        autoSendStarter.current = { text };
+      }
       input.current?.focus({ preventScroll: true });
     }
     consumedStarter.current = starter.id;
@@ -519,14 +609,97 @@ export function AgentComposer({
       sending ||
       storageError ||
       !draft.text.trim() ||
-      draft.operationId
+      draft.operationId ||
+      incompatibleAttachments ||
+      hasPendingUploads
     )
       return;
     const initial = autoSendStarter.current;
     autoSendStarter.current = null;
-    if (draft.text !== initial.text || workflow !== initial.workflow) return;
+    if (
+      draft.text !== initial.text ||
+      (initial.workflow !== undefined && workflow !== initial.workflow) ||
+      (initial.selectionId !== undefined && draft.selection?.id !== initial.selectionId)
+    )
+      return;
     input.current?.form?.requestSubmit();
-  }, [available, busy, sending, storageError, draft.text, draft.operationId, draft.options, selectionRevision]);
+  }, [
+    available,
+    busy,
+    sending,
+    storageError,
+    draft.text,
+    draft.operationId,
+    draft.options,
+    draft.selection?.id,
+    selectionRevision,
+    incompatibleAttachments,
+    hasPendingUploads,
+  ]);
+  const attachedPageIds = useMemo(() => new Set(contexts.map(item => item.id)), [contexts]);
+  const attachedCaptureIds = useMemo(() => new Set(captures.map(item => item.id)), [captures]);
+  const attachedSkillIds = useMemo(() => new Set(selectedSkills.map(item => item.id)), [selectedSkills]);
+  const rawQuickTrigger =
+    frozenInput || steering || !!workflow || isComposingState
+      ? null
+      : detectQuickMenuTrigger(draft.text, caret, {
+          mention: Boolean(onSearch || onSearchCaptures),
+          skill: Boolean(skillsApi),
+        });
+  const rawTriggerKey = rawQuickTrigger ? `${rawQuickTrigger.mode}:${rawQuickTrigger.start}` : null;
+  const quickTrigger = rawTriggerKey && rawTriggerKey === dismissedTrigger ? null : rawQuickTrigger;
+  useEffect(() => {
+    if (dismissedTrigger && rawTriggerKey !== dismissedTrigger) {
+      setDismissedTrigger(null);
+    }
+  }, [dismissedTrigger, rawTriggerKey]);
+  const quickMenu = useComposerQuickMenu({
+    trigger: quickTrigger,
+    onSearch,
+    onSearchCaptures,
+    skillsApi,
+    attachedPageIds,
+    attachedCaptureIds,
+    attachedSkillIds,
+  });
+  function selectQuickMenuItem(item: QuickMenuItem) {
+    if (frozenInput || !quickTrigger) return;
+    const { text: nextText, caret: nextCaret } = removeQuickMenuToken(draft.text, quickTrigger);
+    if (item.kind === 'page' || item.kind === 'capture') {
+      if (!item.attached && full) return;
+      const field = item.kind === 'page' ? 'contexts' : 'captures';
+      const existing = draft.options?.[field] ?? [];
+      const nextList = existing.some(entry => entry.id === item.id)
+        ? existing
+        : [...existing, { id: item.id, title: item.title }];
+      persist({
+        ...draft,
+        text: nextText,
+        options: { ...draft.options, [field]: nextList },
+      });
+    } else {
+      if (!item.attached && selectedSkills.length >= MAX_SELECTED_SKILLS) return;
+      const nextSkills = selectedSkills.some(entry => entry.id === item.id)
+        ? selectedSkills
+        : [...selectedSkills, { id: item.id, name: item.name, builtin: item.builtin }].slice(0, MAX_SELECTED_SKILLS);
+      const nextSkillIds = nextSkills.map(entry => entry.id);
+      const nextOptions: SendOptions = { ...draft.options };
+      if (nextSkillIds.length) nextOptions.skillIds = nextSkillIds;
+      else delete nextOptions.skillIds;
+      persist({
+        ...draft,
+        text: nextText,
+        selectedSkills: nextSkills,
+        options: nextOptions,
+      });
+    }
+    setCaret(nextCaret);
+    setDismissedTrigger(null);
+    requestAnimationFrame(() => {
+      input.current?.focus({ preventScroll: true });
+      input.current?.setSelectionRange(nextCaret, nextCaret);
+    });
+  }
   function chip(item: Attachment, kind: 'page' | 'capture') {
     const Icon = kind === 'page' ? FileText : Inbox;
     return (
@@ -608,7 +781,22 @@ export function AgentComposer({
             isHero ? 'shadow-kb-surface' : 'shadow-kb-card',
           )}
         >
-          <ComposerDropOverlay visible={dragging} />
+          <ComposerDropOverlay visible={dragMode !== null} mode={dragMode ?? 'file'} />
+          {quickTrigger && (
+            <ComposerQuickMenu
+              id={quickMenuId}
+              mode={quickTrigger.mode}
+              query={quickTrigger.query}
+              items={quickMenu.items}
+              loading={quickMenu.loading}
+              error={quickMenu.error}
+              activeIndex={quickMenu.activeIndex}
+              contextLimitReached={full}
+              skillLimitReached={selectedSkills.length >= MAX_SELECTED_SKILLS}
+              onHoverIndex={quickMenu.setActiveIndex}
+              onSelect={selectQuickMenuItem}
+            />
+          )}
           {(workflow || hasQuickAttach) && (
             <div className="flex flex-wrap items-center gap-1.5 border-b border-kb-line/70 px-3.5 py-1.5 text-xs text-kb-fg-muted">
               {workflow && (
@@ -710,6 +898,8 @@ export function AgentComposer({
           <Textarea
             ref={input}
             aria-label="给 Agent 发送消息"
+            aria-expanded={quickTrigger ? true : undefined}
+            aria-controls={quickTrigger ? quickMenuId : undefined}
             rows={isHero ? 2 : 1}
             maxLength={18000}
             value={draft.text}
@@ -727,20 +917,55 @@ export function AgentComposer({
                   ? '补充当前任务的要求…'
                   : running
                     ? '当前任务结束后，再处理这个问题…'
-                    : '给 Agent 发送消息…'
+                    : '给 Agent 发送消息…（输入 @ 引用页面，/ 调用技能）'
             }
             onPaste={handlePaste}
             onChange={event => {
-              persist({ ...draft, text: event.target.value });
+              const nextValue = event.target.value;
+              const nextCaret = event.target.selectionStart ?? nextValue.length;
+              setCaret(nextCaret);
+              persist({ ...draft, text: nextValue });
               setAdjustmentTooLong(false);
+            }}
+            onSelect={event => {
+              setCaret(event.currentTarget.selectionStart ?? event.currentTarget.value.length);
+            }}
+            onClick={event => {
+              setCaret(event.currentTarget.selectionStart ?? event.currentTarget.value.length);
             }}
             onCompositionStart={() => {
               composing.current = true;
+              setIsComposingState(true);
             }}
-            onCompositionEnd={() => {
+            onCompositionEnd={event => {
               composing.current = false;
+              setIsComposingState(false);
+              setCaret(event.currentTarget.selectionStart ?? event.currentTarget.value.length);
             }}
             onKeyDown={event => {
+              if (quickTrigger && !isImeComposing(event) && !composing.current) {
+                if (event.key === 'ArrowDown') {
+                  event.preventDefault();
+                  quickMenu.moveActive(1);
+                  return;
+                }
+                if (event.key === 'ArrowUp') {
+                  event.preventDefault();
+                  quickMenu.moveActive(-1);
+                  return;
+                }
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setDismissedTrigger(`${quickTrigger.mode}:${quickTrigger.start}`);
+                  return;
+                }
+                if (((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') && quickMenu.activeItem) {
+                  event.preventDefault();
+                  selectQuickMenuItem(quickMenu.activeItem);
+                  return;
+                }
+              }
               if (event.key === 'Enter' && !event.shiftKey && !isImeComposing(event) && !composing.current) {
                 event.preventDefault();
                 void send();

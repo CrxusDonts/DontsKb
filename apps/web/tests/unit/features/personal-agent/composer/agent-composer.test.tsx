@@ -1,6 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { AgentComposer } from '../../../../../src/features/personal-agent/composer/agent-composer';
+import {
+  AgentComposer,
+  DONTSKB_DOCUMENT_DRAG_MIME,
+} from '../../../../../src/features/personal-agent/composer/agent-composer';
 
 beforeEach(() => localStorage.clear());
 const document = { id: 'page', title: '当前页面', revision: 7 };
@@ -274,4 +277,71 @@ it('opens model service settings from the current model chip', () => {
     'href',
     '/settings?section=models&returnTo=/agent',
   );
+});
+
+it('auto-sends a selection starter with preset prompt without clobbering an existing unsent draft', async () => {
+  const send = vi.fn().mockResolvedValue(true);
+  const consumed = vi.fn();
+  const { unmount } = render(
+    <AgentComposer
+      {...defaults}
+      onSend={send}
+      currentDocument={document}
+      onStarterConsumed={consumed}
+      starter={{
+        id: 'inline-ai-1',
+        text: '原文片段',
+        selection: true,
+        prompt: '请润色这段表达。',
+        autoSend: true,
+      }}
+    />,
+  );
+  await waitFor(() => expect(send).toHaveBeenCalledOnce());
+  expect(send.mock.calls[0]?.slice(1)).toEqual([
+    '> 原文片段\n\n请润色这段表达。',
+    { contexts: [{ id: 'page', title: '当前页面' }] },
+  ]);
+  expect(consumed).toHaveBeenCalledOnce();
+  unmount();
+
+  // Existing unsent user draft must not be overwritten or auto-sent
+  localStorage.setItem(key, JSON.stringify({ text: '我写到一半的草稿' }));
+  const sendWithDraft = vi.fn().mockResolvedValue(true);
+  render(
+    <AgentComposer
+      {...defaults}
+      onSend={sendWithDraft}
+      currentDocument={document}
+      starter={{
+        id: 'inline-ai-2',
+        text: '另一段原文',
+        selection: true,
+        prompt: '请精简缩写。',
+        autoSend: true,
+      }}
+    />,
+  );
+  expect(screen.getByRole('textbox')).toHaveValue('我写到一半的草稿');
+  expect(screen.getByRole('button', { name: '移除选区' })).toBeVisible();
+  expect(sendWithDraft).not.toHaveBeenCalled();
+});
+
+it('mounts a dragged application/x-dontskb-document page directly as context', () => {
+  render(<AgentComposer {...defaults} onSend={vi.fn()} />);
+  const form = screen.getByRole('textbox', { name: '给 Agent 发送消息' }).closest('form')!;
+  const payload = JSON.stringify({ id: 'dragged-doc', title: '拖拽进来的页面' });
+  const dataTransfer = {
+    types: [DONTSKB_DOCUMENT_DRAG_MIME],
+    files: [],
+    dropEffect: 'none',
+    getData: (mime: string) => (mime === DONTSKB_DOCUMENT_DRAG_MIME ? payload : ''),
+  };
+
+  fireEvent.dragEnter(form, { dataTransfer });
+  expect(screen.getByText('松开以挂载页面为上下文')).toBeVisible();
+
+  fireEvent.drop(form, { dataTransfer });
+  expect(screen.queryByText('松开以挂载页面为上下文')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '移除上下文 拖拽进来的页面' })).toBeVisible();
 });

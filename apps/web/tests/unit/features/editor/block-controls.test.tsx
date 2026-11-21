@@ -8,6 +8,7 @@ import {
   BlockActionsMenu,
   blockControlGutter,
   blockSupportsTypeConversion,
+  extractBlockAiText,
 } from '../../../../src/features/editor/selection/block-controls';
 
 const nestedListDocument: EditorDocument = {
@@ -120,5 +121,75 @@ describe('block menu navigation', () => {
     expect(screen.getByRole('menuitem', { name: '在上方插入块' })).toHaveFocus();
     await user.keyboard('{Escape}');
     expect(close).toHaveBeenCalledOnce();
+  });
+});
+
+describe('block menu AI actions', () => {
+  it('exposes polish, summarize and attach AI actions when onAskAgentBlock is provided', async () => {
+    const user = userEvent.setup();
+    const onAskAgentBlock = vi.fn();
+    render(
+      <BlockActionsMenu
+        canConvert={false}
+        onConvert={vi.fn()}
+        onDuplicate={vi.fn()}
+        onDelete={vi.fn()}
+        onInsert={vi.fn()}
+        onCopyLink={vi.fn()}
+        onAskAgentBlock={onAskAgentBlock}
+        onMove={vi.fn()}
+        onIndent={vi.fn()}
+        onOutdent={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('让 AI 处理此块')).toBeVisible();
+    await user.click(screen.getByRole('menuitem', { name: '润色此块' }));
+    await user.click(screen.getByRole('menuitem', { name: '总结解释' }));
+    await user.click(screen.getByRole('menuitem', { name: '加入 Agent 上下文' }));
+    expect(onAskAgentBlock).toHaveBeenNthCalledWith(1, 'polish');
+    expect(onAskAgentBlock).toHaveBeenNthCalledWith(2, 'summarize');
+    expect(onAskAgentBlock).toHaveBeenNthCalledWith(3, 'attach');
+  });
+
+  it('extracts plain text for ordinary text/list/blockquote/callout blocks and ignores empty or divider blocks', () => {
+    const doc: EditorDocument = {
+      type: 'doc',
+      content: [
+        {
+          type: 'blockquote',
+          attrs: { blockId: 'quote-1' },
+          content: [
+            {
+              type: 'paragraph',
+              attrs: { blockId: 'qp-1' },
+              content: [{ type: 'text', text: '引用的核心观点' }],
+            },
+          ],
+        },
+        {
+          type: 'horizontalRule',
+          attrs: { blockId: 'hr-1' },
+        },
+        {
+          type: 'paragraph',
+          attrs: { blockId: 'empty-1' },
+        },
+      ],
+    };
+    editor = new Editor({
+      extensions: createEditorExtensions(),
+      content: doc,
+    });
+    const quoteNode = editor.state.doc.child(0);
+    const hrPos = quoteNode.nodeSize;
+    const hrNode = editor.state.doc.child(1);
+    const emptyPos = hrPos + hrNode.nodeSize;
+    const emptyNode = editor.state.doc.child(2);
+
+    expect(extractBlockAiText(editor, { node: quoteNode, pos: 0 })).toBe('引用的核心观点');
+    expect(extractBlockAiText(editor, { node: hrNode, pos: hrPos })).toBe('');
+    expect(extractBlockAiText(editor, { node: emptyNode, pos: emptyPos })).toBe('');
   });
 });

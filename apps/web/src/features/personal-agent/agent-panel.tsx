@@ -108,6 +108,9 @@ export function ContextAgentSidebar({
   captures,
   onClose,
   beforeConfirm,
+  onInsertToDocument,
+  onCreatePageFromAnswer,
+  hasActiveSelection,
 }: {
   embedded?: boolean;
   document?: { id: string; title: string; revision: number } | undefined;
@@ -116,6 +119,9 @@ export function ContextAgentSidebar({
   onClose: () => void;
   onOpenSettings?: ((href: string) => void) | undefined;
   beforeConfirm?: ((id: string) => Promise<boolean>) | undefined;
+  onInsertToDocument?: AgentConversationProps['onInsertToDocument'];
+  onCreatePageFromAnswer?: AgentConversationProps['onCreatePageFromAnswer'];
+  hasActiveSelection?: boolean | undefined;
 }) {
   const panelKey =
     capture?.id ??
@@ -133,6 +139,9 @@ export function ContextAgentSidebar({
       currentCaptures={captures}
       onClose={onClose}
       beforeConfirm={beforeConfirm}
+      onInsertToDocument={onInsertToDocument}
+      onCreatePageFromAnswer={onCreatePageFromAnswer}
+      hasActiveSelection={hasActiveSelection}
     />
   );
   if (embedded) return content;

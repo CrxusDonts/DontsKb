@@ -769,3 +769,61 @@ it('formats sub-minute durations without 0 分 and omits zero-value segments in 
   expect(trigger).toBeVisible();
   expect(trigger.textContent).not.toContain('0 分');
 });
+
+it('auto-collapses steps when answering starts or task completes, and reveals full trace on click', () => {
+  const makeStep = (index: number, status: 'completed' | 'running' = 'completed') => ({
+    eventId: `ev-${index}`,
+    sequence: index,
+    kind: 'activity',
+    payload: {
+      executionItem: {
+        id: `step-${index}`,
+        taskId: 't',
+        callId: `call-${index}`,
+        kind: 'tool',
+        name: 'read_document',
+        status,
+        preview: `步骤 ${index}`,
+        outputPreview: '',
+        startedAt: `2026-11-14T00:00:0${index}Z`,
+        durationMillis: 100,
+        revision: 1,
+      },
+    },
+  });
+  const activityEvents = [makeStep(1), makeStep(2), makeStep(3), makeStep(4), makeStep(5, 'running')];
+  const runningTask = {
+    ...task,
+    status: 'running',
+    currentAction: 'read_document',
+    toolCalls: 5,
+    activeMillis: 4000,
+    activityEvents,
+  } as unknown as PersonalTask;
+
+  const view = render(<TaskProgress task={runningTask} hasText={false} />);
+  const runningTrigger = getTrigger('读取材料');
+  expect(runningTrigger).toHaveAttribute('aria-expanded', 'true');
+  // Shows latest 4 active steps with toggle for earlier steps
+  expect(screen.getByText('步骤 5')).toBeVisible();
+  expect(screen.getByRole('button', { name: '展开更早的 1 步' })).toBeVisible();
+
+  // Auto-collapses once model begins replying so final answer gets visual focus
+  view.rerender(<TaskProgress task={{ ...runningTask, currentAction: 'model' } as PersonalTask} hasText />);
+  expect(getTrigger('正在回复')).toHaveAttribute('aria-expanded', 'false');
+
+  // Completed state renders compact collapsed summary; clicking expands full trace
+  view.rerender(
+    <TaskProgress task={{ ...runningTask, status: 'completed', currentAction: 'model' } as PersonalTask} hasText />,
+  );
+  const group = screen.getByRole('group', { name: '执行步骤' });
+  expect(group).toHaveAttribute('data-completed-collapsed', 'true');
+  const completedTrigger = getTrigger('已处理 · 5 步 · 4 秒');
+  expect(completedTrigger).toHaveAttribute('aria-expanded', 'false');
+
+  fireEvent.click(completedTrigger);
+  expect(completedTrigger).toHaveAttribute('aria-expanded', 'true');
+  expect(group).not.toHaveAttribute('data-completed-collapsed');
+  expect(screen.getByText('步骤 1')).toBeVisible();
+  expect(screen.getByText('步骤 5')).toBeVisible();
+});

@@ -1,16 +1,20 @@
 import { Button } from '@dontskb/ui/kit/button';
 import {
+  ArrowDownToLine,
   Check,
   ChevronDown,
   ChevronRight,
   Copy,
+  CornerDownLeft,
   FileCode2,
+  FilePlus2,
   FileSpreadsheet,
   FileText,
   Globe,
   Image as ImageIcon,
   PanelRight,
   Paperclip,
+  Replace,
 } from 'lucide-react';
 import {
   type ComponentProps,
@@ -29,6 +33,7 @@ import {
 import Markdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { formatAssetSize } from '../../assets/asset-node-view';
+import type { AgentInsertMode } from '../../editor/selection/ask-agent-context';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import type { ActionOutcome } from '../runtime/operation-outcome';
 import type { PersonalTask } from '../runtime/task-stream';
@@ -87,6 +92,113 @@ function CopyButton({ text, label }: { text: string; label: string }) {
       </Button>
       <span role="status" className="text-xs text-kb-fg-muted">
         {state === 'copied' ? '已复制' : state === 'error' ? '复制失败，请重试' : ''}
+      </span>
+    </>
+  );
+}
+type ReflowFeedback = 'cursor' | 'append' | 'replace' | 'create_page';
+
+function AnswerReflowActions({
+  markdown,
+  canReplaceSelection,
+  onInsertToDocument,
+  onCreatePageFromAnswer,
+}: {
+  markdown: string;
+  canReplaceSelection: boolean;
+  onInsertToDocument?: ((markdown: string, mode: AgentInsertMode) => void | Promise<void>) | undefined;
+  onCreatePageFromAnswer?: ((markdown: string) => void | Promise<void>) | undefined;
+}) {
+  const [feedback, setFeedback] = useState<ReflowFeedback | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (timer.current !== null) clearTimeout(timer.current);
+    },
+    [],
+  );
+
+  const showFeedback = (kind: ReflowFeedback) => {
+    if (timer.current !== null) clearTimeout(timer.current);
+    setFeedback(kind);
+    timer.current = setTimeout(() => {
+      setFeedback(null);
+      timer.current = null;
+    }, 2000);
+  };
+
+  const runAction = (kind: ReflowFeedback, fn: () => void | Promise<void>) => {
+    try {
+      const result = fn();
+      if (result && typeof (result as Promise<unknown>).then === 'function') {
+        void (result as Promise<unknown>).then(
+          () => showFeedback(kind),
+          () => {},
+        );
+      } else {
+        showFeedback(kind);
+      }
+    } catch {
+      /* Preserve idle feedback if caller rejects synchronously. */
+    }
+  };
+
+  const statusText = feedback === null ? '' : feedback === 'create_page' ? '已存为新页' : '已插入';
+
+  return (
+    <>
+      {onInsertToDocument && (
+        <>
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label="插入光标"
+            onClick={() => runAction('cursor', () => onInsertToDocument(markdown, 'cursor'))}
+          >
+            {feedback === 'cursor' ? <Check aria-hidden className="text-kb-primary" /> : <CornerDownLeft aria-hidden />}
+            插入光标
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label="追加文末"
+            onClick={() => runAction('append', () => onInsertToDocument(markdown, 'append'))}
+          >
+            {feedback === 'append' ? (
+              <Check aria-hidden className="text-kb-primary" />
+            ) : (
+              <ArrowDownToLine aria-hidden />
+            )}
+            追加文末
+          </Button>
+          {canReplaceSelection && (
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label="替换选区"
+              className="text-kb-tint-fg hover:bg-kb-tint hover:text-kb-tint-fg"
+              onClick={() => runAction('replace', () => onInsertToDocument(markdown, 'replace'))}
+            >
+              {feedback === 'replace' ? <Check aria-hidden className="text-kb-primary" /> : <Replace aria-hidden />}
+              替换选区
+            </Button>
+          )}
+        </>
+      )}
+      {onCreatePageFromAnswer && (
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-label="存为新页"
+          onClick={() => runAction('create_page', () => onCreatePageFromAnswer(markdown))}
+        >
+          {feedback === 'create_page' ? <Check aria-hidden className="text-kb-primary" /> : <FilePlus2 aria-hidden />}
+          存为新页
+        </Button>
+      )}
+      <span role="status" className="text-xs text-kb-fg-muted">
+        {statusText}
       </span>
     </>
   );
@@ -425,6 +537,9 @@ export const TaskMessage = memo(function TaskMessage({
   onOpenWorkspaceOutput,
   onOpenWorkspaceFile,
   activeWorkspaceOutputId,
+  onInsertToDocument,
+  onCreatePageFromAnswer,
+  canReplaceSelection = false,
   isLatest = false,
 }: {
   task: PersonalTask;
@@ -433,6 +548,9 @@ export const TaskMessage = memo(function TaskMessage({
   onOpenWorkspaceOutput?: ((outputId: string) => void) | undefined;
   onOpenWorkspaceFile?: ((filePath: string) => void) | undefined;
   activeWorkspaceOutputId?: string | null | undefined;
+  onInsertToDocument?: ((markdown: string, mode: AgentInsertMode) => void | Promise<void>) | undefined;
+  onCreatePageFromAnswer?: ((markdown: string) => void | Promise<void>) | undefined;
+  canReplaceSelection?: boolean | undefined;
   isLatest?: boolean | undefined;
   busy: boolean;
   pending: string | null;
@@ -704,11 +822,19 @@ export const TaskMessage = memo(function TaskMessage({
         {!task.workflow && sources}
         {text && (
           <div
-            className={`mt-1 flex items-center transition-opacity focus-within:opacity-100 pointer-coarse:opacity-100 ${
+            className={`mt-1 flex flex-wrap items-center gap-0.5 transition-opacity focus-within:opacity-100 pointer-coarse:opacity-100 ${
               isLatest ? 'opacity-60 hover:opacity-100 group-hover:opacity-100' : 'opacity-0 group-hover:opacity-100'
             }`}
           >
             <CopyButton text={text} label="复制回答" />
+            {!active && task.status === 'completed' && (onInsertToDocument || onCreatePageFromAnswer) && (
+              <AnswerReflowActions
+                markdown={text}
+                canReplaceSelection={canReplaceSelection}
+                onInsertToDocument={onInsertToDocument}
+                onCreatePageFromAnswer={onCreatePageFromAnswer}
+              />
+            )}
           </div>
         )}
       </div>

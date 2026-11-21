@@ -7,7 +7,8 @@ import {
   ChainOfThoughtTrigger,
   ReasoningBlock,
 } from '@dontskb/ui/kit/chain-of-thought';
-import { FilePenLine, LoaderCircle, Sparkles } from 'lucide-react';
+import { cn } from '@dontskb/ui/kit/cn';
+import { CheckCircle2, FilePenLine, LoaderCircle, Sparkles } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { PersonalTask } from '../runtime/task-stream';
 import { type ExecutionApi, type ExecutionItem, ExecutionItemView } from './execution-item';
@@ -94,18 +95,30 @@ export function TaskProgress({
   const [reload, setReload] = useState(0);
   const approvalRevision = (task.proposals ?? []).map(proposal => `${proposal.id}:${proposal.status}`).join('|');
   const autoOpened = useRef(false);
+  const manuallyOpened = useRef(false);
   const manuallyClosed = useRef(false);
+  const moving =
+    active && task.status !== 'stopping' && (!hasText || (task.currentAction && task.currentAction !== 'model'));
 
   useEffect(() => {
+    manuallyOpened.current = false;
     manuallyClosed.current = false;
+    autoOpened.current = false;
   }, [task.id]);
 
   useEffect(() => {
     if (!active) {
       setExpanded(false);
+      setShowAll(false);
+      autoOpened.current = false;
+      manuallyOpened.current = false;
+      return;
+    }
+    if (hasText && !moving && autoOpened.current && !manuallyOpened.current) {
+      setExpanded(false);
       autoOpened.current = false;
     }
-  }, [active]);
+  }, [active, hasText, moving]);
 
   useEffect(() => {
     if ((!expanded && (!active || manuallyClosed.current)) || !api?.executionItems) return;
@@ -152,11 +165,11 @@ export function TaskProgress({
   const hasItems = visibleItems.length > 0;
 
   useEffect(() => {
-    if (active && hasItems && !autoOpened.current) {
+    if (active && moving && hasItems && !autoOpened.current && !manuallyClosed.current) {
       setExpanded(true);
       autoOpened.current = true;
     }
-  }, [active, hasItems]);
+  }, [active, moving, hasItems]);
 
   async function earlier() {
     if (!api || !cursor || loading) return;
@@ -178,6 +191,7 @@ export function TaskProgress({
   }
 
   function handleOpenChange(next: boolean) {
+    manuallyOpened.current = next;
     manuallyClosed.current = !next;
     setExpanded(next);
     if (!next) {
@@ -189,8 +203,6 @@ export function TaskProgress({
     }
   }
 
-  const moving =
-    active && task.status !== 'stopping' && (!hasText || (task.currentAction && task.currentAction !== 'model'));
   const seconds = Math.floor(task.activeMillis / 1000);
   const formattedDuration = seconds >= 60 ? `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒` : `${seconds} 秒`;
   const toolAttempts = task.executionUsage?.toolAttempts ?? task.toolCalls;
@@ -246,15 +258,27 @@ export function TaskProgress({
     (!hasItems || lastEvent?.kind === 'thinking_delta');
 
   const showMessageHistoryFallback = !hasItems && !loading && (!api?.executionItems || resolvedTask === task.id);
-  const renderedItems = active && !showAll ? visibleItems.slice(-6) : visibleItems;
+  const activeStepWindow = 4;
+  const renderedItems = active && !showAll ? visibleItems.slice(-activeStepWindow) : visibleItems;
+  const hiddenActiveSteps = Math.max(0, visibleItems.length - activeStepWindow);
   const renderedGroups = showAll ? groups : groups.slice(-4);
+  const completedCollapsed = !active && !expanded;
 
   return (
-    <div role="group" aria-label="执行步骤" className="my-2.5 min-w-0 text-[13px] text-kb-fg-muted">
+    <div
+      role="group"
+      aria-label="执行步骤"
+      data-completed-collapsed={completedCollapsed ? 'true' : undefined}
+      className={cn(
+        'min-w-0 text-[13px] text-kb-fg-muted transition-opacity duration-(--kb-dur-fast)',
+        completedCollapsed ? 'my-1.5 opacity-75 hover:opacity-100 focus-within:opacity-100' : 'my-2.5',
+      )}
+    >
       <ChainOfThought open={expanded} onOpenChange={handleOpenChange}>
         <ChainOfThoughtTrigger
           active={Boolean(moving)}
           statusRole={Boolean(moving)}
+          className={completedCollapsed ? 'text-xs font-normal text-kb-fg-muted/90 hover:text-kb-fg' : undefined}
           icon={
             moving ? (
               <LoaderCircle
@@ -262,6 +286,8 @@ export function TaskProgress({
                 aria-hidden
                 className="text-kb-primary motion-safe:animate-spin motion-safe:[animation-duration:1.4s]"
               />
+            ) : task.status === 'completed' ? (
+              <CheckCircle2 aria-hidden className="text-kb-fg-faint" />
             ) : (
               <Sparkles aria-hidden className="text-kb-fg-faint" />
             )
@@ -297,13 +323,13 @@ export function TaskProgress({
                     />
                   ))}
                 </ChainOfThoughtSteps>
-                {active && visibleItems.length > 6 && (
+                {active && hiddenActiveSteps > 0 && (
                   <button
                     type="button"
                     className="mt-1 min-h-8 cursor-pointer border-0 bg-transparent pl-7 text-xs text-kb-fg-muted hover:text-kb-fg"
                     onClick={() => setShowAll(!showAll)}
                   >
-                    {showAll ? '收起更早的步骤' : '展开更早的步骤'}
+                    {showAll ? '收起更早的步骤' : `展开更早的 ${hiddenActiveSteps} 步`}
                   </button>
                 )}
               </div>

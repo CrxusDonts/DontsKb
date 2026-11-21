@@ -10,7 +10,7 @@ import { Button as MenuItem } from '@dontskb/ui/kit/button';
 import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom';
 import { DragHandle } from '@tiptap/extension-drag-handle-react';
 import type { Editor } from '@tiptap/react';
-import { GripVertical, Plus, Trash2 } from 'lucide-react';
+import { GripVertical, Plus, Sparkles, Trash2 } from 'lucide-react';
 import {
   type RefObject,
   useCallback,
@@ -58,6 +58,22 @@ function targetControlGutter(editor: Editor, pos: number): number {
   return blockControlGutter(targetLeft, list?.matches('ol, ul') ? list.getBoundingClientRect().left : undefined);
 }
 
+export type BlockAiAction = 'polish' | 'summarize' | 'attach';
+
+const NON_TEXT_AI_BLOCKS = new Set(['diagram', 'image', 'horizontalRule', 'asset']);
+
+export function extractBlockAiText(editor: Editor, target: BlockTarget | null): string {
+  if (!target || NON_TEXT_AI_BLOCKS.has(target.node.type.name)) return '';
+  const end = Math.min(editor.state.doc.content.size, target.pos + target.node.nodeSize);
+  if (target.pos >= end) return '';
+  return editor.state.doc.textBetween(target.pos, end, '\n').trim();
+}
+
+const BLOCK_AI_PROMPTS: Record<Exclude<BlockAiAction, 'attach'>, string> = {
+  polish: '请润色这一段内容，使其更清晰自然流畅，保持原意不变。',
+  summarize: '请总结并清晰解释这一段内容的核心要点。',
+};
+
 interface BlockActionsMenuProps {
   anchorRef?: RefObject<HTMLButtonElement | null>;
   onDismiss?: () => void;
@@ -65,6 +81,7 @@ interface BlockActionsMenuProps {
   onInsert: (side: 'before' | 'after') => void;
   onCopyLink: (() => void) | undefined;
   onAskAgentDiagram?: (() => void) | undefined;
+  onAskAgentBlock?: ((action: BlockAiAction) => void) | undefined;
   onMove: (direction: BlockDirection) => void;
   onIndent: () => void;
   onOutdent: () => void;
@@ -117,6 +134,7 @@ export function BlockActionsMenu({
   onInsert,
   onCopyLink,
   onAskAgentDiagram,
+  onAskAgentBlock,
   onMove,
   onIndent,
   onOutdent,
@@ -222,6 +240,24 @@ export function BlockActionsMenu({
           让 Agent 改图
         </MenuItem>
       )}
+      {onAskAgentBlock ? (
+        <>
+          <div className="my-1 h-px bg-kb-line" role="separator" />
+          <div className="flex items-center gap-1.5 px-2 py-1 text-[11.5px] font-medium text-kb-tint-fg">
+            <Sparkles aria-hidden size={13} />让 AI 处理此块
+          </div>
+          <MenuItem type="button" role="menuitem" onClick={() => onAskAgentBlock('polish')}>
+            润色此块
+          </MenuItem>
+          <MenuItem type="button" role="menuitem" onClick={() => onAskAgentBlock('summarize')}>
+            总结解释
+          </MenuItem>
+          <MenuItem type="button" role="menuitem" onClick={() => onAskAgentBlock('attach')}>
+            加入 Agent 上下文
+          </MenuItem>
+          <div className="my-1 h-px bg-kb-line" role="separator" />
+        </>
+      ) : null}
       <MenuItem type="button" role="menuitem" onClick={() => onMove('up')}>
         上移块
       </MenuItem>
@@ -398,6 +434,7 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
     !!documentId &&
     ((diagram?.type.name === 'diagram' && typeof diagram.attrs.sourceAssetId === 'string') ||
       (diagram?.type.name === 'codeBlock' && String(diagram.attrs.language).toLowerCase() === 'mermaid'));
+  const canAskBlock = Boolean(agent?.askAgent && extractBlockAiText(editor, menuTarget).length > 0);
   async function askDiagram() {
     const target = currentTarget(editor, targetRef.current);
     const blockId = diagram?.attrs.blockId;
@@ -410,6 +447,21 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
       setMessage(error instanceof Error ? error.message : '无法准备这张图，请保存文章后重试。');
     }
   }
+  const askBlock = (action: BlockAiAction) => {
+    if (!agent?.askAgent || isComposing()) return;
+    const target = currentTarget(editor, targetRef.current) ?? menuTarget;
+    const text = extractBlockAiText(editor, target);
+    if (!target || !text) return;
+    const from = target.pos;
+    const to = Math.min(editor.state.doc.content.size, target.pos + target.node.nodeSize);
+    if (action === 'attach') {
+      agent.askAgent({ text, from, to, autoSend: false });
+    } else {
+      agent.askAgent({ text, from, to, prompt: BLOCK_AI_PROMPTS[action], autoSend: true });
+    }
+    closeMenu();
+    setMessage('');
+  };
   const copyLink = async () => {
     const target = currentTarget(editor, targetRef.current);
     if (!target || !documentId) return;
@@ -505,6 +557,7 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
               onInsert={side => runAction(() => editor.commands.insertSiblingBlock(side))}
               onCopyLink={documentId ? () => void copyLink() : undefined}
               onAskAgentDiagram={canAskDiagram ? () => void askDiagram() : undefined}
+              onAskAgentBlock={canAskBlock ? askBlock : undefined}
               onMove={direction => runAction(() => editor.commands.moveSelectedBlocks(direction))}
               onIndent={() => runAction(() => editor.commands.indentSelectedBlocks())}
               onOutdent={() => runAction(() => editor.commands.outdentSelectedBlocks())}

@@ -32,17 +32,35 @@ function fileIcon(fileName: string, contentType?: string) {
   return File;
 }
 
-export function ComposerDropOverlay({ visible }: { visible: boolean }) {
+export function ComposerDropOverlay({
+  visible,
+  mode = 'file',
+}: {
+  visible: boolean;
+  mode?: 'file' | 'document' | undefined;
+}) {
   if (!visible) return null;
+  const isDocument = mode === 'document';
   return (
     <div
       aria-live="polite"
       data-composer-drop-overlay
+      data-drop-mode={mode}
       className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-1 rounded-[20px] border-2 border-dashed border-kb-primary bg-kb-tint/90 px-4 text-center"
     >
-      <Upload aria-hidden className="size-5 text-kb-primary" />
-      <p className="m-0 text-xs font-medium text-kb-tint-fg">松开上传文件到本次任务</p>
-      <p className="m-0 text-[11px] text-kb-fg-muted">支持 CSV / Excel / PDF / 图片 / 文本与代码（单文件最大 6 MB）</p>
+      {isDocument ? (
+        <FileText aria-hidden className="size-5 text-kb-primary" />
+      ) : (
+        <Upload aria-hidden className="size-5 text-kb-primary" />
+      )}
+      <p className="m-0 text-xs font-medium text-kb-tint-fg">
+        {isDocument ? '松开以挂载页面为上下文' : '松开上传文件到本次任务'}
+      </p>
+      <p className="m-0 text-[11px] text-kb-fg-muted">
+        {isDocument
+          ? '页面内容将作为本次对话的参考上下文'
+          : '支持 CSV / Excel / PDF / 图片 / 文本与代码（单文件最大 6 MB）'}
+      </p>
     </div>
   );
 }

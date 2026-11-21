@@ -824,3 +824,59 @@ it('shows only primary deliverables in chat output chips and hides auto-scanned 
   fireEvent.click(within(outputSection).getByRole('button', { name: /piagent_architecture\.png/ }));
   expect(onOpenWorkspaceOutput).toHaveBeenCalledWith('out-png');
 });
+
+it('renders one-click document reflow buttons on completed answers with status feedback', () => {
+  const onInsertToDocument = vi.fn();
+  const onCreatePageFromAnswer = vi.fn();
+  const view = render(
+    <TaskMessage
+      {...props}
+      isLatest
+      canReplaceSelection
+      onInsertToDocument={onInsertToDocument}
+      onCreatePageFromAnswer={onCreatePageFromAnswer}
+      task={{ ...task, status: 'completed', materials: [], answer: '## 优化结果\n\n更清晰的表达。' }}
+    />,
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: '插入光标' }));
+  expect(onInsertToDocument).toHaveBeenLastCalledWith('## 优化结果\n\n更清晰的表达。', 'cursor');
+  expect(screen.getByText('已插入')).toBeVisible();
+
+  fireEvent.click(screen.getByRole('button', { name: '追加文末' }));
+  expect(onInsertToDocument).toHaveBeenLastCalledWith('## 优化结果\n\n更清晰的表达。', 'append');
+
+  fireEvent.click(screen.getByRole('button', { name: '替换选区' }));
+  expect(onInsertToDocument).toHaveBeenLastCalledWith('## 优化结果\n\n更清晰的表达。', 'replace');
+
+  fireEvent.click(screen.getByRole('button', { name: '存为新页' }));
+  expect(onCreatePageFromAnswer).toHaveBeenCalledWith('## 优化结果\n\n更清晰的表达。');
+  expect(screen.getByText('已存为新页')).toBeVisible();
+
+  // Hide replace button when not triggered from selection
+  view.rerender(
+    <TaskMessage
+      {...props}
+      isLatest
+      canReplaceSelection={false}
+      onInsertToDocument={onInsertToDocument}
+      onCreatePageFromAnswer={onCreatePageFromAnswer}
+      task={{ ...task, status: 'completed', materials: [], answer: '## 优化结果\n\n更清晰的表达。' }}
+    />,
+  );
+  expect(screen.queryByRole('button', { name: '替换选区' })).not.toBeInTheDocument();
+
+  // Hide reflow buttons while streaming
+  view.rerender(
+    <TaskMessage
+      {...props}
+      isLatest
+      canReplaceSelection
+      onInsertToDocument={onInsertToDocument}
+      onCreatePageFromAnswer={onCreatePageFromAnswer}
+      task={{ ...task, status: 'running', materials: [], answer: '正在生成…' }}
+    />,
+  );
+  expect(screen.queryByRole('button', { name: '插入光标' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '存为新页' })).not.toBeInTheDocument();
+});

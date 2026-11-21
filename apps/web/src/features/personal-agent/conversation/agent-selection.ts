@@ -7,5 +7,7 @@ export interface AgentSelection {
   text: string;
   from?: number;
   to?: number;
+  prompt?: string | undefined;
+  autoSend?: boolean | undefined;
   workflow?: AgentDocumentWorkflow;
 }
