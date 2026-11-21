@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { expect, it } from 'vitest';
+import { parseMessage } from '../../src/messages';
 import { readPageMetadata, toCaptureInput } from '../../src/page-metadata';
 
 it('extracts public metadata, readable Markdown, author and cover without private DOM or noise', () => {
@@ -149,4 +150,60 @@ it('blocks selection inside editable inputs and assembles clean v2 clientSnapsho
 
   for (const url of ['chrome://settings', 'file:///private', 'https://u:p@example.com'])
     expect(() => toCaptureInput({ ...page, url }, '', opId)).toThrow('PAGE_UNAVAILABLE');
+});
+
+it('strips NUL and lone UTF-16 surrogates from extracted metadata while keeping valid emojis', () => {
+  document.head.innerHTML = [
+    '<meta name="description" content="">',
+    '<meta property="og:site_name" content="">',
+    '<meta name="author" content="">',
+  ].join('');
+  document.title = '标题😀\u0000\uD800';
+  document.querySelector<HTMLMetaElement>('meta[name="description"]')!.content = '简介\uDC00😀';
+  document.querySelector<HTMLMetaElement>('meta[property="og:site_name"]')!.content = 'Site\u0000Name';
+  document.querySelector<HTMLMetaElement>('meta[name="author"]')!.content = 'Alice\uD83D';
+  document.body.innerHTML = '<article><p></p></article>';
+  document.querySelector('article p')!.textContent = '正文😀\u0000\uD800段\uDC00落';
+  const range = document.createRange();
+  range.selectNodeContents(document.querySelector('article p')!);
+  window.getSelection()!.removeAllRanges();
+  window.getSelection()!.addRange(range);
+
+  const metadata = readPageMetadata(document);
+  expect(metadata.title).toBe('标题😀');
+  expect(metadata.description).toBe('简介😀');
+  expect(metadata.siteName).toBe('SiteName');
+  expect(metadata.author).toBe('Alice');
+  expect(metadata.readableMarkdown).toBe('正文😀段落');
+  expect(metadata.selection).toBe('正文😀段落');
+
+  const input = toCaptureInput(
+    {
+      ...metadata,
+      url: 'https://example.com/a',
+      title: '手工\u0000\uD800😀',
+      selection: '摘录\uDC00\u0000😀',
+    },
+    { entry: '追记\u0000\uD800😀', tags: ['#阅读'] },
+    '11111111-1111-4111-8111-111111111111',
+  );
+  expect(input).toMatchObject({
+    rawText: '摘录😀',
+    entry: '追记😀',
+    tags: ['阅读'],
+    clientSnapshot: {
+      title: '手工😀',
+      description: '简介😀',
+      siteName: 'SiteName',
+      author: 'Alice',
+      readableMarkdown: '正文😀段落',
+    },
+  });
+  expect(
+    parseMessage({
+      type: 'CAPTURE_CURRENT_PAGE',
+      input,
+      expected: { server: 'https://kb.example', identity: { id: 'u', username: 'w' } },
+    }),
+  ).not.toBeNull();
 });

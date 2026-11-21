@@ -128,3 +128,43 @@ it('explains a stale connection rejection and retains the same frozen target and
   expect(calls).toHaveLength(2);
   expect(calls[1]?.[0]).toEqual(calls[0]?.[0]);
 });
+
+it('strips # from tags, keeps inputs unlocked on invalid/excess tags, and maps QUEUE_FULL accurately', async () => {
+  const x = setup();
+  render(<App />);
+  await screen.findByText('可收藏的文章');
+  const entry = screen.getByLabelText('追记（可选）');
+  const tags = screen.getByLabelText('标签（可选）');
+
+  // Invalid tag (>50 chars) must fail before locking frozen.current so user can edit and retry.
+  fireEvent.change(entry, { target: { value: '保留追记' } });
+  fireEvent.change(tags, { target: { value: `#${'x'.repeat(51)}` } });
+  fireEvent.click(screen.getByRole('button', { name: '收藏' }));
+  await screen.findByText('标签格式无效：每个标签最多 50 个字符，且不能包含空白或控制字符。');
+  expect(tags).not.toBeDisabled();
+  expect(entry).not.toBeDisabled();
+  expect(x.sendMessage.mock.calls.some(([m]) => m.type === 'CAPTURE_CURRENT_PAGE')).toBe(false);
+
+  // Too many tags (>20) must be reported instead of silently truncated.
+  fireEvent.change(tags, { target: { value: Array.from({ length: 21 }, (_, i) => `#tag${i}`).join(' ') } });
+  fireEvent.click(screen.getByRole('button', { name: '收藏' }));
+  await screen.findByText('标签数量过多：单条收集最多支持 20 个标签。');
+  expect(tags).not.toBeDisabled();
+  expect(x.sendMessage.mock.calls.some(([m]) => m.type === 'CAPTURE_CURRENT_PAGE')).toBe(false);
+
+  // Valid #tags normalize cleanly and QUEUE_FULL gets a clear queue message rather than uncertain-outcome text.
+  x.sendMessage.mockImplementation(message =>
+    Promise.resolve(
+      message.type === 'CAPTURE_CURRENT_PAGE'
+        ? { ok: false, errorCode: 'QUEUE_FULL', data: null }
+        : { ok: true, data: message.type === 'GET_STATUS' ? status : [] },
+    ),
+  );
+  fireEvent.change(tags, { target: { value: '#阅读, ##AI, 阅读' } });
+  fireEvent.click(screen.getByRole('button', { name: '收藏' }));
+  await screen.findByText('本地待保存队列已满，请先等待或重试已有待保存内容。');
+  const sent = x.sendMessage.mock.calls.find(([m]) => m.type === 'CAPTURE_CURRENT_PAGE')?.[0] as unknown as {
+    input: { tags: string[] };
+  };
+  expect(sent.input.tags).toEqual(['阅读', 'AI']);
+});

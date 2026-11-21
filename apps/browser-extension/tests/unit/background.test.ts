@@ -130,6 +130,36 @@ it('installs a single selection menu and extracts only for its explicit click, k
     expect(
       JSON.stringify((local.data['dontskb.java.v1.captureQueue'] as { jobs: unknown[] }).jobs.at(-1)),
     ).not.toContain('Top secret title');
+
+    // Selection inside about:blank / about:srcdoc / URL-less iframe falls back to pageUrl || tab.url.
+    for (const frameInfo of [
+      {
+        frameUrl: 'about:blank',
+        frameId: 6,
+        pageUrl: 'https://top.example/article',
+        tabUrl: 'https://tab.example/fallback',
+      },
+      { frameUrl: 'about:srcdoc', frameId: 7, pageUrl: undefined, tabUrl: 'https://tab.example/srcdoc-host' },
+      { frameUrl: undefined, frameId: 8, pageUrl: 'https://top.example/no-frame-url', tabUrl: undefined },
+    ]) {
+      await background.handleSelectionMenu(
+        {
+          menuItemId: background.SELECTION_MENU,
+          editable: false,
+          selectionText: `frame quote ${frameInfo.frameId}`,
+          ...(frameInfo.pageUrl ? { pageUrl: frameInfo.pageUrl } : {}),
+          ...(frameInfo.frameUrl ? { frameUrl: frameInfo.frameUrl } : {}),
+          frameId: frameInfo.frameId,
+        },
+        { id: 7, title: 'Top frame title', ...(frameInfo.tabUrl ? { url: frameInfo.tabUrl } : {}) } as chrome.tabs.Tab,
+      );
+      expect(
+        (local.data['dontskb.java.v1.captureQueue'] as { jobs: { input: unknown }[] }).jobs.at(-1)?.input,
+      ).toMatchObject({
+        sourceUrl: frameInfo.pageUrl ?? frameInfo.tabUrl,
+        rawText: `frame quote ${frameInfo.frameId}`,
+      });
+    }
     const dispatch = (value: unknown) =>
       new Promise<{ ok: boolean; errorCode?: string; data?: unknown }>(resolve =>
         onMessage.addListener.mock.calls[0]![0](

@@ -66,6 +66,28 @@ it('accepts only exact discriminated messages and bounded v2 capture metadata', 
       expected,
     }),
   ).toBeNull();
+  expect(
+    parseMessage({
+      type: 'CAPTURE_CURRENT_PAGE',
+      input: {
+        ...input,
+        rawText: 'emoji 😀 OK',
+        entry: '追记 😀',
+        tags: ['😀标签'],
+        clientSnapshot: { title: '标题 😀', readableMarkdown: '# 正文 😀' },
+      },
+      expected,
+    }),
+  ).not.toBeNull();
+  for (const bad of ['bad\u0000text', 'lone\uD800high', 'lone\uDC00low']) {
+    expect(
+      parseMessage({
+        type: 'CAPTURE_CURRENT_PAGE',
+        input: { ...input, rawText: bad },
+        expected,
+      }),
+    ).toBeNull();
+  }
 });
 
 it('rejects foreign extensions, content scripts, and unknown UI documents', () => {

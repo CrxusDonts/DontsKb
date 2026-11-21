@@ -358,3 +358,167 @@ it('silently extends persisted expiresAt when server returns X-Session-Expires-A
   await sdk.documents.tree();
   expect(await persistence.read()).toEqual({ ...initial, expiresAt: renewedAt });
 });
+
+it('classifies transport, 5xx, post-send timeout/abort and malformed 2xx on committing routes as unknown_outcome', async () => {
+  const authedStore = () =>
+    store({
+      version: 1,
+      protocol: 'java-opaque-v1',
+      origin: 'https://java.example',
+      state: 'active',
+      ...login,
+    });
+  const opId = '11111111-1111-4111-8111-111111111111';
+  const digest = 'a'.repeat(64);
+  const uploadFile = { filename: 'note.md', mimeType: 'text/markdown', bytes: new TextEncoder().encode('# hi') };
+  const docContent = { schemaVersion: 4 as const, editor: { type: 'doc' as const, content: [] } };
+  const cases = [
+    {
+      name: 'captures.create',
+      hint: 'operationId',
+      call: (sdk: ReturnType<typeof createClient>, signal?: AbortSignal) =>
+        sdk.captures.create({ clientOperationId: opId, rawText: 'hello' }, { signal }),
+    },
+    {
+      name: 'captures.promoteToDocument',
+      hint: '转正参数',
+      call: (sdk: ReturnType<typeof createClient>, signal?: AbortSignal) =>
+        sdk.captures.promoteToDocument('cap-1', { clientOperationId: opId }, { signal }),
+    },
+    {
+      name: 'documents.create',
+      hint: '文档内容',
+      call: (sdk: ReturnType<typeof createClient>) =>
+        sdk.documents.create({ title: 'Title', content: docContent, operationId: opId }),
+    },
+    {
+      name: 'exchange.confirm',
+      hint: '摘要和文件',
+      call: (sdk: ReturnType<typeof createClient>) => sdk.exchange.confirm([uploadFile], digest, opId),
+    },
+  ];
+
+  for (const scenario of cases) {
+    for (const failure of ['network', 'server', 'malformed'] as const) {
+      const fetcher = vi.fn(async () => {
+        if (failure === 'network') throw new TypeError('socket hang up');
+        if (failure === 'server')
+          return Response.json({ code: 'internal_error', desc: 'busy', data: null }, { status: 503 });
+        return new Response('not-json', { status: 200 });
+      });
+      const sdk = createClient({ baseUrl: 'https://java.example', sessionStore: authedStore(), fetch: fetcher });
+      await expect(scenario.call(sdk)).rejects.toMatchObject({
+        kind: 'unknown_outcome',
+        code: 'outcome_unknown',
+        message: expect.stringContaining(scenario.hint),
+      });
+      expect(fetcher).toHaveBeenCalledTimes(1);
+    }
+
+    const timeoutSdk = createClient({
+      baseUrl: 'https://java.example',
+      timeoutMs: 5,
+      sessionStore: authedStore(),
+      fetch: async (input, init) => {
+        const request = input instanceof Request && init === undefined ? input : new Request(input, init);
+        return new Promise((_resolve, reject) =>
+          request.signal.addEventListener('abort', () => reject(new DOMException('timed out', 'TimeoutError')), {
+            once: true,
+          }),
+        );
+      },
+    });
+    await expect(scenario.call(timeoutSdk)).rejects.toMatchObject({
+      kind: 'unknown_outcome',
+      code: 'outcome_unknown',
+    });
+  }
+
+  // Pre-aborted signal rejects before network without turning into unknown_outcome, while post-send abort is unknown_outcome.
+  const preAborted = new AbortController();
+  preAborted.abort();
+  const neverCalled = vi.fn();
+  const preSdk = createClient({ baseUrl: 'https://java.example', sessionStore: authedStore(), fetch: neverCalled });
+  await expect(cases[0]!.call(preSdk, preAborted.signal)).rejects.toMatchObject({ kind: 'abort' });
+  await expect(cases[1]!.call(preSdk, preAborted.signal)).rejects.toMatchObject({ kind: 'abort' });
+  expect(neverCalled).not.toHaveBeenCalled();
+
+  const postController = new AbortController();
+  const postSdk = createClient({
+    baseUrl: 'https://java.example',
+    sessionStore: authedStore(),
+    fetch: async (input, init) => {
+      const request = input instanceof Request && init === undefined ? input : new Request(input, init);
+      return new Promise((_resolve, reject) => {
+        request.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), {
+          once: true,
+        });
+        postController.abort();
+      });
+    },
+  });
+  await expect(cases[0]!.call(postSdk, postController.signal)).rejects.toMatchObject({
+    kind: 'unknown_outcome',
+    code: 'outcome_unknown',
+  });
+
+  // Deterministic 4xx remains http / idempotency_conflict.
+  const conflictSdk = createClient({
+    baseUrl: 'https://java.example',
+    sessionStore: authedStore(),
+    fetch: async () => Response.json({ code: 'operation_conflict', desc: '冲突', data: null }, { status: 409 }),
+  });
+  await expect(cases[0]!.call(conflictSdk)).rejects.toMatchObject({ kind: 'idempotency_conflict', status: 409 });
+});
+
+it('propagates optional AbortSignal across every captures method', async () => {
+  const persistence = store({
+    version: 1,
+    protocol: 'java-opaque-v1',
+    origin: 'https://java.example',
+    state: 'active',
+    ...login,
+  });
+  const preAborted = new AbortController();
+  preAborted.abort();
+  const fetcher = vi.fn();
+  const sdk = createClient({ baseUrl: 'https://java.example', sessionStore: persistence, fetch: fetcher });
+
+  const calls: Array<() => Promise<unknown>> = [
+    () => sdk.captures.create({ clientOperationId: crypto.randomUUID(), rawText: 'a' }, { signal: preAborted.signal }),
+    () => sdk.captures.list({}, { signal: preAborted.signal }),
+    () => sdk.captures.get('cap-1', { signal: preAborted.signal }),
+    () => sdk.captures.patch('cap-1', { pinned: true }, { signal: preAborted.signal }),
+    () => sdk.captures.addTag('cap-1', 'ai', { signal: preAborted.signal }),
+    () => sdk.captures.removeTag('cap-1', 'ai', { signal: preAborted.signal }),
+    () => sdk.captures.addEntry('cap-1', 'note', { signal: preAborted.signal }),
+    () => sdk.captures.updateEntry('cap-1', 'entry-1', 'note', { signal: preAborted.signal }),
+    () => sdk.captures.deleteEntry('cap-1', 'entry-1', { signal: preAborted.signal }),
+    () => sdk.captures.trash('cap-1', { signal: preAborted.signal }),
+    () => sdk.captures.restore('cap-1', { signal: preAborted.signal }),
+    () => sdk.captures.deletePermanently('cap-1', { signal: preAborted.signal }),
+    () => sdk.captures.refreshSnapshot('cap-1', { signal: preAborted.signal }),
+    () => sdk.captures.reEnrich('cap-1', { signal: preAborted.signal }),
+    () => sdk.captures.promoteToDocument('cap-1', undefined, { signal: preAborted.signal }),
+    () => sdk.captures.listTags({ signal: preAborted.signal }),
+    () => sdk.captures.stats({ signal: preAborted.signal }),
+  ];
+  for (const invoke of calls) await expect(invoke()).rejects.toMatchObject({ kind: 'abort' });
+  expect(fetcher).not.toHaveBeenCalled();
+
+  const inFlight = new AbortController();
+  const abortingSdk = createClient({
+    baseUrl: 'https://java.example',
+    sessionStore: persistence,
+    fetch: async (input, init) => {
+      const request = input instanceof Request && init === undefined ? input : new Request(input, init);
+      return new Promise((_resolve, reject) => {
+        request.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), {
+          once: true,
+        });
+        inFlight.abort();
+      });
+    },
+  });
+  await expect(abortingSdk.captures.get('cap-1', { signal: inFlight.signal })).rejects.toMatchObject({ kind: 'abort' });
+});

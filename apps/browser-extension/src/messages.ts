@@ -28,7 +28,7 @@ function keys(value: Record<string, unknown>, allowed: string[]) {
 }
 
 function text(value: unknown, max: number) {
-  return typeof value === 'string' && !/[\u0000\uD800-\uDFFF]/.test(value) && [...value].length <= max;
+  return typeof value === 'string' && !/[\u0000\uD800-\uDFFF]/u.test(value) && [...value].length <= max;
 }
 
 function url(value: unknown) {
@@ -57,7 +57,7 @@ function validClientSnapshot(value: unknown): boolean {
   if (
     value.readableMarkdown !== undefined &&
     (typeof value.readableMarkdown !== 'string' ||
-      /[\u0000\uD800-\uDFFF]/.test(value.readableMarkdown) ||
+      /[\u0000\uD800-\uDFFF]/u.test(value.readableMarkdown) ||
       value.readableMarkdown.length > 100_000)
   )
     return false;
@@ -93,7 +93,7 @@ export function validCapture(value: unknown): value is CaptureInput {
         tag =>
           typeof tag !== 'string' ||
           !tag.trim() ||
-          /[\s\u0000-\u001F\u007F\uD800-\uDFFF]/.test(tag) ||
+          /[\s\u0000-\u001F\u007F\uD800-\uDFFF]/u.test(tag) ||
           [...tag].length > 50,
       ))
   )

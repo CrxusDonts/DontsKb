@@ -99,13 +99,6 @@ export const screens = [
     'path': '/captures',
   },
   {
-    'name': 'capture-merge',
-    'code': 'C04',
-    'id': 'f95269ea6f4141e9a2e1beec3aaa7daa',
-    'title': 'C04 收集卡片批量整理与生成新文章 (温润磨砂玻璃版)',
-    'path': '/captures',
-  },
-  {
     'name': 'settings',
     'code': 'S01',
     'id': 'b077883bd3314627b59888a606aeb926',

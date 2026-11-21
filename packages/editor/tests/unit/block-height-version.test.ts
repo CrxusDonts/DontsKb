@@ -5,7 +5,6 @@ import {
   buildDiagramReplacement,
   buildImageReplacement,
   fromMarkdown,
-  getContentCapabilities,
   parseVersionedDocument,
   toMarkdown,
   validateContentAttributes,

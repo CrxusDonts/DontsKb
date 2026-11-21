@@ -56,9 +56,10 @@ const listQuery: CaptureListQuery = {
   cursor: 'c',
   limit: 20,
 };
-const listed: Promise<CaptureListPage> = client.captures.list(listQuery);
+const signal = new AbortController().signal;
+const listed: Promise<CaptureListPage> = client.captures.list(listQuery, { signal });
 const cardCheck: Promise<CaptureCard | undefined> = listed.then(page => page.items[0]);
-const detail: Promise<CaptureDetail> = client.captures.get('cap-1');
+const detail: Promise<CaptureDetail> = client.captures.get('cap-1', { signal });
 const patchInput: CapturePatchInput = { pinned: true, archived: false, clearTitle: true, baseRevision: 1 };
 const patched: Promise<CaptureDetail> = client.captures.patch('cap-1', patchInput);
 const tagged: Promise<CaptureDetail> = client.captures.addTag('cap-1', 'ai');

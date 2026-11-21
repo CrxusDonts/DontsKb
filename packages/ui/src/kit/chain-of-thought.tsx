@@ -150,8 +150,7 @@ export function ChainOfThought({
   );
 }
 
-export interface ChainOfThoughtTriggerProps
-  extends Omit<ComponentProps<typeof Collapsible.Trigger>, 'children'> {
+export interface ChainOfThoughtTriggerProps extends Omit<ComponentProps<typeof Collapsible.Trigger>, 'children'> {
   /** 运行态时启用柔和文字流光 */
   active?: boolean | undefined;
   /** 是否在标题上附带 role="status" */
@@ -319,10 +318,7 @@ export function ChainOfThoughtStep({
         className={cn('group/cot-step flex min-w-0 gap-2.5', className)}
       >
         <div className="flex w-5 shrink-0 flex-col items-center">
-          <span
-            aria-hidden
-            className="h-2 w-px bg-kb-line group-first/cot-step:invisible"
-          />
+          <span aria-hidden className="h-2 w-px bg-kb-line group-first/cot-step:invisible" />
           <span aria-hidden className="my-0.5 size-1.5 shrink-0 rounded-full bg-kb-fg-faint/70" />
           {!hideLine && <span aria-hidden className="mt-0.5 w-px flex-1 bg-kb-line group-last/cot-step:hidden" />}
         </div>

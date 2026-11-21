@@ -57,53 +57,50 @@ try {
       if (kind === 'implementation') {
         await page.addInitScript(() => {
           if (window !== window.top) return;
+          const origin = window.location.origin;
           localStorage.setItem(
-            'dontskb:auth:refresh:v1',
-            JSON.stringify({ refreshToken: 'fixture-only', refreshExpiresAt: '2099-01-01T00:00:00Z' }),
+            `dontskb:backend:session:v1:${encodeURIComponent(origin)}`,
+            JSON.stringify({
+              protocol: 'opaque-bearer-v1',
+              origin,
+              token: 'fixture-only',
+              expiresAt: '2099-01-01T00:00:00Z',
+              sessionId: 'fixture-session',
+              user: { id: 'actor-1', username: 'fixture' },
+            }),
           );
         });
         await page.route('**/api/**', async route => {
           const path = new URL(route.request().url()).pathname;
-          const json = path.endsWith('/auth/refresh')
-            ? {
-                tokenType: 'Bearer',
-                accessToken: 'fixture-only',
-                expiresIn: 900,
-                refreshToken: 'fixture-only',
-                refreshExpiresAt: '2099-01-01T00:00:00Z',
-              }
-            : path.endsWith('/auth/me')
-              ? { userId: 'actor-1', workspaceId: 'workspace-1' }
-              : path.endsWith('/assets/config')
-                ? { directUpload: false, htmlExcludedOrigins: [] }
-                : path.endsWith('/documents/tree')
-                  ? { items: [] }
-                  : path.endsWith('/navigation')
-                    ? {
-                        favorites: [],
-                        recent: ['fixture-parent', 'spec', 'editor'].map((documentId, index) => ({
-                          documentId,
-                          title: ['开始使用 DontsKb', '页面树的交互与视觉设计规范', '编辑器体验'][index],
-                          previewText: '从材料开始，保留来源，并把知识整理成可以继续使用的文章。',
-                          updatedAt: '2026-10-11T00:00:00Z',
-                          visitedAt: '2026-10-11T00:00:00Z',
-                        })),
-                      }
-                    : path === '/api/v1/captures'
-                      ? { code: 'success', desc: '成功', data: { items: captureCards, nextCursor: null } }
-                      : path === '/api/v1/captures/tags'
-                        ? { code: 'success', desc: '成功', data: { items: [] } }
-                        : path === '/api/v1/captures/stats'
-                          ? {
-                              code: 'success',
-                              desc: '成功',
-                              data: { total: captureCards.length, pinned: 1, archived: 0, trashed: 0 },
-                            }
-                          : (() => {
-                              const matched = captureCards.find(card => path === `/api/v1/captures/${card.id}`);
-                              if (matched) return { code: 'success', desc: '成功', data: toCaptureDetail(matched) };
-                              return path.endsWith('/documents') ? { items: [] } : [];
-                            })();
+          const envelope = data => ({ code: 'success', desc: '成功', data });
+          const json = path.endsWith('/auth/me')
+            ? envelope({ id: 'actor-1', username: 'fixture' })
+            : path.endsWith('/settings/preferences')
+              ? envelope({ theme: 'light', documentFont: 'sans', documentWidth: 'standard' })
+              : path.endsWith('/document-tree')
+                ? envelope([])
+                : path.endsWith('/navigation')
+                  ? envelope({
+                      favorites: [],
+                      recent: ['fixture-parent', 'spec', 'editor'].map((documentId, index) => ({
+                        documentId,
+                        title: ['开始使用 DontsKb', '页面树的交互与视觉设计规范', '编辑器体验'][index],
+                        previewText: '从材料开始，保留来源，并把知识整理成可以继续使用的文章。',
+                        updatedAt: '2026-10-11T00:00:00Z',
+                        visitedAt: '2026-10-11T00:00:00Z',
+                      })),
+                    })
+                  : path === '/api/v1/captures'
+                    ? envelope({ items: captureCards, nextCursor: null })
+                    : path === '/api/v1/captures/tags'
+                      ? envelope({ items: [] })
+                      : path === '/api/v1/captures/stats'
+                        ? envelope({ total: captureCards.length, pinned: 1, archived: 0, trashed: 0 })
+                        : (() => {
+                            const matched = captureCards.find(card => path === `/api/v1/captures/${card.id}`);
+                            if (matched) return envelope(toCaptureDetail(matched));
+                            return envelope([]);
+                          })();
           await route.fulfill({ json });
         });
       }
@@ -141,7 +138,7 @@ try {
         await page.getByRole('button', { name: '发布到博客', exact: true }).click();
       if (kind === 'implementation' && name === 'capture-create')
         await page.getByRole('textbox', { name: '快速收集', exact: true }).click();
-      if (kind === 'implementation' && ['capture-detail', 'capture-merge'].includes(name)) {
+      if (kind === 'implementation' && name === 'capture-detail') {
         await page.getByRole('button', { name: `打开收集：${captureCards[0].displayTitle}`, exact: true }).click();
         await page.getByRole('textbox', { name: '卡片标题', exact: true }).waitFor();
       }
@@ -269,7 +266,7 @@ try {
           title: document.querySelector('.document-title-input,h1'),
           toolbar: document.querySelector('.code-block-toolbar,header'),
           select: document.querySelector('.brand-select-trigger'),
-          card: document.querySelector('.writing-canvas,.settings-card,.capture-card'),
+          card: document.querySelector('.writing-canvas,.settings-card,[data-capture-card]'),
         };
         return {
           html: '<!doctype html>\n' + clone.outerHTML,

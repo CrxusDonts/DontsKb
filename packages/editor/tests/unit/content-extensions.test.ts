@@ -144,14 +144,6 @@ function schemaContract(schema: ReturnType<typeof getSchema>) {
   };
 }
 
-function changedEntries<T>(previous: Record<string, T>, current: Record<string, T>) {
-  return Object.fromEntries(
-    [...new Set([...Object.keys(previous), ...Object.keys(current)])]
-      .filter(name => JSON.stringify(previous[name]) !== JSON.stringify(current[name]))
-      .map(name => [name, current[name] ?? null]),
-  );
-}
-
 describe.each(SUPPORTED_CONTENT_SCHEMA_VERSIONS)('content schema version %s', version => {
   it('retains the browser schema contract without loading editor-only extensions', () => {
     const content = getSchema(createContentExtensions({ contentSchemaVersion: version }));

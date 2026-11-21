@@ -66,7 +66,7 @@ const HELP = `DontsKb CLI (独立 java-v1 配置与凭据)
  docs export <id> --out <file.md> | preview-markdown --file <file.md>
  search <query> [--scope documents|captures|all --tag <name> --root <id> --cursor <cursor> --limit <n>]
  tags list|create|rename|delete [<id>] [--name <name>]
- captures create [--url <url> | --text-file <file>] [--title <title> --entry <text> | --entry-file <file> --tag <name> (repeat) --asset-id <id> (repeat) --operation-id <uuid>]
+ captures create [--url <url>] [--text-file <file>] [--title <title>] [--entry <text> | --entry-file <file>] [--tag <name> (repeat)] [--asset-id <id> (repeat)] [--operation-id <uuid>]
  captures list [--view all|pinned|archived|trashed|random --kind note|link|quote|image --tag <name> --q <text> --cursor <cursor> --limit <1..50>]
  captures get <id> | patch <id> [--title <text> | --clear-title --pinned true|false --archived true|false --base-revision <n>]
  captures pin|unpin|archive|unarchive <id> [--base-revision <n>]
@@ -87,11 +87,11 @@ const HELP = `DontsKb CLI (独立 java-v1 配置与凭据)
 const CAPTURES_HELP = `DontsKb 收集引擎 v2 命令 (dontskb captures)
 
 创建与查询:
-  dontskb captures create [--url <url> | --text-file <file>] [--title <title>]
+  dontskb captures create [--url <url>] [--text-file <file>] [--title <title>]
                           [--entry <text> | --entry-file <file>]
                           [--tag <name> (repeat)] [--asset-id <id> (repeat)]
                           [--operation-id <uuid>]
-      创建幂等收集卡片（支持纯文本、链接、摘录或图片附件；--text-file - / --entry-file - 读取标准输入）
+      创建幂等收集卡片（支持纯文本、链接、同时提供 --url 与 --text-file 作为摘录，或图片附件；--text-file - / --entry-file - 读取标准输入）
   dontskb captures list [--view all|pinned|archived|trashed|random]
                         [--kind note|link|quote|image] [--tag <name>] [--q <text>]
                         [--cursor <cursor>] [--limit <1..50>]
@@ -219,6 +219,7 @@ const allOptions = Object.fromEntries(
 
 export async function main(argv: string[], deps: Dependencies = {}): Promise<number> {
   let uploadRecovery: { assetId: string; nextAction: string } | undefined;
+  let unknownNextAction: string | undefined;
   const stdout =
     deps.stdout ??
     (text => {
@@ -238,6 +239,12 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
       if (value === undefined || value === '') throw new Error(`缺少 --${key}。`);
       return value;
     };
+    const optionalText = (key: string) => (text(key) !== undefined ? required(key) : undefined);
+    const optionalTrimmed = (key: string) => {
+      const value = optionalText(key);
+      if (value !== undefined && !value.trim()) throw new Error(`缺少 --${key}。`);
+      return value;
+    };
     const integer = (key: string, fallback?: number, min = 1) => {
       const source = text(key);
       if (source === undefined && fallback !== undefined) return fallback;
@@ -245,7 +252,10 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
         throw new Error(`--${key}需要整数且>=${min}。`);
       return Number(source);
     };
-    const nullable = (key: string) => (text(key) === 'null' ? null : text(key));
+    const nullable = (key: string) => {
+      const value = optionalText(key);
+      return value === 'null' ? null : value;
+    };
     const ids = (key: string): string[] => (values[key] as string[] | undefined) ?? [];
     const single = (key: string): string | undefined => {
       const raw = values[key];
@@ -253,7 +263,7 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
       if (typeof raw === 'string') return raw;
       if (Array.isArray(raw)) {
         if (raw.length > 1) throw new Error(`--${key}只能提供一个。`);
-        if (raw[0] === '') throw new Error(`缺少 --${key}。`);
+        if (raw[0] === '' || (typeof raw[0] === 'string' && !raw[0].trim())) throw new Error(`缺少 --${key}。`);
         return typeof raw[0] === 'string' ? raw[0] : undefined;
       }
       return undefined;
@@ -491,6 +501,8 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
             throw new Error('预览已变化；请重新读取并 prepare，不能自动重基。');
           return result(preview);
         }
+        unknownNextAction =
+          '保留原prepared文件，使用changes commit --file <同一原文件>重试；不要修改计划或更换operationId。';
         const cancellation = new AbortController();
         const cancel = () => cancellation.abort();
         process.once('SIGINT', cancel);
@@ -507,21 +519,27 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
         }
       }
       case 'docs.create': {
-        if (text('file') && text('markdown-file')) throw new Error('--file与--markdown-file不能同时提供。');
-        const content = text('file')
-          ? await input<ApiSchemas['DocumentContent']>(required('file'))
-          : (
-              await client.documents.previewMarkdown(
-                text('markdown-file') ? await readTextInput(required('markdown-file'), 'markdown-file') : '',
-              )
-            ).content;
+        if (text('file') !== undefined && text('markdown-file') !== undefined)
+          throw new Error('--file与--markdown-file不能同时提供。');
+        const content =
+          text('file') !== undefined
+            ? await input<ApiSchemas['DocumentContent']>(required('file'))
+            : (
+                await client.documents.previewMarkdown(
+                  text('markdown-file') !== undefined
+                    ? await readTextInput(required('markdown-file'), 'markdown-file')
+                    : '',
+                )
+              ).content;
+        const operationId = optionalText('operation-id') ?? crypto.randomUUID();
+        unknownNextAction = `保留原输入内容，使用同一 --operation-id ${operationId} 重试 docs create；不要更换 operationId。`;
         return result(
           await client.documents.create({
             title: text('title') ?? '',
             content,
-            operationId: text('operation-id') ?? crypto.randomUUID(),
-            ...(text('parent-id') ? { parentId: nullable('parent-id')! } : {}),
-            ...(text('position') ? { position: integer('position', undefined, 0) } : {}),
+            operationId,
+            ...(text('parent-id') !== undefined ? { parentId: nullable('parent-id')! } : {}),
+            ...(text('position') !== undefined ? { position: integer('position', undefined, 0) } : {}),
           }),
         );
       }
@@ -610,14 +628,20 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
       case 'tags.delete':
         return result(await client.call(api => api.DELETE('/api/v1/tags/{id}', { params: { path: { id } } })));
       case 'search': {
+        if (!id.trim()) throw new Error('缺少搜索关键词。');
+        const scope = optionalText('scope');
+        if (scope !== undefined && !['documents', 'captures', 'all'].includes(scope))
+          throw new Error('--scope需documents、captures或all。');
         const searchTag = single('tag');
+        const rootDocumentId = optionalTrimmed('root');
+        const cursor = optionalText('cursor');
         return result(
           await client.search({
             q: id,
-            ...(text('scope') ? { scope: required('scope') as 'documents' | 'captures' | 'all' } : {}),
+            ...(scope !== undefined ? { scope: scope as 'documents' | 'captures' | 'all' } : {}),
             ...(searchTag !== undefined ? { tag: searchTag } : {}),
-            ...(text('root') ? { root: required('root') } : {}),
-            ...(text('cursor') ? { cursor: required('cursor') } : {}),
+            ...(rootDocumentId !== undefined ? { rootDocumentId } : {}),
+            ...(cursor !== undefined ? { cursor } : {}),
             limit: integer('limit', 20),
           }),
         );
@@ -625,18 +649,23 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
       case 'captures.create': {
         if (text('entry') !== undefined && text('entry-file') !== undefined)
           throw new Error('--entry与--entry-file不能同时提供。');
-        const rawText = text('text-file') ? await readTextInput(required('text-file'), 'text-file') : undefined;
-        const sourceUrl = text('url') ? required('url') : undefined;
+        const rawText =
+          text('text-file') !== undefined ? await readTextInput(required('text-file'), 'text-file') : undefined;
+        const sourceUrl = optionalTrimmed('url')?.trim();
         const titleValue = text('title')?.trim();
-        const entryRaw = text('entry-file') ? await readTextInput(required('entry-file'), 'entry-file') : text('entry');
+        const entryRaw =
+          text('entry-file') !== undefined ? await readTextInput(required('entry-file'), 'entry-file') : text('entry');
         const entryValue = entryRaw?.trim();
         const tags = ids('tag');
+        if (tags.some(tag => !tag.trim())) throw new Error('标签名不能为空。');
         const assetIds = ids('asset-id');
         if (!(rawText && rawText.trim()) && !sourceUrl && assetIds.length === 0)
           throw new Error('请至少提供 --text-file、--url 或 --asset-id。');
+        const operationId = optionalText('operation-id') ?? crypto.randomUUID();
+        unknownNextAction = `保留原输入内容与附件ID，使用同一 --operation-id ${operationId} 重试 captures create；不要更换 operationId。`;
         return result(
           await client.captures.create({
-            clientOperationId: text('operation-id') ?? crypto.randomUUID(),
+            clientOperationId: operationId,
             ...(rawText !== undefined ? { rawText } : {}),
             ...(sourceUrl !== undefined ? { sourceUrl } : {}),
             ...(titleValue ? { title: titleValue } : {}),
@@ -656,13 +685,15 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
         const limit = text('limit') !== undefined ? integer('limit', undefined, 1) : undefined;
         if (limit !== undefined && limit > 50) throw new Error('--limit最多50。');
         const listTag = single('tag');
+        const q = optionalTrimmed('q');
+        const cursor = optionalText('cursor');
         return result(
           await client.captures.list({
             ...(view !== undefined ? { view: view as 'all' | 'pinned' | 'archived' | 'trashed' | 'random' } : {}),
             ...(kind !== undefined ? { kind: kind as ApiSchemas['CaptureCard']['kind'] } : {}),
             ...(listTag !== undefined ? { tag: listTag } : {}),
-            ...(text('q') ? { q: required('q') } : {}),
-            ...(text('cursor') ? { cursor: required('cursor') } : {}),
+            ...(q !== undefined ? { q } : {}),
+            ...(cursor !== undefined ? { cursor } : {}),
             ...(limit !== undefined ? { limit } : {}),
           }),
         );
@@ -677,11 +708,16 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
             bytes: new Uint8Array(await readFile(file)),
           },
         ];
-        const data =
-          key === 'exchange.preview'
-            ? await client.exchange.preview(files)
-            : await client.exchange.confirm(files, required('digest'), required('operation-id'));
-        if (text('out'))
+        let data;
+        if (key === 'exchange.preview') {
+          data = await client.exchange.preview(files);
+        } else {
+          const digest = required('digest');
+          const operationId = required('operation-id');
+          unknownNextAction = `保留原导入文件，使用同一 --digest ${digest} 与 --operation-id ${operationId} 重试 exchange confirm，或用 exchange operation ${operationId} 查询导入状态。`;
+          data = await client.exchange.confirm(files, digest, operationId);
+        }
+        if (text('out') !== undefined)
           await writeFile(required('out'), JSON.stringify(data, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
         return result(data);
       }
@@ -777,10 +813,14 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
       case 'captures.promote': {
         const position = text('position') !== undefined ? integer('position', undefined, 0) : undefined;
         if (position !== undefined && position > 10000) throw new Error('--position最多10000。');
+        const operationId = optionalText('operation-id');
+        unknownNextAction = operationId
+          ? `使用同一 --operation-id ${operationId} 与相同参数重试 captures promote ${id}；不要更换 operationId，或先用 captures get ${id} 确认卡片是否已转正。`
+          : `先用 captures get ${id} 或 docs tree 确认卡片是否已转正，再决定是否重新执行 captures promote ${id}（建议补充 --operation-id <uuid> 保持幂等）。`;
         const body: ApiSchemas['CapturePromoteRequest'] = {
-          ...(text('operation-id') ? { clientOperationId: required('operation-id') } : {}),
-          ...(text('title') ? { title: required('title') } : {}),
-          ...(text('parent-id') ? { parentId: required('parent-id') } : {}),
+          ...(operationId !== undefined ? { clientOperationId: operationId } : {}),
+          ...(text('title') !== undefined ? { title: required('title') } : {}),
+          ...(text('parent-id') !== undefined ? { parentId: required('parent-id') } : {}),
           ...(position !== undefined ? { position } : {}),
         };
         return result(await client.captures.promoteToDocument(id, Object.keys(body).length > 0 ? body : undefined));
@@ -899,8 +939,12 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
           ? 'local_io'
           : 'usage';
     const status = error instanceof SdkError ? error.status : undefined;
+    const nextAction =
+      uploadRecovery?.nextAction ??
+      unknownNextAction ??
+      '请求已发送，结果未知；请使用相同参数与 operationId 重试或先查询当前状态。';
     stderr(
-      `${JSON.stringify({ schemaVersion: 1, protocol: 'java-opaque-v1', ok: false, error: { code, ...(unknown ? { outcome: 'unknown', retryable: true, nextAction: uploadRecovery?.nextAction ?? '保留原prepared文件，使用changes commit --file <同一原文件>重试；不要修改计划或更换operationId。' } : {}), ...(uploadRecovery ? uploadRecovery : {}), message: error instanceof SdkError ? error.message : error instanceof Error && !('code' in error) ? error.message : '本地操作失败。' } })}\n`,
+      `${JSON.stringify({ schemaVersion: 1, protocol: 'java-opaque-v1', ok: false, error: { code, ...(unknown ? { outcome: 'unknown', retryable: true, nextAction } : {}), ...(uploadRecovery ? uploadRecovery : {}), message: error instanceof SdkError ? error.message : error instanceof Error && !('code' in error) ? error.message : '本地操作失败。' } })}\n`,
     );
     return unknown
       ? 7

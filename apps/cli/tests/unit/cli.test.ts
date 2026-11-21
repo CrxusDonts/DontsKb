@@ -307,3 +307,115 @@ it('supports the full v2 captures command family against the v2 HTTP contract', 
     body: undefined,
   });
 });
+
+it('sends rootDocumentId on search --root, rejects empty --url/--q/--root, and documents non-exclusive quote flags', async () => {
+  const paths = profilePaths(dir, 'default');
+  await writeJsonAtomic(paths.config, {
+    protocol: 'java-opaque-v1',
+    currentProfile: 'default',
+    profiles: { default: { baseUrl: 'https://java.example' } },
+  });
+  await writeJsonAtomic(paths.session, {
+    version: 1,
+    protocol: 'java-opaque-v1',
+    state: 'active',
+    origin: 'https://java.example',
+    token: 'private-device-token',
+    tokenType: 'Bearer',
+    expiresAt: '2099-01-01T00:00:00Z',
+    user: { id: 'owner', username: 'alice' },
+  });
+
+  const helpOut = options();
+  expect(await main(['--config-dir', dir, '--help'], { ...helpOut, fetch: vi.fn() })).toBe(0);
+  expect(helpOut.output.join('')).not.toContain('--url <url> | --text-file <file>');
+  const capturesHelpOut = options();
+  expect(await main(['--config-dir', dir, 'captures', '--help'], { ...capturesHelpOut, fetch: vi.fn() })).toBe(0);
+  expect(capturesHelpOut.output.join('')).not.toContain('--url <url> | --text-file <file>');
+  expect(capturesHelpOut.output.join('')).toContain('[--url <url>] [--text-file <file>]');
+
+  const urls: string[] = [];
+  const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+    const req = new Request(input);
+    urls.push(req.url);
+    return Response.json({ code: 'success', desc: '成功', data: { items: [], nextCursor: null } });
+  });
+
+  const rootId = '00000000-0000-4000-8000-000000000099';
+  expect(
+    await main(['--config-dir', dir, 'search', '知识库', '--scope', 'documents', '--root', rootId, '--tag', '架构'], {
+      ...options(),
+      fetch: fetcher,
+    }),
+  ).toBe(0);
+  const searchUrl = new URL(urls[0]!);
+  expect(searchUrl.pathname).toBe('/api/v1/search');
+  expect(searchUrl.searchParams.get('rootDocumentId')).toBe(rootId);
+  expect(searchUrl.searchParams.has('root')).toBe(false);
+
+  const neverFetch = vi.fn();
+  const noteFile = join(dir, 'quote.txt');
+  await writeJsonAtomic(noteFile, '摘录正文');
+  for (const args of [
+    ['captures', 'create', '--url', ''],
+    ['captures', 'create', '--url', '   ', '--text-file', noteFile],
+    ['captures', 'create', '--text-file', ''],
+    ['captures', 'list', '--q', ''],
+    ['captures', 'list', '--q', '   '],
+    ['search', '关键词', '--root', ''],
+    ['search', '   '],
+  ]) {
+    const errOut = options();
+    expect(await main(['--config-dir', dir, ...args], { ...errOut, fetch: neverFetch })).toBe(2);
+    expect(JSON.parse(errOut.errors.join('')).error.code).toBe('usage');
+  }
+  expect(neverFetch).not.toHaveBeenCalled();
+});
+
+it('reports exit code 7 and endpoint-accurate nextAction for capture create and promote unknown_outcome', async () => {
+  const paths = profilePaths(dir, 'default');
+  await writeJsonAtomic(paths.config, {
+    protocol: 'java-opaque-v1',
+    currentProfile: 'default',
+    profiles: { default: { baseUrl: 'https://java.example' } },
+  });
+  await writeJsonAtomic(paths.session, {
+    version: 1,
+    protocol: 'java-opaque-v1',
+    state: 'active',
+    origin: 'https://java.example',
+    token: 'private-device-token',
+    tokenType: 'Bearer',
+    expiresAt: '2099-01-01T00:00:00Z',
+    user: { id: 'owner', username: 'alice' },
+  });
+
+  const opId = '11111111-1111-4111-8111-111111111111';
+  const createErr = options();
+  expect(
+    await main(['--config-dir', dir, 'captures', 'create', '--url', 'https://example.com/a', '--operation-id', opId], {
+      ...createErr,
+      fetch: async () => {
+        throw new TypeError('connection dropped');
+      },
+    }),
+  ).toBe(7);
+  const createPayload = JSON.parse(createErr.errors.join('')).error;
+  expect(createPayload).toMatchObject({ code: 'outcome_unknown', outcome: 'unknown', retryable: true });
+  expect(createPayload.nextAction).toContain('captures create');
+  expect(createPayload.nextAction).toContain(opId);
+  expect(createPayload.nextAction).not.toContain('changes commit');
+
+  const promoteErr = options();
+  expect(
+    await main(['--config-dir', dir, 'captures', 'promote', 'cap-1', '--operation-id', opId], {
+      ...promoteErr,
+      fetch: async () => Response.json({ code: 'internal_error', desc: 'busy', data: null }, { status: 503 }),
+    }),
+  ).toBe(7);
+  const promotePayload = JSON.parse(promoteErr.errors.join('')).error;
+  expect(promotePayload).toMatchObject({ code: 'outcome_unknown', outcome: 'unknown', retryable: true });
+  expect(promotePayload.nextAction).toContain('captures promote cap-1');
+  expect(promotePayload.nextAction).toContain(opId);
+  expect(promotePayload.nextAction).not.toContain('changes commit');
+});

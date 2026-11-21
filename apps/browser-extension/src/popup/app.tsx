@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ExtensionAuth } from '../auth';
 import type { CaptureJob } from '../capture-queue';
 import type { CaptureBinding, ExtensionMessage, Reply } from '../messages';
-import { type PageMetadata, readTabMetadata, toCaptureInput } from '../page-metadata';
+import { type PageMetadata, parseTagsText, readTabMetadata, toCaptureInput } from '../page-metadata';
 import { normalizeServer, serverPermission } from '../server';
 
 type Status = Awaited<ReturnType<ExtensionAuth['status']>> & { pendingCount?: number };
@@ -22,19 +22,25 @@ function jobLabel(job: CaptureJob) {
   if (job.state === 'unknown') return '结果待确认，内容已保留';
   return '正在保存…';
 }
-function parseTags(raw: string): string[] {
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const part of raw.split(/[\s,，]+/)) {
-    const tag = part.trim();
-    if (!tag || [...tag].length > 50) continue;
-    const lower = tag.toLowerCase();
-    if (seen.has(lower)) continue;
-    seen.add(lower);
-    result.push(tag);
-    if (result.length >= 20) break;
+function saveErrorMessage(code: string): string {
+  switch (code) {
+    case 'CAPTURE_BINDING_MISMATCH':
+      return '连接已更改，请切回原服务器和账号后重试。';
+    case 'INVALID_TAG':
+      return '标签格式无效：每个标签最多 50 个字符，且不能包含空白或控制字符。';
+    case 'TOO_MANY_TAGS':
+      return '标签数量过多：单条收集最多支持 20 个标签。';
+    case 'QUEUE_FULL':
+      return '本地待保存队列已满，请先等待或重试已有待保存内容。';
+    case 'ENTRY_TOO_LONG':
+      return '追记过长，请精简到 10000 字以内后重试。';
+    case 'SELECTION_TOO_LONG':
+      return '选区过长，请收集少于 20000 字的内容。';
+    case 'PAGE_UNAVAILABLE':
+      return '这个页面暂时无法收集。请打开普通网页后再试。';
+    default:
+      return '保存结果尚未确认，请重试。重试会使用同一条内容。';
   }
-  return result;
 }
 function jobTitle(item: CaptureJob) {
   return (
@@ -165,13 +171,16 @@ export function App() {
     if (!page || saving) return;
     setSaving(true);
     setError('');
+    const alreadyFrozen = frozen.current !== null;
     try {
       if (!status?.server || !status.identity) throw new Error('CAPTURE_BINDING_MISMATCH');
       const owner = { server: status.server, identity: status.identity };
       if (frozenOwner.current && JSON.stringify(frozenOwner.current) !== JSON.stringify(owner))
         throw new Error('CAPTURE_BINDING_MISMATCH');
+      const input =
+        frozen.current ?? toCaptureInput(page, { entry, tags: parseTagsText(tagsText) }, crypto.randomUUID());
       frozenOwner.current ??= structuredClone(owner);
-      frozen.current ??= toCaptureInput(page, { entry, tags: parseTags(tagsText) }, crypto.randomUUID());
+      frozen.current ??= input;
       const next = await request<CaptureJob>({
         type: 'CAPTURE_CURRENT_PAGE',
         input: frozen.current,
@@ -180,11 +189,22 @@ export function App() {
       jobId.current = next.id;
       setJob(next);
     } catch (error) {
-      setError(
-        error instanceof Error && error.message === 'CAPTURE_BINDING_MISMATCH'
-          ? '连接已更改，请切回原服务器和账号后重试。'
-          : '保存结果尚未确认，请重试。重试会使用同一条内容。',
-      );
+      const code = error instanceof Error ? error.message : '';
+      if (
+        !alreadyFrozen &&
+        [
+          'INVALID_TAG',
+          'TOO_MANY_TAGS',
+          'ENTRY_TOO_LONG',
+          'SELECTION_TOO_LONG',
+          'PAGE_UNAVAILABLE',
+          'INVALID_MESSAGE',
+        ].includes(code)
+      ) {
+        frozen.current = null;
+        frozenOwner.current = null;
+      }
+      setError(saveErrorMessage(code));
     } finally {
       setSaving(false);
     }

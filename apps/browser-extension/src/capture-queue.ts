@@ -160,7 +160,7 @@ export class CaptureQueue {
           const denied =
             error instanceof SdkError &&
             (['session_required', 'session_recovery_required'].includes(error.kind) || error.status === 401);
-          const rejected = error instanceof SdkError && [400, 403, 413, 422].includes(error.status ?? 0);
+          const rejected = error instanceof SdkError && [400, 403, 404, 405, 413, 415, 422].includes(error.status ?? 0);
           state = denied
             ? 'queued'
             : rejected || (error instanceof SdkError && error.kind === 'idempotency_conflict')

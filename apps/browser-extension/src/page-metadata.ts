@@ -17,7 +17,7 @@ export interface CaptureInputOptions {
   title?: string;
 }
 
-function isSafeHttpUrl(raw: string | null | undefined, base?: string): string | null {
+export function isSafeHttpUrl(raw: string | null | undefined, base?: string): string | null {
   if (!raw) return null;
   const trimmed = raw.trim();
   if (!trimmed) return null;
@@ -28,7 +28,7 @@ function isSafeHttpUrl(raw: string | null | undefined, base?: string): string | 
       parsed.username ||
       parsed.password ||
       !parsed.hostname ||
-      /[\s\u0000-\u001F\u007F]/.test(parsed.href) ||
+      /[\s\u0000-\u001F\u007F]/u.test(parsed.href) ||
       parsed.href.length > 4096 ||
       [...parsed.href].length > 4096
     )
@@ -39,15 +39,21 @@ function isSafeHttpUrl(raw: string | null | undefined, base?: string): string | 
   }
 }
 
+function stripInvalidChars(text: string): string {
+  return text.replace(/[\u0000\uD800-\uDFFF]/gu, '');
+}
+
 function clampCodePoints(text: string | null | undefined, limit: number): string | null {
-  const trimmed = text?.trim();
+  if (!text) return null;
+  const trimmed = stripInvalidChars(text).trim();
   if (!trimmed) return null;
   const chars = [...trimmed];
   return chars.length <= limit ? trimmed : chars.slice(0, limit).join('').trim() || null;
 }
 
 function clampMarkdown(text: string | null | undefined, limit = 100_000): string | null {
-  const trimmed = text?.trim();
+  if (!text) return null;
+  const trimmed = stripInvalidChars(text).trim();
   if (!trimmed) return null;
   if (trimmed.length <= limit) return trimmed;
   let end = limit;
@@ -112,12 +118,17 @@ export function readPageMetadata(doc: Document = document): PageMetadata {
   const POSITIVE_RE = /article|content|entry|post|story|main|markdown|prose|body|text/i;
   const NEGATIVE_RE = /nav|sidebar|footer|comment|share|promo|related|breadcrumb|cookie|banner|popup|menu|toc|ad-/i;
 
-  const bounded = (text: string | null | undefined, limit: number) =>
-    text?.trim() ? [...text.trim()].slice(0, limit).join('') : null;
+  const cleanText = (text: string): string => text.replace(/[\u0000\uD800-\uDFFF]/gu, '');
+
+  const bounded = (text: string | null | undefined, limit: number) => {
+    if (!text) return null;
+    const cleaned = cleanText(text).trim();
+    return cleaned ? [...cleaned].slice(0, limit).join('') : null;
+  };
 
   const boundedLabel = (text: string | null | undefined, limit: number) => {
     if (!text) return null;
-    const normalized = text.replace(/\s+/g, ' ').trim();
+    const normalized = cleanText(text).replace(/\s+/g, ' ').trim();
     if (!normalized) return null;
     const chars = [...normalized];
     return chars.length <= limit ? normalized : chars.slice(0, limit).join('').trim() || null;
@@ -551,8 +562,7 @@ export function readPageMetadata(doc: Document = document): PageMetadata {
       renderBlockNode(container.childNodes[i]!);
     }
 
-    const joined = blocks
-      .join('\n\n')
+    const joined = cleanText(blocks.join('\n\n'))
       .replace(/\n{3,}/g, '\n\n')
       .trim();
     if (!joined) return null;
@@ -628,14 +638,27 @@ export function readPageMetadata(doc: Document = document): PageMetadata {
   };
 }
 
+export function normalizeTagToken(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const tag = trimmed.replace(/^#+/u, '').trim();
+  if (!tag || [...tag].length > 50 || /[\s\u0000-\u001F\u007F\uD800-\uDFFF]/u.test(tag)) {
+    throw new Error('INVALID_TAG');
+  }
+  return tag;
+}
+
+export function parseTagsText(raw: string): string[] {
+  return normalizeTags(raw.split(/[\s,，]+/).filter(part => part.trim().length > 0));
+}
+
 function normalizeTags(rawTags: string[] | undefined): string[] {
   if (!rawTags?.length) return [];
   const deduped: string[] = [];
   const seen = new Set<string>();
   for (const raw of rawTags) {
-    const tag = raw.trim();
+    const tag = normalizeTagToken(raw);
     if (!tag) continue;
-    if ([...tag].length > 50 || /[\s\u0000-\u001F\u007F]/.test(tag)) throw new Error('INVALID_TAG');
     const lower = tag.toLowerCase();
     if (seen.has(lower)) continue;
     seen.add(lower);
@@ -651,11 +674,12 @@ export function toCaptureInput(
   clientOperationId: string,
 ): CaptureInput {
   if (!isSafeHttpUrl(page.url)) throw new Error('PAGE_UNAVAILABLE');
-  if ([...(page.selection ?? '')].length > 20000) throw new Error('SELECTION_TOO_LONG');
+  const rawSelection = page.selection ? stripInvalidChars(page.selection) : '';
+  if ([...rawSelection].length > 20000) throw new Error('SELECTION_TOO_LONG');
 
   const options: CaptureInputOptions =
     typeof entryOrOptions === 'string' ? { entry: entryOrOptions } : (entryOrOptions ?? {});
-  const trimmedEntry = options.entry?.trim();
+  const trimmedEntry = options.entry ? stripInvalidChars(options.entry).trim() : undefined;
   if (trimmedEntry && [...trimmedEntry].length > 10000) throw new Error('ENTRY_TOO_LONG');
   const customTitle = clampCodePoints(options.title, 300);
   const tags = normalizeTags(options.tags);
@@ -679,7 +703,7 @@ export function toCaptureInput(
   return {
     clientOperationId,
     sourceUrl: page.url,
-    rawText: page.selection ?? '',
+    rawText: rawSelection,
     ...(customTitle ? { title: customTitle } : {}),
     ...(trimmedEntry ? { entry: trimmedEntry } : {}),
     ...(tags.length > 0 ? { tags } : {}),

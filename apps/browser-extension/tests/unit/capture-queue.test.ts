@@ -182,3 +182,18 @@ it('explicit retry selects only one failed job and preserves its operation and a
   expect((await queue.get(b.id))?.state).toBe('failed');
   expect((await queue.recent('https://kb.example', identity)).map(j => j.id)).toContain(a.id);
 });
+
+it.each([404, 405, 415])('classifies HTTP %s as deterministic failed without automatic retries', async status => {
+  let now = 0;
+  const queue = new CaptureQueue(area(), locks(), () => now);
+  const job = await queue.enqueue(input, 'https://kb.example', identity);
+  const send = vi.fn(async () => {
+    throw new SdkError('http', 'rejected', { status });
+  });
+  for (let i = 0; i < 3; i++) {
+    await queue.run({ server: 'https://kb.example', identity, send });
+    now += 1_000_000;
+  }
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(await queue.get(job.id)).toMatchObject({ state: 'failed', errorCode: 'CAPTURE_REJECTED' });
+});
