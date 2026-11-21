@@ -1,8 +1,10 @@
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
+import { QueryClientContext } from '@tanstack/react-query';
 import { ChevronDown, ChevronLeft, FileCode, LoaderCircle, Plus, Search } from 'lucide-react';
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
+import { prefetchDocument } from '../../../app/route-preload';
 import type { DocumentApi } from '../../documents/use-document';
 import { useDocumentDisplayTitle } from '../../navigation/document-display-title';
 import { SortablePageTree } from './sortable-page-tree';
@@ -52,6 +54,7 @@ function ConnectedPageTree({
   onCountChange: (count: number) => void;
 }) {
   const tree = useDocumentTree(api, workspaceId, onMoveDocument);
+  const queryClient = useContext(QueryClientContext);
   const displayTitle = useDocumentDisplayTitle();
   useEffect(() => {
     if (!tree.isPending) onCountChange(tree.items.length);
@@ -81,6 +84,7 @@ function ConnectedPageTree({
         }))}
         currentDocumentId={currentDocumentId}
         onOpenDocument={onOpenDocument}
+        onPrefetchDocument={documentId => prefetchDocument(queryClient, api, documentId)}
         onMoveDocument={tree.moveDocument}
         onCreatePage={onCreatePage}
         createPageBusy={createPageBusy}

@@ -870,7 +870,33 @@ export function WorkspaceShell({
             onCloseRightPanel={closePanel}
             rightPanel={
               contextOpen ? (
-                <Suspense fallback={null}>
+                <Suspense
+                  fallback={
+                    <div
+                      role="status"
+                      aria-label="正在载入页面详情"
+                      aria-busy="true"
+                      className="flex h-full min-h-0 flex-col bg-kb-surface"
+                    >
+                      <span className="sr-only">正在载入页面详情</span>
+                      <div className="flex h-[46px] shrink-0 items-center justify-between border-b border-kb-line px-4">
+                        <Skeleton className="h-4 w-28 rounded-full" />
+                        <Skeleton className="size-7 rounded-md bg-kb-subtle" />
+                      </div>
+                      <div className="flex gap-2 border-b border-kb-line px-4 py-2.5">
+                        {[36, 36, 52, 36, 36].map((width, index) => (
+                          <Skeleton key={index} className="h-6 rounded-full bg-kb-subtle" style={{ width }} />
+                        ))}
+                      </div>
+                      <div className="space-y-3 p-4">
+                        <Skeleton className="h-3.5 w-4/5 rounded-full" />
+                        <Skeleton className="h-3.5 w-3/5 rounded-full bg-kb-subtle" />
+                        <Skeleton className="h-3.5 w-11/12 rounded-full" />
+                        <Skeleton className="h-3.5 w-2/3 rounded-full bg-kb-subtle" />
+                      </div>
+                    </div>
+                  }
+                >
                   <ContextPanel
                     embedded
                     onCollapse={closePanel}
@@ -959,20 +985,32 @@ export function WorkspaceShell({
                     onChange={onDocumentTitleChange}
                   />
                 )}
-                {!documentLoading && currentDocumentId && contentLayout !== 'collection' && (
-                  <Suspense fallback={null}>
-                    <ReferencesSummary
-                      documentId={currentDocumentId}
-                      content={documentContent}
-                      targets={referenceTargets}
-                      backlinks={backlinks}
-                      onOpen={tab => {
-                        selectContextTab(tab);
-                        expandContext();
-                      }}
-                    />
-                  </Suspense>
-                )}
+                {currentDocumentId &&
+                  contentLayout !== 'collection' &&
+                  (documentLoading ? (
+                    <div aria-hidden="true" className="mb-[22px] flex min-h-5 items-center gap-3">
+                      <Skeleton className="h-3.5 w-14 rounded-full bg-kb-subtle" />
+                    </div>
+                  ) : (
+                    <Suspense
+                      fallback={
+                        <div aria-hidden="true" className="mb-[22px] flex min-h-5 items-center gap-3">
+                          <Skeleton className="h-3.5 w-14 rounded-full bg-kb-subtle" />
+                        </div>
+                      }
+                    >
+                      <ReferencesSummary
+                        documentId={currentDocumentId}
+                        content={documentContent}
+                        targets={referenceTargets}
+                        backlinks={backlinks}
+                        onOpen={tab => {
+                          selectContextTab(tab);
+                          expandContext();
+                        }}
+                      />
+                    </Suspense>
+                  ))}
                 <div
                   aria-busy={documentLoading || documentPreparing}
                   className="editor-slot md:max-[1180px]:has-[.document-editor[data-editable=true]]:pl-9 min-h-64 text-base leading-[1.8] text-kb-fg"

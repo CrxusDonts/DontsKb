@@ -22,6 +22,7 @@ interface WorkspaceHomeProps {
   onImport: () => void;
   importTrigger: RefObject<HTMLButtonElement | null>;
   onOpenDocument: (id: string) => void | Promise<void>;
+  onPrefetchDocument?: ((id: string) => void) | undefined;
   onOpenCaptures: () => void;
   navigationApi?: NavigationApi | undefined;
   captureApi?: CaptureApi | undefined;
@@ -51,6 +52,7 @@ export function WorkspaceHome({
   onImport,
   importTrigger,
   onOpenDocument,
+  onPrefetchDocument,
   onOpenCaptures,
   navigationApi,
   captureApi,
@@ -142,6 +144,9 @@ export function WorkspaceHome({
               <li key={item.documentId}>
                 <button
                   type="button"
+                  onMouseEnter={() => onPrefetchDocument?.(item.documentId)}
+                  onPointerDown={() => onPrefetchDocument?.(item.documentId)}
+                  onFocus={() => onPrefetchDocument?.(item.documentId)}
                   onClick={() => void onOpenDocument(item.documentId)}
                   className="group flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-kb-control border-0 bg-transparent px-2.5 py-3 text-left text-kb-fg transition-colors duration-(--kb-dur-fast) hover:bg-kb-subtle focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring"
                 >

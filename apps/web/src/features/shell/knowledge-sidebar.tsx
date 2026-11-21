@@ -1,4 +1,7 @@
+import { QueryClientContext } from '@tanstack/react-query';
 import { House } from 'lucide-react';
+import { useContext } from 'react';
+import { prefetchDocument } from '../../app/route-preload';
 import { FavoritePages } from '../navigation/favorite-pages';
 import { PageTree, type PageTreeProps } from '../workspace/tree/page-tree';
 import { navigateFromLink, sidebarLinkClass } from './area-nav';
@@ -19,6 +22,7 @@ export interface KnowledgeSidebarProps
   onNavigate: (href: string) => void;
 }
 export function KnowledgeSidebar({ isHome, onNavigate, ...tree }: KnowledgeSidebarProps) {
+  const queryClient = useContext(QueryClientContext);
   return (
     <div className="flex h-full min-h-0 flex-col gap-1 text-kb-fg">
       <a
@@ -35,6 +39,7 @@ export function KnowledgeSidebar({ isHome, onNavigate, ...tree }: KnowledgeSideb
           workspaceId={tree.workspaceId}
           currentDocumentId={tree.currentDocumentId}
           onOpenDocument={tree.onOpenDocument}
+          onPrefetchDocument={id => prefetchDocument(queryClient, tree.api, id)}
         />
       )}
       <PageTree {...tree} contextOnly onCollapse={() => {}} />

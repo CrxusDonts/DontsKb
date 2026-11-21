@@ -76,3 +76,33 @@ it('opens a viewer and returns focus to its trigger after Escape', async () => {
   expect(document.body.style.overflow).toBe(overflow);
   await waitFor(() => expect(trigger).toHaveFocus());
 });
+
+it('supports direct wheel zoom, double-click zoom toggle, keyboard 0/1 shortcuts, and editor double-click open', async () => {
+  const onSelect = vi.fn();
+  render(<ZoomableImage src="blob:fixture" alt="手势图表" onSelect={onSelect} onError={() => {}} />);
+  const trigger = screen.getByRole('button', { name: '选中图片：手势图表' });
+  fireEvent.doubleClick(trigger);
+  const dialog = screen.getByRole('dialog', { name: '手势图表' });
+  expect(dialog).toBeVisible();
+
+  const canvas = screen.getByLabelText('图片画布，可滚动、缩放或拖动查看');
+  const ratio = screen.getByRole('status', { name: '缩放比例' });
+  expect(ratio).toHaveTextContent('100%');
+
+  // Direct wheel zoom up (no ctrlKey required)
+  fireEvent.wheel(canvas, { deltaY: -100, cancelable: true });
+  expect(Number.parseInt(ratio.textContent ?? '0', 10)).toBeGreaterThan(100);
+
+  // Keyboard '0' returns to fit, '1' sets 100%
+  fireEvent.keyDown(dialog, { key: '0' });
+  expect(screen.getByRole('button', { name: '适应窗口' })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.keyDown(dialog, { key: '1' });
+  expect(screen.getByRole('button', { name: '原始大小' })).toHaveAttribute('aria-pressed', 'true');
+  expect(ratio).toHaveTextContent('100%');
+
+  // Double-click zooms in, second double-click restores fit
+  fireEvent.doubleClick(canvas, { clientX: 120, clientY: 120 });
+  expect(Number.parseInt(ratio.textContent ?? '0', 10)).toBeGreaterThan(100);
+  fireEvent.doubleClick(canvas, { clientX: 120, clientY: 120 });
+  expect(screen.getByRole('button', { name: '适应窗口' })).toHaveAttribute('aria-pressed', 'true');
+});

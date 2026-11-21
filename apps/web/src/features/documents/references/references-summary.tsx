@@ -1,4 +1,5 @@
 import { type EditorDocument, extractPlainText } from '@dontskb/editor';
+import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { useMemo } from 'react';
 import { getPlatform } from '../../../platform/runtime';
 import { useWorkspaceLiveContent } from '../../workspace/workspace-live-content';
@@ -37,11 +38,20 @@ export function ReferencesSummary({
     () => (current ? Array.from(extractPlainText(current).replace(/\s/g, '')).length : undefined),
     [current],
   );
-  if (characters === undefined || outgoingCount === undefined || incomingCount === undefined) return null;
+  const pending = characters === undefined || outgoingCount === undefined || incomingCount === undefined;
+  const failed = Boolean(currentTargets?.error || incoming?.error);
+  if (pending) {
+    if (failed) return null;
+    return (
+      <div aria-hidden="true" className="mb-[22px] flex min-h-5 items-center gap-3">
+        <Skeleton className="h-3.5 w-14 rounded-full bg-kb-subtle" />
+      </div>
+    );
+  }
   return (
     <nav
       aria-label="页面引用关系"
-      className="mb-[22px] flex flex-wrap items-center gap-3 text-xs leading-normal text-kb-fg-muted"
+      className="mb-[22px] flex min-h-5 flex-wrap items-center gap-3 text-xs leading-normal text-kb-fg-muted kb-content-enter"
     >
       <span className="tabular-nums">{characters.toLocaleString('zh-CN')} 字</span>
       {outgoingCount > 0 && (

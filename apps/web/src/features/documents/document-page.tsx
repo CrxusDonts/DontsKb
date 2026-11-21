@@ -15,9 +15,9 @@ import { useAgentDocumentWrite } from '../personal-agent/approval/use-agent-docu
 import type { DocumentSearchApi } from '../search/use-document-search';
 import { CurrentDocumentTrashAction } from '../trash/current-document-trash-action';
 import { createTrashApi, type TrashApi } from '../trash/trash-api';
+import { containModalFocus } from '../workspace/modal-focus';
 import type { ContextTab } from '../workspace/panels/context-panel';
 import type { DocumentTreeItem } from '../workspace/tree/document-tree';
-import { containModalFocus } from '../workspace/modal-focus';
 import { documentTreeQueryKey, useDocumentTree } from '../workspace/tree/use-document-tree';
 import { DocumentWorkspaceHost, WorkspaceContent } from '../workspace/workspace-content';
 import { ConflictDialog } from './editing/conflict-dialog';
@@ -25,7 +25,11 @@ import type { DocumentDepartureGuard } from './editing/document-departure';
 import { useDocumentMutationPending } from './editing/document-mutations';
 import { type DraftRepository, DraftStore } from './editing/draft-store';
 import { RecoveryComparison } from './editing/recovery-comparison';
+import { useDocumentEditingSession } from './editing/use-document-editing-session';
+import { type DocumentVersionApi, useDocumentVersionApi } from './history/use-document-versions';
+import { VersionHistory } from './history/version-history';
 import { useBacklinks } from './references/use-backlinks';
+import type { DocumentTagsApi } from './tags/use-document-tags';
 import {
   type DocumentApi,
   DocumentNotFoundError,
@@ -33,10 +37,6 @@ import {
   useDocument,
   useDocumentApi,
 } from './use-document';
-import { useDocumentEditingSession } from './editing/use-document-editing-session';
-import type { DocumentTagsApi } from './tags/use-document-tags';
-import { type DocumentVersionApi, useDocumentVersionApi } from './history/use-document-versions';
-import { VersionHistory } from './history/version-history';
 
 const defaultDraftStore = new DraftStore();
 
@@ -278,7 +278,7 @@ function LoadedDocumentPage({
 
   let editor;
   if (regularRecoveryDraft !== null) {
-    editor = <LoadingPlaceholder article label="正在检查本地草稿…" />;
+    editor = <LoadingPlaceholder article hideTitle label="正在检查本地草稿…" />;
   } else if (draftCheckState === 'error') {
     editor = (
       <section
@@ -586,7 +586,7 @@ function DocumentPageEntry({
         onCreatePage={onCreatePage}
         createPageBusy={createPageBusy}
         createPageError={createPageError}
-        editor={<LoadingPlaceholder article label="正在加载文档…" />}
+        editor={<LoadingPlaceholder article hideTitle label="正在加载文档…" />}
         documentLoading
         saveStatus="saved"
         searchQuery={searchQuery}

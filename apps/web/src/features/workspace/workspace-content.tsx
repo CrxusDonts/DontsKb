@@ -20,9 +20,11 @@ const WorkspaceChrome = createContext<Dispatch<SetStateAction<ChromeProps>> | nu
 export const DocumentChromeRenderer = createContext<((props: WorkspaceShellProps) => ReactNode) | null>(null);
 
 export function DocumentWorkspaceHost({ children }: { children: ReactNode }) {
+  const existingChrome = useContext(WorkspaceChrome);
   const renderChrome = useContext(DocumentChromeRenderer);
   const [chrome, setChrome] = useState<ChromeProps>({});
   const [live] = useState(createWorkspaceLiveContent);
+  if (existingChrome !== null) return <>{children}</>;
   return (
     <WorkspaceChrome.Provider value={setChrome}>
       <WorkspaceLiveContext.Provider value={live}>

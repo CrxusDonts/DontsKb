@@ -30,14 +30,17 @@ import type { DocumentSearchApi } from '../features/search/use-document-search';
 import { parseSettingsSearch } from '../features/settings/settings-search';
 import { parseToolSearch } from '../features/tool-plugin/protocol';
 import { getPlatform } from '../platform/runtime';
+import { LoadingPlaceholder } from '../ui/loading-placeholder';
 import { clearNotifications, NotificationViewport } from '../ui/notifications';
 import { PreferencesBoundary } from './preferences-boundary';
+import { loadDocumentRoute } from './route-preload';
 import {
   AgentRoutePending,
   BlogRoutePending,
   CapturesRoutePending,
   DocumentRoutePending,
   HomeRoutePending,
+  KnowledgeRoutePending,
   SettingsRoutePending,
 } from './route-shell-skeleton';
 
@@ -253,8 +256,23 @@ const publishingRoute = createRoute({
   component: lazyRouteComponent(() => import('./routes/publishing-route'), 'PublishingRoute'),
 });
 
-const workspaceRoute = createRoute({
+function DocumentInlinePending() {
+  return (
+    <div className="mx-auto w-full max-w-[680px] px-5 pt-9 md:px-10">
+      <LoadingPlaceholder article label="正在加载文档…" />
+    </div>
+  );
+}
+
+const knowledgeLayoutRoute = createRoute({
   getParentRoute: () => rootRoute,
+  id: '_knowledge',
+  pendingComponent: KnowledgeRoutePending,
+  component: lazyRouteComponent(() => import('./routes/knowledge-layout-route'), 'KnowledgeLayoutRoute'),
+});
+
+const workspaceRoute = createRoute({
+  getParentRoute: () => knowledgeLayoutRoute,
   path: '/',
   beforeLoad: async args => {
     await requireSession(args);
@@ -265,7 +283,6 @@ const workspaceRoute = createRoute({
     ...(typeof search.q === 'string' && search.q.length > 0 ? { q: search.q } : {}),
     ...(search.home === 'knowledge' ? { home: 'knowledge' as const } : {}),
   }),
-  pendingComponent: HomeRoutePending,
   component: lazyRouteComponent(() => import('./routes/workspace-route'), 'WorkspaceRoute'),
 });
 
@@ -296,15 +313,15 @@ const captureDetailRoute = createRoute({
 });
 
 const documentRoute = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => knowledgeLayoutRoute,
   path: '/documents/$documentId',
   beforeLoad: requireSession,
   validateSearch: (search: Record<string, unknown>) => ({
     ...(typeof search.block === 'string' && search.block.length > 0 ? { block: search.block } : {}),
     ...(typeof search.q === 'string' && search.q.length > 0 ? { q: search.q } : {}),
   }),
-  pendingComponent: DocumentRoutePending,
-  component: lazyRouteComponent(() => import('./routes/document-route'), 'DocumentRoute'),
+  pendingComponent: DocumentInlinePending,
+  component: lazyRouteComponent(loadDocumentRoute, 'DocumentRoute'),
 });
 
 interface LoginSearch {
@@ -364,10 +381,9 @@ const routeTree = rootRoute.addChildren([
   toolRoute,
   settingsRoute,
   publishingRoute,
-  workspaceRoute,
+  knowledgeLayoutRoute.addChildren([workspaceRoute, documentRoute]),
   capturesRoute,
   captureDetailRoute,
-  documentRoute,
   authorizeDeviceRoute,
   loginRoute,
   ...(devDesignSystemRoute ? [devDesignSystemRoute] : []),

@@ -63,6 +63,7 @@ interface SortablePageTreeProps {
   items: readonly DocumentTreeItem[];
   currentDocumentId?: string | undefined;
   onOpenDocument?: ((documentId: string) => void | Promise<void>) | undefined;
+  onPrefetchDocument?: ((documentId: string) => void) | undefined;
   onMoveDocument: (input: DocumentTreeMoveRequest) => Promise<void>;
   onCreatePage?: ((parentId: string | null) => void) | undefined;
   createPageBusy?: boolean | undefined;
@@ -291,6 +292,7 @@ function SortablePageRow({
   collapsed,
   currentDocumentId,
   onOpenDocument,
+  onPrefetchDocument,
   onToggle,
   onOpenMenu,
 }: {
@@ -302,6 +304,7 @@ function SortablePageRow({
   collapsed: boolean;
   currentDocumentId?: string | undefined;
   onOpenDocument?: ((documentId: string) => void | Promise<void>) | undefined;
+  onPrefetchDocument?: ((documentId: string) => void) | undefined;
   onToggle: (documentId: string) => void;
   onOpenMenu: (item: DocumentTreeNode, anchor: HTMLElement, x: number, y: number) => void;
 }) {
@@ -399,6 +402,9 @@ function SortablePageRow({
             showIcon={!hasChildren}
             depth={item.depth}
             current={item.id === currentDocumentId}
+            onPrefetch={
+              onPrefetchDocument && item.id !== currentDocumentId ? () => onPrefetchDocument(item.id) : undefined
+            }
             onOpen={() => {
               void onOpenDocument?.(item.id);
             }}
@@ -428,6 +434,7 @@ export function SortablePageTree({
   items,
   currentDocumentId,
   onOpenDocument,
+  onPrefetchDocument,
   onMoveDocument,
   onCreatePage,
   createPageBusy,
@@ -735,6 +742,7 @@ export function SortablePageTree({
                   collapsed={collapsed.has(item.id)}
                   currentDocumentId={currentDocumentId}
                   onOpenDocument={onOpenDocument}
+                  onPrefetchDocument={onPrefetchDocument}
                   onToggle={toggle}
                   onOpenMenu={(target, anchor, x, y) => setMenu({ item: target, anchor, x, y })}
                 />

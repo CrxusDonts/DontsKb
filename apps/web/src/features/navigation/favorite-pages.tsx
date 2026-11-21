@@ -5,11 +5,13 @@ import { type NavigationApi, useDocumentNavigation } from './use-document-naviga
 
 export function FavoritePages({
   onOpenDocument,
+  onPrefetchDocument,
   currentDocumentId,
   workspaceId,
 }: {
   workspaceId: string;
   onOpenDocument?: ((id: string) => void | Promise<void>) | undefined;
+  onPrefetchDocument?: ((id: string) => void) | undefined;
   currentDocumentId?: string | undefined;
 }) {
   const displayTitle = useDocumentDisplayTitle();
@@ -41,6 +43,15 @@ export function FavoritePages({
               className="h-8 w-full justify-start gap-2 rounded-[9px] bg-transparent px-2.5 text-left text-[13px] font-normal text-kb-fg hover:bg-white/45 aria-[current=page]:bg-white/85 aria-[current=page]:font-semibold [[data-theme=dark]_&]:hover:bg-white/5 [[data-theme=dark]_&]:aria-[current=page]:bg-white/10"
               type="button"
               aria-current={currentDocumentId === item.documentId ? 'page' : undefined}
+              onMouseEnter={() => {
+                if (currentDocumentId !== item.documentId) onPrefetchDocument?.(item.documentId);
+              }}
+              onPointerDown={() => {
+                if (currentDocumentId !== item.documentId) onPrefetchDocument?.(item.documentId);
+              }}
+              onFocus={() => {
+                if (currentDocumentId !== item.documentId) onPrefetchDocument?.(item.documentId);
+              }}
               onClick={() => void onOpenDocument?.(item.documentId)}
               title={displayTitle(item.documentId, item.title, item.previewText ?? '', workspaceId)}
             >

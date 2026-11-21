@@ -1,11 +1,14 @@
 import { backendData } from '@dontskb/api-client';
 import { Button } from '@dontskb/ui/kit/button';
+import { QueryClientContext } from '@tanstack/react-query';
 import type { Editor } from '@tiptap/react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useBackendClient } from '../../app/providers';
+import { queryKeys } from '../../app/query-keys';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { authSession } from '../auth/auth-client';
+import type { DocumentSnapshot } from '../documents/document-contract';
 
 type PreviewDocument = { title: string; content: unknown };
 type Props = {
@@ -34,15 +37,18 @@ function summary(content: unknown): string {
 
 export function PagePreview({ editor, onOpenDocument, loadDocument }: Props) {
   const client = useBackendClient();
+  const queryClient = useContext(QueryClientContext);
   const loader = useMemo(
     () =>
       loadDocument ??
       (async (id: string, signal: AbortSignal) => {
+        const cached = queryClient?.getQueryData<DocumentSnapshot>(queryKeys.documents.detail(id));
+        if (cached) return { title: cached.title, content: cached.content };
         const result = await client.GET('/api/v1/documents/{id}', { params: { path: { id } }, signal });
         const data = backendData(result);
         return { title: data.title, content: data.content.editor };
       }),
-    [client, loadDocument],
+    [client, loadDocument, queryClient],
   );
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [result, setResult] = useState<PreviewDocument | null>(null);
@@ -176,7 +182,7 @@ export function PagePreview({ editor, onOpenDocument, loadDocument }: Props) {
   return createPortal(
     <div
       ref={card}
-      className="page-preview kb-glass fixed z-[90] box-border max-h-[min(260px,calc(100dvh-16px))] w-[min(320px,calc(100vw-16px))] overflow-auto rounded-kb-card border border-kb-line p-4 text-[13px] text-kb-fg shadow-kb-overlay wrap-anywhere [&_p]:my-2.5 [&_p]:whitespace-pre-wrap [&_p]:leading-relaxed"
+      className="page-preview kb-glass fixed z-[90] box-border max-h-[min(260px,calc(100dvh-16px))] w-[min(320px,calc(100vw-16px))] overflow-auto rounded-kb-card border border-kb-line p-4 text-[13px] text-kb-fg shadow-kb-overlay motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)] wrap-anywhere [&_p]:my-2.5 [&_p]:whitespace-pre-wrap [&_p]:leading-relaxed"
       role="dialog"
       aria-label="页面预览"
       style={{

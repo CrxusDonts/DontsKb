@@ -5,23 +5,27 @@ export function LoadingPlaceholder({
   label,
   compact = false,
   article = false,
+  hideTitle = false,
   list = false,
 }: {
   label: string;
   compact?: boolean;
   article?: boolean;
+  hideTitle?: boolean;
   list?: boolean;
 }) {
   return (
     <div
-      className={`loading-placeholder relative py-4 ${compact ? 'is-compact min-h-24' : 'min-h-64'} ${list ? 'is-list' : ''} ${article ? 'is-article min-h-[min(60vh,36rem)] pt-8' : ''}`}
+      className={`loading-placeholder relative ${article && hideTitle ? 'pt-1 pb-4' : 'py-4'} ${compact ? 'is-compact min-h-24' : 'min-h-64'} ${list ? 'is-list' : ''} ${article ? (hideTitle ? 'is-article min-h-[min(60vh,36rem)]' : 'is-article min-h-[min(60vh,36rem)] pt-8') : ''}`}
       role="status"
       aria-busy="true"
     >
       <span
         className={
           article
-            ? 'loading-placeholder-caption absolute top-0 left-0 text-xs text-kb-fg-faint kb-content-enter'
+            ? hideTitle
+              ? 'loading-placeholder-caption mb-4 block text-xs text-kb-fg-faint kb-content-enter'
+              : 'loading-placeholder-caption absolute top-0 left-0 text-xs text-kb-fg-faint kb-content-enter'
             : 'sr-only'
         }
       >
@@ -31,7 +35,7 @@ export function LoadingPlaceholder({
         className={`loading-placeholder-lines grid ${article ? 'gap-4.5' : list ? 'gap-3.5' : 'gap-3.5'}`}
         aria-hidden="true"
       >
-        {article && <Skeleton className="loading-placeholder-title mb-5 h-8 w-[58%] rounded-lg" />}
+        {article && !hideTitle && <Skeleton className="loading-placeholder-title mb-5 h-8 w-[58%] rounded-lg" />}
         {Array.from({ length: compact ? 3 : article ? 9 : 5 }, (_, index) => (
           <Skeleton
             key={index}

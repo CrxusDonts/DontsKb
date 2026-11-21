@@ -1,6 +1,6 @@
+import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { FileText } from 'lucide-react';
 import { useRef } from 'react';
-import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 
 export function PageNameButton({
   title,
@@ -8,6 +8,7 @@ export function PageNameButton({
   path,
   current,
   onOpen,
+  onPrefetch,
 }: {
   title: string;
   showIcon?: boolean;
@@ -15,6 +16,7 @@ export function PageNameButton({
   depth: number;
   current: boolean;
   onOpen: () => void;
+  onPrefetch?: (() => void) | undefined;
 }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const labelRef = useRef<HTMLSpanElement>(null);
@@ -49,6 +51,9 @@ export function PageNameButton({
           type="button"
           className="page-link flex min-w-max min-h-8! flex-1 cursor-pointer items-center gap-2! rounded-[9px] border-0 bg-transparent px-1 text-left text-[13px]! text-kb-fg! aria-[current=page]:font-semibold! pointer-coarse:min-h-11! [&_svg]:size-4! [&_svg]:shrink-0 [&_svg]:text-kb-fg-muted! [&_span]:whitespace-nowrap"
           aria-current={current ? 'page' : undefined}
+          onMouseEnter={onPrefetch}
+          onPointerDown={onPrefetch}
+          onFocus={onPrefetch}
           onClick={onOpen}
         >
           {showIcon && <FileText aria-hidden="true" size={16} />}

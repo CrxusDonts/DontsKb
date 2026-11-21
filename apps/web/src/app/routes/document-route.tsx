@@ -7,7 +7,7 @@ import type { DocumentDepartureGuard } from '../../features/documents/editing/do
 import { useDocumentHistoryDepartureGuard } from '../../features/documents/editing/use-document-history-departure';
 import { registerDesktopNavigationGuard } from '../../platform/desktop-lifecycle';
 
-const documentRoute = getRouteApi('/documents/$documentId');
+const documentRoute = getRouteApi('/_knowledge/documents/$documentId');
 
 export function DocumentRoute() {
   const { documentId } = documentRoute.useParams();

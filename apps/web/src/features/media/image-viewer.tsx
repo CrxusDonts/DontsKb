@@ -1,7 +1,8 @@
 import { Button } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent } from '@dontskb/ui/kit/dialog';
+import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Maximize2, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { isImeComposing } from '../../ui/ime';
 
 type ImageProps = {
@@ -11,6 +12,17 @@ type ImageProps = {
   crossOrigin?: 'anonymous' | undefined;
   referrerPolicy?: 'no-referrer' | undefined;
 };
+
+const MIN_ZOOM = 0.1;
+const MAX_ZOOM = 5;
+
+function clampZoom(value: number) {
+  return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(value * 100) / 100));
+}
+
+function touchDistance(a: Touch, b: Touch) {
+  return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+}
 
 /** URL 的授权和生命周期由调用方负责；查看器不保存授权信息，也不申请授权。 */
 export function ZoomableImage({
@@ -29,7 +41,7 @@ export function ZoomableImage({
         type="button"
         className={`image-preview-trigger group relative mx-auto max-w-full cursor-zoom-in rounded-[10px] border-0 bg-transparent p-0 ${previewSizing === 'intrinsic' ? 'flex min-h-11 min-w-11 w-fit items-center justify-center' : 'block w-full'}`}
         aria-label={`${onSelect ? '选中图片' : '放大查看'}：${props.alt}`}
-        title={onSelect ? '点击选中图片' : '点击放大查看'}
+        title={onSelect ? '点击选中，双击放大查看' : '点击放大查看'}
         onClick={event => {
           if (onSelect) onSelect();
           else {
@@ -37,6 +49,15 @@ export function ZoomableImage({
             setOpen(true);
           }
         }}
+        onDoubleClick={
+          onSelect
+            ? event => {
+                event.preventDefault();
+                setReturnTarget(event.currentTarget);
+                setOpen(true);
+              }
+            : undefined
+        }
       >
         <img
           className={`block h-auto rounded-[10px] ${previewSizing === 'intrinsic' ? 'w-auto max-w-full' : 'w-full'}`}
@@ -45,7 +66,7 @@ export function ZoomableImage({
         />
         {!onSelect && (
           <span
-            className="image-expand-hint pointer-events-none absolute right-2 top-2 grid size-8 place-items-center rounded-lg border border-solid border-kb-line bg-kb-surface text-kb-fg-muted opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100"
+            className="image-expand-hint pointer-events-none absolute right-2 top-2 grid size-8 place-items-center rounded-lg border border-solid border-kb-line bg-kb-surface/90 text-kb-fg-muted opacity-0 shadow-kb-card transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100"
             aria-hidden="true"
           >
             <Maximize2 size={18} />
@@ -86,6 +107,9 @@ function ImageViewer({
   const [natural, setNatural] = useState({ width: 0, height: 0 });
   const [available, setAvailable] = useState({ width: 0, height: 0 });
   const [zoom, setZoom] = useState<number | null>(null);
+  const [panning, setPanning] = useState(false);
+  const panState = useRef<{ pointerId: number; x: number; y: number; left: number; top: number } | null>(null);
+
   const fit =
     natural.width && available.width
       ? Math.min(1, (available.width - 32) / natural.width, (available.height - 32) / natural.height)
@@ -93,30 +117,42 @@ function ImageViewer({
   const scale = zoom ?? Math.max(0.000001, fit);
   const scaleRef = useRef(scale);
   scaleRef.current = scale;
+  const fitRef = useRef(fit);
+  fitRef.current = fit;
 
-  const zoomAt = (next: number, clientX?: number, clientY?: number) => {
-    const area = viewport;
-    const imageElement = media.current;
-    const current = scaleRef.current;
-    const bounded = Math.max(0.1, Math.min(4, Math.round(next * 100) / 100));
-    if (!area || !imageElement || bounded === current) {
+  const canPan =
+    natural.width > 0 &&
+    available.width > 0 &&
+    (natural.width * scale + 32 > available.width + 1 || natural.height * scale + 32 > available.height + 1);
+
+  const zoomAt = useCallback(
+    (next: number, clientX?: number, clientY?: number) => {
+      const area = viewport;
+      const imageElement = media.current;
+      const current = scaleRef.current;
+      const bounded = clampZoom(next);
+      if (!area || !imageElement || bounded === current) {
+        setZoom(bounded);
+        return;
+      }
+      const areaRect = area.getBoundingClientRect();
+      const imageRect = imageElement.getBoundingClientRect();
+      const pointerX = clientX ?? areaRect.left + areaRect.width / 2;
+      const pointerY = clientY ?? areaRect.top + areaRect.height / 2;
+      const anchorX = (pointerX - imageRect.left) / current;
+      const anchorY = (pointerY - imageRect.top) / current;
       setZoom(bounded);
-      return;
-    }
-    const areaRect = area.getBoundingClientRect();
-    const imageRect = imageElement.getBoundingClientRect();
-    const pointerX = clientX ?? areaRect.left + areaRect.width / 2;
-    const pointerY = clientY ?? areaRect.top + areaRect.height / 2;
-    const anchorX = (pointerX - imageRect.left) / current;
-    const anchorY = (pointerY - imageRect.top) / current;
-    setZoom(bounded);
-    requestAnimationFrame(() => {
-      const nextRect = media.current?.getBoundingClientRect();
-      if (!nextRect) return;
-      area.scrollLeft += nextRect.left + anchorX * bounded - pointerX;
-      area.scrollTop += nextRect.top + anchorY * bounded - pointerY;
-    });
-  };
+      requestAnimationFrame(() => {
+        const nextRect = media.current?.getBoundingClientRect();
+        if (!nextRect) return;
+        area.scrollLeft += nextRect.left + anchorX * bounded - pointerX;
+        area.scrollTop += nextRect.top + anchorY * bounded - pointerY;
+      });
+    },
+    [viewport],
+  );
+  const zoomAtRef = useRef(zoomAt);
+  zoomAtRef.current = zoomAt;
 
   useEffect(() => {
     const area = viewport;
@@ -143,11 +179,28 @@ function ImageViewer({
     const area = viewport;
     if (!area) return;
     let gestureStart = scaleRef.current;
+    let pinch: { startDistance: number; startScale: number } | null = null;
+
     const wheel = (event: WheelEvent) => {
-      if (!event.ctrlKey || !event.cancelable) return;
+      if (!event.cancelable) return;
+      const canScrollX = area.scrollWidth > area.clientWidth + 1;
+      const canScrollY = area.scrollHeight > area.clientHeight + 1;
+      const canScroll = canScrollX || canScrollY;
+      // 触控板捏合（ctrlKey）或 Cmd+滚轮始终缩放；
+      // 普通滚轮在未溢出时直接缩放，溢出后离散鼠标滚轮也可缩放，触控板二维微滑则自然平移。
+      const isModifierZoom = event.ctrlKey || event.metaKey;
+      const isTrackpadPan =
+        !isModifierZoom && canScroll && (event.deltaX !== 0 || (event.deltaMode === 0 && Math.abs(event.deltaY) < 40));
+      if (isTrackpadPan) return;
+
       event.preventDefault();
-      zoomAt(scaleRef.current * Math.exp(-event.deltaY * 0.002), event.clientX, event.clientY);
+      const rawDelta =
+        event.deltaMode === 1 ? event.deltaY * 16 : event.deltaMode === 2 ? event.deltaY * 120 : event.deltaY;
+      const clampedDelta = Math.max(-160, Math.min(160, rawDelta));
+      const sensitivity = isModifierZoom ? 0.004 : 0.0022;
+      zoomAtRef.current(scaleRef.current * Math.exp(-clampedDelta * sensitivity), event.clientX, event.clientY);
     };
+
     const gestureStartHandler = (event: Event) => {
       if (!event.cancelable) return;
       event.preventDefault();
@@ -158,19 +211,61 @@ function ImageViewer({
       const gesture = event as Event & { clientX?: number; clientY?: number; scale?: number };
       if (typeof gesture.scale !== 'number') return;
       event.preventDefault();
-      zoomAt(gestureStart * gesture.scale, gesture.clientX, gesture.clientY);
+      zoomAtRef.current(gestureStart * gesture.scale, gesture.clientX, gesture.clientY);
     };
+
+    const touchStartHandler = (event: TouchEvent) => {
+      if (event.touches.length === 2) {
+        const distance = touchDistance(event.touches[0]!, event.touches[1]!);
+        if (distance > 0) pinch = { startDistance: distance, startScale: scaleRef.current };
+      } else {
+        pinch = null;
+      }
+    };
+    const touchMoveHandler = (event: TouchEvent) => {
+      if (event.touches.length !== 2 || !pinch || !event.cancelable) return;
+      const first = event.touches[0]!;
+      const second = event.touches[1]!;
+      const distance = touchDistance(first, second);
+      if (distance <= 0) return;
+      event.preventDefault();
+      const midX = (first.clientX + second.clientX) / 2;
+      const midY = (first.clientY + second.clientY) / 2;
+      zoomAtRef.current(pinch.startScale * (distance / pinch.startDistance), midX, midY);
+    };
+    const touchEndHandler = (event: TouchEvent) => {
+      if (event.touches.length < 2) pinch = null;
+    };
+
     area.addEventListener('wheel', wheel, { passive: false });
     area.addEventListener('gesturestart', gestureStartHandler, { passive: false });
     area.addEventListener('gesturechange', gestureChangeHandler, { passive: false });
+    area.addEventListener('touchstart', touchStartHandler, { passive: true });
+    area.addEventListener('touchmove', touchMoveHandler, { passive: false });
+    area.addEventListener('touchend', touchEndHandler, { passive: true });
+    area.addEventListener('touchcancel', touchEndHandler, { passive: true });
     return () => {
       area.removeEventListener('wheel', wheel);
       area.removeEventListener('gesturestart', gestureStartHandler);
       area.removeEventListener('gesturechange', gestureChangeHandler);
+      area.removeEventListener('touchstart', touchStartHandler);
+      area.removeEventListener('touchmove', touchMoveHandler);
+      area.removeEventListener('touchend', touchEndHandler);
+      area.removeEventListener('touchcancel', touchEndHandler);
     };
-  });
+  }, [viewport]);
 
   const changeZoom = (delta: number) => zoomAt(scale + delta);
+  const toggleDoubleClickZoom = (clientX: number, clientY: number) => {
+    const baseFit = fitRef.current;
+    if (zoom === null || scale <= Math.max(baseFit * 1.15, 0.95)) {
+      const target = baseFit < 0.65 ? 1 : Math.min(2.2, Math.max(1.75, baseFit * 2));
+      zoomAt(target, clientX, clientY);
+    } else {
+      setZoom(null);
+    }
+  };
+
   const finishClose = () => {
     const target = returnFocus;
     onClose();
@@ -181,6 +276,7 @@ function ImageViewer({
   const requestClose = () => {
     finishClose();
   };
+
   return (
     <Dialog
       open
@@ -207,102 +303,166 @@ function ImageViewer({
           if (event.key === '+' || event.key === '=') {
             event.preventDefault();
             changeZoom(0.25);
-          }
-          if (event.key === '-') {
+          } else if (event.key === '-' || event.key === '_') {
             event.preventDefault();
             changeZoom(-0.25);
+          } else if (event.key === '0') {
+            event.preventDefault();
+            setZoom(null);
+          } else if (event.key === '1') {
+            event.preventDefault();
+            setZoom(1);
           }
         }}
       >
-        <header className="image-viewer-toolbar flex shrink-0 flex-wrap items-center gap-3 border-0 border-b border-solid border-kb-line bg-kb-subtle p-3 max-[719px]:gap-2 max-[719px]:pt-[max(12px,env(safe-area-inset-top))]">
-          <span
-            id={titleId}
-            className="image-viewer-title min-w-0 flex-1 truncate text-sm font-medium max-[719px]:basis-[calc(100%-64px)]"
-            title={image.alt}
-          >
-            {image.alt}
-          </span>
+        <TooltipProvider>
+          <header className="image-viewer-toolbar flex shrink-0 flex-wrap items-center gap-3 border-0 border-b border-solid border-kb-line bg-kb-subtle p-3 max-[719px]:gap-2 max-[719px]:pt-[max(12px,env(safe-area-inset-top))]">
+            <span
+              id={titleId}
+              className="image-viewer-title min-w-0 flex-1 truncate text-sm font-medium max-[719px]:basis-[calc(100%-64px)]"
+              title={image.alt}
+            >
+              {image.alt}
+            </span>
+            <div
+              className="image-viewer-actions flex flex-wrap items-center justify-center gap-1 max-[719px]:order-3 max-[719px]:w-full"
+              role="group"
+              aria-label="缩放图片"
+            >
+              <Tooltip content="缩小" shortcut="-">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="size-8 p-0 pointer-coarse:size-11"
+                  type="button"
+                  aria-label="缩小"
+                  disabled={scale <= MIN_ZOOM}
+                  onClick={() => changeZoom(-0.25)}
+                >
+                  <ZoomOut aria-hidden="true" size={18} />
+                </Button>
+              </Tooltip>
+              <output className="min-w-12 text-center text-xs tabular-nums text-kb-fg-muted" aria-label="缩放比例">
+                {Math.round(scale * 100)}%
+              </output>
+              <Tooltip content="放大" shortcut="+">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="size-8 p-0 pointer-coarse:size-11"
+                  type="button"
+                  aria-label="放大"
+                  disabled={scale >= MAX_ZOOM}
+                  onClick={() => changeZoom(0.25)}
+                >
+                  <ZoomIn aria-hidden="true" size={18} />
+                </Button>
+              </Tooltip>
+              <Tooltip content="适应窗口" shortcut="0">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="aria-pressed:bg-kb-tint aria-pressed:text-kb-tint-fg"
+                  type="button"
+                  aria-pressed={zoom === null}
+                  onClick={() => setZoom(null)}
+                >
+                  <RotateCcw size={16} aria-hidden="true" />
+                  适应窗口
+                </Button>
+              </Tooltip>
+              <Tooltip content="原始大小" shortcut="1">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="aria-pressed:bg-kb-tint aria-pressed:text-kb-tint-fg"
+                  type="button"
+                  aria-pressed={zoom === 1}
+                  onClick={() => setZoom(1)}
+                >
+                  原始大小
+                </Button>
+              </Tooltip>
+            </div>
+            <Button
+              ref={closeButton}
+              variant="ghost"
+              size="sm"
+              className="size-8 p-0 pointer-coarse:size-11"
+              type="button"
+              aria-label="关闭查看器"
+              title="关闭查看器 (Esc)"
+              onClick={requestClose}
+            >
+              <X aria-hidden="true" size={20} />
+            </Button>
+          </header>
+        </TooltipProvider>
+        <div className="relative flex min-h-0 flex-1 flex-col">
           <div
-            className="image-viewer-actions flex flex-wrap items-center justify-center gap-1 max-[719px]:order-3 max-[719px]:w-full"
-            role="group"
-            aria-label="缩放图片"
+            className={`image-viewer-canvas bg-kb-surface min-h-0 flex-1 overflow-auto overscroll-contain pb-[env(safe-area-inset-bottom)] focus-visible:outline-offset-[-3px] ${panning ? 'cursor-grabbing select-none' : canPan ? 'cursor-grab' : 'cursor-zoom-in'}`}
+            ref={setViewport}
+            tabIndex={0}
+            aria-label="图片画布，可滚动、缩放或拖动查看"
+            onPointerDown={event => {
+              if (event.button !== 0 || event.pointerType !== 'mouse' || !canPan || !viewport) return;
+              event.preventDefault();
+              event.currentTarget.setPointerCapture?.(event.pointerId);
+              panState.current = {
+                pointerId: event.pointerId,
+                x: event.clientX,
+                y: event.clientY,
+                left: viewport.scrollLeft,
+                top: viewport.scrollTop,
+              };
+              setPanning(true);
+            }}
+            onPointerMove={event => {
+              const current = panState.current;
+              if (!current || current.pointerId !== event.pointerId || !viewport) return;
+              viewport.scrollLeft = current.left - (event.clientX - current.x);
+              viewport.scrollTop = current.top - (event.clientY - current.y);
+            }}
+            onPointerUp={event => {
+              if (panState.current?.pointerId !== event.pointerId) return;
+              panState.current = null;
+              setPanning(false);
+            }}
+            onPointerCancel={() => {
+              panState.current = null;
+              setPanning(false);
+            }}
+            onLostPointerCapture={() => {
+              panState.current = null;
+              setPanning(false);
+            }}
+            onDoubleClick={event => {
+              event.preventDefault();
+              toggleDoubleClickZoom(event.clientX, event.clientY);
+            }}
           >
-            <Button
-              variant="ghost"
-              size="sm"
-              className="size-8 p-0 pointer-coarse:size-11"
-              type="button"
-              aria-label="缩小"
-              disabled={scale <= 0.1}
-              onClick={() => changeZoom(-0.25)}
-            >
-              <ZoomOut aria-hidden="true" size={18} />
-            </Button>
-            <output className="min-w-12 text-center text-xs tabular-nums text-kb-fg-muted" aria-label="缩放比例">
-              {Math.round(scale * 100)}%
-            </output>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="size-8 p-0 pointer-coarse:size-11"
-              type="button"
-              aria-label="放大"
-              disabled={scale >= 4}
-              onClick={() => changeZoom(0.25)}
-            >
-              <ZoomIn aria-hidden="true" size={18} />
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="aria-pressed:bg-kb-tint aria-pressed:text-kb-tint-fg"
-              type="button"
-              aria-pressed={zoom === null}
-              onClick={() => setZoom(null)}
-            >
-              <RotateCcw size={16} aria-hidden="true" />
-              适应窗口
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="aria-pressed:bg-kb-tint aria-pressed:text-kb-tint-fg"
-              type="button"
-              aria-pressed={zoom === 1}
-              onClick={() => setZoom(1)}
-            >
-              原始大小
-            </Button>
+            <div className="image-viewer-surface box-border flex min-h-full min-w-full w-max p-4">
+              <img
+                ref={media}
+                className="m-auto block shrink-0 max-w-none object-contain"
+                {...image}
+                draggable={false}
+                style={natural.width ? { width: natural.width * scale, height: natural.height * scale } : undefined}
+                onLoad={event =>
+                  setNatural({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })
+                }
+              />
+            </div>
           </div>
-          <Button
-            ref={closeButton}
-            variant="ghost"
-            size="sm"
-            className="size-8 p-0 pointer-coarse:size-11"
-            type="button"
-            aria-label="关闭查看器"
-            onClick={requestClose}
+          <div
+            aria-hidden="true"
+            className={`kb-glass pointer-events-none absolute right-4 bottom-3 hidden items-center gap-2 rounded-full border border-kb-line px-3 py-1 text-[11px] text-kb-fg-muted shadow-kb-card transition-opacity duration-150 sm:flex ${panning ? 'opacity-30' : 'opacity-85'}`}
           >
-            <X aria-hidden="true" size={20} />
-          </Button>
-        </header>
-        <div
-          className="image-viewer-canvas bg-kb-surface min-h-0 flex-1 overflow-auto overscroll-contain pb-[env(safe-area-inset-bottom)] focus-visible:outline-offset-[-3px]"
-          ref={setViewport}
-          tabIndex={0}
-          aria-label="图片画布，可滚动查看"
-        >
-          <div className="image-viewer-surface box-border flex min-h-full min-w-full w-max p-4">
-            <img
-              ref={media}
-              className="m-auto block shrink-0 max-w-none object-contain"
-              {...image}
-              draggable={false}
-              style={natural.width ? { width: natural.width * scale, height: natural.height * scale } : undefined}
-              onLoad={event =>
-                setNatural({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })
-              }
-            />
+            <span>滚轮 / 双指缩放</span>
+            <span className="text-kb-fg-faint">·</span>
+            <span>拖动平移</span>
+            <span className="text-kb-fg-faint">·</span>
+            <span>双击缩放/还原</span>
           </div>
         </div>
       </DialogContent>

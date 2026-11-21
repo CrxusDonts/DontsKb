@@ -331,6 +331,11 @@ export function DocumentRoutePending() {
   return <RouteShellSkeleton variant="document" label="正在载入文档…" />;
 }
 
+export function KnowledgeRoutePending() {
+  const isDocument = typeof window !== 'undefined' && window.location.pathname.startsWith('/documents/');
+  return isDocument ? <DocumentRoutePending /> : <HomeRoutePending />;
+}
+
 export function CapturesRoutePending() {
   return <RouteShellSkeleton variant="captures" label="正在载入收集箱…" />;
 }
