@@ -415,7 +415,7 @@ export function CaptureWorkbench({
                   delete next.kind;
                   applyFilters(next);
                 }}
-                className="inline-flex items-center gap-1 rounded-full border border-kb-line bg-kb-surface px-2.5 py-0.5 text-kb-fg hover:border-kb-line-strong"
+                className="inline-flex cursor-pointer appearance-none items-center gap-1 rounded-full border border-solid border-kb-line bg-kb-surface px-2.5 py-0.5 text-kb-fg hover:border-kb-line-strong"
               >
                 <span>类型：{captureKindNames[filters.kind]}</span>
                 <X size={11} aria-hidden />
@@ -429,7 +429,7 @@ export function CaptureWorkbench({
                   delete next.tag;
                   applyFilters(next);
                 }}
-                className="inline-flex items-center gap-1 rounded-full border border-kb-primary/30 bg-kb-tint px-2.5 py-0.5 text-kb-tint-fg"
+                className="inline-flex cursor-pointer appearance-none items-center gap-1 rounded-full border border-solid border-kb-primary/30 bg-kb-tint px-2.5 py-0.5 text-kb-tint-fg"
               >
                 <span>#{filters.tag}</span>
                 <X size={11} aria-hidden />

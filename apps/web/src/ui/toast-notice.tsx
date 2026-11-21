@@ -1,7 +1,7 @@
+import { IconButton } from '@dontskb/ui/kit/button';
 import { X as XIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { IconButton } from '@dontskb/ui/kit/button';
 
 export function toastViewport(): HTMLElement {
   const existing = document.getElementById('dontskb-toast-viewport');
@@ -9,7 +9,7 @@ export function toastViewport(): HTMLElement {
   const viewport = document.createElement('div');
   viewport.id = 'dontskb-toast-viewport';
   viewport.className =
-    'fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-[90] mx-auto flex max-h-[calc(100dvh-2rem)] flex-col items-center gap-2 overflow-y-auto pointer-events-none font-kb-ui';
+    'fixed inset-x-4 max-md:top-[calc(3.5rem+env(safe-area-inset-top))] md:bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-[90] mx-auto flex max-h-[calc(100dvh-2rem)] flex-col items-center gap-2 overflow-y-auto pointer-events-none font-kb-ui';
   document.body.append(viewport);
   return viewport;
 }

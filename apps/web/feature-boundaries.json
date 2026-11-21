@@ -37,7 +37,7 @@
     "features/captures/composing/mobile-share-inbox.tsx",
     "features/captures/listing/capture-copy.ts",
     "features/captures/listing/capture-filter-model.ts",
-    "features/captures/listing/inbox-sidebar.tsx"
+    "features/captures/listing/capture-sidebar.tsx"
   ],
   "personal-agent": [
     "features/personal-agent/agent-page.tsx",

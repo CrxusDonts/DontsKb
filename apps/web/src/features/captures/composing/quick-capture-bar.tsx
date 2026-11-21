@@ -437,7 +437,7 @@ export function QuickCaptureBar({
 
   return (
     <div
-      className={`@container mx-[18px] mt-3.5 mb-1.5 rounded-[14px] border bg-kb-surface px-3.5 py-3 transition-[border-color,box-shadow,background-color] duration-(--kb-dur-overlay) focus-within:border-kb-primary/50 focus-within:ring-3 focus-within:ring-kb-ring motion-reduce:transition-none ${dragging ? 'border-kb-primary bg-kb-tint/40 ring-3 ring-kb-ring' : 'border-kb-line'}`}
+      className={`@container rounded-[14px] border border-solid bg-kb-surface px-3.5 py-3 transition-[border-color,box-shadow,background-color] duration-(--kb-dur-overlay) focus-within:border-kb-primary/50 focus-within:ring-3 focus-within:ring-kb-ring motion-reduce:transition-none ${dragging ? 'border-kb-primary bg-kb-tint/40 ring-3 ring-kb-ring' : 'border-kb-line'}`}
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
@@ -499,7 +499,7 @@ export function QuickCaptureBar({
                     type="button"
                     aria-label="移除图片"
                     onClick={() => removeUploadedAsset(assetId)}
-                    className="absolute top-0.5 right-0.5 grid size-5 place-items-center rounded-full bg-kb-fg/75 text-kb-surface opacity-0 transition-opacity hover:bg-kb-fg group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+                    className="absolute top-0.5 right-0.5 grid size-5 cursor-pointer appearance-none place-items-center rounded-full border-0 bg-kb-fg/75 p-0 text-kb-surface opacity-0 transition-opacity hover:bg-kb-fg group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
                   >
                     <X className="size-3" aria-hidden />
                   </button>
@@ -510,7 +510,7 @@ export function QuickCaptureBar({
           {draft.uploads.map(item => (
             <div
               key={item.id}
-              className={`relative size-12 overflow-hidden rounded-[10px] border bg-kb-subtle ${item.status === 'failed' ? 'border-kb-danger' : 'border-kb-line'}`}
+              className={`relative size-12 overflow-hidden rounded-[10px] border border-solid bg-kb-subtle ${item.status === 'failed' ? 'border-kb-danger' : 'border-kb-line'}`}
             >
               <LocalFileThumb file={item.file} />
               <div className="absolute inset-0 flex items-center justify-center bg-kb-fg/45 text-kb-surface">
@@ -522,7 +522,7 @@ export function QuickCaptureBar({
                     aria-label="重试上传"
                     disabled={locked}
                     onClick={() => void uploadItem(item.id)}
-                    className="grid size-6 place-items-center rounded-full bg-kb-danger text-white"
+                    className="grid size-6 cursor-pointer appearance-none place-items-center rounded-full border-0 bg-kb-danger p-0 text-white"
                   >
                     <RotateCw className="size-3.5" aria-hidden />
                   </button>
@@ -533,7 +533,7 @@ export function QuickCaptureBar({
                   type="button"
                   aria-label="取消上传"
                   onClick={() => removePendingUpload(item.id)}
-                  className="absolute top-0.5 right-0.5 grid size-4 place-items-center rounded-full bg-kb-fg/80 text-kb-surface"
+                  className="absolute top-0.5 right-0.5 grid size-4 cursor-pointer appearance-none place-items-center rounded-full border-0 bg-kb-fg/80 p-0 text-kb-surface"
                 >
                   <X className="size-2.5" aria-hidden />
                 </button>
@@ -556,7 +556,7 @@ export function QuickCaptureBar({
                   type="button"
                   aria-label={`移除标签：${tag}`}
                   onClick={() => removeTag(tag)}
-                  className="grid size-4 place-items-center rounded-full hover:bg-kb-primary/15"
+                  className="grid size-4 cursor-pointer appearance-none place-items-center rounded-full border-0 bg-transparent p-0 text-inherit hover:bg-kb-primary/15"
                 >
                   <X className="size-3" aria-hidden />
                 </button>

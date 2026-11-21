@@ -678,7 +678,7 @@ function OwnedCaptureComposer({
                                   : dismissed;
                               edit({ tags: nextManual, dismissedTags: nextDismissed });
                             }}
-                            className="grid size-4 place-items-center rounded-full hover:bg-kb-primary/15"
+                            className="grid size-4 cursor-pointer appearance-none place-items-center rounded-full border-0 bg-transparent p-0 text-inherit hover:bg-kb-primary/15"
                           >
                             <XIcon size={11} aria-hidden="true" />
                           </button>

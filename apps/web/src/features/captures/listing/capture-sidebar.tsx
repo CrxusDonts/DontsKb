@@ -94,10 +94,10 @@ export function CaptureSidebar({
               aria-current={selectedView ? 'page' : undefined}
               disabled={controller?.frozen}
               onClick={() => applyFilter({ view: item.view, ...(filters.q ? { q: filters.q } : {}) })}
-              className={`flex h-8 w-full items-center gap-2.5 rounded-kb-control px-2.5 text-left text-[13px] transition-colors ${
+              className={`flex h-8 w-full cursor-pointer appearance-none items-center gap-2.5 rounded-kb-control border-0 px-2.5 text-left text-[13px] transition-colors ${
                 selectedView
                   ? 'bg-kb-tint font-medium text-kb-tint-fg'
-                  : 'text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg'
+                  : 'bg-transparent text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg'
               }`}
             >
               <Icon size={15} className="shrink-0 opacity-85" aria-hidden />
@@ -128,7 +128,7 @@ export function CaptureSidebar({
                   const { kind: _dropped, ...rest } = filters;
                   applyFilter(active ? rest : { ...filters, kind: item.kind });
                 }}
-                className={`flex h-7 items-center gap-1.5 rounded-kb-control border px-2 text-[12px] transition-colors ${
+                className={`flex h-7 cursor-pointer appearance-none items-center gap-1.5 rounded-kb-control border border-solid px-2 text-[12px] transition-colors ${
                   active
                     ? 'border-kb-primary/35 bg-kb-tint font-medium text-kb-tint-fg'
                     : 'border-transparent bg-transparent text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg'
@@ -152,7 +152,7 @@ export function CaptureSidebar({
                 const { tag: _dropped, ...rest } = filters;
                 applyFilter(rest);
               }}
-              className="text-[11px] font-normal text-kb-primary hover:underline"
+              className="cursor-pointer appearance-none border-0 bg-transparent p-0 text-[11px] font-normal text-kb-primary hover:underline"
             >
               清除
             </button>
@@ -172,7 +172,7 @@ export function CaptureSidebar({
                       const { tag: _dropped, ...rest } = filters;
                       applyFilter(active ? rest : { ...filters, tag: tag.name });
                     }}
-                    className={`inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-[11.5px] transition-colors ${
+                    className={`inline-flex max-w-full cursor-pointer appearance-none items-center gap-1 rounded-full border border-solid px-2 py-0.5 text-[11.5px] transition-colors ${
                       active
                         ? 'border-kb-primary/35 bg-kb-tint font-medium text-kb-tint-fg'
                         : 'border-kb-line bg-kb-surface text-kb-fg-muted hover:border-kb-line-strong hover:text-kb-fg'

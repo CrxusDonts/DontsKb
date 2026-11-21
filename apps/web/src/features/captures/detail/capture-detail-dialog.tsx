@@ -480,15 +480,15 @@ export function CaptureDetailDialog({
           <DialogTitle className="sr-only">{copy?.title ?? '收集详情'}</DialogTitle>
 
           {/* 顶部灯箱工具栏 */}
-          <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-kb-line px-4">
-            <div className="flex min-w-0 items-center gap-2">
+          <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-kb-line px-3 sm:gap-3 sm:px-4">
+            <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
               {detail && (
-                <span className="rounded-full bg-kb-subtle px-2.5 py-0.5 text-[11.5px] font-medium text-kb-fg-muted">
+                <span className="shrink-0 whitespace-nowrap rounded-full bg-kb-subtle px-2.5 py-0.5 text-[11.5px] font-medium text-kb-fg-muted">
                   {captureKindLabels[detail.kind]}
                 </span>
               )}
               {items.length > 1 && onSelectId && (
-                <div className="flex items-center gap-0.5 text-kb-fg-muted">
+                <div className="flex shrink-0 items-center gap-0.5 text-kb-fg-muted">
                   <IconButton
                     size="sm"
                     label="上一张卡片 (K)"
@@ -496,7 +496,7 @@ export function CaptureDetailDialog({
                     onClick={() => prevItem && onSelectId(prevItem.id)}
                     icon={<ChevronLeft size={16} aria-hidden />}
                   />
-                  <span className="px-1 text-[11.5px] tabular-nums text-kb-fg-faint">
+                  <span className="shrink-0 whitespace-nowrap px-1 text-[11.5px] tabular-nums text-kb-fg-faint">
                     {currentIndex >= 0 ? `${currentIndex + 1} / ${items.length}` : ''}
                   </span>
                   <IconButton
@@ -514,7 +514,7 @@ export function CaptureDetailDialog({
                   target="_blank"
                   rel="noopener noreferrer"
                   referrerPolicy="no-referrer"
-                  className="inline-flex min-w-0 items-center gap-1 rounded-kb-control px-2 py-1 text-[12px] text-kb-fg-muted transition-colors hover:bg-kb-subtle hover:text-kb-primary"
+                  className="hidden min-w-0 items-center gap-1 rounded-kb-control px-2 py-1 text-[12px] text-kb-fg-muted transition-colors hover:bg-kb-subtle hover:text-kb-primary sm:inline-flex"
                 >
                   <span className="max-w-[200px] truncate">{hostname || detail.sourceUrl}</span>
                   <ExternalLink size={12} className="shrink-0" aria-hidden />
@@ -522,7 +522,7 @@ export function CaptureDetailDialog({
               )}
             </div>
 
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
               <TooltipProvider delayDuration={300}>
                 {detail && !trashed && (
                   <>
@@ -532,7 +532,7 @@ export function CaptureDetailDialog({
                         variant={detail.pinned ? 'secondary' : 'ghost'}
                         disabled={actionBusy}
                         onClick={() => void togglePin()}
-                        className={detail.pinned ? 'text-kb-primary' : ''}
+                        className={`shrink-0 whitespace-nowrap ${detail.pinned ? 'text-kb-primary' : ''}`}
                       >
                         <Star size={14} className={detail.pinned ? 'fill-current' : ''} aria-hidden />
                         <span className="hidden sm:inline">{detail.pinned ? '已星标' : '星标'}</span>
@@ -540,16 +540,33 @@ export function CaptureDetailDialog({
                     </Tooltip>
 
                     <Tooltip content={detail.archived ? '取消归档' : '归档'}>
-                      <Button size="sm" variant="ghost" disabled={actionBusy} onClick={() => void toggleArchive()}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={actionBusy}
+                        onClick={() => void toggleArchive()}
+                        className="shrink-0 whitespace-nowrap"
+                      >
                         {detail.archived ? <ArchiveRestore size={14} aria-hidden /> : <Archive size={14} aria-hidden />}
                         <span className="hidden sm:inline">{detail.archived ? '取消归档' : '归档'}</span>
                       </Button>
                     </Tooltip>
 
                     {onAskAgent && (
-                      <Button size="sm" variant="secondary" onClick={() => onAskAgent(detail)}>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        aria-label="问问 Agent"
+                        onClick={() => onAskAgent(detail)}
+                        className="shrink-0 whitespace-nowrap"
+                      >
                         <Bot size={14} aria-hidden />
-                        <span>问问 Agent</span>
+                        <span aria-hidden="true" className="hidden sm:inline">
+                          问问 Agent
+                        </span>
+                        <span aria-hidden="true" className="sm:hidden">
+                          Agent
+                        </span>
                       </Button>
                     )}
                   </>
@@ -669,7 +686,7 @@ export function CaptureDetailDialog({
               {/* 左栏：视觉/正文阅读器 */}
               <section
                 aria-label="内容阅读区"
-                className="flex min-h-0 flex-col gap-4 overflow-y-auto border-b border-kb-line bg-kb-bg/35 p-5 md:border-r md:border-b-0 md:p-6"
+                className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto border-b border-kb-line bg-kb-bg/35 p-5 md:border-r md:border-b-0 md:p-6"
               >
                 {detail.kind === 'image' && (
                   <div className="flex flex-col gap-4">
@@ -713,7 +730,7 @@ export function CaptureDetailDialog({
                             onClick={() => setActiveAssetIndex(index)}
                             aria-label={`查看第 ${index + 1} 张图片`}
                             aria-pressed={index === activeAssetIndex}
-                            className={`size-14 overflow-hidden rounded-kb-control border-2 transition ${
+                            className={`size-14 cursor-pointer appearance-none overflow-hidden rounded-kb-control border-2 border-solid bg-transparent p-0 transition ${
                               index === activeAssetIndex
                                 ? 'border-kb-primary'
                                 : 'border-kb-line opacity-75 hover:opacity-100'
@@ -733,7 +750,7 @@ export function CaptureDetailDialog({
                 )}
 
                 {detail.kind === 'link' && (
-                  <div className="flex flex-col gap-4">
+                  <div className="flex min-w-0 flex-col gap-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <Segmented
                         aria-label="链接内容视图"
@@ -765,7 +782,7 @@ export function CaptureDetailDialog({
 
                     {linkViewMode === 'reader' ? (
                       hasReadable && detail.snapshot?.readableMarkdown ? (
-                        <div className="rounded-kb-card border border-kb-line bg-kb-surface px-5 py-5">
+                        <div className="min-w-0 rounded-kb-card border border-kb-line bg-kb-surface px-5 py-5">
                           {(detail.snapshot.siteName || detail.snapshot.author || detail.snapshot.fetchedAt) && (
                             <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-kb-line pb-3 text-xs text-kb-fg-faint">
                               {detail.snapshot.siteName && <span>{detail.snapshot.siteName}</span>}
@@ -784,7 +801,7 @@ export function CaptureDetailDialog({
                               ? '正在提取网页正文，稍等片刻即可在站内纯净阅读。'
                               : detail.snapshot?.status === 'failed'
                                 ? `网页快照抓取失败${detail.snapshot.errorCode ? `（${detail.snapshot.errorCode}）` : ''}，可点击右上“重新抓取”重试，或打开原始网页查看。`
-                                : '该网页暂无站内提取正文，已保留原始链接与收集备注。'}
+                                : '该网页暂无站内提取正文，已保留原始链接与收集内容。'}
                           </p>
                           {detail.rawText.trim() && (
                             <p className="whitespace-pre-wrap rounded-kb-control bg-kb-subtle p-3.5 text-[13.5px] leading-6 text-kb-fg">
@@ -965,7 +982,7 @@ export function CaptureDetailDialog({
                               disabled={tagBusy}
                               aria-label={`删除标签 ${tag.name}`}
                               onClick={() => void handleRemoveTag(tag.name)}
-                              className="grid size-4 place-items-center rounded-full text-kb-fg-faint hover:bg-kb-fg/10 hover:text-kb-fg"
+                              className="grid size-4 cursor-pointer appearance-none place-items-center rounded-full border-0 bg-transparent p-0 text-kb-fg-faint hover:bg-kb-fg/10 hover:text-kb-fg"
                             >
                               <X size={11} aria-hidden />
                             </button>
@@ -1023,7 +1040,7 @@ export function CaptureDetailDialog({
                       <button
                         type="button"
                         onClick={() => setEnrichmentExpanded(v => !v)}
-                        className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-kb-fg"
+                        className="inline-flex cursor-pointer appearance-none items-center gap-1.5 border-0 bg-transparent p-0 text-[12.5px] font-medium text-kb-fg"
                       >
                         <Sparkles size={13} className="text-kb-primary" aria-hidden />
                         <span>AI 理解与摘要</span>
@@ -1104,7 +1121,7 @@ export function CaptureDetailDialog({
                                         setEditingEntryId(entry.id);
                                         setEditingEntryText(entry.body);
                                       }}
-                                      className="rounded p-1 text-kb-fg-faint hover:bg-kb-subtle hover:text-kb-fg"
+                                      className="cursor-pointer appearance-none rounded border-0 bg-transparent p-1 text-kb-fg-faint hover:bg-kb-subtle hover:text-kb-fg"
                                     >
                                       <Pencil size={12} aria-hidden />
                                     </button>
@@ -1113,7 +1130,7 @@ export function CaptureDetailDialog({
                                       aria-label="删除追记"
                                       disabled={entryBusy}
                                       onClick={() => void handleDeleteEntry(entry.id)}
-                                      className="rounded p-1 text-kb-fg-faint hover:bg-kb-danger-tint hover:text-kb-danger"
+                                      className="cursor-pointer appearance-none rounded border-0 bg-transparent p-1 text-kb-fg-faint hover:bg-kb-danger-tint hover:text-kb-danger"
                                     >
                                       <Trash2 size={12} aria-hidden />
                                     </button>

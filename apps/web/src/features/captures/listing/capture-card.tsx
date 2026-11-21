@@ -91,7 +91,7 @@ function CardTagList({
               event.stopPropagation();
               onTagClick?.(tag.name);
             }}
-            className="inline-flex min-w-0 items-center gap-0.5 truncate hover:text-kb-fg"
+            className="inline-flex min-w-0 cursor-pointer appearance-none items-center gap-0.5 truncate border-0 bg-transparent p-0 text-inherit hover:text-kb-fg"
             title={tag.origin === 'ai' ? 'AI 自动标签（点击筛选）' : '点击筛选标签'}
           >
             {tag.origin === 'ai' && <Sparkles size={10} className="shrink-0 text-kb-primary" aria-label="AI 标签" />}
@@ -105,7 +105,7 @@ function CardTagList({
                 event.stopPropagation();
                 onRemoveTag(tag.name);
               }}
-              className="grid size-3.5 shrink-0 place-items-center rounded-full text-kb-fg-faint opacity-70 hover:bg-kb-fg/10 hover:text-kb-fg sm:opacity-0 sm:group-hover/tag:opacity-100 sm:focus-visible:opacity-100"
+              className="grid size-3.5 shrink-0 cursor-pointer appearance-none place-items-center rounded-full border-0 bg-transparent p-0 text-kb-fg-faint opacity-70 hover:bg-kb-fg/10 hover:text-kb-fg sm:opacity-0 sm:group-hover/tag:opacity-100 sm:focus-visible:opacity-100"
             >
               <X size={10} aria-hidden />
             </button>
@@ -209,7 +209,7 @@ export const CaptureCardView = memo(function CaptureCardView({
         type="button"
         aria-label={`打开收集：${title}`}
         onClick={() => onOpen(capture)}
-        className="absolute inset-0 z-0 rounded-[12px] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-kb-primary"
+        className="absolute inset-0 z-0 cursor-pointer appearance-none rounded-[12px] border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-kb-primary"
       />
 
       {/* 顶部星标徽标（常驻柔和提示） */}
@@ -314,7 +314,7 @@ export const CaptureCardView = memo(function CaptureCardView({
 
       {/* 卡片主体（按 4 种卡片类型差异化呈现） */}
       {capture.kind === 'image' && (
-        <div className="pointer-events-none flex flex-col">
+        <div className="pointer-events-none relative z-[1] flex flex-col">
           <ImageGalleryMedia assets={capture.assets} title={title} />
           {(capture.rawText.trim() ||
             capture.enrichment?.imageCaption?.trim() ||
@@ -345,7 +345,7 @@ export const CaptureCardView = memo(function CaptureCardView({
       )}
 
       {capture.kind === 'link' && (
-        <div className="pointer-events-none flex flex-col">
+        <div className="pointer-events-none relative z-[1] flex flex-col">
           {capture.snapshot?.coverAssetId ? (
             <div
               className="w-full overflow-hidden border-b border-kb-line bg-kb-subtle"
@@ -439,7 +439,7 @@ export const CaptureCardView = memo(function CaptureCardView({
       )}
 
       {capture.kind === 'quote' && (
-        <div className="pointer-events-none flex flex-col gap-2.5 p-4">
+        <div className="pointer-events-none relative z-[1] flex flex-col gap-2.5 p-4">
           <blockquote className="line-clamp-6 border-l-2 border-kb-primary/65 pl-3 text-[13.5px] leading-[1.7] text-kb-fg">
             {capture.rawText.trim() || summary}
           </blockquote>
@@ -461,7 +461,7 @@ export const CaptureCardView = memo(function CaptureCardView({
       )}
 
       {capture.kind === 'note' && (
-        <div className="pointer-events-none flex flex-col">
+        <div className="pointer-events-none relative z-[1] flex flex-col">
           {capture.assets.length > 0 && <ImageGalleryMedia assets={capture.assets} title={title} />}
           <div className="flex flex-col gap-2.5 p-4">
             {capture.title?.trim() && (

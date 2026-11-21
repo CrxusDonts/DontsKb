@@ -75,15 +75,15 @@ export async function runExtensionAcceptance({
     );
     popup = await opened;
     await popup.waitForLoadState();
-    await popup.getByLabel('备注（可选）').fill('ExtensionCaptureNeedle');
+    await popup.getByLabel('追记（可选）').fill('ExtensionCaptureNeedle');
     await popup.getByRole('button', { name: '收藏', exact: true }).click();
     await expect(popup.getByRole('button', { name: '打开卡片', exact: true })).toBeVisible();
-    const captures = await call('GET', '/api/v1/captures?source=extension&page=1&pageSize=50', undefined, token);
-    const saved = captures.items.find(item => item.note === 'ExtensionCaptureNeedle');
+    const captures = await call('GET', '/api/v1/captures?view=all&kind=link&limit=50', undefined, token);
+    const saved = captures.items.find(item => item.latestEntry?.body === 'ExtensionCaptureNeedle');
     assert.ok(saved, 'Java must persist the real extension submission');
     assert.equal(saved.sourceUrl, publicPostUrl);
-    assert.equal(saved.source, 'extension');
-    assert.equal(saved.rawText, '');
+    assert.equal(saved.snapshot?.origin, 'extension');
+    assert.equal(saved.entryCount, 1);
     assert.equal(saved.revision, 1);
     checks.push('built MV3 extension authorizes through real Web and saves a public article to Java captures');
   } finally {

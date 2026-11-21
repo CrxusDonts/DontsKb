@@ -270,7 +270,7 @@ try {
 
   await page.getByRole('link', { name: '收集箱', exact: true }).first().click();
   await expect(page.getByText('收集箱', { exact: true }).first()).toBeVisible();
-  await page.getByRole('button', { name: '添加图片或文件', exact: true }).click();
+  await page.getByRole('button', { name: '添加标题或追记', exact: true }).click();
   const composer = page.getByRole('dialog', { name: '收集', exact: true });
   await composer.getByRole('textbox', { name: '收集内容', exact: true }).fill('ClientCaptureNeedle 真实收集');
   const captureCreation = page.waitForResponse(
@@ -284,49 +284,51 @@ try {
   checks.push('existing capture composer persists and workbench reloads a real Java capture');
   await captureScreen('capture-workbench');
 
-  await page.getByRole('checkbox', { name: '选择：ClientCaptureNeedle 真实收集', exact: true }).check();
-  await page.getByRole('button', { name: '合并成新文章', exact: true }).click();
-  await page.getByRole('textbox', { name: '整理页面标题', exact: true }).fill('真实材料整理页面');
-  const beforeConversion = (await call('GET', '/api/v1/documents', undefined, token)).length;
-  await page.getByRole('button', { name: '生成预览', exact: true }).click();
-  await expect(page.getByRole('button', { name: '确认生成页面', exact: true })).toBeEnabled();
-  assert.equal((await call('GET', '/api/v1/documents', undefined, token)).length, beforeConversion);
-  await page.getByRole('button', { name: '确认生成页面', exact: true }).click();
-  await expect(page.getByRole('heading', { name: '整理完成', exact: true })).toBeVisible();
-  await page.getByRole('link', { name: '打开页面', exact: true }).click();
-  await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue('真实材料整理页面');
+  const beforePromotion = (await call('GET', '/api/v1/documents', undefined, token)).length;
+  await page.getByRole('button', { name: '打开收集：ClientCaptureNeedle 真实收集', exact: false }).click();
+  await page.getByRole('button', { name: '更多操作', exact: true }).click();
+  const promoteResponse = page.waitForResponse(
+    response =>
+      new URL(response.url()).pathname.endsWith('/promote-document') && response.request().method() === 'POST',
+  );
+  await page.getByRole('menuitem', { name: '一键转为知识库文章', exact: true }).click();
+  assert.equal((await promoteResponse).status(), 201, 'Promote capture to document must persist');
+  await expect(page.getByRole('textbox', { name: '页面标题', exact: true })).toHaveValue(
+    'ClientCaptureNeedle 真实收集',
+  );
   await expect(page.getByRole('textbox', { name: '正文编辑器', exact: true })).toContainText('ClientCaptureNeedle');
-  checks.push('existing capture workflow previews without writes then confirms a native knowledge page');
+  assert.equal((await call('GET', '/api/v1/documents', undefined, token)).length, beforePromotion + 1);
+  checks.push('existing capture promotes directly into a native knowledge page');
 
   const metadataSource = origin + '/metadata-private-test';
   const metadataCapture = await call(
     'POST',
     '/api/v1/captures',
-    { clientOperationId: randomUUID(), source: 'web', rawText: metadataSource, userTitle: '真实网页预览验收' },
+    {
+      clientOperationId: randomUUID(),
+      rawText: metadataSource,
+      sourceUrl: metadataSource,
+      title: '真实网页快照验收',
+    },
     token,
     201,
   );
   await page.goto(origin + '/captures/' + metadataCapture.id);
-  const metadataPanel = page.getByRole('region', { name: '链接预览', exact: true });
-  await expect(metadataPanel.getByText('预览不可用 ·', { exact: true })).toBeVisible();
   const metadataRetry = page.waitForResponse(
     response =>
-      new URL(response.url()).pathname === `/api/v1/captures/${metadataCapture.id}/url-preview` &&
+      new URL(response.url()).pathname === `/api/v1/captures/${metadataCapture.id}/refresh-snapshot` &&
       response.request().method() === 'POST',
   );
-  await metadataPanel.getByRole('button', { name: '重试', exact: true }).click();
+  await page.getByRole('button', { name: '重新抓取', exact: true }).click();
   assert.equal((await metadataRetry).status(), 200);
   await expect
-    .poll(
-      async () => (await call('GET', `/api/v1/captures/${metadataCapture.id}/url-preview`, undefined, token)).status,
-    )
-    .toBe('unavailable');
-  await expect(metadataPanel.getByText('预览不可用 ·', { exact: true })).toBeVisible();
+    .poll(async () => (await call('GET', `/api/v1/captures/${metadataCapture.id}`, undefined, token)).snapshot?.status)
+    .toBe('failed');
   const metadataRetained = await call('GET', '/api/v1/captures/' + metadataCapture.id, undefined, token);
   assert.equal(metadataRetained.revision, 1);
   assert.equal(metadataRetained.rawText, metadataSource);
-  assert.equal(metadataRetained.previewStatus, 'unavailable');
-  checks.push('real URL-preview worker rejects private targets and explicit UI retry retains original material');
+  assert.equal(metadataRetained.snapshot?.status, 'failed');
+  checks.push('real snapshot worker rejects private targets and explicit UI retry retains original material');
 
   const siteKey = 'browser-' + randomUUID().slice(0, 8);
   const site = await call(
