@@ -1,4 +1,3 @@
-import { isImeComposing } from '../../../ui/ime';
 import { Button as ToolbarButton } from '@dontskb/ui/kit/button';
 import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom';
 import { CellSelection } from '@tiptap/pm/tables';
@@ -15,6 +14,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { isImeComposing } from '../../../ui/ime';
 
 export function TableToolbar({ editor, isComposing }: { editor: Editor; isComposing: () => boolean }) {
   const [moreOpen, setMoreOpen] = useState(false);
@@ -86,7 +86,7 @@ export function TableToolbar({ editor, isComposing }: { editor: Editor; isCompos
       type="button"
       aria-label={label}
       disabled={!editor.can()[command]()}
-      className={`h-7 justify-start rounded-[7px] px-2 text-[12.5px] ${command.startsWith('delete') ? 'text-kb-danger' : ''}`}
+      className={`h-7 justify-start rounded-[7px] px-2 text-[12.5px] ${command.startsWith('delete') ? 'text-kb-danger hover:bg-kb-danger-tint hover:text-kb-danger' : 'hover:bg-kb-tint hover:text-kb-tint-fg'}`}
       title={label}
       onPointerDown={event => event.preventDefault()}
       onClick={() => {
@@ -108,7 +108,7 @@ export function TableToolbar({ editor, isComposing }: { editor: Editor; isCompos
     <BubbleMenu
       editor={editor}
       pluginKey="tableControls"
-      className="table-toolbar kb-glass flex max-w-[calc(100vw-24px)] items-center gap-0.5 rounded-xl border border-kb-line p-1 text-kb-fg shadow-kb-overlay"
+      className="table-toolbar kb-glass flex max-w-[calc(100vw-24px)] items-center gap-0.5 rounded-xl border border-kb-line p-1 text-kb-fg shadow-kb-overlay motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]"
       updateDelay={0}
       aria-label="表格操作"
       role="group"
@@ -145,9 +145,11 @@ export function TableToolbar({ editor, isComposing }: { editor: Editor; isCompos
         </summary>
         <div
           ref={morePanel}
-          className="table-more-actions kb-glass fixed grid max-h-[min(18rem,45vh)] w-44 overflow-auto rounded-kb-card border border-kb-line p-1.5 shadow-kb-overlay"
+          className="table-more-actions kb-glass fixed grid max-h-[min(18rem,45vh)] w-44 gap-0.5 overflow-auto rounded-kb-card border border-kb-line p-1.5 shadow-kb-overlay motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]"
         >
-          {actions.slice(2).map(button)}
+          {actions.slice(2, 8).map(button)}
+          <div role="separator" className="my-1 h-px bg-kb-line" />
+          {actions.slice(8).map(button)}
         </div>
       </details>
     </BubbleMenu>

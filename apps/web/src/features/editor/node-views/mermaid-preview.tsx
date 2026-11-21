@@ -1,3 +1,4 @@
+import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { useEffect, useState } from 'react';
 import { ZoomableImage } from '../../media/image-viewer';
 import { renderMermaid } from './mermaid-renderer';
@@ -47,12 +48,18 @@ export function MermaidPreview({
     );
   if (!preview || preview.source !== source)
     return (
-      <p
-        className="mermaid-message block-feedback flex min-h-32 flex-wrap items-center justify-center gap-3 m-0 border border-dashed border-kb-control bg-kb-subtle p-4 text-kb-fg-muted wrap-anywhere rounded-[10px] text-[13px]"
+      <div
+        className="mermaid-message block-feedback flex min-h-36 flex-col items-center justify-center gap-3 m-0 rounded-[10px] border border-kb-line bg-kb-surface p-5 text-[13px] text-kb-fg-muted"
         role="status"
+        aria-busy="true"
       >
-        正在绘制图表…
-      </p>
+        <div className="flex items-center gap-3" aria-hidden="true">
+          <Skeleton className="h-9 w-24 rounded-lg" />
+          <Skeleton className="h-0.5 w-6 rounded-full bg-kb-control" />
+          <Skeleton className="h-9 w-28 rounded-lg bg-kb-subtle" />
+        </div>
+        <span className="text-xs text-kb-fg-faint">正在绘制图表…</span>
+      </div>
     );
   if ('error' in preview)
     return (

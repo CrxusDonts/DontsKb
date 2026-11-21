@@ -1,13 +1,14 @@
-import { isImeComposing } from '../../ui/ime';
 import { buildDiagramReplacement, Diagram } from '@dontskb/editor';
 import { Button } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent } from '@dontskb/ui/kit/dialog';
+import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { closeHistory } from '@tiptap/pm/history';
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
 import { Pencil, Workflow, X } from 'lucide-react';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { confirmAction } from '../../ui/confirm-action';
+import { isImeComposing } from '../../ui/ime';
 import { type AssetApi, type AssetMetadata, createAssetApi } from '../assets/asset-api';
 import { useAssetContent, useProtectedImage } from '../assets/asset-content';
 import { ImagePresentationFrame } from '../assets/image-controls';
@@ -43,18 +44,29 @@ function Preview({
       referrerPolicy="no-referrer"
       onError={() => image.onError(image.version)}
     />
-  ) : (
+  ) : image.error ? (
     <p
-      className={`block-feedback flex min-h-32 flex-wrap items-center justify-center gap-3 m-0 rounded-lg border border-dashed p-4 text-sm wrap-anywhere${image.error ? ' border-kb-danger bg-kb-danger-tint text-kb-danger' : ' border-kb-control bg-kb-subtle text-kb-fg-muted'}`}
-      role={image.error ? 'alert' : 'status'}
+      className="block-feedback flex min-h-32 flex-wrap items-center justify-center gap-3 m-0 rounded-lg border border-dashed border-kb-danger bg-kb-danger-tint p-4 text-sm text-kb-danger wrap-anywhere"
+      role="alert"
     >
-      {image.error ?? '正在加载图表…'}
-      {image.error && (
-        <Button size="sm" type="button" onClick={image.retry}>
-          重试
-        </Button>
-      )}
+      {image.error}
+      <Button size="sm" type="button" onClick={image.retry}>
+        重试
+      </Button>
     </p>
+  ) : (
+    <div
+      className="block-feedback flex min-h-36 flex-col items-center justify-center gap-3 m-0 rounded-lg border border-kb-line bg-kb-subtle/50 p-5 text-sm text-kb-fg-muted"
+      role="status"
+      aria-busy="true"
+    >
+      <div className="flex items-center gap-3" aria-hidden="true">
+        <Skeleton className="h-9 w-24 rounded-lg" />
+        <Skeleton className="h-0.5 w-6 rounded-full bg-kb-control" />
+        <Skeleton className="h-9 w-28 rounded-lg bg-kb-subtle" />
+      </div>
+      <span className="text-xs text-kb-fg-faint">正在加载图表…</span>
+    </div>
   );
 }
 function DiagramNodeView({ node, editor, getPos, updateAttributes }: NodeViewProps) {
@@ -131,9 +143,11 @@ function DiagramNodeView({ node, editor, getPos, updateAttributes }: NodeViewPro
               }
             />
           ) : (
-            <div className="grid min-h-44 justify-items-center content-center gap-3 rounded-[10px] bg-kb-subtle p-6 text-[13px] text-kb-fg-muted">
-              <Workflow size={32} aria-hidden="true" />
-              <p className="m-0">尚未创建图表</p>
+            <div className="grid min-h-44 justify-items-center content-center gap-2.5 rounded-[10px] border border-dashed border-kb-control/80 bg-kb-subtle/60 p-6 text-[13px] text-kb-fg-muted">
+              <span className="grid size-11 place-items-center rounded-xl bg-kb-tint text-kb-tint-fg">
+                <Workflow size={22} aria-hidden="true" />
+              </span>
+              <p className="m-0 font-medium text-kb-fg">尚未创建图表</p>
               {editable && (
                 <Button variant="primary" size="sm" onClick={() => setOpen(true)}>
                   创建图表

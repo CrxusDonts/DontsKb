@@ -1,4 +1,3 @@
-import { isImeComposing } from '../../../ui/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { DropdownMenuItem as MenuItem } from '@dontskb/ui/kit/dropdown-menu';
 import { Segmented } from '@dontskb/ui/kit/segmented';
@@ -17,10 +16,10 @@ import {
   Workflow as GraphIcon,
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { isImeComposing } from '../../../ui/ime';
 import { ImagePresentationFrame } from '../../assets/image-controls';
-import { BlockOptionsMenu } from '../menus/block-options-menu';
-
 import { useEditorEditable } from '../editability-context';
+import { BlockOptionsMenu } from '../menus/block-options-menu';
 import { MermaidPreview } from './mermaid-preview';
 import '../editor-content.css';
 import {
@@ -157,7 +156,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
         }}
       >
         <div
-          className={`code-block overflow-hidden rounded-[10px] bg-kb-subtle text-kb-fg${isMermaid ? ' mermaid-block' : ''}`}
+          className={`code-block overflow-hidden rounded-[10px] border border-solid border-kb-line bg-kb-subtle text-kb-fg${isMermaid ? ' mermaid-block' : ''}`}
           data-collapsed={isCollapsed}
           data-wrap={wrap}
           data-language={language || undefined}
@@ -292,7 +291,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                 variant="ghost"
                 size="sm"
                 type="button"
-                className="code-block-copy data-[copied=true]:text-kb-success"
+                className="code-block-copy data-[copied=true]:bg-kb-success-tint data-[copied=true]:text-kb-success"
                 data-copied={copyStatus === 'copied'}
                 onClick={() => void copyCode()}
                 aria-label="复制代码"
@@ -350,7 +349,11 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                   setSourceDrawer(value => !value);
                 }}
               >
-                <CaretRightIcon size={14} aria-hidden="true" />
+                <CaretRightIcon
+                  size={14}
+                  aria-hidden="true"
+                  className="transition-transform duration-150 ease-(--kb-ease-out) motion-reduce:transition-none"
+                />
                 {showDiagram
                   ? sourceDrawer
                     ? '收起 Mermaid DSL 片段'
@@ -374,7 +377,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
               className="code-block-footer flex min-w-0 items-center justify-between gap-1 border-t border-kb-line px-3 py-1 font-kb-ui text-[11px] text-kb-fg-muted"
               contentEditable={false}
             >
-              <span>
+              <span className="tabular-nums">
                 {lineCount} 行代码 · {new TextEncoder().encode(node.textContent).length} 字节 · UTF-8
               </span>
               {canCollapse ? (

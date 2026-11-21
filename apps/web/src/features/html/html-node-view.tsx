@@ -7,6 +7,7 @@ import {
   DropdownMenuTrigger,
   DropdownMenuItem as MenuItem,
 } from '@dontskb/ui/kit/dropdown-menu';
+import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { Textarea } from '@dontskb/ui/kit/textarea';
 import { closeHistory } from '@tiptap/pm/history';
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
@@ -391,15 +392,31 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
           {...(services?.excludedOrigins ? { excludedOrigins: services.excludedOrigins } : {})}
         />
       )
-    ) : (
-      <p className="m-0 p-4 text-sm leading-6 text-kb-fg-muted" role={current.error ? 'alert' : 'status'}>
-        {current.error ?? (signedOut ? '登录已结束，请重新登录。' : '正在加载 HTML…')}
+    ) : current.error || signedOut ? (
+      <p
+        className="m-0 flex min-h-32 flex-wrap items-center justify-center gap-3 bg-kb-danger-tint/40 p-4 text-sm leading-6 text-kb-danger"
+        role={current.error ? 'alert' : 'status'}
+      >
+        {current.error ?? '登录已结束，请重新登录。'}
         {current.error && !signedOut && (
           <Button size="sm" onClick={() => setAttempt(value => value + 1)}>
             重试
           </Button>
         )}
       </p>
+    ) : (
+      <div
+        className="flex min-h-36 flex-col items-center justify-center gap-3 bg-kb-subtle/50 p-5 text-sm text-kb-fg-muted"
+        role="status"
+        aria-busy="true"
+      >
+        <div className="w-full max-w-xs space-y-2" aria-hidden="true">
+          <Skeleton className="h-3.5 w-3/4 rounded-full" />
+          <Skeleton className="h-3 w-full rounded-full bg-kb-subtle" />
+          <Skeleton className="h-3 w-2/3 rounded-full bg-kb-subtle" />
+        </div>
+        <span className="text-xs text-kb-fg-faint">正在加载 HTML…</span>
+      </div>
     );
   return (
     <NodeViewWrapper

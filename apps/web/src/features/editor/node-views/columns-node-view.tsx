@@ -1,4 +1,3 @@
-import { isImeComposing } from '../../../ui/ime';
 import { COLUMN_RATIO_PRESETS, Columns, validColumnRatios } from '@dontskb/editor';
 import { Button as ToolbarButton } from '@dontskb/ui/kit/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
@@ -6,6 +5,7 @@ import { closeHistory } from '@tiptap/pm/history';
 import { NodeViewContent, type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
 import { Columns2, Rows2 } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { isImeComposing } from '../../../ui/ime';
 import { useEditorEditable } from '../editability-context';
 import '../editor-content.css';
 
@@ -39,7 +39,10 @@ export function ColumnsNodeView({ node, editor, getPos }: NodeViewProps) {
   return (
     <NodeViewWrapper className="columns-node group relative my-4 min-w-0" data-blockid={node.attrs.blockId}>
       {editable && (
-        <div className="flex flex-wrap items-center gap-2 pb-3 text-[13px] text-kb-fg-muted" contentEditable={false}>
+        <div
+          className={`flex flex-wrap items-center gap-2 pb-2.5 text-[13px] text-kb-fg-muted transition-opacity duration-150 motion-reduce:transition-none [@media(hover:none)]:opacity-100 ${preview ? 'opacity-100' : 'opacity-50 group-hover:opacity-100 group-focus-within:opacity-100'}`}
+          contentEditable={false}
+        >
           <span className="mr-auto inline-flex items-center gap-1.5 font-semibold max-[700px]:basis-full">
             <Columns2 size={16} aria-hidden="true" />
             {count === 2 ? '双列并排' : '三列并排'}
@@ -133,7 +136,7 @@ export function ColumnsNodeView({ node, editor, getPos }: NodeViewProps) {
           displayed.slice(0, -1).map((_, index) => (
             <div
               key={index}
-              className="column-divider absolute inset-y-2 w-3 -translate-x-1/2 cursor-col-resize touch-none rounded-sm text-kb-primary transition-colors duration-(--kb-dur-fast) hover:bg-kb-primary/15 focus-visible:bg-kb-primary/15 focus-visible:outline-1 focus-visible:outline-kb-primary max-[700px]:hidden"
+              className="column-divider group/divider absolute inset-y-1 flex w-4 -translate-x-1/2 cursor-col-resize touch-none items-center justify-center rounded-sm text-kb-primary transition-colors duration-(--kb-dur-fast) hover:bg-kb-primary/10 focus-visible:bg-kb-primary/12 focus-visible:outline-1 focus-visible:outline-kb-primary max-[700px]:hidden after:block after:h-7 after:w-[3px] after:rounded-full after:bg-kb-control/80 after:opacity-0 after:transition-[opacity,height,background-color] after:duration-150 group-hover:after:opacity-100 group-focus-within:after:opacity-100 hover:after:h-11 hover:after:bg-kb-primary focus-visible:after:h-11 focus-visible:after:bg-kb-primary focus-visible:after:opacity-100"
               contentEditable={false}
               role="separator"
               tabIndex={0}
@@ -190,7 +193,13 @@ export function ColumnsNodeView({ node, editor, getPos }: NodeViewProps) {
                   commit(adjust(ratios, index, event.key === 'ArrowLeft' ? -5 : 5));
                 }
               }}
-            />
+            >
+              {preview && drag.current?.index === index ? (
+                <output className="kb-glass pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md border border-kb-line px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-kb-fg shadow-kb-card">
+                  {preview.map(value => Math.round(value)).join(' : ')}
+                </output>
+              ) : null}
+            </div>
           ))}
       </div>
     </NodeViewWrapper>

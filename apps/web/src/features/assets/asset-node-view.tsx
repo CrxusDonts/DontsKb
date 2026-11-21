@@ -1,9 +1,10 @@
 import { AssetImage, Attachment, buildImageReplacement, parseAssetBlockAttributes } from '@dontskb/editor';
 import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
+import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { closeHistory } from '@tiptap/pm/history';
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tiptap/react';
-import { Download, FileArchive, FileText } from 'lucide-react';
+import { Download, FileArchive, FileText, LoaderCircle } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { getPlatform } from '../../platform/runtime';
 import { useEditorEditable } from '../editor/editability-context';
@@ -166,12 +167,14 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
         <div className="media-block-viewport">
           {image.url === undefined ? (
             image.error === undefined ? (
-              <p
-                className="block-feedback flex min-h-32 flex-wrap items-center justify-center gap-3 m-0 rounded-lg border border-dashed border-kb-control bg-kb-subtle p-4 text-sm text-kb-fg-muted wrap-anywhere"
+              <div
+                className="block-feedback flex min-h-40 flex-col items-center justify-center gap-3 m-0 rounded-[10px] border border-kb-line bg-kb-subtle/70 p-5 text-sm text-kb-fg-muted"
                 role="status"
+                aria-busy="true"
               >
-                正在加载图片…
-              </p>
+                <Skeleton className="h-20 w-36 rounded-lg" />
+                <span className="text-xs text-kb-fg-faint">正在加载图片…</span>
+              </div>
             ) : (
               <p
                 className="block-feedback flex min-h-32 flex-wrap items-center justify-center gap-3 m-0 rounded-lg border border-dashed p-4 text-sm wrap-anywhere border-kb-danger bg-kb-danger-tint text-kb-danger"
@@ -207,7 +210,7 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
           <label className="asset-image-caption mt-1 block text-center text-sm text-kb-fg-muted">
             <span className="sr-only">图片说明</span>
             <Input
-              className="min-h-7 border-transparent bg-transparent py-1 text-center text-base sm:text-sm"
+              className="min-h-7 border-transparent bg-transparent py-1 text-center text-base hover:border-kb-line/80 sm:text-sm"
               type="text"
               aria-label="图片说明"
               value={alt}
@@ -286,21 +289,21 @@ export function AttachmentNodeView({ node }: NodeViewProps) {
   };
   return (
     <NodeViewWrapper
-      className="asset-attachment my-4 flex min-w-0 flex-wrap items-center gap-3 rounded-[10px] border border-solid border-kb-line bg-kb-surface p-3 text-[13px]"
+      className="asset-attachment my-4 flex min-w-0 flex-wrap items-center gap-3 rounded-[10px] border border-solid border-kb-line bg-kb-surface p-3 text-[13px] transition-[border-color,box-shadow] duration-150 hover:border-kb-primary/35 hover:shadow-kb-card"
       data-blockid={asset.blockId}
       data-asset-id={asset.assetId}
       role="group"
       aria-label={`附件 ${asset.filename}`}
       contentEditable={false}
     >
-      <span className="asset-attachment-icon grid size-10 shrink-0 place-items-center rounded-[10px] bg-kb-subtle text-kb-primary">
+      <span className="asset-attachment-icon grid size-10 shrink-0 place-items-center rounded-[10px] bg-kb-tint text-kb-tint-fg">
         {/zip|gzip|tar|rar|7z/i.test(asset.mimeType + asset.filename) ? (
-          <FileArchive size={22} aria-hidden="true" />
+          <FileArchive size={20} aria-hidden="true" />
         ) : (
-          <FileText size={22} aria-hidden="true" />
+          <FileText size={20} aria-hidden="true" />
         )}
       </span>
-      <span className="asset-attachment-copy grid min-w-0 flex-1 gap-1 [&>strong]:font-medium [&>strong]:[overflow-wrap:anywhere] [&>span]:text-xs [&>span]:text-kb-fg-muted">
+      <span className="asset-attachment-copy grid min-w-0 flex-1 gap-0.5 [&>strong]:font-medium [&>strong]:[overflow-wrap:anywhere] [&>span]:text-xs [&>span]:tabular-nums [&>span]:text-kb-fg-muted">
         <strong>{asset.filename}</strong>
         <span>
           {formatAssetSize(asset.size)} · {asset.mimeType}
@@ -314,7 +317,11 @@ export function AttachmentNodeView({ node }: NodeViewProps) {
         onClick={() => void download()}
         aria-label={`下载 ${asset.filename}`}
       >
-        <Download size={16} aria-hidden="true" />
+        {busy ? (
+          <LoaderCircle size={15} className="motion-safe:animate-spin" aria-hidden="true" />
+        ) : (
+          <Download size={15} aria-hidden="true" />
+        )}
         {busy ? '下载中…' : '下载'}
       </Button>
       {error === null ? null : (
