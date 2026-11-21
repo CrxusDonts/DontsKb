@@ -4,6 +4,7 @@ import { readInitialShellLayout } from '../features/shell/shell-layout-state';
 
 export type RouteSkeletonVariant =
   | 'home'
+  | 'all-docs'
   | 'document'
   | 'captures'
   | 'agent-hero'
@@ -13,6 +14,7 @@ export type RouteSkeletonVariant =
 
 const areaIndex: Record<RouteSkeletonVariant, number | null> = {
   home: 0,
+  'all-docs': 0,
   document: 0,
   captures: 1,
   'agent-hero': 2,
@@ -25,6 +27,7 @@ function SidebarSkeleton({ variant }: { variant: RouteSkeletonVariant }) {
   const active = areaIndex[variant];
   const hasContext =
     variant === 'home' ||
+    variant === 'all-docs' ||
     variant === 'document' ||
     variant === 'captures' ||
     variant === 'agent-hero' ||
@@ -265,6 +268,37 @@ function SettingsBodySkeleton() {
   );
 }
 
+function AllDocsBodySkeleton() {
+  return (
+    <div className="mx-auto box-border w-full max-w-[1040px] px-6 pt-10 pb-12">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <Skeleton className="h-8 w-28 rounded-lg" />
+          <Skeleton className="mt-2.5 h-3.5 w-24 rounded-full bg-kb-subtle" />
+        </div>
+        <Skeleton className="h-9 w-24 rounded-kb-control" />
+      </div>
+      <div className="mt-6 flex flex-wrap items-center gap-2.5">
+        <Skeleton className="h-9 min-w-[200px] flex-1 rounded-kb-control bg-kb-subtle" />
+        <Skeleton className="h-8 w-36 rounded-kb-control bg-kb-subtle" />
+        <Skeleton className="h-8 w-16 rounded-kb-control bg-kb-subtle" />
+      </div>
+      <div className="mt-6 grid gap-2">
+        {[0, 1, 2, 3].map(row => (
+          <div key={row} className="flex h-14 items-center gap-3 rounded-kb-card border border-kb-line/60 px-4">
+            <Skeleton className="size-4 shrink-0 rounded bg-kb-subtle" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <Skeleton className={cn('h-3.5 rounded-full', row % 2 === 0 ? 'w-2/5' : 'w-1/3')} />
+              <Skeleton className="h-2.5 w-1/4 rounded-full bg-kb-subtle" />
+            </div>
+            <Skeleton className="h-3 w-14 shrink-0 rounded-full bg-kb-subtle" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** 路由懒加载过渡外壳：严格复刻 AppShell 尺寸与 Sage 视觉，避免切页时侧栏/画布闪空跳变。 */
 export function RouteShellSkeleton({
   variant,
@@ -303,6 +337,7 @@ export function RouteShellSkeleton({
         </div>
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {variant === 'home' && <HomeBodySkeleton />}
+          {variant === 'all-docs' && <AllDocsBodySkeleton />}
           {variant === 'document' && <DocumentBodySkeleton />}
           {variant === 'captures' && <CapturesBodySkeleton />}
           {variant === 'agent-hero' && <AgentHeroBodySkeleton />}
@@ -327,13 +362,37 @@ export function HomeRoutePending() {
   return <RouteShellSkeleton variant="home" label="正在载入首页…" />;
 }
 
+export function AllDocsRoutePending() {
+  return <RouteShellSkeleton variant="all-docs" label="正在载入全部文档…" />;
+}
+
+export function HomeInlinePending() {
+  return (
+    <div role="status" aria-label="正在载入首页…" aria-busy="true">
+      <span className="sr-only">正在载入首页…</span>
+      <HomeBodySkeleton />
+    </div>
+  );
+}
+
+export function AllDocsInlinePending() {
+  return (
+    <div role="status" aria-label="正在载入全部文档…" aria-busy="true">
+      <span className="sr-only">正在载入全部文档…</span>
+      <AllDocsBodySkeleton />
+    </div>
+  );
+}
+
 export function DocumentRoutePending() {
   return <RouteShellSkeleton variant="document" label="正在载入文档…" />;
 }
 
 export function KnowledgeRoutePending() {
-  const isDocument = typeof window !== 'undefined' && window.location.pathname.startsWith('/documents/');
-  return isDocument ? <DocumentRoutePending /> : <HomeRoutePending />;
+  const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
+  if (pathname === '/all-docs') return <AllDocsRoutePending />;
+  if (pathname.startsWith('/documents/')) return <DocumentRoutePending />;
+  return <HomeRoutePending />;
 }
 
 export function CapturesRoutePending() {

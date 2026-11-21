@@ -33,12 +33,14 @@ import { getPlatform } from '../platform/runtime';
 import { LoadingPlaceholder } from '../ui/loading-placeholder';
 import { clearNotifications, NotificationViewport } from '../ui/notifications';
 import { PreferencesBoundary } from './preferences-boundary';
-import { loadDocumentRoute } from './route-preload';
+import { loadAllDocsRoute, loadDocumentRoute, loadWorkspaceRoute } from './route-preload';
 import {
   AgentRoutePending,
+  AllDocsInlinePending,
   BlogRoutePending,
   CapturesRoutePending,
   DocumentRoutePending,
+  HomeInlinePending,
   HomeRoutePending,
   KnowledgeRoutePending,
   SettingsRoutePending,
@@ -283,7 +285,8 @@ const workspaceRoute = createRoute({
     ...(typeof search.q === 'string' && search.q.length > 0 ? { q: search.q } : {}),
     ...(search.home === 'knowledge' ? { home: 'knowledge' as const } : {}),
   }),
-  component: lazyRouteComponent(() => import('./routes/workspace-route'), 'WorkspaceRoute'),
+  pendingComponent: HomeInlinePending,
+  component: lazyRouteComponent(loadWorkspaceRoute, 'WorkspaceRoute'),
 });
 
 const allDocsRoute = createRoute({
@@ -294,7 +297,8 @@ const allDocsRoute = createRoute({
     ...(typeof search.tag === 'string' && search.tag.trim().length > 0 ? { tag: search.tag.trim() } : {}),
     ...(typeof search.q === 'string' && search.q.length > 0 ? { q: search.q } : {}),
   }),
-  component: lazyRouteComponent(() => import('./routes/all-docs-route'), 'AllDocsRoute'),
+  pendingComponent: AllDocsInlinePending,
+  component: lazyRouteComponent(loadAllDocsRoute, 'AllDocsRoute'),
 });
 
 function captureSearch(search: Record<string, unknown>): CaptureFilters {

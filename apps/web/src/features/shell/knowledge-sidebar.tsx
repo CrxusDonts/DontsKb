@@ -3,7 +3,7 @@ import { QueryClientContext, useQuery } from '@tanstack/react-query';
 import { ChevronRight, Files, Hash, House } from 'lucide-react';
 import { useContext, useMemo, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
-import { prefetchDocument } from '../../app/route-preload';
+import { prefetchDocument, preloadAllDocsRoute, preloadWorkspaceRoute } from '../../app/route-preload';
 import {
   createDocumentTagsApi,
   type DocumentTagsApi,
@@ -64,7 +64,10 @@ function SidebarTagsSection({
       <button
         type="button"
         aria-expanded={expanded}
-        onClick={() => setExpanded(current => !current)}
+        onClick={() => {
+          if (!expanded) preloadAllDocsRoute();
+          setExpanded(current => !current);
+        }}
         className="flex h-7 w-full cursor-pointer items-center gap-1 rounded-[8px] border-0 bg-transparent px-2 text-left text-[11.5px] font-medium text-kb-fg-muted transition-colors duration-(--kb-dur-fast) hover:bg-white/45 hover:text-kb-fg focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring [[data-theme=dark]_&]:hover:bg-white/5"
       >
         <ChevronRight
@@ -98,6 +101,9 @@ function SidebarTagsSection({
                     href={href}
                     className={cn(sidebarLinkClass, 'h-7 pl-5 text-[12.5px]')}
                     aria-current={current ? 'page' : undefined}
+                    onMouseEnter={preloadAllDocsRoute}
+                    onPointerDown={preloadAllDocsRoute}
+                    onFocus={preloadAllDocsRoute}
                     onClick={event => navigateFromLink(event, href, onNavigate)}
                   >
                     <Hash size={13} aria-hidden="true" className="shrink-0 text-kb-fg-muted" />
@@ -128,6 +134,9 @@ export function KnowledgeSidebar({
         href="/"
         className={sidebarLinkClass}
         aria-current={isHome ? 'page' : undefined}
+        onMouseEnter={preloadWorkspaceRoute}
+        onPointerDown={preloadWorkspaceRoute}
+        onFocus={preloadWorkspaceRoute}
         onClick={event => navigateFromLink(event, '/', onNavigate)}
       >
         <House size={16} aria-hidden="true" />
@@ -137,6 +146,9 @@ export function KnowledgeSidebar({
         href="/all-docs"
         className={sidebarLinkClass}
         aria-current={isAllDocs && !activeTag ? 'page' : undefined}
+        onMouseEnter={preloadAllDocsRoute}
+        onPointerDown={preloadAllDocsRoute}
+        onFocus={preloadAllDocsRoute}
         onClick={event => navigateFromLink(event, '/all-docs', onNavigate)}
       >
         <Files size={16} aria-hidden="true" />
