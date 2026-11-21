@@ -74,7 +74,18 @@ export function FavoriteButton({
         className="icon-button size-8 p-0 aria-pressed:text-kb-primary max-[600px]:size-11 pointer-coarse:size-11"
         type="button"
         label={favorite ? '取消收藏页面' : '收藏页面'}
-        icon={<Star size={18} fill={favorite ? 'currentColor' : 'none'} aria-hidden="true" />}
+        icon={
+          <Star
+            size={18}
+            fill={favorite ? 'currentColor' : 'none'}
+            className={
+              favorite
+                ? 'transition-transform duration-150 ease-(--kb-ease-out) motion-safe:scale-110 motion-reduce:transition-none'
+                : 'transition-transform duration-150 ease-(--kb-ease-out) motion-reduce:transition-none'
+            }
+            aria-hidden="true"
+          />
+        }
         aria-pressed={favorite}
         title={favorite ? '取消收藏' : '收藏页面'}
         disabled={disabled || navigation.isLoading || navigation.error !== null || navigation.favoritePending}

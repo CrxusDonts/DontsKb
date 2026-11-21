@@ -1,4 +1,3 @@
-import { isImeComposing } from '../../../ui/ime';
 import {
   closestCenter,
   DndContext,
@@ -17,27 +16,28 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  DropdownMenuItem as MenuItem,
+} from '@dontskb/ui/kit/dropdown-menu';
 import { hotkeysCoreFeature, type ItemInstance, syncDataLoaderFeature } from '@headless-tree/core';
 import { useTree } from '@headless-tree/react';
 import { ChevronRight, Ellipsis, Folder, FolderOpen } from 'lucide-react';
 import { type CSSProperties, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem as MenuItem,
-} from '@dontskb/ui/kit/dropdown-menu';
+import { isImeComposing } from '../../../ui/ime';
 import { isUnnamedDocument } from '../../navigation/document-display-title';
+import { PageNameButton } from '../navigation/page-name-button';
 import {
   copyDocumentPageLink,
-  documentMoveTargets,
   type DocumentTreeItem,
   type DocumentTreeNode,
+  documentMoveTargets,
   flattenDocumentTree,
   orderDocumentTreeSiblings,
   projectDocumentDrop,
 } from './document-tree';
-import { PageNameButton } from '../navigation/page-name-button';
 import type { DocumentTreeMoveRequest } from './use-document-tree';
 import { usePageTreeMotion } from './use-page-tree-motion';
 import '../../../styles/base.css';
@@ -348,7 +348,7 @@ function SortablePageRow({
       data-page-id={item.id}
       data-folder={hasChildren}
       data-drop-target={dropTarget}
-      className={`sortable-page-row group relative my-px min-w-0 rounded-[9px]! border-0! bg-transparent! text-kb-fg! hover:bg-white/45! aria-selected:bg-white/85! aria-selected:font-semibold [[data-theme=dark]_&]:hover:bg-white/5! [[data-theme=dark]_&]:aria-selected:bg-white/10! transition-colors duration-(--kb-dur-fast) motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-kb-primary focus-visible:outline-offset-[-2px] [&.is-dragging]:relative [&.is-dragging]:z-4 [&.is-dragging]:opacity-70 data-[drop-target=inside]:bg-kb-tint!${isUnnamedDocument(item.title) ? ' [&_.page-link]:italic' : ''}${isDragging ? ' is-dragging' : ''}${item.id === currentDocumentId ? ' is-current' : ''}`}
+      className={`sortable-page-row group relative my-px min-w-0 rounded-[9px]! border-0! bg-transparent! text-kb-fg! hover:bg-white/45! aria-selected:bg-white/85! aria-selected:font-semibold aria-selected:shadow-[0_1px_2px_rgb(30_60_40/0.06)] [[data-theme=dark]_&]:hover:bg-white/5! [[data-theme=dark]_&]:aria-selected:bg-white/10! before:pointer-events-none before:absolute before:left-0.5 before:top-1.5 before:bottom-1.5 before:w-[2.5px] before:rounded-full before:bg-kb-primary before:opacity-0 aria-selected:before:opacity-100 before:transition-opacity before:duration-150 transition-colors duration-(--kb-dur-fast) motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-kb-primary focus-visible:outline-offset-[-2px] [&.is-dragging]:relative [&.is-dragging]:z-4 [&.is-dragging]:opacity-70 data-[drop-target=inside]:bg-kb-tint!${isUnnamedDocument(item.title) ? ' [&_.page-link]:italic' : ''}${isDragging ? ' is-dragging' : ''}${item.id === currentDocumentId ? ' is-current' : ''}`}
       style={
         {
           transform: CSS.Transform.toString(transform === null ? null : { ...transform, x: 0 }),
@@ -373,7 +373,15 @@ function SortablePageRow({
               aria-expanded={!collapsed}
               onClick={() => onToggle(item.id)}
             >
-              <ChevronRight aria-hidden="true" size={12} className={collapsed ? undefined : 'rotate-90'} />
+              <ChevronRight
+                aria-hidden="true"
+                size={12}
+                className={
+                  collapsed
+                    ? 'transition-transform duration-150 ease-(--kb-ease-out) motion-reduce:transition-none'
+                    : 'rotate-90 transition-transform duration-150 ease-(--kb-ease-out) motion-reduce:transition-none'
+                }
+              />
             </button>
           ) : (
             <span className="w-[18px] shrink-0 pointer-coarse:min-w-6" aria-hidden="true" />
@@ -399,7 +407,7 @@ function SortablePageRow({
         <span className="page-row-actions sticky right-0 z-2 self-stretch ml-auto grid w-6! shrink-0 place-items-center bg-inherit! before:hidden pointer-coarse:w-11!">
           <button
             type="button"
-            className="page-more-actions inline-grid h-8 w-6 shrink-0 cursor-pointer place-items-center rounded-[9px] border-0 bg-transparent p-0 text-kb-fg-muted opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 group-aria-selected:opacity-100 hover:bg-white/45 [[data-theme=dark]_&]:hover:bg-white/5 focus-visible:ring-[3px] focus-visible:ring-kb-ring [@media(hover:none)]:opacity-100 pointer-coarse:size-11 pointer-coarse:opacity-100"
+            className="page-more-actions inline-grid h-8 w-6 shrink-0 cursor-pointer place-items-center rounded-[9px] border-0 bg-transparent p-0 text-kb-fg-muted opacity-0 transition-opacity duration-150 motion-reduce:transition-none group-hover:opacity-100 group-focus-within:opacity-100 group-aria-selected:opacity-100 hover:bg-white/45 [[data-theme=dark]_&]:hover:bg-white/5 focus-visible:ring-[3px] focus-visible:ring-kb-ring [@media(hover:none)]:opacity-100 pointer-coarse:size-11 pointer-coarse:opacity-100"
             aria-label={`页面操作：${title}`}
             aria-haspopup="menu"
             onClick={event => {

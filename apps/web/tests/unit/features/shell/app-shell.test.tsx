@@ -199,6 +199,7 @@ describe('shell shortcuts', () => {
   it.each(['metaKey', 'ctrlKey'] as const)('dispatches the exact shortcuts with %s', modifier => {
     const handlers = {
       onCommandPalette: vi.fn(),
+      onCreatePage: vi.fn(),
       onAgent: vi.fn(),
       onDetails: vi.fn(),
       onToggleSidebar: vi.fn(),
@@ -215,6 +216,8 @@ describe('shell shortcuts', () => {
       expect(fireEvent.keyDown(window, { key, shiftKey, [modifier]: true })).toBe(false);
       expect(handler).toHaveBeenCalledTimes(1);
     }
+    expect(fireEvent.keyDown(window, { key: '˜', code: 'KeyN', altKey: true, [modifier]: true })).toBe(false);
+    expect(handlers.onCreatePage).toHaveBeenCalledTimes(1);
   });
 
   it.each([

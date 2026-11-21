@@ -61,7 +61,7 @@ const icons: Record<SlashItemId, ComponentType<{ 'aria-hidden': true; size: numb
 export const commandMenuClass =
   'kb-glass absolute z-40 box-border w-80 max-w-[calc(100vw-1rem)] max-h-[min(24rem,60vh)] overflow-y-auto rounded-kb-card border border-kb-line p-1.5 font-kb-ui text-kb-fg shadow-kb-overlay motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]';
 export const commandItemClass =
-  'grid w-full cursor-pointer grid-cols-[2rem_minmax(0,1fr)] items-center gap-2 rounded-lg border-0 bg-transparent px-2 py-1.5 text-left text-kb-fg transition-colors duration-(--kb-dur-fast) hover:bg-kb-tint aria-selected:bg-kb-tint aria-selected:text-kb-tint-fg pointer-coarse:min-h-11';
+  'group grid w-full cursor-pointer grid-cols-[2rem_minmax(0,1fr)] items-center gap-2 rounded-lg border-0 bg-transparent px-2 py-1.5 text-left text-kb-fg transition-colors duration-(--kb-dur-fast) hover:bg-kb-tint aria-selected:bg-kb-tint aria-selected:text-kb-tint-fg pointer-coarse:min-h-11';
 export const commandQueryClass =
   'editor-command-query sticky top-0 z-10 flex items-center gap-2 border-b border-kb-line bg-kb-overlay px-2 py-2.5 text-[13px] text-kb-fg-muted [&>span]:min-w-0 [&>span]:flex-1 [&>span]:break-words [&>kbd]:rounded [&>kbd]:border [&>kbd]:border-kb-line [&>kbd]:px-1 [&>kbd]:text-[10px]';
 export const commandHintsClass = 'flex justify-between border-t border-kb-line p-2 text-[11px] text-kb-fg-muted';
@@ -106,7 +106,7 @@ export function SlashMenu({ items, selectedIndex, anchor, onSelect, query = '' }
                 onPointerDown={event => event.preventDefault()}
                 onClick={event => onSelect(item, event.currentTarget)}
               >
-                <span className="grid size-8 place-items-center rounded-lg border border-kb-line bg-kb-subtle text-kb-fg-muted">
+                <span className="grid size-8 place-items-center rounded-lg border border-kb-line bg-kb-subtle text-kb-fg-muted transition-colors duration-(--kb-dur-fast) group-aria-selected:border-kb-primary/25 group-aria-selected:bg-kb-surface group-aria-selected:text-kb-primary">
                   <Icon aria-hidden size={18} />
                 </span>
                 <span>

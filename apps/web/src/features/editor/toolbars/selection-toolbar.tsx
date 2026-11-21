@@ -1,4 +1,3 @@
-import { isImeComposing } from '../../../ui/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import {
   DropdownMenu,
@@ -11,6 +10,7 @@ import { type Editor, isTextSelection, useEditorState } from '@tiptap/react';
 import { BubbleMenu, type BubbleMenuProps } from '@tiptap/react/menus';
 import { Bold, ChevronDown, Italic, Link, Quote, Sparkles } from 'lucide-react';
 import { useContext, useEffect, useState } from 'react';
+import { isImeComposing } from '../../../ui/ime';
 import { AskAgentContext } from '../selection/ask-agent-context';
 import { LinkPopover } from './link-popover';
 import { SelectionToolbarMore } from './selection-toolbar-more';
@@ -21,7 +21,7 @@ interface SelectionToolbarProps {
   documentId?: string | undefined;
 }
 export const selectionButtonClass =
-  'h-7 min-w-7 rounded-[7px] px-1.5 text-[12.5px] text-kb-fg-muted aria-pressed:bg-kb-tint aria-pressed:text-kb-tint-fg pointer-coarse:min-w-11';
+  'h-7 min-w-7 rounded-[7px] px-1.5 text-[12.5px] text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg aria-pressed:bg-kb-tint aria-pressed:text-kb-tint-fg pointer-coarse:min-w-11';
 const paragraphTypes = [
   ['正文', 'paragraph'],
   ['一级标题', 'heading', 1],
@@ -171,7 +171,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
         editor={editor}
         pluginKey={selectionToolbarPluginKey}
         {...(workspaceMain === null ? {} : { appendTo: workspaceMain })}
-        className="selection-toolbar kb-glass z-[26] flex max-w-[min(var(--selection-toolbar-available-width,calc(100vw-1rem)),calc(100vw-1rem))] flex-wrap items-center justify-center gap-0.5 rounded-xl border border-kb-line p-1 font-kb-ui text-kb-fg shadow-kb-overlay"
+        className="selection-toolbar kb-glass z-[26] flex max-w-[min(var(--selection-toolbar-available-width,calc(100vw-1rem)),calc(100vw-1rem))] flex-wrap items-center justify-center gap-0.5 rounded-xl border border-kb-line p-1 font-kb-ui text-kb-fg shadow-kb-overlay motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]"
         role="toolbar"
         aria-label={editor.isEditable ? '文字格式' : '引用选区'}
         updateDelay={120}
@@ -270,7 +270,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
                 <Tooltip content="问 Agent">
                   <Button
                     size="sm"
-                    className={`${selectionButtonClass} bg-kb-tint text-kb-tint-fg`}
+                    className={`${selectionButtonClass} bg-kb-tint text-kb-tint-fg hover:bg-kb-primary/15 hover:text-kb-tint-fg`}
                     aria-label="问 Agent"
                     onPointerDown={event => event.preventDefault()}
                     onClick={() => {

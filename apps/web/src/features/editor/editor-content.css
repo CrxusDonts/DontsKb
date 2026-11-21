@@ -6,11 +6,16 @@
     min-block-size: 16rem;
     padding-block-end: 30vh;
     outline: none;
-    caret-color: var(--kb-fg);
+    caret-color: var(--kb-primary);
     font-size: 1rem;
     line-height: 1.8;
     color: var(--kb-fg);
     hanging-punctuation: first allow-end;
+  }
+
+  .document-editor-content ::selection {
+    background: var(--kb-tint);
+    color: var(--kb-fg);
   }
 
   .document-editor-content > * {
@@ -148,6 +153,16 @@
     border-radius: 5px;
     background: var(--kb-surface);
     cursor: pointer;
+    transition:
+      background-color 140ms var(--kb-ease-out),
+      border-color 140ms var(--kb-ease-out),
+      transform 120ms var(--kb-ease-out);
+  }
+  .document-editor-content ul[data-type="taskList"] > li > label > input:hover:not(:checked) {
+    border-color: var(--kb-fg-faint);
+  }
+  .document-editor-content ul[data-type="taskList"] > li > label > input:active {
+    transform: scale(0.92);
   }
   .document-editor-content ul[data-type="taskList"] input:checked {
     border-color: var(--kb-primary);
@@ -171,6 +186,16 @@
     color: var(--kb-fg-muted);
     text-decoration: line-through;
     text-decoration-color: currentColor;
+    transition: color 140ms var(--kb-ease-out);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .document-editor-content ul[data-type="taskList"] > li > label > input,
+    .document-editor-content li[data-checked="true"] > div {
+      transition: none;
+    }
+    .document-editor-content ul[data-type="taskList"] > li > label > input:active {
+      transform: none;
+    }
   }
   .document-editor-content[contenteditable="false"] input {
     cursor: default;

@@ -34,6 +34,7 @@ export const shortcutGroups = [
     title: '导航',
     shortcuts: [
       ['Mod + K', '命令面板'],
+      ['Mod + Alt + N', '新建页面'],
       ['Mod + J', 'Agent 面板'],
       ['Mod + Shift + I', '详情'],
       ['Mod + \\', '折叠侧栏'],
@@ -57,26 +58,26 @@ export function KeyboardShortcutsContent() {
       {shortcutGroups.map(group => (
         <SettingsGroup key={group.title} title={group.title}>
           <dl className="m-0">
-            {group.shortcuts
-              .map(([keys, action]) => (
-                <div
-                  key={action}
-                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-0 border-b border-solid border-kb-line px-3.5 py-2.75 last:border-b-0"
-                >
-                  <dt className="text-[13px]">{action}</dt>
-                  {keys && (
-                    <dd className="m-0 flex items-center gap-1">
-                      {keys
-                        .replaceAll('Mod', mac ? '⌘' : 'Ctrl')
-                        .replaceAll('Shift', mac ? '⇧' : 'Shift')
-                        .split(' + ')
-                        .map((key, i) => (
-                          <Kbd key={`${i}:${key}`}>{key}</Kbd>
-                        ))}
-                    </dd>
-                  )}
-                </div>
-              ))}
+            {group.shortcuts.map(([keys, action]) => (
+              <div
+                key={action}
+                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-0 border-b border-solid border-kb-line px-3.5 py-2.75 last:border-b-0"
+              >
+                <dt className="text-[13px]">{action}</dt>
+                {keys && (
+                  <dd className="m-0 flex items-center gap-1">
+                    {keys
+                      .replaceAll('Mod', mac ? '⌘' : 'Ctrl')
+                      .replaceAll('Alt', mac ? '⌥' : 'Alt')
+                      .replaceAll('Shift', mac ? '⇧' : 'Shift')
+                      .split(' + ')
+                      .map((key, i) => (
+                        <Kbd key={`${i}:${key}`}>{key}</Kbd>
+                      ))}
+                  </dd>
+                )}
+              </div>
+            ))}
           </dl>
         </SettingsGroup>
       ))}

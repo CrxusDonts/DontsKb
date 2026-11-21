@@ -1,7 +1,8 @@
 import { QueryClient } from '@tanstack/react-query';
 import { expect, it, vi } from 'vitest';
-import { createPage } from '../../../../src/features/documents/creation/use-create-page';
 import { PageCreation } from '../../../../src/features/documents/creation/page-creation';
+import { createPage, documentTreeQueryKey } from '../../../../src/features/documents/creation/use-create-page';
+import type { DocumentTreeItem } from '../../../../src/features/workspace/tree/document-tree';
 
 it('retries navigation using confirmed creation receipt after remount', async () => {
   const key = `navigation-${crypto.randomUUID()}`;
@@ -40,4 +41,31 @@ it('retries receipt cleanup without creating another page', async () => {
   );
   await createPage({ ...options, intent: new PageCreation('cleanup', storage) });
   expect(api.createDocument).toHaveBeenCalledTimes(1);
+});
+
+it('optimistically appends the created page to the cached sidebar tree before refetch finishes', async () => {
+  const queryClient = new QueryClient();
+  const existing: DocumentTreeItem[] = [
+    { id: 'doc-1', title: '已有页面', parentId: null, position: 2, sortOrder: '00000002', manualSortOrder: true },
+  ];
+  queryClient.setQueryData(documentTreeQueryKey, existing);
+  const api = {
+    createDocument: vi.fn().mockResolvedValue({
+      id: 'doc-2',
+      ownerId: 'owner-1',
+      title: '未命名页面',
+      revision: 1,
+    }),
+  };
+  await createPage({
+    api,
+    queryClient,
+    parentId: null,
+    navigate: vi.fn().mockResolvedValue(undefined),
+    intent: new PageCreation(`optimistic-${crypto.randomUUID()}`),
+  });
+  const cached = queryClient.getQueryData<readonly DocumentTreeItem[]>(documentTreeQueryKey);
+  expect(cached?.map(item => item.id)).toEqual(['doc-1', 'doc-2']);
+  expect(cached?.[1]?.position).toBe(3);
+  expect(cached?.[1]?.parentId).toBeNull();
 });

@@ -1,6 +1,6 @@
-import { isImeComposing } from '../../ui/ime';
-import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Textarea } from '@dontskb/ui/kit/textarea';
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import { isImeComposing } from '../../ui/ime';
 
 export function DocumentTitleInput({
   title,
@@ -63,7 +63,7 @@ export function DocumentTitleInput({
   return (
     <Textarea
       ref={input}
-      className="document-title-input m-0 mb-1.5 block min-h-0 w-full min-w-0 resize-none overflow-hidden rounded-none border-0 bg-transparent px-0 py-0.5 font-kb-ui text-[28px] font-[650] leading-[1.3] tracking-[-0.01em] text-kb-fg whitespace-pre-wrap [overflow-wrap:anywhere] placeholder:text-kb-fg-faint focus-visible:border-0 focus-visible:ring-0 focus-visible:shadow-[inset_0_-2px_0_var(--kb-ring)]"
+      className="document-title-input m-0 mb-1.5 block min-h-0 w-full min-w-0 resize-none overflow-hidden rounded-none border-0 bg-transparent px-0 py-0.5 font-kb-ui text-[28px] font-[650] leading-[1.3] tracking-[-0.01em] text-kb-fg whitespace-pre-wrap [overflow-wrap:anywhere] transition-[box-shadow,color] duration-(--kb-dur-fast) placeholder:text-kb-fg-faint focus-visible:border-0 focus-visible:ring-0 focus-visible:shadow-[inset_0_-2px_0_var(--kb-ring)]"
       aria-label="页面标题"
       rows={1}
       placeholder="未命名页面"
@@ -90,9 +90,24 @@ export function DocumentTitleInput({
         commit(event.currentTarget);
       }}
       onKeyDown={event => {
-        if (event.key !== 'Enter' || isImeComposing(event) || composing.current || commitFrame.current) return;
-        event.preventDefault();
-        onEnter();
+        if (isImeComposing(event) || composing.current || commitFrame.current) return;
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          onEnter();
+          return;
+        }
+        if (
+          event.key === 'ArrowDown' &&
+          !event.shiftKey &&
+          !event.altKey &&
+          !event.ctrlKey &&
+          !event.metaKey &&
+          event.currentTarget.selectionStart === event.currentTarget.value.length &&
+          event.currentTarget.selectionEnd === event.currentTarget.value.length
+        ) {
+          event.preventDefault();
+          onEnter();
+        }
       }}
     />
   );

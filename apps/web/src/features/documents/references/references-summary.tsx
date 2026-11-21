@@ -1,4 +1,4 @@
-import { extractPlainText, type EditorDocument } from '@dontskb/editor';
+import { type EditorDocument, extractPlainText } from '@dontskb/editor';
 import { useMemo } from 'react';
 import { getPlatform } from '../../../platform/runtime';
 import { useWorkspaceLiveContent } from '../../workspace/workspace-live-content';
@@ -41,13 +41,13 @@ export function ReferencesSummary({
   return (
     <nav
       aria-label="页面引用关系"
-      className="mb-[22px] flex flex-wrap items-center gap-3.5 text-xs leading-normal text-kb-fg-muted"
+      className="mb-[22px] flex flex-wrap items-center gap-3 text-xs leading-normal text-kb-fg-muted"
     >
-      <span>{characters.toLocaleString('zh-CN')} 字</span>
+      <span className="tabular-nums">{characters.toLocaleString('zh-CN')} 字</span>
       {outgoingCount > 0 && (
         <button
           type="button"
-          className="cursor-pointer border-0 bg-transparent p-0 font-[inherit] text-[inherit] text-kb-primary hover:underline focus-visible:outline-kb-primary pointer-coarse:min-h-11"
+          className="cursor-pointer rounded-md border-0 bg-transparent px-1.5 py-0.5 font-[inherit] text-[inherit] tabular-nums text-kb-primary transition-colors duration-(--kb-dur-fast) hover:bg-kb-tint hover:text-kb-tint-fg focus-visible:outline-kb-primary pointer-coarse:min-h-11"
           onClick={() => onOpen('References')}
         >
           {outgoingCount} 个引用
@@ -56,7 +56,7 @@ export function ReferencesSummary({
       {incomingCount > 0 && (
         <button
           type="button"
-          className="cursor-pointer border-0 bg-transparent p-0 font-[inherit] text-[inherit] text-kb-primary hover:underline focus-visible:outline-kb-primary pointer-coarse:min-h-11"
+          className="cursor-pointer rounded-md border-0 bg-transparent px-1.5 py-0.5 font-[inherit] text-[inherit] tabular-nums text-kb-primary transition-colors duration-(--kb-dur-fast) hover:bg-kb-tint hover:text-kb-tint-fg focus-visible:outline-kb-primary pointer-coarse:min-h-11"
           onClick={() => onOpen('Backlinks')}
         >
           {incomingCount} 个反向链接

@@ -24,6 +24,7 @@ export function useWorkspaceShortcuts(options: {
   closeDrawerOnPanelToggle?: boolean;
   dispatch: (action: ShellLayoutAction) => void;
   onSearch: () => void;
+  onCreatePage?: (() => void) | undefined;
   onShortcuts: () => void;
   dialogSelector: string;
 }) {
@@ -34,6 +35,7 @@ export function useWorkspaceShortcuts(options: {
     closeDrawerOnPanelToggle = true,
     dispatch,
     onSearch,
+    onCreatePage,
     onShortcuts,
     dialogSelector,
   } = options;
@@ -46,6 +48,13 @@ export function useWorkspaceShortcuts(options: {
       ? {}
       : {
           onCommandPalette: onSearch,
+          ...(onCreatePage
+            ? {
+                onCreatePage: () => {
+                  if (!document.querySelector(dialogSelector)) onCreatePage();
+                },
+              }
+            : {}),
           onShortcutHelp: () => {
             if (!document.querySelector(dialogSelector)) onShortcuts();
           },

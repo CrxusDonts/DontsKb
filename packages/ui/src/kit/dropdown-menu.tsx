@@ -68,8 +68,10 @@ export function DropdownMenuItem({
       data-slot="dropdown-menu-item"
       data-tone={tone}
       className={cn(
-        'relative flex cursor-default select-none items-center gap-2 rounded-(--kb-radius-menu-item) px-2.5 py-1.5 text-[13px] outline-none data-[highlighted]:bg-kb-tint data-[disabled]:pointer-events-none data-[disabled]:opacity-50 pointer-coarse:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0',
-        tone === 'danger' && 'text-kb-danger',
+        'relative flex cursor-default select-none items-center gap-2 rounded-(--kb-radius-menu-item) px-2.5 py-1.5 text-[13px] outline-none transition-colors duration-(--kb-dur-fast) data-[disabled]:pointer-events-none data-[disabled]:opacity-50 pointer-coarse:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0',
+        tone === 'danger'
+          ? 'text-kb-danger data-[highlighted]:bg-kb-danger-tint data-[highlighted]:text-kb-danger'
+          : 'data-[highlighted]:bg-kb-tint data-[highlighted]:text-kb-tint-fg',
         className,
       )}
       {...props}

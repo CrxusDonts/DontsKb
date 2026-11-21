@@ -57,8 +57,8 @@ export function Segmented<T extends string>({
           }}
           data-slot="segmented-item"
           className={cn(
-            'inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full border-0 bg-transparent px-3 text-kb-fg-muted outline-none focus-visible:outline-hidden',
-            'transition-colors duration-(--kb-dur-fast) focus-visible:z-10 focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11',
+            'inline-flex shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-full border-0 bg-transparent px-3 text-kb-fg-muted outline-none focus-visible:outline-hidden',
+            'transition-[color,background-color,box-shadow] duration-150 hover:text-kb-fg focus-visible:z-10 focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:min-h-11',
             'data-[state=on]:bg-kb-surface data-[state=on]:font-semibold data-[state=on]:text-kb-fg data-[state=on]:shadow-kb-card forced-colors:data-[state=on]:border forced-colors:data-[state=on]:border-current',
             size === 'sm' ? 'h-6 text-[12px]' : 'h-7 text-[13px]',
           )}

@@ -1,10 +1,10 @@
-import { isImeComposing } from '../../ui/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { Checkbox } from '@dontskb/ui/kit/checkbox';
 import { Input } from '@dontskb/ui/kit/input';
 import { closeHistory } from '@tiptap/pm/history';
 import { type Editor, useEditorState } from '@tiptap/react';
 import { useEffect, useRef, useState } from 'react';
+import { isImeComposing } from '../../ui/ime';
 import { revealDetailsAt } from './reveal-details';
 export function FindReplacePanel({
   editor,
@@ -85,7 +85,7 @@ export function FindReplacePanel({
   return (
     <section
       data-find-replace
-      className="find-replace-panel kb-glass absolute top-3 right-4 z-30 grid box-border w-80 max-w-[calc(100%-2rem)] max-h-[min(28rem,70dvh)] gap-3 overflow-y-auto rounded-xl border border-kb-line p-3 text-xs text-kb-fg-muted shadow-kb-overlay max-md:inset-x-2 max-md:top-2 max-md:w-auto max-md:max-w-none"
+      className="find-replace-panel kb-glass absolute top-3 right-4 z-30 grid box-border w-80 max-w-[calc(100%-2rem)] max-h-[min(28rem,70dvh)] gap-3 overflow-y-auto rounded-xl border border-kb-line p-3 text-xs text-kb-fg-muted shadow-kb-overlay motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)] max-md:inset-x-2 max-md:top-2 max-md:w-auto max-md:max-w-none"
       aria-label="查找与替换"
       onKeyDown={event => {
         if (isImeComposing(event) || composing.current || isComposing()) return;

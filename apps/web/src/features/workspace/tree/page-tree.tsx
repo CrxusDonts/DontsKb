@@ -1,7 +1,7 @@
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
-import { ChevronDown, ChevronLeft, FileCode, Plus, Search } from 'lucide-react';
+import { ChevronDown, ChevronLeft, FileCode, LoaderCircle, Plus, Search } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import type { DocumentApi } from '../../documents/use-document';
 import { useDocumentDisplayTitle } from '../../navigation/document-display-title';
@@ -169,11 +169,17 @@ export function PageTree({
         <div className="flex h-8 items-center justify-between px-2.5 text-[11.5px] text-kb-fg-muted">
           <h2 className="m-0 text-[11.5px] font-normal">页面</h2>
           <TooltipProvider>
-            <Tooltip content="新建页面">
+            <Tooltip content={createPageBusy ? '正在创建页面…' : '新建页面'} shortcut="⌘⌥N">
               <IconButton
                 label="新建页面"
                 size="sm"
-                icon={<Plus aria-hidden="true" />}
+                icon={
+                  createPageBusy ? (
+                    <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Plus aria-hidden="true" />
+                  )
+                }
                 disabled={createPageBusy || !onCreatePage}
                 aria-busy={createPageBusy}
                 onClick={() => onCreatePage?.(null)}

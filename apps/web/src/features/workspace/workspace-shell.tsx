@@ -3,10 +3,11 @@ import type { EditorDocument } from '@dontskb/editor';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover';
+import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { QueryClientContext } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
-import { Ellipsis, Info, Sparkles } from 'lucide-react';
+import { Check, Ellipsis, Info, Sparkles } from 'lucide-react';
 import {
   lazy,
   type ReactNode,
@@ -281,6 +282,10 @@ export function WorkspaceShell({
     detailsEnabled: documentLayout,
     dispatch,
     onSearch: openSearch,
+    onCreatePage:
+      onCreatePage && !createPageBusy && (contentLayout === 'home' || documentLayout)
+        ? () => onCreatePage(null)
+        : undefined,
     onShortcuts: openShortcuts,
     dialogSelector: '[role="dialog"], dialog[open]',
   });
@@ -468,7 +473,7 @@ export function WorkspaceShell({
   }[saveStatus];
   const saveState = (
     <Tooltip content={saveStatusDescription ?? (saveStatus === 'saved' ? '修改已保存到服务器' : saveLabel)}>
-      <span aria-label="保存状态" aria-live="polite" className="inline-flex items-center gap-1 text-kb-fg-faint">
+      <span aria-label="保存状态" aria-live="polite" className="inline-flex items-center gap-1.5 text-kb-fg-faint">
         {saveStatus === 'offline' || saveStatus === 'conflict' || saveStatus === 'storage-error' ? (
           <Badge tone={saveStatus === 'storage-error' ? 'danger' : 'warning'}>
             {saveStatus === 'conflict' && onSaveStatusClick ? (
@@ -484,7 +489,14 @@ export function WorkspaceShell({
             )}
           </Badge>
         ) : (
-          saveLabel
+          <>
+            {saveStatus === 'saved' ? (
+              <Check aria-hidden="true" className="size-3 text-kb-primary/80" />
+            ) : (
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-kb-primary/75 motion-safe:animate-pulse" />
+            )}
+            <span>{saveLabel}</span>
+          </>
         )}
         {saveStatus === 'storage-error' && onSaveStatusClick && (
           <Button size="sm" variant="ghost" onClick={onSaveStatusClick}>
@@ -497,7 +509,7 @@ export function WorkspaceShell({
   const paletteCommands: PaletteCommand[] = [
     ...(createHtml ? [{ id: 'open-html', label: '打开 HTML 文件', group: '创建' as const, run: createHtml }] : []),
     ...(onCreatePage
-      ? [{ id: 'create', label: '新建页面', group: '创建' as const, run: () => onCreatePage(null) }]
+      ? [{ id: 'create', label: '新建页面', group: '创建' as const, shortcut: '⌘⌥N', run: () => onCreatePage(null) }]
       : []),
     {
       id: 'import',
@@ -546,7 +558,22 @@ export function WorkspaceShell({
               sidebarContext
             )
           ) : contentLayout === 'home' || documentLayout ? (
-            <Suspense fallback={null}>
+            <Suspense
+              fallback={
+                <div aria-hidden="true" className="space-y-2 px-1.5 py-1">
+                  <Skeleton className="h-8 w-full rounded-[9px] bg-white/55 [[data-theme=dark]_&]:bg-white/8" />
+                  <Skeleton className="h-6 w-12 rounded-md bg-white/45 [[data-theme=dark]_&]:bg-white/6" />
+                  {[82, 68, 90, 60].map((width, index) => (
+                    <div key={index} className={index === 1 ? 'flex h-7 items-center pl-4' : 'flex h-7 items-center'}>
+                      <Skeleton
+                        className="h-3 rounded-full bg-white/55 [[data-theme=dark]_&]:bg-white/8"
+                        style={{ width: `${width}%` }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              }
+            >
               <KnowledgeSidebar
                 isHome={contentLayout === 'home'}
                 onNavigate={href => {

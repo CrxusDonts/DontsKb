@@ -2,6 +2,7 @@ import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useCallback, useState } from 'react';
 import { queryKeys } from '../../../app/query-keys';
+import type { DocumentTreeItem } from '../../workspace/tree/document-tree';
 import { documentTreeQueryKey } from '../../workspace/tree/use-document-tree';
 import { type DocumentApi, useDocumentApi } from '../use-document';
 import { PageCreation } from './page-creation';
@@ -28,6 +29,24 @@ export async function createPage({
     parentId,
   });
   queryClient.setQueryData(queryKeys.documents.detail(document.id), document);
+  queryClient.setQueryData<readonly DocumentTreeItem[] | undefined>(documentTreeQueryKey, current => {
+    if (!Array.isArray(current) || current.some(item => item.id === document.id)) return current;
+    const siblingPositions = current
+      .filter(item => item.parentId === parentId)
+      .map(item => (typeof item.position === 'number' ? item.position : Number(item.sortOrder) || 0));
+    const nextPosition = siblingPositions.length > 0 ? Math.max(...siblingPositions) + 1 : 0;
+    const optimisticItem: DocumentTreeItem = {
+      id: document.id,
+      ...(document.ownerId === undefined ? {} : { ownerId: document.ownerId, workspaceId: document.ownerId }),
+      title: document.title,
+      parentId,
+      position: nextPosition,
+      sortOrder: String(nextPosition).padStart(8, '0'),
+      manualSortOrder: true,
+      revision: document.revision,
+    };
+    return [...current, optimisticItem];
+  });
   await navigate(document.id);
   intent.finish();
   void queryClient.invalidateQueries({ queryKey: documentTreeQueryKey });

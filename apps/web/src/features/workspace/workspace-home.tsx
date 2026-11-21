@@ -1,7 +1,7 @@
 import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
-import { FileText, Plus, Upload } from 'lucide-react';
+import { ArrowRight, FileText, Plus, Upload } from 'lucide-react';
 import type { RefObject } from 'react';
 import { useAccountId } from '../auth/account-scope';
 import { type CaptureApi, useCaptureApi } from '../captures/capture-api';
@@ -88,8 +88,8 @@ export function WorkspaceHome({
         </p>
       )}
       {inboxCount !== undefined && inboxCount > 0 && (
-        <div className="mt-6 flex items-center justify-between gap-2 rounded-kb-card border border-solid border-kb-line p-4">
-          <span>收集箱里有 {inboxCount} 条待整理</span>
+        <div className="mt-6 flex items-center justify-between gap-2 rounded-kb-card border border-solid border-kb-line bg-kb-subtle/50 p-4 transition-colors duration-(--kb-dur-fast) hover:border-kb-primary/25 hover:bg-kb-tint/45">
+          <span className="text-[13.5px]">收集箱里有 {inboxCount} 条待整理</span>
           <Button asChild variant="ghost" className="text-kb-primary">
             <a
               href="/captures"
@@ -143,9 +143,13 @@ export function WorkspaceHome({
                 <button
                   type="button"
                   onClick={() => void onOpenDocument(item.documentId)}
-                  className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-kb-control border-0 bg-transparent px-2 py-3 text-left text-kb-fg hover:bg-kb-subtle focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring"
+                  className="group flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-kb-control border-0 bg-transparent px-2.5 py-3 text-left text-kb-fg transition-colors duration-(--kb-dur-fast) hover:bg-kb-subtle focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring"
                 >
-                  <FileText size={18} className="shrink-0 text-kb-fg-muted" aria-hidden="true" />
+                  <FileText
+                    size={18}
+                    className="shrink-0 text-kb-fg-muted transition-colors duration-(--kb-dur-fast) group-hover:text-kb-primary"
+                    aria-hidden="true"
+                  />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13.5px] font-medium">
                       {displayTitle(item.documentId, item.title, item.previewText ?? '', workspaceId)}
@@ -156,9 +160,14 @@ export function WorkspaceHome({
                         .join(' / ') || '个人空间'}
                     </span>
                   </span>
-                  <time dateTime={item.updatedAt} className="shrink-0 text-[12px] text-kb-fg-muted">
+                  <time dateTime={item.updatedAt} className="shrink-0 tabular-nums text-[12px] text-kb-fg-muted">
                     {relativeUpdate(item.updatedAt, now)}
                   </time>
+                  <ArrowRight
+                    size={14}
+                    aria-hidden="true"
+                    className="shrink-0 text-kb-fg-faint opacity-0 transition-[opacity,transform] duration-150 ease-(--kb-ease-out) group-hover:translate-x-0.5 group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
+                  />
                 </button>
               </li>
             ))}

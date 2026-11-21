@@ -1,4 +1,3 @@
-import { isImeComposing } from '../../../ui/ime';
 import {
   type BlockConversion,
   type BlockDirection,
@@ -24,9 +23,10 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { getPlatform } from '../../../platform/runtime';
-import { useBlockDrag } from './block-drag';
+import { isImeComposing } from '../../../ui/ime';
 import { blockMenuIndex } from '../menus/block-menu-keyboard';
 import { AskAgentContext } from './ask-agent-context';
+import { useBlockDrag } from './block-drag';
 
 type ProseMirrorNode = Editor['state']['doc'];
 
@@ -455,7 +455,7 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
       style={{ '--block-control-gutter': `${controlGutter}px` } as React.CSSProperties}
     >
       <button
-        className="block-control-button block-add md:max-[1180px]:hidden inline-grid size-6 max-md:size-11 place-items-center rounded-md border-0 bg-transparent text-kb-fg-faint transition-colors duration-(--kb-dur-fast) hover:bg-kb-subtle hover:text-kb-fg pointer-coarse:size-11"
+        className="block-control-button block-add md:max-[1180px]:hidden inline-grid size-6 max-md:size-11 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-kb-fg-faint transition-[color,background-color,transform] duration-(--kb-dur-fast) hover:bg-kb-subtle hover:text-kb-fg motion-safe:active:scale-95 pointer-coarse:size-11"
         type="button"
         aria-label="添加块"
         title="在下方添加块"
@@ -465,7 +465,7 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
       </button>
       <button
         ref={gripRef}
-        className="block-control-button block-grip cursor-grab [[data-dragging=true]_&]:cursor-grabbing max-[719px]:size-11 inline-grid size-6 place-items-center rounded-md border-0 bg-transparent text-kb-fg-faint transition-colors duration-(--kb-dur-fast) hover:bg-kb-subtle hover:text-kb-fg aria-expanded:bg-kb-subtle aria-expanded:text-kb-fg pointer-coarse:size-11"
+        className="block-control-button block-grip cursor-grab [[data-dragging=true]_&]:cursor-grabbing max-[719px]:size-11 inline-grid size-6 place-items-center rounded-md border-0 bg-transparent text-kb-fg-faint transition-[color,background-color,transform] duration-(--kb-dur-fast) hover:bg-kb-subtle hover:text-kb-fg aria-expanded:bg-kb-subtle aria-expanded:text-kb-fg motion-safe:active:scale-95 pointer-coarse:size-11"
         type="button"
         aria-label="块操作"
         title="块操作；拖动可移动块"
