@@ -169,3 +169,326 @@ it('starts a card-specific organization task after creating the conversation and
   });
   expect(send.mock.calls[0]?.[2]?.captures).toBeUndefined();
 });
+
+it('renders a centered hero composer on full-page zero-state without a conversationId, fills suggestions locally, and creates then sends on submit', async () => {
+  const create = vi.fn().mockResolvedValue('created-hero-id');
+  const send = vi.fn().mockResolvedValue(true);
+  const agent = {
+    owner: 'owner',
+    origin: 'http://localhost:5174',
+    selectionReady: true,
+    conversationId: null,
+    snapshot: null,
+    catalog: {
+      data: {
+        revision: 2,
+        defaultSource: 'personal',
+        defaultProfileId: 'm1',
+        items: [
+          {
+            id: 'm1',
+            name: '默认模型',
+            enabled: true,
+            archived: false,
+            revision: 1,
+            configurationVersionId: 'v1',
+          },
+          {
+            id: 'm2',
+            name: '深度思考模型',
+            enabled: true,
+            archived: false,
+            revision: 2,
+            configurationVersionId: 'v2',
+          },
+        ],
+      },
+    },
+    conversationModel: { data: undefined },
+    chooseModel: vi.fn(),
+    create,
+    send,
+    busy: false,
+  };
+  render(<AgentConversation layout="page" agent={agent as unknown as ReturnType<typeof usePersonalAgent>} />);
+  expect(screen.getByRole('heading', { name: '今天想完成什么？' })).toBeVisible();
+  const textbox = screen.getByRole('textbox', { name: '给 Agent 发送消息' });
+  expect(textbox).toBeVisible();
+  expect(screen.getByRole('button', { name: '选择会话模型' })).toHaveTextContent('默认模型');
+
+  // Clicking a hero suggestion fills the draft locally without creating an empty conversation or sending.
+  fireEvent.click(screen.getByRole('button', { name: '帮我整理收集箱里的卡片' }));
+  await waitFor(() => expect(textbox).toHaveValue('帮我整理收集箱里的卡片'));
+  expect(create).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
+
+  // Submitting directly creates the conversation first, then submits the first task to that new conversation.
+  fireEvent.click(screen.getByRole('button', { name: '发送' }));
+  await waitFor(() => expect(create).toHaveBeenCalledOnce());
+  await waitFor(() => expect(send).toHaveBeenCalledOnce());
+  expect(send.mock.calls[0]?.[1]).toBe('帮我整理收集箱里的卡片');
+  expect(send.mock.calls[0]?.[3]).toBe('created-hero-id');
+});
+
+it('preserves frozen draft and operationId across conversation switch when first send has unknown network result', async () => {
+  let resolveSend!: (value: boolean | 'rejected') => void;
+  const send = vi.fn(
+    (..._args: unknown[]) =>
+      new Promise<boolean | 'rejected'>(resolve => {
+        resolveSend = resolve;
+      }),
+  );
+  const catalog = {
+    data: {
+      revision: 2,
+      defaultSource: 'personal',
+      defaultProfileId: 'm1',
+      items: [
+        { id: 'm1', name: '默认模型', enabled: true, archived: false, revision: 1, configurationVersionId: 'v1' },
+      ],
+    },
+  };
+  let rerenderConversation!: (nextId: string) => void;
+  const baseAgent = {
+    owner: 'owner',
+    origin: 'http://localhost:5174',
+    selectionReady: true,
+    conversationId: null as string | null,
+    snapshot: null as { conversation: { id: string }; tasks: unknown[] } | null,
+    catalog,
+    conversationModel: { data: null },
+    chooseModel: vi.fn(),
+    pendingCreate: null,
+    hasPendingCreate: () => false,
+    send,
+    busy: false,
+    create: vi.fn(async (..._args: unknown[]) => {
+      // Simulate real usePersonalAgent: selectConversation switches conversationId before create() resolves.
+      rerenderConversation('created-net-fail');
+      return 'created-net-fail';
+    }),
+  };
+
+  const view = render(
+    <AgentConversation layout="page" agent={baseAgent as unknown as ReturnType<typeof usePersonalAgent>} />,
+  );
+  rerenderConversation = nextId => {
+    view.rerender(
+      <AgentConversation
+        layout="page"
+        agent={
+          {
+            ...baseAgent,
+            conversationId: nextId,
+            snapshot: { conversation: { id: nextId }, tasks: [] },
+          } as unknown as ReturnType<typeof usePersonalAgent>
+        }
+      />,
+    );
+  };
+
+  fireEvent.change(screen.getByRole('textbox', { name: '给 Agent 发送消息' }), {
+    target: { value: '首条网络中断消息' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: '发送' }));
+
+  await waitFor(() => expect(send).toHaveBeenCalledOnce());
+  const firstOperationId = send.mock.calls[0]?.[0];
+  // While first send is still in flight on the newly mounted conversation composer, draft is migrated and frozen.
+  await waitFor(() =>
+    expect(screen.getByRole('textbox', { name: '给 Agent 发送消息' })).toHaveValue('首条网络中断消息'),
+  );
+  expect(screen.getByRole('textbox', { name: '给 Agent 发送消息' })).toHaveAttribute('readonly');
+  expect(screen.getByRole('button', { name: '核实并重试' })).toBeDisabled();
+
+  await act(async () => {
+    resolveSend(false);
+  });
+
+  // After unknown network failure, the new conversation keeps the exact draft and enables idempotent replay.
+  await waitFor(() => expect(screen.getByRole('button', { name: '核实并重试' })).toBeEnabled());
+  expect(screen.getByRole('textbox', { name: '给 Agent 发送消息' })).toHaveValue('首条网络中断消息');
+  expect(screen.getByRole('textbox', { name: '给 Agent 发送消息' })).toHaveAttribute('readonly');
+
+  send.mockResolvedValueOnce(true);
+  fireEvent.click(screen.getByRole('button', { name: '核实并重试' }));
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  expect(send.mock.calls[1]?.[0]).toBe(firstOperationId);
+  await waitFor(() => expect(screen.getByRole('textbox', { name: '给 Agent 发送消息' })).toHaveValue(''));
+});
+
+it('keeps draft text and unlocks editing on the new conversation when first send is explicitly rejected', async () => {
+  const send = vi.fn().mockResolvedValue('rejected');
+  const catalog = {
+    data: {
+      revision: 2,
+      defaultSource: 'personal',
+      defaultProfileId: 'm1',
+      items: [
+        { id: 'm1', name: '默认模型', enabled: true, archived: false, revision: 1, configurationVersionId: 'v1' },
+      ],
+    },
+  };
+  let rerenderConversation!: (nextId: string) => void;
+  const baseAgent = {
+    owner: 'owner',
+    origin: 'http://localhost:5174',
+    selectionReady: true,
+    conversationId: null as string | null,
+    snapshot: null as { conversation: { id: string }; tasks: unknown[] } | null,
+    catalog,
+    conversationModel: { data: null },
+    chooseModel: vi.fn(),
+    pendingCreate: null,
+    hasPendingCreate: () => false,
+    send,
+    busy: false,
+    create: vi.fn(async () => {
+      rerenderConversation('created-rejected');
+      return 'created-rejected';
+    }),
+  };
+
+  const view = render(
+    <AgentConversation layout="page" agent={baseAgent as unknown as ReturnType<typeof usePersonalAgent>} />,
+  );
+  rerenderConversation = nextId => {
+    view.rerender(
+      <AgentConversation
+        layout="page"
+        agent={
+          {
+            ...baseAgent,
+            conversationId: nextId,
+            snapshot: { conversation: { id: nextId }, tasks: [] },
+          } as unknown as ReturnType<typeof usePersonalAgent>
+        }
+      />,
+    );
+  };
+
+  fireEvent.change(screen.getByRole('textbox', { name: '给 Agent 发送消息' }), { target: { value: '需要修改后重发' } });
+  fireEvent.click(screen.getByRole('button', { name: '发送' }));
+
+  await waitFor(() => expect(send).toHaveBeenCalledOnce());
+  await waitFor(() => expect(screen.getByRole('button', { name: '发送' })).toBeEnabled());
+  const textbox = screen.getByRole('textbox', { name: '给 Agent 发送消息' });
+  expect(textbox).toHaveValue('需要修改后重发');
+  expect(textbox).not.toHaveAttribute('readonly');
+  expect(screen.queryByRole('button', { name: '核实并重试' })).not.toBeInTheDocument();
+});
+
+it('unfreezes draft and keeps model control enabled when create() is explicitly rejected', async () => {
+  const create = vi.fn().mockResolvedValue(undefined);
+  const send = vi.fn();
+  const agent = {
+    owner: 'owner',
+    origin: 'http://localhost:5174',
+    selectionReady: true,
+    conversationId: null,
+    snapshot: null,
+    catalog: {
+      data: {
+        revision: 2,
+        defaultSource: 'personal',
+        defaultProfileId: 'm1',
+        items: [
+          { id: 'm1', name: '默认模型', enabled: true, archived: false, revision: 1, configurationVersionId: 'v1' },
+          { id: 'm2', name: '备用模型', enabled: true, archived: false, revision: 1, configurationVersionId: 'v2' },
+        ],
+      },
+    },
+    conversationModel: { data: undefined },
+    chooseModel: vi.fn(),
+    pendingCreate: null,
+    hasPendingCreate: () => false,
+    create,
+    send,
+    busy: false,
+  };
+
+  render(<AgentConversation layout="page" agent={agent as unknown as ReturnType<typeof usePersonalAgent>} />);
+  const textbox = screen.getByRole('textbox', { name: '给 Agent 发送消息' });
+  fireEvent.change(textbox, { target: { value: '模型已变更的请求' } });
+  fireEvent.click(screen.getByRole('button', { name: '发送' }));
+
+  await waitFor(() => expect(create).toHaveBeenCalledOnce());
+  expect(send).not.toHaveBeenCalled();
+  await waitFor(() => expect(textbox).not.toHaveAttribute('readonly'));
+  expect(textbox).toHaveValue('模型已变更的请求');
+  expect(screen.getByRole('button', { name: '选择会话模型' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: '发送' })).toBeEnabled();
+});
+
+it('keeps pendingCreate selection and replays the same operationId when create() fails with unknown network error', async () => {
+  const pendingSelection = {
+    source: 'personal' as const,
+    profileId: 'm2',
+    expectedRevision: 2,
+    expectedModelVersion: 'v2',
+    catalogRevision: 2,
+  };
+  let pendingCreate: { operationId: string; initialModelSelection?: typeof pendingSelection } | null = null;
+  const send = vi.fn().mockResolvedValue(true);
+  const catalog = {
+    data: {
+      revision: 2,
+      defaultSource: 'personal',
+      defaultProfileId: 'm1',
+      items: [
+        { id: 'm1', name: '默认模型', enabled: true, archived: false, revision: 1, configurationVersionId: 'v1' },
+        { id: 'm2', name: '深度思考模型', enabled: true, archived: false, revision: 2, configurationVersionId: 'v2' },
+      ],
+    },
+  };
+  const create = vi.fn(async (..._args: unknown[]) => {
+    if (!pendingCreate) {
+      pendingCreate = { operationId: 'create-op-1', initialModelSelection: pendingSelection };
+      return undefined;
+    }
+    pendingCreate = null;
+    return 'recovered-conversation';
+  });
+
+  const makeAgent = () =>
+    ({
+      owner: 'owner',
+      origin: 'http://localhost:5174',
+      selectionReady: true,
+      conversationId: null,
+      snapshot: null,
+      catalog,
+      conversationModel: { data: undefined },
+      chooseModel: vi.fn(),
+      pendingCreate,
+      hasPendingCreate: () => pendingCreate !== null,
+      create,
+      send,
+      busy: false,
+    }) as unknown as ReturnType<typeof usePersonalAgent>;
+
+  const view = render(<AgentConversation layout="page" agent={makeAgent()} />);
+  const textbox = screen.getByRole('textbox', { name: '给 Agent 发送消息' });
+  fireEvent.change(textbox, { target: { value: '弱网下的首条消息' } });
+  fireEvent.click(screen.getByRole('button', { name: '发送' }));
+
+  await waitFor(() => expect(create).toHaveBeenCalledOnce());
+  view.rerender(<AgentConversation layout="page" agent={makeAgent()} />);
+
+  await waitFor(() => expect(screen.getByRole('button', { name: '核实并重试' })).toBeEnabled());
+  expect(textbox).toHaveAttribute('readonly');
+  expect(screen.getByRole('button', { name: '选择会话模型' })).toHaveTextContent('深度思考模型');
+  expect(screen.getByRole('button', { name: '选择会话模型' })).toBeDisabled();
+
+  const savedRaw = localStorage.getItem(
+    `dontskb:personal-agent-draft:v2:${JSON.stringify(['http://localhost:5174', 'owner', '__new__'])}`,
+  );
+  const firstOpId = (JSON.parse(savedRaw!) as { operationId: string }).operationId;
+
+  fireEvent.click(screen.getByRole('button', { name: '核实并重试' }));
+  await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+  expect(create.mock.calls[1]?.[0]).toEqual(pendingSelection);
+  await waitFor(() => expect(send).toHaveBeenCalledOnce());
+  expect(send.mock.calls[0]?.[0]).toBe(firstOpId);
+  expect(send.mock.calls[0]?.[3]).toBe('recovered-conversation');
+});

@@ -21,7 +21,15 @@ export interface AgentModelChoice {
   onRetry?: (() => Promise<unknown>) | undefined;
 }
 
-export function AgentModelControl({ choice, disabled }: { choice: AgentModelChoice; disabled: boolean }) {
+export function AgentModelControl({
+  choice,
+  disabled,
+  align = 'end',
+}: {
+  choice: AgentModelChoice;
+  disabled: boolean;
+  align?: 'start' | 'end';
+}) {
   const errorId = useId();
   return (
     <DropdownMenu>
@@ -34,19 +42,19 @@ export function AgentModelControl({ choice, disabled }: { choice: AgentModelChoi
           aria-busy={choice.pending || undefined}
           aria-describedby={choice.error && !choice.pending ? errorId : undefined}
           disabled={choice.pending || disabled}
-          className="min-w-0 max-w-full shrink text-kb-fg-muted"
+          className="h-8 min-w-0 max-w-full shrink gap-1 rounded-full px-2.5 text-xs font-normal text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg [[data-theme=dark]_&]:hover:bg-kb-surface/70"
         >
-          {choice.pending && <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />}
-          <span className="max-w-40 truncate">{choice.label}</span>
+          {choice.pending && <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />}
+          <span className="max-w-28 truncate @[420px]:max-w-44">{choice.label}</span>
           {!!choice.error && !choice.pending && (
             <span id={errorId} role="alert" className="shrink-0 text-xs text-kb-warning">
               切换失败
             </span>
           )}
-          {!choice.pending && <ChevronDown aria-hidden className="size-3" />}
+          {!choice.pending && <ChevronDown aria-hidden className="size-3 shrink-0 opacity-70" />}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-w-[calc(100vw-2rem)]">
+      <DropdownMenuContent align={align} className="max-w-[calc(100vw-2rem)]">
         {choice.error && (
           <DropdownMenuLabel className="max-w-64 whitespace-normal text-xs font-normal text-kb-fg-muted">
             {choice.error}

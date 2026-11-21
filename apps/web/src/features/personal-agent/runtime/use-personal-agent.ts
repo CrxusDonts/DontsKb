@@ -106,6 +106,8 @@ export function usePersonalAgent(
   const [reconnect, setReconnect] = useState(0);
   const selection = useRef(conversationId);
   selection.current = conversationId;
+  const inFlightTarget = useRef<string | null>(null);
+  const scopedErrorOwner = useRef<string | null>(null);
   const generation = useRef(0);
   const currentScope = useRef({ key: '', generation: 0, action: 0 });
   const scopeKey = JSON.stringify([selectionKey, conversationId]);
@@ -120,6 +122,7 @@ export function usePersonalAgent(
     return () => currentScope.current.generation === generation && currentScope.current.action === action;
   }
   function selectConversation(id: string | null) {
+    selection.current = id;
     if (owner) {
       try {
         if (id) localStorage.setItem(selectionKey, id);
@@ -157,12 +160,17 @@ export function usePersonalAgent(
     setStateGeneration(scopeGeneration);
     setSnapshot(previous => (previous?.conversation.id === conversationId ? previous : null));
     setConnected(false);
+    const preserveInFlight = !!conversationId && inFlightTarget.current === conversationId;
+    const preserveError = !!conversationId && scopedErrorOwner.current === conversationId;
     if (stateGeneration !== scopeGeneration) {
       setModelBusy(false);
       setModelError(null);
-      setBusy(false);
+      if (!preserveInFlight) setBusy(false);
     }
-    setError(null);
+    if (!preserveError) {
+      scopedErrorOwner.current = null;
+      setError(null);
+    }
     if (!conversationId || !owner) return;
     const controller = new AbortController();
     const { signal } = controller;
@@ -209,22 +217,23 @@ export function usePersonalAgent(
       generation.current++;
     };
   }, [api, owner, conversationId, reconnect]);
-  let pendingCreate: {
+  function readPendingCreate(): {
     operationId: string;
     initialModelSelection?: BackendComponents['schemas']['AgentModelSelection'];
-  } | null = null;
-  try {
-    const raw = localStorage.getItem(`${selectionKey}:create`);
-    if (raw) {
+  } | null {
+    try {
+      const raw = localStorage.getItem(`${selectionKey}:create`);
+      if (!raw) return null;
       try {
-        pendingCreate = JSON.parse(raw);
+        return JSON.parse(raw);
       } catch {
-        pendingCreate = { operationId: raw };
+        return { operationId: raw };
       }
+    } catch {
+      return null;
     }
-  } catch {
-    /* No recovery cache. */
   }
+  const pendingCreate = readPendingCreate();
   async function create(initialModelSelection?: BackendComponents['schemas']['AgentModelSelection']) {
     const isCurrentAction = beginAction();
     setBusy(true);
@@ -274,10 +283,18 @@ export function usePersonalAgent(
       if (isCurrentAction()) setBusy(false);
     }
   }
-  async function send(operationId: string, goal: string, options?: SendOptions): Promise<boolean | 'rejected'> {
-    if (!conversationId) return false;
-    const id = conversationId;
+  async function send(
+    operationId: string,
+    goal: string,
+    options?: SendOptions,
+    targetConversationId?: string,
+  ): Promise<boolean | 'rejected'> {
+    const id = targetConversationId ?? conversationId;
+    if (!id) return false;
     const isCurrentAction = beginAction();
+    const isOwned = () => (targetConversationId ? selection.current === id : isCurrentAction());
+    if (targetConversationId) inFlightTarget.current = id;
+    scopedErrorOwner.current = null;
     setBusy(true);
     setError(null);
     try {
@@ -294,11 +311,12 @@ export function usePersonalAgent(
           options?.workflow,
           options?.skillIds,
         );
-      if (isCurrentAction() && selection.current === id) setReconnect(value => value + 1);
+      if (isOwned() && selection.current === id) setReconnect(value => value + 1);
       void cache.invalidateQueries({ queryKey: [...scope, 'conversations'] });
       return true;
     } catch (error) {
-      if (!isCurrentAction()) return definitelyRejected(error) ? 'rejected' : false;
+      if (!isOwned()) return definitelyRejected(error) ? 'rejected' : false;
+      if (targetConversationId) scopedErrorOwner.current = id;
       if (definitelyRejected(error)) {
         if (options?.workflow && error instanceof BackendApiError && error.code === 'revision_conflict') {
           setError('来源已更新，请重新选择材料。输入已保留。');
@@ -315,7 +333,8 @@ export function usePersonalAgent(
       setError('任务尚未确认受理。输入已保留，重试沿用同一操作标识。');
       return false;
     } finally {
-      if (isCurrentAction()) setBusy(false);
+      if (targetConversationId && inFlightTarget.current === id) inFlightTarget.current = null;
+      if (isOwned()) setBusy(false);
     }
   }
   async function chooseModel(id: string) {
@@ -490,10 +509,15 @@ export function usePersonalAgent(
     select: selectConversation,
     snapshot: snapshotScope === selectionKey && snapshot?.conversation.id === conversationId ? snapshot : null,
     connected: stateGeneration === scopeGeneration && connected,
-    error: stateGeneration === scopeGeneration ? error : null,
-    busy: stateGeneration === scopeGeneration && busy,
+    error:
+      stateGeneration === scopeGeneration || (!!conversationId && scopedErrorOwner.current === conversationId)
+        ? error
+        : null,
+    busy:
+      (stateGeneration === scopeGeneration || (!!conversationId && inFlightTarget.current === conversationId)) && busy,
     create,
     pendingCreate,
+    hasPendingCreate: () => readPendingCreate() !== null,
     send,
     cancel,
     taskAction,

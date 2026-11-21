@@ -8,7 +8,7 @@ import {
   DropdownMenuTrigger,
 } from '@dontskb/ui/kit/dropdown-menu';
 import { Input } from '@dontskb/ui/kit/input';
-import { ChevronRight, Plus, Search } from 'lucide-react';
+import { ChevronRight, Plus, Search, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { getPlatform } from '../../../platform/runtime';
 
@@ -79,12 +79,22 @@ export function AgentHistory({
   }
   return (
     <nav aria-label="Agent 会话" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-1 text-[13px]">
-      <Button variant="ghost" disabled={busy} className="w-full justify-start bg-kb-surface/55" onClick={onCreate}>
-        <Plus aria-hidden />
+      <Button
+        variant="ghost"
+        disabled={busy}
+        className="h-9 w-full justify-start gap-2 rounded-kb-control border border-kb-control/80 bg-kb-surface/90 px-2.5 text-[13px] font-medium text-kb-fg shadow-kb-card transition-colors duration-(--kb-dur-fast) hover:bg-kb-surface [[data-theme=dark]_&]:border-kb-control [[data-theme=dark]_&]:bg-kb-subtle/90 [[data-theme=dark]_&]:hover:bg-kb-subtle"
+        onClick={onCreate}
+      >
+        <span
+          aria-hidden
+          className="inline-flex size-5 shrink-0 items-center justify-center rounded-md bg-kb-tint text-kb-tint-fg"
+        >
+          <Plus className="size-3.5" />
+        </span>
         新对话
       </Button>
       {conversations.length > 0 && (
-        <div className="relative my-2">
+        <div className="relative my-1.5">
           <Search
             aria-hidden
             className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-kb-fg-faint"
@@ -98,8 +108,21 @@ export function AgentHistory({
               setQuery(e.target.value);
               setSearchGroups({});
             }}
-            className="h-8 rounded-kb-control border-kb-line bg-kb-subtle/60 pl-8 text-xs"
+            className="h-8 rounded-kb-control border-kb-line/70 bg-kb-surface/60 pl-8 pr-7 text-xs placeholder:text-kb-fg-faint focus-visible:bg-kb-surface [[data-theme=dark]_&]:bg-kb-surface/35 [[data-theme=dark]_&]:focus-visible:bg-kb-surface/80"
           />
+          {query && (
+            <button
+              type="button"
+              aria-label="清空搜索词"
+              onClick={() => {
+                setQuery('');
+                setSearchGroups({});
+              }}
+              className="absolute right-1.5 top-1/2 inline-flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-kb-fg-faint transition-colors hover:bg-kb-subtle hover:text-kb-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+            >
+              <X aria-hidden className="size-3" />
+            </button>
+          )}
         </div>
       )}
       {groups.map((label, i) => {
@@ -114,7 +137,7 @@ export function AgentHistory({
               aria-expanded={expanded}
               aria-controls={`${contentId}-${i}`}
               onClick={() => toggleGroup(i)}
-              className="mb-1 mt-2 w-full justify-start gap-1 px-1.5 text-xs font-normal text-kb-fg-muted"
+              className="mb-0.5 mt-2 h-6 w-full justify-start gap-1 rounded-md px-1.5 text-[11px] font-medium tracking-wide text-kb-fg-faint hover:bg-kb-surface/40 hover:text-kb-fg-muted [[data-theme=dark]_&]:hover:bg-kb-surface/30"
             >
               <ChevronRight
                 aria-hidden
@@ -128,12 +151,23 @@ export function AgentHistory({
                 {entries.length}
               </span>
             </Button>
-            <div id={`${contentId}-${i}`} hidden={!expanded}>
+            <div id={`${contentId}-${i}`} hidden={!expanded} className="space-y-0.5">
               {entries.map(c => (
-                <div key={c.id} className={cn('rounded-kb-control', selectedId === c.id && 'bg-kb-surface/90')}>
+                <div
+                  key={c.id}
+                  className={cn(
+                    'rounded-[9px] transition-colors duration-(--kb-dur-fast)',
+                    selectedId === c.id
+                      ? 'bg-kb-surface/95 shadow-kb-card [[data-theme=dark]_&]:bg-kb-subtle/95'
+                      : 'hover:bg-kb-surface/50 [[data-theme=dark]_&]:hover:bg-kb-subtle/50',
+                  )}
+                >
                   <Button
                     variant="ghost"
-                    className={cn('w-full justify-start px-2 font-normal', selectedId === c.id && 'font-semibold')}
+                    className={cn(
+                      'h-8 w-full justify-start rounded-[9px] px-2.5 text-[13px] hover:bg-transparent',
+                      selectedId === c.id ? 'font-semibold text-kb-fg' : 'font-normal text-kb-fg/90',
+                    )}
                     aria-current={selectedId === c.id ? 'page' : undefined}
                     onClick={() => onSelect(c.id)}
                   >
@@ -154,9 +188,14 @@ export function AgentHistory({
         ) : null;
       })}
       {loading ? (
-        <p role="status" className="px-3 py-2 text-xs text-kb-fg-muted">
-          正在读取会话…
-        </p>
+        <div role="status" className="space-y-2 px-2 py-2 text-xs text-kb-fg-muted">
+          <p className="m-0">正在读取会话…</p>
+          <div aria-hidden className="space-y-1.5 motion-safe:animate-pulse">
+            <div className="h-7 w-full rounded-[9px] bg-kb-surface/60 [[data-theme=dark]_&]:bg-kb-surface/35" />
+            <div className="h-7 w-4/5 rounded-[9px] bg-kb-surface/50 [[data-theme=dark]_&]:bg-kb-surface/25" />
+            <div className="h-7 w-11/12 rounded-[9px] bg-kb-surface/40 [[data-theme=dark]_&]:bg-kb-surface/20" />
+          </div>
+        </div>
       ) : error ? (
         <div role="alert" className="space-y-1.5 px-3 py-2 text-xs text-kb-fg-muted">
           <p className="m-0">会话暂时无法读取</p>
@@ -165,12 +204,13 @@ export function AgentHistory({
           </Button>
         </div>
       ) : !visible.length ? (
-        <div className="p-2 text-xs text-kb-fg-muted">
-          <p>{!conversations.length ? '还没有会话' : query ? '没有找到相关会话' : '还没有会话'}</p>
+        <div className="px-2.5 py-2 text-xs text-kb-fg-muted">
+          <p className="m-0">{!conversations.length ? '还没有会话' : query ? '没有找到相关会话' : '还没有会话'}</p>
           {conversations.length > 0 && (
             <Button
               size="sm"
               variant="ghost"
+              className="mt-1.5"
               onClick={() => {
                 setQuery('');
               }}
@@ -222,12 +262,26 @@ function AttentionHint({
           ? '有任务正在处理'
           : `${targets.length} 项处理中`;
   const style = cn(
-    'mx-2 mb-1 h-auto min-h-7 justify-start px-1 py-1 text-xs font-normal',
-    kind === 'approval' ? 'text-kb-primary' : 'text-kb-fg-muted',
+    'mx-2 mb-1.5 mt-0.5 h-6 justify-start gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium pointer-coarse:min-h-11',
+    kind === 'approval'
+      ? 'bg-kb-warning-tint text-kb-warning hover:bg-kb-warning-tint/80'
+      : queued
+        ? 'bg-kb-subtle text-kb-fg-muted hover:bg-kb-subtle/80'
+        : 'bg-kb-tint text-kb-tint-fg hover:bg-kb-tint/80',
+  );
+  const dot = (
+    <span
+      aria-hidden
+      className={cn(
+        'size-1.5 shrink-0 rounded-full',
+        kind === 'approval' ? 'bg-kb-warning' : queued ? 'bg-kb-fg-faint' : 'bg-kb-primary motion-safe:animate-pulse',
+      )}
+    />
   );
   if (targets.length === 1)
     return (
       <Button variant="ghost" size="sm" className={style} onClick={() => onLocate(targets[0]!)}>
+        {dot}
         {label}
       </Button>
     );
@@ -239,6 +293,7 @@ function AttentionHint({
     >
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="sm" className={style}>
+          {dot}
           {label}
         </Button>
       </DropdownMenuTrigger>

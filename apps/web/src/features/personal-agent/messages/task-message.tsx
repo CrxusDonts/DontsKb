@@ -544,7 +544,7 @@ export function TaskMessage({
           </div>
         )}
         {(!editing || task.status !== 'queued') && (
-          <p className="m-0 max-w-[80%] whitespace-pre-wrap break-words rounded-2xl border border-kb-line bg-kb-tint px-3.5 py-2.5 text-sm leading-6 text-kb-fg">
+          <p className="m-0 max-w-[80%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md border border-kb-primary/15 bg-kb-tint px-4 py-2.5 text-sm leading-6 text-kb-fg">
             {task.goal}
           </p>
         )}

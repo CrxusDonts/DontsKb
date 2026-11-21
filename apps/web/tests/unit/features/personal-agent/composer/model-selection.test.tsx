@@ -347,3 +347,55 @@ it('uses the retained revision when confirming a personal model after its old ch
     }),
   );
 });
+
+it('keeps target-conversation error on null -> createdId transition and never leaks errors after switching away', async () => {
+  let rejectFirst!: (reason: unknown) => void;
+  state.create.mockResolvedValueOnce({ id: 'created-1' });
+  state.submit.mockImplementationOnce(
+    () =>
+      new Promise((_, reject) => {
+        rejectFirst = reject;
+      }),
+  );
+  const view = renderHook(() => usePersonalAgent());
+  let createdId: string | undefined;
+  await act(async () => {
+    createdId = await view.result.current.create();
+  });
+  expect(createdId).toBe('created-1');
+
+  let pendingSend!: Promise<boolean | 'rejected'>;
+  await act(async () => {
+    pendingSend = view.result.current.send('op-1', '首条消息', undefined, createdId);
+  });
+  expect(view.result.current.busy).toBe(true);
+
+  await act(async () => {
+    rejectFirst(Error('offline'));
+    expect(await pendingSend).toBe(false);
+  });
+  expect(view.result.current.error).toBe('任务尚未确认受理。输入已保留，重试沿用同一操作标识。');
+  expect(view.result.current.busy).toBe(false);
+
+  // If user switches to another conversation while a targeted send is in flight, its failure must not leak.
+  let rejectSecond!: (reason: unknown) => void;
+  state.submit.mockImplementationOnce(
+    () =>
+      new Promise((_, reject) => {
+        rejectSecond = reject;
+      }),
+  );
+  await act(async () => {
+    pendingSend = view.result.current.send('op-2', '第二条消息', undefined, 'created-1');
+  });
+  await act(async () => {
+    view.result.current.select('other-conversation');
+  });
+  await act(async () => {
+    rejectSecond(Error('offline'));
+    expect(await pendingSend).toBe(false);
+  });
+  expect(view.result.current.conversationId).toBe('other-conversation');
+  expect(view.result.current.error).toBeNull();
+  expect(view.result.current.busy).toBe(false);
+});

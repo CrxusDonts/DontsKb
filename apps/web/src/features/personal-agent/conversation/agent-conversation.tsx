@@ -1,17 +1,30 @@
 import { Button } from '@dontskb/ui/kit/button';
+import { cn } from '@dontskb/ui/kit/cn';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
-import { ArrowDown, FileText, Inbox, Lightbulb, ListChecks, LoaderCircle, Search, SpellCheck } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUpRight,
+  FileText,
+  Inbox,
+  Lightbulb,
+  ListChecks,
+  LoaderCircle,
+  Search,
+  Sparkles,
+  SpellCheck,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
 import { createAssetApi } from '../../assets/asset-api';
 import { createCaptureApi } from '../../captures/capture-api';
 import { type ExternalReviewHost, ReviewHost } from '../approval/review-host';
-import { AgentComposer } from '../composer/agent-composer';
+import { AgentComposer, type SendOptions } from '../composer/agent-composer';
 import { TaskRow } from '../messages/task-row';
 import type { usePersonalAgent } from '../runtime/use-personal-agent';
 import type { AgentDocumentWorkflow, AgentSelection } from './agent-selection';
 import type { ConversationFocusTarget } from './conversation-location';
 export interface AgentConversationProps {
+  layout?: 'page' | 'panel' | undefined;
   embeddedReview?: boolean;
   externalReviewHost?: ExternalReviewHost | undefined;
   onOpenWorkspaceOutput?: ((taskId: string, outputId: string) => void) | undefined;
@@ -44,6 +57,7 @@ export function AgentConversation(props: AgentConversationProps) {
 }
 
 function AgentConversationContent({
+  layout = 'panel',
   agent,
   focusTarget,
   onClearFocus,
@@ -151,7 +165,9 @@ function AgentConversationContent({
     follow.current = !wantsLocation;
     setAway(wantsLocation);
     returning.current = false;
-    if (!wantsLocation) scroll.current?.scrollTo?.({ top: scroll.current.scrollHeight });
+    if (!wantsLocation && scroll.current) {
+      scroll.current.scrollTo?.({ top: tasks.length > 0 ? scroll.current.scrollHeight : 0 });
+    }
   }, [agent.conversationId, wantsLocation]);
   useEffect(() => {
     located.current = undefined;
@@ -212,13 +228,18 @@ function AgentConversationContent({
       observer.disconnect();
     };
   }, [focusTarget, snapshotReady, agent.snapshot]);
+  const taskCountRef = useRef(tasks.length);
+  taskCountRef.current = tasks.length;
   useEffect(() => {
-    if (follow.current && !wantsLocation && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
-  }, [agent.snapshot, wantsLocation]);
+    if (follow.current && !wantsLocation && scroll.current) {
+      scroll.current.scrollTop = tasks.length > 0 ? scroll.current.scrollHeight : 0;
+    }
+  }, [agent.snapshot, wantsLocation, tasks.length]);
   useEffect(() => {
     if (typeof ResizeObserver === 'undefined' || !content.current) return;
     const observer = new ResizeObserver(() => {
-      if (follow.current && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
+      if (follow.current && taskCountRef.current > 0 && scroll.current)
+        scroll.current.scrollTop = scroll.current.scrollHeight;
       const target = alignedTarget.current;
       const viewport = scroll.current;
       if (!target || !viewport || !target.isConnected || document.activeElement !== target) return;
@@ -291,12 +312,38 @@ function AgentConversationContent({
       behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     });
   }, [scrollToTaskRequest, tasks.length]);
+  const isPageHeroEmpty =
+    layout === 'page' && !currentCapture && tasks.length === 0 && (!agent.conversationId || !!agent.snapshot);
+  const activeConversationKey = agent.conversationId ?? '__new__';
+  const composerScope = JSON.stringify([agent.origin, agent.owner, activeConversationKey]);
+  const [draftSyncSeq, setDraftSyncSeq] = useState(0);
+  const [draftSendingConversationId, setDraftSendingConversationId] = useState<string | null>(null);
+  const latestConversationIdRef = useRef(agent.conversationId);
+  latestConversationIdRef.current = agent.conversationId;
+  const pendingCreateProfileId = agent.pendingCreate?.initialModelSelection?.profileId;
+  const pendingCreateProfile = pendingCreateProfileId
+    ? catalog?.items.find(item => item.id === pendingCreateProfileId)
+    : undefined;
+  const selectedInitialProfile =
+    pendingCreateProfile ??
+    initialProfile ??
+    catalog?.items.find(item => item.id === catalog.defaultProfileId && item.enabled && !item.archived);
+
   async function suggest(text: string) {
+    const attachedCaptures = currentCaptures?.length
+      ? currentCaptures.slice(0, 5).map(item => ({ id: item.id, title: item.title }))
+      : undefined;
+    if (isPageHeroEmpty && !agent.conversationId) {
+      setStarter({
+        id: crypto.randomUUID(),
+        conversationId: '__new__',
+        text,
+        ...(attachedCaptures ? { captures: attachedCaptures } : {}),
+      });
+      return;
+    }
     const id = agent.conversationId ?? (await agent.create(initialSelection));
     if (id) {
-      const attachedCaptures = currentCaptures?.length
-        ? currentCaptures.slice(0, 5).map(item => ({ id: item.id, title: item.title }))
-        : undefined;
       setStarter({
         id: crypto.randomUUID(),
         conversationId: id,
@@ -304,6 +351,90 @@ function AgentConversationContent({
         ...(attachedCaptures ? { captures: attachedCaptures } : {}),
       });
     }
+  }
+  async function sendFromDraftConversation(
+    operationId: string,
+    goal: string,
+    options?: SendOptions,
+  ): Promise<boolean | 'rejected'> {
+    if (agent.conversationId) return agent.send(operationId, goal, options);
+    if (creating.current) return false;
+    creating.current = true;
+    const prevKey = `dontskb:personal-agent-draft:v2:${composerScope}`;
+    let createdId: string | undefined;
+    try {
+      const effectiveSelection = agent.pendingCreate ? agent.pendingCreate.initialModelSelection : initialSelection;
+      createdId = await agent.create(effectiveSelection);
+    } finally {
+      creating.current = false;
+    }
+    if (!createdId) {
+      const stillPendingCreate = agent.hasPendingCreate ? agent.hasPendingCreate() : !!agent.pendingCreate;
+      return stillPendingCreate ? false : 'rejected';
+    }
+    const nextKey = `dontskb:personal-agent-draft:v2:${JSON.stringify([agent.origin, agent.owner, createdId])}`;
+    const migratedRaw = (() => {
+      try {
+        return localStorage.getItem(prevKey);
+      } catch {
+        return null;
+      }
+    })();
+    if (migratedRaw) {
+      try {
+        localStorage.setItem(nextKey, migratedRaw);
+      } catch {
+        /* Preserve draft storage safely. */
+      }
+    }
+    setDraftSendingConversationId(createdId);
+    setDraftSyncSeq(value => value + 1);
+    const nextOptions = options ? { ...options, expectedSelectionRevision: undefined } : undefined;
+    let outcome: boolean | 'rejected' = false;
+    try {
+      outcome = await agent.send(operationId, goal, nextOptions, createdId);
+    } catch {
+      outcome = false;
+    } finally {
+      setDraftSendingConversationId(prev => (prev === createdId ? null : prev));
+    }
+    const switched = latestConversationIdRef.current === createdId;
+    if (migratedRaw) {
+      try {
+        const currentNext = localStorage.getItem(nextKey);
+        if (currentNext === migratedRaw) {
+          const parsed = JSON.parse(migratedRaw) as { sendMode?: 'queue' | 'steer'; operationId?: string };
+          if (outcome === true) {
+            localStorage.setItem(
+              nextKey,
+              JSON.stringify({
+                text: '',
+                sendMode: parsed.sendMode,
+                inputAssets: [],
+                selectedSkills: [],
+                options: { contexts: [], captures: [] },
+              }),
+            );
+          } else if (outcome === 'rejected') {
+            delete parsed.operationId;
+            localStorage.setItem(nextKey, JSON.stringify(parsed));
+          }
+        }
+        if (outcome === true || switched) {
+          localStorage.removeItem(prevKey);
+        }
+      } catch {
+        /* Draft cleanup is best-effort. */
+      }
+    } else if (outcome === true || switched) {
+      try {
+        localStorage.removeItem(prevKey);
+      } catch {
+        /* Draft cleanup is best-effort. */
+      }
+    }
+    setDraftSyncSeq(value => value + 1);
+    return outcome;
   }
   async function organizeCapture() {
     if (!currentCapture || creating.current || agent.busy) return;
@@ -344,12 +475,140 @@ function AgentConversationContent({
     };
     setStarter({ id: crypto.randomUUID(), conversationId: agent.conversationId, workflow, text, autoSend });
   }
+  const heroSuggestions = currentCaptures?.length
+    ? [
+        {
+          text: `综合这 ${currentCaptures.length} 张收集卡片，提炼核心要点并起草一篇新文章`,
+          title: `整合 ${currentCaptures.length} 张卡片`,
+          description: '提炼核心要点并起草一篇新文章',
+          Icon: FileText,
+        },
+        {
+          text: '梳理这些碎片的共同主题，并建议关联到哪些已有页面',
+          title: '梳理共同主题',
+          description: '发现关联线索并推荐归档页面',
+          Icon: ListChecks,
+        },
+      ]
+    : currentDocument
+      ? [
+          {
+            text: '总结这个页面',
+            title: '总结当前页面',
+            description: '快速提炼核心论点与关键结论',
+            Icon: FileText,
+          },
+          {
+            text: '检查这篇文章的错别字',
+            title: '校对错别字',
+            description: '排查语病、错字与表达细节',
+            Icon: SpellCheck,
+          },
+          {
+            text: '整理这篇文章的要点',
+            title: '提炼文章要点',
+            description: '梳理结构化大纲与重点摘录',
+            Icon: ListChecks,
+          },
+        ]
+      : [
+          {
+            text: '帮我整理收集箱里的卡片',
+            title: '整理收集箱',
+            description: '提炼碎片要点并起草文章',
+            Icon: Inbox,
+          },
+          {
+            text: '查找知识库中的资料',
+            title: '检索知识库',
+            description: '跨文章查找依据与历史笔记',
+            Icon: Search,
+          },
+          {
+            text: '解释一个概念',
+            title: '拆解一个概念',
+            description: '梳理脉络并与笔记对照',
+            Icon: Lightbulb,
+          },
+        ];
+  const composerModelChoice = catalog
+    ? agent.conversationId
+      ? {
+          label: changingModel && pendingProfile ? pendingProfile.name : modelLabel,
+          selectedId: selectedId ?? undefined,
+          choices: modelChoices,
+          onChoose: agent.chooseModel,
+          pending: changingModel || agent.conversationModel?.data === undefined,
+          error: agent.modelError,
+          unresolved: !!agent.pendingModel,
+          onRetry: agent.retryModel,
+        }
+      : {
+          label: selectedInitialProfile?.name ?? '选择模型',
+          selectedId: selectedInitialProfile?.id,
+          choices: modelChoices,
+          onChoose: async (id: string) => {
+            setInitialModel(id);
+          },
+          pending: false,
+          error: null,
+          unresolved: !!agent.pendingCreate,
+        }
+    : undefined;
+  const composerAvailable = agent.conversationId
+    ? !!available &&
+      !!agent.snapshot &&
+      !agent.modelBusy &&
+      !agent.pendingModel &&
+      (!agent.conversationModel || agent.conversationModel.data !== undefined)
+    : !!available;
+  const renderComposer = (presentation: 'docked' | 'hero') => (
+    <AgentComposer
+      key={composerScope}
+      scope={composerScope}
+      presentation={presentation}
+      draftSyncSeq={draftSyncSeq}
+      externalSending={!!agent.conversationId && draftSendingConversationId === agent.conversationId}
+      running={running}
+      available={composerAvailable}
+      busy={agent.busy}
+      onSend={agent.conversationId ? agent.send : sendFromDraftConversation}
+      skillsApi={agent.skillsApi}
+      assetApi={assetApi}
+      activeTask={currentTask?.workflow ? undefined : currentTask}
+      modelName={modelLabel}
+      selectionRevision={
+        agent.conversationId && agent.conversationModel?.data !== undefined ? (choice?.revision ?? 0) : undefined
+      }
+      modelChoice={composerModelChoice}
+      starter={starter?.conversationId === activeConversationKey ? starter : undefined}
+      onStarterConsumed={() => {
+        if (starter?.workflow?.type === 'organize_capture') creating.current = false;
+        if (starter?.selection) onSelectionConsumed?.();
+        setStarter(undefined);
+      }}
+      onStop={
+        currentTask && ['running', 'waiting_confirmation'].includes(currentTask.status)
+          ? () => void agent.cancel(currentTask.id)
+          : undefined
+      }
+      onSearch={agent.searchContext}
+      onSearchCaptures={searchCaptures}
+      currentDocument={currentDocument}
+      currentCapture={currentCapture}
+      initialCaptures={
+        currentCaptures?.length
+          ? currentCaptures.slice(0, 5).map(item => ({ id: item.id, title: item.title }))
+          : undefined
+      }
+    />
+  );
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-kb-surface text-kb-fg [html[data-platform=mobile]_&]:pb-[max(var(--mobile-safe-bottom,0px),var(--mobile-keyboard-overlap,0px))] [&_svg]:shrink-0 [&_svg]:size-4">
       {locationNotice && !(agent.error && !snapshotReady) && (
         <div
           role="status"
-          className="flex items-center gap-2 border-b border-kb-line px-4 py-2 text-xs text-kb-fg-muted"
+          className="mx-3 mt-2 flex items-center gap-2 rounded-kb-control border border-kb-line bg-kb-subtle/80 px-3 py-2 text-xs text-kb-fg-muted sm:mx-4"
         >
           <span className="flex-1">{locationNotice}</span>
           {onClearFocus && (
@@ -360,9 +619,12 @@ function AgentConversationContent({
         </div>
       )}
       {agent.error && (
-        <div role="alert" className="flex items-center gap-2 border-b border-kb-line p-3 text-xs">
+        <div
+          role="alert"
+          className="mx-3 mt-2 flex items-center gap-2 rounded-kb-control border border-kb-danger/25 bg-kb-danger-tint/70 px-3 py-2 text-xs text-kb-fg sm:mx-4"
+        >
           <span className="flex-1">{agent.error}</span>
-          <Button size="sm" onClick={agent.retry}>
+          <Button size="sm" variant="secondary" onClick={agent.retry}>
             重试
           </Button>
         </div>
@@ -371,15 +633,18 @@ function AgentConversationContent({
         <div
           role="status"
           aria-label="正在连接对话"
-          className="flex items-center gap-2 px-4 py-2 text-xs text-kb-fg-muted"
+          className="mx-3 mt-2 flex items-center gap-2 rounded-kb-control border border-kb-line bg-kb-subtle/80 px-3 py-1.5 text-xs text-kb-fg-muted sm:mx-4"
         >
           <LoaderCircle aria-hidden className="size-3 animate-spin motion-reduce:animate-none" />
           正在连接…
         </div>
       )}
       {!available && !agent.catalog?.isPending && (
-        <div role="status" className="border-b border-kb-line p-3 text-xs text-kb-fg-muted">
-          模型尚未就绪，输入会保留在本机。
+        <div
+          role="status"
+          className="mx-3 mt-2 flex flex-wrap items-center gap-1.5 rounded-kb-control border border-kb-warning/25 bg-kb-warning-tint/70 px-3 py-2 text-xs text-kb-fg sm:mx-4"
+        >
+          <span className="mr-auto">模型尚未就绪，输入会保留在本机。</span>
           <Button size="sm" variant="ghost" asChild>
             <a href="/settings?section=models&returnTo=/agent">配置模型服务</a>
           </Button>
@@ -393,7 +658,7 @@ function AgentConversationContent({
           ref={scroll}
           role="log"
           aria-label="Agent 对话"
-          className="min-h-0 flex-1 overflow-y-auto px-4 pt-5 pb-16"
+          className={cn('min-h-0 flex-1 overflow-y-auto px-4', isPageHeroEmpty ? 'py-4 sm:px-6' : 'pt-5 pb-16')}
           onClickCapture={event => {
             if (event.target instanceof Element && event.target.closest('summary, [data-cot-trigger]')) {
               alignedTarget.current = null;
@@ -492,6 +757,60 @@ function AgentConversationContent({
                   }}
                 />
               ))
+            ) : isPageHeroEmpty ? (
+              <div className="mx-auto my-auto flex w-full max-w-[700px] flex-col items-center pb-6 pt-3 sm:pb-[8vh] sm:pt-4">
+                <div
+                  aria-hidden
+                  className="mb-3 inline-flex size-10 items-center justify-center rounded-2xl border border-kb-primary/15 bg-kb-tint text-kb-tint-fg shadow-kb-card sm:mb-3.5"
+                >
+                  <Sparkles className="size-[18px]" />
+                </div>
+                <h2 className="m-0 text-center font-[family-name:var(--kb-font-reading-serif)] text-[26px] font-semibold tracking-[-0.02em] text-kb-fg sm:text-[32px]">
+                  今天想完成什么？
+                </h2>
+                <p className="mb-0 mt-1.5 text-center text-[13px] leading-6 text-kb-fg-muted sm:mt-2 sm:text-[13.5px]">
+                  检索知识库、整理收集卡片，或调用技能展开深度协作
+                </p>
+                {agent.owner && <div className="mt-5 w-full sm:mt-6">{renderComposer('hero')}</div>}
+                <div
+                  aria-label="开始一个任务"
+                  className={cn(
+                    'mt-3.5 grid w-full grid-cols-1 gap-2 sm:mt-4 sm:gap-2.5',
+                    heroSuggestions.length === 2 ? 'sm:grid-cols-2' : 'sm:grid-cols-3',
+                  )}
+                >
+                  {heroSuggestions.map(({ text, title, description, Icon }) => (
+                    <button
+                      key={text}
+                      type="button"
+                      aria-label={text}
+                      disabled={agent.busy}
+                      onClick={() => void suggest(text)}
+                      className="group flex cursor-pointer flex-row items-center gap-3 rounded-kb-card border border-kb-line bg-kb-surface p-3 text-left transition-all duration-(--kb-dur-fast) hover:border-kb-primary/35 hover:bg-kb-subtle/60 hover:shadow-kb-card focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11 sm:flex-col sm:items-start sm:gap-2 sm:p-3.5 [[data-theme=dark]_&]:bg-kb-subtle/45 [[data-theme=dark]_&]:hover:bg-kb-subtle"
+                    >
+                      <div className="flex shrink-0 items-center justify-between sm:w-full">
+                        <span
+                          aria-hidden
+                          className="inline-flex size-8 items-center justify-center rounded-lg bg-kb-tint text-kb-tint-fg sm:size-7"
+                        >
+                          <Icon className="size-3.5" />
+                        </span>
+                        <ArrowUpRight
+                          aria-hidden
+                          className="hidden size-3.5 text-kb-fg-faint opacity-0 transition-all duration-(--kb-dur-fast) group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100 motion-reduce:transition-none sm:inline-block"
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-0.5 sm:flex-initial">
+                        <div className="text-[13px] font-medium text-kb-fg">{title}</div>
+                        <div className="text-[11.5px] leading-relaxed text-kb-fg-muted">{description}</div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+                <p className="mb-0 mt-4 text-center text-[11.5px] text-kb-fg-faint sm:mt-5">
+                  支持粘贴截图、拖入本地文件，或通过左下角挂载页面与技能
+                </p>
+              </div>
             ) : (
               <div className="flex flex-1 flex-col items-center justify-center gap-3 pb-12 text-center">
                 <h2 className="text-lg font-semibold">{currentCapture ? '整理这张卡片' : '今天想完成什么？'}</h2>
@@ -503,29 +822,7 @@ function AgentConversationContent({
                 )}
                 {!currentCapture && (
                   <div className="flex flex-wrap justify-center gap-2" aria-label="开始一个任务">
-                    {(currentCaptures?.length
-                      ? [
-                          {
-                            text: `综合这 ${currentCaptures.length} 张收集卡片，提炼核心要点并起草一篇新文章`,
-                            Icon: FileText,
-                          },
-                          {
-                            text: '梳理这些碎片的共同主题，并建议关联到哪些已有页面',
-                            Icon: ListChecks,
-                          },
-                        ]
-                      : currentDocument
-                        ? [
-                            { text: '总结这个页面', Icon: FileText },
-                            { text: '检查这篇文章的错别字', Icon: SpellCheck },
-                            { text: '整理这篇文章的要点', Icon: ListChecks },
-                          ]
-                        : [
-                            { text: '解释一个概念', Icon: Lightbulb },
-                            { text: '帮我整理收集箱里的卡片', Icon: Inbox },
-                            { text: '查找知识库中的资料', Icon: Search },
-                          ]
-                    ).map(({ text, Icon }) => (
+                    {heroSuggestions.map(({ text, Icon }) => (
                       <Button
                         key={text}
                         variant="secondary"
@@ -572,12 +869,18 @@ function AgentConversationContent({
             )}
           </div>
         </div>
+        {!isPageHeroEmpty && tasks.length > 0 && (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-kb-surface via-kb-surface/80 to-transparent"
+          />
+        )}
         {away && (
           <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center px-4">
             <Button
               size="sm"
               variant="ghost"
-              className="pointer-events-auto kb-glass h-8 rounded-full border border-kb-line px-3 text-xs text-kb-fg shadow-kb-card hover:bg-kb-subtle"
+              className="pointer-events-auto kb-glass h-8 rounded-full border border-kb-control/80 px-3.5 text-xs font-medium text-kb-fg shadow-kb-overlay hover:bg-kb-subtle"
               onClick={() => {
                 onClearFocus?.();
                 follow.current = true;
@@ -598,15 +901,19 @@ function AgentConversationContent({
       {currentTask?.inFlightModelRequest &&
         choice &&
         currentTask.inFlightModelRequest.selectionRevision < choice.revision && (
-          <p role="status" className="px-3 text-xs text-kb-fg-muted">
+          <p role="status" className="px-4 pb-1 text-xs text-kb-fg-muted">
             当前请求仍使用 {currentTask.inFlightModelRequest.model.name}，新选择将在下一次请求生效。
           </p>
         )}
       {(agent.catalog?.isError || agent.conversationModel?.isError) && (
-        <p role="alert" className="px-3 text-xs text-kb-warning">
-          无法读取会话模型。
+        <p
+          role="alert"
+          className="mx-3 mb-1.5 flex items-center gap-2 rounded-kb-control border border-kb-warning/25 bg-kb-warning-tint/70 px-3 py-1.5 text-xs text-kb-warning sm:mx-4"
+        >
+          <span className="flex-1">无法读取会话模型。</span>
           <Button
             size="sm"
+            variant="ghost"
             onClick={() => {
               void agent.catalog.refetch();
               void agent.conversationModel.refetch();
@@ -616,61 +923,7 @@ function AgentConversationContent({
           </Button>
         </p>
       )}
-      {agent.owner && agent.conversationId && (
-        <AgentComposer
-          key={JSON.stringify([agent.origin, agent.owner, agent.conversationId])}
-          scope={JSON.stringify([agent.origin, agent.owner, agent.conversationId])}
-          running={running}
-          available={
-            !!available &&
-            !!agent.snapshot &&
-            !agent.modelBusy &&
-            !agent.pendingModel &&
-            (!agent.conversationModel || agent.conversationModel.data !== undefined)
-          }
-          busy={agent.busy}
-          onSend={agent.send}
-          skillsApi={agent.skillsApi}
-          assetApi={assetApi}
-          activeTask={currentTask?.workflow ? undefined : currentTask}
-          modelName={modelLabel}
-          selectionRevision={agent.conversationModel?.data !== undefined ? (choice?.revision ?? 0) : undefined}
-          modelChoice={
-            catalog
-              ? {
-                  label: changingModel && pendingProfile ? pendingProfile.name : modelLabel,
-                  selectedId: selectedId ?? undefined,
-                  choices: modelChoices,
-                  onChoose: agent.chooseModel,
-                  pending: changingModel || agent.conversationModel?.data === undefined,
-                  error: agent.modelError,
-                  unresolved: !!agent.pendingModel,
-                  onRetry: agent.retryModel,
-                }
-              : undefined
-          }
-          starter={starter?.conversationId === agent.conversationId ? starter : undefined}
-          onStarterConsumed={() => {
-            if (starter?.workflow?.type === 'organize_capture') creating.current = false;
-            if (starter?.selection) onSelectionConsumed?.();
-            setStarter(undefined);
-          }}
-          onStop={
-            currentTask && ['running', 'waiting_confirmation'].includes(currentTask.status)
-              ? () => void agent.cancel(currentTask.id)
-              : undefined
-          }
-          onSearch={agent.searchContext}
-          onSearchCaptures={searchCaptures}
-          currentDocument={currentDocument}
-          currentCapture={currentCapture}
-          initialCaptures={
-            currentCaptures?.length
-              ? currentCaptures.slice(0, 5).map(item => ({ id: item.id, title: item.title }))
-              : undefined
-          }
-        />
-      )}
+      {!isPageHeroEmpty && agent.owner && agent.conversationId && renderComposer('docked')}
     </div>
   );
 }

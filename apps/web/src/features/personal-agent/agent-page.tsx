@@ -6,7 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover
 import { Sheet, SheetContent, SheetTitle } from '@dontskb/ui/kit/sheet';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useNavigate } from '@tanstack/react-router';
-import { Info, PanelRight } from 'lucide-react';
+import { Clock, Cpu, Info, PanelRight, Wrench } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isImeComposing } from '../../ui/ime';
 import { notify } from '../../ui/notifications';
@@ -372,14 +372,26 @@ export default function AgentPage({ c, task, proposal }: AgentSearch) {
     />
   );
 
+  const isEmptyConversation = tasks.length === 0 && (!agent.conversationId || !!agent.snapshot);
+
   return (
     <WorkspaceShell
       contentLayout="agent"
       sidebarContext={history}
       pageTopBar={
         <TooltipProvider>
-          <header className="flex h-[46px] shrink-0 items-center gap-2 border-b border-kb-line px-4">
-            <h1 className="min-w-0 flex-1 truncate text-[13px] font-semibold">
+          <header
+            className={cn(
+              'flex h-[46px] shrink-0 items-center gap-2 border-b px-4 transition-colors duration-(--kb-dur-fast)',
+              isEmptyConversation ? 'border-transparent' : 'border-kb-line/80',
+            )}
+          >
+            <h1
+              className={cn(
+                'min-w-0 flex-1 truncate text-[13px]',
+                isEmptyConversation ? 'font-medium text-kb-fg-muted' : 'font-semibold text-kb-fg',
+              )}
+            >
               {agent.snapshot?.conversation.title ?? 'Agent'}
             </h1>
             <Tooltip content={workspaceOpen ? '收起任务工作台' : '展开任务工作台'}>
@@ -392,7 +404,7 @@ export default function AgentPage({ c, task, proposal }: AgentSearch) {
                   else setWorkspaceOpen(true);
                 }}
                 className={cn(
-                  'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-kb-control border-0 px-2.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11',
+                  'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border-0 px-3 text-xs transition-colors duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11',
                   workspaceOpen
                     ? 'bg-kb-tint font-medium text-kb-tint-fg'
                     : 'bg-transparent text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg',
@@ -409,10 +421,25 @@ export default function AgentPage({ c, task, proposal }: AgentSearch) {
                   <IconButton label="会话用量" icon={<Info aria-hidden />} />
                 </PopoverTrigger>
               </Tooltip>
-              <PopoverContent align="end" className="w-56 text-xs">
-                <p>模型请求 {usage.models} 次</p>
-                <p>工具调用 {usage.tools} 次</p>
-                <p>用时 {duration}</p>
+              <PopoverContent align="end" className="w-60 p-3 text-xs">
+                <div className="mb-2 flex items-center justify-between border-b border-kb-line pb-2">
+                  <span className="font-semibold text-kb-fg">当前会话用量</span>
+                  <span className="tabular-nums text-[11px] text-kb-fg-faint">{tasks.length} 次任务</span>
+                </div>
+                <ul className="m-0 list-none space-y-1.5 p-0">
+                  <li className="flex items-center gap-2 rounded-lg bg-kb-subtle/75 px-2.5 py-1.5">
+                    <Cpu aria-hidden className="size-3.5 shrink-0 text-kb-primary" />
+                    <p className="m-0 font-medium tabular-nums text-kb-fg">模型请求 {usage.models} 次</p>
+                  </li>
+                  <li className="flex items-center gap-2 rounded-lg bg-kb-subtle/75 px-2.5 py-1.5">
+                    <Wrench aria-hidden className="size-3.5 shrink-0 text-kb-primary" />
+                    <p className="m-0 font-medium tabular-nums text-kb-fg">工具调用 {usage.tools} 次</p>
+                  </li>
+                  <li className="flex items-center gap-2 rounded-lg bg-kb-subtle/75 px-2.5 py-1.5">
+                    <Clock aria-hidden className="size-3.5 shrink-0 text-kb-primary" />
+                    <p className="m-0 font-medium tabular-nums text-kb-fg">用时 {duration}</p>
+                  </li>
+                </ul>
               </PopoverContent>
             </Popover>
           </header>
@@ -421,11 +448,15 @@ export default function AgentPage({ c, task, proposal }: AgentSearch) {
       editor={
         <section className="flex min-h-0 flex-1 overflow-hidden" aria-label="Agent 完整页">
           <div
-            className={cn('flex min-h-0 min-w-0 flex-1 flex-col', splitViewport && workspaceOpen && 'min-w-[360px]')}
+            className={cn(
+              '@container flex min-h-0 min-w-0 flex-1 flex-col',
+              splitViewport && workspaceOpen && 'min-w-[360px]',
+            )}
           >
-            <div className="mx-auto flex min-h-0 w-full max-w-[680px] flex-1 flex-col">
+            <div className="mx-auto flex min-h-0 w-full max-w-[740px] flex-1 flex-col">
               <Suspense fallback={<AgentRouteLoading />}>
                 <AgentConversation
+                  layout="page"
                   agent={agent}
                   externalReviewHost={externalReviewHost}
                   onOpenWorkspaceOutput={openWorkspaceOutput}

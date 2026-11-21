@@ -102,7 +102,7 @@ export function TaskRow({
       data-row-key={task.id}
       tabIndex={-1}
       aria-label={`任务：${task.goal.slice(0, 120)}`}
-      className="mb-7 min-w-0 scroll-mt-4 rounded-kb-control outline-none focus-visible:ring-2 focus-visible:ring-kb-primary data-[location-focus=true]:focus:ring-2 data-[location-focus=true]:focus:ring-kb-primary"
+      className="mb-8 min-w-0 scroll-mt-4 rounded-kb-control outline-none focus-visible:ring-2 focus-visible:ring-kb-primary data-[location-focus=true]:focus:ring-2 data-[location-focus=true]:focus:ring-kb-primary"
       onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) delete event.currentTarget.dataset.locationFocus;
       }}

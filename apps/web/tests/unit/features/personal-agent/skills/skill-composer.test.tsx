@@ -144,4 +144,33 @@ describe('AgentComposer with Agent Skills', () => {
     fireEvent.click(screen.getByRole('button', { name: '移除技能 weekly-report' }));
     expect(screen.queryByText(/引导当前任务不能新增材料/)).not.toBeInTheDocument();
   });
+
+  it('opens the skill picker directly from the toolbar quick button and shows selected count', async () => {
+    const skillsApi = {
+      list: vi.fn(async () => sampleSkills),
+    } as unknown as AgentSkillsApi;
+    const onSend = vi.fn(async (_opId: string, _goal: string, _options?: unknown) => true as const);
+
+    render(
+      <AgentComposer
+        scope="skills-quick-btn-test"
+        presentation="hero"
+        running={false}
+        available
+        busy={false}
+        onSend={onSend}
+        skillsApi={skillsApi}
+      />,
+    );
+
+    const quickButton = screen.getByRole('button', { name: '选择技能' });
+    fireEvent.click(quickButton);
+
+    const dialog = await screen.findByRole('dialog', { name: '选择本次任务使用的技能' });
+    fireEvent.click(await within(dialog).findByText('knowledge-synthesis'));
+    fireEvent.click(within(dialog).getByRole('button', { name: '完成' }));
+
+    expect(quickButton).toHaveTextContent('1/5');
+    expect(within(screen.getByLabelText('已附加上下文')).getByText('knowledge-synthesis')).toBeVisible();
+  });
 });
