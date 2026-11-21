@@ -35,6 +35,11 @@ public class SaTokenSessions implements SessionGateway, CurrentActor {
   }
 
   @Override
+  public void renewCurrent(long timeoutSeconds) {
+    StpUtil.renewTimeout(timeoutSeconds);
+  }
+
+  @Override
   public void logout() {
     StpUtil.checkLogin();
     StpUtil.logout();

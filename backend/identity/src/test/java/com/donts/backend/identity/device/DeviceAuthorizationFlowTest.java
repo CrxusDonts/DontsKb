@@ -122,7 +122,8 @@ class DeviceAuthorizationFlowTest {
     when(store.lockOwner("owner")).thenReturn(true);
     when(accounts.findById("owner"))
         .thenReturn(Optional.of(new Account("owner", "alice", "unused-test-hash")));
-    when(sessions.issue(eq("owner"), anyString(), eq(43_200L))).thenReturn("issued-session-secret");
+    when(sessions.issue(eq("owner"), anyString(), eq(2_592_000L)))
+        .thenReturn("issued-session-secret");
   }
 
   @Test
@@ -174,14 +175,14 @@ class DeviceAuthorizationFlowTest {
     assertThat(approved.failure()).isNull();
     assertThat(approved.credentials().token()).isEqualTo("issued-session-secret");
     assertThat(approved.credentials().user().id()).isEqualTo("owner");
-    assertThat(approved.credentials().expiresAt()).isEqualTo(NOW.plusSeconds(43_206));
+    assertThat(approved.credentials().expiresAt()).isEqualTo(NOW.plusSeconds(2_592_006));
     assertThat(approved.toString()).doesNotContain("issued-session-secret");
     assertThat(service.poll(grant.deviceCode(), "127.0.0.1").failure())
         .isEqualTo(ErrorCode.DEVICE_AUTHORIZATION_CONSUMED);
     ArgumentCaptor<DeviceSession> metadata = ArgumentCaptor.forClass(DeviceSession.class);
     verify(store).insertSession(metadata.capture());
     assertThat(metadata.getValue().clientName()).isEqualTo("CLI");
-    verify(sessions).issue("owner", metadata.getValue().id(), 43_200);
+    verify(sessions).issue("owner", metadata.getValue().id(), 2_592_000);
   }
 
   @Test
@@ -254,7 +255,7 @@ class DeviceAuthorizationFlowTest {
         .isInstanceOf(IllegalStateException.class)
         .hasMessage("test-only metadata failure");
     ArgumentCaptor<String> id = ArgumentCaptor.forClass(String.class);
-    verify(sessions).issue(eq("owner"), id.capture(), eq(43_200L));
+    verify(sessions).issue(eq("owner"), id.capture(), eq(2_592_000L));
     verify(sessions).revoke("owner", id.getValue());
   }
 
@@ -266,7 +267,7 @@ class DeviceAuthorizationFlowTest {
             "owner",
             "CLI",
             NOW,
-            NOW.plusSeconds(43_200),
+            NOW.plusSeconds(2_592_000),
             null);
     when(store.countOwnedSessions("owner")).thenReturn(1L);
     when(store.listOwnedSessions("owner", 20, 0)).thenReturn(List.of(session));
@@ -279,6 +280,15 @@ class DeviceAuthorizationFlowTest {
     verify(store).revokeSession("owner", session.id(), NOW);
     assertError(ErrorCode.NOT_FOUND, () -> service.revoke("outsider", session.id()));
     assertError(ErrorCode.INVALID_INPUT, () -> service.list("owner", 0, 20));
+  }
+
+  @Test
+  void extendsActiveDeviceSessionExpiryOnlyWhenStoreConfirmsUpdate() {
+    Instant nextExpiry = NOW.plusSeconds(2_592_000);
+    when(store.extendSessionExpiry("owner", "dev-1", nextExpiry)).thenReturn(true);
+    assertThat(service.extendSessionExpiry("owner", "dev-1", nextExpiry)).contains(nextExpiry);
+    when(store.extendSessionExpiry("owner", "dev-revoked", nextExpiry)).thenReturn(false);
+    assertThat(service.extendSessionExpiry("owner", "dev-revoked", nextExpiry)).isEmpty();
   }
 
   private void assertError(ErrorCode code, ThrowingCallable action) {

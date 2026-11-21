@@ -42,7 +42,7 @@ server:
 sa-token:
   token-name: Authorization
   token-prefix: Bearer
-  timeout: 43200
+  timeout: 2592000
   token-style: random-64
   is-concurrent: true
   is-share: false

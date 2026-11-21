@@ -1,6 +1,7 @@
 package com.donts.backend.identity.api;
 
 import java.time.Instant;
+import java.util.Optional;
 
 public interface IdentityApi {
   LoginResult login(String username, String password, String remoteAddress);
@@ -10,6 +11,13 @@ public interface IdentityApi {
   void logout();
 
   UserView initialize(String username, String password);
+
+  /**
+   * 在当前会话剩余有效期低于滑动续期阈值时延长过期时间，返回新的失效时刻；未触发续期时返回空。
+   */
+  default Optional<Instant> renewCurrentSessionIfNeeded() {
+    return Optional.empty();
+  }
 
   /**
    * 可公开的账号信息。

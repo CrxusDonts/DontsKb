@@ -92,9 +92,40 @@ export function createAuthSession(deps: AuthDependencies) {
     }
     return current.token;
   };
+  const extendExpiry = async (token: string, nextExpiresAt: string): Promise<void> => {
+    const parsedNext = Date.parse(nextExpiresAt);
+    if (!Number.isFinite(parsedNext) || parsedNext <= deps.now()) return;
+    synchronize();
+    if (blocked || deps.lock === undefined) return;
+    const current = read();
+    if (
+      current === null ||
+      current.token !== token ||
+      current.sessionId !== ownedBoundary ||
+      parsedNext <= Date.parse(current.expiresAt)
+    ) {
+      return;
+    }
+    await locked(async () => {
+      const latest = read();
+      if (
+        latest === null ||
+        latest.token !== token ||
+        latest.sessionId !== ownedBoundary ||
+        parsedNext <= Date.parse(latest.expiresAt)
+      ) {
+        return;
+      }
+      const updated: SessionCredential = { ...latest, expiresAt: nextExpiresAt };
+      await write(JSON.stringify(updated), () => {
+        ownedCredential = updated;
+      });
+    });
+  };
   return {
     getAccessToken,
     rejectToken,
+    extendExpiry,
     createSessionGuard() {
       synchronize();
       const epoch = generation;

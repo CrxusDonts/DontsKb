@@ -238,4 +238,26 @@ describe('opaque Bearer sessions', () => {
     expect(signal?.aborted).toBe(true);
     await expect(response.text()).rejects.toThrow();
   });
+  it('silently extends stored expiresAt when server returns X-Session-Expires-At without firing auth transitions', async () => {
+    const f = fixture();
+    const session = createAuthSession(f.dependencies);
+    await session.signIn('alice', 'test-only');
+    const before = JSON.parse(f.data.get(key)!);
+    const events = vi.fn();
+    session.subscribe(events);
+    const renewedAt = '2026-12-07T00:00:00Z';
+    const transport: typeof fetch = async () =>
+      Response.json({ code: 'success', desc: '成功', data: [] }, { headers: { 'X-Session-Expires-At': renewedAt } });
+    const authedFetch = createAuthenticatedFetch({ session, fetch: transport, apiOrigin: origin });
+    expect((await authedFetch(`${origin}/api/v1/documents`)).status).toBe(200);
+    await Promise.resolve();
+    await Promise.resolve();
+    const after = JSON.parse(f.data.get(key)!);
+    expect(after.expiresAt).toBe(renewedAt);
+    expect(after.token).toBe(before.token);
+    expect(after.sessionId).toBe(before.sessionId);
+    expect(events).not.toHaveBeenCalled();
+    f.expire();
+    expect(await session.getAccessToken()).toBe(before.token);
+  });
 });

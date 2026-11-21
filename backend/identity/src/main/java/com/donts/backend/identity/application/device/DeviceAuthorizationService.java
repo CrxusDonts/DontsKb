@@ -54,9 +54,9 @@ public class DeviceAuthorizationService {
   public static final int POLL_SECONDS = 5;
 
   /**
-   * 与普通不透明Bearer相同的12小时有效期，单位秒，不伪造刷新凭据。
+   * 与普通不透明Bearer相同的30天有效期，单位秒；活跃使用时通过服务端滑动续期延长，不伪造刷新凭据。
    */
-  private static final long SESSION_SECONDS = 43_200;
+  public static final long SESSION_SECONDS = 2_592_000L;
 
   /**
    * 在事务内保存授权挑战和设备信息。
@@ -286,6 +286,17 @@ public class DeviceAuthorizationService {
       sessions.revoke(ownerId, id);
       store.revokeSession(ownerId, id, clock.instant().truncatedTo(ChronoUnit.MICROS));
     }
+  }
+
+  @Transactional
+  public Optional<Instant> extendSessionExpiry(
+      String ownerId, String deviceId, Instant newExpiresAt) {
+    if (ownerId == null || deviceId == null || newExpiresAt == null) {
+      return Optional.empty();
+    }
+    Instant normalized = newExpiresAt.truncatedTo(ChronoUnit.MICROS);
+    boolean updated = store.extendSessionExpiry(ownerId, deviceId, normalized);
+    return updated ? Optional.of(normalized) : Optional.empty();
   }
 
   private String normalizeUserCode(String input) {

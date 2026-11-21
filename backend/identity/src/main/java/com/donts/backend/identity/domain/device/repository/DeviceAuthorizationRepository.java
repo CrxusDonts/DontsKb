@@ -30,4 +30,6 @@ public interface DeviceAuthorizationRepository {
   Optional<DeviceSession> lockOwnedSession(String ownerId, String id);
 
   void revokeSession(String ownerId, String id, Instant now);
+
+  boolean extendSessionExpiry(String ownerId, String id, Instant expiresAt);
 }

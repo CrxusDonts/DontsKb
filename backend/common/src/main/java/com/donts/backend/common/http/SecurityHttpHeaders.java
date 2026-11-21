@@ -22,4 +22,9 @@ public final class SecurityHttpHeaders {
    * X-Content-Type-Options 响应头的禁用嗅探指令值。
    */
   public static final String NOSNIFF = "nosniff";
+
+  /**
+   * 服务端对当前不透明会话执行滑动续期后回传的新过期时刻（ISO-8601 UTC）。
+   */
+  public static final String X_SESSION_EXPIRES_AT = "X-Session-Expires-At";
 }

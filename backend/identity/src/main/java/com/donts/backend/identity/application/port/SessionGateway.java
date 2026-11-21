@@ -12,5 +12,10 @@ public interface SessionGateway {
    */
   String currentDeviceId();
 
+  /**
+   * 延长当前不透明会话在存储中的剩余有效期（单位秒），不签发新令牌。
+   */
+  void renewCurrent(long timeoutSeconds);
+
   void logout();
 }

@@ -155,6 +155,10 @@ export function createAuthenticatedFetch(deps: {
         await deps.session.rejectToken(token);
         return response;
       }
+      const renewedExpiresAt = response.headers.get('X-Session-Expires-At');
+      if (renewedExpiresAt && token !== null) {
+        void deps.session.extendExpiry(token, renewedExpiresAt).catch(() => {});
+      }
       return retainBodyCancellation(response, signal, unsubscribe);
     } catch (error) {
       discardResponse(response);

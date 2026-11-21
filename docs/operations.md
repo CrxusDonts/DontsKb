@@ -34,7 +34,7 @@ Web 默认仅绑定宿主回环 8081。/api、/health 和博客页面、预览�
 <a id="authentication-lifecycle"></a>
 ## 认证生命周期
 
-Java 认证为用户名与有限期 opaque Bearer，最长十二小时、设备可撤销，没有 JWT refresh 或 Cookie 授权。Web 使用现有 origin 绑定的 localStorage opaque 会话，原生壳使用其安全存储，CLI 和扩展保留各自存储及 java-v1 命名空间，不认领旧凭据。设备授权只在 URL 传短期确认码，不传长凭据。过期后重新登录/授权，不能回退旧服务。
+Java 认证为用户名与有限期 opaque Bearer，默认 30 天有效期、设备可撤销，没有 JWT refresh 或 Cookie 授权；当活跃会话剩余有效期低于 15 天时，服务端对当前不透明令牌执行透明滑动续期（设备会话同步延展 `expires_at`），并通过 `X-Session-Expires-At` 响应头同步更新客户端本地过期时间。Web 使用现有 origin 绑定的 localStorage opaque 会话，原生壳使用其安全存储，CLI 和扩展保留各自存储及 java-v1 命名空间，不认领旧凭据。设备授权只在 URL 传短期确认码，不传长凭据。过期或撤销后重新登录/授权，不能回退旧服务。
 
 ## 健康与真实验证
 

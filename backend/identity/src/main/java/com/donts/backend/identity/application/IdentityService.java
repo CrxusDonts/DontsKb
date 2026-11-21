@@ -11,6 +11,7 @@ import com.donts.backend.identity.domain.repository.AccountRepository;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -20,6 +21,16 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class IdentityService implements IdentityApi {
+  /**
+   * 活跃会话滑动续期后重置的目标有效期（30 天，单位秒）。
+   */
+  public static final long SESSION_TIMEOUT_SECONDS = DeviceAuthorizationService.SESSION_SECONDS;
+
+  /**
+   * 剩余有效期低于该阈值（15 天，单位秒）时触发服务端滑动续期，避免每次请求频繁写存储。
+   */
+  public static final long RENEW_THRESHOLD_SECONDS = SESSION_TIMEOUT_SECONDS / 2;
+
   /**
    * 账号持久化访问边界。
    */
@@ -119,6 +130,27 @@ public class IdentityService implements IdentityApi {
       // 从当前服务器会话取得设备绑定，不接受客户端自报设备或账号。
       devices.revoke(sessions.currentUserId(), deviceId);
     }
+  }
+
+  @Override
+  public Optional<Instant> renewCurrentSessionIfNeeded() {
+    long remainingSeconds = sessions.remainingSeconds();
+    if (remainingSeconds <= 0 || remainingSeconds > RENEW_THRESHOLD_SECONDS) {
+      return Optional.empty();
+    }
+    Instant newExpiresAt =
+        clock.instant().truncatedTo(ChronoUnit.MICROS).plusSeconds(SESSION_TIMEOUT_SECONDS);
+    String deviceId = sessions.currentDeviceId();
+    if (deviceId != null) {
+      Optional<Instant> extended =
+          devices.extendSessionExpiry(sessions.currentUserId(), deviceId, newExpiresAt);
+      if (extended.isEmpty()) {
+        return Optional.empty();
+      }
+      newExpiresAt = extended.orElseThrow();
+    }
+    sessions.renewCurrent(SESSION_TIMEOUT_SECONDS);
+    return Optional.of(newExpiresAt);
   }
 
   @Override

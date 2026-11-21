@@ -87,4 +87,14 @@ public interface DeviceAuthorizationMapper {
       """)
   void revokeSession(
       @Param("ownerId") String ownerId, @Param("id") String id, @Param("now") Instant now);
+
+  @Update(
+      """
+      UPDATE identity_device_sessions SET expires_at = #{expiresAt}
+      WHERE owner_id = #{ownerId} AND id = #{id} AND revoked_at IS NULL AND expires_at < #{expiresAt}
+      """)
+  int extendSessionExpiry(
+      @Param("ownerId") String ownerId,
+      @Param("id") String id,
+      @Param("expiresAt") Instant expiresAt);
 }

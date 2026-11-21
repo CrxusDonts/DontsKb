@@ -35,6 +35,11 @@ public class BackendConfiguration {
   private static final String LOGIN_PATH = "/api/v1/auth/login";
 
   /**
+   * 退出登录入口路径，不触发会话滑动续期。
+   */
+  private static final String LOGOUT_PATH = "/api/v1/auth/logout";
+
+  /**
    * 设备授权握手触发路径。
    */
   private static final String DEVICE_AUTHORIZE_PATH = "/api/v1/auth/device/authorize";
@@ -65,7 +70,7 @@ public class BackendConfiguration {
   }
 
   @Bean
-  WebMvcConfigurer authentication(CurrentActor actor) {
+  WebMvcConfigurer authentication(CurrentActor actor, IdentityApi identity) {
     return new WebMvcConfigurer() {
       @Override
       public void addInterceptors(InterceptorRegistry registry) {
@@ -91,6 +96,15 @@ public class BackendConfiguration {
                                 || DEVICE_TOKEN_PATH.equals(path));
                     if (!publicRead && !deviceHandshake) {
                       actor.requireUserId();
+                      if (!LOGOUT_PATH.equals(path)) {
+                        identity
+                            .renewCurrentSessionIfNeeded()
+                            .ifPresent(
+                                expiresAt ->
+                                    response.setHeader(
+                                        SecurityHttpHeaders.X_SESSION_EXPIRES_AT,
+                                        expiresAt.toString()));
+                      }
                     }
                     return true;
                   }

@@ -24,10 +24,7 @@ export class DevicePollError extends SdkError {
   }
 }
 export type Capture = BackendComponents['schemas']['Capture'];
-export type CaptureInput = Omit<
-  BackendComponents['schemas']['CaptureCreateRequest'],
-  'source' | 'assetIds' | 'tags'
-> &
+export type CaptureInput = Omit<BackendComponents['schemas']['CaptureCreateRequest'], 'source' | 'assetIds' | 'tags'> &
   Partial<Pick<BackendComponents['schemas']['CaptureCreateRequest'], 'source' | 'assetIds' | 'tags'>>;
 export type SessionRecord = LoginResult & { version: 1; protocol: 'java-opaque-v1'; origin: string; state: 'active' };
 /** Java Bearer 会话有有效期；持久化时要与其他会话分开，并用原子写入和排他锁保护。 */
@@ -195,6 +192,29 @@ export function createClient(options: ClientOptions) {
         const current = await persistence.read();
         if (current && current.token === token && current.protocol === 'java-opaque-v1') await persistence.clear();
       });
+    else if (authenticated && token) {
+      const renewedExpiresAt = response.headers.get('X-Session-Expires-At');
+      const parsedNext = renewedExpiresAt ? Date.parse(renewedExpiresAt) : Number.NaN;
+      if (renewedExpiresAt && Number.isFinite(parsedNext) && parsedNext > Date.now()) {
+        try {
+          await persistence.withExclusiveLock(async () => {
+            const current = await persistence.read();
+            if (
+              current &&
+              current.token === token &&
+              current.protocol === 'java-opaque-v1' &&
+              current.origin === baseUrl &&
+              current.state === 'active' &&
+              parsedNext > Date.parse(current.expiresAt)
+            ) {
+              await persistence.write({ ...current, expiresAt: renewedExpiresAt });
+            }
+          });
+        } catch {
+          // 续期缓存更新失败不影响本次业务响应；下次请求仍会继续同步。
+        }
+      }
+    }
     return response;
   }
   const api: Api = createBackendClient(baseUrl, (input, init) => transfer(input, init, true));

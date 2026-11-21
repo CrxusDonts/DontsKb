@@ -93,6 +93,11 @@ public class MybatisDeviceAuthorizations implements DeviceAuthorizationRepositor
     mapper.revokeSession(ownerId, id, now);
   }
 
+  @Override
+  public boolean extendSessionExpiry(String ownerId, String id, Instant expiresAt) {
+    return mapper.extendSessionExpiry(ownerId, id, expiresAt) == 1;
+  }
+
   private DeviceAuthorization authorization(DeviceRequestRow row) {
     return new DeviceAuthorization(
         row.id(),

@@ -235,3 +235,21 @@ it('does not clear or replace a valid Java session belonging to another configur
   await expect(sdk.auth.adopt(login)).rejects.toMatchObject({ kind: 'session_required' });
   expect(await persistence.read()).toEqual(previous);
 });
+it('silently extends persisted expiresAt when server returns X-Session-Expires-At', async () => {
+  const initial: SessionRecord = {
+    version: 1,
+    protocol: 'java-opaque-v1',
+    origin: 'https://java.example',
+    state: 'active',
+    ...login,
+    expiresAt: '2099-01-01T00:00:00Z',
+  };
+  const persistence = store(initial);
+  const renewedAt = '2099-02-01T00:00:00Z';
+  const fetcher = vi.fn(async () =>
+    Response.json({ code: 'success', desc: '成功', data: [] }, { headers: { 'X-Session-Expires-At': renewedAt } }),
+  );
+  const sdk = createClient({ baseUrl: 'https://java.example', sessionStore: persistence, fetch: fetcher });
+  await sdk.documents.tree();
+  expect(await persistence.read()).toEqual({ ...initial, expiresAt: renewedAt });
+});
