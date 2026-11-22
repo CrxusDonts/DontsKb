@@ -112,7 +112,7 @@ function RecoveryDialog({
       <DialogContent
         onEscapeKeyDown={event => event.preventDefault()}
         onPointerDownOutside={event => event.preventDefault()}
-        className="document-dialog max-w-lg max-h-[88dvh] max-sm:p-5 [&>[data-slot=dialog-close]]:hidden"
+        className="document-dialog max-w-lg max-h-[88dvh] rounded-kb-dialog border-kb-line dark:border-kb-line-strong bg-kb-surface max-sm:p-5 [&>[data-slot=dialog-close]]:hidden"
         role="dialog"
         aria-modal="true"
         onKeyDown={containModalFocus}
@@ -257,10 +257,11 @@ function LoadedDocumentPage({
   const recoverySelection = (
     <>
       {recoveryDrafts.length > 1 && recoveryDraft !== null ? (
-        <label>
+        <label className="mt-3 grid gap-1.5 text-xs font-medium text-kb-fg-muted">
           待恢复的编辑会话
           <select
             aria-label="待恢复的编辑会话"
+            className="h-9 w-full rounded-kb-control border border-kb-control bg-kb-paper px-3 font-kb-ui text-sm text-kb-fg transition-colors hover:border-kb-line-strong focus-visible:border-kb-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring/35"
             value={recoveryDraft.draftRevision}
             onChange={event => selectRecoveryDraft(event.target.value)}
           >
@@ -282,7 +283,7 @@ function LoadedDocumentPage({
   } else if (draftCheckState === 'error') {
     editor = (
       <section
-        className="document-local-error mt-4 grid justify-items-start gap-3 rounded-xl border border-solid border-kb-line bg-kb-subtle p-4 text-kb-fg-muted [&_p]:m-0"
+        className="document-local-error mt-4 grid justify-items-start gap-3 rounded-kb-card border border-solid border-kb-line bg-kb-sidebar p-4 text-kb-fg-muted [&_p]:m-0"
         role="alert"
       >
         <p>
@@ -306,14 +307,17 @@ function LoadedDocumentPage({
     editor = (
       <>
         {recoveryDraft === null && recoveryDrafts.length > 0 && saveState.status === 'saved' ? (
-          <button type="button" onClick={retryDraftRead}>
+          <Button size="sm" variant="secondary" type="button" className="mb-3" onClick={retryDraftRead}>
             查看其他本机草稿（{recoveryDrafts.length}）
-          </button>
+          </Button>
         ) : null}
         {applicationReadError ? (
-          <p role="alert">
-            助手修改已应用，暂时无法读取最新文章。
-            <Button type="button" onClick={retryExternalWrite}>
+          <p
+            role="alert"
+            className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-kb-card border border-kb-danger/25 bg-kb-danger-tint px-4 py-3 text-sm text-kb-danger"
+          >
+            <span>助手修改已应用，暂时无法读取最新文章。</span>
+            <Button size="sm" variant="secondary" type="button" onClick={retryExternalWrite}>
               重试读取修改结果
             </Button>
           </p>

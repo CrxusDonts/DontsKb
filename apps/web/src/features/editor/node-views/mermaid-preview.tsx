@@ -42,14 +42,14 @@ export function MermaidPreview({
 
   if (!source.trim())
     return (
-      <p className="mermaid-message block-feedback flex min-h-32 flex-wrap items-center justify-center gap-3 m-0 border border-dashed border-kb-control bg-kb-subtle p-4 text-kb-fg-muted wrap-anywhere rounded-[10px] text-[13px]">
+      <p className="mermaid-message block-feedback flex min-h-32 flex-wrap items-center justify-center gap-3 m-0 border border-dashed border-kb-control bg-kb-sidebar p-4 text-kb-fg-muted wrap-anywhere rounded-kb-card text-[13px]">
         在源码中输入 Mermaid 语法，再切换到图表。
       </p>
     );
   if (!preview || preview.source !== source)
     return (
       <div
-        className="mermaid-message block-feedback flex min-h-36 flex-col items-center justify-center gap-3 m-0 rounded-[10px] border border-kb-line bg-kb-surface p-5 text-[13px] text-kb-fg-muted"
+        className="mermaid-message block-feedback flex min-h-36 flex-col items-center justify-center gap-3 m-0 rounded-kb-card border border-kb-line bg-kb-surface p-5 text-[13px] text-kb-fg-muted"
         role="status"
         aria-busy="true"
       >
@@ -64,7 +64,7 @@ export function MermaidPreview({
   if ('error' in preview)
     return (
       <p
-        className="mermaid-message block-feedback flex min-h-32 flex-wrap items-center justify-center gap-3 m-0 border border-dashed p-4 wrap-anywhere border-kb-danger bg-kb-danger-tint text-kb-danger rounded-[10px] text-[13px]"
+        className="mermaid-message block-feedback flex min-h-32 flex-wrap items-center justify-center gap-3 m-0 border border-dashed p-4 wrap-anywhere border-kb-danger bg-kb-danger-tint text-kb-danger rounded-kb-card text-[13px]"
         role="alert"
       >
         无法渲染 Mermaid 图表，请切换到源码检查语法；修改后可重新预览。
@@ -73,10 +73,11 @@ export function MermaidPreview({
 
   // An SVG image cannot execute diagram scripts or affect the surrounding page.
   return (
-    <div className="mermaid-preview rounded-[10px] border border-kb-line bg-kb-surface">
+    <div className="mermaid-preview rounded-kb-card border border-kb-line bg-kb-surface">
       <ZoomableImage
         key={preview.url}
         previewSizing="intrinsic"
+        lightboxFrame="paper"
         src={preview.url}
         alt="Mermaid 图表"
         onError={() => setPreview({ source, error: true })}

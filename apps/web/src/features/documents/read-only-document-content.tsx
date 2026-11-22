@@ -106,7 +106,7 @@ function renderBlock(
           key={key}
           type="button"
           onClick={() => onNavigateInternal(targetId, targetBlock)}
-          className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-kb-line bg-kb-subtle/70 px-1.5 py-0.5 align-baseline text-[0.9em] text-kb-primary transition-colors hover:bg-kb-tint hover:text-kb-tint-fg"
+          className="inline-flex cursor-pointer items-center gap-1 rounded-kb-menu-item border border-kb-primary/20 bg-kb-tint px-1.5 py-0.5 align-baseline text-[0.9em] text-kb-tint-fg transition-colors hover:border-kb-primary/40 hover:text-kb-primary-hover"
         >
           <FileText size={12} aria-hidden="true" className="shrink-0" />
           <span>{label}</span>
@@ -123,10 +123,10 @@ function renderBlock(
       const level = typeof node.attrs?.level === 'number' ? Math.min(6, Math.max(1, node.attrs.level)) : 2;
       const headingClass =
         level === 1
-          ? 'mt-7 mb-3 text-[24px] leading-snug font-semibold tracking-tight'
+          ? 'mt-7 mb-3 font-kb-serif text-[24px] leading-snug font-semibold tracking-tight'
           : level === 2
-            ? 'mt-6 mb-2.5 text-[20px] leading-snug font-semibold tracking-tight'
-            : 'mt-5 mb-2 text-[16.5px] leading-snug font-semibold';
+            ? 'mt-6 mb-2.5 font-kb-serif text-[20px] leading-snug font-semibold tracking-tight'
+            : 'mt-5 mb-2 font-kb-serif text-[16.5px] leading-snug font-semibold';
       if (level === 1)
         return (
           <h1 key={key} data-blockid={blockId} className={headingClass}>
@@ -189,21 +189,29 @@ function renderBlock(
         <blockquote
           key={key}
           data-blockid={blockId}
-          className="my-3 rounded-r-lg border-l-[3px] border-kb-primary/45 bg-kb-subtle/45 py-1.5 pr-4 pl-4 text-kb-fg-muted [&>p]:my-1"
+          className="my-3 rounded-r-kb-card border-l-[3px] border-kb-primary bg-kb-sidebar py-2 pr-4 pl-4 text-kb-fg [&>p]:my-1"
         >
           {children}
         </blockquote>
       );
-    case 'callout':
+    case 'callout': {
+      const kind = node.attrs?.kind;
+      const tone =
+        kind === 'warning'
+          ? 'border-kb-warning/25 border-l-kb-warning bg-kb-warning-tint'
+          : kind === 'tip'
+            ? 'border-kb-primary/22 border-l-kb-primary bg-kb-tint'
+            : 'border-kb-line border-l-kb-fg-muted bg-kb-sidebar';
       return (
         <div
           key={key}
           data-blockid={blockId}
-          className="my-3 rounded-xl border border-kb-line bg-kb-subtle/60 px-4 py-3 text-[14.5px] [&>p]:my-1"
+          className={`my-3 rounded-kb-card border border-l-[3px] px-4 py-3 text-[14.5px] [&>p]:my-1 ${tone}`}
         >
           {children}
         </div>
       );
+    }
     case 'codeBlock': {
       const language =
         typeof node.attrs?.language === 'string' && node.attrs.language ? node.attrs.language : undefined;
@@ -211,9 +219,9 @@ function renderBlock(
         <pre
           key={key}
           data-blockid={blockId}
-          className="my-3 overflow-x-auto rounded-xl border border-kb-line bg-kb-subtle/75 p-4 font-mono text-[13px] leading-relaxed text-kb-fg"
+          className="my-3 overflow-x-auto rounded-kb-card border border-kb-line-strong bg-kb-code-bg p-4 font-kb-mono text-[13px] leading-relaxed text-kb-code-fg"
         >
-          {language && <div className="mb-2 text-[11px] uppercase tracking-wider text-kb-fg-faint">{language}</div>}
+          {language && <div className="mb-2 text-[11px] uppercase tracking-wider text-kb-code-muted">{language}</div>}
           <code>{children}</code>
         </pre>
       );
@@ -222,8 +230,12 @@ function renderBlock(
       return <hr key={key} className="my-6 border-0 border-t border-kb-line" />;
     case 'table':
       return (
-        <div key={key} data-blockid={blockId} className="my-4 overflow-x-auto">
-          <table className="w-full border-collapse text-[13.5px]">
+        <div
+          key={key}
+          data-blockid={blockId}
+          className="my-4 overflow-x-auto rounded-kb-card border border-kb-line bg-kb-surface"
+        >
+          <table className="w-full border-collapse border-hidden text-[13.5px]">
             <tbody>{children}</tbody>
           </table>
         </div>
@@ -232,7 +244,7 @@ function renderBlock(
       return <tr key={key}>{children}</tr>;
     case 'tableHeader':
       return (
-        <th key={key} className="border border-kb-line bg-kb-subtle/60 px-3 py-2 text-left font-semibold">
+        <th key={key} className="border border-kb-line bg-kb-sidebar px-3 py-2 text-left text-[12.5px] font-semibold">
           {children}
         </th>
       );
@@ -250,13 +262,18 @@ function renderBlock(
       );
     case 'column':
       return (
-        <div key={key} className="min-w-0">
+        <div key={key} className="min-w-0 rounded-kb-card border border-kb-line bg-kb-surface p-3">
           {children}
         </div>
       );
     case 'details':
       return (
-        <details key={key} data-blockid={blockId} open className="my-3 rounded-xl border border-kb-line p-3">
+        <details
+          key={key}
+          data-blockid={blockId}
+          open
+          className="my-3 rounded-kb-card border border-kb-line bg-kb-surface p-3"
+        >
           {children}
         </details>
       );
@@ -268,7 +285,7 @@ function renderBlock(
       );
     case 'detailsContent':
       return (
-        <div key={key} className="mt-2 [&>p]:my-1">
+        <div key={key} className="mt-2 border-l-2 border-kb-line pl-3 text-kb-fg-muted [&>p]:my-1">
           {children}
         </div>
       );
@@ -291,10 +308,10 @@ function renderBlock(
         <div
           key={key}
           data-blockid={blockId}
-          className="my-3 flex items-center gap-2 rounded-xl border border-kb-line bg-kb-subtle/50 px-3.5 py-2.5 text-[13px] text-kb-fg-muted"
+          className="my-3 flex items-center gap-2 rounded-kb-card border border-kb-line bg-kb-surface px-3.5 py-2.5 text-[13px] text-kb-fg-muted"
         >
-          <Paperclip size={14} aria-hidden="true" className="shrink-0" />
-          <span className="truncate">{label}</span>
+          <Paperclip size={14} aria-hidden="true" className="shrink-0 text-kb-primary" />
+          <span className="truncate font-medium text-kb-fg">{label}</span>
         </div>
       );
     }

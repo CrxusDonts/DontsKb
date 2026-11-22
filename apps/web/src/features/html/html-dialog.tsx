@@ -24,7 +24,7 @@ import {
 import { HtmlPreview } from './html-preview';
 
 const inputClassName =
-  'w-full rounded-[10px] border border-kb-control bg-kb-subtle/60 px-3 py-2 text-kb-fg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring';
+  'w-full rounded-kb-control border border-kb-control bg-kb-paper px-3 py-2 text-kb-fg transition-colors hover:border-kb-line-strong focus-visible:border-kb-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring/35';
 
 let htmlDialogTrigger: HTMLElement | null = null;
 /** Called by insertion entry points before opening; Safari pointer clicks may not focus buttons. */
@@ -621,7 +621,7 @@ function HtmlDialogSession({
       <DialogContent
         ref={dialog}
         size="xl"
-        className="html-dialog m-0 w-[calc(100%-2rem)] max-w-[1100px]! max-h-[calc(100dvh-2rem)] border-kb-line bg-kb-surface text-kb-fg shadow-kb-overlay max-md:w-screen max-md:h-dvh max-md:max-h-dvh max-md:rounded-none flex flex-col gap-0 overflow-hidden p-0 [&>[data-slot=dialog-close]]:hidden"
+        className="html-dialog m-0 w-[calc(100%-2rem)] max-w-[1100px]! max-h-[calc(100dvh-2rem)] border-kb-line dark:border-kb-line-strong bg-kb-surface text-kb-fg shadow-kb-overlay max-md:w-screen max-md:h-dvh max-md:max-h-dvh max-md:rounded-none flex flex-col gap-0 overflow-hidden p-0 [&>[data-slot=dialog-close]]:hidden"
         aria-labelledby={`${id}-title`}
         aria-describedby={undefined}
         onOpenAutoFocus={event => event.preventDefault()}
@@ -639,7 +639,7 @@ function HtmlDialogSession({
         }}
         onKeyDown={event => event.stopPropagation()}
       >
-        <header className="html-dialog-header flex shrink-0 items-center justify-between gap-3 border-b border-kb-line px-5 py-4 max-md:pt-[max(16px,env(safe-area-inset-top))]">
+        <header className="html-dialog-header flex shrink-0 items-center justify-between gap-3 border-b border-kb-line bg-kb-sidebar/70 px-5 py-3.5 max-md:pt-[max(16px,env(safe-area-inset-top))]">
           <h2 id={`${id}-title`} className="m-0 text-lg font-semibold">
             {heading}
           </h2>
@@ -698,7 +698,7 @@ function HtmlDialogSession({
               <div
                 ref={dropTarget}
                 tabIndex={0}
-                className={`grid min-h-72 place-items-center rounded-xl border border-dashed p-8 text-center focus-visible:outline-2 focus-visible:outline-kb-primary ${dragging ? 'border-kb-primary bg-kb-tint' : 'border-kb-control bg-kb-subtle'}`}
+                className={`grid min-h-72 place-items-center rounded-kb-card border border-dashed p-8 text-center focus-visible:outline-2 focus-visible:outline-kb-primary ${dragging ? 'border-kb-primary bg-kb-tint' : 'border-kb-control bg-kb-sidebar'}`}
                 onDragOver={event => {
                   if (!disabled && event.dataTransfer.types.includes('Files')) {
                     event.preventDefault();
@@ -751,7 +751,12 @@ function HtmlDialogSession({
                 </TabsList>
               )}
               <div className={codeOpen || preview ? 'grid min-w-0 gap-5 md:grid-cols-2' : ''}>
-                <TabsContent value="source" forceMount asChild>
+                <TabsContent
+                  value="source"
+                  forceMount
+                  asChild
+                  className={codeOpen || preview ? 'data-[state=inactive]:block' : undefined}
+                >
                   <section hidden={!codeOpen && !preview} aria-label="HTML 输入" className="min-w-0">
                     <div className="mb-2 flex items-center justify-between gap-2">
                       <label htmlFor={`${id}-source`} className="text-sm font-medium">
@@ -820,7 +825,7 @@ function HtmlDialogSession({
                   </p>
                 ) : null}
                 {preview ? (
-                  <TabsContent value="preview" forceMount asChild>
+                  <TabsContent value="preview" forceMount asChild className="data-[state=inactive]:block">
                     <section aria-label="HTML 预览" className="min-w-0">
                       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                         <span className="min-w-0 break-all text-xs text-kb-fg-muted">
@@ -860,7 +865,7 @@ function HtmlDialogSession({
                   </TabsContent>
                 ) : null}
                 {!preview && codeOpen && (
-                  <div className="hidden min-h-56 items-center justify-center rounded-[10px] bg-kb-subtle p-6 text-center text-kb-fg-muted md:flex">
+                  <div className="hidden min-h-56 items-center justify-center rounded-kb-card border border-kb-line bg-kb-sidebar p-6 text-center text-kb-fg-muted md:flex">
                     点击“查看效果”生成预览
                   </div>
                 )}
@@ -912,7 +917,7 @@ function HtmlDialogSession({
                     {mode === 'insert' ? '将插入正文当前的位置' : '修改当前 HTML 内容'}
                   </p>
                 )}
-                <details className="html-import-settings rounded-lg border border-kb-line px-3 py-2">
+                <details className="html-import-settings rounded-kb-card border border-kb-line bg-kb-sidebar/40 px-3 py-2">
                   <summary className="min-h-9 cursor-pointer content-center text-sm text-kb-fg-muted focus-visible:outline-2 focus-visible:outline-kb-primary">
                     更多设置
                   </summary>

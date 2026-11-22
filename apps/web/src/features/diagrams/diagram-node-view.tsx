@@ -37,6 +37,7 @@ function Preview({
   return image.url ? (
     <ZoomableImage
       onSelect={onSelect}
+      lightboxFrame="paper"
       key={image.version}
       src={image.url}
       alt={title}
@@ -106,10 +107,10 @@ function DiagramNodeView({ node, editor, getPos, updateAttributes }: NodeViewPro
           editor.view.dispatch(closeHistory(editor.state.tr));
         }}
       >
-        <div className="diagram-block-toolbar flex items-center justify-between gap-1 border-b border-kb-line bg-kb-subtle px-2 py-1 font-kb-ui text-xs text-kb-fg-muted">
-          <span className="flex min-w-0 flex-1 items-center gap-1">
-            <Workflow size={18} aria-hidden="true" />
-            <strong className="truncate text-[13px] font-semibold text-kb-fg">{attrs.title || 'Draw.io 图表'}</strong>
+        <div className="diagram-block-toolbar flex items-center justify-between gap-1 border-b border-kb-line bg-kb-sidebar px-2.5 py-1.5 font-kb-ui text-xs text-kb-fg-muted">
+          <span className="flex min-w-0 flex-1 items-center gap-1.5">
+            <Workflow size={16} className="text-kb-primary shrink-0" aria-hidden="true" />
+            <strong className="truncate text-[12.5px] font-medium text-kb-fg">{attrs.title || 'Draw.io 图表'}</strong>
           </span>
           {editable && (
             <Button
@@ -143,7 +144,7 @@ function DiagramNodeView({ node, editor, getPos, updateAttributes }: NodeViewPro
               }
             />
           ) : (
-            <div className="grid min-h-44 justify-items-center content-center gap-2.5 rounded-[10px] border border-dashed border-kb-control/80 bg-kb-subtle/60 p-6 text-[13px] text-kb-fg-muted">
+            <div className="grid min-h-44 justify-items-center content-center gap-2.5 rounded-kb-card border border-dashed border-kb-control bg-kb-surface/90 p-6 text-[13px] text-kb-fg-muted">
               <span className="grid size-11 place-items-center rounded-xl bg-kb-tint text-kb-tint-fg">
                 <Workflow size={22} aria-hidden="true" />
               </span>
@@ -410,9 +411,9 @@ export function DiagramDialog({
         }}
         onInteractOutside={event => event.preventDefault()}
       >
-        <header className="flex shrink-0 flex-wrap items-center gap-3 border-0 border-b border-solid border-kb-line bg-kb-subtle px-4 py-3 pt-[max(12px,env(safe-area-inset-top))]">
+        <header className="flex shrink-0 flex-wrap items-center gap-3 border-0 border-b border-solid border-kb-line dark:border-kb-line-strong bg-kb-sidebar px-4 py-3 pt-[max(12px,env(safe-area-inset-top))]">
           <Workflow size={20} className="text-kb-primary" aria-hidden="true" />
-          <strong className="text-sm font-semibold">图表编辑器</strong>
+          <strong className="text-sm font-semibold">{'图表编辑器'}</strong>
           <span className="min-w-0 flex-1 text-xs leading-5 text-kb-fg-muted" role="status" aria-live="polite">
             {busy ? '正在保存…' : '在画布中编辑，完成后点击保存并退出'}
           </span>
@@ -423,7 +424,7 @@ export function DiagramDialog({
         </header>
         {error && (
           <p
-            className="m-0 flex flex-wrap items-center gap-3 border-0 border-b border-solid border-kb-danger/30 bg-kb-subtle px-4 py-3 text-sm leading-6 text-kb-danger"
+            className="m-0 flex flex-wrap items-center gap-3 border-0 border-b border-solid border-kb-danger/30 bg-kb-danger-tint px-4 py-3 text-sm leading-6 text-kb-danger"
             role="alert"
           >
             <span className="min-w-0 flex-1">{error}</span>
@@ -433,7 +434,7 @@ export function DiagramDialog({
           </p>
         )}
         <iframe
-          className="min-h-0 w-full flex-1 border-0 bg-kb-subtle"
+          className="min-h-0 w-full flex-1 border-0 bg-kb-paper"
           ref={frame}
           src={url}
           title="Draw.io 图表画布"

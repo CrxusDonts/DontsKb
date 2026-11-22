@@ -110,9 +110,9 @@ export function PeekDocumentDialog({
         onEscapeKeyDown={event => {
           if (isImeComposing(event)) event.preventDefault();
         }}
-        className="kb-glass flex h-[min(84dvh,780px)] max-h-[calc(100dvh-2rem)] max-w-[820px] flex-col gap-0 overflow-hidden p-0"
+        className="flex h-[min(84dvh,780px)] max-h-[calc(100dvh-2rem)] max-w-[820px] flex-col gap-0 overflow-hidden rounded-kb-dialog border-kb-line dark:border-kb-line-strong bg-kb-surface p-0 shadow-kb-overlay"
       >
-        <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-kb-line px-5">
+        <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-kb-line bg-kb-sidebar/60 px-5">
           <div className="flex min-w-0 items-center gap-2 text-[12px] text-kb-fg-muted">
             <Badge tone="neutral" className="shrink-0 text-[11px]">
               就地预览
@@ -158,7 +158,7 @@ export function PeekDocumentDialog({
             </div>
           ) : (
             <article className="mx-auto max-w-[680px]">
-              <DialogTitle className="m-0 pr-0 text-[26px] leading-tight font-[650] tracking-tight text-kb-fg">
+              <DialogTitle className="m-0 pr-0 font-kb-serif text-[28px] leading-[1.25] font-semibold tracking-tight text-kb-fg">
                 {resolvedTitle}
               </DialogTitle>
 

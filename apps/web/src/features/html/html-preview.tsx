@@ -85,7 +85,7 @@ export function HtmlPreview({
   return (
     <div
       ref={container}
-      className="html-preview relative overflow-hidden rounded-[10px] border border-kb-line bg-kb-surface"
+      className="html-preview relative overflow-hidden rounded-kb-card border border-kb-line bg-kb-surface"
       style={{ height }}
     >
       {running ? (
@@ -106,7 +106,7 @@ export function HtmlPreview({
       {running && status !== 'ready' ? (
         <div
           role="status"
-          className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-3 rounded-[10px] border border-kb-line bg-kb-subtle p-3 text-sm text-kb-fg-muted"
+          className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-3 rounded-kb-card border border-kb-line bg-kb-sidebar p-3 text-sm text-kb-fg-muted shadow-kb-card"
         >
           <span>
             {status === 'loading'

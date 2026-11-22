@@ -269,7 +269,8 @@ describe('asset node views', () => {
     expect(figure).toHaveAttribute('data-blockid', 'image-block');
     expect(await screen.findByRole('img')).toHaveAttribute('src', 'blob:asset-0');
 
-    await userEvent.type(screen.getByRole('textbox', { name: '图片说明' }), '系统结构图');
+    await userEvent.click(screen.getByRole('button', { name: '图片设置' }));
+    await userEvent.type(screen.getByRole('textbox', { name: '图片替代文字' }), '系统结构图');
 
     expect(editor.getJSON().content?.[0]?.attrs?.alt).toBe('系统结构图');
     expect(screen.getByRole('img')).toHaveAttribute('alt', '系统结构图');

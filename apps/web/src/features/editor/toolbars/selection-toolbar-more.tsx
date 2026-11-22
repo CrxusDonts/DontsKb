@@ -49,7 +49,7 @@ export function SelectionToolbarMore({
           <Button
             variant="ghost"
             size="sm"
-            className="h-7 min-w-7 rounded-[7px] px-1.5 text-[12.5px] text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg pointer-coarse:min-w-11"
+            className="h-7 min-w-7 rounded-kb-menu-item px-1.5 text-[12.5px] text-kb-float-fg/80 hover:bg-kb-float-fg/12 hover:text-kb-float-fg pointer-coarse:min-w-11"
             aria-label="更多格式"
             // A tall, flipped menu can cover this button; open after the pointer is released.
             onPointerDown={event => event.preventDefault()}

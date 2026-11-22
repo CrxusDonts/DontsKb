@@ -61,7 +61,7 @@ export function ColumnsNodeView({ node, editor, getPos }: NodeViewProps) {
                 key={value.join(':')}
                 type="button"
                 aria-label={`分栏 ${value.join(' : ')}`}
-                className="aria-pressed:bg-kb-tint aria-pressed:text-kb-tint-fg"
+                className="rounded-kb-menu-item border border-transparent aria-pressed:border-kb-line aria-pressed:bg-kb-surface aria-pressed:text-kb-fg"
                 aria-pressed={value.join(':') === ratios.join(':')}
                 onClick={() => commit([...value])}
               >
@@ -195,7 +195,7 @@ export function ColumnsNodeView({ node, editor, getPos }: NodeViewProps) {
               }}
             >
               {preview && drag.current?.index === index ? (
-                <output className="kb-glass pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md border border-kb-line px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-kb-fg shadow-kb-card">
+                <output className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-kb-menu-item border border-kb-line-strong/40 bg-kb-float-bg px-2 py-0.5 font-kb-mono text-[11px] font-medium tabular-nums text-kb-float-fg shadow-kb-overlay">
                   {preview.map(value => Math.round(value)).join(' : ')}
                 </output>
               ) : null}

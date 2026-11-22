@@ -35,15 +35,15 @@ export function CalloutNodeView({ node, updateAttributes, editor, getPos }: Node
 
   const toneClass =
     kind === 'warning'
-      ? 'border-kb-warning/20 border-l-kb-warning bg-kb-warning-tint/85 text-kb-warning'
+      ? 'border-kb-warning/25 border-l-kb-warning bg-kb-warning-tint text-kb-warning'
       : kind === 'tip'
-        ? 'border-kb-success/20 border-l-kb-success bg-kb-success-tint/85 text-kb-success'
-        : 'border-kb-primary/18 border-l-kb-primary bg-kb-tint/85 text-kb-primary';
+        ? 'border-kb-primary/22 border-l-kb-primary bg-kb-tint text-kb-primary'
+        : 'border-kb-line border-l-kb-fg-muted bg-kb-sidebar text-kb-fg';
 
   return (
     <NodeViewWrapper
       as="aside"
-      className={`callout group my-3.5 rounded-[10px] border border-solid border-l-[3px] px-4 py-3.5 transition-colors duration-150 ${toneClass}`}
+      className={`callout group my-4 rounded-kb-card border border-solid border-l-[3px] px-4 py-3.5 transition-colors duration-150 ${toneClass}`}
       data-blockid={node.attrs.blockId}
       data-callout-kind={kind}
       role="group"
