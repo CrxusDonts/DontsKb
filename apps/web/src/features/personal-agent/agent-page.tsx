@@ -438,14 +438,14 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
         <TooltipProvider>
           <header
             className={cn(
-              'flex h-[46px] shrink-0 items-center gap-2 border-b px-4 transition-colors duration-(--kb-dur-fast)',
-              isEmptyConversation ? 'border-transparent' : 'border-kb-line/80',
+              'flex h-[44px] shrink-0 items-center gap-2 border-b bg-kb-paper px-4 transition-colors duration-(--kb-dur-fast)',
+              isEmptyConversation ? 'border-transparent' : 'border-kb-line',
             )}
           >
             <h1
               className={cn(
-                'min-w-0 flex-1 truncate text-[13px]',
-                isEmptyConversation ? 'font-medium text-kb-fg-muted' : 'font-semibold text-kb-fg',
+                'min-w-0 flex-1 truncate text-[13.5px]',
+                isEmptyConversation ? 'font-normal text-kb-fg-muted' : 'font-medium text-kb-fg',
               )}
             >
               {agent.snapshot?.conversation.title ??
@@ -462,13 +462,13 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
                   else setWorkspaceOpen(true);
                 }}
                 className={cn(
-                  'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border-0 px-3 text-xs transition-colors duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11',
+                  'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-kb-menu-item border-0 px-2.5 text-xs transition-colors duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11',
                   workspaceOpen
                     ? 'bg-kb-tint font-medium text-kb-tint-fg'
-                    : 'bg-transparent text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg',
+                    : 'bg-transparent text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg',
                 )}
               >
-                <PanelRight aria-hidden className="size-4 shrink-0" />
+                <PanelRight aria-hidden className="size-3.5 shrink-0" />
                 <span className="hidden sm:inline">工作台</span>
                 {!workspaceOpen && badgeCount > 0 && <Badge tone="primary">{badgeCount}</Badge>}
               </button>
@@ -485,15 +485,15 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
                   <span className="tabular-nums text-[11px] text-kb-fg-faint">{tasks.length} 次任务</span>
                 </div>
                 <ul className="m-0 list-none space-y-1.5 p-0">
-                  <li className="flex items-center gap-2 rounded-lg bg-kb-subtle/75 px-2.5 py-1.5">
+                  <li className="flex items-center gap-2 rounded-kb-control border border-kb-line bg-kb-sidebar px-2.5 py-1.5">
                     <Cpu aria-hidden className="size-3.5 shrink-0 text-kb-primary" />
                     <p className="m-0 font-medium tabular-nums text-kb-fg">模型请求 {usage.models} 次</p>
                   </li>
-                  <li className="flex items-center gap-2 rounded-lg bg-kb-subtle/75 px-2.5 py-1.5">
+                  <li className="flex items-center gap-2 rounded-kb-control border border-kb-line bg-kb-sidebar px-2.5 py-1.5">
                     <Wrench aria-hidden className="size-3.5 shrink-0 text-kb-primary" />
                     <p className="m-0 font-medium tabular-nums text-kb-fg">工具调用 {usage.tools} 次</p>
                   </li>
-                  <li className="flex items-center gap-2 rounded-lg bg-kb-subtle/75 px-2.5 py-1.5">
+                  <li className="flex items-center gap-2 rounded-kb-control border border-kb-line bg-kb-sidebar px-2.5 py-1.5">
                     <Clock aria-hidden className="size-3.5 shrink-0 text-kb-primary" />
                     <p className="m-0 font-medium tabular-nums text-kb-fg">用时 {duration}</p>
                   </li>
@@ -504,7 +504,7 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
         </TooltipProvider>
       }
       editor={
-        <section className="flex min-h-0 flex-1 overflow-hidden" aria-label="Agent 完整页">
+        <section className="flex min-h-0 flex-1 overflow-hidden bg-kb-paper" aria-label="Agent 完整页">
           <div
             className={cn(
               '@container flex min-h-0 min-w-0 flex-1 flex-col',
@@ -550,7 +550,7 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
               <div
                 style={{ width: resize.width }}
                 className={cn(
-                  'flex min-h-0 min-w-0 max-w-full shrink-0 flex-col overflow-hidden border-l border-kb-line bg-kb-surface',
+                  'flex min-h-0 min-w-0 max-w-full shrink-0 flex-col overflow-hidden border-l border-kb-line bg-kb-panel',
                   !resize.resizing &&
                     'transition-[width] duration-(--kb-dur-panel) ease-(--kb-ease-out) motion-reduce:transition-none',
                 )}

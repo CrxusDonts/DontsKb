@@ -85,7 +85,7 @@ export function OutputsTab({
         <div
           role="tablist"
           aria-label="产物列表"
-          className="flex min-h-[42px] min-w-0 shrink-0 items-center gap-1.5 overflow-x-auto border-b border-kb-line bg-kb-surface px-3 py-1.5"
+          className="flex min-h-[42px] min-w-0 shrink-0 items-center gap-1.5 overflow-x-auto border-b border-kb-line bg-kb-panel px-3 py-1.5"
         >
           {docProposals.map(proposal => {
             const active =
@@ -101,10 +101,10 @@ export function OutputsTab({
                   onSelect({ kind: 'proposal', id: proposal.id });
                   onOpenProposalReview?.(proposal.id);
                 }}
-                className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors pointer-coarse:min-h-11 ${
+                className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-kb-menu-item border px-2.5 py-1 text-xs transition-colors pointer-coarse:min-h-11 ${
                   active
                     ? 'border-kb-primary/30 bg-kb-tint font-medium text-kb-tint-fg'
-                    : 'border-kb-line bg-kb-subtle text-kb-fg-muted hover:text-kb-fg'
+                    : 'border-kb-line bg-kb-surface text-kb-fg-muted hover:border-kb-line-strong hover:text-kb-fg'
                 }`}
               >
                 <FilePenLine aria-hidden className="size-3.5 shrink-0" />
@@ -129,10 +129,10 @@ export function OutputsTab({
                 role="tab"
                 aria-selected={active}
                 onClick={() => onSelect({ kind: 'output', id: output.id })}
-                className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors pointer-coarse:min-h-11 ${
+                className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-kb-menu-item border px-2.5 py-1 text-xs transition-colors pointer-coarse:min-h-11 ${
                   active
                     ? 'border-kb-primary/30 bg-kb-tint font-medium text-kb-tint-fg'
-                    : 'border-kb-line bg-kb-subtle text-kb-fg-muted hover:text-kb-fg'
+                    : 'border-kb-line bg-kb-surface text-kb-fg-muted hover:border-kb-line-strong hover:text-kb-fg'
                 }`}
               >
                 <Icon aria-hidden className="size-3.5 shrink-0" />
@@ -153,7 +153,7 @@ export function OutputsTab({
       {!showingReview &&
         (selectedOutput ? (
           <>
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto bg-kb-subtle/50 px-4 py-3">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto bg-kb-panel px-4 py-3">
               <PreviewRouter
                 key={selectedOutput.assetId}
                 asset={{
@@ -194,7 +194,7 @@ export function OutputsTab({
           </div>
         ) : fallbackFileCount > 0 && onOpenFilesTab ? (
           <div className="flex flex-1 items-center justify-center p-6">
-            <div className="max-w-72 rounded-kb-card border border-kb-line bg-kb-subtle p-5 text-center">
+            <div className="max-w-72 rounded-kb-card border border-kb-line bg-kb-surface p-5 text-center">
               <FolderOpen aria-hidden className="mx-auto mb-2 size-6 text-kb-fg-faint" />
               <h3 className="m-0 text-[13px] font-medium text-kb-fg">本次任务暂无交付产物</h3>
               <p className="m-0 mt-1.5 text-xs leading-5 text-kb-fg-muted">
@@ -207,7 +207,7 @@ export function OutputsTab({
           </div>
         ) : (
           <div className="flex flex-1 items-center justify-center p-6">
-            <div className="max-w-72 rounded-kb-card border border-kb-line bg-kb-subtle p-5 text-center">
+            <div className="max-w-72 rounded-kb-card border border-kb-line bg-kb-surface p-5 text-center">
               <Layers aria-hidden className="mx-auto mb-2 size-6 text-kb-fg-faint" />
               <h3 className="m-0 text-[13px] font-medium text-kb-fg">本次对话暂无任务产物</h3>
               <p className="m-0 mt-1.5 text-xs leading-5 text-kb-fg-muted">

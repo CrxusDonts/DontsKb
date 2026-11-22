@@ -8,8 +8,8 @@ type Backdrop = 'surface' | 'light' | 'dark';
 
 const backdropClass: Record<Backdrop, string> = {
   surface: 'bg-kb-surface',
-  light: 'bg-[#f8faf8] text-[#1f2a24]',
-  dark: 'bg-[#1c2221] text-[#e4ebe6]',
+  light: 'bg-[#faf8f5] text-[#1e1c1a]',
+  dark: 'bg-[#191715] text-[#eae4dc]',
 };
 
 export function ImageArtifactPreview({

@@ -88,30 +88,30 @@ function SemanticDetailBody({
       <div className="space-y-2">
         <div
           data-detail-view="terminal"
-          className="overflow-hidden rounded-kb-control border border-kb-line bg-kb-subtle"
+          className="overflow-hidden rounded-kb-control border border-kb-line bg-kb-code-bg text-kb-code-fg"
         >
-          <div className="flex flex-wrap items-center gap-2 border-b border-kb-line bg-kb-surface/75 px-2.5 py-1.5 font-mono text-[11.5px]">
-            <Terminal aria-hidden className="size-3! shrink-0 text-kb-fg-faint" />
-            <code className="min-w-0 flex-1 break-all text-kb-fg">$ {parsed.command || '(未记录命令)'}</code>
+          <div className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-kb-code-head px-2.5 py-1.5 font-mono text-[11.5px]">
+            <Terminal aria-hidden className="size-3! shrink-0 text-kb-code-muted" />
+            <code className="min-w-0 flex-1 break-all text-kb-code-fg">$ {parsed.command || '(未记录命令)'}</code>
             <Badge tone={exitTone}>{exitLabel}</Badge>
           </div>
           <div className="px-3 py-2 font-mono text-[11.5px] leading-5">
             {parsed.stdout && (
-              <pre className="m-0 max-h-56 overflow-auto whitespace-pre-wrap break-words text-kb-fg">
+              <pre className="m-0 max-h-56 overflow-auto whitespace-pre-wrap break-words text-kb-code-fg">
                 {parsed.stdout}
               </pre>
             )}
             {parsed.stderr && (
               <pre
                 className={`m-0 max-h-44 overflow-auto whitespace-pre-wrap break-words text-kb-danger ${
-                  parsed.stdout ? 'mt-1.5 border-t border-kb-line/60 pt-1.5' : ''
+                  parsed.stdout ? 'mt-1.5 border-t border-white/10 pt-1.5' : ''
                 }`}
               >
                 {parsed.stderr}
               </pre>
             )}
             {!parsed.stdout && !parsed.stderr && (
-              <p className="m-0 font-kb-ui text-xs text-kb-fg-faint">
+              <p className="m-0 font-kb-ui text-xs text-kb-code-muted">
                 {item.status === 'running' ? '命令运行中，尚未产生输出…' : '命令已结束，无标准输出。'}
               </p>
             )}
@@ -127,8 +127,8 @@ function SemanticDetailBody({
     const hasCode = parsed.code !== undefined;
     return (
       <div className="space-y-2">
-        <div data-detail-view="file" className="overflow-hidden rounded-kb-control border border-kb-line bg-kb-subtle">
-          <div className="flex items-center justify-between gap-2 border-b border-kb-line bg-kb-surface/75 px-2.5 py-1.5 text-[11.5px]">
+        <div data-detail-view="file" className="overflow-hidden rounded-kb-control border border-kb-line bg-kb-surface">
+          <div className="flex items-center justify-between gap-2 border-b border-kb-line bg-kb-sidebar px-2.5 py-1.5 text-[11.5px]">
             <span className="flex min-w-0 items-center gap-1.5">
               <FileCode2 aria-hidden className="size-3! shrink-0 text-kb-fg-muted" />
               <code className="min-w-0 truncate font-mono text-kb-fg">{parsed.filePath || '工作区文件'}</code>
@@ -187,12 +187,12 @@ function SemanticDetailBody({
       <div className="space-y-2">
         <div
           data-detail-view="search"
-          className="space-y-2 rounded-kb-control border border-kb-line bg-kb-subtle/75 p-2.5 text-xs"
+          className="space-y-2 rounded-kb-control border border-kb-line bg-kb-sidebar p-2.5 text-xs"
         >
           {(parsed.query || parsed.urls.length > 0) && (
             <div className="flex flex-wrap items-center gap-1.5 border-b border-kb-line/70 pb-2">
               {parsed.query && (
-                <span className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-kb-surface px-2 py-0.5 text-kb-fg">
+                <span className="inline-flex max-w-full items-center gap-1.5 rounded-kb-menu-item border border-kb-line bg-kb-surface px-2 py-0.5 text-kb-fg">
                   <Search aria-hidden className="size-3! shrink-0 text-kb-fg-faint" />
                   <span className="min-w-0 truncate">{parsed.query}</span>
                 </span>
@@ -206,7 +206,7 @@ function SemanticDetailBody({
                     target="_blank"
                     rel="noopener noreferrer"
                     referrerPolicy="no-referrer"
-                    className="inline-flex max-w-full items-center gap-1 rounded-md bg-kb-surface px-2 py-0.5 font-mono text-[11px] text-kb-primary hover:underline"
+                    className="inline-flex max-w-full items-center gap-1 rounded-kb-menu-item border border-kb-line bg-kb-surface px-2 py-0.5 font-mono text-[11px] text-kb-primary hover:underline"
                   >
                     <Globe aria-hidden className="size-3! shrink-0" />
                     <span className="min-w-0 truncate">{rawUrl}</span>
@@ -214,7 +214,7 @@ function SemanticDetailBody({
                 ) : (
                   <span
                     key={rawUrl}
-                    className="inline-flex max-w-full items-center gap-1 rounded-md bg-kb-surface px-2 py-0.5 font-mono text-[11px] text-kb-fg-muted"
+                    className="inline-flex max-w-full items-center gap-1 rounded-kb-menu-item border border-kb-line bg-kb-surface px-2 py-0.5 font-mono text-[11px] text-kb-fg-muted"
                   >
                     <Globe aria-hidden className="size-3! shrink-0" />
                     <span className="min-w-0 truncate">{rawUrl}</span>
@@ -226,7 +226,10 @@ function SemanticDetailBody({
           {parsed.items.length > 0 && (
             <ul className="m-0 list-none space-y-1.5 p-0">
               {parsed.items.map((entry, idx) => (
-                <li key={`${entry.url ?? entry.title}:${idx}`} className="rounded-md bg-kb-surface/80 px-2.5 py-1.5">
+                <li
+                  key={`${entry.url ?? entry.title}:${idx}`}
+                  className="rounded-kb-menu-item border border-kb-line/70 bg-kb-surface px-2.5 py-1.5"
+                >
                   <div className="flex items-baseline justify-between gap-2">
                     {entry.url ? (
                       <a
@@ -277,7 +280,7 @@ function SemanticDetailBody({
   return (
     <div data-detail-view="generic" className="space-y-2 text-xs">
       {parsed.inputFields.length > 0 && (
-        <dl className="m-0 grid gap-1 rounded-kb-control border border-kb-line bg-kb-subtle/75 px-2.5 py-2">
+        <dl className="m-0 grid gap-1 rounded-kb-control border border-kb-line bg-kb-sidebar px-2.5 py-2">
           {parsed.inputFields.map(field => (
             <div key={field.key} className="flex items-baseline gap-2 leading-5">
               <dt className="shrink-0 font-mono text-[11px] text-kb-fg-faint">{field.key}</dt>
@@ -287,12 +290,12 @@ function SemanticDetailBody({
         </dl>
       )}
       {parsed.inputText && (
-        <pre className="m-0 max-h-44 overflow-auto whitespace-pre-wrap break-words rounded-kb-control border border-kb-line bg-kb-subtle/75 px-2.5 py-2 font-mono text-[11.5px] leading-5 text-kb-fg">
+        <pre className="m-0 max-h-44 overflow-auto whitespace-pre-wrap break-words rounded-kb-control border border-kb-line bg-kb-sidebar px-2.5 py-2 font-mono text-[11.5px] leading-5 text-kb-fg">
           {parsed.inputText}
         </pre>
       )}
       {(parsed.outputSummary || parsed.outputText) && (
-        <pre className="m-0 max-h-52 overflow-auto whitespace-pre-wrap break-words rounded-kb-control border border-kb-line bg-kb-subtle/75 px-2.5 py-2 font-kb-ui text-xs leading-5 text-kb-fg-muted">
+        <pre className="m-0 max-h-52 overflow-auto whitespace-pre-wrap break-words rounded-kb-control border border-kb-line bg-kb-sidebar px-2.5 py-2 font-kb-ui text-xs leading-5 text-kb-fg-muted">
           {parsed.outputSummary || parsed.outputText}
         </pre>
       )}
@@ -411,7 +414,7 @@ export function ExecutionItemView({
           event.stopPropagation();
           onOpenWorkspaceFile(filePreview.filePath);
         }}
-        className="inline-flex max-w-[260px] cursor-pointer items-center gap-1 rounded-md border border-kb-line bg-kb-subtle px-1.5 py-0.5 font-mono text-[11.5px] leading-4 text-kb-fg transition-colors duration-(--kb-dur-fast) hover:border-kb-primary/40 hover:bg-kb-tint hover:text-kb-tint-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring pointer-coarse:min-h-8"
+        className="inline-flex max-w-[260px] cursor-pointer items-center gap-1 rounded-kb-menu-item border border-kb-line bg-kb-sidebar px-1.5 py-0.5 font-mono text-[11.5px] leading-4 text-kb-fg transition-colors duration-(--kb-dur-fast) hover:border-kb-primary/40 hover:bg-kb-tint hover:text-kb-tint-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring pointer-coarse:min-h-8"
       >
         <span className="min-w-0 truncate">{filePreview.filePath}</span>
         <ArrowUpRight aria-hidden className="size-3! shrink-0 text-kb-fg-faint" />
@@ -425,7 +428,7 @@ export function ExecutionItemView({
       <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
         <code
           data-workspace-file-pill={filePreview.filePath}
-          className="inline-flex max-w-[260px] truncate rounded-md border border-kb-line bg-kb-subtle px-1.5 py-0.5 font-mono text-[11.5px] leading-4 text-kb-fg-muted"
+          className="inline-flex max-w-[260px] truncate rounded-kb-menu-item border border-kb-line bg-kb-sidebar px-1.5 py-0.5 font-mono text-[11.5px] leading-4 text-kb-fg-muted"
         >
           {filePreview.filePath}
         </code>
@@ -516,13 +519,13 @@ export function ExecutionItemView({
                 </div>
                 <div>
                   <h4 className="m-0 mb-1 text-[11px] font-medium text-kb-fg">输入</h4>
-                  <pre className="m-0 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-kb-control bg-kb-subtle px-2.5 py-2 font-mono text-[11.5px] leading-5 text-kb-fg-muted">
+                  <pre className="m-0 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-kb-control border border-kb-line/70 bg-kb-sidebar px-2.5 py-2 font-mono text-[11.5px] leading-5 text-kb-fg-muted">
                     {formatRawJson(detail.input) || '无参数'}
                   </pre>
                 </div>
                 <div>
                   <h4 className="m-0 mb-1 text-[11px] font-medium text-kb-fg">{failed ? '返回与诊断' : '返回'}</h4>
-                  <pre className="m-0 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-kb-control bg-kb-subtle px-2.5 py-2 font-mono text-[11.5px] leading-5 text-kb-fg-muted">
+                  <pre className="m-0 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-kb-control border border-kb-line/70 bg-kb-sidebar px-2.5 py-2 font-mono text-[11.5px] leading-5 text-kb-fg-muted">
                     {formatRawJson(detail.output) || (item.status === 'running' ? '尚未返回' : '没有文本返回')}
                   </pre>
                 </div>

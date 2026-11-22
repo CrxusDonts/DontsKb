@@ -20,7 +20,10 @@ function ArtifactImage({
     if (image.error) onReady(page.assetId, false);
   }, [image.error, page.assetId, onReady]);
   return (
-    <figure hidden={hidden && !image.error} className="m-0 min-w-0 rounded-kb-control border border-kb-line p-2">
+    <figure
+      hidden={hidden && !image.error}
+      className="m-0 min-w-0 rounded-kb-control border border-kb-line bg-kb-sidebar p-2.5"
+    >
       <figcaption className="mb-2 text-xs text-kb-fg-muted">{page.name}</figcaption>
       {image.url ? (
         <img
@@ -84,7 +87,7 @@ function ArtifactSource({ id, onFailure }: { id: string; onFailure: (failed: boo
       {state.source !== undefined && (
         <pre
           aria-label="完整作品源码"
-          className="max-h-72 overflow-auto whitespace-pre rounded-kb-control bg-kb-subtle p-3 text-xs"
+          className="max-h-72 overflow-auto whitespace-pre rounded-kb-control border border-kb-line bg-kb-code-bg p-3 font-mono text-xs text-kb-code-fg"
         >
           {state.source}
         </pre>

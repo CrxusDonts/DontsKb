@@ -97,7 +97,7 @@ export function FilesTerminalTab({
     <div
       role="group"
       aria-label="沙箱环境状态"
-      className="flex shrink-0 flex-wrap items-center gap-2 border-b border-kb-line bg-kb-subtle/40 px-3 py-1.5 text-xs text-kb-fg-muted"
+      className="flex shrink-0 flex-wrap items-center gap-2 border-b border-kb-line bg-kb-sidebar px-3 py-1.5 text-xs text-kb-fg-muted"
     >
       <span className="text-[11px] font-medium text-kb-fg-faint">运行环境</span>
       {sandboxLabel && (
@@ -125,7 +125,7 @@ export function FilesTerminalTab({
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {statusBar}
           <div className="flex flex-1 items-center justify-center p-6">
-            <div className="max-w-72 rounded-kb-card border border-kb-line bg-kb-subtle p-5 text-center">
+            <div className="max-w-72 rounded-kb-card border border-kb-line bg-kb-surface p-5 text-center">
               <FolderOpen aria-hidden className="mx-auto mb-2 size-6 text-kb-fg-faint" />
               <h3 className="m-0 text-[13px] font-medium text-kb-fg">尚无工作区文件与终端记录</h3>
               <p className="m-0 mt-1.5 text-xs leading-5 text-kb-fg-muted">
@@ -148,9 +148,13 @@ export function FilesTerminalTab({
             {files.length > 0 && (
               <>
                 {/* Narrow file picker */}
-                <div className="shrink-0 border-b border-kb-line bg-kb-surface p-2 @[560px]:hidden">
+                <div className="shrink-0 border-b border-kb-line bg-kb-panel p-2 @[560px]:hidden">
                   <Select value={selectedFile?.path ?? ''} onValueChange={handleSelectPath}>
-                    <SelectTrigger aria-label="选择工作区文件" size="sm" className="w-full">
+                    <SelectTrigger
+                      aria-label="选择工作区文件"
+                      size="sm"
+                      className="w-full rounded-kb-menu-item bg-kb-surface"
+                    >
                       <SelectValue placeholder="选择文件" />
                     </SelectTrigger>
                     <SelectContent>
@@ -166,7 +170,7 @@ export function FilesTerminalTab({
                 {/* Wide file tree */}
                 <nav
                   aria-label="沙箱工作区文件树"
-                  className="hidden w-[200px] shrink-0 overflow-y-auto border-r border-kb-line bg-kb-subtle/50 p-2 @[560px]:block"
+                  className="hidden w-[200px] shrink-0 overflow-y-auto border-r border-kb-line bg-kb-sidebar p-2 @[560px]:block"
                 >
                   {(['outputs', 'inputs', 'workspace'] as const).map(area => {
                     const entries = grouped[area];
@@ -185,10 +189,10 @@ export function FilesTerminalTab({
                                   aria-current={active ? 'true' : undefined}
                                   title={file.path}
                                   onClick={() => handleSelectPath(file.path)}
-                                  className={`flex w-full cursor-pointer items-center gap-1.5 rounded-kb-control border-0 px-2 py-1.5 text-left text-xs transition-colors ${
+                                  className={`flex w-full cursor-pointer items-center gap-1.5 rounded-kb-menu-item border-0 px-2 py-1.5 text-left text-xs transition-colors ${
                                     active
                                       ? 'bg-kb-tint font-medium text-kb-tint-fg'
-                                      : 'bg-transparent text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg'
+                                      : 'bg-transparent text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg'
                                   }`}
                                 >
                                   <Icon aria-hidden className="size-3.5 shrink-0" />
@@ -206,7 +210,7 @@ export function FilesTerminalTab({
             )}
 
             {/* File preview pane */}
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto bg-kb-subtle/30 px-4 py-3">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto bg-kb-panel px-4 py-3">
               {selectedFile ? (
                 selectedFile.assetId ? (
                   <PreviewRouter
@@ -248,12 +252,12 @@ export function FilesTerminalTab({
         </div>
 
         {/* Lower area: collapsible terminal logs */}
-        <section aria-label="命令与运行日志" className="shrink-0 border-t border-kb-line bg-kb-surface">
+        <section aria-label="命令与运行日志" className="shrink-0 border-t border-kb-line bg-kb-sidebar">
           <button
             type="button"
             aria-expanded={terminalOpen}
             onClick={() => setTerminalOpen(open => !open)}
-            className="flex min-h-10 w-full cursor-pointer items-center gap-2 border-0 bg-transparent px-3 py-2 text-left text-xs font-medium text-kb-fg hover:bg-kb-subtle/70 pointer-coarse:min-h-11"
+            className="flex min-h-10 w-full cursor-pointer items-center gap-2 border-0 bg-transparent px-3 py-2 text-left text-xs font-medium text-kb-fg hover:bg-kb-hover pointer-coarse:min-h-11"
           >
             <ChevronRight
               aria-hidden
@@ -267,25 +271,25 @@ export function FilesTerminalTab({
           </button>
 
           {terminalOpen && (
-            <div className="max-h-56 space-y-2 overflow-y-auto border-t border-kb-line bg-kb-subtle p-3 font-mono text-xs text-kb-fg">
+            <div className="max-h-56 space-y-2 overflow-y-auto border-t border-kb-line bg-kb-code-bg p-3 font-mono text-xs text-kb-code-fg">
               {commands.length === 0 ? (
-                <p className="m-0 text-kb-fg-muted">本次任务尚未运行终端命令。</p>
+                <p className="m-0 text-kb-code-muted">本次任务尚未运行终端命令。</p>
               ) : (
                 commands.map(cmd => (
-                  <div key={cmd.callId} className="rounded-kb-control border border-kb-line bg-kb-surface p-2.5">
+                  <div key={cmd.callId} className="rounded-kb-control border border-white/10 bg-kb-code-head p-2.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="min-w-0 flex-1 break-all font-medium text-kb-fg">
+                      <span className="min-w-0 flex-1 break-all font-medium text-kb-code-fg">
                         $ {cmd.command || '(命令摘要未记录)'}
                       </span>
                       {cmd.durationMs != null && (
-                        <span className="shrink-0 text-[11px] tabular-nums text-kb-fg-faint">
+                        <span className="shrink-0 text-[11px] tabular-nums text-kb-code-muted">
                           {(cmd.durationMs / 1000).toFixed(2)}s
                         </span>
                       )}
                       <Badge tone={commandTone(cmd)}>{commandBadgeLabel(cmd)}</Badge>
                     </div>
                     {cmd.stdout && (
-                      <pre className="m-0 mt-2 max-h-36 overflow-auto whitespace-pre-wrap break-words text-[11.5px] leading-5 text-kb-fg-muted">
+                      <pre className="m-0 mt-2 max-h-36 overflow-auto whitespace-pre-wrap break-words text-[11.5px] leading-5 text-kb-code-fg">
                         {cmd.stdout}
                       </pre>
                     )}
@@ -295,7 +299,7 @@ export function FilesTerminalTab({
                       </pre>
                     )}
                     {cmd.truncated && (
-                      <p className="m-0 mt-1 text-[11px] text-kb-fg-faint">输出较长，仅保留截断日志。</p>
+                      <p className="m-0 mt-1 text-[11px] text-kb-code-muted">输出较长，仅保留截断日志。</p>
                     )}
                   </div>
                 ))

@@ -381,8 +381,8 @@ export function ComposerQuickMenu({
         onMouseEnter={() => onHoverIndex(index)}
         onClick={() => onSelect(item)}
         className={cn(
-          'flex w-full cursor-pointer items-center gap-2 rounded-lg border-0 px-2.5 py-1.5 text-left text-xs transition-colors disabled:pointer-events-none disabled:opacity-45 pointer-coarse:min-h-10',
-          active ? 'bg-kb-tint text-kb-tint-fg' : 'bg-transparent text-kb-fg hover:bg-kb-subtle',
+          'flex w-full cursor-pointer items-center gap-2 rounded-kb-menu-item border-0 px-2.5 py-1.5 text-left text-xs transition-colors disabled:pointer-events-none disabled:opacity-45 pointer-coarse:min-h-10',
+          active ? 'bg-kb-tint text-kb-tint-fg' : 'bg-transparent text-kb-fg hover:bg-kb-hover',
         )}
       >
         <Icon aria-hidden className={cn('size-3.5 shrink-0', active ? 'text-kb-tint-fg' : 'text-kb-fg-muted')} />
@@ -406,7 +406,7 @@ export function ComposerQuickMenu({
       role="listbox"
       aria-label={mode === 'mention' ? '引用页面或收集卡片' : '快捷选择技能'}
       data-composer-quick-menu={mode}
-      className="kb-glass absolute inset-x-2 bottom-full z-30 mb-1.5 overflow-hidden rounded-xl border border-kb-line text-kb-fg shadow-kb-overlay"
+      className="absolute inset-x-2 bottom-full z-30 mb-1.5 overflow-hidden rounded-kb-card border border-kb-line bg-kb-surface text-kb-fg shadow-kb-overlay dark:border-kb-line-strong"
     >
       <div className="max-h-60 overflow-y-auto p-1.5">
         {error ? (
@@ -462,8 +462,8 @@ export function ComposerQuickMenu({
                   onMouseEnter={() => onHoverIndex(index)}
                   onClick={() => onSelect(item)}
                   className={cn(
-                    'flex w-full cursor-pointer items-center gap-2 rounded-lg border-0 px-2.5 py-1.5 text-left text-xs transition-colors disabled:pointer-events-none disabled:opacity-45 pointer-coarse:min-h-10',
-                    active ? 'bg-kb-tint text-kb-tint-fg' : 'bg-transparent text-kb-fg hover:bg-kb-subtle',
+                    'flex w-full cursor-pointer items-center gap-2 rounded-kb-menu-item border-0 px-2.5 py-1.5 text-left text-xs transition-colors disabled:pointer-events-none disabled:opacity-45 pointer-coarse:min-h-10',
+                    active ? 'bg-kb-tint text-kb-tint-fg' : 'bg-transparent text-kb-fg hover:bg-kb-hover',
                   )}
                 >
                   <Sparkles aria-hidden className="size-3.5 shrink-0 text-kb-primary" />
@@ -485,7 +485,7 @@ export function ComposerQuickMenu({
           </div>
         )}
       </div>
-      <div className="flex items-center justify-between gap-2 border-t border-kb-line/70 px-3 py-1.5 text-[11px] text-kb-fg-faint">
+      <div className="flex items-center justify-between gap-2 border-t border-kb-line bg-kb-sidebar px-3 py-1.5 text-[11px] text-kb-fg-faint">
         <span>↑↓ 选择 · Enter 挂载 · Esc 关闭</span>
         {mode === 'mention' && contextLimitReached ? (
           <span className="text-kb-warning">已达 5 个上下文上限</span>

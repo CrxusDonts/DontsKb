@@ -46,7 +46,7 @@ export function ComposerDropOverlay({
       aria-live="polite"
       data-composer-drop-overlay
       data-drop-mode={mode}
-      className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-1 rounded-[20px] border-2 border-dashed border-kb-primary bg-kb-tint/90 px-4 text-center"
+      className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-1 rounded-kb-dialog border-2 border-dashed border-kb-primary bg-kb-tint/90 px-4 text-center"
     >
       {isDocument ? (
         <FileText aria-hidden className="size-5 text-kb-primary" />
@@ -89,7 +89,7 @@ export function ComposerFileChips({
           <span
             key={`file:${item.id}`}
             data-uploaded-file-chip={item.id}
-            className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-lg border border-kb-line bg-kb-subtle/80 pl-2 pr-1 text-xs text-kb-fg [[data-theme=dark]_&]:bg-kb-surface/70"
+            className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item border border-kb-line bg-kb-sidebar pl-2 pr-1 text-xs text-kb-fg"
           >
             <Icon aria-hidden className="size-3.5 shrink-0 text-kb-primary" />
             <span className="max-w-40 truncate" title={item.fileName}>
@@ -114,10 +114,10 @@ export function ComposerFileChips({
           key={`pending:${upload.id}`}
           role="status"
           data-upload-status={upload.status}
-          className={`inline-flex h-7 max-w-full items-center gap-1.5 rounded-lg border pl-2 pr-1 text-xs ${
+          className={`inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item border pl-2 pr-1 text-xs ${
             upload.status === 'failed'
               ? 'border-kb-danger/40 bg-kb-danger-tint text-kb-danger'
-              : 'border-kb-line bg-kb-subtle/80 text-kb-fg-muted [[data-theme=dark]_&]:bg-kb-surface/70'
+              : 'border-kb-line bg-kb-sidebar text-kb-fg-muted'
           }`}
         >
           {upload.status === 'uploading' ? (

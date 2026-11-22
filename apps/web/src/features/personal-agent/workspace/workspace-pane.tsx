@@ -74,30 +74,31 @@ export function WorkspacePane({
       <section
         aria-label="任务工作台"
         data-agent-workspace-pane
-        className="flex h-full min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden bg-kb-surface text-kb-fg"
+        className="flex h-full min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden bg-kb-panel text-kb-fg"
       >
         <Tabs
           value={activeTab}
           onValueChange={value => onTabChange(value as WorkspaceTab)}
           className="flex min-h-0 min-w-0 w-full flex-1 flex-col gap-0"
         >
-          <header className="shrink-0 border-b border-kb-line bg-kb-surface">
-            <div className="flex min-h-[46px] min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-3 py-1.5">
-              <TabsList aria-label="工作台视图" variant="pill" className="shrink-0">
-                <TabsTrigger value="outputs" className="px-2.5 text-xs">
+          <header className="shrink-0 border-b border-kb-line bg-kb-panel">
+            <div className="flex min-h-[44px] min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-3">
+              <TabsList aria-label="工作台视图" variant="underline" className="h-[44px] shrink-0 border-b-0">
+                <TabsTrigger value="outputs" className="h-full px-2.5 text-xs">
                   产物{outputCount > 0 ? ` (${outputCount})` : ''}
                 </TabsTrigger>
-                <TabsTrigger value="inputs" className="px-2.5 text-xs">
+                <TabsTrigger value="inputs" className="h-full px-2.5 text-xs">
                   输入{inputCount > 0 ? ` (${inputCount})` : ''}
                 </TabsTrigger>
-                <TabsTrigger value="files" className="px-2.5 text-xs">
+                <TabsTrigger value="files" className="h-full px-2.5 text-xs">
                   文件与终端
                 </TabsTrigger>
               </TabsList>
 
-              <div className="ml-auto flex min-w-0 shrink-0 items-center gap-1.5">
+              <div className="ml-auto flex min-w-0 shrink-0 items-center gap-1.5 py-1.5">
                 {running && (
-                  <span role="status" className="inline-flex shrink-0 items-center gap-1 text-xs text-kb-primary">
+                  <span role="status" className="inline-flex shrink-0 items-center gap-1.5 text-xs text-kb-primary">
+                    <span aria-hidden className="size-1.5 rounded-full bg-kb-primary motion-safe:animate-pulse" />
                     <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />
                     <span className="hidden xl:inline">执行中</span>
                   </span>
@@ -108,7 +109,7 @@ export function WorkspacePane({
                       <SelectTrigger
                         aria-label="切换任务"
                         size="sm"
-                        className="h-7 min-w-0 max-w-44 gap-1.5 bg-kb-surface/80 px-2.5 text-xs [&>[data-slot=select-value]]:block [&>[data-slot=select-value]]:min-w-0 [&>[data-slot=select-value]]:truncate"
+                        className="h-7 min-w-0 max-w-44 gap-1.5 rounded-kb-menu-item bg-kb-surface px-2.5 text-xs [&>[data-slot=select-value]]:block [&>[data-slot=select-value]]:min-w-0 [&>[data-slot=select-value]]:truncate"
                       >
                         <SelectValue />
                       </SelectTrigger>

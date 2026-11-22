@@ -47,16 +47,19 @@ function Parameters({ text }: { text: string }) {
   }
   if (!values) return <pre className="whitespace-pre-wrap break-words text-xs">{text}</pre>;
   return (
-    <table aria-label="全部参数" className="w-full table-fixed text-left text-xs">
+    <table aria-label="全部参数" className="w-full table-fixed bg-kb-paper text-left text-xs">
       <tbody>
         {Object.entries(values).map(([key, value]) => {
           const content = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
           return (
             <tr key={key} className="border-b border-kb-line last:border-0">
-              <th scope="row" className="w-1/3 break-words py-2 pr-3 align-top font-medium">
+              <th
+                scope="row"
+                className="w-1/3 break-words bg-kb-sidebar/70 px-3 py-2 align-top font-mono text-[11px] font-medium text-kb-fg-muted"
+              >
                 {key}
               </th>
-              <td className="min-w-0 py-2">
+              <td className="min-w-0 px-3 py-2 text-kb-fg">
                 {content.length > 160 ? (
                   <details className="group/parameter">
                     <summary className="list-none cursor-pointer break-words pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
@@ -131,17 +134,20 @@ export function ProposalCard({
         : detail.afterTitle || proposal.summary;
   return (
     <>
-      <header className="flex flex-wrap items-center gap-2 border-b border-kb-line px-3.5 py-2.5 text-[13px]">
+      <header className="flex flex-wrap items-center gap-2 border-b border-kb-line bg-kb-sidebar px-3.5 py-2.5 text-[13px]">
         <Icon aria-hidden className="size-4 shrink-0 text-kb-fg-muted" />
-        <h3 className="m-0 min-w-0 flex-1 break-words text-[13px] font-semibold">{title}</h3>
+        <h3 className="m-0 min-w-0 flex-1 break-words text-[13px] font-semibold text-kb-fg">{title}</h3>
         {service && (
           <span
-            className={`rounded-full px-2 py-0.5 text-[11px] ${riskLabel ? riskTone : 'bg-kb-subtle text-kb-fg-muted'}`}
+            className={`rounded-kb-menu-item px-2 py-0.5 text-[11px] font-medium no-underline ${riskLabel ? riskTone : 'bg-kb-subtle text-kb-fg-muted'}`}
           >
             {riskLabel ?? '风险未提供'}
           </span>
         )}
-        <span role="status" className={`rounded-full px-2 py-0.5 text-[11px] ${tones[status]}`}>
+        <span
+          role="status"
+          className={`rounded-kb-menu-item px-2 py-0.5 text-[11px] font-medium no-underline ${tones[status]}`}
+        >
           {labels[status]}
         </span>
       </header>
@@ -204,7 +210,15 @@ export function ProposalCard({
                 tabIndex={-1}
                 className="outline-none focus-visible:ring-2 focus-visible:ring-kb-primary"
               >
-                <Parameters text={detail.afterMarkdown} />
+                <details
+                  open
+                  className="group/params overflow-hidden rounded-kb-control border border-kb-line bg-kb-sidebar"
+                >
+                  <summary className="cursor-pointer select-none px-3 py-1.5 text-xs font-medium text-kb-fg-muted hover:text-kb-fg group-open/params:border-b group-open/params:border-kb-line">
+                    调用参数
+                  </summary>
+                  <Parameters text={detail.afterMarkdown} />
+                </details>
               </div>
             </>
           ) : (
@@ -385,7 +399,11 @@ export function ProposalCard({
                 ).map(([label, title, body]) => {
                   const native = label === '修改后' ? afterNative : beforeNative;
                   return (
-                    <section key={label} aria-label={label} className="min-w-0 rounded-kb-control bg-kb-subtle p-3">
+                    <section
+                      key={label}
+                      aria-label={label}
+                      className="min-w-0 rounded-kb-card border border-kb-line bg-kb-paper p-3.5"
+                    >
                       <h4 className="mb-2 font-semibold">
                         {label} · {title}
                       </h4>

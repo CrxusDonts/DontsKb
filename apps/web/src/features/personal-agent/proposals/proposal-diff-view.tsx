@@ -32,26 +32,36 @@ export function ProposalDiffView({ before, after }: { before: string; after: str
   return (
     <section
       aria-label="提案文字差异"
-      className="overflow-hidden rounded-kb-control border border-kb-line text-xs leading-6"
+      className="overflow-hidden rounded-kb-control border border-kb-line bg-kb-paper font-mono text-xs leading-6"
     >
       {(expanded ? lines : lines.slice(0, 12)).map(line => (
         <div
           key={line.key}
           data-change={line.marker === '+' ? 'added' : line.marker === '-' ? 'removed' : 'context'}
-          className={`flex min-w-0 gap-2 px-2 ${line.marker === '+' ? 'bg-kb-success-tint text-kb-success' : line.marker === '-' ? 'bg-kb-danger-tint text-kb-danger line-through' : 'text-kb-fg-muted'}`}
+          className={`flex min-w-0 gap-2 px-2.5 py-0.5 ${line.marker === '+' ? 'bg-kb-success-tint text-kb-success' : line.marker === '-' ? 'bg-kb-danger-tint text-kb-danger line-through' : 'text-kb-fg-muted'}`}
         >
-          <span aria-hidden className="w-6 shrink-0 text-right opacity-50">
+          <span aria-hidden className="inline-block w-6 shrink-0 text-right no-underline opacity-50">
             {line.old}
           </span>
-          <span aria-hidden className="w-6 shrink-0 text-right opacity-50">
+          <span aria-hidden className="inline-block w-6 shrink-0 text-right no-underline opacity-50">
             {line.next}
           </span>
-          <span aria-label={line.marker === '+' ? '新增' : line.marker === '-' ? '删除' : '保留'}>{line.marker}</span>
-          <code className="min-w-0 whitespace-pre-wrap break-words">{line.text}</code>
+          <span
+            aria-label={line.marker === '+' ? '新增' : line.marker === '-' ? '删除' : '保留'}
+            className="inline-block no-underline"
+          >
+            {line.marker}
+          </span>
+          <code className="min-w-0 whitespace-pre-wrap break-words font-mono">{line.text}</code>
         </div>
       ))}
       {lines.length > 12 && (
-        <Button variant="ghost" size="sm" className="w-full" onClick={() => setExpanded(!expanded)}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="w-full rounded-none border-t border-kb-line bg-kb-sidebar"
+          onClick={() => setExpanded(!expanded)}
+        >
           {expanded ? '收起差异' : '展开差异'}
         </Button>
       )}

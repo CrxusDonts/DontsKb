@@ -152,7 +152,7 @@ export function AgentSkillsSettings({ api, scope }: { api: AgentSkillsApi; scope
       {actionError && (
         <div
           role="alert"
-          className="mb-3 rounded-[12px] border border-solid border-kb-danger/25 bg-kb-danger-tint px-4 py-2.5 text-xs text-kb-danger"
+          className="mb-3 rounded-kb-control border border-solid border-kb-danger/25 bg-kb-danger-tint px-4 py-2.5 text-xs text-kb-danger"
         >
           {actionError}
         </div>

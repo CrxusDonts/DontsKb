@@ -741,7 +741,7 @@ it('renders a restrained user bubble, code block copy button, active output high
   );
 
   const userBubble = screen.getByText('原目标');
-  expect(userBubble).toHaveClass('rounded-2xl', 'bg-kb-tint', 'text-kb-fg');
+  expect(userBubble).toHaveClass('rounded-kb-surface', 'bg-kb-subtle', 'text-kb-fg');
   expect(userBubble).not.toHaveClass('bg-kb-primary');
 
   const answer = screen.getByLabelText('Agent 回答');
