@@ -162,6 +162,8 @@ async function settings(section, target = page) {
 }
 async function permissions(target = page) {
   await settings('connections', target);
+  await expect(target.getByText('正在读取服务设置…')).toHaveCount(0);
+  await expect(target.getByRole('status', { name: '正在读取连接' })).toHaveCount(0);
   const group = target.getByRole('group', { name: '收集授权', exact: true });
   await group.getByRole('combobox', { name: '授权会话' }).click();
   const list = await call(target, 'conversations');

@@ -4,6 +4,7 @@ import { Checkbox } from '@dontskb/ui/kit/checkbox';
 import { Input } from '@dontskb/ui/kit/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
 import { useEffect, useState } from 'react';
+import { SettingsListSkeleton } from '../../../ui/settings-list-skeleton';
 import { SettingsRow } from '../../settings/settings-layout';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import { definitelyRejected } from '../runtime/operation-outcome';
@@ -148,6 +149,7 @@ export function ConnectionSettingsPanel({
         </Button>
       }
     >
+      {!ready && !error && <SettingsListSkeleton label="正在读取连接" />}
       {ready && profiles.length > 0 && rows.length === 0 && (
         <SettingsRow label="还没有远程连接" description="点击下方「新建连接」可基于部署配置新增连接。" />
       )}
