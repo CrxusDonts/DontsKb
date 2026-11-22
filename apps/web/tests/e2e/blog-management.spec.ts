@@ -47,8 +47,9 @@ for (const width of [1280, 360]) {
       await route.fulfill({ json: { code: 'success', desc: '成功', data } });
     });
     await page.goto('/tests/e2e/fixtures/blog-management.html');
-    await expect(page.getByRole('link', { name: '博客' }).first()).toHaveAttribute('aria-current', 'page');
-    if (width === 360) await expect(page.locator('header:visible').filter({ hasText: /^\s*博客\s*$/ })).toHaveCount(1);
+    await expect(page.getByRole('link', { name: /^博客(?:管理)?$/ }).first()).toHaveAttribute('aria-current', 'page');
+    if (width === 360)
+      await expect(page.locator('header:visible').filter({ hasText: /^\s*博客(?:管理)?\s*$/ })).toHaveCount(1);
     const nameInput = page.getByLabel('站点名称');
     await expect(nameInput).toHaveValue('原站点');
     await page.evaluate(
@@ -57,18 +58,24 @@ for (const width of [1280, 360]) {
       },
       width === 360 ? 'dark' : 'light',
     );
-    if (width === 360) await expect(nameInput).toHaveCSS('color', 'rgb(228, 235, 230)');
+    if (width === 360) await expect(nameInput).toHaveCSS('color', 'rgb(234, 228, 220)');
     await page.screenshot({
       path: process.env.DONTS_TEST_EVIDENCE
         ? join(process.env.DONTS_TEST_EVIDENCE, `task17-blog-${width}.png`)
         : testInfo.outputPath('blog.png'),
     });
     await nameInput.fill('已保存草稿');
-    await page.getByRole('link', { name: '知识库' }).first().click();
+    await page
+      .getByRole('link', { name: /^(?:首页|知识库)$/ })
+      .first()
+      .click();
     await expect(page.getByRole('dialog', { name: '站点资料尚未保存' })).toBeVisible();
     await page.getByRole('button', { name: '继续编辑' }).click();
     await expect(nameInput).toHaveValue('已保存草稿');
-    await page.getByRole('link', { name: '知识库' }).first().click();
+    await page
+      .getByRole('link', { name: /^(?:首页|知识库)$/ })
+      .first()
+      .click();
     await page.getByRole('button', { name: '保存草稿并离开' }).click();
     await expect(page.getByRole('dialog', { name: '站点资料尚未保存' })).toHaveCount(0);
     await page.evaluate(() => (window as any).fixtureRouter.history.back());

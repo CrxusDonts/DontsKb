@@ -27,18 +27,18 @@ function ThemeThumbnail({ mode }: { mode: ThemePreference }) {
     return (
       <div
         aria-hidden="true"
-        className="relative grid h-[74px] w-full grid-cols-[28%_1fr] overflow-hidden rounded-[9px] border border-solid border-stone-200 bg-[#fbfaf8] p-1.5"
+        className="relative grid h-[74px] w-full grid-cols-[28%_1fr] overflow-hidden rounded-kb-control border border-solid border-[#E7E1D9] bg-[#FAF8F5] p-1.5"
       >
-        <div className="flex flex-col gap-1 rounded-[5px] bg-[#f1efe9] p-1.5">
-          <div className="h-1.5 w-4/5 rounded-full bg-stone-300" />
-          <div className="h-1 w-3/5 rounded-full bg-stone-200" />
-          <div className="h-1 w-4/5 rounded-full bg-stone-200" />
+        <div className="flex flex-col gap-1 rounded-[5px] bg-[#F3EFEA] p-1.5">
+          <div className="h-1.5 w-4/5 rounded-full bg-[#B84A39]/35" />
+          <div className="h-1 w-3/5 rounded-full bg-[#D6CEC3]" />
+          <div className="h-1 w-4/5 rounded-full bg-[#E7E1D9]" />
         </div>
         <div className="flex flex-col gap-1.5 px-2 py-1.5">
-          <div className="h-2 w-1/2 rounded-full bg-stone-700/80" />
-          <div className="h-1 w-full rounded-full bg-stone-300" />
-          <div className="h-1 w-5/6 rounded-full bg-stone-300" />
-          <div className="mt-auto h-1.5 w-1/3 rounded-full bg-emerald-700/60" />
+          <div className="h-2 w-1/2 rounded-full bg-[#1E1C1A]/80" />
+          <div className="h-1 w-full rounded-full bg-[#D6CEC3]" />
+          <div className="h-1 w-5/6 rounded-full bg-[#E7E1D9]" />
+          <div className="mt-auto h-1.5 w-1/3 rounded-full bg-[#B84A39]" />
         </div>
       </div>
     );
@@ -47,18 +47,18 @@ function ThemeThumbnail({ mode }: { mode: ThemePreference }) {
     return (
       <div
         aria-hidden="true"
-        className="relative grid h-[74px] w-full grid-cols-[28%_1fr] overflow-hidden rounded-[9px] border border-solid border-stone-700 bg-[#232521] p-1.5"
+        className="relative grid h-[74px] w-full grid-cols-[28%_1fr] overflow-hidden rounded-kb-control border border-solid border-[#2B2723] bg-[#191715] p-1.5"
       >
-        <div className="flex flex-col gap-1 rounded-[5px] bg-[#2c2f2a] p-1.5">
-          <div className="h-1.5 w-4/5 rounded-full bg-stone-500/80" />
-          <div className="h-1 w-3/5 rounded-full bg-stone-600/80" />
-          <div className="h-1 w-4/5 rounded-full bg-stone-600/80" />
+        <div className="flex flex-col gap-1 rounded-[5px] bg-[#141210] p-1.5">
+          <div className="h-1.5 w-4/5 rounded-full bg-[#D46A55]/45" />
+          <div className="h-1 w-3/5 rounded-full bg-[#3C3630]" />
+          <div className="h-1 w-4/5 rounded-full bg-[#2B2723]" />
         </div>
         <div className="flex flex-col gap-1.5 px-2 py-1.5">
-          <div className="h-2 w-1/2 rounded-full bg-stone-200/85" />
-          <div className="h-1 w-full rounded-full bg-stone-600" />
-          <div className="h-1 w-5/6 rounded-full bg-stone-600" />
-          <div className="mt-auto h-1.5 w-1/3 rounded-full bg-emerald-400/65" />
+          <div className="h-2 w-1/2 rounded-full bg-[#EAE4DC]/85" />
+          <div className="h-1 w-full rounded-full bg-[#3C3630]" />
+          <div className="h-1 w-5/6 rounded-full bg-[#2B2723]" />
+          <div className="mt-auto h-1.5 w-1/3 rounded-full bg-[#D46A55]" />
         </div>
       </div>
     );
@@ -66,17 +66,17 @@ function ThemeThumbnail({ mode }: { mode: ThemePreference }) {
   return (
     <div
       aria-hidden="true"
-      className="relative grid h-[74px] w-full grid-cols-2 overflow-hidden rounded-[9px] border border-solid border-kb-line"
+      className="relative grid h-[74px] w-full grid-cols-2 overflow-hidden rounded-kb-control border border-solid border-kb-line"
     >
-      <div className="flex flex-col gap-1.5 bg-[#fbfaf8] p-2.5">
-        <div className="h-2 w-3/4 rounded-full bg-stone-700/80" />
-        <div className="h-1 w-full rounded-full bg-stone-300" />
-        <div className="mt-auto h-1.5 w-1/2 rounded-full bg-emerald-700/60" />
+      <div className="flex flex-col gap-1.5 bg-[#FAF8F5] p-2.5">
+        <div className="h-2 w-3/4 rounded-full bg-[#1E1C1A]/80" />
+        <div className="h-1 w-full rounded-full bg-[#D6CEC3]" />
+        <div className="mt-auto h-1.5 w-1/2 rounded-full bg-[#B84A39]" />
       </div>
-      <div className="flex flex-col gap-1.5 border-0 border-l border-solid border-stone-400/30 bg-[#232521] p-2.5">
-        <div className="h-2 w-3/4 rounded-full bg-stone-200/85" />
-        <div className="h-1 w-full rounded-full bg-stone-600" />
-        <div className="mt-auto h-1.5 w-1/2 rounded-full bg-emerald-400/65" />
+      <div className="flex flex-col gap-1.5 border-0 border-l border-solid border-[#3C3630]/60 bg-[#191715] p-2.5">
+        <div className="h-2 w-3/4 rounded-full bg-[#EAE4DC]/85" />
+        <div className="h-1 w-full rounded-full bg-[#3C3630]" />
+        <div className="mt-auto h-1.5 w-1/2 rounded-full bg-[#D46A55]" />
       </div>
     </div>
   );
@@ -138,11 +138,11 @@ export function SettingsPreferences() {
                   onClick={() => setTheme(option.value)}
                   onKeyDown={event => handleThemeKeyDown(index, event)}
                   className={cn(
-                    'group flex min-h-11 cursor-pointer flex-col gap-2.5 rounded-[12px] border border-solid p-2.5 text-left transition-all outline-none',
+                    'group flex min-h-11 cursor-pointer flex-col gap-2.5 rounded-kb-surface border border-solid p-2.5 text-left transition-colors outline-none',
                     'focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:cursor-not-allowed',
                     selected
-                      ? 'border-kb-primary bg-kb-tint/45 shadow-[var(--shadow-sm)] ring-1 ring-kb-primary/30'
-                      : 'border-kb-line bg-kb-surface hover:border-kb-control hover:bg-kb-subtle/50',
+                      ? 'border-kb-primary bg-kb-tint ring-1 ring-kb-primary/25'
+                      : 'border-kb-line bg-kb-surface hover:border-kb-line-strong hover:bg-kb-panel',
                   )}
                 >
                   <ThemeThumbnail mode={option.value} />
@@ -217,19 +217,19 @@ export function SettingsPreferences() {
               />
             }
           />
-          <div className="border-0 bg-kb-subtle/40 px-4.5 py-4" aria-label="排版效果预览">
+          <div className="border-0 bg-kb-panel px-4 py-3.5" aria-label="排版效果预览">
             <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11.5px] font-medium text-kb-fg-muted">实时阅读预览</span>
               <Badge tone="neutral">
                 {font === 'serif' ? '衬线' : '无衬线'} · {width === 'wide' ? '宽栏阅读' : '标准宽度'}
               </Badge>
             </div>
-            <div className="rounded-[12px] border border-solid border-kb-line bg-kb-surface p-4 shadow-[var(--shadow-sm)]">
+            <div className="rounded-kb-card border border-solid border-kb-line bg-kb-paper p-4">
               <div
                 className={cn(
                   'mx-auto transition-[max-width] duration-150',
                   width === 'wide' ? 'max-w-full' : 'max-w-[440px]',
-                  font === 'serif' ? 'font-[var(--font-reading-serif)]' : 'font-kb-ui',
+                  font === 'serif' ? 'font-kb-serif' : 'font-kb-ui',
                 )}
               >
                 <p className="m-0 text-[15px] font-semibold leading-6 text-kb-fg">安静地思考，清晰地记录</p>
@@ -244,9 +244,9 @@ export function SettingsPreferences() {
 
       <div
         className={cn(
-          'mb-4 flex flex-wrap items-center gap-2 rounded-[10px] border border-solid px-3.5 py-2 text-[12px] leading-relaxed',
+          'mb-4 flex flex-wrap items-center gap-2 rounded-kb-card border border-solid px-3.5 py-2 text-[12px] leading-relaxed',
           account?.error
-            ? 'border-kb-danger/35 bg-kb-danger-tint/40 text-kb-danger'
+            ? 'border-kb-danger/35 bg-kb-danger-tint text-kb-danger'
             : 'border-kb-line bg-kb-surface text-kb-fg-muted',
         )}
         role={account?.error ? 'alert' : 'status'}

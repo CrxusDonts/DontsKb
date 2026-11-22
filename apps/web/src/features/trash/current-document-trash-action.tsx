@@ -1,15 +1,15 @@
-import { Ellipsis as DotsThreeIcon, Trash2 as TrashIcon } from 'lucide-react';
-import { Trash2 } from 'lucide-react';
-import { useContext, useId, useRef, useState } from 'react';
-import { documentPageMenuItemClass, PageActionSlotContext, PageActionTrigger } from '../shell/page-action-slot';
-import { Button } from '@dontskb/ui/kit/button';
+import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
 import {
   DropdownMenu,
-  DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuTrigger,
 } from '@dontskb/ui/kit/dropdown-menu';
+import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
+import { Ellipsis as DotsThreeIcon, Trash2, Trash2 as TrashIcon } from 'lucide-react';
+import { useContext, useId, useRef, useState } from 'react';
+import { documentPageMenuItemClass, PageActionSlotContext, PageActionTrigger } from '../shell/page-action-slot';
 
 interface CurrentDocumentTrashActionProps {
   inline?: boolean;
@@ -86,20 +86,22 @@ export function CurrentDocumentTrashAction({
             </Button>
           </PageActionTrigger>
         ) : (
-          <DropdownMenuTrigger asChild>
-            <Button
-              ref={trigger}
-              variant="ghost"
-              className="icon-button size-9 p-0"
-              type="button"
-              aria-label="页面操作"
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              aria-controls={menuOpen ? menuId : undefined}
-            >
-              <DotsThreeIcon aria-hidden="true" size={20} />
-            </Button>
-          </DropdownMenuTrigger>
+          <TooltipProvider>
+            <Tooltip content="页面操作">
+              <DropdownMenuTrigger asChild>
+                <IconButton
+                  ref={trigger}
+                  variant="ghost"
+                  label="页面操作"
+                  icon={<DotsThreeIcon aria-hidden="true" size={18} />}
+                  type="button"
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen}
+                  aria-controls={menuOpen ? menuId : undefined}
+                />
+              </DropdownMenuTrigger>
+            </Tooltip>
+          </TooltipProvider>
         )}
         {!menuOpen ? null : (
           <DropdownMenuContent
@@ -110,6 +112,7 @@ export function CurrentDocumentTrashAction({
             }}
           >
             <DropdownMenuItem
+              tone="danger"
               onSelect={() => {
                 setMenuOpen(false);
                 setConfirmOpen(true);
@@ -129,7 +132,8 @@ export function CurrentDocumentTrashAction({
         >
           <DialogContent
             ref={dialog}
-            className="document-dialog max-w-lg max-sm:p-5"
+            size="sm"
+            className="document-dialog max-w-[440px] max-sm:p-5"
             showCloseButton={false}
             aria-describedby={undefined}
             onOpenAutoFocus={event => {
@@ -166,7 +170,7 @@ export function CurrentDocumentTrashAction({
               </p>
             )}
             <div className="document-dialog-actions mt-6 flex flex-wrap justify-end gap-2 border-t border-kb-line pt-4">
-              <Button type="button" disabled={busy} onClick={close}>
+              <Button type="button" variant="ghost" disabled={busy} onClick={close}>
                 取消
               </Button>
               <Button

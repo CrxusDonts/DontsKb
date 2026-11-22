@@ -67,7 +67,7 @@ it('renders blog content in its dedicated management page', () => {
     </QueryClientProvider>,
   );
   expect(screen.getByRole('region', { name: '博客设置' })).toBeVisible();
-  expect(screen.getByRole('link', { name: '博客' })).toHaveAttribute('aria-current', 'page');
+  expect(screen.getByRole('link', { name: /^博客(?:管理)?$/ })).toHaveAttribute('aria-current', 'page');
 });
 it('does not retain another owner local blog form after account change', () => {
   account.owner = 'owner';

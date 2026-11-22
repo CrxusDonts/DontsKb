@@ -32,7 +32,7 @@ test('general settings fit desktop and mobile without writing account preference
   });
   await expect(categories.getByRole('button', { name: '通用', exact: true })).toHaveCSS(
     'background-color',
-    'rgb(237, 243, 239)',
+    'rgb(247, 235, 232)',
   );
   await page.screenshot({ path: `${shots}/settings-general-1280-light.png` });
   await page.evaluate(() => {
@@ -40,11 +40,11 @@ test('general settings fit desktop and mobile without writing account preference
   });
   await expect(categories.getByRole('button', { name: '通用', exact: true })).toHaveCSS(
     'background-color',
-    'rgb(44, 58, 51)',
+    'rgb(46, 30, 27)',
   );
   await expect(
     settings.getByRole('radiogroup', { name: '主题', exact: true }).getByRole('radio', { checked: true }),
-  ).toHaveCSS('background-color', 'rgb(35, 42, 38)');
+  ).toHaveCSS('background-color', 'rgb(46, 30, 27)');
   await page.screenshot({ path: `${shots}/settings-general-1280-dark.png` });
 
   await page.evaluate(() => {
@@ -320,10 +320,10 @@ test('blog settings guard category navigation and expose all available categorie
   });
   await expect(
     settings.getByRole('navigation', { name: '设置分类' }).getByRole('button', { name: '通用', exact: true }),
-  ).toHaveCSS('background-color', 'rgb(44, 58, 51)');
+  ).toHaveCSS('background-color', 'rgb(46, 30, 27)');
   await expect(
     settings.getByRole('radiogroup', { name: '主题', exact: true }).getByRole('radio', { checked: true }),
-  ).toHaveCSS('background-color', 'rgb(35, 42, 38)');
+  ).toHaveCSS('background-color', 'rgb(46, 30, 27)');
   await page.screenshot({ path: `${shots}/settings-general-dark.png` });
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'light';
@@ -348,7 +348,7 @@ test('blog settings guard category navigation and expose all available categorie
     await expect(categories.getByRole('button', { name: label!, exact: true })).toHaveAttribute('aria-current', 'page');
     await expect(categories.getByRole('button', { name: label!, exact: true })).toHaveCSS(
       'background-color',
-      'rgb(237, 243, 239)',
+      'rgb(247, 235, 232)',
     );
     if (['devices', 'trash', 'shortcuts'].includes(slug!)) {
       await expect(settings.getByText(/正在读取|正在加载/)).toHaveCount(0);
@@ -359,7 +359,10 @@ test('blog settings guard category navigation and expose all available categorie
   await page.getByRole('menuitem', { name: '回收站', exact: true }).click();
   await expect(page).toHaveURL(/section=trash/);
   await expect(page.getByRole('dialog', { name: '回收站', exact: true })).toHaveCount(0);
-  await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '博客' }).first().click();
+  await page
+    .getByRole('link', { name: /^博客(?:管理)?$/ })
+    .first()
+    .click();
   await expect(page).toHaveURL(/\/publishing/);
   const blog = page.getByRole('region', { name: '博客管理' });
   const field = blog.getByRole('textbox', { name: '站点名称', exact: true });
@@ -371,7 +374,11 @@ test('blog settings guard category navigation and expose all available categorie
   const original = await field.inputValue();
   await field.fill(`redesign-settings-${Date.now()}`);
   await expect(blog.getByText('有未保存的修改')).toBeVisible();
-  await page.getByRole('navigation', { name: '主导航' }).getByRole('link', { name: '知识库' }).first().click();
+  await page
+    .getByRole('navigation', { name: '主导航' })
+    .getByRole('link', { name: /^(?:首页|知识库)$/ })
+    .first()
+    .click();
   const confirmation = page.getByRole('dialog');
   await expect(confirmation).toContainText('站点资料尚未保存');
   await confirmation.getByRole('button', { name: '继续编辑', exact: true }).click();

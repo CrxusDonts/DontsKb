@@ -95,7 +95,7 @@ export function PreviewFrame({
         src={`${origin}/blog-preview#${nonce}`}
         sandbox="allow-scripts"
         referrerPolicy="no-referrer"
-        className="h-[60vh] w-full rounded-xl border border-subtle"
+        className="h-[60vh] w-full rounded-kb-card border border-kb-line bg-kb-paper"
       />
     </>
   );

@@ -8,7 +8,7 @@ test('model editor recovers an unknown save without persisting the key', async (
   await page.getByLabel('名称').fill('新模型');
   await page.getByLabel('API 基础地址').fill('https://new.test/v1');
   await page.getByLabel('模型标识').fill('new-model');
-  await page.getByLabel('API Key').fill('synthetic-secret');
+  await page.getByLabel('API Key', { exact: true }).fill('synthetic-secret');
   await page.screenshot({
     path: process.env.DONTS_TEST_EVIDENCE
       ? join(process.env.DONTS_TEST_EVIDENCE, 'task-14-editor.png')
@@ -19,8 +19,8 @@ test('model editor recovers an unknown save without persisting the key', async (
   expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('synthetic-secret');
   await page.reload();
   await page.getByRole('button', { name: '恢复未确认保存' }).click();
-  await expect(page.getByLabel('API Key')).toHaveValue('');
-  await page.getByLabel('API Key').fill('synthetic-secret');
+  await expect(page.getByLabel('API Key', { exact: true })).toHaveValue('');
+  await page.getByLabel('API Key', { exact: true }).fill('synthetic-secret');
   await page.getByRole('button', { name: '核实并重试' }).click();
   await expect(page.getByText('新模型')).toBeVisible();
   await page.setViewportSize({ width: 375, height: 812 });

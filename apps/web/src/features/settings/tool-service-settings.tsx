@@ -3,6 +3,7 @@ import { Badge } from '@dontskb/ui/kit/badge';
 import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
 import { Switch } from '@dontskb/ui/kit/switch';
+import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Eye, EyeOff, Globe, Network, TerminalSquare } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { SettingsGroup, SettingsRow } from './settings-layout';
@@ -365,16 +366,20 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
                   aria-invalid={!validKey}
                   onChange={event => change({ apiKey: event.target.value, clearCredential: false })}
                 />
-                <button
-                  type="button"
-                  aria-pressed={showKey}
-                  aria-label={showKey ? `隐藏${meta.keyLabel}` : `显示${meta.keyLabel}`}
-                  disabled={busy || !data.credentialStorageReady}
-                  onClick={() => setShowKey(current => !current)}
-                  className="absolute right-1.5 inline-flex size-7 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-kb-fg-muted transition-colors hover:bg-kb-subtle hover:text-kb-fg focus-visible:outline-2 focus-visible:outline-kb-primary disabled:pointer-events-none disabled:opacity-50"
-                >
-                  {showKey ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
-                </button>
+                <TooltipProvider>
+                  <Tooltip content={showKey ? `隐藏${meta.keyLabel}` : `显示${meta.keyLabel}`}>
+                    <button
+                      type="button"
+                      aria-pressed={showKey}
+                      aria-label={showKey ? `隐藏${meta.keyLabel}` : `显示${meta.keyLabel}`}
+                      disabled={busy || !data.credentialStorageReady}
+                      onClick={() => setShowKey(current => !current)}
+                      className="absolute right-1.5 inline-flex size-7 cursor-pointer items-center justify-center rounded-kb-menu-item border-0 bg-transparent text-kb-fg-muted transition-colors hover:bg-kb-hover hover:text-kb-fg focus-visible:ring-[3px] focus-visible:ring-kb-ring focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50"
+                    >
+                      {showKey ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+                    </button>
+                  </Tooltip>
+                </TooltipProvider>
               </div>
               {data.credentialConfigured && (
                 <Button
@@ -437,7 +442,7 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
                 {draft.enabled && draft.allowInternet && (
                   <p
                     role="status"
-                    className="m-0 rounded-[10px] border border-solid border-kb-warning/30 bg-kb-warning-tint px-3.5 py-2.5 text-xs leading-relaxed text-kb-warning"
+                    className="m-0 rounded-kb-card border border-solid border-kb-warning/30 bg-kb-warning-tint px-3.5 py-2.5 text-[12px] leading-relaxed text-kb-warning"
                   >
                     风险提示：已开启公网出网权限，沙箱内代码将可以访问公开互联网资源。请勿将高敏感私密文件交由不可信脚本联网外发。
                   </p>

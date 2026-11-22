@@ -269,7 +269,10 @@ export function TrashBrowser({ api, captureApi, onRestored }: TrashBrowserProps)
           </p>
         )}
         {activeLoadState.error !== null && (
-          <div role="alert" className="mb-3 rounded-[14px] border border-solid border-kb-line p-3.5">
+          <div
+            role="alert"
+            className="mb-3 rounded-kb-card border border-solid border-kb-danger/25 bg-kb-danger-tint p-3.5 text-[13px]"
+          >
             <p className="m-0 mb-2 text-kb-danger">{activeLoadState.error}</p>
             <Button
               size="sm"
@@ -289,23 +292,24 @@ export function TrashBrowser({ api, captureApi, onRestored }: TrashBrowserProps)
         {activeItems.length > 0 && (
           <ul
             aria-label={kind === 'pages' ? '回收站页面' : '回收站收集'}
-            className="m-0 list-none overflow-hidden rounded-[14px] border border-solid border-kb-line p-0"
+            className="m-0 list-none overflow-hidden rounded-kb-surface border border-solid border-kb-line bg-kb-surface p-0"
           >
             {kind === 'pages'
               ? items.map(item => (
                   <li
                     key={item.id}
-                    className="flex items-center gap-3 border-0 border-b border-solid border-kb-line px-3.5 py-2.75 last:border-b-0"
+                    className="flex items-center gap-3 border-0 border-b border-solid border-kb-line px-3.5 py-3 transition-colors hover:bg-kb-hover last:border-b-0"
                   >
                     <FileText size={17} aria-hidden="true" className="shrink-0 text-kb-fg-muted" />
                     <div className="min-w-0 flex-1">
-                      <div className="break-words text-[13px]">{item.title}</div>
+                      <div className="break-words text-[13px] font-medium text-kb-fg">{item.title}</div>
                       <time dateTime={item.trashedAt} className="text-[11.5px] text-kb-fg-faint">
                         {trashTime(item.trashedAt)}
                       </time>
                     </div>
                     <Button
                       size="sm"
+                      variant="secondary"
                       disabled={restoringId !== null}
                       aria-label={`恢复${item.title}`}
                       onClick={() => void restore(item)}
@@ -319,11 +323,11 @@ export function TrashBrowser({ api, captureApi, onRestored }: TrashBrowserProps)
                   return (
                     <li
                       key={capture.id}
-                      className="flex items-center gap-3 border-0 border-b border-solid border-kb-line px-3.5 py-2.75 last:border-b-0"
+                      className="flex items-center gap-3 border-0 border-b border-solid border-kb-line px-3.5 py-3 transition-colors hover:bg-kb-hover last:border-b-0"
                     >
                       <CaptureIcon kind={capture.kind} />
                       <div className="min-w-0 flex-1">
-                        <div className="break-words text-[13px]">{copy.title}</div>
+                        <div className="break-words text-[13px] font-medium text-kb-fg">{copy.title}</div>
                         <time
                           dateTime={capture.trashedAt ?? capture.updatedAt}
                           className="text-[11.5px] text-kb-fg-faint"
@@ -333,6 +337,7 @@ export function TrashBrowser({ api, captureApi, onRestored }: TrashBrowserProps)
                       </div>
                       <Button
                         size="sm"
+                        variant="secondary"
                         disabled={restoringId !== null}
                         aria-label={`恢复收集${copy.title}`}
                         onClick={() => void restoreCapture(capture)}

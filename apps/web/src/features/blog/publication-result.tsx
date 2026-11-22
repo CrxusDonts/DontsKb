@@ -1,5 +1,6 @@
-import { Button } from '@dontskb/ui/kit/button';
+import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
+import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Check, Copy } from 'lucide-react';
 import { type Ref, useState } from 'react';
 
@@ -38,7 +39,7 @@ export function PublicationResult({
           查看博客页面
         </a>
       </Button>
-      <div className="flex w-full min-w-0 items-center gap-1 rounded-kb-control border border-kb-line bg-kb-subtle p-1 [&_input]:min-w-0 [&_input]:flex-1 [&_input]:text-ellipsis [&_input]:border-0 [&_input]:bg-transparent [&_input]:text-xs">
+      <div className="flex w-full min-w-0 items-center gap-1 rounded-kb-control border border-kb-line bg-kb-panel p-1 [&_input]:min-w-0 [&_input]:flex-1 [&_input]:text-ellipsis [&_input]:border-0 [&_input]:bg-transparent [&_input]:font-kb-mono [&_input]:text-xs">
         <Input
           aria-label="博客文章网址"
           value={url}
@@ -52,9 +53,19 @@ export function PublicationResult({
             });
           }}
         />
-        <Button variant="ghost" aria-label="复制链接" title="复制链接" onClick={() => void copy()}>
-          {copyState === 'copied' ? <Check size={18} aria-hidden="true" /> : <Copy size={18} aria-hidden="true" />}
-        </Button>
+        <TooltipProvider>
+          <Tooltip content={copyState === 'copied' ? '已复制' : '复制链接'}>
+            <IconButton
+              variant="ghost"
+              size="sm"
+              label="复制链接"
+              icon={
+                copyState === 'copied' ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />
+              }
+              onClick={() => void copy()}
+            />
+          </Tooltip>
+        </TooltipProvider>
       </div>
       {copyState !== 'idle' && (
         <p className="text-xs" role="status">
