@@ -1530,16 +1530,19 @@ class AgentPersistenceAcceptanceIT {
     assertThat(knowledge.readSnapshot(owner, doc.id()).title()).isEqualTo("审批文章");
     assertThat(documentCandidates.prepareV2(lease, "call-one", command).candidateId())
         .isEqualTo(candidate.candidateId());
+    var duplicateRequest =
+        documentCandidates.request(
+            lease,
+            "ask-one",
+            candidate.candidateId(),
+            candidate.candidateVersion(),
+            candidate.digest());
+    assertThat(duplicateRequest.proposal()).isNull();
+    assertThat(duplicateRequest.diagnostic()).isNotNull();
     assertThat(
             documentCandidates
-                .request(
-                    lease,
-                    "ask-one",
-                    candidate.candidateId(),
-                    candidate.candidateVersion(),
-                    candidate.digest())
-                .proposal()
-                .id())
+                .inspect(lease, candidate.candidateId(), candidate.candidateVersion())
+                .proposalId())
         .isEqualTo(proposal.id());
     tasks.finish(lease, null, "approval_required");
     assertThat(tasks.snapshot(owner, c).tasks().getFirst().status())

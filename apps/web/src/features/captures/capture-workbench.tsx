@@ -589,7 +589,6 @@ export function CaptureWorkbench({
             onFiltersChange={applyFilters}
             onItemsChange={setItems}
             onCollect={() => window.dispatchEvent(new Event('dontskb:capture-compose'))}
-            onRandomRefresh={() => setRandomNonce(n => n + 1)}
           />
         </div>
       </div>

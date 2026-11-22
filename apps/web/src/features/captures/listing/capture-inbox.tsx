@@ -72,7 +72,6 @@ export function CaptureInbox({
   onFiltersChange,
   onItemsChange,
   onCollect,
-  onRandomRefresh,
 }: {
   api?: CaptureApi | undefined;
   filters: CaptureFilters;
@@ -84,7 +83,6 @@ export function CaptureInbox({
   onFiltersChange: (next: CaptureFilters) => void;
   onItemsChange?: (items: CaptureCard[]) => void;
   onCollect?: () => void;
-  onRandomRefresh?: () => void;
 }) {
   const api = useCaptureApi(override);
   const client = useQueryClient();
@@ -240,11 +238,6 @@ export function CaptureInbox({
               onClick={() => onFiltersChange({ ...(filters.view ? { view: filters.view } : { view: 'all' }) })}
             >
               清空筛选
-            </Button>
-          )}
-          {filters.view === 'random' && onRandomRefresh && (
-            <Button size="sm" variant="secondary" onClick={onRandomRefresh}>
-              换一批
             </Button>
           )}
           {!hasSubFilter && filters.view !== 'trashed' && filters.view !== 'random' && onCollect && (
