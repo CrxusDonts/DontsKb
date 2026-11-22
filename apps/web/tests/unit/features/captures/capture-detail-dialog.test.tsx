@@ -385,10 +385,12 @@ it('handles trashed permanent delete safely without invalidating random lists, c
   );
 
   const titleInput = await screen.findByRole('textbox', { name: '卡片标题' });
-  const datalistOptions = Array.from(document.querySelectorAll('#capture-detail-tag-suggestions option')).map(
-    o => (o as HTMLOptionElement).value,
-  );
-  expect(datalistOptions).toEqual(['Architecture']);
+  const tagInput = screen.getByRole('textbox', { name: '添加标签' });
+  fireEvent.focus(tagInput);
+  const suggestionsBox = await screen.findByRole('listbox', { name: '已有标签建议' });
+  const options = Array.from(suggestionsBox.querySelectorAll('[role="option"]')).map(el => el.textContent?.trim());
+  expect(options).toEqual(['Architecture']);
+  fireEvent.blur(tagInput);
 
   fireEvent.change(titleInput, { target: { value: '切卡前保存' } });
   fireEvent.keyDown(window, { key: 'j' });

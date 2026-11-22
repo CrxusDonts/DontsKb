@@ -1,3 +1,4 @@
+import { Badge } from '@dontskb/ui/kit/badge';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import {
   DropdownMenu,
@@ -11,7 +12,6 @@ import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import {
   Archive,
   ArchiveRestore,
-  Bot,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -78,13 +78,9 @@ export function CaptureDetailHeader({
   onClose: () => void;
 }) {
   return (
-    <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-kb-line px-3 sm:gap-3 sm:px-4">
+    <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-kb-line bg-kb-panel px-3 sm:gap-3 sm:px-4">
       <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-        {detail && (
-          <span className="shrink-0 whitespace-nowrap rounded-full bg-kb-subtle px-2.5 py-0.5 text-[11.5px] font-medium text-kb-fg-muted">
-            {captureKindLabels[detail.kind]}
-          </span>
-        )}
+        {detail && <Badge tone="neutral">{captureKindLabels[detail.kind]}</Badge>}
         {items.length > 1 && onSelectId && (
           <div className="flex shrink-0 items-center gap-0.5 text-kb-fg-muted">
             <IconButton
@@ -94,7 +90,7 @@ export function CaptureDetailHeader({
               onClick={() => prevItem && onSelectId(prevItem.id)}
               icon={<ChevronLeft size={16} aria-hidden />}
             />
-            <span className="shrink-0 whitespace-nowrap px-1 text-[11.5px] tabular-nums text-kb-fg-faint">
+            <span className="shrink-0 whitespace-nowrap px-1 font-kb-mono text-[11.5px] tabular-nums text-kb-fg-faint">
               {currentIndex >= 0 ? `${currentIndex + 1} / ${items.length}` : ''}
             </span>
             <IconButton
@@ -112,7 +108,7 @@ export function CaptureDetailHeader({
             target="_blank"
             rel="noopener noreferrer"
             referrerPolicy="no-referrer"
-            className="hidden min-w-0 items-center gap-1 rounded-kb-control px-2 py-1 text-[12px] text-kb-fg-muted transition-colors hover:bg-kb-subtle hover:text-kb-primary sm:inline-flex"
+            className="hidden min-w-0 items-center gap-1 rounded-kb-menu-item px-2 py-1 text-[12px] text-kb-fg-muted transition-colors hover:bg-kb-hover hover:text-kb-primary sm:inline-flex"
           >
             <span className="max-w-[200px] truncate">{hostname || detail.sourceUrl}</span>
             <ExternalLink size={12} className="shrink-0" aria-hidden />
@@ -130,7 +126,7 @@ export function CaptureDetailHeader({
                   variant={detail.pinned ? 'secondary' : 'ghost'}
                   disabled={actionBusy}
                   onClick={onTogglePin}
-                  className={`shrink-0 whitespace-nowrap ${detail.pinned ? 'text-kb-primary' : ''}`}
+                  className={`shrink-0 whitespace-nowrap ${detail.pinned ? 'border-kb-primary/30 bg-kb-tint text-kb-primary' : ''}`}
                 >
                   <Star size={14} className={detail.pinned ? 'fill-current' : ''} aria-hidden />
                   <span className="hidden sm:inline">{detail.pinned ? '已星标' : '星标'}</span>
@@ -161,7 +157,7 @@ export function CaptureDetailHeader({
                     onClick={onToggleAgent}
                     className="shrink-0 whitespace-nowrap"
                   >
-                    <Bot size={14} aria-hidden />
+                    <Sparkles size={14} aria-hidden />
                     <span aria-hidden="true" className="hidden sm:inline">
                       问问 Agent
                     </span>
@@ -172,7 +168,7 @@ export function CaptureDetailHeader({
                       aria-hidden="true"
                       className={
                         agentOpen
-                          ? 'hidden bg-kb-surface/20 text-kb-on-primary sm:inline-flex'
+                          ? 'hidden border-kb-on-primary/20 bg-kb-on-primary/15 text-kb-on-primary sm:inline-flex'
                           : 'hidden text-[10px] sm:inline-flex'
                       }
                     >
@@ -190,13 +186,7 @@ export function CaptureDetailHeader({
                 <ArchiveRestore size={14} aria-hidden />
                 <span>恢复</span>
               </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={actionBusy}
-                onClick={onOpenDeleteConfirm}
-                className="text-kb-danger hover:bg-kb-danger-tint hover:text-kb-danger"
-              >
+              <Button size="sm" variant="danger" disabled={actionBusy} onClick={onOpenDeleteConfirm}>
                 <Trash2 size={14} aria-hidden />
                 <span>永久删除</span>
               </Button>

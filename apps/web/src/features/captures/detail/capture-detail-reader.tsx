@@ -1,5 +1,6 @@
-import { Button } from '@dontskb/ui/kit/button';
+import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Segmented } from '@dontskb/ui/kit/segmented';
+import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { ExternalLink, LoaderCircle, RefreshCw } from 'lucide-react';
 import { useProtectedImage } from '../../assets/asset-content';
 import { ZoomableImage } from '../../media/image-viewer';
@@ -12,7 +13,7 @@ function ProtectedDetailImage({ assetId, alt }: { assetId: string; alt: string }
   const image = useProtectedImage(assetId);
   if (!image.url) {
     return (
-      <div className="flex min-h-[260px] w-full items-center justify-center rounded-kb-card bg-kb-subtle text-sm text-kb-fg-faint">
+      <div className="flex min-h-[220px] w-full items-center justify-center rounded-kb-card bg-kb-subtle text-sm text-kb-fg-faint">
         正在加载图片…
       </div>
     );
@@ -37,6 +38,7 @@ export function CaptureDetailReader({
   onActiveAssetIndexChange,
   actionBusy,
   onRefreshSnapshot,
+  embedded = false,
   className = '',
 }: {
   detail: CaptureDetail;
@@ -47,17 +49,21 @@ export function CaptureDetailReader({
   onActiveAssetIndexChange: (index: number) => void;
   actionBusy: boolean;
   onRefreshSnapshot: () => void;
+  embedded?: boolean;
   className?: string | undefined;
 }) {
   const assets = detail.assets ?? [];
   const activeAsset = assets[activeAssetIndex] ?? assets[0];
   const hasReadable = Boolean(detail.snapshot?.hasReadableContent && detail.snapshot?.readableMarkdown);
 
+  const wrapperClass = embedded
+    ? `flex min-w-0 flex-col gap-3.5 ${className}`
+    : `flex min-w-0 flex-col gap-4 border-b border-kb-line bg-kb-paper p-5 md:min-h-0 md:overflow-y-auto md:border-r md:border-b-0 md:p-6 ${className}`;
+
+  const cardSurfaceClass = embedded ? 'min-w-0' : 'rounded-kb-card border border-kb-line bg-kb-surface p-5';
+
   return (
-    <section
-      aria-label="内容阅读区"
-      className={`flex min-w-0 flex-col gap-4 border-b border-kb-line bg-kb-bg/35 p-5 md:min-h-0 md:overflow-y-auto md:border-r md:border-b-0 md:p-6 ${className}`}
-    >
+    <section aria-label="内容阅读区" className={wrapperClass}>
       {detail.kind === 'image' && (
         <div className="flex flex-col gap-4">
           {activeAsset && (
@@ -73,7 +79,7 @@ export function CaptureDetailReader({
                   >
                     上一张
                   </Button>
-                  <span>
+                  <span className="font-kb-mono">
                     {activeAssetIndex + 1} / {assets.length}
                     {activeAsset.width && activeAsset.height ? ` · ${activeAsset.width}×${activeAsset.height}` : ''}
                   </span>
@@ -108,7 +114,7 @@ export function CaptureDetailReader({
             </div>
           )}
           {detail.rawText.trim() && (
-            <p className="whitespace-pre-wrap rounded-kb-card border border-kb-line bg-kb-surface p-4 text-[14px] leading-7 text-kb-fg">
+            <p className="m-0 whitespace-pre-wrap rounded-kb-card border border-kb-line bg-kb-surface p-4 text-[14px] leading-7 text-kb-fg">
               {detail.rawText.trim()}
             </p>
           )}
@@ -116,7 +122,7 @@ export function CaptureDetailReader({
       )}
 
       {detail.kind === 'link' && (
-        <div className="flex min-w-0 flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Segmented
               aria-label="链接内容视图"
@@ -133,6 +139,18 @@ export function CaptureDetailReader({
                 <LoaderCircle size={13} className="animate-spin motion-reduce:animate-none" aria-hidden />
                 正在抓取快照…
               </span>
+            ) : embedded ? (
+              <TooltipProvider delayDuration={300}>
+                <Tooltip content="重新抓取快照">
+                  <IconButton
+                    size="sm"
+                    label="重新抓取"
+                    disabled={actionBusy}
+                    onClick={onRefreshSnapshot}
+                    icon={<RefreshCw size={13} aria-hidden />}
+                  />
+                </Tooltip>
+              </TooltipProvider>
             ) : (
               <Button size="sm" variant="ghost" disabled={actionBusy} onClick={onRefreshSnapshot}>
                 <RefreshCw size={13} aria-hidden />
@@ -143,29 +161,29 @@ export function CaptureDetailReader({
 
           {linkViewMode === 'reader' ? (
             hasReadable && detail.snapshot?.readableMarkdown ? (
-              <div className="min-w-0 rounded-kb-card border border-kb-line bg-kb-surface px-5 py-5">
+              <div className={cardSurfaceClass}>
                 {(detail.snapshot.siteName || detail.snapshot.author || detail.snapshot.fetchedAt) && (
-                  <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-kb-line pb-3 text-xs text-kb-fg-faint">
+                  <div className="mb-3.5 flex flex-wrap items-center gap-2 border-b border-kb-line pb-2.5 text-xs text-kb-fg-faint">
                     {detail.snapshot.siteName && <span>{detail.snapshot.siteName}</span>}
                     {detail.snapshot.author && <span>· {detail.snapshot.author}</span>}
                     {detail.snapshot.fetchedAt && (
-                      <span>· 抓取于 {formatCaptureShortTime(detail.snapshot.fetchedAt)}</span>
+                      <span className="font-kb-mono">· 抓取于 {formatCaptureShortTime(detail.snapshot.fetchedAt)}</span>
                     )}
                   </div>
                 )}
                 <CaptureMarkdownReader markdown={detail.snapshot.readableMarkdown} />
               </div>
             ) : (
-              <div className="flex flex-col gap-3 rounded-kb-card border border-dashed border-kb-line bg-kb-surface p-6 text-sm text-kb-fg-muted">
-                <p>
+              <div className="flex flex-col gap-3 rounded-kb-card border border-dashed border-kb-line bg-kb-surface p-5 text-sm text-kb-fg-muted">
+                <p className="m-0">
                   {detail.snapshot?.status === 'pending'
                     ? '正在提取网页正文，稍等片刻即可在站内纯净阅读。'
                     : detail.snapshot?.status === 'failed'
-                      ? `网页快照抓取失败${detail.snapshot.errorCode ? `（${detail.snapshot.errorCode}）` : ''}，可点击右上“重新抓取”重试，或打开原始网页查看。`
+                      ? `网页快照抓取失败${detail.snapshot.errorCode ? `（${detail.snapshot.errorCode}）` : ''}，可点击“重新抓取”重试，或打开原始网页查看。`
                       : '该网页暂无站内提取正文，已保留原始链接与收集内容。'}
                 </p>
                 {detail.rawText.trim() && (
-                  <p className="whitespace-pre-wrap rounded-kb-control bg-kb-subtle p-3.5 text-[13.5px] leading-6 text-kb-fg">
+                  <p className="m-0 whitespace-pre-wrap rounded-kb-control bg-kb-sidebar p-3.5 text-[13.5px] leading-6 text-kb-fg">
                     {detail.rawText.trim()}
                   </p>
                 )}
@@ -211,7 +229,7 @@ export function CaptureDetailReader({
                       target="_blank"
                       rel="noopener noreferrer"
                       referrerPolicy="no-referrer"
-                      className="text-kb-primary underline"
+                      className="text-kb-primary underline underline-offset-2"
                     >
                       {detail.sourceUrl}
                     </a>
@@ -221,7 +239,7 @@ export function CaptureDetailReader({
               {detail.rawText.trim() && (
                 <div className="border-t border-kb-line pt-3">
                   <div className="mb-1 text-xs text-kb-fg-faint">原始输入</div>
-                  <p className="whitespace-pre-wrap text-[13.5px] leading-6 text-kb-fg">{detail.rawText.trim()}</p>
+                  <p className="m-0 whitespace-pre-wrap text-[13.5px] leading-6 text-kb-fg">{detail.rawText.trim()}</p>
                 </div>
               )}
             </div>
@@ -230,8 +248,8 @@ export function CaptureDetailReader({
       )}
 
       {detail.kind === 'quote' && (
-        <div className="flex flex-col gap-4 rounded-kb-card border border-kb-line bg-kb-surface p-6">
-          <blockquote className="border-l-3 border-kb-primary/70 pl-4 font-kb-reading text-[16px] leading-[1.8] whitespace-pre-wrap text-kb-fg">
+        <div className={`flex flex-col gap-4 ${cardSurfaceClass}`}>
+          <blockquote className="m-0 rounded-r-kb-menu-item border-l-[3px] border-kb-primary bg-kb-sidebar/75 py-2.5 pr-3 pl-4 font-kb-serif text-[15.5px] leading-[1.82] whitespace-pre-wrap text-kb-fg">
             {detail.rawText.trim()}
           </blockquote>
           {detail.sourceUrl && (
@@ -242,7 +260,7 @@ export function CaptureDetailReader({
                 target="_blank"
                 rel="noopener noreferrer"
                 referrerPolicy="no-referrer"
-                className="inline-flex items-center gap-1 text-kb-primary underline"
+                className="inline-flex items-center gap-1 text-kb-primary underline underline-offset-2"
               >
                 <span className="break-all">{detail.sourceUrl}</span>
                 <ExternalLink size={12} aria-hidden />
@@ -256,13 +274,13 @@ export function CaptureDetailReader({
       )}
 
       {detail.kind === 'note' && (
-        <div className="flex flex-col gap-4 rounded-kb-card border border-kb-line bg-kb-surface p-6">
+        <div className={`flex flex-col gap-4 ${cardSurfaceClass}`}>
           {detail.rawText.trim() ? (
-            <p className="whitespace-pre-wrap font-kb-reading text-[15px] leading-[1.82] text-kb-fg">
+            <p className="m-0 whitespace-pre-wrap font-kb-serif text-[15px] leading-[1.82] text-kb-fg">
               {detail.rawText.trim()}
             </p>
           ) : (
-            <p className="text-sm text-kb-fg-faint">暂无正文文本</p>
+            <p className="m-0 text-sm text-kb-fg-faint">暂无正文文本</p>
           )}
           {assets.length > 0 && (
             <div className="grid gap-3 pt-2">

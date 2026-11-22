@@ -198,10 +198,10 @@ export function CaptureInbox({
 
   if (listQuery.isPending) {
     return (
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="正在加载收集内容">
-        <Skeleton className="h-52 rounded-[12px]" />
-        <Skeleton className="h-36 rounded-[12px]" />
-        <Skeleton className="h-64 rounded-[12px]" />
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3" aria-label="正在加载收集内容">
+        <Skeleton className="h-44 rounded-kb-card" />
+        <Skeleton className="h-32 rounded-kb-card" />
+        <Skeleton className="h-52 rounded-kb-card" />
       </div>
     );
   }
@@ -226,12 +226,12 @@ export function CaptureInbox({
     const Icon = empty.icon;
     const hasSubFilter = Boolean(filters.q || filters.kind || filters.tag);
     return (
-      <div className="mx-auto flex max-w-md flex-col items-center justify-center gap-3 rounded-[14px] border border-dashed border-kb-line bg-kb-surface/60 px-6 py-14 text-center">
-        <div className="grid size-10 place-items-center rounded-full bg-kb-tint text-kb-tint-fg">
+      <div className="mx-auto flex max-w-md flex-col items-center justify-center gap-3 rounded-kb-surface border border-dashed border-kb-line bg-kb-panel px-6 py-14 text-center">
+        <div className="grid size-10 place-items-center rounded-kb-control bg-kb-tint text-kb-tint-fg">
           <Icon size={18} aria-hidden />
         </div>
-        <h3 className="text-[15px] font-medium text-kb-fg">{empty.title}</h3>
-        <p className="text-[13px] leading-relaxed text-kb-fg-muted">{empty.description}</p>
+        <h3 className="m-0 font-kb-serif text-[16px] font-semibold text-kb-fg">{empty.title}</h3>
+        <p className="m-0 text-[13px] leading-relaxed text-kb-fg-muted">{empty.description}</p>
         <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
           {hasSubFilter && (
             <Button
