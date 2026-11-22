@@ -1,4 +1,3 @@
-import { isImeComposing } from '../../ui/ime';
 import { createBlockId, type HtmlEmbedAttributes, parseHtmlEmbedAttributes } from '@dontskb/editor';
 import { Button } from '@dontskb/ui/kit/button';
 import { Checkbox } from '@dontskb/ui/kit/checkbox';
@@ -8,11 +7,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dontskb/ui/kit/tabs';
 import { Textarea } from '@dontskb/ui/kit/textarea';
 import { Code, FileCode, Upload, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
+import { isImeComposing } from '../../ui/ime';
 import { PagePicker } from '../../ui/page-picker';
 
 import type { AssetApi } from '../assets/asset-api';
 import { authSession } from '../auth/auth-client';
-import { getHtmlDraftAccount } from './html-draft-account';
+import { getDraftAccount } from '../auth/draft-account';
 import { type HtmlDraft, type HtmlDraftRepository, htmlDraftStore } from './html-draft-store';
 import {
   decodeHtmlInput,
@@ -122,7 +122,7 @@ function HtmlAccountDialog(props: HtmlDialogProps) {
       controller.abort();
       close();
     });
-    void getHtmlDraftAccount(controller.signal)
+    void getDraftAccount(controller.signal)
       .then(userId => {
         if (!active || stopped.current) return;
         if (trigger.current) rememberHtmlDialogTrigger(trigger.current);

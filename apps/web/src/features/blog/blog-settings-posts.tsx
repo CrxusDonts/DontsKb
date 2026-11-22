@@ -165,7 +165,6 @@ export function BlogSettingsPosts({
                     <Badge tone={post.status === 'published' ? 'success' : 'neutral'}>
                       {post.status === 'published' ? '已发布' : post.status === 'withdrawn' ? '已撤回' : '草稿'}
                     </Badge>
-                    {post.currentVersion !== undefined && <Badge tone="neutral">版本 {post.currentVersion}</Badge>}
                   </div>
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[12px] text-kb-fg-muted">
                     {post.slug && (

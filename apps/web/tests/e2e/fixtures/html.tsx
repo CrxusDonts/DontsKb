@@ -4,9 +4,8 @@ import { createRoot } from 'react-dom/client';
 import { AppProviders } from '../../../src/app/providers';
 import type { AssetApi } from '../../../src/features/assets/asset-api';
 import { AssetContentProvider, createAssetContent } from '../../../src/features/assets/asset-content';
-import { HtmlPageDialog } from '../../../src/features/html/html-page-dialog';
 import { DocumentEditor } from '../../../src/features/editor/document-editor';
-import '../../../src/styles/tokens.css';
+import { HtmlPageDialog } from '../../../src/features/html/html-page-dialog';
 import '../../../src/styles/tailwind.css';
 import '../../../src/styles/base.css';
 
@@ -33,7 +32,6 @@ function Fixture() {
       listDocumentTree: async () => [
         {
           id: 'fixture-parent',
-          workspaceId: '10000000-0000-4000-8000-000000000002',
           title: '项目笔记',
           parentId: null,
           sortOrder: 'a',
@@ -52,7 +50,7 @@ function Fixture() {
         }
         return {
           id,
-          workspaceId: '10000000-0000-4000-8000-000000000002',
+          ownerId: '10000000-0000-4000-8000-000000000002',
           title: input.title,
           content: input.content,
           contentSchemaVersion: CURRENT_CONTENT_SCHEMA_VERSION,

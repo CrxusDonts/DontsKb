@@ -14,11 +14,10 @@ vi.mock('../../../../src/platform/desktop', () => ({ saveDesktopFile: nativeSave
 const browserPlatform = getPlatform();
 
 const tree: DocumentTreeItem[] = [
-  { id: 'parent', workspaceId: 'workspace-1', title: '项目', parentId: null, sortOrder: 'a', revision: 1 },
-  { id: 'child', workspaceId: 'workspace-1', title: '设计', parentId: 'parent', sortOrder: 'a', revision: 1 },
-  { id: 'grandchild', workspaceId: 'workspace-1', title: '草稿', parentId: 'child', sortOrder: 'a', revision: 1 },
-  { id: 'other', workspaceId: 'workspace-1', title: '读书', parentId: null, sortOrder: 'b', revision: 1 },
-  { id: 'foreign', workspaceId: 'workspace-2', title: '其他工作区', parentId: null, sortOrder: 'a', revision: 1 },
+  { id: 'parent', title: '项目', parentId: null, sortOrder: 'a', revision: 1 },
+  { id: 'child', title: '设计', parentId: 'parent', sortOrder: 'a', revision: 1 },
+  { id: 'grandchild', title: '草稿', parentId: 'child', sortOrder: 'a', revision: 1 },
+  { id: 'other', title: '读书', parentId: null, sortOrder: 'b', revision: 1 },
 ];
 
 const blobUrls = new Set<string>();
@@ -152,7 +151,6 @@ describe('ExportDialog', () => {
 
     await user.clear(search);
     expect(screen.getByRole('checkbox', { name: '项目 / 设计' })).toBeChecked();
-    expect(screen.queryByText('其他工作区')).not.toBeInTheDocument();
   });
 
   it('defaults descendants off and deduplicates overlapping parent and child scopes', async () => {

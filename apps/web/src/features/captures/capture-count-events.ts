@@ -1,10 +1,11 @@
 import { type QueryClient, QueryClientContext } from '@tanstack/react-query';
 import { useContext, useEffect } from 'react';
+import { queryKeys } from '../../app/query-keys';
 
 /** 收集创建/变更后刷新标签计数与视图统计。 */
 export function invalidateCaptureCounts(client: QueryClient) {
-  void client.invalidateQueries({ queryKey: ['captures', 'stats'] });
-  void client.invalidateQueries({ queryKey: ['captures', 'tags'] });
+  void client.invalidateQueries({ queryKey: queryKeys.captures.stats });
+  void client.invalidateQueries({ queryKey: queryKeys.captures.tags });
 }
 
 // 多个收集箱消费者按 (QueryClient, eventName) 共享事件监听。

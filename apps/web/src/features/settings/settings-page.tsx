@@ -4,6 +4,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { PersonalAgentSettings } from '../personal-agent/settings/agent-settings-page';
+import { TrashBrowser } from '../trash/trash-browser';
 import { WorkspaceAppFrame } from '../workspace/workspace-app-frame';
 import { ConnectionsSettings } from './connections-settings';
 import { DataSettings } from './data-settings';
@@ -15,7 +16,6 @@ import { SettingsNavigation, type SettingsSection } from './settings-navigation'
 import { SettingsPreferences } from './settings-preferences';
 import type { AgentSettingsTab } from './settings-search';
 import { ShortcutsSettings } from './shortcuts-settings';
-import { TrashSettings } from './trash-settings';
 export function SettingsPage({
   initialSection = '通用',
   agentTab,
@@ -92,22 +92,17 @@ export function SettingsPage({
               <SettingsSectionHeader title={category.label} description={category.description} />
               {section === 'Agent' && (
                 <PersonalAgentSettings
-                  tab={agentTab}
+                  tab={agentTab === 'memory' || agentTab === 'skills' ? agentTab : undefined}
                   conversation={conversation}
-                  close={() => void navigate({ href: returnTo })}
                 />
               )}
               {section === '连接与授权' && (
-                <ConnectionsSettings
-                  conversation={conversation}
-                  focusPermissions={agentTab === 'permissions'}
-                  close={() => void navigate({ href: returnTo })}
-                />
+                <ConnectionsSettings conversation={conversation} focusPermissions={agentTab === 'permissions'} />
               )}
               {section === '模型服务' && <ModelSettingsSection />}
               {section === '通用' && <SettingsPreferences />}
               {section === '数据管理' && <DataSettings />}
-              {section === '回收站' && <TrashSettings />}
+              {section === '回收站' && <TrashBrowser />}
               {section === '快捷键' && <ShortcutsSettings />}
               {section === '设备与会话' && <DeviceSessionsSection />}
             </div>

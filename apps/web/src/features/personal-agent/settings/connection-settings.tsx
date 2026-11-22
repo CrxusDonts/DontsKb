@@ -21,14 +21,10 @@ const risks = {
 export function ConnectionSettingsPanel({
   api,
   scope,
-  close,
-  presentation = 'dialog',
   onReady,
 }: {
   api: PersonalAgentApi;
   scope: string;
-  close: () => void;
-  presentation?: 'dialog' | 'page';
   onReady?: () => void;
 }) {
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -146,8 +142,6 @@ export function ConnectionSettingsPanel({
     <AgentSettingsSurface
       title="服务连接"
       description="连接目标由部署侧允许列表限定。先检测工具目录，再逐项授权；写工具授权只允许提出申请，每次写入仍须独立确认。工具授权绑定当前设备一小时，仅用于授权后受理的任务。"
-      presentation={presentation}
-      close={close}
       titleControl={
         <Button variant="ghost" size="sm" disabled={busy} onClick={() => void action(load)}>
           重新读取连接

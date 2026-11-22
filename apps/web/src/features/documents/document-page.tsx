@@ -459,7 +459,7 @@ function LoadedDocumentPage({
               title={title}
               beforeTrash={beforeTrash}
               trash={async () => {
-                await trashDocument(documentTree.items);
+                await trashDocument();
                 onTrashed?.();
               }}
             />

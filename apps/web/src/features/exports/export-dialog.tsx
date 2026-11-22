@@ -1,4 +1,3 @@
-import { isImeComposing } from '../../ui/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import { Checkbox } from '@dontskb/ui/kit/checkbox';
 import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
@@ -9,6 +8,7 @@ import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 import { useBackendClient } from '../../app/providers';
 import { getPlatform } from '../../platform/runtime';
 import { EmptyState } from '../../ui/empty-state';
+import { isImeComposing } from '../../ui/ime';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { detachNotificationRetry, dismissNotification, notify } from '../../ui/notifications';
 import type { DocumentApi } from '../documents/use-document';
@@ -88,7 +88,6 @@ function errorMessage(error: unknown): string {
 export function ExportDialog({
   api,
   treeApi,
-  workspaceId,
   initialDocumentIds,
   returnFocusTo,
   beforeExport,
@@ -111,15 +110,6 @@ export function ExportDialog({
   const treeQuery = useQuery({
     queryKey: documentTreeQueryKey,
     queryFn: () => treeApi.listDocumentTree(),
-    select: items =>
-      workspaceId === undefined
-        ? items
-        : items.filter(
-            item =>
-              item.ownerId === workspaceId ||
-              item.workspaceId === workspaceId ||
-              (item.ownerId === undefined && item.workspaceId === undefined),
-          ),
   });
   const items = treeQuery.data ?? [];
   const rows = useMemo(() => exportTreeRows(items), [items]);

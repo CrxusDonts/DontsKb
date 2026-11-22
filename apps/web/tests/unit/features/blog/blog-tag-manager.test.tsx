@@ -22,10 +22,8 @@ function post(id: string, tags: { name: string; slug: string }[], revision = 3):
     status: 'published',
     currentVersionId: 'version',
     fixedSlug: id,
-    currentVersion: 1,
     slug: id,
     publishedAt: null,
-    updatedAt: null,
     metadata: {
       title: `文章${id}`,
       slug: id,

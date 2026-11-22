@@ -18,8 +18,18 @@ import type { AgentDocumentWorkflow } from '../conversation/agent-selection';
 import type { AgentSkillsApi } from '../skills/agent-skills-api';
 import { MAX_SELECTED_SKILLS } from '../skills/skill-frontmatter';
 import { type SelectedSkill, SkillPickerPopover } from '../skills/skill-picker-popover';
+import {
+  type AgentDraft,
+  readAgentDraft,
+  resolveModelSettingsHref,
+  type SendOptions,
+  writeAgentDraft,
+} from './agent-draft-storage';
 import { type AgentModelChoice, AgentModelControl } from './agent-model-control';
 import { type Attachment, AttachmentPicker, type SearchAttachments } from './attachment-picker';
+
+export type { SendOptions } from './agent-draft-storage';
+
 import {
   ComposerQuickMenu,
   detectQuickMenuTrigger,
@@ -62,29 +72,6 @@ function dataTransferTypes(data: DataTransfer | null | undefined): string[] {
 
 type ExecutionInputs = BackendComponents['schemas']['AgentExecutionInputs'];
 
-export interface SendOptions {
-  workflow?: AgentDocumentWorkflow | undefined;
-  executionInputs?: ExecutionInputs | undefined;
-  skillIds?: string[] | undefined;
-  expectedSelectionRevision?: number | undefined;
-  captures?: Attachment[] | undefined;
-  contexts?: Attachment[] | undefined;
-  steer?: { id: string; goalRevision: number } | undefined;
-}
-interface Selection {
-  id: string;
-  text: string;
-  documentId: string;
-}
-interface Draft {
-  text: string;
-  operationId?: string | undefined;
-  options?: SendOptions | undefined;
-  sendMode?: 'queue' | 'steer';
-  selection?: Selection | undefined;
-  inputAssets?: ComposerInputAsset[] | undefined;
-  selectedSkills?: SelectedSkill[] | undefined;
-}
 function mergeExecutionInputs(
   current: ExecutionInputs | undefined,
   patch: Partial<ExecutionInputs>,
@@ -92,30 +79,6 @@ function mergeExecutionInputs(
   const next: ExecutionInputs = { ...current, ...patch };
   if (!next.inputAssetIds?.length) delete next.inputAssetIds;
   return next.inputAssetIds?.length ? next : undefined;
-}
-function readDraft(key: string): Draft {
-  try {
-    const value: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
-    if (
-      typeof value === 'object' &&
-      value !== null &&
-      'text' in value &&
-      typeof value.text === 'string' &&
-      value.text.length <= 18000 &&
-      (!('operationId' in value) || typeof value.operationId === 'string')
-    )
-      return value as Draft;
-  } catch {
-    /* Preserve unreadable records until an explicit user edit. */
-  }
-  return { text: '' };
-}
-function resolveModelSettingsHref(): string {
-  const path =
-    typeof window !== 'undefined' && window.location.pathname && window.location.pathname !== '/'
-      ? window.location.pathname
-      : '/agent';
-  return `/settings?section=models&returnTo=${encodeURIComponent(path)}`;
 }
 export function AgentComposer({
   scope,
@@ -182,16 +145,15 @@ export function AgentComposer({
     | undefined;
   onStarterConsumed?: (() => void) | undefined;
 }) {
-  const key = `dontskb:personal-agent-draft:v2:${scope}`;
-  const [draft, setDraft] = useState<Draft>(() => readDraft(key));
+  const [draft, setDraft] = useState<AgentDraft>(() => readAgentDraft(scope));
   const prevSyncSeq = useRef(draftSyncSeq);
   useEffect(() => {
     if (prevSyncSeq.current === draftSyncSeq) return;
     prevSyncSeq.current = draftSyncSeq;
-    const restored = readDraft(key);
+    const restored = readAgentDraft(scope);
     draftRef.current = restored;
     setDraft(restored);
-  }, [draftSyncSeq, key]);
+  }, [draftSyncSeq, scope]);
   const [adjustmentTooLong, setAdjustmentTooLong] = useState(false);
   const [storageError, setStorageError] = useState(false);
   const [selectionError, setSelectionError] = useState(false);
@@ -247,13 +209,13 @@ export function AgentComposer({
     !draft.operationId &&
     steering &&
     (contexts.length + captures.length + inputAssets.length + selectedSkills.length > 0 || !!executionInputs);
-  function persist(nextOrUpdater: Draft | ((prev: Draft) => Draft)): boolean {
+  function persist(nextOrUpdater: AgentDraft | ((prev: AgentDraft) => AgentDraft)): boolean {
     const next = typeof nextOrUpdater === 'function' ? nextOrUpdater(draftRef.current) : nextOrUpdater;
     draftRef.current = next;
     autoSendStarter.current = null;
     setDraft(next);
     try {
-      localStorage.setItem(key, JSON.stringify(next));
+      writeAgentDraft(scope, next);
       setStorageError(false);
       return true;
     } catch {
@@ -627,7 +589,7 @@ export function AgentComposer({
           steer: steering ? activeTask : undefined,
           expectedSelectionRevision: steering ? undefined : selectionRevision,
         };
-    const frozen: Draft = {
+    const frozen: AgentDraft = {
       ...currentDraft,
       options: options && Object.values(options).some(value => value !== undefined) ? options : undefined,
       sendMode,
@@ -650,7 +612,7 @@ export function AgentComposer({
       const outcome = frozen.options
         ? await onSend(frozen.operationId!, goal, frozen.options)
         : await onSend(frozen.operationId!, goal);
-      const current = readDraft(key);
+      const current = readAgentDraft(scope);
       if (JSON.stringify(current) !== JSON.stringify(frozen)) {
         draftRef.current = current;
         setDraft(current);

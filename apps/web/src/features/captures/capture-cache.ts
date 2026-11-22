@@ -36,7 +36,7 @@ function matchesListFilter(card: CaptureCard, filter?: CachedListFilter): boolea
 
 export function removeCaptureFromLists(client: QueryClient, id: string): CapturePosition[] {
   const positions: CapturePosition[] = [];
-  for (const [key, data] of client.getQueriesData<Listing>({ queryKey: ['captures', 'list'] })) {
+  for (const [key, data] of client.getQueriesData<Listing>({ queryKey: captureKeys.listRoot })) {
     data?.pages.forEach((page, pageIndex) =>
       page.items.forEach((capture, index) => {
         if (capture.id === id) {
@@ -114,7 +114,7 @@ export function updateCaptureCaches(client: QueryClient, capture: CaptureCard | 
     );
   }
 
-  for (const [key, existing] of client.getQueriesData<Listing>({ queryKey: ['captures', 'list'] })) {
+  for (const [key, existing] of client.getQueriesData<Listing>({ queryKey: captureKeys.listRoot })) {
     const filter = key[2] as CachedListFilter | undefined;
     const stays = matchesListFilter(card, filter);
     const kindMatch = !filter?.kind || filter.kind === card.kind;

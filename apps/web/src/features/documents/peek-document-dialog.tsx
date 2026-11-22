@@ -32,7 +32,6 @@ export function PeekDocumentDialog({
   targetBlockId,
   api,
   tagsApi,
-  workspaceId,
   onClose,
   onOpenFullPage,
   onPeekDocument,
@@ -75,19 +74,13 @@ export function PeekDocumentDialog({
 
   const path = useMemo(() => {
     if (!documentId || !treeQuery.data) return '个人空间';
-    const items = treeQuery.data.filter(
-      item =>
-        workspaceId === undefined ||
-        (item.workspaceId === undefined && item.ownerId === undefined) ||
-        (item.ownerId ?? item.workspaceId) === workspaceId,
-    );
     return formatDocumentAncestorPath(
-      items,
+      treeQuery.data,
       documentId,
-      parent => displayTitle(parent.id, parent.title, parent.previewText ?? '', parent.workspaceId),
+      parent => displayTitle(parent.id, parent.title, parent.previewText ?? '', parent.ownerId),
       '个人空间',
     );
-  }, [displayTitle, documentId, treeQuery.data, workspaceId]);
+  }, [displayTitle, documentId, treeQuery.data]);
 
   const characters = useMemo(
     () => (documentQuery.data ? countDocumentCharacters(documentQuery.data.content) : undefined),

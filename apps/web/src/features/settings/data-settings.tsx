@@ -1,22 +1,19 @@
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button } from '@dontskb/ui/kit/button';
-import { Toaster, toast } from '@dontskb/ui/kit/toaster';
-import { useQueryClient } from '@tanstack/react-query';
 import { Download, FileText, FolderArchive, ShieldAlert, Upload } from 'lucide-react';
 import { useState } from 'react';
+import { notify } from '../../ui/notifications';
 import { useDocumentApi } from '../documents/use-document';
 import { ExportDialog } from '../exports/export-dialog';
 import { ImportDialog } from '../imports/import-dialog';
 import { SettingsGroup, SettingsRow } from './settings-layout';
 
 export function DataSettings() {
-  const cache = useQueryClient();
   const documentApi = useDocumentApi();
   const [importOpen, setImportOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   return (
     <>
-      <Toaster />
       <div className="grid grid-cols-1 gap-4 @md:grid-cols-2">
         <SettingsGroup
           title="导入"
@@ -80,7 +77,6 @@ export function DataSettings() {
           onClose={() => setImportOpen(false)}
           onImported={() => {
             setImportOpen(false);
-            void cache.invalidateQueries({ queryKey: ['document-tree'] });
           }}
         />
       )}
@@ -90,7 +86,7 @@ export function DataSettings() {
           onClose={() => setExportOpen(false)}
           onExported={count => {
             setExportOpen(false);
-            toast.success(`已导出 ${count} 个页面`);
+            notify({ topic: 'data-export', tone: 'success', message: `已导出 ${count} 个页面` });
           }}
         />
       )}

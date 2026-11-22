@@ -10,7 +10,16 @@ import { ProposalViewer } from '../proposals/proposal-controller';
 import type { ActionOutcome } from '../runtime/operation-outcome';
 import type { PersonalTask } from '../runtime/task-stream';
 import { MaterialViewer } from './material-viewer';
-import { TaskMessage, taskKindLabels } from './task-message';
+import { TaskMessage } from './task-message';
+
+const taskKindLabels: Record<string, string> = {
+  agent: '助手',
+  answer: '回答',
+  research: '研究',
+  edit: '修改文章',
+  collect: '收集',
+  action: '调用服务',
+};
 
 const sandboxStatusLabels: Record<string, string> = {
   not_started: '尚未使用执行环境',

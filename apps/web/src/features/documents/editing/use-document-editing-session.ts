@@ -1,7 +1,7 @@
 import type { EditorDocument } from '@dontskb/editor';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { queryKeys } from '../../../app/query-keys';
+import { invalidateDocumentMutationQueries, queryKeys } from '../../../app/query-keys';
 import { updateNavigationTitle } from '../../navigation/use-document-navigation';
 import { publishDocumentUndo } from '../../trash/document-undo';
 import type { TrashApi } from '../../trash/trash-api';
@@ -115,7 +115,7 @@ export function useDocumentEditingSession({
     void queryClient.invalidateQueries({ queryKey: queryKeys.documents.backlinksRoot });
     void queryClient.invalidateQueries({ queryKey: queryKeys.documents.allDocsRoot });
     updateNavigationTitle(queryClient, document.id, snapshot.title);
-    queryClient.setQueryData<DocumentSnapshot>(['document', document.id], cached => {
+    queryClient.setQueryData<DocumentSnapshot>(queryKeys.documents.detail(document.id), cached => {
       // 页面离开后完成的自动保存不能重建已清除的缓存；只有明确替换快照时才初始化缺失项。
       const current = cached ?? fallback;
       return current === undefined
@@ -533,7 +533,7 @@ export function useDocumentEditingSession({
     if (!unchanged()) throw new Error('同步期间文章已变化，请重新选择文字或重新发起修改，已输入要求会保留。');
     return controller.state().revision;
   };
-  const trashDocument = async (_items: readonly DocumentTreeItem[]) => {
+  const trashDocument = async () => {
     requireSettledExternalWrite();
     const trashedDocumentIds = [document.id];
     const receipt = await controller.mutateRevision(baseRevision => trashApi.trash(document.id, baseRevision));
@@ -551,16 +551,7 @@ export function useDocumentEditingSession({
     trashedDocumentIds.forEach(documentId => {
       queryClient.removeQueries({ queryKey: queryKeys.documents.detail(documentId), exact: true });
     });
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: documentTreeQueryKey }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.navigation.root }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.search.root }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.workspaceTags.root }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.documents.tagsRoot }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.documents.backlinksRoot }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.documents.allDocsRoot }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.documents.trash }),
-    ]);
+    await invalidateDocumentMutationQueries(queryClient, 'trash');
   };
   return {
     content,

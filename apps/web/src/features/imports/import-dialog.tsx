@@ -1,12 +1,11 @@
-import { isImeComposing } from '../../ui/ime';
+import { Button } from '@dontskb/ui/kit/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
-import { queryKeys } from '../../app/query-keys';
-import { Button } from '@dontskb/ui/kit/button';
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@dontskb/ui/kit/dialog';
+import { invalidateDocumentMutationQueries } from '../../app/query-keys';
+import { isImeComposing } from '../../ui/ime';
 import { detachNotificationRetry, dismissNotification, notify } from '../../ui/notifications';
-import { documentTreeQueryKey } from '../workspace/tree/use-document-tree';
 import {
   createWorkspaceImportApi,
   type ImportedDocument,
@@ -168,14 +167,7 @@ export function ImportDialog({
     dialog.current?.focus({ preventScroll: true });
     setBusy('import');
     setError(null);
-    const invalidateWorkspace = () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: documentTreeQueryKey }, { throwOnError: true }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.search.root }, { throwOnError: true }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.workspaceTags.root }, { throwOnError: true }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.documents.tagsRoot }, { throwOnError: true }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.documents.backlinksRoot }, { throwOnError: true }),
-      ]);
+    const invalidateWorkspace = () => invalidateDocumentMutationQueries(queryClient, 'import', { throwOnError: true });
     try {
       const result = confirmedImport.current ?? (await importApi.importWorkspace(files));
       // A confirmed server receipt is the only authority for success. Retrying

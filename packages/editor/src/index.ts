@@ -1,101 +1,89 @@
+export { type AssetReference, extractAssetReferences } from './asset-references';
+export { type ContentChangeKind, type ContentChangeSummary, summarizeContentChanges } from './content-change-summary';
+export {
+  applyContentOperations,
+  type ContentOperation,
+  ContentOperationError,
+  type ContentOperationErrorCode,
+  contentOperationSchema,
+  contentOperationsSchema,
+} from './content-operations';
 export type { EditorBlock, EditorDocument } from './content-schema';
 export { createEmptyDocument, extractPlainText, parseEditorDocument } from './content-schema';
-export { contentNodeShapeSchema } from './content-shape';
 export {
-  CURRENT_CONTENT_SCHEMA_VERSION,
-  SUPPORTED_CONTENT_SCHEMA_VERSIONS,
-  parseVersionedDocument,
-  requireSupportedContentSchemaVersion,
+  type ContentValidationCode,
+  ContentValidationError,
+  type ContentValidationIssue,
+  getContentCapabilities,
+  validateContentAttributes,
+  validateContentNode,
+  validateDocumentContent,
+} from './content-validation';
+export {
   type ContentSchemaVersion,
+  CURRENT_CONTENT_SCHEMA_VERSION,
+  parseVersionedDocument,
+  SUPPORTED_CONTENT_SCHEMA_VERSIONS,
 } from './content-version';
-export { extractAssetReferences, type AssetReference } from './asset-references';
-export { normalizeSafeLink } from './safe-link';
+export {
+  type ConversionWarning,
+  fromMarkdown,
+  type MarkdownContext,
+  type MarkdownImportAsset,
+  type MarkdownImportContext,
+  toMarkdown,
+} from './markdown/markdown-codec';
+export { buildDiagramReplacement, buildImageReplacement } from './media-operations';
 export {
   extractInternalDocumentLinks,
   extractSearchBlocks,
   type InternalDocumentLink,
   type SearchBlock,
 } from './projections';
+export { normalizeSafeLink } from './safe-link';
+export {
+  type AssetBlockAttributes,
+  AssetImage,
+  Attachment,
+  assetBlockAttributesSchema,
+  parseAssetBlockAttributes,
+} from './tiptap/asset-block';
+export {
+  type BlockDirection,
+  type BlockOperation,
+  blockLink,
+  moveSelectedBlocksTo,
+} from './tiptap/block-commands';
+export { type BlockConversion, supportsBlockConversion } from './tiptap/block-conversion';
 export {
   BLOCK_ID_NODE_TYPES,
   createBlockId,
   duplicateBlockWithFreshIds,
   repairMissingBlockIds,
 } from './tiptap/block-id';
-export { createEditorExtensions } from './tiptap/create-editor-extensions';
+export { isNodeRangeSelection, NodeRangeSelection, selectedBlockRange } from './tiptap/block-range-selection';
 export {
   Callout,
+  type CalloutAttributes,
+  type CalloutKind,
   calloutAttributesSchema,
   calloutKindSchema,
   parseCalloutAttributes,
-  type CalloutAttributes,
-  type CalloutKind,
 } from './tiptap/callout';
-export {
-  AssetImage,
-  Attachment,
-  assetBlockAttributesSchema,
-  parseAssetBlockAttributes,
-  type AssetBlockAttributes,
-} from './tiptap/asset-block';
-export {
-  InternalLink,
-  parseInternalLinkAttributes,
-  type InternalLinkAttributes,
-} from './tiptap/internal-link';
-
-export {
-  blockLink,
-  transformSelectedBlocks,
-  moveSelectedBlocksTo,
-  type BlockDirection,
-  type BlockOperation,
-} from './tiptap/block-commands';
-export { selectedBlockRange, NodeRangeSelection, isNodeRangeSelection } from './tiptap/block-range-selection';
-
-export {
-  fromMarkdown,
-  toMarkdown,
-  type ConversionWarning,
-  type MarkdownContext,
-  type MarkdownImportAsset,
-  type MarkdownImportContext,
-} from './markdown/markdown-codec';
-
-export { validateTableAttributes, validateTableGeometry } from './tiptap/table';
-export { supportsBlockConversion, type BlockConversion } from './tiptap/block-conversion';
-
-export { EDITOR_COLORS, isEditorColor, validateColorMark } from './tiptap/text-color';
-
+export { COLUMN_RATIO_PRESETS, Column, Columns, validateColumns, validColumnRatios } from './tiptap/columns';
+export { type ContentExtensionOptions, createContentExtensions } from './tiptap/create-content-extensions';
+export { createEditorExtensions } from './tiptap/create-editor-extensions';
 export { Diagram, diagramAttributesSchema, parseDiagramAttributes } from './tiptap/diagram';
-export { Columns, Column, COLUMN_RATIO_PRESETS, validColumnRatios, validateColumns } from './tiptap/columns';
-
-export {
-  applyContentOperations,
-  contentOperationSchema,
-  contentOperationsSchema,
-  ContentOperationError,
-  type ContentOperation,
-  type ContentOperationErrorCode,
-} from './content-operations';
-
-export {
-  validateContentAttributes,
-  validateContentNode,
-  validateDocumentContent,
-  getContentCapabilities,
-  ContentValidationError,
-  type ContentValidationIssue,
-  type ContentValidationCode,
-} from './content-validation';
-
-export { buildImageReplacement, buildDiagramReplacement } from './media-operations';
-export { summarizeContentChanges, type ContentChangeSummary, type ContentChangeKind } from './content-change-summary';
-
 export {
   HtmlEmbed,
+  type HtmlEmbedAttributes,
   htmlEmbedAttributesSchema,
   parseHtmlEmbedAttributes,
-  type HtmlEmbedAttributes,
 } from './tiptap/html-embed';
-export { createContentExtensions, type ContentExtensionOptions } from './tiptap/create-content-extensions';
+export {
+  InternalLink,
+  type InternalLinkAttributes,
+  parseInternalLinkAttributes,
+} from './tiptap/internal-link';
+export { validateTableAttributes, validateTableGeometry } from './tiptap/table';
+export { EDITOR_COLORS, isEditorColor, validateColorMark } from './tiptap/text-color';

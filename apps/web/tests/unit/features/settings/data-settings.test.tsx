@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import * as importApi from '../../../../src/features/imports/import-api';
 import { DataSettings } from '../../../../src/features/settings/data-settings';
 import { WorkspaceAppFrame } from '../../../../src/features/workspace/workspace-app-frame';
+import { clearNotifications, NotificationViewport } from '../../../../src/ui/notifications';
 
 vi.mock('../../../../src/features/documents/use-document', async importOriginal => ({
   ...(await importOriginal<typeof import('../../../../src/features/documents/use-document')>()),
@@ -28,7 +29,10 @@ vi.mock('../../../../src/app/providers', () => ({ useBackendClient: () => ({}) }
 vi.mock('../../../../src/features/auth/use-account-profile', () => ({
   useAccountProfile: () => ({ data: { username: 'owner' } }),
 }));
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  clearNotifications();
+  vi.restoreAllMocks();
+});
 function show(ui: React.ReactNode) {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -76,11 +80,16 @@ it('preserves settings returnTo and ignores shortcut help during IME composition
   expect(navigate).toHaveBeenCalledWith('/settings?section=shortcuts&returnTo=%2Fagent');
 });
 
-it('shows the existing exported page count through the kit toaster after download', async () => {
+it('shows the exported page count through notifications after download', async () => {
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
   Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:test') });
   Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() });
-  show(<DataSettings />);
+  show(
+    <>
+      <NotificationViewport />
+      <DataSettings />
+    </>,
+  );
   await userEvent.click(screen.getByRole('button', { name: '导出…' }));
   await userEvent.click(await screen.findByRole('checkbox', { name: /导出测试页面/ }));
   await userEvent.click(screen.getByRole('button', { name: '下载 ZIP' }));

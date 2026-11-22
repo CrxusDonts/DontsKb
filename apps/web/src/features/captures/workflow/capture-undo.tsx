@@ -2,6 +2,7 @@ import { Button } from '@dontskb/ui/kit/button';
 import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { queryKeys } from '../../../app/query-keys';
 import { ToastNotice } from '../../../ui/toast-notice';
 import { type CaptureApi, type CaptureCard, captureKeys, toCaptureCard, useCaptureApi } from '../capture-api';
 import {
@@ -11,7 +12,7 @@ import {
   updateCaptureCaches,
 } from '../capture-cache';
 
-export const captureUndoKey = ['captures', 'undo'] as const;
+export const captureUndoKey = queryKeys.captures.undo;
 
 export type CaptureUndoAction = 'trash' | 'archive' | 'unarchive';
 
@@ -26,7 +27,7 @@ export function snapshotCapturePositions(client: QueryClient, id: string): Captu
   const positions: CapturePosition[] = [];
   for (const [key, data] of client.getQueriesData<{
     pages: { items: CaptureCard[]; nextCursor: string | null }[];
-  }>({ queryKey: ['captures', 'list'] })) {
+  }>({ queryKey: captureKeys.listRoot })) {
     data?.pages.forEach((page, pageIndex) =>
       page.items.forEach((capture, index) => {
         if (capture.id === id) {
@@ -98,7 +99,7 @@ export function CaptureUndoNotice({
               baseRevision: undo.capture.revision,
             });
       const card = toCaptureCard(detail);
-      await client.cancelQueries({ queryKey: ['captures', 'list'] });
+      await client.cancelQueries({ queryKey: captureKeys.listRoot });
       removeCaptureFromLists(client, card.id);
       restoreCapturePositions(client, undo.positions, card);
       updateCaptureCaches(client, detail);

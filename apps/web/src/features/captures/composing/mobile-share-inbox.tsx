@@ -15,7 +15,6 @@ import { type MobileShare, type MobileShareCheckpoint, submitMobileShare } from 
 /** Native inbox stays durable before login; nothing is sent without confirmation. */
 export function MobileShareInbox() {
   const client = useBackendClient();
-  const assetClient = useBackendClient();
   const [share, setShare] = useState<MobileShare | null>(null);
   const [identity, setIdentity] = useState<{ owner: string; label: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -110,7 +109,7 @@ export function MobileShareInbox() {
     const ownedShare = share;
     const current = activeGuard.current;
     try {
-      const assets = createAssetApi(assetClient);
+      const assets = createAssetApi(client);
       const writer = createCaptureWriterApi(client);
       await submitMobileShare(ownedShare, {
         owner: identity.owner,

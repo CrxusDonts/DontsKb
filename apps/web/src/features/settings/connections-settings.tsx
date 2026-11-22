@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Globe, Plug, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
+import { queryKeys } from '../../app/query-keys';
 import { getPlatform } from '../../platform/runtime';
 import { isImeComposing } from '../../ui/ime';
 import { SettingsListSkeleton } from '../../ui/settings-list-skeleton';
@@ -18,11 +19,9 @@ import { createToolServiceSettingsApi } from './tool-service-settings-api';
 export function ConnectionsSettings({
   conversation,
   focusPermissions = false,
-  close,
 }: {
   conversation?: string | undefined;
   focusPermissions?: boolean;
-  close: () => void;
 }) {
   const client = useBackendClient();
   const services = useMemo(() => createToolServiceSettingsApi(client), [client]);
@@ -41,7 +40,7 @@ export function ConnectionsSettings({
   }, [focusPermissions]);
   useEffect(positionPermissions, [positionPermissions, owner]);
   const conversations = useQuery({
-    queryKey: ['personal-agent', origin, owner, 'conversations'],
+    queryKey: queryKeys.personalAgent.conversations(origin, owner),
     queryFn: ({ signal }) => api.list(signal),
     enabled: !!owner,
   });
@@ -91,14 +90,7 @@ export function ConnectionsSettings({
         <ToolServiceSettingsPanel key={`services:${scope}`} api={services} scope={scope} />
       </div>
       <div ref={mcpRef}>
-        <ConnectionSettingsPanel
-          key={scope}
-          api={api}
-          scope={scope}
-          close={close}
-          presentation="page"
-          onReady={positionPermissions}
-        />
+        <ConnectionSettingsPanel key={scope} api={api} scope={scope} onReady={positionPermissions} />
       </div>
       <div ref={permissions}>
         <CapturePermissions
@@ -106,8 +98,6 @@ export function ConnectionsSettings({
           api={api}
           scope={scope}
           conversation={active}
-          close={close}
-          presentation="page"
           titleControl={
             <Select
               value={active ?? ''}

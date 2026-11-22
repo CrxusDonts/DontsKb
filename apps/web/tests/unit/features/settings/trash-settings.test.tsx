@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
-import { TrashSettings } from '../../../../src/features/settings/trash-settings';
+import { TrashBrowser } from '../../../../src/features/trash/trash-browser';
 import { captureDetailFixture, captureFixture } from '../captures/capture-fixture';
 
 it('restores both trash kinds inline and reports the restored items', async () => {
@@ -21,7 +21,7 @@ it('restores both trash kinds inline and reports the restored items', async () =
   const restored = vi.fn();
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <TrashSettings
+      <TrashBrowser
         api={{ list, restore }}
         captureApi={{ list: captureList, restore: captureRestore }}
         onRestored={restored}

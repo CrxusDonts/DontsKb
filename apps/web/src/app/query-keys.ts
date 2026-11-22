@@ -1,3 +1,12 @@
+import type { QueryClient } from '@tanstack/react-query';
+
+export interface CaptureListFilterKey {
+  view?: string | undefined;
+  kind?: string | undefined;
+  tag?: string | undefined;
+  q?: string | undefined;
+}
+
 export const queryKeys = {
   documents: {
     root: ['document'] as const,
@@ -33,10 +42,84 @@ export const queryKeys = {
     root: ['workspace-tags'] as const,
     matching: (prefix: string) => ['workspace-tags', prefix] as const,
   },
+  captures: {
+    root: ['captures'] as const,
+    tags: ['captures', 'tags'] as const,
+    stats: ['captures', 'stats'] as const,
+    listRoot: ['captures', 'list'] as const,
+    list: (filters: CaptureListFilterKey) =>
+      [
+        'captures',
+        'list',
+        {
+          view: filters.view ?? 'all',
+          kind: filters.kind ?? null,
+          tag: filters.tag?.trim() || null,
+          q: filters.q?.trim() ?? '',
+        },
+      ] as const,
+    detail: (id: string) => ['captures', 'detail', id] as const,
+    undo: ['captures', 'undo'] as const,
+  },
+  personalAgent: {
+    root: ['personal-agent'] as const,
+    scope: (origin: string, owner: string | undefined) => ['personal-agent', origin, owner] as const,
+    conversations: (origin: string, owner: string | undefined) =>
+      ['personal-agent', origin, owner, 'conversations'] as const,
+    modelCatalog: (origin: string, owner: string | undefined) =>
+      ['personal-agent', origin, owner, 'model-catalog'] as const,
+    conversationModel: (origin: string, owner: string | undefined, conversationId: string | null) =>
+      ['personal-agent', origin, owner, 'conversation-model', conversationId] as const,
+  },
   settings: ['settings'] as const,
   authDevices: ['auth-devices'] as const,
   deviceAuthorization: (userCode: string | undefined) => ['device-authorization', userCode] as const,
 } as const;
+
+const documentMutationInvalidationKeys = {
+  import: [
+    queryKeys.documents.tree,
+    queryKeys.search.root,
+    queryKeys.workspaceTags.root,
+    queryKeys.documents.tagsRoot,
+    queryKeys.documents.backlinksRoot,
+  ],
+  trash: [
+    queryKeys.documents.tree,
+    queryKeys.navigation.root,
+    queryKeys.search.root,
+    queryKeys.workspaceTags.root,
+    queryKeys.documents.tagsRoot,
+    queryKeys.documents.backlinksRoot,
+    queryKeys.documents.allDocsRoot,
+    queryKeys.documents.trash,
+  ],
+  restore: [
+    queryKeys.documents.tree,
+    queryKeys.documents.trash,
+    queryKeys.documents.root,
+    queryKeys.navigation.root,
+    queryKeys.search.root,
+    queryKeys.workspaceTags.root,
+    queryKeys.documents.tagsRoot,
+    queryKeys.documents.backlinksRoot,
+  ],
+} as const;
+
+export type DocumentMutationInvalidationKind = keyof typeof documentMutationInvalidationKeys;
+
+export function invalidateDocumentMutationQueries(
+  queryClient: QueryClient,
+  kind: DocumentMutationInvalidationKind,
+  options?: { throwOnError?: boolean; settle?: boolean },
+): Promise<unknown> {
+  const calls = documentMutationInvalidationKeys[kind].map(queryKey =>
+    options?.throwOnError
+      ? queryClient.invalidateQueries({ queryKey }, { throwOnError: true })
+      : queryClient.invalidateQueries({ queryKey }),
+  );
+  return options?.settle ? Promise.allSettled(calls) : Promise.all(calls);
+}
 
 export const workspaceContentQueryRoots = new Set<string>([
   queryKeys.documents.root[0],

@@ -2,7 +2,7 @@ import { BackendApiError, type BackendComponents } from '@dontskb/api-client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
-import { workspaceContentQueryRoots } from '../../../app/query-keys';
+import { queryKeys, workspaceContentQueryRoots } from '../../../app/query-keys';
 import { getPlatform } from '../../../platform/runtime';
 import { useAccountId } from '../../auth/account-scope';
 import { authenticatedFetch } from '../../auth/auth-client';
@@ -40,7 +40,7 @@ export function usePersonalAgent(
   const profileApi = useMemo(() => createModelProfilesApi(backend), [backend]);
   const skillsApi = useMemo(() => createAgentSkillsApi(backend, authenticatedFetch, origin), [backend, origin]);
   const cache = useQueryClient();
-  const scope = ['personal-agent', origin, owner] as const;
+  const conversationsQueryKey = queryKeys.personalAgent.conversations(origin, owner);
 
   const selectionKey = JSON.stringify([
     'dontskb:personal-agent-selected:v1',
@@ -59,7 +59,7 @@ export function usePersonalAgent(
       snapshot.tasks.some(task => activeTaskStatuses.has(task.status)),
   );
   const list = useQuery({
-    queryKey: [...scope, 'conversations'],
+    queryKey: conversationsQueryKey,
     queryFn: ({ signal }) => api.list(signal),
     enabled: !!owner,
     staleTime: 15_000,
@@ -69,7 +69,7 @@ export function usePersonalAgent(
     refetchIntervalInBackground: false,
   });
   const catalog = useQuery({
-    queryKey: [...scope, 'model-catalog'],
+    queryKey: queryKeys.personalAgent.modelCatalog(origin, owner),
     queryFn: async ({ signal }) => {
       let page = await profileApi.list(undefined, signal);
       const all = [...page.items];
@@ -84,7 +84,7 @@ export function usePersonalAgent(
     enabled: !!owner,
   });
 
-  const modelQueryKey = [...scope, 'conversation-model', conversationId] as const;
+  const modelQueryKey = queryKeys.personalAgent.conversationModel(origin, owner, conversationId);
   const conversationModel = useQuery({
     queryKey: modelQueryKey,
     queryFn: async ({ signal }) => {
@@ -276,7 +276,7 @@ export function usePersonalAgent(
         ? await api.create(intent.operationId, intent.initialModelSelection)
         : await api.create(intent.operationId);
       if (localStorage.getItem(key) === encoded) localStorage.removeItem(key);
-      await cache.invalidateQueries({ queryKey: [...scope, 'conversations'] });
+      await cache.invalidateQueries({ queryKey: conversationsQueryKey });
       if (!isCurrentAction()) return;
       selectConversation(conversation.id);
       return conversation.id;
@@ -326,7 +326,7 @@ export function usePersonalAgent(
           options?.skillIds,
         );
       if (isOwned() && selection.current === id) setReconnect(value => value + 1);
-      void cache.invalidateQueries({ queryKey: [...scope, 'conversations'] });
+      void cache.invalidateQueries({ queryKey: conversationsQueryKey });
       return true;
     } catch (error) {
       if (!isOwned()) return definitelyRejected(error) ? 'rejected' : false;

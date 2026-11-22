@@ -6,8 +6,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { authSession } from '../../../../src/features/auth/auth-client';
 import { DocumentEditor } from '../../../../src/features/editor/document-editor';
 
-vi.mock('../../../../src/features/html/html-draft-account', () => ({
-  getHtmlDraftAccount: async () => 'html-entry-account',
+vi.mock('../../../../src/features/auth/draft-account', () => ({
+  getDraftAccount: async () => 'html-entry-account',
 }));
 
 const asset = {

@@ -8,8 +8,6 @@ import { documentTreeQueryKey } from '../../workspace/tree/use-document-tree';
 import { type DocumentApi, useDocumentApi } from '../use-document';
 import { PageCreation } from './page-creation';
 
-export { documentTreeQueryKey } from '../../workspace/tree/use-document-tree';
-
 export async function createPage({
   api,
   queryClient,
@@ -42,7 +40,7 @@ export async function createPage({
     const nextPosition = siblingPositions.length > 0 ? Math.max(...siblingPositions) + 1 : 0;
     const optimisticItem: DocumentTreeItem = {
       id: document.id,
-      ...(document.ownerId === undefined ? {} : { ownerId: document.ownerId, workspaceId: document.ownerId }),
+      ...(document.ownerId === undefined ? {} : { ownerId: document.ownerId }),
       title: document.title,
       parentId,
       position: nextPosition,

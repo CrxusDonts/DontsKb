@@ -9,16 +9,12 @@ export function CapturePermissions({
   api,
   conversation,
   scope,
-  close,
-  presentation = 'dialog',
   titleControl,
   emptyState,
 }: {
   api: PersonalAgentApi;
   conversation: string | undefined;
   scope: string;
-  close: () => void;
-  presentation?: 'dialog' | 'page';
   titleControl?: ReactNode;
   emptyState?: ReactNode;
 }) {
@@ -26,8 +22,6 @@ export function CapturePermissions({
     <AgentSettingsSurface
       title="收集授权"
       description="仅允许此设备、此会话接下来一小时内受理的任务，新建未发布的纯文字条目。不会修改已有内容、创建链接或附加文件。随时可撤销，其他设备不继承授权。"
-      presentation={presentation}
-      close={close}
       titleControl={titleControl}
     >
       {conversation ? (

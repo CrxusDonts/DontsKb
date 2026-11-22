@@ -2,7 +2,7 @@ import { Segmented } from '@dontskb/ui/kit/segmented';
 import { type ComponentProps, type ReactNode, useState } from 'react';
 import Markdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { readableParagraphs } from '../../messages/readable-paragraphs';
+import { readableParagraphs } from '../../../../ui/readable-paragraphs';
 import { CodeTextPreview } from './code-text-preview';
 import { truncatePreviewText } from './file-loader';
 

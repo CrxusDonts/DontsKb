@@ -126,7 +126,6 @@ export function ContextAgentSidebar({
   captures?: { id: string; title: string; revision: number }[] | undefined;
   onClose: () => void;
   onOpenFullPage?: ((href: string) => void) | undefined;
-  onOpenSettings?: ((href: string) => void) | undefined;
   beforeConfirm?: ((id: string) => Promise<boolean>) | undefined;
   onInsertToDocument?: AgentConversationProps['onInsertToDocument'];
   onCreatePageFromAnswer?: AgentConversationProps['onCreatePageFromAnswer'];

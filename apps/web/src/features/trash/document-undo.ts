@@ -4,7 +4,6 @@ export const documentUndoQueryKey = ['document-trash', 'undo'] as const;
 export interface DocumentUndo {
   token: string;
   documentId: string;
-  workspaceId?: string;
   accountId?: string | undefined;
   title: string;
   revision: number;
@@ -16,7 +15,7 @@ export interface DocumentUndo {
 }
 export function publishDocumentUndo(
   client: QueryClient,
-  receipt: Pick<DocumentUndo, 'documentId' | 'workspaceId' | 'accountId' | 'title' | 'revision'>,
+  receipt: Pick<DocumentUndo, 'documentId' | 'accountId' | 'title' | 'revision'>,
 ): void {
   client.setQueryDefaults(documentUndoQueryKey, { gcTime: Infinity });
   client.setQueryData<DocumentUndo>(documentUndoQueryKey, {

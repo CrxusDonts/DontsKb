@@ -29,14 +29,13 @@ export function MemorySettingsPanel({
   api,
   scope,
   conversation,
-  close,
-  presentation = 'dialog',
 }: {
   api: PersonalAgentApi;
   scope: string;
   conversation: string | null;
-  close: () => void;
-  presentation?: 'dialog' | 'page';
+  /** Temporary optional compat until post-merge cleanup of tests/e2e/fixtures/agent-preferences.tsx. */
+  close?: (() => void) | undefined;
+  presentation?: 'page' | undefined;
 }) {
   const key = JSON.stringify(['dontskb:memory-intent:v1', scope]);
   const [rows, setRows] = useState<Memory[]>([]),
@@ -185,8 +184,6 @@ export function MemorySettingsPanel({
     <AgentSettingsSurface
       title="长期记忆"
       description="让 Agent 记住你的偏好，供之后的对话使用。关闭后已保存的记忆仍会保留。"
-      presentation={presentation}
-      close={close}
     >
       <SettingsRow
         label="启用长期记忆"

@@ -19,20 +19,17 @@ import { createCaptureApi } from '../../captures/capture-api';
 import type { AgentInsertMode } from '../../editor/selection/ask-agent-context';
 import { type ExternalReviewHost, ReviewHost } from '../approval/review-host';
 import { AgentComposer, type SendOptions } from '../composer/agent-composer';
+import {
+  copyAgentDraftSnapshot,
+  resolveModelSettingsHref,
+  settleMigratedAgentDraft,
+} from '../composer/agent-draft-storage';
 import { TaskRow } from '../messages/task-row';
 import type { PersonalTask } from '../runtime/task-stream';
 import type { usePersonalAgent } from '../runtime/use-personal-agent';
 import { AgentMessagesSkeleton } from './agent-route-loading';
 import type { AgentDocumentWorkflow, AgentSelection } from './agent-selection';
 import type { ConversationFocusTarget } from './conversation-location';
-
-function resolveModelSettingsHref(): string {
-  const path =
-    typeof window !== 'undefined' && window.location.pathname && window.location.pathname !== '/'
-      ? window.location.pathname
-      : '/agent';
-  return `/settings?section=models&returnTo=${encodeURIComponent(path)}`;
-}
 
 export interface AgentConversationProps {
   layout?: 'page' | 'panel' | undefined;
@@ -385,7 +382,6 @@ function AgentConversationContent({
     if (agent.conversationId) return agent.send(operationId, goal, options);
     if (creating.current) return false;
     creating.current = true;
-    const prevKey = `dontskb:personal-agent-draft:v2:${composerScope}`;
     let createdId: string | undefined;
     try {
       const effectiveSelection = agent.pendingCreate ? agent.pendingCreate.initialModelSelection : initialSelection;
@@ -397,21 +393,8 @@ function AgentConversationContent({
       const stillPendingCreate = agent.hasPendingCreate ? agent.hasPendingCreate() : !!agent.pendingCreate;
       return stillPendingCreate ? false : 'rejected';
     }
-    const nextKey = `dontskb:personal-agent-draft:v2:${JSON.stringify([agent.origin, agent.owner, createdId])}`;
-    const migratedRaw = (() => {
-      try {
-        return localStorage.getItem(prevKey);
-      } catch {
-        return null;
-      }
-    })();
-    if (migratedRaw) {
-      try {
-        localStorage.setItem(nextKey, migratedRaw);
-      } catch {
-        /* Preserve draft storage safely. */
-      }
-    }
+    const nextScope = JSON.stringify([agent.origin, agent.owner, createdId]);
+    const migratedRaw = copyAgentDraftSnapshot(composerScope, nextScope);
     setDraftSendingConversationId(createdId);
     setDraftSyncSeq(value => value + 1);
     const nextOptions = options ? { ...options, expectedSelectionRevision: undefined } : undefined;
@@ -424,40 +407,13 @@ function AgentConversationContent({
       setDraftSendingConversationId(prev => (prev === createdId ? null : prev));
     }
     const switched = latestConversationIdRef.current === createdId;
-    if (migratedRaw) {
-      try {
-        const currentNext = localStorage.getItem(nextKey);
-        if (currentNext === migratedRaw) {
-          const parsed = JSON.parse(migratedRaw) as { sendMode?: 'queue' | 'steer'; operationId?: string };
-          if (outcome === true) {
-            localStorage.setItem(
-              nextKey,
-              JSON.stringify({
-                text: '',
-                sendMode: parsed.sendMode,
-                inputAssets: [],
-                selectedSkills: [],
-                options: { contexts: [], captures: [] },
-              }),
-            );
-          } else if (outcome === 'rejected') {
-            delete parsed.operationId;
-            localStorage.setItem(nextKey, JSON.stringify(parsed));
-          }
-        }
-        if (outcome === true || switched) {
-          localStorage.removeItem(prevKey);
-        }
-      } catch {
-        /* Draft cleanup is best-effort. */
-      }
-    } else if (outcome === true || switched) {
-      try {
-        localStorage.removeItem(prevKey);
-      } catch {
-        /* Draft cleanup is best-effort. */
-      }
-    }
+    settleMigratedAgentDraft({
+      fromScope: composerScope,
+      toScope: nextScope,
+      migratedRaw,
+      outcome,
+      switched,
+    });
     setDraftSyncSeq(value => value + 1);
     return outcome;
   }

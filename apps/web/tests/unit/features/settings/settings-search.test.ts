@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { settingsSections } from '../../../../src/features/settings/settings-navigation';
 import {
-  agentSettingsHref,
   initialSettingsSection,
   parseSettingsSearch,
   settingsSectionSearch,
@@ -35,9 +34,6 @@ describe('settings navigation search', () => {
   });
   it('only carries validated local context and supported tabs', () => {
     expect(parseSettingsSearch({ section: 'invalid', tab: 'invalid', conversation: '../owner' })).toEqual({});
-    expect(agentSettingsHref('conversation-1', '/captures/card-1')).toBe(
-      '/settings?section=agent&tab=memory&returnTo=%2Fcaptures%2Fcard-1&conversation=conversation-1',
-    );
   });
   it.each([
     ['connections', 'agent', 'Agent'],

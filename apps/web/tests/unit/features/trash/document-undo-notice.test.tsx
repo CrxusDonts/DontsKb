@@ -12,7 +12,7 @@ afterEach(() => {
 function setup() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const api: TrashApi = { list: vi.fn(), trash: vi.fn(), restore: vi.fn(async () => ({ revision: 51 })) };
-  publishDocumentUndo(client, { documentId: 'parent', workspaceId: 'workspace', title: '父页面', revision: 41 });
+  publishDocumentUndo(client, { documentId: 'parent', accountId: 'account', title: '父页面', revision: 41 });
   const view = () => (
     <QueryClientProvider client={client}>
       <DocumentUndoNotice api={api} />

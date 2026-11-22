@@ -234,9 +234,8 @@ function OwnedCaptureComposer({
 
   const router = useRouter({ warn: false });
   const client = useBackendClient();
-  const assetClient = useBackendClient();
   const api = useMemo(() => override ?? createCaptureWriterApi(client), [client, override]);
-  const assets = useMemo(() => assetOverride ?? createAssetApi(assetClient), [assetClient, assetOverride]);
+  const assets = useMemo(() => assetOverride ?? createAssetApi(client), [client, assetOverride]);
   const input = useRef<HTMLTextAreaElement>(null);
   const tagComposing = useRef(false);
   const [more, setMore] = useState(false);

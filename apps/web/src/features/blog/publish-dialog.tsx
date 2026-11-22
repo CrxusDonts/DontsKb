@@ -90,8 +90,6 @@ export function PublishAction({
   const [resultUrl, setResultUrl] = useState<string | null>(null);
   const inputs = useRef({ metadata, post, beforePublish });
   inputs.current = { metadata, post, beforePublish };
-  const article = useRef({ title, content });
-  article.current = { title, content };
   const flow = useMemo(
     () =>
       new PublishFlow(

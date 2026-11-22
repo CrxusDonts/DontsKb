@@ -33,6 +33,7 @@ import {
 import Markdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { formatAssetSize } from '../../../ui/format-bytes';
+import { readableParagraphs } from '../../../ui/readable-paragraphs';
 import type { AgentInsertMode } from '../../editor/selection/ask-agent-context';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import type { ActionOutcome } from '../runtime/operation-outcome';
@@ -41,20 +42,11 @@ import { detectPreviewKind } from '../workspace/previewers/file-loader';
 import { isPrimaryDeliverableOutput } from '../workspace/workspace-state';
 import type { ExecutionApi } from './execution-item';
 import { MaterialViewer, materialCardIcon } from './material-viewer';
-import { readableParagraphs } from './readable-paragraphs';
 import { QueuedTaskEditor, TaskBanner } from './task-banner';
 import { TaskProgress } from './task-progress';
 
 type Material = PersonalTask['materials'][number];
 const prefix = 'dontskb-material:';
-export const taskKindLabels = {
-  agent: '助手',
-  answer: '回答',
-  research: '研究',
-  edit: '修改文章',
-  collect: '收集',
-  action: '调用服务',
-};
 function CopyButton({ text, label }: { text: string; label: string }) {
   const [state, setState] = useState<'idle' | 'copied' | 'error'>('idle');
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -358,13 +350,11 @@ function describeSource(material: Material): {
 }
 
 function SourceChip({ material, number, open }: { material: Material; number: number; open: () => void }) {
-  const card = material.card ?? null;
   const Icon = materialCardIcon(material);
   const { chipLabel, fullLabel } = describeSource(material);
   return (
     <button
       type="button"
-      data-card-kind={card?.kind ?? 'legacy'}
       aria-label={`来源 ${number}：${fullLabel}`}
       title={fullLabel}
       onClick={event => {
@@ -386,13 +376,11 @@ function SourceChip({ material, number, open }: { material: Material; number: nu
 }
 
 function SourceListRow({ material, number, open }: { material: Material; number: number; open: () => void }) {
-  const card = material.card ?? null;
   const Icon = materialCardIcon(material);
   const { primary, secondary, fullLabel } = describeSource(material);
   return (
     <button
       type="button"
-      data-card-kind={card?.kind ?? 'legacy'}
       aria-label={`来源 ${number}：${fullLabel}`}
       title={fullLabel}
       onClick={event => {

@@ -30,7 +30,6 @@ import {
   type ToolSession,
   takeCaptureText,
 } from './tool-bridge';
-import '../../styles/base.css';
 
 function CompactDocumentChrome(props: WorkspaceShellProps) {
   useEffect(() => {

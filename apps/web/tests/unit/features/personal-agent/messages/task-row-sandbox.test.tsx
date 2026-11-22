@@ -4,7 +4,6 @@ import { TaskRow } from '../../../../../src/features/personal-agent/messages/tas
 import type { PersonalTask } from '../../../../../src/features/personal-agent/runtime/task-stream';
 
 vi.mock('../../../../../src/features/personal-agent/messages/task-message', () => ({
-  taskKindLabels: { agent: '个人 Agent' },
   TaskMessage: ({ executionActions }: { executionActions: React.ReactNode }) => <div>{executionActions}</div>,
 }));
 for (const [status, label] of [

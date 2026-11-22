@@ -64,7 +64,6 @@ const post = {
     downloadAssetIds: [],
   },
   revision: 3,
-  currentVersion: 1,
   status: 'published',
   slug: 'published',
 };
@@ -420,7 +419,6 @@ it('locks management tabs during tag refresh and restores them after the read fi
       ...post,
       status: 'published' as const,
       publishedAt: '2026-10-07T00:00:00.000Z',
-      updatedAt: null,
       metadata: { ...post.metadata, tags: [{ name: '写作', slug: 'writing' }] },
     },
   ];

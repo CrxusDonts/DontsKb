@@ -137,7 +137,7 @@ export function CaptureInbox({
         });
       }
       void client.invalidateQueries({
-        queryKey: ['captures', 'list'],
+        queryKey: captureKeys.listRoot,
         predicate: query => {
           const filter = query.queryKey[2] as { view?: CaptureView } | undefined;
           const queryView = filter?.view ?? 'all';

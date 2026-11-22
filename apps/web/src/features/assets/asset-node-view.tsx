@@ -15,8 +15,6 @@ import { useAssetContent, useProtectedImage } from './asset-content';
 import { ImagePresentationFrame } from './image-controls';
 import '../editor/editor-content.css';
 
-export { formatAssetSize };
-
 export const ImageReplacementServicesContext = createContext<{
   assetApi: AssetApi;
   onPending: (blockId: string, pending: boolean) => void;

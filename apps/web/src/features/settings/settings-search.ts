@@ -27,10 +27,6 @@ export function parseSettingsSearch(search: Record<string, unknown>): SettingsSe
     ...(conversation ? { conversation } : {}),
   };
 }
-export function agentSettingsHref(conversation: string | null, returnTo: string) {
-  const search = parseSettingsSearch({ section: 'agent', tab: 'memory', conversation, returnTo });
-  return '/settings?' + new URLSearchParams(search).toString();
-}
 export function initialSettingsSection(section: SettingsSearch['section']): SettingsSection {
   const category = settingsCategories.find(category => category.slug === section);
   return category?.label ?? '通用';

@@ -59,9 +59,8 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
     }
   }, [viewStorageKey]);
   const client = useBackendClient();
-  const assetClient = useBackendClient();
   const api = useMemo(() => createBlogApi(client), [client]);
-  const assets = useMemo(() => createAssetApi(assetClient), [assetClient]);
+  const assets = useMemo(() => createAssetApi(client), [client]);
   const [tab, setTab] = useState<ManagementTab>(
     initialTab ?? (['site', 'posts', 'tags'].includes(restored?.tab) ? restored.tab : 'site'),
   );
@@ -292,7 +291,6 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
           ...post,
           revision: receipt.revision,
           status: receipt.status,
-          currentVersion: receipt.version,
         };
         return current.some(value => value.id === receipt.ownerId)
           ? current.map(value => (value.id === receipt.ownerId ? updated : value))

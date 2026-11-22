@@ -571,16 +571,14 @@ it('renders all MaterialCardKind variants without N+1 reads and opens structured
   fireEvent.click(toggle);
   expect(toggle).toHaveAttribute('aria-expanded', 'true');
 
-  const buttons = within(sources)
-    .getAllByRole('button')
-    .filter(btn => btn.hasAttribute('data-card-kind'));
-  expect(buttons.map(btn => btn.getAttribute('data-card-kind'))).toEqual([
-    'web_search',
-    'document',
-    'capture',
-    'web_page',
-    'mcp',
-    'text',
+  const buttons = within(sources).getAllByRole('button', { name: /^来源 \d+：/ });
+  expect(buttons.map(btn => btn.getAttribute('aria-label'))).toEqual([
+    '来源 1：Tavily 网络搜索 · gist.github.com · 2 个来源',
+    '来源 2：架构文档 · 修订 v3',
+    '来源 3：灵感收集 · 收集卡片',
+    '来源 4：网页正文提取 · docs.example.com',
+    '来源 5：GitHub Issues 查询 · github · list_issues',
+    '来源 6：纯文本材料',
   ]);
   expect(within(sources).getByText('gist.github.com · 2 个来源')).toBeVisible();
   expect(within(sources).getByText('docs.example.com')).toBeVisible();
@@ -690,9 +688,7 @@ it('collapses many legacy Tavily sources into one compact disclosure and strips 
 
   fireEvent.click(toggle);
   expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  const rows = within(sources)
-    .getAllByRole('button')
-    .filter(btn => btn.hasAttribute('data-card-kind'));
+  const rows = within(sources).getAllByRole('button', { name: /^来源 \d+：/ });
   expect(rows).toHaveLength(12);
   expect(rows[0]).toHaveTextContent('网络搜索');
   expect(rows[0]).toHaveTextContent('1,000 字');

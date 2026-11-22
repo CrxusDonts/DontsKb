@@ -14,10 +14,10 @@ import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from '@tip
 import { Code, Download, Ellipsis, Maximize2, Pause, Pencil, Play, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { getPlatform } from '../../platform/runtime';
+import { formatAssetSize } from '../../ui/format-bytes';
 import { isImeComposing } from '../../ui/ime';
 import type { AssetApi } from '../assets/asset-api';
 import { useAssetContent } from '../assets/asset-content';
-import { formatAssetSize } from '../assets/asset-node-view';
 import { ImagePresentationFrame } from '../assets/image-controls';
 import { authSession } from '../auth/auth-client';
 import { useEditorEditable } from '../editor/editability-context';

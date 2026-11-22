@@ -34,12 +34,10 @@ export function HtmlPageDialog({
     staleTime: 30_000,
   });
   const items = (tree.data ?? []) as readonly DocumentTreeItem[];
-  const destinations = items
-    .filter(item => item.workspaceId === workspaceId)
-    .map(item => ({
-      id: item.id,
-      title: [...documentAncestors(items, item.id).map(parent => parent.title), item.title].join(' / '),
-    }));
+  const destinations = items.map(item => ({
+    id: item.id,
+    title: [...documentAncestors(items, item.id).map(parent => parent.title), item.title].join(' / '),
+  }));
   const createdId = useRef<string | null>(null);
   const submit = async (attrs: HtmlEmbedAttributes, draft: HtmlDraft) => {
     const operationId = draft.creationId ?? crypto.randomUUID();

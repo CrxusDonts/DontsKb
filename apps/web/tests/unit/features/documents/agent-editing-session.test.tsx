@@ -2,10 +2,10 @@ import { createEmptyDocument } from '@dontskb/editor';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { useDocumentEditingSession } from '../../../../src/features/documents/editing/use-document-editing-session';
 import { DraftStore } from '../../../../src/features/documents/editing/draft-store';
-import type { DocumentApi, DocumentSnapshot } from '../../../../src/features/documents/use-document';
 import type { ConfirmedExternalWrite } from '../../../../src/features/documents/editing/use-document-editing-session';
+import { useDocumentEditingSession } from '../../../../src/features/documents/editing/use-document-editing-session';
+import type { DocumentApi, DocumentSnapshot } from '../../../../src/features/documents/use-document';
 
 afterEach(cleanup);
 function setup() {
@@ -143,5 +143,5 @@ it('blocks revision-changing actions while the confirmed operation remains unres
   view.rerender({ application: view.application });
   await expect(view.result.current.restoreHistory('version')).rejects.toThrow('尚待核实');
   await expect(view.result.current.beforeTrash()).rejects.toThrow('尚待核实');
-  await expect(view.result.current.trashDocument([])).rejects.toThrow('尚待核实');
+  await expect(view.result.current.trashDocument()).rejects.toThrow('尚待核实');
 });

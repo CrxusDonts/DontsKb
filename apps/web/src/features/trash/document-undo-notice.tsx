@@ -1,8 +1,8 @@
+import { Button } from '@dontskb/ui/kit/button';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo } from 'react';
 import { useBackendClient } from '../../app/providers';
-import { queryKeys } from '../../app/query-keys';
-import { Button } from '@dontskb/ui/kit/button';
+import { invalidateDocumentMutationQueries } from '../../app/query-keys';
 import { ToastNotice } from '../../ui/toast-notice';
 import { type DocumentUndo, documentUndoQueryKey } from './document-undo';
 import { createTrashApi, type TrashApi } from './trash-api';
@@ -57,18 +57,7 @@ export function DocumentUndoNotice({
     // The server has confirmed restore. A subsequent refresh failure must not
     // offer the same obsolete revision as another lifecycle mutation.
     dismiss(receipt.token);
-    await Promise.allSettled(
-      [
-        queryKeys.documents.tree,
-        queryKeys.documents.trash,
-        queryKeys.documents.root,
-        queryKeys.navigation.root,
-        queryKeys.search.root,
-        queryKeys.workspaceTags.root,
-        queryKeys.documents.tagsRoot,
-        queryKeys.documents.backlinksRoot,
-      ].map(queryKey => client.invalidateQueries({ queryKey })),
-    );
+    await invalidateDocumentMutationQueries(client, 'restore', { settle: true });
     onOpenDocument?.(receipt.documentId);
   };
   return (
@@ -82,7 +71,7 @@ export function DocumentUndoNotice({
       }
     >
       {error ?? `“${undo.title}”已移入回收站`}
-      <span className="block text-muted">撤销会将此页面恢复到工作区顶层；之后也可从回收站恢复。</span>
+      <span className="block text-kb-fg-muted">撤销会将此页面恢复到工作区顶层；之后也可从回收站恢复。</span>
     </ToastNotice>
   );
 }

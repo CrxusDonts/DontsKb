@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { readableParagraphs } from '../../../../../src/features/personal-agent/messages/readable-paragraphs';
+import { readableParagraphs } from '../../../../../src/ui/readable-paragraphs';
 
 it('preserves English text while separating long prose and leaves code blocks untouched', () => {
   const text = 'This is a long explanation with enough detail to make a readable paragraph. '.repeat(6);

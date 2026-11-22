@@ -4,12 +4,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { FileText, Image, Inbox, Lightbulb, Link, Quote, RotateCw } from 'lucide-react';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
-import { queryKeys } from '../../app/query-keys';
+import { invalidateDocumentMutationQueries, queryKeys } from '../../app/query-keys';
 import { EmptyState } from '../../ui/empty-state';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { type CaptureApi, type CaptureCard, captureKeys, createCaptureApi } from '../captures/capture-api';
 import { captureCardCopy } from '../captures/listing/capture-copy';
-import { documentTreeQueryKey } from '../workspace/tree/use-document-tree';
 import { createTrashApi, type TrashApi, type TrashedDocument } from './trash-api';
 
 export const trashQueryKey = queryKeys.documents.trash;
@@ -183,16 +182,7 @@ export function TrashBrowser({ api, captureApi, onRestored }: TrashBrowserProps)
     updateLoadState('pages', { error: null });
     try {
       await trashApi.restore(item.id, item.revision);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: documentTreeQueryKey }),
-        queryClient.invalidateQueries({ queryKey: trashQueryKey }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.documents.root }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.navigation.root }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.search.root }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.workspaceTags.root }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.documents.tagsRoot }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.documents.backlinksRoot }),
-      ]);
+      await invalidateDocumentMutationQueries(queryClient, 'restore');
       setItems(current => current.filter(entry => entry.id !== item.id));
       onRestored?.(item);
       await reload('pages');

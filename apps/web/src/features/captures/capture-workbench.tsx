@@ -12,16 +12,7 @@ import { Segmented } from '@dontskb/ui/kit/segmented';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { Search, Shuffle, X } from 'lucide-react';
-import {
-  type ComponentProps,
-  type ComponentType,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { isImeComposing } from '../../ui/ime';
 import { InlineNotice } from '../../ui/inline-notice';
 import { ContextAgentSidebar } from '../personal-agent/agent-panel';
@@ -52,13 +43,6 @@ import {
 } from './listing/capture-filter-model';
 import { CaptureInbox } from './listing/capture-inbox';
 import { CaptureUndoNotice, captureUndoKey, snapshotCapturePositions } from './workflow/capture-undo';
-
-// Sibling `fix-web-agent-settings` is adding `onOpenFullPage` to `ContextAgentSidebar` in parallel;
-// widen the parameter type contravariantly so both pre-merge and post-merge typecheck cleanly.
-type EmbeddedCaptureAgentProps = ComponentProps<typeof ContextAgentSidebar> & {
-  onOpenFullPage?: ((href: string) => void) | undefined;
-};
-const CaptureContextAgentSidebar: ComponentType<EmbeddedCaptureAgentProps> = ContextAgentSidebar;
 
 type CaptureLayoutMode = 'masonry' | 'list';
 const LAYOUT_STORAGE_KEY = 'dontskb:capture-layout';
@@ -401,7 +385,7 @@ export function CaptureWorkbench({
   const useDialogDetail = Boolean(activeId && !useInlineSplitPane);
 
   const agentPanel = agentCapture ? (
-    <CaptureContextAgentSidebar
+    <ContextAgentSidebar
       embedded
       capture={agentCapture}
       onOpenFullPage={href => {

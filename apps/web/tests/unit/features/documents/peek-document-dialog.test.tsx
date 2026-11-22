@@ -184,4 +184,56 @@ describe('PeekDocumentDialog', () => {
     expect(coloredText).toHaveAttribute('data-text-color', '#326b46');
     expect(coloredText.closest('mark')).toHaveAttribute('data-color', '#dcecdf');
   });
+
+  it('renders ancestor path for server-shaped tree nodes that omit workspaceId', async () => {
+    const api = makeApi({
+      listDocumentTree: vi.fn(async () => [
+        {
+          id: 'doc-root',
+          title: '知识库总览',
+          parentId: null,
+          position: 0,
+          sortOrder: '00000000',
+          manualSortOrder: true,
+        },
+        {
+          id: 'doc-parent',
+          title: '产品方案',
+          parentId: 'doc-root',
+          position: 0,
+          sortOrder: '00000000',
+          manualSortOrder: true,
+        },
+        {
+          id: 'doc-child',
+          title: '目标预览文档',
+          parentId: 'doc-parent',
+          position: 0,
+          sortOrder: '00000000',
+          manualSortOrder: true,
+        },
+      ]),
+    });
+    const tagsApi: DocumentTagsApi = {
+      listWorkspaceTags: vi.fn(async () => []),
+      listDocumentTags: vi.fn(async () => []),
+      replaceDocumentTags: vi.fn(async () => []),
+    };
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <PeekDocumentDialog
+          documentId="doc-child"
+          api={api}
+          tagsApi={tagsApi}
+          workspaceId="account-scope"
+          onClose={vi.fn()}
+          onOpenFullPage={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByText('知识库总览 / 产品方案')).toBeVisible());
+  });
 });

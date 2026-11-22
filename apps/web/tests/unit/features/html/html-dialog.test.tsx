@@ -3,11 +3,11 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { AssetUploadOptions } from '../../../../src/features/assets/asset-api';
+import { getDraftAccount } from '../../../../src/features/auth/draft-account';
 import { HtmlDialog } from '../../../../src/features/html/html-dialog';
-import { getHtmlDraftAccount } from '../../../../src/features/html/html-draft-account';
 import { HtmlDraftStore } from '../../../../src/features/html/html-draft-store';
 
-vi.mock('../../../../src/features/html/html-draft-account', () => ({ getHtmlDraftAccount: vi.fn() }));
+vi.mock('../../../../src/features/auth/draft-account', () => ({ getDraftAccount: vi.fn() }));
 const asset = {
   id: '00000000-0000-4000-8000-000000000001',
   filename: 'content.html',
@@ -409,18 +409,18 @@ it('retains the pending creation lock when persisting a definitive rejection fai
 it('restores default HTML drafts only for the authenticated account that wrote them', async () => {
   const key = 'account-scope:' + crypto.randomUUID();
   const close = vi.fn();
-  vi.mocked(getHtmlDraftAccount).mockResolvedValue('account-a');
+  vi.mocked(getDraftAccount).mockResolvedValue('account-a');
   const props = { draftKey: key, assetApi: { upload: vi.fn() }, onSubmit: vi.fn(), onClose: close };
   let result = render(<HtmlDialog {...props} />);
   fireEvent.change(await openCodeInput(), { target: { value: '<h1>账号 A 私有内容</h1>' } });
   fireEvent.click(screen.getByRole('button', { name: '关闭 HTML 窗口' }));
   await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
   result.unmount();
-  vi.mocked(getHtmlDraftAccount).mockResolvedValue('account-b');
+  vi.mocked(getDraftAccount).mockResolvedValue('account-b');
   result = render(<HtmlDialog {...props} />);
   expect(await openCodeInput()).toHaveValue('');
   result.unmount();
-  vi.mocked(getHtmlDraftAccount).mockResolvedValue('account-a');
+  vi.mocked(getDraftAccount).mockResolvedValue('account-a');
   render(<HtmlDialog {...props} />);
   await openCodeInput();
   expect(await screen.findByDisplayValue('<h1>账号 A 私有内容</h1>')).toBeVisible();
@@ -428,7 +428,7 @@ it('restores default HTML drafts only for the authenticated account that wrote t
 
 it('does not reveal account drafts when identity lookup completes after cancellation', async () => {
   let complete!: (value: string) => void;
-  vi.mocked(getHtmlDraftAccount).mockImplementation(
+  vi.mocked(getDraftAccount).mockImplementation(
     () =>
       new Promise(resolve => {
         complete = resolve;

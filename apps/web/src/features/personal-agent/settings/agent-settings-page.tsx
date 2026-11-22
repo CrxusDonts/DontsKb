@@ -16,11 +16,9 @@ import { MemorySettingsPanel } from './memory-settings';
 export function PersonalAgentSettings({
   conversation,
   tab,
-  close,
 }: {
   conversation?: string | undefined;
-  tab?: 'memory' | 'skills' | 'connections' | 'permissions' | undefined;
-  close: () => void;
+  tab?: 'memory' | 'skills' | undefined;
 }) {
   const client = useBackendClient();
   const owner = useAccountId();
@@ -77,14 +75,7 @@ export function PersonalAgentSettings({
         </Button>
       </nav>
       <div ref={memoryRef}>
-        <MemorySettingsPanel
-          key={scope}
-          api={api}
-          scope={scope}
-          conversation={conversation ?? null}
-          close={close}
-          presentation="page"
-        />
+        <MemorySettingsPanel key={scope} api={api} scope={scope} conversation={conversation ?? null} />
       </div>
       <div ref={skills}>
         <AgentSkillsSettings key={`skills:${scope}`} api={skillsApi} scope={scope} />

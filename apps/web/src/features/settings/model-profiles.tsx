@@ -6,6 +6,7 @@ import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useQueryClient } from '@tanstack/react-query';
 import { Cpu, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { queryKeys } from '../../app/query-keys';
 import { isImeComposing } from '../../ui/ime';
 import { SettingsListSkeleton } from '../../ui/settings-list-skeleton';
 import { clearModelIntent, listModelIntents, writeModelIntent } from './model-intent-storage';
@@ -165,7 +166,7 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
       setReplacement('');
       await load();
       if (remainingIntent) setError('操作结果尚未确认，重试将沿用同一操作。');
-      void cache.invalidateQueries({ queryKey: ['personal-agent'] });
+      void cache.invalidateQueries({ queryKey: queryKeys.personalAgent.root });
     } catch (failure) {
       if (!mounted.current) return;
       if (failure instanceof BackendApiError && failure.code === 'operation_conflict') {
@@ -204,7 +205,7 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
           setSelectedRecovery(null);
           setEditor(null);
           void load();
-          void cache.invalidateQueries({ queryKey: ['personal-agent'] });
+          void cache.invalidateQueries({ queryKey: queryKeys.personalAgent.root });
         }}
       />
     );

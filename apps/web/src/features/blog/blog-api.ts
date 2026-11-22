@@ -14,9 +14,6 @@ export type BlogPostRecord = Omit<Schemas['PublishingPostRecord'], 'metadata' | 
   slug: string | null;
   status: 'unpublished' | 'published' | 'withdrawn';
   publishedAt: string | null;
-  /** Only older injected UI fixtures provide these; the Java adapter never manufactures them. */
-  currentVersion?: number;
-  updatedAt?: string | null;
 };
 export type BlogPreview = Schemas['PublishingPreview'] & {
   id: string;

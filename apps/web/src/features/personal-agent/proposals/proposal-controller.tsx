@@ -11,9 +11,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { FileText, MoreHorizontal } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import { queryKeys } from '../../../app/query-keys';
 import { getPlatform } from '../../../platform/runtime';
 import { useAccountId } from '../../auth/account-scope';
-import { documentTreeQueryKey } from '../../documents/creation/use-create-page';
 import { DraftStore } from '../../documents/editing/draft-store';
 import { type ApprovalDecision, decisionRecord } from '../approval/approval-decision';
 import { useReviewHost } from '../approval/review-host';
@@ -97,7 +97,6 @@ function ProposalViewerInstance({
     () => false,
   );
   const inline = presentation === 'inline' || (presentation === 'responsive' && wide);
-  const panel = useRef<HTMLElement | null>(null);
   const label =
     proposal.kind === 'mcp_action'
       ? '服务操作提案'
@@ -176,7 +175,7 @@ function ProposalViewerInstance({
     if (value.status !== 'pending') {
       refresh();
       if (value.kind === 'document_create' && value.receipt)
-        void cache.invalidateQueries({ queryKey: documentTreeQueryKey });
+        void cache.invalidateQueries({ queryKey: queryKeys.documents.tree });
     }
   }
   useEffect(() => {
@@ -338,7 +337,6 @@ function ProposalViewerInstance({
     return (
       <>
         <section
-          ref={panel}
           data-proposal-id={proposal.id}
           data-location-ready={detail !== null || error !== null}
           tabIndex={-1}
@@ -500,7 +498,6 @@ function ProposalViewerInstance({
   );
   return inline ? (
     <section
-      ref={panel}
       data-proposal-id={proposal.id}
       data-location-ready={detail !== null || error !== null}
       tabIndex={-1}
