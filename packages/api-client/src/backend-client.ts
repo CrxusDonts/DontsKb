@@ -27,24 +27,36 @@ export class BackendApiError extends Error {
   }
 }
 
-type EnvelopeData<T> = T extends { data: infer D } ? D : never;
+export interface BackendEnvelope<T = unknown> {
+  code: string;
+  desc: string;
+  data: T;
+}
 
-/** 解包 JSON 响应；二进制下载保留原始响应体。 */
-export function backendData<T>(result: { data?: T; error?: unknown; response: Response }): EnvelopeData<T> {
-  const body: unknown = result.response.ok ? result.data : result.error;
+/** 校验后端 `{ code, desc, data }` 响应信封结构；格式无效时抛出 BackendApiError。 */
+export function parseBackendEnvelope<T = unknown>(body: unknown, status = 200): BackendEnvelope<T> {
   if (
     typeof body !== 'object' ||
     body === null ||
+    Array.isArray(body) ||
     !('code' in body) ||
     !('desc' in body) ||
     !('data' in body) ||
     typeof body.code !== 'string' ||
     typeof body.desc !== 'string'
   ) {
-    throw new BackendApiError(result.response.status, 'invalid_response', '服务器响应格式无效。');
+    throw new BackendApiError(status, 'invalid_response', '服务器响应格式无效。');
   }
-  if (!result.response.ok || body.code !== 'success') {
-    throw new BackendApiError(result.response.status, body.code, body.desc);
+  return body as BackendEnvelope<T>;
+}
+
+type EnvelopeData<T> = T extends { data: infer D } ? D : never;
+
+/** 解包 JSON 响应；二进制下载保留原始响应体。 */
+export function backendData<T>(result: { data?: T; error?: unknown; response: Response }): EnvelopeData<T> {
+  const envelope = parseBackendEnvelope(result.response.ok ? result.data : result.error, result.response.status);
+  if (!result.response.ok || envelope.code !== 'success') {
+    throw new BackendApiError(result.response.status, envelope.code, envelope.desc);
   }
-  return body.data as EnvelopeData<T>;
+  return envelope.data as EnvelopeData<T>;
 }

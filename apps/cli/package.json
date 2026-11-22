@@ -16,7 +16,6 @@
     "test:process": "corepack pnpm build && vitest run tests/process"
   },
   "dependencies": {
-    "@dontskb/editor": "workspace:*",
     "@dontskb/sdk": "workspace:*",
     "proper-lockfile": "4.1.2"
   },

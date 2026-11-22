@@ -26,9 +26,6 @@ apps/desktop/src-tauri/gen/
 apps/web/dist-desktop/
 apps/desktop/dist-shell/
 
-# Astro generated type and integration cache
-apps/blog/.astro/
-
 # Retired backend: preserve local artifacts without re-adding them to the client workspace.
 /apps/api/
 

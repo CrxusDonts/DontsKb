@@ -5,6 +5,7 @@ import {
   type BackendOperations,
   backendData,
   createBackendClient,
+  parseBackendEnvelope,
   uploadBackendAsset,
 } from '@dontskb/api-client';
 import { normalizeBaseUrl } from './base-url.js';
@@ -227,17 +228,7 @@ export function createClient(options: ClientOptions) {
       });
     if (committing && response.ok) {
       try {
-        const body: unknown = await response.clone().json();
-        if (
-          !body ||
-          typeof body !== 'object' ||
-          !('data' in body) ||
-          !('code' in body) ||
-          !('desc' in body) ||
-          typeof body.code !== 'string' ||
-          typeof body.desc !== 'string'
-        )
-          throw new Error('invalid response');
+        parseBackendEnvelope(await response.clone().json(), response.status);
       } catch {
         throw new SdkError('unknown_outcome', `提交响应无效，结果未知；${retryHint}`, {
           code: 'outcome_unknown',

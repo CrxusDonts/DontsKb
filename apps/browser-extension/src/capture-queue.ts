@@ -157,9 +157,7 @@ export class CaptureQueue {
         try {
           receipt = await sender.send(structuredClone(claimed.input));
         } catch (error) {
-          const denied =
-            error instanceof SdkError &&
-            (['session_required', 'session_recovery_required'].includes(error.kind) || error.status === 401);
+          const denied = error instanceof SdkError && (error.kind === 'session_required' || error.status === 401);
           const rejected = error instanceof SdkError && [400, 403, 404, 405, 413, 415, 422].includes(error.status ?? 0);
           state = denied
             ? 'queued'

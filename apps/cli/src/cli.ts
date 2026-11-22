@@ -7,10 +7,11 @@ import { uploadAsset } from './asset-upload.js';
 import { openBrowser } from './browser.js';
 import { normalizeBaseUrl } from './config.js';
 import { editSchema, loadPrepared, makePrepared, prepareMedia, validatePlan, verifyBinding } from './content.js';
+import { CliError, EXIT_CODES } from './errors.js';
 import { ensureOutputDir, readJsonFile, writeAtomic, writeJsonAtomic } from './files.js';
 import { readTextInput } from './input.js';
 import { isValidProfileName } from './paths.js';
-import { SESSION_LOCK_OPTIONS, withFileLock } from './session-store.js';
+import { LockBusy, SESSION_LOCK_OPTIONS, withFileLock } from './session-store.js';
 
 export const CLI_VERSION = '0.4.0-java';
 
@@ -45,7 +46,7 @@ function fileStore(file: string): SessionStore {
   };
 }
 const HELP = `DontsKb CLI (独立 java-v1 配置与凭据)
-全局: --config-dir <dir> --profile <name> --server <HTTP(S) origin> --format json|text
+全局: --config-dir <dir> --profile <name> --server <HTTP(S) origin> --format json
 命令:
  auth login [--name <name>] [--no-browser] | status | logout
  config use <profile> --server <origin> | list
@@ -280,7 +281,8 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
       stdout(parsed.positionals[0] === 'captures' ? CAPTURES_HELP : HELP);
       return 0;
     }
-    if (text('format') && !['json', 'text'].includes(required('format'))) throw new Error('--format需json或text。');
+    if (text('format') !== undefined && required('format') !== 'json')
+      throw new CliError('usage', '当前仅支持 --format json。');
     const [group, action, subAction, ...restAfterSub] = parsed.positionals;
     const isThreeWord = group === 'captures' && (action === 'entry' || action === 'tag') && Boolean(subAction);
     const key = group === 'search' ? 'search' : isThreeWord ? `${group}.${action}.${subAction}` : `${group}.${action}`;
@@ -391,12 +393,14 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
     const revision = () => ({ baseRevision: integer('base-revision') });
     const input = async <T>(file: string): Promise<T> => JSON.parse(await readTextInput(file, 'file')) as T;
     switch (key) {
-      case 'auth.status':
+      case 'auth.status': {
+        const user = await client.auth.storedIdentity();
         return result({
-          state: (await client.auth.storedIdentity()) ? 'active' : 'logged_out',
-          user: await client.auth.storedIdentity(),
+          state: user ? 'active' : 'logged_out',
+          user,
           server: origin,
         });
+      }
       case 'auth.logout':
         await client.auth.logout();
         return result(null);
@@ -701,6 +705,7 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
       case 'exchange.preview':
       case 'exchange.confirm': {
         const file = required('file');
+        const out = text('out') !== undefined ? required('out') : undefined;
         const files = [
           {
             filename: file.split(/[\\/]/).pop()!,
@@ -717,8 +722,10 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
           unknownNextAction = `保留原导入文件，使用同一 --digest ${digest} 与 --operation-id ${operationId} 重试 exchange confirm，或用 exchange operation ${operationId} 查询导入状态。`;
           data = await client.exchange.confirm(files, digest, operationId);
         }
-        if (text('out') !== undefined)
-          await writeFile(required('out'), JSON.stringify(data, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
+        if (out !== undefined) {
+          await ensureOutputDir(dirname(out));
+          await writeFile(out, `${JSON.stringify(data, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
+        }
         return result(data);
       }
       case 'exchange.operation':
@@ -928,40 +935,80 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
         throw new Error('该命令暂未迁移。');
     }
   } catch (error) {
-    const unknown = error instanceof SdkError && error.kind === 'unknown_outcome';
-    const localIo =
-      error instanceof Error && 'code' in error && typeof error.code === 'string' && /^E[A-Z]+$/.test(error.code);
-    const code = unknown
-      ? 'outcome_unknown'
-      : error instanceof SdkError
-        ? (error.code ?? error.kind)
-        : localIo
-          ? 'local_io'
-          : 'usage';
-    const status = error instanceof SdkError ? error.status : undefined;
+    const failure = resolveCliFailure(error, uploadRecovery, unknownNextAction);
+    stderr(`${JSON.stringify({ schemaVersion: 1, protocol: 'java-opaque-v1', ok: false, error: failure.payload })}\n`);
+    return failure.exitCode;
+  }
+}
+
+export function resolveCliFailure(
+  error: unknown,
+  uploadRecovery?: { assetId: string; nextAction: string },
+  unknownNextAction?: string,
+): { exitCode: number; payload: Record<string, unknown> } {
+  if (error instanceof CliError) {
+    return {
+      exitCode: error.exitCode,
+      payload: {
+        code: error.code,
+        ...(error.retryable ? { retryable: true } : {}),
+        ...(error.nextAction ? { nextAction: error.nextAction } : {}),
+        ...(error.extra ?? {}),
+        message: error.message,
+      },
+    };
+  }
+  if (error instanceof LockBusy) {
+    return {
+      exitCode: EXIT_CODES.busy,
+      payload: { code: 'busy', message: error.message },
+    };
+  }
+  if (error instanceof SdkError) {
+    const unknown = error.kind === 'unknown_outcome';
+    const status = error.status;
     const nextAction =
       uploadRecovery?.nextAction ??
       unknownNextAction ??
       '请求已发送，结果未知；请使用相同参数与 operationId 重试或先查询当前状态。';
-    stderr(
-      `${JSON.stringify({ schemaVersion: 1, protocol: 'java-opaque-v1', ok: false, error: { code, ...(unknown ? { outcome: 'unknown', retryable: true, nextAction } : {}), ...(uploadRecovery ? uploadRecovery : {}), message: error instanceof SdkError ? error.message : error instanceof Error && !('code' in error) ? error.message : '本地操作失败。' } })}\n`,
-    );
-    return unknown
+    const exitCode = unknown
       ? 7
-      : localIo
-        ? 1
-        : error instanceof SdkError
-          ? status === 401 || error.kind === 'session_required'
-            ? 3
-            : status === 403
-              ? 4
-              : status === 404
-                ? 5
-                : status === 409
-                  ? 6
-                  : error.kind === 'abort'
-                    ? 130
-                    : 8
-          : 2;
+      : status === 401 || error.kind === 'session_required'
+        ? 3
+        : status === 403
+          ? 4
+          : status === 404
+            ? 5
+            : status === 409
+              ? 6
+              : error.kind === 'abort'
+                ? 130
+                : 8;
+    return {
+      exitCode,
+      payload: {
+        code: unknown ? 'outcome_unknown' : (error.code ?? error.kind),
+        ...(unknown ? { outcome: 'unknown', retryable: true, nextAction } : {}),
+        ...(uploadRecovery ?? {}),
+        message: error.message,
+      },
+    };
   }
+  const localIo =
+    error instanceof Error && 'code' in error && typeof error.code === 'string' && /^E[A-Z]+$/.test(error.code);
+  if (localIo) {
+    return { exitCode: 1, payload: { code: 'local_io', message: '本地操作失败。' } };
+  }
+  const parseArgsError =
+    error instanceof Error &&
+    'code' in error &&
+    typeof error.code === 'string' &&
+    error.code.startsWith('ERR_PARSE_ARGS');
+  return {
+    exitCode: 2,
+    payload: {
+      code: 'usage',
+      message: error instanceof Error && (!('code' in error) || parseArgsError) ? error.message : '本地操作失败。',
+    },
+  };
 }

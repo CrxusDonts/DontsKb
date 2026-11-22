@@ -1,9 +1,11 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { main, profilePaths } from '../../src/cli.js';
+import { main, profilePaths, resolveCliFailure } from '../../src/cli.js';
+import { CliError } from '../../src/errors.js';
 import { writeJsonAtomic } from '../../src/files.js';
+import { LockBusy } from '../../src/session-store.js';
 
 let dir: string;
 beforeEach(async () => {
@@ -418,4 +420,161 @@ it('reports exit code 7 and endpoint-accurate nextAction for capture create and 
   expect(promotePayload.nextAction).toContain('captures promote cap-1');
   expect(promotePayload.nextAction).toContain(opId);
   expect(promotePayload.nextAction).not.toContain('changes commit');
+});
+
+it('preserves CliError codes/exitCodes and maps LockBusy to busy/exit 8', async () => {
+  expect(resolveCliFailure(new CliError('canceled', 'Input reading was interrupted.'))).toEqual({
+    exitCode: 130,
+    payload: { code: 'canceled', message: 'Input reading was interrupted.' },
+  });
+  expect(
+    resolveCliFailure(
+      new CliError('local_io', 'Disk full', {
+        retryable: true,
+        nextAction: 'Free disk space',
+        extra: { path: '/tmp/out.json' },
+      }),
+    ),
+  ).toEqual({
+    exitCode: 1,
+    payload: {
+      code: 'local_io',
+      retryable: true,
+      nextAction: 'Free disk space',
+      path: '/tmp/out.json',
+      message: 'Disk full',
+    },
+  });
+  expect(resolveCliFailure(new LockBusy('/tmp/config.json.lock'))).toEqual({
+    exitCode: 8,
+    payload: { code: 'busy', message: 'Another process holds the lock: /tmp/config.json.lock' },
+  });
+
+  const urlErr = options();
+  expect(await main(['--config-dir', dir, 'config', 'use', 'work', '--server', 'ftp://bad.example'], urlErr)).toBe(2);
+  expect(JSON.parse(urlErr.errors.join('')).error).toEqual({
+    code: 'usage',
+    message: 'Invalid server URL: ftp://bad.example',
+  });
+});
+
+it('creates nested output directories for exchange preview --out without altering existing dir modes', async () => {
+  const paths = profilePaths(dir, 'default');
+  await writeJsonAtomic(paths.config, {
+    protocol: 'java-opaque-v1',
+    currentProfile: 'default',
+    profiles: { default: { baseUrl: 'https://java.example' } },
+  });
+  await writeJsonAtomic(paths.session, {
+    version: 1,
+    protocol: 'java-opaque-v1',
+    state: 'active',
+    origin: 'https://java.example',
+    token: 'private-device-token',
+    tokenType: 'Bearer',
+    expiresAt: '2099-01-01T00:00:00Z',
+    user: { id: 'owner', username: 'alice' },
+  });
+
+  const sourceZip = join(dir, 'workspace.zip');
+  await writeFile(sourceZip, Buffer.from([80, 75, 3, 4]));
+  const previewOut = join(dir, 'nested', 'deep', 'preview.json');
+  const existingDir = join(dir, 'existing');
+  await mkdir(existingDir, { mode: 0o755 });
+  await chmod(existingDir, 0o755);
+  const existingPreviewOut = join(existingDir, 'preview.json');
+
+  const fetcher = vi.fn(async () =>
+    Response.json({
+      code: 'success',
+      desc: '成功',
+      data: { digest: 'a'.repeat(64), documentCount: 1, warnings: [] },
+    }),
+  );
+
+  const previewRun = options();
+  expect(
+    await main(['--config-dir', dir, 'exchange', 'preview', '--file', sourceZip, '--out', previewOut], {
+      ...previewRun,
+      fetch: fetcher,
+    }),
+  ).toBe(0);
+  expect((await stat(join(dir, 'nested', 'deep'))).mode & 0o777).toBe(0o700);
+  expect((await stat(previewOut)).mode & 0o777).toBe(0o600);
+  expect(JSON.parse(await readFile(previewOut, 'utf8'))).toEqual({
+    digest: 'a'.repeat(64),
+    documentCount: 1,
+    warnings: [],
+  });
+
+  const existingRun = options();
+  expect(
+    await main(['--config-dir', dir, 'exchange', 'preview', '--file', sourceZip, '--out', existingPreviewOut], {
+      ...existingRun,
+      fetch: fetcher,
+    }),
+  ).toBe(0);
+  expect((await stat(existingDir)).mode & 0o777).toBe(0o755);
+  expect((await stat(existingPreviewOut)).mode & 0o777).toBe(0o600);
+
+  const emptyOutErr = options();
+  const neverFetch = vi.fn();
+  expect(
+    await main(['--config-dir', dir, 'exchange', 'preview', '--file', sourceZip, '--out', ''], {
+      ...emptyOutErr,
+      fetch: neverFetch,
+    }),
+  ).toBe(2);
+  expect(neverFetch).not.toHaveBeenCalled();
+});
+
+it('accepts --format json, rejects unimplemented --format text, and updates help', async () => {
+  const helpOut = options();
+  expect(await main(['--config-dir', dir, '--help'], { ...helpOut, fetch: vi.fn() })).toBe(0);
+  expect(helpOut.output.join('')).toContain('--format json');
+  expect(helpOut.output.join('')).not.toContain('--format json|text');
+
+  const jsonOut = options();
+  expect(await main(['--config-dir', dir, '--format', 'json', 'auth', 'status'], { ...jsonOut, fetch: vi.fn() })).toBe(
+    0,
+  );
+  expect(JSON.parse(jsonOut.output.join('')).ok).toBe(true);
+
+  const neverFetch = vi.fn();
+  for (const invalidFormat of ['text', 'yaml', '']) {
+    const errOut = options();
+    expect(
+      await main(['--config-dir', dir, '--format', invalidFormat, 'auth', 'status'], { ...errOut, fetch: neverFetch }),
+    ).toBe(2);
+    expect(JSON.parse(errOut.errors.join('')).error.code).toBe('usage');
+  }
+  expect(neverFetch).not.toHaveBeenCalled();
+});
+
+it('reports active auth status with stored identity without network calls', async () => {
+  const paths = profilePaths(dir, 'default');
+  await writeJsonAtomic(paths.config, {
+    protocol: 'java-opaque-v1',
+    currentProfile: 'default',
+    profiles: { default: { baseUrl: 'https://java.example' } },
+  });
+  await writeJsonAtomic(paths.session, {
+    version: 1,
+    protocol: 'java-opaque-v1',
+    state: 'active',
+    origin: 'https://java.example',
+    token: 'private-device-token',
+    tokenType: 'Bearer',
+    expiresAt: '2099-01-01T00:00:00Z',
+    user: { id: 'owner', username: 'alice' },
+  });
+  const out = options();
+  const fetcher = vi.fn();
+  expect(await main(['--config-dir', dir, 'auth', 'status'], { ...out, fetch: fetcher })).toBe(0);
+  expect(JSON.parse(out.output.join('')).data).toEqual({
+    state: 'active',
+    user: { id: 'owner', username: 'alice' },
+    server: 'https://java.example',
+  });
+  expect(fetcher).not.toHaveBeenCalled();
 });

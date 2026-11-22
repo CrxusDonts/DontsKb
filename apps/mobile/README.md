@@ -14,6 +14,6 @@ DONTSKB_MOBILE_API_ORIGIN=http://localhost:8080 DONTSKB_MOBILE_WEB_ORIGIN=http:/
 
 本地配置仅额外允许 `http://localhost:5173` 与 `http://127.0.0.1:5173` 作为网页 frame，且仅启用明确的本地 API 网络能力。真实设备还需要已有的网络映射或可达开发地址；构建成功不等于物理设备上的分享、输入法、文件保存或预览验收。
 
-Astro `APP_ORIGINS` 需显式包含实际原生父 origin（按平台为 `tauri://localhost`、`http://tauri.localhost` 或 `https://tauri.localhost`），并保持预览 nonce/source 检查。公开构建资源需允许 opaque iframe 跨 origin 加载。配置规则测试可执行 `corepack pnpm --filter @dontskb/mobile exec node --test tests/preview-config.test.mjs`。
+`BACKEND_BLOG_APP_ORIGINS` 需显式包含实际原生父 origin（按平台为 `tauri://localhost`、`http://tauri.localhost` 或 `https://tauri.localhost`），并保持预览 nonce/source 检查。公开构建资源需允许 opaque iframe 跨 origin 加载。配置规则测试可执行 `corepack pnpm --filter @dontskb/mobile exec node --test tests/preview-config.test.mjs`。
 
 Agent 浏览器与跨登录会话证据见[切片报告](../../docs/superpowers/reports/2026-11-07-agent-stage-four.md)。模拟键盘 overlap 只验证布局，不证明真实软键盘与物理中文输入法。

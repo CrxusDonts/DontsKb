@@ -9,7 +9,7 @@ export function createDesktopTransport(
   nativeFetch: NativeFetch,
   allowLocalHttp = false,
   clientLabel = '桌面端',
-  localPorts = ['8080', '59020'],
+  localPorts = ['8080', '19000'],
 ): typeof fetch {
   return async (input, init) => {
     const source = input instanceof Request ? input : new URL(String(input), apiOrigin).href;

@@ -28,7 +28,7 @@ dontskb config list
 
 Java 协议配置与会话保存于独立 `java-v1` 目录。默认配置根为 `$XDG_CONFIG_HOME/dontskb`，未设置时为 `~/.config/dontskb`；`--config-dir <dir>` 可隔离全部配置，`--profile <name>` 选择账号配置。设备确认码十分钟有效，长设备凭据不进入授权 URL。会话使用有限期 opaque Bearer，不执行自动刷新；过期后重新授权。私有资源字节通过同一认证服务器读取，不把应用凭据交给对象存储。
 
-全局支持 `--server <origin>`、`--timeout <秒>`、`--format json|text`、`--version`、`--help`。当前结果统一输出一个 JSON envelope；进度与错误走 stderr。配置和会话文件采用原子写入与私有权限，凭据不进入结果或 prepared 文件。
+全局支持 `--server <origin>`、`--timeout <秒>`、`--format json`、`--version`、`--help`。结果统一输出一个 JSON envelope；进度与错误走 stderr。配置和会话文件采用原子写入与私有权限，凭据不进入结果或 prepared 文件。
 
 ## 阅读与检索
 

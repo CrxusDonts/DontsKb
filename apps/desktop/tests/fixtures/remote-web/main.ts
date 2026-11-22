@@ -21,7 +21,7 @@ async function start() {
     return;
   }
   const config = await invoke<{ bridgeVersion: number; apiOrigin: string }>('desktop_config');
-  if (config.bridgeVersion !== 1 || config.apiOrigin !== 'http://127.0.0.1:3000') throw new Error('config mismatch');
+  if (config.bridgeVersion !== 1 || config.apiOrigin !== 'http://127.0.0.1:8080') throw new Error('config mismatch');
   await listen<string>('desktop:open-url', event => {
     history.pushState(null, '', event.payload);
     document.querySelector('h1')!.textContent = '内部页面跳转成功';

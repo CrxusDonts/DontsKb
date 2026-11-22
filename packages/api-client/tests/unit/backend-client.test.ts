@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { BackendApiError, backendData, createBackendClient } from '../../src/backend-client';
+import { BackendApiError, backendData, createBackendClient, parseBackendEnvelope } from '../../src/backend-client';
 
 it('uses Java generated login types and unwraps the actual response envelope', async () => {
   const client = createBackendClient('https://kb.test', async request => {
@@ -61,4 +61,33 @@ it('keeps authenticated binary responses outside JSON envelope decoding', async 
   });
   expect(new Uint8Array(result.data!)).toEqual(new Uint8Array([0, 1, 255]));
   expect(result.response.headers.get('Content-Type')).toBe('application/octet-stream');
+});
+
+it('validates backend response envelopes structurally via parseBackendEnvelope', () => {
+  expect(parseBackendEnvelope({ code: 'success', desc: '成功', data: { ok: true } }, 200)).toEqual({
+    code: 'success',
+    desc: '成功',
+    data: { ok: true },
+  });
+  expect(parseBackendEnvelope({ code: 'not_found', desc: '未找到', data: null }, 404)).toEqual({
+    code: 'not_found',
+    desc: '未找到',
+    data: null,
+  });
+  for (const invalid of [
+    null,
+    undefined,
+    'str',
+    [],
+    { code: 'success', desc: '成功' },
+    { code: 123, desc: 'x', data: null },
+  ]) {
+    try {
+      parseBackendEnvelope(invalid, 502);
+      throw new Error('expected parseBackendEnvelope to throw');
+    } catch (error) {
+      expect(error).toBeInstanceOf(BackendApiError);
+      expect(error).toMatchObject({ status: 502, code: 'invalid_response' });
+    }
+  }
 });

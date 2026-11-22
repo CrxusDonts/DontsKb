@@ -5,11 +5,9 @@ export type CliErrorCode =
   | 'not_found'
   | 'conflict'
   | 'unknown_outcome'
-  | 'journal'
   | 'network'
   | 'busy'
   | 'canceled'
-  | 'renderer_unavailable'
   | 'local_io'
   | 'internal';
 
@@ -41,11 +39,9 @@ export const EXIT_CODES: Record<CliErrorCode, number> = {
   not_found: 5,
   conflict: 6,
   unknown_outcome: 7,
-  journal: 1,
   network: 8,
   busy: 8,
   canceled: 130,
-  renderer_unavailable: 1,
   local_io: 1,
   internal: 1,
 };

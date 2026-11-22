@@ -10,10 +10,10 @@
   },
   "dependencies": {
     "highlight.js": "11.11.2",
-    "mermaid": "11.17.2",
-    "@dontskb/api-client": "workspace:*"
+    "mermaid": "11.17.2"
   },
   "devDependencies": {
+    "@dontskb/api-client": "workspace:*",
     "@types/node": "22.19.15",
     "typescript": "5.9.3",
     "vitest": "5.0.0",

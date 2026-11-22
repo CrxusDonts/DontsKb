@@ -11,14 +11,7 @@
       "dependsOn": ["^build"],
       "cache": false,
       "outputs": [],
-      "passThroughEnv": [
-        "BLOG_PREVIEW_ONLY",
-        "BLOG_SITE_KEY",
-        "BLOG_API_ORIGIN",
-        "BLOG_ORIGIN",
-        "APP_ORIGINS",
-        "BLOG_BUILD_OUTPUT"
-      ]
+      "passThroughEnv": ["BLOG_BUILD_OUTPUT"]
     },
     "check": {
       "dependsOn": ["^check"],
@@ -45,13 +38,7 @@
     "dev": {
       "cache": false,
       "persistent": true,
-      "passThroughEnv": [
-        "DONTS_BACKEND_ORIGIN",
-        "BLOG_STATIC_ROOT",
-        "BLOG_PREVIEW_ROOT",
-        "BLOG_FRAME_ANCESTORS",
-        "VITE_AGENT_PREVIEW"
-      ]
+      "passThroughEnv": ["DONTS_BACKEND_ORIGIN", "VITE_AGENT_PREVIEW"]
     }
   }
 }

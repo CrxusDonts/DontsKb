@@ -88,8 +88,8 @@ pub fn remote_capability(config: &RemoteWebConfig) -> CapabilityBuilder {
             "http:default",
             vec![
                 serde_json::json!({"url":format!("{}/**", config.api_origin)}),
-                serde_json::json!({"url":"http://localhost:59020/**"}),
-                serde_json::json!({"url":"http://127.0.0.1:59020/**"}),
+                serde_json::json!({"url":"http://localhost:19000/**"}),
+                serde_json::json!({"url":"http://127.0.0.1:19000/**"}),
             ],
             Vec::<serde_json::Value>::new(),
         );
@@ -231,6 +231,21 @@ mod tests {
         assert!(!permissions.contains(&serde_json::json!("allow-load-workspace")));
         assert!(!permissions.contains(&serde_json::json!("allow-shell-status")));
         assert!(!capability.to_string().contains("http://localhost"));
+    }
+
+    #[test]
+    fn debug_local_remote_grants_java_api_and_seaweedfs_ports() {
+        let config = RemoteWebConfig::new("http://localhost:8080", true).unwrap();
+        let tauri::utils::acl::capability::CapabilityFile::Capability(capability) =
+            remote_capability(&config).build()
+        else {
+            panic!("Expected one capability")
+        };
+        let text = serde_json::to_value(capability).unwrap().to_string();
+        assert!(text.contains("http://localhost:8080/**"));
+        assert!(text.contains("http://localhost:19000/**"));
+        assert!(text.contains("http://127.0.0.1:19000/**"));
+        assert!(!text.contains("59020"));
     }
 
     #[test]

@@ -1,10 +1,9 @@
+import { normalizeBaseUrl as normalizeSdkBaseUrl } from '@dontskb/sdk';
 import { CliError } from './errors.js';
+
 export function normalizeBaseUrl(value: string): string {
   try {
-    const url = new URL(value.trim());
-    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash)
-      throw new Error();
-    return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
+    return normalizeSdkBaseUrl(value);
   } catch {
     throw new CliError('usage', `Invalid server URL: ${value}`);
   }

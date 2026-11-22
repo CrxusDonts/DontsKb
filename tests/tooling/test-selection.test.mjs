@@ -99,13 +99,7 @@ test('changed tests select consumers, exclude unrelated dependencies, and broade
   // Staged and untracked edits must have identical selection.
   assert.deepEqual(selected(), ['@dontskb/web#test']);
   await change('packages/editor/src/change.ts');
-  assert.deepEqual(selected(), [
-    '@dontskb/api-client#build',
-    '@dontskb/cli#test',
-    '@dontskb/editor#test',
-    '@dontskb/sdk#build',
-    '@dontskb/web#test',
-  ]);
+  assert.deepEqual(selected(), ['@dontskb/editor#test', '@dontskb/web#test']);
   await change('apps/cli/src/change.ts');
   assert.deepEqual(selectedTests(), ['@dontskb/cli#test', '@dontskb/editor#test', '@dontskb/web#test']);
   await change('packages/sdk/src/change.ts');

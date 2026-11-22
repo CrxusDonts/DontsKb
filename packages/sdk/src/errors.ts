@@ -5,29 +5,19 @@ export type SdkErrorKind =
   | 'abort'
   | 'revision_conflict'
   | 'idempotency_conflict'
-  | 'session_recovery_required'
   | 'session_required'
   | 'unknown_outcome'
-  | 'invalid_input'
-  | 'journal';
+  | 'invalid_input';
 export class SdkError extends Error {
   readonly kind: SdkErrorKind;
   readonly status?: number;
-  readonly reason?: SdkErrorKind;
   readonly code?: string;
-  readonly operationIndex?: number;
-  readonly blockId?: string;
-  readonly issues?: unknown[];
   constructor(
     kind: SdkErrorKind,
     message: string,
     details: {
-      reason?: SdkErrorKind;
       status?: number;
       code?: string;
-      operationIndex?: number;
-      blockId?: string;
-      issues?: unknown[];
     } = {},
   ) {
     super(message);

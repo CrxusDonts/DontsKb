@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createClient, type SessionRecord, type SessionStore } from '../../src/client.js';
+import { createClient, normalizeBaseUrl, type SessionRecord, type SessionStore } from '../../src/index.js';
 
 function store(initial: SessionRecord | null = null): SessionStore {
   let record = initial;
@@ -521,4 +521,18 @@ it('propagates optional AbortSignal across every captures method', async () => {
     },
   });
   await expect(abortingSdk.captures.get('cap-1', { signal: inFlight.signal })).rejects.toMatchObject({ kind: 'abort' });
+});
+
+it('normalizes base URLs cleanly and rejects credentials, queries, fragments, or unsupported schemes', () => {
+  expect(normalizeBaseUrl('  https://kb.example/sub/  ')).toBe('https://kb.example/sub');
+  expect(normalizeBaseUrl('http://127.0.0.1:8080/')).toBe('http://127.0.0.1:8080');
+  for (const invalid of [
+    '',
+    'ftp://kb.example',
+    'https://user:secret@kb.example',
+    'https://kb.example/?a=1',
+    'https://kb.example/#frag',
+  ]) {
+    expect(() => normalizeBaseUrl(invalid)).toThrow();
+  }
 });

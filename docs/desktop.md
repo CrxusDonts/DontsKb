@@ -33,7 +33,7 @@ DONTSKB_DESKTOP_API_ORIGIN=https://notes.example.com corepack pnpm desktop:build
 
 ### 连接本地开发服务
 
-先按[开发指南](development.md)启动已有 PostgreSQL/MinIO 和 API。桌面开发不需要重新初始化数据库，不应重建现有卷。
+先按[开发指南](development.md)启动已有 PostgreSQL/Redis/SeaweedFS 和 API。桌面开发不需要重新初始化数据库，不应重建现有卷。
 
 ```bash
 corepack pnpm dev:infra
@@ -44,7 +44,7 @@ corepack pnpm desktop:local
 corepack pnpm --filter @dontskb/desktop desktop:local:build
 ```
 
-本地配置只允许 Debug 二进制连接 `http://localhost:3000` 的 API，远端页面加载 `http://localhost:5173`，附件使用 `localhost/127.0.0.1:59020` 的 MinIO。启动壳开发服务单独占用 `1420` 端口。原生桥接权限按构建时服务 origin 动态注册；本地壳不具有钥匙串或文件保存权限，Release 二进制拒绝 HTTP API。不要把开发配置用于公开发布。登录页显示所连接的服务地址，线上账号和本地账号独立。
+本地配置只允许 Debug 二进制连接 `http://localhost:8080` 的 API，远端页面加载 `http://localhost:5173`，附件使用 `localhost/127.0.0.1:19000` 的 SeaweedFS S3。启动壳开发服务单独占用 `1420` 端口。原生桥接权限按构建时服务 origin 动态注册；本地壳不具有钥匙串或文件保存权限，Release 二进制拒绝 HTTP API。不要把开发配置用于公开发布。登录页显示所连接的服务地址，线上账号和本地账号独立。
 
 ## 日常行为
 
@@ -67,7 +67,7 @@ corepack pnpm --filter @dontskb/desktop desktop:local:build
 
 ## Web 发布与缓存
 
-桌面端与浏览器访问同一份线上页面，页面 HTTPS origin 与 API origin 相同；本地 Debug 例外为 Web `5173`、API `3000`。Caddy 对入口 HTML、SPA 路由和 HTML 预览宿主返回 `Cache-Control: no-cache`，允许重新验证；带内容哈希的 `/assets/` 返回一年 `immutable` 缓存，缺失资源保持 404。Web 发布不替换已打开的编辑会话。
+桌面端与浏览器访问同一份线上页面，页面 HTTPS origin 与 API origin 相同；本地 Debug 例外为 Web `5173`、API `8080`。Caddy 对入口 HTML、SPA 路由和 HTML 预览宿主返回 `Cache-Control: no-cache`，允许重新验证；带内容哈希的 `/assets/` 返回一年 `immutable` 缓存，缺失资源保持 404。Web 发布不替换已打开的编辑会话。
 
 线上工作区响应提供允许同源 HTML 预览、Blob worker 和原生 IPC 的 CSP。沙箱 HTML 宿主沿用自身更严格的 meta CSP，不套工作区的脚本策略。壳使用 Tauri 的本地 CSP，远端页面使用服务器 CSP。
 
