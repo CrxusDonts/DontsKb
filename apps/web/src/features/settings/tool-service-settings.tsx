@@ -45,6 +45,7 @@ const PROVIDER_META: Record<
   tavily: {
     shortName: 'Tavily',
     title: 'Tavily 网页搜索',
+    description: '用于 Agent 联网搜索与网页提取，以及收集箱 AI 理解自动查看卡片链接',
     switchLabel: '启用 Tavily',
     switchDescription: '关闭后阻止后续新调用；在途调用与资源清理可能继续。',
     keyLabel: 'Tavily API Key',

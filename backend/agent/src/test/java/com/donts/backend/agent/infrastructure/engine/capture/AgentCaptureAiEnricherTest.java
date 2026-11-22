@@ -2,7 +2,10 @@ package com.donts.backend.agent.infrastructure.engine.capture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -12,6 +15,13 @@ import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.model.dto.ModelProfileView;
 import com.donts.backend.agent.application.model.port.ModelCredentials;
 import com.donts.backend.agent.application.model.port.ModelProfileStore;
+import com.donts.backend.agent.application.serviceconfig.dto.ToolServiceProvider;
+import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnection;
+import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections;
+import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
+import com.donts.backend.agent.application.tavily.dto.TavilyRequest;
+import com.donts.backend.agent.application.tavily.dto.TavilyResponse;
+import com.donts.backend.agent.application.tavily.port.TavilyGateway;
 import com.donts.backend.capture.api.CaptureAiEnricher.EnrichmentOutcome;
 import com.donts.backend.capture.api.CaptureAiEnricher.EnrichmentRequest;
 import com.donts.backend.capture.api.CaptureAiEnricher.EnrichmentResult;
@@ -33,6 +43,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.ObjectProvider;
 
 class AgentCaptureAiEnricherTest {
   private static final String OWNER = "owner-1";
@@ -44,7 +56,7 @@ class AgentCaptureAiEnricherTest {
   void returnsSkippedWhenNoDefaultModelOrDisabledOrEmptyRequest() {
     ModelProfileStore store = mock(ModelProfileStore.class);
     ModelCredentials credentials = mock(ModelCredentials.class);
-    AgentCaptureAiEnricher enricher = new AgentCaptureAiEnricher(store, credentials);
+    AgentCaptureAiEnricher enricher = newEnricher(store, credentials);
 
     EnrichmentRequest textRequest =
         EnrichmentRequest.builder()
@@ -364,7 +376,7 @@ class AgentCaptureAiEnricherTest {
     when(credentials.decrypt(OWNER, VERSION_ID, "cipher-text"))
         .thenThrow(new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE));
 
-    AgentCaptureAiEnricher enricher = new AgentCaptureAiEnricher(store, credentials);
+    AgentCaptureAiEnricher enricher = newEnricher(store, credentials);
     EnrichmentRequest request =
         EnrichmentRequest.builder()
             .ownerId(OWNER)
@@ -435,6 +447,29 @@ class AgentCaptureAiEnricherTest {
     }
   }
 
+  private static AgentCaptureAiEnricher newEnricher(
+      ModelProfileStore store, ModelCredentials credentials) {
+    return new AgentCaptureAiEnricher(store, credentials, emptyProvider(), emptyProvider());
+  }
+
+  private static <T> ObjectProvider<T> emptyProvider() {
+    return unavailableProvider();
+  }
+
+  private static <T> ObjectProvider<T> unavailableProvider() {
+    @SuppressWarnings("unchecked")
+    ObjectProvider<T> provider = mock(ObjectProvider.class);
+    when(provider.getIfAvailable()).thenReturn(null);
+    return provider;
+  }
+
+  private static <T> ObjectProvider<T> providerOf(T instance) {
+    @SuppressWarnings("unchecked")
+    ObjectProvider<T> provider = mock(ObjectProvider.class);
+    when(provider.getIfAvailable()).thenReturn(instance);
+    return provider;
+  }
+
   private static AgentCaptureAiEnricher enricherFor(String baseUrl, Boolean supportsVision) {
     ModelProfileStore store = mock(ModelProfileStore.class);
     ModelCredentials credentials = mock(ModelCredentials.class);
@@ -443,7 +478,7 @@ class AgentCaptureAiEnricherTest {
         .thenReturn(Optional.of(profile(true, false, baseUrl, supportsVision)));
     when(store.configuration(OWNER, VERSION_ID)).thenReturn(Optional.of(config(baseUrl, true)));
     when(credentials.decrypt(OWNER, VERSION_ID, "cipher-text")).thenReturn(API_KEY);
-    return new AgentCaptureAiEnricher(store, credentials);
+    return newEnricher(store, credentials);
   }
 
   private static ModelProfileView profile(
@@ -601,7 +636,7 @@ class AgentCaptureAiEnricherTest {
       when(credentials.decrypt(OWNER, VERSION_ID, "cipher-text")).thenReturn(API_KEY);
 
       AgentCaptureAiEnricher deadlineEnricher =
-          new AgentCaptureAiEnricher(store, credentials) {
+          new AgentCaptureAiEnricher(store, credentials, emptyProvider(), emptyProvider()) {
             @Override
             java.time.Duration totalDeadline() {
               return java.time.Duration.ofMillis(450);
@@ -631,5 +666,295 @@ class AgentCaptureAiEnricherTest {
     } finally {
       server.stop(0);
     }
+  }
+
+  @Test
+  void letsModelInvokeTavilyExtractAndSearchToolsNaturallyForLinkCards() throws Exception {
+    AtomicInteger turn = new AtomicInteger(0);
+    List<Map<?, ?>> sentRequests = new CopyOnWriteArrayList<>();
+    HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext(
+        "/v1/responses",
+        exchange -> {
+          String body =
+              new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+          sentRequests.add(JsonUtils.fromJson(body, Map.class));
+          int step = turn.incrementAndGet();
+          if (step == 1) {
+            writeSseToolCallResponse(
+                exchange,
+                "call_ext_1",
+                "tavily_extract",
+                "{\"urls\":[\"https://github.com/cathrynlavery/diagram-design\"]}");
+            return;
+          }
+          if (step == 2) {
+            writeSseToolCallResponse(
+                exchange,
+                "call_search_1",
+                "tavily_search",
+                "{\"query\":\"cathrynlavery/diagram-design github\",\"maxResults\":3}");
+            return;
+          }
+          String output =
+              JsonUtils.toJson(
+                  Map.of(
+                      "summary",
+                      "cathrynlavery/diagram-design 是一个专注于系统架构与信息图视觉设计模板的开源仓库。",
+                      "imageCaption",
+                      "null",
+                      "tags",
+                      List.of("GitHub", "图表设计", "开源项目")));
+          writeSseTextResponse(exchange, output);
+        });
+    server.start();
+    try {
+      String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+      ModelProfileStore store = mock(ModelProfileStore.class);
+      ModelCredentials credentials = mock(ModelCredentials.class);
+      when(store.head(OWNER)).thenReturn(new ModelCatalogHead("personal", PROFILE_ID));
+      when(store.find(OWNER, PROFILE_ID))
+          .thenReturn(Optional.of(profile(true, false, baseUrl, false)));
+      when(store.configuration(OWNER, VERSION_ID)).thenReturn(Optional.of(config(baseUrl, true)));
+      when(credentials.decrypt(OWNER, VERSION_ID, "cipher-text")).thenReturn(API_KEY);
+
+      ToolServiceConnections toolServices = mock(ToolServiceConnections.class);
+      when(toolServices.current(OWNER, ToolServiceProvider.TAVILY))
+          .thenReturn(
+              Optional.of(
+                  new ToolServiceConnection(
+                      OWNER, ToolServiceProvider.TAVILY, "tvly-ver-1", "tvly-key", null)));
+
+      TavilyGateway tavilyGateway = mock(TavilyGateway.class);
+      TavilyResponse extractResp = new TavilyResponse(null, "ok", "{\"sources\":[]}");
+      TavilyResponse searchResp =
+          new TavilyResponse(
+              null,
+              "ok",
+              JsonUtils.toJson(
+                  Map.of(
+                      "sources",
+                      List.of(
+                          Map.of(
+                              "url",
+                              "https://github.com/cathrynlavery/diagram-design",
+                              "title",
+                              "cathrynlavery/diagram-design",
+                              "content",
+                              "Visual templates for architecture and system diagrams.")))));
+      when(tavilyGateway.execute(eq(OWNER), eq("tvly-ver-1"), any(), any(), any()))
+          .thenReturn(extractResp, searchResp);
+
+      AgentCaptureAiEnricher enricher =
+          new AgentCaptureAiEnricher(
+              store, credentials, providerOf(toolServices), providerOf(tavilyGateway));
+
+      EnrichmentRequest bareLink =
+          EnrichmentRequest.builder()
+              .ownerId(OWNER)
+              .captureId("cap-gh-react")
+              .kind("link")
+              .title("github.com")
+              .rawText("https://github.com/cathrynlavery/diagram-design")
+              .sourceUrl("https://github.com/cathrynlavery/diagram-design")
+              .snapshotSiteName("github.com")
+              .build();
+
+      EnrichmentResult result = enricher.enrich(bareLink);
+      assertThat(result.outcome()).isEqualTo(EnrichmentOutcome.READY);
+      assertThat(result.summary()).contains("diagram-design");
+      assertThat(result.tags()).containsExactly("GitHub", "图表设计", "开源项目");
+
+      assertThat(sentRequests).hasSize(3);
+      assertThat(sentRequests.get(0).get("store")).isEqualTo(false);
+      assertThat(((Number) sentRequests.get(0).get("temperature")).doubleValue()).isEqualTo(0.2);
+      String req1Json = JsonUtils.toJson(sentRequests.get(0));
+      assertThat(req1Json).contains("tavily_extract", "tavily_search");
+      String req3Json = JsonUtils.toJson(sentRequests.get(2));
+      assertThat(req3Json)
+          .contains(
+              "function_call_output", "Visual templates for architecture and system diagrams.");
+
+      ArgumentCaptor<TavilyRequest> captor = ArgumentCaptor.forClass(TavilyRequest.class);
+      verify(tavilyGateway, org.mockito.Mockito.times(2))
+          .execute(eq(OWNER), eq("tvly-ver-1"), captor.capture(), any(), any());
+      List<TavilyRequest> executed = captor.getAllValues();
+      assertThat(executed.get(0).operation()).isEqualTo(TavilyOperation.EXTRACT);
+      assertThat(executed.get(1).operation()).isEqualTo(TavilyOperation.SEARCH);
+      assertThat(executed.get(1).parameters().get("query"))
+          .isEqualTo("cathrynlavery/diagram-design github");
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  @Test
+  void doesNotCallTavilyWhenModelAnswersDirectlyAndFallsBackWhenToolsUnsupported()
+      throws Exception {
+    AtomicInteger mode = new AtomicInteger(0);
+    List<Map<?, ?>> sentRequests = new CopyOnWriteArrayList<>();
+    HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext(
+        "/v1/responses",
+        exchange -> {
+          String body =
+              new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+          Map<?, ?> parsed = JsonUtils.fromJson(body, Map.class);
+          sentRequests.add(parsed);
+          if (mode.get() == 1 && parsed.containsKey("tools")) {
+            byte[] err =
+                JsonUtils.toJson(
+                        Map.of(
+                            "error",
+                            Map.of(
+                                "message",
+                                "Unsupported parameter: 'tools' is not supported with this model.",
+                                "param",
+                                "tools",
+                                "type",
+                                "invalid_request_error")))
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(400, err.length);
+            exchange.getResponseBody().write(err);
+            exchange.close();
+            return;
+          }
+          writeSseTextResponse(
+              exchange, "{\"summary\":\"直接总结笔记要点。\",\"imageCaption\":null,\"tags\":[\"笔记\"]}");
+        });
+    server.start();
+    try {
+      String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+      ModelProfileStore store = mock(ModelProfileStore.class);
+      ModelCredentials credentials = mock(ModelCredentials.class);
+      when(store.head(OWNER)).thenReturn(new ModelCatalogHead("personal", PROFILE_ID));
+      when(store.find(OWNER, PROFILE_ID))
+          .thenReturn(Optional.of(profile(true, false, baseUrl, false)));
+      when(store.configuration(OWNER, VERSION_ID)).thenReturn(Optional.of(config(baseUrl, true)));
+      when(credentials.decrypt(OWNER, VERSION_ID, "cipher-text")).thenReturn(API_KEY);
+
+      ToolServiceConnections toolServices = mock(ToolServiceConnections.class);
+      when(toolServices.current(OWNER, ToolServiceProvider.TAVILY))
+          .thenReturn(
+              Optional.of(
+                  new ToolServiceConnection(
+                      OWNER, ToolServiceProvider.TAVILY, "tvly-ver-1", "tvly-key", null)));
+      TavilyGateway tavilyGateway = mock(TavilyGateway.class);
+
+      AgentCaptureAiEnricher enricher =
+          new AgentCaptureAiEnricher(
+              store, credentials, providerOf(toolServices), providerOf(tavilyGateway));
+
+      // 子场景 A：正文充足时，虽挂载 Tavily 工具但模型单轮直接作答，不产生额外检索开销。
+      EnrichmentRequest noteRequest =
+          EnrichmentRequest.builder()
+              .ownerId(OWNER)
+              .captureId("cap-direct-note")
+              .kind("note")
+              .rawText("这是一段结构清晰的自有笔记内容。")
+              .build();
+      EnrichmentResult directResult = enricher.enrich(noteRequest);
+      assertThat(directResult.outcome()).isEqualTo(EnrichmentOutcome.READY);
+      assertThat(sentRequests).hasSize(1);
+      verifyNoInteractions(tavilyGateway);
+
+      // 子场景 B：模型接口拒绝 tools 参数（HTTP 400）时，自动去掉工具回退直接调用并成功完成。
+      sentRequests.clear();
+      mode.set(1);
+      EnrichmentResult downgradedResult = enricher.enrich(noteRequest);
+      assertThat(downgradedResult.outcome()).isEqualTo(EnrichmentOutcome.READY);
+      assertThat(sentRequests).hasSize(2);
+      assertThat(sentRequests.get(0).containsKey("tools")).isTrue();
+      assertThat(sentRequests.get(1).containsKey("tools")).isFalse();
+
+      // 子场景 C：未启用 Tavily 时，不挂载工具且系统指令包含禁止元话术约束。
+      sentRequests.clear();
+      mode.set(0);
+      AgentCaptureAiEnricher noTavilyEnricher = newEnricher(store, credentials);
+      EnrichmentResult withoutTools = noTavilyEnricher.enrich(noteRequest);
+      assertThat(withoutTools.outcome()).isEqualTo(EnrichmentOutcome.READY);
+      assertThat(sentRequests).hasSize(1);
+      assertThat(sentRequests.getFirst().containsKey("tools")).isFalse();
+      String reqJson = JsonUtils.toJson(sentRequests.getFirst());
+      assertThat(reqJson).doesNotContain("tavily_extract");
+      assertThat(reqJson).contains("严禁写");
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  private static void writeSseToolCallResponse(
+      com.sun.net.httpserver.HttpExchange exchange,
+      String callId,
+      String toolName,
+      String argumentsJson)
+      throws IOException {
+    String added =
+        "event: response.output_item.added\ndata: "
+            + JsonUtils.toJson(
+                Map.of(
+                    "type",
+                    "response.output_item.added",
+                    "sequence_number",
+                    1,
+                    "output_index",
+                    0,
+                    "item",
+                    Map.of(
+                        "id",
+                        "fc_" + callId,
+                        "type",
+                        "function_call",
+                        "call_id",
+                        callId,
+                        "name",
+                        toolName,
+                        "arguments",
+                        "")))
+            + "\n\n";
+    String argsDelta =
+        "event: response.function_call_arguments.delta\ndata: "
+            + JsonUtils.toJson(
+                Map.of(
+                    "type",
+                    "response.function_call_arguments.delta",
+                    "sequence_number",
+                    2,
+                    "output_index",
+                    0,
+                    "item_id",
+                    "fc_" + callId,
+                    "delta",
+                    argumentsJson))
+            + "\n\n";
+    String completed =
+        "event: response.completed\ndata: "
+            + JsonUtils.toJson(
+                Map.of(
+                    "type",
+                    "response.completed",
+                    "sequence_number",
+                    3,
+                    "response",
+                    Map.of(
+                        "id",
+                        "resp_tool_1",
+                        "object",
+                        "response",
+                        "created_at",
+                        1,
+                        "status",
+                        "completed",
+                        "model",
+                        "synthetic-model",
+                        "output",
+                        List.of())))
+            + "\n\n";
+    byte[] bytes = (added + argsDelta + completed).getBytes(StandardCharsets.UTF_8);
+    exchange.getResponseHeaders().set("Content-Type", "text/event-stream");
+    exchange.sendResponseHeaders(200, bytes.length);
+    exchange.getResponseBody().write(bytes);
+    exchange.close();
   }
 }
