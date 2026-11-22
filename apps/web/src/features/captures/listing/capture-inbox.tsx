@@ -134,6 +134,7 @@ export function CaptureInbox({
           };
         });
       }
+      void client.invalidateQueries({ queryKey: queryKeys.captures.recentRoot });
       void client.invalidateQueries({
         queryKey: queryKeys.captures.listRoot,
         predicate: query => {

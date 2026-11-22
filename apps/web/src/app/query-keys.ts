@@ -46,6 +46,8 @@ export const queryKeys = {
     root: ['captures'] as const,
     tags: ['captures', 'tags'] as const,
     stats: ['captures', 'stats'] as const,
+    recentRoot: ['captures', 'recent'] as const,
+    recent: (limit: number) => ['captures', 'recent', limit] as const,
     listRoot: ['captures', 'list'] as const,
     list: (filters: CaptureListFilterKey) =>
       [

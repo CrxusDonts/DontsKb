@@ -10,6 +10,7 @@ import {
   updateCaptureCaches,
 } from '../../../../src/features/captures/capture-cache';
 import { useCaptureCountEvents } from '../../../../src/features/captures/capture-count-events';
+import { snapshotCapturePositions } from '../../../../src/features/captures/workflow/capture-undo';
 import { captureDetailFixture, captureFixture } from './capture-fixture';
 
 it('removes and restores cards at their exact list positions', () => {
@@ -114,4 +115,36 @@ it('tracks count event subscriptions per (QueryClient, eventName) pair', () => {
   expect(invalidateSpy).toHaveBeenCalledTimes(2);
 
   second.unmount();
+});
+
+it('handles home-desk recent caches and non-paginated list keys safely without throwing on update or snapshot', () => {
+  const client = new QueryClient();
+  const card = captureFixture({ id: 'cap-home', title: null, displayTitle: 'github.com' });
+  const allKey = queryKeys.captures.list({ view: 'all' });
+  const recentKey = queryKeys.captures.recent(3);
+  const strayFlatKey = [...queryKeys.captures.list({ view: 'all' }), 'legacy-flat'] as const;
+
+  client.setQueryData(allKey, {
+    pages: [{ items: [card], nextCursor: null } satisfies CapturePage],
+    pageParams: [undefined],
+  });
+  client.setQueryData(recentKey, { items: [card], nextCursor: null } satisfies CapturePage);
+  client.setQueryData(strayFlatKey, { items: [card], nextCursor: null } satisfies CapturePage);
+
+  const updated = captureDetailFixture({
+    id: 'cap-home',
+    title: 'Diagram Design SKILL',
+    displayTitle: 'Diagram Design SKILL',
+    revision: 2,
+  });
+
+  expect(() => updateCaptureCaches(client, updated)).not.toThrow();
+  expect(client.getQueryData<{ pages: CapturePage[] }>(allKey)?.pages[0]?.items[0]?.title).toBe('Diagram Design SKILL');
+  expect(client.getQueryState(recentKey)?.isInvalidated).toBe(true);
+
+  const snapshotted = snapshotCapturePositions(client, 'cap-home');
+  expect(snapshotted).toHaveLength(1);
+  const removed = removeCaptureFromLists(client, 'cap-home');
+  expect(removed).toHaveLength(1);
+  expect(client.getQueryData<{ pages: CapturePage[] }>(allKey)?.pages[0]?.items).toEqual([]);
 });

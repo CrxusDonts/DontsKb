@@ -77,7 +77,7 @@ export function WorkspaceHome({
   });
 
   const recentCapturesQuery = useQuery({
-    queryKey: [...queryKeys.captures.list({ view: 'all' }), 'home-desk', 3] as const,
+    queryKey: queryKeys.captures.recent(3),
     queryFn: ({ signal }) => resolvedCaptureApi.list({ view: 'all', limit: 3 }, signal),
     enabled: capturesEnabled,
     staleTime: 30_000,

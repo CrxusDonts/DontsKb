@@ -13,6 +13,9 @@ describe('queryKeys', () => {
     expect(queryKeys.captures.list({ view: 'pinned', tag: ' ai ', q: ' test ' }).slice(0, 2)).toEqual(
       queryKeys.captures.listRoot,
     );
+    expect(queryKeys.captures.recent(3).slice(0, 2)).toEqual(queryKeys.captures.recentRoot);
+    expect(queryKeys.captures.recentRoot).not.toEqual(queryKeys.captures.listRoot);
+    expect(queryKeys.captures.recentRoot.slice(0, 1)).toEqual(queryKeys.captures.root);
     expect(queryKeys.captures.listRoot.slice(0, 1)).toEqual(queryKeys.captures.root);
     expect(queryKeys.captures.detail('cap-1').slice(0, 1)).toEqual(queryKeys.captures.root);
     expect(queryKeys.captures.tags.slice(0, 1)).toEqual(queryKeys.captures.root);

@@ -25,19 +25,19 @@ export interface CaptureUndo {
 
 export function snapshotCapturePositions(client: QueryClient, id: string): CapturePosition[] {
   const positions: CapturePosition[] = [];
-  for (const [key, data] of client.getQueriesData<{
-    pages: { items: CaptureCard[]; nextCursor: string | null }[];
-  }>({ queryKey: queryKeys.captures.listRoot })) {
-    data?.pages.forEach((page, pageIndex) =>
-      page.items.forEach((capture, index) => {
+  for (const [key, data] of client.getQueriesData<unknown>({ queryKey: queryKeys.captures.listRoot })) {
+    if (!data || typeof data !== 'object' || !Array.isArray((data as { pages?: unknown }).pages)) continue;
+    const pages = (data as { pages: { items?: CaptureCard[] }[] }).pages;
+    pages.forEach((page, pageIndex) =>
+      page.items?.forEach((capture, index) => {
         if (capture.id === id) {
           positions.push({
             key,
             page: pageIndex,
             index,
             capture,
-            ...(page.items[index - 1] ? { beforeId: page.items[index - 1]!.id } : {}),
-            ...(page.items[index + 1] ? { afterId: page.items[index + 1]!.id } : {}),
+            ...(page.items![index - 1] ? { beforeId: page.items![index - 1]!.id } : {}),
+            ...(page.items![index + 1] ? { afterId: page.items![index + 1]!.id } : {}),
           });
         }
       }),

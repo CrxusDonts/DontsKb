@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { queryKeys } from '../../../../src/app/query-keys';
 import { CaptureDetailDialog } from '../../../../src/features/captures/detail/capture-detail-dialog';
+import { CaptureInlineTitleField } from '../../../../src/features/captures/detail/capture-detail-sections';
 import { captureApiMock, captureDetailFixture, captureFixture } from './capture-fixture';
 
 it('renders link readable markdown reader, inline auto-save title, tags, AI card and flomo entries CRUD', async () => {
@@ -451,4 +452,63 @@ it('handles trashed permanent delete safely without invalidating random lists, c
   await waitFor(() => expect(onTrashClose).toHaveBeenCalledOnce());
   expect(trashClient.getQueryState(randomKey)?.isInvalidated).toBe(false);
   expect(trashClient.getQueryData<{ pages: { items: unknown[] }[] }>(trashedKey)?.pages[0]?.items).toEqual([]);
+});
+
+it('clears edited title without echoing old title as placeholder while preserving untitled display when blurred', async () => {
+  const initialDetail = captureDetailFixture({
+    id: 'cap-title-clear',
+    title: 'Diagram Design SKILL',
+    displayTitle: 'Diagram Design SKILL',
+    revision: 2,
+  });
+  const api = captureApiMock({
+    get: vi.fn(async () => initialDetail),
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+  const view = render(
+    <QueryClientProvider client={client}>
+      <CaptureDetailDialog api={api} captureId="cap-title-clear" onClose={vi.fn()} />
+    </QueryClientProvider>,
+  );
+
+  const input = (await screen.findByRole('textbox', { name: '卡片标题' })) as HTMLInputElement;
+  expect(input.value).toBe('Diagram Design SKILL');
+
+  fireEvent.focus(input);
+  fireEvent.change(input, { target: { value: '' } });
+  expect(input.value).toBe('');
+  expect(input).toHaveAttribute('placeholder', '添加标题…');
+
+  fireEvent.change(input, { target: { value: '新标题' } });
+  expect(input.value).toBe('新标题');
+  view.unmount();
+  cleanup();
+
+  // 分栏 compact 模式：未聚焦无自定义标题时正常展示 copyTitle；聚焦编辑后切换为浅色「添加标题…」
+  render(
+    <CaptureInlineTitleField
+      compact
+      trashed={false}
+      copyTitle="github.com"
+      createdAt="2026-11-22T00:18:00Z"
+      titleDraft=""
+      titleStatus="idle"
+      onTitleChange={vi.fn()}
+      onTitleBlur={vi.fn()}
+    />,
+  );
+
+  const compactInput = screen.getByRole('textbox', { name: '卡片标题' });
+  expect(compactInput).toHaveAttribute('placeholder', 'github.com');
+  expect(compactInput.className).toContain('placeholder:text-kb-fg');
+  expect(compactInput.className).not.toContain('placeholder:text-kb-fg-faint');
+
+  fireEvent.focus(compactInput);
+  expect(compactInput).toHaveAttribute('placeholder', '添加标题…');
+  expect(compactInput.className).toContain('placeholder:text-kb-fg-faint');
+
+  fireEvent.blur(compactInput);
+  expect(compactInput).toHaveAttribute('placeholder', 'github.com');
+  expect(compactInput.className).toContain('placeholder:text-kb-fg');
 });

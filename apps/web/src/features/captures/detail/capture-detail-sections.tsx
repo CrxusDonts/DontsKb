@@ -40,6 +40,10 @@ export function CaptureInlineTitleField({
   onTitleFocusChange?: ((focused: boolean) => void) | undefined;
 }) {
   const titleComposing = useRef(false);
+  const [focused, setFocused] = useState(false);
+  const placeholder = trashed ? copyTitle || '无自定义标题' : focused ? '添加标题…' : copyTitle || '添加标题…';
+  const compactPlaceholderClass =
+    !focused && (trashed || Boolean(copyTitle)) ? 'placeholder:text-kb-fg' : 'placeholder:text-kb-fg-faint';
 
   return (
     <div className="grid gap-1">
@@ -61,8 +65,11 @@ export function CaptureInlineTitleField({
         aria-label="卡片标题"
         value={titleDraft}
         readOnly={trashed}
-        placeholder={trashed ? copyTitle || '无自定义标题' : copyTitle || '添加标题…'}
-        onFocus={() => onTitleFocusChange?.(true)}
+        placeholder={placeholder}
+        onFocus={() => {
+          setFocused(true);
+          onTitleFocusChange?.(true);
+        }}
         onCompositionStart={() => {
           titleComposing.current = true;
         }}
@@ -71,6 +78,7 @@ export function CaptureInlineTitleField({
         }}
         onChange={event => onTitleChange(event.target.value)}
         onBlur={() => {
+          setFocused(false);
           onTitleFocusChange?.(false);
           onTitleBlur();
         }}
@@ -82,7 +90,7 @@ export function CaptureInlineTitleField({
         }}
         className={
           compact
-            ? 'h-auto border-transparent bg-transparent px-1 py-0.5 font-kb-serif text-[21px] leading-[1.35] font-semibold text-kb-fg placeholder:text-kb-fg hover:border-kb-line focus-visible:border-kb-primary focus-visible:bg-kb-surface'
+            ? `h-auto border-transparent bg-transparent px-1 py-0.5 font-kb-serif text-[21px] leading-[1.35] font-semibold text-kb-fg ${compactPlaceholderClass} hover:border-kb-line focus-visible:border-kb-primary focus-visible:bg-kb-surface`
             : 'border-transparent bg-transparent px-1.5 text-[16px] font-medium hover:border-kb-line focus-visible:border-kb-primary focus-visible:bg-kb-surface'
         }
       />
