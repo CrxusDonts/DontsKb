@@ -23,8 +23,8 @@ export function Checkbox({
         else if (ref) ref.current = node;
       }}
       className={cn(
-        'peer relative inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-[calc(var(--kb-radius-control)/2)] border border-kb-control bg-kb-subtle/60 p-0 text-kb-fg outline-none focus-visible:outline-hidden',
-        'transition-[color,background-color,border-color,transform] duration-(--kb-dur-fast) ease-(--kb-ease-out) hover:border-kb-fg-faint focus-visible:border-kb-primary focus-visible:ring-[3px] focus-visible:ring-kb-ring aria-invalid:border-kb-danger motion-safe:active:scale-95',
+        'peer relative inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-[5px] border border-kb-control bg-kb-paper p-0 text-kb-fg outline-none focus-visible:outline-hidden',
+        'transition-[color,background-color,border-color,transform] duration-(--kb-dur-fast) ease-(--kb-ease-out) hover:border-kb-line-strong focus-visible:border-kb-primary focus-visible:ring-[3px] focus-visible:ring-kb-ring aria-invalid:border-kb-danger motion-safe:active:scale-95',
         'disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-kb-primary data-[state=checked]:bg-kb-primary data-[state=checked]:text-kb-on-primary',
         'data-[state=indeterminate]:border-kb-primary data-[state=indeterminate]:bg-kb-primary data-[state=indeterminate]:text-kb-on-primary',
         // 扩大触控命中区，保留 16px 的视觉尺寸。

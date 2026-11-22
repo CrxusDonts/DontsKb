@@ -44,7 +44,7 @@ export function ContextMenuContent({
           onEscapeKeyDown?.(event);
         }}
         className={cn(
-          'kb-glass z-50 min-w-[190px] max-h-(--radix-context-menu-content-available-height) overflow-y-auto rounded-kb-card border border-kb-line p-1.5 font-kb-ui text-kb-fg shadow-kb-overlay outline-none',
+          'z-50 min-w-[190px] max-h-(--radix-context-menu-content-available-height) overflow-y-auto rounded-kb-card border border-kb-line bg-kb-surface p-1 font-kb-ui text-kb-fg shadow-kb-overlay outline-none dark:border-kb-line-strong',
           'data-[state=open]:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]',
           className,
         )}
@@ -66,15 +66,17 @@ export function ContextMenuItem({
       data-slot="context-menu-item"
       data-tone={tone}
       className={cn(
-        'relative flex cursor-default select-none items-center gap-2 rounded-(--kb-radius-menu-item) px-2.5 py-1.5 text-[13px] outline-none data-[highlighted]:bg-kb-tint data-[disabled]:pointer-events-none data-[disabled]:opacity-50 pointer-coarse:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0',
-        tone === 'danger' && 'text-kb-danger',
+        'relative flex cursor-default select-none items-center gap-2 rounded-kb-menu-item px-2.5 py-1.5 text-[13px] outline-none transition-colors duration-(--kb-dur-fast) data-[disabled]:pointer-events-none data-[disabled]:opacity-50 pointer-coarse:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0',
+        tone === 'danger'
+          ? 'text-kb-danger data-[highlighted]:bg-kb-danger-tint data-[highlighted]:text-kb-danger'
+          : 'data-[highlighted]:bg-kb-tint data-[highlighted]:text-kb-tint-fg',
         className,
       )}
       {...props}
     >
       {children}
       {shortcut && (
-        <span data-slot="context-menu-shortcut" className="ml-auto text-[11px] text-kb-fg-faint">
+        <span data-slot="context-menu-shortcut" className="ml-auto font-kb-mono text-[11px] text-kb-fg-muted">
           {shortcut}
         </span>
       )}

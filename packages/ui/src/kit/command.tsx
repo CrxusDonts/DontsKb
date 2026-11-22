@@ -56,7 +56,7 @@ export function CommandDialog({
             returnFocus.current.focus();
           }
         }}
-        className="kb-glass top-[12vh] flex max-h-[calc(88dvh-1rem)] max-w-[680px] translate-y-0 flex-col gap-0 overflow-hidden p-0 [&>[data-slot=dialog-close]]:right-2 [&>[data-slot=dialog-close]]:top-[7px] pointer-coarse:[&>[data-slot=dialog-close]]:top-px"
+        className="top-[12vh] flex max-h-[calc(88dvh-1rem)] max-w-[680px] translate-y-0 flex-col gap-0 overflow-hidden border-kb-line bg-kb-surface p-0 dark:border-kb-line-strong [&>[data-slot=dialog-close]]:right-2 [&>[data-slot=dialog-close]]:top-[7px] pointer-coarse:[&>[data-slot=dialog-close]]:top-px"
       >
         <DialogTitle className="sr-only p-0">{title}</DialogTitle>
         <Command label={title} className="min-h-0 rounded-none bg-transparent" {...commandProps}>
@@ -65,7 +65,7 @@ export function CommandDialog({
         {footer != null ? (
           <div
             data-slot="command-footer"
-            className="flex h-9 shrink-0 items-center gap-3 border-t border-kb-line bg-kb-subtle px-4 text-[12px] text-kb-fg-muted"
+            className="flex h-9 shrink-0 items-center gap-3 border-t border-kb-line bg-kb-sidebar px-4 text-[12px] text-kb-fg-muted"
           >
             {footer}
           </div>
@@ -124,7 +124,7 @@ export function CommandGroup({ className, ...props }: React.ComponentProps<typeo
     <CommandPrimitive.Group
       data-slot="command-group"
       className={cn(
-        'overflow-hidden p-1 text-kb-fg [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11.5px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-kb-fg-muted',
+        'overflow-hidden p-1.5 text-kb-fg [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11.5px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-kb-fg-muted',
         className,
       )}
       {...props}
@@ -143,9 +143,9 @@ export function CommandItem({
     <CommandPrimitive.Item
       data-slot="command-item"
       className={cn(
-        'relative flex min-h-8 cursor-default select-none items-center gap-2 rounded-(--kb-radius-menu-item) px-3 py-1.5 text-[13px] outline-none pointer-coarse:min-h-11',
+        'relative flex min-h-8 cursor-default select-none items-center gap-2 rounded-kb-menu-item px-3 py-1.5 text-[13px] outline-none pointer-coarse:min-h-11',
         'data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 data-[selected=true]:bg-kb-tint data-[selected=true]:text-kb-tint-fg',
-        'before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:bg-kb-primary before:opacity-0 data-[selected=true]:before:opacity-100',
+        'before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-kb-primary before:opacity-0 data-[selected=true]:before:opacity-100',
         'forced-colors:data-[selected=true]:outline-solid forced-colors:data-[selected=true]:outline-2 forced-colors:data-[selected=true]:outline-current',
         '[&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
         className,

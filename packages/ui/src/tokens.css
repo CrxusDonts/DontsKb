@@ -59,10 +59,10 @@
   /* 边框 */
   --border-subtle: var(--kb-line);
   --border-faint: var(--kb-line);
-  --border-strong: #8e8981;
+  --border-strong: var(--kb-line-strong);
   --border-control: var(--kb-control);
 
-  /* 矿物墨绿：操作、当前选择与焦点。 */
+  /* 赤陶暖墨：操作、当前选择与焦点。 */
   --accent: var(--kb-primary);
   --accent-border: color-mix(in srgb, var(--kb-primary) 30%, transparent);
   --accent-hover: var(--kb-primary-hover);
@@ -127,12 +127,12 @@
   --surface-hover: var(--kb-tint);
   --surface-selected: var(--kb-tint);
 
-  --workspace-tint: #292e27;
+  --workspace-tint: var(--kb-subtle);
   --chrome-background: var(--kb-shell-from);
-  --glass-surface: rgb(39 42 37 / 94%);
-  --glass-bar-surface: rgb(34 36 32 / 90%);
-  --glass-border: #41473d;
-  --glass-highlight: rgb(215 232 250 / 8%);
+  --glass-surface: rgb(34 31 28 / 94%);
+  --glass-bar-surface: rgb(25 23 21 / 90%);
+  --glass-border: var(--kb-line);
+  --glass-highlight: rgb(234 228 220 / 7%);
   --shadow-glass:
     inset 0 1px 0 var(--glass-highlight), 0 8px 28px -8px rgb(0 0 0 / 42%), 0 2px 6px -2px rgb(0 0 0 / 24%);
 
@@ -169,7 +169,7 @@
 
   --border-subtle: var(--kb-line);
   --border-faint: var(--kb-line);
-  --border-strong: #858c7c;
+  --border-strong: var(--kb-line-strong);
   --border-control: var(--kb-control);
 
   --accent: var(--kb-primary);

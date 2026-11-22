@@ -29,7 +29,7 @@ export function PopoverContent({
         align={align}
         sideOffset={sideOffset}
         className={cn(
-          'kb-glass z-50 w-72 max-w-[calc(100vw-2rem)] max-h-(--radix-popover-content-available-height) overflow-y-auto rounded-kb-card border border-kb-line p-1.5 font-kb-ui text-[13px] text-kb-fg shadow-kb-overlay outline-none',
+          'z-50 w-72 max-w-[calc(100vw-2rem)] max-h-(--radix-popover-content-available-height) overflow-y-auto rounded-kb-card border border-kb-line bg-kb-surface p-1.5 font-kb-ui text-[13px] text-kb-fg shadow-kb-overlay outline-none dark:border-kb-line-strong',
           'data-[state=open]:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]',
           className,
         )}

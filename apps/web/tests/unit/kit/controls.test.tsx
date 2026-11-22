@@ -164,4 +164,35 @@ describe('kit controls', () => {
     expect(trigger).toHaveFocus();
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
+
+  it('uses Warm Editorial hairline surfaces and radii on buttons, badges and segmented controls', () => {
+    render(
+      <>
+        <Button variant="secondary">对比</Button>
+        <Badge tone="primary">待审阅</Badge>
+        <Segmented
+          aria-label="格式"
+          value="html"
+          onValueChange={() => undefined}
+          options={[
+            { value: 'html', label: 'HTML' },
+            { value: 'md', label: 'Markdown' },
+          ]}
+        />
+      </>,
+    );
+    const secondary = screen.getByRole('button', { name: '对比' });
+    expect(secondary.className).toContain('rounded-kb-control');
+    expect(secondary.className).toContain('border-kb-line');
+    expect(secondary.className).toContain('bg-kb-surface');
+    expect(secondary.className).not.toContain('rounded-full');
+
+    const badge = screen.getByText('待审阅');
+    expect(badge.className).toContain('rounded-kb-menu-item');
+    expect(badge.className).toContain('bg-kb-tint');
+
+    const segmented = screen.getByRole('radiogroup', { name: '格式' });
+    expect(segmented.className).toContain('rounded-kb-control');
+    expect(segmented.className).toContain('bg-kb-sidebar');
+  });
 });

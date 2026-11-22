@@ -56,7 +56,7 @@ function DefaultShortcutGroup({ title, children }: { title: string; children: Re
       <h2 id={headingId} className="mb-1.5 text-[11px] font-semibold tracking-wider text-kb-fg-faint uppercase">
         {title}
       </h2>
-      <div className="overflow-hidden rounded-[14px] border border-solid border-kb-line bg-kb-surface">{children}</div>
+      <div className="overflow-hidden rounded-kb-card border border-solid border-kb-line bg-kb-surface">{children}</div>
     </div>
   );
 }
@@ -77,7 +77,7 @@ export function KeyboardShortcutsContent({
             {group.shortcuts.map(([keys, action]) => (
               <div
                 key={action}
-                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-0 border-b border-solid border-kb-line px-4.5 py-3 transition-colors hover:bg-kb-subtle/35 last:border-b-0 @md:odd:border-r @md:[&:nth-last-child(2):nth-child(odd)]:border-b-0"
+                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-0 border-b border-solid border-kb-line px-4.5 py-3 transition-colors hover:bg-kb-hover last:border-b-0 @md:odd:border-r @md:[&:nth-last-child(2):nth-child(odd)]:border-b-0"
               >
                 <dt className="text-[13px] text-kb-fg">{action}</dt>
                 {keys && (

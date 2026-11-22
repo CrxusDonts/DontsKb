@@ -31,7 +31,9 @@ export function TabsList({
       data-variant={variant}
       className={cn(
         'group/tabs-list inline-flex w-fit items-center text-kb-fg-muted group-data-[orientation=vertical]/tabs:flex-col',
-        variant === 'pill' ? 'rounded-full bg-kb-subtle p-[3px]' : 'border-b border-kb-line bg-transparent',
+        variant === 'pill'
+          ? 'rounded-kb-control border border-kb-line bg-kb-sidebar p-[3px]'
+          : 'border-b border-kb-line bg-transparent',
         className,
       )}
       {...props}
@@ -44,11 +46,11 @@ export function TabsTrigger({ className, ...props }: React.ComponentProps<typeof
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
       className={cn(
-        'relative inline-flex min-h-7 shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap border-0 bg-transparent px-3 py-1 text-[13px] text-kb-fg-muted outline-none',
-        'transition-[color,background-color,box-shadow,border-color] duration-150 motion-reduce:transition-none hover:text-kb-fg focus-visible:z-10 focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11',
+        'relative inline-flex min-h-7 shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap border-0 bg-transparent px-3 py-1 text-[13px] font-medium text-kb-fg-muted outline-none',
+        'transition-[color,background-color,box-shadow,border-color] duration-(--kb-dur-fast) motion-reduce:transition-none hover:text-kb-fg focus-visible:z-10 focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11',
         'disabled:pointer-events-none disabled:opacity-50 data-[state=active]:font-semibold data-[state=active]:text-kb-fg',
-        'group-data-[variant=pill]/tabs-list:rounded-full group-data-[variant=pill]/tabs-list:data-[state=active]:bg-kb-surface group-data-[variant=pill]/tabs-list:data-[state=active]:shadow-kb-card',
-        'group-data-[variant=underline]/tabs-list:-mb-px group-data-[variant=underline]/tabs-list:border-b-2 group-data-[variant=underline]/tabs-list:border-transparent group-data-[variant=underline]/tabs-list:data-[state=active]:border-kb-primary',
+        'group-data-[variant=pill]/tabs-list:rounded-kb-menu-item group-data-[variant=pill]/tabs-list:data-[state=active]:bg-kb-surface group-data-[variant=pill]/tabs-list:data-[state=active]:shadow-kb-card',
+        'group-data-[variant=underline]/tabs-list:-mb-px group-data-[variant=underline]/tabs-list:border-b-2 group-data-[variant=underline]/tabs-list:border-transparent group-data-[variant=underline]/tabs-list:data-[state=active]:border-kb-primary group-data-[variant=underline]/tabs-list:data-[state=active]:text-kb-primary',
         'forced-colors:data-[state=active]:outline-solid forced-colors:data-[state=active]:outline-2 forced-colors:data-[state=active]:outline-current',
         '[&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
         className,

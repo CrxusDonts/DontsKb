@@ -184,7 +184,7 @@ export function ChainOfThoughtTrigger({
         data-slot="chain-of-thought-trigger"
         data-cot-trigger=""
         className={cn(
-          'group/cot-trigger inline-flex min-h-7 min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-kb-control border-0 bg-transparent px-1 py-0.5 text-left text-[13px] font-medium text-kb-fg-muted transition-colors duration-(--kb-dur-fast) hover:text-kb-fg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11',
+          'group/cot-trigger inline-flex min-h-7 min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-kb-control border border-kb-line bg-kb-sidebar/75 px-2.5 py-0.5 text-left text-[13px] font-medium text-kb-fg-muted transition-colors duration-(--kb-dur-fast) hover:border-kb-line-strong hover:bg-kb-sidebar hover:text-kb-fg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11',
           className,
         )}
         {...props}
@@ -244,9 +244,9 @@ export function ChainOfThoughtSteps({ className, ...props }: ComponentProps<'div
 export type ChainOfThoughtStepStatus = 'complete' | 'active' | 'error' | 'pending';
 
 const stepNodeTone: Record<ChainOfThoughtStepStatus, string> = {
-  complete: 'border-kb-line bg-kb-subtle text-kb-fg-muted',
-  active: 'border-kb-primary/40 bg-kb-tint text-kb-primary',
-  error: 'border-kb-warning/40 bg-kb-warning-tint text-kb-warning',
+  complete: 'border-kb-line bg-kb-sidebar text-kb-fg-muted',
+  active: 'border-kb-primary/35 bg-kb-tint text-kb-primary',
+  error: 'border-kb-warning/35 bg-kb-warning-tint text-kb-warning',
   pending: 'border-kb-control bg-kb-surface text-kb-fg-faint',
 };
 
@@ -394,7 +394,7 @@ export function ChainOfThoughtStep({
         {pill ? (
           <div
             data-slot="chain-of-thought-step-header"
-            className="relative flex min-h-7 min-w-0 items-center gap-2 rounded-kb-control px-1.5 py-0.5 transition-colors duration-(--kb-dur-fast) hover:bg-kb-subtle/60"
+            className="relative flex min-h-7 min-w-0 items-center gap-2 rounded-kb-menu-item px-1.5 py-0.5 transition-colors duration-(--kb-dur-fast) hover:bg-kb-hover"
           >
             <Collapsible.Trigger
               data-slot="chain-of-thought-step-trigger"
@@ -416,7 +416,7 @@ export function ChainOfThoughtStep({
           <Collapsible.Trigger
             data-slot="chain-of-thought-step-trigger"
             data-cot-trigger=""
-            className="flex min-h-7 w-full min-w-0 cursor-pointer items-center gap-2 rounded-kb-control border-0 bg-transparent px-1.5 py-0.5 text-left text-[13px] transition-colors duration-(--kb-dur-fast) hover:bg-kb-subtle/60 hover:text-kb-fg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11"
+            className="flex min-h-7 w-full min-w-0 cursor-pointer items-center gap-2 rounded-kb-menu-item border-0 bg-transparent px-1.5 py-0.5 text-left text-[13px] transition-colors duration-(--kb-dur-fast) hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11"
           >
             <span className="flex min-w-0 flex-1 items-baseline gap-2">
               <span className="shrink-0 text-kb-fg">{label}</span>
@@ -493,7 +493,7 @@ export function ReasoningBlock({
       open={open}
       onOpenChange={handleOpenChange}
       className={cn(
-        'min-w-0 rounded-kb-control border border-kb-line/70 bg-kb-subtle/45 px-2.5 py-1.5 text-kb-fg-muted',
+        'min-w-0 rounded-kb-control border border-kb-line bg-kb-sidebar/75 px-3 py-2 text-kb-fg-muted',
         className,
       )}
     >

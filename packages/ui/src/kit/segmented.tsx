@@ -26,7 +26,7 @@ export function Segmented<T extends string>({
         const option = options.find(option => option.value === next);
         if (option) onValueChange(option.value);
       }}
-      className="inline-flex w-fit items-center rounded-full bg-kb-subtle p-[3px]"
+      className="inline-flex w-fit items-center rounded-kb-control border border-kb-line bg-kb-sidebar p-[3px]"
     >
       {options.map(option => (
         <ToggleGroup.Item
@@ -57,8 +57,8 @@ export function Segmented<T extends string>({
           }}
           data-slot="segmented-item"
           className={cn(
-            'inline-flex shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-full border-0 bg-transparent px-3 text-kb-fg-muted outline-none focus-visible:outline-hidden',
-            'transition-[color,background-color,box-shadow] duration-150 hover:text-kb-fg focus-visible:z-10 focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:min-h-11',
+            'inline-flex shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-kb-menu-item border-0 bg-transparent px-2.5 font-medium text-kb-fg-muted outline-none focus-visible:outline-hidden',
+            'transition-[color,background-color,box-shadow] duration-(--kb-dur-fast) hover:text-kb-fg focus-visible:z-10 focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:min-h-11',
             'data-[state=on]:bg-kb-surface data-[state=on]:font-semibold data-[state=on]:text-kb-fg data-[state=on]:shadow-kb-card forced-colors:data-[state=on]:border forced-colors:data-[state=on]:border-current',
             size === 'sm' ? 'h-6 text-[12px]' : 'h-7 text-[13px]',
           )}

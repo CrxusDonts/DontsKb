@@ -24,7 +24,7 @@ export function SheetClose({ className, ...props }: React.ComponentProps<typeof 
 const sides = {
   left: 'inset-y-0 left-0 w-[min(86vw,320px)] border-r',
   right: 'inset-y-0 right-0 w-[min(92vw,380px)] border-l',
-  bottom: 'inset-x-0 bottom-0 max-h-[85dvh] rounded-t-(--kb-radius-dialog) border-t',
+  bottom: 'inset-x-0 bottom-0 max-h-[85dvh] rounded-t-kb-dialog border-t',
 } as const;
 
 export function SheetContent({
@@ -40,7 +40,7 @@ export function SheetContent({
         data-slot="sheet-content"
         data-side={side}
         className={cn(
-          'fixed z-50 flex flex-col gap-4 overflow-y-auto border-kb-line bg-kb-surface p-6 font-kb-ui text-[13px] text-kb-fg shadow-kb-overlay outline-none',
+          'fixed z-50 flex flex-col gap-4 overflow-y-auto border-kb-line bg-kb-surface p-6 font-kb-ui text-[13px] text-kb-fg shadow-kb-overlay outline-none dark:border-kb-line-strong',
           'data-[state=open]:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]',
           sides[side],
           className,
@@ -60,7 +60,7 @@ export function SheetTitle({ className, ...props }: React.ComponentProps<typeof 
   return (
     <SheetPrimitive.Title
       data-slot="sheet-title"
-      className={cn('m-0 pr-10 text-[18px] font-semibold', className)}
+      className={cn('m-0 pr-10 text-[17px] font-semibold tracking-[-0.01em]', className)}
       {...props}
     />
   );

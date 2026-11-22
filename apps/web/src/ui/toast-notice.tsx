@@ -28,7 +28,7 @@ export function ToastNotice({
 }) {
   return createPortal(
     <div
-      className="pointer-events-auto flex max-w-full shrink-0 items-center gap-3 rounded-full border border-kb-line bg-kb-fg px-3.5 py-2 text-[13px] leading-relaxed text-kb-surface shadow-kb-overlay data-[tone=error]:border-kb-danger data-[tone=error]:bg-kb-danger-tint data-[tone=error]:text-kb-danger"
+      className="pointer-events-auto flex max-w-full shrink-0 items-center gap-3 rounded-kb-surface border border-kb-line-strong/30 bg-kb-float-bg px-3.5 py-2 text-[13px] leading-relaxed text-kb-float-fg shadow-kb-overlay dark:border-kb-line-strong data-[tone=error]:border-kb-danger/40 data-[tone=error]:bg-kb-danger-tint data-[tone=error]:text-kb-danger"
       data-tone={tone}
       role={tone === 'error' ? 'alert' : 'status'}
     >
@@ -36,14 +36,14 @@ export function ToastNotice({
         {children}
       </div>
       {action && (
-        <span className="shrink-0 [&_button]:border-transparent [&_button]:bg-transparent [&_button]:text-inherit [&_button]:underline [&_button]:hover:bg-kb-surface/10">
+        <span className="shrink-0 [&_button]:border-transparent [&_button]:bg-transparent [&_button]:text-inherit [&_button]:underline [&_button]:hover:bg-kb-float-fg/12">
           {action}
         </span>
       )}
       {onDismiss === undefined ? null : (
         <IconButton
           label="关闭通知"
-          className="text-inherit hover:bg-kb-surface/10"
+          className="text-inherit hover:bg-kb-float-fg/12 hover:text-inherit"
           icon={<XIcon size={16} aria-hidden="true" />}
           onClick={onDismiss}
         />

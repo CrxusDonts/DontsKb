@@ -98,7 +98,14 @@ export function NotificationViewport() {
         tone: item.tone,
         content: item.message,
         action: item.onRetry ? (
-          <Button type="button" disabled={item.busy} onClick={() => void retry(item)}>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="h-auto px-1.5 py-0.5 text-inherit underline hover:bg-kb-float-fg/12"
+            disabled={item.busy}
+            onClick={() => void retry(item)}
+          >
             {item.busy ? '正在重试…' : (item.retryLabel ?? '重试')}
           </Button>
         ) : undefined,
