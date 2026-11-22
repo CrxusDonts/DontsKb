@@ -108,14 +108,14 @@ export function CaptureComposerHost({
         <div
           role="status"
           aria-label="正在准备收集框"
-          className="h-[106px] rounded-[14px] border border-solid border-kb-line px-3.5 py-3 pointer-coarse:h-[122px]"
+          className="flex h-[44px] items-center justify-between rounded-kb-card border border-solid border-kb-line bg-kb-surface px-3.5"
         >
-          <div className="h-4 w-48 max-w-full rounded bg-kb-subtle motion-safe:animate-pulse" />
-          <div className="mt-10 ml-auto h-7 w-[92px] rounded-full bg-kb-subtle motion-safe:animate-pulse" />
+          <div className="h-3.5 w-48 max-w-full rounded-kb-menu-item bg-kb-subtle kb-skeleton" />
+          <div className="h-5 w-5 rounded-[5px] bg-kb-subtle kb-skeleton" />
         </div>
       )}
       {quick && error ? (
-        <p role="alert" className="text-xs text-kb-danger">
+        <p role="alert" className="m-0 text-xs text-kb-danger">
           {error}
         </p>
       ) : null}

@@ -1,0 +1,519 @@
+import { Badge } from '@dontskb/ui/kit/badge';
+import { Button, IconButton } from '@dontskb/ui/kit/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@dontskb/ui/kit/dialog';
+import { Input } from '@dontskb/ui/kit/input';
+import { Textarea } from '@dontskb/ui/kit/textarea';
+import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
+import { ChevronDown, Hash, LoaderCircle, Pencil, RefreshCw, SendHorizontal, Sparkles, Trash2, X } from 'lucide-react';
+import { type KeyboardEvent, useRef, useState } from 'react';
+import { isImeComposing } from '../../../ui/ime';
+import type { CaptureDetail } from '../capture-api';
+import { formatCaptureShortTime } from '../listing/capture-copy';
+import type { TitleSaveStatus } from './use-capture-detail-mutations';
+
+export function CaptureInlineTitleField({
+  trashed,
+  copyTitle,
+  createdAt,
+  titleDraft,
+  titleStatus,
+  compact = false,
+  onTitleChange,
+  onTitleBlur,
+  onTitleFocusChange,
+}: {
+  trashed: boolean;
+  copyTitle: string;
+  createdAt: string;
+  titleDraft: string;
+  titleStatus: TitleSaveStatus;
+  compact?: boolean;
+  onTitleChange: (value: string) => void;
+  onTitleBlur: () => void;
+  onTitleFocusChange?: ((focused: boolean) => void) | undefined;
+}) {
+  const titleComposing = useRef(false);
+
+  return (
+    <div className="grid gap-1">
+      {!compact && (
+        <div className="flex items-center justify-between text-[11px] text-kb-fg-faint">
+          <span>{trashed ? '标题' : '标题（失焦或回车自动保存）'}</span>
+          <span>
+            {titleStatus === 'saving'
+              ? '保存中…'
+              : titleStatus === 'saved'
+                ? '已保存'
+                : titleStatus === 'error'
+                  ? '保存失败'
+                  : formatCaptureShortTime(createdAt)}
+          </span>
+        </div>
+      )}
+      <Input
+        aria-label="卡片标题"
+        value={titleDraft}
+        readOnly={trashed}
+        placeholder={trashed ? copyTitle || '无自定义标题' : copyTitle || '添加标题…'}
+        onFocus={() => onTitleFocusChange?.(true)}
+        onCompositionStart={() => {
+          titleComposing.current = true;
+        }}
+        onCompositionEnd={() => {
+          titleComposing.current = false;
+        }}
+        onChange={event => onTitleChange(event.target.value)}
+        onBlur={() => {
+          onTitleFocusChange?.(false);
+          onTitleBlur();
+        }}
+        onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
+          if (event.key === 'Enter' && !titleComposing.current && !isImeComposing(event)) {
+            event.preventDefault();
+            event.currentTarget.blur();
+          }
+        }}
+        className={
+          compact
+            ? 'h-auto border-transparent bg-transparent px-1 py-0.5 font-kb-serif text-[21px] leading-[1.35] font-semibold text-kb-fg placeholder:text-kb-fg hover:border-kb-line focus-visible:border-kb-primary focus-visible:bg-kb-surface'
+            : 'border-transparent bg-transparent px-1.5 text-[16px] font-medium hover:border-kb-line focus-visible:border-kb-primary focus-visible:bg-kb-surface'
+        }
+      />
+    </div>
+  );
+}
+
+export function CaptureTagEditor({
+  detail,
+  trashed,
+  existingTags,
+  newTagInput,
+  onNewTagInputChange,
+  tagBusy,
+  onAddTag,
+  onRemoveTag,
+}: {
+  detail: CaptureDetail;
+  trashed: boolean;
+  existingTags: readonly string[];
+  newTagInput: string;
+  onNewTagInputChange: (value: string) => void;
+  tagBusy: boolean;
+  onAddTag: (raw: string) => void;
+  onRemoveTag: (name: string) => void;
+}) {
+  const tagComposing = useRef(false);
+  const [suggestOpen, setSuggestOpen] = useState(false);
+
+  const existingTagSet = new Set(detail.tags.map(tag => tag.name.toLocaleLowerCase()));
+  const query = newTagInput.trim().replace(/^#+/u, '').toLocaleLowerCase();
+  const suggestions = existingTags
+    .filter(tag => !existingTagSet.has(tag.toLocaleLowerCase()))
+    .filter(tag => !query || tag.toLocaleLowerCase().includes(query))
+    .slice(0, 8);
+
+  return (
+    <div className="grid gap-2">
+      <div className="text-[11.5px] font-medium text-kb-fg-faint">标签</div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {detail.tags.map(tag => (
+          <span
+            key={`${tag.origin}:${tag.name}`}
+            className={`inline-flex h-6 items-center gap-1 rounded-kb-menu-item border px-2 text-[11.5px] ${
+              tag.origin === 'ai'
+                ? 'border-kb-primary/25 bg-kb-tint text-kb-tint-fg'
+                : 'border-kb-line bg-kb-surface text-kb-fg-muted'
+            }`}
+          >
+            {tag.origin === 'ai' && (
+              <Sparkles size={11} className="shrink-0 text-kb-primary" role="img" aria-label="AI 自动标签" />
+            )}
+            <span>#{tag.name}</span>
+            {!trashed && (
+              <button
+                type="button"
+                disabled={tagBusy}
+                aria-label={`删除标签 ${tag.name}`}
+                onClick={() => onRemoveTag(tag.name)}
+                className="grid size-4 cursor-pointer appearance-none place-items-center rounded-xs border-0 bg-transparent p-0 text-kb-fg-faint hover:bg-kb-hover hover:text-kb-fg"
+              >
+                <X size={11} aria-hidden />
+              </button>
+            )}
+          </span>
+        ))}
+        {!trashed && (
+          <div className="relative inline-flex items-center">
+            <Hash
+              size={11}
+              className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-kb-fg-faint"
+              aria-hidden
+            />
+            <input
+              type="text"
+              aria-label="添加标签"
+              value={newTagInput}
+              disabled={tagBusy}
+              placeholder="添加标签"
+              onFocus={() => setSuggestOpen(true)}
+              onBlur={() => setSuggestOpen(false)}
+              onCompositionStart={() => {
+                tagComposing.current = true;
+              }}
+              onCompositionEnd={() => {
+                tagComposing.current = false;
+              }}
+              onChange={event => {
+                onNewTagInputChange(event.target.value);
+                setSuggestOpen(true);
+              }}
+              onKeyDown={event => {
+                if (event.key === 'Enter' && !tagComposing.current && !isImeComposing(event)) {
+                  event.preventDefault();
+                  onAddTag(newTagInput);
+                  setSuggestOpen(false);
+                } else if (event.key === 'Escape' && !isImeComposing(event)) {
+                  setSuggestOpen(false);
+                }
+              }}
+              className="h-6 w-28 rounded-kb-menu-item border border-dashed border-kb-line-strong bg-transparent pr-2 pl-5.5 text-[11.5px] text-kb-fg placeholder:text-kb-fg-faint focus:border-kb-primary focus:bg-kb-surface focus:outline-none"
+            />
+            {suggestOpen && suggestions.length > 0 && (
+              <div
+                role="listbox"
+                aria-label="已有标签建议"
+                className="absolute top-full left-0 z-30 mt-1 max-h-48 w-44 overflow-y-auto rounded-kb-card border border-kb-line bg-kb-surface p-1 shadow-kb-overlay dark:border-kb-line-strong"
+              >
+                {suggestions.map(tag => (
+                  <button
+                    key={tag}
+                    type="button"
+                    role="option"
+                    aria-selected={false}
+                    onMouseDown={event => {
+                      event.preventDefault();
+                      onAddTag(tag);
+                      setSuggestOpen(false);
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-1.5 rounded-kb-menu-item border-0 bg-transparent px-2 py-1 text-left text-[12px] text-kb-fg hover:bg-kb-tint hover:text-kb-tint-fg"
+                  >
+                    <Hash size={11} className="shrink-0 text-kb-fg-faint" aria-hidden />
+                    <span className="truncate">{tag}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function CaptureAiSummaryCard({
+  detail,
+  trashed,
+  expanded,
+  actionBusy,
+  onToggle,
+  onReEnrich,
+}: {
+  detail: CaptureDetail;
+  trashed: boolean;
+  expanded: boolean;
+  actionBusy: boolean;
+  onToggle: () => void;
+  onReEnrich: () => void;
+}) {
+  const enrichmentStatus = detail.enrichment?.status;
+
+  return (
+    <section
+      aria-label="AI 摘要与派生理解"
+      className="rounded-kb-card border border-kb-primary/20 bg-kb-tint/45 p-3.5 dark:border-kb-primary/25 dark:bg-kb-tint/55"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={onToggle}
+          className="inline-flex cursor-pointer appearance-none items-center gap-1.5 border-0 bg-transparent p-0 text-[12px] font-semibold text-kb-primary"
+        >
+          <Sparkles size={13} className="shrink-0" aria-hidden />
+          <span>AI 摘要 · 派生理解</span>
+          <ChevronDown
+            size={13}
+            className={`text-kb-fg-muted transition-transform ${expanded ? 'rotate-180' : ''}`}
+            aria-hidden
+          />
+        </button>
+        <div className="flex items-center gap-1.5">
+          {enrichmentStatus === 'ready' && <Badge tone="success">已理解</Badge>}
+          {enrichmentStatus === 'pending' && <Badge tone="warning">理解中</Badge>}
+          {enrichmentStatus === 'failed' && <Badge tone="danger">失败</Badge>}
+          {!trashed && (
+            <TooltipProvider delayDuration={300}>
+              <Tooltip content="重新理解">
+                <IconButton
+                  size="sm"
+                  label="重新理解"
+                  disabled={actionBusy}
+                  onClick={onReEnrich}
+                  icon={<RefreshCw size={12} aria-hidden />}
+                />
+              </Tooltip>
+            </TooltipProvider>
+          )}
+        </div>
+      </div>
+      {expanded && (
+        <div className="mt-2.5 grid gap-2 text-[13px] leading-[1.65] text-kb-fg">
+          {enrichmentStatus === 'pending' && (
+            <div className="flex items-center gap-1.5 text-[12.5px] text-kb-primary">
+              <LoaderCircle size={13} className="animate-spin motion-reduce:animate-none" aria-hidden />
+              <span>正在分析内容并生成摘要与标签…</span>
+            </div>
+          )}
+          {detail.enrichment?.summary && <p className="m-0 text-kb-fg">{detail.enrichment.summary}</p>}
+          {detail.enrichment?.imageCaption && (
+            <div className="rounded-kb-menu-item border border-kb-line bg-kb-surface/90 p-2.5 text-[12px] text-kb-fg-muted">
+              <span className="font-medium text-kb-fg-faint">图片识别 / OCR：</span>
+              {detail.enrichment.imageCaption}
+            </div>
+          )}
+          {enrichmentStatus === 'failed' && (
+            <p className="m-0 text-[12.5px] text-kb-danger">
+              AI 理解失败{detail.enrichment?.errorCode ? `（${detail.enrichment.errorCode}）` : ''}
+            </p>
+          )}
+          {(!detail.enrichment ||
+            (enrichmentStatus === 'skipped' && !detail.enrichment.summary && !detail.enrichment.imageCaption)) && (
+            <p className="m-0 text-[12.5px] text-kb-fg-muted">暂无 AI 摘要，可随时点击右上“重新理解”生成。</p>
+          )}
+          {detail.enrichment?.modelName && (
+            <span className="font-kb-mono text-[11px] text-kb-fg-faint">模型：{detail.enrichment.modelName}</span>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function CaptureEntryTimeline({
+  detail,
+  trashed,
+  entryBusy,
+  editingEntryId,
+  editingEntryText,
+  onStartEditEntry,
+  onCancelEditEntry,
+  onEditingEntryTextChange,
+  onSaveEntryEdit,
+  onDeleteEntry,
+}: {
+  detail: CaptureDetail;
+  trashed: boolean;
+  entryBusy: boolean;
+  editingEntryId: string | null;
+  editingEntryText: string;
+  onStartEditEntry: (entryId: string, body: string) => void;
+  onCancelEditEntry: () => void;
+  onEditingEntryTextChange: (value: string) => void;
+  onSaveEntryEdit: (entryId: string) => void;
+  onDeleteEntry: (entryId: string) => void;
+}) {
+  const editEntryComposing = useRef(false);
+
+  return (
+    <div className="grid gap-3">
+      <div className="flex items-center justify-between text-[11.5px] font-medium text-kb-fg-faint">
+        <span>追记时间线 ({detail.entries.length})</span>
+      </div>
+
+      {detail.entries.length > 0 ? (
+        <ol className="relative m-0 grid list-none gap-3 border-l border-kb-line pl-4">
+          {detail.entries.map(entry => {
+            const isEditing = editingEntryId === entry.id;
+            return (
+              <li key={entry.id} data-capture-entry={entry.id} className="group/entry relative grid gap-1">
+                <span
+                  aria-hidden
+                  className="absolute top-1.5 -left-[20.5px] size-2 rounded-full border border-kb-surface bg-kb-primary/75"
+                />
+                <div className="flex items-center justify-between gap-2 text-[11px] text-kb-fg-faint">
+                  <span className="font-kb-mono">{formatCaptureShortTime(entry.createdAt)}</span>
+                  {!trashed && !isEditing && (
+                    <div className="flex items-center gap-0.5 sm:opacity-0 sm:group-hover/entry:opacity-100 sm:group-focus-within/entry:opacity-100 pointer-coarse:opacity-100">
+                      <button
+                        type="button"
+                        aria-label="编辑追记"
+                        onClick={() => onStartEditEntry(entry.id, entry.body)}
+                        className="cursor-pointer appearance-none rounded-kb-menu-item border-0 bg-transparent p-1 text-kb-fg-faint hover:bg-kb-hover hover:text-kb-fg"
+                      >
+                        <Pencil size={12} aria-hidden />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="删除追记"
+                        disabled={entryBusy}
+                        onClick={() => onDeleteEntry(entry.id)}
+                        className="cursor-pointer appearance-none rounded-kb-menu-item border-0 bg-transparent p-1 text-kb-fg-faint hover:bg-kb-danger-tint hover:text-kb-danger"
+                      >
+                        <Trash2 size={12} aria-hidden />
+                      </button>
+                    </div>
+                  )}
+                </div>
+                {isEditing ? (
+                  <div className="grid gap-2">
+                    <Textarea
+                      aria-label="编辑追记内容"
+                      rows={2}
+                      value={editingEntryText}
+                      onCompositionStart={() => {
+                        editEntryComposing.current = true;
+                      }}
+                      onCompositionEnd={() => {
+                        editEntryComposing.current = false;
+                      }}
+                      onChange={event => onEditingEntryTextChange(event.target.value)}
+                      onKeyDown={event => {
+                        if (
+                          event.key === 'Enter' &&
+                          !event.shiftKey &&
+                          !editEntryComposing.current &&
+                          !isImeComposing(event)
+                        ) {
+                          event.preventDefault();
+                          onSaveEntryEdit(entry.id);
+                        } else if (event.key === 'Escape' && !isImeComposing(event)) {
+                          event.stopPropagation();
+                          onCancelEditEntry();
+                        }
+                      }}
+                      className="text-[13px] leading-relaxed"
+                    />
+                    <div className="flex items-center justify-end gap-1.5">
+                      <Button size="sm" variant="ghost" onClick={onCancelEditEntry}>
+                        取消
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        disabled={entryBusy || !editingEntryText.trim()}
+                        onClick={() => onSaveEntryEdit(entry.id)}
+                      >
+                        保存
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="m-0 whitespace-pre-wrap text-[13px] leading-6 text-kb-fg">{entry.body}</p>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      ) : (
+        <p className="m-0 text-[12.5px] text-kb-fg-faint">还没有追记，随时记下当下想法或延伸灵感。</p>
+      )}
+    </div>
+  );
+}
+
+export function CaptureEntryComposer({
+  entryInput,
+  entryBusy,
+  onEntryInputChange,
+  onAddEntry,
+  compact = false,
+}: {
+  entryInput: string;
+  entryBusy: boolean;
+  onEntryInputChange: (value: string) => void;
+  onAddEntry: () => void;
+  compact?: boolean;
+}) {
+  const entryComposing = useRef(false);
+
+  return (
+    <div className="flex items-end gap-2 rounded-kb-card border border-kb-line bg-kb-surface px-3 py-2 focus-within:border-kb-primary focus-within:ring-[3px] focus-within:ring-kb-ring">
+      <Textarea
+        aria-label="添加追记"
+        rows={compact ? 1 : 2}
+        disabled={entryBusy}
+        value={entryInput}
+        placeholder="写一条追记…（Enter 发送，Shift+Enter 换行）"
+        onCompositionStart={() => {
+          entryComposing.current = true;
+        }}
+        onCompositionEnd={() => {
+          entryComposing.current = false;
+        }}
+        onChange={event => onEntryInputChange(event.target.value)}
+        onKeyDown={event => {
+          if (event.key === 'Enter' && !event.shiftKey && !entryComposing.current && !isImeComposing(event)) {
+            event.preventDefault();
+            onAddEntry();
+          }
+        }}
+        className="min-h-[36px] flex-1 resize-none border-0 bg-transparent p-0 text-[13px] leading-6 shadow-none focus-visible:bg-transparent focus-visible:ring-0"
+      />
+      <IconButton
+        size="sm"
+        variant="primary"
+        label="发送追记"
+        disabled={entryBusy || !entryInput.trim()}
+        onClick={onAddEntry}
+        icon={<SendHorizontal size={14} aria-hidden />}
+      />
+    </div>
+  );
+}
+
+export function CaptureDeleteConfirmDialog({
+  open,
+  busy,
+  onOpenChange,
+  onConfirm,
+}: {
+  open: boolean;
+  busy: boolean;
+  onOpenChange: (open: boolean) => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={nextOpen => {
+        if (!nextOpen && !busy) onOpenChange(false);
+      }}
+    >
+      <DialogContent size="sm">
+        <DialogHeader>
+          <DialogTitle>永久删除这张卡片？</DialogTitle>
+          <DialogDescription>永久删除后无法恢复，相关追记与快照内容也会一并清除。</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="ghost" disabled={busy} onClick={() => onOpenChange(false)}>
+            取消
+          </Button>
+          <Button
+            variant="primary"
+            disabled={busy}
+            onClick={onConfirm}
+            className="bg-kb-danger text-kb-on-primary hover:bg-kb-danger/90"
+          >
+            确认永久删除
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

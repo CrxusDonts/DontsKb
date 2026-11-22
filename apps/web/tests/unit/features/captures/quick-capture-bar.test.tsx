@@ -35,12 +35,44 @@ it('submits on Enter, clears acknowledged content and announces success', async 
   expect(input).toHaveValue('');
   expect(view.api.create).toHaveBeenCalledOnce();
 });
+it('starts collapsed as a 44px single-line bar, expands on click or N shortcut, and collapses on Escape/button', async () => {
+  const view = setup();
+  const bar = view.container.querySelector('[data-quick-capture]')!;
+  const input = await screen.findByRole('textbox', { name: '快速收集' });
+  await waitFor(() => expect(input).not.toBeDisabled());
+  expect(bar).toHaveAttribute('data-expanded', 'false');
+  expect(screen.queryByRole('button', { name: /^收集$/ })).not.toBeInTheDocument();
+
+  // 非输入区按 N 快捷键展开并聚焦
+  fireEvent.keyDown(window, { key: 'n' });
+  expect(bar).toHaveAttribute('data-expanded', 'true');
+  expect(screen.getByRole('button', { name: /^收集$/ })).toBeDisabled();
+
+  // 空内容按 Esc 收起
+  fireEvent.keyDown(input, { key: 'Escape' });
+  expect(bar).toHaveAttribute('data-expanded', 'false');
+
+  // 点击展开并支持收起按钮
+  fireEvent.click(bar);
+  expect(bar).toHaveAttribute('data-expanded', 'true');
+  fireEvent.click(screen.getByRole('button', { name: '收起' }));
+  expect(bar).toHaveAttribute('data-expanded', 'false');
+
+  // 存在独立弹窗时不响应 N 快捷键
+  const fakeDialog = document.createElement('div');
+  fakeDialog.setAttribute('role', 'dialog');
+  document.body.appendChild(fakeDialog);
+  fireEvent.keyDown(window, { key: 'n' });
+  expect(bar).toHaveAttribute('data-expanded', 'false');
+  fakeDialog.remove();
+});
 it('provides a clickable collect action with pending feedback and keeps content until the receipt', async () => {
   const view = setup();
   let acknowledge!: (receipt: CaptureCreateResult) => void;
   view.api.create.mockImplementationOnce(() => new Promise(resolve => (acknowledge = resolve)));
   const input = screen.getByRole('textbox', { name: '快速收集' });
   await waitFor(() => expect(input).not.toBeDisabled());
+  fireEvent.focus(input);
   const collect = screen.getByRole('button', { name: /^收集$/ });
   expect(collect).toBeDisabled();
   fireEvent.change(input, { target: { value: '通过按钮收集这条想法' } });

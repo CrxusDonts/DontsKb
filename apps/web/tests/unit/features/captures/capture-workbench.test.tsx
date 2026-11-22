@@ -175,3 +175,53 @@ it('syncs /captures/$captureId URL on J/K navigation, permanent delete, and Agen
   expect(mockNavigate).toHaveBeenCalledWith({ href: '/agent?captureId=cap-2' });
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 });
+
+it('opens 440px split reading pane on wide viewports, separates AI summary from snapshot markdown, and falls back to dialog on narrow viewports', async () => {
+  const card = captureFixture({ id: 'cap-split', kind: 'link', displayTitle: '暖纸感工具哲学' });
+  const detail = captureDetailFixture({ ...card });
+  const api = captureApiMock({
+    list: vi.fn(async () => ({ items: [card], nextCursor: null })),
+    get: vi.fn(async () => detail),
+    promoteToDocument: vi.fn(async () => ({ documentId: 'doc-split', title: '暖纸感工具哲学' })),
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+  const view = render(
+    <QueryClientProvider client={client}>
+      <CaptureWorkbench api={api} filters={{ view: 'all' }} onFiltersChange={vi.fn()} />
+    </QueryClientProvider>,
+  );
+
+  const workbench = document.querySelector('[data-capture-workbench]')!;
+  expect(workbench).toHaveAttribute('data-split-open', 'false');
+
+  // 点击卡片在右侧打开 440px 精读整理分栏（非弹窗），清晰区分 AI 摘要与原始快照正文
+  fireEvent.click(await screen.findByRole('button', { name: '打开收集：暖纸感工具哲学' }));
+  const splitPane = await screen.findByLabelText('收集卡片阅读与整理');
+  expect(splitPane).toHaveAttribute('data-capture-split-pane');
+  expect(workbench).toHaveAttribute('data-split-open', 'true');
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+  expect(await screen.findByLabelText('AI 摘要与派生理解')).toHaveTextContent('AI 提取的核心摘要');
+  expect(screen.getByText('这是提取后的站内纯净正文内容。')).toBeVisible();
+  expect(screen.getByRole('button', { name: '复制 Markdown' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '转为正式页面' })).toBeVisible();
+
+  // 可从分栏弹窗展开阅读
+  fireEvent.click(screen.getByRole('button', { name: '弹窗展开阅读' }));
+  expect(await screen.findByRole('dialog')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(workbench).toHaveAttribute('data-split-open', 'false');
+  view.unmount();
+
+  // 紧凑模式（侧栏扩展/窄视图）直接打开灯箱弹窗
+  const compactClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={compactClient}>
+      <CaptureWorkbench api={api} compactFilters filters={{ view: 'all' }} onFiltersChange={vi.fn()} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: '打开收集：暖纸感工具哲学' }));
+  expect(await screen.findByRole('dialog')).toBeVisible();
+});

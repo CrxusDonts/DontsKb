@@ -5,6 +5,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
 import { getPlatform } from '../../../platform/runtime';
+import { InlineNotice } from '../../../ui/inline-notice';
 import { notify } from '../../../ui/notifications';
 import { createAssetApi } from '../../assets/asset-api';
 import { authSession } from '../../auth/auth-client';
@@ -165,29 +166,27 @@ export function MobileShareInbox() {
           <DialogTitle>收集分享内容</DialogTitle>
           <DialogDescription>保存到当前知识库：{identity.label}</DialogDescription>
         </DialogHeader>
-        {share.title && <p className="font-semibold">{share.title}</p>}
-        <pre className="max-h-[40dvh] overflow-auto whitespace-pre-wrap font-kb-ui [overflow-wrap:anywhere]">
+        {share.title && <p className="m-0 font-semibold text-kb-fg">{share.title}</p>}
+        <pre className="m-0 max-h-[40dvh] overflow-auto rounded-kb-card border border-kb-line bg-kb-sidebar p-3 whitespace-pre-wrap font-kb-ui text-[13px] leading-relaxed text-kb-fg [overflow-wrap:anywhere]">
           {share.text}
         </pre>
         {share.files.length > 0 && (
-          <ul>
+          <ul className="m-0 grid list-none gap-1 rounded-kb-control border border-kb-line bg-kb-panel p-2.5 text-xs text-kb-fg-muted">
             {share.files.map(file => (
-              <li key={file.id}>{file.name}</li>
+              <li key={file.id} className="truncate">
+                {file.name}
+              </li>
             ))}
           </ul>
         )}
-        <p className="text-sm text-kb-fg-muted">内容已保留在本机，确认后提交。</p>
-        {error && (
-          <p role="alert" className="text-kb-danger">
-            {error}
-          </p>
-        )}
-        <div className="flex gap-3">
+        <p className="m-0 text-sm text-kb-fg-muted">内容已保留在本机，确认后提交。</p>
+        {error && <InlineNotice tone="error">{error}</InlineNotice>}
+        <div className="flex justify-end gap-2 pt-1">
+          <Button variant="ghost" disabled={busy} onClick={close}>
+            稍后
+          </Button>
           <Button variant="primary" disabled={busy} onClick={() => void save()}>
             {busy ? '正在保存…' : '保存到收集箱'}
-          </Button>
-          <Button disabled={busy} onClick={close}>
-            稍后
           </Button>
         </div>
       </DialogContent>
