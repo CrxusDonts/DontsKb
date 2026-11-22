@@ -5,7 +5,17 @@ import { blogProxy } from './blog-proxy';
 
 export default defineConfig({
   build: { target: 'safari17.4' },
-  optimizeDeps: { exclude: ['@dontskb/ui'] },
+  optimizeDeps: {
+    exclude: ['@dontskb/ui'],
+    include: [
+      '@dontskb/ui > cmdk',
+      '@dontskb/ui > class-variance-authority',
+      '@dontskb/ui > clsx',
+      '@dontskb/ui > motion/react',
+      '@dontskb/ui > radix-ui',
+      '@dontskb/ui > tailwind-merge',
+    ],
+  },
   plugins: [
     react(),
     tailwindcss(),

@@ -211,7 +211,13 @@ try {
   await page.getByRole('button', { name: '新建页面', exact: true }).first().click();
   const created = await creation;
   assert.equal(created.status(), 201, 'Real UI document creation must return 201');
-  const documentId = (await created.json()).data.id;
+  let documentId;
+  try {
+    documentId = (await created.json()).data.id;
+  } catch {
+    await expect.poll(() => new URL(page.url()).pathname).toMatch(/^\/documents\/[^/]+$/);
+    documentId = new URL(page.url()).pathname.split('/').at(-1);
+  }
   const title = page.getByRole('textbox', { name: '页面标题', exact: true });
   const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
   await expect(title).toBeEnabled();
@@ -270,6 +276,7 @@ try {
 
   await page.getByRole('link', { name: '收集箱', exact: true }).first().click();
   await expect(page.getByText('收集箱', { exact: true }).first()).toBeVisible();
+  await page.getByRole('textbox', { name: '快速收集', exact: true }).click();
   await page.getByRole('button', { name: '添加标题或追记', exact: true }).click();
   const composer = page.getByRole('dialog', { name: '收集', exact: true });
   await composer.getByRole('textbox', { name: '收集内容', exact: true }).fill('ClientCaptureNeedle 真实收集');
@@ -860,7 +867,7 @@ try {
       'RealCliStdinNeedle 原始材料\n',
     ).finished,
   ).data;
-  assert.equal(cliCapture.rawText, 'RealCliStdinNeedle 原始材料\n');
+  assert.equal(cliCapture.capture.rawText, 'RealCliStdinNeedle 原始材料\n');
   const outputFile = join(cliDirectory, 'download.png');
   await startCli(['assets', 'download', image.id, '--out', outputFile]).finished;
   assert.deepEqual(await readFile(outputFile), png);

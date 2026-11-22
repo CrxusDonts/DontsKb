@@ -1149,7 +1149,7 @@ export function AgentComposer({
                 </Tooltip>
               )}
             </div>
-            <div className="ml-auto flex min-w-0 items-center gap-1.5">
+            <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5">
               {modelChoice ? (
                 <AgentModelControl choice={modelChoice} disabled={frozenInput} align="end" />
               ) : (
@@ -1166,82 +1166,84 @@ export function AgentComposer({
                   </Tooltip>
                 )
               )}
-              {activeTask && !workflow && (
-                <div
-                  role="group"
-                  aria-label="发送方式"
-                  className="inline-flex h-7 items-center rounded-kb-control border border-kb-line bg-kb-sidebar p-0.5 text-xs"
-                >
-                  <Tooltip content="当前任务完成后再处理这条消息">
-                    <button
-                      type="button"
-                      aria-pressed={sendMode === 'queue'}
-                      disabled={frozenInput}
-                      onClick={() =>
-                        persist(prev => ({
-                          ...prev,
-                          sendMode: 'queue',
-                          options: { ...prev.options, steer: undefined },
-                        }))
-                      }
-                      className={`inline-flex h-6 cursor-pointer items-center rounded-kb-menu-item border-0 px-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11 ${
-                        sendMode === 'queue'
-                          ? 'bg-kb-tint font-medium text-kb-tint-fg'
-                          : 'bg-transparent text-kb-fg-muted hover:text-kb-fg'
-                      }`}
-                    >
-                      排队
-                    </button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {activeTask && !workflow && (
+                  <div
+                    role="group"
+                    aria-label="发送方式"
+                    className="inline-flex h-7 shrink-0 items-center rounded-kb-control border border-kb-line bg-kb-sidebar p-0.5 text-xs"
+                  >
+                    <Tooltip content="当前任务完成后再处理这条消息">
+                      <button
+                        type="button"
+                        aria-pressed={sendMode === 'queue'}
+                        disabled={frozenInput}
+                        onClick={() =>
+                          persist(prev => ({
+                            ...prev,
+                            sendMode: 'queue',
+                            options: { ...prev.options, steer: undefined },
+                          }))
+                        }
+                        className={`inline-flex h-6 shrink-0 cursor-pointer items-center whitespace-nowrap rounded-kb-menu-item border-0 px-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11 ${
+                          sendMode === 'queue'
+                            ? 'bg-kb-tint font-medium text-kb-tint-fg'
+                            : 'bg-transparent text-kb-fg-muted hover:text-kb-fg'
+                        }`}
+                      >
+                        排队
+                      </button>
+                    </Tooltip>
+                    <Tooltip content="更新当前任务目标，保留已有材料和用量，不扩大权限">
+                      <button
+                        type="button"
+                        aria-pressed={sendMode === 'steer'}
+                        disabled={frozenInput}
+                        onClick={() =>
+                          persist(prev => ({
+                            ...prev,
+                            sendMode: 'steer',
+                            options: { ...prev.options, steer: undefined },
+                          }))
+                        }
+                        className={`inline-flex h-6 shrink-0 cursor-pointer items-center whitespace-nowrap rounded-kb-menu-item border-0 px-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11 ${
+                          sendMode === 'steer'
+                            ? 'bg-kb-tint font-medium text-kb-tint-fg'
+                            : 'bg-transparent text-kb-fg-muted hover:text-kb-fg'
+                        }`}
+                      >
+                        引导
+                      </button>
+                    </Tooltip>
+                  </div>
+                )}
+                {running && onStop && (
+                  <Tooltip content="停止">
+                    <IconButton
+                      label="停止"
+                      icon={<Square aria-hidden />}
+                      size="sm"
+                      className="size-7 rounded-kb-control bg-kb-danger-tint text-kb-danger hover:bg-kb-danger-tint/80 [&_svg]:size-3"
+                      onClick={onStop}
+                      disabled={busy}
+                    />
                   </Tooltip>
-                  <Tooltip content="更新当前任务目标，保留已有材料和用量，不扩大权限">
-                    <button
-                      type="button"
-                      aria-pressed={sendMode === 'steer'}
-                      disabled={frozenInput}
-                      onClick={() =>
-                        persist(prev => ({
-                          ...prev,
-                          sendMode: 'steer',
-                          options: { ...prev.options, steer: undefined },
-                        }))
-                      }
-                      className={`inline-flex h-6 cursor-pointer items-center rounded-kb-menu-item border-0 px-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11 ${
-                        sendMode === 'steer'
-                          ? 'bg-kb-tint font-medium text-kb-tint-fg'
-                          : 'bg-transparent text-kb-fg-muted hover:text-kb-fg'
-                      }`}
-                    >
-                      引导
-                    </button>
-                  </Tooltip>
-                </div>
-              )}
-              {running && onStop && (
-                <Tooltip content="停止">
+                )}
+                <Tooltip content={`${sendLabel} · Enter；Shift+Enter 换行`}>
                   <IconButton
-                    label="停止"
-                    icon={<Square aria-hidden />}
+                    type="submit"
+                    label={sendLabel}
+                    icon={<ArrowUp aria-hidden />}
                     size="sm"
-                    className="size-7 rounded-kb-control bg-kb-danger-tint text-kb-danger hover:bg-kb-danger-tint/80 [&_svg]:size-3"
-                    onClick={onStop}
-                    disabled={busy}
+                    variant={sendDisabled ? 'ghost' : 'primary'}
+                    className={cn(
+                      'size-7 rounded-kb-control transition-colors duration-(--kb-dur-fast)',
+                      sendDisabled && 'bg-kb-subtle text-kb-fg-faint disabled:opacity-100',
+                    )}
+                    disabled={sendDisabled}
                   />
                 </Tooltip>
-              )}
-              <Tooltip content={`${sendLabel} · Enter；Shift+Enter 换行`}>
-                <IconButton
-                  type="submit"
-                  label={sendLabel}
-                  icon={<ArrowUp aria-hidden />}
-                  size="sm"
-                  variant={sendDisabled ? 'ghost' : 'primary'}
-                  className={cn(
-                    'size-7 rounded-kb-control transition-colors duration-(--kb-dur-fast)',
-                    sendDisabled && 'bg-kb-subtle text-kb-fg-faint disabled:opacity-100',
-                  )}
-                  disabled={sendDisabled}
-                />
-              </Tooltip>
+              </div>
             </div>
           </div>
         </div>

@@ -71,7 +71,7 @@ export async function runKnowledgeAcceptance({ page, context, call, token, origi
       .getByRole('button', { name: initial.title, exact: true }),
   ).toBeVisible();
   await page.getByRole('link', { name: '首页', exact: true }).click();
-  const recent = page.getByRole('list', { name: '继续写', exact: true });
+  const recent = page.getByRole('list', { name: '继续写作', exact: true });
   await expect(recent.getByRole('button').filter({ hasText: initial.title }).first()).toBeVisible();
   checks.push('favorite controls and workspace recent visits reflect persisted navigation');
 
@@ -89,9 +89,9 @@ export async function runKnowledgeAcceptance({ page, context, call, token, origi
     )
     .toContain(tagName);
   await page.reload();
-  await ensureDetails();
-  await page.getByRole('tab', { name: '属性', exact: true }).click();
-  await expect(page.getByRole('button', { name: `移除标签：${tagName}`, exact: true })).toBeVisible();
+  const reloadedDetails = await ensureDetails();
+  await reloadedDetails.getByRole('tab', { name: '属性', exact: true }).click();
+  await expect(reloadedDetails.getByRole('button', { name: `移除标签：${tagName}`, exact: true })).toBeVisible();
   checks.push('existing property editor creates and persists an owner-scoped document tag');
 
   await page.goto(origin + '/settings');
@@ -171,9 +171,9 @@ export async function runKnowledgeAcceptance({ page, context, call, token, origi
     token,
   );
   await page.reload();
-  await ensureDetails();
-  await page.getByRole('tab', { name: '历史', exact: true }).click();
-  const version = historyPanel.getByRole('button', { name: new RegExp(` · 修订 ${checkpoint.revision}$`) });
+  const reloadedHistoryPanel = await ensureDetails();
+  await reloadedHistoryPanel.getByRole('tab', { name: '历史', exact: true }).click();
+  const version = reloadedHistoryPanel.getByRole('button', { name: new RegExp(` · 修订 ${checkpoint.revision}$`) });
   await version.click();
   await expect(page.getByRole('button', { name: '恢复此版本', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: '恢复此版本', exact: true }).click();

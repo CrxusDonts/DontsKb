@@ -153,7 +153,10 @@ test('HTML command reports account lookup errors', async ({ page }) => {
   const palette = page.getByRole('dialog', { name: '命令面板' });
   await palette.getByRole('combobox').fill('HTML');
   await palette.getByRole('option', { name: '打开 HTML 文件', exact: true }).click();
-  await expect(page.getByRole('alert').filter({ hasText: '无法打开 HTML，请重试。' })).toBeVisible();
+  const dialog = page.getByRole('dialog', { name: 'HTML 草稿', exact: true });
+  await expect(dialog.getByRole('alert')).toContainText('服务器响应格式无效。');
+  await dialog.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(dialog).toBeHidden();
 });
 test('mobile document offers one more menu with publication and trash actions', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });

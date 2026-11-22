@@ -31,24 +31,24 @@ try {
   await page.waitForURL(url => url.pathname !== '/login');
   await page.goto(origin + '/settings?section=connections');
   const tavily = page.getByRole('group', { name: 'Tavily 网页搜索' });
-  await expect(tavily.getByLabel('Tavily API Key')).toBeVisible();
+  await expect(tavily.getByLabel('Tavily API Key', { exact: true })).toBeVisible();
   await expect(tavily.getByRole('switch')).not.toBeChecked();
-  await tavily.getByLabel('Tavily API Key').fill('synthetic-browser-service-key');
+  await tavily.getByLabel('Tavily API Key', { exact: true }).fill('synthetic-browser-service-key');
   const saved = page.waitForResponse(
     response => response.url().endsWith('/agent/service-settings/tavily') && response.request().method() === 'PUT',
   );
   await tavily.getByRole('button', { name: '保存 Tavily' }).click();
   assert.equal((await saved).status(), 200);
-  await expect(tavily.getByLabel('Tavily API Key')).toHaveValue('');
+  await expect(tavily.getByLabel('Tavily API Key', { exact: true })).toHaveValue('');
   await expect(tavily.getByText('已保存配置，未测试服务连通性。')).toBeVisible();
   await page.reload();
   await expect(tavily.getByRole('button', { name: '清除 Tavily Key' })).toBeEnabled();
-  await expect(tavily.getByLabel('Tavily API Key')).toHaveValue('');
+  await expect(tavily.getByLabel('Tavily API Key', { exact: true })).toHaveValue('');
   await tavily.getByRole('button', { name: '清除 Tavily Key' }).click();
   await tavily.getByRole('button', { name: '保存 Tavily' }).click();
   await expect(tavily.getByText('未配置 Key，默认关闭。')).toBeVisible();
   const e2b = page.getByRole('group', { name: 'E2B 代码沙箱' });
-  await expect(e2b.getByLabel('E2B 模板 ID')).toBeVisible();
+  await expect(e2b.getByLabel('E2B 模板 ID', { exact: true })).toBeVisible();
   await page.screenshot({ path: join(screenshots, 'tool-service-real-light.png'), fullPage: true });
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
   await page.screenshot({ path: join(screenshots, 'tool-service-real-dark.png'), fullPage: true });

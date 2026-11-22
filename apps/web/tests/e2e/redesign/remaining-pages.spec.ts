@@ -146,8 +146,8 @@ test('remaining pages preserve dialog focus, step edits and reference navigation
     await page.evaluate(() => {
       document.documentElement.dataset.theme = 'dark';
     });
-    await expect(title).toHaveCSS('color', 'rgb(228, 235, 230)');
-    await expect(dialog).toHaveCSS('background-color', 'rgb(35, 42, 38)');
+    await expect(title).toHaveCSS('color', 'rgb(234, 228, 220)');
+    await expect(dialog).toHaveCSS('background-color', 'rgb(34, 31, 28)');
     await page.screenshot({ animations: 'disabled', path: `${shots}/publish-dialog-1280-dark.png` });
     await title.dispatchEvent('keydown', { key: 'Escape', isComposing: true });
     await expect(dialog).toBeVisible();

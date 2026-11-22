@@ -129,12 +129,23 @@ const rows = target => target.getByRole('log', { name: 'Agent 对话' }).locator
 const state = (row, status) => expect(row).toHaveAttribute('data-state', status);
 async function send(goal) {
   await input.fill(goal);
-  const sent = page.waitForResponse(
-    response =>
-      response.request().method() === 'POST' && /\/conversations\/[^/]+\/tasks$/.test(new URL(response.url()).pathname),
-  );
-  await page.getByRole('button', { name: '发送', exact: true }).click();
-  const task = (await (await sent).json()).data;
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      res => res.request().method() === 'POST' && /\/conversations\/[^/]+\/tasks$/.test(new URL(res.url()).pathname),
+    ),
+    page.getByRole('button', { name: '发送', exact: true }).click(),
+  ]);
+  assert.ok(response.ok(), 'Task submission must succeed');
+  let task;
+  try {
+    task = (await response.json()).data;
+  } catch {
+    const convId = conversation ?? observedConversationId ?? new URL(page.url()).searchParams.get('c');
+    assert.ok(convId);
+    const snapshot = await call(page, `conversations/${convId}/snapshot`);
+    task = snapshot.tasks.findLast(item => item.goal === goal);
+    assert.ok(task, 'Created task must exist in authoritative snapshot');
+  }
   assert.equal(task.requestedKind, 'agent');
   return page.getByRole('log').locator(`[data-row-key="${task.id}"]`);
 }
@@ -238,22 +249,6 @@ try {
     .first()
     .click();
   await expect(input).toBeVisible();
-  await expect.poll(() => new URL(page.url()).searchParams.get('c')).toBeTruthy();
-  conversation = new URL(page.url()).searchParams.get('c');
-  const modelPicker = page.getByRole('button', { name: '选择会话模型' });
-  await expect(modelPicker).toBeEnabled();
-  await modelPicker.click();
-  const modelResponse = page.waitForResponse(
-    response =>
-      response.request().method() === 'PUT' && /\/conversations\/[^/]+\/model$/.test(new URL(response.url()).pathname),
-  );
-  await page.getByRole('menuitem', { name: '隔离验收模型', exact: true }).click();
-  const selection = (await (await modelResponse).json()).data;
-  assert.ok(selection.revision >= 1);
-  const taskResponse = page.waitForResponse(
-    response =>
-      response.request().method() === 'POST' && /\/conversations\/[^/]+\/tasks$/.test(new URL(response.url()).pathname),
-  );
   await page.getByRole('button', { name: '帮我整理收集箱里的卡片', exact: true }).click();
   await expect(input).toHaveValue('帮我整理收集箱里的卡片');
   assert.equal(await rows(page).count(), 0);
@@ -265,9 +260,8 @@ try {
   assert.equal(await rows(page).count(), 0);
   await input.dispatchEvent('compositionend');
   const long = await send('LONG 请展示用于滚动验收的长回答');
-  await taskResponse;
-  assert.equal(await page.evaluate(() => window.__taskSelectionRevisions.at(-1)), selection.revision);
-  checks.push('confirmed conversation model revision is submitted with the next task');
+  await expect.poll(() => new URL(page.url()).searchParams.get('c')).toBeTruthy();
+  conversation = new URL(page.url()).searchParams.get('c');
   await state(long, 'completed');
   await expect(input).toHaveValue('');
   const scroller = page.getByRole('log', { name: 'Agent 对话' });
@@ -292,7 +286,24 @@ try {
   await page.reload();
   await expect(input).toHaveValue('尚未发送的中文草稿');
   await state(rows(page).last(), 'completed');
+  const modelPicker = page.getByRole('button', { name: '选择会话模型' });
+  await expect(modelPicker).toBeEnabled();
+  await modelPicker.click();
+  const [modelResponse] = await Promise.all([
+    page.waitForResponse(
+      response =>
+        response.request().method() === 'PUT' &&
+        /\/conversations\/[^/]+\/model$/.test(new URL(response.url()).pathname),
+    ),
+    page.getByRole('menuitem', { name: /^隔离验收模型(?:\s+当前模型)?$/ }).click(),
+  ]);
+  const selection = (await modelResponse.json()).data;
+  assert.ok(selection.revision >= 1);
+  await expect(modelPicker).toBeEnabled();
+  await expect(input).toHaveValue('尚未发送的中文草稿');
   await send('SLOW 请验证停止');
+  assert.equal(await page.evaluate(() => window.__taskSelectionRevisions.at(-1)), selection.revision);
+  checks.push('confirmed conversation model revision is submitted with the next task');
   await state(rows(page).last(), 'running');
   await page.getByRole('button', { name: '停止', exact: true }).click();
   await state(rows(page).last(), 'cancelled');
@@ -319,11 +330,12 @@ try {
   let research = rows(page).last();
   await state(research, 'completed');
   const execution = research.getByRole('group', { name: '执行步骤' });
-  const processRecord = execution.locator(':scope > details');
-  await expect(processRecord).not.toHaveAttribute('open');
-  await processRecord.locator(':scope > summary').click();
-  await expect(processRecord).toHaveAttribute('open', '');
-  await expect(execution.getByText('已阅读 3 个来源', { exact: true })).toBeVisible();
+  const processTrigger = execution.locator('[data-slot="chain-of-thought-trigger"]');
+  await expect(processTrigger).toHaveAttribute('aria-expanded', 'false');
+  await expect(processTrigger).toContainText('3 个来源');
+  await processTrigger.click();
+  await expect(processTrigger).toHaveAttribute('aria-expanded', 'true');
+  await expect(execution.locator('[data-slot="chain-of-thought-content"]')).toBeVisible();
   await research
     .getByRole('region', { name: '来源', exact: true })
     .getByRole('button', { name: /Agent研究验收 长文/ })
@@ -364,8 +376,7 @@ try {
   await expect(queued.getByRole('textbox')).toBeHidden();
   await expect(queued).toContainText('已经编辑的排队问题');
   await queued.getByRole('button', { name: '撤销', exact: true }).click();
-  await page.getByRole('combobox', { name: '发送方式' }).click();
-  await page.getByRole('option', { name: '引导当前任务' }).click();
+  await page.getByRole('group', { name: '发送方式' }).getByRole('button', { name: '引导', exact: true }).click();
   await input.fill('只总结一句话');
   await page.getByRole('button', { name: '发送引导' }).click();
   await state(rows(page).nth(-2), 'completed');
@@ -419,12 +430,17 @@ try {
   const completedUsage = snapshot.tasks.find(task => task.id === completedId).executionUsage;
   assert.equal(completedUsage.toolAttempts, completedUsage.toolCharges + 1);
   const completedSteps = completedEdit.getByRole('group', { name: '执行步骤' });
-  const completedProcess = completedSteps.locator(':scope > details');
-  const wasOpen = (await completedProcess.getAttribute('open')) !== null;
-  if (!wasOpen) await completedProcess.locator(':scope > summary').click();
-  await expect(completedSteps.getByText(`工具调用 ${completedUsage.toolAttempts} 次`, { exact: true })).toBeVisible();
+  const completedTrigger = completedSteps.locator('[data-slot="chain-of-thought-trigger"]');
+  const wasOpen = (await completedTrigger.getAttribute('aria-expanded')) === 'true';
+  if (!wasOpen) await completedTrigger.click();
+  await expect(completedTrigger).toHaveAttribute('aria-expanded', 'true');
+  await expect(completedTrigger).toContainText(`${completedUsage.toolAttempts} 步`);
   await page.screenshot({ path: join(screenshots, 'execution-attempts-mobile.png') });
-  if (!wasOpen) await completedProcess.locator(':scope > summary').click();
+  if (!wasOpen) await completedTrigger.click();
+  await completedEdit.getByRole('button', { name: '执行详情', exact: true }).click();
+  const editDetails = page.getByRole('dialog', { name: '任务详情', exact: true });
+  await expect(editDetails.getByLabel('本次处理请求次数')).toContainText(`${completedUsage.toolAttempts} 次`);
+  await editDetails.getByRole('button', { name: '关闭任务详情', exact: true }).click();
   checks.push(
     'history approval hint locates pending proposal, full comparison, offline unknown approval persisted and original operation retried to receipt',
   );
@@ -474,14 +490,21 @@ try {
   const captureId = process.env.DONTS_TEST_CAPTURE;
   assert.ok(captureId);
   await page.goto(origin + '/captures/' + captureId);
-  await page.getByRole('button', { name: '交给 Agent', exact: true }).click();
+  await page.getByRole('button', { name: '问问 Agent', exact: true }).click();
   const captureSide = page.getByRole('region', { name: 'Agent 面板' });
-  await captureSide.getByRole('button', { name: '附加当前卡片' }).click();
+  const attachCaptureBtn = captureSide.getByRole('button', { name: '附加当前卡片', exact: true });
+  await expect(captureSide.getByRole('textbox', { name: '给 Agent 发送消息' })).toBeVisible();
+  if (await attachCaptureBtn.isVisible().catch(() => false)) {
+    await attachCaptureBtn.click();
+  }
   await expect(captureSide.getByRole('button', { name: /移除卡片/ })).toBeVisible();
   await expect(captureSide.getByRole('link', { name: /查看当前收集项/ })).toHaveAttribute(
     'href',
     '/captures/' + captureId,
   );
+  await captureSide.locator('header button').first().click();
+  await page.getByRole('menuitem', { name: /LONG 请展示/ }).click();
+  await expect(captureSide.locator('article[data-row-key]').first()).toBeVisible();
   await seed(page, '整理当前卡片 COLLECT_CAPTURE:' + captureId, { contextCaptureIds: [captureId] });
   let collect = captureSide.locator('article[data-row-key]').last();
   await state(collect, 'waiting_confirmation');
@@ -549,7 +572,12 @@ try {
   await agent();
   await seed(page, 'MCP_QUERY 查询并引用连接证据');
   await state(rows(page).last(), 'completed');
-  await expect(rows(page).last().getByRole('region', { name: '来源', exact: true })).toContainText('lookup');
+  const mcpSources = rows(page).last().getByRole('region', { name: '来源', exact: true });
+  const mcpToggle = mcpSources.locator('button[aria-expanded]');
+  if ((await mcpToggle.count()) > 0 && (await mcpToggle.getAttribute('aria-expanded')) === 'false') {
+    await mcpToggle.click();
+  }
+  await expect(mcpSources).toContainText('lookup');
   await settings('connections');
   group = page.getByRole('group', { name: '服务连接' });
   await group.getByRole('button', { name: '浏览器服务连接 工具授权' }).click();
@@ -599,14 +627,18 @@ try {
   await expect(input).toHaveValue('请调整：');
   await expect(input).toBeFocused();
   await state(rows(page).last(), 'waiting_confirmation');
-  await page.getByRole('combobox', { name: '发送方式' }).click();
-  await page.getByRole('option', { name: '引导当前任务' }).click();
+  await page.getByRole('group', { name: '发送方式' }).getByRole('button', { name: '引导', exact: true }).click();
   await input.fill('只修改目标文章，保留其他正文 EDIT_DOCUMENT:' + adjustDocument);
   await page.getByRole('button', { name: '发送引导' }).click();
   await expect(rows(page).last().getByRole('region', { name: '文章修改提案' })).toHaveCount(2);
   await state(rows(page).last(), 'waiting_confirmation');
-  const adjustedProcess = rows(page).last().locator(':scope > div details').first();
-  await adjustedProcess.locator(':scope > summary').click();
+  const adjustedTrigger = rows(page)
+    .last()
+    .getByRole('group', { name: '执行步骤' })
+    .locator('[data-slot="chain-of-thought-trigger"]');
+  if ((await adjustedTrigger.getAttribute('aria-expanded')) !== 'true') {
+    await adjustedTrigger.click();
+  }
   await rows(page).last().getByRole('button', { name: '执行详情' }).click();
   await expect(page.getByRole('dialog', { name: '任务详情' })).toContainText('目标版本第 2 版');
   await page.getByRole('button', { name: '关闭任务详情' }).click();

@@ -135,7 +135,8 @@ try {
   const bWrites = writes.filter(write => write.name === 'ui-profile-b');
   assert.equal(bWrites.length, 2);
   assert.equal(bWrites[0].operationId, bWrites[1].operationId);
-  const bRow = page.getByText('ui-profile-b', { exact: true }).locator('..').locator('..');
+  const savedModels = page.getByRole('group', { name: '已保存模型', exact: true });
+  const bRow = savedModels.getByText('ui-profile-b', { exact: true }).locator('..').locator('..');
   await bRow.getByRole('button', { name: '设为默认', exact: true }).click();
   await expect(bRow.getByText(/· 默认/)).toBeVisible();
   for (const [name, width, height, theme] of [
@@ -161,7 +162,7 @@ try {
   await page.getByRole('button', { name: '保存配置', exact: true }).click();
   assert.equal((await saved).postDataJSON().apiKey, null);
   await expect(add).toBeEnabled();
-  const editedRow = page.getByText('ui-profile-b-edited', { exact: true }).locator('..').locator('..');
+  const editedRow = savedModels.getByText('ui-profile-b-edited', { exact: true }).locator('..').locator('..');
   await editedRow.getByRole('button', { name: '编辑', exact: true }).click();
   await page.getByLabel('模型标识', { exact: true }).fill('local-unsaved-model');
   await page.getByLabel('API Key', { exact: true }).fill('ui-unsaved-private-key');
@@ -231,6 +232,7 @@ try {
   const model = catalog.items.find(item => item.modelName === 'ui-remote');
   assert.ok(model);
   assert.equal(task.modelId, model.id);
+  await expect.poll(() => new URL(page.url()).searchParams.get('c')).toBeTruthy();
   const conversation = new URL(page.url()).searchParams.get('c');
   const snapshot = await call(page, `conversations/${conversation}/snapshot`);
   assert.ok(!JSON.stringify(snapshot).includes('synthetic-ui-key'));

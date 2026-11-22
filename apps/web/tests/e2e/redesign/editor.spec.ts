@@ -226,18 +226,18 @@ test('captures editor light, dark, mobile, more, history and slash states', asyn
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'light';
   });
-  await expect(title).toHaveCSS('color', 'rgb(31, 42, 36)');
+  await expect(title).toHaveCSS('color', 'rgb(30, 28, 26)');
   await selectText(page);
   await page.screenshot({ path: `${shots}/editor-light.png` });
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'dark';
   });
-  await expect(title).toHaveCSS('color', 'rgb(228, 235, 230)');
+  await expect(title).toHaveCSS('color', 'rgb(234, 228, 220)');
   await page.screenshot({ path: `${shots}/editor-dark.png` });
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'light';
   });
-  await expect(title).toHaveCSS('color', 'rgb(31, 42, 36)');
+  await expect(title).toHaveCSS('color', 'rgb(30, 28, 26)');
   await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 375, height: 812 });
   await page.screenshot({ path: `${shots}/editor-mobile.png` });

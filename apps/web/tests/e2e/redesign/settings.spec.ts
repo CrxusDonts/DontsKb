@@ -109,6 +109,7 @@ test('Agent, connections and devices use independent settings groups without acc
   await expect(memory.getByRole('switch', { name: '长期记忆' })).toBeEnabled();
   await expect(settings.getByRole('tab')).toHaveCount(0);
   await page.screenshot({ path: `${shots}/settings-agent-1280-light.png` });
+  await memory.getByRole('button', { name: '添加记忆', exact: true }).click();
   const newMemory = memory.getByRole('textbox', { name: '新增记忆' });
   await newMemory.fill('redesign-settings 输入法检查');
   await newMemory.dispatchEvent('compositionstart');
@@ -117,6 +118,7 @@ test('Agent, connections and devices use independent settings groups without acc
   await newMemory.dispatchEvent('compositionend');
   await expect(newMemory).toHaveValue('redesign-settings 输入法检查');
   await newMemory.fill('');
+  await memory.getByRole('button', { name: '取消', exact: true }).click();
 
   const correction = memory.getByRole('button', { name: '纠正', exact: true });
   if (await correction.count()) {
@@ -331,13 +333,13 @@ test('blog settings guard category navigation and expose all available categorie
   const categories = settings.getByRole('navigation', { name: '设置分类' });
   const allCategories = [
     ['general', '通用'],
+    ['shortcuts', '快捷键'],
     ['agent', 'Agent'],
     ['models', '模型服务'],
-    ['data', '数据管理'],
     ['connections', '连接与授权'],
+    ['data', '数据管理'],
     ['devices', '设备与会话'],
     ['trash', '回收站'],
-    ['shortcuts', '快捷键'],
   ];
   const available = allCategories;
   await expect(categories.getByRole('button')).toHaveText(available.map(([, label]) => label!));
@@ -442,6 +444,10 @@ test('blog settings guard category navigation and expose all available categorie
   await page.setViewportSize({ width: 375, height: 800 });
   const select = settings.getByRole('combobox', { name: '设置分类' });
   await expect(select).toBeVisible();
+  await select.click();
+  await page.getByRole('option', { name: '快捷键', exact: true }).click();
+  await expect(page).toHaveURL(/section=shortcuts/);
+  await expect(settings.getByRole('heading', { name: '快捷键', exact: true })).toBeVisible();
   await select.click();
   await page.getByRole('option', { name: '通用', exact: true }).click();
   await expect(page).toHaveURL(/section=general/);
