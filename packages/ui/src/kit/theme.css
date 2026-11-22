@@ -1,9 +1,9 @@
-/* 鼠尾草设计系统 token。值来自 docs/redesign/mockups/design-system.html。 */
+/* 温润纸感与赤陶墨（Warm Editorial）设计系统 token。 */
 :root {
   color-scheme: light dark;
   accent-color: var(--kb-primary);
   --kb-font-reading-serif: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
-  --kb-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --kb-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --kb-code-keyword: #7945a0;
   --kb-code-string: #326b46;
   --kb-code-number: #975112;
@@ -14,48 +14,61 @@
   --kb-mark-purple: #eddff5;
   --kb-on-image-handle: #ffffff;
 
-  --kb-shell-from: #dde8e1;
-  --kb-shell-to: #e8ebdc;
+  --kb-paper: #faf8f5;
+  --kb-sidebar: #f3efea;
+  --kb-panel: #f7f4ef;
+  --kb-shell-from: #f3efea;
+  --kb-shell-to: #faf8f5;
   --kb-surface: #ffffff;
-  --kb-subtle: #f4f7f5;
-  --kb-fg: #1f2a24;
-  --kb-fg-muted: #66736b;
-  --kb-fg-faint: #8a958e;
-  --kb-primary: #3f7a5e;
-  --kb-primary-hover: #346a51;
+  --kb-subtle: #efeae3;
+  --kb-fg: #1e1c1a;
+  --kb-fg-muted: #6e655d;
+  --kb-fg-faint: #9a9087;
+  --kb-primary: #b84a39;
+  --kb-primary-hover: #9e3c2d;
   --kb-on-primary: #ffffff;
-  --kb-tint: #edf3ef;
-  --kb-tint-fg: #2c5b45;
-  --kb-line: #e9eeea;
-  --kb-control: #dfe6e1;
-  --kb-ring: rgb(63 122 94 / 0.18);
-  --kb-overlay: rgb(255 255 255 / 0.9);
-  --kb-danger: #c62828;
-  --kb-danger-tint: #fdecec;
-  --kb-warning: #c2410c;
-  --kb-warning-tint: #fdeee6;
+  --kb-tint: #f7ebe8;
+  --kb-tint-fg: #8f3426;
+  --kb-line: #e7e1d9;
+  --kb-line-strong: #d6cec3;
+  --kb-control: #ddd5ca;
+  --kb-hover: rgb(30 28 26 / 0.045);
+  --kb-ring: rgb(184 74 57 / 0.24);
+  --kb-overlay: rgb(255 255 255 / 0.96);
+  --kb-danger: #b43c2e;
+  --kb-danger-tint: #fbece9;
+  --kb-warning: #b45309;
+  --kb-warning-tint: #fef3e2;
   --kb-success: #2f6b4f;
-  --kb-success-tint: #e6f4ec;
+  --kb-success-tint: #eaf3ee;
+  --kb-float-bg: #24211e;
+  --kb-float-fg: #faf8f5;
+  --kb-code-bg: #211e1b;
+  --kb-code-fg: #ede7df;
+  --kb-code-head: #2b2723;
+  --kb-code-muted: #9c9389;
+  --kb-scroll-thumb: #857a70;
 
-  --kb-radius-control: 10px;
-  --kb-radius-card: 14px;
-  --kb-radius-surface: 12px;
-  --kb-radius-menu-item: 8px;
-  --kb-radius-dialog: 16px;
-  --kb-scrim: rgb(20 30 25 / 0.28);
+  --kb-radius-control: 8px;
+  --kb-radius-card: 8px;
+  --kb-radius-surface: 10px;
+  --kb-radius-menu-item: 6px;
+  --kb-radius-dialog: 12px;
+  --kb-scrim: rgb(24 20 18 / 0.32);
   --kb-blur-scrim: 3px;
 
-  --kb-shadow-surface: 0 8px 28px rgb(30 60 40 / 0.1), 0 1px 2px rgb(30 60 40 / 0.06);
-  --kb-shadow-card: 0 2px 10px rgb(30 60 40 / 0.06);
-  --kb-shadow-overlay: 0 12px 32px rgb(30 60 40 / 0.16);
+  --kb-shadow-surface: 0 1px 3px rgb(30 24 20 / 0.04), 0 1px 2px rgb(30 24 20 / 0.03);
+  --kb-shadow-card: 0 1px 2px rgb(30 24 20 / 0.04);
+  --kb-shadow-overlay: 0 10px 28px rgb(30 24 20 / 0.14), 0 2px 6px rgb(30 24 20 / 0.06);
 
-  --kb-dur-fast: 80ms;
+  --kb-dur-fast: 110ms;
   --kb-dur-overlay: 140ms;
   --kb-dur-panel: 220ms;
   --kb-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --kb-blur: 10px;
+  --kb-blur: 6px;
 
-  --kb-font-ui: -apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", "Noto Sans SC", sans-serif;
+  --kb-font-ui:
+    -apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", sans-serif;
 }
 
 @keyframes kb-overlay-in {
@@ -179,35 +192,51 @@
   --kb-mark-blue: #22334a;
   --kb-mark-purple: #34283f;
 
-  --kb-shell-from: #1b2420;
-  --kb-shell-to: #22261c;
-  --kb-surface: #232a26;
-  --kb-subtle: #29312c;
-  --kb-fg: #e4ebe6;
-  --kb-fg-muted: #a3afa8;
-  --kb-fg-faint: #7d8982;
-  --kb-primary: #7cc4a0;
-  --kb-primary-hover: #92d1b1;
-  --kb-on-primary: #10251b;
-  --kb-tint: #2c3a33;
-  --kb-tint-fg: #a8dcc0;
-  --kb-line: #333d37;
-  --kb-control: #36423b;
-  --kb-ring: rgb(124 196 160 / 0.28);
-  --kb-overlay: rgb(40 48 43 / 0.92);
-  --kb-danger: #f28b82;
-  --kb-danger-tint: #3a2523;
-  --kb-warning: #f5a35c;
-  --kb-warning-tint: #3a2c1e;
+  --kb-paper: #191715;
+  --kb-sidebar: #141210;
+  --kb-panel: #161412;
+  --kb-shell-from: #141210;
+  --kb-shell-to: #191715;
+  --kb-surface: #221f1c;
+  --kb-subtle: #221f1c;
+  --kb-fg: #eae4dc;
+  --kb-fg-muted: #9c9389;
+  --kb-fg-faint: #706860;
+  --kb-primary: #d46a55;
+  --kb-primary-hover: #e07b66;
+  --kb-on-primary: #181412;
+  --kb-tint: #2e1e1b;
+  --kb-tint-fg: #e89b8b;
+  --kb-line: #2b2723;
+  --kb-line-strong: #3c3630;
+  --kb-control: #36312c;
+  --kb-hover: rgb(234 228 220 / 0.06);
+  --kb-ring: rgb(212 106 85 / 0.34);
+  --kb-overlay: rgb(34 31 28 / 0.96);
+  --kb-danger: #e58577;
+  --kb-danger-tint: #321f1c;
+  --kb-warning: #e5a358;
+  --kb-warning-tint: #2f2418;
   --kb-success: #7cc4a0;
-  --kb-success-tint: #22362c;
+  --kb-success-tint: #1b2c23;
+  --kb-float-bg: #2a2622;
+  --kb-float-fg: #eae4dc;
+  --kb-code-bg: #141210;
+  --kb-code-fg: #e5dfd6;
+  --kb-code-head: #1e1b18;
+  --kb-code-muted: #8a8177;
+  --kb-scroll-thumb: #7a7168;
+  --kb-scrim: rgb(8 7 6 / 0.62);
 
-  --kb-shadow-surface: 0 8px 28px rgb(0 0 0 / 0.35);
-  --kb-shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
-  --kb-shadow-overlay: 0 12px 32px rgb(0 0 0 / 0.45);
+  --kb-shadow-surface: 0 1px 3px rgb(0 0 0 / 0.24);
+  --kb-shadow-card: 0 1px 2px rgb(0 0 0 / 0.24);
+  --kb-shadow-overlay: 0 14px 34px rgb(0 0 0 / 0.5);
 }
 
 @theme inline {
+  --color-kb-paper: var(--kb-paper);
+  --color-kb-sidebar: var(--kb-sidebar);
+  --color-kb-panel: var(--kb-panel);
   --color-kb-shell-from: var(--kb-shell-from);
   --color-kb-shell-to: var(--kb-shell-to);
   --color-kb-surface: var(--kb-surface);
@@ -221,7 +250,9 @@
   --color-kb-tint: var(--kb-tint);
   --color-kb-tint-fg: var(--kb-tint-fg);
   --color-kb-line: var(--kb-line);
+  --color-kb-line-strong: var(--kb-line-strong);
   --color-kb-control: var(--kb-control);
+  --color-kb-hover: var(--kb-hover);
   --color-kb-ring: var(--kb-ring);
   --color-kb-overlay: var(--kb-overlay);
   --color-kb-danger: var(--kb-danger);
@@ -230,13 +261,23 @@
   --color-kb-warning-tint: var(--kb-warning-tint);
   --color-kb-success: var(--kb-success);
   --color-kb-success-tint: var(--kb-success-tint);
+  --color-kb-float-bg: var(--kb-float-bg);
+  --color-kb-float-fg: var(--kb-float-fg);
+  --color-kb-code-bg: var(--kb-code-bg);
+  --color-kb-code-fg: var(--kb-code-fg);
+  --color-kb-code-head: var(--kb-code-head);
+  --color-kb-code-muted: var(--kb-code-muted);
   --radius-kb-control: var(--kb-radius-control);
   --radius-kb-card: var(--kb-radius-card);
   --radius-kb-surface: var(--kb-radius-surface);
+  --radius-kb-menu-item: var(--kb-radius-menu-item);
+  --radius-kb-dialog: var(--kb-radius-dialog);
   --shadow-kb-surface: var(--kb-shadow-surface);
   --shadow-kb-card: var(--kb-shadow-card);
   --shadow-kb-overlay: var(--kb-shadow-overlay);
   --font-kb-ui: var(--kb-font-ui);
+  --font-kb-serif: var(--kb-font-reading-serif);
+  --font-kb-mono: var(--kb-font-mono);
 }
 
 @utility bg-kb-shell {

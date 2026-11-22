@@ -1,6 +1,6 @@
-# 鼠尾草设计系统
+# 温润纸感与赤陶墨设计系统（Warm Editorial）
 
-以鼠尾草配色、柔和外壳和实色内容面构建安静的写作工作区；依据[重写规格](../superpowers/specs/2026-11-08-frontend-redesign-design.md)与[视觉稿](../redesign/mockups/design-system.html)，开发环境可直接访问无需登录的 `/dev/design-system`（`?theme=light` / `?theme=dark`）。
+以温润棉纸（Light `#FAF8F5`）、暖深炭（Dark `#191715`）与赤陶墨（Terracotta `#B84A39` / `#D46A55`）构建克制、低噪声的写作工作区；历史重写背景见[重写规格](../superpowers/specs/2026-11-08-frontend-redesign-design.md)与[历史视觉稿](../redesign/mockups/design-system.html)，开发环境可直接访问无需登录的 `/dev/design-system`（`?theme=light` / `?theme=dark`）。
 
 ## Token
 
@@ -8,54 +8,66 @@
 
 | 名称 | 浅色 | 暗色 | 用途 |
 | --- | --- | --- | --- |
-| `shell-from` | `#dde8e1` | `#1b2420` | 外壳渐变起点 |
-| `shell-to` | `#e8ebdc` | `#22261c` | 外壳渐变终点 |
-| `surface` | `#ffffff` | `#232a26` | 内容面 |
-| `subtle` | `#f4f7f5` | `#29312c` | 次级面 |
-| `fg` | `#1f2a24` | `#e4ebe6` | 正文 |
-| `fg-muted` | `#66736b` | `#a3afa8` | 次级文字 |
-| `fg-faint` | `#8a958e` | `#7d8982` | 装饰性文字 |
-| `primary` | `#3f7a5e` | `#7cc4a0` | 强调与主要操作 |
-| `primary-hover` | `#346a51` | `#92d1b1` | 主要操作悬停 |
-| `on-primary` | `#ffffff` | `#10251b` | 强调底上的文字 |
-| `tint` | `#edf3ef` | `#2c3a33` | 强调浅底 |
-| `tint-fg` | `#2c5b45` | `#a8dcc0` | 强调浅底上的文字 |
-| `line` | `#e9eeea` | `#333d37` | 分隔与卡片描边 |
-| `control` | `#dfe6e1` | `#36423b` | 控件描边 |
-| `ring` | `rgb(63 122 94 / 0.18)` | `rgb(124 196 160 / 0.28)` | 焦点光圈 |
-| `overlay` | `rgb(255 255 255 / 0.9)` | `rgb(40 48 43 / 0.92)` | 磨砂浮层底色 |
-| `danger` | `#c62828` | `#f28b82` | 失败与危险文字 |
-| `danger-tint` | `#fdecec` | `#3a2523` | 危险浅底 |
-| `warning` | `#c2410c` | `#f5a35c` | 警告与未保存文字 |
-| `warning-tint` | `#fdeee6` | `#3a2c1e` | 警告浅底 |
-| `success` | `#2f6b4f` | `#7cc4a0` | 成功文字 |
-| `success-tint` | `#e6f4ec` | `#22362c` | 成功浅底 |
+| `paper` | `#faf8f5` | `#191715` | 主工作区与编辑纸面底色 |
+| `sidebar` | `#f3efea` | `#141210` | 左侧导航栏与轻分组底色 |
+| `panel` | `#f7f4ef` | `#161412` | 右侧详情与工作台面板底色 |
+| `surface` | `#ffffff` | `#221f1c` | 卡片、输入框聚焦与弹窗实色表面 |
+| `subtle` | `#efeae3` | `#221f1c` | 次级浅底与禁用/空态衬底 |
+| `shell-from` | `#f3efea` | `#141210` | 外壳渐变起点（兼容入口） |
+| `shell-to` | `#faf8f5` | `#191715` | 外壳渐变终点（兼容入口） |
+| `fg` | `#1e1c1a` | `#eae4dc` | 正文与主墨色 |
+| `fg-muted` | `#6e655d` | `#9c9389` | 次级文字与图标墨色 |
+| `fg-faint` | `#9a9087` | `#706860` | 装饰性/元信息文字 |
+| `primary` | `#b84a39` | `#d46a55` | 赤陶强调与主要操作 |
+| `primary-hover` | `#9e3c2d` | `#e07b66` | 主要操作悬停 |
+| `on-primary` | `#ffffff` | `#181412` | 赤陶强调底上的文字 |
+| `tint` | `#f7ebe8` | `#2e1e1b` | 赤陶强调浅底 |
+| `tint-fg` | `#8f3426` | `#e89b8b` | 赤陶浅底上的文字 |
+| `line` | `#e7e1d9` | `#2b2723` | 1px 发丝线与卡片描边 |
+| `line-strong` | `#d6cec3` | `#3c3630` | 悬停/聚焦分隔线与浮层描边 |
+| `control` | `#ddd5ca` | `#36312c` | 表单控件默认描边 |
+| `hover` | `rgb(30 28 26 / 0.045)` | `rgb(234 228 220 / 0.06)` | 通用列表与图标按钮悬停底 |
+| `ring` | `rgb(184 74 57 / 0.24)` | `rgb(212 106 85 / 0.34)` | 焦点光圈 |
+| `overlay` | `rgb(255 255 255 / 0.96)` | `rgb(34 31 28 / 0.96)` | 轻量菜单底色 |
+| `float-bg` | `#24211e` | `#2a2622` | 暗底浮动工具条、Tooltip 与通知底色 |
+| `float-fg` | `#faf8f5` | `#eae4dc` | 暗底浮动提示前景文字 |
+| `code-bg` | `#211e1b` | `#141210` | 代码块与沙箱终端背景 |
+| `code-fg` | `#ede7df` | `#e5dfd6` | 代码块前景文字 |
+| `code-head` | `#2b2723` | `#1e1b18` | 代码块头部栏底色 |
+| `code-muted` | `#9c9389` | `#8a8177` | 代码块头部元信息文字 |
+| `danger` | `#b43c2e` | `#e58577` | 失败与危险文字 |
+| `danger-tint` | `#fbece9` | `#321f1c` | 危险浅底 |
+| `warning` | `#b45309` | `#e5a358` | 警告与未保存文字 |
+| `warning-tint` | `#fef3e2` | `#2f2418` | 警告浅底 |
+| `success` | `#2f6b4f` | `#7cc4a0` | 成功与苔藓绿新增文字 |
+| `success-tint` | `#eaf3ee` | `#1b2c23` | 成功浅底 |
 
 | 名称 | 浅色 | 暗色 | 用途 |
 | --- | --- | --- | --- |
-| `radius-control` | `10px` | 同浅色 | 输入等控件 |
-| `radius-card` | `14px` | 同浅色 | 卡片与菜单 |
-| `radius-surface` | `12px` | 同浅色 | 外壳内容面 |
-| `radius-menu-item` | `8px` | 同浅色 | 菜单条目 |
-| `radius-dialog` | `16px` | 同浅色 | 对话框 |
-| `shadow-surface` | `0 8px 28px rgb(30 60 40 / 0.1), 0 1px 2px rgb(30 60 40 / 0.06)` | `0 8px 28px rgb(0 0 0 / 0.35)` | 内容面 |
-| `shadow-card` | `0 2px 10px rgb(30 60 40 / 0.06)` | `0 1px 2px rgb(0 0 0 / 0.3)` | 卡片 |
-| `shadow-overlay` | `0 12px 32px rgb(30 60 40 / 0.16)` | `0 12px 32px rgb(0 0 0 / 0.45)` | 浮层 |
-| `dur-fast` | `80ms` | 同浅色 | 悬停与控件过渡 |
+| `radius-control` | `8px` | 同浅色 | 按钮、输入框与分段轨道 |
+| `radius-card` | `8px` | 同浅色 | 卡片、Popover 与弹出菜单 |
+| `radius-surface` | `10px` | 同浅色 | 内容面与浮动通知条 |
+| `radius-menu-item` | `6px` | 同浅色 | 菜单项、小号图标按钮、徽章与分段滑块 |
+| `radius-dialog` | `12px` | 同浅色 | 对话框与抽屉 |
+| `shadow-surface` | `0 1px 3px rgb(30 24 20 / 0.04), 0 1px 2px rgb(30 24 20 / 0.03)` | `0 1px 3px rgb(0 0 0 / 0.24)` | 内容面静谧微阴影 |
+| `shadow-card` | `0 1px 2px rgb(30 24 20 / 0.04)` | `0 1px 2px rgb(0 0 0 / 0.24)` | 卡片与分段滑块 |
+| `shadow-overlay` | `0 10px 28px rgb(30 24 20 / 0.14), 0 2px 6px rgb(30 24 20 / 0.06)` | `0 14px 34px rgb(0 0 0 / 0.5)` | 浮层与模态框 |
+| `dur-fast` | `110ms` | 同浅色 | 悬停与控件过渡 |
 | `dur-overlay` | `140ms` | 同浅色 | 浮层淡入与轻微上移 |
 | `dur-panel` | `220ms` | 同浅色 | 面板动效预设 |
 | `ease-out` | `cubic-bezier(0.2, 0.8, 0.2, 1)` | 同浅色 | 缓动 |
-| `blur` | `10px` | 同浅色 | 浮层磨砂 |
-| `scrim` | `rgb(20 30 25 / 0.28)` | 同浅色 | 模态遮罩 |
+| `blur` | `6px` | 同浅色 | 下拉菜单轻磨砂 |
+| `scrim` | `rgb(24 20 18 / 0.32)` | `rgb(8 7 6 / 0.62)` | 模态遮罩 |
 | `blur-scrim` | `3px` | 同浅色 | 遮罩背景模糊 |
 
-`font-kb-ui` 使用本地系统字体：`-apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", "Noto Sans SC", sans-serif`，不请求远程字体。文章标题 28px/650，面板标题 18px/600，正文 16px/1.8，界面文字 13px，辅助文字 12px。
+`font-kb-ui` 使用本地系统字体：`-apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", sans-serif`，`font-kb-serif` 使用 `"Songti SC", "STSong", "Noto Serif SC", Georgia, serif`，`font-kb-mono` 使用 `"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`，不请求远程字体。文章标题 28px/650（展示/书桌衬线标题 30–32px），面板标题 17px/600，正文 16px/1.8，界面文字 13px，辅助文字 12px。
 
 ## 使用规则
 
-- 新组件只用 `kb-` 名称（例如 `bg-kb-surface`、`text-kb-fg`、`rounded-kb-control`），颜色、圆角、阴影、时长从 `--kb-*` 读取，不写裸色值。按钮、标签使用 `rounded-full`。
-- 外壳用 `bg-kb-shell`；`kb-glass` 只用于浮层菜单、命令面板和浮动格式工具条（10px 磨砂）。正文、回答、差异预览和常驻滚动面板头使用实色；不对 Dialog 内容加 `backdrop-filter`。Dialog 遮罩与内容分别处理。
-- 状态色必须配文字，例如“未保存”“失败”“已保存”；图标按钮必须通过 `label` 提供可访问名称，并由调用方包裹 Tooltip。
+- 新组件只用 `kb-` 名称（例如 `bg-kb-paper`、`bg-kb-sidebar`、`bg-kb-surface`、`text-kb-fg`、`border-kb-line`、`border-kb-line-strong`、`rounded-kb-control`），颜色、圆角、阴影、时长从 `--kb-*` 读取，不写裸色值。
+- 按钮使用编辑部 `8px` 圆角（`rounded-kb-control`），次要按钮采用 `bg-kb-surface` + `border-kb-line` 发丝线框；标签/徽章采用 `6px` 圆角（`rounded-kb-menu-item`）配语义发丝线；分段控件与胶囊标签栏使用 `bg-kb-sidebar` 轨道与 `bg-kb-surface` 滑块。
+- 表面层级优先使用 `1px` 发丝线无缝分栏（`bg-kb-sidebar` / `bg-kb-paper` / `bg-kb-panel`）替代重梯度背景与多层悬浮白卡；弹窗、Sheet、Popover、Select 与命令面板使用实色 `bg-kb-surface`；Tooltip 与浮动通知条使用 `bg-kb-float-bg` / `text-kb-float-fg`；`kb-glass` 仅保留给下拉菜单与轻量浮条并保持高不透明度，减少透明或强制配色下自动退回实色。
+- 状态色必须配文字，例如“未保存”“失败”“已保存”；图标按钮必须通过 `label` 提供可访问名称，并由调用方包裹 `Tooltip`。
 - 使用 `pointer-coarse:min-h-11`，图标按钮同时用 `pointer-coarse:min-w-11`，确保粗指针下触控目标至少 44px。
 - 尊重 `prefers-reduced-motion`、`prefers-reduced-transparency` 和 `forced-colors`。浮层减少动效时不播放动画，减少透明或强制颜色时取消磨砂。
 - 主题由根元素的 `data-theme` 控制。画廊临时覆盖主题，卸载时调用 `applyTheme()` 恢复账号/本地偏好，不持久化示例选择。不启用 Tailwind Preflight。
@@ -68,27 +80,29 @@ kit 是 Web、桌面与 Android 共用 Web 界面、浏览器扩展的唯一公�
 
 | 导入路径 | 用途与关键 props |
 | --- | --- |
-| `@dontskb/ui/kit/button` | `Button`：`variant=primary/secondary/ghost/danger`、`size=sm/md/lg`、`asChild`；`IconButton`：`label`、`icon`、`size=sm/md` |
-| `@dontskb/ui/kit/input` | `Input`：原生输入属性、`aria-invalid` |
+| `@dontskb/ui/kit/button` | `Button`：`variant=primary/secondary/ghost/danger`、`size=sm/md/lg`、`asChild`、`busy`（8px 圆角，secondary 为实底发丝线框）；`IconButton`：`label`、`icon`、`size=sm/md`（6px/8px 圆角） |
+| `@dontskb/ui/kit/input` | `Input`：原生输入属性、`aria-invalid`（`bg-kb-paper` 底、`border-kb-control`、8px 圆角） |
 | `@dontskb/ui/kit/textarea` | `Textarea`：多行输入、原生属性、`aria-invalid` |
-| `@dontskb/ui/kit/combobox` | `Combobox`：可搜索选项、`value`、`onValueChange`、`children`（原生 option）、`searchPlaceholder`；保留当前未知值 |
-| `@dontskb/ui/kit/checkbox` | `Checkbox`：`checked`、`onCheckedChange`、`disabled` |
+| `@dontskb/ui/kit/combobox` | `Combobox`：可搜索选项、`value`、`onValueChange`、`children`（原生 option）、`searchPlaceholder`；实色 `PopoverContent` + 6px 条目与赤陶勾选标记 |
+| `@dontskb/ui/kit/checkbox` | `Checkbox`：`checked`、`mixed`、`onCheckedChange`、`disabled` |
 | `@dontskb/ui/kit/switch` | `Switch`：`checked`、`onCheckedChange`、`disabled` |
-| `@dontskb/ui/kit/badge` | `Badge`：`tone=neutral/primary/warning/danger/success` |
-| `@dontskb/ui/kit/kbd` | `Kbd`：快捷键提示 |
-| `@dontskb/ui/kit/segmented` | `Segmented<T>`：`value`、`onValueChange`、`options`、`aria-label`、`size`；不能取消当前单选 |
-| `@dontskb/ui/kit/select` | `Select`、`SelectTrigger/Value/Content/Item`：`value`、`onValueChange`、条目 `value` |
-| `@dontskb/ui/kit/dropdown-menu` | `DropdownMenu` 与子组件：触发器 `asChild`，条目 `shortcut`、`tone=danger` |
-| `@dontskb/ui/kit/context-menu` | `ContextMenu` 与子组件：右键菜单，条目 `shortcut`、`tone=danger` |
-| `@dontskb/ui/kit/popover` | `Popover`、`PopoverTrigger/Content`：轻量浮层，`align`、`sideOffset` |
-| `@dontskb/ui/kit/tooltip` | `TooltipProvider`：`delayDuration`；`Tooltip`：`content`、`shortcut`、`side` |
-| `@dontskb/ui/kit/dialog` | `Dialog` 与子组件：模态对话框，`DialogContent size=sm/md/lg/xl`，始终提供 `DialogTitle`；`showCloseButton=false` 用于自行提供受保护关闭按钮的流程（默认显示关闭按钮） |
-| `@dontskb/ui/kit/sheet` | `Sheet` 与子组件：抽屉，`SheetContent side=left/right/bottom`，提供 `SheetTitle` |
-| `@dontskb/ui/kit/toast-stack` | `ToastStack`：受控通知条目及关闭回调，生命周期由业务通知 store 管理 |
+| `@dontskb/ui/kit/badge` | `Badge`：`tone=neutral/primary/warning/danger/success`（6px 圆角与语义发丝线） |
+| `@dontskb/ui/kit/kbd` | `Kbd`：快捷键提示（等宽字体、`border-kb-line`、`bg-kb-sidebar`） |
+| `@dontskb/ui/kit/segmented` | `Segmented<T>`：`value`、`onValueChange`、`options`、`aria-label`、`size`；8px 描边轨道 + 6px 滑块，不能取消当前单选 |
+| `@dontskb/ui/kit/select` | `Select`、`SelectTrigger/Value/Content/Item`：`value`、`onValueChange`、`size=sm/default`、条目 `value`（实色 `bg-kb-surface` 弹层与赤陶勾选） |
+| `@dontskb/ui/kit/dropdown-menu` | `DropdownMenu` 与子组件：触发器 `asChild`，条目 `shortcut`、`tone=danger`（8px 容器 + 6px 条目） |
+| `@dontskb/ui/kit/context-menu` | `ContextMenu` 与子组件：右键菜单，条目 `shortcut`、`tone=danger`（实色 `bg-kb-surface`） |
+| `@dontskb/ui/kit/popover` | `Popover`、`PopoverTrigger/Content`：轻量浮层，`align`、`sideOffset`（实色 `bg-kb-surface`） |
+| `@dontskb/ui/kit/tooltip` | `TooltipProvider`：`delayDuration`；`Tooltip`：`content`、`shortcut`、`side`（`bg-kb-float-bg` 暗底高对比提示） |
+| `@dontskb/ui/kit/dialog` | `Dialog` 与子组件：模态对话框，`DialogContent size=sm/md/lg/xl`（12px 圆角、实色 `bg-kb-surface`），始终提供 `DialogTitle`；`showCloseButton=false` 用于自行提供受保护关闭按钮的流程 |
+| `@dontskb/ui/kit/sheet` | `Sheet` 与子组件：抽屉，`SheetContent side=left/right/bottom`（实色 `bg-kb-surface`），提供 `SheetTitle` |
+| `@dontskb/ui/kit/toast-stack` | `ToastStack`：受控通知条目及关闭回调（`bg-kb-float-bg` 10px 浮条），生命周期由业务通知 store 管理 |
 | `@dontskb/ui/kit/toaster` | `Toaster` 与 `toast()`：挂载通知容器，`toast(message, { action: { label, onClick } })` 支持撤销 |
-| `@dontskb/ui/kit/tabs` | `Tabs`、`TabsList/Trigger/Content`：`value`、`onValueChange`、`orientation`；列表 `variant=pill/underline` |
-| `@dontskb/ui/kit/command` | `CommandDialog`：`open`、`onOpenChange`、`title`、`footer`；原语 `Command`、`CommandInput/List/Empty/Group/Item/Separator`，条目支持 `hint`、`shortcut`、`onSelect` |
-| `@dontskb/ui/kit/cn` | `cn()`：合并条件类名与 Tailwind 冲突类 |
+| `@dontskb/ui/kit/tabs` | `Tabs`、`TabsList/Trigger/Content`：`value`、`onValueChange`、`orientation`；列表 `variant=pill/underline`（pill 为 8px 描边轨道，underline 激活态为赤陶主色） |
+| `@dontskb/ui/kit/command` | `CommandDialog`：`open`、`onOpenChange`、`title`、`footer`（实色 `bg-kb-surface` 与 2px 赤陶选中竖条）；原语 `Command`、`CommandInput/List/Empty/Group/Item/Separator` |
+| `@dontskb/ui/kit/chain-of-thought` | `ChainOfThought`、`ChainOfThoughtTrigger/Content/Steps/Step`、`ReasoningBlock`：Agent 执行轨迹与思维链折叠原语 |
+| `@dontskb/ui/kit/skeleton` | `Skeleton`：静默占位骨架块（暖灰微呼吸动画） |
+| `@dontskb/ui/kit/cn` | `cn()`：合并条件类名与 Tailwind `kb-*` 冲突类 |
 | `@dontskb/ui/kit/motion` | `usePrefersReducedMotion()`：读取减少动效偏好；`overlayMotion`、`panelMotion`：浮层与面板预设 |
 
 ## 设置与博客管理

@@ -36,8 +36,8 @@ function SelectTrigger({
       }}
       data-size={size}
       className={cn(
-        'flex h-[34px] w-fit items-center justify-between gap-2 whitespace-nowrap rounded-kb-control border border-kb-control bg-kb-subtle/60 px-3 text-[13px] text-kb-fg outline-none focus-visible:outline-hidden',
-        'transition-[color,box-shadow,border-color] duration-(--kb-dur-fast) focus-visible:border-kb-primary focus-visible:ring-[3px] focus-visible:ring-kb-ring aria-invalid:border-kb-danger',
+        'flex h-[34px] w-fit items-center justify-between gap-2 whitespace-nowrap rounded-kb-control border border-kb-control bg-kb-paper px-3 text-[13px] text-kb-fg outline-none focus-visible:outline-hidden data-[size=sm]:h-7 data-[size=sm]:px-2.5 data-[size=sm]:text-[12px]',
+        'transition-[color,background-color,box-shadow,border-color] duration-(--kb-dur-fast) hover:border-kb-line-strong focus-visible:border-kb-primary focus-visible:bg-kb-surface focus-visible:ring-[3px] focus-visible:ring-kb-ring aria-invalid:border-kb-danger',
         'disabled:cursor-not-allowed disabled:opacity-50 data-[placeholder]:text-kb-fg-muted pointer-coarse:min-h-11',
         "*:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-kb-fg-muted",
         className,
@@ -80,7 +80,7 @@ function SelectContent({
           onEscapeKeyDown?.(event);
         }}
         className={cn(
-          'kb-glass relative z-50 max-h-(--radix-select-content-available-height) min-w-[8rem] origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-kb-card border border-kb-line p-1.5 text-kb-fg shadow-kb-overlay data-[state=open]:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]',
+          'relative z-50 max-h-(--radix-select-content-available-height) min-w-[8rem] origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-kb-card border border-kb-line bg-kb-surface p-1 text-kb-fg shadow-kb-overlay dark:border-kb-line-strong data-[state=open]:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]',
           position === 'popper' &&
             'data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1',
           className,
@@ -121,14 +121,14 @@ function SelectItem({ className, children, ...props }: React.ComponentProps<type
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        "relative flex w-full cursor-default items-center gap-2 rounded-kb-control py-1.5 pr-8 pl-2 text-[13px] pointer-coarse:min-h-11 outline-none focus:outline-hidden select-none focus:bg-kb-tint focus:text-kb-tint-fg data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-kb-fg-muted *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
+        "relative flex w-full cursor-default items-center gap-2 rounded-kb-menu-item py-1.5 pr-8 pl-2.5 text-[13px] pointer-coarse:min-h-11 outline-none focus:outline-hidden select-none focus:bg-kb-tint focus:text-kb-tint-fg data-[highlighted]:bg-kb-tint data-[highlighted]:text-kb-tint-fg data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-kb-fg-muted *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
         className,
       )}
       {...props}
     >
       <span data-slot="select-item-indicator" className="absolute right-2 flex size-3.5 items-center justify-center">
         <SelectPrimitive.ItemIndicator>
-          <CheckIcon className="size-4" aria-hidden="true" />
+          <CheckIcon className="size-4 text-kb-primary" aria-hidden="true" />
         </SelectPrimitive.ItemIndicator>
       </span>
       <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>

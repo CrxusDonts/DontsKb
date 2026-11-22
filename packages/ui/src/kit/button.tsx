@@ -5,8 +5,8 @@ import { cn } from './cn';
 
 export const buttonVariants = cva(
   [
-    'inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border-0 font-medium',
-    'transition-[color,background-color,border-color,box-shadow,transform] duration-(--kb-dur-fast) select-none cursor-pointer active:scale-[0.98] motion-reduce:active:scale-100',
+    'inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-kb-control border border-transparent font-medium',
+    'transition-[color,background-color,border-color,box-shadow,transform] duration-(--kb-dur-fast) ease-(--kb-ease-out) select-none cursor-pointer active:scale-[0.985] motion-reduce:active:scale-100',
     'focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring',
     'disabled:pointer-events-none disabled:opacity-50',
     'pointer-coarse:min-h-11',
@@ -16,14 +16,15 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         primary: 'bg-kb-primary text-kb-on-primary hover:bg-kb-primary-hover',
-        secondary: 'bg-kb-tint text-kb-tint-fg hover:bg-kb-tint/70',
-        ghost: 'bg-transparent text-kb-fg hover:bg-kb-subtle',
-        danger: 'bg-kb-danger-tint text-kb-danger hover:bg-kb-danger-tint/70',
+        secondary:
+          'border-kb-line bg-kb-surface text-kb-fg hover:border-kb-line-strong hover:bg-kb-subtle dark:hover:bg-kb-control/55',
+        ghost: 'bg-transparent text-kb-fg hover:bg-kb-hover',
+        danger: 'bg-kb-danger-tint text-kb-danger hover:bg-kb-danger-tint/75',
       },
       size: {
-        sm: 'h-7 px-3 text-[12px]',
-        md: 'h-8 px-3.5 text-[13px]',
-        lg: 'h-10 px-5 text-[14px]',
+        sm: 'h-7 px-2.5 text-[12px]',
+        md: 'h-8 px-3 text-[13px]',
+        lg: 'h-10 px-4.5 text-[14px]',
       },
     },
     defaultVariants: { variant: 'secondary', size: 'md' },
@@ -56,7 +57,7 @@ export function Button({
   );
 }
 
-const iconSizes = { sm: 'size-7 px-0', md: 'size-8 px-0' } as const;
+const iconSizes = { sm: 'size-7 px-0 rounded-kb-menu-item', md: 'size-8 px-0 rounded-kb-control' } as const;
 
 export type IconButtonProps = Omit<ButtonProps, 'size' | 'children' | 'asChild'> & {
   label: string;
@@ -69,7 +70,12 @@ export function IconButton({ label, icon, size = 'md', variant = 'ghost', classN
     <Button
       aria-label={label}
       variant={variant}
-      className={cn(iconSizes[size], 'rounded-kb-control', 'pointer-coarse:min-w-11', className)}
+      className={cn(
+        variant === 'ghost' && 'text-kb-fg-muted hover:text-kb-fg',
+        iconSizes[size],
+        'pointer-coarse:min-w-11',
+        className,
+      )}
       {...props}
     >
       {icon}

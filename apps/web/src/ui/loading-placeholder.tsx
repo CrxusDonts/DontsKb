@@ -41,10 +41,10 @@ export function LoadingPlaceholder({
             key={index}
             className={
               list
-                ? 'h-11 w-full rounded-kb-control bg-kb-subtle'
+                ? 'h-11 w-full rounded-kb-control bg-kb-line/70'
                 : article && (index === 2 || index === 5)
                   ? 'mt-7 h-5 w-[36%] rounded-md'
-                  : `h-3.5 rounded-full ${index === (compact ? 2 : article ? 8 : 4) ? 'w-[45%] bg-kb-subtle' : index % 2 === 0 ? 'w-[88%]' : 'w-[72%]'}`
+                  : `h-3.5 rounded-full ${index === (compact ? 2 : article ? 8 : 4) ? 'w-[45%] bg-kb-line/70' : index % 2 === 0 ? 'w-[88%]' : 'w-[72%]'}`
             }
           />
         ))}

@@ -25,7 +25,7 @@ export function Toaster({ className, toastOptions, icons, ...props }: ToasterPro
         classNames: {
           ...toastOptions?.classNames,
           toast: cn(
-            'flex w-fit max-w-full items-center gap-2 rounded-full border border-kb-line bg-kb-fg px-3.5 py-2 text-[13px] text-kb-surface shadow-kb-overlay data-[x-position=center]:left-1/2 data-[x-position=center]:-translate-x-1/2',
+            'flex w-fit max-w-full items-center gap-2 rounded-kb-surface border border-kb-line-strong/30 bg-kb-float-bg px-3.5 py-2 text-[13px] text-kb-float-fg shadow-kb-overlay dark:border-kb-line-strong data-[x-position=center]:left-1/2 data-[x-position=center]:-translate-x-1/2',
             toastOptions?.classNames?.toast,
           ),
           content: cn('min-w-0 break-words', toastOptions?.classNames?.content),

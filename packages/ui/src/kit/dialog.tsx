@@ -53,7 +53,7 @@ export function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          'fixed left-1/2 top-1/2 z-50 grid w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-(--kb-radius-dialog) border border-kb-line bg-kb-surface p-6 font-kb-ui text-[13px] text-kb-fg shadow-kb-overlay outline-none',
+          'fixed left-1/2 top-1/2 z-50 grid w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-kb-dialog border border-kb-line bg-kb-surface p-6 font-kb-ui text-[13px] text-kb-fg shadow-kb-overlay outline-none dark:border-kb-line-strong',
           'data-[state=open]:animate-[kb-dialog-in_var(--kb-dur-overlay)_var(--kb-ease-out)]',
           sizes[size],
           className,
@@ -79,7 +79,7 @@ export function DialogTitle({ className, ...props }: React.ComponentProps<typeof
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn('m-0 pr-10 text-[18px] font-semibold', className)}
+      className={cn('m-0 pr-10 text-[17px] font-semibold tracking-[-0.01em]', className)}
       {...props}
     />
   );

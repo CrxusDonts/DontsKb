@@ -30,7 +30,7 @@ export function Field({
     >
       <label
         htmlFor={id}
-        className={twMerge('text-sm font-medium leading-6 text-kb-fg', layout === 'row' && 'sm:pt-2')}
+        className={twMerge('text-[13px] font-medium leading-6 text-kb-fg', layout === 'row' && 'sm:pt-2')}
       >
         {label}
       </label>

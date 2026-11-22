@@ -15,7 +15,7 @@ export function ToastStack({
       {items.map(item => (
         <li
           key={item.id}
-          className="pointer-events-auto flex max-w-full shrink-0 items-center gap-3 rounded-full border border-kb-line bg-kb-fg px-3.5 py-2 text-[13px] text-kb-surface shadow-kb-overlay data-[tone=error]:border-kb-danger data-[tone=error]:bg-kb-danger-tint data-[tone=error]:text-kb-danger"
+          className="pointer-events-auto flex max-w-full shrink-0 items-center gap-3 rounded-kb-surface border border-kb-line-strong/30 bg-kb-float-bg px-3.5 py-2 text-[13px] text-kb-float-fg shadow-kb-overlay dark:border-kb-line-strong data-[tone=error]:border-kb-danger/40 data-[tone=error]:bg-kb-danger-tint data-[tone=error]:text-kb-danger"
           data-tone={item.tone}
           role={item.tone === 'error' ? 'alert' : 'status'}
         >
@@ -24,7 +24,7 @@ export function ToastStack({
           <IconButton
             label="关闭通知"
             icon={<X aria-hidden="true" />}
-            className="text-inherit"
+            className="text-inherit hover:bg-kb-float-fg/12 hover:text-inherit"
             onClick={() => onDismiss(item.id)}
           />
         </li>

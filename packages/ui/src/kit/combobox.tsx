@@ -193,8 +193,9 @@ export function Combobox({
               disabled={option.disabled}
               tabIndex={-1}
               className={cn(
-                'flex h-auto min-h-8 w-full justify-start whitespace-normal rounded-kb-control px-2 py-1.5 text-left',
-                activeValue === option.value && 'bg-kb-tint text-kb-tint-fg',
+                'flex h-auto min-h-8 w-full justify-start whitespace-normal rounded-kb-menu-item px-2.5 py-1.5 text-left text-[13px] font-normal',
+                value === option.value && 'font-medium',
+                activeValue === option.value && 'bg-kb-tint text-kb-tint-fg hover:bg-kb-tint',
               )}
               onPointerMove={() => {
                 if (!option.disabled) setActive(option.value);
@@ -203,7 +204,7 @@ export function Combobox({
               onClick={() => choose(option.value)}
             >
               <span className="min-w-0 flex-1 break-words">{option.children}</span>
-              {value === option.value && <Check aria-hidden="true" />}
+              {value === option.value && <Check aria-hidden="true" className="size-4 shrink-0 text-kb-primary" />}
             </Button>
           ))}
           {!visible.length && (

@@ -6,7 +6,7 @@ const merge = extendTailwindMerge({
   extend: {
     theme: {
       color: [{ kb: [(value: string) => value.length > 0] }],
-      radius: [{ kb: ['control', 'card', 'surface'] }],
+      radius: [{ kb: ['control', 'card', 'surface', 'menu-item', 'dialog'] }],
       shadow: [{ kb: ['surface', 'card', 'overlay'] }],
     },
   },

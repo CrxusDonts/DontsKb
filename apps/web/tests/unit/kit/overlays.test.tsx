@@ -1,4 +1,12 @@
 import { Button } from '@dontskb/ui/kit/button';
+import {
+  ChainOfThought,
+  ChainOfThoughtContent,
+  ChainOfThoughtStep,
+  ChainOfThoughtSteps,
+  ChainOfThoughtTrigger,
+  ReasoningBlock,
+} from '@dontskb/ui/kit/chain-of-thought';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@dontskb/ui/kit/dialog';
 import {
   DropdownMenu,
@@ -6,6 +14,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@dontskb/ui/kit/dropdown-menu';
+import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -58,7 +67,7 @@ describe('kit overlays', () => {
     expect(trigger).toHaveFocus();
   });
 
-  it('shows tooltip content with its shortcut on focus', async () => {
+  it('shows tooltip content with its shortcut on focus using Warm Editorial float surface', async () => {
     render(
       <TooltipProvider delayDuration={0}>
         <Tooltip content="打开 Agent" shortcut="⌘J">
@@ -67,7 +76,40 @@ describe('kit overlays', () => {
       </TooltipProvider>,
     );
     await userEvent.tab();
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('打开 Agent');
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('打开 Agent');
+    expect(tooltip.closest('[data-slot="tooltip-content"]')?.className).toContain('bg-kb-float-bg');
     expect(screen.getAllByText('⌘J').length).toBeGreaterThan(0);
+  });
+
+  it('uses solid Warm Editorial surface on popover and expands chain-of-thought steps', async () => {
+    render(
+      <>
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button>详情</Button>
+          </PopoverTrigger>
+          <PopoverContent>页面属性</PopoverContent>
+        </Popover>
+        <ChainOfThought>
+          <ChainOfThoughtTrigger>执行 1 步</ChainOfThoughtTrigger>
+          <ChainOfThoughtContent>
+            <ReasoningBlock>思考中</ReasoningBlock>
+            <ChainOfThoughtSteps>
+              <ChainOfThoughtStep label="read_document" description="笔记" isLast />
+            </ChainOfThoughtSteps>
+          </ChainOfThoughtContent>
+        </ChainOfThought>
+      </>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: '详情' }));
+    const popover = document.querySelector('[data-slot="popover-content"]')!;
+    expect(popover.className).toContain('bg-kb-surface');
+    expect(popover.className).not.toContain('kb-glass');
+
+    await userEvent.click(screen.getByRole('button', { name: '执行 1 步' }));
+    expect(screen.getByText('read_document')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: '思考过程' }));
+    expect(screen.getByText('思考中')).toBeVisible();
   });
 });

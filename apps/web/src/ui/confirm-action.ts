@@ -23,12 +23,12 @@ export function confirmAction(
     const dialog = document.createElement('dialog');
     pending = dialog;
     dialog.className =
-      'brand-confirm fixed m-auto box-border max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-kb-card border border-kb-line bg-kb-surface p-6 font-kb-ui text-kb-fg shadow-kb-overlay backdrop:bg-(--kb-scrim) w-[min(28rem,calc(100vw-2rem))]';
+      'brand-confirm fixed m-auto box-border max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-kb-dialog border border-kb-line bg-kb-surface p-6 font-kb-ui text-kb-fg shadow-kb-overlay backdrop:bg-(--kb-scrim) dark:border-kb-line-strong w-[min(28rem,calc(100vw-2rem))]';
     dialog.setAttribute('aria-labelledby', 'brand-confirm-title');
     dialog.setAttribute('aria-describedby', 'brand-confirm-message');
     const heading = document.createElement('h2');
     heading.id = 'brand-confirm-title';
-    heading.className = 'mt-0 mb-3 text-xl font-semibold tracking-tight';
+    heading.className = 'mt-0 mb-3 text-[17px] font-semibold tracking-[-0.01em]';
     heading.textContent = title;
     const description = document.createElement('p');
     description.id = 'brand-confirm-message';

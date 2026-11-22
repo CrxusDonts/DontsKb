@@ -10,12 +10,13 @@
     margin: 0;
   }
   body {
-    background: var(--kb-subtle);
+    background: var(--kb-paper);
     color: var(--kb-fg);
     font-family: var(--kb-font-ui);
     font-optical-sizing: auto;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
   ::selection {
     background: var(--kb-tint);
@@ -23,7 +24,7 @@
   @supports (scrollbar-width: thin) {
     * {
       scrollbar-width: thin;
-      scrollbar-color: var(--kb-fg-faint) transparent;
+      scrollbar-color: var(--kb-scroll-thumb) transparent;
     }
   }
   :where(button, a, summary, input, select, textarea, [tabindex], [contenteditable]):not(
@@ -44,7 +45,7 @@
     position: fixed;
     inset: 0 0 auto;
     height: var(--mobile-safe-top, 0px);
-    background: var(--kb-subtle);
+    background: var(--kb-paper);
     z-index: 20;
     pointer-events: none;
   }

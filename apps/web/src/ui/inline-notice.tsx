@@ -16,9 +16,9 @@ export function InlineNotice({
     <div
       role={tone === 'error' ? 'alert' : 'status'}
       className={twMerge(
-        'flex flex-wrap items-start gap-3 rounded-lg border border-solid border-kb-line bg-kb-subtle px-3 py-2 text-sm leading-6',
-        tone === 'error' && 'border-kb-danger bg-kb-danger-tint text-kb-danger',
-        tone === 'success' && 'text-kb-success',
+        'flex flex-wrap items-start gap-3 rounded-kb-card border border-solid border-kb-line bg-kb-sidebar px-3 py-2 text-[13px] leading-6 text-kb-fg',
+        tone === 'error' && 'border-kb-danger/30 bg-kb-danger-tint text-kb-danger',
+        tone === 'success' && 'border-kb-success/25 bg-kb-success-tint text-kb-success',
         className,
       )}
     >
