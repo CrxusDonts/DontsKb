@@ -6,8 +6,8 @@
   "permissions": [
     "core:default",
     "allow-mobile-config",
-    "allow-mobile-read-refresh",
-    "allow-mobile-write-refresh",
+    "allow-mobile-read-session",
+    "allow-mobile-write-session",
     "allow-mobile-ready",
     "allow-mobile-background",
     "allow-mobile-open-external",

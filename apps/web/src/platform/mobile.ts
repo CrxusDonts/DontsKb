@@ -1,6 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
 import { fetch as nativeFetch } from '@tauri-apps/plugin-http';
-import { sessionStorageKey } from './session-storage-key';
 import { platformAppActions } from './app-actions';
 import {
   configureDesktopDeparture,
@@ -13,11 +12,12 @@ import { assertMobileConfig, mobileLinkTarget } from './mobile-bridge';
 import { mobileKeyboardOverlap } from './mobile-keyboard';
 import { getMobileWindowInfo, initializeMobileWindow, subscribeMobileWindow } from './mobile-window';
 import { configurePlatform } from './runtime';
+import { sessionStorageKey } from './session-storage-key';
 
 export async function initializeMobile(): Promise<() => Promise<void>> {
   const config = await invoke<unknown>('mobile_config');
   assertMobileConfig(config);
-  const session = await invoke<string | null>('mobile_read_refresh');
+  const session = await invoke<string | null>('mobile_read_session');
   const storage = new Map<string, string>();
   if (session !== null) storage.set(sessionStorageKey(config.apiOrigin), session);
   configurePlatform({
@@ -35,7 +35,7 @@ export async function initializeMobile(): Promise<() => Promise<void>> {
         storage.delete(key);
       },
     },
-    persistSession: value => invoke('mobile_write_refresh', { value }),
+    persistSession: value => invoke('mobile_write_session', { value }),
   });
   document.documentElement.dataset.platform = 'mobile';
   initializeMobileWindow();

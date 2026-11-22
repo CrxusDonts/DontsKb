@@ -92,8 +92,8 @@ pub fn run() {
         .plugin(bridge::init())
         .invoke_handler(tauri::generate_handler![
             mobile_config,
-            bridge::mobile_read_refresh,
-            bridge::mobile_write_refresh,
+            bridge::mobile_read_session,
+            bridge::mobile_write_session,
             bridge::mobile_ready,
             bridge::mobile_background,
             bridge::mobile_open_external,

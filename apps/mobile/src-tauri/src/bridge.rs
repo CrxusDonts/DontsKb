@@ -44,7 +44,7 @@ fn origin() -> Result<String, String> {
 }
 
 #[tauri::command]
-pub async fn mobile_read_refresh(
+pub async fn mobile_read_session(
     bridge: State<'_, MobileBridge>,
 ) -> Result<Option<String>, String> {
     let result = bridge
@@ -61,7 +61,7 @@ pub async fn mobile_read_refresh(
 }
 
 #[tauri::command]
-pub async fn mobile_write_refresh(
+pub async fn mobile_write_session(
     bridge: State<'_, MobileBridge>,
     value: Option<String>,
 ) -> Result<(), String> {

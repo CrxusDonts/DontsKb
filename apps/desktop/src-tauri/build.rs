@@ -6,8 +6,8 @@ fn main() {
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
             "desktop_config",
-            "read_refresh",
-            "write_refresh",
+            "read_session",
+            "write_session",
             "desktop_ready",
             "complete_close",
             "complete_restart",

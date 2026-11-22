@@ -7,8 +7,8 @@ fn main() {
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
             "mobile_config",
-            "mobile_read_refresh",
-            "mobile_write_refresh",
+            "mobile_read_session",
+            "mobile_write_session",
             "mobile_ready",
             "mobile_background",
             "mobile_open_external",

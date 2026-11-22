@@ -51,8 +51,8 @@ corepack pnpm --filter @dontskb/desktop desktop:local:build
 - 应用界面随 Web 部署更新；下次启动或重新加载获取新页面。已打开的编辑会话不会自动刷新。业务请求继续通过原生 HTTP 插件，不依赖服务器放宽 CORS。
 - 只有配置 origin 的页面可调用工作区原生桥接。浏览器与桌面使用同一份 Web 构建，以 Tauri 运行时识别环境；桥接版本当前为 `1`，不兼容时显示升级提示。
 - 旧资源缺失时显示重新加载入口，确认前经过既有草稿保存、上传和离开守卫；取消或失败保持当前页面。
-- 从包内页面改为远端 origin 后，本次不迁移旧页面的 IndexedDB 草稿或 localStorage。后续草稿保存在远端页面 origin 下，刷新凭据继续按 API origin 存入钥匙串。
-- Bearer JWT 只驻留内存。刷新凭据以服务 origin 隔离存入 macOS Keychain；拒绝钥匙串访问会显示错误，不回退 localStorage。退出删除失败可点击“重试退出”。
+- 从包内页面改为远端 origin 后，本次不迁移旧页面的 IndexedDB 草稿或 localStorage。后续草稿保存在远端页面 origin 下，opaque 会话凭据继续按 API origin 存入钥匙串。
+- 认证凭据使用有限期 opaque Bearer（无 JWT refresh），以服务 origin 隔离存入 macOS Keychain（通过原生 `read_session` / `write_session` IPC 命令读写）；拒绝钥匙串访问会显示错误，不回退 localStorage。退出删除失败可点击“重试退出”。
 - 原生 HTTP 插件关闭 Cookie jar；所有请求禁止跟随重定向；非 API origin 不附带应用 Authorization。
 - 单实例、单窗口；原生菜单支持剪切/复制/粘贴/撤销/重做。Cmd+Shift+Space 唤起窗口并打开收集入口；快捷键冲突时仍可从“窗口 → 快速收集”进入。
 - 窗口关闭和 Cmd+Q 等待现有编辑/上传离开保护；等待期间冻结输入，取消或失败恢复编辑。此保护不等同于处理系统强制结束进程。

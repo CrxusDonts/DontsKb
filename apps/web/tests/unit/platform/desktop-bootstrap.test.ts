@@ -65,9 +65,15 @@ it('configures native transport before readiness without touching browser creden
   const ready = await initializeDesktop();
   expect(getPlatform().kind).toBe('desktop');
   expect(getPlatform().apiOrigin).toBe('https://kb.ddonts.com');
-  expect(invoke.mock.calls.map(call => call[0])).toEqual(['desktop_config', 'read_refresh']);
+  expect(invoke.mock.calls.map(call => call[0])).toEqual(['desktop_config', 'read_session']);
   await ready();
-  expect(invoke.mock.calls.map(call => call[0])).toEqual(['desktop_config', 'read_refresh', 'desktop_ready']);
+  expect(invoke.mock.calls.map(call => call[0])).toEqual(['desktop_config', 'read_session', 'desktop_ready']);
+  await getPlatform().persistSession?.('{"protocol":"opaque-bearer-v1"}');
+  await getPlatform().persistSession?.(null);
+  expect(invoke.mock.calls.slice(3)).toEqual([
+    ['write_session', { value: '{"protocol":"opaque-bearer-v1"}' }],
+    ['write_session', { value: null }],
+  ]);
   expect(storage).not.toHaveBeenCalled();
   storage.mockRestore();
 });

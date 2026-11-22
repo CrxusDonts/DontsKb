@@ -136,7 +136,7 @@ fn desktop_config(
     })
 }
 #[tauri::command]
-async fn read_refresh(
+async fn read_session(
     window: WebviewWindow,
     state: State<'_, DesktopState>,
 ) -> Result<Option<String>, String> {
@@ -148,7 +148,7 @@ async fn read_refresh(
         .map_err(String::from)
 }
 #[tauri::command]
-async fn write_refresh(
+async fn write_session(
     window: WebviewWindow,
     state: State<'_, DesktopState>,
     value: Option<String>,
@@ -423,8 +423,8 @@ fn main() {
         )
         .invoke_handler(tauri::generate_handler![
             desktop_config,
-            read_refresh,
-            write_refresh,
+            read_session,
+            write_session,
             desktop_ready,
             complete_close,
             complete_restart,

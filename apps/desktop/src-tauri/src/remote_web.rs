@@ -72,8 +72,8 @@ pub fn remote_capability(config: &RemoteWebConfig) -> CapabilityBuilder {
         );
     for command in [
         "desktop-config",
-        "read-refresh",
-        "write-refresh",
+        "read-session",
+        "write-session",
         "desktop-ready",
         "complete-close",
         "complete-restart",
@@ -227,7 +227,10 @@ mod tests {
         assert_eq!(capability["windows"], serde_json::json!(["main"]));
         assert_eq!(capability["local"], false);
         let permissions = capability["permissions"].as_array().unwrap();
-        assert!(permissions.contains(&serde_json::json!("allow-read-refresh")));
+        assert!(permissions.contains(&serde_json::json!("allow-read-session")));
+        assert!(permissions.contains(&serde_json::json!("allow-write-session")));
+        assert!(!permissions.contains(&serde_json::json!("allow-read-refresh")));
+        assert!(!permissions.contains(&serde_json::json!("allow-write-refresh")));
         assert!(!permissions.contains(&serde_json::json!("allow-load-workspace")));
         assert!(!permissions.contains(&serde_json::json!("allow-shell-status")));
         assert!(!capability.to_string().contains("http://localhost"));

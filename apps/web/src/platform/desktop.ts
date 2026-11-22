@@ -1,7 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { fetch as nativeFetch } from '@tauri-apps/plugin-http';
-import { sessionStorageKey } from './session-storage-key';
 import { platformAppActions } from './app-actions';
 import { assertCompatibleBridge } from './desktop-bridge';
 import { freezeDesktopEditing } from './desktop-freeze';
@@ -15,6 +14,7 @@ import {
 import { createDesktopTransport } from './desktop-transport';
 import { installPreloadRecovery } from './preload-recovery';
 import { configurePlatform } from './runtime';
+import { sessionStorageKey } from './session-storage-key';
 
 function report(message: string | null) {
   let status = document.getElementById('desktop-status');
@@ -36,7 +36,7 @@ function report(message: string | null) {
 export async function initializeDesktop(): Promise<() => Promise<void>> {
   const config = await invoke<unknown>('desktop_config');
   assertCompatibleBridge(config);
-  const session = await invoke<string | null>('read_refresh');
+  const session = await invoke<string | null>('read_session');
   const storage = new Map<string, string>();
   if (session !== null) storage.set(sessionStorageKey(config.apiOrigin), session);
   configurePlatform({
@@ -52,7 +52,7 @@ export async function initializeDesktop(): Promise<() => Promise<void>> {
         storage.delete(key);
       },
     },
-    persistSession: value => invoke('write_refresh', { value }),
+    persistSession: value => invoke('write_session', { value }),
   });
   const lifecycle = createDesktopLifecycle({
     complete: () => invoke('complete_close'),
