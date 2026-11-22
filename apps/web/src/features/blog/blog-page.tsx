@@ -57,7 +57,7 @@ export function BlogPage({ initialTab }: { initialTab?: 'site' | 'posts' | 'tags
           onTouchStart={() => {
             pendingScroll.current = null;
           }}
-          className="min-h-0 flex-1 overflow-y-auto bg-kb-paper px-6 py-6 [scroll-padding-bottom:6.5rem] max-sm:px-4 max-sm:py-4"
+          className="min-h-0 flex-1 overflow-y-auto bg-kb-paper [scroll-padding-bottom:6.5rem]"
           onScroll={event => {
             if (!scrollKey || pendingScroll.current !== null) return;
             try {

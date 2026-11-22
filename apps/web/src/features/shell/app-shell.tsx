@@ -327,12 +327,7 @@ export function AppShell({
                 />
               </div>
             )}
-            <div
-              className={cn('flex h-full min-h-0 flex-col', readingPanel ? 'w-[clamp(420px,40vw,640px)]' : '')}
-              style={!readingPanel ? { width: `${rightPanelWidth}px` } : undefined}
-            >
-              {panelOpen && rightPanel}
-            </div>
+            <div className="flex h-full w-full min-w-0 min-h-0 flex-col">{panelOpen && rightPanel}</div>
           </aside>
         )}
         {!desktop && mobileNav != null && !focusMode && (

@@ -230,11 +230,13 @@ test('URL selection, unified events, usage, history, and kind-free submission', 
   const { submissions } = await fixture(page);
   await agentPage(page, secondId);
   await agentPage(page);
-  const steps = page.getByRole('log').locator('details').first();
-  await expect(steps).not.toHaveAttribute('open');
-  await steps.locator('summary').first().click();
+  const stepsTrigger = page.getByRole('log').locator('[data-slot="chain-of-thought-trigger"]').first();
+  await expect(stepsTrigger).toHaveAttribute('aria-expanded', 'false');
+  await stepsTrigger.click();
+  await expect(stepsTrigger).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByText(/已判断为/)).toHaveCount(0);
-  await steps.locator('summary').first().click();
+  await stepsTrigger.click();
+  await expect(stepsTrigger).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByRole('combobox', { name: '任务类型' })).toHaveCount(0);
   await page.getByRole('button', { name: '会话用量' }).click();
   await expect(page.getByText('模型请求 3 次', { exact: true })).toBeVisible();
@@ -346,6 +348,7 @@ test('selected editor text becomes durable chips and quoted goal; composing Esca
     document.dispatchEvent(new Event('selectionchange'));
   });
   await page.getByRole('toolbar', { name: '文字格式' }).getByRole('button', { name: '问 Agent', exact: true }).click();
+  await page.getByRole('menuitem', { name: '在右侧对话自由提问' }).click();
   const panel = page.getByRole('region', { name: 'Agent 面板' });
   await expect(panel.getByRole('button', { name: '移除选区' })).toBeVisible();
   await expect(panel.getByRole('textbox')).toHaveValue('');
@@ -582,10 +585,14 @@ test('05-04 messages: sources, queued inline edit, follow-latest, and responsive
   const log = page.getByRole('log', { name: 'Agent 对话' });
   const source = log.getByRole('button', { name: '来源 1：思考，快与慢' });
   await expect(source).toBeVisible();
-  await expect(log.getByRole('region', { name: '来源' }).getByText(/锚定效应会让/)).toBeVisible();
+  await expect(
+    log.getByRole('region', { name: '来源' }).getByRole('button', { name: '来源 2：摘录：锚定效应' }),
+  ).toBeVisible();
   await source.click();
-  await expect(page.getByRole('dialog', { name: '思考，快与慢' })).toBeVisible();
-  await page.getByRole('button', { name: '关闭材料', exact: true }).click();
+  const materialDialog = page.getByRole('dialog', { name: '思考，快与慢' });
+  await expect(materialDialog).toBeVisible();
+  await expect(materialDialog).toContainText(/锚定效应会让/);
+  await materialDialog.getByRole('button', { name: '关闭', exact: true }).click();
   await expect(source).toBeFocused();
   await log
     .getByRole('group', { name: '执行步骤' })
@@ -1076,8 +1083,12 @@ test('05-06 SSE deltas render citations and a sequence gap resynchronizes the au
   await expect(page.getByLabel('正在输出')).toBeVisible();
   release();
   await expect(page.getByLabel('Agent 回答')).toContainText('流式回答');
-  await expect(page.getByRole('button', { name: '来源 1：流式来源' })).toBeVisible();
-  await expect(page.getByRole('region', { name: '来源' })).toContainText('流式来源的真实摘录');
+  const streamSource = page.getByRole('button', { name: '来源 1：流式来源' });
+  await expect(streamSource).toBeVisible();
+  await streamSource.click();
+  const streamDialog = page.getByRole('dialog', { name: '流式来源' });
+  await expect(streamDialog).toContainText('流式来源的真实摘录');
+  await streamDialog.getByRole('button', { name: '关闭', exact: true }).click();
   // 下次连接跳过序号 3 时，不补造增量，而以新快照为准。
   await page.route('**/api/v1/agent/conversations/*/events?*', route =>
     route.fulfill({
@@ -1245,13 +1256,13 @@ test('09-04 thinking, unified tools and page creation remain a proposal until it
   await expect(card.getByRole('heading', { name: '新建《阅读计划》' })).toBeVisible();
   await expect(thinking).toHaveAttribute('aria-expanded', 'true');
   await expect(card.getByText(/基于第/)).toHaveCount(0);
-  await expect(card.getByRole('link', { name: '打开文章' })).toHaveCount(0);
+  await expect(card.getByRole('link', { name: '阅读计划' })).toHaveCount(0);
   expect(confirms).toBe(0);
   const readsBefore = treeReads;
   await card.getByRole('button', { name: '查看并确认' }).click();
   await page.getByRole('region', { name: '审阅文章', exact: true }).getByRole('button', { name: '创建文章' }).click();
   await expect(card.getByText('已创建文章')).toBeVisible();
-  await expect(card.getByRole('link', { name: '打开文章' })).toHaveAttribute('href', '/documents/' + createdId);
+  await expect(card.getByRole('link', { name: '阅读计划' })).toHaveAttribute('href', '/documents/' + createdId);
   await page.goto('/');
   await expect.poll(() => treeReads).toBeGreaterThan(readsBefore);
   await expect(page.getByRole('treeitem', { name: /阅读计划/ })).toBeVisible();

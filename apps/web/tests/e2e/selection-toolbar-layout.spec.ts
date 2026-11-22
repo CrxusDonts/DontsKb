@@ -39,17 +39,23 @@ for (const width of [1280, 375]) {
       .poll(() =>
         toolbar.evaluate(el => {
           const r = el.getBoundingClientRect();
-          return r.x >= 0 && r.right <= innerWidth;
+          const main = document.querySelector<HTMLElement>('.workspace-main')?.getBoundingClientRect();
+          const minLeft = main ? main.left : 0;
+          const maxRight = main ? main.right : innerWidth;
+          return r.x >= minLeft && r.right <= maxRight && r.x >= 0 && r.right <= innerWidth;
         }),
       )
       .toBe(true);
-    await toolbar.getByRole('button', { name: '更多格式' }).click();
-    await expect(page.getByRole('menu', { name: '更多格式' })).toBeVisible();
     await expect(editor.locator('mark')).toHaveCount(0);
-    await page.getByRole('menuitem', { name: '下划线', exact: true }).click();
+    await toolbar.getByRole('button', { name: '下划线', exact: true }).click();
     await expect(editor.locator('u')).toHaveText('First paragraph');
+    await toolbar.getByRole('button', { name: '文字色与高亮' }).click();
+    await page.getByRole('button', { name: '文字色：蓝色' }).click();
+    await expect(editor.locator('[data-text-color="#245ea8"]')).toHaveText('First paragraph');
+    await toolbar.getByRole('button', { name: '文字色与高亮' }).click();
     await toolbar.getByRole('button', { name: '更多格式' }).click();
     const panel = page.getByRole('menu', { name: '更多格式' });
+    await expect(panel).toBeVisible();
     await expect
       .poll(() =>
         panel.evaluate(el => {
@@ -58,8 +64,8 @@ for (const width of [1280, 375]) {
         }),
       )
       .toBe(true);
-    await page.getByRole('menuitem', { name: '文字色：蓝色' }).click();
-    await expect(editor.locator('[data-text-color="#245ea8"]')).toHaveText('First paragraph');
+    await page.getByRole('menuitem', { name: '居中对齐' }).click();
+    await expect(editor.locator('p').first()).toHaveCSS('text-align', 'center');
     await toolbar.getByRole('button', { name: '添加链接' }).click();
     await page.getByRole('textbox', { name: '链接地址' }).fill('https://example.com');
     await page.getByRole('button', { name: '应用链接', exact: true }).click();
@@ -77,8 +83,8 @@ test('colored rich clipboard survives native copy into a second editor', async (
   await page.goto('/tests/e2e/fixtures/editor-controls.html');
   const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
   await selectParagraph(page, editor.locator('p').first());
-  await page.getByRole('button', { name: '更多格式' }).click();
-  await page.getByRole('menuitem', { name: '高亮：绿色' }).click();
+  await page.getByRole('button', { name: '文字色与高亮' }).click();
+  await page.getByRole('button', { name: '高亮：绿色' }).click();
   await prepareNativeClipboard(page);
   await page.keyboard.press('ControlOrMeta+c');
   await page.goto('/tests/e2e/fixtures/editor-controls.html?empty');

@@ -41,16 +41,21 @@ for (const scenario of [
         : info.outputPath('agent.png'),
     });
     await page.getByRole('button', { name: '设置', exact: true }).click();
-    await expect(page.getByRole('button', { name: '回收站', exact: true })).toHaveCount(0);
     if (scenario.width < 840) {
       await page.getByRole('combobox', { name: '设置分类' }).click();
-      await expect(page.getByRole('option', { name: '回收站' })).toHaveCount(0);
+      await expect(page.getByRole('option', { name: '回收站' })).toBeVisible();
       await page.keyboard.press('Escape');
+    } else {
+      await expect(page.getByRole('button', { name: '回收站', exact: true })).toBeVisible();
     }
     await page.getByRole('button', { name: '账户与设置' }).click();
     await page.getByRole('menuitem', { name: '回收站' }).click();
     await expect(page.getByRole('heading', { name: '回收站', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: '回收站', exact: true })).toHaveCount(0);
+    if (scenario.width < 840) {
+      await expect(page.getByRole('combobox', { name: '设置分类' })).toHaveText('回收站');
+    } else {
+      await expect(page.getByRole('button', { name: '回收站', exact: true })).toHaveAttribute('aria-current', 'page');
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)).toBe(false);
     expect(errors).toEqual([]);
   });
