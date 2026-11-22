@@ -360,7 +360,7 @@ export function ExportDialog({
             placeholder="按标题或路径搜索"
           />
         </label>
-        <label className="my-4 flex min-h-11 cursor-pointer items-start gap-3 rounded-xl bg-kb-subtle p-4 [&>[role=checkbox]]:mt-1 [&>[role=checkbox]]:size-4 [&>[role=checkbox]]:shrink-0 [&>[role=checkbox]]:accent-[var(--kb-primary)] [&>span]:grid [&>span]:min-w-0 [&>span]:gap-1 [&_strong]:text-sm [&_small]:text-xs [&_small]:leading-5 [&_small]:text-kb-fg-muted">
+        <label className="my-4 flex min-h-11 cursor-pointer items-start gap-3 rounded-kb-card border border-kb-line bg-kb-panel p-3.5 [&>[role=checkbox]]:mt-1 [&>[role=checkbox]]:size-4 [&>[role=checkbox]]:shrink-0 [&>[role=checkbox]]:accent-[var(--kb-primary)] [&>span]:grid [&>span]:min-w-0 [&>span]:gap-1 [&_strong]:text-sm [&_small]:text-xs [&_small]:leading-5 [&_small]:text-kb-fg-muted">
           <Checkbox
             aria-label="包含子页面"
             checked={includeDescendants}
@@ -379,13 +379,16 @@ export function ExportDialog({
           已选择 {selected.size} 个页面，将导出 {effective.size} 个页面
         </p>
         <div
-          className="max-h-[36dvh] min-h-28 overflow-y-auto rounded-lg border border-kb-line bg-kb-surface p-2 [&>p]:px-2 [&>p]:text-sm [&>p]:leading-6 [&>p]:text-kb-fg-muted"
+          className="max-h-[36dvh] min-h-28 overflow-y-auto rounded-kb-card border border-kb-line bg-kb-paper p-2 [&>p]:px-2 [&>p]:text-sm [&>p]:leading-6 [&>p]:text-kb-fg-muted"
           role="group"
           aria-label="可导出页面"
         >
           {treeQuery.isPending ? <LoadingPlaceholder compact label="正在加载页面列表…" /> : null}
           {treeQuery.error !== null ? (
-            <div className="my-3 rounded-lg bg-kb-subtle px-3 py-2 text-sm leading-6 text-kb-danger" role="alert">
+            <div
+              className="my-3 rounded-kb-card border border-kb-danger/25 bg-kb-danger-tint px-3.5 py-2.5 text-sm leading-6 text-kb-danger"
+              role="alert"
+            >
               <p className="mt-0 mb-2">无法加载页面列表，请重试。</p>
               <Button type="button" disabled={treeQuery.isFetching} onClick={() => void treeQuery.refetch()}>
                 {treeQuery.isFetching ? '正在重新加载…' : '重试加载页面'}
@@ -398,7 +401,7 @@ export function ExportDialog({
           {visibleRows.map(row => (
             <label
               key={row.id}
-              className="flex min-h-12 cursor-pointer items-start gap-3 rounded-md py-2 pr-3 pl-[calc(0.75rem+min(var(--export-depth),5)*0.75rem)] hover:bg-kb-subtle focus-within:bg-kb-subtle [&>[role=checkbox]]:mt-1 [&>[role=checkbox]]:size-4 [&>[role=checkbox]]:shrink-0 [&>[role=checkbox]]:accent-[var(--kb-primary)] [&>span]:grid [&>span]:min-w-0 [&>span]:gap-0.5 [&_strong]:break-words [&_strong]:text-sm [&_small]:break-words [&_small]:text-xs [&_small]:leading-5 [&_small]:text-kb-fg-muted"
+              className="flex min-h-12 cursor-pointer items-start gap-3 rounded-kb-menu-item py-2 pr-3 pl-[calc(0.75rem+min(var(--export-depth),5)*0.75rem)] transition-colors hover:bg-kb-tint/55 focus-within:bg-kb-tint/55 [&>[role=checkbox]]:mt-1 [&>[role=checkbox]]:size-4 [&>[role=checkbox]]:shrink-0 [&>[role=checkbox]]:accent-[var(--kb-primary)] [&>span]:grid [&>span]:min-w-0 [&>span]:gap-0.5 [&_strong]:break-words [&_strong]:text-sm [&_small]:break-words [&_small]:text-xs [&_small]:leading-5 [&_small]:text-kb-fg-muted"
               style={{ '--export-depth': row.depth } as CSSProperties}
             >
               <Checkbox
@@ -427,23 +430,32 @@ export function ExportDialog({
           ) : null}
         </div>
         {overLimit ? (
-          <p className="my-3 rounded-lg bg-kb-subtle px-3 py-2 text-sm leading-6 !text-kb-danger" role="alert">
+          <p
+            className="my-3 rounded-kb-card border border-kb-danger/25 bg-kb-danger-tint px-3.5 py-2.5 text-sm leading-6 !text-kb-danger"
+            role="alert"
+          >
             实际会导出 {effective.size} 个页面，超过 100 个上限。请减少选择或关闭“包含子页面”。
           </p>
         ) : null}
         {missingSelectedCount > 0 ? (
-          <p className="my-3 rounded-lg bg-kb-subtle px-3 py-2 text-sm leading-6 !text-kb-danger" role="alert">
+          <p
+            className="my-3 rounded-kb-card border border-kb-danger/25 bg-kb-danger-tint px-3.5 py-2.5 text-sm leading-6 !text-kb-danger"
+            role="alert"
+          >
             有 {missingSelectedCount} 个已选页面已不在当前列表，请取消后重新打开导出并重新选择。
           </p>
         ) : null}
         {disabledReason === undefined ? null : (
-          <p className="my-3 rounded-lg bg-kb-subtle px-3 py-2 text-sm leading-6 !text-kb-danger" role="alert">
+          <p
+            className="my-3 rounded-kb-card border border-kb-danger/25 bg-kb-danger-tint px-3.5 py-2.5 text-sm leading-6 !text-kb-danger"
+            role="alert"
+          >
             {disabledReason}
           </p>
         )}
         {error === null ? null : (
           <div
-            className="my-3 rounded-kb-control bg-kb-subtle px-3 py-2 text-[13px] leading-6 text-kb-danger"
+            className="my-3 rounded-kb-card border border-kb-danger/25 bg-kb-danger-tint px-3.5 py-2.5 text-[13px] leading-6 text-kb-danger"
             role="alert"
           >
             <p className="m-0">{error}</p>
@@ -453,7 +465,7 @@ export function ExportDialog({
           </div>
         )}
         <div className="sticky -bottom-6 -mx-6 -mb-6 mt-6 flex flex-wrap justify-end gap-2 border-t border-kb-line bg-kb-surface px-6 py-4 max-sm:-bottom-5 max-sm:-mx-5 max-sm:-mb-5 max-sm:px-5">
-          <Button type="button" onClick={close}>
+          <Button type="button" variant="ghost" onClick={close}>
             取消
           </Button>
           <Button

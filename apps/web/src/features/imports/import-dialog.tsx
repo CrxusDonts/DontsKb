@@ -313,14 +313,17 @@ export function ImportDialog({
           选择多份 .md / .html 文件，或一份包含原生正文与附件的 ZIP。预览不会写入工作区，确认导入后只会新建页面。
         </DialogDescription>
         {pending && (
-          <div role="status" className="my-4 rounded-lg border border-kb-line p-4 text-sm">
-            <p>上次导入结果尚未确认。先核对服务器状态，再开始新的导入。</p>
+          <div
+            role="status"
+            className="my-4 rounded-kb-card border border-kb-warning/30 bg-kb-warning-tint p-4 text-[13px] text-kb-fg"
+          >
+            <p className="mt-0 mb-2">上次导入结果尚未确认。先核对服务器状态，再开始新的导入。</p>
             <Button disabled={busy !== null} onClick={() => void recoverImport()}>
               核对导入结果
             </Button>
           </div>
         )}
-        <div className="import-file-field my-6 grid gap-3 rounded-xl border border-dashed border-kb-control bg-kb-subtle p-4">
+        <div className="import-file-field my-6 grid gap-3 rounded-kb-surface border border-dashed border-kb-control bg-kb-panel p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="m-0 text-sm font-medium">选择导入文件</p>
@@ -355,7 +358,7 @@ export function ImportDialog({
           {files.length > 0 && (
             <ul
               aria-label="已选择的导入文件"
-              className="m-0 grid max-h-32 list-none gap-1 overflow-y-auto p-0 text-xs leading-6 text-kb-fg-muted"
+              className="m-0 grid max-h-32 list-none gap-1 overflow-y-auto p-0 font-kb-mono text-xs leading-6 text-kb-fg-muted"
             >
               {files.map((file, index) => (
                 <li key={`${file.name}:${index}`} className="truncate" title={file.name}>
@@ -372,7 +375,7 @@ export function ImportDialog({
         )}
         {error === null ? null : (
           <p
-            className="dialog-error my-3 rounded-lg bg-kb-subtle px-3 py-2 text-sm leading-6 !text-kb-danger"
+            className="dialog-error my-3 rounded-kb-card border border-kb-danger/25 bg-kb-danger-tint px-3.5 py-2.5 text-sm leading-6 !text-kb-danger"
             role="alert"
           >
             {error}
@@ -385,17 +388,17 @@ export function ImportDialog({
               <span>{preview.assetCount} 个附件</span>
             </div>
             <ul
-              className="import-document-list m-0 grid max-h-64 list-none gap-0 overflow-y-auto rounded-lg border border-kb-line bg-kb-surface px-4 py-1 [&>li]:grid [&>li]:min-w-0 [&>li]:gap-1 [&>li]:border-b [&>li]:border-kb-line [&>li]:py-3 [&>li:last-child]:border-b-0 [&_strong]:break-words [&_strong]:text-sm [&_span]:break-all [&_span]:text-xs [&_span]:text-kb-fg-muted"
+              className="import-document-list m-0 grid max-h-64 list-none gap-0 overflow-y-auto rounded-kb-card border border-kb-line bg-kb-paper px-4 py-1 [&>li]:grid [&>li]:min-w-0 [&>li]:gap-1 [&>li]:border-b [&>li]:border-kb-line [&>li]:py-3 [&>li:last-child]:border-b-0 [&_strong]:break-words [&_strong]:text-sm [&_span]:break-all [&_span]:text-xs [&_span]:text-kb-fg-muted"
               role="tree"
               aria-label="导入页面预览"
             >
               {preview.documents.map(document => (
                 <li key={document.path} role="treeitem">
-                  <span className="import-document-path font-mono text-xs text-kb-fg-faint">{document.path}</span>
+                  <span className="import-document-path font-kb-mono text-xs text-kb-fg-faint">{document.path}</span>
                   <strong>{document.title}</strong>
                   {document.parentPath === null ? null : <span>上级：{document.parentPath}</span>}
                   {document.tags.length === 0 ? null : (
-                    <span className="import-tags flex flex-wrap gap-1 [&>span]:rounded-md [&>span]:bg-selected [&>span]:px-2 [&>span]:py-0.5 [&>span]:!text-accent">
+                    <span className="import-tags flex flex-wrap gap-1 [&>span]:rounded-kb-menu-item [&>span]:border [&>span]:border-kb-primary/20 [&>span]:bg-kb-tint [&>span]:px-2 [&>span]:py-0.5 [&>span]:text-kb-tint-fg">
                       {document.tags.map(tag => (
                         <span key={tag}>{tag}</span>
                       ))}
@@ -406,7 +409,7 @@ export function ImportDialog({
             </ul>
             {preview.warnings.length === 0 ? null : (
               <section
-                className="import-warnings mt-4 rounded-lg border border-kb-line bg-kb-surface p-4 text-xs leading-6 text-kb-fg-muted [&_h3]:m-0 [&_h3]:mb-2 [&_h3]:text-sm [&_ul]:m-0 [&_ul]:pl-5 [&_li]:break-all"
+                className="import-warnings mt-4 rounded-kb-card border border-kb-warning/30 bg-kb-warning-tint/60 p-4 text-xs leading-6 text-kb-fg-muted [&_h3]:m-0 [&_h3]:mb-2 [&_h3]:text-sm [&_h3]:text-kb-fg [&_ul]:m-0 [&_ul]:pl-5 [&_li]:break-all"
                 aria-labelledby="import-warning-title"
               >
                 <h3 id="import-warning-title">导入提醒</h3>
@@ -422,11 +425,12 @@ export function ImportDialog({
           </div>
         )}
         <div className="document-dialog-actions sticky -bottom-6 -mx-6 -mb-6 mt-6 flex flex-wrap justify-end gap-2 border-t border-kb-line bg-kb-surface px-6 py-4 max-sm:-bottom-5 max-sm:-mx-5 max-sm:-mb-5 max-sm:px-5">
-          <Button type="button" disabled={busy === 'import'} onClick={cancel}>
+          <Button type="button" variant="ghost" disabled={busy === 'import'} onClick={cancel}>
             取消
           </Button>
           <Button
             type="button"
+            variant={preview === null ? 'primary' : 'secondary'}
             disabled={busy !== null || pending || files.length === 0}
             onClick={() => void requestPreview()}
           >

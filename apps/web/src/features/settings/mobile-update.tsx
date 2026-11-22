@@ -84,7 +84,12 @@ export function MobileUpdate() {
         )}
         {status?.phase === 'downloading' && (
           <div className="my-3 text-sm text-kb-fg-muted">
-            <progress className="w-full" aria-label="更新下载进度" value={status.received} max={status.total || 1} />
+            <progress
+              className="w-full accent-kb-primary"
+              aria-label="更新下载进度"
+              value={status.received}
+              max={status.total || 1}
+            />
             <p>正在下载… {Math.min(100, Math.floor((status.received / (status.total || 1)) * 100))}%</p>
           </div>
         )}

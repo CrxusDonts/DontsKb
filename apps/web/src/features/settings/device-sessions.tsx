@@ -111,7 +111,7 @@ export function DeviceSessionsSection() {
                 !status.active && 'opacity-70',
               )}
             >
-              <span className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-[10px] border border-solid border-kb-line bg-kb-subtle/60 text-kb-fg-muted">
+              <span className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-kb-control border border-solid border-kb-line bg-kb-sidebar text-kb-fg-muted">
                 <DeviceIcon size={15} aria-hidden="true" />
               </span>
               <div className="min-w-0 flex-1">

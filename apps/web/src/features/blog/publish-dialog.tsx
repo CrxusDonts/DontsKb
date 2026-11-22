@@ -1,9 +1,10 @@
 import type { EditorBlock, EditorDocument } from '@dontskb/editor';
-import { Button } from '@dontskb/ui/kit/button';
+import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { Input } from '@dontskb/ui/kit/input';
 import { Switch } from '@dontskb/ui/kit/switch';
 import { Textarea } from '@dontskb/ui/kit/textarea';
+import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useBlocker } from '@tanstack/react-router';
 import {
   ArrowLeft as ArrowLeftIcon,
@@ -289,414 +290,424 @@ export function PublishAction({
           aria-labelledby="publish-title"
           aria-describedby="publish-description"
         >
-          <header className="shrink-0 border-b border-kb-line bg-kb-surface px-6 pt-5 max-sm:px-4">
-            <div className="flex items-center gap-3 pb-4">
-              <span className="grid size-9 shrink-0 place-items-center rounded-kb-control bg-kb-tint text-kb-primary max-sm:hidden">
-                <GlobeIcon size={20} aria-hidden="true" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <DialogTitle id="publish-title">{isUpdate ? '更新博客文章' : '发布到博客'}</DialogTitle>
-                <DialogDescription id="publish-description">
-                  {step === 'complete'
-                    ? '本次公开版本已确认，可以查看博客页面。'
-                    : unknown
-                      ? '确认本次发布请求的结果。'
-                      : step === 'preview'
-                        ? '检查真实页面，再确认公开。'
-                        : step === 'scope'
-                          ? '检查封面与可下载附件。'
-                          : '整理对外展示的信息，私人正文保持不变。'}
-                </DialogDescription>
-              </div>
-              <Button
-                variant="ghost"
-                className="self-start size-8 px-0 pointer-coarse:min-w-11"
-                aria-label="关闭"
-                title={unknown ? '请先确认本次发布结果' : busy ? '正在处理，请稍候' : '关闭'}
-                disabled={busy || unknown}
-                onClick={() => {
-                  setOpen(false);
-                }}
-              >
-                <XIcon size={18} aria-hidden="true" />
-              </Button>
-            </div>
-            {!terminal && (
-              <nav className="border-t border-kb-line py-2" aria-label="发布步骤">
-                <ol className="m-0 flex list-none justify-between gap-3 p-0">
-                  {publishSteps.map((item, index) => {
-                    const selected = step === item.value;
-                    const completed = publishSteps.findIndex(value => value.value === step) > index;
-                    return (
-                      <li key={item.value} className="min-w-0">
-                        <Button
-                          variant="ghost"
-                          className="group min-h-8 justify-start gap-2 rounded-kb-control px-1 text-xs text-kb-fg-muted aria-[current=step]:font-semibold aria-[current=step]:text-kb-primary forced-colors:aria-[current=step]:outline"
-                          aria-current={selected ? 'step' : undefined}
-                          disabled={
-                            busy ||
-                            unknown ||
-                            !loaded ||
-                            (item.value === 'scope' && step === 'information') ||
-                            (item.value === 'preview' && !preview)
-                          }
-                          onClick={() => {
-                            moveTo(item.value, false);
-                          }}
-                        >
-                          <span
-                            className="grid size-5 shrink-0 place-items-center rounded-full border border-kb-line bg-kb-subtle text-[11px] group-aria-[current=step]:border-kb-primary group-aria-[current=step]:bg-kb-primary group-aria-[current=step]:text-kb-on-primary"
-                            aria-hidden="true"
-                          >
-                            {completed ? <CheckIcon size={12} /> : index + 1}
-                          </span>
-                          {item.label}
-                        </Button>
-                      </li>
-                    );
-                  })}
-                </ol>
-              </nav>
-            )}
-          </header>
-          {notice && (
-            <div className="shrink-0 px-5 pt-3 sm:px-6" data-blog-notice>
-              <InlineNotice tone="error">
-                <span>{notice}</span>
-                {unknown && <p className="mt-1 mb-0">发布结果尚未确认。请重试以确认原请求的结果。</p>}
-              </InlineNotice>
-            </div>
-          )}
-          <div
-            ref={scrollBody}
-            data-publish-scroll
-            className={`grid min-h-0 flex-1 items-start gap-6 overflow-y-auto overscroll-contain p-6 [scrollbar-gutter:stable] [&>[hidden]]:hidden max-sm:p-4 ${terminal ? 'block' : step === 'preview' ? 'md:grid-cols-[minmax(0,17fr)_minmax(0,8fr)]' : 'md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]'}`}
-          >
-            {step === 'complete' && resultUrl ? (
-              <PublicationResult url={resultUrl} isUpdate={isUpdate} headingRef={stepHeading} />
-            ) : unknown ? (
-              <section
-                className="flex flex-col items-center gap-4.5 text-center [&_h3]:m-0 [&_h3]:text-[22px] [&_h3]:font-semibold [&_h3]:outline-none [&>p]:m-0 [&>p]:max-w-[360px] [&>p]:text-[13px] [&>p]:leading-relaxed [&>p]:text-kb-fg-muted"
-                aria-label="发布结果待确认"
-              >
-                <span className="grid size-13 place-items-center rounded-full border border-transparent bg-kb-tint text-kb-primary forced-colors:border-current">
-                  <ClockIcon size={26} aria-hidden="true" />
+          <TooltipProvider>
+            <header className="shrink-0 border-b border-kb-line bg-kb-surface px-6 pt-5 max-sm:px-4">
+              <div className="flex items-center gap-3 pb-4">
+                <span className="grid size-9 shrink-0 place-items-center rounded-kb-control bg-kb-tint text-kb-primary max-sm:hidden">
+                  <GlobeIcon size={20} aria-hidden="true" />
                 </span>
-                <h3 ref={stepHeading} tabIndex={-1}>
-                  {busy ? '正在确认发布…' : '发布结果待确认'}
-                </h3>
-                <p role="status">
-                  {busy
-                    ? '正在核实这个版本是否已公开，请稍候。'
-                    : '请求已发出，但尚未收到确定结果。重试会确认同一次发布，不会重复创建文章。'}
-                </p>
-              </section>
-            ) : !loaded ? (
-              busy ? (
-                <LoadingPlaceholder list label="正在读取发布信息…" />
-              ) : (
-                <Button onClick={start}>重新读取发布信息</Button>
-              )
-            ) : (
-              <>
+                <div className="min-w-0 flex-1">
+                  <DialogTitle id="publish-title">{isUpdate ? '更新博客文章' : '发布到博客'}</DialogTitle>
+                  <DialogDescription id="publish-description">
+                    {step === 'complete'
+                      ? '本次公开版本已确认，可以查看博客页面。'
+                      : unknown
+                        ? '确认本次发布请求的结果。'
+                        : step === 'preview'
+                          ? '检查真实页面，再确认公开。'
+                          : step === 'scope'
+                            ? '检查封面与可下载附件。'
+                            : '整理对外展示的信息，私人正文保持不变。'}
+                  </DialogDescription>
+                </div>
+                <Tooltip content={unknown ? '请先确认本次发布结果' : busy ? '正在处理，请稍候' : '关闭'}>
+                  <IconButton
+                    variant="ghost"
+                    label="关闭"
+                    className="self-start"
+                    icon={<XIcon size={16} aria-hidden="true" />}
+                    disabled={busy || unknown}
+                    onClick={() => {
+                      setOpen(false);
+                    }}
+                  />
+                </Tooltip>
+              </div>
+              {!terminal && (
+                <nav className="border-t border-kb-line py-2" aria-label="发布步骤">
+                  <ol className="m-0 flex list-none justify-between gap-3 p-0">
+                    {publishSteps.map((item, index) => {
+                      const selected = step === item.value;
+                      const completed = publishSteps.findIndex(value => value.value === step) > index;
+                      return (
+                        <li key={item.value} className="min-w-0">
+                          <Button
+                            variant="ghost"
+                            className="group min-h-8 justify-start gap-2 rounded-kb-control px-1 text-xs text-kb-fg-muted aria-[current=step]:font-semibold aria-[current=step]:text-kb-primary forced-colors:aria-[current=step]:outline"
+                            aria-current={selected ? 'step' : undefined}
+                            disabled={
+                              busy ||
+                              unknown ||
+                              !loaded ||
+                              (item.value === 'scope' && step === 'information') ||
+                              (item.value === 'preview' && !preview)
+                            }
+                            onClick={() => {
+                              moveTo(item.value, false);
+                            }}
+                          >
+                            <span
+                              className="grid size-5 shrink-0 place-items-center rounded-full border border-kb-line bg-kb-subtle text-[11px] group-aria-[current=step]:border-kb-primary group-aria-[current=step]:bg-kb-primary group-aria-[current=step]:text-kb-on-primary"
+                              aria-hidden="true"
+                            >
+                              {completed ? <CheckIcon size={12} /> : index + 1}
+                            </span>
+                            {item.label}
+                          </Button>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </nav>
+              )}
+            </header>
+            {notice && (
+              <div className="shrink-0 px-5 pt-3 sm:px-6" data-blog-notice>
+                <InlineNotice tone="error">
+                  <span>{notice}</span>
+                  {unknown && <p className="mt-1 mb-0">发布结果尚未确认。请重试以确认原请求的结果。</p>}
+                </InlineNotice>
+              </div>
+            )}
+            <div
+              ref={scrollBody}
+              data-publish-scroll
+              className={`grid min-h-0 flex-1 items-start gap-6 overflow-y-auto overscroll-contain p-6 [scrollbar-gutter:stable] [&>[hidden]]:hidden max-sm:p-4 ${terminal ? 'block' : step === 'preview' ? 'md:grid-cols-[minmax(0,17fr)_minmax(0,8fr)]' : 'md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]'}`}
+            >
+              {step === 'complete' && resultUrl ? (
+                <PublicationResult url={resultUrl} isUpdate={isUpdate} headingRef={stepHeading} />
+              ) : unknown ? (
                 <section
-                  hidden={step !== 'information'}
-                  className="min-w-0 rounded-kb-card border border-kb-line bg-kb-surface p-4"
+                  className="flex flex-col items-center gap-4.5 text-center [&_h3]:m-0 [&_h3]:text-[22px] [&_h3]:font-semibold [&_h3]:outline-none [&>p]:m-0 [&>p]:max-w-[360px] [&>p]:text-[13px] [&>p]:leading-relaxed [&>p]:text-kb-fg-muted"
+                  aria-label="发布结果待确认"
                 >
-                  <fieldset disabled={busy || unknown} className="m-0 grid min-w-0 gap-3 border-0 p-0">
-                    <Field
-                      label="公开标题"
-                      className="gap-1.5 [&>label]:text-[13px] [&>label]:text-kb-fg [&_p]:text-kb-fg-muted"
-                    >
-                      {props => (
-                        <Input
-                          {...props}
-                          ref={titleInput}
-                          value={metadata.title}
-                          maxLength={200}
-                          onChange={e => setMetadata({ ...metadata, title: e.target.value })}
-                        />
-                      )}
-                    </Field>
-                    <Field
-                      label="摘要"
-                      className="gap-1.5 [&>label]:text-[13px] [&>label]:text-kb-fg [&_p]:text-kb-fg-muted"
-                      description="可选，用于文章列表。"
-                    >
-                      {props => (
-                        <Textarea
-                          {...props}
-                          value={metadata.summary}
-                          rows={3}
-                          className="min-h-20 resize-none text-sm leading-5 max-sm:text-base"
-                          maxLength={1000}
-                          onChange={e => setMetadata({ ...metadata, summary: e.target.value })}
-                        />
-                      )}
-                    </Field>
-                    <Field
-                      label="标签"
-                      className="gap-1.5 [&>label]:text-[13px] [&>label]:text-kb-fg [&_p]:text-kb-fg-muted"
-                    >
-                      {props => (
-                        <PublishTags
-                          {...props}
-                          tags={metadata.tags}
-                          suggestions={knownTags}
-                          search={async q => (await api.tags({ q })).items.map(({ name, slug }) => ({ name, slug }))}
-                          onChange={tags => setMetadata({ ...metadata, tags })}
-                        />
-                      )}
-                    </Field>
-                  </fieldset>
-                </section>
-                <section
-                  hidden={step !== 'scope'}
-                  className="min-w-0 rounded-kb-card border border-kb-line bg-kb-surface p-4 border-0 bg-transparent p-0 [&>fieldset>div]:rounded-kb-card [&>fieldset>div]:border [&>fieldset>div]:border-kb-line [&>fieldset>div]:p-3"
-                >
-                  <h3
-                    ref={step === 'scope' ? stepHeading : undefined}
-                    tabIndex={-1}
-                    className="m-0 mb-1 text-sm font-semibold outline-none"
-                  >
-                    发布范围
+                  <span className="grid size-13 place-items-center rounded-full border border-transparent bg-kb-tint text-kb-primary forced-colors:border-current">
+                    <ClockIcon size={26} aria-hidden="true" />
+                  </span>
+                  <h3 ref={stepHeading} tabIndex={-1}>
+                    {busy ? '正在确认发布…' : '发布结果待确认'}
                   </h3>
-                  <p className="mt-0 mb-3 text-sm leading-5 text-kb-fg-muted">
-                    检查封面和可下载附件。正文中的图片与图表会公开，附件下载由你选择。
+                  <p role="status">
+                    {busy
+                      ? '正在核实这个版本是否已公开，请稍候。'
+                      : '请求已发出，但尚未收到确定结果。重试会确认同一次发布，不会重复创建文章。'}
                   </p>
-                  {!origin && (
-                    <InlineNotice tone="error">博客地址尚未配置，请到设置 → 博客中完成站点设置。</InlineNotice>
-                  )}
-                  <fieldset disabled={busy || unknown} className="m-0 grid min-w-0 gap-3 border-0 p-0">
-                    <Field
-                      label="封面（可选）"
-                      className="gap-1.5 [&>label]:text-[13px] [&>label]:text-kb-fg [&_p]:text-kb-fg-muted"
-                      description="支持 JPG、PNG、WebP、GIF 和 AVIF 图片。"
-                    >
-                      {props => (
-                        <div className="flex flex-wrap items-center gap-3 rounded-kb-control border border-dashed border-kb-line bg-kb-subtle p-2">
-                          {metadata.coverAssetId ? (
-                            <PublicationCover assetId={metadata.coverAssetId} />
-                          ) : (
-                            <div className="grid h-14 w-24 shrink-0 place-items-center rounded-kb-control bg-kb-subtle text-kb-fg-muted">
-                              <ImageIcon size={26} aria-hidden="true" />
-                            </div>
-                          )}
-                          <div className="flex flex-wrap gap-2">
-                            <input
-                              {...props}
-                              ref={coverInput}
-                              hidden
-                              type="file"
-                              accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
-                              onChange={e => {
-                                const file = e.currentTarget.files?.[0];
-                                e.currentTarget.value = '';
-                                if (file)
-                                  void run(async () => {
-                                    const result = await assets.upload(file);
-                                    setMetadata({ ...inputs.current.metadata, coverAssetId: result.id });
-                                  }, '正在上传封面…');
-                              }}
-                            />
-                            <Button
-                              onClick={() => coverInput.current?.click()}
-                              aria-describedby={props['aria-describedby']}
-                            >
-                              <UploadSimpleIcon size={16} aria-hidden="true" />
-                              {metadata.coverAssetId ? '更换封面' : '上传封面'}
-                            </Button>
-                            {metadata.coverAssetId && (
-                              <Button variant="ghost" onClick={() => setMetadata({ ...metadata, coverAssetId: null })}>
-                                移除封面
-                              </Button>
-                            )}
-                          </div>
-                        </div>
-                      )}
-                    </Field>
-                    {uniqueAttachments.length > 0 && (
-                      <section
-                        className="grid gap-2 rounded-kb-card border border-kb-line bg-kb-surface p-3 [&>p]:m-0 [&>p]:text-xs [&>p]:leading-relaxed [&>p]:text-kb-fg-muted"
-                        aria-label="附件下载权限"
+                </section>
+              ) : !loaded ? (
+                busy ? (
+                  <LoadingPlaceholder list label="正在读取发布信息…" />
+                ) : (
+                  <Button onClick={start}>重新读取发布信息</Button>
+                )
+              ) : (
+                <>
+                  <section
+                    hidden={step !== 'information'}
+                    className="min-w-0 rounded-kb-card border border-kb-line bg-kb-surface p-4"
+                  >
+                    <fieldset disabled={busy || unknown} className="m-0 grid min-w-0 gap-3 border-0 p-0">
+                      <Field
+                        label="公开标题"
+                        className="gap-1.5 [&>label]:text-[13px] [&>label]:text-kb-fg [&_p]:text-kb-fg-muted"
                       >
-                        <div className="flex items-center justify-between gap-2 [&_h3]:m-0 [&_h3]:text-sm [&_h3]:font-semibold [&_h4]:m-0 [&_h4]:text-sm [&_h4]:font-semibold [&>span]:text-[11px] [&>span]:text-kb-fg-muted">
-                          <h4>附件下载</h4>
-                          <span>
-                            已允许 {metadata.downloadAssetIds.length} / {uniqueAttachments.length} 项
-                          </span>
-                        </div>
-                        <p>未勾选的附件不提供公开下载。</p>
-                        <div className="overflow-hidden rounded-kb-control border border-kb-line divide-y divide-kb-line">
-                          {uniqueAttachments.map(asset => (
-                            <label
-                              key={asset.id}
-                              className="flex min-h-10 items-center gap-2.5 px-2.5 py-2 text-[13px] hover:bg-kb-subtle pointer-coarse:min-h-11"
-                            >
-                              <Switch
-                                aria-label={asset.filename}
-                                checked={metadata.downloadAssetIds.includes(asset.id)}
-                                onCheckedChange={checked =>
-                                  setMetadata({
-                                    ...metadata,
-                                    downloadAssetIds: checked
-                                      ? [...metadata.downloadAssetIds, asset.id]
-                                      : metadata.downloadAssetIds.filter(id => id !== asset.id),
-                                  })
-                                }
-                              />
-                              <FileIcon size={18} className="shrink-0 text-kb-fg-muted" aria-hidden="true" />
-                              <span className="min-w-0 flex-1 break-words" title={asset.filename}>
-                                {asset.filename}
-                              </span>
-                              <span className="whitespace-nowrap text-[11px] text-kb-fg-muted">
-                                {metadata.downloadAssetIds.includes(asset.id) ? '允许下载' : '私有'}
-                              </span>
-                            </label>
-                          ))}
-                        </div>
-                      </section>
+                        {props => (
+                          <Input
+                            {...props}
+                            ref={titleInput}
+                            value={metadata.title}
+                            maxLength={200}
+                            onChange={e => setMetadata({ ...metadata, title: e.target.value })}
+                          />
+                        )}
+                      </Field>
+                      <Field
+                        label="摘要"
+                        className="gap-1.5 [&>label]:text-[13px] [&>label]:text-kb-fg [&_p]:text-kb-fg-muted"
+                        description="可选，用于文章列表。"
+                      >
+                        {props => (
+                          <Textarea
+                            {...props}
+                            value={metadata.summary}
+                            rows={3}
+                            className="min-h-20 resize-none text-sm leading-5 max-sm:text-base"
+                            maxLength={1000}
+                            onChange={e => setMetadata({ ...metadata, summary: e.target.value })}
+                          />
+                        )}
+                      </Field>
+                      <Field
+                        label="标签"
+                        className="gap-1.5 [&>label]:text-[13px] [&>label]:text-kb-fg [&_p]:text-kb-fg-muted"
+                      >
+                        {props => (
+                          <PublishTags
+                            {...props}
+                            tags={metadata.tags}
+                            suggestions={knownTags}
+                            search={async q => (await api.tags({ q })).items.map(({ name, slug }) => ({ name, slug }))}
+                            onChange={tags => setMetadata({ ...metadata, tags })}
+                          />
+                        )}
+                      </Field>
+                    </fieldset>
+                  </section>
+                  <section
+                    hidden={step !== 'scope'}
+                    className="min-w-0 [&>fieldset>div]:rounded-kb-card [&>fieldset>div]:border [&>fieldset>div]:border-kb-line [&>fieldset>div]:bg-kb-surface [&>fieldset>div]:p-3.5"
+                  >
+                    <h3
+                      ref={step === 'scope' ? stepHeading : undefined}
+                      tabIndex={-1}
+                      className="m-0 mb-1 text-sm font-semibold outline-none"
+                    >
+                      发布范围
+                    </h3>
+                    <p className="mt-0 mb-3 text-sm leading-5 text-kb-fg-muted">
+                      检查封面和可下载附件。正文中的图片与图表会公开，附件下载由你选择。
+                    </p>
+                    {!origin && (
+                      <InlineNotice tone="error">博客地址尚未配置，请到设置 → 博客中完成站点设置。</InlineNotice>
                     )}
-                    <details className="rounded-lg border border-kb-line px-4 py-3">
-                      <summary className="cursor-pointer text-sm font-medium">更多选项</summary>
-                      <div className="mt-4 grid gap-4">
-                        <Field
-                          label="文章网址"
-                          description={
-                            post?.slug ? '文章已发布，网址保持固定。' : '已自动生成，无需填写。首次发布后保持固定。'
-                          }
-                        >
-                          {props => (
-                            <div className="grid min-w-0 gap-2">
-                              <Input
+                    <fieldset disabled={busy || unknown} className="m-0 grid min-w-0 gap-3 border-0 p-0">
+                      <Field
+                        label="封面（可选）"
+                        className="gap-1.5 [&>label]:text-[13px] [&>label]:text-kb-fg [&_p]:text-kb-fg-muted"
+                        description="支持 JPG、PNG、WebP、GIF 和 AVIF 图片。"
+                      >
+                        {props => (
+                          <div className="flex flex-wrap items-center gap-3 rounded-kb-card border border-dashed border-kb-control bg-kb-panel p-2.5">
+                            {metadata.coverAssetId ? (
+                              <PublicationCover assetId={metadata.coverAssetId} />
+                            ) : (
+                              <div className="grid h-14 w-24 shrink-0 place-items-center rounded-kb-control border border-kb-line bg-kb-surface text-kb-fg-muted">
+                                <ImageIcon size={24} aria-hidden="true" />
+                              </div>
+                            )}
+                            <div className="flex flex-wrap gap-2">
+                              <input
                                 {...props}
-                                ref={slugInput}
-                                value={metadata.slug}
-                                maxLength={100}
-                                readOnly={Boolean(post?.slug)}
-                                onChange={e => setMetadata({ ...metadata, slug: e.target.value })}
+                                ref={coverInput}
+                                hidden
+                                type="file"
+                                accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+                                onChange={e => {
+                                  const file = e.currentTarget.files?.[0];
+                                  e.currentTarget.value = '';
+                                  if (file)
+                                    void run(async () => {
+                                      const result = await assets.upload(file);
+                                      setMetadata({ ...inputs.current.metadata, coverAssetId: result.id });
+                                    }, '正在上传封面…');
+                                }}
                               />
-                              <span className="m-0 break-all text-xs leading-relaxed text-kb-fg-muted">
-                                {origin ?? '博客域名'}/blog/{metadata.slug}
-                              </span>
-                              {!post?.slug && (
+                              <Button
+                                onClick={() => coverInput.current?.click()}
+                                aria-describedby={props['aria-describedby']}
+                              >
+                                <UploadSimpleIcon size={16} aria-hidden="true" />
+                                {metadata.coverAssetId ? '更换封面' : '上传封面'}
+                              </Button>
+                              {metadata.coverAssetId && (
                                 <Button
-                                  size="sm"
                                   variant="ghost"
-                                  className="justify-self-start"
-                                  onClick={() =>
-                                    setMetadata({ ...metadata, slug: automaticPostSlug(metadata.title, metadata.slug) })
-                                  }
+                                  onClick={() => setMetadata({ ...metadata, coverAssetId: null })}
                                 >
-                                  恢复自动网址
+                                  移除封面
                                 </Button>
                               )}
                             </div>
-                          )}
-                        </Field>
-                        <label className="flex items-center gap-2 text-sm">
-                          <Switch
-                            checked={metadata.pinned}
-                            onCheckedChange={checked => setMetadata({ ...metadata, pinned: checked })}
-                          />
-                          首页置顶
-                        </label>
-                      </div>
-                    </details>
-                  </fieldset>
-                </section>
-                {preview && origin && step === 'preview' && (
-                  <section className="grid min-w-0 gap-3">
-                    <h3 ref={stepHeading} tabIndex={-1} className="m-0 text-base font-semibold outline-none">
-                      博客发布预览
-                    </h3>
-                    <p className="m-0 text-xs leading-relaxed text-kb-fg-muted" role="status">
-                      {previewError
-                        ? '预览加载失败，请返回修改并重新预览。'
-                        : previewReady
-                          ? '预览已加载，可以确认发布。'
-                          : '正在加载真实预览，完成后才能确认发布。'}
-                    </p>
-                    {preview.warnings.map((warning, index) => (
-                      <InlineNotice key={`${preview.id}-${index}`} tone="info">
-                        {warning.message}
-                      </InlineNotice>
-                    ))}
-                    <div className="overflow-hidden rounded-kb-control border border-kb-line bg-kb-surface [&_iframe]:block [&_iframe]:h-[min(430px,54dvh)] [&_iframe]:w-full [&_iframe]:rounded-none [&_iframe]:border-0 [&>p[role=alert]]:m-0 [&>p[role=alert]]:p-3 [&>p[role=alert]]:text-kb-danger">
-                      <PreviewFrame
-                        key={preview.id}
-                        origin={origin}
-                        preview={preview}
-                        onReady={setPreviewReady}
-                        onError={setPreviewError}
-                      />
-                    </div>
-                    {preview.previousHtml && (
-                      <details>
-                        <summary>查看当前公开版本</summary>
-                        <div className="mt-3 whitespace-pre-wrap rounded-lg border border-kb-line p-4 text-sm">
-                          {new DOMParser().parseFromString(preview.previousHtml, 'text/html').body.textContent}
+                          </div>
+                        )}
+                      </Field>
+                      {uniqueAttachments.length > 0 && (
+                        <section
+                          className="grid gap-2 rounded-kb-card border border-kb-line bg-kb-surface p-3 [&>p]:m-0 [&>p]:text-xs [&>p]:leading-relaxed [&>p]:text-kb-fg-muted"
+                          aria-label="附件下载权限"
+                        >
+                          <div className="flex items-center justify-between gap-2 [&_h3]:m-0 [&_h3]:text-sm [&_h3]:font-semibold [&_h4]:m-0 [&_h4]:text-sm [&_h4]:font-semibold [&>span]:text-[11px] [&>span]:text-kb-fg-muted">
+                            <h4>附件下载</h4>
+                            <span>
+                              已允许 {metadata.downloadAssetIds.length} / {uniqueAttachments.length} 项
+                            </span>
+                          </div>
+                          <p>未勾选的附件不提供公开下载。</p>
+                          <div className="overflow-hidden rounded-kb-control border border-kb-line bg-kb-paper divide-y divide-kb-line">
+                            {uniqueAttachments.map(asset => (
+                              <label
+                                key={asset.id}
+                                className="flex min-h-10 items-center gap-2.5 px-2.5 py-2 text-[13px] transition-colors hover:bg-kb-hover pointer-coarse:min-h-11"
+                              >
+                                <Switch
+                                  aria-label={asset.filename}
+                                  checked={metadata.downloadAssetIds.includes(asset.id)}
+                                  onCheckedChange={checked =>
+                                    setMetadata({
+                                      ...metadata,
+                                      downloadAssetIds: checked
+                                        ? [...metadata.downloadAssetIds, asset.id]
+                                        : metadata.downloadAssetIds.filter(id => id !== asset.id),
+                                    })
+                                  }
+                                />
+                                <FileIcon size={18} className="shrink-0 text-kb-fg-muted" aria-hidden="true" />
+                                <span className="min-w-0 flex-1 break-words" title={asset.filename}>
+                                  {asset.filename}
+                                </span>
+                                <span className="whitespace-nowrap text-[11px] text-kb-fg-muted">
+                                  {metadata.downloadAssetIds.includes(asset.id) ? '允许下载' : '私有'}
+                                </span>
+                              </label>
+                            ))}
+                          </div>
+                        </section>
+                      )}
+                      <details className="rounded-kb-card border border-kb-line bg-kb-surface px-4 py-3">
+                        <summary className="cursor-pointer text-sm font-medium">更多选项</summary>
+                        <div className="mt-4 grid gap-4">
+                          <Field
+                            label="文章网址"
+                            description={
+                              post?.slug ? '文章已发布，网址保持固定。' : '已自动生成，无需填写。首次发布后保持固定。'
+                            }
+                          >
+                            {props => (
+                              <div className="grid min-w-0 gap-2">
+                                <Input
+                                  {...props}
+                                  ref={slugInput}
+                                  value={metadata.slug}
+                                  maxLength={100}
+                                  readOnly={Boolean(post?.slug)}
+                                  onChange={e => setMetadata({ ...metadata, slug: e.target.value })}
+                                />
+                                <span className="m-0 break-all font-kb-mono text-xs leading-relaxed text-kb-fg-muted">
+                                  {origin ?? '博客域名'}/blog/{metadata.slug}
+                                </span>
+                                {!post?.slug && (
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className="justify-self-start"
+                                    onClick={() =>
+                                      setMetadata({
+                                        ...metadata,
+                                        slug: automaticPostSlug(metadata.title, metadata.slug),
+                                      })
+                                    }
+                                  >
+                                    恢复自动网址
+                                  </Button>
+                                )}
+                              </div>
+                            )}
+                          </Field>
+                          <label className="flex items-center gap-2 text-sm">
+                            <Switch
+                              checked={metadata.pinned}
+                              onCheckedChange={checked => setMetadata({ ...metadata, pinned: checked })}
+                            />
+                            首页置顶
+                          </label>
                         </div>
                       </details>
-                    )}
+                    </fieldset>
                   </section>
-                )}
-              </>
-            )}
-            {loaded && !terminal && (
-              <PublicationSummary
-                siteKey={siteKey}
-                metadata={metadata}
-                origin={origin}
-                attachments={uniqueAttachments.length}
-                confirmation={step === 'preview'}
-              />
-            )}
-          </div>
-          <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-kb-line bg-kb-surface px-6 py-3.5 max-sm:px-4">
-            {step === 'complete' ? (
-              <>
-                <span className="text-xs text-kb-fg-muted">发布完成</span>
-                <Button ref={doneButton} onClick={() => setOpen(false)}>
-                  完成
-                </Button>
-              </>
-            ) : unknown ? (
-              <>
-                <span className="text-xs leading-5 text-kb-fg-muted">请先确认发布结果</span>
-                <Button variant="primary" aria-busy={busy} disabled={busy} onClick={confirm}>
-                  {busy ? '正在确认发布…' : '重试并确认发布结果'}
-                </Button>
-              </>
-            ) : step === 'information' ? (
-              <>
-                <span className="text-xs leading-relaxed text-kb-fg-muted">下一步检查范围，尚未公开</span>
-                <Button variant="primary" disabled={!loaded || busy} onClick={next}>
-                  下一步
-                  <ArrowRightIcon size={16} aria-hidden="true" />
-                </Button>
-              </>
-            ) : step === 'scope' ? (
-              <>
-                <Button variant="ghost" disabled={busy} onClick={() => moveTo('information')}>
-                  <ArrowLeftIcon size={16} aria-hidden="true" />
-                  上一步
-                </Button>
-                <Button variant="primary" aria-busy={busy} disabled={busy || !loaded} onClick={prepare}>
-                  {busy ? busyLabel : '保存文章并预览'}
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button variant="ghost" disabled={busy} onClick={() => moveTo('scope')}>
-                  返回修改
-                </Button>
-                <Button variant="primary" aria-busy={busy} disabled={busy || !previewReady} onClick={confirm}>
-                  确认发布这个版本
-                </Button>
-              </>
-            )}
-          </footer>
+                  {preview && origin && step === 'preview' && (
+                    <section className="grid min-w-0 gap-3">
+                      <h3 ref={stepHeading} tabIndex={-1} className="m-0 text-base font-semibold outline-none">
+                        博客发布预览
+                      </h3>
+                      <p className="m-0 text-xs leading-relaxed text-kb-fg-muted" role="status">
+                        {previewError
+                          ? '预览加载失败，请返回修改并重新预览。'
+                          : previewReady
+                            ? '预览已加载，可以确认发布。'
+                            : '正在加载真实预览，完成后才能确认发布。'}
+                      </p>
+                      {preview.warnings.map((warning, index) => (
+                        <InlineNotice key={`${preview.id}-${index}`} tone="info">
+                          {warning.message}
+                        </InlineNotice>
+                      ))}
+                      <div className="overflow-hidden rounded-kb-card border border-kb-line bg-kb-paper [&_iframe]:block [&_iframe]:h-[min(430px,54dvh)] [&_iframe]:w-full [&_iframe]:rounded-none [&_iframe]:border-0 [&>p[role=alert]]:m-0 [&>p[role=alert]]:p-3 [&>p[role=alert]]:text-kb-danger">
+                        <PreviewFrame
+                          key={preview.id}
+                          origin={origin}
+                          preview={preview}
+                          onReady={setPreviewReady}
+                          onError={setPreviewError}
+                        />
+                      </div>
+                      {preview.previousHtml && (
+                        <details className="rounded-kb-card border border-kb-line bg-kb-panel px-4 py-3">
+                          <summary className="cursor-pointer text-xs font-medium text-kb-fg-muted">
+                            查看当前公开版本
+                          </summary>
+                          <div className="mt-3 whitespace-pre-wrap rounded-kb-control border border-kb-line bg-kb-surface p-4 text-sm">
+                            {new DOMParser().parseFromString(preview.previousHtml, 'text/html').body.textContent}
+                          </div>
+                        </details>
+                      )}
+                    </section>
+                  )}
+                </>
+              )}
+              {loaded && !terminal && (
+                <PublicationSummary
+                  siteKey={siteKey}
+                  metadata={metadata}
+                  origin={origin}
+                  attachments={uniqueAttachments.length}
+                  confirmation={step === 'preview'}
+                />
+              )}
+            </div>
+            <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-kb-line bg-kb-surface px-6 py-3.5 max-sm:px-4">
+              {step === 'complete' ? (
+                <>
+                  <span className="text-xs text-kb-fg-muted">发布完成</span>
+                  <Button ref={doneButton} onClick={() => setOpen(false)}>
+                    完成
+                  </Button>
+                </>
+              ) : unknown ? (
+                <>
+                  <span className="text-xs leading-5 text-kb-fg-muted">请先确认发布结果</span>
+                  <Button variant="primary" aria-busy={busy} disabled={busy} onClick={confirm}>
+                    {busy ? '正在确认发布…' : '重试并确认发布结果'}
+                  </Button>
+                </>
+              ) : step === 'information' ? (
+                <>
+                  <span className="text-xs leading-relaxed text-kb-fg-muted">下一步检查范围，尚未公开</span>
+                  <Button variant="primary" disabled={!loaded || busy} onClick={next}>
+                    下一步
+                    <ArrowRightIcon size={16} aria-hidden="true" />
+                  </Button>
+                </>
+              ) : step === 'scope' ? (
+                <>
+                  <Button variant="ghost" disabled={busy} onClick={() => moveTo('information')}>
+                    <ArrowLeftIcon size={16} aria-hidden="true" />
+                    上一步
+                  </Button>
+                  <Button variant="primary" aria-busy={busy} disabled={busy || !loaded} onClick={prepare}>
+                    {busy ? busyLabel : '保存文章并预览'}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button variant="ghost" disabled={busy} onClick={() => moveTo('scope')}>
+                    返回修改
+                  </Button>
+                  <Button variant="primary" aria-busy={busy} disabled={busy || !previewReady} onClick={confirm}>
+                    确认发布这个版本
+                  </Button>
+                </>
+              )}
+            </footer>
+          </TooltipProvider>
         </DialogContent>
       </Dialog>
     </>
@@ -790,13 +801,13 @@ function PublishTags({
           {tags.map(tag => (
             <li
               key={tag.slug}
-              className="flex min-w-0 items-center rounded-md border border-kb-line bg-kb-subtle pl-2 text-xs"
+              className="flex min-w-0 items-center rounded-kb-menu-item border border-kb-primary/20 bg-kb-tint pl-2.5 text-xs text-kb-tint-fg"
             >
               <span className="min-w-0 break-words">{tag.name}</span>
               <Button
                 variant="ghost"
                 size="sm"
-                className="min-h-7 w-7 shrink-0 px-0 py-0 pointer-coarse:min-h-11 pointer-coarse:w-11"
+                className="min-h-7 w-7 shrink-0 px-0 py-0 text-kb-tint-fg hover:bg-kb-primary/15 hover:text-kb-tint-fg pointer-coarse:min-h-11 pointer-coarse:w-11"
                 aria-label={`移除标签 ${tag.name}`}
                 onClick={() => onChange(tags.filter(value => value.slug !== tag.slug))}
               >
@@ -823,13 +834,15 @@ function PublishTags({
             }
           }}
         />
-        <Button
-          aria-label="添加标签"
-          disabled={!name.trim() || tags.length >= 20 || (!lookupReady && !lookupFailed)}
-          onClick={add}
-        >
-          <PlusIcon size={18} aria-hidden="true" />
-        </Button>
+        <Tooltip content="添加标签">
+          <IconButton
+            variant="secondary"
+            label="添加标签"
+            icon={<PlusIcon size={16} aria-hidden="true" />}
+            disabled={!name.trim() || tags.length >= 20 || (!lookupReady && !lookupFailed)}
+            onClick={add}
+          />
+        </Tooltip>
       </div>
       {tags.length < 20 && matches.some(value => !tags.some(tag => tag.slug === value.slug)) && (
         <div className="flex flex-wrap items-center gap-1.5" aria-label="已有标签建议">
@@ -846,7 +859,7 @@ function PublishTags({
                 key={tag.slug}
                 size="sm"
                 variant="ghost"
-                className="border border-kb-line"
+                className="rounded-kb-menu-item border border-kb-line bg-kb-surface hover:border-kb-line-strong hover:bg-kb-tint hover:text-kb-tint-fg"
                 aria-label={`使用已有标签 ${tag.name}`}
                 onClick={() => {
                   onChange([...tags, tag]);

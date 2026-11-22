@@ -80,7 +80,7 @@ export function BlogSettingsPosts({
       </p>
       <search
         aria-label="筛选博客文章"
-        className="mb-3.5 grid items-end gap-3 rounded-[14px] border border-solid border-kb-line bg-kb-surface p-4 shadow-[var(--shadow-sm)] min-[640px]:grid-cols-[minmax(0,1fr)_168px_auto]"
+        className="mb-3.5 grid items-end gap-3 rounded-kb-surface border border-solid border-kb-line bg-kb-surface p-4 min-[640px]:grid-cols-[minmax(0,1fr)_168px_auto]"
       >
         <Field label="搜索博客文章" className="[&>label]:text-[12px] [&>label]:font-medium [&>label]:text-kb-fg">
           {props => (
@@ -142,7 +142,7 @@ export function BlogSettingsPosts({
             </SelectContent>
           </Select>
         </div>
-        <p className="m-0 flex h-9 items-center rounded-full border border-solid border-kb-line bg-kb-subtle/50 px-3 text-[12px] text-kb-fg-muted">
+        <p className="m-0 flex h-[34px] items-center rounded-kb-menu-item border border-solid border-kb-line bg-kb-panel px-3 text-[12px] text-kb-fg-muted">
           共 {page.total} 篇 · 第 {cursors.length} 页{loading && ' · 正在读取…'}
         </p>
       </search>
@@ -152,12 +152,12 @@ export function BlogSettingsPosts({
         </div>
       )}
       {visible.length ? (
-        <div className="mb-4 overflow-hidden rounded-[14px] border border-solid border-kb-line bg-kb-surface shadow-[var(--shadow-sm)]">
+        <div className="mb-4 overflow-hidden rounded-kb-surface border border-solid border-kb-line bg-kb-surface">
           <ul className="m-0 list-none p-0" aria-label="博客文章">
             {visible.map(post => (
               <li
                 key={post.id}
-                className="flex flex-col gap-3 border-0 border-b border-solid border-kb-line px-4.5 py-4 transition-colors hover:bg-kb-subtle/25 last:border-b-0 @2xl:flex-row @2xl:items-center @2xl:justify-between"
+                className="flex flex-col gap-3 border-0 border-b border-solid border-kb-line px-4.5 py-4 transition-colors hover:bg-kb-hover last:border-b-0 @2xl:flex-row @2xl:items-center @2xl:justify-between"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -169,7 +169,7 @@ export function BlogSettingsPosts({
                   </div>
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[12px] text-kb-fg-muted">
                     {post.slug && (
-                      <span className="inline-flex items-center gap-1 break-all font-mono text-[11.5px] text-kb-fg-faint">
+                      <span className="inline-flex items-center gap-1 break-all font-kb-mono text-[11.5px] text-kb-fg-faint">
                         <Link size={12} aria-hidden="true" />
                         <span>
                           /blog/{siteKey}/{post.slug}
@@ -198,7 +198,7 @@ export function BlogSettingsPosts({
                       {post.metadata.tags.map(tag => (
                         <span
                           key={tag.slug}
-                          className="rounded-full border border-solid border-kb-line bg-kb-subtle/60 px-2.5 py-0.5 text-[11px] text-kb-fg-muted"
+                          className="rounded-kb-menu-item border border-solid border-kb-line bg-kb-subtle px-2 py-0.5 text-[11px] text-kb-fg-muted"
                         >
                           {tag.name}
                         </span>
@@ -241,13 +241,13 @@ export function BlogSettingsPosts({
           </ul>
         </div>
       ) : (
-        <div className="mb-4 rounded-[14px] border border-solid border-kb-line bg-kb-surface p-4 shadow-[var(--shadow-sm)]">
+        <div className="mb-4 rounded-kb-surface border border-solid border-kb-line bg-kb-surface p-4">
           <EmptyState icon={<FileText size={24} />}>
             {page.total ? '没有符合筛选条件的文章。' : '打开文章，点击右上角的“发布”；窄屏下从页面操作菜单进入。'}
           </EmptyState>
         </div>
       )}
-      <aside className="flex items-start gap-2.5 rounded-[14px] border border-solid border-kb-line bg-kb-surface/75 p-4 text-[12px] text-kb-fg-muted [&_p]:mt-1 [&_p]:mb-0">
+      <aside className="flex items-start gap-2.5 rounded-kb-surface border border-solid border-kb-line bg-kb-panel p-4 text-[12px] text-kb-fg-muted [&_p]:mt-1 [&_p]:mb-0">
         <ShieldCheck size={18} className="mt-0.5 shrink-0 text-kb-primary" aria-hidden="true" />
         <div>
           <strong className="font-semibold text-kb-fg">公开版本与知识库分开保存</strong>

@@ -3,9 +3,10 @@ import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
 import { Switch } from '@dontskb/ui/kit/switch';
+import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useBlocker } from '@tanstack/react-router';
-import { ChevronRight, Eye, EyeOff } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { ArrowLeft, ChevronRight, Eye, EyeOff } from 'lucide-react';
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { confirmAction } from '../../ui/confirm-action';
 import { isImeComposing } from '../../ui/ime';
 import { clearModelIntent, writeModelIntent } from './model-intent-storage';
@@ -228,287 +229,320 @@ export function ModelProfileEditor({
     }
   }
   const inputDisabled = busy || error === 'unknown';
+  const selectComposing = useRef(false);
+  const guardSelectComposition = (event: KeyboardEvent) => {
+    if ((selectComposing.current || isImeComposing(event)) && ['Enter', 'Escape'].includes(event.key)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
   return (
-    <form
-      aria-label={profile ? '编辑模型' : '添加模型'}
-      onCompositionStartCapture={() => {
-        composing.current = true;
-      }}
-      onCompositionEndCapture={() => {
-        composing.current = false;
-      }}
-      onKeyDown={event => {
-        if (event.key === 'Enter' && isImeComposing(event.nativeEvent)) event.preventDefault();
-      }}
-      onSubmit={event => {
-        event.preventDefault();
-        void save();
-      }}
-    >
-      <div className="mb-4 flex items-center gap-3">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            if (error === 'unknown' || !dirty) {
-              onClose();
-              return;
-            }
-            void confirmAction('离开后将放弃未保存的模型配置改动。', {
-              title: '放弃未保存的模型配置？',
-              confirmLabel: '放弃',
-              cancelLabel: '继续编辑',
-            }).then(confirmed => {
-              if (confirmed) onClose();
-            });
-          }}
-          disabled={busy}
-        >
-          返回
-        </Button>
-        <h2 className="m-0 text-lg font-semibold">{profile ? '编辑模型' : '添加模型'}</h2>
-      </div>
-      <SettingsGroup title="模型连接">
-        <SettingsRow label="名称" htmlFor={`${id}-name`}>
-          <Input
-            id={`${id}-name`}
-            required
-            maxLength={80}
-            value={name}
-            disabled={inputDisabled}
-            onChange={e => {
-              edit();
-              setName(e.target.value);
+    <TooltipProvider>
+      <form
+        aria-label={profile ? '编辑模型' : '添加模型'}
+        onCompositionStartCapture={() => {
+          composing.current = true;
+        }}
+        onCompositionEndCapture={() => {
+          composing.current = false;
+        }}
+        onKeyDown={event => {
+          if (event.key === 'Enter' && isImeComposing(event.nativeEvent)) event.preventDefault();
+        }}
+        onSubmit={event => {
+          event.preventDefault();
+          void save();
+        }}
+      >
+        <div className="mb-4 flex items-center gap-3">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              if (error === 'unknown' || !dirty) {
+                onClose();
+                return;
+              }
+              void confirmAction('离开后将放弃未保存的模型配置改动。', {
+                title: '放弃未保存的模型配置？',
+                confirmLabel: '放弃',
+                cancelLabel: '继续编辑',
+              }).then(confirmed => {
+                if (confirmed) onClose();
+              });
             }}
-          />
-        </SettingsRow>
-        <SettingsRow label="API 基础地址" htmlFor={`${id}-url`} description="填写基础地址，不包含末尾的 /responses。">
-          <Input
-            id={`${id}-url`}
-            type="url"
-            autoCorrect="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            required
-            maxLength={2048}
-            value={baseUrl}
-            disabled={inputDisabled}
-            onChange={e => {
-              edit();
-              setBaseUrl(e.target.value);
-            }}
-          />
-        </SettingsRow>
-        <SettingsRow label="模型标识" htmlFor={`${id}-model`}>
-          <Input
-            id={`${id}-model`}
-            autoCorrect="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            required
-            maxLength={200}
-            value={modelName}
-            disabled={inputDisabled}
-            onChange={e => {
-              edit();
-              setModelName(e.target.value);
-            }}
-          />
-        </SettingsRow>
-        <SettingsRow
-          label="API Key"
-          htmlFor={`${id}-key`}
-          description={
-            recovered?.requiresKey
-              ? '请重新输入原操作使用的 Key，不会保存在本机。'
-              : profile?.hasApiKey
-                ? '留空保留此配置的 Key。'
-                : '请填写此配置自己的 Key。'
-          }
-        >
-          <div className="relative flex max-w-[420px] items-center">
+            disabled={busy}
+          >
+            <ArrowLeft size={15} aria-hidden="true" />
+            返回
+          </Button>
+          <h2 className="m-0 text-lg font-semibold">{profile ? '编辑模型' : '添加模型'}</h2>
+        </div>
+        <SettingsGroup title="模型连接">
+          <SettingsRow label="名称" htmlFor={`${id}-name`}>
             <Input
-              id={`${id}-key`}
-              type={showKey ? 'text' : 'password'}
-              autoComplete="new-password"
+              id={`${id}-name`}
+              required
+              maxLength={80}
+              value={name}
+              disabled={inputDisabled}
+              onChange={e => {
+                edit();
+                setName(e.target.value);
+              }}
+            />
+          </SettingsRow>
+          <SettingsRow label="API 基础地址" htmlFor={`${id}-url`} description="填写基础地址，不包含末尾的 /responses。">
+            <Input
+              id={`${id}-url`}
+              type="url"
               autoCorrect="off"
               autoCapitalize="none"
               spellCheck={false}
-              className="pr-10"
-              required={!!recovered?.requiresKey || !profile?.hasApiKey}
-              maxLength={4096}
-              value={key}
-              disabled={busy || (inputDisabled && !recovered?.requiresKey)}
+              required
+              maxLength={2048}
+              value={baseUrl}
+              disabled={inputDisabled}
               onChange={e => {
-                if (!recovered) edit();
-                setKey(e.target.value);
+                edit();
+                setBaseUrl(e.target.value);
               }}
             />
-            <button
-              type="button"
-              aria-pressed={showKey}
-              aria-label={showKey ? '隐藏 API Key' : '显示 API Key'}
-              disabled={busy || (inputDisabled && !recovered?.requiresKey)}
-              onClick={() => setShowKey(current => !current)}
-              className="absolute right-1.5 inline-flex size-7 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-kb-fg-muted transition-colors hover:bg-kb-subtle hover:text-kb-fg focus-visible:outline-2 focus-visible:outline-kb-primary disabled:pointer-events-none disabled:opacity-50"
-            >
-              {showKey ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
-            </button>
-          </div>
-        </SettingsRow>
-        <SettingsRow
-          label="API 协议"
-          control={
-            <code className="rounded-md border border-solid border-kb-line bg-kb-subtle/75 px-2 py-0.5 font-mono text-[11.5px] text-kb-fg">
-              Responses API
-            </code>
-          }
-        />
-      </SettingsGroup>
-      <details className="group mb-4 rounded-[14px] border border-solid border-kb-line bg-kb-surface p-3.5 shadow-[var(--shadow-sm)]">
-        <summary className="flex cursor-pointer list-none items-center gap-1.5 text-[13.5px] font-medium text-kb-fg select-none [&::-webkit-details-marker]:hidden">
-          <ChevronRight
-            size={15}
-            aria-hidden="true"
-            className="text-kb-fg-muted transition-transform group-open:rotate-90"
+          </SettingsRow>
+          <SettingsRow label="模型标识" htmlFor={`${id}-model`}>
+            <Input
+              id={`${id}-model`}
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              required
+              maxLength={200}
+              value={modelName}
+              disabled={inputDisabled}
+              onChange={e => {
+                edit();
+                setModelName(e.target.value);
+              }}
+            />
+          </SettingsRow>
+          <SettingsRow
+            label="API Key"
+            htmlFor={`${id}-key`}
+            description={
+              recovered?.requiresKey
+                ? '请重新输入原操作使用的 Key，不会保存在本机。'
+                : profile?.hasApiKey
+                  ? '留空保留此配置的 Key。'
+                  : '请填写此配置自己的 Key。'
+            }
+          >
+            <div className="relative flex max-w-[420px] items-center">
+              <Input
+                id={`${id}-key`}
+                type={showKey ? 'text' : 'password'}
+                autoComplete="new-password"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                className="pr-10"
+                required={!!recovered?.requiresKey || !profile?.hasApiKey}
+                maxLength={4096}
+                value={key}
+                disabled={busy || (inputDisabled && !recovered?.requiresKey)}
+                onChange={e => {
+                  if (!recovered) edit();
+                  setKey(e.target.value);
+                }}
+              />
+              <Tooltip content={showKey ? '隐藏 API Key' : '显示 API Key'}>
+                <button
+                  type="button"
+                  aria-pressed={showKey}
+                  aria-label={showKey ? '隐藏 API Key' : '显示 API Key'}
+                  disabled={busy || (inputDisabled && !recovered?.requiresKey)}
+                  onClick={() => setShowKey(current => !current)}
+                  className="absolute right-1.5 inline-flex size-7 cursor-pointer items-center justify-center rounded-kb-menu-item border-0 bg-transparent text-kb-fg-muted transition-colors hover:bg-kb-hover hover:text-kb-fg focus-visible:ring-[3px] focus-visible:ring-kb-ring focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50"
+                >
+                  {showKey ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+                </button>
+              </Tooltip>
+            </div>
+          </SettingsRow>
+          <SettingsRow
+            label="API 协议"
+            control={
+              <code className="rounded-kb-menu-item border border-solid border-kb-line bg-kb-sidebar px-2 py-0.5 font-kb-mono text-[11.5px] text-kb-fg">
+                Responses API
+              </code>
+            }
           />
-          高级设置
-        </summary>
-        <div className="mt-3">
-          <SettingsGroup className="mb-0">
-            <SettingsRow
-              label="允许新任务"
-              control={
-                <Switch
-                  aria-label="允许新任务"
-                  checked={enabled}
-                  disabled={inputDisabled}
-                  onCheckedChange={value => {
-                    edit();
-                    setEnabled(value);
-                  }}
-                />
-              }
+        </SettingsGroup>
+        <details className="group mb-4 rounded-kb-surface border border-solid border-kb-line bg-kb-surface p-3.5">
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 text-[13px] font-medium text-kb-fg select-none [&::-webkit-details-marker]:hidden">
+            <ChevronRight
+              size={15}
+              aria-hidden="true"
+              className="text-kb-fg-muted transition-transform group-open:rotate-90"
             />
-            <SettingsRow
-              label="显示推理摘要"
-              control={
-                <Switch
-                  aria-label="显示推理摘要"
-                  checked={summary}
-                  disabled={inputDisabled}
-                  onCheckedChange={value => {
-                    edit();
-                    setSummary(value);
-                  }}
-                />
-              }
-            />
-            <SettingsRow
-              label="已支持的推理强度"
-              htmlFor={`${id}-supported`}
-              description="由你依据提供方能力声明，多个值用逗号分隔。"
-            >
-              <Input
-                id={`${id}-supported`}
-                value={supportedEfforts}
-                disabled={inputDisabled}
-                onChange={e => {
-                  edit();
-                  setSupportedEfforts(e.target.value);
-                }}
+            高级设置
+          </summary>
+          <div className="mt-3">
+            <SettingsGroup className="mb-0">
+              <SettingsRow
+                label="允许新任务"
+                control={
+                  <Switch
+                    aria-label="允许新任务"
+                    checked={enabled}
+                    disabled={inputDisabled}
+                    onCheckedChange={value => {
+                      edit();
+                      setEnabled(value);
+                    }}
+                  />
+                }
               />
-            </SettingsRow>
-            <SettingsRow label="图片输入能力" htmlFor={`${id}-vision`} description="未声明时带图请求会等待确认能力。">
-              <Select
-                value={vision}
-                disabled={inputDisabled}
-                onValueChange={value => {
-                  edit();
-                  setVision(value);
-                }}
+              <SettingsRow
+                label="显示推理摘要"
+                control={
+                  <Switch
+                    aria-label="显示推理摘要"
+                    checked={summary}
+                    disabled={inputDisabled}
+                    onCheckedChange={value => {
+                      edit();
+                      setSummary(value);
+                    }}
+                  />
+                }
+              />
+              <SettingsRow
+                label="已支持的推理强度"
+                htmlFor={`${id}-supported`}
+                description="由你依据提供方能力声明，多个值用逗号分隔。"
               >
-                <SelectTrigger id={`${id}-vision`}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="unknown">未知</SelectItem>
-                  <SelectItem value="supported">支持</SelectItem>
-                  <SelectItem value="unsupported">不支持</SelectItem>
-                </SelectContent>
-              </Select>
-            </SettingsRow>
-            <SettingsRow label="推理强度" htmlFor={`${id}-effort`} description="支持状态由服务端验证。">
-              <Input
-                id={`${id}-effort`}
-                value={effort}
-                disabled={inputDisabled}
-                onChange={e => {
-                  edit();
-                  setEffort(e.target.value);
-                }}
-              />
-            </SettingsRow>
-            <SettingsRow label="最大输出 token" htmlFor={`${id}-tokens`}>
-              <Input
-                id={`${id}-tokens`}
-                type="number"
-                min={1}
-                value={maxTokens}
-                disabled={inputDisabled}
-                onChange={e => {
-                  edit();
-                  setMaxTokens(Number(e.target.value));
-                }}
-              />
-            </SettingsRow>
-            <SettingsRow label="请求超时（秒）" htmlFor={`${id}-timeout`}>
-              <Input
-                id={`${id}-timeout`}
-                type="number"
-                min={1}
-                value={timeout}
-                disabled={inputDisabled}
-                onChange={e => {
-                  edit();
-                  setTimeout(Number(e.target.value));
-                }}
-              />
-            </SettingsRow>
-          </SettingsGroup>
-        </div>
-      </details>
-      {error && (
-        <p role="alert" className="text-sm text-kb-warning">
-          {error === 'unknown'
-            ? '保存结果尚未确认，重试将沿用同一操作。'
-            : error === 'conflict'
-              ? '其他设备已修改此配置，输入已保留。'
-              : error === 'storage'
-                ? '无法保存恢复意图，请检查浏览器存储。'
-                : '配置未保存，请检查输入。'}
-        </p>
-      )}
-      {error === 'conflict' && (
-        <div className="mb-3">
-          {reloadFailed && (
-            <p role="alert" className="text-sm text-kb-warning">
-              读取失败，请重试。
-            </p>
-          )}
-          <Button type="button" size="sm" disabled={busy} onClick={() => void reload()}>
-            重新加载当前配置
-          </Button>
-        </div>
-      )}
-      <Button
-        type="submit"
-        variant="primary"
-        disabled={busy || error === 'conflict' || (!!recovered?.requiresKey && !key)}
-      >
-        {busy ? '正在保存…' : error === 'unknown' ? '核实并重试' : '保存配置'}
-      </Button>
-    </form>
+                <Input
+                  id={`${id}-supported`}
+                  value={supportedEfforts}
+                  disabled={inputDisabled}
+                  onChange={e => {
+                    edit();
+                    setSupportedEfforts(e.target.value);
+                  }}
+                />
+              </SettingsRow>
+              <SettingsRow label="图片输入能力" htmlFor={`${id}-vision`} description="未声明时带图请求会等待确认能力。">
+                <Select
+                  value={vision}
+                  disabled={inputDisabled}
+                  onValueChange={value => {
+                    edit();
+                    setVision(value);
+                  }}
+                >
+                  <SelectTrigger
+                    id={`${id}-vision`}
+                    className="w-full max-w-[240px]"
+                    onCompositionStart={() => {
+                      selectComposing.current = true;
+                    }}
+                    onCompositionEnd={() => {
+                      selectComposing.current = false;
+                    }}
+                    onKeyDownCapture={guardSelectComposition}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent
+                    onCompositionStart={() => {
+                      selectComposing.current = true;
+                    }}
+                    onCompositionEnd={() => {
+                      selectComposing.current = false;
+                    }}
+                    onKeyDownCapture={guardSelectComposition}
+                    onEscapeKeyDown={event => {
+                      if (selectComposing.current || isImeComposing(event)) event.preventDefault();
+                    }}
+                  >
+                    <SelectItem value="unknown">未知</SelectItem>
+                    <SelectItem value="supported">支持</SelectItem>
+                    <SelectItem value="unsupported">不支持</SelectItem>
+                  </SelectContent>
+                </Select>
+              </SettingsRow>
+              <SettingsRow label="推理强度" htmlFor={`${id}-effort`} description="支持状态由服务端验证。">
+                <Input
+                  id={`${id}-effort`}
+                  value={effort}
+                  disabled={inputDisabled}
+                  onChange={e => {
+                    edit();
+                    setEffort(e.target.value);
+                  }}
+                />
+              </SettingsRow>
+              <SettingsRow label="最大输出 token" htmlFor={`${id}-tokens`}>
+                <Input
+                  id={`${id}-tokens`}
+                  type="number"
+                  min={1}
+                  value={maxTokens}
+                  disabled={inputDisabled}
+                  onChange={e => {
+                    edit();
+                    setMaxTokens(Number(e.target.value));
+                  }}
+                />
+              </SettingsRow>
+              <SettingsRow label="请求超时（秒）" htmlFor={`${id}-timeout`}>
+                <Input
+                  id={`${id}-timeout`}
+                  type="number"
+                  min={1}
+                  value={timeout}
+                  disabled={inputDisabled}
+                  onChange={e => {
+                    edit();
+                    setTimeout(Number(e.target.value));
+                  }}
+                />
+              </SettingsRow>
+            </SettingsGroup>
+          </div>
+        </details>
+        {error && (
+          <p role="alert" className="text-sm text-kb-warning">
+            {error === 'unknown'
+              ? '保存结果尚未确认，重试将沿用同一操作。'
+              : error === 'conflict'
+                ? '其他设备已修改此配置，输入已保留。'
+                : error === 'storage'
+                  ? '无法保存恢复意图，请检查浏览器存储。'
+                  : '配置未保存，请检查输入。'}
+          </p>
+        )}
+        {error === 'conflict' && (
+          <div className="mb-3">
+            {reloadFailed && (
+              <p role="alert" className="text-sm text-kb-warning">
+                读取失败，请重试。
+              </p>
+            )}
+            <Button type="button" size="sm" disabled={busy} onClick={() => void reload()}>
+              重新加载当前配置
+            </Button>
+          </div>
+        )}
+        <Button
+          type="submit"
+          variant="primary"
+          disabled={busy || error === 'conflict' || (!!recovered?.requiresKey && !key)}
+        >
+          {busy ? '正在保存…' : error === 'unknown' ? '核实并重试' : '保存配置'}
+        </Button>
+      </form>
+    </TooltipProvider>
   );
 }

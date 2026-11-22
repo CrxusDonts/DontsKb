@@ -1,4 +1,5 @@
 import { Button } from '@dontskb/ui/kit/button';
+import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useNavigate } from '@tanstack/react-router';
 import { X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -40,10 +41,10 @@ export function SettingsPage({
   const category = settingsCategories.find(category => category.label === section)!;
   return (
     <WorkspaceAppFrame active="settings" onNavigate={href => void navigate({ href })}>
-      <section aria-label="设置" className="flex min-h-0 min-w-0 flex-1 flex-col bg-kb-surface font-kb-ui text-kb-fg">
-        <header className="box-border flex h-[50px] shrink-0 items-center justify-between border-0 border-b border-solid border-kb-line bg-kb-surface/95 px-5 backdrop-blur-sm max-[840px]:px-4">
+      <section aria-label="设置" className="flex min-h-0 min-w-0 flex-1 flex-col bg-kb-paper font-kb-ui text-kb-fg">
+        <header className="box-border flex h-[46px] shrink-0 items-center justify-between border-0 border-b border-solid border-kb-line bg-kb-paper px-5 max-[840px]:px-4">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="font-semibold">设置</span>
+            <span className="text-[13.5px] font-semibold text-kb-fg">设置</span>
             <span className="text-kb-fg-faint max-[840px]:hidden" aria-hidden="true">
               /
             </span>
@@ -51,20 +52,29 @@ export function SettingsPage({
               {category.label}
             </span>
           </div>
-          <Button asChild variant="ghost" size="sm" className="text-kb-fg-muted">
-            <a
-              href={returnTo}
-              onClick={event => {
-                if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-                  event.preventDefault();
-                  void navigate({ href: returnTo });
-                }
-              }}
-            >
-              <X size={16} aria-hidden="true" />
-              返回
-            </a>
-          </Button>
+          <TooltipProvider>
+            <Tooltip content="返回">
+              <Button
+                asChild
+                variant="ghost"
+                size="sm"
+                className="size-8 px-0 text-kb-fg-muted hover:text-kb-fg pointer-coarse:min-w-11"
+              >
+                <a
+                  href={returnTo}
+                  aria-label="返回"
+                  onClick={event => {
+                    if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+                      event.preventDefault();
+                      void navigate({ href: returnTo });
+                    }
+                  }}
+                >
+                  <X size={16} aria-hidden="true" />
+                </a>
+              </Button>
+            </Tooltip>
+          </TooltipProvider>
         </header>
         <div className="flex min-h-0 min-w-0 flex-1 max-[840px]:flex-col" data-settings-section={section}>
           <SettingsNavigation
@@ -76,9 +86,9 @@ export function SettingsPage({
           />
           <section
             ref={content}
-            className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-kb-subtle/35 px-8 py-6 max-[840px]:px-4 max-[840px]:py-4"
+            className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-kb-paper px-8 py-6 max-[840px]:px-4 max-[840px]:py-4"
           >
-            <div className="@container mx-auto w-full max-w-[780px]">
+            <div className="@container mx-auto w-full max-w-[720px]">
               <SettingsSectionHeader title={category.label} description={category.description} />
               {section === 'Agent' && (
                 <PersonalAgentSettings

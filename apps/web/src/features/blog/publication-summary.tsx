@@ -31,7 +31,7 @@ export function PublicationSummary({
           <h4>{metadata.title || '尚未填写公开标题'}</h4>
           {!confirmation && <p>{metadata.summary || '未填写摘要'}</p>}
           {!confirmation && metadata.tags.length > 0 && (
-            <div className="mt-4 flex flex-wrap gap-1.5 [&>span]:rounded-full [&>span]:bg-kb-tint [&>span]:px-2 [&>span]:py-0.5 [&>span]:text-[11px] [&>span]:text-kb-tint-fg [&>span]:break-words">
+            <div className="mt-4 flex flex-wrap gap-1.5 [&>span]:rounded-kb-menu-item [&>span]:border [&>span]:border-kb-primary/20 [&>span]:bg-kb-tint [&>span]:px-2 [&>span]:py-0.5 [&>span]:text-[11px] [&>span]:text-kb-tint-fg [&>span]:break-words">
               {metadata.tags.map(tag => (
                 <span key={tag.slug}>#{tag.name}</span>
               ))}
@@ -79,7 +79,7 @@ export function PublicationSummary({
           </div>
         </dl>
       </section>
-      <p className="m-0 rounded-kb-control bg-kb-subtle p-3 text-xs leading-relaxed text-kb-fg-muted">
+      <p className="m-0 rounded-kb-card border border-kb-line bg-kb-panel p-3 text-xs leading-relaxed text-kb-fg-muted">
         {confirmation ? '只公开本次预览的版本。' : '保存后可检查真实博客页面。'}
         知识库中的后续修改，需要再次预览并确认才会更新博客。
       </p>
