@@ -167,16 +167,15 @@ public class KnowledgeMaterials {
     String imageCaption = stripToNull(capture.imageCaption());
     String readableMarkdown = stripToNull(capture.readableMarkdown());
     List<String> entries = nonBlankItems(capture.entries());
-    String note = stripToNull(capture.note());
 
     if (!hasEnrichedCaptureFields(
         sourceUrl, tags, summary, imageCaption, readableMarkdown, entries)) {
-      String simple = (text == null ? "" : text) + (note == null ? "" : "\n\n用户备注：" + note);
+      String simple = text == null ? "" : text;
       return truncateUtf8Bytes(simple, MAX_CAPTURE_MATERIAL_BYTES, CAPTURE_TRUNCATED_SUFFIX);
     }
 
     List<String> sections =
-        buildCaptureSections(sourceUrl, tags, summary, imageCaption, text, entries, note);
+        buildCaptureSections(sourceUrl, tags, summary, imageCaption, text, entries);
     String prefix =
         truncateUtf8Bytes(
             String.join("\n\n", sections), MAX_CAPTURE_MATERIAL_BYTES, CAPTURE_TRUNCATED_SUFFIX);
@@ -217,8 +216,7 @@ public class KnowledgeMaterials {
       String summary,
       String imageCaption,
       String text,
-      List<String> entries,
-      String note) {
+      List<String> entries) {
     List<String> sections = new ArrayList<>();
     List<String> metaLines = new ArrayList<>();
     if (sourceUrl != null) {
@@ -243,8 +241,6 @@ public class KnowledgeMaterials {
     if (!entries.isEmpty()) {
       List<String> lines = entries.stream().map(entry -> "- " + entry).toList();
       sections.add("## 追记\n" + String.join("\n", lines));
-    } else if (note != null) {
-      sections.add("## 追记\n" + note);
     }
     return sections;
   }

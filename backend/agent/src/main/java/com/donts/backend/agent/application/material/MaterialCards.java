@@ -174,7 +174,7 @@ public final class MaterialCards {
         }
       }
     }
-    return plainTextSummary(capture.note());
+    return null;
   }
 
   public static MaterialCard webSearch(

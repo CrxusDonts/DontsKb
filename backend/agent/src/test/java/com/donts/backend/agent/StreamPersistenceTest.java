@@ -17,7 +17,7 @@ class StreamPersistenceTest {
     ConversationEvents events = mock(ConversationEvents.class);
     MybatisTaskStore store =
         new MybatisTaskStore(
-            mapper, events, null, null, null, null, null, null, null, null, null, null, null);
+            mapper, events, null, null, null, null, null, null, null, null, null, null, null, null);
     ExecutionLease lease =
         ExecutionLease.builder()
             .ownerId("owner")

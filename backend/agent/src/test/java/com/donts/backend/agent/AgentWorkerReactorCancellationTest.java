@@ -196,7 +196,8 @@ class AgentWorkerReactorCancellationTest {
                 selections,
                 new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate(),
                 null,
-                reader);
+                reader,
+                null);
         AgentWorker worker = new AgentWorker(tasks, engine, identity);
         worker.setLeaseKeeper(keeper);
         worker.start();

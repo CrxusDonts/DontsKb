@@ -195,7 +195,8 @@ class SandboxFatalToolTest {
             CurrentEngineFixtures.selections(fixture.lease),
             CurrentEngineFixtures.gate(),
             null,
-            CurrentEngineFixtures.resultReader());
+            CurrentEngineFixtures.resultReader(),
+            null);
     Throwable error =
         catchThrowable(() -> engine.execute(fixture.lease, ignored -> {}, () -> true));
     if (!shell) {

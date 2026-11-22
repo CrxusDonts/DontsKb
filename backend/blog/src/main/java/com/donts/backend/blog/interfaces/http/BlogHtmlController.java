@@ -4,6 +4,7 @@ import com.donts.backend.blog.application.PublicBlogService;
 import com.donts.backend.blog.application.dto.PublicBlogPostSummary;
 import com.donts.backend.blog.application.dto.PublicBlogSite;
 import com.donts.backend.blog.application.render.BlogSyndication;
+import com.donts.backend.blog.domain.repository.PublishingRepository.TagCount;
 import com.donts.backend.common.dto.PageResult;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -11,9 +12,11 @@ import com.donts.backend.common.json.JsonUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Controller;
@@ -134,7 +137,7 @@ public class BlogHtmlController {
     String view = base(siteKey, kind, model, request, response);
     int pageNumber = BlogPageNumber.parse(page);
     if (kind.equals("tags")) {
-      var result = service.publicTags(siteKey, pageNumber, 50);
+      PageResult<TagCount> result = service.publicTags(siteKey, pageNumber, 50);
       requirePage(result);
       model.addAttribute(PAGE, result);
     }
@@ -144,13 +147,13 @@ public class BlogHtmlController {
       requirePage(result);
       model.addAttribute(PAGE, result);
       if (kind.equals(ARCHIVE)) {
-        var years = new LinkedHashMap<String, java.util.List<PublicBlogPostSummary>>();
-        for (var post : result.items())
+        Map<String, List<PublicBlogPostSummary>> years = new LinkedHashMap<>();
+        for (PublicBlogPostSummary post : result.items()) {
           years
               .computeIfAbsent(
-                  post.publishedAt().toString().substring(0, 4),
-                  ignored -> new java.util.ArrayList<>())
+                  post.publishedAt().toString().substring(0, 4), ignored -> new ArrayList<>())
               .add(post);
+        }
         model.addAttribute("years", years);
       }
     }
@@ -166,7 +169,8 @@ public class BlogHtmlController {
       HttpServletRequest request,
       HttpServletResponse response) {
     String view = base(siteKey, "tag", model, request, response);
-    var result = service.publicPosts(siteKey, "", tag, false, BlogPageNumber.parse(page), 20);
+    PageResult<PublicBlogPostSummary> result =
+        service.publicPosts(siteKey, "", tag, false, BlogPageNumber.parse(page), 20);
     requirePage(result);
     if (result.total() == 0) throw new BusinessException(ErrorCode.NOT_FOUND);
     String tagName =

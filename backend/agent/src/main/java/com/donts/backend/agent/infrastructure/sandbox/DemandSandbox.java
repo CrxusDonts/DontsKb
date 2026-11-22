@@ -37,6 +37,13 @@ public final class DemandSandbox implements ManagedSandbox {
   private final java.util.concurrent.locks.ReentrantLock ioGate =
       new java.util.concurrent.locks.ReentrantLock();
 
+  /** 串行化慢创建与异常恢复，不持状态锁跨越远端 E2B 调用。 */
+  private final java.util.concurrent.locks.ReentrantLock sessionCreateGate =
+      new java.util.concurrent.locks.ReentrantLock();
+
+  /** 仅保护内存状态读写与切换，确保 close 不被远端创建阻塞。 */
+  private final Object stateLock = new Object();
+
   /**
    * 唯一实际会话，不持久化连接秘密。
    */
@@ -77,44 +84,120 @@ public final class DemandSandbox implements ManagedSandbox {
     recovery = java.util.Objects.requireNonNull(handler);
   }
 
-  public synchronized E2bRunSession session() {
+  public E2bRunSession session() {
     if (Thread.currentThread().isInterrupted()) {
       CancellationException cancelled = new CancellationException();
       failure.compareAndSet(null, cancelled);
       throw failure.get();
     }
-    if (closed) {
-      throw new CancellationException();
+    checkOpenAndHealthy();
+    enterCreateGate();
+    try {
+      E2bRunSession current = currentOpenAndHealthy();
+      if (current != null && recovery != null) {
+        current = checkHealthOrRecover(current);
+      }
+      if (current == null) {
+        current = createAndPublishSession();
+      }
+      return current;
+    } finally {
+      sessionCreateGate.unlock();
     }
-    RuntimeException latched = failure.get();
+  }
+
+  private void checkOpenAndHealthy() {
+    synchronized (stateLock) {
+      if (closed) {
+        throw new CancellationException();
+      }
+      RuntimeException latched = failure.get();
+      if (latched != null) {
+        throw latched;
+      }
+    }
+  }
+
+  private E2bRunSession currentOpenAndHealthy() {
+    synchronized (stateLock) {
+      if (closed) {
+        throw new CancellationException();
+      }
+      RuntimeException latched = failure.get();
+      if (latched != null) {
+        throw latched;
+      }
+      return session;
+    }
+  }
+
+  private E2bRunSession checkHealthOrRecover(E2bRunSession current) {
+    try {
+      current.sandbox().throwIfFailed();
+      return current;
+    } catch (com.donts.backend.agent.application.sandbox.dto.SandboxFailure failed) {
+      if (!current.sandbox().hasRenewalFailure()) {
+        throw failed;
+      }
+      try {
+        recovery.accept(current);
+      } catch (RuntimeException recoveryFailure) {
+        failure.compareAndSet(null, recoveryFailure);
+        throw failure.get();
+      }
+      synchronized (stateLock) {
+        if (session == current) {
+          session = null;
+        }
+      }
+      return null;
+    }
+  }
+
+  private E2bRunSession createAndPublishSession() {
+    checkOpenAndHealthy();
+    E2bRunSession created;
+    try {
+      created = factory.get();
+    } catch (RuntimeException failed) {
+      synchronized (stateLock) {
+        if (closed) {
+          throw new CancellationException();
+        }
+      }
+      failure.compareAndSet(null, failed);
+      throw failure.get();
+    }
+    RuntimeException latched = null;
+    synchronized (stateLock) {
+      if (!closed) {
+        RuntimeException existingFailure = failure.get();
+        if (existingFailure != null) {
+          latched = existingFailure;
+        } else {
+          session = created;
+          return created;
+        }
+      }
+    }
+    if (created != null) {
+      created.close();
+    }
     if (latched != null) {
       throw latched;
     }
-    if (session != null && recovery != null) {
-      try {
-        session.sandbox().throwIfFailed();
-      } catch (com.donts.backend.agent.application.sandbox.dto.SandboxFailure failed) {
-        if (!session.sandbox().hasRenewalFailure()) {
-          throw failed;
-        }
-        try {
-          recovery.accept(session);
-          session = null;
-        } catch (RuntimeException recoveryFailure) {
-          failure.compareAndSet(null, recoveryFailure);
-          throw failure.get();
-        }
-      }
+    throw new CancellationException();
+  }
+
+  private void enterCreateGate() {
+    try {
+      sessionCreateGate.lockInterruptibly();
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
+      CancellationException cancelled = new CancellationException();
+      failure.compareAndSet(null, cancelled);
+      throw failure.get();
     }
-    if (session == null) {
-      try {
-        session = factory.get();
-      } catch (RuntimeException failed) {
-        failure.compareAndSet(null, failed);
-        throw failure.get();
-      }
-    }
-    return session;
   }
 
   public ManagedSandbox materialize() {
@@ -146,27 +229,41 @@ public final class DemandSandbox implements ManagedSandbox {
   }
 
   /** 正常结束时将活跃沙箱转入会话热保持，跳过关闭时的远端终止。 */
-  public synchronized boolean parkIdle(
+  public boolean parkIdle(
       com.donts.backend.agent.application.task.dto.ExecutionLease lease,
       java.time.Duration idleTtl) {
-    if (closed || session == null || failure.get() != null) {
-      return false;
-    }
-    if (session.detachForIdle(lease, idleTtl)) {
+    E2bRunSession target;
+    synchronized (stateLock) {
+      if (closed || session == null || failure.get() != null) {
+        return false;
+      }
       closed = true;
+      target = session;
       session = null;
-      return true;
     }
-    return false;
+    boolean parked = false;
+    try {
+      parked = target.detachForIdle(lease, idleTtl);
+      return parked;
+    } finally {
+      if (!parked) {
+        target.close();
+      }
+    }
   }
 
   @Override
-  public synchronized void close() {
-    if (!closed) {
-      closed = true;
-      if (session != null) {
-        session.close();
+  public void close() {
+    E2bRunSession toClose;
+    synchronized (stateLock) {
+      if (closed) {
+        return;
       }
+      closed = true;
+      toClose = session;
+    }
+    if (toClose != null) {
+      toClose.close();
     }
   }
 

@@ -56,7 +56,7 @@ public class BlogHtmlCacheFilter extends OncePerRequestFilter {
       return;
     }
     response.setHeader(CACHE_HEADER, "MISS");
-    var captured = new ContentCachingResponseWrapper(response);
+    ContentCachingResponseWrapper captured = new ContentCachingResponseWrapper(response);
     try {
       chain.doFilter(request, captured);
       if (captured.getStatus() == 200

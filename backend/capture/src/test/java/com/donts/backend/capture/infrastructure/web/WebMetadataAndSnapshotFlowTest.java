@@ -65,11 +65,17 @@ class WebMetadataAndSnapshotFlowTest {
             "http://100.64.0.1/a",
             "http://172.16.0.1/a",
             "http://192.168.1.1/a",
+            "http://198.18.0.1/a",
             "http://169.254.169.254/latest/meta-data",
             "http://internal.service.local/",
+            "http://metadata.internal/",
+            "http://host.invalid/",
+            "http://1.0.0.127.in-addr.arpa/",
             "http://[::1]/",
             "http://[fc00::1]/",
             "http://[fe80::1]/",
+            "http://[3ffe::1]/",
+            "http://[3fff::1]/",
             "http://0177.0.0.1/")) {
       assertThatThrownBy(() -> PublicWebTarget.parse(unsafe))
           .as("unsafe target %s", unsafe)

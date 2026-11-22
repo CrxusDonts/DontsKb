@@ -188,10 +188,6 @@ public class DocumentCandidates {
     return new Prepared(null, List.of(issue), List.of());
   }
 
-  public CandidateView prepare(ExecutionLease lease, String call, CandidateCommand command) {
-    return tasks.fenced(lease, () -> prepareLocked(lease, call, command, false));
-  }
-
   public Optional<CandidateView> recordedV2(ExecutionLease lease, String call) {
     return tasks.fenced(
         lease,
@@ -202,7 +198,7 @@ public class DocumentCandidates {
   }
 
   public CandidateView prepareV2(ExecutionLease lease, String call, CandidateCommand command) {
-    return tasks.fenced(lease, () -> prepareLocked(lease, call, command, true));
+    return tasks.fenced(lease, () -> prepareLocked(lease, call, command));
   }
 
   /** 将沙箱或内联 Markdown 片段编译为原生块 JSON 节点列表（用于拼接作品占位或编辑插入）。 */
@@ -227,12 +223,12 @@ public class DocumentCandidates {
     return List.copyOf(result);
   }
 
-  private static int candidateRepairs(ExecutionLease lease, boolean v2) {
-    return v2 && lease.policy() != null ? lease.policy().limits().candidateRepairs() : 2;
+  private static int candidateRepairs(ExecutionLease lease) {
+    return lease.policy() != null ? lease.policy().limits().candidateRepairs() : 2;
   }
 
-  private static int targetRepairs(ExecutionLease lease, boolean v2) {
-    return v2 && lease.policy() != null ? lease.policy().limits().targetRepairs() : 6;
+  private static int targetRepairs(ExecutionLease lease) {
+    return lease.policy() != null ? lease.policy().limits().targetRepairs() : 6;
   }
 
   public static String referenceDigest(CandidateView view) {
@@ -295,7 +291,7 @@ public class DocumentCandidates {
               return old.view();
             }
           }
-          return prepareLocked(lease, call, command, true);
+          return prepareLocked(lease, call, command);
         });
   }
 
@@ -307,8 +303,7 @@ public class DocumentCandidates {
         || replacement.expectedVersion() != null;
   }
 
-  private CandidateView prepareLocked(
-      ExecutionLease lease, String call, CandidateCommand command, boolean v2) {
+  private CandidateView prepareLocked(ExecutionLease lease, String call, CandidateCommand command) {
     String hash = hash(JsonUtils.toCanonicalJson(command));
     Optional<CandidateView> replay = replayed(lease, call, hash);
     if (replay.isPresent()) {
@@ -333,15 +328,15 @@ public class DocumentCandidates {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     if (old != null
-        && (old.attempts() - 1 >= candidateRepairs(lease, v2)
-            || store.repairs(lease) >= targetRepairs(lease, v2))) {
+        && (old.attempts() - 1 >= candidateRepairs(lease)
+            || store.repairs(lease) >= targetRepairs(lease))) {
       CandidateView stopped =
           diagnostic(old, CandidateIssueCode.REPAIR_BUDGET_EXHAUSTED, "本目标自动修正预算已耗尽。");
       record(lease, call, hash, stopped);
       return stopped;
     }
     if (old != null) {
-      store.reserveRepair(lease, targetRepairs(lease, v2));
+      store.reserveRepair(lease, targetRepairs(lease));
     }
     String id = old == null ? UUID.randomUUID().toString() : old.id();
     int version = old == null ? 1 : old.version() + 1;
@@ -349,7 +344,7 @@ public class DocumentCandidates {
         UUID.nameUUIDFromBytes((id + ":" + version).getBytes(StandardCharsets.UTF_8)).toString();
     Prepared prepared = compile(lease, operation, command);
     CandidateSeed seed = new CandidateSeed(id, version, hash);
-    return persistPrepared(lease, call, command, old, prepared, seed, v2);
+    return persistPrepared(lease, call, command, old, prepared, seed);
   }
 
   private CandidateView persistPrepared(
@@ -358,8 +353,7 @@ public class DocumentCandidates {
       CandidateCommand command,
       DocumentCandidate old,
       Prepared prepared,
-      CandidateSeed seed,
-      boolean v2) {
+      CandidateSeed seed) {
     String errorHash =
         prepared.issues().isEmpty()
             ? null
@@ -368,13 +362,6 @@ public class DocumentCandidates {
                     Map.of("input", logicalInput(command), "issues", prepared.issues())));
     CandidateState state =
         prepared.issues().isEmpty() ? CandidateState.READY : CandidateState.INVALID;
-    if (!v2
-        && errorHash != null
-        && (seed.version() >= 3
-            || store.repairs(lease) >= 6
-            || old != null && errorHash.equals(old.errorHash()))) {
-      state = CandidateState.STOPPED;
-    }
     CandidateView view =
         CandidateView.builder()
             .status(state.getCode())
@@ -385,13 +372,11 @@ public class DocumentCandidates {
             .issues(prepared.issues())
             .warnings(prepared.warnings())
             .repairAttemptsRemaining(
-                state == CandidateState.STOPPED
-                    ? 0
-                    : Math.max(
-                        0,
-                        Math.min(
-                            candidateRepairs(lease, v2) - (seed.version() - 1),
-                            targetRepairs(lease, v2) - store.repairs(lease))))
+                Math.max(
+                    0,
+                    Math.min(
+                        candidateRepairs(lease) - (seed.version() - 1),
+                        targetRepairs(lease) - store.repairs(lease))))
             .build();
     DocumentCandidate saved =
         DocumentCandidate.builder()

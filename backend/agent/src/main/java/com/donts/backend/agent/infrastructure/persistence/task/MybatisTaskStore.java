@@ -124,37 +124,6 @@ public class MybatisTaskStore implements TaskStore {
   /** 可选注入的私有资产只读查询边界，用于按批次投影任务挂载的本地输入文件摘要。 */
   private final ObjectProvider<com.donts.backend.asset.api.AssetApi> ownedAssets;
 
-  public MybatisTaskStore(
-      AgentMapper mapper,
-      ConversationEvents events,
-      ApprovalMapper approvals,
-      McpConnectionStore connections,
-      ModelBindingMapper models,
-      ToolServiceConnections toolServices,
-      SandboxStore sandboxes,
-      SandboxTemplateResolver sandboxAdmissions,
-      TaskCapabilityAdmission capabilityAdmission,
-      ExecutionPolicyAccess executionPolicies,
-      TaskContextFreezer workingSets,
-      ObjectProvider<SessionModelAdmission> modelSelections,
-      ObjectProvider<AssetMaintenanceApi> temporaryAssets) {
-    this(
-        mapper,
-        events,
-        approvals,
-        connections,
-        models,
-        toolServices,
-        sandboxes,
-        sandboxAdmissions,
-        capabilityAdmission,
-        executionPolicies,
-        workingSets,
-        modelSelections,
-        temporaryAssets,
-        null);
-  }
-
   @org.springframework.beans.factory.annotation.Autowired
   public MybatisTaskStore(
       AgentMapper mapper,

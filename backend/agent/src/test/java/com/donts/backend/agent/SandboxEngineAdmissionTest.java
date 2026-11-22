@@ -173,7 +173,8 @@ class SandboxEngineAdmissionTest {
             null,
             new com.donts.backend.agent.infrastructure.engine.context.ResultReadTool(
                 mock(com.donts.backend.agent.application.material.ExecutionResults.class),
-                Schedulers.immediate()));
+                Schedulers.immediate()),
+            null);
     if (execute) {
       assertThatThrownBy(() -> engine.execute(fixture.lease, ignored -> {}, () -> true))
           .isInstanceOf(SandboxFailure.class)
@@ -298,7 +299,8 @@ class SandboxEngineAdmissionTest {
             null,
             new com.donts.backend.agent.infrastructure.engine.context.ResultReadTool(
                 mock(com.donts.backend.agent.application.material.ExecutionResults.class),
-                Schedulers.immediate()));
+                Schedulers.immediate()),
+            null);
     assertThat(engine.execute(fixture.lease, ignored -> {}, () -> true).goalSatisfied()).isTrue();
     assertThat(modelCalls.get()).isEqualTo(2);
     verify(fixture.tasks, times(1)).retryAnswer(fixture.lease);

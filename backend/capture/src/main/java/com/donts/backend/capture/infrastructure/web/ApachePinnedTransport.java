@@ -3,15 +3,12 @@ package com.donts.backend.capture.infrastructure.web;
 import com.donts.backend.capture.domain.snapshot.model.PublicWebTarget;
 import com.donts.backend.capture.domain.snapshot.model.SnapshotError;
 import com.donts.backend.capture.domain.snapshot.model.SnapshotFailure;
+import com.donts.backend.common.net.PinnedHttpConnections;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
-import java.net.Proxy;
-import java.net.ProxySelector;
-import java.net.SocketAddress;
 import java.net.URI;
-import java.net.UnknownHostException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -19,20 +16,16 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import org.apache.hc.client5.http.DnsResolver;
 import org.apache.hc.client5.http.classic.methods.HttpGet;
-import org.apache.hc.client5.http.config.ConnectionConfig;
 import org.apache.hc.client5.http.config.RequestConfig;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.HttpClientBuilder;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManager;
-import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
 import org.apache.hc.core5.http.ClassicHttpResponse;
 import org.apache.hc.core5.http.Header;
 import org.apache.hc.core5.http.HttpEntity;
 import org.apache.hc.core5.http.HttpHeaders;
-import org.apache.hc.core5.http.io.SocketConfig;
 import org.apache.hc.core5.util.Timeout;
 import org.springframework.stereotype.Component;
 
@@ -62,51 +55,19 @@ public class ApachePinnedTransport implements WebTransport {
   private static final Set<String> IMAGE_MIME_TYPES =
       Set.of("image/png", "image/jpeg", "image/jpg", "image/gif", "image/webp", "image/avif");
 
-  /**
-   * 禁用一切系统 HTTP/HTTPS 代理，防止请求经本地代理绕过公网限制。
-   */
-  private static final ProxySelector NO_PROXY =
-      new ProxySelector() {
-        @Override
-        public List<Proxy> select(URI uri) {
-          return List.of(Proxy.NO_PROXY);
-        }
-
-        @Override
-        public void connectFailed(URI uri, SocketAddress sa, IOException ioe) {
-          // 直连策略下不存在代理连接失败回调
-        }
-      };
-
   @Override
   public Response send(URI uri, List<InetAddress> addresses, Instant deadline, FetchSpec spec)
       throws IOException, SnapshotFailure {
     long remainingMillis = Math.max(1L, Duration.between(Instant.now(), deadline).toMillis());
     String targetHost = PublicWebTarget.host(uri);
     InetAddress[] pinned = addresses.toArray(InetAddress[]::new);
-    DnsResolver dnsResolver =
-        new DnsResolver() {
-          @Override
-          public InetAddress[] resolve(String host) throws UnknownHostException {
-            if (!targetHost.equalsIgnoreCase(host)) {
-              throw new UnknownHostException("Disallowed host lookup: " + host);
-            }
-            return pinned;
-          }
-
-          @Override
-          public String resolveCanonicalHostname(String host) throws UnknownHostException {
-            if (!targetHost.equalsIgnoreCase(host)) {
-              throw new UnknownHostException("Disallowed host lookup: " + host);
-            }
-            return targetHost;
-          }
-        };
+    Timeout timeout = Timeout.ofMilliseconds(remainingMillis);
 
     PoolingHttpClientConnectionManager manager =
-        buildConnectionManager(dnsResolver, remainingMillis);
+        PinnedHttpConnections.buildConnectionManager(targetHost, pinned, timeout, timeout, timeout);
     RequestConfig requestConfig = buildRequestConfig(remainingMillis);
-    try (CloseableHttpClient client = buildClient(manager, requestConfig)) {
+    try (PoolingHttpClientConnectionManager managedPool = manager;
+        CloseableHttpClient client = buildClient(managedPool, requestConfig)) {
       HttpGet request = new HttpGet(uri);
       request.setHeader(HttpHeaders.ACCEPT, spec.acceptHeader());
       request.setHeader(HttpHeaders.USER_AGENT, USER_AGENT);
@@ -121,27 +82,6 @@ public class ApachePinnedTransport implements WebTransport {
         watchdog.interrupt();
       }
     }
-  }
-
-  private static PoolingHttpClientConnectionManager buildConnectionManager(
-      DnsResolver dnsResolver, long remainingMillis) {
-    SocketConfig.Builder socketBuilder = SocketConfig.custom();
-    socketBuilder.setSoTimeout(Timeout.ofMilliseconds(remainingMillis));
-    socketBuilder.setSocksProxyAddress(null);
-    SocketConfig socketConfig = socketBuilder.build();
-
-    ConnectionConfig.Builder connBuilder = ConnectionConfig.custom();
-    connBuilder.setConnectTimeout(remainingMillis, TimeUnit.MILLISECONDS);
-    connBuilder.setSocketTimeout(
-        (int) Math.min(Integer.MAX_VALUE, remainingMillis), TimeUnit.MILLISECONDS);
-    ConnectionConfig connectionConfig = connBuilder.build();
-
-    PoolingHttpClientConnectionManagerBuilder cmBuilder =
-        PoolingHttpClientConnectionManagerBuilder.create();
-    cmBuilder.setDnsResolver(dnsResolver);
-    cmBuilder.setDefaultSocketConfig(socketConfig);
-    cmBuilder.setDefaultConnectionConfig(connectionConfig);
-    return cmBuilder.build();
   }
 
   private static RequestConfig buildRequestConfig(long remainingMillis) {
@@ -161,7 +101,7 @@ public class ApachePinnedTransport implements WebTransport {
     HttpClientBuilder builder = HttpClients.custom();
     builder.setConnectionManager(manager);
     builder.setDefaultRequestConfig(requestConfig);
-    builder.setProxySelector(NO_PROXY);
+    builder.setProxySelector(PinnedHttpConnections.NO_PROXY_SELECTOR);
     builder.disableRedirectHandling();
     builder.disableAuthCaching();
     builder.disableCookieManagement();

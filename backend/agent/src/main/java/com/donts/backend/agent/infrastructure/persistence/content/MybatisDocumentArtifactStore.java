@@ -63,13 +63,6 @@ public class MybatisDocumentArtifactStore implements DocumentArtifactStore {
   }
 
   @Override
-  public void reserve(ExecutionLease lease, long bytes, boolean correction) {
-    if (mapper.reserve(lease, bytes, correction ? 1 : 0) != 1) {
-      throw new BusinessException(ErrorCode.AGENT_BUDGET_EXHAUSTED);
-    }
-  }
-
-  @Override
   public void reserveV2(ExecutionLease lease, long bytes, boolean correction, int maximumRepairs) {
     if (mapper.reserveV2(lease, bytes, correction ? 1 : 0, maximumRepairs) != 1) {
       throw new BusinessException(ErrorCode.AGENT_BUDGET_EXHAUSTED);

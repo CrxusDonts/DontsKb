@@ -58,17 +58,15 @@ class DocumentCreateProposalTest {
     var store = mock(ApprovalStore.class);
     var edits = mock(KnowledgeEditApi.class);
     var knowledge = mock(KnowledgeApi.class);
+    var tasks = mock(TaskStore.class);
+    when(tasks.fenced(any(), any()))
+        .thenAnswer(i -> ((java.util.function.Supplier<?>) i.getArgument(1)).get());
     var upload = mock(AssetUploadApi.class);
     var provider = mock(ObjectProvider.class);
     when(provider.getIfAvailable()).thenReturn(upload);
     var approvals =
         new ApprovalService(
-            store,
-            mock(ExternalActionStore.class),
-            edits,
-            knowledge,
-            mock(TaskStore.class),
-            provider);
+            store, mock(ExternalActionStore.class), edits, knowledge, tasks, provider);
     var lease =
         ExecutionLease.builder()
             .kind(TaskKind.AGENT)
@@ -85,8 +83,10 @@ class DocumentCreateProposalTest {
             eq("owner"), eq("proposal"), eq("agent-proposal.json"), eq("application/json"), any()))
         .thenReturn(asset);
     var draft = new CreateProposalContent(UUID.randomUUID().toString(), "标题", "文".repeat(10000));
-    approvals.prepareCreate(lease, "call", draft);
-    approvals.prepareCreate(lease, "call", draft);
+    var first = approvals.freezeCreate(lease, "call", draft);
+    approvals.offloadCandidate(lease, first);
+    var second = approvals.freezeCreate(lease, "call", draft);
+    approvals.offloadCandidate(lease, second);
     assertThat(content.getAllValues()).hasSize(2);
     assertThat(content.getAllValues().get(0)).isEqualTo(content.getAllValues().get(1));
     assertThat(UUID.fromString(content.getValue().operationId())).isNotNull();

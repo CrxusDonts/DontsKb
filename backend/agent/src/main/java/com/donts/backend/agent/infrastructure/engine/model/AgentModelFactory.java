@@ -37,31 +37,47 @@ public class AgentModelFactory {
     if (!config.enabled()) {
       throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
     }
-    return configured(
+    return buildResponsesModel(
         config.baseUrl(),
         config.modelName(),
         modelSettings.key(config),
         config.reasoningSummary(),
-        selected,
-        true);
+        selected.maxOutputTokens(),
+        selected.reasoningEffort(),
+        null,
+        Duration.ofSeconds(600));
   }
 
-  private Model configured(
-      String endpoint,
-      String name,
-      String key,
+  /**
+   * 构建使用官方 Responses 公开 Builder 的无状态流式模型。
+   *
+   * @param baseUrl 服务端 API 基础地址
+   * @param modelName 模型名称
+   * @param apiKey 鉴权密钥
+   * @param reasoningSummary 是否请求服务端返回推理摘要
+   * @param maxOutputTokens 单次生成最大输出 token 数
+   * @param reasoningEffort 可选推理强度
+   * @param temperature 可选采样温度，为 null 时不下发
+   * @param timeout 单次请求超时时长
+   * @return 官方 Responses 流式模型实例
+   */
+  public static OpenAIResponsesChatModel buildResponsesModel(
+      String baseUrl,
+      String modelName,
+      String apiKey,
       boolean reasoningSummary,
-      ModelExecutionOptions selected,
-      boolean perCall) {
-    ExecutionConfig execution =
-        ExecutionConfig.builder()
-            .maxAttempts(1)
-            .timeout(Duration.ofSeconds(perCall ? 600 : selected.requestTimeoutSeconds()))
-            .build();
+      int maxOutputTokens,
+      String reasoningEffort,
+      Double temperature,
+      Duration timeout) {
+    ExecutionConfig execution = ExecutionConfig.builder().maxAttempts(1).timeout(timeout).build();
     GenerateOptions.Builder optionBuilder =
-        GenerateOptions.builder().maxTokens(selected.maxOutputTokens()).executionConfig(execution);
-    if (selected.reasoningEffort() != null) {
-      optionBuilder.reasoningEffort(selected.reasoningEffort());
+        GenerateOptions.builder().maxTokens(maxOutputTokens).executionConfig(execution);
+    if (reasoningEffort != null) {
+      optionBuilder.reasoningEffort(reasoningEffort);
+    }
+    if (temperature != null) {
+      optionBuilder.temperature(temperature);
     }
     GenerateOptions options = optionBuilder.build();
     Map<String, Object> parameters =
@@ -69,10 +85,12 @@ public class AgentModelFactory {
             ? Map.of("store", false, "reasoning.summary", "auto")
             : Map.of("store", false);
     GenerateOptions connection =
-        GenerateOptions.builder().apiKey(key).baseUrl(endpoint).modelName(name).stream(true)
+        GenerateOptions.builder().apiKey(apiKey).baseUrl(baseUrl).modelName(modelName).stream(true)
             .additionalBodyParams(parameters)
             .build();
     GenerateOptions configured = GenerateOptions.mergeOptions(connection, options);
-    return OpenAIResponsesChatModel.builder().generateOptions(configured).modelName(name).build();
+    OpenAIResponsesChatModel.Builder modelBuilder =
+        OpenAIResponsesChatModel.builder().generateOptions(configured).modelName(modelName);
+    return modelBuilder.build();
   }
 }

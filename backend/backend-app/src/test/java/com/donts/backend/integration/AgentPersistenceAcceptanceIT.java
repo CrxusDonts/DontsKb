@@ -1509,12 +1509,37 @@ class AgentPersistenceAcceptanceIT {
             TaskKind.fromCode(kind),
             java.util.List.of());
     var lease = tasks.claim().orElseThrow();
-    var plan =
-        new com.donts.backend.knowledge.api.edit.ContentEditPlan(
-            UUID.randomUUID().toString(), doc.revision(), "提案标题", java.util.List.of());
-    var proposal = approvals.prepareEdit(lease, "call-one", doc.id(), plan);
+    var command =
+        com.donts.backend.agent.application.content.dto.CandidateCommand.builder()
+            .mode(com.donts.backend.agent.application.content.dto.CandidateMode.EDIT)
+            .documentId(doc.id())
+            .baseRevision((long) doc.revision())
+            .title("提案标题")
+            .operations(java.util.List.of())
+            .build();
+    var candidate = documentCandidates.prepareV2(lease, "call-one", command);
+    var proposal =
+        documentCandidates
+            .request(
+                lease,
+                "ask-one",
+                candidate.candidateId(),
+                candidate.candidateVersion(),
+                candidate.digest())
+            .proposal();
     assertThat(knowledge.readSnapshot(owner, doc.id()).title()).isEqualTo("审批文章");
-    assertThat(approvals.prepareEdit(lease, "call-one", doc.id(), plan).id())
+    assertThat(documentCandidates.prepareV2(lease, "call-one", command).candidateId())
+        .isEqualTo(candidate.candidateId());
+    assertThat(
+            documentCandidates
+                .request(
+                    lease,
+                    "ask-one",
+                    candidate.candidateId(),
+                    candidate.candidateVersion(),
+                    candidate.digest())
+                .proposal()
+                .id())
         .isEqualTo(proposal.id());
     tasks.finish(lease, null, "approval_required");
     assertThat(tasks.snapshot(owner, c).tasks().getFirst().status())
@@ -1561,10 +1586,24 @@ class AgentPersistenceAcceptanceIT {
     tasks.enqueue(
         session, c, UUID.randomUUID().toString(), "改标题", TaskKind.AGENT, java.util.List.of());
     var lease = tasks.claim().orElseThrow();
-    var plan =
-        new com.donts.backend.knowledge.api.edit.ContentEditPlan(
-            UUID.randomUUID().toString(), doc.revision(), "候选", java.util.List.of());
-    var proposal = approvals.prepareEdit(lease, "conflict", doc.id(), plan);
+    var command =
+        com.donts.backend.agent.application.content.dto.CandidateCommand.builder()
+            .mode(com.donts.backend.agent.application.content.dto.CandidateMode.EDIT)
+            .documentId(doc.id())
+            .baseRevision((long) doc.revision())
+            .title("候选")
+            .operations(java.util.List.of())
+            .build();
+    var candidate = documentCandidates.prepareV2(lease, "conflict", command);
+    var proposal =
+        documentCandidates
+            .request(
+                lease,
+                "conflict-ask",
+                candidate.candidateId(),
+                candidate.candidateVersion(),
+                candidate.digest())
+            .proposal();
     tasks.finish(lease, null, "approval_required");
     knowledge.saveDocument(owner, doc.id(), doc.revision(), "别人已保存", doc.content());
     var conflict =
@@ -1582,13 +1621,26 @@ class AgentPersistenceAcceptanceIT {
         TaskKind.AGENT,
         java.util.List.of());
     var another = tasks.claim().orElseThrow();
-    var pending =
-        approvals.prepareEdit(
+    var cancelCandidate =
+        documentCandidates.prepareV2(
             another,
             "cancel",
-            doc.id(),
-            new com.donts.backend.knowledge.api.edit.ContentEditPlan(
-                UUID.randomUUID().toString(), 2, "不应提交", java.util.List.of()));
+            com.donts.backend.agent.application.content.dto.CandidateCommand.builder()
+                .mode(com.donts.backend.agent.application.content.dto.CandidateMode.EDIT)
+                .documentId(doc.id())
+                .baseRevision(2L)
+                .title("不应提交")
+                .operations(java.util.List.of())
+                .build());
+    var pending =
+        documentCandidates
+            .request(
+                another,
+                "cancel-ask",
+                cancelCandidate.candidateId(),
+                cancelCandidate.candidateVersion(),
+                cancelCandidate.digest())
+            .proposal();
     tasks.finish(another, null, "approval_required");
     tasks.cancel(owner, another.taskId());
     assertThat(approvals.inspect(owner, pending.id()).status()).isEqualTo("cancelled");

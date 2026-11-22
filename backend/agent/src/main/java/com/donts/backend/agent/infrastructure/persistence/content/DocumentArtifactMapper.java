@@ -32,11 +32,6 @@ public interface DocumentArtifactMapper {
   int save(@Param("a") DocumentArtifact artifact, @Param("json") String json);
 
   @Insert(
-      "INSERT INTO agent_document_artifact_usage(owner_id,task_id,bytes,attempts,repairs) SELECT #{l.ownerId},#{l.taskId},#{bytes},1,#{repair} WHERE #{bytes} BETWEEN 0 AND 52428800 ON CONFLICT(task_id) DO UPDATE SET bytes=agent_document_artifact_usage.bytes+excluded.bytes,attempts=agent_document_artifact_usage.attempts+1,repairs=agent_document_artifact_usage.repairs+excluded.repairs WHERE agent_document_artifact_usage.owner_id=excluded.owner_id AND agent_document_artifact_usage.bytes+excluded.bytes<=52428800 AND agent_document_artifact_usage.attempts<10 AND agent_document_artifact_usage.repairs+excluded.repairs<=6")
-  int reserve(
-      @Param("l") ExecutionLease lease, @Param("bytes") long bytes, @Param("repair") int repair);
-
-  @Insert(
       "INSERT INTO agent_document_artifact_usage(owner_id,task_id,bytes,attempts,repairs) SELECT #{l.ownerId},#{l.taskId},#{bytes},1,#{repair} WHERE #{bytes} BETWEEN 0 AND 52428800 ON CONFLICT(task_id) DO UPDATE SET bytes=agent_document_artifact_usage.bytes+excluded.bytes,attempts=agent_document_artifact_usage.attempts+1,repairs=agent_document_artifact_usage.repairs+excluded.repairs WHERE agent_document_artifact_usage.owner_id=excluded.owner_id AND agent_document_artifact_usage.bytes+excluded.bytes<=52428800 AND agent_document_artifact_usage.attempts<#{maximum}+10 AND agent_document_artifact_usage.repairs+excluded.repairs<=#{maximum}")
   int reserveV2(
       @Param("l") ExecutionLease lease,

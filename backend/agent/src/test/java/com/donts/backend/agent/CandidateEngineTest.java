@@ -342,7 +342,8 @@ class CandidateEngineTest {
             null,
             new com.donts.backend.agent.infrastructure.engine.context.ResultReadTool(
                 mock(com.donts.backend.agent.application.material.ExecutionResults.class),
-                Schedulers.immediate()));
+                Schedulers.immediate()),
+            null);
     if ("cancel".equals(invalidMode)) {
       assertThatThrownBy(() -> engine.execute(lease, t -> {}, () -> false))
           .isInstanceOf(java.util.concurrent.CancellationException.class);

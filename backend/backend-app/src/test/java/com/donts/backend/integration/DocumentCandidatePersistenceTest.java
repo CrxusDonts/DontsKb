@@ -412,7 +412,7 @@ class DocumentCandidatePersistenceTest {
     try (SqlSession session = sessions.openSession(true)) {
       var store = new MybatisDocumentArtifactStore(session.getMapper(DocumentArtifactMapper.class));
       var lease = scope(9).toBuilder().runId("run").fencing(1).build();
-      store.reserve(lease, 1024, false);
+      store.reserveV2(lease, 1024, false, 6);
       String id = UUID.randomUUID().toString();
       var first =
           com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact.builder()
@@ -442,7 +442,7 @@ class DocumentCandidatePersistenceTest {
       assertThat(store.find(lease, id)).contains(ready);
       assertThatThrownBy(() -> store.save(first))
           .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
-      assertThatThrownBy(() -> store.reserve(lease, 50L * 1024 * 1024, false))
+      assertThatThrownBy(() -> store.reserveV2(lease, 50L * 1024 * 1024, false, 6))
           .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
     }
   }

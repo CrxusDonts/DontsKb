@@ -49,7 +49,6 @@ public interface CaptureAgentApi {
    * @param id               卡片标识
    * @param title            显示标题
    * @param text             原始文字
-   * @param note             兼容旧读取方的追记汇总文本，无追记时为 null
    * @param revision         当前卡片修订
    * @param kind             卡片类型（note/link/quote/image）
    * @param sourceUrl        可选来源 URL
@@ -64,7 +63,6 @@ public interface CaptureAgentApi {
       String id,
       String title,
       String text,
-      String note,
       long revision,
       String kind,
       String sourceUrl,
@@ -76,22 +74,6 @@ public interface CaptureAgentApi {
     public Snapshot {
       tags = tags == null ? List.of() : List.copyOf(tags);
       entries = entries == null ? List.of() : List.copyOf(entries);
-    }
-
-    public Snapshot(String id, String title, String text, String note, long revision) {
-      this(id, title, text, note, revision, null, null, null, null, null, List.of(), List.of());
-    }
-
-    public Snapshot(
-        String id,
-        String title,
-        String text,
-        String note,
-        long revision,
-        String kind,
-        String sourceUrl) {
-      this(
-          id, title, text, note, revision, kind, sourceUrl, null, null, null, List.of(), List.of());
     }
   }
 }

@@ -1,9 +1,14 @@
 package com.donts.backend.agent.infrastructure.mcp.transport;
 
+import com.donts.backend.common.net.PinnedHttpConnections;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.*;
+import java.net.Authenticator;
+import java.net.CookieHandler;
+import java.net.InetAddress;
+import java.net.ProxySelector;
+import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
@@ -12,8 +17,22 @@ import java.net.http.HttpResponse.BodySubscriber;
 import java.nio.ByteBuffer;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
-import java.util.*;
-import java.util.concurrent.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Flow;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -22,28 +41,17 @@ import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSession;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
-import org.apache.hc.client5.http.DnsResolver;
-import org.apache.hc.client5.http.SchemePortResolver;
 import org.apache.hc.client5.http.classic.methods.HttpUriRequestBase;
-import org.apache.hc.client5.http.config.ConnectionConfig;
 import org.apache.hc.client5.http.config.RequestConfig;
-import org.apache.hc.client5.http.config.TlsConfig;
 import org.apache.hc.client5.http.impl.DefaultSchemePortResolver;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.HttpClientBuilder;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
-import org.apache.hc.client5.http.impl.io.DefaultHttpClientConnectionOperator;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManager;
-import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
 import org.apache.hc.client5.http.impl.routing.DefaultRoutePlanner;
-import org.apache.hc.client5.http.io.HttpClientConnectionOperator;
-import org.apache.hc.client5.http.ssl.TlsSocketStrategy;
 import org.apache.hc.core5.http.ClassicHttpResponse;
 import org.apache.hc.core5.http.ContentType;
 import org.apache.hc.core5.http.Header;
-import org.apache.hc.core5.http.config.Lookup;
-import org.apache.hc.core5.http.config.RegistryBuilder;
-import org.apache.hc.core5.http.io.SocketConfig;
 import org.apache.hc.core5.http.io.entity.ByteArrayEntity;
 import org.apache.hc.core5.io.CloseMode;
 import org.apache.hc.core5.util.Timeout;
@@ -219,8 +227,11 @@ final class PinnedMcpHttpClient extends HttpClient {
     byte[] requestBody =
         request.bodyPublisher().isPresent() ? body(request.bodyPublisher().get()) : null;
     pending.check();
-    PoolingHttpClientConnectionManager manager = connections(addresses);
-    Timeout timeout = Timeout.ofSeconds(5);
+    Timeout connectTimeout = Timeout.ofSeconds(5);
+    Timeout socketTimeout = Timeout.ofSeconds(20);
+    PoolingHttpClientConnectionManager manager =
+        PinnedHttpConnections.buildConnectionManager(
+            endpoint.getHost(), addresses, connectTimeout, socketTimeout, connectTimeout);
     HttpUriRequestBase q = new HttpUriRequestBase(request.method(), request.uri());
     pending.current.set(q);
     if (pending.cancelled.get()) {
@@ -236,6 +247,7 @@ final class PinnedMcpHttpClient extends HttpClient {
     HttpClientBuilder clientBuilder =
         HttpClients.custom()
             .setConnectionManager(manager)
+            .setProxySelector(PinnedHttpConnections.NO_PROXY_SELECTOR)
             .setRoutePlanner(new DefaultRoutePlanner(DefaultSchemePortResolver.INSTANCE))
             .disableAutomaticRetries()
             .disableRedirectHandling()
@@ -248,8 +260,8 @@ final class PinnedMcpHttpClient extends HttpClient {
             .setAuthenticationEnabled(false)
             .setRedirectsEnabled(false)
             .setProtocolUpgradeEnabled(false)
-            .setConnectionRequestTimeout(timeout)
-            .setResponseTimeout(Timeout.ofSeconds(20))
+            .setConnectionRequestTimeout(connectTimeout)
+            .setResponseTimeout(socketTimeout)
             .build();
     CloseableHttpClient client = clientBuilder.setDefaultRequestConfig(requestConfig).build();
     try {
@@ -301,48 +313,6 @@ final class PinnedMcpHttpClient extends HttpClient {
       client.close(CloseMode.IMMEDIATE);
       manager.close(CloseMode.IMMEDIATE);
     }
-  }
-
-  private PoolingHttpClientConnectionManager connections(InetAddress[] approved) {
-    String host = endpoint.getHost();
-    DnsResolver pinned =
-        new DnsResolver() {
-          public InetAddress[] resolve(String requested) throws UnknownHostException {
-            if (!requested.equalsIgnoreCase(host)) {
-              throw new UnknownHostException("Unapproved host");
-            }
-            return approved.clone();
-          }
-
-          public String resolveCanonicalHostname(String requested) throws UnknownHostException {
-            if (!requested.equalsIgnoreCase(host)) {
-              throw new UnknownHostException("Unapproved host");
-            }
-            return host;
-          }
-        };
-    PoolingHttpClientConnectionManagerBuilder builder =
-        new PoolingHttpClientConnectionManagerBuilder() {
-          @Override
-          protected HttpClientConnectionOperator createConnectionOperator(
-              SchemePortResolver scheme, DnsResolver dns, TlsSocketStrategy tls) {
-            Lookup<TlsSocketStrategy> tlsStrategies =
-                RegistryBuilder.<TlsSocketStrategy>create().register("https", tls).build();
-            return new DefaultHttpClientConnectionOperator(
-                proxy -> new Socket(Proxy.NO_PROXY), scheme, dns, tlsStrategies);
-          }
-        };
-    builder.setDnsResolver(pinned).setMaxConnTotal(1).setMaxConnPerRoute(1);
-    ConnectionConfig connectionConfig =
-        ConnectionConfig.custom()
-            .setConnectTimeout(Timeout.ofSeconds(5))
-            .setSocketTimeout(Timeout.ofSeconds(20))
-            .build();
-    builder.setDefaultConnectionConfig(connectionConfig);
-    SocketConfig socketConfig = SocketConfig.custom().setSoTimeout(Timeout.ofSeconds(20)).build();
-    builder.setDefaultSocketConfig(socketConfig);
-    TlsConfig tlsConfig = TlsConfig.custom().setHandshakeTimeout(Timeout.ofSeconds(5)).build();
-    return builder.setDefaultTlsConfig(tlsConfig).build();
   }
 
   @Override

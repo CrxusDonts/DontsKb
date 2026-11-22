@@ -114,7 +114,7 @@ class CandidateApprovalBoundaryTest {
             .format("markdown")
             .body("# 标题\n\n" + "x".repeat(20000))
             .build();
-    CandidateView candidate = candidates.prepare(lease, "prepare", command);
+    CandidateView candidate = candidates.prepareV2(lease, "prepare", command);
     assertThat(candidate.status()).isEqualTo("ready");
     assertThat(
             candidates
@@ -190,7 +190,7 @@ class CandidateApprovalBoundaryTest {
                         "replacement",
                         "批准前候选")))
             .build();
-    CandidateView candidate = candidates.prepare(lease, "prepare", command);
+    CandidateView candidate = candidates.prepareV2(lease, "prepare", command);
     assertThat(candidate.status()).isEqualTo("ready");
     candidates.request(lease, "request", candidate.candidateId(), 1, candidate.digest());
     assertThat(frozen.get().prepared().candidate().content()).isEqualTo(expected);
@@ -262,7 +262,7 @@ class CandidateApprovalBoundaryTest {
                         "kind",
                         "bulletList")))
             .build();
-    var candidate = candidates.prepare(lease, "semantic", command);
+    var candidate = candidates.prepareV2(lease, "semantic", command);
     assertThat(candidate.status()).isEqualTo("ready");
     assertThat(candidate.warnings())
         .anySatisfy(w -> assertThat(w.code()).isEqualTo("TASK_CHECKED_STATE_REMOVED"));

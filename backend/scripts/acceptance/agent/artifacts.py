@@ -41,24 +41,25 @@ def model(handler, payload):
     missing = [kind for kind in kinds if kind+'-fix' not in results]
     if missing:
         handler.server.artifact_guard('all-invalid')
-        return handler.emit(tools=[(kind+'-fix','prepare_document_artifact',{'kind':kind,'source':source(kind),'artifactId':results[kind+'-bad']['artifactId'],'expectedVersion':1,'title':kind+'作品'}) for kind in missing])
+        return handler.emit(tools=[(kind+'-fix','revise_document_artifact',{'artifactRef':results[kind+'-bad']['artifactRef'],'source':source(kind),'title':kind+'作品'}) for kind in missing])
     artifacts = [results[kind+'-fix'] for kind in kinds]
     for ready in artifacts:
-        assert ready['status'] == 'ready' and ready['artifactVersion'] == 2, ready
+        assert ready['status'] == 'ready' and ready.get('artifactRef'), ready
+        assert ready['artifactRef'] != results[ready['kind']+'-bad'].get('artifactRef'), ready
         assert len(ready['pages']) == {'mermaid':1,'drawio':2,'html':0}[ready['kind']]
     missing = [kind for kind in kinds if kind+'-inspect' not in results]
     if missing:
-        return handler.emit(tools=[(kind+'-inspect','inspect_document_artifact',{'artifactId':results[kind+'-fix']['artifactId']}) for kind in missing])
+        return handler.emit(tools=[(kind+'-inspect','inspect_document_artifact',{'artifactRef':results[kind+'-fix']['artifactRef']}) for kind in missing])
     if 'artifact-document' not in results:
         handler.server.artifact_guard('all-ready')
-        body = {'type': 'doc', 'content': [{'type': 'heading', 'attrs': {'level': 2}, 'content': [{'type': 'text', 'text': '真实作品验收'}]}, *[{'type': 'artifact', 'artifactId': artifact['artifactId']} for artifact in artifacts]]}
+        body = {'type': 'doc', 'content': [{'type': 'heading', 'attrs': {'level': 2}, 'content': [{'type': 'text', 'text': '真实作品验收'}]}, *[{'type': 'artifact', 'artifactRef': artifact['artifactRef']} for artifact in artifacts]]}
         return call('artifact-document', 'prepare_document_create', {'title': '实际作品验收', 'format': 'native', 'body': body})
     ready = results['artifact-document']
     assert ready['status'] == 'ready', ready
     if 'artifact-document-inspect' not in results:
-        return call('artifact-document-inspect', 'inspect_document_candidate', {'candidateId': ready['candidateId'], 'candidateVersion': ready['candidateVersion'], 'view': 'native'})
+        return call('artifact-document-inspect', 'inspect_document_candidate', {**handler.candidate_input(ready), 'view': 'native'})
     if 'artifact-ask' not in results:
-        return call('artifact-ask', 'apply_document_candidate', {'candidateId': ready['candidateId'], 'candidateVersion': ready['candidateVersion'], 'digest': ready['digest']})
+        return call('artifact-ask', 'apply_document_candidate', handler.candidate_input(ready, approval=True))
     handler.approval_receipt(results['artifact-ask'], 'document_create')
     return handler.emit('三种作品已按正式回执保存；HTML只校验结构，未声称脚本效果已验证。')
 
@@ -185,13 +186,13 @@ def replacement(handler, results, document):
     if missing:
         return handler.emit(tools=[(kind+'-replacement','prepare_document_artifact',{'kind':kind,'source':source(kind).replace('完整作品','替换作品').replace('第一页','替换第一页'),'title':'新标题不覆盖既有标题'}) for kind in missing])
     if 'replacement-edit' not in results:
-        return call('replacement-edit','prepare_document_edit',{'documentId':document,'baseRevision':read['revision'],'operations':[{'type':'replace_artifact','blockId':nodes[index]['attrs']['blockId'],'artifactId':results[kind+'-replacement']['artifactId']} for index,kind in enumerate(kinds)]})
+        return call('replacement-edit','prepare_document_edit',{'documentId':document,'baseRevision':read['revision'],'operations':[{'type':'replace_artifact','blockId':nodes[index]['attrs']['blockId'],'artifactRef':results[kind+'-replacement']['artifactRef']} for index,kind in enumerate(kinds)]})
     candidate = results['replacement-edit']
     assert candidate['status'] == 'ready', candidate
     if 'replacement-inspect' not in results:
-        return call('replacement-inspect','inspect_document_candidate',{'candidateId':candidate['candidateId'],'candidateVersion':candidate['candidateVersion'],'view':'native'})
+        return call('replacement-inspect','inspect_document_candidate',{**handler.candidate_input(candidate),'view':'native'})
     if 'replacement-ask' not in results:
-        return call('replacement-ask','apply_document_candidate',{'candidateId':candidate['candidateId'],'candidateVersion':candidate['candidateVersion'],'digest':candidate['digest']})
+        return call('replacement-ask','apply_document_candidate',handler.candidate_input(candidate,approval=True))
     receipt = handler.approval_receipt(results['replacement-ask'], 'document_edit')
     assert receipt['targetId'] == document
     return handler.emit('三类作品已整体替换，保留既有块身份、标题与布局，以正式修改回执为准。')

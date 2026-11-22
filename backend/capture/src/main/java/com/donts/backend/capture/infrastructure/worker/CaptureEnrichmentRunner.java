@@ -3,44 +3,18 @@ package com.donts.backend.capture.infrastructure.worker;
 import com.donts.backend.capture.application.enrichment.port.CaptureEnrichmentWorkerPort;
 import com.donts.backend.capture.application.port.CaptureWorkerSignal;
 import java.time.Duration;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.Semaphore;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
 
 /**
  * 收集卡片异步 AI 理解后台虚拟线程执行器。
  */
-@Slf4j
 @Component
-@RequiredArgsConstructor
 @ConditionalOnProperty(
     name = "backend.capture.workers.enabled",
     havingValue = "true",
     matchIfMissing = true)
-public class CaptureEnrichmentRunner implements SmartLifecycle {
-  /**
-   * 后台并行理解的最大并发任务槽位数。
-   */
-  private static final int MAX_CONCURRENT_JOBS = 4;
-
-  /**
-   * 兜底轮询周期，保障定时重试与快照完成后唤醒不漏单。
-   */
-  private static final Duration POLL_INTERVAL = Duration.ofSeconds(10);
-
-  /**
-   * 异常后退避等待时长。
-   */
-  private static final Duration ERROR_BACKOFF = Duration.ofSeconds(2);
-
+public class CaptureEnrichmentRunner extends CaptureWorkerRunner {
   /**
    * AI 理解单步处理端口。
    */
@@ -52,148 +26,24 @@ public class CaptureEnrichmentRunner implements SmartLifecycle {
   private final CaptureWorkerSignal signal;
 
   /**
-   * 生命周期运行标志。
+   * 创建 AI 理解后台执行器。
+   *
+   * @param worker AI 理解单步处理端口
+   * @param signal 跨线程唤醒协调器
    */
-  private final AtomicBoolean running = new AtomicBoolean(false);
-
-  /**
-   * 有界并发信号量。
-   */
-  private volatile Semaphore concurrencyPermits = new Semaphore(MAX_CONCURRENT_JOBS);
-
-  /**
-   * 虚拟线程任务执行器。
-   */
-  private volatile ExecutorService jobExecutor;
-
-  /**
-   * 后台调度虚拟线程实例。
-   */
-  private volatile Thread workerThread;
-
-  @Override
-  public void start() {
-    if (!running.compareAndSet(false, true)) {
-      return;
-    }
-    Semaphore permits = new Semaphore(MAX_CONCURRENT_JOBS);
-    ExecutorService executor =
-        Executors.newThreadPerTaskExecutor(
-            Thread.ofVirtual().name("capture-enrichment-job-", 0).factory());
-    this.concurrencyPermits = permits;
-    this.jobExecutor = executor;
-    workerThread =
-        Thread.ofVirtual().name("capture-enrichment-jobs").start(() -> loop(executor, permits));
+  public CaptureEnrichmentRunner(CaptureEnrichmentWorkerPort worker, CaptureWorkerSignal signal) {
+    super("capture-enrichment-jobs", "capture-enrichment-job-", "收集卡片 AI 理解");
+    this.worker = worker;
+    this.signal = signal;
   }
 
   @Override
-  public void stop() {
-    if (!running.compareAndSet(true, false)) {
-      return;
-    }
-    Thread thread = workerThread;
-    if (thread != null) {
-      thread.interrupt();
-    }
-    ExecutorService executor = jobExecutor;
-    if (executor != null) {
-      executor.shutdownNow();
-      try {
-        executor.awaitTermination(2000L, TimeUnit.MILLISECONDS);
-      } catch (InterruptedException _) {
-        Thread.currentThread().interrupt();
-      }
-      jobExecutor = null;
-    }
-    if (thread != null) {
-      try {
-        thread.join(2000L);
-      } catch (InterruptedException _) {
-        Thread.currentThread().interrupt();
-      }
-      workerThread = null;
-    }
+  protected boolean runOne(Runnable spawnHelper) {
+    return worker.runOne(spawnHelper);
   }
 
   @Override
-  public boolean isRunning() {
-    return running.get();
-  }
-
-  private void loop(ExecutorService executor, Semaphore permits) {
-    while (running.get() && !Thread.currentThread().isInterrupted()) {
-      try {
-        permits.acquire();
-        boolean handedOff = false;
-        try {
-          executor.execute(() -> drainWorkerLoop(executor, permits));
-          handedOff = true;
-        } finally {
-          if (!handedOff) {
-            permits.release();
-          }
-        }
-        if (running.get()) {
-          signal.awaitEnrichment(POLL_INTERVAL);
-        }
-      } catch (InterruptedException _) {
-        Thread.currentThread().interrupt();
-        break;
-      } catch (RejectedExecutionException stopped) {
-        if (!running.get()) {
-          break;
-        }
-        log.warn("收集卡片 AI 理解任务调度被拒绝: {}", stopped.getMessage());
-      } catch (RuntimeException ex) {
-        log.warn("收集卡片 AI 理解后台循环执行失败，稍后继续重试: {}", ex.getMessage(), ex);
-        try {
-          signal.awaitEnrichment(ERROR_BACKOFF);
-        } catch (InterruptedException _) {
-          Thread.currentThread().interrupt();
-          break;
-        }
-      }
-    }
-  }
-
-  private void drainWorkerLoop(ExecutorService executor, Semaphore permits) {
-    boolean[] helperSpawned = new boolean[1];
-    try {
-      while (running.get() && !Thread.currentThread().isInterrupted()) {
-        helperSpawned[0] = false;
-        boolean worked =
-            worker.runOne(
-                () -> {
-                  if (!helperSpawned[0] && running.get()) {
-                    helperSpawned[0] = true;
-                    trySpawnHelper(executor, permits);
-                  }
-                });
-        if (!worked) {
-          break;
-        }
-      }
-    } catch (RuntimeException ex) {
-      log.warn("收集卡片 AI 理解工作线程执行异常，稍后继续重试: {}", ex.getMessage(), ex);
-    } finally {
-      permits.release();
-    }
-  }
-
-  private void trySpawnHelper(ExecutorService executor, Semaphore permits) {
-    if (!permits.tryAcquire()) {
-      return;
-    }
-    boolean handedOff = false;
-    try {
-      executor.execute(() -> drainWorkerLoop(executor, permits));
-      handedOff = true;
-    } catch (RejectedExecutionException ignored) {
-      // 停机过程中执行器已关闭，忽略派生任务。
-    } finally {
-      if (!handedOff) {
-        permits.release();
-      }
-    }
+  protected void awaitSignal(Duration timeout) throws InterruptedException {
+    signal.awaitEnrichment(timeout);
   }
 }

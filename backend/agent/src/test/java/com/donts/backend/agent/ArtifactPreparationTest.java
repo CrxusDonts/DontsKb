@@ -74,18 +74,18 @@ class ArtifactPreparationTest {
             .kind(ArtifactKind.HTML)
             .source("<!doctype html><html><body><h1>作品</h1></body></html>")
             .build();
-    var ready = artifacts.prepare(lease, "call", command);
+    var ready = artifacts.prepareV2(lease, "call", command);
     assertThat(ready.state()).isEqualTo(ArtifactState.READY);
     assertThat(ready.sourceAssetId()).isNotNull();
     assertThat(ready.node()).containsKey("attrs");
     assertThat((Map<String, Object>) ready.node().get("attrs")).containsEntry("caption", null);
     assertThat(com.donts.backend.common.json.JsonUtils.toJson(ready.node()))
         .contains("\"caption\":null");
-    assertThat(artifacts.prepare(lease, "call", command)).isEqualTo(ready);
+    assertThat(artifacts.prepareV2(lease, "call", command)).isEqualTo(ready);
     verify(upload, times(1)).uploadOnce(any(), any(), any(), any(), any());
-    verifyNoInteractions(renderer);
+    verify(renderer, times(0)).render(any(), any(), any());
     assertThatThrownBy(
-            () -> artifacts.prepare(lease, "call", command.toBuilder().source("changed").build()))
+            () -> artifacts.prepareV2(lease, "call", command.toBuilder().source("changed").build()))
         .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
   }
 
@@ -119,7 +119,7 @@ class ArtifactPreparationTest {
             .fencing(1)
             .build();
     var invalid =
-        artifacts.prepare(
+        artifacts.prepareV2(
             lease,
             "bad",
             ArtifactCommand.builder().kind(ArtifactKind.MERMAID).source("nonsense").build());
@@ -185,12 +185,12 @@ class ArtifactPreparationTest {
             .kind(ArtifactKind.HTML)
             .source("<html><body>恢复</body></html>")
             .build();
-    assertThat(artifacts.prepare(lease, "original", command).state())
+    assertThat(artifacts.prepareV2(lease, "original", command).state())
         .isEqualTo(ArtifactState.PREPARING);
     var pending = records.values().iterator().next();
     assertThat(pending.state()).isEqualTo(ArtifactState.PREPARING);
     var recovered =
-        artifacts.prepare(
+        artifacts.prepareV2(
             lease.toBuilder().runId("next").fencing(2).build(),
             "recover",
             command.toBuilder().artifactId(pending.id()).expectedVersion(1).build());
@@ -199,7 +199,7 @@ class ArtifactPreparationTest {
     assertThat(recovered.version()).isEqualTo(1);
     assertThat(keys).hasSize(2);
     assertThat(keys.getFirst()).isEqualTo(keys.getLast());
-    verify(store, times(1)).reserve(any(), anyLong(), anyBoolean());
+    verify(store, times(1)).reserveV2(any(), anyLong(), anyBoolean(), anyInt());
   }
 
   @Test
@@ -238,15 +238,18 @@ class ArtifactPreparationTest {
             .build();
     var command =
         ArtifactCommand.builder().kind(ArtifactKind.HTML).source("<h1>fragment</h1>").build();
-    var invalid = artifacts.prepare(lease, "bad", command);
+    var invalid = artifacts.prepareV2(lease, "bad", command);
     assertThatThrownBy(() -> artifacts.requireSettled(lease))
         .isInstanceOf(
             com.donts.backend.agent.application.content.dto.CandidatePendingException.class);
-    var stopped =
-        artifacts.prepare(
+    var repeated =
+        artifacts.prepareV2(
             lease,
             "bad-again",
             command.toBuilder().artifactId(invalid.id()).expectedVersion(1).build());
+    assertThat(repeated.version()).isEqualTo(1);
+    assertThat(repeated.state()).isEqualTo(ArtifactState.INVALID);
+    var stopped = artifacts.stopAfterNoProgress(lease, invalid.id(), invalid.version());
     assertThat(stopped.state()).isEqualTo(ArtifactState.STOPPED);
   }
 
@@ -282,7 +285,7 @@ class ArtifactPreparationTest {
             new com.donts.backend.common.error.BusinessException(
                 com.donts.backend.common.error.ErrorCode.AGENT_BUDGET_EXHAUSTED))
         .when(repairs)
-        .reserveRepair(any());
+        .reserveRepair(any(), anyInt());
     var uploads = mock(AssetUploadApi.class);
     var artifacts =
         new DocumentArtifacts(
@@ -301,13 +304,13 @@ class ArtifactPreparationTest {
             .goalRevision(1)
             .build();
     var invalid =
-        artifacts.prepare(
+        artifacts.prepareV2(
             lease,
             "bad",
             ArtifactCommand.builder().kind(ArtifactKind.HTML).source("<h1>fragment</h1>").build());
     assertThatThrownBy(
             () ->
-                artifacts.prepare(
+                artifacts.prepareV2(
                     lease,
                     "fix",
                     ArtifactCommand.builder()
@@ -318,7 +321,7 @@ class ArtifactPreparationTest {
                         .build()))
         .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
     assertThat(records.get(invalid.id()).version()).isEqualTo(1);
-    verify(repairs).reserveRepair(lease);
+    verify(repairs).reserveRepair(lease, 6);
     verifyNoInteractions(uploads);
   }
 }

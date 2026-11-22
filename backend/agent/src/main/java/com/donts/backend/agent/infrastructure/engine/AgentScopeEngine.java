@@ -212,51 +212,6 @@ public class AgentScopeEngine implements AgentEngine {
     this.agentSkills = agentSkills;
   }
 
-  public AgentScopeEngine(
-      AgentModelProperties properties,
-      PersonalMemoryStore personalMemory,
-      KnowledgeTools knowledgeTools,
-      McpTools mcpTools,
-      McpActionTools actionTools,
-      CandidateTools candidateTools,
-      ArtifactTools artifactTools,
-      CaptureTools captureTools,
-      TavilyTools tavilyTools,
-      ApprovalResumption approvalResumption,
-      AgentStateStore agentStateStore,
-      TaskRuntimeContext tasks,
-      Scheduler agentBlockingScheduler,
-      AgentModelFactory modelFactory,
-      SandboxExecution sandboxExecution,
-      CapabilityStore capabilities,
-      TaskModelSelections modelSelections,
-      AgentModelGate modelGate,
-      ToolResultProjection resultProjection,
-      ResultReadTool resultReadTool) {
-    this(
-        properties,
-        personalMemory,
-        knowledgeTools,
-        mcpTools,
-        actionTools,
-        candidateTools,
-        artifactTools,
-        captureTools,
-        tavilyTools,
-        approvalResumption,
-        agentStateStore,
-        tasks,
-        agentBlockingScheduler,
-        modelFactory,
-        sandboxExecution,
-        capabilities,
-        modelSelections,
-        modelGate,
-        resultProjection,
-        resultReadTool,
-        null);
-  }
-
   @Override
   public AgentExecutionOutcome execute(
       ExecutionLease lease, Consumer<String> delta, BooleanSupplier keepRunning) {

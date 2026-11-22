@@ -71,26 +71,26 @@ class ArtifactRecoveryTest {
 
   @Test
   void unknownUploadReservationSurvivesAnEnvironmentFailureDuringRecovery() {
-    assertThat(artifacts.prepare(lease, "initial", command).state())
+    assertThat(artifacts.prepareV2(lease, "initial", command).state())
         .isEqualTo(ArtifactState.PREPARING);
     var pending = records.values().iterator().next();
     when(sources.validate(any(), any(), anyBoolean())).thenThrow(problem("RENDERER_UNAVAILABLE"));
     var retry = command.toBuilder().artifactId(pending.id()).expectedVersion(1).build();
-    var unavailable = artifacts.prepare(lease, "recover", retry);
+    var unavailable = artifacts.prepareV2(lease, "recover", retry);
     assertThat(unavailable.state()).isEqualTo(ArtifactState.UNAVAILABLE);
     assertThat(unavailable.reservedBytes()).isEqualTo(pending.reservedBytes());
-    artifacts.prepare(lease, "recover-again", retry);
-    verify(store, times(1)).reserve(any(), anyLong(), anyBoolean());
+    artifacts.prepareV2(lease, "recover-again", retry);
+    verify(store, times(1)).reserveV2(any(), anyLong(), anyBoolean(), anyInt());
     verify(store, never()).release(any(), longThat(bytes -> bytes > 0));
   }
 
   @Test
   void remoteCleanupFailureIsUnavailableAndDoesNotSpendContentCorrection() {
     when(sources.validate(any(), any(), anyBoolean())).thenThrow(problem("RENDER_CLEANUP_PENDING"));
-    var unavailable = artifacts.prepare(lease, "initial", command);
+    var unavailable = artifacts.prepareV2(lease, "initial", command);
     assertThat(unavailable.state()).isEqualTo(ArtifactState.UNAVAILABLE);
     var retry = command.toBuilder().artifactId(unavailable.id()).expectedVersion(1).build();
-    assertThat(artifacts.prepare(lease, "retry", retry).state())
+    assertThat(artifacts.prepareV2(lease, "retry", retry).state())
         .isEqualTo(ArtifactState.UNAVAILABLE);
   }
 
@@ -153,34 +153,30 @@ class ArtifactRecoveryTest {
   @Test
   void stoppedArtifactCannotStartAnotherContentRevision() {
     when(sources.validate(any(), any(), anyBoolean())).thenThrow(problem("HTML_STRUCTURE_INVALID"));
-    var invalid = artifacts.prepare(lease, "initial", command);
-    var stopped =
-        artifacts.prepare(
-            lease,
-            "repeat",
-            command.toBuilder().artifactId(invalid.id()).expectedVersion(1).build());
+    var invalid = artifacts.prepareV2(lease, "initial", command);
+    var stopped = artifacts.stopAfterNoProgress(lease, invalid.id(), 1);
     assertThat(stopped.state()).isEqualTo(ArtifactState.STOPPED);
     assertThatThrownBy(
             () ->
-                artifacts.prepare(
+                artifacts.prepareV2(
                     lease,
                     "third",
                     command.toBuilder()
                         .artifactId(stopped.id())
-                        .expectedVersion(2)
+                        .expectedVersion(1)
                         .source("changed")
                         .build()))
         .isInstanceOf(BusinessException.class);
-    assertThat(records.get(stopped.id()).version()).isEqualTo(2);
+    assertThat(records.get(stopped.id()).version()).isEqualTo(1);
   }
 
   @Test
   void unavailableEnvironmentCannotBeSpentAsAContentCorrection() {
     when(sources.validate(any(), any(), anyBoolean())).thenThrow(problem("RENDERER_UNAVAILABLE"));
-    var unavailable = artifacts.prepare(lease, "initial", command);
+    var unavailable = artifacts.prepareV2(lease, "initial", command);
     assertThatThrownBy(
             () ->
-                artifacts.prepare(
+                artifacts.prepareV2(
                     lease,
                     "change",
                     command.toBuilder()

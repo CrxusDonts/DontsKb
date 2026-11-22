@@ -73,7 +73,9 @@ def model(handler, payload):
     for message in payload['messages']:
         text = str(message.get('content', ''))
         if message.get('role') == 'user' and '以下是本会话冻结的业务事实数据' in text:
-            data = json.loads(text[text.index('{'):])
+            parsed = json.loads(text[text.index('{'):])
+            assert parsed.get('contextKind') == 'working_set', parsed
+            data = parsed['data']
     assert data is not None, 'Frozen working set must be present as data'
     documents = [entry for entry in data['entries'] if entry['kind'] == 'document']
     rejected = [entry for entry in data['entries'] if entry['kind'] == 'proposal' and entry.get('status') == 'rejected']

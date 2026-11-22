@@ -81,12 +81,5 @@ class CaptureAgentApiTest {
         .isInstanceOfSatisfying(
             BusinessException.class,
             err -> assertThat(err.getCode()).isEqualTo(ErrorCode.NOT_FOUND));
-
-    // Legacy 5-arg and 7-arg Snapshot constructors remain binary compatible
-    Snapshot legacy5 = new Snapshot("id-1", "title", "raw", null, 1L);
-    Snapshot legacy7 =
-        new Snapshot("id-1", "title", "raw", null, 2L, "quote", "https://example.com");
-    assertThat(legacy5.tags()).isEmpty();
-    assertThat(legacy7.sourceUrl()).isEqualTo("https://example.com");
   }
 }

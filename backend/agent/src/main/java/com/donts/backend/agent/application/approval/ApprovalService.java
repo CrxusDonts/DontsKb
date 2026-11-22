@@ -25,12 +25,10 @@ import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import com.donts.backend.knowledge.api.KnowledgeApi;
 import com.donts.backend.knowledge.api.KnowledgeEditApi;
 import com.donts.backend.knowledge.api.KnowledgeEditApi.PreparedEdit;
-import com.donts.backend.knowledge.api.edit.ContentEditPlan;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
@@ -86,39 +84,6 @@ public class ApprovalService {
     }
   }
 
-  public ProposalSummary prepareEdit(
-      ExecutionLease lease, String call, String document, ContentEditPlan plan) {
-    // 1. 通用任务可生成正文提案；相同工具调用必须绑定相同目标与计划。
-    if (lease.requireKind() != TaskKind.AGENT) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    Optional<ProposalSummary> existing =
-        approvals.byCall(lease.ownerId(), lease.taskId(), lease.goalRevision(), call);
-    if (existing.isPresent()) {
-      String originalBody = approvals.body(lease.ownerId(), existing.get().id());
-      EditProposalContent original = JsonUtils.fromJson(originalBody, EditProposalContent.class);
-      if (!existing.get().targetId().equals(document)) {
-        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-      }
-      String originalPlanJson = JsonUtils.toJson(original.plan());
-      String submittedPlanJson = JsonUtils.toJson(plan);
-      if (!originalPlanJson.equals(submittedPlanJson)) {
-        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-      }
-      return tasks.fenced(lease, existing::get);
-    }
-    // 2. 在当前租约隔离内冻结预览和提案，旧执行者不能产生可批准的新结果。
-    ProposalSummary proposal =
-        tasks.fenced(
-            lease,
-            () -> {
-              PreparedEdit prepared = edits.preview(lease.ownerId(), document, plan);
-              EditProposalContent content = new EditProposalContent(plan, prepared);
-              return approvals.prepare(lease, call, document, content);
-            });
-    return offload(lease, proposal);
-  }
-
   private ProposalSummary offload(ExecutionLease lease, ProposalSummary proposal) {
     // 3. 大正文以稳定提案身份幂等卸载，失去租约时不生成另一份提案副本。
     String body = approvals.body(lease.ownerId(), proposal.id());
@@ -138,17 +103,6 @@ public class ApprovalService {
       approvals.offload(lease, proposal.id(), asset.id());
     }
     return proposal;
-  }
-
-  public ProposalSummary prepareCreate(
-      ExecutionLease lease, String call, CreateProposalContent content) {
-    if (lease.requireKind() != TaskKind.AGENT) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    // 只冻结待批准输入；校验原生树预算，不调用编辑预览或正式创建。
-    content.content();
-    ProposalSummary proposal = approvals.prepareCreate(lease, call, content);
-    return offload(lease, proposal);
   }
 
   /**

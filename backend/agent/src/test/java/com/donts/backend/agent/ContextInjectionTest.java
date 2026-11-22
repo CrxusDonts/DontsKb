@@ -64,6 +64,7 @@ class ContextInjectionTest {
             mock(com.donts.backend.agent.application.model.TaskModelSelections.class),
             new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate(),
             null,
+            null,
             null);
     var method =
         AgentScopeEngine.class.getDeclaredMethod(
@@ -130,6 +131,7 @@ class ContextInjectionTest {
             CapabilityFixtures.missingSnapshot(),
             mock(com.donts.backend.agent.application.model.TaskModelSelections.class),
             new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate(),
+            null,
             null,
             null);
     var method =

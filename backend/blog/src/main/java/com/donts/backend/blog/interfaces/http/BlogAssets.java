@@ -16,7 +16,8 @@ public class BlogAssets {
   private synchronized Map<?, ?> manifest() {
     if (manifest == null) {
       try {
-        var resource = new ClassPathResource("static/blog-assets/.vite/manifest.json");
+        ClassPathResource resource =
+            new ClassPathResource("static/blog-assets/.vite/manifest.json");
         manifest =
             JsonUtils.fromJson(resource.getContentAsString(StandardCharsets.UTF_8), Map.class);
       } catch (IOException | RuntimeException ex) {

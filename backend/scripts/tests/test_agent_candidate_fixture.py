@@ -82,11 +82,11 @@ class CandidateFixtureContractTest(unittest.TestCase):
                     'semantic-inspect': {'candidate': {'candidateVersion': 2}}, 'semantic-ask': receipt('document_edit')}
         self.assertIn('正式回执', semantic_model(handler, self.payload(semantic, 'SEMANTIC_CONTENT:' + document)))
         kinds = ['mermaid', 'drawio', 'html']
-        artifact = {kind + '-bad': {'status': 'needs_correction'} for kind in kinds}
-        artifact.update({kind + '-fix': {'status': 'ready', 'artifactVersion': 2, 'kind': kind,
+        artifact = {kind + '-bad': {'status': 'needs_correction', 'artifactRef': kind + '-ref-1'} for kind in kinds}
+        artifact.update({kind + '-fix': {'status': 'ready', 'artifactRef': kind + '-ref-2', 'kind': kind,
                          'pages': [{}] * {'mermaid': 1, 'drawio': 2, 'html': 0}[kind]} for kind in kinds})
         artifact.update({kind + '-inspect': {} for kind in kinds})
-        artifact.update({'artifact-document': {'status': 'ready'}, 'artifact-document-inspect': {},
+        artifact.update({'artifact-document': {'status': 'ready', 'candidateRef': 'cand-ref-1'}, 'artifact-document-inspect': {},
                          'artifact-ask': receipt('document_create')})
         self.assertIn('正式回执', artifact_model(handler, self.payload(artifact)))
         for model, data, goal, key in [(semantic_model, semantic, 'SEMANTIC_CONTENT:' + document, 'semantic-ask'),
@@ -102,8 +102,8 @@ class CandidateFixtureContractTest(unittest.TestCase):
         results = {'replace-read': {'revision': 1, 'node': {'content': [{}] + [
             {'attrs': {'blockId': kind}} for kind in kinds]}}}
         results.update({kind + '-source': {'sourceMaterialId': kind, 'complete': True} for kind in kinds})
-        results.update({kind + '-replacement': {} for kind in kinds})
-        results.update({'replacement-edit': {'status': 'ready'}, 'replacement-inspect': {},
+        results.update({kind + '-replacement': {'artifactRef': kind + '-rep-ref'} for kind in kinds})
+        results.update({'replacement-edit': {'status': 'ready', 'candidateRef': 'rep-cand-ref'}, 'replacement-inspect': {},
                         'replacement-ask': {'status': 'applied', 'receipt': {
                             'action': 'document_edit', 'targetId': document, 'resultHash': 'hash'}}})
         self.assertIn('正式修改回执', artifact_replacement(handler, results, document))

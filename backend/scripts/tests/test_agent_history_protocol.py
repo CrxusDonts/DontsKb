@@ -21,9 +21,12 @@ class HistoryProtocolTest(unittest.TestCase):
         handler = Mock()
         handler.emit.side_effect = lambda *args, **kwargs: (args, kwargs)
         payload = {'messages': [
-            {'role': 'user', 'content': '以下是本会话冻结的业务事实数据：' + json.dumps({'entries': [
-                {'kind': 'document', 'objectId': 'doc-1', 'revision': 7},
-                {'kind': 'proposal', 'objectId': 'proposal-1', 'targetId': 'doc-1', 'status': 'rejected'}]}, ensure_ascii=False)},
+            {'role': 'user', 'content': '以下是本会话冻结的业务事实数据：' + json.dumps({
+                'contextKind': 'working_set',
+                'data': {'entries': [
+                    {'kind': 'document', 'objectId': 'doc-1', 'revision': 7},
+                    {'kind': 'proposal', 'objectId': 'proposal-1', 'targetId': 'doc-1', 'status': 'rejected'}]},
+            }, ensure_ascii=False)},
             {'role': 'user', 'content': 'WORKSET_FOLLOWUP 精简刚才那篇'}]}
         _, arguments = history.model(handler, payload)
         self.assertEqual(arguments['tool'][1:], ('read_document_blocks', {'documentId': 'doc-1', 'view': 'native'}))
@@ -34,5 +37,11 @@ class HistoryProtocolTest(unittest.TestCase):
         payload['messages'][-1]['content'] = json.dumps({'documentId': 'doc-1', 'revision': 8})
         args, _ = history.model(handler, payload)
         self.assertIn('重新读取', args[0])
+        bad_payload = {'messages': [
+            {'role': 'user', 'content': '以下是本会话冻结的业务事实数据：' + json.dumps({
+                'contextKind': 'materials', 'data': {'entries': []}}, ensure_ascii=False)},
+            {'role': 'user', 'content': 'WORKSET_FOLLOWUP 精简刚才那篇'}]}
+        with self.assertRaises(AssertionError):
+            history.model(handler, bad_payload)
 
 if __name__ == '__main__': unittest.main()

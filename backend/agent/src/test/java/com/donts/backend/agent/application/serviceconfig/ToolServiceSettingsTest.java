@@ -26,7 +26,13 @@ class ToolServiceSettingsTest {
           return session.digest().equals("live");
         }
       };
-  private final ToolServiceSettings settings = new ToolServiceSettings(store, cipher, identity);
+  private final ToolServiceSettings settings =
+      new ToolServiceSettings(
+          store,
+          cipher,
+          identity,
+          new com.donts.backend.agent.infrastructure.serviceconfig.McpOutboundProxyEndpointPolicy(
+              new com.donts.backend.agent.infrastructure.skill.AgentSkillProperties()));
 
   @Test
   void emptyAndRevokedSessionsDoNotExposeConnections() {
@@ -249,6 +255,30 @@ class ToolServiceSettingsTest {
                     .apiKey("tavily-key")
                     .endpointUrl("https://proxy.example.com")
                     .build()));
+    assertThrows(
+        NullPointerException.class, () -> new ToolServiceSettings(store, cipher, identity, null));
+    for (String unsafeUrl :
+        List.of(
+            "https://100.64.0.1",
+            "https://198.18.0.1",
+            "https://metadata.internal",
+            "https://1.0.0.127.in-addr.arpa",
+            "https://bad.invalid",
+            "https://[3ffe::1]",
+            "https://[3fff::1]")) {
+      assertCode(
+          ErrorCode.INVALID_INPUT,
+          () ->
+              settings.save(
+                  identity.capture(),
+                  "outbound_proxy",
+                  ToolServiceSettingsCommand.builder()
+                      .operationId(UUID.randomUUID().toString())
+                      .baseRevision(2)
+                      .enabled(true)
+                      .endpointUrl(unsafeUrl)
+                      .build()));
+    }
     assertCode(
         ErrorCode.INVALID_INPUT,
         () ->

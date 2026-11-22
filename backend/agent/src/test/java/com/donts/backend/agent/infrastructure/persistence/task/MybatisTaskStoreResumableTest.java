@@ -79,7 +79,8 @@ class MybatisTaskStoreResumableTest {
 
     MybatisTaskStore store =
         new MybatisTaskStore(
-            mapper, events, null, null, null, null, null, null, null, null, null, null, provider);
+            mapper, events, null, null, null, null, null, null, null, null, null, null, provider,
+            null);
     ConversationSnapshot snapshot = store.snapshot("owner-1", "conv-1");
 
     assertThat(snapshot.tasks()).hasSize(3);
@@ -104,7 +105,8 @@ class MybatisTaskStoreResumableTest {
 
     MybatisTaskStore store =
         new MybatisTaskStore(
-            mapper, events, null, null, null, null, null, null, null, null, null, null, provider);
+            mapper, events, null, null, null, null, null, null, null, null, null, null, provider,
+            null);
     ConversationSnapshot snapshot = store.snapshot("owner-1", "conv-1");
 
     assertThat(snapshot.tasks().getFirst().sandbox().resumable()).isFalse();
@@ -143,7 +145,7 @@ class MybatisTaskStoreResumableTest {
 
     MybatisTaskStore store =
         new MybatisTaskStore(
-            mapper, events, null, null, null, null, null, null, null, null, null, null, null);
+            mapper, events, null, null, null, null, null, null, null, null, null, null, null, null);
     ConversationSnapshot snapshot = store.snapshot("owner-1", "conv-1");
 
     assertThat(snapshot.tasks()).hasSize(2);
@@ -176,7 +178,7 @@ class MybatisTaskStoreResumableTest {
     ConversationEvents events = mock(ConversationEvents.class);
     MybatisTaskStore store =
         new MybatisTaskStore(
-            mapper, events, null, null, null, null, null, null, null, null, null, null, null);
+            mapper, events, null, null, null, null, null, null, null, null, null, null, null, null);
 
     when(mapper.conversationSequence("owner-1", "conv-1")).thenReturn(5L);
     when(mapper.first("conv-1")).thenReturn(1L);

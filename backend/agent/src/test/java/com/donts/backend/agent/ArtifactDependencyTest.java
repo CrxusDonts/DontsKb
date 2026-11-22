@@ -38,7 +38,7 @@ class ArtifactDependencyTest {
               var result =
                   context
                       .getBean(DocumentArtifacts.class)
-                      .prepare(
+                      .prepareV2(
                           ExecutionLease.builder()
                               .ownerId("o")
                               .taskId("t")

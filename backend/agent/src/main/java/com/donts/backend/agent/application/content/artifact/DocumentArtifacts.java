@@ -50,9 +50,9 @@ public class DocumentArtifacts {
   private static final String SOURCE_POINTER = "/source";
 
   /**
-   * 作品标识字段诊断路径指针。
+   * 作品引用字段诊断路径指针。
    */
-  private static final String ARTIFACT_ID_POINTER = "/artifactId";
+  private static final String ARTIFACT_REF_POINTER = "/artifactRef";
 
   /**
    * 幂等键复合分隔符。
@@ -116,7 +116,7 @@ public class DocumentArtifacts {
   }
 
   private static void validatePrevious(
-      ExecutionLease lease, DocumentArtifact old, ArtifactCommand command, boolean v2) {
+      ExecutionLease lease, DocumentArtifact old, ArtifactCommand command) {
     if (old != null
         && (command.expectedVersion() == null
             || command.expectedVersion() != old.version()
@@ -126,7 +126,7 @@ public class DocumentArtifacts {
             || old.state() == ArtifactState.UNAVAILABLE
             || old.state() == ArtifactState.PREPARING
             || old.version() - 1
-                >= (v2 && lease.policy() != null ? lease.policy().limits().candidateRepairs() : 2)
+                >= (lease.policy() != null ? lease.policy().limits().candidateRepairs() : 2)
             || old.kind() != command.kind())) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
@@ -217,22 +217,17 @@ public class DocumentArtifacts {
     return Map.of(FIELD_TYPE, EditorNodeType.HTML_EMBED.getCode(), FIELD_ATTRS, attrs);
   }
 
-  public DocumentArtifact prepare(ExecutionLease lease, String call, ArtifactCommand command) {
-    return prepare(lease, call, command, false);
-  }
-
   public Optional<DocumentArtifact> recordedV2(ExecutionLease lease, String call) {
     return tasks.fenced(lease, () -> store.call(lease, call));
   }
 
   public DocumentArtifact prepareV2(ExecutionLease lease, String call, ArtifactCommand command) {
-    return prepare(lease, call, command, true);
+    return prepare(lease, call, command);
   }
 
-  private DocumentArtifact prepare(
-      ExecutionLease lease, String call, ArtifactCommand command, boolean v2) {
+  private DocumentArtifact prepare(ExecutionLease lease, String call, ArtifactCommand command) {
     String hash = hash(JsonUtils.toCanonicalJson(command));
-    DocumentArtifact started = tasks.fenced(lease, () -> begin(lease, call, command, hash, v2));
+    DocumentArtifact started = tasks.fenced(lease, () -> begin(lease, call, command, hash));
     DocumentArtifact work = started;
     if (work.state() != ArtifactState.PREPARING) {
       return work;
@@ -251,7 +246,7 @@ public class DocumentArtifacts {
         ValidatedSource source =
             sources.validate(command.kind(), command.source(), command.externalResources());
         boolean renderHtml =
-            v2 && command.kind() == ArtifactKind.HTML && renderer.supportsHtmlRender(lease);
+            command.kind() == ArtifactKind.HTML && renderer.supportsHtmlRender(lease);
         List<RenderedPage> rendered = renderArtifactPages(lease, command, source, renderHtml);
         work = markUploading(lease, started);
         finished = finishSourceUpload(lease, work, command, source, rendered, renderHtml, uploader);
@@ -263,8 +258,8 @@ public class DocumentArtifacts {
                   List.of(
                       new DraftIssue(
                           ArtifactIssueCode.UPLOAD_RESULT_UNVERIFIED.getCode(),
-                          ARTIFACT_ID_POINTER,
-                          "上传尚未核实；使用新调用、原artifactId/expectedVersion与相同源码重试，不得新建作品或声称已保存。",
+                          ARTIFACT_REF_POINTER,
+                          "上传尚未核实；使用新调用、原artifactRef与相同源码重试，不得新建作品或声称已保存。",
                           null,
                           Map.of("expectedVersion", work.version()))))
               .build();
@@ -274,15 +269,7 @@ public class DocumentArtifacts {
           ArtifactIssueCode.findByCode(code).map(ArtifactIssueCode::isEnvironment).orElse(false);
       finished =
           work.toBuilder()
-              .state(
-                  environment
-                      ? ArtifactState.UNAVAILABLE
-                      : (!v2
-                              && (work.version() >= 3
-                                  || work.issues().stream()
-                                      .anyMatch(previous -> previous.code().equals(code))))
-                          ? ArtifactState.STOPPED
-                          : ArtifactState.INVALID)
+              .state(environment ? ArtifactState.UNAVAILABLE : ArtifactState.INVALID)
               .issues(List.of(invalid.getIssue()))
               .reservedBytes(work.uploadStarted() ? work.reservedBytes() : 0)
               .build();
@@ -495,7 +482,7 @@ public class DocumentArtifacts {
   private record ValidatedImage(String mime, String extension, int width, int height) {}
 
   private DocumentArtifact begin(
-      ExecutionLease lease, String call, ArtifactCommand command, String hash, boolean v2) {
+      ExecutionLease lease, String call, ArtifactCommand command, String hash) {
     Optional<DocumentArtifact> replay = store.call(lease, call);
     if (replay.isPresent()) {
       DocumentArtifact found = replay.get();
@@ -517,24 +504,16 @@ public class DocumentArtifacts {
             : store
                 .find(lease, command.artifactId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-    DocumentArtifact recovery = recover(lease, call, command, hash, old, v2);
+    DocumentArtifact recovery = recover(lease, call, command, hash, old);
     if (recovery != null) {
       return recovery;
     }
-    validatePrevious(lease, old, command, v2);
+    validatePrevious(lease, old, command);
     long reserve = reservation(command);
-    int targetLimit = v2 && lease.policy() != null ? lease.policy().limits().targetRepairs() : 6;
-    if (v2) {
-      store.reserveV2(lease, reserve, old != null, targetLimit);
-    } else {
-      store.reserve(lease, reserve, old != null);
-    }
+    int targetLimit = lease.policy() != null ? lease.policy().limits().targetRepairs() : 6;
+    store.reserveV2(lease, reserve, old != null, targetLimit);
     if (old != null) {
-      if (v2) {
-        repairs.reserveRepair(lease, targetLimit);
-      } else {
-        repairs.reserveRepair(lease);
-      }
+      repairs.reserveRepair(lease, targetLimit);
     }
     DocumentArtifact work =
         DocumentArtifact.builder()
@@ -566,8 +545,7 @@ public class DocumentArtifacts {
       String call,
       ArtifactCommand command,
       String hash,
-      DocumentArtifact old,
-      boolean v2) {
+      DocumentArtifact old) {
     if (old != null
         && command.expectedVersion() != null
         && command.expectedVersion() == old.version()
@@ -575,7 +553,7 @@ public class DocumentArtifacts {
       if (old.callHashes().size() >= 8) {
         throw new BusinessException(ErrorCode.AGENT_BUDGET_EXHAUSTED);
       }
-      if (old.state() == ArtifactState.READY || v2 && old.state() == ArtifactState.INVALID) {
+      if (old.state() == ArtifactState.READY || old.state() == ArtifactState.INVALID) {
         store.alias(lease, old.id(), old.version(), call, hash);
         return old;
       }
@@ -585,7 +563,8 @@ public class DocumentArtifacts {
         }
         long bytes = old.reservedBytes() == 0 ? reservation(command) : old.reservedBytes();
         if (old.reservedBytes() == 0) {
-          store.reserve(lease, bytes, false);
+          int targetLimit = lease.policy() != null ? lease.policy().limits().targetRepairs() : 6;
+          store.reserveV2(lease, bytes, false, targetLimit);
         }
         Map<String, String> calls = new LinkedHashMap<>(old.callHashes());
         calls.put(call, hash);

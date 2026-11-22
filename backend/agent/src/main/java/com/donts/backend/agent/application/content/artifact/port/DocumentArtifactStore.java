@@ -20,8 +20,6 @@ public interface DocumentArtifactStore {
 
   void alias(ExecutionLease lease, String id, int version, String call, String inputHash);
 
-  void reserve(ExecutionLease lease, long bytes, boolean correction);
-
   void reserveV2(ExecutionLease lease, long bytes, boolean correction, int maximumRepairs);
 
   void release(ExecutionLease lease, long bytes);

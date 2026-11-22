@@ -30,6 +30,7 @@ class AgentQueueSignalIT {
   @Autowired IdentityApi identity;
   @Autowired com.donts.backend.knowledge.api.KnowledgeApi knowledge;
   @Autowired com.donts.backend.agent.application.approval.ApprovalService approvals;
+  @Autowired com.donts.backend.agent.application.content.DocumentCandidates documentCandidates;
   @Autowired com.donts.backend.agent.application.material.KnowledgeMaterials materials;
   @Autowired TaskQueueSignal signal;
   @Autowired PlatformTransactionManager transactionManager;
@@ -287,10 +288,26 @@ class AgentQueueSignalIT {
             java.util.List.of());
     assertThat(signal.await(Duration.ofSeconds(1))).isTrue();
     var editLease = tasks.claim().orElseThrow();
-    var plan =
-        new com.donts.backend.knowledge.api.edit.ContentEditPlan(
-            UUID.randomUUID().toString(), doc.revision(), "new title", java.util.List.of());
-    var proposal = approvals.prepareEdit(editLease, "queue-call", doc.id(), plan);
+    var candidate =
+        documentCandidates.prepareV2(
+            editLease,
+            "queue-call",
+            com.donts.backend.agent.application.content.dto.CandidateCommand.builder()
+                .mode(com.donts.backend.agent.application.content.dto.CandidateMode.EDIT)
+                .documentId(doc.id())
+                .baseRevision((long) doc.revision())
+                .title("new title")
+                .operations(java.util.List.of())
+                .build());
+    var proposal =
+        documentCandidates
+            .request(
+                editLease,
+                "queue-ask",
+                candidate.candidateId(),
+                candidate.candidateVersion(),
+                candidate.digest())
+            .proposal();
     tasks.finish(editLease, null, "approval_required");
     assertThat(signal.await(Duration.ofMillis(20))).isFalse();
     tx.executeWithoutResult(

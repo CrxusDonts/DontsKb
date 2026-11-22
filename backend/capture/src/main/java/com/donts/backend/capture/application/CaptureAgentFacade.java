@@ -68,7 +68,6 @@ public class CaptureAgentFacade implements CaptureAgentApi {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
     List<String> entries = detail.entries().stream().map(CaptureEntryView::body).toList();
-    String aggregatedNote = entries.isEmpty() ? null : String.join("\n\n", entries);
     List<String> tagNames = detail.tags().stream().map(CaptureTagView::name).toList();
     String summary = detail.enrichment() == null ? null : detail.enrichment().summary();
     String imageCaption = detail.enrichment() == null ? null : detail.enrichment().imageCaption();
@@ -78,7 +77,6 @@ public class CaptureAgentFacade implements CaptureAgentApi {
         .id(detail.id())
         .title(detail.displayTitle())
         .text(detail.rawText())
-        .note(aggregatedNote)
         .revision(detail.revision())
         .kind(detail.kind())
         .sourceUrl(detail.sourceUrl())

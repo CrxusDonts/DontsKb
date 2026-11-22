@@ -15,6 +15,7 @@ import com.donts.backend.agent.application.tavily.dto.TavilyRequest;
 import com.donts.backend.agent.application.tavily.dto.TavilyResponse;
 import com.donts.backend.agent.application.tavily.port.TavilyGateway;
 import com.donts.backend.agent.infrastructure.engine.ToolSchemas;
+import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
 import com.donts.backend.capture.api.CaptureAiEnricher;
 import com.donts.backend.common.json.JsonUtils;
 import com.openai.errors.OpenAIServiceException;
@@ -29,7 +30,6 @@ import io.agentscope.core.message.TextBlock;
 import io.agentscope.core.message.ToolResultBlock;
 import io.agentscope.core.model.ChatResponse;
 import io.agentscope.core.model.ExecutionConfig;
-import io.agentscope.core.model.GenerateOptions;
 import io.agentscope.core.model.ModelHttpException;
 import io.agentscope.core.permission.PermissionBehavior;
 import io.agentscope.core.permission.PermissionContextState;
@@ -687,30 +687,15 @@ public class AgentCaptureAiEnricher implements CaptureAiEnricher {
       String reasoningEffort,
       boolean sendTemperature,
       Duration attemptTimeout) {
-    ExecutionConfig execution =
-        ExecutionConfig.builder().maxAttempts(1).timeout(attemptTimeout).build();
-    GenerateOptions.Builder optionBuilder =
-        GenerateOptions.builder().maxTokens(maxOutputTokens).executionConfig(execution);
-    if (reasoningEffort != null) {
-      optionBuilder.reasoningEffort(reasoningEffort);
-    }
-    if (sendTemperature) {
-      optionBuilder.temperature(LOW_TEMPERATURE);
-    }
-    GenerateOptions options = optionBuilder.build();
-    Map<String, Object> parameters = Map.of("store", false);
-    GenerateOptions connection =
-        GenerateOptions.builder()
-            .apiKey(apiKey)
-            .baseUrl(config.baseUrl())
-            .modelName(config.modelName())
-            .stream(true)
-            .additionalBodyParams(parameters)
-            .build();
-    GenerateOptions merged = GenerateOptions.mergeOptions(connection, options);
-    OpenAIResponsesChatModel.Builder modelBuilder =
-        OpenAIResponsesChatModel.builder().generateOptions(merged).modelName(config.modelName());
-    return modelBuilder.build();
+    return AgentModelFactory.buildResponsesModel(
+        config.baseUrl(),
+        config.modelName(),
+        apiKey,
+        false,
+        maxOutputTokens,
+        reasoningEffort,
+        sendTemperature ? LOW_TEMPERATURE : null,
+        attemptTimeout);
   }
 
   private List<Msg> buildMessages(EnrichmentRequest request, boolean includeImages) {

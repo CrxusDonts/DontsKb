@@ -65,16 +65,17 @@ class MaterialCardsTest {
   }
 
   @Test
-  void captureCardSanitizesUrlAndFallsBackToNote() {
+  void captureCardSanitizesUrlAndFallsBackToEntries() {
     var linkCapture =
-        new CaptureAgentApi.Snapshot(
-            "cap-1",
-            "链接收藏",
-            "第一段摘录正文",
-            "补充备注",
-            2,
-            "link",
-            "HTTPS://Gist.GitHub.com/dabit3/example");
+        CaptureAgentApi.Snapshot.builder()
+            .id("cap-1")
+            .title("链接收藏")
+            .text("第一段摘录正文")
+            .entries(List.of("补充备注"))
+            .revision(2)
+            .kind("link")
+            .sourceUrl("HTTPS://Gist.GitHub.com/dabit3/example")
+            .build();
     MaterialCard linkCard = MaterialCards.capture(linkCapture, linkCapture.text());
     assertThat(linkCard.kind()).isEqualTo(MaterialCardKind.CAPTURE);
     assertThat(linkCard.subtitle()).isEqualTo("gist.github.com · 第 2 版");
@@ -82,8 +83,15 @@ class MaterialCardsTest {
     assertThat(linkCard.url()).isEqualTo("https://Gist.GitHub.com/dabit3/example");
 
     var unsafeCapture =
-        new CaptureAgentApi.Snapshot(
-            "cap-2", "笔记", "   ", "仅保存了备注", 1, "note", "javascript:alert(1)");
+        CaptureAgentApi.Snapshot.builder()
+            .id("cap-2")
+            .title("笔记")
+            .text("   ")
+            .entries(List.of("仅保存了备注"))
+            .revision(1)
+            .kind("note")
+            .sourceUrl("javascript:alert(1)")
+            .build();
     MaterialCard noteCard = MaterialCards.capture(unsafeCapture, unsafeCapture.text());
     assertThat(noteCard.kind()).isEqualTo(MaterialCardKind.CAPTURE);
     assertThat(noteCard.subtitle()).isEqualTo("笔记卡片 · 第 1 版");
@@ -98,7 +106,6 @@ class MaterialCardsTest {
             .id("cap-rich-1")
             .title("分布式事务文章")
             .text("https://docs.example.org/tx")
-            .note("重点对比 Saga 与 TCC")
             .revision(4)
             .kind("link")
             .sourceUrl("https://docs.example.org/tx")

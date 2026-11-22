@@ -350,7 +350,8 @@ class UnifiedHarnessTest {
         null,
         new com.donts.backend.agent.infrastructure.engine.context.ResultReadTool(
             mock(com.donts.backend.agent.application.material.ExecutionResults.class),
-            Schedulers.immediate()));
+            Schedulers.immediate()),
+        null);
   }
 
   Toolkit toolkit() {

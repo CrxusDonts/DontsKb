@@ -1,26 +1,32 @@
 package com.donts.backend.agent.application.serviceconfig;
 
-import com.donts.backend.agent.application.serviceconfig.dto.*;
-import com.donts.backend.agent.application.serviceconfig.port.*;
-import com.donts.backend.common.error.*;
+import com.donts.backend.agent.application.serviceconfig.dto.ToolServiceProvider;
+import com.donts.backend.agent.application.serviceconfig.dto.ToolServiceReceipt;
+import com.donts.backend.agent.application.serviceconfig.dto.ToolServiceSettingsCommand;
+import com.donts.backend.agent.application.serviceconfig.dto.ToolServiceSettingsView;
+import com.donts.backend.agent.application.serviceconfig.dto.ToolServiceVersion;
+import com.donts.backend.agent.application.serviceconfig.port.OutboundProxyEndpointPolicy;
+import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnection;
+import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections;
+import com.donts.backend.agent.application.serviceconfig.port.ToolServiceCredentials;
+import com.donts.backend.agent.application.serviceconfig.port.ToolServiceSettingsStore;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.ExecutionIdentity;
-import java.net.InetAddress;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.security.*;
-import java.util.*;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 本人服务配置、不可变凭据版本与任务绑定。 */
 @Component
 public class ToolServiceSettings implements ToolServiceConnections {
-  /** 出站代理端点最大字符数。 */
-  private static final int MAX_ENDPOINT_URL_LENGTH = 512;
-
   /** 配置仓储。 */
   private final ToolServiceSettingsStore store;
 
@@ -30,38 +36,18 @@ public class ToolServiceSettings implements ToolServiceConnections {
   /** 认证会话校验。 */
   private final ExecutionIdentity identity;
 
-  /** 可选出站代理端点校验策略。 */
+  /** 出站代理端点校验策略（必需，不再允许回退弱校验）。 */
   private final OutboundProxyEndpointPolicy endpointPolicy;
-
-  public ToolServiceSettings(
-      ToolServiceSettingsStore store,
-      ToolServiceCredentials credentials,
-      ExecutionIdentity identity) {
-    this(store, credentials, identity, (OutboundProxyEndpointPolicy) null);
-  }
 
   public ToolServiceSettings(
       ToolServiceSettingsStore store,
       ToolServiceCredentials credentials,
       ExecutionIdentity identity,
       OutboundProxyEndpointPolicy endpointPolicy) {
-    this.store = store;
-    this.credentials = credentials;
-    this.identity = identity;
-    this.endpointPolicy = endpointPolicy;
-  }
-
-  @Autowired
-  public ToolServiceSettings(
-      ToolServiceSettingsStore store,
-      ToolServiceCredentials credentials,
-      ExecutionIdentity identity,
-      ObjectProvider<OutboundProxyEndpointPolicy> endpointPolicies) {
-    this(
-        store,
-        credentials,
-        identity,
-        endpointPolicies == null ? null : endpointPolicies.getIfAvailable());
+    this.store = Objects.requireNonNull(store, "store");
+    this.credentials = Objects.requireNonNull(credentials, "credentials");
+    this.identity = Objects.requireNonNull(identity, "identity");
+    this.endpointPolicy = Objects.requireNonNull(endpointPolicy, "endpointPolicy");
   }
 
   @Transactional
@@ -176,76 +162,7 @@ public class ToolServiceSettings implements ToolServiceConnections {
       }
       return null;
     }
-    if (endpointPolicy != null) {
-      return endpointPolicy.normalizeBaseEndpoint(raw);
-    }
-    return normalizeEndpointFallback(raw);
-  }
-
-  private static String normalizeEndpointFallback(String raw) {
-    String normalized = raw.strip();
-    while (normalized.endsWith("/")) {
-      normalized = normalized.substring(0, normalized.length() - 1);
-    }
-    if (normalized.isEmpty() || normalized.length() > MAX_ENDPOINT_URL_LENGTH) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    boolean unsafeChars =
-        normalized
-            .codePoints()
-            .anyMatch(cp -> Character.isWhitespace(cp) || Character.isISOControl(cp));
-    if (unsafeChars) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    URI uri = parseHttpsEndpointFallback(normalized);
-    validateEndpointHostFallback(uri.getHost());
-    return normalized;
-  }
-
-  private static URI parseHttpsEndpointFallback(String normalized) {
-    try {
-      URI uri = URI.create(normalized);
-      boolean invalid =
-          uri.isOpaque()
-              || !"https".equals(uri.getScheme())
-              || uri.getHost() == null
-              || uri.getHost().isBlank();
-      boolean hasForbiddenPart =
-          uri.getRawUserInfo() != null
-              || uri.getRawQuery() != null
-              || uri.getRawFragment() != null
-              || uri.getPort() == 0
-              || uri.getPort() > 65535;
-      if (invalid || hasForbiddenPart) {
-        throw new IllegalArgumentException();
-      }
-      return uri;
-    } catch (RuntimeException invalid) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-  }
-
-  private static void validateEndpointHostFallback(String rawHost) {
-    String host = rawHost.toLowerCase(Locale.ROOT);
-    if (host.startsWith("[") && host.endsWith("]") && host.length() > 2) {
-      host = host.substring(1, host.length() - 1);
-    }
-    if ("localhost".equals(host) || host.endsWith(".localhost") || host.endsWith(".local")) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    try {
-      InetAddress literal = InetAddress.ofLiteral(host);
-      if (literal.isAnyLocalAddress()
-          || literal.isLoopbackAddress()
-          || literal.isLinkLocalAddress()
-          || literal.isSiteLocalAddress()) {
-        throw new BusinessException(ErrorCode.INVALID_INPUT);
-      }
-    } catch (IllegalArgumentException notIpLiteral) {
-      if (host.indexOf('.') < 0) {
-        throw new BusinessException(ErrorCode.INVALID_INPUT);
-      }
-    }
+    return endpointPolicy.normalizeBaseEndpoint(raw);
   }
 
   private String validateKey(ToolServiceSettingsCommand command) {

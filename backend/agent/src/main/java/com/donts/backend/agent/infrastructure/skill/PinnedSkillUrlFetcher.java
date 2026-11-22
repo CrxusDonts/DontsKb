@@ -5,12 +5,11 @@ import com.donts.backend.agent.application.skill.port.SkillUrlFetcher;
 import com.donts.backend.agent.infrastructure.mcp.transport.McpEndpointPolicy;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.net.PinnedHttpConnections;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
-import java.net.Proxy;
-import java.net.Socket;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.UnknownHostException;
@@ -25,26 +24,15 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
-import org.apache.hc.client5.http.DnsResolver;
-import org.apache.hc.client5.http.SchemePortResolver;
 import org.apache.hc.client5.http.classic.methods.HttpGet;
-import org.apache.hc.client5.http.config.ConnectionConfig;
 import org.apache.hc.client5.http.config.RequestConfig;
-import org.apache.hc.client5.http.config.TlsConfig;
 import org.apache.hc.client5.http.impl.DefaultSchemePortResolver;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.HttpClientBuilder;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
-import org.apache.hc.client5.http.impl.io.DefaultHttpClientConnectionOperator;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManager;
-import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
 import org.apache.hc.client5.http.impl.routing.DefaultRoutePlanner;
-import org.apache.hc.client5.http.io.HttpClientConnectionOperator;
-import org.apache.hc.client5.http.ssl.TlsSocketStrategy;
 import org.apache.hc.core5.http.ClassicHttpResponse;
-import org.apache.hc.core5.http.config.Lookup;
-import org.apache.hc.core5.http.config.RegistryBuilder;
-import org.apache.hc.core5.http.io.SocketConfig;
 import org.apache.hc.core5.io.CloseMode;
 import org.apache.hc.core5.util.Timeout;
 import org.springframework.stereotype.Component;
@@ -348,10 +336,12 @@ public class PinnedSkillUrlFetcher implements SkillUrlFetcher {
       Timeout timeout,
       String bearerToken) {
     PoolingHttpClientConnectionManager manager =
-        buildPinnedManager(uri.getHost(), addresses, timeout);
+        PinnedHttpConnections.buildConnectionManager(
+            uri.getHost(), addresses, timeout, timeout, timeout);
     HttpClientBuilder clientBuilder =
         HttpClients.custom()
             .setConnectionManager(manager)
+            .setProxySelector(PinnedHttpConnections.NO_PROXY_SELECTOR)
             .setRoutePlanner(new DefaultRoutePlanner(DefaultSchemePortResolver.INSTANCE))
             .disableAutomaticRetries()
             .disableRedirectHandling()
@@ -472,55 +462,6 @@ public class PinnedSkillUrlFetcher implements SkillUrlFetcher {
     } catch (NoSuchAlgorithmException impossible) {
       throw new IllegalStateException(impossible);
     }
-  }
-
-  private static String stripBrackets(String host) {
-    if (host != null && host.startsWith("[") && host.endsWith("]") && host.length() > 2) {
-      return host.substring(1, host.length() - 1);
-    }
-    return host;
-  }
-
-  private static PoolingHttpClientConnectionManager buildPinnedManager(
-      String host, InetAddress[] approved, Timeout timeout) {
-    String expectedHost = stripBrackets(host);
-    DnsResolver pinned =
-        new DnsResolver() {
-          @Override
-          public InetAddress[] resolve(String requested) throws UnknownHostException {
-            if (!stripBrackets(requested).equalsIgnoreCase(expectedHost)) {
-              throw new UnknownHostException("Unapproved host");
-            }
-            return approved.clone();
-          }
-
-          @Override
-          public String resolveCanonicalHostname(String requested) throws UnknownHostException {
-            if (!stripBrackets(requested).equalsIgnoreCase(expectedHost)) {
-              throw new UnknownHostException("Unapproved host");
-            }
-            return expectedHost;
-          }
-        };
-    PoolingHttpClientConnectionManagerBuilder builder =
-        new PoolingHttpClientConnectionManagerBuilder() {
-          @Override
-          protected HttpClientConnectionOperator createConnectionOperator(
-              SchemePortResolver scheme, DnsResolver dns, TlsSocketStrategy tls) {
-            Lookup<TlsSocketStrategy> tlsStrategies =
-                RegistryBuilder.<TlsSocketStrategy>create().register("https", tls).build();
-            return new DefaultHttpClientConnectionOperator(
-                proxy -> new Socket(Proxy.NO_PROXY), scheme, dns, tlsStrategies);
-          }
-        };
-    builder.setDnsResolver(pinned).setMaxConnTotal(1).setMaxConnPerRoute(1);
-    ConnectionConfig connectionConfig =
-        ConnectionConfig.custom().setConnectTimeout(timeout).setSocketTimeout(timeout).build();
-    builder.setDefaultConnectionConfig(connectionConfig);
-    SocketConfig socketConfig = SocketConfig.custom().setSoTimeout(timeout).build();
-    builder.setDefaultSocketConfig(socketConfig);
-    TlsConfig tlsConfig = TlsConfig.custom().setHandshakeTimeout(timeout).build();
-    return builder.setDefaultTlsConfig(tlsConfig).build();
   }
 
   /**

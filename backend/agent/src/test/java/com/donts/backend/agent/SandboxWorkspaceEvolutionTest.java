@@ -109,7 +109,13 @@ class SandboxWorkspaceEvolutionTest {
             })
         .when(store)
         .save(any(), anyLong());
-    var service = new ToolServiceSettings(store, credentials, identity);
+    var service =
+        new ToolServiceSettings(
+            store,
+            credentials,
+            identity,
+            new com.donts.backend.agent.infrastructure.serviceconfig.McpOutboundProxyEndpointPolicy(
+                new com.donts.backend.agent.infrastructure.skill.AgentSkillProperties()));
     var session = new ExecutionIdentity.SessionReference(OWNER, "digest");
 
     var tavilyCmd =

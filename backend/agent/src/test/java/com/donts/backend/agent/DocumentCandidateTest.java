@@ -99,13 +99,14 @@ class DocumentCandidateTest {
 
   @Test
   void invalidContentCanBeCorrectedWithoutCreatingAnApproval() {
-    CandidateView first = candidates.prepare(lease, "bad", command(70, 50, null, null));
+    CandidateView first = candidates.prepareV2(lease, "bad", command(70, 50, null, null));
     assertThat(first.status()).isEqualTo("needs_correction");
     assertThat(first.issues())
         .singleElement()
         .satisfies(x -> assertThat(x.code()).isEqualTo("COLUMN_RATIOS_SUM_INVALID"));
     assertThat(first.digest()).isNull();
-    CandidateView fixed = candidates.prepare(lease, "fix", command(60, 40, first.candidateId(), 1));
+    CandidateView fixed =
+        candidates.prepareV2(lease, "fix", command(60, 40, first.candidateId(), 1));
     assertThat(fixed.status()).isEqualTo("ready");
     assertThat(fixed.candidateVersion()).isEqualTo(2);
     assertThat(fixed.digest()).hasSize(64);
@@ -116,29 +117,28 @@ class DocumentCandidateTest {
 
   @Test
   void callsReplayButDifferentArgumentsCannotReuseTheCallId() {
-    CandidateView first = candidates.prepare(lease, "bad", command(70, 50, null, null));
-    assertThat(candidates.prepare(lease, "bad", command(70, 50, null, null))).isEqualTo(first);
+    CandidateView first = candidates.prepareV2(lease, "bad", command(70, 50, null, null));
+    assertThat(candidates.prepareV2(lease, "bad", command(70, 50, null, null))).isEqualTo(first);
     assertThat(store.data).hasSize(1);
-    assertThatThrownBy(() -> candidates.prepare(lease, "bad", command(60, 40, null, null)))
+    assertThatThrownBy(() -> candidates.prepareV2(lease, "bad", command(60, 40, null, null)))
         .isInstanceOf(BusinessException.class);
   }
 
   @Test
   void repeatingTheSameFailureStopsWithoutResettingByOmittingTheCandidateId() {
-    CandidateView first = candidates.prepare(lease, "bad", command(70, 50, null, null));
-    CandidateView repeated =
-        candidates.prepare(lease, "same", command(70, 50, first.candidateId(), 1));
-    assertThat(repeated.status()).isEqualTo("repair_stopped");
-    CandidateView reset = candidates.prepare(lease, "reset", command(60, 40, null, null));
+    CandidateView first = candidates.prepareV2(lease, "bad", command(70, 50, null, null));
+    CandidateView stopped = candidates.stopAfterNoProgress(lease, first.candidateId(), 1);
+    assertThat(stopped.status()).isEqualTo("repair_stopped");
+    CandidateView reset = candidates.prepareV2(lease, "reset", command(60, 40, null, null));
     assertThat(reset.status()).isNotEqualTo("ready");
     assertThat(store.data).hasSize(1);
   }
 
   @Test
   void staleVersionsAndCrossOwnerReadsDoNotExposeOrApproveContent() {
-    CandidateView first = candidates.prepare(lease, "ok", command(60, 40, null, null));
+    CandidateView first = candidates.prepareV2(lease, "ok", command(60, 40, null, null));
     CandidateView next =
-        candidates.prepare(lease, "updated", command(50, 50, first.candidateId(), 1));
+        candidates.prepareV2(lease, "updated", command(50, 50, first.candidateId(), 1));
     assertThat(
             candidates.request(lease, "ask-old", first.candidateId(), 1, first.digest()).proposal())
         .isNull();
@@ -155,7 +155,7 @@ class DocumentCandidateTest {
 
   @Test
   void revisionUsesExactReferenceAndKeepsTheOriginalTarget() {
-    CandidateView first = candidates.prepare(lease, "first-v2", command(60, 40, null, null));
+    CandidateView first = candidates.prepareV2(lease, "first-v2", command(60, 40, null, null));
     var ref =
         ModelReference.builder()
             .ref("opaque")
@@ -273,7 +273,7 @@ class DocumentCandidateTest {
                 .id("proposal")
                 .status("pending")
                 .build());
-    CandidateView first = candidates.prepare(lease, "ok", command(60, 40, null, null));
+    CandidateView first = candidates.prepareV2(lease, "ok", command(60, 40, null, null));
     var request =
         candidates.request(
             lease, "ask", first.candidateId(), first.candidateVersion(), first.digest());
@@ -294,23 +294,25 @@ class DocumentCandidateTest {
   @Test
   void revokedLeaseIsNeverTurnedIntoCorrectableContent() {
     doThrow(new BusinessException(ErrorCode.AGENT_LEASE_LOST)).when(tasks).fenced(any(), any());
-    assertThatThrownBy(() -> candidates.prepare(lease, "bad", command(70, 50, null, null)))
+    assertThatThrownBy(() -> candidates.prepareV2(lease, "bad", command(70, 50, null, null)))
         .isInstanceOf(BusinessException.class);
     assertThat(store.data).isEmpty();
   }
 
   @Test
   void lastInvalidCorrectionStopsDurablyAtTheCandidateBudget() {
-    var first = candidates.prepare(lease, "first", command(70, 50, null, null));
-    var second = candidates.prepare(lease, "second", command(71, 50, first.candidateId(), 1));
-    var third = candidates.prepare(lease, "third", command(72, 50, first.candidateId(), 2));
-    assertThat(third.status()).isEqualTo("repair_stopped");
+    var first = candidates.prepareV2(lease, "first", command(70, 50, null, null));
+    var second = candidates.prepareV2(lease, "second", command(71, 50, first.candidateId(), 1));
+    var third = candidates.prepareV2(lease, "third", command(72, 50, first.candidateId(), 2));
+    assertThat(third.status()).isEqualTo("needs_correction");
     assertThat(third.repairAttemptsRemaining()).isZero();
     assertThat(candidates.inspect(lease, first.candidateId(), 3).state())
-        .isEqualTo("repair_stopped");
-    assertThat(
-            candidates.prepare(lease, "fourth", command(60, 40, first.candidateId(), 3)).status())
-        .isEqualTo("repair_stopped");
+        .isEqualTo("needs_correction");
+    var fourth = candidates.prepareV2(lease, "fourth", command(60, 40, first.candidateId(), 3));
+    assertThat(fourth.issues())
+        .singleElement()
+        .satisfies(issue -> assertThat(issue.code()).isEqualTo("REPAIR_BUDGET_EXHAUSTED"));
+    assertThat(fourth.repairAttemptsRemaining()).isZero();
     assertThat(store.repairs).isEqualTo(2);
   }
 
@@ -333,7 +335,7 @@ class DocumentCandidateTest {
             .format("markdown")
             .body("```mermaid\nflowchart TD; A-->B\n```")
             .build();
-    var result = candidates.prepare(lease, "unvalidated-diagram", command);
+    var result = candidates.prepareV2(lease, "unvalidated-diagram", command);
     assertThat(result.status()).isEqualTo("needs_correction");
     assertThat(result.issues())
         .anySatisfy(issue -> assertThat(issue.code()).isEqualTo("ARTIFACT_PROOF_REQUIRED"));

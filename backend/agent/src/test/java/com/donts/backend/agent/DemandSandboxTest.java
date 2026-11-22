@@ -322,4 +322,58 @@ class DemandSandboxTest {
     assertThatThrownBy(demand::throwIfFailed).isSameAs(original);
     demand.close();
   }
+
+  @Test
+  void closeDoesNotWaitForSlowFactoryAndCleansUpLateCreatedSession() throws Exception {
+    var started = new java.util.concurrent.CountDownLatch(1);
+    var release = new java.util.concurrent.CountDownLatch(1);
+    var closed = new java.util.concurrent.CountDownLatch(1);
+    var lateSession = mock(E2bRunSession.class);
+    doAnswer(
+            ignored -> {
+              closed.countDown();
+              return null;
+            })
+        .when(lateSession)
+        .close();
+    var demand =
+        new DemandSandbox(
+            () -> {
+              started.countDown();
+              try {
+                if (!release.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                  throw new IllegalStateException("timed out waiting for close");
+                }
+              } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(interrupted);
+              }
+              return lateSession;
+            });
+    try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+      var pending =
+          executor.submit(
+              () -> {
+                try {
+                  demand.session();
+                  return null;
+                } catch (Throwable failure) {
+                  return failure;
+                }
+              });
+      assertThat(started.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+      demand.close();
+      assertThat(demand.isRunning()).isFalse();
+      assertThat(demand.current()).isEmpty();
+      release.countDown();
+      Throwable failure = pending.get(5, java.util.concurrent.TimeUnit.SECONDS);
+      assertThat(failure).isInstanceOf(java.util.concurrent.CancellationException.class);
+      assertThat(closed.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+      verify(lateSession, times(1)).close();
+      assertThat(demand.current()).isEmpty();
+    } finally {
+      release.countDown();
+      demand.close();
+    }
+  }
 }
