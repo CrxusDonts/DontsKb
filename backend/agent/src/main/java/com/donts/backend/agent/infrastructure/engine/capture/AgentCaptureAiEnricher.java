@@ -27,10 +27,14 @@ import io.agentscope.core.message.ImageBlock;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.message.TextBlock;
+import io.agentscope.core.message.ThinkingBlock;
 import io.agentscope.core.message.ToolResultBlock;
 import io.agentscope.core.model.ChatResponse;
 import io.agentscope.core.model.ExecutionConfig;
+import io.agentscope.core.model.GenerateOptions;
+import io.agentscope.core.model.Model;
 import io.agentscope.core.model.ModelHttpException;
+import io.agentscope.core.model.ToolSchema;
 import io.agentscope.core.permission.PermissionBehavior;
 import io.agentscope.core.permission.PermissionContextState;
 import io.agentscope.core.permission.PermissionMode;
@@ -39,6 +43,8 @@ import io.agentscope.core.tool.ToolBase;
 import io.agentscope.core.tool.ToolCallParam;
 import io.agentscope.core.tool.Toolkit;
 import io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel;
+import java.net.SocketTimeoutException;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -55,6 +61,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
@@ -218,6 +225,11 @@ public class AgentCaptureAiEnricher implements CaptureAiEnricher {
    * 模型输出无法解析为合法结构化 JSON 时的受控错误码。
    */
   private static final String ERROR_INVALID_MODEL_OUTPUT = "invalid_model_output";
+
+  /**
+   * 可安全回放 OpenAI Responses 推理项所需的加密元数据键名。
+   */
+  private static final String MD_REASONING_ENCRYPTED_CONTENT = "openai.reasoning.encrypted_content";
 
   /**
    * 表示图片能力不受支持的关键词列表。
@@ -486,8 +498,11 @@ public class AgentCaptureAiEnricher implements CaptureAiEnricher {
         createModel(
             config, apiKey, maxOutputTokens, reasoningEffort, sendTemperature, attemptTimeout);
     long blockMs =
-        Math.max(
-            1L, Math.min(attemptTimeout.plusSeconds(5).toMillis(), remainingMillis(deadlineNanos)));
+        tavily != null
+            ? Math.max(1L, remainingMillis(deadlineNanos))
+            : Math.max(
+                1L,
+                Math.min(attemptTimeout.plusSeconds(5).toMillis(), remainingMillis(deadlineNanos)));
     String rawOutput;
     try {
       rawOutput =
@@ -532,11 +547,12 @@ public class AgentCaptureAiEnricher implements CaptureAiEnricher {
     Msg userMessage = buildUserMessage(request, includeImages);
     RuntimeContext runtimeContext =
         RuntimeContext.builder().userId(request.ownerId()).sessionId(request.captureId()).build();
+    Model guardedModel = wrapForMultiTurnHistory(model);
     try (ReActAgent agent =
         ReActAgent.builder()
             .name("capture-enricher")
             .sysPrompt(SYSTEM_INSTRUCTION + "\n" + TOOL_USE_INSTRUCTION)
-            .model(model)
+            .model(guardedModel)
             .toolkit(toolkit)
             .permissionContext(permissionContext)
             .maxIters(MAX_TOOL_ITERS)
@@ -551,6 +567,72 @@ public class AgentCaptureAiEnricher implements CaptureAiEnricher {
           agent.call(List.of(userMessage), runtimeContext).block(Duration.ofMillis(blockMs));
       return reply == null || reply.getTextContent() == null ? "" : reply.getTextContent();
     }
+  }
+
+  private static Model wrapForMultiTurnHistory(Model delegate) {
+    return new Model() {
+      @Override
+      public Flux<ChatResponse> stream(
+          List<Msg> messages, List<ToolSchema> tools, GenerateOptions options) {
+        return delegate.stream(stripUnreplayableThinking(messages), tools, options);
+      }
+
+      @Override
+      public String getModelName() {
+        return delegate.getModelName();
+      }
+
+      @Override
+      public boolean supportsNativeStructuredOutput() {
+        return delegate.supportsNativeStructuredOutput();
+      }
+
+      @Override
+      public boolean supportsNativeStructuredOutputWithTools() {
+        return delegate.supportsNativeStructuredOutputWithTools();
+      }
+
+      @Override
+      public boolean supportsToolChoiceSpecific() {
+        return delegate.supportsToolChoiceSpecific();
+      }
+
+      @Override
+      public int getContextWindowSize() {
+        return delegate.getContextWindowSize();
+      }
+    };
+  }
+
+  private static List<Msg> stripUnreplayableThinking(List<Msg> messages) {
+    if (messages == null || messages.isEmpty()) {
+      return List.of();
+    }
+    List<Msg> filteredMessages = new ArrayList<>(messages.size());
+    for (Msg message : messages) {
+      if (message == null || message.getContent() == null) {
+        continue;
+      }
+      List<ContentBlock> kept = new ArrayList<>(message.getContent().size());
+      boolean changed = false;
+      for (ContentBlock block : message.getContent()) {
+        if (block instanceof ThinkingBlock thinking && !isReplayableThinking(thinking)) {
+          changed = true;
+          continue;
+        }
+        kept.add(block);
+      }
+      if (!kept.isEmpty()) {
+        filteredMessages.add(changed ? message.withContent(kept) : message);
+      }
+    }
+    return filteredMessages;
+  }
+
+  private static boolean isReplayableThinking(ThinkingBlock block) {
+    return block.getMetadata() != null
+        && block.getMetadata().get(MD_REASONING_ENCRYPTED_CONTENT) instanceof String encrypted
+        && !encrypted.isBlank();
   }
 
   private Toolkit buildTavilyToolkit(String ownerId, ResolvedTavily tavily) {
@@ -1097,7 +1179,9 @@ public class AgentCaptureAiEnricher implements CaptureAiEnricher {
     Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
     Throwable current = error;
     while (current != null && visited.add(current)) {
-      if (current instanceof TimeoutException) {
+      if (current instanceof TimeoutException
+          || current instanceof SocketTimeoutException
+          || current instanceof HttpTimeoutException) {
         return true;
       }
       current = current.getCause();
@@ -1149,11 +1233,22 @@ public class AgentCaptureAiEnricher implements CaptureAiEnricher {
 
   private void logControlledFailure(String captureId, Throwable failure) {
     Integer statusCode = extractStatusCode(failure);
+    Throwable root = rootCauseOf(failure);
     log.warn(
-        "收集卡片 AI 理解调用失败，captureId={}，异常={}，状态码={}",
+        "收集卡片 AI 理解调用失败，captureId={}，异常={}，根因={}，状态码={}",
         captureId,
         failure.getClass().getSimpleName(),
+        root.getClass().getSimpleName(),
         statusCode);
+  }
+
+  private static Throwable rootCauseOf(Throwable error) {
+    Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+    Throwable current = error;
+    while (current.getCause() != null && visited.add(current.getCause())) {
+      current = current.getCause();
+    }
+    return current;
   }
 
   private static void appendLabeledLine(StringBuilder out, String label, String value) {

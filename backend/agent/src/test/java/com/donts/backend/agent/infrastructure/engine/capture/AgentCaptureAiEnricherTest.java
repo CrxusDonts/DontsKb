@@ -957,4 +957,206 @@ class AgentCaptureAiEnricherTest {
     exchange.getResponseBody().write(bytes);
     exchange.close();
   }
+
+  @Test
+  void stripsUnencryptedThinkingBlocksAcrossMultiTurnToolCalls() throws Exception {
+    AtomicInteger turn = new AtomicInteger(0);
+    List<String> requestBodies = new CopyOnWriteArrayList<>();
+    HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext(
+        "/v1/responses",
+        exchange -> {
+          requestBodies.add(
+              new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+          if (turn.incrementAndGet() == 1) {
+            writeSseReasoningAndToolCallResponse(
+                exchange,
+                "call_ext_reasoning",
+                "tavily_extract",
+                "{\"urls\":[\"https://pi-visualizer-lemon.vercel.app/\"]}");
+            return;
+          }
+          String output =
+              JsonUtils.toJson(
+                  Map.of(
+                      "summary",
+                      "Pi Agent Loop 交互式架构可视化教程，拆解双层代理循环与上下文压缩机制。",
+                      "imageCaption",
+                      "null",
+                      "tags",
+                      List.of("AI-Agent", "可视化教程")));
+          writeSseTextResponse(exchange, output);
+        });
+    server.start();
+    try {
+      String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+      ModelProfileStore store = mock(ModelProfileStore.class);
+      ModelCredentials credentials = mock(ModelCredentials.class);
+      when(store.head(OWNER)).thenReturn(new ModelCatalogHead("personal", PROFILE_ID));
+      when(store.find(OWNER, PROFILE_ID))
+          .thenReturn(Optional.of(profile(true, false, baseUrl, false)));
+      when(store.configuration(OWNER, VERSION_ID)).thenReturn(Optional.of(config(baseUrl, true)));
+      when(credentials.decrypt(OWNER, VERSION_ID, "cipher-text")).thenReturn(API_KEY);
+
+      ToolServiceConnections toolServices = mock(ToolServiceConnections.class);
+      when(toolServices.current(OWNER, ToolServiceProvider.TAVILY))
+          .thenReturn(
+              Optional.of(
+                  new ToolServiceConnection(
+                      OWNER, ToolServiceProvider.TAVILY, "tvly-ver-1", "tvly-key", null)));
+      TavilyGateway tavilyGateway = mock(TavilyGateway.class);
+      when(tavilyGateway.execute(eq(OWNER), eq("tvly-ver-1"), any(), any(), any()))
+          .thenReturn(
+              new TavilyResponse(
+                  null,
+                  "ok",
+                  JsonUtils.toJson(
+                      Map.of(
+                          "sources",
+                          List.of(
+                              Map.of(
+                                  "url",
+                                  "https://pi-visualizer-lemon.vercel.app/",
+                                  "title",
+                                  "Pi Agent Loop — 交互式架构可视化教程",
+                                  "content",
+                                  "交互式拆解 Pi Coding Agent 的双层 Agent Loop 与非破坏性上下文压缩。"))))));
+
+      AgentCaptureAiEnricher enricher =
+          new AgentCaptureAiEnricher(
+              store, credentials, providerOf(toolServices), providerOf(tavilyGateway));
+
+      EnrichmentRequest request =
+          EnrichmentRequest.builder()
+              .ownerId(OWNER)
+              .captureId("cap-pi-viz")
+              .kind("link")
+              .title("pi-visualizer-lemon.vercel.app")
+              .rawText("https://pi-visualizer-lemon.vercel.app/")
+              .sourceUrl("https://pi-visualizer-lemon.vercel.app/")
+              .snapshotSiteName("pi-visualizer-lemon.vercel.app")
+              .build();
+
+      EnrichmentResult result = enricher.enrich(request);
+      assertThat(result.outcome()).isEqualTo(EnrichmentOutcome.READY);
+      assertThat(result.summary()).contains("Pi Agent Loop");
+      assertThat(result.tags()).containsExactly("AI-Agent", "可视化教程");
+      assertThat(requestBodies).hasSize(2);
+      assertThat(requestBodies.get(1))
+          .contains("function_call_output", "双层 Agent Loop")
+          .doesNotContain("先提取网页内容再做总结");
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  private static void writeSseReasoningAndToolCallResponse(
+      com.sun.net.httpserver.HttpExchange exchange,
+      String callId,
+      String toolName,
+      String argumentsJson)
+      throws IOException {
+    String reasoningSummaryDelta =
+        "event: response.reasoning_summary_text.delta\ndata: "
+            + JsonUtils.toJson(
+                Map.of(
+                    "type",
+                    "response.reasoning_summary_text.delta",
+                    "sequence_number",
+                    1,
+                    "output_index",
+                    0,
+                    "summary_index",
+                    0,
+                    "item_id",
+                    "rs_1",
+                    "delta",
+                    "先提取网页内容再做总结"))
+            + "\n\n";
+    String reasoningTextDelta =
+        "event: response.reasoning_text.delta\ndata: "
+            + JsonUtils.toJson(
+                Map.of(
+                    "type",
+                    "response.reasoning_text.delta",
+                    "sequence_number",
+                    2,
+                    "output_index",
+                    0,
+                    "content_index",
+                    0,
+                    "item_id",
+                    "rs_1",
+                    "delta",
+                    "调用 tavily_extract 读取网页"))
+            + "\n\n";
+    String added =
+        "event: response.output_item.added\ndata: "
+            + JsonUtils.toJson(
+                Map.of(
+                    "type",
+                    "response.output_item.added",
+                    "sequence_number",
+                    3,
+                    "output_index",
+                    1,
+                    "item",
+                    Map.of(
+                        "id",
+                        "fc_" + callId,
+                        "type",
+                        "function_call",
+                        "call_id",
+                        callId,
+                        "name",
+                        toolName,
+                        "arguments",
+                        "")))
+            + "\n\n";
+    String argsDelta =
+        "event: response.function_call_arguments.delta\ndata: "
+            + JsonUtils.toJson(
+                Map.of(
+                    "type",
+                    "response.function_call_arguments.delta",
+                    "sequence_number",
+                    4,
+                    "output_index",
+                    1,
+                    "item_id",
+                    "fc_" + callId,
+                    "delta",
+                    argumentsJson))
+            + "\n\n";
+    String completed =
+        "event: response.completed\ndata: "
+            + JsonUtils.toJson(
+                Map.of(
+                    "type",
+                    "response.completed",
+                    "sequence_number",
+                    5,
+                    "response",
+                    Map.of(
+                        "id",
+                        "resp_reasoning_tool_1",
+                        "object",
+                        "response",
+                        "created_at",
+                        1,
+                        "status",
+                        "completed",
+                        "model",
+                        "synthetic-model",
+                        "output",
+                        List.of())))
+            + "\n\n";
+    byte[] bytes =
+        (reasoningSummaryDelta + reasoningTextDelta + added + argsDelta + completed)
+            .getBytes(StandardCharsets.UTF_8);
+    exchange.getResponseHeaders().set("Content-Type", "text/event-stream");
+    exchange.sendResponseHeaders(200, bytes.length);
+    exchange.getResponseBody().write(bytes);
+    exchange.close();
+  }
 }
