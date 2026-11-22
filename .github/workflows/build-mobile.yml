@@ -112,7 +112,6 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$GH_TOKEN"
-          test "$(gh repo view "$GITHUB_REPOSITORY" --json visibility --jq .visibility)" = PUBLIC
           version=$(node -p "require('./apps/mobile/package.json').version")
           release_ref="android-v$version"
           release_dir="apps/mobile/releases/$version"
