@@ -183,12 +183,10 @@ try {
   const slow = await call(`conversations/${fixture.ordinary}/tasks`, {
     operationId: crypto.randomUUID(),
     goal: 'SLOW HISTORY_CONTROLLED 历史定位运行任务',
-    kind: 'agent',
   });
   const queued = await call(`conversations/${fixture.ordinary}/tasks`, {
     operationId: crypto.randomUUID(),
     goal: '排队中的历史定位任务',
-    kind: 'agent',
   });
   await page.goto(origin + '/agent?c=' + fixture.conversation);
   const history = await openHistory();

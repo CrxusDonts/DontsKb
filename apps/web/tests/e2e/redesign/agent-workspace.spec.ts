@@ -106,7 +106,6 @@ async function setupWorkspaceFixture(page: Page, baseURL: string) {
     goalRevision: 1,
     status: 'waiting_confirmation',
     modelId: 'fixture',
-    requestedKind: 'agent',
     kind: 'agent',
     plan: '',
     answer: '已生成交互式 HTML 报告和汇总表，并准备好文章更新提案。',

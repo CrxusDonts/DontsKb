@@ -12128,7 +12128,6 @@ components:
         - createdAt
         - updatedAt
         - kind
-        - requestedKind
         - plan
         - toolCalls
         - authorization
@@ -12200,10 +12199,6 @@ components:
           type: string
           enum:
             - agent
-        requestedKind:
-          type: string
-          description: 历史提交类型；新任务由数据库默认 agent，不再参与执行与幂等比较
-          enum: [agent]
         plan:
           type: string
         currentAction:
@@ -12231,8 +12226,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AgentMaterial'
-        rubric:
-          $ref: '#/components/schemas/AgentRubric'
         proposals:
           type: array
           items:
@@ -12382,18 +12375,6 @@ components:
           description: message_delta 的回答增量或 thinking_delta 的思考增量；思考按任务累计最多65536个UTF-8字节，超出后停止记录，任务继续执行。
         code:
           type: string
-        kind:
-          type: string
-          description: 历史类型解析事件迁移为 activity 后保留的执行类型，新事件不写入
-          enum: [answer, research, edit, collect, action]
-        reason:
-          type: string
-          minLength: 1
-          maxLength: 200
-          description: 历史类型解析事件迁移为 activity 后保留的判断理由，新事件不写入
-        fallback:
-          type: boolean
-          description: 历史类型解析事件迁移为 activity 后保留的回退标记，新事件不写入
         sandbox:
           $ref: '#/components/schemas/AgentSandboxEvent'
     AgentEvent:
@@ -12503,11 +12484,6 @@ components:
           type: string
           minLength: 1
           maxLength: 18000
-        kind:
-          type: string
-          enum: [agent]
-          default: agent
-          description: 可省略，仅接受 agent；五种旧类型只供历史任务读取
         contextDocumentIds:
           type: array
           maxItems: 5
@@ -12721,25 +12697,6 @@ components:
           anyOf:
             - $ref: '#/components/schemas/AgentMaterialCard'
             - type: 'null'
-    AgentRubric:
-      type: object
-      additionalProperties: false
-      required:
-        - covered
-        - grounded
-        - limitations
-        - missing
-      properties:
-        covered:
-          type: boolean
-        grounded:
-          type: boolean
-        limitations:
-          type: boolean
-        missing:
-          type: array
-          items:
-            type: string
     AgentMaterialPage:
       type: object
       additionalProperties: false

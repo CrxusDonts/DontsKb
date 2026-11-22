@@ -30,7 +30,7 @@ McpGateway保留原公开签名，目录和部署契约由CatalogProbes处理，
 
 ## 统一任务入口
 
-任务模型使用 `TaskKind.AGENT`（`kind = "agent"`）。`V4__architecture_evolution.sql` 将停用的校验表改名为 `agent_completion_checks_history` 并保留历史记录。迁移同时统一历史任务的类型、默认值和约束，公开契约使用 `[agent]`。`auto`、五种旧类型和未知值返回 400。
+任务模型统一使用 `TaskKind.AGENT`（`kind = "agent"`）；历史停用的 `agent_completion_checks_history` 表、旧 `requested_kind` / `rubric` 列以及创建任务请求里的 `kind` 字段已随 2026-11-22 V1 基线归并与 OpenAPI 清理一并移除。创建任务接口不再接受 `kind`（显式传入未知字段由 Jackson 严格校验返回 400）。
 显式页面与收集卡片可选，去重合计最多5个。受理后直接进入统一 `PERSONAL_AGENT_V2` harness，不再调用分类模型、不再产生 `kind_resolved` 事件，也不保留旧阶段分支或双轨工具。
 
 权威工具目录由 `DocumentReadTools`（`read_document`）、`BlockSourceTool`（`read_block_source`）、`ArtifactTools`（`prepare_document_artifact`、`inspect_document_artifact`）、`CandidateTools`（`get_document_capabilities`、`read_document_blocks`、`prepare_document_create`、`prepare_document_edit`、`inspect_document_candidate`、`apply_document_candidate`）、`McpTools`（`list_connection_tools`、`query_connection`）、`McpActionTools`（`list_connection_actions`、`prepare_connection_action`）及知识搜索/收集/沙箱/联网等固定目录构成：

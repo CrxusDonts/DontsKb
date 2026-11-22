@@ -106,7 +106,6 @@ export function createPersonalAgentApi(
       return backendData(
         await client.POST('/api/v1/agent/conversations/{id}/tasks', {
           params: { path: { id } },
-          // OpenAPI defaults are generated as required, but kind is optional on the wire.
           body: {
             operationId,
             goal,
@@ -116,7 +115,7 @@ export function createPersonalAgentApi(
             ...(skillIds?.length ? { skillIds } : {}),
             ...(expectedSelectionRevision !== undefined ? { expectedSelectionRevision } : {}),
             ...(workflow ? { workflow } : {}),
-          } as BackendComponents['schemas']['AgentCreateTask'],
+          },
         }),
       );
     },

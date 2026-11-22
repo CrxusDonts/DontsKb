@@ -92,12 +92,7 @@ class ModelProfilesPersistenceTest {
           insert.executeUpdate();
         }
       }
-      q.execute(
-          "INSERT INTO agent_model_settings(owner_id,revision,current_id) VALUES('"
-              + OWNER
-              + "',2,'"
-              + OLD2
-              + "')");
+      q.execute("INSERT INTO agent_model_settings(owner_id,revision) VALUES('" + OWNER + "',2)");
       q.execute(
           "INSERT INTO agent_model_profiles(id,owner_id,revision,name,current_version_id) VALUES('"
               + OLD2
@@ -295,12 +290,9 @@ class ModelProfilesPersistenceTest {
       try (var q = connection.createStatement();
           var r =
               q.executeQuery(
-                  "SELECT current_id, revision FROM agent_model_settings WHERE owner_id='"
-                      + OWNER
-                      + "'")) {
+                  "SELECT revision FROM agent_model_settings WHERE owner_id='" + OWNER + "'")) {
         assertThat(r.next()).isTrue();
-        assertThat(r.getString(1)).isEqualTo(OLD2);
-        assertThat(r.getLong(2)).isEqualTo(2);
+        assertThat(r.getLong(1)).isEqualTo(2);
       }
       assertThat(profilesStore.find(OWNER, b.id()).orElseThrow().name()).isEqualTo("B2");
       try (var q = connection.createStatement();

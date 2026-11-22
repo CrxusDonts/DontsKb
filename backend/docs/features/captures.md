@@ -1,12 +1,12 @@
 # 收集引擎 v2
 
-[文档导航](../README.md) · [收集接口片段](../contracts/capture-openapi.yaml) · [V12 增量迁移](../../backend-app/src/main/resources/db/migration/V12__capture_engine_v2.sql)
+[文档导航](../README.md) · [收集接口片段](../contracts/capture-openapi.yaml) · [V1 基线 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)
 
 `capture` 模块保存原始文字、网页链接、摘录、私有图片/附件引用，以及派生的网页正文快照、私有封面图缓存、后台 AI 理解摘要、双源标签（`user` / `ai`）与 flomo 式时间线轻追记，并支持一步转正为知识库正式 `schemaVersion=4` 页面。所有 HTTP 接口由 `CurrentActor` 从可信 Bearer 会话推导归属账号，统一返回 `{code,desc,data}` 与 `Cache-Control: no-store`，绝不泄露 `ownerId`、对象键、内部请求指纹或签名地址。
 
 ## 数据模型（8 张表）
 
-[V12__capture_engine_v2.sql](../../backend-app/src/main/resources/db/migration/V12__capture_engine_v2.sql) 删除旧收集箱表结构后重建以下 8 张表（不触碰 `agent` 模块的 `agent_capture_grants`）：
+原 `V12__capture_engine_v2.sql`（已于 2026-11-22 并入 [V1 基线 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)）删除旧收集箱表结构后重建以下 8 张表（不触碰 `agent` 模块的 `agent_capture_grants`）：
 
 | 表名 | 职责 | 关键字段与索引 |
 | --- | --- | --- |

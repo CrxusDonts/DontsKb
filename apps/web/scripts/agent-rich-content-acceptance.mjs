@@ -93,7 +93,6 @@ try {
   );
   await page.getByRole('button', { name: '发送', exact: true }).click();
   const task = (await (await sent).json()).data;
-  assert.equal(task.requestedKind, 'agent');
   const row = page.getByRole('log').locator(`[data-row-key="${task.id}"]`);
   await expect(row).toHaveAttribute('data-state', 'waiting_confirmation');
   const preview = row.getByRole('region', { name: '候选正文预览' });

@@ -56,7 +56,6 @@ it('never transfers an unknown decision to a different inline proposal or bypass
     goal: '修改两篇文章',
     goalRevision: 1,
     kind: 'agent',
-    requestedKind: 'agent',
     status: 'waiting_confirmation',
     modelId: 'model',
     plan: '',

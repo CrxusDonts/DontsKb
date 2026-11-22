@@ -171,7 +171,7 @@ class AgentSkillsIT extends BackendTestSupport {
 
   @Test
   void flywayV9CrudImportsOptimisticLockIsolationAndTaskMountingWorkEndToEnd() throws Exception {
-    // 1. 核验 Flyway V9 表存在且旧表未被破坏
+    // 1. 核验 Flyway 基线技能表存在且已清理废弃代码作品表
     try (Connection conn = database();
         PreparedStatement ps =
             conn.prepareStatement(
@@ -183,9 +183,7 @@ class AgentSkillsIT extends BackendTestSupport {
           tables.add(rs.getString(1));
         }
       }
-      assertThat(tables)
-          .containsExactlyInAnyOrder(
-              "agent_skills", "agent_skill_preferences", "agent_code_artifacts");
+      assertThat(tables).containsExactlyInAnyOrder("agent_skills", "agent_skill_preferences");
     }
 
     // 2. 未认证返回 401；内置技能列表、详情、按账号偏好开关、只读保护

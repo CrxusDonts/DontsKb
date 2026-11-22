@@ -44,14 +44,10 @@ public final class TaskSubmission {
   private final List<String> contextIds;
 
   public static TaskSubmission normalize(
-      String operationId,
-      String goal,
-      String kind,
-      List<String> documentIds,
-      List<String> captureIds) {
-    // 1. 按原有输入顺序校验目标与任务类型；未提供类型时采用个人助手。
+      String operationId, String goal, List<String> documentIds, List<String> captureIds) {
+    // 1. 按原有输入顺序校验目标；个人助手统一使用单轨 TaskKind.AGENT。
     String normalizedGoal = TaskPolicy.goal(goal);
-    TaskKind mode = kind == null ? TaskKind.AGENT : TaskKind.fromCode(kind);
+    TaskKind mode = TaskKind.AGENT;
 
     // 2. 规范化来源身份后合并、去重和排序，使幂等比较不受传入顺序影响。
     List<String> documents =

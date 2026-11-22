@@ -1,9 +1,11 @@
 package com.donts.backend.http;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
 import com.donts.backend.agent.application.task.dto.TaskView;
+import com.donts.backend.agent.interfaces.http.conversation.dto.CreateTaskRequest;
 import com.donts.backend.capture.application.dto.CaptureAssetView;
 import com.donts.backend.capture.application.dto.CaptureCardView;
 import com.donts.backend.capture.application.dto.CaptureCreateResult;
@@ -127,45 +129,49 @@ class OpenApiContractTest {
     try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {
       Map<?, ?> api = new Yaml(new SafeConstructor(new LoaderOptions())).load(source);
       Map<?, ?> schemas = (Map<?, ?>) ((Map<?, ?>) api.get("components")).get("schemas");
+      assertThat(schemas.containsKey("AgentRubric")).isFalse();
       Map<?, ?> createSchema = (Map<?, ?>) schemas.get("AgentCreateTask");
       assertThat((List<?>) createSchema.get("required"))
           .extracting(Object::toString)
           .doesNotContain("kind");
       Map<?, ?> createProperties = (Map<?, ?>) createSchema.get("properties");
-      Map<?, ?> createKind = (Map<?, ?>) createProperties.get("kind");
-      assertThat((List<?>) createKind.get("enum"))
-          .extracting(Object::toString)
-          .containsExactly("agent");
-      assertThat(createKind.get("default")).isEqualTo("agent");
+      assertThat(createProperties.containsKey("kind")).isFalse();
+      assertThatThrownBy(
+              () ->
+                  JsonUtils.fromJson(
+                      "{\"operationId\":\"00000000-0000-4000-8000-000000000001\",\"goal\":\"任务\",\"kind\":\"agent\"}",
+                      CreateTaskRequest.class))
+          .isInstanceOf(RuntimeException.class);
       Map<?, ?> taskProperties =
           (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentTask")).get("properties");
       assertThat((List<?>) ((Map<?, ?>) taskProperties.get("kind")).get("enum"))
           .extracting(Object::toString)
           .containsExactly("agent");
-      assertThat((List<?>) ((Map<?, ?>) taskProperties.get("requestedKind")).get("enum"))
+      assertThat(taskProperties.keySet())
           .extracting(Object::toString)
-          .containsExactly("agent");
+          .doesNotContain("requestedKind", "rubric");
       Map<?, ?> taskSchema = (Map<?, ?>) schemas.get("AgentTask");
       assertThat((List<?>) taskSchema.get("required"))
           .extracting(Object::toString)
-          .contains("requestedKind");
-      var task = TaskView.builder().kind("agent").requestedKind("agent").build();
+          .doesNotContain("requestedKind");
+      var task = TaskView.builder().kind("agent").build();
       Map<?, ?> json = JsonUtils.fromJson(JsonUtils.toJson(task), Map.class);
       assertThat(json.get("kind")).isEqualTo("agent");
-      assertThat(json.get("requestedKind")).isEqualTo("agent");
-      var payload = EventPayload.builder().kind("edit").reason("修改文章").fallback(false).build();
-      assertThat(JsonUtils.toJson(payload))
-          .isEqualTo("{\"kind\":\"edit\",\"reason\":\"修改文章\",\"fallback\":false}");
-      assertThat(JsonUtils.fromJson(JsonUtils.toJson(payload), EventPayload.class))
-          .isEqualTo(payload);
+      assertThat(json.containsKey("requestedKind")).isFalse();
       assertThat(JsonUtils.fromJson("{\"text\":\"旧事件\"}", EventPayload.class).text())
           .isEqualTo("旧事件");
+      assertThatThrownBy(
+              () ->
+                  JsonUtils.fromJson(
+                      "{\"kind\":\"edit\",\"reason\":\"修改文章\",\"fallback\":false}",
+                      EventPayload.class))
+          .isInstanceOf(RuntimeException.class);
       Map<?, ?> eventProperties =
           (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentEvent")).get("properties");
       assertThat((List<?>) ((Map<?, ?>) eventProperties.get("kind")).get("enum"))
           .extracting(Object::toString)
           .contains("thinking_delta", "message_delta", "activity")
-          .doesNotContain("kind_resolved");
+          .doesNotContain("kind_resolved", "code_artifact_ready", "code_artifact_failed");
       var thinking = new EventPayload(null, "思考增量", null);
       assertThat(JsonUtils.toJson(thinking)).isEqualTo("{\"text\":\"思考增量\"}");
       assertThat(JsonUtils.fromJson(JsonUtils.toJson(thinking), EventPayload.class))
@@ -174,7 +180,7 @@ class OpenApiContractTest {
           (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentEventPayload")).get("properties");
       assertThat(payloadProperties.keySet())
           .extracting(Object::toString)
-          .contains("kind", "reason", "fallback");
+          .doesNotContain("kind", "reason", "fallback");
     }
   }
 

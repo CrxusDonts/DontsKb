@@ -68,7 +68,7 @@ agent/{ownerId}/
 
 以下旧迁移编号均已并入当前 [V1 基线](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)，仅记录切片来源：V40 受控寻址/临时对象、V41 授权/沙箱/作品/预算、V42 检查点/命令/清理租约、V43 个人技能、V44 查询及过期索引、V45 孤立临时上传的受控扫描索引、V46 唯一目的地与上传完结状态/部分索引、V47 检查点到期领取、读取索引、严格预算指标和 200 字符调用 ID（检查点操作带前缀最多 240）；V48移除逐任务开关约束，按真实使用激活预算。后续严格追加增量迁移，不改写已应用迁移：
 
-- [V6 增量迁移](../../backend-app/src/main/resources/db/migration/V6__agent_sandbox_workspace_evolution.sql)：新增 `agent_tool_service_versions.allow_internet`（含 Tavily 禁用检查约束）、`agent_workspace_outputs` 表与查询索引；为 `agent_sandbox_runs` 增加 `conversation_id`、`idle_until`、`allow_internet` 列与 `idle` 状态，更新包含 `idle` 的 `agent_sandbox_owner_slot` 局部唯一索引、`agent_sandbox_cleanup` 索引并新增 `agent_sandbox_idle_lookup` 索引；在 `agent_events_kind_check` 新增 `workspace_output` 与 `sandbox_command`。
+- 原 V6 增量（已于 2026-11-22 并入 [V1 基线](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)）：新增 `agent_tool_service_versions.allow_internet`（含 Tavily 禁用检查约束）、`agent_workspace_outputs` 表与查询索引；为 `agent_sandbox_runs` 增加 `conversation_id`、`idle_until`、`allow_internet` 列与 `idle` 状态，更新包含 `idle` 的 `agent_sandbox_owner_slot` 局部唯一索引、`agent_sandbox_cleanup` 索引并新增 `agent_sandbox_idle_lookup` 索引；在 `agent_events_kind_check` 新增 `workspace_output` 与 `sandbox_command`。
 
 ## 本地配置与模板
 

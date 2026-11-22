@@ -20,7 +20,6 @@ const task = {
   status: 'running' as const,
   modelId: 'm',
   kind: 'agent' as const,
-  requestedKind: 'agent' as const,
   plan: '',
   toolCalls: 0,
   authorization: 1,

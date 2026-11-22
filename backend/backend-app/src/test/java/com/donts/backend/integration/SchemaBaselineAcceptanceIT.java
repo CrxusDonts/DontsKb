@@ -50,11 +50,11 @@ class SchemaBaselineAcceptanceIT {
       assertThat(rows.getLong(1)).isZero();
     }
     Files.writeString(
-        increments.resolve("V3__acceptance_increment.sql"),
+        increments.resolve("V2__acceptance_increment.sql"),
         "CREATE TABLE baseline_increment_probe(id integer PRIMARY KEY);\n");
     var upgraded = flyway("classpath:db/migration", "filesystem:" + increments).load();
-    assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(2);
-    assertThat(upgraded.info().current().getVersion().getVersion()).isEqualTo("3");
+    assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(1);
+    assertThat(upgraded.info().current().getVersion().getVersion()).isEqualTo("2");
     upgraded.validate();
     assertThat(upgraded.migrate().migrationsExecuted).isZero();
   }

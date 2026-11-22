@@ -53,7 +53,7 @@
 正文资源只持有私有assetId和说明；确认写入时按可信owner一次批量校验，当前及不可变历史资源引用与正文/搜索同事务提交，CAS失败不改引用。手工附件列表独立，移除正文引用不能删除历史或字节；详情见[正文资源](docs/features/content-assets.md)。
 - 不打印、提交或覆盖真实凭据与 `.env`；不复制旧仓库数据库、附件或生产配置。
 - 不删除或重建已有数据库、容器、卷，不重启 Docker Desktop。测试只能清理自己创建的临时资源。
-- 2026-11-15 经用户明确授权，将旧 V1–V67 中的 64 份迁移一次性归并为 [V1 初始 schema](backend-app/src/main/resources/db/migration/V1__initial_schema.sql)，仅支持全新空库；后续变更从 V2 起只加增量迁移，不再改写已应用基线。旧迁移链的数据库不能直接启动当前 V1，禁止自动 repair、baselineOnMigrate、改写 Flyway history 或清库适配；不对旧库运行本仓库测试或迁移。文章迁入仅使用已准备的 articles.sql，owner 与私有附件映射见[运维边界](docs/operations.md#新-v1-基线与文章迁入)。
+- 2026-11-22 经用户明确授权，在 2026-11-15 V1–V67 归并基础上继续清理 10 张零调用历史表与废弃列/约束，将 V1–V13 一次性归并为 [V1 初始 schema](backend-app/src/main/resources/db/migration/V1__initial_schema.sql)，仅支持全新空库；后续变更从 V2 起只加增量迁移，不再改写已应用基线。旧迁移链的数据库不能直接启动当前 V1，禁止自动 repair、baselineOnMigrate、改写 Flyway history 或清库适配；不对旧库运行本仓库测试或迁移。文章迁入仅使用已准备的 articles.sql，owner 与私有附件映射见[运维边界](docs/operations.md#新-v1-基线与文章迁入)。
 - 新认证契约可重新设计；凭据不进入 URL、对象存储或日志，服务端使用可信身份，私有资源检查实际业务归属。不得仅凭模型或客户端自报的身份授权。
 
 ## 验证与交付

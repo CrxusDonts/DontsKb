@@ -127,11 +127,6 @@ public class TaskRow {
   private String kind;
 
   /**
-   * 历史提交类型投影；新任务使用数据库默认值，不参与执行与幂等比较。
-   */
-  private String requestedKind;
-
-  /**
    * 准入时排序后的来源标识 JSON，用于核对幂等请求是否一致。
    */
   private String contextIds;
@@ -285,7 +280,6 @@ public class TaskRow {
         .historyTurns(historyTurns)
         .historyOmitted(historyOmitted)
         .kind(kind)
-        .requestedKind(requestedKind)
         .plan(plan)
         .currentAction(currentAction)
         .toolCalls(toolCalls)

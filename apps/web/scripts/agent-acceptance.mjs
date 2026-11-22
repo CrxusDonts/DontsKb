@@ -146,7 +146,6 @@ async function send(goal) {
     task = snapshot.tasks.findLast(item => item.goal === goal);
     assert.ok(task, 'Created task must exist in authoritative snapshot');
   }
-  assert.equal(task.requestedKind, 'agent');
   return page.getByRole('log').locator(`[data-row-key="${task.id}"]`);
 }
 let conversation;
@@ -176,7 +175,6 @@ async function seed(target, goal, extra = {}) {
   const task = await call(target, `conversations/${conversation}/tasks`, {
     operationId: crypto.randomUUID(),
     goal,
-    kind: 'agent',
     ...extra,
   });
   return target.getByRole('log').locator(`[data-row-key="${task.id}"]`);

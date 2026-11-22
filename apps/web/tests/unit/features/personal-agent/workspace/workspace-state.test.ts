@@ -22,7 +22,6 @@ function makeTask(overrides: Partial<PersonalTask> = {}): PersonalTask {
     goalRevision: 1,
     status: 'completed',
     modelId: 'm1',
-    requestedKind: 'agent',
     kind: 'agent',
     plan: '',
     toolCalls: 2,

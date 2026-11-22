@@ -38,7 +38,6 @@ class MybatisTaskStoreResumableTest {
     row.setStatus("completed");
     row.setModelId("model");
     row.setKind("agent");
-    row.setRequestedKind("agent");
     row.setPlan("");
     row.setSandboxJson(
         "{\"status\":\"closed\",\"outcome\":\"completed\",\"resumable\":false,\"executionStatus\":\"succeeded\"}");

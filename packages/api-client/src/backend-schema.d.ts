@@ -4697,11 +4697,6 @@ export interface components {
             updatedAt: string;
             /** @enum {string} */
             kind: "agent";
-            /**
-             * @description 历史提交类型；新任务由数据库默认 agent，不再参与执行与幂等比较
-             * @enum {string}
-             */
-            requestedKind: "agent";
             plan: string;
             /** @description 当前展示阶段；model为模型请求，preparing:工具名为生成调用参数（尚未执行），其他工具名为已预留的执行尝试；不代表成功 */
             currentAction?: string;
@@ -4715,7 +4710,6 @@ export interface components {
             /** @description 当前轮的额度和实际尝试；旧轮次为 null */
             executionUsage?: components["schemas"]["AgentExecutionUsage"] | null;
             materials: components["schemas"]["AgentMaterial"][];
-            rubric?: components["schemas"]["AgentRubric"];
             proposals: components["schemas"]["AgentProposal"][];
             sandbox?: components["schemas"]["AgentSandboxTask"];
             /** @description 任务挂载的本地上传资产元数据，供历史刷新后工作台「输入」视图展示 */
@@ -4791,15 +4785,6 @@ export interface components {
             /** @description message_delta 的回答增量或 thinking_delta 的思考增量；思考按任务累计最多65536个UTF-8字节，超出后停止记录，任务继续执行。 */
             text?: string;
             code?: string;
-            /**
-             * @description 历史类型解析事件迁移为 activity 后保留的执行类型，新事件不写入
-             * @enum {string}
-             */
-            kind?: "answer" | "research" | "edit" | "collect" | "action";
-            /** @description 历史类型解析事件迁移为 activity 后保留的判断理由，新事件不写入 */
-            reason?: string;
-            /** @description 历史类型解析事件迁移为 activity 后保留的回退标记，新事件不写入 */
-            fallback?: boolean;
             sandbox?: components["schemas"]["AgentSandboxEvent"];
         };
         AgentEvent: {
@@ -4861,12 +4846,6 @@ export interface components {
             /** Format: uuid */
             operationId: string;
             goal: string;
-            /**
-             * @description 可省略，仅接受 agent；五种旧类型只供历史任务读取
-             * @default agent
-             * @enum {string}
-             */
-            kind: "agent";
             /** @description 显式选择并在受理时冻结；agent 可选；页面与卡片去重合计最多5个 */
             contextDocumentIds?: string[];
             contextCaptureIds?: string[];
@@ -4943,12 +4922,6 @@ export interface components {
             captureId: string | null;
             externalSource: string | null;
             card?: components["schemas"]["AgentMaterialCard"] | null;
-        };
-        AgentRubric: {
-            covered: boolean;
-            grounded: boolean;
-            limitations: boolean;
-            missing: string[];
         };
         AgentMaterialPage: {
             material: components["schemas"]["AgentMaterial"];

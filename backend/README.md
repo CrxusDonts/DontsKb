@@ -68,7 +68,7 @@ python3 scripts/dev.py run
 curl --fail http://127.0.0.1:8080/health/ready
 ```
 
-当前 [V1 初始 schema](backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 仅支持全新空数据库；2026-11-15 经用户明确授权归并旧 V1–V67 的 64 份迁移，后续变更从 V2 起增量追加。已应用旧链的开发库不能直接运行当前版本，也不会自动 repair、修改 Flyway history 或清库；新库与文章导入边界见[运维说明](docs/operations.md#新-v1-基线与文章迁入)。
+当前 [V1 初始 schema](backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 仅支持全新空数据库；2026-11-22 经用户明确授权在旧 V1–V67 归并基础上清理 10 张零调用历史表与废弃列/约束，并将 V1–V13 归并为单一基线，后续变更从 V2 起增量追加。已应用旧链的开发库不能直接运行当前版本，也不会自动 repair、修改 Flyway history 或清库；新库与文章导入边界见[运维说明](docs/operations.md#新-v1-基线与文章迁入)。
 
 开发脚本自动生成本地中间件凭据，保存于 Git 忽略的 `.local/` 目录，重复启动保留已有配置与数据。手工配置、端口调整和 IDE 调试见[开发指南](docs/development.md)。
 

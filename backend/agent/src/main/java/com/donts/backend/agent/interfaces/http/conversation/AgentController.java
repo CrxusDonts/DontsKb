@@ -53,7 +53,6 @@ public class AgentController {
             id,
             request.operationId(),
             request.goal(),
-            request.kind(),
             request.contextDocumentIds(),
             request.contextCaptureIds(),
             request.executionInputs(),

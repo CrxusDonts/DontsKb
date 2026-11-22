@@ -123,7 +123,6 @@ class SandboxHttpContractTest {
             eq("compute"),
             isNull(),
             isNull(),
-            isNull(),
             argThat(options -> options.inputAssetIds().isEmpty()),
             isNull(),
             isNull(),

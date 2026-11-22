@@ -87,44 +87,35 @@ public class AgentService {
   }
 
   public TaskView submit(
-      String id, String operationId, String goal, String kind, List<String> contextDocumentIds) {
-    return submit(id, operationId, goal, kind, contextDocumentIds, List.of());
+      String id, String operationId, String goal, List<String> contextDocumentIds) {
+    return submit(id, operationId, goal, contextDocumentIds, List.of());
   }
 
   public TaskView submit(
       String id,
       String operationId,
       String goal,
-      String kind,
       List<String> contextDocumentIds,
       List<String> contextCaptureIds) {
     return submit(
-        id,
-        operationId,
-        goal,
-        kind,
-        contextDocumentIds,
-        contextCaptureIds,
-        ExecutionInputs.empty());
+        id, operationId, goal, contextDocumentIds, contextCaptureIds, ExecutionInputs.empty());
   }
 
   public TaskView submit(
       String id,
       String operationId,
       String goal,
-      String kind,
       List<String> contextDocumentIds,
       List<String> contextCaptureIds,
       ExecutionInputs executionInputs) {
     return submit(
-        id, operationId, goal, kind, contextDocumentIds, contextCaptureIds, executionInputs, null);
+        id, operationId, goal, contextDocumentIds, contextCaptureIds, executionInputs, null);
   }
 
   public TaskView submit(
       String id,
       String operationId,
       String goal,
-      String kind,
       List<String> contextDocumentIds,
       List<String> contextCaptureIds,
       ExecutionInputs executionInputs,
@@ -133,7 +124,6 @@ public class AgentService {
         id,
         operationId,
         goal,
-        kind,
         contextDocumentIds,
         contextCaptureIds,
         executionInputs,
@@ -145,7 +135,6 @@ public class AgentService {
       String id,
       String operationId,
       String goal,
-      String kind,
       List<String> contextDocumentIds,
       List<String> contextCaptureIds,
       ExecutionInputs executionInputs,
@@ -155,7 +144,6 @@ public class AgentService {
         id,
         operationId,
         goal,
-        kind,
         contextDocumentIds,
         contextCaptureIds,
         executionInputs,
@@ -168,7 +156,6 @@ public class AgentService {
       String id,
       String operationId,
       String goal,
-      String kind,
       List<String> contextDocumentIds,
       List<String> contextCaptureIds,
       ExecutionInputs executionInputs,
@@ -180,7 +167,7 @@ public class AgentService {
     // 1. 捕获可信身份并规范化完整输入，后续归属和幂等判断只使用此快照。
     SessionReference session = identity.capture();
     TaskSubmission submission =
-        TaskSubmission.normalize(operationId, goal, kind, contextDocumentIds, contextCaptureIds);
+        TaskSubmission.normalize(operationId, goal, contextDocumentIds, contextCaptureIds);
     if (workflow != null) {
       if (!submission.contextIds().isEmpty()
           || !options.equals(ExecutionInputs.empty())

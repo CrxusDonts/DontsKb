@@ -391,11 +391,11 @@ public interface AgentMapper {
   void actionInsert(String task, String operation, String kind, long revision, String instruction);
 
   @Update(
-      "UPDATE agent_tasks SET goal=#{goal},goal_revision=goal_revision+1,rubric=NULL,session_digest=#{digest},updated_at=now() WHERE id=#{task}")
+      "UPDATE agent_tasks SET goal=#{goal},goal_revision=goal_revision+1,session_digest=#{digest},updated_at=now() WHERE id=#{task}")
   void steer(String task, String goal, String digest);
 
   @Update(
-      "UPDATE agent_tasks SET status='queued',answer=NULL,blocker=NULL,rubric=NULL,current_action=NULL,execution_outcome=NULL,updated_at=now() WHERE id=#{task}")
+      "UPDATE agent_tasks SET status='queued',answer=NULL,blocker=NULL,current_action=NULL,execution_outcome=NULL,updated_at=now() WHERE id=#{task}")
   void requeue(String task);
 
   @Update(

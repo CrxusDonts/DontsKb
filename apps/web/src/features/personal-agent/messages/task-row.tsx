@@ -274,19 +274,6 @@ export const TaskRow = memo(function TaskRow({
           onAdjust={task.workflow ? undefined : onAdjust}
         />
       ))}
-      {task.rubric ? (
-        <details className="mt-3 text-xs text-kb-fg-muted">
-          <summary className="min-h-11 cursor-pointer content-center">模型完成自检</summary>
-          <p>
-            目标覆盖：{task.rubric.covered ? '通过' : '有缺口'} · 材料依据：{task.rubric.grounded ? '通过' : '待核实'} ·
-            限制说明：{task.rubric.limitations ? '通过' : '缺失'}
-          </p>
-          {task.rubric.missing.map((item, index) => (
-            <p key={`${index}:${item}`}>{item}</p>
-          ))}
-          <p>这是模型自检，不证明语义正确。</p>
-        </details>
-      ) : null}
       {selected ? (
         <MaterialViewer
           key={selected}

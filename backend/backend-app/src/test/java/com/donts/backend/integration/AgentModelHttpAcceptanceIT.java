@@ -74,13 +74,7 @@ class AgentModelHttpAcceptanceIT {
             "/api/v1/agent/conversations/" + conversation + "/tasks",
             token,
             JsonUtils.toJson(
-                Map.of(
-                    "operationId",
-                    UUID.randomUUID().toString(),
-                    "goal",
-                    "没有模型不能执行",
-                    "kind",
-                    "agent")));
+                Map.of("operationId", UUID.randomUUID().toString(), "goal", "没有模型不能执行")));
     assertThat(refused.statusCode()).isEqualTo(503);
     assertThat(JsonUtils.fromJson(refused.body(), Map.class).get("code"))
         .isEqualTo("agent_model_unavailable");
@@ -167,14 +161,7 @@ class AgentModelHttpAcceptanceIT {
         .isEqualTo(409);
     assertThat(request("GET", endpoint, otherToken, null).statusCode()).isEqualTo(404);
     assertThat(request("GET", endpoint, null, null).statusCode()).isEqualTo(401);
-    var taskBody =
-        Map.of(
-            "operationId",
-            UUID.randomUUID().toString(),
-            "goal",
-            "HTTP projection",
-            "kind",
-            "agent");
+    var taskBody = Map.of("operationId", UUID.randomUUID().toString(), "goal", "HTTP projection");
     var enqueued =
         request(
             "POST",

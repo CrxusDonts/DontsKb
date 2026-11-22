@@ -30,7 +30,6 @@ const task: PersonalTask = {
   goalRevision: 1,
   status: 'completed',
   kind: 'agent',
-  requestedKind: 'agent',
   modelId: 'm',
 
   answer:

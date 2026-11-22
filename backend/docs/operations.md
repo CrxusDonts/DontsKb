@@ -59,7 +59,7 @@ API，不获得桶、对象键、签名 URL 或存储凭据。
 
 ## 新 V1 基线与文章迁入
 
-2026-11-15 经用户明确授权，旧 V1–V67 中的 64 份 Flyway 迁移一次性归并为 [V1 初始 schema](../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)，只支持全新空库；后续变更从 V2 起增量追加。已应用旧迁移链的库不能直接启动此版本。应用和部署流程不自动 repair、启用 baselineOnMigrate、改写 Flyway history 或清库；已有开发库、生产库和其备份均保留原样。旧链备份如需恢复，应先使用与其迁移历史相匹配的原版本，不能直接用当前 V1 接管。
+2026-11-22 经用户明确授权，在 2026-11-15 V1–V67 归并基础上清理 10 张零调用历史表与废弃列/约束，并将 Flyway V1–V13 一次性归并为 [V1 初始 schema](../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)，只支持全新空库；后续变更从 V2 起增量追加。已应用旧迁移链的库不能直接启动此版本。应用和部署流程不自动 repair、启用 baselineOnMigrate、改写 Flyway history 或清库；已有开发库、生产库和其备份均保留原样。旧链备份如需恢复，应先使用与其迁移历史相匹配的原版本，不能直接用当前 V1 接管。
 
 文章迁入采用已准备的 `articles.sql`，不将旧 Node 库或旧 Java 迁移历史作为新库 schema。实施时先明确新的专用 Java 空库，使用当前 JAR 执行 V1 并创建新 owner，再停写核实目标 owner 的真实 ID，将转换 SQL 的 owner 映射绑定到该账号后导入。导入是独立的数据操作，不属于 Flyway，也不复制旧账号、会话或 Agent 凭据。初始化、20 篇文章导入和部署已获本轮授权；仍须核对空目标、真实 owner、制品 SHA 与公网行为，实际结果另行记录。
 

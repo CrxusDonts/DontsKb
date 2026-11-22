@@ -403,49 +403,47 @@ class UnifiedAgentIT extends BackendTestSupport {
             .get("id")
             .asString();
     String path = "/api/v1/agent/conversations/" + conversation + "/tasks";
-    for (boolean explicit : List.of(false, true)) {
-      var input = new LinkedHashMap<String, Object>();
-      input.put("operationId", UUID.randomUUID().toString());
-      input.put("goal", "无需额外复核即可回答");
-      if (explicit) input.put("kind", "agent");
-      var response = request("POST", path, token, input);
-      assertThat(response.statusCode()).isEqualTo(202);
-      var task = responseData(response);
-      assertThat(task.get("kind").asString()).isEqualTo("agent");
-      assertThat(responseData(request("POST", path, token, input)).get("id"))
-          .isEqualTo(task.get("id"));
-      await()
-          .atMost(Duration.ofSeconds(30))
-          .untilAsserted(
-              () -> {
-                var snapshot =
-                    responseData(
-                        request(
-                            "GET",
-                            "/api/v1/agent/conversations/" + conversation + "/snapshot",
-                            token,
-                            null));
-                JsonNode current = null;
-                for (JsonNode item : snapshot.get("tasks"))
-                  if (item.get("id").equals(task.get("id"))) current = item;
-                assertThat(current).isNotNull();
-                assertThat(current.get("status").asString()).isEqualTo("completed");
-                assertThat(current.get("answer").asString()).isEqualTo("直接完成的回答");
-                assertThat(current.get("modelRequests").asInt()).isEqualTo(1);
-              });
-    }
+    var input = new LinkedHashMap<String, Object>();
+    input.put("operationId", UUID.randomUUID().toString());
+    input.put("goal", "无需额外复核即可回答");
+    var response = request("POST", path, token, input);
+    assertThat(response.statusCode()).isEqualTo(202);
+    var task = responseData(response);
+    assertThat(task.get("kind").asString()).isEqualTo("agent");
+    assertThat(task.has("requestedKind")).isFalse();
+    assertThat(responseData(request("POST", path, token, input)).get("id"))
+        .isEqualTo(task.get("id"));
+    await()
+        .atMost(Duration.ofSeconds(30))
+        .untilAsserted(
+            () -> {
+              var snapshot =
+                  responseData(
+                      request(
+                          "GET",
+                          "/api/v1/agent/conversations/" + conversation + "/snapshot",
+                          token,
+                          null));
+              JsonNode current = null;
+              for (JsonNode item : snapshot.get("tasks"))
+                if (item.get("id").equals(task.get("id"))) current = item;
+              assertThat(current).isNotNull();
+              assertThat(current.get("status").asString()).isEqualTo("completed");
+              assertThat(current.get("answer").asString()).isEqualTo("直接完成的回答");
+              assertThat(current.get("modelRequests").asInt()).isEqualTo(1);
+            });
     for (String kind :
-        List.of("auto", "answer", "research", "edit", "collect", "action", "unknown")) {
-      var response =
+        List.of("agent", "auto", "answer", "research", "edit", "collect", "action", "unknown")) {
+      var rejected =
           request(
               "POST",
               path,
               token,
               Map.of("operationId", UUID.randomUUID().toString(), "goal", "必须拒绝", "kind", kind));
-      assertThat(response.statusCode()).isEqualTo(400);
-      assertThat(JSON.readTree(response.body()).get("code").asString()).isEqualTo("invalid_input");
+      assertThat(rejected.statusCode()).isEqualTo(400);
+      assertThat(JSON.readTree(rejected.body()).get("code").asString()).isEqualTo("invalid_input");
     }
-    assertThat(requests).hasSize(2);
+    assertThat(requests).hasSize(1);
     for (JsonNode payload : requests) {
       Set<String> names = new HashSet<>();
       for (JsonNode tool : payload.get("tools"))
@@ -624,7 +622,7 @@ class UnifiedAgentIT extends BackendTestSupport {
   }
 
   @Test
-  void initialSchemaRejectsRemovedTaskAndEventKindsWithoutChangingValidHistory() throws Exception {
+  void initialSchemaRejectsRemovedTaskAndEventKindsAndDropsLegacySchema() throws Exception {
     String name = "unified_schema_probe";
     try (var connection = database();
         var sql = connection.createStatement()) {
@@ -634,12 +632,51 @@ class UnifiedAgentIT extends BackendTestSupport {
     Flyway.configure()
         .dataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword())
         .locations("classpath:db/migration")
-        .target("3")
         .load()
         .migrate();
     try (var connection =
             DriverManager.getConnection(url, POSTGRES.getUsername(), POSTGRES.getPassword());
         var sql = connection.createStatement()) {
+      for (String droppedTable :
+          List.of(
+              "agent_code_artifacts",
+              "agent_code_files",
+              "agent_code_operations",
+              "agent_code_skill_bindings",
+              "agent_code_skill_operations",
+              "agent_code_skills",
+              "agent_code_versions",
+              "agent_completion_checks",
+              "agent_completion_checks_history",
+              "agent_model_settings_operations",
+              "blog_static_builds")) {
+        try (var checkTable =
+            sql.executeQuery("SELECT to_regclass('public." + droppedTable + "')")) {
+          assertThat(checkTable.next()).isTrue();
+          assertThat(checkTable.getString(1)).as("table %s", droppedTable).isNull();
+        }
+      }
+      for (String[] droppedColumn :
+          List.of(
+              new String[] {"agent_model_settings", "legacy_profile_id"},
+              new String[] {"agent_model_settings", "current_id"},
+              new String[] {"agent_task_capabilities", "legacy"},
+              new String[] {"agent_tasks", "rubric"},
+              new String[] {"agent_tasks", "requested_kind"},
+              new String[] {"agent_workspace_outputs", "promoted_code_artifact_id"})) {
+        try (var checkColumn =
+            sql.executeQuery(
+                "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='"
+                    + droppedColumn[0]
+                    + "' AND column_name='"
+                    + droppedColumn[1]
+                    + "'")) {
+          assertThat(checkColumn.next()).isTrue();
+          assertThat(checkColumn.getInt(1))
+              .as("column %s.%s", droppedColumn[0], droppedColumn[1])
+              .isZero();
+        }
+      }
       sql.execute(
           "INSERT INTO identity_accounts(id,username,password_hash) VALUES ('migration-owner','migration-owner','not-a-login-password')");
       sql.execute(
@@ -648,59 +685,15 @@ class UnifiedAgentIT extends BackendTestSupport {
           "INSERT INTO model_connections(id,provider,endpoint,credential_ref) VALUES ('m','openai-compatible','https://example.invalid','server-primary')");
       sql.execute(
           "INSERT INTO configured_models(id,connection_id,model_name,config_version) VALUES ('m','m','test','v')");
-      for (String kind : List.of("agent", "answer", "research", "edit", "collect", "action")) {
-        try (var insert =
-            connection.prepareStatement(
-                "INSERT INTO agent_tasks(id,conversation_id,owner_id,operation_id,session_digest,goal,original_goal,status,model_id,model_version,kind,requested_kind) VALUES (?,'c','migration-owner',?,'digest','目标','目标','queued','m','v',?,?)")) {
-          insert.setString(1, kind);
-          insert.setString(2, kind);
-          insert.setString(3, kind);
-          insert.setString(4, kind);
-          insert.executeUpdate();
-        }
-      }
       sql.execute(
-          "INSERT INTO agent_events(event_id,conversation_id,task_id,sequence,kind,payload) VALUES ('valid-history','c','answer',1,'activity','{\"kind\":\"answer\",\"reason\":\"历史判断\",\"fallback\":false}')");
+          "INSERT INTO agent_tasks(id,conversation_id,owner_id,operation_id,session_digest,goal,original_goal,status,model_id,model_version,kind) VALUES ('agent','c','migration-owner','agent','digest','目标','目标','queued','m','v','agent')");
+      sql.execute(
+          "INSERT INTO agent_events(event_id,conversation_id,task_id,sequence,kind,payload) VALUES ('valid-history','c','agent',1,'activity','{}')");
       sql.execute(
           "INSERT INTO agent_events(event_id,conversation_id,task_id,sequence,kind,payload) VALUES ('valid-thinking','c','agent',2,'thinking_delta','{\"text\":\"思考\"}')");
-      sql.execute(
-          "INSERT INTO agent_runs(id,task_id,fencing,status,lease_until) VALUES ('valid-run','answer',1,'completed',now())");
-      sql.execute(
-          "INSERT INTO agent_completion_checks(id,task_id,run_id,goal_revision,rubric,draft) VALUES ('valid-check','answer','valid-run',1,'{\"covered\":true}','历史草稿')");
-    }
-    Flyway.configure()
-        .dataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword())
-        .locations("classpath:db/migration")
-        .load()
-        .migrate();
-    try (var connection =
-            DriverManager.getConnection(url, POSTGRES.getUsername(), POSTGRES.getPassword());
-        var sql = connection.createStatement()) {
-      try (var checkTable =
-          sql.executeQuery("SELECT to_regclass('public.agent_completion_checks')")) {
-        assertThat(checkTable.next()).isTrue();
-        assertThat(checkTable.getString(1)).isNull();
-      }
-      try (var archived =
-          sql.executeQuery(
-              "SELECT task_id,run_id,draft,rubric->>'covered' FROM agent_completion_checks_history WHERE id='valid-check'")) {
-        assertThat(archived.next()).isTrue();
-        assertThat(archived.getString(1)).isEqualTo("answer");
-        assertThat(archived.getString(2)).isEqualTo("valid-run");
-        assertThat(archived.getString(3)).isEqualTo("历史草稿");
-        assertThat(archived.getString(4)).isEqualTo("true");
-        assertThat(archived.next()).isFalse();
-      }
-      try (var results = sql.executeQuery("SELECT id,kind,requested_kind FROM agent_tasks")) {
-        int count = 0;
-        while (results.next()) {
-          assertThat(results.getString(2)).isEqualTo("agent");
-          assertThat(results.getString(3)).isEqualTo("agent");
-          count++;
-        }
-        assertThat(count).isEqualTo(6);
-      }
-      for (String invalid : List.of("kind_resolved", "auto", "unknown")) {
+      for (String invalid :
+          List.of(
+              "kind_resolved", "auto", "unknown", "code_artifact_ready", "code_artifact_failed")) {
         try (var update =
             connection.prepareStatement(
                 "UPDATE agent_events SET kind=? WHERE event_id='valid-history'")) {
@@ -710,39 +703,20 @@ class UnifiedAgentIT extends BackendTestSupport {
                   SQLException.class, error -> assertThat(error.getSQLState()).isEqualTo("23514"));
         }
       }
-      for (String column : List.of("kind", "requested_kind")) {
-        for (String invalid :
-            List.of("answer", "research", "edit", "collect", "action", "auto", "unknown")) {
-          assertThatThrownBy(
-                  () ->
-                      sql.executeUpdate(
-                          "UPDATE agent_tasks SET "
-                              + column
-                              + "='"
-                              + invalid
-                              + "' WHERE id='agent'"))
-              .isInstanceOfSatisfying(
-                  SQLException.class, error -> assertThat(error.getSQLState()).isEqualTo("23514"));
-        }
+      for (String invalid :
+          List.of("answer", "research", "edit", "collect", "action", "auto", "unknown")) {
+        assertThatThrownBy(
+                () ->
+                    sql.executeUpdate(
+                        "UPDATE agent_tasks SET kind='" + invalid + "' WHERE id='agent'"))
+            .isInstanceOfSatisfying(
+                SQLException.class, error -> assertThat(error.getSQLState()).isEqualTo("23514"));
       }
-      try (var results = sql.executeQuery("SELECT id,kind,requested_kind FROM agent_tasks")) {
-        int count = 0;
-        while (results.next()) {
-          assertThat(results.getString(2)).isEqualTo("agent");
-          assertThat(results.getString(3)).isEqualTo("agent");
-          count++;
-        }
-        assertThat(count).isEqualTo(6);
-      }
-      try (var event =
-          sql.executeQuery(
-              "SELECT kind,payload::text FROM agent_events WHERE event_id='valid-history'")) {
-        assertThat(event.next()).isTrue();
-        assertThat(event.getString(1)).isEqualTo("activity");
-        assertThat(JSON.readTree(event.getString(2)))
-            .isEqualTo(
-                JSON.readTree("{\"kind\":\"answer\",\"reason\":\"历史判断\",\"fallback\":false}"));
-        assertThat(event.next()).isFalse();
+      try (var results = sql.executeQuery("SELECT id,kind FROM agent_tasks")) {
+        assertThat(results.next()).isTrue();
+        assertThat(results.getString(1)).isEqualTo("agent");
+        assertThat(results.getString(2)).isEqualTo("agent");
+        assertThat(results.next()).isFalse();
       }
       try (var event =
           sql.executeQuery(

@@ -51,22 +51,16 @@ class EmailUsernameMigrationIT {
   }
 
   @Test
-  void incrementAllowsAtSignWithoutChangingOldAccountOrWeakeningOtherConstraints()
-      throws Exception {
-    assertThat(flyway("1").migrate().migrationsExecuted).isEqualTo(1);
+  void baselineSchemaAllowsAtSignWithoutWeakeningOtherUsernameConstraints() throws Exception {
+    var baseline = flyway("1");
+    assertThat(baseline.migrate().migrationsExecuted).isEqualTo(1);
+    baseline.validate();
+    assertThat(baseline.migrate().migrationsExecuted).isZero();
     try (var connection =
         DriverManager.getConnection(
             url(), required("TEST_DATABASE_USER"), required("TEST_DATABASE_PASSWORD"))) {
       insert(connection, "retained-owner", "retained-owner");
       String original = oldAccount(connection);
-      assertThatThrownBy(() -> insert(connection, "before-increment", "owner@example.test"))
-          .isInstanceOfSatisfying(
-              SQLException.class, error -> assertThat(error.getSQLState()).isEqualTo("23514"));
-      var upgraded = flyway("2");
-      assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(1);
-      upgraded.validate();
-      assertThat(upgraded.migrate().migrationsExecuted).isZero();
-      assertThat(oldAccount(connection)).isEqualTo(original);
       insert(connection, "email-owner", "owner@example.test");
       assertThatThrownBy(() -> insert(connection, "duplicate-owner", "owner@example.test"))
           .isInstanceOfSatisfying(

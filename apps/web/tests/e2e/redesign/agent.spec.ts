@@ -97,7 +97,6 @@ async function fixture(page: Page, running = false) {
     goalRevision: 1,
     status: running ? 'running' : 'completed',
     modelId: 'fixture',
-    requestedKind: 'agent',
     kind: 'agent',
     plan: '',
 
@@ -532,7 +531,6 @@ test('05-04 messages: sources, queued inline edit, follow-latest, and responsive
     goalRevision: revision,
     status: 'completed',
     modelId: 'fixture',
-    requestedKind: 'agent',
     kind: 'agent',
     plan: '',
 
@@ -732,7 +730,6 @@ test('05-05 proposal cards: comparison focus, draft adjustment, original approva
     goalRevision: 1,
     status: 'waiting_confirmation',
     modelId: 'fixture',
-    requestedKind: 'agent',
     kind: 'agent',
     plan: '',
 
@@ -936,7 +933,6 @@ test('05-05 task banners: queued edit, cancellation, new-budget resume and stopp
     conversationId: firstId,
     goalRevision: 1,
     modelId: 'fixture',
-    requestedKind: 'agent',
     kind: 'agent',
     plan: '',
 
@@ -1319,7 +1315,6 @@ test('execution timeline interleaves narration, preserves failed attempts, loads
     goal: '生成 MySQL 架构图',
     goalRevision: 1,
     kind: 'agent',
-    requestedKind: 'agent',
     modelId: 'fixture',
     modelRequests: 2,
     toolCalls: 2,
