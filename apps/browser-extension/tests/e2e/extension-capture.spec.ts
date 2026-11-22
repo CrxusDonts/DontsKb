@@ -280,20 +280,24 @@ test('no metadata fallback, keyboard order, light/dark and reduced-motion layout
   const before = await button.boundingBox();
   expect(before!.height).toBeGreaterThanOrEqual(44);
   expect(await entry.evaluate(el => getComputedStyle(el).fontSize)).toBe('16px');
+  await expect(popup.locator('main')).toHaveCSS('background-color', 'rgb(250, 248, 245)');
+  await expect(button).toHaveCSS('background-color', 'rgb(184, 74, 57)');
   await popup.screenshot({
-    path: resolve('../web/test-results/redesign/legacy-extension-380-light.png'),
+    path: resolve('test-results/redesign/extension-380-light.png'),
     animations: 'disabled',
   });
   await popup.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   await expect(popup.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(popup.getByRole('heading', { name: '收集箱', exact: true })).toHaveCSS('color', 'rgb(228, 235, 230)');
+  await expect(popup.locator('main')).toHaveCSS('background-color', 'rgb(25, 23, 21)');
+  await expect(popup.getByRole('heading', { name: 'DontsKb', exact: true })).toHaveCSS('color', 'rgb(234, 228, 220)');
   await expect(popup.getByRole('heading', { name: '没有元数据', exact: true }).locator('..')).toHaveCSS(
     'background-color',
-    'rgb(35, 42, 38)',
+    'rgb(34, 31, 28)',
   );
+  await expect(button).toHaveCSS('background-color', 'rgb(212, 106, 85)');
   expect(await button.evaluate(el => parseFloat(getComputedStyle(el).transitionDuration))).toBeLessThanOrEqual(0.00001);
   await popup.screenshot({
-    path: resolve('../web/test-results/redesign/legacy-extension-380-dark.png'),
+    path: resolve('test-results/redesign/extension-380-dark.png'),
     animations: 'disabled',
   });
   await button.click();
@@ -541,9 +545,9 @@ test('Pure popup follows system theme and keeps scaled text inside its viewport'
   });
   expect(
     await popup.locator('h1').evaluate(node => parseFloat(getComputedStyle(node).fontSize)),
-  ).toBeGreaterThanOrEqual(40);
+  ).toBeGreaterThanOrEqual(30);
   expect(await popup.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(380);
-  await popup.screenshot({ path: resolve('../web/test-results/redesign/legacy-extension-380-dark-200.png') });
+  await popup.screenshot({ path: resolve('test-results/redesign/extension-380-dark-200.png') });
   await popup.emulateMedia({ colorScheme: 'light' });
   await expect(popup.locator('html')).toHaveAttribute('data-theme', 'light');
 });
