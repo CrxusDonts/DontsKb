@@ -71,7 +71,7 @@ export function OutputActionBar({
     <TooltipProvider>
       <div
         aria-label="产物操作"
-        className="flex shrink-0 flex-wrap items-center gap-1.5 border-t border-kb-line bg-kb-surface px-3 py-2"
+        className="flex shrink-0 flex-wrap items-center gap-1.5 border-t border-kb-line bg-kb-panel px-3 py-2"
       >
         <Button size="sm" variant="secondary" disabled={downloading} onClick={() => void handleDownload()}>
           <Download aria-hidden />

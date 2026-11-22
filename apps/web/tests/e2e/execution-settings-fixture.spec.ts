@@ -16,7 +16,7 @@ test('synthetic light, dark, narrow and loading motion', async ({ page }, info) 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
   await page.goto('/tests/e2e/fixtures/execution-settings.html?loading');
   await page.getByRole('button', { name: '展开执行限制' }).click();
-  const pulse = page.getByRole('status', { name: '正在读取执行限制' }).locator('.motion-safe\\:animate-pulse').first();
+  const pulse = page.getByRole('status', { name: '正在读取执行限制' }).locator('.kb-skeleton').first();
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   expect(await pulse.evaluate(el => getComputedStyle(el).animationName)).not.toBe('none');
   await page.emulateMedia({ reducedMotion: 'reduce' });

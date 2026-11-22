@@ -73,7 +73,7 @@ function CompactDocumentChrome(props: WorkspaceShellProps) {
         </Button>
       </header>
       {['offline', 'conflict', 'storage-error'].includes(props.saveStatus ?? '') && props.saveStatusDescription ? (
-        <p role="status" className="my-3 text-sm leading-6 text-danger">
+        <p role="status" className="my-3 text-sm leading-6 text-kb-danger">
           {props.saveStatusDescription}
         </p>
       ) : null}
@@ -84,7 +84,7 @@ function CompactDocumentChrome(props: WorkspaceShellProps) {
         {props.editor}
       </div>
       {history ? (
-        <details className="mt-8 border-t border-subtle pt-4">
+        <details className="mt-8 border-t border-kb-line pt-4">
           <summary>版本历史</summary>
           {history}
         </details>
@@ -293,7 +293,7 @@ function AuthenticatedToolPage({
     : undefined;
   return (
     <main
-      className="tool-plugin min-h-dvh bg-kb-subtle text-kb-fg"
+      className="tool-plugin min-h-dvh bg-kb-paper text-kb-fg"
       onClickCapture={event => {
         if (
           search.mode !== 'inbox' ||
@@ -315,7 +315,7 @@ function AuthenticatedToolPage({
     >
       {search.mode === 'editor' ? (
         <div
-          className="tool-document-navigation flex justify-between gap-2 border-0 border-b border-solid border-kb-line px-4 py-2"
+          className="tool-document-navigation flex justify-between gap-2 border-0 border-b border-solid border-kb-line bg-kb-sidebar px-4 py-2"
           aria-label="文章操作"
         >
           <Button variant="ghost" type="button" onClick={() => void returnToSearch()}>
@@ -334,7 +334,7 @@ function AuthenticatedToolPage({
         </div>
       ) : (
         <nav
-          className="tool-navigation flex flex-wrap items-center gap-1 border-0 border-b border-solid border-kb-line bg-kb-shell-from px-4 py-2.5 [&_button]:min-h-8 [&_button]:px-[9px] [&_button]:py-[5px] [&_button]:text-xs"
+          className="tool-navigation flex flex-wrap items-center gap-1 border-0 border-b border-solid border-kb-line bg-kb-sidebar px-4 py-2.5 [&_button]:min-h-8 [&_button]:px-[9px] [&_button]:py-[5px] [&_button]:text-xs"
           aria-label="知识库工具"
         >
           <Button variant="ghost" type="button" onClick={() => void returnToSearch()}>
@@ -410,7 +410,7 @@ function AuthenticatedToolPage({
             {items.map(item => (
               <li key={item.id}>
                 <button
-                  className="tool-result-open grid min-w-0 flex-1 cursor-pointer gap-[5px] rounded-lg border-0 bg-transparent px-2.5 py-3.5 text-left text-inherit hover:bg-kb-tint"
+                  className="tool-result-open grid min-w-0 flex-1 cursor-pointer gap-[5px] rounded-kb-control border-0 bg-transparent px-2.5 py-3.5 text-left text-inherit hover:bg-kb-tint"
                   type="button"
                   onClick={event => {
                     if (event.metaKey || event.ctrlKey) openDocumentWindow(item.id, item.title);
@@ -433,7 +433,7 @@ function AuthenticatedToolPage({
             ))}
           </ul>
           {!items.length && !(search.q?.trim() ? results.isPending : tree.isPending) ? (
-            <p className="text-muted">{search.q?.trim() ? '未找到匹配文章' : '还没有文章，写下第一个想法。'}</p>
+            <p className="text-kb-fg-muted">{search.q?.trim() ? '未找到匹配文章' : '还没有文章，写下第一个想法。'}</p>
           ) : null}
         </section>
       )}

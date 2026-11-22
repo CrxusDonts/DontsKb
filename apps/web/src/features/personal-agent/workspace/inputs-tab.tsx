@@ -173,7 +173,7 @@ export function InputsTab({
 
   return (
     <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden">
-      <div className="max-h-56 min-w-0 shrink-0 space-y-3 overflow-y-auto border-b border-kb-line bg-kb-surface px-4 py-3">
+      <div className="max-h-56 min-w-0 shrink-0 space-y-3 overflow-y-auto border-b border-kb-line bg-kb-panel px-4 py-3">
         {inputAssets.length > 0 && (
           <section aria-label="本地上传文件" className="space-y-1.5">
             <h3 className="m-0 text-[11px] font-medium text-kb-fg-faint">本地上传文件（{inputAssets.length}）</h3>
@@ -190,7 +190,7 @@ export function InputsTab({
                       className={`flex w-full cursor-pointer items-center gap-2 rounded-kb-control border px-2.5 py-1.5 text-left text-xs transition-colors pointer-coarse:min-h-11 ${
                         isSelected
                           ? 'border-kb-primary/30 bg-kb-tint text-kb-tint-fg'
-                          : 'border-kb-line bg-kb-subtle/60 text-kb-fg hover:bg-kb-subtle'
+                          : 'border-kb-line bg-kb-surface text-kb-fg hover:border-kb-line-strong hover:bg-kb-sidebar'
                       }`}
                     >
                       <Icon aria-hidden className="size-3.5 shrink-0" />
@@ -220,7 +220,7 @@ export function InputsTab({
                       className={`flex w-full cursor-pointer items-center gap-2 rounded-kb-control border px-2.5 py-1.5 text-left text-xs transition-colors pointer-coarse:min-h-11 ${
                         isSelected
                           ? 'border-kb-primary/30 bg-kb-tint text-kb-tint-fg'
-                          : 'border-kb-line bg-kb-subtle/60 text-kb-fg hover:bg-kb-subtle'
+                          : 'border-kb-line bg-kb-surface text-kb-fg hover:border-kb-line-strong hover:bg-kb-sidebar'
                       }`}
                     >
                       <Icon aria-hidden className="size-3.5 shrink-0" />
@@ -252,7 +252,7 @@ export function InputsTab({
                       className={`flex w-full cursor-pointer items-center gap-2 rounded-kb-control border px-2.5 py-1.5 text-left text-xs transition-colors pointer-coarse:min-h-11 ${
                         isSelected
                           ? 'border-kb-primary/30 bg-kb-tint text-kb-tint-fg'
-                          : 'border-kb-line bg-kb-subtle/60 text-kb-fg hover:bg-kb-subtle'
+                          : 'border-kb-line bg-kb-surface text-kb-fg hover:border-kb-line-strong hover:bg-kb-sidebar'
                       }`}
                     >
                       <Icon aria-hidden className="size-3.5 shrink-0" />
@@ -267,7 +267,7 @@ export function InputsTab({
         )}
       </div>
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto bg-kb-subtle/50 px-4 py-3">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto bg-kb-panel px-4 py-3">
         {activeSelected?.kind === 'asset' ? (
           <PreviewRouter
             key={activeSelected.item.assetId}

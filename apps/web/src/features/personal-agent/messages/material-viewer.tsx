@@ -103,7 +103,7 @@ export function MaterialCardView({
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-0.5 text-sm leading-6">
         {summary && (
-          <section className="rounded-kb-control border border-kb-line bg-kb-subtle/50 p-3.5">
+          <section className="rounded-kb-card border border-kb-line bg-kb-sidebar p-3.5">
             <p className="m-0 whitespace-pre-wrap break-words text-sm leading-7 text-kb-fg">{summary}</p>
           </section>
         )}
@@ -119,7 +119,7 @@ export function MaterialCardView({
               return (
                 <li
                   key={`${itemUrl ?? domain ?? title ?? 'item'}-${index}`}
-                  className="rounded-kb-control border border-kb-line bg-kb-subtle/40 p-3.5"
+                  className="rounded-kb-card border border-kb-line bg-kb-paper p-3.5"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
@@ -162,13 +162,13 @@ export function MaterialCardView({
         )}
 
         {rawText && (
-          <details className="rounded-kb-control border border-kb-line bg-kb-subtle/30">
+          <details className="overflow-hidden rounded-kb-control border border-kb-line bg-kb-sidebar">
             <summary className="cursor-pointer select-none px-3 py-2 text-xs font-medium text-kb-fg-muted hover:text-kb-fg">
               查看冻结原文
             </summary>
             <pre
               aria-label="冻结原文"
-              className="m-0 max-h-80 overflow-auto border-t border-kb-line p-3 whitespace-pre-wrap break-words font-mono text-xs leading-6 text-kb-fg"
+              className="m-0 max-h-80 overflow-auto border-t border-kb-line bg-kb-paper p-3 whitespace-pre-wrap break-words font-mono text-xs leading-6 text-kb-fg"
             >
               {rawText}
             </pre>

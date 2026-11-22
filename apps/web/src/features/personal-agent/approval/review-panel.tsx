@@ -116,8 +116,8 @@ export function ReviewPanel({
     ? `${create ? '新建' : '修改'}《${create ? detail.afterTitle : detail.beforeTitle}》`
     : proposal.summary;
   return (
-    <section aria-label="审阅文章" className="flex min-h-0 min-w-0 flex-1 flex-col bg-kb-surface text-kb-fg">
-      <header className="flex shrink-0 items-center gap-3 border-b border-kb-line px-4 py-3">
+    <section aria-label="审阅文章" className="flex min-h-0 min-w-0 flex-1 flex-col bg-kb-paper text-kb-fg">
+      <header className="flex shrink-0 items-center gap-3 border-b border-kb-line bg-kb-sidebar px-4 py-3">
         <h2 className="m-0 min-w-0 flex-1 pr-6 text-base font-semibold">{title}</h2>
         <Button variant="ghost" size="sm" onClick={onClose}>
           返回对话
@@ -248,7 +248,7 @@ export function ReviewPanel({
           {error}
         </p>
       )}
-      <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-kb-line px-4 py-3">
+      <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-kb-line bg-kb-sidebar px-4 py-3">
         {onAdjust && (status === 'pending' || status === 'conflicted') && (
           <Button variant="ghost" size="sm" disabled={busy} onClick={onAdjust}>
             {status === 'conflicted' ? '重新准备' : '调整要求'}

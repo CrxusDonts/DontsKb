@@ -42,7 +42,7 @@ export function AgentModelControl({
           aria-busy={choice.pending || undefined}
           aria-describedby={choice.error && !choice.pending ? errorId : undefined}
           disabled={choice.pending || disabled}
-          className="h-8 min-w-0 max-w-full shrink gap-1 rounded-full px-2.5 text-xs font-normal text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg [[data-theme=dark]_&]:hover:bg-kb-surface/70"
+          className="h-7 min-w-0 max-w-full shrink gap-1.5 rounded-kb-menu-item border border-kb-line bg-kb-sidebar px-2.5 text-xs font-normal text-kb-fg-muted hover:border-kb-line-strong hover:bg-kb-hover hover:text-kb-fg"
         >
           {choice.pending && <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />}
           <span className="max-w-28 truncate @[420px]:max-w-44">{choice.label}</span>

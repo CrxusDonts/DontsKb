@@ -83,12 +83,12 @@ export function AgentHistory({
       <Button
         variant="ghost"
         disabled={busy}
-        className="h-9 w-full justify-start gap-2 rounded-kb-control border border-kb-control/80 bg-kb-surface/90 px-2.5 text-[13px] font-medium text-kb-fg shadow-kb-card transition-colors duration-(--kb-dur-fast) hover:bg-kb-surface [[data-theme=dark]_&]:border-kb-control [[data-theme=dark]_&]:bg-kb-subtle/90 [[data-theme=dark]_&]:hover:bg-kb-subtle"
+        className="h-8 w-full justify-start gap-2 rounded-kb-control border border-kb-line bg-kb-paper px-2.5 text-[13px] font-medium text-kb-fg transition-colors duration-(--kb-dur-fast) hover:border-kb-line-strong hover:bg-kb-surface"
         onClick={onCreate}
       >
         <span
           aria-hidden
-          className="inline-flex size-5 shrink-0 items-center justify-center rounded-md bg-kb-tint text-kb-tint-fg"
+          className="inline-flex size-5 shrink-0 items-center justify-center rounded-kb-menu-item bg-kb-tint text-kb-tint-fg"
         >
           <Plus className="size-3.5" />
         </span>
@@ -109,7 +109,7 @@ export function AgentHistory({
               setQuery(e.target.value);
               setSearchGroups({});
             }}
-            className="h-8 rounded-kb-control border-kb-line/70 bg-kb-surface/60 pl-8 pr-7 text-xs placeholder:text-kb-fg-faint focus-visible:bg-kb-surface [[data-theme=dark]_&]:bg-kb-surface/35 [[data-theme=dark]_&]:focus-visible:bg-kb-surface/80"
+            className="h-8 rounded-kb-control border-kb-line bg-kb-paper pl-8 pr-7 text-xs placeholder:text-kb-fg-faint focus-visible:bg-kb-surface"
           />
           {query && (
             <button
@@ -138,7 +138,7 @@ export function AgentHistory({
               aria-expanded={expanded}
               aria-controls={`${contentId}-${i}`}
               onClick={() => toggleGroup(i)}
-              className="mb-0.5 mt-2 h-6 w-full justify-start gap-1 rounded-md px-1.5 text-[11px] font-medium tracking-wide text-kb-fg-faint hover:bg-kb-surface/40 hover:text-kb-fg-muted [[data-theme=dark]_&]:hover:bg-kb-surface/30"
+              className="mb-0.5 mt-2 h-6 w-full justify-start gap-1 rounded-kb-menu-item px-1.5 text-[11px] font-medium tracking-wide text-kb-fg-faint hover:bg-kb-hover hover:text-kb-fg-muted"
             >
               <ChevronRight
                 aria-hidden
@@ -157,17 +157,15 @@ export function AgentHistory({
                 <div
                   key={c.id}
                   className={cn(
-                    'rounded-[9px] transition-colors duration-(--kb-dur-fast)',
-                    selectedId === c.id
-                      ? 'bg-kb-surface/95 shadow-kb-card [[data-theme=dark]_&]:bg-kb-subtle/95'
-                      : 'hover:bg-kb-surface/50 [[data-theme=dark]_&]:hover:bg-kb-subtle/50',
+                    'rounded-kb-menu-item transition-colors duration-(--kb-dur-fast)',
+                    selectedId === c.id ? 'bg-kb-tint/70' : 'hover:bg-kb-hover',
                   )}
                 >
                   <Button
                     variant="ghost"
                     className={cn(
-                      'h-8 w-full justify-start rounded-[9px] px-2.5 text-[13px] hover:bg-transparent',
-                      selectedId === c.id ? 'font-semibold text-kb-fg' : 'font-normal text-kb-fg/90',
+                      'h-8 w-full justify-start rounded-kb-menu-item px-2.5 text-[13px] hover:bg-transparent',
+                      selectedId === c.id ? 'font-medium text-kb-fg' : 'font-normal text-kb-fg/90',
                     )}
                     aria-current={selectedId === c.id ? 'page' : undefined}
                     onClick={() => onSelect(c.id)}
@@ -264,7 +262,7 @@ function AttentionHint({
           ? '有任务正在处理'
           : `${targets.length} 项处理中`;
   const style = cn(
-    'mx-2 mb-1.5 mt-0.5 h-6 justify-start gap-1.5 rounded-full px-2.5 text-[11.5px] font-medium pointer-coarse:min-h-11',
+    'mx-2 mb-1.5 mt-0.5 h-6 justify-start gap-1.5 rounded-kb-menu-item px-2 text-[11.5px] font-medium pointer-coarse:min-h-11',
     kind === 'approval'
       ? 'bg-kb-warning-tint text-kb-warning hover:bg-kb-warning-tint/80'
       : queued

@@ -560,7 +560,7 @@ export function SkillEditorDialog({
                       )}
                       <ul
                         aria-label="附带文件列表"
-                        className="m-0 max-h-[300px] list-none space-y-1 overflow-y-auto rounded-kb-control border border-kb-line bg-kb-subtle p-1.5"
+                        className="m-0 max-h-[300px] list-none space-y-1 overflow-y-auto rounded-kb-control border border-kb-line bg-kb-sidebar p-1.5"
                       >
                         {filteredFiles.length === 0 ? (
                           <li className="px-2 py-4 text-center text-xs text-kb-fg-faint">无匹配文件</li>
@@ -573,10 +573,10 @@ export function SkillEditorDialog({
                                   type="button"
                                   aria-current={active ? 'true' : undefined}
                                   onClick={() => setSelectedFilePath(file.path)}
-                                  className={`flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-[8px] border-0 px-2 py-1.5 text-left text-xs transition-colors pointer-coarse:min-h-11 ${
+                                  className={`flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-kb-menu-item border-0 px-2 py-1.5 text-left text-xs transition-colors pointer-coarse:min-h-11 ${
                                     active
-                                      ? 'bg-kb-surface font-medium text-kb-fg shadow-kb-card'
-                                      : 'bg-transparent text-kb-fg-muted hover:text-kb-fg'
+                                      ? 'bg-kb-tint font-medium text-kb-tint-fg'
+                                      : 'bg-transparent text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg'
                                   }`}
                                 >
                                   <FileCode2 aria-hidden className="size-3.5 shrink-0 text-kb-primary" />

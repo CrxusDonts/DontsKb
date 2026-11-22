@@ -697,11 +697,16 @@ function AgentConversationContent({
     />
   );
   return (
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-kb-surface text-kb-fg [html[data-platform=mobile]_&]:pb-[max(var(--mobile-safe-bottom,0px),var(--mobile-keyboard-overlap,0px))] [&_svg]:shrink-0 [&_svg]:size-4">
+    <div
+      className={cn(
+        'relative flex min-h-0 min-w-0 flex-1 flex-col text-kb-fg [html[data-platform=mobile]_&]:pb-[max(var(--mobile-safe-bottom,0px),var(--mobile-keyboard-overlap,0px))] [&_svg]:shrink-0 [&_svg]:size-4',
+        layout === 'page' ? 'bg-kb-paper' : 'bg-kb-panel',
+      )}
+    >
       {locationNotice && !(agent.error && !snapshotReady) && (
         <div
           role="status"
-          className="mx-3 mt-2 flex items-center gap-2 rounded-kb-control border border-kb-line bg-kb-subtle/80 px-3 py-2 text-xs text-kb-fg-muted sm:mx-4"
+          className="mx-3 mt-2 flex items-center gap-2 rounded-kb-control border border-kb-line bg-kb-sidebar px-3 py-2 text-xs text-kb-fg-muted sm:mx-4"
         >
           <span className="flex-1">{locationNotice}</span>
           {onClearFocus && (
@@ -714,7 +719,7 @@ function AgentConversationContent({
       {agent.error && (
         <div
           role="alert"
-          className="mx-3 mt-2 flex items-center gap-2 rounded-kb-control border border-kb-danger/25 bg-kb-danger-tint/70 px-3 py-2 text-xs text-kb-fg sm:mx-4"
+          className="mx-3 mt-2 flex items-center gap-2 rounded-kb-control border border-kb-danger/25 bg-kb-danger-tint px-3 py-2 text-xs text-kb-fg sm:mx-4"
         >
           <span className="flex-1">{agent.error}</span>
           <Button size="sm" variant="secondary" onClick={agent.retry}>
@@ -726,7 +731,7 @@ function AgentConversationContent({
         <div
           role="status"
           aria-label="正在连接对话"
-          className="mx-3 mt-2 flex items-center gap-2 rounded-kb-control border border-kb-line bg-kb-subtle/80 px-3 py-1.5 text-xs text-kb-fg-muted sm:mx-4"
+          className="mx-3 mt-2 flex items-center gap-2 rounded-kb-control border border-kb-line bg-kb-sidebar px-3 py-1.5 text-xs text-kb-fg-muted sm:mx-4"
         >
           <LoaderCircle aria-hidden className="size-3 animate-spin motion-reduce:animate-none" />
           正在连接…
@@ -735,7 +740,7 @@ function AgentConversationContent({
       {!available && !agent.catalog?.isPending && (
         <div
           role="status"
-          className="mx-3 mt-2 flex flex-wrap items-center gap-1.5 rounded-kb-control border border-kb-warning/25 bg-kb-warning-tint/70 px-3 py-2 text-xs text-kb-fg sm:mx-4"
+          className="mx-3 mt-2 flex flex-wrap items-center gap-1.5 rounded-kb-control border border-kb-warning/25 bg-kb-warning-tint px-3 py-2 text-xs text-kb-fg sm:mx-4"
         >
           <span className="mr-auto">模型尚未就绪，输入会保留在本机。</span>
           <Button size="sm" variant="ghost" asChild>
@@ -835,11 +840,11 @@ function AgentConversationContent({
               <div className="mx-auto my-auto flex w-full max-w-[700px] flex-col items-center pb-6 pt-3 sm:pb-[8vh] sm:pt-4">
                 <div
                   aria-hidden
-                  className="mb-3 inline-flex size-10 items-center justify-center rounded-2xl border border-kb-primary/15 bg-kb-tint text-kb-tint-fg shadow-kb-card sm:mb-3.5"
+                  className="mb-3 inline-flex size-9 items-center justify-center rounded-kb-surface bg-kb-tint text-kb-primary sm:mb-3.5"
                 >
                   <Sparkles className="size-[18px]" />
                 </div>
-                <h2 className="m-0 text-center font-[family-name:var(--kb-font-reading-serif)] text-[26px] font-semibold tracking-[-0.02em] text-kb-fg sm:text-[32px]">
+                <h2 className="m-0 text-center font-kb-serif text-[26px] font-semibold tracking-[-0.02em] text-kb-fg sm:text-[32px]">
                   今天想完成什么？
                 </h2>
                 <p className="mb-0 mt-1.5 text-center text-[13px] leading-6 text-kb-fg-muted sm:mt-2 sm:text-[13.5px]">
@@ -864,12 +869,12 @@ function AgentConversationContent({
                       aria-label={text}
                       disabled={agent.busy}
                       onClick={() => suggest(text)}
-                      className="group flex cursor-pointer flex-row items-center gap-3 rounded-kb-card border border-kb-line bg-kb-surface p-3 text-left transition-all duration-(--kb-dur-fast) hover:border-kb-primary/35 hover:bg-kb-subtle/60 hover:shadow-kb-card focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11 sm:flex-col sm:items-start sm:gap-2 sm:p-3.5 [[data-theme=dark]_&]:bg-kb-subtle/45 [[data-theme=dark]_&]:hover:bg-kb-subtle"
+                      className="group flex cursor-pointer flex-row items-center gap-3 rounded-kb-card border border-kb-line bg-kb-surface p-3 text-left transition-colors duration-(--kb-dur-fast) hover:border-kb-line-strong hover:bg-kb-sidebar focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11 sm:flex-col sm:items-start sm:gap-2 sm:p-3.5"
                     >
                       <div className="flex shrink-0 items-center justify-between sm:w-full">
                         <span
                           aria-hidden
-                          className="inline-flex size-8 items-center justify-center rounded-lg bg-kb-tint text-kb-tint-fg sm:size-7"
+                          className="inline-flex size-8 items-center justify-center rounded-kb-menu-item bg-kb-tint text-kb-primary sm:size-7"
                         >
                           <Icon className="size-3.5" />
                         </span>
@@ -891,7 +896,7 @@ function AgentConversationContent({
               </div>
             ) : (
               <div className="flex flex-1 flex-col items-center justify-center gap-3 pb-10 text-center">
-                <h2 className="m-0 text-base font-semibold text-kb-fg">今天想完成什么？</h2>
+                <h2 className="m-0 font-kb-serif text-lg font-semibold text-kb-fg">今天想完成什么？</h2>
                 <p className="m-0 max-w-xs text-xs leading-relaxed text-kb-fg-muted">
                   {currentCapture
                     ? `已挂载「${currentCapture.title}」，可直接发送需求或点击快捷提示`
@@ -921,7 +926,10 @@ function AgentConversationContent({
         {!isHeroLayout && tasks.length > 0 && (
           <div
             aria-hidden
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-kb-surface via-kb-surface/80 to-transparent"
+            className={cn(
+              'pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t to-transparent',
+              layout === 'page' ? 'from-kb-paper via-kb-paper/80' : 'from-kb-panel via-kb-panel/80',
+            )}
           />
         )}
         {away && (
@@ -929,7 +937,7 @@ function AgentConversationContent({
             <Button
               size="sm"
               variant="ghost"
-              className="pointer-events-auto kb-glass h-8 rounded-full border border-kb-control/80 px-3.5 text-xs font-medium text-kb-fg shadow-kb-overlay hover:bg-kb-subtle"
+              className="pointer-events-auto h-8 rounded-full border border-kb-line-strong bg-kb-surface px-3.5 text-xs font-medium text-kb-fg shadow-kb-overlay hover:bg-kb-sidebar"
               onClick={() => {
                 onClearFocus?.();
                 follow.current = true;

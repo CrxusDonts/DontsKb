@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render as rtlRender, screen } from '@testing-library/react';
+import { fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import AgentCenter from '../../../../src/features/personal-agent/agent-page';
@@ -54,7 +54,7 @@ it('uses the shared workspace navigation and opens system settings directly', as
   render(<AgentCenter />);
   const navigation = screen.getByRole('navigation', { name: '主导航' });
   expect(navigation).toBeVisible();
-  expect(screen.queryByRole('link', { name: '设置' })).not.toBeInTheDocument();
+  expect(within(navigation).queryByRole('link', { name: '设置' })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('button', { name: '账户与设置' }));
   await userEvent.click(screen.getByRole('menuitem', { name: '设置' }));
   expect(navigate).toHaveBeenCalledWith({ to: '/settings', search: { returnTo: '/' } });

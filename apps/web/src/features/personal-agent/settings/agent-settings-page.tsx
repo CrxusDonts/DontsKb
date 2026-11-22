@@ -49,7 +49,7 @@ export function PersonalAgentSettings({
           type="button"
           size="sm"
           variant="ghost"
-          className="h-8 rounded-full border border-solid border-kb-line bg-kb-surface px-3 text-[12px] text-kb-fg-muted hover:text-kb-fg"
+          className="h-7 rounded-kb-menu-item border border-solid border-kb-line bg-kb-surface px-2.5 text-xs text-kb-fg-muted hover:border-kb-line-strong hover:bg-kb-sidebar hover:text-kb-fg"
           onClick={() => memoryRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })}
         >
           <Brain size={13} aria-hidden="true" />
@@ -59,7 +59,7 @@ export function PersonalAgentSettings({
           type="button"
           size="sm"
           variant="ghost"
-          className="h-8 rounded-full border border-solid border-kb-line bg-kb-surface px-3 text-[12px] text-kb-fg-muted hover:text-kb-fg"
+          className="h-7 rounded-kb-menu-item border border-solid border-kb-line bg-kb-surface px-2.5 text-xs text-kb-fg-muted hover:border-kb-line-strong hover:bg-kb-sidebar hover:text-kb-fg"
           onClick={() => skills.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })}
         >
           <Sparkles size={13} aria-hidden="true" />
@@ -69,7 +69,7 @@ export function PersonalAgentSettings({
           type="button"
           size="sm"
           variant="ghost"
-          className="h-8 rounded-full border border-solid border-kb-line bg-kb-surface px-3 text-[12px] text-kb-fg-muted hover:text-kb-fg"
+          className="h-7 rounded-kb-menu-item border border-solid border-kb-line bg-kb-surface px-2.5 text-xs text-kb-fg-muted hover:border-kb-line-strong hover:bg-kb-sidebar hover:text-kb-fg"
           onClick={() => executionRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })}
         >
           <Cpu size={13} aria-hidden="true" />

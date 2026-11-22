@@ -268,8 +268,8 @@ function MarkdownCodeBlock({ children }: ComponentProps<'pre'>) {
   const rawCode = extractCodeText(codeElement ? codeElement.props.children : children).replace(/\n$/, '');
 
   return (
-    <div className="my-3 overflow-hidden rounded-kb-control border border-kb-line bg-kb-subtle">
-      <div className="flex h-8 items-center justify-between border-b border-kb-line px-3 text-[11px] text-kb-fg-faint">
+    <div className="my-3 overflow-hidden rounded-kb-card border border-kb-line bg-kb-code-bg text-kb-code-fg">
+      <div className="flex h-8 items-center justify-between border-b border-white/10 bg-kb-code-head px-3 text-[11px] text-kb-code-muted">
         <span className="truncate font-mono">{language || '代码'}</span>
         <button
           type="button"
@@ -292,13 +292,13 @@ function MarkdownCodeBlock({ children }: ComponentProps<'pre'>) {
                 setCopied(false);
               });
           }}
-          className="inline-flex cursor-pointer items-center gap-1 rounded border-0 bg-transparent px-1.5 py-0.5 text-[11px] text-kb-fg-muted transition-colors hover:bg-kb-surface hover:text-kb-fg focus-visible:outline-2 focus-visible:outline-kb-primary [&_svg]:size-3"
+          className="inline-flex cursor-pointer items-center gap-1 rounded-kb-menu-item border-0 bg-transparent px-1.5 py-0.5 text-[11px] text-kb-code-muted transition-colors hover:bg-white/10 hover:text-kb-code-fg focus-visible:outline-2 focus-visible:outline-kb-primary [&_svg]:size-3"
         >
           {copied ? <Check aria-hidden className="text-kb-primary" /> : <Copy aria-hidden />}
           <span>{copied ? '已复制' : '复制代码'}</span>
         </button>
       </div>
-      <pre className="m-0 overflow-x-auto p-3.5 font-mono text-[13px] leading-6 text-kb-fg">{children}</pre>
+      <pre className="m-0 overflow-x-auto p-3.5 font-mono text-[13px] leading-6 text-kb-code-fg">{children}</pre>
     </div>
   );
 }
@@ -371,11 +371,11 @@ function SourceChip({ material, number, open }: { material: Material; number: nu
         event.currentTarget.focus({ preventScroll: true });
         open();
       }}
-      className="inline-flex h-7 max-w-[220px] cursor-pointer items-center gap-1.5 rounded-full border border-kb-line bg-kb-surface px-2.5 text-xs text-kb-fg-muted transition-colors hover:border-kb-control hover:bg-kb-subtle hover:text-kb-fg focus-visible:outline-2 focus-visible:outline-kb-primary pointer-coarse:min-h-11"
+      className="inline-flex h-7 max-w-[220px] cursor-pointer items-center gap-1.5 rounded-kb-menu-item border border-kb-line bg-kb-surface px-2.5 text-xs text-kb-fg-muted transition-colors hover:border-kb-line-strong hover:bg-kb-sidebar hover:text-kb-fg focus-visible:outline-2 focus-visible:outline-kb-primary pointer-coarse:min-h-11"
     >
       <span
         aria-hidden
-        className="inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-kb-tint text-[10px] font-medium tabular-nums text-kb-tint-fg"
+        className="inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] bg-kb-tint text-[10px] font-medium tabular-nums text-kb-tint-fg"
       >
         {number}
       </span>
@@ -399,11 +399,11 @@ function SourceListRow({ material, number, open }: { material: Material; number:
         event.currentTarget.focus({ preventScroll: true });
         open();
       }}
-      className="flex w-full cursor-pointer items-center gap-2.5 border-0 bg-transparent px-3 py-2 text-left text-xs text-kb-fg transition-colors hover:bg-kb-subtle focus-visible:bg-kb-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kb-primary pointer-coarse:min-h-11"
+      className="flex w-full cursor-pointer items-center gap-2.5 border-0 bg-transparent px-3 py-2 text-left text-xs text-kb-fg transition-colors hover:bg-kb-hover focus-visible:bg-kb-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-kb-primary pointer-coarse:min-h-11"
     >
       <span
         aria-hidden
-        className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-kb-tint text-[11px] font-medium tabular-nums text-kb-tint-fg"
+        className="inline-flex size-5 shrink-0 items-center justify-center rounded-[4px] bg-kb-tint text-[11px] font-medium tabular-nums text-kb-tint-fg"
       >
         {number}
       </span>
@@ -484,13 +484,13 @@ function TaskSources({
         aria-expanded={expanded}
         aria-controls={panelId}
         onClick={() => setExpanded(value => !value)}
-        className="inline-flex h-8 max-w-full cursor-pointer items-center gap-2 rounded-full border border-kb-line bg-kb-surface px-3 text-xs text-kb-fg-muted transition-colors hover:border-kb-control hover:bg-kb-subtle hover:text-kb-fg focus-visible:outline-2 focus-visible:outline-kb-primary pointer-coarse:min-h-11"
+        className="inline-flex h-8 max-w-full cursor-pointer items-center gap-2 rounded-kb-menu-item border border-kb-line bg-kb-surface px-2.5 text-xs text-kb-fg-muted transition-colors hover:border-kb-line-strong hover:bg-kb-sidebar hover:text-kb-fg focus-visible:outline-2 focus-visible:outline-kb-primary pointer-coarse:min-h-11"
       >
         <span aria-hidden className="inline-flex shrink-0 items-center -space-x-1">
           {iconEntries.map(({ key, Icon }) => (
             <span
               key={key}
-              className="inline-flex size-[18px] items-center justify-center rounded-full border border-kb-line bg-kb-subtle text-kb-fg-muted ring-1 ring-kb-surface"
+              className="inline-flex size-[18px] items-center justify-center rounded-[4px] border border-kb-line bg-kb-sidebar text-kb-fg-muted ring-1 ring-kb-surface"
             >
               <Icon className="size-2.5" />
             </span>
@@ -540,7 +540,7 @@ function MaterialLink({ href, children }: ComponentProps<'a'>) {
       <button
         type="button"
         aria-label={`来源 ${number}：${citations.materials.find(m => m.id === id)?.title}`}
-        className="mx-0.5 inline-flex size-[18px] cursor-pointer items-center justify-center rounded-full border-0 bg-kb-tint p-0 text-[10px] font-medium tabular-nums text-kb-tint-fg transition-colors hover:bg-kb-primary hover:text-kb-on-primary focus-visible:outline-2 focus-visible:outline-kb-primary pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+        className="mx-0.5 inline-flex h-[18px] min-w-[18px] cursor-pointer items-center justify-center rounded-[5px] border border-kb-primary/20 bg-kb-tint px-1 text-[10.5px] font-medium tabular-nums text-kb-tint-fg transition-colors hover:border-kb-primary hover:bg-kb-primary hover:text-kb-on-primary focus-visible:outline-2 focus-visible:outline-kb-primary pointer-coarse:min-h-11 pointer-coarse:min-w-11"
         onClick={event => {
           event.currentTarget.focus({ preventScroll: true });
           citations.open(id);
@@ -714,7 +714,7 @@ export const TaskMessage = memo(function TaskMessage({
                 return (
                   <span
                     key={m.id}
-                    className="inline-flex max-w-full items-center gap-1 rounded-full bg-kb-tint px-2 py-1 text-xs text-kb-tint-fg"
+                    className="inline-flex max-w-full items-center gap-1 rounded-kb-menu-item border border-kb-primary/15 bg-kb-tint px-2 py-1 text-xs text-kb-tint-fg"
                   >
                     <Icon aria-hidden />
                     <span className="truncate">{m.title}</span>
@@ -724,7 +724,7 @@ export const TaskMessage = memo(function TaskMessage({
             {(task.inputAssets ?? []).map(asset => (
               <span
                 key={`input:${asset.assetId}`}
-                className="inline-flex max-w-full items-center gap-1 rounded-full border border-kb-line bg-kb-subtle px-2 py-1 text-xs text-kb-fg-muted"
+                className="inline-flex max-w-full items-center gap-1 rounded-kb-menu-item border border-kb-line bg-kb-surface px-2 py-1 text-xs text-kb-fg-muted"
               >
                 <Paperclip aria-hidden className="size-3.5 shrink-0" />
                 <span className="max-w-44 truncate">{asset.fileName}</span>
@@ -736,7 +736,7 @@ export const TaskMessage = memo(function TaskMessage({
           </div>
         )}
         {(!editing || task.status !== 'queued') && (
-          <p className="m-0 max-w-[80%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md border border-kb-primary/15 bg-kb-tint px-4 py-2.5 text-sm leading-6 text-kb-fg">
+          <p className="m-0 max-w-[82%] whitespace-pre-wrap break-words rounded-kb-surface border border-kb-line bg-kb-subtle px-3.5 py-2.5 text-[14.5px] leading-[1.65] text-kb-fg">
             {task.goal}
           </p>
         )}
@@ -802,13 +802,13 @@ export const TaskMessage = memo(function TaskMessage({
             <div
               aria-label="Agent 回答"
               data-streaming={active}
-              className="min-w-0 max-w-[70ch] break-words text-[15px] leading-7 sm:text-base [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-4 [&_h1]:mb-4 [&_h1]:text-xl [&_h1]:font-semibold [&_h1]:text-balance [&_h2]:mt-6 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-balance [&_h3]:mt-5 [&_h3]:font-semibold [&_h3]:text-balance [&_ul]:my-4 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5 [&_ol]:my-4 [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_blockquote]:border-l-2 [&_blockquote]:border-kb-line [&_blockquote]:pl-4 [&_blockquote]:text-kb-fg-muted [&_:not(pre)>code]:rounded [&_:not(pre)>code]:bg-kb-subtle [&_:not(pre)>code]:px-1.5 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[0.9em] [&_table]:block [&_table]:overflow-x-auto [&_table]:border-collapse [&_td]:border [&_td]:border-kb-line [&_td]:px-2.5 [&_td]:py-1.5 [&_th]:border [&_th]:border-kb-line [&_th]:bg-kb-subtle [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:font-medium [&_a]:text-kb-primary"
+              className="min-w-0 max-w-[70ch] break-words text-[15px] leading-[1.78] sm:text-[15.5px] [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-4 [&_h1]:mb-4 [&_h1]:text-xl [&_h1]:font-semibold [&_h1]:text-balance [&_h2]:mt-6 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-balance [&_h3]:mt-5 [&_h3]:font-semibold [&_h3]:text-balance [&_ul]:my-4 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5 [&_ol]:my-4 [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_blockquote]:border-l-2 [&_blockquote]:border-kb-line [&_blockquote]:pl-4 [&_blockquote]:text-kb-fg-muted [&_:not(pre)>code]:rounded [&_:not(pre)>code]:border [&_:not(pre)>code]:border-kb-line/60 [&_:not(pre)>code]:bg-kb-subtle [&_:not(pre)>code]:px-1.5 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[0.88em] [&_table]:block [&_table]:overflow-x-auto [&_table]:border-collapse [&_td]:border [&_td]:border-kb-line [&_td]:px-2.5 [&_td]:py-1.5 [&_th]:border [&_th]:border-kb-line [&_th]:bg-kb-sidebar [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:font-medium [&_a]:text-kb-primary"
             >
               <CitationContext.Provider value={citationContextValue}>{content}</CitationContext.Provider>
               {active && (
                 <span
                   aria-label="正在输出"
-                  className="ml-1 inline-block h-4 w-1.5 rounded-sm bg-kb-primary align-middle motion-safe:animate-pulse"
+                  className="ml-1 inline-block h-[15px] w-0.5 rounded-[1px] bg-kb-primary align-middle motion-safe:animate-pulse"
                 />
               )}
             </div>
@@ -839,7 +839,7 @@ export const TaskMessage = memo(function TaskMessage({
                   className={`inline-flex max-w-full cursor-pointer items-center gap-2 rounded-kb-control border px-3 py-2 text-left text-xs transition-colors pointer-coarse:min-h-11 ${
                     isActive
                       ? 'border-kb-primary/40 bg-kb-tint text-kb-tint-fg'
-                      : 'border-kb-line bg-kb-surface text-kb-fg hover:border-kb-primary/40 hover:bg-kb-subtle'
+                      : 'border-kb-line bg-kb-surface text-kb-fg hover:border-kb-line-strong hover:bg-kb-sidebar'
                   }`}
                 >
                   <Icon aria-hidden className="size-4 shrink-0 text-kb-primary" />

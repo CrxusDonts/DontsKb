@@ -82,7 +82,7 @@ export function TaskBanner({
   return (
     <div
       role="status"
-      className={`my-2 flex flex-wrap items-center gap-2 rounded-kb-control border px-3 text-xs ${compact ? 'py-1.5' : 'py-2'} ${warning ? 'border-kb-warning/25 bg-kb-warning-tint text-kb-warning' : 'border-kb-line bg-kb-subtle text-kb-fg-muted'}`}
+      className={`my-2 flex flex-wrap items-center gap-2 rounded-kb-control border px-3 text-xs ${compact ? 'py-1.5' : 'py-2'} ${warning ? 'border-kb-warning/30 bg-kb-warning-tint text-kb-warning' : 'border-kb-line bg-kb-sidebar text-kb-fg-muted'}`}
     >
       <Icon aria-hidden className="size-4 shrink-0" />
       <span className="min-w-0 flex-1">
@@ -177,7 +177,7 @@ export function QueuedTaskEditor({
     }
   }
   const content = (
-    <div className="w-full space-y-2 rounded-kb-card border border-kb-line bg-kb-subtle p-3">
+    <div className="w-full space-y-2 rounded-kb-card border border-kb-line bg-kb-surface p-3">
       <Textarea
         ref={input}
         aria-label="新的排队目标"

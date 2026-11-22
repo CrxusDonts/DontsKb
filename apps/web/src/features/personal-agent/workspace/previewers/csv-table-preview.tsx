@@ -151,7 +151,7 @@ export function CsvTablePreview({
               aria-label={`表格预览 ${fileName}`}
               className="w-full border-collapse text-left text-xs tabular-nums"
             >
-              <thead className="sticky top-0 z-1 bg-kb-subtle text-kb-fg-muted">
+              <thead className="sticky top-0 z-1 bg-kb-sidebar text-kb-fg-muted">
                 <tr>
                   <th
                     scope="col"
@@ -173,10 +173,10 @@ export function CsvTablePreview({
               </thead>
               <tbody className="divide-y divide-kb-line">
                 {parsed.rows.map((cells, rowIdx) => (
-                  <tr key={rowIdx} className="hover:bg-kb-subtle/60">
+                  <tr key={rowIdx} className="hover:bg-kb-hover/60">
                     <th
                       scope="row"
-                      className="border-r border-kb-line bg-kb-subtle/40 px-2.5 py-1.5 text-right font-normal text-kb-fg-faint"
+                      className="border-r border-kb-line bg-kb-sidebar/70 px-2.5 py-1.5 text-right font-normal text-kb-fg-faint"
                     >
                       {rowIdx + 1}
                     </th>
