@@ -151,7 +151,6 @@ it('renders only current-workspace server pages with active navigation and a sin
       api={api}
       workspaceId="workspace-1"
       currentDocumentId="beta"
-      onCollapse={() => undefined}
       onOpenDocument={openDocument}
       onCreatePage={createPage}
     />,
@@ -319,7 +318,7 @@ it('invalidates the document-tree query after a successful move', async () => {
 it('retains existing navigation on background refresh failure and offers a retry', async () => {
   const listDocumentTree = vi.fn(async () => [treeItem('alpha', 'workspace-1', 'a')]);
   const api = documentApi({ listDocumentTree });
-  const { queryClient } = withQueryClient(<PageTree api={api} onCollapse={() => undefined} />);
+  const { queryClient } = withQueryClient(<PageTree api={api} />);
   const original = await screen.findByRole('button', { name: 'alpha' });
   listDocumentTree.mockRejectedValueOnce(new Error('Offline'));
   await act(async () => {
@@ -417,7 +416,7 @@ it('uses a cold public preview then cached content for unnamed labels without bo
   };
   const getDocument = vi.fn();
   const api = documentApi({ listDocumentTree: async () => [unnamed], getDocument });
-  const view = withQueryClient(<PageTree api={api} onCollapse={() => undefined} />);
+  const view = withQueryClient(<PageTree api={api} />);
   await screen.findByRole('button', { name: '冷缓存摘要。' });
   await act(async () =>
     view.queryClient.setQueryData(['document', 'unnamed'], {

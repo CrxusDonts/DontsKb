@@ -1,6 +1,7 @@
 import { cn } from '@dontskb/ui/kit/cn';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { useLocation, useRouter } from '@tanstack/react-router';
+import type { ReactNode } from 'react';
 import { readInitialShellLayout } from '../features/shell/shell-layout-state';
 import { LoadingPlaceholder } from '../ui/loading-placeholder';
 
@@ -322,7 +323,7 @@ export function RouteShellSkeleton({
 }) {
   const { sidebarCollapsed } = readInitialShellLayout();
   const hideHeaderBorder = variant === 'agent-hero' || variant === 'home' || variant === 'document';
-  const hideDesktopTopBar = variant === 'settings' || variant === 'captures' || variant === 'blog';
+  const hideDesktopTopBar = variant === 'settings' || variant === 'blog';
   return (
     <div
       role="status"
@@ -412,22 +413,29 @@ export function DocumentRoutePending() {
   return <RouteShellSkeleton variant="document" label="正在载入文档…" />;
 }
 
+function RouterLocation({ render }: { render: (location: { pathname: string; searchStr: string }) => ReactNode }) {
+  const pathname = useLocation({ select: location => location.pathname });
+  const searchStr = useLocation({ select: location => location.searchStr });
+  return render({ pathname, searchStr });
+}
+
+function SafeRouteLocation({ render }: { render: (location: { pathname: string; searchStr: string }) => ReactNode }) {
+  const router = useRouter({ warn: false });
+  if (router) return <RouterLocation render={render} />;
+  return render({
+    pathname: typeof window !== 'undefined' ? window.location.pathname : '/',
+    searchStr: typeof window !== 'undefined' ? window.location.search : '',
+  });
+}
+
 function resolveKnowledgePending(pathname: string) {
   if (pathname === '/all-docs') return <AllDocsRoutePending />;
   if (pathname.startsWith('/documents/')) return <DocumentRoutePending />;
   return <HomeRoutePending />;
 }
 
-function RouterLocationKnowledgeRoutePending() {
-  const pathname = useLocation({ select: location => location.pathname });
-  return resolveKnowledgePending(pathname);
-}
-
 export function KnowledgeRoutePending() {
-  const router = useRouter({ warn: false });
-  if (router) return <RouterLocationKnowledgeRoutePending />;
-  const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
-  return resolveKnowledgePending(pathname);
+  return <SafeRouteLocation render={({ pathname }) => resolveKnowledgePending(pathname)} />;
 }
 
 export function CapturesRoutePending() {
@@ -444,16 +452,8 @@ function resolveAgentPending(searchStr: string) {
   );
 }
 
-function RouterLocationAgentRoutePending() {
-  const searchStr = useLocation({ select: location => location.searchStr });
-  return resolveAgentPending(searchStr);
-}
-
 export function AgentRoutePending() {
-  const router = useRouter({ warn: false });
-  if (router) return <RouterLocationAgentRoutePending />;
-  const searchStr = typeof window !== 'undefined' ? window.location.search : '';
-  return resolveAgentPending(searchStr);
+  return <SafeRouteLocation render={({ searchStr }) => resolveAgentPending(searchStr)} />;
 }
 
 export function BlogRoutePending() {

@@ -21,7 +21,6 @@ export function AllDocsRoute() {
       documentTitle="全部文档"
       contentLayout="all-docs"
       activeTag={tag}
-      workspaceId={tree.items[0]?.workspaceId}
       api={api}
       searchQuery={q}
       onSearchQueryChange={query => {

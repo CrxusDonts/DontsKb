@@ -3,7 +3,6 @@ import { createRoot } from 'react-dom/client';
 import { TaskMessage } from '../../../src/features/personal-agent/messages/task-message';
 import type { PersonalTask } from '../../../src/features/personal-agent/runtime/task-stream';
 import '../../../src/styles/tailwind.css';
-import '../../../src/styles/tokens.css';
 import '../../../src/styles/base.css';
 
 const task = {

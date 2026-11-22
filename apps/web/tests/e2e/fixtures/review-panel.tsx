@@ -13,7 +13,6 @@ import { ReviewHost, useReviewHost } from '../../../src/features/personal-agent/
 import type { PersonalAgentApi } from '../../../src/features/personal-agent/personal-agent-api';
 import { ProposalViewer } from '../../../src/features/personal-agent/proposals/proposal-controller';
 import '../../../src/styles/tailwind.css';
-import '../../../src/styles/tokens.css';
 import '../../../src/styles/base.css';
 
 const proposal = {

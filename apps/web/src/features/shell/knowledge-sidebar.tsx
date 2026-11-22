@@ -141,12 +141,10 @@ export function KnowledgeSidebar({
       )}
       <PageTree
         {...tree}
-        contextOnly
         allDocsHref="/all-docs"
         isAllDocs={allDocsCurrent}
         onPreloadAllDocs={preloadAllDocsRoute}
         onNavigateAllDocs={event => navigateFromLink(event, '/all-docs', onNavigate)}
-        onCollapse={() => {}}
       />
       {tree.workspaceId && queryClient !== null && (
         <SidebarTagsSection

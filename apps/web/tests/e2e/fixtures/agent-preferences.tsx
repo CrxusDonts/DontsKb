@@ -8,7 +8,6 @@ import type {
 } from '../../../src/features/personal-agent/skills/agent-skills-api';
 import { AgentSkillsSettings } from '../../../src/features/personal-agent/skills/agent-skills-settings';
 import '../../../src/styles/tailwind.css';
-import '../../../src/styles/tokens.css';
 import '../../../src/styles/base.css';
 
 const mode = new URLSearchParams(location.search).get('mode');

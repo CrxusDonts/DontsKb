@@ -14,13 +14,12 @@ const record = {
 } as const;
 it('restricts opaque session to trusted extension contexts and a Java namespace', async () => {
   const local = area();
-  const session = area();
-  const store = new ExtensionSessionStore(local, session, locks());
+  const store = new ExtensionSessionStore(local, locks());
   await store.write(record);
   expect(local.setAccessLevel).toHaveBeenCalledWith({ accessLevel: 'TRUSTED_CONTEXTS' });
   expect(local.data.session).toBeUndefined();
   expect(local.data['dontskb.java.v1.session']).toEqual(record);
-  expect(await new ExtensionSessionStore(local, undefined, locks()).read()).toEqual(record);
+  expect(await new ExtensionSessionStore(local, locks()).read()).toEqual(record);
   await store.clear();
   expect(await store.read()).toBeNull();
 });
@@ -28,8 +27,8 @@ it('uses shared exclusive locks across store instances', async () => {
   const local = area();
   const lock = locks();
   const events: number[] = [];
-  const a = new ExtensionSessionStore(local, undefined, lock);
-  const b = new ExtensionSessionStore(local, undefined, lock);
+  const a = new ExtensionSessionStore(local, lock);
+  const b = new ExtensionSessionStore(local, lock);
   await Promise.all([
     a.withExclusiveLock(async () => {
       events.push(1);

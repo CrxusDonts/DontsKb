@@ -5,7 +5,6 @@ export class ExtensionSessionStore implements SessionStore {
   private readonly local: TrustedStorage;
   constructor(
     local: StorageArea,
-    _session: StorageArea | undefined,
     private lock: ExclusiveLock,
   ) {
     this.local = new TrustedStorage(local);

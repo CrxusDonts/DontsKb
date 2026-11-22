@@ -12,7 +12,6 @@ import {
 import { createDiagramNodeViewExtension } from '../../../src/features/diagrams/diagram-node-view';
 import { createColumnsNodeViewExtension } from '../../../src/features/editor/node-views/columns-node-view';
 import { PagePreview } from '../../../src/features/editor/page-preview';
-import '../../../src/styles/tokens.css';
 import '../../../src/styles/tailwind.css';
 import '../../../src/features/editor/editor-content.css';
 import '../../../src/styles/base.css';

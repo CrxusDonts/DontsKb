@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { HtmlDialog, rememberHtmlDialogTrigger } from '../../../src/features/html/html-dialog';
 import { HtmlDraftStore } from '../../../src/features/html/html-draft-store';
-import '../../../src/styles/tokens.css';
 import '../../../src/styles/tailwind.css';
 import '../../../src/styles/base.css';
 

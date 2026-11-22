@@ -23,9 +23,7 @@ import {
   useState,
 } from 'react';
 import { useBackendClient } from '../../app/providers';
-import { queryKeys } from '../../app/query-keys';
 import { useThemePreference } from '../../app/theme';
-import { getPlatform } from '../../platform/runtime';
 import { isImeComposing } from '../../ui/ime';
 import { useAccountId } from '../auth/account-scope';
 import type { SaveStatus } from '../documents/editing/save-controller';
@@ -44,7 +42,7 @@ import { AppShell } from '../shell/app-shell';
 import type { PaletteCommand } from '../shell/command-palette';
 import { MobileNav } from '../shell/mobile-nav';
 import { PageActionSlotContext } from '../shell/page-action-slot';
-import { ShellAccountMenu, ShellAgentPanel, useWorkspaceShortcuts } from '../shell/shared-shell';
+import { ShellAccountMenu, ShellAgentPanel } from '../shell/shared-shell';
 import { shellCommands } from '../shell/shell-commands';
 import { useShellLayout } from '../shell/shell-layout-state';
 import { Sidebar } from '../shell/sidebar';
@@ -53,11 +51,11 @@ import type { TrashApi } from '../trash/trash-api';
 import { DocumentTitleInput } from './document-title-input';
 import { DocumentBreadcrumbs } from './navigation/document-breadcrumbs';
 import type { ContextTab } from './panels/context-panel';
-import { readingWidthWillChangeEvent, useReadingFontPreference, useReadingWidthPreference } from './reading-preference';
-import { documentTreeQueryKey } from './tree/use-document-tree';
+import { useReadingFontPreference, useReadingWidthPreference } from './reading-preference';
 import { useAgentDocumentBridge } from './use-agent-document-bridge';
+import { useWorkspaceNavigation } from './use-workspace-navigation';
+import { useWorkspaceShellKeyboard } from './use-workspace-shell-keyboard';
 import { WorkspaceOverlays } from './workspace-overlays';
-import '../../styles/base.css';
 
 const ReferencesSummary = lazy(() =>
   import('../documents/references/references-summary').then(m => ({ default: m.ReferencesSummary })),
@@ -94,7 +92,7 @@ export interface WorkspaceShellProps {
   sidebarContext?: ReactNode | ((closeSidebar: () => void) => ReactNode);
   pageTopBar?: ReactNode;
   collectionTitle?: string;
-  contentLayout?: 'document' | 'collection' | 'home' | 'all-docs' | 'settings' | 'agent' | 'pending';
+  contentLayout?: 'document' | 'collection' | 'home' | 'all-docs' | 'agent' | 'pending';
   activeTag?: string | undefined;
   beforeWorkspaceNavigation?: (() => Promise<boolean>) | undefined;
   documentTitle?: string | undefined;
@@ -113,7 +111,6 @@ export interface WorkspaceShellProps {
   referenceTargets?: ReferenceTargets | undefined;
   tagsApi?: DocumentTagsApi | undefined;
   onCreatePage?: ((parentId: string | null) => void) | undefined;
-  onCreatePageWithTitle?: ((title: string) => void | Promise<void>) | undefined;
   createPageBusy?: boolean | undefined;
   createPageError?: string | null | undefined;
   onDocumentTitleChange?: ((title: string) => void) | undefined;
@@ -136,7 +133,6 @@ export interface WorkspaceShellProps {
   beforeAgentApply?: ((documentId: string) => Promise<boolean>) | undefined;
   beforeAgentEdit?: (() => Promise<number>) | undefined;
 }
-const readingReturnAnchorKey = 'dontskb:reading-return-anchor';
 
 export function WorkspaceShell({
   editor,
@@ -162,7 +158,6 @@ export function WorkspaceShell({
   referenceTargets,
   tagsApi,
   onCreatePage,
-  onCreatePageWithTitle,
   createPageBusy = false,
   createPageError,
   onDocumentTitleChange,
@@ -225,9 +220,6 @@ export function WorkspaceShell({
   const accountScope = accountId ?? workspaceId;
   const [readingWidth] = useReadingWidthPreference();
   const [readingFont] = useReadingFontPreference();
-  const nativeMobile = getPlatform().kind === 'mobile';
-  const workspaceNavigationPending = useRef(false);
-  const pendingWidthAnchor = useRef<{ blockId?: string; offset: number; scrollY: number } | null>(null);
   const selectedContextTab = activeContextTab ?? localContextTab;
   const selectContextTab = (tab: ContextTab) => {
     setLocalContextTab(tab);
@@ -236,7 +228,7 @@ export function WorkspaceShell({
   const expandContext = () => {
     if (!contextOpen) dispatch({ type: 'togglePanel', panel: 'details' });
   };
-  const closePanel = () => dispatch({ type: 'closePanel' });
+  const closePanel = useCallback(() => dispatch({ type: 'closePanel' }), [dispatch]);
   const openAgentPanel = useCallback(() => {
     dispatch({ type: 'togglePanel', panel: 'agent' });
   }, [dispatch]);
@@ -244,12 +236,6 @@ export function WorkspaceShell({
     setSearchMounted(true);
     setSearchOpen(true);
   };
-  const utilityHref = (section: 'trash' | 'shortcuts') => {
-    const query = new URLSearchParams({ section, returnTo: window.location.pathname });
-    return `/settings?${query}`;
-  };
-  const openShortcuts = () => void navigate(utilityHref('shortcuts'));
-  const openTrash = () => void navigate(utilityHref('trash'));
   useEffect(() => {
     dispatch({ type: 'setDrawer', open: false });
     setTopBarScrolled(false);
@@ -260,146 +246,38 @@ export function WorkspaceShell({
     }
   }, [documentLayout, layout.focusMode, dispatch]);
   useEffect(() => {
-    if (!documentLayout) return;
-    const onFocusKeyDown = (event: KeyboardEvent) => {
-      if (isImeComposing(event)) return;
-      if ((event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f') {
-        if (document.querySelector('[role="dialog"], dialog[open]')) return;
-        event.preventDefault();
-        event.stopPropagation();
-        dispatch({ type: 'toggleFocusMode' });
-        return;
-      }
-      if (event.key === 'Escape' && focusMode && !event.defaultPrevented) {
-        if (
-          document.querySelector(
-            '[role="dialog"], dialog[open], [role="menu"], [role="listbox"], [data-slot="popover-content"]',
-          )
-        ) {
-          return;
-        }
-        const target = event.target instanceof Element ? event.target : null;
-        if (target?.closest('input, textarea, select, [contenteditable="true"], [role="textbox"]')) {
-          return;
-        }
-        event.preventDefault();
-        dispatch({ type: 'setFocusMode', active: false });
-      }
-    };
-    window.addEventListener('keydown', onFocusKeyDown, true);
-    return () => window.removeEventListener('keydown', onFocusKeyDown, true);
-  }, [documentLayout, focusMode, dispatch]);
-  useEffect(() => {
     setSearchInput(searchQuery ?? '');
     if (searchQuery !== undefined) {
       setSearchMounted(true);
       setSearchOpen(true);
     }
   }, [searchQuery]);
-  useWorkspaceShortcuts({
-    agentPanelEnabled: contentLayout !== 'settings',
-    detailsEnabled: documentLayout,
-    dispatch,
+  const { navigate, utilityHref, openSettings, openShortcuts, openTrash, openFromPanel, createPageWithTitle } =
+    useWorkspaceNavigation({
+      shellRef,
+      currentDocumentId,
+      documentLoading,
+      documentPreparing,
+      readingWidth,
+      readingFont,
+      beforeWorkspaceNavigation,
+      onOpenDocument,
+      dispatch,
+      closePanel,
+      router,
+      queryClient,
+      api: htmlDocumentApi,
+    });
+  useWorkspaceShellKeyboard({
+    shellRef,
+    documentLayout,
+    focusMode,
+    createPageEnabled: !createPageBusy && (contentLayout === 'home' || contentLayout === 'all-docs' || documentLayout),
+    onCreatePage,
     onSearch: openSearch,
-    onCreatePage:
-      onCreatePage && !createPageBusy && (contentLayout === 'home' || contentLayout === 'all-docs' || documentLayout)
-        ? () => onCreatePage(null)
-        : undefined,
     onShortcuts: openShortcuts,
-    dialogSelector: '[role="dialog"], dialog[open]',
+    dispatch,
   });
-  const captureScrollAnchor = useCallback(() => {
-    const main = shellRef.current?.querySelector<HTMLElement>('main');
-    const top = shellRef.current?.querySelector<HTMLElement>('header')?.getBoundingClientRect().bottom ?? 0;
-    const anchor = main
-      ? [...main.querySelectorAll<HTMLElement>('.document-editor-content [data-blockid]')].find(
-          block => block.getBoundingClientRect().bottom > top,
-        )
-      : undefined;
-    return {
-      ...(anchor?.dataset.blockid ? { blockId: anchor.dataset.blockid } : {}),
-      offset: anchor?.getBoundingClientRect().top ?? top,
-      scrollY: main?.scrollTop ?? 0,
-    };
-  }, []);
-  const restoreScrollAnchor = useCallback((anchor: { blockId?: string; offset: number; scrollY: number }) => {
-    const main = shellRef.current?.querySelector<HTMLElement>('main');
-    const restored = anchor.blockId
-      ? main?.querySelector<HTMLElement>(`[data-blockid="${CSS.escape(anchor.blockId)}"]`)
-      : undefined;
-    if (restored) main?.scrollBy?.(0, restored.getBoundingClientRect().top - anchor.offset);
-    else main?.scrollTo?.({ top: anchor.scrollY, behavior: 'instant' });
-  }, []);
-  useEffect(() => {
-    const remember = () => {
-      pendingWidthAnchor.current = captureScrollAnchor();
-    };
-    window.addEventListener(readingWidthWillChangeEvent, remember);
-    return () => window.removeEventListener(readingWidthWillChangeEvent, remember);
-  }, [captureScrollAnchor]);
-  useLayoutEffect(() => {
-    const anchor = pendingWidthAnchor.current;
-    if (!anchor) return;
-    pendingWidthAnchor.current = null;
-    restoreScrollAnchor(anchor);
-  }, [readingWidth, readingFont, restoreScrollAnchor]);
-  useLayoutEffect(() => {
-    if (!currentDocumentId || documentLoading || documentPreparing) return;
-    const raw = globalThis.sessionStorage?.getItem(readingReturnAnchorKey);
-    if (!raw) return;
-    try {
-      const saved = JSON.parse(raw) as {
-        documentId: string;
-        blockId?: string;
-        offset: number;
-        scrollY: number;
-      };
-      if (saved.documentId !== currentDocumentId) return;
-      globalThis.sessionStorage?.removeItem(readingReturnAnchorKey);
-      requestAnimationFrame(() => restoreScrollAnchor(saved));
-    } catch {
-      globalThis.sessionStorage?.removeItem(readingReturnAnchorKey);
-    }
-  }, [currentDocumentId, documentLoading, documentPreparing, restoreScrollAnchor]);
-  const navigate = async (href: string, beforeCommit?: () => void) => {
-    if (workspaceNavigationPending.current) return false;
-    workspaceNavigationPending.current = true;
-    try {
-      if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return false;
-      beforeCommit?.();
-      if (href.startsWith('/settings') && currentDocumentId) {
-        globalThis.sessionStorage?.setItem(
-          readingReturnAnchorKey,
-          JSON.stringify({ documentId: currentDocumentId, ...captureScrollAnchor() }),
-        );
-      }
-      if (!router) return false;
-      if (href === '/') await router.navigate({ to: '/', search: nativeMobile ? { home: 'knowledge' } : {} });
-      else if (href === '/captures') await router.navigate({ to: '/captures' });
-      else if (href === '/agent') await router.navigate({ to: '/agent' });
-      else if (href === '/settings')
-        await router.navigate({ to: '/settings', search: { returnTo: window.location.pathname } });
-      else await router.navigate({ href });
-      dispatch({ type: 'setDrawer', open: false });
-      return true;
-    } catch {
-      // A failed departure checkpoint keeps the document mounted.
-      return false;
-    } finally {
-      workspaceNavigationPending.current = false;
-    }
-  };
-  const openSettings = (href = '/settings') => {
-    void navigate(href);
-  };
-  const openFromPanel =
-    onOpenDocument === undefined
-      ? undefined
-      : async (id: string, blockId?: string) => {
-          await onOpenDocument(id, blockId);
-          dispatch({ type: 'setDrawer', open: false });
-          if (!(window.matchMedia?.('(min-width: 1180px)').matches ?? true)) closePanel();
-        };
   const createHtml =
     router && queryClient
       ? () => {
@@ -422,41 +300,6 @@ export function WorkspaceShell({
           })();
         }
       : undefined;
-  useEffect(() => {
-    const cycleRegions = (event: KeyboardEvent) => {
-      if (
-        event.key !== 'F6' ||
-        isImeComposing(event) ||
-        event.defaultPrevented ||
-        event.altKey ||
-        event.ctrlKey ||
-        event.metaKey ||
-        document.querySelector('[role="dialog"], dialog[open]')
-      )
-        return;
-      const regions = Array.from(
-        shellRef.current?.querySelectorAll<HTMLElement>('[data-shell-sidebar], main, [role="complementary"]') ?? [],
-      ).filter(
-        region =>
-          !region.closest('[inert], [aria-hidden="true"]') &&
-          !(region.matches('main') && region.closest('[role="complementary"]')),
-      );
-      const index = regions.findIndex(region => region.contains(document.activeElement));
-      const next = regions[(index + (event.shiftKey ? -1 : 1) + regions.length) % regions.length];
-      const target = next?.matches('main')
-        ? (next.querySelector<HTMLElement>('.document-title-input:not(:disabled):not([readonly])') ??
-          next.querySelector<HTMLElement>('.editor-slot [role="textbox"]:not([contenteditable="false"])') ??
-          next.querySelector<HTMLElement>('article'))
-        : (next?.querySelector<HTMLElement>('[aria-label="搜索或执行命令"]') ??
-          next?.querySelector<HTMLElement>('button:not(:disabled), textarea:not(:disabled), [tabindex="0"]'));
-      if (target) {
-        event.preventDefault();
-        target.focus({ preventScroll: true });
-      }
-    };
-    window.addEventListener('keydown', cycleRegions);
-    return () => window.removeEventListener('keydown', cycleRegions);
-  }, []);
   const focusedCreation = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
     if (
@@ -527,26 +370,6 @@ export function WorkspaceShell({
       </span>
     </Tooltip>
   );
-  const createPageWithTitle =
-    onCreatePageWithTitle ??
-    (queryClient && (onOpenDocument || router)
-      ? async (title: string) => {
-          const trimmed = title.trim();
-          if (!trimmed) return;
-          if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return;
-          const { createEmptyDocument } = await import('@dontskb/editor');
-          const created = await htmlDocumentApi.createDocument({
-            title: trimmed,
-            content: createEmptyDocument(crypto.randomUUID()),
-            parentId: null,
-          });
-          queryClient.setQueryData(queryKeys.documents.detail(created.id), created);
-          void queryClient.invalidateQueries({ queryKey: documentTreeQueryKey });
-          if (onOpenDocument) await onOpenDocument(created.id);
-          else if (router)
-            await router.navigate({ to: '/documents/$documentId', params: { documentId: created.id }, search: {} });
-        }
-      : undefined);
   const {
     agentSelection,
     clearAgentSelection,
@@ -607,15 +430,7 @@ export function WorkspaceShell({
   const sidebar = (
     <div data-shell-sidebar className="h-full min-h-0">
       <Sidebar
-        active={
-          contentLayout === 'agent'
-            ? 'agent'
-            : contentLayout === 'collection'
-              ? 'captures'
-              : contentLayout === 'settings'
-                ? 'settings'
-                : 'knowledge'
-        }
+        active={contentLayout === 'agent' ? 'agent' : contentLayout === 'collection' ? 'captures' : 'knowledge'}
         homeActive={contentLayout === 'home'}
         settingsHref="/settings"
         onNavigate={href => {
@@ -745,9 +560,7 @@ export function WorkspaceShell({
                       ? 'agent'
                       : contentLayout === 'collection'
                         ? 'captures'
-                        : contentLayout === 'settings'
-                          ? 'settings'
-                          : 'knowledge'
+                        : 'knowledge'
                 }
                 onNavigate={href => {
                   void navigate(href);
@@ -773,7 +586,6 @@ export function WorkspaceShell({
                     documentLayout ? (
                       <div className="flex min-w-0 items-center gap-1 text-kb-fg">
                         <DocumentBreadcrumbs
-                          title={documentTitle}
                           api={api}
                           currentId={currentDocumentId}
                           workspaceId={accountScope}
@@ -787,10 +599,8 @@ export function WorkspaceShell({
                       '全部文档'
                     ) : contentLayout === 'collection' ? (
                       collectionTitle
-                    ) : contentLayout === 'pending' ? (
-                      documentTitle || ''
                     ) : (
-                      '设置'
+                      documentTitle || ''
                     )
                   }
                   status={documentLayout && !documentLoading ? saveState : undefined}
@@ -978,7 +788,7 @@ export function WorkspaceShell({
                     onActiveTabChange={selectContextTab}
                   />
                 </Suspense>
-              ) : layout.rightPanel === 'agent' && contentLayout !== 'settings' ? (
+              ) : layout.rightPanel === 'agent' ? (
                 <ShellAgentPanel
                   visible
                   selection={agentSelection}
@@ -1045,15 +855,13 @@ export function WorkspaceShell({
             ) : (
               <article
                 className={
-                  contentLayout === 'settings'
-                    ? 'settings-canvas w-full min-w-0 [&>.editor-slot]:min-h-0'
-                    : contentLayout === 'home'
-                      ? 'workspace-home-canvas mx-auto w-full min-w-0 max-w-[1280px]'
-                      : contentLayout === 'all-docs'
-                        ? 'workspace-all-docs-canvas mx-auto w-full min-w-0 max-w-[1280px]'
-                        : contentLayout === 'collection'
-                          ? 'collection-canvas mx-auto my-6 w-full min-w-0 max-w-[1440px] px-6 has-[.inbox-workspace]:my-0 has-[.inbox-workspace]:flex has-[.inbox-workspace]:max-w-none has-[.inbox-workspace]:flex-1 has-[.inbox-workspace]:flex-col has-[.inbox-workspace]:px-0 [&>.editor-slot:has(.inbox-workspace)]:flex [&>.editor-slot:has(.inbox-workspace)]:flex-1 [&>.editor-slot:has(.inbox-workspace)]:flex-col'
-                          : `writing-canvas box-border mx-auto mb-12 w-full min-w-0 px-5 md:px-10 pt-9 ${readingWidth === 'wide' ? 'max-w-none' : 'max-w-[680px]'}`
+                  contentLayout === 'home'
+                    ? 'workspace-home-canvas mx-auto w-full min-w-0 max-w-[1280px]'
+                    : contentLayout === 'all-docs'
+                      ? 'workspace-all-docs-canvas mx-auto w-full min-w-0 max-w-[1280px]'
+                      : contentLayout === 'collection'
+                        ? 'collection-canvas mx-auto my-6 w-full min-w-0 max-w-[1440px] px-6 has-[.inbox-workspace]:my-0 has-[.inbox-workspace]:flex has-[.inbox-workspace]:max-w-none has-[.inbox-workspace]:flex-1 has-[.inbox-workspace]:flex-col has-[.inbox-workspace]:px-0 [&>.editor-slot:has(.inbox-workspace)]:flex [&>.editor-slot:has(.inbox-workspace)]:flex-1 [&>.editor-slot:has(.inbox-workspace)]:flex-col'
+                        : `writing-canvas box-border mx-auto mb-12 w-full min-w-0 px-5 md:px-10 pt-9 ${readingWidth === 'wide' ? 'max-w-none' : 'max-w-[680px]'}`
                 }
                 data-reading-width={readingWidth}
                 data-reading-font={readingFont}

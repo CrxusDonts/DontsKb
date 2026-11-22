@@ -3,15 +3,14 @@ import { Button } from '@dontskb/ui/kit/button';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { AccountMenu } from '../../../src/features/shell/account-menu';
 import { ReviewHost } from '../../../src/features/personal-agent/approval/review-host';
 import { AgentHistory } from '../../../src/features/personal-agent/conversation/agent-history';
 import type { PersonalAgentApi } from '../../../src/features/personal-agent/personal-agent-api';
 import { ProposalViewer } from '../../../src/features/personal-agent/proposals/proposal-controller';
 import { SettingsNavigation } from '../../../src/features/settings/settings-navigation';
 import { initialSettingsSection, parseSettingsSearch } from '../../../src/features/settings/settings-search';
+import { AccountMenu } from '../../../src/features/shell/account-menu';
 import '../../../src/styles/tailwind.css';
-import '../../../src/styles/tokens.css';
 import '../../../src/styles/base.css';
 
 const proposal: BackendComponents['schemas']['AgentProposal'] = {

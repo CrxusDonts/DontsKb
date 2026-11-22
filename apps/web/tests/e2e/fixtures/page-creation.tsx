@@ -8,12 +8,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import { createRoot } from 'react-dom/client';
 import { createAppRouter } from '../../../src/app/app';
-import type { DocumentApi, DocumentSnapshot } from '../../../src/features/documents/use-document';
 import type { DocumentVersionApi } from '../../../src/features/documents/history/use-document-versions';
+import type { DocumentApi, DocumentSnapshot } from '../../../src/features/documents/use-document';
 import type { DocumentTreeItem } from '../../../src/features/workspace/tree/document-tree';
 import '../../../src/styles/tailwind.css';
 import '../../../src/features/editor/editor-content.css';
-import '../../../src/styles/tokens.css';
 import '../../../src/styles/base.css';
 
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));

@@ -1,24 +1,23 @@
-import { ToastStack } from '@dontskb/ui/kit/toast-stack';
-import { useRef, useState } from 'react';
-import { createRoot } from 'react-dom/client';
 import { Button } from '@dontskb/ui/kit/button';
 import { Checkbox } from '@dontskb/ui/kit/checkbox';
 import { Combobox } from '@dontskb/ui/kit/combobox';
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@dontskb/ui/kit/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem as MenuItem,
   DropdownMenuTrigger,
+  DropdownMenuItem as MenuItem,
 } from '@dontskb/ui/kit/dropdown-menu';
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@dontskb/ui/kit/dialog';
-import { Field } from '../../../src/ui/field';
 import { Input } from '@dontskb/ui/kit/input';
-import { PagePicker } from '../../../src/ui/page-picker';
-import { ChoiceSelect as Select } from '../../support/choice-select';
 import { Switch } from '@dontskb/ui/kit/switch';
 import { Textarea } from '@dontskb/ui/kit/textarea';
+import { ToastStack } from '@dontskb/ui/kit/toast-stack';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
-import '../../../src/styles/tokens.css';
+import { useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { Field } from '../../../src/ui/field';
+import { PagePicker } from '../../../src/ui/page-picker';
+import { ChoiceSelect as Select } from '../../support/choice-select';
 import '../../../src/styles/tailwind.css';
 
 function Fixture() {
@@ -31,7 +30,7 @@ function Fixture() {
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState(false);
   return (
-    <main className="mx-auto grid max-w-2xl min-w-0 grid-cols-1 gap-5 p-4 font-ui text-foreground">
+    <main className="mx-auto grid max-w-2xl min-w-0 grid-cols-1 gap-5 p-4 font-kb-ui text-kb-fg">
       <h1 className="m-0 text-xl">组件契约</h1>
       <Field label="标题" description="保存后可以修改" error="请填写标题">
         {props => <Input {...props} name="title" />}

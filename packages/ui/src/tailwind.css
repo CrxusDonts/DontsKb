@@ -4,124 +4,9 @@
 @import "tailwindcss/utilities.css" layer(utilities);
 @import "./kit/theme.css";
 
-/* Existing base/editor styles own document defaults; intentionally omit Preflight. */
-@theme inline {
-  --text-xs: 0.8125rem;
-  --text-xs--line-height: 1.5;
-  --color-background: var(--surface-base);
-  --color-primary: var(--accent);
-  --color-primary-foreground: var(--accent-contrast);
-  --color-card: var(--surface-raised);
-  --color-card-foreground: var(--text-primary);
-  --color-popover: var(--surface-raised);
-  --color-popover-foreground: var(--text-primary);
-  --color-secondary: var(--surface-panel);
-  --color-secondary-foreground: var(--text-secondary);
-  --color-muted-foreground: var(--text-secondary);
-  --color-border: var(--border-subtle);
-  --color-input: var(--border-control);
-  --color-ring: var(--focus-ring);
-  --color-destructive: var(--status-danger);
-  --color-surface: var(--surface-base);
-  --color-panel: var(--surface-panel);
-  --color-raised: var(--surface-raised);
-  --color-hover: var(--surface-hover);
-  --color-selected: var(--surface-selected);
-  --color-foreground: var(--text-primary);
-  --color-muted: var(--text-secondary);
-  --color-accent: var(--accent);
-  --color-accent-hover: var(--accent-hover);
-  --color-accent-soft: var(--accent-surface);
-  --color-accent-contrast: var(--accent-contrast);
-  --color-danger: var(--status-danger);
-  --color-warning: var(--status-warning);
-  --color-success: var(--status-success);
-  --color-subtle-border: var(--border-subtle);
-  --color-strong-border: var(--border-strong);
-  --color-focus: var(--focus-ring);
-  --font-ui: var(--font-sans);
-}
-
-/* Separate namespaces allow text-subtle and border-subtle to share a clear name. */
-@utility text-subtle {
-  color: var(--text-muted);
-}
-@utility border-subtle {
-  border-color: var(--border-subtle);
-}
-@utility border-control {
-  border-color: var(--border-control);
-}
-@utility border-strong {
-  border-color: var(--border-strong);
-}
-
-/* Fixed colour fallback precedes blur; never apply this to long-form content. */
-@utility surface-glass {
-  background: var(--surface-raised);
-  border-color: var(--glass-border);
-  box-shadow: var(--shadow-glass);
-  @supports (backdrop-filter: blur(1px)) {
-    background: var(--glass-surface);
-    backdrop-filter: blur(var(--glass-blur));
-  }
-  @media (prefers-reduced-transparency: reduce) {
-    background: var(--surface-raised);
-    backdrop-filter: none;
-  }
-  @media (forced-colors: active) {
-    background: Canvas;
-    border-color: CanvasText;
-    box-shadow: none;
-    backdrop-filter: none;
-  }
-}
-@utility surface-glass-bar {
-  background: var(--surface-base);
-  border-color: var(--glass-border);
-  box-shadow: var(--shadow-chrome);
-  @supports (backdrop-filter: blur(1px)) {
-    background: var(--glass-bar-surface);
-    backdrop-filter: blur(var(--glass-blur));
-  }
-  @media (prefers-reduced-transparency: reduce) {
-    background: var(--surface-base);
-    backdrop-filter: none;
-  }
-  @media (forced-colors: active) {
-    background: Canvas;
-    border-color: CanvasText;
-    box-shadow: none;
-    backdrop-filter: none;
-  }
-}
-@utility surface-chrome {
-  background: var(--chrome-background);
-  border-color: var(--glass-border);
-  box-shadow: var(--shadow-chrome);
-  @media (prefers-reduced-transparency: reduce) {
-    background: var(--surface-panel);
-  }
-  @media (forced-colors: active) {
-    background: Canvas;
-    border-color: CanvasText;
-    box-shadow: none;
-  }
-}
-/* Modal-owned fixed-position menus must retain viewport coordinates. Blur the
-   backdrop instead of the dialog, which would create a new containing block. */
-@utility surface-modal {
-  background: var(--surface-raised);
-  border-color: var(--glass-border);
-  box-shadow: var(--shadow-glass);
-  @media (forced-colors: active) {
-    background: Canvas;
-    border-color: CanvasText;
-    box-shadow: none;
-  }
-}
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
+/* Existing base/editor styles own document defaults; intentionally omit Preflight. */
 @layer base {
   /* Tailwind partial borders need a zero-width baseline without resetting document typography. */
   *,
@@ -131,21 +16,11 @@
     border-style: solid;
   }
 
-  button,
-  input,
-  textarea,
-  select {
-    font: inherit;
-  }
   button {
     cursor: pointer;
   }
   button:disabled {
     cursor: default;
-  }
-  :focus-visible {
-    outline: 2px solid var(--focus-ring);
-    outline-offset: 3px;
   }
   @media (prefers-reduced-motion: reduce) {
     *,

@@ -38,25 +38,19 @@ export function WorkspaceAgentTrigger({ className }: { className?: string }) {
 
 export type WorkspaceArea = 'knowledge' | 'captures' | 'agent' | 'blog' | 'settings';
 
-export function WorkspaceAppFrame(props: {
-  active: WorkspaceArea;
-  children: ReactNode;
-  onNavigate?: ((href: string) => void) | undefined;
-  settingsHref?: string | undefined;
-  embedded?: boolean;
-  navigationDisabled?: boolean;
-}) {
-  if (props.embedded) return props.children;
-  return <StandaloneFrame {...props} />;
-}
-
-function StandaloneFrame({
+export function WorkspaceAppFrame({
   active,
   children,
   onNavigate,
   settingsHref = '/settings',
   navigationDisabled = false,
-}: Parameters<typeof WorkspaceAppFrame>[0]) {
+}: {
+  active: WorkspaceArea;
+  children: ReactNode;
+  onNavigate?: ((href: string) => void) | undefined;
+  settingsHref?: string | undefined;
+  navigationDisabled?: boolean;
+}) {
   const [layout, dispatch] = useShellLayout();
   const workspaceId = useAccountId();
   const [theme, changeTheme] = useThemePreference();

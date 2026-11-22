@@ -8,9 +8,10 @@ import { createBrowserHistory, createMemoryHistory, RouterProvider } from '@tans
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createAppRouter, createPage } from '../../../src/app/app';
+import { createAppRouter } from '../../../src/app/app';
 import type { AssetApi } from '../../../src/features/assets/asset-api';
 import { createAuthSession } from '../../../src/features/auth/auth-session';
+import { createPage } from '../../../src/features/documents/creation/use-create-page';
 import type {
   DocumentVersionApi,
   DocumentVersionMetadata,

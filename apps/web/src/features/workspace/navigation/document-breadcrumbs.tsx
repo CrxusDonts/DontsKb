@@ -1,22 +1,21 @@
 import { Button } from '@dontskb/ui/kit/button';
-import { useQuery } from '@tanstack/react-query';
-import { queryKeys } from '../../../app/query-keys';
 import { collectDocumentAncestors } from '../../documents/document-contract';
 import type { DocumentApi } from '../../documents/use-document';
 import { useDocumentDisplayTitle } from '../../navigation/document-display-title';
 import type { DocumentTreeItem } from '../tree/document-tree';
+import { useDocumentTree } from '../tree/use-document-tree';
 
 export function documentAncestors(items: readonly DocumentTreeItem[], currentId?: string): DocumentTreeItem[] {
   return collectDocumentAncestors(items, currentId);
 }
 
 type Props = {
-  title: string;
   currentId?: string | undefined;
   workspaceId?: string | undefined;
+  accountScope?: string | undefined;
   onOpen?: ((id: string) => void | Promise<void>) | undefined;
 };
-function Path({ ancestors, onOpen }: Props & { ancestors: readonly DocumentTreeItem[] }) {
+function Path({ ancestors, onOpen }: Pick<Props, 'onOpen'> & { ancestors: readonly DocumentTreeItem[] }) {
   if (!ancestors.length) return null;
   return (
     <nav
@@ -84,20 +83,18 @@ function Path({ ancestors, onOpen }: Props & { ancestors: readonly DocumentTreeI
   );
 }
 export function DocumentBreadcrumbs(props: Props & { api?: DocumentApi | undefined }) {
-  return props.api ? <ConnectedPath {...props} api={props.api} /> : <Path {...props} ancestors={[]} />;
+  return props.api ? <ConnectedPath {...props} api={props.api} /> : <Path onOpen={props.onOpen} ancestors={[]} />;
 }
 function ConnectedPath({ api, ...props }: Props & { api: DocumentApi }) {
   const displayTitle = useDocumentDisplayTitle();
-  const tree = useQuery({ queryKey: queryKeys.documents.tree, queryFn: () => api.listDocumentTree() });
-  const items = (tree.data ?? []).filter(
-    item => props.workspaceId === undefined || item.workspaceId === props.workspaceId,
-  );
+  const scope = props.accountScope ?? props.workspaceId;
+  const tree = useDocumentTree(api, scope);
   return (
     <Path
-      {...props}
-      ancestors={documentAncestors(items, props.currentId).map(item => ({
+      onOpen={props.onOpen}
+      ancestors={documentAncestors(tree.items, props.currentId).map(item => ({
         ...item,
-        displayTitle: displayTitle(item.id, item.title, item.previewText ?? '', item.workspaceId),
+        displayTitle: displayTitle(item.id, item.title, item.previewText ?? '', item.ownerId ?? item.workspaceId),
       }))}
     />
   );

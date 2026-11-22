@@ -31,7 +31,7 @@ it('renders cold public previews in favorites and parent paths without fetching 
   render(
     <QueryClientProvider client={new QueryClient()}>
       <FavoritePages workspaceId="workspace" />
-      <DocumentBreadcrumbs title="Child" currentId="child" workspaceId="workspace" api={api} onOpen={() => undefined} />
+      <DocumentBreadcrumbs currentId="child" workspaceId="workspace" api={api} onOpen={() => undefined} />
     </QueryClientProvider>,
   );
   await screen.findByRole('navigation', { name: '当前位置' });

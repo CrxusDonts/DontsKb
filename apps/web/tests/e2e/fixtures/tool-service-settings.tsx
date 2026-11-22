@@ -7,7 +7,6 @@ import type {
   ToolServiceSettingsApi,
 } from '../../../src/features/settings/tool-service-settings-api';
 import '../../../src/styles/tailwind.css';
-import '../../../src/styles/tokens.css';
 import '../../../src/styles/base.css';
 
 const values = new Map<ToolServiceProvider, ToolServiceSettings>();

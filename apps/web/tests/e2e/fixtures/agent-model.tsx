@@ -4,7 +4,6 @@ import { createRoot } from 'react-dom/client';
 import { sessionStorageKey } from '../../../src/features/auth/auth-storage';
 import { configurePlatform } from '../../../src/platform/runtime';
 import '../../../src/styles/tailwind.css';
-import '../../../src/styles/tokens.css';
 import '../../../src/styles/base.css';
 
 type Schemas = BackendComponents['schemas'];

@@ -4,8 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createBrowserHistory, RouterProvider } from '@tanstack/react-router';
 import { createRoot } from 'react-dom/client';
 import { createAppRouter, router as defaultRouter } from '../../../src/app/app';
-import type { DocumentApi, DocumentSnapshot } from '../../../src/features/documents/use-document';
 import type { DocumentVersionApi } from '../../../src/features/documents/history/use-document-versions';
+import type { DocumentApi, DocumentSnapshot } from '../../../src/features/documents/use-document';
 import type { DocumentTreeItem } from '../../../src/features/workspace/tree/document-tree';
 import { freezeDesktopEditing } from '../../../src/platform/desktop-freeze';
 import {
@@ -15,7 +15,6 @@ import {
 } from '../../../src/platform/desktop-lifecycle';
 import { installPreloadRecovery } from '../../../src/platform/preload-recovery';
 import '../../../src/features/editor/editor-content.css';
-import '../../../src/styles/tokens.css';
 import '../../../src/styles/base.css';
 
 let releaseCreate: (() => void) | undefined;

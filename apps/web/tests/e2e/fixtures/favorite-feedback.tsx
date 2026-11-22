@@ -8,7 +8,6 @@ import { FavoriteButton } from '../../../src/features/navigation/favorite-pages'
 import { FavoriteUndoNotice } from '../../../src/features/navigation/favorite-undo-notice';
 import type { NavigationApi } from '../../../src/features/navigation/use-document-navigation';
 import '../../../src/styles/tailwind.css';
-import '../../../src/styles/tokens.css';
 import '../../../src/styles/base.css';
 
 let favorite = true;
@@ -32,14 +31,14 @@ const client = new QueryClient({ defaultOptions: { queries: { retry: false } } }
 function Fixture() {
   const [showExport, setShowExport] = useState(false);
   return (
-    <main className="min-h-dvh bg-surface p-10 text-foreground">
+    <main className="min-h-dvh bg-kb-paper p-10 font-kb-ui text-kb-fg">
       <div className="flex items-center gap-3">
         <h1 className="text-xl">收藏页</h1>
         <FavoriteButton documentId="page" workspaceId="fixture" api={navigationApi} />
       </div>
       <textarea
         aria-label="正文编辑区"
-        className="w-full max-w-xl rounded-lg border border-subtle bg-raised p-4"
+        className="w-full max-w-xl rounded-lg border border-kb-line bg-kb-surface p-4"
         defaultValue="撤销收藏不会移动写作焦点。"
       />
       <div className="my-8 flex gap-4">

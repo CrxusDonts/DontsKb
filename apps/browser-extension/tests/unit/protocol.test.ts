@@ -8,7 +8,7 @@ it('does not adopt legacy extension sessions or queued requests into the Java ac
   const local = area();
   local.data.session = { version: 1, origin: 'https://kb.example', state: 'active', refreshToken: 'legacy-sensitive' };
   local.data.captureQueue = { version: 1, epoch: 0, jobs: [{ id: 'legacy-job' }] };
-  const store = new ExtensionSessionStore(local, area(), locks());
+  const store = new ExtensionSessionStore(local, locks());
   expect(await store.read()).toBeNull();
   const queue = new CaptureQueue(local, locks());
   expect(await queue.pendingCount()).toBe(0);

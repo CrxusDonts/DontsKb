@@ -41,7 +41,6 @@ import {
 } from './document-tree';
 import type { DocumentTreeMoveRequest } from './use-document-tree';
 import { usePageTreeMotion } from './use-page-tree-motion';
-import '../../../styles/base.css';
 
 // Let touch gestures scroll the tree; moving on touch uses the page menu.
 class PageRowPointerSensor extends PointerSensor {

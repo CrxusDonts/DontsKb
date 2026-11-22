@@ -15,9 +15,8 @@ const grant = {
 };
 function setup() {
   const local = area();
-  const session = area();
   const lock = locks();
-  const store = new ExtensionSessionStore(local, session, lock);
+  const store = new ExtensionSessionStore(local, lock);
   let now = 1000;
   const start = vi.fn(async () => grant);
   const pollOnce = vi.fn(async () => ({ id: 'u', username: 'w' }));

@@ -11,7 +11,6 @@ import { requireServerSaved } from '../../src/features/documents/editing/documen
 import { DocumentConflictError, SaveController } from '../../src/features/documents/editing/save-controller';
 import { MemoryDraftRepository } from '../support/memory-draft-repository';
 import '../../src/styles/tailwind.css';
-import '../../src/styles/tokens.css';
 import '../../src/styles/base.css';
 
 const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';

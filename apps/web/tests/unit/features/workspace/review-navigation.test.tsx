@@ -1,5 +1,5 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createEmptyDocument } from '@dontskb/editor';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render as rtlRender, screen } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 import { DocumentBreadcrumbs } from '../../../../src/features/workspace/navigation/document-breadcrumbs';
@@ -11,7 +11,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 it('omits root breadcrumbs rather than repeating the current title', () => {
-  render(<DocumentBreadcrumbs title="工作区" />);
+  render(<DocumentBreadcrumbs />);
   expect(screen.queryByRole('navigation', { name: '当前位置' })).not.toBeInTheDocument();
 });
 it('focuses a fresh unnamed title once and Enter moves to the body', () => {

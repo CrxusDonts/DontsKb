@@ -1,5 +1,4 @@
 import { getPlatform } from '../../../platform/runtime';
-import { orderDocumentSiblings } from '@dontskb/shared';
 
 export interface DocumentTreeItem {
   id: string;
@@ -27,8 +26,26 @@ export interface DocumentTreeNode {
   depth: number;
 }
 
+const documentTitleCollator = new Intl.Collator('zh-CN', {
+  numeric: true,
+  sensitivity: 'base',
+});
+
+function compareManualDocumentOrder(left: DocumentTreeItem, right: DocumentTreeItem): number {
+  if (left.sortOrder !== right.sortOrder) return left.sortOrder < right.sortOrder ? -1 : 1;
+  return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
+}
+
 export function orderDocumentTreeSiblings<T extends DocumentTreeItem>(siblings: readonly T[]): T[] {
-  return orderDocumentSiblings(siblings);
+  if (siblings.some(document => document.manualSortOrder === true)) {
+    return [...siblings].sort(compareManualDocumentOrder);
+  }
+  return [...siblings].sort((left, right) => {
+    const titleDifference = documentTitleCollator.compare(left.title, right.title);
+    if (titleDifference !== 0) return titleDifference;
+    if (left.title !== right.title) return left.title < right.title ? -1 : 1;
+    return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
+  });
 }
 
 export function flattenDocumentTree(

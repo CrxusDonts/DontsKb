@@ -8,7 +8,6 @@ import { applyTheme } from './app/theme';
 import { platformAppActions } from './platform/app-actions';
 import './styles/tailwind.css';
 import './features/editor/editor-content.css';
-import './styles/tokens.css';
 import './styles/base.css';
 
 function PlatformActions() {

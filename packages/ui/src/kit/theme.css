@@ -234,6 +234,8 @@
 }
 
 @theme inline {
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.5;
   --color-kb-paper: var(--kb-paper);
   --color-kb-sidebar: var(--kb-sidebar);
   --color-kb-panel: var(--kb-panel);

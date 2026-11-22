@@ -69,32 +69,3 @@ export function DocumentOutlinePanel({
     </nav>
   );
 }
-
-export function DocumentOutlineToggle({
-  documentId,
-  content,
-  expanded,
-  onToggle,
-}: {
-  documentId?: string | undefined;
-  content?: EditorDocument | undefined;
-  expanded: boolean;
-  onToggle: () => void;
-}) {
-  const live = useWorkspaceLiveContent(documentId);
-  const snapshot = live ? live.documentContent : content;
-  const available = useMemo(() => snapshot && deriveDocumentOutline(snapshot).length > 0, [snapshot]);
-  return available ? (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="rounded-kb-control px-2"
-      type="button"
-      aria-label={expanded ? '收起本文目录' : '展开本文目录'}
-      aria-expanded={expanded}
-      onClick={onToggle}
-    >
-      <ListBulletsIcon size={18} />
-    </Button>
-  ) : null;
-}

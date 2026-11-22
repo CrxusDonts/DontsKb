@@ -1,7 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { LoginPage } from '../../../src/features/auth/login-page';
 import '../../../src/styles/tailwind.css';
-import '../../../src/styles/tokens.css';
 import '../../../src/styles/base.css';
 
 createRoot(document.getElementById('root')!).render(

@@ -32,7 +32,7 @@ export function ToastNotice({
       data-tone={tone}
       role={tone === 'error' ? 'alert' : 'status'}
     >
-      <div className="min-w-0 [overflow-wrap:anywhere] [&_.text-muted]:text-inherit [&_.text-muted]:opacity-80">
+      <div className="min-w-0 [overflow-wrap:anywhere] [&_.text-kb-fg-muted]:text-inherit [&_.text-kb-fg-muted]:opacity-80">
         {children}
       </div>
       {action && (

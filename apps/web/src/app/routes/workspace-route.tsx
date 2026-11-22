@@ -42,7 +42,6 @@ export function WorkspaceRoute() {
       <WorkspaceContent
         documentTitle="工作区首页"
         contentLayout="home"
-        workspaceId={tree.items[0]?.workspaceId}
         api={api}
         searchQuery={q}
         onSearchQueryChange={query => {

@@ -6,10 +6,6 @@ const theme = readFileSync(
   fileURLToPath(new URL('../../../../../packages/ui/src/kit/theme.css', import.meta.url)),
   'utf8',
 );
-const legacy = readFileSync(
-  fileURLToPath(new URL('../../../../../packages/ui/src/tokens.css', import.meta.url)),
-  'utf8',
-);
 
 const tokens = [
   'shell-from',
@@ -92,15 +88,12 @@ describe('kit theme', () => {
     expect(dark).toContain('--kb-code-bg: #141210');
   });
 
-  it('maps every token into the kb- Tailwind namespace', () => {
+  it('maps every token into the kb- Tailwind namespace and preserves text-xs scale', () => {
     for (const name of allTokens) expect(theme).toContain(`--color-kb-${name}: var(--kb-${name})`);
     expect(theme).toContain('--radius-kb-dialog: var(--kb-radius-dialog)');
     expect(theme).toContain('--radius-kb-menu-item: var(--kb-radius-menu-item)');
-  });
-
-  it('bridges legacy accent and text tokens to the kit', () => {
-    expect(legacy).toMatch(/--accent:\s*var\(--kb-primary\)/);
-    expect(legacy).toMatch(/--text-primary:\s*var\(--kb-fg\)/);
+    expect(theme).toContain('--text-xs: 0.8125rem;');
+    expect(theme).toContain('--text-xs--line-height: 1.5;');
   });
 
   it('merges conflicting Tailwind classes', () => {

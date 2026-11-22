@@ -13,17 +13,3 @@ export function usePrefersReducedMotion(): boolean {
   }, []);
   return reduced;
 }
-
-export const overlayMotion = {
-  initial: { opacity: 0, y: 4 },
-  animate: { opacity: 1, y: 0 },
-  exit: { opacity: 0, y: 4 },
-  transition: { duration: 0.14, ease: [0.2, 0.8, 0.2, 1] },
-} as const;
-
-export const panelMotion = {
-  initial: { opacity: 0, x: 24 },
-  animate: { opacity: 1, x: 0 },
-  exit: { opacity: 0, x: 24 },
-  transition: { type: 'spring', stiffness: 420, damping: 38 },
-} as const;

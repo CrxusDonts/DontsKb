@@ -1,145 +1,5 @@
 @import "@dontskb/ui/tailwind.css";
 
-/* 温润纸感与赤陶墨（Warm Editorial）主题令牌与回退定义：确保在 @dontskb/ui 合入前后渲染完全一致。 */
-:root {
-  color-scheme: light dark;
-  font-synthesis: none;
-  accent-color: var(--kb-primary, #b84a39);
-
-  --kb-paper: #faf8f5;
-  --kb-sidebar: #f3efea;
-  --kb-panel: #f7f4ef;
-  --kb-subtle: #efeae3;
-  --kb-surface: #ffffff;
-  --kb-shell-from: #f3efea;
-  --kb-shell-to: #faf8f5;
-
-  --kb-fg: #1e1c1a;
-  --kb-fg-muted: #6e655d;
-  --kb-fg-faint: #9a9087;
-
-  --kb-line: #e7e1d9;
-  --kb-line-strong: #d6cec3;
-  --kb-control: #ddd5ca;
-  --kb-hover: rgb(30 28 26 / 0.045);
-
-  --kb-primary: #b84a39;
-  --kb-primary-hover: #9e3c2d;
-  --kb-on-primary: #ffffff;
-  --kb-tint: #f7ebe8;
-  --kb-tint-fg: #8f3426;
-  --kb-ring: rgb(184 74 57 / 0.24);
-
-  --kb-success: #2f6b4f;
-  --kb-success-tint: #eaf3ee;
-  --kb-danger: #b43c2e;
-  --kb-danger-tint: #fbece9;
-  --kb-warning: #b45309;
-  --kb-warning-tint: #fef3e2;
-
-  --kb-float-bg: #24211e;
-  --kb-float-fg: #faf8f5;
-  --kb-shadow-float: 0 10px 28px rgb(30 24 20 / 0.14), 0 2px 6px rgb(30 24 20 / 0.06);
-  --kb-shadow-card: 0 1px 2px rgb(30 24 20 / 0.04);
-  --kb-scroll-thumb: #857a70;
-
-  --kb-radius-control: 8px;
-  --kb-radius-card: 8px;
-  --kb-radius-surface: 10px;
-  --kb-radius-menu-item: 6px;
-  --kb-dur-fast: 110ms;
-  --kb-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-
-  --kb-font-ui:
-    -apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", sans-serif;
-  --kb-font-reading-serif: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
-  --kb-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-}
-
-[data-theme="dark"] {
-  color-scheme: dark;
-
-  --kb-paper: #191715;
-  --kb-sidebar: #141210;
-  --kb-panel: #161412;
-  --kb-subtle: #221f1c;
-  --kb-surface: #221f1c;
-  --kb-shell-from: #141210;
-  --kb-shell-to: #191715;
-
-  --kb-fg: #eae4dc;
-  --kb-fg-muted: #9c9389;
-  --kb-fg-faint: #706860;
-
-  --kb-line: #2b2723;
-  --kb-line-strong: #3c3630;
-  --kb-control: #36312c;
-  --kb-hover: rgb(234 228 220 / 0.06);
-
-  --kb-primary: #d46a55;
-  --kb-primary-hover: #e07b66;
-  --kb-on-primary: #181412;
-  --kb-tint: #2e1e1b;
-  --kb-tint-fg: #e89b8b;
-  --kb-ring: rgb(212 106 85 / 0.34);
-
-  --kb-success: #7cc4a0;
-  --kb-success-tint: #1b2c23;
-  --kb-danger: #e58577;
-  --kb-danger-tint: #321f1c;
-  --kb-warning: #e5a358;
-  --kb-warning-tint: #2f2418;
-
-  --kb-float-bg: #2a2622;
-  --kb-float-fg: #eae4dc;
-  --kb-shadow-float: 0 14px 34px rgb(0 0 0 / 0.5);
-  --kb-shadow-card: 0 1px 2px rgb(0 0 0 / 0.24);
-  --kb-scroll-thumb: #7a7168;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-
-    --kb-paper: #191715;
-    --kb-sidebar: #141210;
-    --kb-panel: #161412;
-    --kb-subtle: #221f1c;
-    --kb-surface: #221f1c;
-    --kb-shell-from: #141210;
-    --kb-shell-to: #191715;
-
-    --kb-fg: #eae4dc;
-    --kb-fg-muted: #9c9389;
-    --kb-fg-faint: #706860;
-
-    --kb-line: #2b2723;
-    --kb-line-strong: #3c3630;
-    --kb-control: #36312c;
-    --kb-hover: rgb(234 228 220 / 0.06);
-
-    --kb-primary: #d46a55;
-    --kb-primary-hover: #e07b66;
-    --kb-on-primary: #181412;
-    --kb-tint: #2e1e1b;
-    --kb-tint-fg: #e89b8b;
-    --kb-ring: rgb(212 106 85 / 0.34);
-
-    --kb-success: #7cc4a0;
-    --kb-success-tint: #1b2c23;
-    --kb-danger: #e58577;
-    --kb-danger-tint: #321f1c;
-    --kb-warning: #e5a358;
-    --kb-warning-tint: #2f2418;
-
-    --kb-float-bg: #2a2622;
-    --kb-float-fg: #eae4dc;
-    --kb-shadow-float: 0 14px 34px rgb(0 0 0 / 0.5);
-    --kb-shadow-card: 0 1px 2px rgb(0 0 0 / 0.24);
-    --kb-scroll-thumb: #7a7168;
-  }
-}
-
 *,
 *::before,
 *::after {
@@ -152,6 +12,7 @@ body {
   padding: 0;
   width: min(380px, 100vw);
   min-height: 100%;
+  font-synthesis: none;
   background: var(--kb-paper, #faf8f5);
   color: var(--kb-fg, #1e1c1a);
   font-family: var(--kb-font-ui, -apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", "Noto Sans SC", sans-serif);
@@ -939,7 +800,7 @@ body {
   background: var(--kb-float-bg, #24211e);
   color: var(--kb-float-fg, #faf8f5);
   border: 1px solid transparent;
-  box-shadow: var(--kb-shadow-float, 0 10px 28px rgb(30 24 20 / 0.14));
+  box-shadow: var(--kb-shadow-overlay, 0 10px 28px rgb(30 24 20 / 0.14));
   font-family: var(--kb-font-ui, sans-serif);
   font-size: 11px;
   font-weight: 500;

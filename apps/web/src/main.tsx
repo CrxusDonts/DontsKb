@@ -1,5 +1,4 @@
 import './styles/tailwind.css';
-import './styles/tokens.css';
 import './styles/base.css';
 
 import { invoke, isTauri } from '@tauri-apps/api/core';
@@ -23,7 +22,7 @@ void start().catch(async error => {
   const root = document.getElementById('root')!;
   root.replaceChildren();
   const main = document.createElement('main');
-  main.className = 'login-page grid min-h-dvh place-items-center bg-surface px-5 py-12 text-foreground';
+  main.className = 'login-page grid min-h-dvh place-items-center bg-kb-paper px-5 py-12 font-kb-ui text-kb-fg';
   const panel = document.createElement('section');
   panel.className = 'login-panel w-full max-w-sm';
   const title = document.createElement('h1');
@@ -31,7 +30,7 @@ void start().catch(async error => {
   title.textContent = '暂时无法打开 DontsKb';
   const message = document.createElement('p');
   message.setAttribute('role', 'alert');
-  message.className = 'my-5 text-sm leading-7 text-muted';
+  message.className = 'my-5 text-sm leading-7 text-kb-fg-muted';
   message.textContent =
     error instanceof UnsupportedDesktopBridgeError
       ? error.message
@@ -42,7 +41,7 @@ void start().catch(async error => {
         : '页面加载失败，请检查网络连接后重试。';
   const retry = document.createElement('button');
   retry.className =
-    'primary-button box-border min-h-11 rounded-lg border-0 bg-accent px-4 py-2 text-sm font-medium text-accent-contrast hover:bg-accent-hover';
+    'primary-button box-border min-h-11 rounded-lg border-0 bg-kb-primary px-4 py-2 text-sm font-medium text-kb-on-primary hover:bg-kb-primary-hover';
   retry.type = 'button';
   retry.textContent = '重新打开';
   retry.onclick = () => window.location.reload();

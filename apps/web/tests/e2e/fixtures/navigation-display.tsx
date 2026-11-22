@@ -6,7 +6,6 @@ import type { DocumentApi, DocumentSnapshot } from '../../../src/features/docume
 import type { DocumentTreeItem } from '../../../src/features/workspace/tree/document-tree';
 import { PageTree } from '../../../src/features/workspace/tree/page-tree';
 import '../../../src/styles/tailwind.css';
-import '../../../src/styles/tokens.css';
 import '../../../src/styles/base.css';
 
 const items: DocumentTreeItem[] = Array.from({ length: 90 }, (_, index) => ({
@@ -71,14 +70,8 @@ function Fixture() {
   const editor = useRef<HTMLTextAreaElement>(null);
   return (
     <div style={{ display: 'flex', height: '100dvh', overflow: 'hidden' }}>
-      <div style={{ width: 280, flexShrink: 0 }}>
-        <PageTree
-          api={api}
-          workspaceId="fixture"
-          currentDocumentId={current}
-          onCollapse={() => {}}
-          onOpenDocument={setCurrent}
-        />
+      <div style={{ display: 'flex', flexDirection: 'column', width: 280, height: '100%', flexShrink: 0 }}>
+        <PageTree api={api} workspaceId="fixture" currentDocumentId={current} onOpenDocument={setCurrent} />
       </div>
       <main style={{ padding: 32, minWidth: 0 }}>
         <button

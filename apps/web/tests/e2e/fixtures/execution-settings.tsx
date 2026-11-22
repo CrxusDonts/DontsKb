@@ -1,7 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { ExecutionSettingsPanel } from '../../../src/features/personal-agent/settings/execution-settings';
 import '../../../src/styles/tailwind.css';
-import '../../../src/styles/tokens.css';
 import '../../../src/styles/base.css';
 
 const values = { activeMillis: 3600000, modelRequests: 128, toolCalls: 512, outputTokens: 1048576 };

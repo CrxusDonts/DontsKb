@@ -75,5 +75,9 @@ describe('RouteShellSkeleton', () => {
     cleanup();
     const { container: homeContainer } = render(<RouteShellSkeleton variant="home" label="正在载入首页…" />);
     expect(homeContainer.querySelector('[data-route-skeleton-topbar]')).not.toHaveClass('md:hidden');
+
+    cleanup();
+    const { container: capturesContainer } = render(<RouteShellSkeleton variant="captures" label="正在载入收集箱…" />);
+    expect(capturesContainer.querySelector('[data-route-skeleton-topbar]')).not.toHaveClass('md:hidden');
   });
 });

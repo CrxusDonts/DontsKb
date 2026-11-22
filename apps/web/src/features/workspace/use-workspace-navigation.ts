@@ -1,0 +1,190 @@
+import type { QueryClient } from '@tanstack/react-query';
+import type { useRouter } from '@tanstack/react-router';
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { queryKeys } from '../../app/query-keys';
+import { getPlatform } from '../../platform/runtime';
+import type { DocumentApi } from '../documents/use-document';
+import type { ShellLayoutAction } from '../shell/shell-layout-state';
+import {
+  type ReadingFontPreference,
+  type ReadingWidthPreference,
+  readingWidthWillChangeEvent,
+} from './reading-preference';
+import { documentTreeQueryKey } from './tree/use-document-tree';
+
+const readingReturnAnchorKey = 'dontskb:reading-return-anchor';
+
+interface ScrollAnchor {
+  blockId?: string;
+  offset: number;
+  scrollY: number;
+}
+
+export function useWorkspaceNavigation({
+  shellRef,
+  currentDocumentId,
+  documentLoading,
+  documentPreparing,
+  readingWidth,
+  readingFont,
+  beforeWorkspaceNavigation,
+  onOpenDocument,
+  dispatch,
+  closePanel,
+  router,
+  queryClient,
+  api,
+}: {
+  shellRef: RefObject<HTMLDivElement | null>;
+  currentDocumentId: string | undefined;
+  documentLoading: boolean;
+  documentPreparing: boolean;
+  readingWidth: ReadingWidthPreference;
+  readingFont: ReadingFontPreference;
+  beforeWorkspaceNavigation: (() => Promise<boolean>) | undefined;
+  onOpenDocument: ((documentId: string, blockId?: string) => void | Promise<void>) | undefined;
+  dispatch: (action: ShellLayoutAction) => void;
+  closePanel: () => void;
+  router: ReturnType<typeof useRouter> | null;
+  queryClient: QueryClient | null | undefined;
+  api: DocumentApi;
+}) {
+  const nativeMobile = getPlatform().kind === 'mobile';
+  const workspaceNavigationPending = useRef(false);
+  const pendingWidthAnchor = useRef<ScrollAnchor | null>(null);
+
+  const captureScrollAnchor = useCallback((): ScrollAnchor => {
+    const main = shellRef.current?.querySelector<HTMLElement>('main');
+    const top = shellRef.current?.querySelector<HTMLElement>('header')?.getBoundingClientRect().bottom ?? 0;
+    const anchor = main
+      ? [...main.querySelectorAll<HTMLElement>('.document-editor-content [data-blockid]')].find(
+          block => block.getBoundingClientRect().bottom > top,
+        )
+      : undefined;
+    return {
+      ...(anchor?.dataset.blockid ? { blockId: anchor.dataset.blockid } : {}),
+      offset: anchor?.getBoundingClientRect().top ?? top,
+      scrollY: main?.scrollTop ?? 0,
+    };
+  }, [shellRef]);
+
+  const restoreScrollAnchor = useCallback(
+    (anchor: ScrollAnchor) => {
+      const main = shellRef.current?.querySelector<HTMLElement>('main');
+      const restored = anchor.blockId
+        ? main?.querySelector<HTMLElement>(`[data-blockid="${CSS.escape(anchor.blockId)}"]`)
+        : undefined;
+      if (restored) main?.scrollBy?.(0, restored.getBoundingClientRect().top - anchor.offset);
+      else main?.scrollTo?.({ top: anchor.scrollY, behavior: 'instant' });
+    },
+    [shellRef],
+  );
+
+  useEffect(() => {
+    const remember = () => {
+      pendingWidthAnchor.current = captureScrollAnchor();
+    };
+    window.addEventListener(readingWidthWillChangeEvent, remember);
+    return () => window.removeEventListener(readingWidthWillChangeEvent, remember);
+  }, [captureScrollAnchor]);
+
+  useLayoutEffect(() => {
+    const anchor = pendingWidthAnchor.current;
+    if (!anchor) return;
+    pendingWidthAnchor.current = null;
+    restoreScrollAnchor(anchor);
+  }, [readingWidth, readingFont, restoreScrollAnchor]);
+
+  useLayoutEffect(() => {
+    if (!currentDocumentId || documentLoading || documentPreparing) return;
+    const raw = globalThis.sessionStorage?.getItem(readingReturnAnchorKey);
+    if (!raw) return;
+    try {
+      const saved = JSON.parse(raw) as ScrollAnchor & { documentId: string };
+      if (saved.documentId !== currentDocumentId) return;
+      globalThis.sessionStorage?.removeItem(readingReturnAnchorKey);
+      requestAnimationFrame(() => restoreScrollAnchor(saved));
+    } catch {
+      globalThis.sessionStorage?.removeItem(readingReturnAnchorKey);
+    }
+  }, [currentDocumentId, documentLoading, documentPreparing, restoreScrollAnchor]);
+
+  const navigate = async (href: string, beforeCommit?: () => void) => {
+    if (workspaceNavigationPending.current) return false;
+    workspaceNavigationPending.current = true;
+    try {
+      if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return false;
+      beforeCommit?.();
+      if (href.startsWith('/settings') && currentDocumentId) {
+        globalThis.sessionStorage?.setItem(
+          readingReturnAnchorKey,
+          JSON.stringify({ documentId: currentDocumentId, ...captureScrollAnchor() }),
+        );
+      }
+      if (!router) return false;
+      if (href === '/') await router.navigate({ to: '/', search: nativeMobile ? { home: 'knowledge' } : {} });
+      else if (href === '/captures') await router.navigate({ to: '/captures' });
+      else if (href === '/agent') await router.navigate({ to: '/agent' });
+      else if (href === '/settings')
+        await router.navigate({ to: '/settings', search: { returnTo: window.location.pathname } });
+      else await router.navigate({ href });
+      dispatch({ type: 'setDrawer', open: false });
+      return true;
+    } catch {
+      // A failed departure checkpoint keeps the document mounted.
+      return false;
+    } finally {
+      workspaceNavigationPending.current = false;
+    }
+  };
+
+  const utilityHref = (section: 'trash' | 'shortcuts') => {
+    const query = new URLSearchParams({ section, returnTo: window.location.pathname });
+    return `/settings?${query}`;
+  };
+
+  const openSettings = (href = '/settings') => {
+    void navigate(href);
+  };
+  const openShortcuts = () => void navigate(utilityHref('shortcuts'));
+  const openTrash = () => void navigate(utilityHref('trash'));
+
+  const openFromPanel =
+    onOpenDocument === undefined
+      ? undefined
+      : async (id: string, blockId?: string) => {
+          await onOpenDocument(id, blockId);
+          dispatch({ type: 'setDrawer', open: false });
+          if (!(window.matchMedia?.('(min-width: 1180px)').matches ?? true)) closePanel();
+        };
+
+  const createPageWithTitle =
+    queryClient && (onOpenDocument || router)
+      ? async (title: string) => {
+          const trimmed = title.trim();
+          if (!trimmed) return;
+          if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return;
+          const { createEmptyDocument } = await import('@dontskb/editor');
+          const created = await api.createDocument({
+            title: trimmed,
+            content: createEmptyDocument(crypto.randomUUID()),
+            parentId: null,
+          });
+          queryClient.setQueryData(queryKeys.documents.detail(created.id), created);
+          void queryClient.invalidateQueries({ queryKey: documentTreeQueryKey });
+          if (onOpenDocument) await onOpenDocument(created.id);
+          else if (router)
+            await router.navigate({ to: '/documents/$documentId', params: { documentId: created.id }, search: {} });
+        }
+      : undefined;
+
+  return {
+    navigate,
+    utilityHref,
+    openSettings,
+    openShortcuts,
+    openTrash,
+    openFromPanel,
+    createPageWithTitle,
+  };
+}

@@ -1,4 +1,3 @@
-import { isImeComposing } from '../../ui/ime';
 import { Button } from '@dontskb/ui/kit/button';
 import {
   DropdownMenu,
@@ -9,7 +8,8 @@ import {
 } from '@dontskb/ui/kit/dropdown-menu';
 import { ChevronsUpDown, Keyboard, LogOut, Settings, Trash2 } from 'lucide-react';
 import { useRef } from 'react';
-import { useLogout } from '../auth/logout-button';
+import { isImeComposing } from '../../ui/ime';
+import { useLogout } from '../auth/session-boundary';
 
 export function AccountMenu({
   displayName,

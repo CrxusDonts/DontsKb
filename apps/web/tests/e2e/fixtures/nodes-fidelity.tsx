@@ -10,15 +10,14 @@ import {
   createDiagramNodeViewExtension,
   DiagramServicesProvider,
 } from '../../../src/features/diagrams/diagram-node-view';
-import { BlockControls } from '../../../src/features/editor/selection/block-controls';
+import { EditorEditabilityProvider } from '../../../src/features/editor/editability-context';
 import { createCalloutNodeViewExtension } from '../../../src/features/editor/node-views/callout-node-view';
 import { createCodeBlockNodeViewExtension } from '../../../src/features/editor/node-views/code-block-node-view';
 import { createColumnsNodeViewExtension } from '../../../src/features/editor/node-views/columns-node-view';
-import { EditorEditabilityProvider } from '../../../src/features/editor/editability-context';
+import { BlockControls } from '../../../src/features/editor/selection/block-controls';
 import { TableToolbar } from '../../../src/features/editor/toolbars/table-toolbar';
 import { createHtmlNodeViewExtension } from '../../../src/features/html/html-node-view';
 import { nodesFidelityAssets, nodesFidelityContent, nodesFidelityDiagramServices } from './nodes-fidelity-content';
-import '../../../src/styles/tokens.css';
 import '../../../src/styles/tailwind.css';
 import '../../../src/features/editor/editor-content.css';
 import '../../../src/styles/base.css';

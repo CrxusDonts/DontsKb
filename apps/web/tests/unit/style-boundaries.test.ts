@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { resolve, join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const source = resolve(import.meta.dirname, '../../src');
@@ -19,7 +19,7 @@ describe('Web 样式归属', () => {
       cssFiles(source)
         .map(file => file.slice(source.length + 1))
         .sort(),
-    ).toEqual(['features/editor/editor-content.css', 'styles/base.css', 'styles/tailwind.css', 'styles/tokens.css']);
+    ).toEqual(['features/editor/editor-content.css', 'styles/base.css', 'styles/tailwind.css']);
   });
 
   it('CSS 总行数低于 1500 行', () => {

@@ -8,7 +8,7 @@ import { webLock } from './storage';
 
 const LOGIN_ALARM = 'dontskb-login';
 const QUEUE_ALARM = 'dontskb-queue';
-const store = new ExtensionSessionStore(chrome.storage.local, chrome.storage.session, webLock);
+const store = new ExtensionSessionStore(chrome.storage.local, webLock);
 const queue = new CaptureQueue(chrome.storage.local, webLock);
 const auth = new ExtensionAuth({
   local: chrome.storage.local,

@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AppProviders } from '../../../src/app/providers';
 import { HtmlPreview } from '../../../src/features/html/html-preview';
-import '../../../src/styles/tokens.css';
 import '../../../src/styles/tailwind.css';
 
 function RuntimeFixture() {

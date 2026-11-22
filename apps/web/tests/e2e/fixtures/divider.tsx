@@ -1,9 +1,8 @@
 import '../../../src/styles/tailwind.css';
-import { createRoot } from 'react-dom/client';
-import { useState } from 'react';
 import type { EditorDocument } from '@dontskb/editor';
+import { useState } from 'react';
+import { createRoot } from 'react-dom/client';
 import { DocumentEditor } from '../../../src/features/editor/document-editor';
-import '../../../src/styles/tokens.css';
 import '../../../src/features/editor/editor-content.css';
 
 const kind = new URLSearchParams(location.search).get('kind') ?? 'paragraph';

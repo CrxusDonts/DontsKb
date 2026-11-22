@@ -4,7 +4,6 @@ import { createRoot } from 'react-dom/client';
 import { ModelProfilesPanel } from '../../../src/features/settings/model-profiles';
 import type { ModelCatalog, ModelProfile, ModelProfilesApi } from '../../../src/features/settings/model-profiles-api';
 import '../../../src/styles/tailwind.css';
-import '../../../src/styles/tokens.css';
 import '../../../src/styles/base.css';
 
 const profile: ModelProfile = {

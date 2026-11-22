@@ -17,7 +17,7 @@ import { authSession } from '../features/auth/auth-client';
 import type { AuthSession } from '../features/auth/auth-session';
 import { AuthorizeDevicePage } from '../features/auth/authorize-device-page';
 import { LoginPage } from '../features/auth/login-page';
-import { SessionBoundary } from '../features/auth/logout-button';
+import { SessionBoundary } from '../features/auth/session-boundary';
 import type { CaptureApi, CaptureFilters } from '../features/captures/capture-api';
 import { captureFiltersFromState, filtersFromSearch } from '../features/captures/listing/capture-filter-model';
 import type { DocumentVersionApi } from '../features/documents/history/use-document-versions';
@@ -42,8 +42,6 @@ import {
   SettingsRoutePending,
   ToolRoutePending,
 } from './route-shell-skeleton';
-
-export { createPage } from '../features/documents/creation/use-create-page';
 
 const LazyMobileShareInbox = lazy(() =>
   import('../features/captures/composing/mobile-share-inbox').then(m => ({ default: m.MobileShareInbox })),
@@ -116,11 +114,11 @@ function SessionRoot() {
 function SessionError({ error }: { error: Error }) {
   const appRouter = useRouter();
   return (
-    <main className="login-page grid min-h-dvh place-items-center bg-surface px-5 py-12 text-foreground">
+    <main className="login-page grid min-h-dvh place-items-center bg-kb-paper px-5 py-12 font-kb-ui text-kb-fg">
       <section className="login-panel w-full max-w-md">
-        <p className="m-0 mb-8 text-sm font-semibold tracking-wide text-accent">DontsKb</p>
+        <p className="m-0 mb-8 text-sm font-semibold tracking-wide text-kb-primary">DontsKb</p>
         <h1 className="m-0 text-[26px] font-semibold tracking-tight sm:text-[30px]">暂时无法打开工作区</h1>
-        <p className="my-5 break-words text-sm leading-7 text-danger" role="alert">
+        <p className="my-5 break-words text-sm leading-7 text-kb-danger" role="alert">
           {error.message}
         </p>
         <div className="mt-6 flex flex-wrap items-center gap-4">
@@ -128,7 +126,7 @@ function SessionError({ error }: { error: Error }) {
             重试
           </Button>
           <a
-            className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm text-muted no-underline hover:bg-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-focus"
+            className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm text-kb-fg-muted no-underline hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-2 focus-visible:outline-kb-primary"
             href="/login"
           >
             返回登录

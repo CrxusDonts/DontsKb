@@ -4,7 +4,6 @@ import type { AssetApi } from '../../../src/features/assets/asset-api';
 import { AssetContentProvider, createAssetContent } from '../../../src/features/assets/asset-content';
 import { DiagramDialog, DiagramServicesProvider } from '../../../src/features/diagrams/diagram-node-view';
 
-import '../../../src/styles/tokens.css';
 import '../../../src/styles/tailwind.css';
 import '../../../src/styles/base.css';
 

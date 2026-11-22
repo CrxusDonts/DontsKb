@@ -5,8 +5,8 @@ import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AssetContentProvider } from '../../../src/features/assets/asset-content';
 import { SessionBoundary } from '../../../src/features/auth/logout-button';
-import type { DocumentApi } from '../../../src/features/documents/use-document';
 import type { DocumentTagsApi } from '../../../src/features/documents/tags/use-document-tags';
+import type { DocumentApi } from '../../../src/features/documents/use-document';
 import { DocumentEditor } from '../../../src/features/editor/document-editor';
 import type { WorkspaceExportApi } from '../../../src/features/exports/export-api';
 import { ExportDialog } from '../../../src/features/exports/export-dialog';
@@ -21,7 +21,6 @@ import { nodesFidelityAssets, nodesFidelityContent } from './nodes-fidelity-cont
 import { syntaxContent } from './syntax-content';
 import '../../../src/styles/tailwind.css';
 import '../../../src/features/editor/editor-content.css';
-import '../../../src/styles/tokens.css';
 import '../../../src/styles/base.css';
 
 if (new URLSearchParams(location.search).has('mobile')) {
