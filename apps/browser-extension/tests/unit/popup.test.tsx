@@ -168,3 +168,58 @@ it('strips # from tags, keeps inputs unlocked on invalid/excess tags, and maps Q
   };
   expect(sent.input.tags).toEqual(['阅读', 'AI']);
 });
+
+it('supports #tag chips add/remove/backspace, Cmd+Enter submit, and header secondary actions', async () => {
+  const createTab = vi.fn();
+  const x = setup();
+  vi.stubGlobal('chrome', {
+    runtime: { sendMessage: x.sendMessage },
+    permissions: x.permissions,
+    tabs: { query: vi.fn(async () => [{ id: 7 }]), create: createTab },
+    scripting: { executeScript: vi.fn(async () => [{ result: page }]) },
+  });
+  render(<App />);
+  await screen.findByText('可收藏的文章');
+
+  const tags = screen.getByLabelText('标签（可选）');
+  fireEvent.change(tags, { target: { value: '#产品思考' } });
+  fireEvent.keyDown(tags, { key: 'Enter' });
+  expect(screen.getByText('#产品思考')).toBeVisible();
+  expect(tags).toHaveValue('');
+
+  fireEvent.change(tags, { target: { value: '界面设计, 设计系统' } });
+  fireEvent.keyDown(tags, { key: 'Enter' });
+  expect(screen.getByText('#界面设计')).toBeVisible();
+  expect(screen.getByText('#设计系统')).toBeVisible();
+
+  // Backspace on empty input pops the last chip.
+  fireEvent.keyDown(tags, { key: 'Backspace' });
+  expect(screen.queryByText('#设计系统')).toBeNull();
+
+  // Explicit remove button removes the specific chip.
+  fireEvent.click(screen.getByRole('button', { name: '移除标签 界面设计' }));
+  expect(screen.queryByText('#界面设计')).toBeNull();
+
+  // Header icon-first buttons open the inbox and toggle connection settings.
+  fireEvent.click(screen.getByRole('button', { name: '打开网页版收集箱' }));
+  expect(createTab).toHaveBeenCalledWith({ url: 'https://kb.example/captures' });
+
+  const settingsToggle = screen.getByRole('button', { name: '连接设置' });
+  expect(settingsToggle).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(settingsToggle);
+  expect(settingsToggle).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('button', { name: '退出连接' })).toBeVisible();
+
+  // Cmd+Enter inside entry submits remaining draft tags merged with committed chips.
+  fireEvent.change(tags, { target: { value: '写作' } });
+  const entry = screen.getByLabelText('追记（可选）');
+  fireEvent.change(entry, { target: { value: '快捷键提交' } });
+  fireEvent.keyDown(entry, { key: 'Enter', metaKey: true });
+
+  await waitFor(() => expect(x.sendMessage.mock.calls.some(([m]) => m.type === 'CAPTURE_CURRENT_PAGE')).toBe(true));
+  const sent = x.sendMessage.mock.calls.find(([m]) => m.type === 'CAPTURE_CURRENT_PAGE')?.[0] as unknown as {
+    input: { entry: string; tags: string[] };
+  };
+  expect(sent.input.entry).toBe('快捷键提交');
+  expect(sent.input.tags).toEqual(['产品思考', '写作']);
+});
