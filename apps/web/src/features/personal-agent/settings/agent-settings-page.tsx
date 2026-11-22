@@ -1,3 +1,5 @@
+import { Button } from '@dontskb/ui/kit/button';
+import { Brain, Cpu, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import { useBackendClient } from '../../../app/providers';
 import { getPlatform } from '../../../platform/runtime';
@@ -27,7 +29,9 @@ export function PersonalAgentSettings({
   const executionApi = useMemo(() => createExecutionSettingsApi(client), [client]);
   const skillsApi = useMemo(() => createAgentSkillsApi(client, authenticatedFetch, origin), [client, origin]);
   const scope = JSON.stringify([origin, owner]);
+  const memoryRef = useRef<HTMLDivElement>(null);
   const skills = useRef<HTMLDivElement>(null);
+  const executionRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (tab === 'skills') skills.current?.scrollIntoView?.({ block: 'start' });
   }, [tab, owner]);
@@ -40,18 +44,54 @@ export function PersonalAgentSettings({
   }
   return (
     <>
-      <MemorySettingsPanel
-        key={scope}
-        api={api}
-        scope={scope}
-        conversation={conversation ?? null}
-        close={close}
-        presentation="page"
-      />
+      <nav aria-label="Agent 分区跳转" className="mb-5 flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="h-8 rounded-full border border-solid border-kb-line bg-kb-surface px-3 text-[12px] text-kb-fg-muted hover:text-kb-fg"
+          onClick={() => memoryRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })}
+        >
+          <Brain size={13} aria-hidden="true" />
+          长期记忆
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="h-8 rounded-full border border-solid border-kb-line bg-kb-surface px-3 text-[12px] text-kb-fg-muted hover:text-kb-fg"
+          onClick={() => skills.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })}
+        >
+          <Sparkles size={13} aria-hidden="true" />
+          技能
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="h-8 rounded-full border border-solid border-kb-line bg-kb-surface px-3 text-[12px] text-kb-fg-muted hover:text-kb-fg"
+          onClick={() => executionRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })}
+        >
+          <Cpu size={13} aria-hidden="true" />
+          执行限制
+        </Button>
+      </nav>
+      <div ref={memoryRef}>
+        <MemorySettingsPanel
+          key={scope}
+          api={api}
+          scope={scope}
+          conversation={conversation ?? null}
+          close={close}
+          presentation="page"
+        />
+      </div>
       <div ref={skills}>
         <AgentSkillsSettings key={`skills:${scope}`} api={skillsApi} scope={scope} />
       </div>
-      <ExecutionSettingsPanel key={`execution:${scope}`} api={executionApi} scope={scope} />
+      <div ref={executionRef}>
+        <ExecutionSettingsPanel key={`execution:${scope}`} api={executionApi} scope={scope} />
+      </div>
     </>
   );
 }

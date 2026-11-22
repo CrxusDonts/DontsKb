@@ -649,3 +649,24 @@ it('opens published management without a separate build-status request', async (
   expect(api.GET.mock.calls.some(call => String(call[0]).includes('/site/build'))).toBe(false);
   expect(screen.queryByRole('button', { name: '重试页面构建' })).not.toBeInTheDocument();
 });
+
+it('displays studio hero stats and live site profile preview without extra API calls', async () => {
+  render(<BlogSettings />);
+  await screen.findByDisplayValue('我的博客');
+  const hero = screen.getByRole('banner', { name: '站点状态' });
+  expect(within(hero).getByRole('link', { name: '访问博客' })).toHaveAttribute('href', `${location.origin}/blog/alice`);
+  const stats = within(hero).getByLabelText('站点数据概览');
+  expect(stats).toHaveTextContent('已发布');
+  expect(stats).toHaveTextContent('1');
+
+  const preview = screen.getByRole('complementary', { name: '首页资料示意' });
+  expect(within(preview).getByText('我的博客')).toBeVisible();
+  expect(within(preview).getByText('记录与思考')).toBeVisible();
+
+  const readsBeforeEdit = api.GET.mock.calls.length;
+  fireEvent.change(screen.getByLabelText('站点名称'), { target: { value: '我的花园笔记' } });
+  fireEvent.change(screen.getByLabelText('一句话介绍'), { target: { value: '每周更新思考与工程实践' } });
+  expect(within(preview).getByText('我的花园笔记')).toBeVisible();
+  expect(within(preview).getByText('每周更新思考与工程实践')).toBeVisible();
+  expect(api.GET).toHaveBeenCalledTimes(readsBeforeEdit);
+});

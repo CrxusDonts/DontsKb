@@ -41,8 +41,16 @@ export function SettingsPage({
   return (
     <WorkspaceAppFrame active="settings" onNavigate={href => void navigate({ href })}>
       <section aria-label="设置" className="flex min-h-0 min-w-0 flex-1 flex-col bg-kb-surface font-kb-ui text-kb-fg">
-        <header className="box-border flex h-[46px] shrink-0 items-center justify-between border-0 border-b border-solid border-kb-line px-4">
-          <span className="font-semibold">设置</span>
+        <header className="box-border flex h-[50px] shrink-0 items-center justify-between border-0 border-b border-solid border-kb-line bg-kb-surface/95 px-5 backdrop-blur-sm max-[840px]:px-4">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="font-semibold">设置</span>
+            <span className="text-kb-fg-faint max-[840px]:hidden" aria-hidden="true">
+              /
+            </span>
+            <span className="truncate text-[12.5px] font-normal text-kb-fg-muted max-[840px]:hidden" aria-hidden="true">
+              {category.label}
+            </span>
+          </div>
           <Button asChild variant="ghost" size="sm" className="text-kb-fg-muted">
             <a
               href={returnTo}
@@ -66,8 +74,11 @@ export function SettingsPage({
               else setSection(name);
             }}
           />
-          <section ref={content} className="min-h-0 min-w-0 flex-1 overflow-y-auto px-8 py-5.5 max-[840px]:px-5">
-            <div className="max-w-[640px]">
+          <section
+            ref={content}
+            className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-kb-subtle/35 px-8 py-6 max-[840px]:px-4 max-[840px]:py-4"
+          >
+            <div className="@container mx-auto w-full max-w-[780px]">
               <SettingsSectionHeader title={category.label} description={category.description} />
               {section === 'Agent' && (
                 <PersonalAgentSettings

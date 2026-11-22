@@ -42,8 +42,11 @@ export function BlogPage({ initialTab }: { initialTab?: 'site' | 'posts' | 'tags
       onNavigate={href => void navigate({ href })}
     >
       <section aria-label="博客管理" className="flex min-h-0 min-w-0 flex-1 flex-col bg-kb-surface text-kb-fg">
-        <header className="hidden h-[46px] shrink-0 items-center justify-between border-b border-kb-line px-4 font-semibold md:flex">
-          <span>博客</span>
+        <header className="hidden h-[50px] shrink-0 items-center justify-between border-b border-kb-line bg-kb-surface/95 px-5 backdrop-blur-sm md:flex">
+          <div className="flex min-w-0 items-baseline gap-2.5">
+            <span className="font-semibold text-kb-fg">博客管理</span>
+            <span className="text-[12px] font-normal text-kb-fg-muted">站点资料 · 文章 · 标签</span>
+          </div>
           <WorkspaceAgentTrigger />
         </header>
         <div
@@ -54,7 +57,7 @@ export function BlogPage({ initialTab }: { initialTab?: 'site' | 'posts' | 'tags
           onTouchStart={() => {
             pendingScroll.current = null;
           }}
-          className="min-h-0 flex-1 overflow-y-auto px-8 py-5 max-sm:px-4"
+          className="min-h-0 flex-1 overflow-y-auto bg-kb-subtle/35 px-6 py-6 [scroll-padding-bottom:6.5rem] max-sm:px-4 max-sm:py-4"
           onScroll={event => {
             if (!scrollKey || pendingScroll.current !== null) return;
             try {

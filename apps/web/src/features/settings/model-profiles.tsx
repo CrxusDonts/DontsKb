@@ -1,7 +1,9 @@
 import { BackendApiError } from '@dontskb/api-client';
+import { Badge } from '@dontskb/ui/kit/badge';
 import { Button } from '@dontskb/ui/kit/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
 import { useQueryClient } from '@tanstack/react-query';
+import { Cpu, Plus, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SettingsListSkeleton } from '../../ui/settings-list-skeleton';
 import { clearModelIntent, listModelIntents, writeModelIntent } from './model-intent-storage';
@@ -217,25 +219,20 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
       </div>
     );
   }
-  const currentDefault = catalog.defaultProfileId
-    ? (catalog.items.find(item => item.id === catalog.defaultProfileId)?.name ?? '已选择的模型')
-    : '选择默认模型';
+  const defaultProfile = catalog.defaultProfileId
+    ? (catalog.items.find(item => item.id === catalog.defaultProfileId) ?? null)
+    : null;
+  const currentDefault = catalog.defaultProfileId ? (defaultProfile?.name ?? '已选择的模型') : '选择默认模型';
   const options = catalog.items.filter(item => item.id !== archive?.id && item.enabled && !item.archived);
   return (
     <div className="min-w-0">
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <div>
-          <p className="text-xs text-kb-fg-muted">保存配置与选择默认模型分别进行。</p>
-        </div>
-        {catalog.items.length > 0 && (
-          <Button variant="primary" size="sm" disabled={busy || !!pending} onClick={() => setEditor('new')}>
-            添加模型
-          </Button>
-        )}
-      </div>
       {recoveries.map(item => (
-        <div key={item.body.operationId} role="status" className="mb-3 text-sm text-kb-warning">
-          有未确认的模型保存：{item.body.name}。
+        <div
+          key={item.body.operationId}
+          role="status"
+          className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-solid border-kb-warning/35 bg-kb-warning-tint/60 px-4 py-3 text-[13px] text-kb-fg"
+        >
+          <span>有未确认的模型保存：{item.body.name}。</span>
           <Button
             size="sm"
             disabled={busy || !!pending}
@@ -248,21 +245,49 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
           </Button>
         </div>
       ))}
-      <SettingsGroup title="默认模型" description="只影响新会话；已有会话保留自己的选择。">
-        <SettingsRow label={currentDefault} />
+      <SettingsGroup
+        title="默认模型"
+        icon={<Sparkles size={15} />}
+        description="只影响新会话；已有会话保留自己的选择。"
+        actions={
+          catalog.items.length > 0 ? (
+            <Button variant="primary" size="sm" disabled={busy || !!pending} onClick={() => setEditor('new')}>
+              <Plus size={15} aria-hidden="true" />
+              添加模型
+            </Button>
+          ) : undefined
+        }
+      >
+        <SettingsRow
+          label={currentDefault}
+          description={
+            defaultProfile
+              ? `当前默认模型标识：${defaultProfile.modelName}`
+              : catalog.items.length > 0
+                ? '尚未指定个人默认模型，可在下方模型列表中点击「设为默认」。'
+                : '添加模型后即可将其设为新会话的默认模型。'
+          }
+          control={defaultProfile ? <Badge tone="success">默认</Badge> : undefined}
+        />
       </SettingsGroup>
-      <SettingsGroup title="已保存模型">
+      <SettingsGroup
+        title="已保存模型"
+        icon={<Cpu size={15} />}
+        description="保存配置与选择默认模型分别进行，可按任务随时切换或暂停。"
+        badge={catalog.items.length > 0 ? <Badge tone="neutral">{catalog.items.length} 个配置</Badge> : undefined}
+      >
         {catalog.items.length ? (
           catalog.items.map(profile => {
             const hasProfileRecovery = recoveries.some(item => item.profile?.id === profile.id);
             const rowDisabled = busy || !!pending || hasProfileRecovery;
+            const isDefault = catalog.defaultProfileId === profile.id && catalog.defaultSource === 'personal';
             return (
               <SettingsRow
                 key={profile.id}
                 label={profile.name}
-                description={`${profile.modelName} · ${safeHost(profile.baseUrl)}${profile.enabled ? '' : ' · 已暂停'}${catalog.defaultProfileId === profile.id && catalog.defaultSource === 'personal' ? ' · 默认' : ''}`}
+                description={`${profile.modelName} · ${safeHost(profile.baseUrl)}${profile.enabled ? '' : ' · 已暂停'}${isDefault ? ' · 默认' : ''}`}
                 control={
-                  <div className="flex flex-wrap gap-1">
+                  <div className="flex flex-wrap items-center gap-1">
                     <Button size="sm" variant="ghost" disabled={rowDisabled} onClick={() => setEditor(profile)}>
                       编辑
                     </Button>
@@ -294,29 +319,29 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
                     >
                       {profile.enabled ? '暂停新任务' : '恢复新任务'}
                     </Button>
-                    {profile.enabled &&
-                      !(catalog.defaultSource === 'personal' && catalog.defaultProfileId === profile.id) && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          disabled={rowDisabled}
-                          onClick={() =>
-                            void execute({
-                              kind: 'default',
-                              body: {
-                                operationId: crypto.randomUUID(),
-                                catalogRevision: catalog.revision,
-                                selection: selection(profile),
-                              },
-                            })
-                          }
-                        >
-                          设为默认
-                        </Button>
-                      )}
+                    {profile.enabled && !isDefault && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={rowDisabled}
+                        onClick={() =>
+                          void execute({
+                            kind: 'default',
+                            body: {
+                              operationId: crypto.randomUUID(),
+                              catalogRevision: catalog.revision,
+                              selection: selection(profile),
+                            },
+                          })
+                        }
+                      >
+                        设为默认
+                      </Button>
+                    )}
                     <Button
                       size="sm"
                       variant="ghost"
+                      className="text-kb-danger hover:bg-kb-danger-tint/60 hover:text-kb-danger"
                       disabled={rowDisabled}
                       onClick={() => {
                         setArchive(profile);
@@ -327,7 +352,18 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
                     </Button>
                   </div>
                 }
-              />
+              >
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Badge tone={profile.enabled ? (isDefault ? 'success' : 'neutral') : 'warning'}>
+                    {isDefault ? '默认' : profile.enabled ? '已启用' : '已暂停'}
+                  </Badge>
+                  {profile.supportsVision === true && <Badge tone="neutral">支持图片</Badge>}
+                  {profile.reasoningSummary && <Badge tone="neutral">推理摘要</Badge>}
+                  {profile.options.reasoningEffort && (
+                    <Badge tone="neutral">推理 {profile.options.reasoningEffort}</Badge>
+                  )}
+                </div>
+              </SettingsRow>
             );
           })
         ) : (
@@ -348,11 +384,16 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
         </Button>
       )}
       {archive && (
-        <section aria-label="移除模型" className="my-3 rounded-kb-card border border-kb-line p-3">
-          <p>归档“{archive.name}”？已保存的历史任务不会改变。</p>
+        <section
+          aria-label="移除模型"
+          className="my-4 grid gap-3 rounded-[14px] border border-solid border-kb-danger/35 bg-kb-danger-tint/45 p-4"
+        >
+          <p className="m-0 text-[13.5px] font-medium text-kb-fg">归档“{archive.name}”？已保存的历史任务不会改变。</p>
           {catalog.defaultSource === 'personal' && catalog.defaultProfileId === archive.id && (
-            <>
-              <label htmlFor="model-replacement">选择替代默认模型</label>
+            <div className="grid max-w-[360px] gap-1.5">
+              <label htmlFor="model-replacement" className="text-[12px] font-medium text-kb-fg">
+                选择替代默认模型
+              </label>
               <Select value={replacement} onValueChange={setReplacement}>
                 <SelectTrigger id="model-replacement">
                   <SelectValue placeholder="请选择" />
@@ -365,10 +406,10 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
                   ))}
                 </SelectContent>
               </Select>
-              {!options.length && <p>请先添加可用模型，再移除默认模型。</p>}
-            </>
+              {!options.length && <p className="m-0 text-[12px] text-kb-warning">请先添加可用模型，再移除默认模型。</p>}
+            </div>
           )}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
               variant="danger"
@@ -401,8 +442,11 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
         </section>
       )}
       {error && (
-        <div role="alert" className="my-3 text-sm text-kb-warning">
-          {error}
+        <div
+          role="alert"
+          className="my-4 flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-solid border-kb-warning/35 bg-kb-warning-tint/60 px-4 py-3 text-[13px] text-kb-fg"
+        >
+          <span>{error}</span>
           {pending ? (
             <Button size="sm" disabled={busy} onClick={() => void execute(pending)}>
               核实并重试

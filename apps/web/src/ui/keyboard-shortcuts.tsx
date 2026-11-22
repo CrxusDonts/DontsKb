@@ -73,13 +73,13 @@ export function KeyboardShortcutsContent({
     <>
       {shortcutGroups.map(group => {
         const list = (
-          <dl className="m-0">
+          <dl className="m-0 grid grid-cols-1 @md:grid-cols-2">
             {group.shortcuts.map(([keys, action]) => (
               <div
                 key={action}
-                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-0 border-b border-solid border-kb-line px-4 py-3.5 last:border-b-0"
+                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-0 border-b border-solid border-kb-line px-4.5 py-3 transition-colors hover:bg-kb-subtle/35 last:border-b-0 @md:odd:border-r @md:[&:nth-last-child(2):nth-child(odd)]:border-b-0"
               >
-                <dt className="text-[13px]">{action}</dt>
+                <dt className="text-[13px] text-kb-fg">{action}</dt>
                 {keys && (
                   <dd className="m-0 flex items-center gap-1">
                     {keys

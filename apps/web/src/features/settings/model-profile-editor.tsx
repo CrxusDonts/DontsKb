@@ -4,6 +4,7 @@ import { Input } from '@dontskb/ui/kit/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
 import { Switch } from '@dontskb/ui/kit/switch';
 import { useBlocker } from '@tanstack/react-router';
+import { ChevronRight, Eye, EyeOff } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { confirmAction } from '../../ui/confirm-action';
 import { isImeComposing } from '../../ui/ime';
@@ -61,6 +62,7 @@ export function ModelProfileEditor({
     savedBody?.requestTimeoutSeconds ?? profile?.options.requestTimeoutSeconds ?? 180,
   );
   const [busy, setBusy] = useState(false);
+  const [showKey, setShowKey] = useState(false);
   const [error, setError] = useState<'unknown' | 'conflict' | 'invalid' | 'storage' | null>(
     recovered ? 'unknown' : null,
   );
@@ -285,6 +287,9 @@ export function ModelProfileEditor({
           <Input
             id={`${id}-url`}
             type="url"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
             required
             maxLength={2048}
             value={baseUrl}
@@ -298,6 +303,9 @@ export function ModelProfileEditor({
         <SettingsRow label="模型标识" htmlFor={`${id}-model`}>
           <Input
             id={`${id}-model`}
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
             required
             maxLength={200}
             value={modelName}
@@ -319,125 +327,157 @@ export function ModelProfileEditor({
                 : '请填写此配置自己的 Key。'
           }
         >
-          <Input
-            id={`${id}-key`}
-            type="password"
-            autoComplete="new-password"
-            required={!!recovered?.requiresKey || !profile?.hasApiKey}
-            maxLength={4096}
-            value={key}
-            disabled={busy || (inputDisabled && !recovered?.requiresKey)}
-            onChange={e => {
-              if (!recovered) edit();
-              setKey(e.target.value);
-            }}
-          />
-        </SettingsRow>
-        <SettingsRow label="API 协议" control={<span>Responses API</span>} />
-      </SettingsGroup>
-      <details className="mb-4">
-        <summary className="cursor-pointer text-sm">高级设置</summary>
-        <SettingsGroup>
-          <SettingsRow
-            label="允许新任务"
-            control={
-              <Switch
-                aria-label="允许新任务"
-                checked={enabled}
-                disabled={inputDisabled}
-                onCheckedChange={value => {
-                  edit();
-                  setEnabled(value);
-                }}
-              />
-            }
-          />
-          <SettingsRow
-            label="显示推理摘要"
-            control={
-              <Switch
-                aria-label="显示推理摘要"
-                checked={summary}
-                disabled={inputDisabled}
-                onCheckedChange={value => {
-                  edit();
-                  setSummary(value);
-                }}
-              />
-            }
-          />
-          <SettingsRow
-            label="已支持的推理强度"
-            htmlFor={`${id}-supported`}
-            description="由你依据提供方能力声明，多个值用逗号分隔。"
-          >
+          <div className="relative flex max-w-[420px] items-center">
             <Input
-              id={`${id}-supported`}
-              value={supportedEfforts}
-              disabled={inputDisabled}
+              id={`${id}-key`}
+              type={showKey ? 'text' : 'password'}
+              autoComplete="new-password"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              className="pr-10"
+              required={!!recovered?.requiresKey || !profile?.hasApiKey}
+              maxLength={4096}
+              value={key}
+              disabled={busy || (inputDisabled && !recovered?.requiresKey)}
               onChange={e => {
-                edit();
-                setSupportedEfforts(e.target.value);
+                if (!recovered) edit();
+                setKey(e.target.value);
               }}
             />
-          </SettingsRow>
-          <SettingsRow label="图片输入能力" htmlFor={`${id}-vision`} description="未声明时带图请求会等待确认能力。">
-            <Select
-              value={vision}
-              disabled={inputDisabled}
-              onValueChange={value => {
-                edit();
-                setVision(value);
-              }}
+            <button
+              type="button"
+              aria-pressed={showKey}
+              aria-label={showKey ? '隐藏 API Key' : '显示 API Key'}
+              disabled={busy || (inputDisabled && !recovered?.requiresKey)}
+              onClick={() => setShowKey(current => !current)}
+              className="absolute right-1.5 inline-flex size-7 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-kb-fg-muted transition-colors hover:bg-kb-subtle hover:text-kb-fg focus-visible:outline-2 focus-visible:outline-kb-primary disabled:pointer-events-none disabled:opacity-50"
             >
-              <SelectTrigger id={`${id}-vision`}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="unknown">未知</SelectItem>
-                <SelectItem value="supported">支持</SelectItem>
-                <SelectItem value="unsupported">不支持</SelectItem>
-              </SelectContent>
-            </Select>
-          </SettingsRow>
-          <SettingsRow label="推理强度" htmlFor={`${id}-effort`} description="支持状态由服务端验证。">
-            <Input
-              id={`${id}-effort`}
-              value={effort}
-              disabled={inputDisabled}
-              onChange={e => {
-                edit();
-                setEffort(e.target.value);
-              }}
+              {showKey ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+            </button>
+          </div>
+        </SettingsRow>
+        <SettingsRow
+          label="API 协议"
+          control={
+            <code className="rounded-md border border-solid border-kb-line bg-kb-subtle/75 px-2 py-0.5 font-mono text-[11.5px] text-kb-fg">
+              Responses API
+            </code>
+          }
+        />
+      </SettingsGroup>
+      <details className="group mb-4 rounded-[14px] border border-solid border-kb-line bg-kb-surface p-3.5 shadow-[var(--shadow-sm)]">
+        <summary className="flex cursor-pointer list-none items-center gap-1.5 text-[13.5px] font-medium text-kb-fg select-none [&::-webkit-details-marker]:hidden">
+          <ChevronRight
+            size={15}
+            aria-hidden="true"
+            className="text-kb-fg-muted transition-transform group-open:rotate-90"
+          />
+          高级设置
+        </summary>
+        <div className="mt-3">
+          <SettingsGroup className="mb-0">
+            <SettingsRow
+              label="允许新任务"
+              control={
+                <Switch
+                  aria-label="允许新任务"
+                  checked={enabled}
+                  disabled={inputDisabled}
+                  onCheckedChange={value => {
+                    edit();
+                    setEnabled(value);
+                  }}
+                />
+              }
             />
-          </SettingsRow>
-          <SettingsRow label="最大输出 token" htmlFor={`${id}-tokens`}>
-            <Input
-              id={`${id}-tokens`}
-              type="number"
-              min={1}
-              value={maxTokens}
-              disabled={inputDisabled}
-              onChange={e => {
-                edit();
-                setMaxTokens(Number(e.target.value));
-              }}
+            <SettingsRow
+              label="显示推理摘要"
+              control={
+                <Switch
+                  aria-label="显示推理摘要"
+                  checked={summary}
+                  disabled={inputDisabled}
+                  onCheckedChange={value => {
+                    edit();
+                    setSummary(value);
+                  }}
+                />
+              }
             />
-          </SettingsRow>
-          <SettingsRow label="请求超时（秒）" htmlFor={`${id}-timeout`}>
-            <Input
-              id={`${id}-timeout`}
-              type="number"
-              min={1}
-              value={timeout}
-              disabled={inputDisabled}
-              onChange={e => {
-                edit();
-                setTimeout(Number(e.target.value));
-              }}
-            />
-          </SettingsRow>
-        </SettingsGroup>
+            <SettingsRow
+              label="已支持的推理强度"
+              htmlFor={`${id}-supported`}
+              description="由你依据提供方能力声明，多个值用逗号分隔。"
+            >
+              <Input
+                id={`${id}-supported`}
+                value={supportedEfforts}
+                disabled={inputDisabled}
+                onChange={e => {
+                  edit();
+                  setSupportedEfforts(e.target.value);
+                }}
+              />
+            </SettingsRow>
+            <SettingsRow label="图片输入能力" htmlFor={`${id}-vision`} description="未声明时带图请求会等待确认能力。">
+              <Select
+                value={vision}
+                disabled={inputDisabled}
+                onValueChange={value => {
+                  edit();
+                  setVision(value);
+                }}
+              >
+                <SelectTrigger id={`${id}-vision`}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="unknown">未知</SelectItem>
+                  <SelectItem value="supported">支持</SelectItem>
+                  <SelectItem value="unsupported">不支持</SelectItem>
+                </SelectContent>
+              </Select>
+            </SettingsRow>
+            <SettingsRow label="推理强度" htmlFor={`${id}-effort`} description="支持状态由服务端验证。">
+              <Input
+                id={`${id}-effort`}
+                value={effort}
+                disabled={inputDisabled}
+                onChange={e => {
+                  edit();
+                  setEffort(e.target.value);
+                }}
+              />
+            </SettingsRow>
+            <SettingsRow label="最大输出 token" htmlFor={`${id}-tokens`}>
+              <Input
+                id={`${id}-tokens`}
+                type="number"
+                min={1}
+                value={maxTokens}
+                disabled={inputDisabled}
+                onChange={e => {
+                  edit();
+                  setMaxTokens(Number(e.target.value));
+                }}
+              />
+            </SettingsRow>
+            <SettingsRow label="请求超时（秒）" htmlFor={`${id}-timeout`}>
+              <Input
+                id={`${id}-timeout`}
+                type="number"
+                min={1}
+                value={timeout}
+                disabled={inputDisabled}
+                onChange={e => {
+                  edit();
+                  setTimeout(Number(e.target.value));
+                }}
+              />
+            </SettingsRow>
+          </SettingsGroup>
+        </div>
       </details>
       {error && (
         <p role="alert" className="text-sm text-kb-warning">

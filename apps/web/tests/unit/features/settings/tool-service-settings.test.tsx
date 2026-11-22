@@ -296,4 +296,18 @@ describe('personal tool service settings', () => {
     );
     await panel.findByText('已保存配置，未测试服务连通性。');
   });
+  it('toggles API Key visibility with an accessible aria-pressed button without colliding with service switches', async () => {
+    const api = fake();
+    render(<ToolServiceSettingsPanel api={api} scope="owner" />);
+    const panel = group('Tavily 网页搜索');
+    const keyInput = (await panel.findByLabelText('Tavily API Key')) as HTMLInputElement;
+    expect(keyInput).toHaveAttribute('type', 'password');
+    const toggle = panel.getByRole('button', { name: '显示Tavily API Key' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(panel.getByRole('switch', { name: '启用 Tavily' })).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(keyInput).toHaveAttribute('type', 'text');
+    expect(panel.getByRole('button', { name: '隐藏Tavily API Key' })).toHaveAttribute('aria-pressed', 'true');
+  });
 });

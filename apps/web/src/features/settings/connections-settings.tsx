@@ -1,6 +1,7 @@
 import { Button } from '@dontskb/ui/kit/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
 import { useQuery } from '@tanstack/react-query';
+import { Globe, Plug, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { getPlatform } from '../../platform/runtime';
@@ -30,6 +31,8 @@ export function ConnectionsSettings({
   const api = useMemo(() => createPersonalAgentApi(client, authenticatedFetch, origin), [client, origin]);
   const scope = JSON.stringify([origin, owner]);
   const [selected, setSelected] = useState(conversation ?? '');
+  const servicesRef = useRef<HTMLDivElement>(null);
+  const mcpRef = useRef<HTMLDivElement>(null);
   const permissions = useRef<HTMLDivElement>(null);
   const composing = useRef(false);
   useEffect(() => setSelected(conversation ?? ''), [conversation, owner]);
@@ -52,15 +55,51 @@ export function ConnectionsSettings({
   const active = conversations.data?.some(item => item.id === selected) ? selected : undefined;
   return (
     <>
-      <ToolServiceSettingsPanel key={`services:${scope}`} api={services} scope={scope} />
-      <ConnectionSettingsPanel
-        key={scope}
-        api={api}
-        scope={scope}
-        close={close}
-        presentation="page"
-        onReady={positionPermissions}
-      />
+      <nav aria-label="连接分区跳转" className="mb-5 flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="h-8 rounded-full border border-solid border-kb-line bg-kb-surface px-3 text-[12px] text-kb-fg-muted hover:text-kb-fg"
+          onClick={() => servicesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+        >
+          <Globe size={13} aria-hidden="true" />
+          工具服务
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="h-8 rounded-full border border-solid border-kb-line bg-kb-surface px-3 text-[12px] text-kb-fg-muted hover:text-kb-fg"
+          onClick={() => mcpRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+        >
+          <Plug size={13} aria-hidden="true" />
+          MCP 服务
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="h-8 rounded-full border border-solid border-kb-line bg-kb-surface px-3 text-[12px] text-kb-fg-muted hover:text-kb-fg"
+          onClick={() => permissions.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+        >
+          <ShieldCheck size={13} aria-hidden="true" />
+          收集授权
+        </Button>
+      </nav>
+      <div ref={servicesRef}>
+        <ToolServiceSettingsPanel key={`services:${scope}`} api={services} scope={scope} />
+      </div>
+      <div ref={mcpRef}>
+        <ConnectionSettingsPanel
+          key={scope}
+          api={api}
+          scope={scope}
+          close={close}
+          presentation="page"
+          onReady={positionPermissions}
+        />
+      </div>
       <div ref={permissions}>
         <CapturePermissions
           key={scope}

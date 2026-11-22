@@ -1,9 +1,11 @@
 import { extractPlainText } from '@dontskb/editor';
+import { Badge } from '@dontskb/ui/kit/badge';
 import { Button } from '@dontskb/ui/kit/button';
+import { cn } from '@dontskb/ui/kit/cn';
 import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dontskb/ui/kit/tabs';
 import { useBlocker } from '@tanstack/react-router';
-import { RefreshCw } from 'lucide-react';
+import { Check, CheckCircle2, CircleUser, Copy, ExternalLink, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { confirmAction } from '../../ui/confirm-action';
@@ -12,7 +14,8 @@ import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { createAssetApi } from '../assets/asset-api';
 import { BlogApiError, type BlogPostRecord, type BlogPreview, type BlogSiteDraft, createBlogApi } from './blog-api';
 import { BlogSettingsPosts } from './blog-settings-posts';
-import { BlogSiteFields } from './blog-site-fields';
+import { BlogAvatar, BlogSiteFields } from './blog-site-fields';
+import { BlogSitePreviewCard } from './blog-site-preview-card';
 import { BlogTagManager } from './blog-tag-manager';
 import { PreviewFrame } from './preview-frame';
 import { publicationStorage } from './publication-storage';
@@ -35,6 +38,7 @@ const siteSteps = [
   { value: 'about', label: '关于' },
   { value: 'preview', label: '预览' },
 ] as const;
+
 export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementTab; viewKey?: string } = {}) {
   const viewStorageKey = viewKey ? `dontskb:blog-view:v1:${viewKey}` : null;
   const restored = useMemo(() => {
@@ -67,12 +71,15 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
   const stepHeading = useRef<HTMLHeadingElement>(null);
   const focusStep = useRef(false);
   const nameInput = useRef<HTMLInputElement>(null);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [copiedUrl, setCopiedUrl] = useState(false);
   const [noticeTone, setNoticeTone] = useState<'error' | 'success' | 'info'>('info');
   const [busyLabel, setBusyLabel] = useState('正在处理…');
   const [draft, setDraft] = useState<BlogSiteDraft>(emptyDraft);
   const [revision, setRevision] = useState(0);
   const [origin, setOrigin] = useState<string | null>(null);
   const [posts, setPosts] = useState<BlogPostRecord[]>([]);
+  const [postsTotal, setPostsTotal] = useState(0);
   const [about, setAbout] = useState('');
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);
@@ -102,6 +109,11 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
     () => new PublishFlow(async value => api.prepareSite(value), api.publish, publicationStorage('site')),
     [api],
   );
+  useEffect(() => {
+    return () => {
+      if (copyTimer.current) clearTimeout(copyTimer.current);
+    };
+  }, []);
   useEffect(() => {
     if (flow.pending) {
       setUnknown(true);
@@ -141,6 +153,7 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
       const [config, records] = await Promise.all([api.site(), api.posts()]);
       setOrigin(config.origin);
       setPosts(records.items);
+      setPostsTotal(records.total);
       const value = config.site?.draft ?? emptyDraft;
       setDraft(value);
       setRevision(config.site?.revision ?? 0);
@@ -294,8 +307,35 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
       await load();
       moveTo('basic');
     }, '正在重新读取…');
+
+  const publicBlogUrl = loaded && origin && draft.siteKey.trim() ? `${origin}/blog/${draft.siteKey.trim()}` : null;
+  const publishedCount = posts.filter(item => item.status === 'published').length;
+  const draftCount = posts.filter(item => item.status === 'unpublished').length;
+  const uniqueTagCount = new Set(posts.flatMap(item => item.metadata.tags.map(tag => tag.slug))).size;
+  const statusLabel = loading
+    ? '正在读取'
+    : !loaded
+      ? '无法读取资料'
+      : dirty
+        ? '有未保存的更改'
+        : revision > 0
+          ? '草稿已保存'
+          : '尚未保存资料';
+
+  const copyBlogUrl = async () => {
+    if (!publicBlogUrl || !navigator.clipboard?.writeText) return;
+    try {
+      await navigator.clipboard.writeText(publicBlogUrl);
+      setCopiedUrl(true);
+      if (copyTimer.current) clearTimeout(copyTimer.current);
+      copyTimer.current = setTimeout(() => setCopiedUrl(false), 1800);
+    } catch {
+      /* ignore clipboard denial */
+    }
+  };
+
   return (
-    <div className="min-w-0" data-blog-settings>
+    <div className="mx-auto w-full max-w-[980px] min-w-0 @container" data-blog-settings>
       <Dialog
         open={departureOpen}
         onOpenChange={open => {
@@ -331,30 +371,98 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
           </div>
         </DialogContent>
       </Dialog>
+
       <header
-        className="mb-4 flex flex-wrap items-center gap-3 rounded-[14px] border border-solid border-kb-line px-3.5 py-2.75"
+        className="mb-5 flex flex-col gap-4 rounded-[16px] border border-solid border-kb-line bg-kb-surface p-5 shadow-[var(--shadow-sm)] @2xl:flex-row @2xl:items-center @2xl:justify-between"
         aria-label="站点状态"
       >
-        <div className="min-w-0">
-          <p className="m-0 text-[13px] font-medium">{loaded ? draft.name || '个人博客' : '个人博客'}</p>
-          <p className="mt-1 mb-0 break-all text-[12px] text-kb-fg-muted">
-            {!loaded ? '读取站点配置后显示访问地址' : origin || '博客地址尚未配置'}
-          </p>
+        <div className="flex min-w-0 items-start gap-4">
+          <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-full border border-solid border-kb-control bg-kb-subtle text-kb-fg-faint shadow-[var(--shadow-sm)]">
+            {loaded && draft.avatarAssetId ? (
+              <BlogAvatar assetId={draft.avatarAssetId} iconSize={28} />
+            ) : (
+              <CircleUser size={28} aria-hidden="true" />
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="m-0 text-[16px] font-semibold text-kb-fg">
+                {loaded ? draft.name || '个人博客' : '个人博客'}
+              </p>
+              {loaded && draft.role.trim() && <Badge tone="neutral">{draft.role.trim()}</Badge>}
+            </div>
+            {loaded && draft.tagline.trim() && (
+              <p className="mt-1 mb-0 break-words text-[12.5px] text-kb-fg-muted">{draft.tagline.trim()}</p>
+            )}
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <span className="break-all rounded-md border border-solid border-kb-line bg-kb-subtle/60 px-2 py-0.5 font-mono text-[11.5px] text-kb-fg-muted">
+                {!loaded ? '读取站点配置后显示访问地址' : publicBlogUrl || origin || '博客地址尚未配置'}
+              </span>
+              {publicBlogUrl && (
+                <>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 px-2 text-[11.5px]"
+                    aria-label="复制博客地址"
+                    onClick={() => void copyBlogUrl()}
+                  >
+                    {copiedUrl ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+                    {copiedUrl ? '已复制' : '复制地址'}
+                  </Button>
+                  <Button asChild size="sm" variant="ghost" className="h-7 px-2 text-[11.5px]">
+                    <a href={publicBlogUrl} target="_blank" rel="noopener noreferrer">
+                      访问博客
+                      <ExternalLink size={12} aria-hidden="true" />
+                    </a>
+                  </Button>
+                </>
+              )}
+            </div>
+          </div>
         </div>
-        <span className="ml-auto text-[12px] text-kb-fg-muted">
-          {loading
-            ? '正在读取'
-            : !loaded
-              ? '无法读取资料'
-              : dirty
-                ? '有未保存的更改'
-                : revision > 0
-                  ? '草稿已保存'
-                  : '尚未保存资料'}
-        </span>
+        <div className="flex shrink-0 flex-col items-start gap-2.5 border-0 border-t border-solid border-kb-line/70 pt-3 @2xl:items-end @2xl:border-t-0 @2xl:pt-0">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-solid border-kb-line bg-kb-subtle/50 px-2.5 py-1 text-[12px] text-kb-fg-muted">
+            <span
+              aria-hidden="true"
+              className={cn(
+                'size-2 rounded-full',
+                loading
+                  ? 'animate-pulse bg-kb-fg-faint'
+                  : !loaded
+                    ? 'bg-kb-danger'
+                    : dirty
+                      ? 'bg-kb-warning'
+                      : revision > 0
+                        ? 'bg-kb-success'
+                        : 'bg-kb-fg-faint',
+              )}
+            />
+            <span>{statusLabel}</span>
+          </div>
+          <dl aria-label="站点数据概览" className="m-0 flex flex-wrap items-center gap-4 text-[12px] text-kb-fg-muted">
+            <div className="flex items-baseline gap-1.5">
+              <dt className="text-kb-fg-faint">已发布</dt>
+              <dd className="m-0 font-semibold text-kb-fg tabular-nums">{loaded ? publishedCount : '—'}</dd>
+            </div>
+            <div className="flex items-baseline gap-1.5">
+              <dt className="text-kb-fg-faint">草稿</dt>
+              <dd className="m-0 font-semibold text-kb-fg tabular-nums">{loaded ? draftCount : '—'}</dd>
+            </div>
+            <div
+              className="flex items-baseline gap-1.5"
+              title={postsTotal > posts.length ? '基于当前页文章统计' : undefined}
+            >
+              <dt className="text-kb-fg-faint">标签</dt>
+              <dd className="m-0 font-semibold text-kb-fg tabular-nums">{loaded ? uniqueTagCount : '—'}</dd>
+            </div>
+          </dl>
+        </div>
       </header>
+
       <Tabs value={tab} onValueChange={value => setTab(value as ManagementTab)}>
-        <TabsList variant="underline" aria-label="博客管理" className="mb-3">
+        <TabsList variant="underline" aria-label="博客管理" className="mb-4 w-full justify-start">
           {(
             [
               ['site', '站点资料'],
@@ -367,60 +475,97 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
             </TabsTrigger>
           ))}
         </TabsList>
+
         <TabsContent value="site" forceMount hidden={tab !== 'site'} aria-label="站点资料管理">
           {step !== 'complete' && (
-            <nav aria-label="站点发布步骤" className="mb-3 flex flex-wrap items-center gap-1 text-[12px]">
-              {siteSteps.map((item, index) => (
-                <Button
-                  key={item.value}
-                  variant="ghost"
-                  className={step === item.value ? 'px-1 font-medium text-kb-fg' : 'px-1 font-normal text-kb-fg-faint'}
-                  aria-current={step === item.value ? 'step' : undefined}
-                  disabled={
-                    busy ||
-                    unknown ||
-                    !loaded ||
-                    (item.value === 'about' && step === 'basic') ||
-                    (item.value === 'preview' && !preview)
-                  }
-                  onClick={() => moveTo(item.value)}
-                >
-                  <span className="text-[12px]" aria-hidden="true">
-                    {index + 1}
-                  </span>
-                  {item.label}
-                  {index < siteSteps.length - 1 && (
-                    <span className="ml-2 text-kb-fg-faint" aria-hidden="true">
-                      ·
-                    </span>
-                  )}
-                </Button>
-              ))}
+            <nav aria-label="站点发布步骤" className="mb-5 flex flex-wrap items-center gap-2">
+              {siteSteps.map((item, index) => {
+                const isActive = step === item.value;
+                const activeIndex = siteSteps.findIndex(entry => entry.value === step);
+                const isDone = activeIndex > index;
+                return (
+                  <div key={item.value} className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className={cn(
+                        'h-9 gap-2 rounded-full border border-solid px-3 text-[12.5px] transition-colors pointer-coarse:min-h-11',
+                        isActive
+                          ? 'border-kb-primary/40 bg-kb-tint font-semibold text-kb-tint-fg shadow-[var(--shadow-sm)]'
+                          : isDone
+                            ? 'border-kb-line bg-kb-surface font-medium text-kb-fg'
+                            : 'border-transparent bg-transparent font-normal text-kb-fg-faint',
+                      )}
+                      aria-current={isActive ? 'step' : undefined}
+                      disabled={
+                        busy ||
+                        unknown ||
+                        !loaded ||
+                        (item.value === 'about' && step === 'basic') ||
+                        (item.value === 'preview' && !preview)
+                      }
+                      onClick={() => moveTo(item.value)}
+                    >
+                      <span
+                        className={cn(
+                          'inline-flex size-5 items-center justify-center rounded-full text-[11px] font-semibold',
+                          isActive
+                            ? 'bg-kb-primary text-kb-on-primary'
+                            : isDone
+                              ? 'bg-kb-subtle text-kb-fg'
+                              : 'bg-kb-subtle/70 text-kb-fg-faint',
+                        )}
+                        aria-hidden="true"
+                      >
+                        {index + 1}
+                      </span>
+                      {item.label}
+                    </Button>
+                    {index < siteSteps.length - 1 && (
+                      <span className="hidden h-px w-6 bg-kb-line sm:inline-block" aria-hidden="true" />
+                    )}
+                  </div>
+                );
+              })}
             </nav>
           )}
           {loading ? (
             <LoadingPlaceholder list label="正在读取博客设置…" />
           ) : !loaded && step !== 'complete' ? (
-            <div className="py-5">
+            <div className="rounded-[14px] border border-solid border-kb-line bg-kb-surface p-6">
               <Button onClick={reload} disabled={busy || unknown}>
                 重新读取
               </Button>
             </div>
           ) : null}
           {step === 'complete' ? (
-            <section className="grid justify-items-start gap-3 py-8" aria-label="站点发布结果">
-              <h3 className="m-0 text-xl font-semibold">站点公开版本已确认</h3>
-              <p className="m-0 text-sm text-kb-fg-muted">公开页面已更新。</p>
+            <section
+              className="my-4 grid justify-items-start gap-3 rounded-[16px] border border-solid border-kb-line bg-kb-surface p-7 shadow-[var(--shadow-sm)]"
+              aria-label="站点发布结果"
+            >
+              <span className="inline-flex size-10 items-center justify-center rounded-full bg-kb-tint text-kb-primary">
+                <CheckCircle2 size={22} aria-hidden="true" />
+              </span>
+              <h3 className="m-0 text-xl font-semibold text-kb-fg">站点公开版本已确认</h3>
+              <p className="m-0 text-sm text-kb-fg-muted">公开页面已更新，新的站点资料与简介已向读者生效。</p>
               {resultUrl && (
-                <Button asChild variant="primary">
+                <Button asChild variant="primary" className="mt-1">
                   <a href={resultUrl} target="_blank" rel="noopener noreferrer">
                     查看博客页面
+                    <ExternalLink size={14} aria-hidden="true" />
                   </a>
                 </Button>
               )}
             </section>
           ) : loaded ? (
-            <>
+            <div
+              className={cn(
+                step === 'basic' || step === 'about'
+                  ? 'grid grid-cols-1 items-start gap-5 @3xl:grid-cols-[minmax(0,1fr)_308px]'
+                  : 'block',
+              )}
+            >
               <BlogSiteFields
                 draft={draft}
                 about={about}
@@ -452,25 +597,41 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                   }, '正在上传头像…')
                 }
               />
-            </>
+              {(step === 'basic' || step === 'about') && (
+                <BlogSitePreviewCard draft={draft} origin={origin} about={about} />
+              )}
+            </div>
           ) : null}
           {step === 'preview' && preview && origin && (
-            <section className="grid gap-4 py-5" aria-label="站点发布预览">
-              <h3 ref={stepHeading} tabIndex={-1} className="m-0 text-base font-semibold outline-none">
-                预览发布
-              </h3>
-              <p className="m-0 text-sm leading-7 text-kb-fg-muted">
-                核对实际页面。预览加载完成后，确认才会更新公开站点。
-              </p>
+            <section className="grid gap-4 py-2" aria-label="站点发布预览">
+              <div>
+                <h3 ref={stepHeading} tabIndex={-1} className="m-0 text-base font-semibold text-kb-fg outline-none">
+                  预览发布
+                </h3>
+                <p className="mt-1 mb-0 text-sm leading-relaxed text-kb-fg-muted">
+                  核对实际页面。预览加载完成后，确认才会更新公开站点。
+                </p>
+              </div>
               {preview.warnings.map((warning, index) => (
                 <InlineNotice key={`${preview.id}-${index}`}>{warning.message}</InlineNotice>
               ))}
-              <div className="overflow-hidden rounded-[14px] border border-solid border-kb-line">
+              <div className="overflow-hidden rounded-[14px] border border-solid border-kb-line bg-kb-surface shadow-[var(--shadow-sm)]">
+                <div className="flex items-center gap-2 border-0 border-b border-solid border-kb-line bg-kb-subtle/60 px-4 py-2">
+                  <span className="flex shrink-0 items-center gap-1" aria-hidden="true">
+                    <span className="size-2 rounded-full bg-kb-control" />
+                    <span className="size-2 rounded-full bg-kb-control" />
+                    <span className="size-2 rounded-full bg-kb-control" />
+                  </span>
+                  <span className="truncate font-mono text-[11.5px] text-kb-fg-muted">
+                    {publicBlogUrl ?? `${origin}/blog/${draft.siteKey}`}
+                  </span>
+                </div>
                 <PreviewFrame key={preview.id} origin={origin} preview={preview} onReady={setPreviewReady} />
               </div>
             </section>
           )}
         </TabsContent>
+
         <TabsContent value="posts" forceMount hidden={tab !== 'posts'} aria-label="文章管理">
           <BlogSettingsPosts
             siteKey={draft.siteKey}
@@ -481,12 +642,14 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
             onWithdraw={withdraw}
           />
         </TabsContent>
+
         <TabsContent value="tags" forceMount hidden={tab !== 'tags'} aria-label="标签管理">
           <BlogTagManager posts={posts} onPostsChange={setPosts} blocked={busy || unknown} onBusyChange={setTagBusy} />
         </TabsContent>
       </Tabs>
+
       <div
-        className="sticky bottom-0 z-20 mt-4 border-0 border-t border-solid border-kb-line bg-kb-surface py-3"
+        className="sticky bottom-0 z-20 mt-6 rounded-t-[14px] border border-solid border-b-0 border-kb-line bg-[var(--glass-bar-surface)] px-4.5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] shadow-[var(--shadow-sm)] backdrop-blur-md"
         data-blog-settings-actions
       >
         {notice && (
@@ -530,7 +693,7 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
               </>
             ) : (
               <>
-                {dirty && <span className="mr-auto text-[12px] text-kb-warning">有未保存的修改</span>}
+                {dirty && <span className="mr-auto text-[12px] font-medium text-kb-warning">有未保存的修改</span>}
                 <div className="flex flex-wrap items-center gap-2">
                   {step === 'about' && (
                     <Button variant="ghost" disabled={busy} onClick={() => moveTo('basic')}>
@@ -558,7 +721,7 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                   )}
                   {step !== 'preview' && (
                     <Button variant="ghost" disabled={busy || unknown} onClick={reload}>
-                      <RefreshCw size={16} aria-hidden="true" />
+                      <RefreshCw size={15} aria-hidden="true" />
                       重新读取
                     </Button>
                   )}

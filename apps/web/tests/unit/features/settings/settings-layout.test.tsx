@@ -75,3 +75,21 @@ it('does not open the compact category trigger on a composing Enter', () => {
   fireEvent.keyDown(trigger, { key: 'Enter' });
   expect(screen.getByRole('listbox')).toBeVisible();
 });
+
+it('groups desktop categories and filters them via keyword search without losing order', () => {
+  render(<SettingsNavigation value="通用" onChange={vi.fn()} />);
+  expect(screen.getByText('工作区')).toBeVisible();
+  expect(screen.getByText('AI 与能力')).toBeVisible();
+  expect(screen.getByText('数据与安全')).toBeVisible();
+
+  const searchInput = screen.getByRole('searchbox', { name: '搜索设置' });
+  fireEvent.change(searchInput, { target: { value: 'tavily' } });
+  expect(screen.getByRole('button', { name: '连接与授权' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: '通用' })).not.toBeInTheDocument();
+
+  fireEvent.change(searchInput, { target: { value: '不存在的设置词' } });
+  expect(screen.getByText('未找到匹配的设置分类')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '显示全部分类' }));
+  expect(screen.getByRole('button', { name: '通用' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '连接与授权' })).toBeVisible();
+});

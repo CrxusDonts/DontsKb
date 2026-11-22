@@ -1,8 +1,9 @@
 import { type BackendComponents, backendData } from '@dontskb/api-client';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button } from '@dontskb/ui/kit/button';
+import { cn } from '@dontskb/ui/kit/cn';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import { LogOut, Monitor } from 'lucide-react';
+import { LogOut, Monitor, MonitorSmartphone, Puzzle, Terminal } from 'lucide-react';
 import { useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
@@ -20,6 +21,15 @@ function sessionStatus(item: DeviceSession): { label: string; active: boolean } 
 
 function formatTime(value: string): string {
   return new Date(value).toLocaleString(undefined, { hour12: false });
+}
+
+function deviceIcon(clientName: string | null | undefined) {
+  const lower = (clientName ?? '').toLowerCase();
+  if (lower.includes('cli') || lower.includes('terminal')) return Terminal;
+  if (lower.includes('extension') || lower.includes('chrome') || lower.includes('browser') || lower.includes('扩展')) {
+    return Puzzle;
+  }
+  return Monitor;
 }
 
 export function DeviceSessionsSection() {
@@ -40,6 +50,7 @@ export function DeviceSessionsSection() {
     getNextPageParam: last => (last.page * last.pageSize < last.total ? last.page + 1 : undefined),
   });
   const items = query.data?.pages.flatMap(page => page.items) ?? [];
+  const activeCount = items.filter(item => sessionStatus(item).active).length;
 
   async function revoke(item: DeviceSession) {
     if (busyId !== null) return;
@@ -69,6 +80,10 @@ export function DeviceSessionsSection() {
     <section aria-label="设备授权">
       <SettingsGroup
         title="已登录的 CLI 与浏览器扩展"
+        icon={<MonitorSmartphone size={15} />}
+        badge={
+          query.data ? <Badge tone={activeCount > 0 ? 'success' : 'neutral'}>{activeCount} 台活跃</Badge> : undefined
+        }
         description="会话有效期 30 天（活跃访问自动续期）。撤销后对应设备立即失去访问权限；名称由设备自报，不可作为信任依据。"
       >
         {query.isPending && (
@@ -87,15 +102,29 @@ export function DeviceSessionsSection() {
         {query.data && !items.length && <SettingsRow label="还没有登录过的 CLI 或浏览器扩展。" />}
         {items.map(item => {
           const status = sessionStatus(item);
+          const DeviceIcon = deviceIcon(item.clientName);
           return (
             <div
               key={item.id}
-              className="flex items-start gap-2 border-0 border-b border-solid border-kb-line px-4 py-3.5 last:border-b-0"
+              className={cn(
+                'flex items-start gap-3 border-0 border-b border-solid border-kb-line px-4.5 py-4 last:border-b-0',
+                !status.active && 'opacity-70',
+              )}
             >
-              <Monitor size={16} aria-hidden="true" className="mt-1 shrink-0 text-kb-fg-muted" />
+              <span className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-[10px] border border-solid border-kb-line bg-kb-subtle/60 text-kb-fg-muted">
+                <DeviceIcon size={15} aria-hidden="true" />
+              </span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="min-w-0 break-words text-[13px]">{item.clientName?.trim() || '未命名设备'}</span>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span
+                      aria-hidden="true"
+                      className={cn('size-2 shrink-0 rounded-full', status.active ? 'bg-kb-success' : 'bg-kb-fg-faint')}
+                    />
+                    <span className="min-w-0 break-words text-[13.5px] font-medium text-kb-fg">
+                      {item.clientName?.trim() || '未命名设备'}
+                    </span>
+                  </div>
                   <div className="flex items-center gap-2">
                     <Badge tone={status.active ? 'success' : 'neutral'}>{status.label}</Badge>
                     {status.active && (

@@ -1,7 +1,9 @@
 import { BackendApiError } from '@dontskb/api-client';
+import { Badge } from '@dontskb/ui/kit/badge';
 import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
 import { Switch } from '@dontskb/ui/kit/switch';
+import { Eye, EyeOff, Globe, Network, TerminalSquare } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { SettingsGroup, SettingsRow } from './settings-layout';
 import type {
@@ -143,6 +145,7 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, setPending] = useState<ToolServiceSettingsMutation | null>(null);
   const [conflict, setConflict] = useState<Conflict>(null);
+  const [showKey, setShowKey] = useState(false);
   const mounted = useRef(false);
   const sequence = useRef(0);
   useEffect(() => {
@@ -268,8 +271,23 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
       }
     }
   }
+  const ProviderIcon = provider === 'tavily' ? Globe : provider === 'e2b' ? TerminalSquare : Network;
+  const serviceBadge = !data ? undefined : data.enabled && !data.available && data.credentialStorageReady ? (
+    <Badge tone="warning">需检查配置</Badge>
+  ) : data.enabled ? (
+    <Badge tone="success">已启用</Badge>
+  ) : data.credentialConfigured ? (
+    <Badge tone="neutral">已配置 · 未启用</Badge>
+  ) : (
+    <Badge tone="neutral">未配置</Badge>
+  );
   return (
-    <SettingsGroup title={meta.title} description={meta.description}>
+    <SettingsGroup
+      title={meta.title}
+      description={meta.description}
+      icon={<ProviderIcon size={15} />}
+      badge={serviceBadge}
+    >
       {!data ? (
         <SettingsRow label={busy ? '正在读取服务设置…' : '无法读取服务设置'}>
           {error && (
@@ -306,9 +324,11 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
               <Input
                 id={`${id}-endpoint`}
                 type="url"
+                autoCorrect="off"
+                autoCapitalize="none"
                 placeholder="https://proxy.ddonts.com"
                 spellCheck={false}
-                className="max-w-[360px]"
+                className="max-w-[380px]"
                 value={draft.endpointUrl}
                 disabled={busy || !data.credentialStorageReady}
                 aria-invalid={!endpointValid}
@@ -329,18 +349,32 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
             description={data.credentialConfigured ? meta.keyConfiguredDescription : meta.keyMissingDescription}
           >
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <Input
-                id={`${id}-key`}
-                type="password"
-                autoComplete="new-password"
-                placeholder={meta.keyPlaceholder}
-                spellCheck={false}
-                className="max-w-[360px]"
-                value={draft.apiKey}
-                disabled={busy || !data.credentialStorageReady}
-                aria-invalid={!validKey}
-                onChange={event => change({ apiKey: event.target.value, clearCredential: false })}
-              />
+              <div className="relative flex w-full max-w-[380px] items-center">
+                <Input
+                  id={`${id}-key`}
+                  type={showKey ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  placeholder={meta.keyPlaceholder}
+                  spellCheck={false}
+                  className="pr-10"
+                  value={draft.apiKey}
+                  disabled={busy || !data.credentialStorageReady}
+                  aria-invalid={!validKey}
+                  onChange={event => change({ apiKey: event.target.value, clearCredential: false })}
+                />
+                <button
+                  type="button"
+                  aria-pressed={showKey}
+                  aria-label={showKey ? `隐藏${meta.keyLabel}` : `显示${meta.keyLabel}`}
+                  disabled={busy || !data.credentialStorageReady}
+                  onClick={() => setShowKey(current => !current)}
+                  className="absolute right-1.5 inline-flex size-7 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-kb-fg-muted transition-colors hover:bg-kb-subtle hover:text-kb-fg focus-visible:outline-2 focus-visible:outline-kb-primary disabled:pointer-events-none disabled:opacity-50"
+                >
+                  {showKey ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+                </button>
+              </div>
               {data.credentialConfigured && (
                 <Button
                   size="sm"
@@ -377,7 +411,10 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
               >
                 <Input
                   id={`${id}-template`}
-                  className="max-w-[360px]"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  className="max-w-[380px]"
                   value={draft.templateId}
                   disabled={busy || !data.credentialStorageReady}
                   aria-invalid={!templateValid}
@@ -399,7 +436,7 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
                 {draft.enabled && draft.allowInternet && (
                   <p
                     role="status"
-                    className="m-0 rounded-kb-control bg-kb-warning-tint px-3 py-2 text-xs text-kb-warning"
+                    className="m-0 rounded-[10px] border border-solid border-kb-warning/30 bg-kb-warning-tint px-3.5 py-2.5 text-xs leading-relaxed text-kb-warning"
                   >
                     风险提示：已开启公网出网权限，沙箱内代码将可以访问公开互联网资源。请勿将高敏感私密文件交由不可信脚本联网外发。
                   </p>
@@ -418,50 +455,52 @@ function ToolServiceForm({ api, provider }: { api: ToolServiceSettingsApi; provi
                   ? '未配置访问密钥，默认关闭。'
                   : '未配置 Key，默认关闭。'
             }
+            control={
+              <div className="flex flex-wrap items-center gap-2">
+                {pending && !busy && (
+                  <Button size="sm" onClick={() => void save(pending)}>
+                    重试同一保存
+                  </Button>
+                )}
+                {conflict === 'read' && (
+                  <Button size="sm" disabled={busy} onClick={() => void read(true)}>
+                    读取最新版本
+                  </Button>
+                )}
+                <Button size="sm" variant="primary" disabled={!canSave} onClick={() => void save()}>
+                  {busy
+                    ? saving
+                      ? '正在保存…'
+                      : '正在读取…'
+                    : conflict === 'confirm'
+                      ? meta.confirmSaveLabel
+                      : meta.saveLabel}
+                </Button>
+              </div>
+            }
           >
             {!data.credentialStorageReady && (
-              <p role="status" className="mb-3 text-sm text-kb-warning">
+              <p role="status" className="mb-0 text-sm text-kb-warning">
                 凭据存储配置未就绪，请联系部署管理员；当前无法保存。
               </p>
             )}
             {data.enabled && !data.available && data.credentialStorageReady && (
-              <p role="status" className="mb-3 text-sm text-kb-warning">
+              <p role="status" className="mb-0 text-sm text-kb-warning">
                 {provider === 'outbound_proxy'
                   ? '当前已保存配置不可用于技能请求代理；可检查代理地址与密钥，或联系部署管理员。'
                   : '当前已保存配置不可用于新调用；可重新保存 Key，或联系部署管理员。'}
               </p>
             )}
             {error && (
-              <p role="alert" className="mb-3 text-sm text-kb-warning">
+              <p role="alert" className="mb-0 text-sm text-kb-warning">
                 {error}
               </p>
             )}
             {notice && (
-              <p role="status" className="mb-3 text-sm text-kb-fg-muted">
+              <p role="status" className="mb-0 text-sm text-kb-fg-muted">
                 {notice}
               </p>
             )}
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="primary" disabled={!canSave} onClick={() => void save()}>
-                {busy
-                  ? saving
-                    ? '正在保存…'
-                    : '正在读取…'
-                  : conflict === 'confirm'
-                    ? meta.confirmSaveLabel
-                    : meta.saveLabel}
-              </Button>
-              {pending && !busy && (
-                <Button size="sm" onClick={() => void save(pending)}>
-                  重试同一保存
-                </Button>
-              )}
-              {conflict === 'read' && (
-                <Button size="sm" disabled={busy} onClick={() => void read(true)}>
-                  读取最新版本
-                </Button>
-              )}
-            </div>
           </SettingsRow>
         </>
       )}

@@ -1,14 +1,15 @@
-import { isImeComposing } from '../../ui/ime';
-import { RefreshCw, Merge, Pencil, Tag, Trash2, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { useBackendClient } from '../../app/providers';
+import { Badge } from '@dontskb/ui/kit/badge';
 import { Button } from '@dontskb/ui/kit/button';
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@dontskb/ui/kit/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dontskb/ui/kit/dialog';
+import { Input } from '@dontskb/ui/kit/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
+import { Hash, Merge, Pencil, RefreshCw, Search, Tag, Trash2, X } from 'lucide-react';
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { useBackendClient } from '../../app/providers';
 import { EmptyState } from '../../ui/empty-state';
 import { Field } from '../../ui/field';
+import { isImeComposing } from '../../ui/ime';
 import { InlineNotice } from '../../ui/inline-notice';
-import { Input } from '@dontskb/ui/kit/input';
-import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@dontskb/ui/kit/select';
 import { BlogApiError, type BlogPostRecord, type BlogTagPage, createBlogApi } from './blog-api';
 
 type TagAction = { slug: string; kind: 'rename' | 'merge' | 'remove' | 'inspect' };
@@ -219,12 +220,12 @@ export function BlogTagManager({
   );
   return (
     <section className="min-w-0" aria-labelledby="blog-tags-heading">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 id="blog-tags-heading" className="m-0 text-base font-semibold">
+          <h3 id="blog-tags-heading" className="m-0 text-base font-semibold text-kb-fg">
             文章标签
           </h3>
-          <p className="mt-2 mb-0 text-sm leading-7 text-kb-fg-muted">
+          <p className="mt-1 mb-0 text-[13px] leading-relaxed text-pretty text-kb-fg-muted">
             集中整理文章发布草稿中的标签。修改后需要重新发布相关文章。
           </p>
         </div>
@@ -235,59 +236,74 @@ export function BlogTagManager({
           disabled={blocked || (busy && !action)}
           onClick={() => void refresh()}
         >
-          <RefreshCw size={16} aria-hidden="true" />
+          <RefreshCw size={15} aria-hidden="true" />
           重新读取标签
         </Button>
       </div>
-      <div className="mt-4 grid gap-3">
+      <div className="mb-4 grid gap-3">
         {!action && feedback}
-        <Field label="搜索标签">
-          {props => (
-            <Input
-              {...props}
-              type="search"
-              value={query}
-              placeholder="名称或标签网址"
-              onChange={event => {
-                setQuery(event.target.value);
-                setCursors([undefined]);
-              }}
-            />
-          )}
-        </Field>
-        <span className="text-xs text-kb-fg-muted">{catalog.total} 个标签</span>
+        <search
+          aria-label="筛选文章标签"
+          className="grid items-end gap-3 rounded-[14px] border border-solid border-kb-line bg-kb-surface p-4 shadow-[var(--shadow-sm)] min-[540px]:grid-cols-[minmax(0,1fr)_auto]"
+        >
+          <Field label="搜索标签" className="[&>label]:text-[12px] [&>label]:font-medium [&>label]:text-kb-fg">
+            {props => (
+              <div className="relative flex items-center">
+                <Search size={14} aria-hidden="true" className="pointer-events-none absolute left-3 text-kb-fg-faint" />
+                <Input
+                  {...props}
+                  type="search"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  className="pl-8"
+                  value={query}
+                  placeholder="名称或标签网址"
+                  onChange={event => {
+                    setQuery(event.target.value);
+                    setCursors([undefined]);
+                  }}
+                />
+              </div>
+            )}
+          </Field>
+          <span className="inline-flex h-9 items-center rounded-full border border-solid border-kb-line bg-kb-subtle/50 px-3 text-[12px] text-kb-fg-muted">
+            {catalog.total} 个标签
+          </span>
+        </search>
       </div>
       {filtered.length ? (
         <ul
-          className="m-0 mt-3 overflow-hidden rounded-[14px] border border-solid border-kb-line p-0 list-none"
+          className="m-0 mb-4 list-none overflow-hidden rounded-[14px] border border-solid border-kb-line bg-kb-surface p-0 shadow-[var(--shadow-sm)]"
           aria-label="文章标签"
         >
           {filtered.map(value => (
             <li
               key={value.tag.slug}
-              className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-0 border-b border-solid border-kb-line px-3.5 py-2.75 last:border-b-0"
+              className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-0 border-b border-solid border-kb-line px-4.5 py-3.5 transition-colors hover:bg-kb-subtle/25 last:border-b-0"
             >
-              <div className="min-w-0">
-                <h4 className="m-0 flex items-center gap-2 break-words text-sm font-medium">
-                  <Tag size={16} className="shrink-0 text-kb-fg-muted" aria-hidden="true" />
-                  {value.tag.name}
-                </h4>
-                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="break-all text-xs text-kb-fg-muted">
-                    {value.tag.slug}
-                    {value.names.length > 1 && ' · 存在不同名称，可重命名统一'}
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-[8px] bg-kb-subtle text-kb-fg-muted">
+                    <Hash size={14} aria-hidden="true" />
                   </span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-label={`关联文章 ${value.tag.name}`}
-                    onClick={() => start('inspect', value.tag.slug)}
-                  >
-                    {value.count} 篇文章
-                  </Button>
+                  <h4 className="m-0 break-words text-[14px] font-semibold text-kb-fg">{value.tag.name}</h4>
+                  <code className="rounded-md border border-solid border-kb-line bg-kb-subtle/60 px-2 py-0.5 font-mono text-[11px] text-kb-fg-muted">
+                    {value.tag.slug}
+                  </code>
+                  {value.names.length > 1 && <Badge tone="warning">存在不同名称，可重命名统一</Badge>}
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="rounded-full border border-solid border-kb-line bg-kb-subtle/40 px-2.5 text-[12px]"
+                  aria-label={`关联文章 ${value.tag.name}`}
+                  onClick={() => start('inspect', value.tag.slug)}
+                >
+                  {value.count} 篇文章
+                </Button>
                 <Button
                   variant="ghost"
                   size="sm"
@@ -295,7 +311,7 @@ export function BlogTagManager({
                   disabled={blocked || (busy && !action)}
                   onClick={() => start('rename', value.tag.slug)}
                 >
-                  <Pencil size={15} aria-hidden="true" />
+                  <Pencil size={14} aria-hidden="true" />
                   编辑
                 </Button>
                 <Button
@@ -305,17 +321,18 @@ export function BlogTagManager({
                   disabled={blocked || (busy && !action)}
                   onClick={() => start('merge', value.tag.slug)}
                 >
-                  <Merge size={15} aria-hidden="true" />
+                  <Merge size={14} aria-hidden="true" />
                   合并
                 </Button>
                 <Button
                   variant="ghost"
                   size="sm"
+                  className="text-kb-fg-muted hover:bg-kb-danger-tint/60 hover:text-kb-danger"
                   aria-label={`移除 ${value.tag.name}`}
                   disabled={blocked || (busy && !action)}
                   onClick={() => start('remove', value.tag.slug)}
                 >
-                  <Trash2 size={15} aria-hidden="true" />
+                  <Trash2 size={14} aria-hidden="true" />
                   删除
                 </Button>
               </div>
@@ -323,13 +340,16 @@ export function BlogTagManager({
           ))}
         </ul>
       ) : (
-        <EmptyState icon={<Tag size={24} />}>
-          {tags.length ? '没有匹配的标签。' : '发布文章时添加标签，会在这里统一管理。'}
-        </EmptyState>
+        <div className="mb-4 rounded-[14px] border border-solid border-kb-line bg-kb-surface p-4 shadow-[var(--shadow-sm)]">
+          <EmptyState icon={<Tag size={24} />}>
+            {tags.length ? '没有匹配的标签。' : '发布文章时添加标签，会在这里统一管理。'}
+          </EmptyState>
+        </div>
       )}
-      <nav className="flex gap-2" aria-label="标签目录分页">
+      <nav className="flex justify-end gap-2" aria-label="标签目录分页">
         <Button
           variant="ghost"
+          size="sm"
           disabled={busy || blocked || cursors.length === 1}
           onClick={() => setCursors(value => value.slice(0, -1))}
         >
@@ -337,6 +357,7 @@ export function BlogTagManager({
         </Button>
         <Button
           variant="ghost"
+          size="sm"
           disabled={busy || blocked || !catalog.nextCursor}
           onClick={() => setCursors(value => [...value, catalog.nextCursor!])}
         >

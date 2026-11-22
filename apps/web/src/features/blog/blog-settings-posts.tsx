@@ -1,14 +1,14 @@
-import { isImeComposing } from '../../ui/ime';
-import { ExternalLink, FileText, Link, ShieldCheck } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { useBackendClient } from '../../app/providers';
+import { Badge } from '@dontskb/ui/kit/badge';
 import { Button, buttonVariants } from '@dontskb/ui/kit/button';
+import { Input } from '@dontskb/ui/kit/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
+import { ExternalLink, FileText, Link, Search, ShieldCheck } from 'lucide-react';
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { useBackendClient } from '../../app/providers';
 import { EmptyState } from '../../ui/empty-state';
 import { Field } from '../../ui/field';
+import { isImeComposing } from '../../ui/ime';
 import { InlineNotice } from '../../ui/inline-notice';
-import { Input } from '@dontskb/ui/kit/input';
-import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@dontskb/ui/kit/select';
-import { Badge } from '@dontskb/ui/kit/badge';
 import { type BlogPostRecord, createBlogApi } from './blog-api';
 
 export function BlogSettingsPosts({
@@ -75,126 +75,138 @@ export function BlogSettingsPosts({
   return (
     <div className="min-w-0">
       <h3 className="sr-only">文章管理</h3>
-      <p className="mt-0 mb-4 text-sm leading-7 text-kb-fg-muted">
+      <p className="mt-0 mb-4 text-[13px] leading-relaxed text-pretty text-kb-fg-muted">
         管理公开版本，或打开来源编辑下一次发布。标签修改先保存在发布草稿中。
       </p>
-      <div className="grid items-end gap-3 min-[500px]:grid-cols-[minmax(0,1fr)_auto]">
-        <Field label="搜索博客文章">
+      <search
+        aria-label="筛选博客文章"
+        className="mb-3.5 grid items-end gap-3 rounded-[14px] border border-solid border-kb-line bg-kb-surface p-4 shadow-[var(--shadow-sm)] min-[640px]:grid-cols-[minmax(0,1fr)_168px_auto]"
+      >
+        <Field label="搜索博客文章" className="[&>label]:text-[12px] [&>label]:font-medium [&>label]:text-kb-fg">
           {props => (
-            <Input
-              {...props}
-              value={query}
-              onChange={event => {
-                setQuery(event.target.value);
-                setCursors([undefined]);
-              }}
-              placeholder="搜索文章标题或标签"
-            />
+            <div className="relative flex items-center">
+              <Search size={14} aria-hidden="true" className="pointer-events-none absolute left-3 text-kb-fg-faint" />
+              <Input
+                {...props}
+                type="search"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                className="pl-8"
+                value={query}
+                onChange={event => {
+                  setQuery(event.target.value);
+                  setCursors([undefined]);
+                }}
+                placeholder="搜索文章标题或标签"
+              />
+            </div>
           )}
         </Field>
-        <Select
-          value={status}
-          onValueChange={value => {
-            setStatus(value);
-            setCursors([undefined]);
-          }}
-        >
-          <SelectTrigger
-            aria-label="文章状态"
-            onCompositionStart={() => {
-              composing.current = true;
-            }}
-            onCompositionEnd={() => {
-              composing.current = false;
-            }}
-            onKeyDownCapture={guardComposition}
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent
-            onCompositionStart={() => {
-              composing.current = true;
-            }}
-            onCompositionEnd={() => {
-              composing.current = false;
-            }}
-            onKeyDownCapture={guardComposition}
-            onEscapeKeyDown={event => {
-              if (composing.current || isImeComposing(event)) event.preventDefault();
+        <div>
+          <Select
+            value={status}
+            onValueChange={value => {
+              setStatus(value);
+              setCursors([undefined]);
             }}
           >
-            <SelectItem value="all">全部状态</SelectItem>
-            <SelectItem value="published">已发布</SelectItem>
-            <SelectItem value="unpublished">草稿</SelectItem>
-            <SelectItem value="withdrawn">已撤回</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-      {error && <InlineNotice tone="error">{error}</InlineNotice>}
-      <p className="text-xs text-kb-fg-muted">
-        共 {page.total} 篇 · 第 {cursors.length} 页{loading && ' · 正在读取…'}
-      </p>
+            <SelectTrigger
+              aria-label="文章状态"
+              onCompositionStart={() => {
+                composing.current = true;
+              }}
+              onCompositionEnd={() => {
+                composing.current = false;
+              }}
+              onKeyDownCapture={guardComposition}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent
+              onCompositionStart={() => {
+                composing.current = true;
+              }}
+              onCompositionEnd={() => {
+                composing.current = false;
+              }}
+              onKeyDownCapture={guardComposition}
+              onEscapeKeyDown={event => {
+                if (composing.current || isImeComposing(event)) event.preventDefault();
+              }}
+            >
+              <SelectItem value="all">全部状态</SelectItem>
+              <SelectItem value="published">已发布</SelectItem>
+              <SelectItem value="unpublished">草稿</SelectItem>
+              <SelectItem value="withdrawn">已撤回</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <p className="m-0 flex h-9 items-center rounded-full border border-solid border-kb-line bg-kb-subtle/50 px-3 text-[12px] text-kb-fg-muted">
+          共 {page.total} 篇 · 第 {cursors.length} 页{loading && ' · 正在读取…'}
+        </p>
+      </search>
+      {error && (
+        <div className="mb-3.5">
+          <InlineNotice tone="error">{error}</InlineNotice>
+        </div>
+      )}
       {visible.length ? (
-        <div className="mb-3.5 overflow-hidden rounded-[14px] border border-solid border-kb-line">
+        <div className="mb-4 overflow-hidden rounded-[14px] border border-solid border-kb-line bg-kb-surface shadow-[var(--shadow-sm)]">
           <ul className="m-0 list-none p-0" aria-label="博客文章">
             {visible.map(post => (
               <li
                 key={post.id}
-                className="flex flex-wrap items-center gap-3 border-0 border-b border-solid border-kb-line px-3.5 py-2.75 last:border-b-0"
+                className="flex flex-col gap-3 border-0 border-b border-solid border-kb-line px-4.5 py-4 transition-colors hover:bg-kb-subtle/25 last:border-b-0 @2xl:flex-row @2xl:items-center @2xl:justify-between"
               >
-                <div className="min-w-0 flex-1 basis-48">
-                  <h4 className="m-0 break-words text-[13px] font-medium">{post.metadata.title}</h4>
-                  {post.slug && (
-                    <p className="my-1 flex gap-1 break-all text-[11.5px] text-kb-fg-faint">
-                      <Link size={13} aria-hidden="true" />
-                      <span>
-                        /blog/{siteKey}/{post.slug}
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h4 className="m-0 break-words text-[14px] font-semibold text-kb-fg">{post.metadata.title}</h4>
+                    <Badge tone={post.status === 'published' ? 'success' : 'neutral'}>
+                      {post.status === 'published' ? '已发布' : post.status === 'withdrawn' ? '已撤回' : '草稿'}
+                    </Badge>
+                    {post.currentVersion !== undefined && <Badge tone="neutral">版本 {post.currentVersion}</Badge>}
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[12px] text-kb-fg-muted">
+                    {post.slug && (
+                      <span className="inline-flex items-center gap-1 break-all font-mono text-[11.5px] text-kb-fg-faint">
+                        <Link size={12} aria-hidden="true" />
+                        <span>
+                          /blog/{siteKey}/{post.slug}
+                        </span>
                       </span>
-                    </p>
-                  )}
+                    )}
+                    {post.publishedAt && (
+                      <span className="text-[11.5px] text-kb-fg-faint">
+                        发布于{' '}
+                        <time dateTime={post.publishedAt}>{new Date(post.publishedAt).toLocaleString('zh-CN')}</time>
+                      </span>
+                    )}
+                    <span className="inline-flex items-center gap-1 text-[11.5px] text-kb-fg-faint">
+                      {post.sourceDocumentId ? (
+                        <>
+                          <FileText size={12} aria-hidden="true" />
+                          <span>源文档保留</span>
+                        </>
+                      ) : (
+                        <span>来源已删除</span>
+                      )}
+                    </span>
+                  </div>
                   {post.metadata.tags.length > 0 && (
-                    <p className="mt-2 mb-0 flex flex-wrap gap-1 text-xs text-kb-fg-muted">
+                    <div className="mt-2 flex flex-wrap gap-1.5">
                       {post.metadata.tags.map(tag => (
-                        <span key={tag.slug} className="rounded-md border border-kb-line px-2 py-1">
+                        <span
+                          key={tag.slug}
+                          className="rounded-full border border-solid border-kb-line bg-kb-subtle/60 px-2.5 py-0.5 text-[11px] text-kb-fg-muted"
+                        >
                           {tag.name}
                         </span>
                       ))}
-                    </p>
+                    </div>
                   )}
                 </div>
-                <div className="min-w-0">
-                  {' '}
-                  <p className="mt-1 mb-0 text-xs leading-6 text-kb-fg-muted">
-                    <Badge tone={post.status === 'published' ? 'success' : 'neutral'}>
-                      {post.status === 'published' ? '已发布' : post.status === 'withdrawn' ? '已撤回' : '草稿'}
-                    </Badge>{' '}
-                    {post.currentVersion === undefined ? '' : `版本 ${post.currentVersion}`}
-                  </p>
-                  {post.publishedAt && (
-                    <p className="my-1 text-[11.5px] text-kb-fg-faint">
-                      发布时间：
-                      <time dateTime={post.publishedAt}>{new Date(post.publishedAt).toLocaleString('zh-CN')}</time>
-                    </p>
-                  )}
-                  <p className="my-1 text-[11.5px] text-kb-fg-faint">
-                    {post.status === 'published'
-                      ? '公开快照保持独立'
-                      : post.status === 'withdrawn'
-                        ? '公网访问已撤回'
-                        : '尚未公开发布'}
-                  </p>
-                </div>
-                <div className="flex items-center gap-1 text-[11.5px] text-kb-fg-faint">
-                  {post.sourceDocumentId ? (
-                    <>
-                      <FileText size={16} aria-hidden="true" />
-                      <span>源文档保留</span>
-                    </>
-                  ) : (
-                    <span>来源已删除</span>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center gap-1">
+                <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                   {post.status === 'published' && origin && post.slug && (
                     <a
                       className={buttonVariants({ variant: 'ghost', size: 'sm' })}
@@ -202,7 +214,7 @@ export function BlogSettingsPosts({
                       rel="noopener noreferrer"
                       href={`${origin}/blog/${siteKey}/${post.slug}`}
                     >
-                      打开公开页面 <ExternalLink size={14} aria-hidden="true" />
+                      打开公开页面 <ExternalLink size={13} aria-hidden="true" />
                     </a>
                   )}
                   {post.sourceDocumentId && (
@@ -210,7 +222,7 @@ export function BlogSettingsPosts({
                       href={`/documents/${post.sourceDocumentId}`}
                       className={buttonVariants({ variant: 'ghost', size: 'sm' })}
                     >
-                      <FileText size={14} aria-hidden="true" /> 打开源页面
+                      <FileText size={13} aria-hidden="true" /> 打开源页面
                     </a>
                   )}
                   {post.status === 'published' && (
@@ -229,20 +241,25 @@ export function BlogSettingsPosts({
           </ul>
         </div>
       ) : (
-        <EmptyState icon={<FileText size={24} />}>
-          {page.total ? '没有符合筛选条件的文章。' : '打开文章，点击右上角的“发布”；窄屏下从页面操作菜单进入。'}
-        </EmptyState>
+        <div className="mb-4 rounded-[14px] border border-solid border-kb-line bg-kb-surface p-4 shadow-[var(--shadow-sm)]">
+          <EmptyState icon={<FileText size={24} />}>
+            {page.total ? '没有符合筛选条件的文章。' : '打开文章，点击右上角的“发布”；窄屏下从页面操作菜单进入。'}
+          </EmptyState>
+        </div>
       )}
-      <aside className="flex items-start gap-2 rounded-[14px] bg-kb-subtle p-3.5 text-[12px] text-kb-fg-muted [&_p]:mb-0">
-        <ShieldCheck size={22} aria-hidden="true" />
+      <aside className="flex items-start gap-2.5 rounded-[14px] border border-solid border-kb-line bg-kb-surface/75 p-4 text-[12px] text-kb-fg-muted [&_p]:mt-1 [&_p]:mb-0">
+        <ShieldCheck size={18} className="mt-0.5 shrink-0 text-kb-primary" aria-hidden="true" />
         <div>
-          <strong>公开版本与知识库分开保存</strong>
-          <p>撤回会停止公开文章与媒体访问。知识库中的来源文档会保留，继续编辑后可再次预览发布。</p>
+          <strong className="font-semibold text-kb-fg">公开版本与知识库分开保存</strong>
+          <p className="leading-relaxed">
+            撤回会停止公开文章与媒体访问。知识库中的来源文档会保留，继续编辑后可再次预览发布。
+          </p>
         </div>
       </aside>
-      <nav className="mt-3 flex justify-end gap-2" aria-label="文章管理分页">
+      <nav className="mt-4 flex justify-end gap-2" aria-label="文章管理分页">
         <Button
           variant="ghost"
+          size="sm"
           disabled={loading || busy || unknown || cursors.length === 1}
           onClick={() => setCursors(value => value.slice(0, -1))}
         >
@@ -250,6 +267,7 @@ export function BlogSettingsPosts({
         </Button>
         <Button
           variant="ghost"
+          size="sm"
           disabled={loading || busy || unknown || !page.nextCursor}
           onClick={() => setCursors(value => [...value, page.nextCursor!])}
         >
