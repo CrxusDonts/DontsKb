@@ -143,4 +143,4 @@ Cloudflare AI Gateway 为模型连接上的可选路由，无需为了 Langfuse 
 
 本次仅完成设计文档及交互状态梳理，未实现页面，也未执行浏览器、读屏或真实模型验证。
 
-依据：[现有 tokens](../../../apps/web/src/styles/tokens.css)、[工作区布局](../../../apps/web/src/features/workspace/workspace-shell.tsx)、[版本比较样式](https://github.com/CrxusDonts/DontsKb/blob/b84715af49be6fcf2dbbb5343159d4c5c7c36541/apps/web/src/features/documents/version-comparison.css)，以及 ui-ux-pro-max 的内容优先、焦点、就地错误与恢复路径指导。
+依据：现有 tokens（历史文件 `apps/web/src/styles/tokens.css`，现已整合至 [theme.css](../../../packages/ui/src/kit/theme.css)）、[工作区布局](../../../apps/web/src/features/workspace/workspace-shell.tsx)、[版本比较样式](https://github.com/CrxusDonts/DontsKb/blob/b84715af49be6fcf2dbbb5343159d4c5c7c36541/apps/web/src/features/documents/version-comparison.css)，以及 ui-ux-pro-max 的内容优先、焦点、就地错误与恢复路径指导。

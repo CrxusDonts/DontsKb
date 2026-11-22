@@ -33,7 +33,7 @@
 | 原生 `<select>` | 1 | 1 | HTML 导入的脚本策略；属于标准 Select 迁移范围 |
 | JSX 原生 `<dialog>` | 7 | 6 | 收集、HTML、图表与媒体；另有命令式确认和非原生浮层 |
 
-核心代码依据：[`ui/`](../../../apps/web/src/ui/)、[`tokens.css`](../../../apps/web/src/styles/tokens.css)、[`tailwind.css`](../../../apps/web/src/styles/tailwind.css)、[`web/package.json`](../../../apps/web/package.json)。React 19、Tailwind v4、Motion、Phosphor、tailwind-merge 已存在，无需另建一套主题或图标系统。
+核心代码依据：[`ui/`](../../../apps/web/src/ui/)、`apps/web/src/styles/tokens.css`（已移除，现整合至 [theme.css](../../../packages/ui/src/kit/theme.css)）、[`tailwind.css`](../../../apps/web/src/styles/tailwind.css)、[`web/package.json`](../../../apps/web/package.json)。React 19、Tailwind v4、Motion、Phosphor、tailwind-merge 已存在，无需另建一套主题或图标系统。
 
 ### 全站覆盖地图
 

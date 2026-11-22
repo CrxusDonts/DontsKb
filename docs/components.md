@@ -10,7 +10,7 @@ Web 与 Tauri 桌面使用同一 Web UI。扩展 popup 直接消费公共工作�
 
 BeUI 源码适配、MIT 许可证和获取摘要见 来源记录（`packages/ui/src/beui/README.md`，旧目录已移除，历史内容见 Git）。普通 Select 已替代 Radix Select；定位复用 Floating UI，表单、键盘、空值、IME、disabled 与嵌套弹层由项目适配补齐。
 
-唯一颜色来源为 [tokens.css](../packages/ui/src/tokens.css)，[Tailwind 映射](../packages/ui/src/tailwind.css)提供语义类；Web 的同名文件只转发。保持不启用 Preflight。标准控件最小 40px，工具栏紧凑控件 32px，触摸命中至少 44px。暗色通过 `data-theme`，动效服从 reduced-motion。
+唯一颜色来源为历史文件 `packages/ui/src/tokens.css`（已移除，现由 [theme.css](../packages/ui/src/kit/theme.css) 承载），[Tailwind 映射](../packages/ui/src/tailwind.css)提供语义类；Web 的同名文件只转发。保持不启用 Preflight。标准控件最小 40px，工具栏紧凑控件 32px，触摸命中至少 44px。暗色通过 `data-theme`，动效服从 reduced-motion。
 
 采用 Pure 参考中的浅冷灰画布、蓝灰强调色和克制分隔；不引入 Astro 或另一套组件库。画布用 base，卡片/浮层用 raised，选择集合用 selected；查看中的条目保留轻边界，与勾选状态区分。普通文字对比度至少 4.5:1，必要控件边界和焦点至少 3:1；装饰分隔使用 subtle，Input/Select/Checkbox 使用 control。圆角采用 6/8/12/16px，阴影只用于浮层。
 
