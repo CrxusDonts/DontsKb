@@ -124,7 +124,7 @@ export function FloatingEdgeToc({ documentId, content, editorRoot, onOpen }: Flo
       {expanded && (
         <nav
           aria-label="悬浮大纲目录"
-          className="kb-glass absolute right-full mr-2 max-h-[60vh] w-60 overflow-y-auto overscroll-contain rounded-kb-card border border-kb-line p-2.5 text-[13px] text-kb-fg shadow-kb-overlay motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)] [scrollbar-width:thin]"
+          className="absolute right-full mr-2 max-h-[60vh] w-60 overflow-y-auto overscroll-contain rounded-kb-card border border-kb-line bg-kb-surface p-2.5 text-[13px] text-kb-fg shadow-kb-overlay motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)] dark:border-kb-line-strong [scrollbar-width:thin]"
         >
           <div className="mb-1.5 px-2 text-[11px] font-medium tracking-wide text-kb-fg-faint">目录</div>
           <ol className="m-0 grid list-none gap-0.5 p-0">
