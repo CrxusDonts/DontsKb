@@ -156,13 +156,17 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
         }}
       >
         <div
-          className={`code-block overflow-hidden rounded-[10px] border border-solid border-kb-line bg-kb-subtle text-kb-fg${isMermaid ? ' mermaid-block' : ''}`}
+          className={`code-block overflow-hidden rounded-kb-card border border-solid ${isMermaid ? 'mermaid-block border-kb-line bg-kb-surface text-kb-fg' : 'border-kb-line-strong bg-kb-code-bg text-kb-code-fg'}`}
           data-collapsed={isCollapsed}
           data-wrap={wrap}
           data-language={language || undefined}
         >
           <div
-            className="code-block-toolbar flex min-w-0 items-center justify-end gap-1 border-b border-kb-line px-2 py-1 font-kb-ui text-[12px] text-kb-fg-muted [&_button]:h-7 [&_button]:rounded-[7px] [&_button]:text-[12px]"
+            className={`code-block-toolbar flex min-w-0 items-center justify-end gap-1 border-b px-2.5 py-1.5 font-kb-ui text-[12px] [&_button]:h-7 [&_button]:rounded-kb-menu-item [&_button]:text-[12px] ${
+              isMermaid
+                ? 'border-kb-line bg-kb-sidebar text-kb-fg-muted'
+                : 'border-kb-line-strong/40 bg-kb-code-head text-kb-code-muted'
+            }`}
             contentEditable={false}
           >
             {editable && !showDiagram ? (
@@ -183,7 +187,9 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                       }
                     }}
                     aria-label="代码语言"
-                    className="ml-auto h-7 max-w-full border-transparent bg-transparent px-2 text-[12px]"
+                    className={`ml-auto h-7 max-w-full border-transparent bg-transparent px-2 text-[12px] font-kb-mono ${
+                      isMermaid ? 'text-kb-fg hover:bg-kb-hover' : 'text-kb-code-fg hover:bg-kb-float-fg/10'
+                    }`}
                   >
                     <SelectValue />
                   </SelectTrigger>
@@ -198,7 +204,9 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                 </Select>
               </label>
             ) : !isMermaid ? (
-              <span className="code-block-language ml-auto font-semibold">{syntaxLanguageLabel(language)}</span>
+              <span className="code-block-language ml-auto font-kb-mono font-medium text-kb-code-fg">
+                {syntaxLanguageLabel(language)}
+              </span>
             ) : null}
             {isMermaid ? (
               <div
@@ -221,6 +229,26 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                   onValueChange={changeView}
                 />
               </div>
+            ) : null}
+            {isMermaid && showDiagram ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                type="button"
+                disabled={!svgUrl}
+                aria-label="导出 SVG"
+                title="导出 SVG"
+                className="size-7 p-0 text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg"
+                onClick={() => {
+                  if (!svgUrl) return;
+                  const anchor = document.createElement('a');
+                  anchor.href = svgUrl;
+                  anchor.download = 'diagram.svg';
+                  anchor.click();
+                }}
+              >
+                <DownloadSimpleIcon size={15} aria-hidden="true" />
+              </Button>
             ) : null}
             <BlockOptionsMenu label={isMermaid ? 'Mermaid 更多操作' : '代码块更多操作'}>
               {isMermaid ? (
@@ -276,7 +304,11 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                 variant="ghost"
                 size="sm"
                 type="button"
-                className="code-block-wrap aria-pressed:bg-kb-tint aria-pressed:text-kb-tint-fg"
+                className={`code-block-wrap ${
+                  isMermaid
+                    ? 'text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg aria-pressed:bg-kb-tint aria-pressed:text-kb-tint-fg'
+                    : 'text-kb-code-muted hover:bg-kb-float-fg/12 hover:text-kb-code-fg aria-pressed:bg-kb-primary aria-pressed:text-kb-on-primary'
+                }`}
                 aria-label="自动换行"
                 aria-pressed={wrap}
                 title="超长行按代码块宽度折行，不改变代码内容"
@@ -291,7 +323,11 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                 variant="ghost"
                 size="sm"
                 type="button"
-                className="code-block-copy data-[copied=true]:bg-kb-success-tint data-[copied=true]:text-kb-success"
+                className={`code-block-copy ${
+                  isMermaid
+                    ? 'text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg data-[copied=true]:bg-kb-success-tint data-[copied=true]:text-kb-success'
+                    : 'text-kb-code-muted hover:bg-kb-float-fg/12 hover:text-kb-code-fg data-[copied=true]:bg-kb-success-tint data-[copied=true]:text-kb-success'
+                }`}
                 data-copied={copyStatus === 'copied'}
                 onClick={() => void copyCode()}
                 aria-label="复制代码"
@@ -374,7 +410,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
           </pre>
           {!isMermaid ? (
             <div
-              className="code-block-footer flex min-w-0 items-center justify-between gap-1 border-t border-kb-line px-3 py-1 font-kb-ui text-[11px] text-kb-fg-muted"
+              className="code-block-footer flex min-w-0 items-center justify-between gap-1 border-t border-kb-line-strong/40 bg-kb-code-head/70 px-3 py-1 font-kb-ui text-[11px] text-kb-code-muted [&_button]:text-kb-code-fg [&_button:hover]:bg-kb-float-fg/12 [&_button:hover]:text-kb-code-fg"
               contentEditable={false}
             >
               <span className="tabular-nums">

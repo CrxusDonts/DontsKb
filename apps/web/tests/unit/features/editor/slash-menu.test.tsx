@@ -14,10 +14,9 @@ describe('SlashMenu', () => {
       />,
     );
 
-    await waitFor(() => expect(screen.getByText('文本')).toBeVisible());
-    expect(screen.getByText('列表')).toBeVisible();
-    expect(screen.getByText('高级块')).toBeVisible();
-    expect(screen.getByText('媒体')).toBeVisible();
+    await waitFor(() => expect(screen.getByText('基础排版')).toBeVisible());
+    expect(screen.getByText('结构区块')).toBeVisible();
+    expect(screen.getByText('媒体与图表')).toBeVisible();
     expect(screen.getAllByRole('option')).toHaveLength(21);
     expect(screen.getByText('#')).toBeVisible();
     expect(screen.getByText('##')).toBeVisible();

@@ -35,7 +35,7 @@ function BlockStructureComparison({
 }) {
   return (
     <details
-      className="mt-3 rounded-lg border border-kb-line bg-kb-surface p-3"
+      className="mt-3 rounded-kb-card border border-kb-line bg-kb-surface p-3"
       open={expanded}
       onToggle={event => onToggle(event.currentTarget.open)}
     >
@@ -81,7 +81,7 @@ export function VersionComparison({
   const unchanged = comparison.title === null && comparison.blocks.length === 0;
   return (
     <section
-      className="version-comparison @container my-4 min-w-0 rounded-xl border border-kb-line bg-kb-subtle p-4 text-xs leading-6 [&_h3]:m-0 [&_h3]:mb-2 [&_h3]:text-sm [&_h3]:font-semibold [&_p]:my-2 [&_p]:whitespace-pre-wrap [&_p]:break-words"
+      className="version-comparison @container my-4 min-w-0 rounded-kb-card border border-kb-line bg-kb-sidebar p-4 text-xs leading-6 [&_h3]:m-0 [&_h3]:mb-2 [&_h3]:text-sm [&_h3]:font-semibold [&_p]:my-2 [&_p]:whitespace-pre-wrap [&_p]:break-words"
       aria-label={purpose === 'restore' ? '恢复变更对比' : '本机草稿差异'}
     >
       <h3>{purpose === 'restore' ? '恢复后会发生什么' : '本机与服务器的差异'}</h3>

@@ -303,7 +303,7 @@ export function LinkHoverCard({ editor, isComposing }: LinkHoverCardProps) {
       ref={cardRef}
       role="dialog"
       aria-label="链接操作"
-      className="link-hover-card kb-glass fixed z-[85] box-border w-[min(360px,calc(100vw-16px))] rounded-[12px] border border-kb-line/90 p-2.5 font-kb-ui text-[12.5px] text-kb-fg shadow-[0_10px_28px_rgb(20_40_28/0.12),0_1px_2px_rgb(20_40_28/0.06)] ring-1 ring-inset ring-white/35 motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)] dark:ring-white/8"
+      className="link-hover-card fixed z-[85] box-border w-[min(360px,calc(100vw-16px))] rounded-kb-card border border-kb-line dark:border-kb-line-strong bg-kb-surface p-2.5 font-kb-ui text-[12.5px] text-kb-fg shadow-kb-overlay motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]"
       style={{ left, top }}
     >
       {editing ? (

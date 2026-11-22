@@ -21,7 +21,8 @@ test('image drag commits once, keyboard width and caption remain editable', asyn
   await expect(handle).toBeFocused();
   await page.keyboard.press('ArrowLeft');
   await expect(frame).toHaveAttribute('style', 'width: 95%;');
-  await page.getByLabel('图片说明').fill('更新后的图片说明');
+  await page.getByRole('button', { name: '图片设置' }).click();
+  await page.getByLabel('图片替代文字').fill('更新后的图片说明');
   await expect(page.getByLabel('文档数据')).toContainText('更新后的图片说明');
 });
 test('columns resize with one undo, preset ratios and unwrap preserve child identities', async ({ page }) => {
@@ -164,5 +165,5 @@ test('failed attachment upload keeps its danger border and retry action', async 
     });
   const upload = page.getByRole('status', { name: '附件上传状态', exact: true });
   await expect(upload.getByRole('button', { name: '重试上传', exact: true })).toBeVisible();
-  await expect(upload).toHaveCSS('border-top-color', 'rgb(198, 40, 40)');
+  await expect(upload).toHaveCSS('border-top-color', 'rgb(180, 60, 46)');
 });

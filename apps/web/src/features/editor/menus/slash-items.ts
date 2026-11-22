@@ -30,13 +30,12 @@ export interface SlashItem {
   shortcut?: string;
 }
 
-export type SlashItemCategory = 'text' | 'list' | 'advanced' | 'media';
+export type SlashItemCategory = 'basic' | 'structure' | 'media';
 
 export const slashItemCategoryLabels: Record<SlashItemCategory, string> = {
-  text: '文本',
-  list: '列表',
-  advanced: '高级块',
-  media: '媒体',
+  basic: '基础排版',
+  structure: '结构区块',
+  media: '媒体与图表',
 };
 
 export const slashItems: readonly SlashItem[] = [
@@ -45,14 +44,14 @@ export const slashItems: readonly SlashItem[] = [
     label: '正文',
     description: '普通段落',
     keywords: ['paragraph', 'text', 'p', 'zw', '正文', '文本'],
-    category: 'text',
+    category: 'basic',
   },
   {
     id: 'heading-1',
     label: '一级标题',
     description: '用于主要章节',
     keywords: ['heading 1', 'h1', 'title', 'bt', 'bt1', 'yjbt', '标题1', '一级标题'],
-    category: 'text',
+    category: 'basic',
     shortcut: '#',
   },
   {
@@ -60,7 +59,7 @@ export const slashItems: readonly SlashItem[] = [
     label: '二级标题',
     description: '用于章节内的小节',
     keywords: ['heading 2', 'h2', 'subtitle', 'bt', 'bt2', 'ejbt', '标题2', '二级标题'],
-    category: 'text',
+    category: 'basic',
     shortcut: '##',
   },
   {
@@ -68,7 +67,7 @@ export const slashItems: readonly SlashItem[] = [
     label: '三级标题',
     description: '用于更细的段落层级',
     keywords: ['heading 3', 'h3', 'bt', 'bt3', 'sjbt', '标题3', '三级标题'],
-    category: 'text',
+    category: 'basic',
     shortcut: '###',
   },
   {
@@ -76,7 +75,7 @@ export const slashItems: readonly SlashItem[] = [
     label: '无序列表',
     description: '使用项目符号排列内容',
     keywords: ['bullet list', 'bulleted list', 'unordered list', 'ul', 'lb', 'wxlb', '项目符号', '无序列表'],
-    category: 'list',
+    category: 'basic',
     shortcut: '-',
   },
   {
@@ -84,7 +83,7 @@ export const slashItems: readonly SlashItem[] = [
     label: '有序列表',
     description: '按顺序排列内容',
     keywords: ['ordered list', 'numbered list', 'ol', 'lb', 'yxlb', '编号列表', '有序列表'],
-    category: 'list',
+    category: 'basic',
     shortcut: '1.',
   },
   {
@@ -92,7 +91,7 @@ export const slashItems: readonly SlashItem[] = [
     label: '待办列表',
     description: '用复选框记录待办事项',
     keywords: ['task list', 'todo', 'checklist', 'db', 'dblb', 'lb', 'rw', '代办', '待办', '任务'],
-    category: 'list',
+    category: 'basic',
     shortcut: '[]',
   },
   {
@@ -100,7 +99,7 @@ export const slashItems: readonly SlashItem[] = [
     label: '问 AI 写作',
     description: '调用 Agent 起草、续写或改写内容',
     keywords: ['ai', 'agent', 'ask', 'write', 'xz', 'wai', '问ai', 'AI写作', '写作', '续写', '助手'],
-    category: 'advanced',
+    category: 'structure',
     shortcut: 'AI',
   },
   {
@@ -108,7 +107,7 @@ export const slashItems: readonly SlashItem[] = [
     label: '引用',
     description: '引用一段文字',
     keywords: ['quote', 'blockquote', 'yy', '引用', '引语'],
-    category: 'advanced',
+    category: 'structure',
     shortcut: '>',
   },
   {
@@ -116,15 +115,51 @@ export const slashItems: readonly SlashItem[] = [
     label: '提示块',
     description: '突出提示或注意事项',
     keywords: ['callout', 'note', 'tip', 'warning', 'ts', 'tsk', '提示', '提示块', '备注', '警告'],
-    category: 'advanced',
+    category: 'structure',
     shortcut: ':::',
+  },
+  {
+    id: 'columns-2',
+    label: '双列排版',
+    description: '将内容排列为两列',
+    keywords: ['columns', 'fl', 'sl', '双列', '分栏'],
+    category: 'structure',
+  },
+  {
+    id: 'columns-3',
+    label: '三列排版',
+    description: '将内容排列为三列',
+    keywords: ['columns', 'fl', 'sanl', '三列', '分栏'],
+    category: 'structure',
+  },
+  {
+    id: 'details',
+    label: '折叠块',
+    description: '用摘要收起长内容',
+    keywords: ['details', 'toggle', 'zd', 'zdk', '折叠', '展开'],
+    category: 'structure',
+  },
+  {
+    id: 'table',
+    label: '表格',
+    description: '插入三列表格，支持调整行列',
+    keywords: ['table', 'bg', '表格', '行列'],
+    category: 'structure',
+  },
+  {
+    id: 'divider',
+    label: '分隔线',
+    description: '分隔不同内容',
+    keywords: ['divider', 'horizontal rule', 'hr', 'fgx', 'fg', '分隔线'],
+    category: 'structure',
+    shortcut: '---',
   },
   {
     id: 'code-block',
     label: '代码块',
     description: '使用等宽字体编写代码',
     keywords: ['code', 'code block', 'pre', 'dm', 'dmk', '代码', '代码块'],
-    category: 'advanced',
+    category: 'media',
     shortcut: '```',
   },
   {
@@ -132,43 +167,7 @@ export const slashItems: readonly SlashItem[] = [
     label: 'Mermaid 图表',
     description: '用代码绘制流程图与架构图',
     keywords: ['mermaid', 'lct', 'tb', '图表', '流程图'],
-    category: 'advanced',
-  },
-  {
-    id: 'columns-2',
-    label: '双列排版',
-    description: '将内容排列为两列',
-    keywords: ['columns', 'fl', 'sl', '双列', '分栏'],
-    category: 'advanced',
-  },
-  {
-    id: 'columns-3',
-    label: '三列排版',
-    description: '将内容排列为三列',
-    keywords: ['columns', 'fl', 'sanl', '三列', '分栏'],
-    category: 'advanced',
-  },
-  {
-    id: 'details',
-    label: '折叠块',
-    description: '用摘要收起长内容',
-    keywords: ['details', 'toggle', 'zd', 'zdk', '折叠', '展开'],
-    category: 'advanced',
-  },
-  {
-    id: 'table',
-    label: '表格',
-    description: '插入三列表格，支持调整行列',
-    keywords: ['table', 'bg', '表格', '行列'],
-    category: 'advanced',
-  },
-  {
-    id: 'divider',
-    label: '分隔线',
-    description: '分隔不同内容',
-    keywords: ['divider', 'horizontal rule', 'hr', 'fgx', 'fg', '分隔线'],
-    category: 'advanced',
-    shortcut: '---',
+    category: 'media',
   },
   {
     id: 'diagram',

@@ -28,10 +28,12 @@ function touchDistance(a: Touch, b: Touch) {
 export function ZoomableImage({
   onSelect,
   previewSizing = 'full-width',
+  lightboxFrame = 'transparent',
   ...props
 }: ImageProps & {
   onSelect?: (() => void) | undefined;
   previewSizing?: 'full-width' | 'intrinsic';
+  lightboxFrame?: 'transparent' | 'paper';
 }) {
   const [open, setOpen] = useState(false);
   const [returnTarget, setReturnTarget] = useState<HTMLButtonElement | null>(null);
@@ -39,7 +41,7 @@ export function ZoomableImage({
     <>
       <button
         type="button"
-        className={`image-preview-trigger group relative mx-auto max-w-full cursor-zoom-in rounded-[10px] border-0 bg-transparent p-0 ${previewSizing === 'intrinsic' ? 'flex min-h-11 min-w-11 w-fit items-center justify-center' : 'block w-full'}`}
+        className={`image-preview-trigger group relative mx-auto max-w-full cursor-zoom-in rounded-kb-card border-0 bg-transparent p-0 ${previewSizing === 'intrinsic' ? 'flex min-h-11 min-w-11 w-fit items-center justify-center' : 'block w-full'}`}
         aria-label={`${onSelect ? '选中图片' : '放大查看'}：${props.alt}`}
         title={onSelect ? '点击选中，双击放大查看' : '点击放大查看'}
         onClick={event => {
@@ -60,36 +62,43 @@ export function ZoomableImage({
         }
       >
         <img
-          className={`block h-auto rounded-[10px] ${previewSizing === 'intrinsic' ? 'w-auto max-w-full' : 'w-full'}`}
+          className={`block h-auto rounded-kb-card ${previewSizing === 'intrinsic' ? 'w-auto max-w-full' : 'w-full'}`}
           {...props}
           draggable={false}
         />
         {!onSelect && (
           <span
-            className="image-expand-hint pointer-events-none absolute right-2 top-2 grid size-8 place-items-center rounded-lg border border-solid border-kb-line bg-kb-surface/90 text-kb-fg-muted opacity-0 shadow-kb-card transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100"
+            className="image-expand-hint pointer-events-none absolute right-2 top-2 grid size-8 place-items-center rounded-kb-menu-item border border-kb-line-strong/40 bg-kb-float-bg text-kb-float-fg opacity-0 shadow-kb-overlay transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100"
             aria-hidden="true"
           >
-            <Maximize2 size={18} />
+            <Maximize2 size={17} />
           </span>
         )}
       </button>
       {onSelect && (
         <Button
           type="button"
-          variant="secondary"
+          variant="ghost"
           size="sm"
-          className="media-view-action absolute top-2 z-3 size-9 p-0 pointer-coarse:size-11"
-          style={{ right: 'min(40px, max(8px, calc(100% - 44px)))' }}
+          className="media-view-action absolute top-1.5 z-3 size-8 rounded-kb-control border border-kb-line-strong/40 bg-kb-float-bg p-0 text-kb-float-fg shadow-kb-overlay hover:bg-kb-float-bg hover:text-kb-float-fg pointer-coarse:size-11"
+          style={{ right: 'min(36px, max(6px, calc(100% - 44px)))' }}
           aria-label="查看原图"
           onClick={event => {
             setReturnTarget(event.currentTarget);
             setOpen(true);
           }}
         >
-          <Maximize2 size={18} aria-hidden="true" />
+          <Maximize2 size={16} aria-hidden="true" />
         </Button>
       )}
-      {open && <ImageViewer {...props} returnFocus={returnTarget} onClose={() => setOpen(false)} />}
+      {open && (
+        <ImageViewer
+          {...props}
+          lightboxFrame={lightboxFrame}
+          returnFocus={returnTarget}
+          onClose={() => setOpen(false)}
+        />
+      )}
     </>
   );
 }
@@ -97,8 +106,13 @@ export function ZoomableImage({
 function ImageViewer({
   onClose,
   returnFocus,
+  lightboxFrame = 'transparent',
   ...image
-}: ImageProps & { onClose: () => void; returnFocus: HTMLButtonElement | null }) {
+}: ImageProps & {
+  onClose: () => void;
+  returnFocus: HTMLButtonElement | null;
+  lightboxFrame?: 'transparent' | 'paper';
+}) {
   const dialog = useRef<HTMLDivElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
@@ -286,7 +300,7 @@ function ImageViewer({
     >
       <DialogContent
         ref={dialog}
-        className="image-viewer flex h-[calc(100dvh-48px)] max-h-none w-[calc(100vw-48px)] max-w-none flex-col gap-0 overflow-hidden rounded-2xl p-0 max-md:h-dvh max-md:w-screen max-md:rounded-none [&>[data-slot=dialog-close]]:hidden"
+        className="image-viewer flex h-[calc(100dvh-48px)] max-h-none w-[calc(100vw-48px)] max-w-none flex-col gap-0 overflow-hidden rounded-kb-dialog border-kb-line-strong/40 bg-kb-code-bg p-0 text-kb-code-fg shadow-kb-overlay max-md:h-dvh max-md:w-screen max-md:rounded-none [&>[data-slot=dialog-close]]:hidden"
         aria-labelledby={titleId}
         aria-describedby={undefined}
         onOpenAutoFocus={event => {
@@ -316,10 +330,10 @@ function ImageViewer({
         }}
       >
         <TooltipProvider>
-          <header className="image-viewer-toolbar flex shrink-0 flex-wrap items-center gap-3 border-0 border-b border-solid border-kb-line bg-kb-subtle p-3 max-[719px]:gap-2 max-[719px]:pt-[max(12px,env(safe-area-inset-top))]">
+          <header className="image-viewer-toolbar flex shrink-0 flex-wrap items-center gap-3 border-0 border-b border-solid border-kb-line-strong/40 bg-kb-code-head px-4 py-2.5 text-kb-code-fg max-[719px]:gap-2 max-[719px]:pt-[max(12px,env(safe-area-inset-top))]">
             <span
               id={titleId}
-              className="image-viewer-title min-w-0 flex-1 truncate text-sm font-medium max-[719px]:basis-[calc(100%-64px)]"
+              className="image-viewer-title min-w-0 flex-1 truncate text-sm font-medium text-kb-code-fg max-[719px]:basis-[calc(100%-64px)]"
               title={image.alt}
             >
               {image.alt}
@@ -333,7 +347,7 @@ function ImageViewer({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="size-8 p-0 pointer-coarse:size-11"
+                  className="size-8 p-0 text-kb-code-fg hover:bg-kb-float-fg/12 hover:text-kb-code-fg disabled:text-kb-code-muted pointer-coarse:size-11"
                   type="button"
                   aria-label="缩小"
                   disabled={scale <= MIN_ZOOM}
@@ -342,14 +356,17 @@ function ImageViewer({
                   <ZoomOut aria-hidden="true" size={18} />
                 </Button>
               </Tooltip>
-              <output className="min-w-12 text-center text-xs tabular-nums text-kb-fg-muted" aria-label="缩放比例">
+              <output
+                className="min-w-12 text-center font-kb-mono text-xs tabular-nums text-kb-code-muted"
+                aria-label="缩放比例"
+              >
                 {Math.round(scale * 100)}%
               </output>
               <Tooltip content="放大" shortcut="+">
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="size-8 p-0 pointer-coarse:size-11"
+                  className="size-8 p-0 text-kb-code-fg hover:bg-kb-float-fg/12 hover:text-kb-code-fg disabled:text-kb-code-muted pointer-coarse:size-11"
                   type="button"
                   aria-label="放大"
                   disabled={scale >= MAX_ZOOM}
@@ -362,7 +379,7 @@ function ImageViewer({
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="aria-pressed:bg-kb-tint aria-pressed:text-kb-tint-fg"
+                  className="text-kb-code-muted hover:bg-kb-float-fg/12 hover:text-kb-code-fg aria-pressed:bg-kb-primary aria-pressed:text-kb-on-primary"
                   type="button"
                   aria-pressed={zoom === null}
                   onClick={() => setZoom(null)}
@@ -375,7 +392,7 @@ function ImageViewer({
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="aria-pressed:bg-kb-tint aria-pressed:text-kb-tint-fg"
+                  className="text-kb-code-muted hover:bg-kb-float-fg/12 hover:text-kb-code-fg aria-pressed:bg-kb-primary aria-pressed:text-kb-on-primary"
                   type="button"
                   aria-pressed={zoom === 1}
                   onClick={() => setZoom(1)}
@@ -388,7 +405,7 @@ function ImageViewer({
               ref={closeButton}
               variant="ghost"
               size="sm"
-              className="size-8 p-0 pointer-coarse:size-11"
+              className="size-8 p-0 text-kb-code-muted hover:bg-kb-float-fg/12 hover:text-kb-code-fg pointer-coarse:size-11"
               type="button"
               aria-label="关闭查看器"
               title="关闭查看器 (Esc)"
@@ -400,7 +417,7 @@ function ImageViewer({
         </TooltipProvider>
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div
-            className={`image-viewer-canvas bg-kb-surface min-h-0 flex-1 overflow-auto overscroll-contain pb-[env(safe-area-inset-bottom)] focus-visible:outline-offset-[-3px] ${panning ? 'cursor-grabbing select-none' : canPan ? 'cursor-grab' : 'cursor-zoom-in'}`}
+            className={`image-viewer-canvas bg-kb-code-bg min-h-0 flex-1 overflow-auto overscroll-contain pb-[env(safe-area-inset-bottom)] focus-visible:outline-offset-[-3px] ${panning ? 'cursor-grabbing select-none' : canPan ? 'cursor-grab' : 'cursor-zoom-in'}`}
             ref={setViewport}
             tabIndex={0}
             aria-label="图片画布，可滚动、缩放或拖动查看"
@@ -444,7 +461,7 @@ function ImageViewer({
             <div className="image-viewer-surface box-border flex min-h-full min-w-full w-max p-4">
               <img
                 ref={media}
-                className="m-auto block shrink-0 max-w-none object-contain"
+                className={`m-auto block shrink-0 max-w-none object-contain ${lightboxFrame === 'paper' ? 'rounded-kb-card bg-kb-surface p-3 shadow-kb-card' : 'rounded-kb-menu-item'}`}
                 {...image}
                 draggable={false}
                 style={natural.width ? { width: natural.width * scale, height: natural.height * scale } : undefined}
@@ -456,12 +473,12 @@ function ImageViewer({
           </div>
           <div
             aria-hidden="true"
-            className={`kb-glass pointer-events-none absolute right-4 bottom-3 hidden items-center gap-2 rounded-full border border-kb-line px-3 py-1 text-[11px] text-kb-fg-muted shadow-kb-card transition-opacity duration-150 sm:flex ${panning ? 'opacity-30' : 'opacity-85'}`}
+            className={`pointer-events-none absolute right-4 bottom-3 hidden items-center gap-2 rounded-full border border-kb-line-strong/40 bg-kb-float-bg px-3 py-1 text-[11px] text-kb-float-fg shadow-kb-overlay transition-opacity duration-150 sm:flex ${panning ? 'opacity-30' : 'opacity-90'}`}
           >
             <span>滚轮 / 双指缩放</span>
-            <span className="text-kb-fg-faint">·</span>
+            <span className="text-kb-code-muted">·</span>
             <span>拖动平移</span>
-            <span className="text-kb-fg-faint">·</span>
+            <span className="text-kb-code-muted">·</span>
             <span>双击缩放/还原</span>
           </div>
         </div>

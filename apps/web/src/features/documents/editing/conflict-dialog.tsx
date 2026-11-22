@@ -33,7 +33,7 @@ export function ConflictDialog({
     >
       <DialogContent
         size="xl"
-        className="conflict-dialog flex max-h-[86dvh] flex-col gap-4 max-md:h-dvh max-md:max-h-dvh max-md:w-screen max-md:rounded-none [&>[data-slot=dialog-close]]:hidden"
+        className="conflict-dialog flex max-h-[86dvh] flex-col gap-4 rounded-kb-dialog border-kb-line dark:border-kb-line-strong bg-kb-surface max-md:h-dvh max-md:max-h-dvh max-md:w-screen max-md:rounded-none [&>[data-slot=dialog-close]]:hidden"
         onEscapeKeyDown={event => {
           if (busy || isImeComposing(event)) event.preventDefault();
         }}

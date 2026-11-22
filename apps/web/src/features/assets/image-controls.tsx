@@ -107,7 +107,7 @@ export function ImagePresentationFrame({
           {typeof children === 'function' ? children(shownHeight ?? undefined) : children}
         </div>
         {(preview !== null || heightPreview !== null) && (
-          <output className="media-size-feedback pointer-events-none absolute bottom-2 right-4 rounded-md border border-solid border-kb-line bg-kb-surface px-2 py-1 text-xs text-kb-fg shadow-kb-overlay">
+          <output className="media-size-feedback pointer-events-none absolute bottom-2 right-4 rounded-kb-menu-item border border-kb-line-strong/40 bg-kb-float-bg px-2 py-1 font-kb-mono text-xs text-kb-float-fg shadow-kb-overlay">
             块 {measuredWidth} × {Math.round(shownHeight ?? naturalHeight)}
           </output>
         )}
@@ -159,13 +159,36 @@ export function ImagePresentationFrame({
         )}
         {editable && (
           <div
-            className="image-presentation-tools kb-glass rounded-xl border border-kb-line p-1 shadow-kb-overlay"
+            className="image-presentation-tools rounded-kb-control border border-kb-line-strong/40 bg-kb-float-bg p-0.5 text-kb-float-fg shadow-kb-overlay"
             data-settings-open={settingsOpen || undefined}
             contentEditable={false}
             role="group"
             aria-label={`${label}快捷排版`}
           >
             {editor && getPos && <MediaBlockActions editor={editor} getPos={getPos} label={label} mode="drag" />}
+            {label === '图片' && (measuredWidth === 0 || measuredWidth >= 240)
+              ? (
+                  [
+                    ['小', 50],
+                    ['中', 75],
+                    ['宽', 100],
+                  ] as const
+                ).map(([text, preset]) => (
+                  <Button
+                    key={preset}
+                    variant="ghost"
+                    size="sm"
+                    type="button"
+                    aria-label={`图片宽度：${text}`}
+                    aria-pressed={width === preset}
+                    className="h-7 min-w-6 rounded-kb-menu-item px-1.5 text-[11.5px] text-kb-float-fg/80 hover:bg-kb-float-fg/12 hover:text-kb-float-fg aria-pressed:bg-kb-float-fg/20 aria-pressed:text-kb-float-fg pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+                    onMouseDown={event => event.stopPropagation()}
+                    onClick={() => onChange({ widthPercent: preset })}
+                  >
+                    {text}
+                  </Button>
+                ))
+              : null}
             <Popover open={settingsOpen} onOpenChange={setSettingsOpen}>
               <PopoverTrigger asChild>
                 <Button
@@ -173,10 +196,10 @@ export function ImagePresentationFrame({
                   size="sm"
                   aria-label={`${label}设置`}
                   title={`${label}设置`}
-                  className="image-settings-trigger size-7 rounded-[7px] p-0"
+                  className="image-settings-trigger size-7 rounded-kb-menu-item p-0 text-kb-float-fg/85 hover:bg-kb-float-fg/12 hover:text-kb-float-fg"
                   onMouseDown={event => event.stopPropagation()}
                 >
-                  <Settings2 size={16} aria-hidden="true" />
+                  <Settings2 size={15} aria-hidden="true" />
                 </Button>
               </PopoverTrigger>
               <PopoverContent

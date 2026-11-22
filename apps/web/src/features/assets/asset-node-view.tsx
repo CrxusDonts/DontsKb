@@ -106,29 +106,33 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
         getPos={getPos}
         actions={
           <>
-            {editable && services && (
+            {editable && (
               <div className="asset-image-actions mt-2 flex w-full flex-wrap items-center gap-2 border-0 border-t border-solid border-kb-line pt-3 text-xs [&>[role=alert]]:m-0 [&>[role=alert]]:w-full [&>[role=alert]]:leading-5 [&>[role=alert]]:text-kb-danger">
-                <input
-                  ref={picker}
-                  hidden
-                  type="file"
-                  accept="image/png,image/jpeg,image/gif,image/webp"
-                  aria-label="替换图片文件"
-                  onChange={event => {
-                    const file = event.currentTarget.files?.[0];
-                    event.currentTarget.value = '';
-                    if (file) void replace(file);
-                  }}
-                />
-                <Button
-                  size="sm"
-                  type="button"
-                  disabled={busy}
-                  aria-busy={busy}
-                  onClick={() => picker.current?.click()}
-                >
-                  {busy ? '正在替换…' : '替换图片'}
-                </Button>
+                {services && (
+                  <>
+                    <input
+                      ref={picker}
+                      hidden
+                      type="file"
+                      accept="image/png,image/jpeg,image/gif,image/webp"
+                      aria-label="替换图片文件"
+                      onChange={event => {
+                        const file = event.currentTarget.files?.[0];
+                        event.currentTarget.value = '';
+                        if (file) void replace(file);
+                      }}
+                    />
+                    <Button
+                      size="sm"
+                      type="button"
+                      disabled={busy}
+                      aria-busy={busy}
+                      onClick={() => picker.current?.click()}
+                    >
+                      {busy ? '正在替换…' : '替换图片'}
+                    </Button>
+                  </>
+                )}
                 <label className="grid w-full gap-1.5 text-[13px] text-kb-fg">
                   替代文字
                   <Input
@@ -165,7 +169,7 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
           {image.url === undefined ? (
             image.error === undefined ? (
               <div
-                className="block-feedback flex min-h-40 flex-col items-center justify-center gap-3 m-0 rounded-[10px] border border-kb-line bg-kb-subtle/70 p-5 text-sm text-kb-fg-muted"
+                className="block-feedback flex min-h-40 flex-col items-center justify-center gap-3 m-0 rounded-kb-card border border-kb-line bg-kb-sidebar/70 p-5 text-sm text-kb-fg-muted"
                 role="status"
                 aria-busy="true"
               >
@@ -174,7 +178,7 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
               </div>
             ) : (
               <p
-                className="block-feedback flex min-h-32 flex-wrap items-center justify-center gap-3 m-0 rounded-lg border border-dashed p-4 text-sm wrap-anywhere border-kb-danger bg-kb-danger-tint text-kb-danger"
+                className="block-feedback flex min-h-32 flex-wrap items-center justify-center gap-3 m-0 rounded-kb-card border border-dashed p-4 text-sm wrap-anywhere border-kb-danger bg-kb-danger-tint text-kb-danger"
                 role="alert"
               >
                 {image.error}{' '}
@@ -202,24 +206,6 @@ export function AssetImageNodeView({ node, updateAttributes, editor, getPos }: N
             />
           )}
         </div>
-
-        {editable ? (
-          <label className="asset-image-caption mt-1 block text-center text-sm text-kb-fg-muted">
-            <span className="sr-only">图片说明</span>
-            <Input
-              className="min-h-7 border-transparent bg-transparent py-1 text-center text-base hover:border-kb-line/80 sm:text-sm"
-              type="text"
-              aria-label="图片说明"
-              value={alt}
-              placeholder="添加图片说明…"
-              onChange={event => updateAttributes({ alt: event.currentTarget.value })}
-            />
-          </label>
-        ) : alt.length > 0 ? (
-          <figcaption title={alt} className="mt-2 text-center text-sm leading-6 text-kb-fg-muted">
-            {alt}
-          </figcaption>
-        ) : null}
       </ImagePresentationFrame>
     </NodeViewWrapper>
   );
@@ -286,21 +272,21 @@ export function AttachmentNodeView({ node }: NodeViewProps) {
   };
   return (
     <NodeViewWrapper
-      className="asset-attachment my-4 flex min-w-0 flex-wrap items-center gap-3 rounded-[10px] border border-solid border-kb-line bg-kb-surface p-3 text-[13px] transition-[border-color,box-shadow] duration-150 hover:border-kb-primary/35 hover:shadow-kb-card"
+      className="asset-attachment my-3.5 flex min-w-0 flex-wrap items-center gap-3 rounded-kb-card border border-solid border-kb-line bg-kb-surface px-3 py-2.5 text-[13px] transition-[border-color,background-color] duration-150 hover:border-kb-line-strong"
       data-blockid={asset.blockId}
       data-asset-id={asset.assetId}
       role="group"
       aria-label={`附件 ${asset.filename}`}
       contentEditable={false}
     >
-      <span className="asset-attachment-icon grid size-10 shrink-0 place-items-center rounded-[10px] bg-kb-tint text-kb-tint-fg">
+      <span className="asset-attachment-icon grid size-8 shrink-0 place-items-center rounded-kb-menu-item bg-kb-sidebar text-kb-primary">
         {/zip|gzip|tar|rar|7z/i.test(asset.mimeType + asset.filename) ? (
-          <FileArchive size={20} aria-hidden="true" />
+          <FileArchive size={17} aria-hidden="true" />
         ) : (
-          <FileText size={20} aria-hidden="true" />
+          <FileText size={17} aria-hidden="true" />
         )}
       </span>
-      <span className="asset-attachment-copy grid min-w-0 flex-1 gap-0.5 [&>strong]:font-medium [&>strong]:[overflow-wrap:anywhere] [&>span]:text-xs [&>span]:tabular-nums [&>span]:text-kb-fg-muted">
+      <span className="asset-attachment-copy grid min-w-0 flex-1 gap-0.5 [&>strong]:truncate [&>strong]:font-medium [&>strong]:text-kb-fg [&>span]:font-kb-mono [&>span]:text-[11px] [&>span]:tabular-nums [&>span]:text-kb-fg-faint">
         <strong>{asset.filename}</strong>
         <span>
           {formatAssetSize(asset.size)} · {asset.mimeType}
@@ -309,6 +295,7 @@ export function AttachmentNodeView({ node }: NodeViewProps) {
       <Button
         size="sm"
         type="button"
+        className="shrink-0 whitespace-nowrap"
         disabled={busy}
         aria-busy={busy}
         onClick={() => void download()}

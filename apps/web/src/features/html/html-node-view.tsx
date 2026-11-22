@@ -232,9 +232,12 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
     }
   };
   const toolbar = (
-    <div className="html-block-toolbar flex flex-nowrap items-center gap-1 border-b border-kb-line bg-kb-subtle px-2 py-1 font-kb-ui text-kb-fg">
-      <div className="html-block-identity flex min-w-0 flex-1 items-center gap-1 [&>strong]:truncate [&>strong]:text-[13px] [&>strong]:font-medium">
+    <div className="html-block-toolbar flex flex-nowrap items-center gap-1.5 border-b border-kb-line bg-kb-sidebar px-2.5 py-1.5 font-kb-ui text-kb-fg">
+      <div className="html-block-identity flex min-w-0 flex-1 items-center gap-1.5 [&>strong]:truncate [&>strong]:text-[12.5px] [&>strong]:font-medium">
         <strong>{attrs.title}</strong>
+        <span className="hidden shrink-0 rounded border border-kb-line bg-kb-surface px-1.5 py-0.5 font-kb-mono text-[10px] leading-none text-kb-fg-faint sm:inline-block">
+          sandbox="allow-scripts"
+        </span>
       </div>
       <div role="group" aria-label="HTML 查看方式">
         <Button
@@ -451,7 +454,7 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
         {shownHeight => (
           <div
             ref={container}
-            className="html-embed-card min-w-0 overflow-hidden rounded-[10px] border border-kb-line bg-kb-surface"
+            className="html-embed-card min-w-0 overflow-hidden rounded-kb-card border border-kb-line bg-kb-surface"
           >
             {!expanded && (
               <>

@@ -24,8 +24,8 @@ interface SelectionToolbarProps {
   documentId?: string | undefined;
 }
 export const selectionButtonClass =
-  'h-7 min-w-7 rounded-[7px] px-1.5 text-[12.5px] text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg aria-pressed:bg-kb-tint aria-pressed:text-kb-tint-fg pointer-coarse:min-w-11';
-const toolbarDividerClass = 'mx-0.5 h-3.5 w-px shrink-0 bg-kb-line/90';
+  'h-7 min-w-7 rounded-kb-menu-item px-1.5 text-[12.5px] text-kb-float-fg/80 hover:bg-kb-float-fg/12 hover:text-kb-float-fg aria-pressed:bg-kb-float-fg/20 aria-pressed:text-kb-float-fg pointer-coarse:min-w-11';
+const toolbarDividerClass = 'mx-0.5 h-3.5 w-px shrink-0 bg-kb-float-fg/18';
 const paragraphTypes = [
   ['正文', 'paragraph'],
   ['一级标题', 'heading', 1],
@@ -222,7 +222,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
         editor={editor}
         pluginKey={selectionToolbarPluginKey}
         {...(workspaceMain === null ? {} : { appendTo: workspaceMain })}
-        className="selection-toolbar kb-glass z-[26] flex max-w-[min(var(--selection-toolbar-available-width,calc(100vw-1rem)),calc(100vw-1rem))] flex-wrap items-center justify-center gap-0.5 rounded-[13px] border border-kb-line/90 p-1 font-kb-ui text-kb-fg shadow-[0_10px_28px_rgb(20_40_28/0.12),0_1px_2px_rgb(20_40_28/0.06)] ring-1 ring-inset ring-white/35 motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)] dark:ring-white/8"
+        className="selection-toolbar z-[26] flex max-w-[min(var(--selection-toolbar-available-width,calc(100vw-1rem)),calc(100vw-1rem))] flex-wrap items-center justify-center gap-0.5 rounded-kb-control border border-kb-line-strong/35 bg-kb-float-bg p-1 font-kb-ui text-kb-float-fg shadow-kb-overlay motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]"
         role="toolbar"
         aria-label={editor.isEditable ? '文字格式' : '引用选区'}
         updateDelay={120}
@@ -506,7 +506,8 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
                 >
                   <Button
                     size="sm"
-                    className={`${selectionButtonClass} bg-kb-tint text-kb-tint-fg hover:bg-kb-primary/15 hover:text-kb-tint-fg`}
+                    variant="ghost"
+                    className={`${selectionButtonClass} bg-kb-primary/25 font-medium text-kb-float-fg hover:bg-kb-primary/40 hover:text-kb-float-fg`}
                     aria-label="问 Agent"
                     aria-expanded={aiOpen}
                     onPointerDown={event => event.preventDefault()}
@@ -521,6 +522,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
           <Tooltip content="引用选区">
             <Button
               size="sm"
+              variant="ghost"
               className={selectionButtonClass}
               aria-label="引用选区"
               onPointerDown={event => event.preventDefault()}
@@ -546,7 +548,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
           </Tooltip>
         )}
         {quoteNotice ? (
-          <span role="status" className="max-w-full text-xs text-kb-fg-muted">
+          <span role="status" className="max-w-full px-1.5 text-xs text-kb-float-fg/80">
             {quoteNotice}
           </span>
         ) : null}

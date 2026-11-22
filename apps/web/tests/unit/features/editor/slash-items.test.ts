@@ -17,9 +17,7 @@ describe('slash command filtering', () => {
   });
 
   it('assigns every command to a visible category', () => {
-    expect(new Set(filterSlashItems('').map(item => item.category))).toEqual(
-      new Set(['text', 'list', 'advanced', 'media']),
-    );
+    expect(new Set(filterSlashItems('').map(item => item.category))).toEqual(new Set(['basic', 'structure', 'media']));
   });
 
   it('matches non-contiguous fuzzy queries while keeping the command order stable', () => {

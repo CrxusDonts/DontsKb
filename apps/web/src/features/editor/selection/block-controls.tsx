@@ -193,7 +193,7 @@ export function BlockActionsMenu({
   return (
     <div
       ref={ref}
-      className="block-menu kb-glass fixed inset-[0_auto_auto_0] z-40 box-border w-52 max-w-[calc(100vw-1rem)] max-h-[min(26rem,calc(100dvh-1rem))] overflow-y-auto overscroll-contain rounded-kb-card border border-kb-line p-1.5 text-kb-fg shadow-kb-overlay [&>button]:h-auto [&>button]:min-h-9 max-md:[&>button]:min-h-11 [&>button]:w-full [&>button]:justify-start [&>button]:rounded-lg [&>button]:bg-transparent [&>button]:px-3 [&>button]:py-2 [&>button]:text-left [&>button:hover]:bg-kb-tint [&>button:focus-visible]:bg-kb-tint"
+      className="block-menu fixed inset-[0_auto_auto_0] z-40 box-border w-52 max-w-[calc(100vw-1rem)] max-h-[min(26rem,calc(100dvh-1rem))] overflow-y-auto overscroll-contain rounded-kb-card border border-kb-line dark:border-kb-line-strong bg-kb-surface p-1.5 font-kb-ui text-kb-fg shadow-kb-overlay [&>button]:h-auto [&>button]:min-h-9 max-md:[&>button]:min-h-11 [&>button]:w-full [&>button]:justify-start [&>button]:rounded-kb-menu-item [&>button]:bg-transparent [&>button]:px-2.5 [&>button]:py-1.5 [&>button]:text-left [&>button]:text-[13px] [&>button:hover]:bg-kb-hover [&>button:focus-visible]:bg-kb-tint"
       style={anchorRef ? { visibility: 'hidden' } : undefined}
       role="menu"
       aria-label="块操作菜单"
@@ -498,11 +498,11 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
 
   const controls = (
     <div
-      className={`block-controls relative flex gap-px ${mobile ? 'rounded-kb-control border border-kb-line bg-kb-surface p-1 shadow-kb-overlay' : 'pr-1 [translate:calc(-1*var(--block-control-gutter,12px))_0]'}`}
+      className={`block-controls relative flex gap-px ${mobile ? 'rounded-kb-control border border-kb-line dark:border-kb-line-strong bg-kb-surface p-1 shadow-kb-overlay' : 'pr-1 [translate:calc(-1*var(--block-control-gutter,12px))_0]'}`}
       style={{ '--block-control-gutter': `${controlGutter}px` } as React.CSSProperties}
     >
       <button
-        className="block-control-button block-add md:max-[1180px]:hidden inline-grid size-6 max-md:size-11 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-kb-fg-faint transition-[color,background-color,transform] duration-(--kb-dur-fast) hover:bg-kb-subtle hover:text-kb-fg motion-safe:active:scale-95 pointer-coarse:size-11"
+        className="block-control-button block-add md:max-[1180px]:hidden inline-grid size-6 max-md:size-11 cursor-pointer place-items-center rounded-kb-menu-item border-0 bg-transparent text-kb-fg-faint transition-[color,background-color,transform] duration-(--kb-dur-fast) hover:bg-kb-hover hover:text-kb-fg motion-safe:active:scale-95 pointer-coarse:size-11"
         type="button"
         aria-label="添加块"
         title="在下方添加块"
@@ -512,7 +512,7 @@ export function BlockControls({ editor, documentId, isComposing }: BlockControls
       </button>
       <button
         ref={gripRef}
-        className="block-control-button block-grip cursor-grab [[data-dragging=true]_&]:cursor-grabbing max-[719px]:size-11 inline-grid size-6 place-items-center rounded-md border-0 bg-transparent text-kb-fg-faint transition-[color,background-color,transform] duration-(--kb-dur-fast) hover:bg-kb-subtle hover:text-kb-fg aria-expanded:bg-kb-subtle aria-expanded:text-kb-fg motion-safe:active:scale-95 pointer-coarse:size-11"
+        className="block-control-button block-grip cursor-grab [[data-dragging=true]_&]:cursor-grabbing max-[719px]:size-11 inline-grid size-6 place-items-center rounded-kb-menu-item border-0 bg-transparent text-kb-fg-faint transition-[color,background-color,transform] duration-(--kb-dur-fast) hover:bg-kb-hover hover:text-kb-fg aria-expanded:bg-kb-tint aria-expanded:text-kb-primary motion-safe:active:scale-95 pointer-coarse:size-11"
         type="button"
         aria-label="块操作"
         title="块操作；拖动可移动块"

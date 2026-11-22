@@ -86,7 +86,7 @@ export function TableToolbar({ editor, isComposing }: { editor: Editor; isCompos
       type="button"
       aria-label={label}
       disabled={!editor.can()[command]()}
-      className={`h-7 justify-start rounded-[7px] px-2 text-[12.5px] ${command.startsWith('delete') ? 'text-kb-danger hover:bg-kb-danger-tint hover:text-kb-danger' : 'hover:bg-kb-tint hover:text-kb-tint-fg'}`}
+      className={`h-7 justify-start rounded-kb-menu-item px-2 text-[12.5px] ${command.startsWith('delete') ? 'text-kb-danger hover:bg-kb-danger-tint hover:text-kb-danger' : 'hover:bg-kb-hover hover:text-kb-fg'}`}
       title={label}
       onPointerDown={event => event.preventDefault()}
       onClick={() => {
@@ -108,7 +108,7 @@ export function TableToolbar({ editor, isComposing }: { editor: Editor; isCompos
     <BubbleMenu
       editor={editor}
       pluginKey="tableControls"
-      className="table-toolbar kb-glass flex max-w-[calc(100vw-24px)] items-center gap-0.5 rounded-xl border border-kb-line p-1 text-kb-fg shadow-kb-overlay motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]"
+      className="table-toolbar flex max-w-[calc(100vw-24px)] items-center gap-0.5 rounded-kb-card border border-kb-line dark:border-kb-line-strong bg-kb-surface p-1 font-kb-ui text-kb-fg shadow-kb-overlay motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]"
       updateDelay={0}
       aria-label="表格操作"
       role="group"
@@ -138,14 +138,14 @@ export function TableToolbar({ editor, isComposing }: { editor: Editor; isCompos
       >
         <summary
           aria-label="更多表格操作"
-          className="flex h-7 cursor-pointer list-none items-center gap-1 rounded-[7px] px-2 text-[12.5px] hover:bg-kb-subtle pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden"
+          className="flex h-7 cursor-pointer list-none items-center gap-1 rounded-kb-menu-item px-2 text-[12.5px] hover:bg-kb-hover pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden"
         >
           <Ellipsis size={16} aria-hidden />
           更多
         </summary>
         <div
           ref={morePanel}
-          className="table-more-actions kb-glass fixed grid max-h-[min(18rem,45vh)] w-44 gap-0.5 overflow-auto rounded-kb-card border border-kb-line p-1.5 shadow-kb-overlay motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]"
+          className="table-more-actions fixed grid max-h-[min(18rem,45vh)] w-44 gap-0.5 overflow-auto rounded-kb-card border border-kb-line dark:border-kb-line-strong bg-kb-surface p-1.5 font-kb-ui shadow-kb-overlay motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]"
         >
           {actions.slice(2, 8).map(button)}
           <div role="separator" className="my-1 h-px bg-kb-line" />
