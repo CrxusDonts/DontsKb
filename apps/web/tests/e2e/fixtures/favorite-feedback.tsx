@@ -57,11 +57,7 @@ function Fixture() {
       <ReferencesPanel />
       <FavoriteUndoNotice />
       {showExport ? (
-        <ExportDialog
-          workspaceId="fixture"
-          treeApi={{ listDocumentTree: async () => [] }}
-          onClose={() => setShowExport(false)}
-        />
+        <ExportDialog treeApi={{ listDocumentTree: async () => [] }} onClose={() => setShowExport(false)} />
       ) : null}
     </main>
   );

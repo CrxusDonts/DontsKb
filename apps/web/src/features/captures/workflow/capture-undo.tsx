@@ -4,7 +4,7 @@ import { Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { queryKeys } from '../../../app/query-keys';
 import { ToastNotice } from '../../../ui/toast-notice';
-import { type CaptureApi, type CaptureCard, captureKeys, toCaptureCard, useCaptureApi } from '../capture-api';
+import { type CaptureApi, type CaptureCard, toCaptureCard, useCaptureApi } from '../capture-api';
 import {
   type CapturePosition,
   removeCaptureFromLists,
@@ -27,7 +27,7 @@ export function snapshotCapturePositions(client: QueryClient, id: string): Captu
   const positions: CapturePosition[] = [];
   for (const [key, data] of client.getQueriesData<{
     pages: { items: CaptureCard[]; nextCursor: string | null }[];
-  }>({ queryKey: captureKeys.listRoot })) {
+  }>({ queryKey: queryKeys.captures.listRoot })) {
     data?.pages.forEach((page, pageIndex) =>
       page.items.forEach((capture, index) => {
         if (capture.id === id) {
@@ -99,13 +99,13 @@ export function CaptureUndoNotice({
               baseRevision: undo.capture.revision,
             });
       const card = toCaptureCard(detail);
-      await client.cancelQueries({ queryKey: captureKeys.listRoot });
+      await client.cancelQueries({ queryKey: queryKeys.captures.listRoot });
       removeCaptureFromLists(client, card.id);
       restoreCapturePositions(client, undo.positions, card);
       updateCaptureCaches(client, detail);
       if (client.getQueryData(captureUndoKey) === undo) client.setQueryData(captureUndoKey, null);
-      void client.invalidateQueries({ queryKey: captureKeys.stats });
-      void client.invalidateQueries({ queryKey: captureKeys.tags });
+      void client.invalidateQueries({ queryKey: queryKeys.captures.stats });
+      void client.invalidateQueries({ queryKey: queryKeys.captures.tags });
       onRestored?.(card);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '撤销失败，可在对应列表中手动恢复。');

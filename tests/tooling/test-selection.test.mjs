@@ -14,7 +14,6 @@ const packages = [
   'packages/api-client',
   'packages/editor',
   'packages/sdk',
-  'packages/shared',
 ];
 
 test('browser extension tasks build the browser SDK entrypoint first', () => {
@@ -119,7 +118,6 @@ test('changed tests select consumers, exclude unrelated dependencies, and broade
       '@dontskb/cli#test',
       '@dontskb/editor#test',
       '@dontskb/sdk#test',
-      '@dontskb/shared#test',
       '@dontskb/web#test',
     ].sort(),
   );

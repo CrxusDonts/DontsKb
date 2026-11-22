@@ -6,8 +6,9 @@ import { useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { ArrowRight, FileText, Inbox, PenLine, Plus, Upload } from 'lucide-react';
 import { type MouseEvent, type RefObject, useMemo } from 'react';
+import { queryKeys } from '../../app/query-keys';
 import { useAccountId } from '../auth/account-scope';
-import { type CaptureApi, type CaptureCard, captureKeys, useCaptureApi } from '../captures/capture-api';
+import { type CaptureApi, type CaptureCard, useCaptureApi } from '../captures/capture-api';
 import { captureKindNames } from '../captures/listing/capture-filter-model';
 import { formatDocumentAncestorPath, formatRelativeDocumentDate } from '../documents/document-contract';
 import { useDocumentDisplayTitle } from '../navigation/document-display-title';
@@ -61,14 +62,14 @@ export function WorkspaceHome({
   const defaultCaptureApi = useCaptureApi();
   const router = useRouter({ warn: false });
   const accountId = useAccountId();
-  const workspaceId = accountId ?? items[0]?.ownerId ?? items[0]?.workspaceId;
+  const workspaceId = accountId ?? items[0]?.ownerId;
   const displayTitle = useDocumentDisplayTitle();
   const navigation = useDocumentNavigation(workspaceId, true, navigationApi);
   const resolvedCaptureApi = captureApi ?? defaultCaptureApi;
   const capturesEnabled = Boolean(captureApi !== undefined || workspaceId);
 
   const captureStatsQuery = useQuery({
-    queryKey: captureKeys.stats,
+    queryKey: queryKeys.captures.stats,
     queryFn: ({ signal }) => resolvedCaptureApi.getStats(signal),
     enabled: capturesEnabled,
     staleTime: 30_000,
@@ -76,7 +77,7 @@ export function WorkspaceHome({
   });
 
   const recentCapturesQuery = useQuery({
-    queryKey: [...captureKeys.list({ view: 'all' }), 'home-desk', 3] as const,
+    queryKey: [...queryKeys.captures.list({ view: 'all' }), 'home-desk', 3] as const,
     queryFn: ({ signal }) => resolvedCaptureApi.list({ view: 'all', limit: 3 }, signal),
     enabled: capturesEnabled,
     staleTime: 30_000,

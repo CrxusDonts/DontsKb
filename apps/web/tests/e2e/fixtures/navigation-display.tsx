@@ -19,7 +19,6 @@ const items: DocumentTreeItem[] = Array.from({ length: 90 }, (_, index) => ({
 }));
 items.push({
   id: 'parent',
-  workspaceId: 'fixture',
   title: '末尾目录',
   parentId: null,
   sortOrder: '9998',
@@ -28,7 +27,6 @@ items.push({
 });
 items.push({
   id: 'target',
-  workspaceId: 'fixture',
   title: '未命名页面',
   parentId: 'parent',
   sortOrder: '9999',

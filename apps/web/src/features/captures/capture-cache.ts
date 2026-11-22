@@ -1,12 +1,6 @@
 import type { InfiniteData, QueryClient, QueryKey } from '@tanstack/react-query';
-import {
-  type CaptureCard,
-  type CaptureDetail,
-  type CapturePage,
-  type CaptureView,
-  captureKeys,
-  toCaptureCard,
-} from './capture-api';
+import { queryKeys } from '../../app/query-keys';
+import { type CaptureCard, type CaptureDetail, type CapturePage, type CaptureView, toCaptureCard } from './capture-api';
 import { invalidateCaptureCounts } from './capture-count-events';
 
 export { invalidateCaptureCounts } from './capture-count-events';
@@ -36,7 +30,7 @@ function matchesListFilter(card: CaptureCard, filter?: CachedListFilter): boolea
 
 export function removeCaptureFromLists(client: QueryClient, id: string): CapturePosition[] {
   const positions: CapturePosition[] = [];
-  for (const [key, data] of client.getQueriesData<Listing>({ queryKey: captureKeys.listRoot })) {
+  for (const [key, data] of client.getQueriesData<Listing>({ queryKey: queryKeys.captures.listRoot })) {
     data?.pages.forEach((page, pageIndex) =>
       page.items.forEach((capture, index) => {
         if (capture.id === id) {
@@ -88,9 +82,9 @@ export function updateCaptureCaches(client: QueryClient, capture: CaptureCard | 
   invalidateCaptureCounts(client);
   const card: CaptureCard = 'entries' in capture ? toCaptureCard(capture) : capture;
   if ('entries' in capture) {
-    client.setQueryData(captureKeys.detail(capture.id), capture);
+    client.setQueryData(queryKeys.captures.detail(capture.id), capture);
   } else {
-    client.setQueryData<CaptureDetail | undefined>(captureKeys.detail(capture.id), old =>
+    client.setQueryData<CaptureDetail | undefined>(queryKeys.captures.detail(capture.id), old =>
       old
         ? {
             ...old,
@@ -114,7 +108,7 @@ export function updateCaptureCaches(client: QueryClient, capture: CaptureCard | 
     );
   }
 
-  for (const [key, existing] of client.getQueriesData<Listing>({ queryKey: captureKeys.listRoot })) {
+  for (const [key, existing] of client.getQueriesData<Listing>({ queryKey: queryKeys.captures.listRoot })) {
     const filter = key[2] as CachedListFilter | undefined;
     const stays = matchesListFilter(card, filter);
     const kindMatch = !filter?.kind || filter.kind === card.kind;

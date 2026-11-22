@@ -116,7 +116,6 @@ packages/editor/         正文契约、编辑扩展与 Markdown 转换
 packages/api-client/     Java OpenAPI 快照、生成类型及统一响应解包
 packages/sdk/            公开 API 的多端 SDK
 packages/ui/             Web、桌面与扩展的公共组件与主题
-packages/shared/         共享类型与文档排序
 ops/ · scripts/ · tests/ 部署、开发与验证工具
 docs/                    当前专题文档与历史设计记录
 ```

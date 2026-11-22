@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useRef, useState } from 'react';
 import { queryKeys } from '../../../app/query-keys';
-import { type CaptureApi, type CaptureDetail, captureKeys } from '../capture-api';
+import { type CaptureApi, type CaptureDetail } from '../capture-api';
 import { invalidateCaptureCounts, removeCaptureFromLists, updateCaptureCaches } from '../capture-cache';
 import { normalizeTagInput } from '../composing/capture-tags';
 
@@ -55,7 +55,7 @@ export function useCaptureDetailMutations({
 
   const latestDetailFor = useCallback(
     (targetId: string): CaptureDetail | undefined => {
-      const cached = client.getQueryData<CaptureDetail>(captureKeys.detail(targetId));
+      const cached = client.getQueryData<CaptureDetail>(queryKeys.captures.detail(targetId));
       if (cached && cached.id === targetId) return cached;
       if (detailRef.current && detailRef.current.id === targetId) return detailRef.current;
       return undefined;
@@ -409,7 +409,7 @@ export function useCaptureDetailMutations({
       await enqueue(detail.id, async latest => {
         await api.deletePermanently(latest.id);
         removeCaptureFromLists(client, latest.id);
-        client.removeQueries({ queryKey: captureKeys.detail(latest.id) });
+        client.removeQueries({ queryKey: queryKeys.captures.detail(latest.id) });
         invalidateCaptureCounts(client);
         setConfirmPermanentDelete(false);
         onClose();

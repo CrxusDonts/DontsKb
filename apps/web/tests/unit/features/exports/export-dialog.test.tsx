@@ -80,7 +80,6 @@ function renderDialog({
         <ExportDialog
           api={exportApi}
           treeApi={treeApi}
-          workspaceId="workspace-1"
           beforeExport={beforeExport}
           onClose={onClose}
           onExported={onExported}
@@ -171,10 +170,9 @@ describe('ExportDialog', () => {
   it('labels untitled pages instead of leaving an empty row', async () => {
     renderDialog({
       items: [
-        { id: 'blank', workspaceId: 'workspace-1', title: '  ', parentId: null, sortOrder: 'a', revision: 1 },
+        { id: 'blank', title: '  ', parentId: null, sortOrder: 'a', revision: 1 },
         {
           id: 'blank-child',
-          workspaceId: 'workspace-1',
           title: '子页',
           parentId: 'blank',
           sortOrder: 'a',
@@ -189,10 +187,9 @@ describe('ExportDialog', () => {
   it('blocks a descendant selection whose effective count exceeds 100', async () => {
     const user = userEvent.setup();
     const manyItems: DocumentTreeItem[] = [
-      { id: 'root', workspaceId: 'workspace-1', title: '根页面', parentId: null, sortOrder: 'a', revision: 1 },
+      { id: 'root', title: '根页面', parentId: null, sortOrder: 'a', revision: 1 },
       ...Array.from({ length: 100 }, (_, index) => ({
         id: `child-${index}`,
-        workspaceId: 'workspace-1',
         title: `子页面 ${index}`,
         parentId: 'root',
         sortOrder: String(index).padStart(3, '0'),

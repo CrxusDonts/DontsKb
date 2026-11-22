@@ -27,8 +27,6 @@ export interface CreateDocumentInput {
 }
 export interface MoveDocumentInput {
   documentId: string;
-  /** Navigation no longer uses body revisions; retained only for injected older UI fixtures. */
-  baseRevision?: number | undefined;
   targetParentId: string | null;
   beforeDocumentId: string | null;
 }

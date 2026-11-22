@@ -131,15 +131,10 @@ export function CommandPalette({
   const visibleItems = showingRecent ? (scope === 'captures' ? [] : recentItems) : search.items;
   const treeOptions = flattenDocumentTree(
     (tree.data ?? [])
-      .filter(
-        item =>
-          workspaceId === undefined ||
-          (item.workspaceId === undefined && item.ownerId === undefined) ||
-          (item.ownerId ?? item.workspaceId) === workspaceId,
-      )
+      .filter(item => workspaceId === undefined || item.ownerId === undefined || item.ownerId === workspaceId)
       .map(item => ({
         ...item,
-        displayTitle: displayTitle(item.id, item.title, item.previewText ?? '', item.workspaceId),
+        displayTitle: displayTitle(item.id, item.title, item.previewText ?? '', item.ownerId),
       })),
     new Set(),
   );
@@ -152,7 +147,7 @@ export function CommandPalette({
           [
             item.id,
             formatDocumentAncestorPath(byId, item.id, parent =>
-              displayTitle(parent.id, parent.title, parent.previewText ?? '', parent.workspaceId),
+              displayTitle(parent.id, parent.title, parent.previewText ?? '', parent.ownerId),
             ),
           ] as const,
       ),

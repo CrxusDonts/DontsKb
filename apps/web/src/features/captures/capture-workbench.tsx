@@ -13,6 +13,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { Search, Shuffle, X } from 'lucide-react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { queryKeys } from '../../app/query-keys';
 import { isImeComposing } from '../../ui/ime';
 import { InlineNotice } from '../../ui/inline-notice';
 import { ContextAgentSidebar } from '../personal-agent/agent-panel';
@@ -23,7 +24,6 @@ import {
   type CaptureFilters,
   type CaptureKind,
   type CaptureView,
-  captureKeys,
   toCaptureCard,
   useCaptureApi,
 } from './capture-api';
@@ -135,7 +135,7 @@ export function CaptureWorkbench({
   }, [initialId]);
 
   const tagsQuery = useQuery({
-    queryKey: captureKeys.tags,
+    queryKey: queryKeys.captures.tags,
     queryFn: ({ signal }) => api.listTags(signal),
     staleTime: 15_000,
     refetchOnWindowFocus: false,
@@ -314,9 +314,9 @@ export function CaptureWorkbench({
     try {
       await api.deletePermanently(deleteCandidate.id);
       removeCaptureFromLists(client, deleteCandidate.id);
-      client.removeQueries({ queryKey: captureKeys.detail(deleteCandidate.id) });
-      void client.invalidateQueries({ queryKey: captureKeys.stats });
-      void client.invalidateQueries({ queryKey: captureKeys.tags });
+      client.removeQueries({ queryKey: queryKeys.captures.detail(deleteCandidate.id) });
+      void client.invalidateQueries({ queryKey: queryKeys.captures.stats });
+      void client.invalidateQueries({ queryKey: queryKeys.captures.tags });
       if (activeIdRef.current === deleteCandidate.id) closeDetail();
       setDeleteCandidate(null);
     } catch (error) {

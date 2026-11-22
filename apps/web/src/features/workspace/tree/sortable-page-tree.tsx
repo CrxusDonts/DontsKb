@@ -685,7 +685,6 @@ export function SortablePageTree({
     }
     void onMoveDocument({
       documentId: active.id,
-      baseRevision: active.revision,
       ...projection,
       optimisticItems: optimisticTreeItems(items, active.id, projection.targetParentId, projection.beforeDocumentId),
     });
@@ -775,7 +774,6 @@ export function SortablePageTree({
               if (targetParentId && collapsed.has(targetParentId)) toggle(targetParentId);
               void onMoveDocument({
                 documentId: active.id,
-                baseRevision: active.revision,
                 targetParentId,
                 beforeDocumentId: null,
                 optimisticItems: optimisticTreeItems(items, active.id, targetParentId, null),

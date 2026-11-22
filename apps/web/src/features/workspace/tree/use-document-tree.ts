@@ -21,11 +21,7 @@ export function useDocumentTree(api: DocumentApi, workspaceId?: string, coordina
       (items: readonly DocumentTreeItem[]) =>
         workspaceId === undefined
           ? items
-          : items.filter(
-              item =>
-                (item.ownerId === undefined && item.workspaceId === undefined) ||
-                (item.ownerId ?? item.workspaceId) === workspaceId,
-            ),
+          : items.filter(item => item.ownerId === undefined || item.ownerId === workspaceId),
       [workspaceId],
     ),
     staleTime: 30_000,
@@ -44,11 +40,7 @@ export function useDocumentTree(api: DocumentApi, workspaceId?: string, coordina
         documentTreeQueryKey,
         workspaceId === undefined
           ? optimisticItems
-          : optimisticItems.filter(
-              item =>
-                (item.ownerId === undefined && item.workspaceId === undefined) ||
-                (item.ownerId ?? item.workspaceId) === workspaceId,
-            ),
+          : optimisticItems.filter(item => item.ownerId === undefined || item.ownerId === workspaceId),
       );
       return { snapshot };
     },

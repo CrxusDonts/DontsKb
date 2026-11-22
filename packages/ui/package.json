@@ -4,7 +4,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./tokens.css": "./src/tokens.css",
     "./tailwind.css": "./src/tailwind.css",
     "./kit/*.css": "./src/kit/*.css",
     "./kit/cn": "./src/kit/cn.ts",
@@ -25,7 +24,6 @@
     "radix-ui": "1.8.1",
     "react": "19.2.8",
     "react-dom": "19.2.8",
-    "sonner": "2.0.8",
     "tailwind-merge": "^3.6.0",
     "tailwindcss": "^4.3.3"
   },

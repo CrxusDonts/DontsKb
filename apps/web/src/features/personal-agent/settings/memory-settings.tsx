@@ -33,9 +33,6 @@ export function MemorySettingsPanel({
   api: PersonalAgentApi;
   scope: string;
   conversation: string | null;
-  /** Temporary optional compat until post-merge cleanup of tests/e2e/fixtures/agent-preferences.tsx. */
-  close?: (() => void) | undefined;
-  presentation?: 'page' | undefined;
 }) {
   const key = JSON.stringify(['dontskb:memory-intent:v1', scope]);
   const [rows, setRows] = useState<Memory[]>([]),

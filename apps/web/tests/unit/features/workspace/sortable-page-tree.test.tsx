@@ -12,8 +12,8 @@ import { PageTree } from '../../../../src/features/workspace/tree/page-tree';
 import { SortablePageTree } from '../../../../src/features/workspace/tree/sortable-page-tree';
 import { useDocumentTree } from '../../../../src/features/workspace/tree/use-document-tree';
 
-function treeItem(id: string, workspaceId: string, sortOrder: string): DocumentTreeItem {
-  return { id, workspaceId, title: id, parentId: null, sortOrder, revision: 1 };
+function treeItem(id: string, ownerId: string, sortOrder: string): DocumentTreeItem {
+  return { id, ownerId, title: id, parentId: null, sortOrder, revision: 1 };
 }
 
 function documentApi(overrides: Partial<DocumentApi> = {}): DocumentApi {
@@ -271,7 +271,6 @@ function MoveHarness({ api, optimisticItems }: { api: DocumentApi; optimisticIte
         onClick={() =>
           void tree.moveDocument({
             documentId: 'beta',
-            baseRevision: 1,
             targetParentId: null,
             beforeDocumentId: 'alpha',
             optimisticItems,
@@ -309,7 +308,6 @@ it('invalidates the document-tree query after a successful move', async () => {
   await waitFor(() => expect(listDocumentTree).toHaveBeenCalledTimes(2));
   expect(moveDocument).toHaveBeenCalledWith({
     documentId: 'beta',
-    baseRevision: 1,
     targetParentId: null,
     beforeDocumentId: 'alpha',
   });
@@ -381,7 +379,7 @@ it('moves a page from its menu without offering itself or descendants as destina
   expect(screen.queryByRole('menuitem', { name: '移动到：child' })).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole('menuitem', { name: '移动到：beta' }));
   expect(move).toHaveBeenCalledWith(
-    expect.objectContaining({ documentId: 'alpha', baseRevision: 1, targetParentId: 'beta', beforeDocumentId: null }),
+    expect.objectContaining({ documentId: 'alpha', targetParentId: 'beta', beforeDocumentId: null }),
   );
 });
 

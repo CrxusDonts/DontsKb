@@ -97,7 +97,6 @@ export function ExportDialog({
 }: {
   api?: WorkspaceExportApi | undefined;
   treeApi: ExportTreeApi;
-  workspaceId?: string | undefined;
   initialDocumentIds?: string[] | undefined;
   returnFocusTo?: HTMLElement | null | undefined;
   beforeExport?: (() => Promise<void>) | undefined;

@@ -5,10 +5,6 @@ import { useDocumentDisplayTitle } from '../../navigation/document-display-title
 import type { DocumentTreeItem } from '../tree/document-tree';
 import { useDocumentTree } from '../tree/use-document-tree';
 
-export function documentAncestors(items: readonly DocumentTreeItem[], currentId?: string): DocumentTreeItem[] {
-  return collectDocumentAncestors(items, currentId);
-}
-
 type Props = {
   currentId?: string | undefined;
   workspaceId?: string | undefined;
@@ -92,9 +88,9 @@ function ConnectedPath({ api, ...props }: Props & { api: DocumentApi }) {
   return (
     <Path
       onOpen={props.onOpen}
-      ancestors={documentAncestors(tree.items, props.currentId).map(item => ({
+      ancestors={collectDocumentAncestors(tree.items, props.currentId).map(item => ({
         ...item,
-        displayTitle: displayTitle(item.id, item.title, item.previewText ?? '', item.ownerId ?? item.workspaceId),
+        displayTitle: displayTitle(item.id, item.title, item.previewText ?? '', item.ownerId),
       }))}
     />
   );

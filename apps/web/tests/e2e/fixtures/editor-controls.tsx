@@ -256,12 +256,7 @@ function Fixture() {
         </button>
       ) : null}
       {exposesExportDialog && exportOpen ? (
-        <ExportDialog
-          api={exportApi}
-          treeApi={treeApi}
-          workspaceId="fixture-workspace"
-          onClose={() => setExportOpen(false)}
-        />
+        <ExportDialog api={exportApi} treeApi={treeApi} onClose={() => setExportOpen(false)} />
       ) : null}
     </>
   );

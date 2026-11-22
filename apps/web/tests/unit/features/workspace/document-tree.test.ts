@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  flattenDocumentTree,
-  projectDocumentDrop,
   type DocumentTreeItem,
   type DocumentTreeNode,
+  flattenDocumentTree,
+  projectDocumentDrop,
 } from '../../../../src/features/workspace/tree/document-tree';
 
 function item(
@@ -16,7 +16,6 @@ function item(
 ): DocumentTreeItem {
   return {
     id,
-    workspaceId: 'workspace-1',
     title,
     parentId,
     sortOrder,

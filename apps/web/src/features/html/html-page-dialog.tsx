@@ -4,8 +4,8 @@ import { useMemo, useRef } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
 import { type AssetApi, createAssetApi } from '../assets/asset-api';
+import { collectDocumentAncestors } from '../documents/document-contract';
 import type { DocumentApi } from '../documents/use-document';
-import { documentAncestors } from '../workspace/navigation/document-breadcrumbs';
 import { type DocumentTreeItem } from '../workspace/tree/document-tree';
 import { documentTreeQueryKey } from '../workspace/tree/use-document-tree';
 import { HtmlDialog } from './html-dialog';
@@ -36,7 +36,7 @@ export function HtmlPageDialog({
   const items = (tree.data ?? []) as readonly DocumentTreeItem[];
   const destinations = items.map(item => ({
     id: item.id,
-    title: [...documentAncestors(items, item.id).map(parent => parent.title), item.title].join(' / '),
+    title: [...collectDocumentAncestors(items, item.id).map(parent => parent.title), item.title].join(' / '),
   }));
   const createdId = useRef<string | null>(null);
   const submit = async (attrs: HtmlEmbedAttributes, draft: HtmlDraft) => {

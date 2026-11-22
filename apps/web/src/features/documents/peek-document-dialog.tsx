@@ -21,7 +21,6 @@ export interface PeekDocumentDialogProps {
   targetBlockId?: string | undefined;
   api?: DocumentApi | undefined;
   tagsApi?: DocumentTagsApi | undefined;
-  workspaceId?: string | undefined;
   onClose: () => void;
   onOpenFullPage: (documentId: string, blockId?: string) => void | Promise<void>;
   onPeekDocument?: ((documentId: string, blockId?: string) => void) | undefined;

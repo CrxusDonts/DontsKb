@@ -1,4 +1,10 @@
-import { BackendApiError, type BackendComponents, backendData, type createBackendClient } from '@dontskb/api-client';
+import {
+  BackendApiError,
+  type BackendComponents,
+  backendData,
+  type createBackendClient,
+  parseBackendEnvelope,
+} from '@dontskb/api-client';
 
 export const agentSkillsQueryKey = ['personal-agent', 'skills'] as const;
 
@@ -108,21 +114,11 @@ export function createAgentSkillsApi(
       } catch {
         throw new BackendApiError(response.status, 'invalid_response', '服务器响应格式无效。');
       }
-      if (
-        typeof body !== 'object' ||
-        body === null ||
-        !('code' in body) ||
-        !('desc' in body) ||
-        !('data' in body) ||
-        typeof body.code !== 'string' ||
-        typeof body.desc !== 'string'
-      ) {
-        throw new BackendApiError(response.status, 'invalid_response', '服务器响应格式无效。');
+      const envelope = parseBackendEnvelope<AgentSkillDetail>(body, response.status);
+      if (!response.ok || envelope.code !== 'success') {
+        throw new BackendApiError(response.status, envelope.code, envelope.desc);
       }
-      if (!response.ok || body.code !== 'success') {
-        throw new BackendApiError(response.status, body.code, body.desc);
-      }
-      return body.data as AgentSkillDetail;
+      return envelope.data;
     },
   };
 }

@@ -83,7 +83,7 @@ export function AllDocsView({
   const peekContext = useContext(PeekDocumentContext);
   const openPeek = onPeekDocument ?? peekContext?.openPeek;
   const displayTitle = useDocumentDisplayTitle();
-  const workspaceId = accountId ?? items[0]?.ownerId ?? items[0]?.workspaceId;
+  const workspaceId = accountId ?? items[0]?.ownerId;
 
   const [keyword, setKeyword] = useState('');
   const [sortBy, setSortBy] = useState<SortMode>('updated');

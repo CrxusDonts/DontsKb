@@ -12,9 +12,9 @@ afterEach(() => {
 });
 
 const treeItems: readonly DocumentTreeItem[] = [
-  { id: 'doc-a', workspaceId: 'ws-1', title: '设计规范', parentId: null, sortOrder: '00000001', revision: 2 },
-  { id: 'doc-b', workspaceId: 'ws-1', title: 'Alpha 指南', parentId: 'doc-a', sortOrder: '00000001', revision: 1 },
-  { id: 'doc-c', workspaceId: 'ws-1', title: '周报复盘', parentId: null, sortOrder: '00000002', revision: 4 },
+  { id: 'doc-a', title: '设计规范', parentId: null, sortOrder: '00000001', revision: 2 },
+  { id: 'doc-b', title: 'Alpha 指南', parentId: 'doc-a', sortOrder: '00000001', revision: 1 },
+  { id: 'doc-c', title: '周报复盘', parentId: null, sortOrder: '00000002', revision: 4 },
 ];
 
 const allDocsApi: AllDocsDataApi = {

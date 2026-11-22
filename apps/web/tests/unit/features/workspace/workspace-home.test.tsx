@@ -9,7 +9,7 @@ import { WorkspaceHome } from '../../../../src/features/workspace/workspace-home
 
 const root: DocumentTreeItem = {
   id: 'root',
-  workspaceId: 'workspace',
+  ownerId: 'workspace',
   title: '工程笔记',
   previewText: '从部署到运行',
   parentId: null,

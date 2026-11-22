@@ -136,7 +136,6 @@ it('shares tree move constraints and calls the existing coordinated move API', a
   await waitFor(() =>
     expect(move).toHaveBeenCalledWith({
       documentId: 'current',
-      baseRevision: 4,
       targetParentId: null,
       beforeDocumentId: null,
     }),

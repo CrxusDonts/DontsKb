@@ -65,7 +65,6 @@ describe('PeekDocumentDialog', () => {
           targetBlockId="p-1"
           api={api}
           tagsApi={tagsApi}
-          workspaceId="workspace-1"
           onClose={onClose}
           onOpenFullPage={onOpenFullPage}
         />
@@ -227,7 +226,6 @@ describe('PeekDocumentDialog', () => {
           documentId="doc-child"
           api={api}
           tagsApi={tagsApi}
-          workspaceId="account-scope"
           onClose={vi.fn()}
           onOpenFullPage={vi.fn()}
         />

@@ -2,10 +2,11 @@ import { backendData } from '@dontskb/api-client';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
+import { queryKeys } from '../../../app/query-keys';
 import { platformStorageName } from '../../../platform/storage-scope';
 import { createAssetApi } from '../../assets/asset-api';
 import { authSession } from '../../auth/auth-client';
-import { captureKeys, createCaptureApi, createCaptureWriterApi } from '../capture-api';
+import { createCaptureApi, createCaptureWriterApi } from '../capture-api';
 import { CaptureComposer, type CaptureComposerProps } from './capture-composer';
 import { CaptureStore } from './capture-store';
 import { QuickCaptureBar, type QuickCaptureHandle } from './quick-capture-bar';
@@ -34,7 +35,7 @@ export function CaptureComposerHost({
   const assetApi = useMemo(() => createAssetApi(client), [client]);
   const readApi = useMemo(() => createCaptureApi(client), [client]);
   const tagSuggestions = useQuery({
-    queryKey: captureKeys.tags,
+    queryKey: queryKeys.captures.tags,
     queryFn: ({ signal }) => readApi.listTags!(signal),
     enabled: Boolean(store && (quick || open)),
     refetchOnWindowFocus: false,

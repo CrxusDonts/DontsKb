@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { queryKeys } from '../../../app/query-keys';
 import { isImeComposing } from '../../../ui/ime';
-import { type CaptureApi, type CaptureCard, type CaptureDetail, captureKeys } from '../capture-api';
+import { type CaptureApi, type CaptureCard, type CaptureDetail } from '../capture-api';
 import { updateCaptureCaches } from '../capture-cache';
 import { captureCardCopy, captureHostname } from '../listing/capture-copy';
 import { buildCaptureExportMarkdown } from './capture-markdown-reader';
@@ -46,7 +47,7 @@ export function useCaptureDetailController({
   const open = Boolean(captureId);
 
   const detailQuery = useQuery({
-    queryKey: captureKeys.detail(captureId ?? ''),
+    queryKey: queryKeys.captures.detail(captureId ?? ''),
     queryFn: ({ signal }) => api.get(captureId!, signal),
     enabled: Boolean(captureId),
     refetchOnWindowFocus: false,
@@ -131,7 +132,7 @@ export function useCaptureDetailController({
         .get(captureId, controller.signal)
         .then(fresh => {
           if (controller.signal.aborted || mutations.hasPendingMutation(captureId)) return;
-          const cached = client.getQueryData<CaptureDetail>(captureKeys.detail(captureId));
+          const cached = client.getQueryData<CaptureDetail>(queryKeys.captures.detail(captureId));
           if (cached && fresh.revision < cached.revision) return;
           updateCaptureCaches(client, fresh);
         })

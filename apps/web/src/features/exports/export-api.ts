@@ -1,4 +1,4 @@
-import { type BackendComponents, type createBackendClient } from '@dontskb/api-client';
+import { type BackendComponents, type createBackendClient, parseBackendEnvelope } from '@dontskb/api-client';
 
 type ApiClient = ReturnType<typeof createBackendClient>;
 
@@ -28,12 +28,15 @@ function attachmentFilename(header: string | null): string {
   return plain !== undefined && plain.length > 0 && !/[\\/\r\n]/.test(plain) ? plain : 'dontskb-export.zip';
 }
 
-function trustedProblemDetail(error: unknown, _status: number, code: string): string | undefined {
-  if (typeof error !== 'object' || error === null) return undefined;
-  const problem = error as { code?: unknown; desc?: unknown; data?: unknown };
-  if (problem.code !== code || problem.data !== null || typeof problem.desc !== 'string') return undefined;
-  const detail = problem.desc.trim();
-  return detail.length > 0 && detail.length <= 256 ? detail : undefined;
+function trustedProblemDetail(error: unknown, status: number, code: string): string | undefined {
+  try {
+    const problem = parseBackendEnvelope(error, status);
+    if (problem.code !== code || problem.data !== null) return undefined;
+    const detail = problem.desc.trim();
+    return detail.length > 0 && detail.length <= 256 ? detail : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function requestError(status: number, error?: unknown): Error {

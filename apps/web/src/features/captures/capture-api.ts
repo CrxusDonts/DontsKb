@@ -1,7 +1,6 @@
 import { BackendApiError, type BackendComponents, backendData, createBackendClient } from '@dontskb/api-client';
 import { useMemo } from 'react';
 import { useBackendClient } from '../../app/providers';
-import { queryKeys } from '../../app/query-keys';
 import { useCaptureCountEvents } from './capture-count-events';
 
 type Schemas = BackendComponents['schemas'];
@@ -66,8 +65,6 @@ export class CaptureOperationConflictError extends Error {
 }
 
 type Client = ReturnType<typeof createBackendClient>;
-
-export const captureKeys = queryKeys.captures;
 
 /** 将收集详情投影为列表卡片模型，供缓存同步与乐观插入复用。 */
 export function toCaptureCard(detail: CaptureDetail): CaptureCard {

@@ -2,7 +2,6 @@ import { getPlatform } from '../../../platform/runtime';
 
 export interface DocumentTreeItem {
   id: string;
-  workspaceId?: string;
   ownerId?: string;
   title: string;
   displayTitle?: string;

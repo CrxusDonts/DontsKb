@@ -14,10 +14,10 @@ import {
   Undo2,
 } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
-import { documentPageMenuItemClass } from '../shell/page-action-slot';
 import { notify } from '../../ui/notifications';
 import type { DocumentApi } from '../documents/use-document';
 import type { ToolbarBinding } from '../editor/toolbars/format-toolbar';
+import { documentPageMenuItemClass } from '../shell/page-action-slot';
 import { copyDocumentPageLink, documentMoveTargets } from './tree/document-tree';
 import { documentTreeQueryKey } from './tree/use-document-tree';
 
@@ -54,10 +54,7 @@ export function DocumentPageMoreMenu({
   const [desktop, setDesktop] = useState(() => window.matchMedia?.('(min-width: 768px)').matches ?? true);
   const tree = useQuery({ queryKey: documentTreeQueryKey, queryFn: () => api.listDocumentTree(), staleTime: 30_000 });
   const items = (tree.data ?? []).filter(
-    item =>
-      workspaceId === undefined ||
-      (item.ownerId === undefined && item.workspaceId === undefined) ||
-      (item.ownerId ?? item.workspaceId) === workspaceId,
+    item => workspaceId === undefined || item.ownerId === undefined || item.ownerId === workspaceId,
   );
   const current = items.find(item => item.id === documentId);
   useEffect(() => {
@@ -78,7 +75,6 @@ export function DocumentPageMoreMenu({
     try {
       const result = await (onMoveDocument ?? api.moveDocument)({
         documentId,
-        baseRevision: current.revision,
         targetParentId,
         beforeDocumentId: null,
       });

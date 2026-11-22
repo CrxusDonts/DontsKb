@@ -3,7 +3,6 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { queryKeys } from '../../../../src/app/query-keys';
-import { captureKeys } from '../../../../src/features/captures/capture-api';
 import { CaptureDetailDialog } from '../../../../src/features/captures/detail/capture-detail-dialog';
 import { captureApiMock, captureDetailFixture, captureFixture } from './capture-fixture';
 
@@ -315,7 +314,7 @@ it('awaits onTrashed before closing, keeps raw link view across background snaps
     }),
   });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const randomKey = captureKeys.list({ view: 'random' });
+  const randomKey = queryKeys.captures.list({ view: 'random' });
   client.setQueryData(randomKey, {
     pages: [{ items: [captureFixture({ id: 'cap-poll' })], nextCursor: null }],
     pageParams: [undefined],
@@ -419,8 +418,8 @@ it('handles trashed permanent delete safely without invalidating random lists, c
     ),
   });
   const trashClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const randomKey = captureKeys.list({ view: 'random' });
-  const trashedKey = captureKeys.list({ view: 'trashed' });
+  const randomKey = queryKeys.captures.list({ view: 'random' });
+  const trashedKey = queryKeys.captures.list({ view: 'trashed' });
   trashClient.setQueryData(randomKey, {
     pages: [{ items: [captureFixture({ id: 'keep' })], nextCursor: null }],
     pageParams: [undefined],

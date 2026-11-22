@@ -584,7 +584,7 @@ function DocumentPageEntry({
         api={api}
         currentDocumentId={documentId}
         documentTitle={pendingTitle}
-        workspaceId={documentQuery.data?.ownerId ?? targetPage?.ownerId ?? targetPage?.workspaceId}
+        workspaceId={documentQuery.data?.ownerId ?? targetPage?.ownerId}
         tagsApi={tagsApi}
         documentEditingDisabled
         onCreatePage={onCreatePage}

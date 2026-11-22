@@ -18,7 +18,6 @@
     "@dnd-kit/utilities": "3.2.2",
     "@dontskb/api-client": "workspace:*",
     "@dontskb/editor": "workspace:*",
-    "@dontskb/shared": "workspace:*",
     "@dontskb/ui": "workspace:*",
     "@floating-ui/dom": "1.8.0",
     "@headless-tree/core": "1.7.0",

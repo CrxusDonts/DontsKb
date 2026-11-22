@@ -64,7 +64,7 @@ function ConnectedPageTree({
       <SortablePageTree
         items={tree.items.map(item => ({
           ...item,
-          displayTitle: displayTitle(item.id, item.title, item.previewText ?? '', item.ownerId ?? item.workspaceId),
+          displayTitle: displayTitle(item.id, item.title, item.previewText ?? '', item.ownerId),
         }))}
         currentDocumentId={currentDocumentId}
         onOpenDocument={onOpenDocument}

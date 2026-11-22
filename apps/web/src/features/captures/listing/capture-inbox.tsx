@@ -3,6 +3,7 @@ import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { type InfiniteData, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, Inbox, Shuffle, Sparkles, Star, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
+import { queryKeys } from '../../../app/query-keys';
 import { InlineNotice } from '../../../ui/inline-notice';
 import {
   type CaptureApi,
@@ -12,7 +13,6 @@ import {
   type CapturePage,
   type CaptureView,
   captureCreatedEvent,
-  captureKeys,
   useCaptureApi,
 } from '../capture-api';
 import { updateCaptureCaches } from '../capture-cache';
@@ -88,7 +88,7 @@ export function CaptureInbox({
 }) {
   const api = useCaptureApi(override);
   const client = useQueryClient();
-  const baseKey = useMemo(() => captureKeys.list(filters), [filters]);
+  const baseKey = useMemo(() => queryKeys.captures.list(filters), [filters]);
   const queryKey = useMemo(
     () => (filters.view === 'random' ? [...baseKey, randomNonce] : baseKey),
     [baseKey, filters.view, randomNonce],
@@ -137,7 +137,7 @@ export function CaptureInbox({
         });
       }
       void client.invalidateQueries({
-        queryKey: captureKeys.listRoot,
+        queryKey: queryKeys.captures.listRoot,
         predicate: query => {
           const filter = query.queryKey[2] as { view?: CaptureView } | undefined;
           const queryView = filter?.view ?? 'all';
@@ -183,7 +183,7 @@ export function CaptureInbox({
           .get(id, controller.signal)
           .then(fresh => {
             if (controller.signal.aborted) return;
-            const cached = client.getQueryData<CaptureDetail>(captureKeys.detail(id));
+            const cached = client.getQueryData<CaptureDetail>(queryKeys.captures.detail(id));
             if (cached && fresh.revision < cached.revision) return;
             updateCaptureCaches(client, fresh);
           })

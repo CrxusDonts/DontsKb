@@ -99,7 +99,6 @@ export function WorkspaceOverlays({
             key={exportDocumentId}
             treeApi={htmlDocumentApi}
             api={exportApi}
-            workspaceId={accountScope}
             initialDocumentIds={[exportDocumentId]}
             returnFocusTo={moreTriggerElement}
             beforeExport={beforeExport}
@@ -161,7 +160,6 @@ export function WorkspaceOverlays({
             targetBlockId={peekTarget.blockId}
             api={api}
             tagsApi={tagsApi}
-            workspaceId={accountScope}
             onClose={onClosePeek}
             onPeekDocument={onPeekDocument}
             onOpenFullPage={async (id, blockId) => {

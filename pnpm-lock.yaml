@@ -82,9 +82,6 @@ importers:
 
   apps/cli:
     dependencies:
-      '@dontskb/editor':
-        specifier: workspace:*
-        version: link:../../packages/editor
       '@dontskb/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
@@ -138,9 +135,6 @@ importers:
       '@dontskb/editor':
         specifier: workspace:*
         version: link:../../packages/editor
-      '@dontskb/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
       '@dontskb/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -256,9 +250,6 @@ importers:
 
   backend/blog/frontend:
     dependencies:
-      '@dontskb/api-client':
-        specifier: workspace:*
-        version: link:../../../packages/api-client
       highlight.js:
         specifier: 11.11.2
         version: 11.11.2
@@ -266,6 +257,9 @@ importers:
         specifier: 11.17.2
         version: 11.17.2
     devDependencies:
+      '@dontskb/api-client':
+        specifier: workspace:*
+        version: link:../../../packages/api-client
       '@types/node':
         specifier: 22.19.15
         version: 22.19.15
@@ -360,8 +354,6 @@ importers:
         specifier: 0.25.12
         version: 0.25.12
 
-  packages/shared: {}
-
   packages/ui:
     dependencies:
       '@floating-ui/dom':
@@ -391,9 +383,6 @@ importers:
       react-dom:
         specifier: 19.2.8
         version: 19.2.8(react@19.2.8)
-      sonner:
-        specifier: 2.0.8
-        version: 2.0.8(@types/react@19.2.14)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       tailwind-merge:
         specifier: ^3.6.0
         version: 3.6.0
@@ -3647,16 +3636,6 @@ packages:
 
   signal-exit@3.0.7:
     resolution: {integrity: sha512-wnD2ZE+l+SPC/uoS0vXeE9L1+0wuaMqKlfz9AMUo38JsyLSBWSFcHR1Rri62LZc12vLr1gb3jl7iwQhgwpAbGQ==}
-
-  sonner@2.0.8:
-    resolution: {integrity: sha512-UM/ByIoFra8yzV75n1o0Puu0bw5U/9UNnDacrJNspekBewIfsQ3D6ez1nvlWpt7aTsO6rujQtifBpycwIivqlg==}
-    peerDependencies:
-      '@types/react': ^18.0.0 || ^19.0.0
-      react: ^18.0.0 || ^19.0.0 || ^19.0.0-rc
-      react-dom: ^18.0.0 || ^19.0.0 || ^19.0.0-rc
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
 
   source-map-js@1.2.1:
     resolution: {integrity: sha512-UXWMKhLOwVKb728IUtQPXxfYU+usdybtUrK/8uGE8CQMvrhOpwvzDBwj0QhSL7MQc7vIsISBG8VQ8+IDQxpfQA==}
@@ -7359,13 +7338,6 @@ snapshots:
   siginfo@2.0.0: {}
 
   signal-exit@3.0.7: {}
-
-  sonner@2.0.8(@types/react@19.2.14)(react-dom@19.2.8(react@19.2.8))(react@19.2.8):
-    dependencies:
-      react: 19.2.8
-      react-dom: 19.2.8(react@19.2.8)
-    optionalDependencies:
-      '@types/react': 19.2.14
 
   source-map-js@1.2.1: {}
 

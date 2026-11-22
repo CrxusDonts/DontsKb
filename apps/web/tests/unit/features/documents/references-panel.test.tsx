@@ -45,7 +45,7 @@ it('groups mixed links using current titles and locates the current page without
     ],
   };
   const targets: ReferenceTargets = {
-    items: [{ id: targetId, title: '当前标题', workspaceId: 'workspace', parentId: null, sortOrder: 'a', revision: 1 }],
+    items: [{ id: targetId, title: '当前标题', parentId: null, sortOrder: 'a', revision: 1 }],
     isPending: false,
     error: null,
     retry: vi.fn(),

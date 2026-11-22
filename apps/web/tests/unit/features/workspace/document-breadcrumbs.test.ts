@@ -3,32 +3,32 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { collectDocumentAncestors } from '../../../../src/features/documents/document-contract';
 import type { DocumentApi } from '../../../../src/features/documents/use-document';
-import {
-  DocumentBreadcrumbs,
-  documentAncestors,
-} from '../../../../src/features/workspace/navigation/document-breadcrumbs';
+import { DocumentBreadcrumbs } from '../../../../src/features/workspace/navigation/document-breadcrumbs';
 import type { DocumentTreeItem } from '../../../../src/features/workspace/tree/document-tree';
 
 const item = (id: string, parentId: string | null): DocumentTreeItem => ({
   id,
   parentId,
   title: id,
-  workspaceId: 'w',
+  ownerId: 'w',
   revision: 1,
   sortOrder: 'a',
 });
 describe('document ancestors', () => {
   it('returns the actual path from root to parent', () => {
     expect(
-      documentAncestors([item('root', null), item('parent', 'root'), item('child', 'parent')], 'child').map(x => x.id),
+      collectDocumentAncestors([item('root', null), item('parent', 'root'), item('child', 'parent')], 'child').map(
+        x => x.id,
+      ),
     ).toEqual(['root', 'parent']);
   });
   it('handles missing parents and cycles without duplicating the current page', () => {
-    expect(documentAncestors([item('child', 'missing')], 'child')).toEqual([]);
-    expect(documentAncestors([item('child', 'parent'), item('parent', 'child')], 'child').map(x => x.id)).toEqual([
-      'parent',
-    ]);
+    expect(collectDocumentAncestors([item('child', 'missing')], 'child')).toEqual([]);
+    expect(
+      collectDocumentAncestors([item('child', 'parent'), item('parent', 'child')], 'child').map(x => x.id),
+    ).toEqual(['parent']);
   });
 
   it('renders server-shaped tree items without workspaceId or ownerId when accountScope is set', async () => {

@@ -2,7 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { expect, it, vi } from 'vitest';
-import { type CapturePage, captureKeys } from '../../../../src/features/captures/capture-api';
+import { queryKeys } from '../../../../src/app/query-keys';
+import type { CapturePage } from '../../../../src/features/captures/capture-api';
 import {
   removeCaptureFromLists,
   restoreCapturePositions,
@@ -16,7 +17,7 @@ it('removes and restores cards at their exact list positions', () => {
   const a = captureFixture({ id: 'a' });
   const b = captureFixture({ id: 'b' });
   const c = captureFixture({ id: 'c' });
-  const key = captureKeys.list({ view: 'all' });
+  const key = queryKeys.captures.list({ view: 'all' });
   client.setQueryData(key, {
     pages: [{ items: [a, b, c], nextCursor: null } satisfies CapturePage],
     pageParams: [undefined],
@@ -35,9 +36,9 @@ it('removes and restores cards at their exact list positions', () => {
 it('updates detail caches and filters archived or trashed cards out of incompatible view caches', () => {
   const client = new QueryClient();
   const active = captureFixture({ id: 'cap-1', archived: false, pinned: true });
-  const allKey = captureKeys.list({ view: 'all' });
-  const pinnedKey = captureKeys.list({ view: 'pinned' });
-  const archivedKey = captureKeys.list({ view: 'archived' });
+  const allKey = queryKeys.captures.list({ view: 'all' });
+  const pinnedKey = queryKeys.captures.list({ view: 'pinned' });
+  const archivedKey = queryKeys.captures.list({ view: 'archived' });
 
   client.setQueryData(allKey, { pages: [{ items: [active], nextCursor: null }], pageParams: [undefined] });
   client.setQueryData(pinnedKey, { pages: [{ items: [active], nextCursor: null }], pageParams: [undefined] });
@@ -54,7 +55,7 @@ it('updates detail caches and filters archived or trashed cards out of incompati
 
   expect(client.getQueryData<{ pages: CapturePage[] }>(allKey)?.pages[0]?.items).toEqual([]);
   expect(client.getQueryData<{ pages: CapturePage[] }>(pinnedKey)?.pages[0]?.items).toEqual([]);
-  expect(client.getQueryData(captureKeys.detail('cap-1'))).toEqual(archivedDetail);
+  expect(client.getQueryData(queryKeys.captures.detail('cap-1'))).toEqual(archivedDetail);
   expect(client.getQueryState(archivedKey)?.isInvalidated).toBe(true);
 });
 
@@ -66,9 +67,9 @@ it('matches tag filters case-insensitively and avoids invalidating random caches
     pinned: false,
     archived: false,
   });
-  const tagLowerKey = captureKeys.list({ view: 'all', tag: 'design' });
-  const pinnedKey = captureKeys.list({ view: 'pinned' });
-  const randomKey = captureKeys.list({ view: 'random' });
+  const tagLowerKey = queryKeys.captures.list({ view: 'all', tag: 'design' });
+  const pinnedKey = queryKeys.captures.list({ view: 'pinned' });
+  const randomKey = queryKeys.captures.list({ view: 'random' });
 
   client.setQueryData(tagLowerKey, { pages: [{ items: [card], nextCursor: null }], pageParams: [undefined] });
   client.setQueryData(pinnedKey, { pages: [{ items: [], nextCursor: null }], pageParams: [undefined] });

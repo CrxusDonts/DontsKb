@@ -130,15 +130,6 @@
   }
 }
 
-.kb-toaster[data-sonner-toaster] {
-  font-family: var(--kb-font-ui);
-}
-
-/* Sonner 的 unstyled 模式不会隐藏收起堆叠中的旧内容。 */
-.kb-toaster [data-sonner-toast][data-expanded="false"][data-front="false"] > * {
-  opacity: 0;
-}
-
 @media (prefers-reduced-motion: reduce) {
   :is(
     [data-slot="dropdown-menu-content"],
@@ -152,10 +143,6 @@
   )[data-state] {
     animation: none;
   }
-  .kb-toaster [data-sonner-toast] {
-    animation: none;
-    transition: none;
-  }
 }
 
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
@@ -166,8 +153,7 @@
 
 @media (forced-colors: active) {
   :is([data-slot="dropdown-menu-item"], [data-slot="context-menu-item"])[data-highlighted],
-  :is([data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="popover-content"]):focus-visible,
-  .kb-toaster :focus-visible {
+  :is([data-slot="dialog-content"], [data-slot="sheet-content"], [data-slot="popover-content"]):focus-visible {
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }

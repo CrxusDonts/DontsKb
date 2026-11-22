@@ -1,5 +1,3 @@
-import { useLayoutEffect, useState, type ReactNode } from 'react';
-import { FileText, Info, Search, Sparkles, Star } from 'lucide-react';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import {
@@ -45,9 +43,11 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from 
 import { Switch } from '@dontskb/ui/kit/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dontskb/ui/kit/tabs';
 import { Textarea } from '@dontskb/ui/kit/textarea';
-import { Toaster, toast } from '@dontskb/ui/kit/toaster';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
+import { FileText, Info, Search, Sparkles, Star } from 'lucide-react';
+import { type ReactNode, useLayoutEffect, useState } from 'react';
 import { applyTheme } from '../../app/theme';
+import { NotificationViewport, notify } from '../../ui/notifications';
 
 const colors = [
   'paper',
@@ -350,7 +350,7 @@ export function DesignSystemPage() {
                   <p className="m-0">目录、引用与页面属性。</p>
                 </SheetContent>
               </Sheet>
-              <Button onClick={() => toast('已移到回收站', { action: { label: '撤销', onClick: () => undefined } })}>
+              <Button onClick={() => notify({ topic: 'design-system-demo', tone: 'success', message: '已移到回收站' })}>
                 显示提示条
               </Button>
               <Button onClick={() => setCommandOpen(true)}>打开命令面板</Button>
@@ -439,7 +439,7 @@ export function DesignSystemPage() {
           </Section>
         </div>
       </main>
-      <Toaster />
+      <NotificationViewport />
     </TooltipProvider>
   );
 }

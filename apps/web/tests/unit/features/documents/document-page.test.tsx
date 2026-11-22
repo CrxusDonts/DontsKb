@@ -221,8 +221,8 @@ function documentSnapshot(overrides: Partial<DocumentSnapshot> = {}): DocumentSn
 class TestDocumentApi implements DocumentApi {
   document = documentSnapshot();
   tree: DocumentTreeItem[] = [
-    { id: 'doc-1', workspaceId: 'workspace-1', title: 'Today', parentId: null, sortOrder: 'a', revision: 3 },
-    { id: 'doc-2', workspaceId: 'workspace-1', title: 'Page two', parentId: null, sortOrder: 'b', revision: 1 },
+    { id: 'doc-1', ownerId: 'workspace-1', title: 'Today', parentId: null, sortOrder: 'a', revision: 3 },
+    { id: 'doc-2', ownerId: 'workspace-1', title: 'Page two', parentId: null, sortOrder: 'b', revision: 1 },
   ];
   readonly updates: DocumentUpdate[] = [];
   readonly creates: CreateDocumentInput[] = [];
@@ -1083,7 +1083,6 @@ describe('DocumentPage', () => {
     const api = new TestDocumentApi();
     api.tree.push({
       id: targetDocumentId,
-      workspaceId: 'workspace-1',
       title: 'Architecture notes',
       parentId: null,
       sortOrder: 'c',
@@ -1453,10 +1452,9 @@ describe('DocumentPage', () => {
   it('keeps active child documents and their local drafts when only the parent is trashed', async () => {
     const api = new RevisionCheckingDocumentApi();
     api.tree = [
-      { id: 'doc-1', workspaceId: 'workspace-1', title: 'Parent', parentId: null, sortOrder: 'a', revision: 3 },
+      { id: 'doc-1', title: 'Parent', parentId: null, sortOrder: 'a', revision: 3 },
       {
         id: 'child-1',
-        workspaceId: 'workspace-1',
         title: 'Visited child',
         parentId: 'doc-1',
         sortOrder: 'a',

@@ -12,7 +12,8 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useContext } from 'react';
-import { type CaptureApi, type CaptureKind, type CaptureView, captureKeys, useCaptureApi } from '../capture-api';
+import { queryKeys } from '../../../app/query-keys';
+import { type CaptureApi, type CaptureKind, type CaptureView, useCaptureApi } from '../capture-api';
 import { CaptureFilterNavigationContext, type CaptureFilterState, captureKindNames } from './capture-filter-model';
 
 const VIEW_ITEMS: { view: CaptureView; label: string; icon: typeof Inbox }[] = [
@@ -43,14 +44,14 @@ export function CaptureSidebar({
   const controller = useContext(CaptureFilterNavigationContext);
 
   const statsQuery = useQuery({
-    queryKey: captureKeys.stats,
+    queryKey: queryKeys.captures.stats,
     queryFn: ({ signal }) => api.getStats(signal),
     staleTime: 15_000,
     refetchOnWindowFocus: false,
   });
 
   const tagsQuery = useQuery({
-    queryKey: captureKeys.tags,
+    queryKey: queryKeys.captures.tags,
     queryFn: ({ signal }) => api.listTags(signal),
     staleTime: 15_000,
     refetchOnWindowFocus: false,
