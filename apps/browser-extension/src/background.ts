@@ -188,7 +188,7 @@ async function updateBadge() {
   const jobs = status.server ? await queue.recent(status.server, status.identity) : [];
   const pending = jobs.some(job => job.state !== 'succeeded');
   const failed = jobs.some(job => ['unknown', 'failed'].includes(job.state));
-  await chrome.action.setBadgeBackgroundColor({ color: failed ? '#923d34' : '#355d47' });
+  await chrome.action.setBadgeBackgroundColor({ color: failed ? '#b43c2e' : '#b84a39' });
   await chrome.action.setBadgeText({
     text: failed || status.state === 'permission_missing' ? '!' : pending ? '…' : jobs.length ? '✓' : '',
   });

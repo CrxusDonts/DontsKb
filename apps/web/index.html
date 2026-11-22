@@ -4,8 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#faf8f5" />
     <meta name="referrer" content="no-referrer" />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
     <title>DontsKb</title>
     <script>
       // 首帧前恢复主题偏好与 color-scheme，避免暗色/浅色闪烁及原生控件配色错位
@@ -16,8 +19,11 @@
         var meta = document.querySelector('meta[name="color-scheme"]');
         if (meta) meta.setAttribute('content', scheme);
         var dark = stored === 'dark' || (stored !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        var bg = dark ? '#191715' : '#faf8f5';
         document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-        document.documentElement.style.background = dark ? '#1b2420' : '#dde8e1';
+        document.documentElement.style.background = bg;
+        var themeColor = document.querySelector('meta[name="theme-color"]');
+        if (themeColor) themeColor.setAttribute('content', bg);
       })();
     </script>
   </head>

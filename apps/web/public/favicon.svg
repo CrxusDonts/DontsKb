@@ -1,9 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="DontsKb">
-  <rect width="64" height="64" rx="14" fill="#355d47" />
+  <defs>
+    <linearGradient id="kb-tile" x1="10" y1="6" x2="54" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#c45643" />
+      <stop offset="100%" stop-color="#a53d2e" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#kb-tile)" />
+  <rect x="0.75" y="0.75" width="62.5" height="62.5" rx="14.25" fill="none" stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.5" />
   <path
-    fill="#f4f2e9"
-    fill-rule="evenodd"
-    d="M16 12h17c14 0 23 7.8 23 20s-9 20-23 20H16V12Zm11 10v20h6c7.6 0 12-3.7 12-10s-4.4-10-12-10h-6Z"
+    d="M11 18.5C11 16.57 12.57 15 14.5 15H27C29.76 15 32 17.24 32 20V48.5C29.95 46.88 27.38 46 24.7 46H14.5C12.57 46 11 44.43 11 42.5V18.5Z"
+    fill="#faf8f5"
   />
-  <path d="M21 17h4v30h-4z" fill="#aec5b4" />
+  <path
+    d="M53 18.5C53 16.57 51.43 15 49.5 15H37C34.24 15 32 17.24 32 20V48.5C34.05 46.88 36.62 46 39.3 46H49.5C51.43 46 53 44.43 53 42.5V18.5Z"
+    fill="#f1e9df"
+  />
+  <path d="M32 20v28" stroke="#d6cec3" stroke-width="1.5" stroke-linecap="round" />
+  <rect x="15.5" y="23" width="11.5" height="3" rx="1.5" fill="#b84a39" fill-opacity="0.78" />
+  <rect x="15.5" y="30" width="9" height="3" rx="1.5" fill="#b84a39" fill-opacity="0.5" />
+  <path d="M41 15h6v17l-3-2.5-3 2.5V15Z" fill="#b84a39" />
+  <rect x="37" y="36" width="10.5" height="3" rx="1.5" fill="#b84a39" fill-opacity="0.4" />
 </svg>
