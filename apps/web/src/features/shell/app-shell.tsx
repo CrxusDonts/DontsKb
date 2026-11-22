@@ -235,8 +235,7 @@ export function AppShell({
       <div
         data-focus-mode={focusMode ? 'true' : undefined}
         className={cn(
-          'bg-kb-shell flex h-dvh box-border overflow-hidden font-kb-ui text-[13px] text-kb-fg',
-          desktop ? 'gap-2 p-2' : 'p-0',
+          'bg-kb-paper flex h-dvh box-border overflow-hidden font-kb-ui text-[13px] text-kb-fg',
           resizingPanel && 'select-none cursor-col-resize',
         )}
         inert={drawerOpen || panelModal}
@@ -244,22 +243,25 @@ export function AppShell({
         {desktop && (
           <div
             data-shell-layout-transition
-            className={cn('shrink-0 overflow-hidden', widthTransition, sidebarCollapsed ? '-mr-2 w-0' : 'w-[232px]')}
+            className={cn(
+              'bg-kb-sidebar shrink-0 overflow-hidden',
+              widthTransition,
+              sidebarCollapsed ? 'w-0 border-r-0' : 'w-[244px] border-r border-kb-line',
+            )}
             inert={sidebarCollapsed || navigationDisabled}
             aria-hidden={sidebarCollapsed || undefined}
           >
-            <div className="flex h-full w-[232px] min-h-0 flex-col">{sidebar}</div>
+            <div className="flex h-full w-[244px] min-h-0 flex-col">{sidebar}</div>
           </div>
         )}
         <div
           className={cn(
-            'workspace-main bg-kb-surface relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden',
-            desktop ? 'rounded-kb-surface shadow-kb-surface' : 'rounded-none',
+            'workspace-main bg-kb-paper relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-none',
             !desktop && mobileNav != null && !focusMode && 'pb-[calc(58px+env(safe-area-inset-bottom))]',
           )}
         >
           {(sidebarButton || topBar != null) && (
-            <div className={cn('flex min-w-0 shrink-0 items-center', !desktop && 'bg-kb-shell')}>
+            <div className="flex min-w-0 shrink-0 items-center bg-kb-paper">
               {sidebarButton && <div className="shrink-0 pl-2">{sidebarButton}</div>}
               <div className="min-w-0 flex-1">{topBar}</div>
             </div>
@@ -280,9 +282,11 @@ export function AppShell({
             aria-hidden={!panelOpen || undefined}
             inert={!panelOpen}
             className={cn(
-              'bg-kb-surface rounded-kb-surface shadow-kb-surface relative shrink-0 overflow-hidden',
+              'bg-kb-panel relative shrink-0 overflow-hidden',
               !resizingPanel && widthTransition,
-              panelOpen ? (readingPanel ? 'w-[clamp(420px,40vw,640px)]' : '') : '-ml-2 w-0',
+              panelOpen
+                ? cn('border-l border-kb-line', readingPanel && 'w-[clamp(420px,40vw,640px)]')
+                : 'w-0 border-l-0',
             )}
             style={panelOpen && !readingPanel ? { width: `${rightPanelWidth}px` } : undefined}
           >
@@ -335,7 +339,7 @@ export function AppShell({
           <div
             data-slot="mobile-nav"
             inert={navigationDisabled}
-            className="fixed inset-x-0 bottom-0 z-20 box-border flex h-[calc(58px+env(safe-area-inset-bottom))] items-center border-t border-kb-line bg-kb-surface pb-[env(safe-area-inset-bottom)]"
+            className="fixed inset-x-0 bottom-0 z-20 box-border flex h-[calc(58px+env(safe-area-inset-bottom))] items-center border-t border-kb-line bg-kb-sidebar pb-[env(safe-area-inset-bottom)]"
           >
             {mobileNav}
           </div>
@@ -349,7 +353,7 @@ export function AppShell({
               side="left"
               onKeyDownCapture={event => dismissSheet(event, () => dispatch({ type: 'setDrawer', open: false }))}
               aria-describedby={undefined}
-              className={cn('gap-0 p-2 [--kb-shell-offset:-100%]', sheetTransition)}
+              className={cn('bg-kb-sidebar gap-0 p-0 [--kb-shell-offset:-100%]', sheetTransition)}
               onOpenAutoFocus={event => {
                 rememberFocus(drawerTrigger);
                 event.preventDefault();
@@ -361,7 +365,10 @@ export function AppShell({
               onCloseAutoFocus={event => restoreFocus(event, drawerTrigger)}
             >
               <SheetTitle className="sr-only">侧栏导航</SheetTitle>
-              <div inert={navigationDisabled} className="flex min-h-0 flex-1 flex-col pt-10">
+              <div
+                inert={navigationDisabled}
+                className="flex min-h-0 flex-1 flex-col pt-9 [@media(max-height:520px)]:flex-none"
+              >
                 {sidebar}
               </div>
               {drawerOpen && overlays}
@@ -383,7 +390,7 @@ export function AppShell({
               onKeyDownCapture={event => dismissSheet(event, () => onCloseRightPanel?.())}
               aria-describedby={undefined}
               className={cn(
-                'gap-0 p-0 [--kb-shell-offset:100%] [&:has(.context-panel)>[data-slot=sheet-close]]:hidden [&:has([aria-label=卡片详情])>[data-slot=sheet-close]]:hidden [&:has([data-agent-panel])>[data-slot=sheet-close]]:hidden',
+                'bg-kb-panel gap-0 p-0 [--kb-shell-offset:100%] [&:has(.context-panel)>[data-slot=sheet-close]]:hidden [&:has([aria-label=卡片详情])>[data-slot=sheet-close]]:hidden [&:has([data-agent-panel])>[data-slot=sheet-close]]:hidden',
                 readingPanel ? 'w-[min(calc(100vw-32px),640px)]' : 'w-[min(92vw,340px)]',
                 sheetTransition,
               )}

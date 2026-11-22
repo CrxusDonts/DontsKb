@@ -1,9 +1,9 @@
 import { cn } from '@dontskb/ui/kit/cn';
 import { QueryClientContext, useQuery } from '@tanstack/react-query';
-import { ChevronRight, Files, Hash, House } from 'lucide-react';
+import { ChevronRight, Hash } from 'lucide-react';
 import { useContext, useMemo, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
-import { prefetchDocument, preloadAllDocsRoute, preloadWorkspaceRoute } from '../../app/route-preload';
+import { prefetchDocument, preloadAllDocsRoute } from '../../app/route-preload';
 import {
   createDocumentTagsApi,
   type DocumentTagsApi,
@@ -25,7 +25,7 @@ export interface KnowledgeSidebarProps
     | 'createPageError'
     | 'onMoveDocument'
   > {
-  isHome: boolean;
+  isHome?: boolean | undefined;
   isAllDocs?: boolean | undefined;
   activeTag?: string | undefined;
   tagsApi?: DocumentTagsApi | undefined;
@@ -68,7 +68,7 @@ function SidebarTagsSection({
           if (!expanded) preloadAllDocsRoute();
           setExpanded(current => !current);
         }}
-        className="flex h-7 w-full cursor-pointer items-center gap-1 rounded-[8px] border-0 bg-transparent px-2 text-left text-[11.5px] font-medium text-kb-fg-muted transition-colors duration-(--kb-dur-fast) hover:bg-white/45 hover:text-kb-fg focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring [[data-theme=dark]_&]:hover:bg-white/5"
+        className="flex h-7 w-full cursor-pointer items-center gap-1 rounded-kb-menu-item border-0 bg-transparent px-2 text-left text-[11px] font-medium text-kb-fg-faint transition-colors duration-(--kb-dur-fast) hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring"
       >
         <ChevronRight
           size={12}
@@ -120,7 +120,7 @@ function SidebarTagsSection({
 }
 
 export function KnowledgeSidebar({
-  isHome,
+  isHome: _isHome,
   isAllDocs = false,
   activeTag,
   tagsApi,
@@ -128,32 +128,9 @@ export function KnowledgeSidebar({
   ...tree
 }: KnowledgeSidebarProps) {
   const queryClient = useContext(QueryClientContext);
+  const allDocsCurrent = isAllDocs && !activeTag;
   return (
-    <div className="flex h-full min-h-0 flex-col gap-1 text-kb-fg">
-      <a
-        href="/"
-        className={sidebarLinkClass}
-        aria-current={isHome ? 'page' : undefined}
-        onMouseEnter={preloadWorkspaceRoute}
-        onPointerDown={preloadWorkspaceRoute}
-        onFocus={preloadWorkspaceRoute}
-        onClick={event => navigateFromLink(event, '/', onNavigate)}
-      >
-        <House size={16} aria-hidden="true" />
-        首页
-      </a>
-      <a
-        href="/all-docs"
-        className={sidebarLinkClass}
-        aria-current={isAllDocs && !activeTag ? 'page' : undefined}
-        onMouseEnter={preloadAllDocsRoute}
-        onPointerDown={preloadAllDocsRoute}
-        onFocus={preloadAllDocsRoute}
-        onClick={event => navigateFromLink(event, '/all-docs', onNavigate)}
-      >
-        <Files size={16} aria-hidden="true" />
-        全部文档
-      </a>
+    <div className="flex h-full min-h-0 flex-col gap-1.5 text-kb-fg">
       {tree.workspaceId && (
         <FavoritePages
           workspaceId={tree.workspaceId}
@@ -162,6 +139,15 @@ export function KnowledgeSidebar({
           onPrefetchDocument={id => prefetchDocument(queryClient, tree.api, id)}
         />
       )}
+      <PageTree
+        {...tree}
+        contextOnly
+        allDocsHref="/all-docs"
+        isAllDocs={allDocsCurrent}
+        onPreloadAllDocs={preloadAllDocsRoute}
+        onNavigateAllDocs={event => navigateFromLink(event, '/all-docs', onNavigate)}
+        onCollapse={() => {}}
+      />
       {tree.workspaceId && queryClient !== null && (
         <SidebarTagsSection
           workspaceId={tree.workspaceId}
@@ -171,7 +157,6 @@ export function KnowledgeSidebar({
           onNavigate={onNavigate}
         />
       )}
-      <PageTree {...tree} contextOnly onCollapse={() => {}} />
     </div>
   );
 }

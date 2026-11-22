@@ -96,9 +96,9 @@ it('cycles from the embedded Agent back to the sidebar without treating its main
   expect(screen.getByRole('button', { name: '搜索或执行命令' })).toHaveFocus();
 });
 
-it('preloads inactive primary navigation routes on hover and focus', () => {
+it('preloads inactive primary navigation and bottom dock routes on hover and focus', () => {
   render(<WorkspaceShell contentLayout="home" editor={<div />} />);
-  fireEvent.mouseEnter(screen.getByRole('link', { name: '知识库' }));
+  fireEvent.mouseEnter(screen.getByRole('link', { name: '首页' }));
   expect(preloadRoute).not.toHaveBeenCalled();
 
   fireEvent.mouseEnter(screen.getByRole('link', { name: '收集箱' }));
@@ -107,6 +107,6 @@ it('preloads inactive primary navigation routes on hover and focus', () => {
   fireEvent.focus(screen.getByRole('link', { name: 'Agent' }));
   expect(preloadRoute).toHaveBeenCalledWith({ to: '/agent' });
 
-  fireEvent.mouseEnter(screen.getByRole('link', { name: '博客' }));
+  fireEvent.mouseEnter(screen.getByRole('link', { name: '博客管理' }));
   expect(preloadRoute).toHaveBeenCalledWith({ to: '/publishing' });
 });

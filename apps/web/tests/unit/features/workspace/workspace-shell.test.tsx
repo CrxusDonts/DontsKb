@@ -385,12 +385,25 @@ it('closes the mobile directory after selecting a heading', async () => {
   expect(open).toHaveBeenCalledWith('doc-1', 'h-1');
 });
 
-it('keeps the shared primary navigation across knowledge and inbox views', () => {
+it('keeps the 3-entry primary navigation, bottom dock links, and avoids double highlight on documents', () => {
   const view = render(<WorkspaceShell contentLayout="home" editor={<div />} />);
-  expect(screen.getByRole('navigation', { name: '主导航' })).toBeVisible();
-  expect(screen.getByRole('link', { name: '知识库' })).toHaveAttribute('aria-current', 'page');
-  expect(screen.queryByRole('link', { name: '设置' })).not.toBeInTheDocument();
+  const nav = screen.getByRole('navigation', { name: '主导航' });
+  expect(nav).toBeVisible();
+  expect(
+    within(nav)
+      .getAllByRole('link')
+      .map(link => link.textContent),
+  ).toEqual(['首页', '收集箱', 'Agent']);
+  expect(within(nav).queryByRole('link', { name: '设置' })).not.toBeInTheDocument();
+  expect(within(nav).queryByRole('link', { name: '博客管理' })).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: '首页' })).toHaveAttribute('aria-current', 'page');
+  expect(screen.getByRole('link', { name: '博客管理' })).toHaveAttribute('href', '/publishing');
+  expect(screen.getByRole('link', { name: '设置' })).toHaveAttribute('href', '/settings');
   expect(screen.queryByRole('button', { name: '个人 Agent' })).not.toBeInTheDocument();
+
+  view.rerender(<WorkspaceShell contentLayout="document" currentDocumentId="doc-1" editor={<div />} />);
+  expect(screen.getByRole('link', { name: '首页' })).not.toHaveAttribute('aria-current');
+
   view.rerender(<WorkspaceShell contentLayout="collection" editor={<div />} />);
   expect(screen.getByRole('link', { name: '收集箱' })).toHaveAttribute('aria-current', 'page');
   expect(screen.getAllByRole('link', { name: '收集箱' })).toHaveLength(1);

@@ -7,7 +7,7 @@ import { shellCommands } from '../../../../src/features/shell/shell-commands';
 const flags = vi.hoisted(() => ({ mobile: false }));
 vi.mock('../../../../src/platform/runtime', () => ({ getPlatform: () => ({ kind: flags.mobile ? 'mobile' : 'web' }) }));
 it('desktop, mobile and commands share the ordered areas', () => {
-  const expected = ['Agent', '知识库', '收集箱', '博客'];
+  const expected = ['首页', '收集箱', 'Agent'];
   const { unmount } = render(<AreaNav active="knowledge" onNavigate={vi.fn()} />);
   expect(
     within(screen.getByRole('navigation', { name: '主导航' }))
@@ -29,13 +29,13 @@ it('desktop, mobile and commands share the ordered areas', () => {
     openTrash: vi.fn(),
     openShortcuts: vi.fn(),
   });
-  expect(commands.slice(0, expected.length).map(x => x.label)).toEqual(expected);
+  expect(commands.slice(0, 4).map(x => x.label)).toEqual(['首页', '收集箱', 'Agent', '博客管理']);
 });
 it('opens knowledge explicitly inside the native mobile shell without changing the inbox landing', () => {
   flags.mobile = true;
   try {
     render(<MobileNav active="captures" onNavigate={vi.fn()} onSearch={vi.fn()} />);
-    expect(screen.getByRole('link', { name: '知识库' })).toHaveAttribute('href', '/?home=knowledge');
+    expect(screen.getByRole('link', { name: '首页' })).toHaveAttribute('href', '/?home=knowledge');
   } finally {
     flags.mobile = false;
   }

@@ -9,7 +9,7 @@ import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { QueryClientContext } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
-import { Check, Ellipsis, Info, Maximize2, Minimize2, Sparkles } from 'lucide-react';
+import { Check, Ellipsis, Maximize2, Minimize2, PanelRight, Sparkles } from 'lucide-react';
 import {
   lazy,
   type ReactNode,
@@ -615,6 +615,8 @@ export function WorkspaceShell({
                 ? 'settings'
                 : 'knowledge'
         }
+        homeActive={contentLayout === 'home'}
+        settingsHref="/settings"
         onNavigate={href => {
           void navigate(href);
         }}
@@ -635,14 +637,11 @@ export function WorkspaceShell({
             <Suspense
               fallback={
                 <div aria-hidden="true" className="space-y-2 px-1.5 py-1">
-                  <Skeleton className="h-8 w-full rounded-[9px] bg-white/55 [[data-theme=dark]_&]:bg-white/8" />
-                  <Skeleton className="h-6 w-12 rounded-md bg-white/45 [[data-theme=dark]_&]:bg-white/6" />
+                  <Skeleton className="h-8 w-full rounded-kb-menu-item bg-kb-subtle" />
+                  <Skeleton className="h-6 w-12 rounded-md bg-kb-subtle" />
                   {[82, 68, 90, 60].map((width, index) => (
                     <div key={index} className={index === 1 ? 'flex h-7 items-center pl-4' : 'flex h-7 items-center'}>
-                      <Skeleton
-                        className="h-3 rounded-full bg-white/55 [[data-theme=dark]_&]:bg-white/8"
-                        style={{ width: `${width}%` }}
-                      />
+                      <Skeleton className="h-3 rounded-full bg-kb-subtle" style={{ width: `${width}%` }} />
                     </div>
                   ))}
                 </div>
@@ -759,13 +758,15 @@ export function WorkspaceShell({
             sidebar={sidebar}
             layout={layout}
             dispatch={dispatch}
-            onMainScroll={documentLayout ? scrollTop => setTopBarScrolled(scrollTop >= 48) : undefined}
+            onMainScroll={
+              documentLayout || contentLayout === 'home' ? scrollTop => setTopBarScrolled(scrollTop >= 48) : undefined
+            }
             topBar={
               focusMode ? undefined : contentLayout === 'agent' ? (
                 pageTopBar
               ) : (
                 <TopBar
-                  seamlessAtTop={documentLayout}
+                  seamlessAtTop={documentLayout || contentLayout === 'home'}
                   scrolled={topBarScrolled}
                   title={
                     documentLayout ? (
@@ -821,7 +822,7 @@ export function WorkspaceShell({
                           <Tooltip content="详情" shortcut="⌘⇧I">
                             <IconButton
                               label={contextOpen ? '收起页面详情' : '展开页面详情'}
-                              icon={<Info aria-hidden="true" />}
+                              icon={<PanelRight size={17} aria-hidden="true" />}
                               aria-expanded={contextOpen}
                               className={cn(contextOpen && 'bg-kb-tint text-kb-primary')}
                               onClick={() => dispatch({ type: 'togglePanel', panel: 'details' })}
@@ -906,7 +907,7 @@ export function WorkspaceShell({
                                       )}
                                       <IconButton
                                         label="页面详情"
-                                        icon={<Info aria-hidden="true" />}
+                                        icon={<PanelRight size={17} aria-hidden="true" />}
                                         onClick={() => {
                                           moreFocusTransfer.current = true;
                                           setMoreOpen(false);
@@ -938,10 +939,10 @@ export function WorkspaceShell({
                       role="status"
                       aria-label="正在载入页面详情"
                       aria-busy="true"
-                      className="flex h-full min-h-0 flex-col bg-kb-surface"
+                      className="context-panel flex h-full min-h-0 flex-col bg-kb-panel"
                     >
                       <span className="sr-only">正在载入页面详情</span>
-                      <div className="flex h-[46px] shrink-0 items-center justify-between border-b border-kb-line px-4">
+                      <div className="flex h-[44px] shrink-0 items-center justify-between border-b border-kb-line px-4">
                         <Skeleton className="h-4 w-28 rounded-full" />
                         <Skeleton className="size-7 rounded-md bg-kb-subtle" />
                       </div>
@@ -986,7 +987,7 @@ export function WorkspaceShell({
                       <Tooltip content="切换到页面详情" shortcut="⌘⇧I">
                         <IconButton
                           label="切换到页面详情"
-                          icon={<Info aria-hidden />}
+                          icon={<PanelRight aria-hidden />}
                           onClick={() => dispatch({ type: 'togglePanel', panel: 'details' })}
                         />
                       </Tooltip>
@@ -1050,7 +1051,7 @@ export function WorkspaceShell({
                   contentLayout === 'settings'
                     ? 'settings-canvas w-full min-w-0 [&>.editor-slot]:min-h-0'
                     : contentLayout === 'home'
-                      ? 'workspace-home-canvas w-full min-w-0 max-w-[1280px]'
+                      ? 'workspace-home-canvas mx-auto w-full min-w-0 max-w-[1280px]'
                       : contentLayout === 'all-docs'
                         ? 'workspace-all-docs-canvas mx-auto w-full min-w-0 max-w-[1280px]'
                         : contentLayout === 'collection'

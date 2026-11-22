@@ -1,13 +1,51 @@
 import { Button, IconButton } from '@dontskb/ui/kit/button';
+import { cn } from '@dontskb/ui/kit/cn';
 import { Kbd } from '@dontskb/ui/kit/kbd';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
-import { PanelLeft, Search } from 'lucide-react';
+import { useRouter } from '@tanstack/react-router';
+import { Globe, Monitor, Moon, PanelLeft, Search, Settings, Sun } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { AreaNav } from './area-nav';
+import { type ThemePreference, useThemePreference } from '../../app/theme';
+import { AreaNav, navigateFromLink, sidebarLinkClass } from './area-nav';
+import { preloadShellArea } from './preload-route';
+
+const themeOrder: readonly ThemePreference[] = ['light', 'dark', 'system'];
+const themeDetails: Record<ThemePreference, { label: string; title: string; Icon: typeof Sun }> = {
+  light: { label: '浅色', title: '主题：浅色（点击切换为深色）', Icon: Sun },
+  dark: { label: '深色', title: '主题：深色（点击切换为跟随系统）', Icon: Moon },
+  system: { label: '跟随系统', title: '主题：跟随系统（点击切换为浅色）', Icon: Monitor },
+};
+
+function SidebarThemeToggle() {
+  const [preference, setPreference] = useThemePreference();
+  const { label, title, Icon } = themeDetails[preference];
+  const cycleTheme = () => {
+    const next = themeOrder[(themeOrder.indexOf(preference) + 1) % themeOrder.length] ?? 'system';
+    setPreference(next);
+  };
+  return (
+    <Tooltip content={title}>
+      <Button
+        variant="ghost"
+        size="sm"
+        type="button"
+        aria-label={`切换主题（当前：${label}）`}
+        title={title}
+        className="size-7 shrink-0 rounded-kb-menu-item px-0 text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+        onClick={cycleTheme}
+      >
+        <Icon size={15} aria-hidden="true" />
+      </Button>
+    </Tooltip>
+  );
+}
 
 export type ShellArea = 'knowledge' | 'captures' | 'agent' | 'blog' | 'settings';
 export interface SidebarProps {
   active: ShellArea;
+  homeActive?: boolean | undefined;
+  captureCount?: number | undefined;
+  settingsHref?: string | undefined;
   onNavigate: (href: string) => void;
   onOpenCommandPalette: () => void;
   onToggleCollapsed?: () => void;
@@ -16,23 +54,52 @@ export interface SidebarProps {
 }
 export function Sidebar({
   active,
+  homeActive = active === 'knowledge',
+  captureCount,
+  settingsHref = '/settings',
   onNavigate,
   onOpenCommandPalette,
   onToggleCollapsed,
   context,
   account,
 }: SidebarProps) {
+  const router = useRouter({ warn: false });
+  const preloadDock = (area: ShellArea) => preloadShellArea(router, active, area, homeActive);
   return (
     <TooltipProvider>
-      <div className="flex h-full min-h-0 flex-col px-1 py-1.5 font-kb-ui text-kb-fg">
-        <div className="flex h-9 shrink-0 items-center justify-between px-2 pb-2.5">
-          <span className="font-bold">DontsKb</span>
+      <div className="flex h-full min-h-0 flex-col px-2.5 pt-2.5 pb-2 font-kb-ui text-kb-fg [@media(max-height:520px)]:h-auto">
+        <div className="mb-2 flex h-8 shrink-0 items-center justify-between px-1.5">
+          <div className="flex min-w-0 items-center gap-2">
+            <span
+              aria-hidden="true"
+              className="grid size-[22px] shrink-0 place-items-center rounded-[6px] bg-kb-primary text-kb-on-primary shadow-[0_1px_2px_rgb(176_82_42/0.22)]"
+            >
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="M2.5 3.25C2.5 2.56 3.06 2 3.75 2H6.5C7.33 2 8 2.67 8 3.5V13.5C7.42 12.92 6.64 12.6 5.82 12.6H3.75C3.06 12.6 2.5 12.04 2.5 11.35V3.25Z"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M13.5 3.25C13.5 2.56 12.94 2 12.25 2H9.5C8.67 2 8 2.67 8 3.5V13.5C8.58 12.92 9.36 12.6 10.18 12.6H12.25C12.94 12.6 13.5 12.04 13.5 11.35V3.25Z"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </span>
+            <span className="truncate font-kb-serif text-[16px] font-[650] tracking-[-0.015em] text-kb-fg">
+              DontsKb
+            </span>
+          </div>
           {onToggleCollapsed && (
             <Tooltip content="折叠侧栏" shortcut="⌘\\">
               <IconButton
                 label="折叠侧栏"
                 size="sm"
-                icon={<PanelLeft aria-hidden="true" />}
+                className="text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg"
+                icon={<PanelLeft size={16} aria-hidden="true" />}
                 onClick={onToggleCollapsed}
               />
             </Tooltip>
@@ -40,7 +107,7 @@ export function Sidebar({
         </div>
         <Button
           variant="ghost"
-          className="mb-2 h-8 w-full justify-start gap-2 rounded-kb-control bg-white/60 px-2.5 font-normal text-kb-fg-muted hover:bg-white/85 [[data-theme=dark]_&]:bg-white/5 [[data-theme=dark]_&]:hover:bg-white/10"
+          className="mb-2.5 h-8 w-full justify-start gap-2 rounded-kb-control border border-kb-line bg-kb-paper px-2.5 font-normal text-kb-fg-muted hover:border-kb-line-strong hover:bg-kb-surface hover:text-kb-fg"
           aria-label="搜索或执行命令"
           onClick={event => {
             // WebKit 点击按钮时未必聚焦，命令面板需记住这个触发器以便关闭后返回。
@@ -48,18 +115,59 @@ export function Sidebar({
             onOpenCommandPalette();
           }}
         >
-          <Search aria-hidden="true" />
-          <span className="truncate">搜索或执行命令</span>
+          <Search size={14} className="shrink-0" aria-hidden="true" />
+          <span className="truncate text-[12.5px]">搜索或执行命令</span>
           <Kbd className="ml-auto">⌘K</Kbd>
         </Button>
-        <AreaNav active={active} onNavigate={onNavigate} />
+        <AreaNav active={active} homeActive={homeActive} captureCount={captureCount} onNavigate={onNavigate} />
         {context != null && (
           <>
-            <div role="separator" className="mx-2 my-2 h-px shrink-0 bg-kb-fg/10" />
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{context}</div>
+            <div role="separator" className="mx-1 my-2 h-px shrink-0 bg-kb-line" />
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-0.5 [@media(max-height:520px)]:h-44 [@media(max-height:520px)]:flex-none">
+              {context}
+            </div>
           </>
         )}
-        <div className="mt-auto shrink-0 pt-2">{account}</div>
+        <div className="mt-auto grid shrink-0 gap-1 border-t border-kb-line pt-1.5">
+          <div className="grid gap-0.5">
+            <a
+              href="/publishing"
+              aria-current={active === 'blog' ? 'page' : undefined}
+              className={cn(sidebarLinkClass, 'h-7')}
+              onMouseEnter={() => preloadDock('blog')}
+              onPointerDown={() => preloadDock('blog')}
+              onFocus={() => preloadDock('blog')}
+              onClick={event => navigateFromLink(event, '/publishing', onNavigate)}
+            >
+              <Globe
+                size={15}
+                className={cn('shrink-0', active === 'blog' ? 'text-kb-primary' : 'text-kb-fg-muted')}
+                aria-hidden="true"
+              />
+              <span className="truncate">博客管理</span>
+            </a>
+            <a
+              href={settingsHref}
+              aria-current={active === 'settings' ? 'page' : undefined}
+              className={cn(sidebarLinkClass, 'h-7')}
+              onMouseEnter={() => preloadDock('settings')}
+              onPointerDown={() => preloadDock('settings')}
+              onFocus={() => preloadDock('settings')}
+              onClick={event => navigateFromLink(event, settingsHref, onNavigate)}
+            >
+              <Settings
+                size={15}
+                className={cn('shrink-0', active === 'settings' ? 'text-kb-primary' : 'text-kb-fg-muted')}
+                aria-hidden="true"
+              />
+              <span className="truncate">设置</span>
+            </a>
+          </div>
+          <div className="flex items-center gap-1 pt-0.5">
+            <div className="min-w-0 flex-1">{account}</div>
+            <SidebarThemeToggle />
+          </div>
+        </div>
       </div>
     </TooltipProvider>
   );

@@ -48,7 +48,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(editor).toBeVisible();
       await expect(page.locator('.workspace-main')).toHaveCSS(
         'background-color',
-        theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(35, 42, 38)',
+        theme === 'light' ? 'rgb(250, 248, 245)' : 'rgb(25, 23, 21)',
       );
       expect(await page.locator('.workspace-main').evaluate(node => getComputedStyle(node).backdropFilter)).toBe(
         'none',

@@ -35,21 +35,26 @@ it.each([null, undefined])('omits the separator and scroll region when context i
   expect(view.container.querySelector('.overflow-y-auto')).toBeNull();
 });
 
-it('renders ordered business links, one active area and no settings link', () => {
+it('renders ordered primary links, one active area and keeps settings outside main nav', () => {
   render(<AreaNav active="captures" onNavigate={vi.fn()} />);
-  expect(screen.getAllByRole('link').map(link => link.textContent)).toEqual(['Agent', '知识库', '收集箱', '博客']);
+  expect(screen.getAllByRole('link').map(link => link.textContent)).toEqual(['首页', '收集箱', 'Agent']);
   expect(screen.getByRole('link', { name: '收集箱' })).toHaveAttribute('aria-current', 'page');
   expect(document.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
   expect(screen.queryByRole('link', { name: '设置' })).not.toBeInTheDocument();
 });
-it('keeps Agent visible and leaves settings outside business areas', () => {
-  render(<AreaNav active="settings" onNavigate={vi.fn()} />);
+it('keeps Agent visible, supports homeActive={false} and leaves settings outside primary nav', () => {
+  const { rerender } = render(<AreaNav active="settings" onNavigate={vi.fn()} />);
   expect(screen.getByRole('link', { name: 'Agent' })).toBeVisible();
   expect(document.querySelector('[aria-current]')).toBeNull();
+  rerender(<AreaNav active="knowledge" homeActive={false} onNavigate={vi.fn()} />);
+  expect(screen.getByRole('link', { name: '首页' })).not.toHaveAttribute('aria-current');
 });
-it('keeps the captures area link free of unread counters', () => {
-  render(<AreaNav active="knowledge" onNavigate={vi.fn()} />);
+it('shows optional capture count while keeping the captures link accessible name exact', () => {
+  const { rerender } = render(<AreaNav active="knowledge" onNavigate={vi.fn()} />);
   expect(screen.getByRole('link', { name: '收集箱' }).textContent).toBe('收集箱');
+  rerender(<AreaNav active="knowledge" captureCount={6} onNavigate={vi.fn()} />);
+  const capturesLink = screen.getByRole('link', { name: '收集箱' });
+  expect(capturesLink).toHaveTextContent('6');
 });
 it('routes plain clicks through the supplied guard and preserves modified clicks', () => {
   const navigate = vi.fn();
@@ -129,7 +134,38 @@ it('offers all account actions, danger logout and restores focus after Escape', 
   expect(await screen.findByText('已退出登录。')).toBeInTheDocument();
   expect(session.logout).toHaveBeenCalledOnce();
 });
-it('renders home before favorites and pages and forwards creation errors and busy state', async () => {
+it('renders bottom dock utility links outside main nav and highlights active dock entry', async () => {
+  const navigate = vi.fn();
+  const view = render(
+    <Sidebar active="blog" onNavigate={navigate} onOpenCommandPalette={vi.fn()} account={<p>账户</p>} />,
+    { wrapper: QueryWrapper },
+  );
+  const mainNav = screen.getByRole('navigation', { name: '主导航' });
+  expect(
+    within(mainNav)
+      .getAllByRole('link')
+      .map(link => link.textContent),
+  ).toEqual(['首页', '收集箱', 'Agent']);
+  expect(within(mainNav).queryByRole('link', { name: '博客管理' })).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: '博客管理' })).toHaveAttribute('aria-current', 'page');
+  expect(screen.getByRole('link', { name: '设置' })).toHaveAttribute('href', '/settings');
+  expect(screen.getByRole('button', { name: /切换主题/ })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('link', { name: '设置' }));
+  expect(navigate).toHaveBeenCalledWith('/settings');
+  view.rerender(
+    <Sidebar
+      active="settings"
+      settingsHref="/settings?returnTo=%2F"
+      onNavigate={navigate}
+      onOpenCommandPalette={vi.fn()}
+      account={<p>账户</p>}
+    />,
+  );
+  expect(screen.getByRole('link', { name: '设置' })).toHaveAttribute('aria-current', 'page');
+  expect(screen.getByRole('link', { name: '设置' })).toHaveAttribute('href', '/settings?returnTo=%2F');
+});
+
+it('renders favorites and pages without duplicating Home and forwards creation errors and busy state', async () => {
   const navigate = vi.fn(),
     create = vi.fn();
   mocks.navigation.mockReturnValue({ favorites: [{ documentId: 'fav', title: '写作计划' }], error: null });
@@ -137,11 +173,10 @@ it('renders home before favorites and pages and forwards creation errors and bus
     <KnowledgeSidebar isHome currentDocumentId="fav" workspaceId="owner" onNavigate={navigate} onCreatePage={create} />,
     { wrapper: QueryWrapper },
   );
-  expect(screen.getByRole('link', { name: '首页' })).toHaveAttribute('aria-current', 'page');
+  expect(screen.queryByRole('link', { name: '首页' })).not.toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: '星标置顶' })).toBeVisible();
   expect(screen.getByRole('button', { name: '写作计划' })).toHaveAttribute('aria-current', 'page');
-  await userEvent.click(screen.getByRole('link', { name: '首页' }));
   await userEvent.click(screen.getByRole('button', { name: '新建页面' }));
-  expect(navigate).toHaveBeenCalledWith('/');
   expect(create).toHaveBeenCalledWith(null);
   view.rerender(
     <KnowledgeSidebar

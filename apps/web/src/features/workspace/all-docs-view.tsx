@@ -297,7 +297,7 @@ export function AllDocsView({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="m-0 text-[24px] font-[650] tracking-tight">全部文档</h1>
+            <h1 className="m-0 font-kb-serif text-[26px] font-[650] tracking-[-0.015em]">全部文档</h1>
             {activeTag && (
               <Badge tone="primary" className="gap-1 py-0.5 pr-1 pl-2 text-xs">
                 <Hash size={11} aria-hidden="true" />
@@ -361,14 +361,20 @@ export function AllDocsView({
             label="列表视图"
             aria-pressed={viewMode === 'list'}
             icon={<List size={15} aria-hidden="true" />}
-            className={cn('size-7 rounded-[7px]', viewMode === 'list' && 'bg-kb-surface text-kb-fg shadow-xs')}
+            className={cn(
+              'size-7 rounded-kb-menu-item',
+              viewMode === 'list' && 'border border-kb-line bg-kb-surface text-kb-fg',
+            )}
             onClick={() => changeViewMode('list')}
           />
           <IconButton
             label="卡片视图"
             aria-pressed={viewMode === 'grid'}
             icon={<LayoutGrid size={15} aria-hidden="true" />}
-            className={cn('size-7 rounded-[7px]', viewMode === 'grid' && 'bg-kb-surface text-kb-fg shadow-xs')}
+            className={cn(
+              'size-7 rounded-kb-menu-item',
+              viewMode === 'grid' && 'border border-kb-line bg-kb-surface text-kb-fg',
+            )}
             onClick={() => changeViewMode('grid')}
           />
         </div>
@@ -381,10 +387,10 @@ export function AllDocsView({
             aria-pressed={!normalizedActiveTag}
             onClick={() => onTagChange(undefined)}
             className={cn(
-              'h-7 cursor-pointer rounded-full border px-2.5 text-xs transition-colors duration-(--kb-dur-fast)',
+              'h-7 cursor-pointer rounded-kb-menu-item border px-2.5 text-xs transition-colors duration-(--kb-dur-fast)',
               !normalizedActiveTag
                 ? 'border-kb-primary/35 bg-kb-tint font-medium text-kb-tint-fg'
-                : 'border-kb-line bg-transparent text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg',
+                : 'border-kb-line bg-kb-surface text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg',
             )}
           >
             全部
@@ -398,10 +404,10 @@ export function AllDocsView({
                 aria-pressed={selected}
                 onClick={() => onTagChange(selected ? undefined : tag.normalizedName)}
                 className={cn(
-                  'inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-xs transition-colors duration-(--kb-dur-fast)',
+                  'inline-flex h-7 cursor-pointer items-center gap-1 rounded-kb-menu-item border px-2.5 text-xs transition-colors duration-(--kb-dur-fast)',
                   selected
                     ? 'border-kb-primary/35 bg-kb-tint font-medium text-kb-tint-fg'
-                    : 'border-kb-line bg-transparent text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg',
+                    : 'border-kb-line bg-kb-surface text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg',
                 )}
               >
                 <Hash size={11} aria-hidden="true" className="opacity-70" />
@@ -523,7 +529,7 @@ export function AllDocsView({
             {filteredDocs.map(doc => (
               <li
                 key={doc.id}
-                className="group flex flex-col justify-between rounded-kb-card border border-kb-line bg-kb-surface p-4 transition-[border-color,background-color,box-shadow] duration-(--kb-dur-fast) hover:border-kb-primary/35 hover:shadow-xs"
+                className="group flex flex-col justify-between rounded-kb-card border border-kb-line bg-kb-surface p-4 transition-[border-color,background-color] duration-(--kb-dur-fast) hover:border-kb-line-strong"
               >
                 <button
                   type="button"

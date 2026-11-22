@@ -1,9 +1,10 @@
 import { Button, IconButton } from '@dontskb/ui/kit/button';
+import { cn } from '@dontskb/ui/kit/cn';
 import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { QueryClientContext } from '@tanstack/react-query';
 import { ChevronDown, ChevronLeft, FileCode, LoaderCircle, Plus, Search } from 'lucide-react';
-import { type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
+import { type MouseEvent, type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
 import { prefetchDocument } from '../../../app/route-preload';
 import type { DocumentApi } from '../../documents/use-document';
 import { useDocumentDisplayTitle } from '../../navigation/document-display-title';
@@ -13,6 +14,10 @@ import '../../../styles/base.css';
 
 export interface PageTreeProps {
   contextOnly?: boolean;
+  allDocsHref?: string | undefined;
+  isAllDocs?: boolean | undefined;
+  onPreloadAllDocs?: (() => void) | undefined;
+  onNavigateAllDocs?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
   heading?: string;
   hidden?: boolean;
   resizeHandle?: ReactNode;
@@ -65,10 +70,7 @@ function ConnectedPageTree({
         <span className="sr-only">正在加载页面</span>
         {[82, 66, 90, 58, 74].map((width, row) => (
           <div key={row} className={row === 1 || row === 4 ? 'flex h-7 items-center pl-4' : 'flex h-7 items-center'}>
-            <Skeleton
-              className="h-3 rounded-full bg-white/60 [[data-theme=dark]_&]:bg-white/10"
-              style={{ width: `${width}%` }}
-            />
+            <Skeleton className="h-3 rounded-full bg-kb-subtle" style={{ width: `${width}%` }} />
           </div>
         ))}
       </div>
@@ -119,6 +121,10 @@ function ConnectedPageTree({
 
 export function PageTree({
   contextOnly = false,
+  allDocsHref,
+  isAllDocs = false,
+  onPreloadAllDocs,
+  onNavigateAllDocs,
   heading,
   hidden = false,
   resizeHandle,
@@ -170,26 +176,46 @@ export function PageTree({
   if (contextOnly)
     return (
       <section aria-label="页面" className="flex min-h-0 flex-1 flex-col text-kb-fg">
-        <div className="flex h-8 items-center justify-between px-2.5 text-[11.5px] text-kb-fg-muted">
-          <h2 className="m-0 text-[11.5px] font-normal">页面</h2>
-          <TooltipProvider>
-            <Tooltip content={createPageBusy ? '正在创建页面…' : '新建页面'} shortcut="⌘⌥N">
-              <IconButton
-                label="新建页面"
-                size="sm"
-                icon={
-                  createPageBusy ? (
-                    <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" />
-                  ) : (
-                    <Plus aria-hidden="true" />
-                  )
-                }
-                disabled={createPageBusy || !onCreatePage}
-                aria-busy={createPageBusy}
-                onClick={() => onCreatePage?.(null)}
-              />
-            </Tooltip>
-          </TooltipProvider>
+        <div className="flex h-7 items-center justify-between px-2.5">
+          <h2 className="m-0 text-[11px] font-medium tracking-[0.02em] text-kb-fg-faint">页面</h2>
+          <div className="flex items-center gap-0.5">
+            {allDocsHref && (
+              <a
+                href={allDocsHref}
+                aria-label="全部文档"
+                aria-current={isAllDocs ? 'page' : undefined}
+                className={cn(
+                  'inline-flex h-6 items-center rounded-kb-menu-item px-1.5 text-[11px] font-normal text-kb-fg-muted no-underline transition-colors hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring',
+                  isAllDocs && 'bg-kb-tint/65 font-medium text-kb-fg',
+                )}
+                onMouseEnter={onPreloadAllDocs}
+                onPointerDown={onPreloadAllDocs}
+                onFocus={onPreloadAllDocs}
+                onClick={onNavigateAllDocs}
+              >
+                全部
+              </a>
+            )}
+            <TooltipProvider>
+              <Tooltip content={createPageBusy ? '正在创建页面…' : '新建页面'} shortcut="⌘⌥N">
+                <IconButton
+                  label="新建页面"
+                  size="sm"
+                  className="text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg"
+                  icon={
+                    createPageBusy ? (
+                      <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Plus aria-hidden="true" />
+                    )
+                  }
+                  disabled={createPageBusy || !onCreatePage}
+                  aria-busy={createPageBusy}
+                  onClick={() => onCreatePage?.(null)}
+                />
+              </Tooltip>
+            </TooltipProvider>
+          </div>
         </div>
         {createPageBusy && (
           <span role="status" className="sr-only">
@@ -242,7 +268,7 @@ export function PageTree({
       inert={hidden}
       data-hidden={hidden}
       aria-label="页面列表"
-      className="page-tree workspace-panel [@media(max-height:600px)]:overflow-y-auto sticky top-0 z-1 flex h-dvh min-w-0 flex-col border-0 border-r border-solid border-kb-line surface-chrome px-3 pt-3 pb-3 text-kb-fg max-[719px]:fixed max-[719px]:inset-y-0 max-[719px]:left-0 max-[719px]:z-4 max-[719px]:w-[min(280px,calc(100vw-1rem))] max-[719px]:shadow-xl"
+      className="page-tree workspace-panel [@media(max-height:600px)]:overflow-y-auto sticky top-0 z-1 flex h-dvh min-w-0 flex-col border-0 border-r border-solid border-kb-line bg-kb-sidebar px-3 pt-3 pb-3 text-kb-fg max-[719px]:fixed max-[719px]:inset-y-0 max-[719px]:left-0 max-[719px]:z-4 max-[719px]:w-[min(280px,calc(100vw-1rem))] max-[719px]:shadow-xl"
     >
       <div className="panel-heading flex shrink-0 items-center justify-between gap-2 min-h-9 px-2">
         <span className="workspace-identity flex min-w-0 items-center gap-2.5">
