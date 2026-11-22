@@ -41,17 +41,21 @@ function mount(overrides: Partial<Parameters<typeof WorkspaceHome>[0]> = {}) {
 }
 
 describe('workspace home', () => {
-  it('offers functioning creation, import and quiet capture entry points in an empty workspace', async () => {
-    const props = mount();
+  it('offers functioning creation, quick capture, import and capture entry points in an empty workspace', async () => {
+    const onQuickCapture = vi.fn();
+    const props = mount({ onQuickCapture });
     const user = userEvent.setup();
     await user.click(screen.getAllByRole('button', { name: '新建页面' })[0]!);
+    await user.click(screen.getByRole('button', { name: '随手记' }));
     await user.click(screen.getByRole('button', { name: '导入 Markdown' }));
     await user.click(await screen.findByRole('link', { name: '进入收集箱' }));
     expect(props.onCreate).toHaveBeenCalledOnce();
+    expect(onQuickCapture).toHaveBeenCalledOnce();
     expect(props.onImport).toHaveBeenCalledOnce();
     expect(props.importTrigger.current).toBe(screen.getByRole('button', { name: '导入 Markdown' }));
     expect(props.onOpenCaptures).toHaveBeenCalledOnce();
-    expect(screen.queryByText(/待整理/)).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '待整理收集' })).toBeVisible();
+    expect(screen.getByText(/暂无收集卡片/)).toBeVisible();
     expect(screen.getByRole('heading', { name: '还没有页面' })).toBeVisible();
     expect(screen.queryByRole('heading', { name: '工作区页面' })).not.toBeInTheDocument();
   });
@@ -80,7 +84,88 @@ describe('workspace home', () => {
     expect(screen.getByText('工程笔记')).toBeVisible();
     expect(screen.queryByRole('heading', { name: '工作区页面' })).not.toBeInTheDocument();
     expect(screen.queryByText('已删除文章')).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '继续写' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: '继续写作' })).toBeVisible();
+  });
+
+  it('renders 3-column pending capture cards with quote accent and click routing', async () => {
+    const onOpenCapture = vi.fn();
+    const captureApi = {
+      getStats: vi.fn(async () => ({ total: 3, pinned: 1, archived: 0, trashed: 0 })),
+      list: vi.fn(async () => ({
+        nextCursor: null,
+        items: [
+          {
+            id: 'cap-1',
+            kind: 'note' as const,
+            rawText: '纸感阅读的第一条灵感记录',
+            title: null,
+            displayTitle: '纸感阅读灵感',
+            sourceUrl: null,
+            sourceHostname: null,
+            pinned: true,
+            archived: false,
+            trashedAt: null,
+            revision: 1,
+            createdAt: '2026-11-08T10:00:00Z',
+            updatedAt: '2026-11-08T10:00:00Z',
+            tags: [{ name: '设计', origin: 'user' as const }],
+            assets: [],
+            snapshot: null,
+            enrichment: null,
+            entryCount: 1,
+            latestEntry: null,
+          },
+          {
+            id: 'cap-2',
+            kind: 'quote' as const,
+            rawText: '好的排版让文字自己呼吸，边界退到视野边缘。',
+            title: null,
+            displayTitle: '好的排版让文字自己呼吸，边界退到视野边缘。',
+            sourceUrl: null,
+            sourceHostname: null,
+            pinned: false,
+            archived: false,
+            trashedAt: null,
+            revision: 1,
+            createdAt: '2026-11-08T09:00:00Z',
+            updatedAt: '2026-11-08T09:00:00Z',
+            tags: [],
+            assets: [],
+            snapshot: null,
+            enrichment: null,
+            entryCount: 0,
+            latestEntry: null,
+          },
+          {
+            id: 'cap-3',
+            kind: 'link' as const,
+            rawText: '',
+            title: 'Editorial Web Design Notes',
+            displayTitle: 'Editorial Web Design Notes',
+            sourceUrl: 'https://example.com/editorial',
+            sourceHostname: 'example.com',
+            pinned: false,
+            archived: false,
+            trashedAt: null,
+            revision: 1,
+            createdAt: '2026-11-07T09:00:00Z',
+            updatedAt: '2026-11-07T09:00:00Z',
+            tags: [],
+            assets: [],
+            snapshot: null,
+            enrichment: null,
+            entryCount: 0,
+            latestEntry: null,
+          },
+        ],
+      })),
+    };
+    mount({ captureApi, onOpenCapture });
+    const quoteCard = await screen.findByRole('link', { name: /好的排版让文字自己呼吸/ });
+    expect(quoteCard).toHaveClass('border-l-kb-primary');
+    expect(screen.getByText('3 条')).toBeVisible();
+    await userEvent.click(quoteCard);
+    expect(onOpenCapture).toHaveBeenCalledWith('cap-2');
   });
 
   it('keeps loading and retryable failure distinct from an empty knowledge base', async () => {
@@ -103,17 +188,17 @@ for (const [hour, greeting] of [
     vi.setSystemTime(new Date(2026, 10, 8, hour));
     mount();
     expect(screen.getByRole('heading', { name: greeting })).toBeVisible();
-    expect(screen.getByText('11 月 8 日 星期日')).toBeVisible();
+    expect(screen.getByText('11 月 8 日 · 星期日')).toBeVisible();
   });
 }
-it('keeps inbox entry quiet without count badges', () => {
+it('keeps empty inbox state free of fabricated count badges', () => {
   mount();
-  expect(screen.getByText('收集箱')).toBeVisible();
-  expect(screen.queryByText(/待整理/)).not.toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: '待整理收集' })).toBeVisible();
+  expect(screen.queryByText(/\d+ 条/)).not.toBeInTheDocument();
 });
 it('shows three skeleton rows while pages load without a zero count', () => {
   mount({ pending: true });
-  const loading = screen.getByRole('status', { name: '正在加载继续写' });
+  const loading = screen.getByRole('status', { name: '正在加载继续写作' });
   expect(loading.children).toHaveLength(3);
   expect(screen.queryByText('还没有页面')).not.toBeInTheDocument();
   expect(screen.queryByText('0')).not.toBeInTheDocument();
@@ -143,7 +228,7 @@ it('limits recent active pages to eight and shows relative update times', async 
       visit: vi.fn(),
     },
   });
-  const list = await screen.findByRole('list', { name: '继续写' });
+  const list = await screen.findByRole('list', { name: '继续写作' });
   expect(within(list).getAllByRole('listitem')).toHaveLength(8);
   expect(within(list).getByText('3 分钟前')).toBeVisible();
   expect(within(list).getByText('昨天')).toBeVisible();

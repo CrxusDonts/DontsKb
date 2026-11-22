@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
 export async function openDetails(page: Page) {
+  await page.locator('[data-shell-top-bar]').waitFor();
   const direct = page.getByRole('button', { name: '展开页面详情', exact: true });
   if (await direct.isVisible()) {
     await direct.click();

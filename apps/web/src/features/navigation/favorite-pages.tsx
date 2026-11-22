@@ -18,8 +18,10 @@ export function FavoritePages({
   const navigation = useDocumentNavigation(workspaceId);
   if (!navigation.error && navigation.favorites.length === 0) return null;
   return (
-    <section className="favorite-pages min-h-0 shrink py-1 text-kb-fg" aria-label="收藏页面">
-      <h2 className="m-0 flex h-8 items-center px-2.5 text-[11.5px] font-normal text-kb-fg-muted">收藏</h2>
+    <section className="favorite-pages min-h-0 shrink py-0.5 text-kb-fg" aria-label="收藏页面">
+      <h2 className="m-0 flex h-7 items-center px-2.5 text-[11px] font-medium tracking-[0.02em] text-kb-fg-faint">
+        星标置顶
+      </h2>
       {navigation.error ? (
         <p className="my-1 text-xs leading-relaxed text-kb-fg-muted" role="alert">
           收藏暂时无法加载 ·
@@ -34,34 +36,41 @@ export function FavoritePages({
           </Button>
         </p>
       ) : null}
-      <ul className="m-0 list-none p-0">
-        {navigation.favorites.map(item => (
-          <li key={item.documentId}>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-8 w-full justify-start gap-2 rounded-[9px] bg-transparent px-2.5 text-left text-[13px] font-normal text-kb-fg hover:bg-white/45 aria-[current=page]:bg-white/85 aria-[current=page]:font-semibold [[data-theme=dark]_&]:hover:bg-white/5 [[data-theme=dark]_&]:aria-[current=page]:bg-white/10"
-              type="button"
-              aria-current={currentDocumentId === item.documentId ? 'page' : undefined}
-              onMouseEnter={() => {
-                if (currentDocumentId !== item.documentId) onPrefetchDocument?.(item.documentId);
-              }}
-              onPointerDown={() => {
-                if (currentDocumentId !== item.documentId) onPrefetchDocument?.(item.documentId);
-              }}
-              onFocus={() => {
-                if (currentDocumentId !== item.documentId) onPrefetchDocument?.(item.documentId);
-              }}
-              onClick={() => void onOpenDocument?.(item.documentId)}
-              title={displayTitle(item.documentId, item.title, item.previewText ?? '', workspaceId)}
-            >
-              <Star size={16} className="text-kb-fg-muted" aria-hidden="true" />
-              <span className="truncate">
-                {displayTitle(item.documentId, item.title, item.previewText ?? '', workspaceId)}
-              </span>
-            </Button>
-          </li>
-        ))}
+      <ul className="m-0 grid list-none gap-0.5 p-0">
+        {navigation.favorites.map(item => {
+          const isCurrent = currentDocumentId === item.documentId;
+          return (
+            <li key={item.documentId}>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="relative h-8 w-full justify-start gap-2 rounded-kb-menu-item bg-transparent px-2.5 text-left text-[13px] font-normal text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg aria-[current=page]:bg-kb-tint/65 aria-[current=page]:font-medium aria-[current=page]:text-kb-fg before:pointer-events-none before:absolute before:inset-y-1.5 before:left-0 before:w-[2px] before:rounded-full before:content-[''] aria-[current=page]:before:bg-kb-primary"
+                type="button"
+                aria-current={isCurrent ? 'page' : undefined}
+                onMouseEnter={() => {
+                  if (!isCurrent) onPrefetchDocument?.(item.documentId);
+                }}
+                onPointerDown={() => {
+                  if (!isCurrent) onPrefetchDocument?.(item.documentId);
+                }}
+                onFocus={() => {
+                  if (!isCurrent) onPrefetchDocument?.(item.documentId);
+                }}
+                onClick={() => void onOpenDocument?.(item.documentId)}
+                title={displayTitle(item.documentId, item.title, item.previewText ?? '', workspaceId)}
+              >
+                <Star
+                  size={14}
+                  className={isCurrent ? 'shrink-0 text-kb-primary' : 'shrink-0 text-kb-fg-muted'}
+                  aria-hidden="true"
+                />
+                <span className="truncate">
+                  {displayTitle(item.documentId, item.title, item.previewText ?? '', workspaceId)}
+                </span>
+              </Button>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

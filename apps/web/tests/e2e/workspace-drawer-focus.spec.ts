@@ -129,7 +129,8 @@ test('Escape cancels keyboard tree movement before closing the mobile drawer', a
   await page.getByRole('button', { name: '打开侧栏', exact: true }).click();
   const drawer = page.getByRole('dialog', { name: '侧栏导航' });
   const row = drawer.getByRole('treeitem', { name: '工程笔记', exact: true });
-  // 等抽屉完成初始焦点切换后再聚焦目录项。
+  // 等抽屉完成初始焦点切换且树完成加载后再聚焦目录项。
+  await expect(row).toBeVisible();
   await expect.poll(() => drawer.evaluate(node => node.contains(document.activeElement))).toBe(true);
   const order = await drawer
     .getByRole('treeitem')

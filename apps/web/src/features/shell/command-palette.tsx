@@ -506,7 +506,7 @@ export function CommandPalette({
         <aside
           data-command-preview
           aria-label="结果预览"
-          className="hidden w-[240px] shrink-0 flex-col gap-2.5 overflow-y-auto border-l border-kb-line bg-kb-subtle/35 p-3.5 text-[12.5px] text-kb-fg sm:flex"
+          className="hidden w-[240px] shrink-0 flex-col gap-2.5 overflow-y-auto border-l border-kb-line bg-kb-panel p-3.5 text-[12.5px] text-kb-fg sm:flex"
         >
           {activeCommand ? (
             <div className="flex flex-col gap-2">

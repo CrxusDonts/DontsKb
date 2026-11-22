@@ -1,5 +1,6 @@
 import { backendData } from '@dontskb/api-client';
 import { useQuery } from '@tanstack/react-query';
+import { BookOpenText as BookOpenTextIcon } from 'lucide-react';
 import { useCallback, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { queryKeys } from '../../app/query-keys';
@@ -97,18 +98,18 @@ export function AuthorizeDevicePage({ userCode: rawCode }: { userCode?: string }
   }
   return (
     <DevicePanel title="CLI 访问请求">
-      <dl className="device-facts my-6 grid gap-4 rounded-xl border border-subtle bg-panel p-5 [&_div]:grid [&_div]:gap-1 [&_dt]:text-xs [&_dt]:text-muted [&_dd]:m-0 [&_dd]:break-all [&_dd]:text-sm [&_dd]:leading-6">
+      <dl className="device-facts my-6 grid gap-3.5 rounded-kb-card border border-kb-line bg-kb-panel p-5 [&_div]:grid [&_div]:gap-1 [&_dt]:text-xs [&_dt]:text-kb-fg-muted [&_dd]:m-0 [&_dd]:break-all [&_dd]:text-sm [&_dd]:leading-6 [&_dd]:text-kb-fg">
         <div>
           <dt>请求方（CLI 自报名称）</dt>
           <dd>{info.displayName}</dd>
         </div>
         <div>
           <dt>服务器</dt>
-          <dd>{getPlatform().apiOrigin}</dd>
+          <dd className="font-kb-mono">{getPlatform().apiOrigin}</dd>
         </div>
         <div>
           <dt>确认码</dt>
-          <dd className="device-code font-mono font-semibold tracking-widest text-accent">{userCode}</dd>
+          <dd className="device-code font-kb-mono font-semibold tracking-widest text-kb-primary">{userCode}</dd>
         </div>
         <div>
           <dt>请求时间</dt>
@@ -123,16 +124,16 @@ export function AuthorizeDevicePage({ userCode: rawCode }: { userCode?: string }
           <dd>与你当前账号相同的访问能力，包括读写知识库、管理收集和偏好。</dd>
         </div>
       </dl>
-      <p className="text-sm leading-7 text-muted">
+      <p className="text-sm leading-7 text-kb-fg-muted">
         请核对确认码与终端一致。名称由请求方自行填写，不代表可信身份。批准后，该 CLI
         将获得与你相同的账号访问能力，直到你在设置中撤销或会话到期。
       </p>
       {decisionError !== null && (
-        <p role="alert" className="login-error my-4 text-sm leading-6 text-danger">
+        <p role="alert" className="login-error my-4 text-sm leading-6 text-kb-danger">
           {decisionError}
         </p>
       )}
-      <div className="device-actions mt-6 flex flex-wrap justify-end gap-2 border-t border-subtle pt-5">
+      <div className="device-actions mt-6 flex flex-wrap justify-end gap-2 border-t border-kb-line pt-5">
         <Button type="button" variant="primary" disabled={busy} onClick={() => void decide('allow')}>
           {busy ? '正在处理…' : '允许'}
         </Button>
@@ -146,13 +147,23 @@ export function AuthorizeDevicePage({ userCode: rawCode }: { userCode?: string }
 
 function DevicePanel({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <main className="login-page grid min-h-dvh place-items-center bg-surface px-5 py-12 text-foreground">
+    <main className="login-page grid min-h-dvh place-items-center bg-kb-paper px-5 py-12 font-kb-ui text-kb-fg">
       <section
-        className="login-panel w-full max-w-lg [&>p]:text-sm [&>p]:leading-7 [&>p]:text-muted"
+        className="login-panel w-full max-w-[460px] rounded-kb-dialog border border-kb-line bg-kb-surface p-8 max-sm:p-6 [&>p]:text-sm [&>p]:leading-7 [&>p]:text-kb-fg-muted"
         aria-labelledby="device-title"
       >
-        <p className="login-wordmark m-0 mb-8 text-sm font-semibold tracking-wide !text-accent">DontsKb</p>
-        <h1 id="device-title" className="m-0 mb-5 text-[1.625rem] font-semibold tracking-tight sm:text-[1.875rem]">
+        <div className="mb-7 flex items-center gap-2.5">
+          <span className="grid size-8 shrink-0 place-items-center rounded-[7px] bg-kb-primary text-kb-on-primary shadow-[0_1px_2px_rgb(176_82_42/0.22)]">
+            <BookOpenTextIcon size={17} aria-hidden="true" />
+          </span>
+          <p className="login-wordmark m-0 font-kb-serif text-[17px] font-[650] tracking-[-0.015em] text-kb-fg">
+            DontsKb
+          </p>
+        </div>
+        <h1
+          id="device-title"
+          className="m-0 mb-5 font-kb-serif text-[24px] font-[650] tracking-[-0.015em] text-kb-fg sm:text-[26px]"
+        >
           {title}
         </h1>
         {children}

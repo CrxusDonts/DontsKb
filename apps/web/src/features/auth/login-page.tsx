@@ -83,27 +83,34 @@ export function LoginPage({
   }
 
   return (
-    <main className="grid min-h-dvh place-items-center bg-kb-shell px-4 py-10 font-kb-ui text-kb-fg">
+    <main className="grid min-h-dvh place-items-center bg-kb-paper px-4 py-10 font-kb-ui text-kb-fg">
       <section
-        className="w-full min-w-0 max-w-[360px] rounded-kb-card border border-kb-line bg-kb-surface p-8 shadow-kb-surface max-sm:p-6"
+        className="w-full min-w-0 max-w-[380px] rounded-kb-dialog border border-kb-line bg-kb-surface p-8 max-sm:p-6"
         aria-labelledby="login-title"
       >
         <div className="mb-7 flex items-center gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-kb-primary text-kb-on-primary">
-            <BookOpenTextIcon size={23} aria-hidden="true" />
+          <span className="grid size-9 shrink-0 place-items-center rounded-[8px] bg-kb-primary text-kb-on-primary shadow-[0_1px_2px_rgb(176_82_42/0.22)]">
+            <BookOpenTextIcon size={19} aria-hidden="true" />
           </span>
           <div className="min-w-0 break-words">
-            <p className="login-wordmark m-0 text-base font-semibold tracking-tight">DontsKb</p>
+            <p className="login-wordmark m-0 font-kb-serif text-[18px] font-[650] tracking-[-0.015em] text-kb-fg">
+              DontsKb
+            </p>
             <p className="m-0 mt-0.5 text-xs text-kb-fg-muted">个人知识工作区</p>
           </div>
         </div>
         {getPlatform().kind !== 'web' ? (
-          <p className="login-server mb-4 break-all text-xs text-kb-fg-muted">连接 {getPlatform().apiOrigin}</p>
+          <p className="login-server mb-4 break-all font-kb-mono text-xs text-kb-fg-muted">
+            连接 {getPlatform().apiOrigin}
+          </p>
         ) : null}
-        <h1 id="login-title" className="m-0 text-[clamp(1.625rem,2.5vw,2rem)] font-semibold tracking-tight">
+        <h1
+          id="login-title"
+          className="m-0 font-kb-serif text-[clamp(1.625rem,2.5vw,1.875rem)] font-[650] tracking-[-0.02em] text-kb-fg"
+        >
           欢迎回来
         </h1>
-        <p className="login-intro mt-3 mb-8 text-sm leading-7 text-kb-fg-muted">继续阅读、写作，整理你的想法。</p>
+        <p className="login-intro mt-2.5 mb-7 text-sm leading-7 text-kb-fg-muted">继续阅读、写作，整理你的想法。</p>
         <form
           className="grid gap-5"
           onCompositionStart={() => {

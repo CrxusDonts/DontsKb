@@ -7,7 +7,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@dontskb/ui/kit/dropdown-menu';
-import { Keyboard, LogOut, Settings, Trash2 } from 'lucide-react';
+import { ChevronsUpDown, Keyboard, LogOut, Settings, Trash2 } from 'lucide-react';
 import { useRef } from 'react';
 import { useLogout } from '../auth/logout-button';
 
@@ -36,16 +36,16 @@ export function AccountMenu({
           ref={trigger}
           variant="ghost"
           aria-label="账户与设置"
-          className="h-10 w-full justify-start gap-2 rounded-[9px] px-2.5 font-normal hover:bg-white/45 [[data-theme=dark]_&]:hover:bg-white/5"
+          className="h-8 w-full justify-start gap-2 rounded-kb-menu-item px-2 font-normal text-kb-fg hover:bg-kb-hover pointer-coarse:min-h-11"
         >
           <span
             aria-hidden="true"
-            className="grid size-[22px] shrink-0 place-items-center rounded-full bg-kb-primary text-[11px] text-kb-on-primary"
+            className="grid size-[22px] shrink-0 place-items-center rounded-[6px] bg-kb-primary text-[11px] font-semibold text-kb-on-primary"
           >
             {(Array.from(displayName.trim())[0] ?? 'D').toUpperCase()}
           </span>
-          <span className="truncate">{displayName}</span>
-          <Settings size={16} className="ml-auto text-kb-fg-muted" aria-hidden="true" />
+          <span className="truncate text-[12.5px] font-medium text-kb-fg">{displayName}</span>
+          <ChevronsUpDown size={14} className="ml-auto shrink-0 text-kb-fg-muted" aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent

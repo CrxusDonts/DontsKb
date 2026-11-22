@@ -17,6 +17,7 @@ export function shellCommands(options: {
       group: '前往' as const,
       run: () => options.navigate(item.href),
     })),
+    { id: 'blog', label: '博客管理', group: '前往', run: () => options.navigate('/publishing') },
     { id: 'settings', label: '设置', group: '前往', run: () => options.navigate(options.settingsHref) },
     { id: 'trash', label: '回收站', group: '前往', run: options.openTrash },
     ...(

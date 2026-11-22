@@ -169,6 +169,7 @@ function StandaloneFrame({
         sidebar={
           <Sidebar
             active={active}
+            settingsHref={settingsHref}
             onNavigate={navigate}
             onOpenCommandPalette={openSearch}
             onToggleCollapsed={() => dispatch({ type: 'toggleSidebar' })}

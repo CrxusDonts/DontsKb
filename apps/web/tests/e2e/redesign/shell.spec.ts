@@ -78,13 +78,13 @@ async function openDocument(page: Page) {
   await expect(page.getByRole('textbox', { name: '正文编辑器', exact: true })).toBeVisible();
   return fixtureTitle;
 }
-test('home at 1280px has a 232px sidebar and light/dark surfaces', async ({ page }) => {
+test('home at 1280px has a 244px sidebar and light/dark surfaces', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(page.getByRole('heading', { name: /早上好|下午好|晚上好/ })).toBeVisible();
   const nav = page.getByRole('navigation', { name: '主导航', exact: true });
-  await expect(nav.getByRole('link', { name: '知识库', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(nav.getByRole('link', { name: '首页', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(nav.getByRole('link', { name: '设置', exact: true })).toHaveCount(0);
-  expect((await nav.locator('..').locator('..').boundingBox())!.width).toBeCloseTo(232, 0);
+  expect((await nav.locator('..').locator('..').boundingBox())!.width).toBeCloseTo(244, 0);
   const create = page.locator('main').getByRole('button', { name: '新建页面', exact: true }).first();
   const account = page.getByRole('button', { name: '账户与设置', exact: true });
   await expect(account).toContainText('owner');
@@ -92,12 +92,12 @@ test('home at 1280px has a 232px sidebar and light/dark surfaces', async ({ page
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'light';
   });
-  await expect(create).toHaveCSS('background-color', 'rgb(63, 122, 94)');
+  await expect(create).toHaveCSS('background-color', 'rgb(184, 74, 57)');
   await page.screenshot({ path: `${shots}/shell-home-light.png` });
   await page.evaluate(() => {
     document.documentElement.dataset.theme = 'dark';
   });
-  await expect(create).toHaveCSS('background-color', 'rgb(124, 196, 160)');
+  await expect(create).toHaveCSS('background-color', 'rgb(212, 106, 85)');
   await page.screenshot({ path: `${shots}/shell-home-dark.png` });
 });
 test('document details share the right slot with Agent and Escape keeps the docked panel', async ({ page }) => {

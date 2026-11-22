@@ -49,7 +49,7 @@ export function PageNameButton({
         <button
           ref={buttonRef}
           type="button"
-          className="page-link flex min-w-max min-h-8! flex-1 cursor-pointer items-center gap-2! rounded-[9px] border-0 bg-transparent px-1 text-left text-[13px]! text-kb-fg! aria-[current=page]:font-semibold! pointer-coarse:min-h-11! [&_svg]:size-4! [&_svg]:shrink-0 [&_svg]:text-kb-fg-muted! [&_span]:whitespace-nowrap"
+          className="page-link flex min-w-max min-h-8! flex-1 cursor-pointer items-center gap-2! rounded-kb-menu-item border-0 bg-transparent px-1 text-left text-[13px]! text-inherit! aria-[current=page]:font-medium! pointer-coarse:min-h-11! [&_svg]:size-[15px]! [&_svg]:shrink-0 [&_svg]:text-kb-fg-muted! aria-[current=page]:[&_svg]:text-kb-primary! [&_span]:whitespace-nowrap"
           aria-current={current ? 'page' : undefined}
           onMouseEnter={onPrefetch}
           onPointerDown={onPrefetch}

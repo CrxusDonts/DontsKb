@@ -350,7 +350,7 @@ function SortablePageRow({
       data-page-id={item.id}
       data-folder={hasChildren}
       data-drop-target={dropTarget}
-      className={`sortable-page-row group relative my-px min-w-0 rounded-[9px]! border-0! bg-transparent! text-kb-fg! hover:bg-white/45! aria-selected:bg-white/85! aria-selected:font-semibold aria-selected:shadow-[0_1px_2px_rgb(30_60_40/0.06)] [[data-theme=dark]_&]:hover:bg-white/5! [[data-theme=dark]_&]:aria-selected:bg-white/10! before:pointer-events-none before:absolute before:left-0.5 before:top-1.5 before:bottom-1.5 before:w-[2.5px] before:rounded-full before:bg-kb-primary before:opacity-0 aria-selected:before:opacity-100 before:transition-opacity before:duration-150 transition-colors duration-(--kb-dur-fast) motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-kb-primary focus-visible:outline-offset-[-2px] [&.is-dragging]:relative [&.is-dragging]:z-4 [&.is-dragging]:opacity-70 data-[drop-target=inside]:bg-kb-tint!${isUnnamedDocument(item.title) ? ' [&_.page-link]:italic' : ''}${isDragging ? ' is-dragging' : ''}${item.id === currentDocumentId ? ' is-current' : ''}`}
+      className={`sortable-page-row group relative my-px min-w-0 rounded-kb-menu-item! border-0! bg-transparent! text-kb-fg-muted! hover:bg-kb-hover! hover:text-kb-fg! aria-selected:bg-kb-tint/65! aria-selected:font-medium aria-selected:text-kb-fg! before:pointer-events-none before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[2px] before:rounded-full before:bg-kb-primary before:opacity-0 aria-selected:before:opacity-100 before:transition-opacity before:duration-150 transition-colors duration-(--kb-dur-fast) motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-kb-primary focus-visible:outline-offset-[-2px] [&.is-dragging]:relative [&.is-dragging]:z-4 [&.is-dragging]:opacity-70 data-[drop-target=inside]:bg-kb-tint!${isUnnamedDocument(item.title) ? ' [&_.page-link]:italic' : ''}${isDragging ? ' is-dragging' : ''}${item.id === currentDocumentId ? ' is-current' : ''}`}
       style={
         {
           transform: CSS.Transform.toString(transform === null ? null : { ...transform, x: 0 }),
@@ -370,7 +370,7 @@ function SortablePageRow({
           {hasChildren ? (
             <button
               type="button"
-              className="page-collapse-button inline-grid h-8 w-[18px] shrink-0 cursor-pointer place-items-center rounded-[9px] border-0 bg-transparent p-0 text-kb-fg-muted hover:bg-white/45 [[data-theme=dark]_&]:hover:bg-white/5 focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11 pointer-coarse:min-w-6"
+              className="page-collapse-button inline-grid h-8 w-[18px] shrink-0 cursor-pointer place-items-center rounded-kb-menu-item border-0 bg-transparent p-0 text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11 pointer-coarse:min-w-6"
               aria-label={`${collapsed ? '展开' : '折叠'}页面：${title}`}
               aria-expanded={!collapsed}
               onClick={() => onToggle(item.id)}
@@ -414,13 +414,13 @@ function SortablePageRow({
             draggable
             aria-hidden="true"
             title="拖拽到 Agent 输入框引用此页面"
-            className="page-drag-reference inline-grid h-8 w-4 shrink-0 cursor-grab place-items-center rounded-[7px] text-kb-fg-faint opacity-0 transition-opacity duration-150 motion-reduce:transition-none group-hover:opacity-75 hover:opacity-100 hover:bg-white/45 active:cursor-grabbing [[data-theme=dark]_&]:hover:bg-white/5"
+            className="page-drag-reference inline-grid h-8 w-4 shrink-0 cursor-grab place-items-center rounded-kb-menu-item text-kb-fg-faint opacity-0 transition-opacity duration-150 motion-reduce:transition-none group-hover:opacity-75 hover:opacity-100 hover:bg-kb-hover active:cursor-grabbing"
           >
             <GripVertical size={12} aria-hidden="true" />
           </span>
           <button
             type="button"
-            className="page-more-actions inline-grid h-8 w-6 shrink-0 cursor-pointer place-items-center rounded-[9px] border-0 bg-transparent p-0 text-kb-fg-muted opacity-0 transition-opacity duration-150 motion-reduce:transition-none group-hover:opacity-100 group-focus-within:opacity-100 group-aria-selected:opacity-100 hover:bg-white/45 [[data-theme=dark]_&]:hover:bg-white/5 focus-visible:ring-[3px] focus-visible:ring-kb-ring [@media(hover:none)]:opacity-100 pointer-coarse:size-11 pointer-coarse:opacity-100"
+            className="page-more-actions inline-grid h-8 w-6 shrink-0 cursor-pointer place-items-center rounded-kb-menu-item border-0 bg-transparent p-0 text-kb-fg-muted opacity-0 transition-opacity duration-150 motion-reduce:transition-none group-hover:opacity-100 group-focus-within:opacity-100 group-aria-selected:opacity-100 hover:bg-kb-hover hover:text-kb-fg focus-visible:ring-[3px] focus-visible:ring-kb-ring [@media(hover:none)]:opacity-100 pointer-coarse:size-11 pointer-coarse:opacity-100"
             aria-label={`页面操作：${title}`}
             aria-haspopup="menu"
             onClick={event => {

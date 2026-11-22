@@ -2,7 +2,7 @@ import type { EditorDocument } from '@dontskb/editor';
 import { IconButton } from '@dontskb/ui/kit/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dontskb/ui/kit/tabs';
 import { History, Info, PanelRight, Sparkles, X } from 'lucide-react';
-import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { EmptyState } from '../../../ui/empty-state';
 import { isImeComposing } from '../../../ui/ime';
 import { BacklinksPanel } from '../../documents/references/backlinks-panel';
@@ -82,6 +82,15 @@ export function ContextPanel({
       ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
       ?.scrollIntoView?.({ behavior: 'instant', block: 'nearest', inline: 'nearest' });
   }, [activeTab, open]);
+  useEffect(() => {
+    if (!open) return;
+    const dialog = panelRef.current?.closest('[role="dialog"]');
+    if (dialog && (document.activeElement === dialog || document.activeElement === document.body)) {
+      panelRef.current
+        ?.querySelector<HTMLElement>('button[aria-label="关闭页面详情面板"]')
+        ?.focus({ preventScroll: true });
+    }
+  }, [open]);
 
   if (!present) return null;
   const Container = embedded ? 'section' : 'aside';
@@ -93,11 +102,11 @@ export function ContextPanel({
       inert={!open}
       aria-hidden={!open || undefined}
       aria-label={embedded ? undefined : '页面详情'}
-      className="context-panel flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-kb-surface text-kb-fg"
+      className="context-panel flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-kb-panel text-kb-fg"
     >
-      <div className="flex h-[46px] shrink-0 items-center justify-between gap-2 border-b border-kb-line px-4">
-        <span className="flex items-center gap-2 text-[13px] font-semibold">
-          <PanelRight size={16} aria-hidden="true" /> 页面详情与关系
+      <div className="flex h-[44px] shrink-0 items-center justify-between gap-2 border-b border-kb-line px-4">
+        <span className="flex items-center gap-2 text-[13px] font-medium">
+          <PanelRight size={15} className="text-kb-fg-muted" aria-hidden="true" /> 页面详情与关系
         </span>
         <div className="flex items-center gap-0.5">
           {onSwitchToAgent && (
@@ -121,8 +130,8 @@ export function ContextPanel({
             }
           }}
           aria-label="页面详情分类"
-          variant="pill"
-          className="mx-3 mt-3 max-w-[calc(100%-1.5rem)] shrink-0 overflow-x-auto [scrollbar-width:thin]"
+          variant="underline"
+          className="mx-3 mt-1 max-w-[calc(100%-1.5rem)] shrink-0 overflow-x-auto [scrollbar-width:thin]"
         >
           {contextTabs.map(tab => (
             <TabsTrigger key={tab} value={tab} className="px-[7px] text-xs">
