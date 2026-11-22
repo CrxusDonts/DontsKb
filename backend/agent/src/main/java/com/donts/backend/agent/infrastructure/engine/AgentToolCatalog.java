@@ -96,7 +96,8 @@ public final class AgentToolCatalog {
               READ_EXECUTION_RESULT,
               DISCARD_DOCUMENT_CANDIDATE,
               DISCARD_DOCUMENT_ARTIFACT,
-              LOAD_SKILL));
+              LOAD_SKILL,
+              ASK_USER));
 
   /**
    * 固定最大目录；Tavily五工具按服务端配置整体启用或整体缺省。

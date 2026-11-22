@@ -105,6 +105,11 @@ public class ConversationWorkingSet implements TaskContextFreezer {
     }
     if (includeProducts && task.proposals() != null) {
       for (ProposalSummary proposal : task.proposals()) {
+        if (com.donts.backend.agent.application.approval.dto.ProposalKind.USER_INPUT
+            .getCode()
+            .equals(proposal.kind())) {
+          continue;
+        }
         if (List.of("applied", "rejected", "conflicted", "expired", "cancelled")
             .contains(proposal.status())) {
           WorkingSetEntry fact =

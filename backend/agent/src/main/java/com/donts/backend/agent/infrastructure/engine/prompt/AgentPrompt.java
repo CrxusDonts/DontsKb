@@ -31,6 +31,8 @@ public enum AgentPrompt {
   AGENT_SKILLS("capabilities/agent-skills.md"),
   /** capabilities/result-recovery.md。 */
   RESULT_RECOVERY("capabilities/result-recovery.md"),
+  /** capabilities/user-input.md。 */
+  USER_INPUT("capabilities/user-input.md"),
   /** completion/settlement-feedback.md。 */
   SETTLEMENT_FEEDBACK("completion/settlement-feedback.md"),
   /** completion/response-language.md。 */

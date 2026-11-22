@@ -15,9 +15,26 @@ import com.donts.backend.common.json.JsonUtils;
  */
 public record ExecutionItemRow(
     String summary, String payload, boolean live, String proposalStatus, String receipt) {
+  private static boolean isProposalTool(String name) {
+    return "apply_document_candidate".equals(name) || "ask_user".equals(name);
+  }
+
+  private static String previewFor(String toolName, ProposalStatus decision) {
+    if ("ask_user".equals(toolName)) {
+      return switch (decision) {
+        case PENDING -> "等待用户回复";
+        case APPLIED -> "用户已回复";
+        case EXECUTING -> "处理回复中";
+        case UNKNOWN -> "回复状态未知";
+        default -> "确认已取消";
+      };
+    }
+    return "提案状态：" + decision.getDesc();
+  }
+
   public ExecutionItem item() {
     ExecutionItem value = JsonUtils.fromJson(summary, ExecutionItem.class);
-    if (proposalStatus != null && "apply_document_candidate".equals(value.name())) {
+    if (proposalStatus != null && isProposalTool(value.name())) {
       ProposalStatus decision = ProposalStatus.fromCode(proposalStatus);
       ExecutionItemStatus status =
           switch (decision) {
@@ -30,7 +47,7 @@ public record ExecutionItemRow(
           };
       return value.toBuilder()
           .status(status.getCode())
-          .outputPreview("提案状态：" + decision.getDesc())
+          .outputPreview(previewFor(value.name(), decision))
           .errorCode(null)
           .revision(Math.max(value.revision(), decision == ProposalStatus.PENDING ? 3 : 4))
           .build();
@@ -47,7 +64,7 @@ public record ExecutionItemRow(
 
   public ExecutionItemDetail detail() {
     ExecutionItemDetail value = JsonUtils.fromJson(payload, ExecutionItemDetail.class);
-    if (proposalStatus != null && "apply_document_candidate".equals(value.item().name())) {
+    if (proposalStatus != null && isProposalTool(value.item().name())) {
       java.util.Map<String, Object> result = new java.util.LinkedHashMap<>();
       result.put("proposalStatus", proposalStatus);
       result.put("receipt", receipt == null ? null : JsonUtils.fromJson(receipt, Object.class));

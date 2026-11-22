@@ -256,6 +256,20 @@ export function createPersonalAgentApi(
         action === 'confirm' ? '/api/v1/agent/proposals/{id}/confirm' : '/api/v1/agent/proposals/{id}/reject';
       return backendData(await client.POST(path, { params: { path: { id } }, body: { operationId, digest } }));
     },
+    async respond(
+      id: string,
+      operationId: string,
+      digest: string,
+      skipped: boolean,
+      answers: BackendComponents['schemas']['AgentUserInputAnswer'][],
+    ) {
+      return backendData(
+        await client.POST('/api/v1/agent/proposals/{id}/respond', {
+          params: { path: { id } },
+          body: { operationId, digest, skipped, answers },
+        }),
+      );
+    },
     async operation(operationId: string) {
       return backendData(
         await client.GET('/api/v1/agent/operations/{operationId}', { params: { path: { operationId } } }),

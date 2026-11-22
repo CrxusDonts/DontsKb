@@ -5477,6 +5477,40 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/AgentProposalDecision'
+  /api/v1/agent/proposals/{id}/respond:
+    post:
+      operationId: agentRespondProposal
+      tags:
+        - agent
+      summary: agentRespondProposal
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentProposalResponse'
+        '400':
+          $ref: '#/components/responses/Failure'
+        '401':
+          $ref: '#/components/responses/Failure'
+        '404':
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentProposalRespondRequest'
   /api/v1/agent/operations/{operationId}:
     get:
       operationId: agentOperation
@@ -12818,6 +12852,7 @@ components:
             - document_create
             - capture_note
             - mcp_action
+            - user_input
         targetId:
           type: string
         operationId:
@@ -12858,6 +12893,7 @@ components:
             - document_create
             - capture_note
             - mcp_action
+            - user_input
         targetId:
           type: string
           description: 新建页面提案为服务端创建操作UUID，实际页面ID见确认回执的targetId；其他类型沿用目标资源标识。
@@ -12903,6 +12939,7 @@ components:
         - changedBlockIds
         - warnings
         - artifacts
+        - userInput
       properties:
         proposal:
           $ref: '#/components/schemas/AgentProposal'
@@ -12937,6 +12974,10 @@ components:
           maxItems: 10
           items:
             $ref: '#/components/schemas/AgentArtifactReport'
+        userInput:
+          oneOf:
+            - $ref: '#/components/schemas/AgentUserInputDetail'
+            - type: 'null'
     AgentArtifactPage:
       type: object
       additionalProperties: false
@@ -12999,6 +13040,136 @@ components:
         digest:
           type: string
           pattern: ^[a-f0-9]{64}$
+    AgentUserInputOption:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - label
+        - description
+        - recommended
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        description:
+          type:
+            - string
+            - 'null'
+        recommended:
+          type: boolean
+    AgentUserInputQuestion:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - prompt
+        - selectionMode
+        - required
+        - allowCustomInput
+        - customInputPlaceholder
+        - options
+      properties:
+        id:
+          type: string
+        prompt:
+          type: string
+        selectionMode:
+          type: string
+          enum:
+            - single
+            - multiple
+        required:
+          type: boolean
+        allowCustomInput:
+          type: boolean
+        customInputPlaceholder:
+          type:
+            - string
+            - 'null'
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentUserInputOption'
+    AgentUserInputAnswer:
+      type: object
+      additionalProperties: false
+      required:
+        - questionId
+        - selectedOptionIds
+      properties:
+        questionId:
+          type: string
+        selectedOptionIds:
+          type: array
+          items:
+            type: string
+        customText:
+          type:
+            - string
+            - 'null'
+    AgentUserInputResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - skipped
+        - answers
+        - respondedAt
+      properties:
+        skipped:
+          type: boolean
+        answers:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentUserInputAnswer'
+        respondedAt:
+          type: string
+          format: date-time
+    AgentUserInputDetail:
+      type: object
+      additionalProperties: false
+      required:
+        - title
+        - context
+        - questions
+        - response
+      properties:
+        title:
+          type: string
+        context:
+          type:
+            - string
+            - 'null'
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentUserInputQuestion'
+        response:
+          oneOf:
+            - $ref: '#/components/schemas/AgentUserInputResponse'
+            - type: 'null'
+    AgentProposalRespondRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - operationId
+        - digest
+        - skipped
+        - answers
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        digest:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+        skipped:
+          type: boolean
+        answers:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentUserInputAnswer'
     AgentProposalResponse:
       type: object
       additionalProperties: false

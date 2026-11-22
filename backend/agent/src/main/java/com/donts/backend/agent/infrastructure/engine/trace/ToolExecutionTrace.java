@@ -7,6 +7,7 @@ import com.donts.backend.agent.application.execution.dto.ExecutionItemKind;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemStatus;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.ExecutionHistoryStore;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
@@ -72,7 +73,10 @@ public final class ToolExecutionTrace {
                       : ExecutionItemStatus.FAILED;
               case DENIED -> ExecutionItemStatus.REJECTED;
               case INTERRUPTED -> ExecutionItemStatus.INTERRUPTED;
-              case RUNNING -> ExecutionItemStatus.UNKNOWN;
+              case RUNNING ->
+                  AgentToolNames.ASK_USER.equals(end.getToolCallName())
+                      ? ExecutionItemStatus.WAITING_CONFIRMATION
+                      : ExecutionItemStatus.UNKNOWN;
             };
         String errorCode =
             status == ExecutionItemStatus.FAILED
@@ -143,6 +147,10 @@ public final class ToolExecutionTrace {
   private void save(Call call, String status, String error, boolean finished) {
     String output = TraceText.output(call.output.toString());
     String outputPreview = ToolTracePreview.outputPreview(output);
+    if (outputPreview.isEmpty()
+        && ExecutionItemStatus.WAITING_CONFIRMATION.getCode().equals(status)) {
+      outputPreview = "等待用户回复";
+    }
     ExecutionItem item =
         ExecutionItem.builder()
             .id(call.id)

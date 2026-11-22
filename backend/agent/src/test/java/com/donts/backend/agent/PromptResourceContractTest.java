@@ -15,6 +15,7 @@ class PromptResourceContractTest {
             "personal-agent-v2.md",
             "sandbox.md",
             "capabilities/agent-skills.md",
+            "capabilities/user-input.md",
             "context/pinned-skills.md",
             "completion/settlement-feedback.md",
             "completion/response-language.md")) {

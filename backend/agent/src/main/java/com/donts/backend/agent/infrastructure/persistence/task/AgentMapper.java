@@ -18,7 +18,7 @@ public interface AgentMapper {
 
   /** 详情和列表共用复合归属关联；列顺序对应内部record构造器。 */
   String EXECUTION_FROM =
-      ", (r.lease_until>clock_timestamp() AND r.status='running' AND t.fence=e.fencing AND t.status IN ('running','stopping')) AS live, p.status AS proposal_status, p.receipt::text AS receipt FROM agent_execution_items e JOIN agent_runs r ON r.id=e.run_id JOIN agent_tasks t ON t.id=e.task_id LEFT JOIN agent_proposals p ON p.owner_id=e.owner_id AND p.task_id=e.task_id AND p.goal_revision=e.goal_revision AND p.call_id=e.call_id AND e.summary->>'name'='apply_document_candidate' ";
+      ", (r.lease_until>clock_timestamp() AND r.status='running' AND t.fence=e.fencing AND t.status IN ('running','stopping')) AS live, p.status AS proposal_status, p.receipt::text AS receipt FROM agent_execution_items e JOIN agent_runs r ON r.id=e.run_id JOIN agent_tasks t ON t.id=e.task_id LEFT JOIN agent_proposals p ON p.owner_id=e.owner_id AND p.task_id=e.task_id AND p.goal_revision=e.goal_revision AND p.call_id=e.call_id AND e.summary->>'name' IN ('apply_document_candidate','ask_user') ";
 
   /** 列表不读取原始工具正文。 */
   String EXECUTION = EXECUTION_SELECT + "NULL::text AS payload" + EXECUTION_FROM;

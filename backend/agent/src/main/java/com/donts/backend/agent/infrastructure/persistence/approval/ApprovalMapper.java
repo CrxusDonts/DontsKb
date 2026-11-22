@@ -23,6 +23,10 @@ public interface ApprovalMapper {
       "INSERT INTO agent_proposals(id,task_id,owner_id,run_id,goal_revision,call_id,kind,target_id,base_revision,summary,digest,status,body) VALUES(#{id},#{taskId},#{ownerId},#{runId},#{goalRevision},#{callId},#{kind},#{targetId},#{baseRevision},#{summary},#{digest},'pending',#{body})")
   void insert(ProposalRow row);
 
+  @Insert(
+      "INSERT INTO agent_proposals(id,task_id,owner_id,run_id,goal_revision,call_id,kind,target_id,base_revision,summary,digest,status,body,expires_at) VALUES(#{id},#{taskId},#{ownerId},#{runId},#{goalRevision},#{callId},#{kind},#{targetId},#{baseRevision},#{summary},#{digest},'pending',#{body},now() + interval '24 hours')")
+  void insertUserInput(ProposalRow row);
+
   @Update("UPDATE agent_proposals SET grant_id=#{grant} WHERE id=#{id} AND status='applied'")
   void usedGrant(String id, String grant);
 
@@ -33,6 +37,10 @@ public interface ApprovalMapper {
   @Update(
       "UPDATE agent_proposals SET status=#{status},receipt=CAST(#{receipt} AS jsonb),updated_at=now() WHERE id=#{id} AND status='pending'")
   void resolve(String id, String status, String receipt);
+
+  @Update(
+      "UPDATE agent_proposals SET status=#{status},receipt=CAST(#{receipt} AS jsonb),response=CAST(#{response} AS jsonb),updated_at=now() WHERE id=#{id} AND status='pending'")
+  void resolveWithResponse(String id, String status, String receipt, String response);
 
   @Update(
       "UPDATE agent_proposals SET status=#{status},updated_at=now() WHERE task_id=#{task} AND status='pending'")

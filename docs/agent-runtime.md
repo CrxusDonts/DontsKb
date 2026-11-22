@@ -109,6 +109,7 @@ V21保存会话、任务、执行、事件、结果和非秘密模型绑定；V2
 | POST `/skills/import` / `/skills/inspect-url` / `/skills/import-url` | 导入本地 `.md`/`.zip` 技能包（支持 GitHub Download ZIP），或解析并导入 GitHub 仓库（`owner/repo`、仓库根地址、`/tree/`、`/blob/`）、公开 `.zip` 与 `SKILL.md` 直链 |
 | GET `/proposals/{id}` | 归属隔离的不可变完整候选与回执 |
 | POST `/proposals/{id}/confirm` | digest与operationId确认；不接收客户端重构操作 |
+| POST `/proposals/{id}/respond` | digest与operationId提交 `user_input` 结构化确认回复或跳过，并唤醒任务继续执行 |
 | POST `/proposals/{id}/reconcile` | digest与幂等操作UUID；仅核实原外部操作回执 |
 | POST `/proposals/{id}/reject` | 拒绝不可变提案 |
 | GET `/operations/{operationId}` | 按原确认操作核实权威结果 |
@@ -248,6 +249,12 @@ backend/ Java 后端新增执行项摘要与详情，Web 复用统一 opaque Bea
 正文已经展示原生 Mermaid 时，审批不重复显示作品缩略图、像素尺寸或成功校验说明；源码和实际错误仍可展开。隐藏重复缩略图仍保留附件加载检查，资源不可读时禁用确认并提供重试。文章放大查看器使用工作区 surface token，浅色为浅色画布，深色随主题切换。
 
 `apply_document_candidate` 的执行项按相同 owner、task、goalRevision 与 callId 关联权威提案。未决为 `waiting_confirmation`；已应用且有正式回执才为 `completed`；拒绝、过期、取消、冲突分别保留实际提案状态；真实未知结果仍为 `unknown`。SSE、摘要、详情与刷新使用同一投影，审批卡变化会刷新已展开的执行记录。普通工具失租仍沿原有未知结果语义。
+
+## 向用户确认（Human-in-the-Loop）
+
+当关键信息缺失或存在多种合理方向且会明显改变结果时，Agent 可调用允许直达的 `ask_user` 工具（1~4 个结构化问题，支持单选/多选推荐项与补充文本；底层基于 AgentScope 2.0.5 原生 `ToolBase` 与 `ToolSuspendException("waiting_user_input")` 外部执行挂起）。工具先在 `agent_proposals` 中写入不可变 `kind=user_input`、`expires_at = 24h` 的提案再触发 `RequireExternalExecutionEvent`，随后引擎以 `ApprovalRequiredException` 干净暂停并进入 `WAITING_CONFIRMATION`（若持有 E2B 沙箱，保持最多 5 分钟 `idle` 热驻留）；执行项 `ask_user` 同理关联该提案，在未回复时投影为 `waiting_confirmation`（「等待用户回复」）。参数校验失败或超过任务提问上限时仅向模型返回 `ToolResultBlock.error` 而不挂起任务。
+
+用户在对话内直接提交答案或选择「跳过，由助手决定」时，前端携带幂等 `operationId` 与提案 `digest` 调用 `POST /api/v1/agent/proposals/{id}/respond`（`user_input` 不可通过 `/confirm` 提交，但可通过 `/reject` 取消任务）。后端在同一会话锁和事务中校验必填、单选唯一性与自定义输入许可后保存 `response jsonb` 与 `user_input` 内部回执，重新排队唤醒任务，由 `ApprovalResumption` 将包含选中标签与补充文本的结构化 `ToolResultBlock` 回注到原挂起调用点并继续同一 ReAct 执行循环；此类问答提案不写入工作集产物列表，也不计入文档/收集写入完成证据。
 
 真实推理模型曾将8192个输出 token 全部耗于推理而返回 `response.incomplete/max_output_tokens`。当前 Responses 策略改为16384输出 token、low 推理努力、总请求180秒（读写空闲90秒）；不完整终止仍拒绝执行残缺参数，不自动降级模型或 API，不自动重放工具。具体实测和人工介入见[反馈修复报告](superpowers/reports/2026-11-14-agent-visual-feedback-fixes.md)。
 

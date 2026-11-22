@@ -76,6 +76,11 @@ public class ProposalRow {
   private String receipt;
 
   /**
+   * user_input 提案的用户提交答复 JSON；其他类型或未回复时为空。
+   */
+  private String response;
+
+  /**
    * 提案基于的目标资源修订。
    */
   private long baseRevision;

@@ -5,6 +5,9 @@ import com.donts.backend.agent.application.approval.dto.EditProposalContent;
 import com.donts.backend.agent.application.approval.dto.PreparedProposalBody;
 import com.donts.backend.agent.application.approval.dto.ProposalResolution;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
+import com.donts.backend.agent.application.approval.dto.UserInputAnswer;
+import com.donts.backend.agent.application.approval.dto.UserInputContent;
+import com.donts.backend.agent.application.approval.dto.UserInputDetail;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.capture.api.CaptureAgentApi.Note;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
@@ -35,6 +38,18 @@ public interface ApprovalStore {
 
   ProposalSummary confirmCapture(
       SessionReference session, String id, String operation, String digest);
+
+  ProposalSummary prepareUserInput(ExecutionLease lease, String call, UserInputContent content);
+
+  UserInputDetail userInput(String owner, String id);
+
+  ProposalSummary respondUserInput(
+      SessionReference session,
+      String id,
+      String operation,
+      String digest,
+      boolean skipped,
+      List<UserInputAnswer> answers);
 
   ProposalSummary inspect(String owner, String id);
 

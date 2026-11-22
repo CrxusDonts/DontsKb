@@ -159,7 +159,11 @@ public enum AgentTool {
   /**
    * 只读视觉检查沙箱工作区内的图片文件，不创建文档作品。
    */
-  INSPECT_SANDBOX_IMAGE("inspect_sandbox_image", "视觉检查沙箱图片");
+  INSPECT_SANDBOX_IMAGE("inspect_sandbox_image", "视觉检查沙箱图片"),
+  /**
+   * 向用户发起结构化确认或补充信息请求。
+   */
+  ASK_USER("ask_user", "向用户确认");
 
   /**
    * 原有模型工具协议编码，复用能力端定义，不向SDK发送枚举名或序号。

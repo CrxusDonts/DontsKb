@@ -65,6 +65,7 @@ class AgentToolPolicyTest {
     expected.add("revise_document_artifact");
     expected.add("discard_document_candidate");
     expected.add("discard_document_artifact");
+    expected.add("ask_user");
     expected.addAll(
         List.of(
             "read_file",
@@ -99,6 +100,7 @@ class AgentToolPolicyTest {
             "discard_document_candidate",
             "discard_document_artifact",
             "read_execution_result",
+            "ask_user",
             "unknown_tool",
             "shell",
             "plan_enter",
@@ -113,7 +115,8 @@ class AgentToolPolicyTest {
             "revise_document_candidate",
             "revise_document_artifact",
             "discard_document_candidate",
-            "discard_document_artifact"));
+            "discard_document_artifact",
+            "ask_user"));
     for (String code : all) {
       TaskStore store = mock(TaskStore.class);
       when(store.remaining(any()))
@@ -187,6 +190,7 @@ class AgentToolPolicyTest {
     v2.add("revise_document_artifact");
     v2.add("discard_document_candidate");
     v2.add("discard_document_artifact");
+    v2.add("ask_user");
     assertThat(AgentToolCatalog.ALL_NAMES).containsExactlyInAnyOrderElementsOf(v2);
     assertThat(AgentToolCatalog.WRITES)
         .containsExactlyInAnyOrder(

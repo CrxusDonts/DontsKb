@@ -6,6 +6,9 @@ import com.donts.backend.agent.application.approval.dto.PreparedProposalBody;
 import com.donts.backend.agent.application.approval.dto.ProposalDetail;
 import com.donts.backend.agent.application.approval.dto.ProposalKind;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
+import com.donts.backend.agent.application.approval.dto.UserInputAnswer;
+import com.donts.backend.agent.application.approval.dto.UserInputContent;
+import com.donts.backend.agent.application.approval.dto.UserInputDetail;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.mcp.dto.McpActionContent;
@@ -181,6 +184,11 @@ public class ApprovalService {
     return approvals.prepareCapture(lease, call, note);
   }
 
+  public ProposalSummary prepareUserInput(
+      ExecutionLease lease, String call, UserInputContent content) {
+    return approvals.prepareUserInput(lease, call, content);
+  }
+
   public boolean tryAutoCapture(ExecutionLease lease, String id) {
     return approvals.autoCapture(lease, id);
   }
@@ -221,6 +229,18 @@ public class ApprovalService {
           .afterMarkdown(note.text())
           .beforeContent(null)
           .afterContent(null)
+          .changedBlockIds(List.of())
+          .warnings(List.of())
+          .build();
+    }
+    if (kind == ProposalKind.USER_INPUT) {
+      UserInputDetail userInput = approvals.userInput(owner, id);
+      return ProposalDetail.builder()
+          .proposal(proposal)
+          .beforeTitle(userInput.title())
+          .beforeMarkdown("")
+          .afterMarkdown("")
+          .userInput(userInput)
           .changedBlockIds(List.of())
           .warnings(List.of())
           .build();
@@ -268,7 +288,11 @@ public class ApprovalService {
             .findFirst()
             .orElseThrow();
     return task.proposals().stream()
-        .filter(p -> p.goalRevision() == lease.goalRevision() && p.receipt() != null)
+        .filter(
+            p ->
+                p.goalRevision() == lease.goalRevision()
+                    && p.receipt() != null
+                    && !ProposalKind.USER_INPUT.getCode().equals(p.kind()))
         .map(p -> completionEvidence(lease.ownerId(), p))
         .toList();
   }
@@ -325,6 +349,9 @@ public class ApprovalService {
     ProposalSummary proposal = approvals.inspect(session.ownerId(), id);
     ProposalKind kind = ProposalKind.fromCode(proposal.kind());
     String clientOperationId = uuid(operation);
+    if (kind == ProposalKind.USER_INPUT) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
     if (kind == ProposalKind.MCP_ACTION) {
       return external.approve(session, id, clientOperationId, digest);
     }
@@ -344,6 +371,17 @@ public class ApprovalService {
       SessionReference session, String id, String operation, String digest) {
     String clientOperationId = uuid(operation);
     return approvals.reject(session, id, clientOperationId, digest);
+  }
+
+  public ProposalSummary respond(
+      SessionReference session,
+      String id,
+      String operation,
+      String digest,
+      boolean skipped,
+      List<UserInputAnswer> answers) {
+    String clientOperationId = uuid(operation);
+    return approvals.respondUserInput(session, id, clientOperationId, digest, skipped, answers);
   }
 
   public ProposalSummary operation(String owner, String operation) {

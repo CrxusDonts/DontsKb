@@ -48,6 +48,9 @@ public final class AgentPromptComposer {
     if (!snapshot.skills().isEmpty()) {
       sections.add(AgentPrompt.AGENT_SKILLS.text());
     }
+    if (names.contains(AgentTool.ASK_USER.getCode())) {
+      sections.add(AgentPrompt.USER_INPUT.text());
+    }
     sections.add(AgentPrompt.RESULT_RECOVERY.text());
     return String.join("\n\n", sections);
   }

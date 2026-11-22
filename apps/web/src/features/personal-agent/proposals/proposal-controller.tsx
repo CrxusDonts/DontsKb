@@ -21,6 +21,7 @@ import { ReviewPanel } from '../approval/review-panel';
 import { publishAgentWrite } from '../approval/write-recovery';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import { ProposalCard } from './proposal-card';
+import { UserInputCard } from './user-input-card';
 
 const approvalDrafts = new DraftStore();
 type Proposal = BackendComponents['schemas']['AgentProposal'];
@@ -98,16 +99,19 @@ function ProposalViewerInstance({
   );
   const inline = presentation === 'inline' || (presentation === 'responsive' && wide);
   const label =
-    proposal.kind === 'mcp_action'
-      ? '服务操作提案'
-      : proposal.kind === 'capture_note'
-        ? '收集条目提案'
-        : proposal.kind === 'document_create'
-          ? '新建页面提案'
-          : '文章修改提案';
+    proposal.kind === 'user_input'
+      ? '待你确认的问题'
+      : proposal.kind === 'mcp_action'
+        ? '服务操作提案'
+        : proposal.kind === 'capture_note'
+          ? '收集条目提案'
+          : proposal.kind === 'document_create'
+            ? '新建页面提案'
+            : '文章修改提案';
   const owner = useAccountId();
   const origin = getPlatform().apiOrigin;
   const key = JSON.stringify(['dontskb:agent-approval:v1', scope, proposal.id]);
+  const respondKey = key + ':respond';
   const [detail, setDetail] = useState<Awaited<ReturnType<PersonalAgentApi['proposal']>> | null>(null);
   const [pending, setPending] = useState<ApprovalDecision | null>(() => {
     try {
@@ -169,6 +173,7 @@ function ProposalViewerInstance({
       });
     if (settled) {
       localStorage.removeItem(key);
+      localStorage.removeItem(respondKey);
       setPending(null);
       setError(null);
     }
@@ -255,6 +260,69 @@ function ProposalViewerInstance({
         return;
       }
       setError('审批结果尚未确认，原操作已保留。请核实结果或按原操作重试。');
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function respond(
+    skipped: boolean,
+    answers: BackendComponents['schemas']['AgentUserInputAnswer'][],
+  ) {
+    const reviewSession = reviewHost?.session;
+    setBusy(true);
+    setError(null);
+    try {
+      if (!canDispatch(current.digest)) return;
+      const payloadKey = JSON.stringify({ digest: current.digest, skipped, answers });
+      let operationId: string | null = null;
+      try {
+        const saved = localStorage.getItem(respondKey);
+        if (saved) {
+          const parsed = JSON.parse(saved) as { operationId?: unknown; payloadKey?: unknown };
+          if (
+            typeof parsed.operationId === 'string' &&
+            /^[0-9a-f-]{36}$/i.test(parsed.operationId) &&
+            parsed.payloadKey === payloadKey
+          ) {
+            operationId = parsed.operationId;
+          }
+        }
+      } catch {
+        operationId = null;
+      }
+      if (!operationId) {
+        operationId = crypto.randomUUID();
+        localStorage.setItem(respondKey, JSON.stringify({ operationId, payloadKey }));
+      }
+      const result = await api.respond(current.id, operationId, current.digest, skipped, answers);
+      if (!isCurrent()) return;
+      acknowledged(result, reviewSession);
+      setDetail(value => {
+        if (!value) return value;
+        const nextProposal = value.proposal.receipt && !result.receipt ? value.proposal : result;
+        const nextUserInput =
+          value.userInput && result.status === 'applied' && !value.userInput.response
+            ? {
+                ...value.userInput,
+                response: {
+                  skipped,
+                  answers: skipped ? [] : answers,
+                  respondedAt: new Date().toISOString(),
+                },
+              }
+            : value.userInput;
+        return { ...value, proposal: nextProposal, userInput: nextUserInput };
+      });
+      void api
+        .proposal(current.id)
+        .then(fresh => {
+          if (isCurrent())
+            setDetail(previous => (previous?.proposal.receipt && !fresh.proposal.receipt ? previous : fresh));
+        })
+        .catch(() => {});
+    } catch {
+      if (!canDispatch(current.digest)) return;
+      setError('未能提交你的回复，请重试。');
     } finally {
       setBusy(false);
     }
@@ -468,22 +536,34 @@ function ProposalViewerInstance({
   }
   const content = (
     <>
-      <ProposalCard
-        proposal={current}
-        detail={detail}
-        status={status}
-        busy={busy}
-        onConfirm={() => void decide('confirm')}
-        onReject={() => void decide('reject')}
-        onAdjust={onAdjust ? () => onAdjust('请调整：') : undefined}
-        onVerify={() =>
-          void (pending && proposal.status === 'pending' && current.status === 'pending'
-            ? decide(pending.action)
-            : current.kind === 'mcp_action'
-              ? reconcile()
-              : reload())
-        }
-      />
+      {current.kind === 'user_input' ? (
+        <UserInputCard
+          proposal={current}
+          detail={detail}
+          status={status}
+          busy={busy}
+          onRespond={(skipped, answers) => void respond(skipped, answers)}
+          onReject={() => void decide('reject')}
+          onVerify={() => void reload()}
+        />
+      ) : (
+        <ProposalCard
+          proposal={current}
+          detail={detail}
+          status={status}
+          busy={busy}
+          onConfirm={() => void decide('confirm')}
+          onReject={() => void decide('reject')}
+          onAdjust={onAdjust ? () => onAdjust('请调整：') : undefined}
+          onVerify={() =>
+            void (pending && proposal.status === 'pending' && current.status === 'pending'
+              ? decide(pending.action)
+              : current.kind === 'mcp_action'
+                ? reconcile()
+                : reload())
+          }
+        />
+      )}
       {error && (
         <div className="px-3.5 pb-3 text-xs text-kb-danger">
           <p role="alert">{error}</p>

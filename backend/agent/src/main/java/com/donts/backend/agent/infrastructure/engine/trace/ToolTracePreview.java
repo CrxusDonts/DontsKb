@@ -245,6 +245,7 @@ public final class ToolTracePreview {
           extractTavily(input);
       case AgentToolNames.QUERY_CONNECTION, AgentToolNames.PREPARE_CONNECTION_ACTION ->
           firstText(input, FIELD_TOOL_NAME, FIELD_TOOL, FIELD_ACTION, FIELD_CONNECTION_ID);
+      case AgentToolNames.ASK_USER -> firstText(input, FIELD_TITLE);
       default -> isDocumentTool(name) ? extractDocument(input) : extractFallback(input);
     };
   }

@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.approval.ApprovalService;
+import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.content.DocumentCandidates;
 import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
@@ -16,6 +17,7 @@ import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
 import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.*;
+import com.donts.backend.agent.infrastructure.engine.approval.UserInputTools;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.*;
 import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools;
@@ -232,7 +234,8 @@ class UnifiedHarnessTest {
             "discard_document_candidate",
             "revise_document_artifact",
             "discard_document_artifact",
-            "read_execution_result"));
+            "read_execution_result",
+            "ask_user"));
     return names;
   }
 
@@ -351,7 +354,9 @@ class UnifiedHarnessTest {
         new com.donts.backend.agent.infrastructure.engine.context.ResultReadTool(
             mock(com.donts.backend.agent.application.material.ExecutionResults.class),
             Schedulers.immediate()),
-        null);
+        null,
+        new UserInputTools(
+            mock(ApprovalService.class), mock(ApprovalStore.class), Schedulers.immediate()));
   }
 
   Toolkit toolkit() {
@@ -372,6 +377,9 @@ class UnifiedHarnessTest {
             new com.donts.backend.agent.infrastructure.engine.context.ResultReadTool(
                     mock(com.donts.backend.agent.application.material.ExecutionResults.class),
                     Schedulers.immediate())
+                .toolkit(lease),
+            new UserInputTools(
+                    mock(ApprovalService.class), mock(ApprovalStore.class), Schedulers.immediate())
                 .toolkit(lease))) {
       source.getToolNames().forEach(name -> kit.registerAgentTool(source.getTool(name)));
     }

@@ -550,4 +550,40 @@ class OpenApiContractTest {
       assertThat(authMeHeaders.containsKey("X-Session-Expires-At")).isTrue();
     }
   }
+
+  @Test
+  void userInputProposalContractExposesRespondEndpointAndStructuredSchema() throws Exception {
+    try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {
+      Map<?, ?> api = new Yaml(new SafeConstructor(new LoaderOptions())).load(source);
+      Map<?, ?> paths = (Map<?, ?>) api.get("paths");
+      Map<?, ?> respondPath = (Map<?, ?>) paths.get("/api/v1/agent/proposals/{id}/respond");
+      assertThat(respondPath).isNotNull();
+      assertThat(respondPath.containsKey("post")).isTrue();
+
+      Map<?, ?> schemas = (Map<?, ?>) ((Map<?, ?>) api.get("components")).get("schemas");
+      Map<?, ?> proposal = (Map<?, ?>) schemas.get("AgentProposal");
+      Map<?, ?> proposalProps = (Map<?, ?>) proposal.get("properties");
+      assertThat((List<?>) ((Map<?, ?>) proposalProps.get("kind")).get("enum"))
+          .extracting(Object::toString)
+          .contains("user_input");
+
+      Map<?, ?> detail = (Map<?, ?>) schemas.get("AgentProposalDetail");
+      assertThat(((Map<?, ?>) detail.get("properties")).containsKey("userInput")).isTrue();
+      assertThat((List<?>) detail.get("required"))
+          .extracting(Object::toString)
+          .contains("userInput");
+
+      Map<?, ?> userInputDetail = (Map<?, ?>) schemas.get("AgentUserInputDetail");
+      assertThat(userInputDetail).isNotNull();
+      assertThat((List<?>) userInputDetail.get("required"))
+          .extracting(Object::toString)
+          .containsExactlyInAnyOrder("title", "context", "questions", "response");
+
+      Map<?, ?> respondRequest = (Map<?, ?>) schemas.get("AgentProposalRespondRequest");
+      assertThat(respondRequest).isNotNull();
+      assertThat((List<?>) respondRequest.get("required"))
+          .extracting(Object::toString)
+          .containsExactlyInAnyOrder("operationId", "digest", "skipped", "answers");
+    }
+  }
 }

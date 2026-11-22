@@ -416,11 +416,11 @@ export const TaskRow = memo(function TaskRow({
                   <p className="text-kb-fg-faint">这次没有读取页面或收集卡片。</p>
                 )}
               </section>
-              {task.proposals.some(p => p.receipt) && (
+              {task.proposals.some(p => p.receipt && p.kind !== 'user_input') && (
                 <section>
                   <h3>写入回执</h3>
                   {task.proposals
-                    .filter(p => p.receipt)
+                    .filter(p => p.receipt && p.kind !== 'user_input')
                     .map(p => (
                       <p key={p.id} className="break-all text-xs text-kb-fg-muted">
                         操作 {p.receipt?.operationId} · 结果修订 {p.receipt?.revision}

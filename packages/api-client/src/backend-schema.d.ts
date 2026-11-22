@@ -2216,6 +2216,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent/proposals/{id}/respond": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** agentRespondProposal */
+        post: operations["agentRespondProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent/operations/{operationId}": {
         parameters: {
             query?: never;
@@ -4967,7 +4984,7 @@ export interface components {
         };
         AgentOperationReceipt: {
             /** @enum {string} */
-            action: "document_edit" | "document_create" | "capture_note" | "mcp_action";
+            action: "document_edit" | "document_create" | "capture_note" | "mcp_action" | "user_input";
             targetId: string;
             operationId: string;
             /** Format: int64 */
@@ -4979,7 +4996,7 @@ export interface components {
             id: string;
             taskId: string;
             /** @enum {string} */
-            kind: "document_edit" | "document_create" | "capture_note" | "mcp_action";
+            kind: "document_edit" | "document_create" | "capture_note" | "mcp_action" | "user_input";
             /** @description 新建页面提案为服务端创建操作UUID，实际页面ID见确认回执的targetId；其他类型沿用目标资源标识。 */
             targetId: string;
             /** Format: int64 */
@@ -5005,6 +5022,7 @@ export interface components {
             changedBlockIds: string[];
             warnings: components["schemas"]["MarkdownWarning"][];
             artifacts: components["schemas"]["AgentArtifactReport"][];
+            userInput: components["schemas"]["AgentUserInputDetail"] | null;
         };
         AgentArtifactPage: {
             name: string;
@@ -5047,6 +5065,46 @@ export interface components {
             /** Format: uuid */
             operationId: string;
             digest: string;
+        };
+        AgentUserInputOption: {
+            id: string;
+            label: string;
+            description: string | null;
+            recommended: boolean;
+        };
+        AgentUserInputQuestion: {
+            id: string;
+            prompt: string;
+            /** @enum {string} */
+            selectionMode: "single" | "multiple";
+            required: boolean;
+            allowCustomInput: boolean;
+            customInputPlaceholder: string | null;
+            options: components["schemas"]["AgentUserInputOption"][];
+        };
+        AgentUserInputAnswer: {
+            questionId: string;
+            selectedOptionIds: string[];
+            customText?: string | null;
+        };
+        AgentUserInputResponse: {
+            skipped: boolean;
+            answers: components["schemas"]["AgentUserInputAnswer"][];
+            /** Format: date-time */
+            respondedAt: string;
+        };
+        AgentUserInputDetail: {
+            title: string;
+            context: string | null;
+            questions: components["schemas"]["AgentUserInputQuestion"][];
+            response: components["schemas"]["AgentUserInputResponse"] | null;
+        };
+        AgentProposalRespondRequest: {
+            /** Format: uuid */
+            operationId: string;
+            digest: string;
+            skipped: boolean;
+            answers: components["schemas"]["AgentUserInputAnswer"][];
         };
         AgentProposalResponse: {
             /** @constant */
@@ -10680,6 +10738,36 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AgentProposalDecision"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentProposalResponse"];
+                };
+            };
+            400: components["responses"]["Failure"];
+            401: components["responses"]["Failure"];
+            404: components["responses"]["Failure"];
+            409: components["responses"]["Failure"];
+        };
+    };
+    agentRespondProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentProposalRespondRequest"];
             };
         };
         responses: {

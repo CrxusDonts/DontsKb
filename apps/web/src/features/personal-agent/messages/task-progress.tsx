@@ -54,6 +54,7 @@ const tools: Record<string, string> = {
   plan_enter: '梳理任务目标',
   plan_write: '更新工作计划',
   load_skill_through_path: '加载技能',
+  ask_user: '向用户确认',
 };
 
 function label(action: string) {

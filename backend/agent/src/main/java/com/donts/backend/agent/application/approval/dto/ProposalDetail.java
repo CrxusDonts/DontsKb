@@ -21,6 +21,7 @@ import lombok.Builder;
  * @param changedBlockIds 已变更正文块的稳定标识列表
  * @param warnings        预览产生的内容损失或限制说明
  * @param artifacts       与提案绑定的完整作品及预览报告
+ * @param userInput       向用户确认的问题及已提交回复（仅user_input）
  */
 @JsonInclude(Include.ALWAYS)
 @Builder(toBuilder = true)
@@ -34,4 +35,5 @@ public record ProposalDetail(
     DocumentContent afterContent,
     List<String> changedBlockIds,
     List<MarkdownWarning> warnings,
-    List<ArtifactReport> artifacts) {}
+    List<ArtifactReport> artifacts,
+    UserInputDetail userInput) {}

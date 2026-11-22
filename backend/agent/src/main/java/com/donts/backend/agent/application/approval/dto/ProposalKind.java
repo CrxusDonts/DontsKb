@@ -26,7 +26,12 @@ public enum ProposalKind {
   /**
    * 外部服务操作。
    */
-  MCP_ACTION("mcp_action", "外部服务操作");
+  MCP_ACTION("mcp_action", "外部服务操作"),
+
+  /**
+   * 向用户确认。
+   */
+  USER_INPUT("user_input", "向用户确认");
 
   /**
    * 持久化与公开协议沿用的稳定编码。

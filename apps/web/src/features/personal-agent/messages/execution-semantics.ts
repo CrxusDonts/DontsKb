@@ -6,6 +6,7 @@ import {
   Globe,
   Image as ImageIcon,
   type LucideIcon,
+  MessageCircleQuestionMark,
   Plug,
   Search,
   Sparkles,
@@ -22,6 +23,7 @@ export type ToolIconCategory =
   | 'image'
   | 'file-pen'
   | 'plug'
+  | 'question'
   | 'sparkles';
 
 export interface ToolIconMeta {
@@ -39,6 +41,7 @@ const TOOL_ICON_MAP: Record<ToolIconCategory, LucideIcon> = {
   image: ImageIcon,
   'file-pen': FilePenLine,
   plug: Plug,
+  question: MessageCircleQuestionMark,
   sparkles: Sparkles,
 };
 
@@ -120,6 +123,8 @@ export function resolveToolIcon(toolName: string): ToolIconMeta {
     normalized.startsWith('mcp_')
   ) {
     category = 'plug';
+  } else if (normalized === 'ask_user') {
+    category = 'question';
   }
 
   return { category, Icon: TOOL_ICON_MAP[category] };

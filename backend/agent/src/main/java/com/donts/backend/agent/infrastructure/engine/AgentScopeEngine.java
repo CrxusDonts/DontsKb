@@ -16,6 +16,7 @@ import com.donts.backend.agent.application.task.port.AgentEngine;
 import com.donts.backend.agent.application.task.port.TaskRuntimeContext;
 import com.donts.backend.agent.domain.task.model.ConversationExchange;
 import com.donts.backend.agent.domain.task.model.TaskKind;
+import com.donts.backend.agent.infrastructure.engine.approval.UserInputTools;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalRequiredException;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
@@ -169,7 +170,9 @@ public class AgentScopeEngine implements AgentEngine {
   /** 标准 Agent Skills 服务（普通与沙箱任务共享）。 */
   private final AgentSkills agentSkills;
 
-  @Autowired
+  /** 向用户发起结构化确认的原生 HITL 工具。 */
+  private final UserInputTools userInputTools;
+
   public AgentScopeEngine(
       AgentModelProperties properties,
       PersonalMemoryStore personalMemory,
@@ -192,6 +195,55 @@ public class AgentScopeEngine implements AgentEngine {
       ToolResultProjection resultProjection,
       ResultReadTool resultReadTool,
       AgentSkills agentSkills) {
+    this(
+        properties,
+        personalMemory,
+        knowledgeTools,
+        mcpTools,
+        actionTools,
+        candidateTools,
+        artifactTools,
+        captureTools,
+        tavilyTools,
+        approvalResumption,
+        agentStateStore,
+        tasks,
+        agentBlockingScheduler,
+        modelFactory,
+        sandboxExecution,
+        capabilities,
+        modelSelections,
+        modelGate,
+        resultProjection,
+        resultReadTool,
+        agentSkills,
+        null);
+  }
+
+  @Autowired
+  public AgentScopeEngine(
+      AgentModelProperties properties,
+      PersonalMemoryStore personalMemory,
+      KnowledgeTools knowledgeTools,
+      McpTools mcpTools,
+      McpActionTools actionTools,
+      CandidateTools candidateTools,
+      ArtifactTools artifactTools,
+      CaptureTools captureTools,
+      TavilyTools tavilyTools,
+      ApprovalResumption approvalResumption,
+      AgentStateStore agentStateStore,
+      TaskRuntimeContext tasks,
+      Scheduler agentBlockingScheduler,
+      AgentModelFactory modelFactory,
+      SandboxExecution sandboxExecution,
+      CapabilityStore capabilities,
+      TaskModelSelections modelSelections,
+      AgentModelGate modelGate,
+      ToolResultProjection resultProjection,
+      ResultReadTool resultReadTool,
+      AgentSkills agentSkills,
+      UserInputTools userInputTools) {
     this.properties = properties;
     this.personalMemory = personalMemory;
     this.knowledgeTools = knowledgeTools;
@@ -213,6 +265,7 @@ public class AgentScopeEngine implements AgentEngine {
     this.resultProjection = resultProjection;
     this.resultReadTool = resultReadTool;
     this.agentSkills = agentSkills;
+    this.userInputTools = userInputTools;
   }
 
   @Override
@@ -596,6 +649,13 @@ public class AgentScopeEngine implements AgentEngine {
         toolkit.registerAgentTool(source.getTool(name));
       }
     }
+    if (snapshot.toolNames().contains(UserInputTools.ASK_USER)) {
+      if (userInputTools == null) {
+        throw new IllegalStateException("UserInputTools unavailable");
+      }
+      Toolkit userInput = userInputTools.toolkit(lease);
+      toolkit.registerAgentTool(userInput.getTool(UserInputTools.ASK_USER));
+    }
     if (snapshot.toolNames().contains(ResultReadTool.NAME)) {
       if (resultReadTool == null) {
         throw new IllegalStateException("Result reader unavailable");
@@ -637,8 +697,8 @@ public class AgentScopeEngine implements AgentEngine {
       result.set(answer.getResult().getTextContent());
     } else if (event instanceof RequireUserConfirmEvent pending) {
       prepareApproval(pending, lease, approval, external);
-    } else if (event instanceof RequireExternalExecutionEvent) {
-      external.set(true);
+    } else if (event instanceof RequireExternalExecutionEvent pending) {
+      handleExternalExecution(pending, lease, approval, external);
     } else if (event instanceof AllToolsDeniedEvent denied
         && trustedValidationDenial(lease, denied)) {
       // 可信系统校验拒绝的诊断已写回框架；允许原生循环继续修正，不能当作用户批准。
@@ -703,6 +763,31 @@ public class AgentScopeEngine implements AgentEngine {
       } else {
         throw new IllegalStateException("Tool ACL denied");
       }
+    }
+  }
+
+  private void handleExternalExecution(
+      RequireExternalExecutionEvent pending,
+      ExecutionLease lease,
+      AtomicBoolean approval,
+      AtomicBoolean external) {
+    boolean waitingUserInput = false;
+    boolean hasOtherExternal = false;
+    for (ToolUseBlock call : pending.getToolCalls()) {
+      if (UserInputTools.ASK_USER.equals(call.getName())) {
+        if (userInputTools != null && userInputTools.needsUserResponse(lease, call)) {
+          waitingUserInput = true;
+        } else {
+          hasOtherExternal = true;
+        }
+      } else {
+        hasOtherExternal = true;
+      }
+    }
+    if (waitingUserInput) {
+      approval.set(true);
+    } else if (hasOtherExternal) {
+      external.set(true);
     }
   }
 }

@@ -9,6 +9,11 @@ import com.donts.backend.agent.application.approval.dto.ProposalKind;
 import com.donts.backend.agent.application.approval.dto.ProposalResolution;
 import com.donts.backend.agent.application.approval.dto.ProposalStatus;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
+import com.donts.backend.agent.application.approval.dto.UserInputAnswer;
+import com.donts.backend.agent.application.approval.dto.UserInputContent;
+import com.donts.backend.agent.application.approval.dto.UserInputDetail;
+import com.donts.backend.agent.application.approval.dto.UserInputProtocol;
+import com.donts.backend.agent.application.approval.dto.UserInputResponse;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.capture.port.CaptureGrantStore;
 import com.donts.backend.agent.application.content.artifact.port.DocumentArtifactStore;
@@ -549,6 +554,162 @@ public class MybatisApprovalStore implements ApprovalStore {
   }
 
   @Override
+  @Transactional
+  public ProposalSummary prepareUserInput(
+      ExecutionLease lease, String call, UserInputContent content) {
+    if (lease.requireKind() != TaskKind.AGENT) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    UserInputContent normalized;
+    try {
+      normalized = UserInputProtocol.normalizeContent(content);
+    } catch (IllegalArgumentException e) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    return tasks.fenced(
+        lease,
+        () -> {
+          if (call == null || call.isBlank() || call.length() > 200) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+          }
+          String body = JsonUtils.toJson(normalized);
+          String digest = sha(body);
+          ProposalRow previous = mapper.byCall(lease.taskId(), lease.goalRevision(), call);
+          if (previous != null) {
+            if (ProposalKind.fromCode(previous.getKind()) != ProposalKind.USER_INPUT
+                || !previous.getDigest().equals(digest)) {
+              throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+            }
+            return previous.view();
+          }
+          if (mapper.count(lease.taskId()) >= 10) {
+            throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
+          }
+          ProposalRow row = new ProposalRow();
+          String proposalId = UUID.randomUUID().toString();
+          row.setId(proposalId);
+          row.setTaskId(lease.taskId());
+          row.setOwnerId(lease.ownerId());
+          row.setRunId(lease.runId());
+          row.setGoalRevision(lease.goalRevision());
+          row.setCallId(call);
+          row.setKind(ProposalKind.USER_INPUT.getCode());
+          row.setTargetId(proposalId);
+          row.setBaseRevision(0);
+          row.setSummary("向用户确认：" + normalized.title());
+          row.setDigest(digest);
+          row.setBody(body);
+          mapper.insertUserInput(row);
+          ProposalRow saved = require(lease.ownerId(), row.getId());
+          return saved.view();
+        });
+  }
+
+  @Override
+  public UserInputDetail userInput(String owner, String id) {
+    ProposalRow row = require(owner, id);
+    if (ProposalKind.fromCode(row.getKind()) != ProposalKind.USER_INPUT) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+    UserInputContent content = JsonUtils.fromJson(body(owner, id), UserInputContent.class);
+    UserInputResponse response =
+        row.getResponse() == null
+            ? null
+            : JsonUtils.fromJson(row.getResponse(), UserInputResponse.class);
+    return UserInputDetail.builder()
+        .title(content.title())
+        .context(content.context())
+        .questions(content.questions())
+        .response(response)
+        .build();
+  }
+
+  @Override
+  @Transactional
+  public ProposalSummary respondUserInput(
+      SessionReference session,
+      String id,
+      String operation,
+      String digest,
+      boolean skipped,
+      List<UserInputAnswer> answers) {
+    ProposalRow original = require(session.ownerId(), id);
+    TaskRow lockedTask = agents.task(session.ownerId(), original.getTaskId());
+    if (lockedTask == null
+        || agents.lockConversation(session.ownerId(), lockedTask.getConversationId()) == null) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    ProposalRow row = require(session.ownerId(), id);
+    if (ProposalKind.fromCode(row.getKind()) != ProposalKind.USER_INPUT
+        || digest == null
+        || !digest.equals(row.getDigest())) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+    UserInputContent content =
+        JsonUtils.fromJson(body(session.ownerId(), id), UserInputContent.class);
+    UserInputResponse normalizedNoTs =
+        UserInputProtocol.normalizeSubmission(content, skipped, answers, null);
+    String canonicalPayload =
+        JsonUtils.toJson(
+            Map.of("skipped", normalizedNoTs.skipped(), "answers", normalizedNoTs.answers()));
+    String submissionDigest = sha(digest + ":" + canonicalPayload);
+    ProposalRow previous = mapper.operation(session.ownerId(), operation);
+    if (previous != null
+        && (!previous.getId().equals(id)
+            || !mapper
+                .fingerprint(session.ownerId(), operation)
+                .equals(ApprovalAction.RESPOND.getCode() + ":" + submissionDigest))) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+    ProposalStatus status = ProposalStatus.fromCode(row.getStatus());
+    if (EnumSet.of(
+            ProposalStatus.APPLIED,
+            ProposalStatus.EXPIRED,
+            ProposalStatus.REJECTED,
+            ProposalStatus.CANCELLED)
+        .contains(status)) {
+      return row.view();
+    }
+    TaskRow task = agents.task(session.ownerId(), row.getTaskId());
+    validate(session, task, row, digest);
+    if (status != ProposalStatus.PENDING) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+    Instant now = Instant.now();
+    if (!row.getExpiresAt().isAfter(now)) {
+      mapper.record(
+          session.ownerId(), operation, id, ApprovalAction.RESPOND.getCode(), submissionDigest);
+      return fail(row, ProposalStatus.EXPIRED, REASON_PROPOSAL_EXPIRED);
+    }
+    UserInputResponse finalResponse =
+        normalizedNoTs.toBuilder().respondedAt(now.toString()).build();
+    OperationReceipt receipt =
+        OperationReceipt.builder()
+            .action(ProposalKind.USER_INPUT.getCode())
+            .targetId(row.getId())
+            .operationId(operation)
+            .revision(1L)
+            .resultHash(sha(canonicalPayload))
+            .changedBlockIds(List.of())
+            .build();
+    mapper.resolveWithResponse(
+        id,
+        ProposalStatus.APPLIED.getCode(),
+        JsonUtils.toJson(receipt),
+        JsonUtils.toJson(finalResponse));
+    mapper.record(
+        session.ownerId(), operation, id, ApprovalAction.RESPOND.getCode(), submissionDigest);
+    if (!mapper.pending(task.getId(), task.getGoalRevision())) {
+      agents.requeue(task.getId());
+      if (queueSignal != null) {
+        queueSignal.afterCommitWake();
+      }
+    }
+    events.appendTask(agents.task(session.ownerId(), task.getId()), ConversationEventKind.RESULT);
+    return require(session.ownerId(), id).view();
+  }
+
+  @Override
   public List<ProposalResolution> resolutions(ExecutionLease lease) {
     TaskRow task = agents.task(lease.ownerId(), lease.taskId());
     if (task == null) {
@@ -559,7 +720,11 @@ public class MybatisApprovalStore implements ApprovalStore {
         .map(
             row ->
                 new ProposalResolution(
-                    row.getCallId(), row.getGoalRevision(), row.getStatus(), row.view().receipt()))
+                    row.getCallId(),
+                    row.getGoalRevision(),
+                    row.getStatus(),
+                    row.view().receipt(),
+                    row.getResponse()))
         .toList();
   }
 

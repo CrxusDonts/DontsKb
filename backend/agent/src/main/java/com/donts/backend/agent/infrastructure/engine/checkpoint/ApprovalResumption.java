@@ -2,8 +2,12 @@ package com.donts.backend.agent.infrastructure.engine.checkpoint;
 
 import com.donts.backend.agent.application.approval.dto.ProposalResolution;
 import com.donts.backend.agent.application.approval.dto.ProposalStatus;
+import com.donts.backend.agent.application.approval.dto.UserInputContent;
+import com.donts.backend.agent.application.approval.dto.UserInputProtocol;
+import com.donts.backend.agent.application.approval.dto.UserInputResponse;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentTool;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
@@ -92,13 +96,30 @@ public class ApprovalResumption {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
     // 4. 外部执行阶段只注入匹配callId的正式回执，不在框架中重放业务写入。
+    ArrayList<ContentBlock> blocks = externalResultBlocks(lease, pending, resolutions);
+    Msg receipts = Msg.builder().role(MsgRole.TOOL).name("DontsKb").content(blocks).build();
+    return List.of(receipts);
+  }
+
+  private ArrayList<ContentBlock> externalResultBlocks(
+      ExecutionLease lease,
+      List<ToolUseBlock> pending,
+      Map<String, ProposalResolution> resolutions) {
     ArrayList<ContentBlock> blocks = new ArrayList<ContentBlock>();
     for (ToolUseBlock call : pending) {
-      if (!Set.of(CaptureTools.CREATE, McpActionTools.PREPARE, DocumentTool.REQUEST.getCode())
+      if (!Set.of(
+              CaptureTools.CREATE,
+              McpActionTools.PREPARE,
+              DocumentTool.REQUEST.getCode(),
+              AgentToolNames.ASK_USER)
           .contains(call.getName())) {
         throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
       }
       ProposalResolution resolution = resolutions.get(call.getId());
+      if (AgentToolNames.ASK_USER.equals(call.getName())) {
+        blocks.add(userInputResultBlock(lease, call, resolution));
+        continue;
+      }
       if (resolution == null || resolution.receipt() == null) {
         throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
       }
@@ -106,8 +127,29 @@ public class ApprovalResumption {
           JsonUtils.toJson(Map.of("status", resolution.status(), "receipt", resolution.receipt()));
       blocks.add(ToolResultBlock.text(receiptJson).withIdAndName(call.getId(), call.getName()));
     }
-    Msg receipts = Msg.builder().role(MsgRole.TOOL).name("DontsKb").content(blocks).build();
-    return List.of(receipts);
+    return blocks;
+  }
+
+  private ContentBlock userInputResultBlock(
+      ExecutionLease lease, ToolUseBlock call, ProposalResolution resolution) {
+    if (resolution == null) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+    if (ProposalStatus.findByCode(resolution.status())
+        .filter(ProposalStatus::isUnresolved)
+        .isPresent()) {
+      throw new ApprovalRequiredException();
+    }
+    if (resolution.receipt() == null || resolution.response() == null) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+    UserInputContent content =
+        JsonUtils.fromJson(
+            approvals.body(lease.ownerId(), resolution.receipt().targetId()),
+            UserInputContent.class);
+    UserInputResponse response = JsonUtils.fromJson(resolution.response(), UserInputResponse.class);
+    String resultJson = UserInputProtocol.formatToolResult(content, response);
+    return ToolResultBlock.text(resultJson).withIdAndName(call.getId(), call.getName());
   }
 
   private Msg confirmation(

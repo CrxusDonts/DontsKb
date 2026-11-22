@@ -6,6 +6,7 @@ import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.content.artifact.DocumentArtifacts;
 import com.donts.backend.agent.application.content.artifact.dto.ArtifactReport;
 import com.donts.backend.agent.interfaces.http.approval.dto.ProposalDecisionRequest;
+import com.donts.backend.agent.interfaces.http.approval.dto.ProposalRespondRequest;
 import com.donts.backend.common.dto.ApiResponse;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
@@ -67,6 +68,21 @@ public class ApprovalController {
     SessionReference session = identity.capture();
     ProposalSummary proposal =
         approvals.reject(session, id, request.operationId(), request.digest());
+    return ApiResponse.success(proposal);
+  }
+
+  @PostMapping("/proposals/{id}/respond")
+  public ApiResponse<ProposalSummary> respond(
+      @PathVariable String id, @RequestBody ProposalRespondRequest request) {
+    SessionReference session = identity.capture();
+    ProposalSummary proposal =
+        approvals.respond(
+            session,
+            id,
+            request.operationId(),
+            request.digest(),
+            request.skipped(),
+            request.answers());
     return ApiResponse.success(proposal);
   }
 

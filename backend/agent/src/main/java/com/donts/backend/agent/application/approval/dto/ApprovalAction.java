@@ -22,7 +22,12 @@ public enum ApprovalAction {
   /**
    * 核实未知外部操作。
    */
-  RECONCILE("reconcile", "核实未知外部操作");
+  RECONCILE("reconcile", "核实未知外部操作"),
+
+  /**
+   * 提交确认回复。
+   */
+  RESPOND("respond", "提交确认回复");
 
   /**
    * 持久化审计记录使用的稳定编码。
