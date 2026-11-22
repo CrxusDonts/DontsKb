@@ -1,6 +1,5 @@
 package com.donts.backend.agent.infrastructure.persistence.skill;
 
-import com.donts.backend.agent.application.skill.dto.AgentSkillFile;
 import com.donts.backend.agent.application.skill.dto.AgentSkillFileSummary;
 import com.donts.backend.agent.application.skill.dto.AgentSkillSummary;
 import com.donts.backend.agent.application.skill.dto.StoredAgentSkill;
@@ -29,8 +28,17 @@ public class AgentSkillRow {
   /** 完整 SKILL.md 文本。 */
   private String skillMd;
 
-  /** 附带文件 JSON 数组文本。 */
-  private String filesJson;
+  /** 附带文件元数据清单 JSON 数组文本。 */
+  private String fileManifest;
+
+  /** 私有对象存储中的技能 ZIP bundle 资产 ID。 */
+  private String bundleAssetId;
+
+  /** 技能 ZIP bundle 的 SHA-256 摘要。 */
+  private String bundleSha256;
+
+  /** 技能 ZIP bundle 的字节大小。 */
+  private int bundleSize;
 
   /** 是否启用。 */
   private boolean enabled;
@@ -52,17 +60,17 @@ public class AgentSkillRow {
 
   /** 投影为应用层不可变技能记录。 */
   public StoredAgentSkill toStored() {
-    List<AgentSkillFile> files =
-        filesJson == null || filesJson.isBlank()
-            ? List.of()
-            : List.of(JsonUtils.fromJson(filesJson, AgentSkillFile[].class));
+    List<AgentSkillFileSummary> manifest = parseManifest();
     return StoredAgentSkill.builder()
         .id(id)
         .ownerId(ownerId)
         .name(name)
         .description(description)
         .skillMd(skillMd)
-        .files(files)
+        .fileManifest(manifest)
+        .bundleAssetId(bundleAssetId)
+        .bundleSha256(bundleSha256)
+        .bundleSize(bundleSize)
         .enabled(enabled)
         .sourceKind(sourceKind)
         .sourceRef(sourceRef)
@@ -74,10 +82,7 @@ public class AgentSkillRow {
 
   /** 投影为不含 SKILL.md 与附带文件正文的应用层摘要视图。 */
   public AgentSkillSummary toSummary() {
-    List<AgentSkillFileSummary> fileSummaries =
-        filesJson == null || filesJson.isBlank()
-            ? List.of()
-            : List.of(JsonUtils.fromJson(filesJson, AgentSkillFileSummary[].class));
+    List<AgentSkillFileSummary> fileSummaries = parseManifest();
     return AgentSkillSummary.builder()
         .id(id)
         .name(name)
@@ -92,5 +97,11 @@ public class AgentSkillRow {
         .createdAt(createdAt)
         .updatedAt(updatedAt)
         .build();
+  }
+
+  private List<AgentSkillFileSummary> parseManifest() {
+    return fileManifest == null || fileManifest.isBlank()
+        ? List.of()
+        : List.of(JsonUtils.fromJson(fileManifest, AgentSkillFileSummary[].class));
   }
 }

@@ -306,7 +306,9 @@ public final class SkillArchiveReader {
         throw new BusinessException(ErrorCode.INVALID_INPUT);
       }
       skillUncompressed += fileBytes.length;
-      attached.add(new AgentSkillFileInput(relPath, decoded.get()));
+      attached.add(
+          new AgentSkillFileInput(
+              SkillContentValidator.validateRelativePath(relPath), decoded.get()));
     }
     if (skillMd == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);

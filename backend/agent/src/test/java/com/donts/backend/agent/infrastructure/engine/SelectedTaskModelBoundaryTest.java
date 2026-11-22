@@ -13,12 +13,18 @@ import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
 import com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel;
 import com.donts.backend.agent.infrastructure.execution.task.AgentModelGate;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import io.agentscope.core.model.ChatResponse;
 import io.agentscope.core.model.Model;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.Hooks;
 import reactor.core.publisher.Mono;
 
 class SelectedTaskModelBoundaryTest {
@@ -93,5 +99,51 @@ class SelectedTaskModelBoundaryTest {
       verifyNoInteractions(factory);
       verify(selections).endRequest(any(), eq("request"));
     }
+  }
+
+  @ParameterizedTest
+  @EnumSource(
+      value = ErrorCode.class,
+      names = {"AGENT_LEASE_LOST", "UNAUTHENTICATED"})
+  void endRequestLeaseOrSessionLossDuringFinallyDoesNotDropErrors(ErrorCode errorCode) {
+    var selections = mock(TaskModelSelections.class);
+    var factory = mock(AgentModelFactory.class);
+    var binding =
+        ModelRequestBinding.builder()
+            .requestId("req-lease-loss")
+            .dispatchAllowed(true)
+            .options(new ModelExecutionOptions(null, 16384, 180))
+            .remaining(new ExecutionBudgetRemaining(600000, 100))
+            .build();
+    when(selections.beginRequest(any(), anyString(), anyBoolean())).thenReturn(binding);
+    doThrow(new BusinessException(errorCode))
+        .when(selections)
+        .endRequest(any(), eq("req-lease-loss"));
+
+    var expected = new ChatResponse("chunk", List.of(), null, null, null);
+    var raw = mock(Model.class);
+    when(raw.stream(anyList(), any(), any()))
+        .thenReturn(Flux.just(expected).concatWith(Flux.never()));
+    when(factory.createBound(binding)).thenReturn(raw);
+
+    var model =
+        new SelectedTaskModel(
+            selections, factory, ExecutionLease.builder().taskId("task-1").build());
+    model.setModelGate(new AgentModelGate());
+
+    List<Throwable> dropped = new CopyOnWriteArrayList<>();
+    Hooks.onErrorDropped(dropped::add);
+    try {
+      List<ChatResponse> responses =
+          model.stream(List.of(), List.of(), null)
+              .take(1)
+              .collectList()
+              .block(Duration.ofSeconds(2));
+      assertThat(responses).containsExactly(expected);
+    } finally {
+      Hooks.resetOnErrorDropped();
+    }
+    assertThat(dropped).isEmpty();
+    verify(selections).endRequest(any(), eq("req-lease-loss"));
   }
 }

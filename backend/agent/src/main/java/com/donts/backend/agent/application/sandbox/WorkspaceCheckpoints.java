@@ -5,6 +5,7 @@ import com.donts.backend.agent.application.sandbox.port.*;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.FencedExecutionHistory;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
+import com.donts.backend.agent.infrastructure.sandbox.ArchiveRestoreTarget;
 import com.donts.backend.asset.api.*;
 import com.donts.backend.asset.api.placement.*;
 import com.donts.backend.common.error.*;
@@ -359,19 +360,48 @@ public class WorkspaceCheckpoints {
     tasks.fenced(lease, () -> recoverable(lease));
   }
 
-  public Optional<List<WorkspaceFile>> restore(ExecutionLease lease) {
-    Optional<CheckpointView> latest = tasks.fenced(lease, () -> recoverable(lease));
-    if (latest.isEmpty()) {
+  /** 为开启出网权限的沙箱准备短时只读预签名工作区归档恢复目标。 */
+  public Optional<ArchiveRestoreTarget> preparePresignedRestore(ExecutionLease lease) {
+    Optional<CheckpointView> resolved = resolveRestorableCheckpoint(lease);
+    if (resolved.isEmpty()) {
       return Optional.empty();
     }
-    CheckpointView view = latest.get();
-    if (!CheckpointState.SAVED.getCode().equals(view.state())
-        || !view.expiresAt().isAfter(clock.instant())) {
-      throw new SandboxFailure(SandboxFailureCode.WORKSPACE_CHECKPOINT_EXPIRED);
+    CheckpointView view = resolved.get();
+    if (view.temporaryObjectId() == null
+        || view.size() <= 0
+        || view.size() > 6_291_456L
+        || view.sha256() == null
+        || view.sha256().isBlank()) {
+      return Optional.empty();
     }
-    if (!Objects.equals(view.templateId(), sandboxes.template(lease.ownerId(), lease.taskId()))) {
+    Optional<AssetApi.PresignedDownload> presigned;
+    try {
+      presigned =
+          maintenance()
+              .presignTemporaryRead(
+                  lease.ownerId(), view.temporaryObjectId(), Duration.ofSeconds(60));
+    } catch (BusinessException unavailable) {
+      if (unavailable.getCode() == ErrorCode.NOT_FOUND) {
+        throw new SandboxFailure(SandboxFailureCode.WORKSPACE_CHECKPOINT_UNAVAILABLE);
+      }
+      throw unavailable;
+    }
+    if (presigned.isEmpty()) {
+      return Optional.empty();
+    }
+    AssetApi.PresignedDownload download = presigned.get();
+    if (download.size() != view.size() || !download.sha256().equalsIgnoreCase(view.sha256())) {
       throw new SandboxFailure(SandboxFailureCode.WORKSPACE_CHECKPOINT_INVALID);
     }
+    return Optional.of(new ArchiveRestoreTarget(download.url(), view.size(), view.sha256()));
+  }
+
+  public Optional<List<WorkspaceFile>> restore(ExecutionLease lease) {
+    Optional<CheckpointView> resolved = resolveRestorableCheckpoint(lease);
+    if (resolved.isEmpty()) {
+      return Optional.empty();
+    }
+    CheckpointView view = resolved.get();
     AssetApi.AssetDownload data;
     try {
       data = maintenance().readTemporary(lease.ownerId(), view.temporaryObjectId());
@@ -386,6 +416,22 @@ public class WorkspaceCheckpoints {
       throw new SandboxFailure(SandboxFailureCode.WORKSPACE_CHECKPOINT_INVALID);
     }
     return Optional.of(archives.unpack(bytes));
+  }
+
+  private Optional<CheckpointView> resolveRestorableCheckpoint(ExecutionLease lease) {
+    Optional<CheckpointView> latest = tasks.fenced(lease, () -> recoverable(lease));
+    if (latest.isEmpty()) {
+      return Optional.empty();
+    }
+    CheckpointView view = latest.get();
+    if (!CheckpointState.SAVED.getCode().equals(view.state())
+        || !view.expiresAt().isAfter(clock.instant())) {
+      throw new SandboxFailure(SandboxFailureCode.WORKSPACE_CHECKPOINT_EXPIRED);
+    }
+    if (!Objects.equals(view.templateId(), sandboxes.template(lease.ownerId(), lease.taskId()))) {
+      throw new SandboxFailure(SandboxFailureCode.WORKSPACE_CHECKPOINT_INVALID);
+    }
+    return Optional.of(view);
   }
 
   public void expireDue() {

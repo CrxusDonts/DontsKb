@@ -7,11 +7,11 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
 class MigrationBaselineContractTest {
   @Test
-  void packagesTheFreshDatabaseBaselineOnly() throws Exception {
+  void packagesTheFreshDatabaseBaselineAndCurrentIncrementalMigrations() throws Exception {
     var resources =
         new PathMatchingResourcePatternResolver().getResources("classpath*:db/migration/V*__*.sql");
     assertThat(resources)
         .extracting(resource -> resource.getFilename())
-        .containsExactlyInAnyOrder("V1__initial_schema.sql");
+        .containsExactlyInAnyOrder("V1__initial_schema.sql", "V2__agent_skill_r2_bundle.sql");
   }
 }

@@ -1,8 +1,6 @@
 package com.donts.backend.agent.infrastructure.engine.skill;
 
 import com.donts.backend.agent.application.skill.AgentSkills;
-import com.donts.backend.agent.application.skill.dto.AgentSkillDetail;
-import com.donts.backend.agent.application.skill.dto.AgentSkillFile;
 import com.donts.backend.agent.application.skill.dto.FrozenSkill;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.skill.AgentSkill;
@@ -15,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -37,6 +36,14 @@ public final class UserSkillRepository
 
   /** 本次任务是否启用了沙箱环境。 */
   private final boolean sandboxEnabled;
+
+  /** 可选技能访问通知回调（沙箱任务用于在工具访问时触发按需挂载）。 */
+  private final Consumer<String> onSkillAccessed;
+
+  public UserSkillRepository(
+      AgentSkills skills, String ownerId, List<FrozenSkill> frozen, boolean sandboxEnabled) {
+    this(skills, ownerId, frozen, sandboxEnabled, null);
+  }
 
   @Override
   public List<AgentSkill> getAllSkills(RuntimeContext context) {
@@ -70,24 +77,22 @@ public final class UserSkillRepository
         if (path == null || path.isBlank()) {
           return Optional.empty();
         }
-        Optional<AgentSkillDetail> resolved = skills.resolveForRuntime(ownerId, target);
-        if (resolved.isEmpty()) {
+        Optional<String> content = skills.readRuntimeFile(ownerId, target, path);
+        if (content.isEmpty()) {
           return Optional.empty();
         }
-        AgentSkillDetail detail = resolved.get();
-        if (MAIN.equals(path)) {
-          String body = detail.skillMd();
-          if (sandboxEnabled && target.hasFiles()) {
-            body = body + "\n\n> 沙箱只读附带文件目录：/home/user/workspace/skills/" + target.name() + "/\n";
-          }
+        notifyAccessed(target.name());
+        if (MAIN.equals(path) && sandboxEnabled && target.hasFiles()) {
+          String body =
+              content.get()
+                  + "\n\n> 沙箱只读附带文件目录：/home/user/workspace/skills/"
+                  + target.name()
+                  + "/（目录名为技能名 "
+                  + target.name()
+                  + "，不含 _dontskb-agent-skills-v1 后缀）\n";
           return Optional.of(body);
         }
-        for (AgentSkillFile file : detail.files()) {
-          if (file.path().equals(path)) {
-            return Optional.of(file.content());
-          }
-        }
-        return Optional.empty();
+        return content;
       }
 
       @Override
@@ -97,18 +102,19 @@ public final class UserSkillRepository
 
       @Override
       public List<String> list() {
-        Optional<AgentSkillDetail> resolved = skills.resolveForRuntime(ownerId, target);
-        if (resolved.isEmpty()) {
-          return List.of();
+        List<String> files = skills.listRuntimeFiles(ownerId, target);
+        if (!files.isEmpty()) {
+          notifyAccessed(target.name());
         }
-        List<String> paths = new ArrayList<>();
-        paths.add(MAIN);
-        for (AgentSkillFile file : resolved.get().files()) {
-          paths.add(file.path());
-        }
-        return List.copyOf(paths);
+        return files;
       }
     };
+  }
+
+  private void notifyAccessed(String skillName) {
+    if (onSkillAccessed != null) {
+      onSkillAccessed.accept(skillName);
+    }
   }
 
   @Override

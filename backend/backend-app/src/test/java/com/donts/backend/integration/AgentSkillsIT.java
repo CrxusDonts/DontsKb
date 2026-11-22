@@ -3,6 +3,9 @@ package com.donts.backend.integration;
 import static org.assertj.core.api.Assertions.*;
 import static org.awaitility.Awaitility.await;
 
+import com.donts.backend.agent.application.skill.SkillBundleArchive;
+import com.donts.backend.agent.application.skill.dto.AgentSkillFile;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -171,7 +174,7 @@ class AgentSkillsIT extends BackendTestSupport {
 
   @Test
   void flywayV9CrudImportsOptimisticLockIsolationAndTaskMountingWorkEndToEnd() throws Exception {
-    // 1. 核验 Flyway 基线技能表存在且已清理废弃代码作品表
+    // 1. 核验 Flyway V2 技能表结构存在、无 files_json、且已清理废弃代码作品表
     try (Connection conn = database();
         PreparedStatement ps =
             conn.prepareStatement(
@@ -184,6 +187,21 @@ class AgentSkillsIT extends BackendTestSupport {
         }
       }
       assertThat(tables).containsExactlyInAnyOrder("agent_skills", "agent_skill_preferences");
+    }
+    try (Connection conn = database();
+        PreparedStatement ps =
+            conn.prepareStatement(
+                "SELECT column_name FROM information_schema.columns WHERE table_schema='public' "
+                    + "AND table_name='agent_skills'")) {
+      List<String> columns = new ArrayList<>();
+      try (ResultSet rs = ps.executeQuery()) {
+        while (rs.next()) {
+          columns.add(rs.getString(1));
+        }
+      }
+      assertThat(columns)
+          .doesNotContain("files_json")
+          .contains("file_manifest", "bundle_asset_id", "bundle_sha256", "bundle_size");
     }
 
     // 2. 未认证返回 401；内置技能列表、详情、按账号偏好开关、只读保护
@@ -266,6 +284,36 @@ class AgentSkillsIT extends BackendTestSupport {
     assertThat(created.get("revision").asLong()).isEqualTo(1L);
     assertThat(created.get("fileCount").asInt()).isEqualTo(1);
 
+    // 核验 R2/SeaweedFS bundle 资产已落库且原始 ZIP 字节、摘要及清单完全一致
+    String bundleAssetIdV1;
+    String bundleSha256V1;
+    int bundleSizeV1;
+    try (Connection conn = database();
+        PreparedStatement ps =
+            conn.prepareStatement(
+                "SELECT bundle_asset_id, bundle_sha256, bundle_size, file_manifest::text "
+                    + "FROM agent_skills WHERE id = ?")) {
+      ps.setString(1, skillId);
+      try (ResultSet rs = ps.executeQuery()) {
+        assertThat(rs.next()).isTrue();
+        bundleAssetIdV1 = rs.getString(1);
+        bundleSha256V1 = rs.getString(2);
+        bundleSizeV1 = rs.getInt(3);
+        String manifestJson = rs.getString(4);
+        assertThat(bundleAssetIdV1).isNotBlank();
+        assertThat(bundleSha256V1).matches("[0-9a-f]{64}");
+        assertThat(bundleSizeV1).isPositive();
+        assertThat(manifestJson).contains("references/rubric.md");
+      }
+    }
+    HttpResponse<byte[]> bundleContentV1 = downloadAssetBytes(aliceToken, bundleAssetIdV1);
+    assertThat(bundleContentV1.statusCode()).isEqualTo(200);
+    assertThat(bundleContentV1.body()).hasSize(bundleSizeV1);
+    assertThat(ContentDigests.sha256(bundleContentV1.body())).isEqualTo(bundleSha256V1);
+    assertThat(SkillBundleArchive.unpackAttachedFiles(bundleContentV1.body()))
+        .extracting(AgentSkillFile::path, AgentSkillFile::content)
+        .containsExactly(tuple("references/rubric.md", "# 评分标准\n"));
+
     // 跨账号隔离：bob 访问/编辑/开关/删除均 404
     assertThat(request("GET", "/api/v1/agent/skills/" + skillId, bobToken, null).statusCode())
         .isEqualTo(404);
@@ -307,6 +355,24 @@ class AgentSkillsIT extends BackendTestSupport {
     assertThat(responseData(updatedResp).get("revision").asLong()).isEqualTo(2L);
     assertThat(responseData(updatedResp).get("enabled").asBoolean()).isFalse();
 
+    // 更新成功后替换为新 bundle 资产，旧 bundle 资产从 PG 与 SeaweedFS 清理
+    String bundleAssetIdV2;
+    try (Connection conn = database();
+        PreparedStatement ps =
+            conn.prepareStatement("SELECT bundle_asset_id FROM agent_skills WHERE id = ?")) {
+      ps.setString(1, skillId);
+      try (ResultSet rs = ps.executeQuery()) {
+        assertThat(rs.next()).isTrue();
+        bundleAssetIdV2 = rs.getString(1);
+      }
+    }
+    assertThat(bundleAssetIdV2).isNotEqualTo(bundleAssetIdV1);
+    assertThat(countAssetRows(bundleAssetIdV1)).isZero();
+    assertThat(countAssetRows(bundleAssetIdV2)).isEqualTo(1);
+    assertThat(downloadAssetBytes(aliceToken, bundleAssetIdV1).statusCode()).isEqualTo(404);
+    assertThat(downloadAssetBytes(aliceToken, bundleAssetIdV2).statusCode()).isEqualTo(200);
+
+    long assetsBeforeConflict = countAllAssets();
     HttpResponse<String> conflictResp =
         request(
             "PUT",
@@ -316,6 +382,7 @@ class AgentSkillsIT extends BackendTestSupport {
     assertThat(conflictResp.statusCode()).isEqualTo(409);
     assertThat(JSON.readTree(conflictResp.body()).get("code").asString())
         .isEqualTo("revision_conflict");
+    assertThat(countAllAssets()).isEqualTo(assetsBeforeConflict);
 
     // 4. 文件导入（.md & .zip）+ URL 导入 + SSRF 拒绝
     String mdImportContent = "---\nname: md-upload-skill\ndescription: 单文件 Markdown 导入。\n---\n内容";
@@ -381,6 +448,22 @@ class AgentSkillsIT extends BackendTestSupport {
     assertThat(repoImported.get("name").asString()).isEqualTo("diagram-it");
     assertThat(repoImported.get("fileCount").asInt()).isEqualTo(2);
     assertThat(repoImported.get("description").asString().length()).isGreaterThan(512);
+    JsonNode repoFetched =
+        responseData(
+            request(
+                "GET",
+                "/api/v1/agent/skills/" + repoImported.get("id").asString(),
+                aliceToken,
+                null));
+    assertThat(repoFetched.get("files")).hasSize(2);
+    assertThat(repoFetched.get("files").get(0).get("path").asString())
+        .isEqualTo("assets/card.html");
+    assertThat(repoFetched.get("files").get(0).get("content").asString())
+        .isEqualTo("<svg><rect/></svg>");
+    assertThat(repoFetched.get("files").get(1).get("path").asString())
+        .isEqualTo("scripts/render.py");
+    assertThat(repoFetched.get("files").get(1).get("content").asString())
+        .isEqualTo("print('diagram')\n");
 
     // 非回环内网地址仍然被 SSRF 防护拒绝
     assertThat(
@@ -519,13 +602,46 @@ class AgentSkillsIT extends BackendTestSupport {
         .contains("weekly-review")
         .contains("technical-writing");
 
-    // 6. 删除自定义技能并返回 data: null，之后 GET 404
+    // 6. 删除自定义技能并返回 data: null，之后 GET 404 且清理对应 bundle 资产
     HttpResponse<String> deleteResp =
         request("DELETE", "/api/v1/agent/skills/" + skillId, aliceToken, null);
     assertThat(deleteResp.statusCode()).isEqualTo(200);
     assertThat(responseData(deleteResp).isNull()).isTrue();
     assertThat(request("GET", "/api/v1/agent/skills/" + skillId, aliceToken, null).statusCode())
         .isEqualTo(404);
+    assertThat(countAssetRows(bundleAssetIdV2)).isZero();
+    assertThat(downloadAssetBytes(aliceToken, bundleAssetIdV2).statusCode()).isEqualTo(404);
+  }
+
+  private static HttpResponse<byte[]> downloadAssetBytes(String token, String assetId)
+      throws Exception {
+    HttpRequest req =
+        HttpRequest.newBuilder(URI.create(origin + "/api/v1/assets/" + assetId + "/content"))
+            .timeout(Duration.ofSeconds(15))
+            .header("Authorization", "Bearer " + token)
+            .GET()
+            .build();
+    return HTTP.send(req, HttpResponse.BodyHandlers.ofByteArray());
+  }
+
+  private static long countAssetRows(String assetId) throws Exception {
+    try (Connection conn = database();
+        PreparedStatement ps = conn.prepareStatement("SELECT count(*) FROM assets WHERE id = ?")) {
+      ps.setString(1, assetId);
+      try (ResultSet rs = ps.executeQuery()) {
+        rs.next();
+        return rs.getLong(1);
+      }
+    }
+  }
+
+  private static long countAllAssets() throws Exception {
+    try (Connection conn = database();
+        PreparedStatement ps = conn.prepareStatement("SELECT count(*) FROM assets");
+        ResultSet rs = ps.executeQuery()) {
+      rs.next();
+      return rs.getLong(1);
+    }
   }
 
   private static void configurePersonalModel(String token) throws Exception {

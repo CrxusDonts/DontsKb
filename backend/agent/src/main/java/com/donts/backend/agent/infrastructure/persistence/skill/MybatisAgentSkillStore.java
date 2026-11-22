@@ -20,8 +20,8 @@ import org.springframework.stereotype.Repository;
 /** 用户自定义技能与内置技能偏好的 MyBatis 存储适配器。 */
 @Repository
 public class MybatisAgentSkillStore implements AgentSkillStore {
-  /** 允许的 files_json 序列化 UTF-8 字节上限（16 MiB，对齐 V11 约束）。 */
-  private static final int MAX_FILES_JSON_BYTES = 16 * 1024 * 1024;
+  /** 允许的 file_manifest 序列化 UTF-8 字节上限（256 KiB，对齐 V2 CHECK 约束）。 */
+  private static final int MAX_FILE_MANIFEST_BYTES = 262_144;
 
   /** 账号级咨询锁作用域。 */
   private static final String LOCK_SCOPE = "agent.skill";
@@ -77,7 +77,7 @@ public class MybatisAgentSkillStore implements AgentSkillStore {
 
   @Override
   public boolean insert(StoredAgentSkill skill) {
-    String filesJson = encodeBoundedFilesJson(skill);
+    String fileManifest = encodeBoundedManifest(skill);
     try {
       return mapper.insert(
               skill.id(),
@@ -85,7 +85,10 @@ public class MybatisAgentSkillStore implements AgentSkillStore {
               skill.name(),
               skill.description(),
               skill.skillMd(),
-              filesJson,
+              fileManifest,
+              skill.bundleAssetId(),
+              skill.bundleSha256(),
+              skill.bundleSize(),
               skill.enabled(),
               skill.sourceKind(),
               skill.sourceRef(),
@@ -100,7 +103,7 @@ public class MybatisAgentSkillStore implements AgentSkillStore {
 
   @Override
   public boolean update(StoredAgentSkill skill, long expectedRevision) {
-    String filesJson = encodeBoundedFilesJson(skill);
+    String fileManifest = encodeBoundedManifest(skill);
     try {
       return mapper.update(
               skill.ownerId(),
@@ -108,7 +111,10 @@ public class MybatisAgentSkillStore implements AgentSkillStore {
               skill.name(),
               skill.description(),
               skill.skillMd(),
-              filesJson,
+              fileManifest,
+              skill.bundleAssetId(),
+              skill.bundleSha256(),
+              skill.bundleSize(),
               skill.enabled(),
               skill.revision(),
               expectedRevision,
@@ -119,12 +125,12 @@ public class MybatisAgentSkillStore implements AgentSkillStore {
     }
   }
 
-  private static String encodeBoundedFilesJson(StoredAgentSkill skill) {
-    String filesJson = JsonUtils.toJson(skill.files());
-    if (filesJson.getBytes(StandardCharsets.UTF_8).length > MAX_FILES_JSON_BYTES) {
+  private static String encodeBoundedManifest(StoredAgentSkill skill) {
+    String manifestJson = JsonUtils.toJson(skill.fileManifest());
+    if (manifestJson.getBytes(StandardCharsets.UTF_8).length > MAX_FILE_MANIFEST_BYTES) {
       throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
     }
-    return filesJson;
+    return manifestJson;
   }
 
   @Override

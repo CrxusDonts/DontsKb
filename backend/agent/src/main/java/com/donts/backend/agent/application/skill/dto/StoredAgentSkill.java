@@ -12,7 +12,10 @@ import lombok.Builder;
  * @param name 技能名称
  * @param description 技能简介
  * @param skillMd 完整 SKILL.md 正文
- * @param files 附带文件列表
+ * @param fileManifest 附带文件元数据清单（不含正文）
+ * @param bundleAssetId 私有对象存储中的技能 ZIP bundle 资产 ID
+ * @param bundleSha256 技能 ZIP bundle 的小写十六进制 SHA-256 摘要
+ * @param bundleSize 技能 ZIP bundle 的字节大小
  * @param enabled 是否启用
  * @param sourceKind 来源类型编码
  * @param sourceRef 可选来源参考
@@ -27,7 +30,10 @@ public record StoredAgentSkill(
     String name,
     String description,
     String skillMd,
-    List<AgentSkillFile> files,
+    List<AgentSkillFileSummary> fileManifest,
+    String bundleAssetId,
+    String bundleSha256,
+    int bundleSize,
     boolean enabled,
     String sourceKind,
     String sourceRef,
@@ -35,11 +41,12 @@ public record StoredAgentSkill(
     Instant createdAt,
     Instant updatedAt) {
   public StoredAgentSkill {
-    files = files == null ? List.of() : List.copyOf(files);
+    fileManifest = fileManifest == null ? List.of() : List.copyOf(fileManifest);
   }
 
-  /** 转为公开详情视图。 */
-  public AgentSkillDetail detail() {
+  /** 结合解包后的附带文件列表转为公开详情视图。 */
+  public AgentSkillDetail detail(List<AgentSkillFile> files) {
+    List<AgentSkillFile> safeFiles = files == null ? List.of() : List.copyOf(files);
     return AgentSkillDetail.builder()
         .id(id)
         .name(name)
@@ -48,9 +55,9 @@ public record StoredAgentSkill(
         .enabled(enabled)
         .sourceKind(sourceKind)
         .sourceRef(sourceRef)
-        .fileCount(files.size())
+        .fileCount(safeFiles.size())
         .skillMd(skillMd)
-        .files(files)
+        .files(safeFiles)
         .revision(revision)
         .createdAt(createdAt)
         .updatedAt(updatedAt)
@@ -59,8 +66,6 @@ public record StoredAgentSkill(
 
   /** 转为公开摘要视图。 */
   public AgentSkillSummary summary() {
-    List<AgentSkillFileSummary> fileSummaries =
-        files.stream().map(AgentSkillFile::summary).toList();
     return AgentSkillSummary.builder()
         .id(id)
         .name(name)
@@ -69,8 +74,8 @@ public record StoredAgentSkill(
         .enabled(enabled)
         .sourceKind(sourceKind)
         .sourceRef(sourceRef)
-        .fileCount(files.size())
-        .files(fileSummaries)
+        .fileCount(fileManifest.size())
+        .files(fileManifest)
         .revision(revision)
         .createdAt(createdAt)
         .updatedAt(updatedAt)

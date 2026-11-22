@@ -8,6 +8,7 @@ import com.donts.backend.agent.application.execution.dto.ExecutionItemStatus;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.port.ExecutionHistoryStore;
 import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.event.*;
 import io.agentscope.core.message.ToolUseBlock;
@@ -42,7 +43,7 @@ public final class ToolExecutionTrace {
     }
   }
 
-  public void accept(AgentEvent event) {
+  public synchronized void accept(AgentEvent event) {
     if (event instanceof ToolResultTextDeltaEvent text) {
       Call call = calls.get(text.getToolCallId());
       if (call != null) {
@@ -82,7 +83,7 @@ public final class ToolExecutionTrace {
     }
   }
 
-  public void failed(Throwable failure) {
+  public synchronized void failed(Throwable failure) {
     String code =
         failure instanceof BusinessException business
             ? business.getCode().getCode()
@@ -94,8 +95,29 @@ public final class ToolExecutionTrace {
     }
   }
 
+  /** 在工具流被主动取消时，将尚未结束的调用标记为已中断且外部副作用未确认。 */
+  public synchronized void cancelled() {
+    for (Call call : calls.values()) {
+      if (!call.finished) {
+        try {
+          save(
+              call,
+              ExecutionItemStatus.INTERRUPTED.getCode(),
+              ExecutionErrorCode.TOOL_EXECUTION_UNCONFIRMED.getCode(),
+              true);
+        } catch (BusinessException lost) {
+          if (lost.getCode() != ErrorCode.AGENT_LEASE_LOST
+              && lost.getCode() != ErrorCode.UNAUTHENTICATED) {
+            throw lost;
+          }
+          call.finished = true;
+        }
+      }
+    }
+  }
+
   /** 记录由工作流直接发起的实际工具调用。 */
-  public void finishDirect(String callId, String result, String errorCode) {
+  public synchronized void finishDirect(String callId, String result, String errorCode) {
     Call call = calls.get(callId);
     call.output.append(TraceText.limit(result, 16384));
     call.truncated = result.length() > 16384;

@@ -1,21 +1,22 @@
 package com.donts.backend.agent.infrastructure.sandbox.workspace;
 
 import com.donts.backend.agent.application.skill.AgentSkills;
-import com.donts.backend.agent.application.skill.dto.AgentSkillDetail;
-import com.donts.backend.agent.application.skill.dto.AgentSkillFile;
 import com.donts.backend.agent.application.skill.dto.FrozenSkill;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.infrastructure.sandbox.E2bRunSession;
+import com.donts.backend.agent.infrastructure.sandbox.SkillMountTarget;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
-import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * 在 E2B 沙箱打开时，将本次任务冻结的 Agent Skills（SKILL.md 与附带文件）只读投影到 skills/<name>/。
+ * 在 E2B 沙箱打开与技能访问时，将内置、显式指定及已激活的 Agent Skills 只读挂载到 skills/<name>/。
  */
 @Component
 @RequiredArgsConstructor
@@ -29,34 +30,79 @@ public class SandboxSkillProjector {
   /** 技能解析服务。 */
   private final AgentSkills skills;
 
-  /** 将冻结技能的 SKILL.md 与附带文件逐一只读挂载到沙箱工作区 skills/<name>/。 */
-  public void project(ExecutionLease lease, E2bRunSession session, List<FrozenSkill> frozen)
+  /**
+   * 沙箱打开时初始挂载内置、显式指定（pinned）以及打开前已通过工具访问过的技能，并清理残留过期技能目录。
+   *
+   * @return 实际已挂载进沙箱的技能名称集合
+   */
+  public Set<String> projectInitial(
+      ExecutionLease lease,
+      E2bRunSession session,
+      List<FrozenSkill> frozen,
+      Set<String> activatedSkillNames)
       throws Exception {
-    if (frozen == null || frozen.isEmpty()) {
-      return;
+    List<FrozenSkill> selected = new ArrayList<>();
+    if (frozen != null) {
+      for (FrozenSkill item : frozen) {
+        if (item != null
+            && (item.builtin()
+                || item.pinned()
+                || (activatedSkillNames != null && activatedSkillNames.contains(item.name())))) {
+          selected.add(item);
+        }
+      }
+    }
+    if (selected.isEmpty()) {
+      session.sandbox().mountSkills(List.of(), Set.of(), true);
+      return Set.of();
     }
     int fileCount = 0;
     long totalBytes = 0L;
-    for (FrozenSkill item : frozen) {
-      Optional<AgentSkillDetail> resolved = skills.resolveForRuntime(lease.ownerId(), item);
-      if (resolved.isEmpty()) {
-        continue;
-      }
-      AgentSkillDetail detail = resolved.get();
-      String prefix = "skills/" + detail.name() + "/";
-      byte[] skillMdBytes = detail.skillMd().getBytes(StandardCharsets.UTF_8);
-      fileCount++;
-      totalBytes += skillMdBytes.length;
+    for (FrozenSkill item : selected) {
+      List<String> filePaths = skills.listRuntimeFiles(lease.ownerId(), item);
+      long skillBytes = skills.runtimeByteSize(lease.ownerId(), item);
+      fileCount += filePaths.size();
+      totalBytes += skillBytes;
       checkBudget(fileCount, totalBytes);
-      session.sandbox().projectReadOnly(prefix + "SKILL.md", skillMdBytes);
-      for (AgentSkillFile file : detail.files()) {
-        byte[] fileBytes = file.content().getBytes(StandardCharsets.UTF_8);
-        fileCount++;
-        totalBytes += fileBytes.length;
-        checkBudget(fileCount, totalBytes);
-        session.sandbox().projectReadOnly(prefix + file.path(), fileBytes);
+    }
+    boolean allowInternet = session.sandbox().allowInternet();
+    List<SkillMountTarget> targets = new ArrayList<>(selected.size());
+    Set<String> keepNames = new LinkedHashSet<>();
+    for (FrozenSkill item : selected) {
+      Optional<SkillMountTarget> target =
+          skills.resolveSandboxMountTarget(lease.ownerId(), item, allowInternet);
+      if (target.isPresent()) {
+        targets.add(target.get());
+        keepNames.add(target.get().name());
       }
     }
+    session.sandbox().mountSkills(List.copyOf(targets), Set.copyOf(keepNames), true);
+    return Set.copyOf(keepNames);
+  }
+
+  /** 在已打开的活跃沙箱中按需补充挂载单个已激活技能（不清理已有技能）。 */
+  public void mountSingle(ExecutionLease lease, E2bRunSession session, FrozenSkill target)
+      throws Exception {
+    if (target == null) {
+      return;
+    }
+    List<String> filePaths = skills.listRuntimeFiles(lease.ownerId(), target);
+    long skillBytes = skills.runtimeByteSize(lease.ownerId(), target);
+    checkBudget(filePaths.size(), skillBytes);
+    Optional<SkillMountTarget> mountTarget =
+        skills.resolveSandboxMountTarget(
+            lease.ownerId(), target, session.sandbox().allowInternet());
+    if (mountTarget.isEmpty()) {
+      return;
+    }
+    SkillMountTarget resolved = mountTarget.get();
+    session.sandbox().mountSkills(List.of(resolved), Set.of(resolved.name()), false);
+  }
+
+  /** 兼容入口：仅挂载内置与显式指定技能并清理过期目录。 */
+  public void project(ExecutionLease lease, E2bRunSession session, List<FrozenSkill> frozen)
+      throws Exception {
+    projectInitial(lease, session, frozen, Set.of());
   }
 
   private static void checkBudget(int fileCount, long totalBytes) {

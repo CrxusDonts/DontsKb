@@ -4,6 +4,8 @@ import com.donts.backend.agent.application.model.TaskModelSelections;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.model.dto.ModelRequestBinding;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import io.agentscope.core.message.ContentBlock;
 import io.agentscope.core.message.DataBlock;
 import io.agentscope.core.message.ImageBlock;
@@ -18,10 +20,12 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeoutException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /** 每次订阅独立提交选择与预算绑定，网络流只使用该次不可变绑定。 */
+@Slf4j
 @RequiredArgsConstructor
 public class SelectedTaskModel implements Model {
   /** 请求选择和预算事务。 */
@@ -81,7 +85,7 @@ public class SelectedTaskModel implements Model {
               }
               return Flux.defer(() -> dispatch(binding, projected, tools, options))
                   .onErrorMap(this::classifyContextError)
-                  .doFinally(signal -> selections.endRequest(lease, binding.requestId()));
+                  .doFinally(signal -> finishRequest(binding.requestId()));
             });
     if (modelGate == null) {
       return Flux.error(new IllegalStateException("Shared model gate is required"));
@@ -92,6 +96,22 @@ public class SelectedTaskModel implements Model {
         permit -> Mono.fromRunnable(permit::close),
         (permit, error) -> Mono.fromRunnable(permit::close),
         permit -> Mono.fromRunnable(permit::close));
+  }
+
+  private void finishRequest(String requestId) {
+    try {
+      selections.endRequest(lease, requestId);
+    } catch (BusinessException lost) {
+      if (lost.getCode() != ErrorCode.AGENT_LEASE_LOST
+          && lost.getCode() != ErrorCode.UNAUTHENTICATED) {
+        throw lost;
+      }
+      log.debug(
+          "Skipped model request cleanup after lease or session loss: taskId={}, requestId={}, errorCode={}",
+          lease.taskId(),
+          requestId,
+          lost.getCode().getCode());
+    }
   }
 
   private Flux<ChatResponse> dispatch(

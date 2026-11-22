@@ -10,11 +10,13 @@ import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bRuntime;
 import com.donts.backend.agent.infrastructure.sandbox.shared.SandboxSessionSpec;
 import io.agentscope.harness.agent.sandbox.*;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
  * 只接正式2.0.4 SDK，创建单次派发，connect严禁SDK重建。
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class E2bSessionBridge {
@@ -93,10 +95,15 @@ public class E2bSessionBridge {
           new E2bWorkspaceFiles(session.getSandbox(), session.files(6291456), admin);
       FencedSandbox fenced =
           new FencedSandbox(session.getSandbox(), lease, saved, runs, files, commands);
-      E2bRunSession result = new E2bRunSession(fenced, saved, runs, session);
+      E2bRunSession result = new E2bRunSession(fenced, saved, runs, session, firstHandoff);
       result.startRenewal(lease);
       return result;
-    } catch (Exception _) {
+    } catch (Exception failed) {
+      log.warn(
+          "E2B session open failed: taskId={}, sandboxRunId={}, cause={}",
+          lease.taskId(),
+          run.id(),
+          failed.getClass().getSimpleName());
       try {
         if (session != null && session.remoteId() != null) {
           runs.created(run, session.remoteId(), null);

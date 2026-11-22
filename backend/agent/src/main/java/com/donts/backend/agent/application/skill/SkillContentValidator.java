@@ -6,13 +6,13 @@ import com.donts.backend.agent.application.skill.dto.ParsedSkillDocument;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
-import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.skill.util.MarkdownSkillParser;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CharsetDecoder;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -30,9 +30,6 @@ public final class SkillContentValidator {
 
   /** 单技能原始文本总字节上限（SKILL.md + 全部附带文件）：10 MiB。 */
   public static final int MAX_TOTAL_BYTES = 10 * 1024 * 1024;
-
-  /** 单技能附带文件序列化为 files_json 后的 UTF-8 字节硬上限（16 MiB，对齐 V11 CHECK 约束）。 */
-  public static final int MAX_FILES_JSON_BYTES = 16 * 1024 * 1024;
 
   /** 单技能最大附带文件数量。 */
   public static final int MAX_ATTACHED_FILES = 500;
@@ -216,12 +213,7 @@ public final class SkillContentValidator {
       validatedFiles.add(file);
     }
     validatedFiles.sort(Comparator.comparing(AgentSkillFile::path));
-    List<AgentSkillFile> immutable = List.copyOf(validatedFiles);
-    if (JsonUtils.toJson(immutable).getBytes(StandardCharsets.UTF_8).length
-        > MAX_FILES_JSON_BYTES) {
-      throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
-    }
-    return immutable;
+    return List.copyOf(validatedFiles);
   }
 
   private static AgentSkillFile validateSingleFile(
@@ -245,20 +237,20 @@ public final class SkillContentValidator {
         path, content, contentBytes.length, ContentDigests.sha256(contentBytes));
   }
 
-  /** 校验附带文件的安全相对 POSIX 路径及扩展名白名单。 */
+  /** 校验附带文件的安全相对 POSIX 路径及扩展名白名单，并规范化为 NFC。 */
   public static String validateRelativePath(String rawPath) {
     if (!isAllowedRelativePath(rawPath)) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    return rawPath.strip();
+    return normalizeRelativePath(rawPath);
   }
 
-  /** 判断附带文件相对路径是否符合安全路径、深度与扩展名白名单要求。 */
+  /** 判断附带文件相对路径是否符合安全路径、深度与扩展名白名单要求（按 NFC 规范化后校验）。 */
   public static boolean isAllowedRelativePath(String rawPath) {
     if (rawPath == null || rawPath.isBlank()) {
       return false;
     }
-    String path = rawPath.strip();
+    String path = normalizeRelativePath(rawPath);
     if (!hasValidPathSyntax(path) || "skill.md".equals(path.toLowerCase(Locale.ROOT))) {
       return false;
     }
@@ -266,13 +258,24 @@ public final class SkillContentValidator {
     return hasValidSegments(segments) && hasAllowedExtension(segments[segments.length - 1]);
   }
 
+  private static String normalizeRelativePath(String rawPath) {
+    return Normalizer.normalize(rawPath.strip(), Normalizer.Form.NFC);
+  }
+
   private static boolean hasValidPathSyntax(String path) {
-    return path.length() <= MAX_PATH_LENGTH
+    return !path.isEmpty()
+        && path.length() <= MAX_PATH_LENGTH
         && !path.startsWith("/")
         && !path.endsWith("/")
         && !path.contains("\\")
         && !path.contains("//")
-        && !containsControlChars(path);
+        && !path.contains(":")
+        && !containsInvalidPathCodePoints(path);
+  }
+
+  private static boolean containsInvalidPathCodePoints(String path) {
+    return path.codePoints()
+        .anyMatch(ch -> Character.isISOControl(ch) || (ch >= 0xD800 && ch <= 0xDFFF));
   }
 
   private static boolean hasValidSegments(String[] segments) {

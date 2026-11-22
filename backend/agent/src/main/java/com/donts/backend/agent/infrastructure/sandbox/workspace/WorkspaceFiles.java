@@ -60,6 +60,9 @@ public class WorkspaceFiles {
   /** 只读输入目录相对前缀。 */
   private static final String INPUTS_PREFIX = "inputs/";
 
+  /** 输入清单文件在沙箱内的相对路径。 */
+  private static final String MANIFEST_PATH = INPUTS_PREFIX + "manifest.json";
+
   /** 冻结任务授权与模板。 */
   private final SandboxStore options;
 
@@ -114,10 +117,10 @@ public class WorkspaceFiles {
     Set<String> projectedMaterialIds = new LinkedHashSet<>();
     Set<String> usedAssetNames = new HashSet<>();
     Set<String> usedMaterialNames = new HashSet<>();
+    List<WorkspaceFile> batch = new ArrayList<>();
     long[] total = {0L};
     for (MaterialView material : tasks.materialViews(lease)) {
-      Map<String, Object> entry =
-          projectMaterial(lease, sandbox, material, usedMaterialNames, total);
+      Map<String, Object> entry = projectMaterial(lease, material, usedMaterialNames, total, batch);
       manifest.add(entry);
       projectedMaterialIds.add(material.id());
     }
@@ -129,7 +132,7 @@ public class WorkspaceFiles {
       String fullPath =
           WorkspaceInputNaming.assetSandboxPath(id, input.metadata().fileName(), usedAssetNames);
       String relUnderInputs = stripInputsPrefix(fullPath);
-      input(lease, sandbox, id, relUnderInputs, bytes);
+      recordInput(lease, id, relUnderInputs, bytes, batch);
       Map<String, Object> row = new LinkedHashMap<>();
       row.put(KEY_PATH, fullPath);
       row.put(KEY_ASSET_ID, id);
@@ -141,7 +144,8 @@ public class WorkspaceFiles {
       manifest.add(row);
     }
     byte[] index = JsonUtils.toJson(manifest).getBytes(StandardCharsets.UTF_8);
-    sandbox.projectReadOnly(INPUTS_PREFIX + "manifest.json", index);
+    batch.add(new WorkspaceFile(MANIFEST_PATH, index));
+    sandbox.projectReadOnlyBatch(batch);
     return projectedMaterialIds;
   }
 
@@ -183,13 +187,17 @@ public class WorkspaceFiles {
     }
     long[] total = {estimateProjectedBytes(lease, allMaterials, projectedMaterialIds)};
     List<Map<String, Object>> newlyProjected = new ArrayList<>();
+    List<WorkspaceFile> batch = new ArrayList<>();
+    Set<String> stagedProjectedIds = new LinkedHashSet<>(projectedMaterialIds);
     for (MaterialView material : pending) {
-      Map<String, Object> entry =
-          projectMaterial(lease, sandbox, material, usedMaterialNames, total);
+      Map<String, Object> entry = projectMaterial(lease, material, usedMaterialNames, total, batch);
       newlyProjected.add(entry);
-      projectedMaterialIds.add(material.id());
+      stagedProjectedIds.add(material.id());
     }
-    refreshManifest(lease, sandbox, allMaterials, projectedMaterialIds);
+    byte[] index = buildManifestBytes(lease, allMaterials, stagedProjectedIds);
+    batch.add(new WorkspaceFile(MANIFEST_PATH, index));
+    sandbox.projectReadOnlyBatch(batch);
+    projectedMaterialIds.addAll(stagedProjectedIds);
     return List.copyOf(newlyProjected);
   }
 
@@ -268,12 +276,8 @@ public class WorkspaceFiles {
     return List.copyOf(result);
   }
 
-  private void refreshManifest(
-      ExecutionLease lease,
-      FencedSandbox sandbox,
-      List<MaterialView> allMaterials,
-      Set<String> projectedMaterialIds)
-      throws Exception {
+  private byte[] buildManifestBytes(
+      ExecutionLease lease, List<MaterialView> allMaterials, Set<String> projectedMaterialIds) {
     List<Map<String, Object>> manifest = new ArrayList<>();
     Set<String> usedMaterialNames = new HashSet<>();
     for (MaterialView material : allMaterials) {
@@ -332,17 +336,15 @@ public class WorkspaceFiles {
         manifest.add(row);
       }
     }
-    byte[] index = JsonUtils.toJson(manifest).getBytes(StandardCharsets.UTF_8);
-    sandbox.projectReadOnly(INPUTS_PREFIX + "manifest.json", index);
+    return JsonUtils.toJson(manifest).getBytes(StandardCharsets.UTF_8);
   }
 
   private Map<String, Object> projectMaterial(
       ExecutionLease lease,
-      FencedSandbox sandbox,
       MaterialView material,
       Set<String> usedMaterialNames,
-      long[] total)
-      throws Exception {
+      long[] total,
+      List<WorkspaceFile> batch) {
     MaterialContent frozen = tasks.readMaterial(lease.ownerId(), lease.taskId(), material.id());
     byte[] bytes = materials.content(lease.ownerId(), frozen).getBytes(StandardCharsets.UTF_8);
     total[0] += bytes.length;
@@ -354,10 +356,10 @@ public class WorkspaceFiles {
             material.captureId(),
             material.title(),
             usedMaterialNames);
-    input(lease, sandbox, material.id(), stripInputsPrefix(fullPath), bytes);
+    recordInput(lease, material.id(), stripInputsPrefix(fullPath), bytes, batch);
     List<Map<String, Object>> images =
         material.documentId() != null
-            ? projectDocumentImages(lease, sandbox, material.documentId(), fullPath, total)
+            ? projectDocumentImages(lease, material.documentId(), fullPath, total, batch)
             : List.of();
     Map<String, Object> row = new LinkedHashMap<>();
     row.put(KEY_PATH, fullPath);
@@ -379,11 +381,10 @@ public class WorkspaceFiles {
 
   private List<Map<String, Object>> projectDocumentImages(
       ExecutionLease lease,
-      FencedSandbox sandbox,
       String documentId,
       String materialSandboxPath,
-      long[] total)
-      throws Exception {
+      long[] total,
+      List<WorkspaceFile> batch) {
     KnowledgeApi knowledgeApi = knowledge == null ? null : knowledge.getIfAvailable();
     AssetApi assetApi = assets.getIfAvailable();
     if (knowledgeApi == null || assetApi == null) {
@@ -422,7 +423,7 @@ public class WorkspaceFiles {
       String imgPath =
           WorkspaceInputNaming.documentImageSandboxPath(
               materialSandboxPath, ref.assetId(), download.metadata().fileName(), usedImageNames);
-      sandbox.projectReadOnly(imgPath, imgBytes);
+      batch.add(new WorkspaceFile(imgPath, imgBytes));
       projected.add(
           Map.of(
               KEY_PATH,
@@ -467,9 +468,8 @@ public class WorkspaceFiles {
         : fullPath;
   }
 
-  private void input(
-      ExecutionLease lease, FencedSandbox sandbox, String id, String path, byte[] bytes)
-      throws Exception {
+  private void recordInput(
+      ExecutionLease lease, String id, String path, byte[] bytes, List<WorkspaceFile> batch) {
     String operation =
         UUID.nameUUIDFromBytes(
                 (lease.taskId() + ":" + id + ":" + ContentDigests.sha256(bytes))
@@ -490,7 +490,7 @@ public class WorkspaceFiles {
         MediaType.APPLICATION_OCTET_STREAM_VALUE,
         bytes);
     tasks.fenced(lease, () -> null);
-    sandbox.projectReadOnly(INPUTS_PREFIX + path, bytes);
+    batch.add(new WorkspaceFile(INPUTS_PREFIX + path, bytes));
   }
 
   private AssetApi assetApi() {

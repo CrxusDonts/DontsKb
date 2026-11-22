@@ -170,4 +170,117 @@ class WorkspaceRestoreOrderTest {
       verify(tasks, never()).snapshot(any(), any());
     }
   }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void internetSandboxPrefersPresignedArchiveRestoreAndFallsBackWhenPresignerUnavailable(
+      boolean presignerAvailable) throws Exception {
+    var tasks = mock(TaskStore.class);
+    var options = mock(SandboxStore.class);
+    var assets = mock(AssetApi.class);
+    var metadata = mock(CheckpointStore.class);
+    var maintenance = mock(AssetMaintenanceApi.class);
+    var archives = mock(WorkspaceArchives.class);
+    var lease =
+        ExecutionLease.builder()
+            .ownerId("owner")
+            .conversationId("conversation")
+            .taskId("task")
+            .runId("run")
+            .goalRevision(1)
+            .fencing(1)
+            .kind(TaskKind.AGENT)
+            .build();
+    when(tasks.fenced(any(), any())).thenAnswer(c -> ((Supplier<?>) c.getArgument(1)).get());
+    when(options.options("owner", "task")).thenReturn(ExecutionInputs.empty());
+    when(options.template("owner", "task")).thenReturn("fixed");
+    byte[] tar = {1, 2, 3, 4};
+    String sha256 = ContentDigests.sha256(tar);
+    var saved =
+        CheckpointView.builder()
+            .id("checkpoint")
+            .ownerId("owner")
+            .taskId("task")
+            .state("saved")
+            .temporaryObjectId("temporary")
+            .size(tar.length)
+            .sha256(sha256)
+            .templateId("fixed")
+            .expiresAt(Instant.now().plusSeconds(600))
+            .build();
+    when(metadata.latest("owner", "task", 1)).thenReturn(Optional.of(saved));
+    java.net.URI presignedUrl =
+        java.net.URI.create("https://r2.example.test/tmp/workspace.tar?sig=1");
+    when(maintenance.presignTemporaryRead("owner", "temporary", Duration.ofSeconds(60)))
+        .thenReturn(
+            presignerAvailable
+                ? Optional.of(
+                    new AssetApi.PresignedDownload(
+                        presignedUrl, tar.length, sha256, Instant.now().plusSeconds(60)))
+                : Optional.empty());
+    when(maintenance.readTemporary("owner", "temporary"))
+        .thenReturn(
+            new AssetApi.AssetDownload(
+                AssetApi.AssetView.builder()
+                    .id("temporary")
+                    .size(tar.length)
+                    .sha256(sha256)
+                    .build(),
+                tar));
+    when(archives.unpack(tar))
+        .thenReturn(List.of(new WorkspaceFile("restored.txt", new byte[] {9})));
+
+    var checkpoints =
+        new WorkspaceCheckpoints(
+            tasks,
+            options,
+            metadata,
+            SandboxFixtures.provider(AssetMaintenanceApi.class, maintenance),
+            archives,
+            Clock.systemUTC(),
+            mock(com.donts.backend.agent.application.sandbox.port.SandboxCommandStore.class));
+    var workspace =
+        new WorkspaceFiles(
+            options,
+            SandboxFixtures.provider(AssetApi.class, assets),
+            SandboxFixtures.provider(AssetUploadApi.class, mock(AssetUploadApi.class)),
+            tasks,
+            mock(MaterialContentReader.class));
+    var remote = mock(FencedSandbox.class);
+    when(remote.allowInternet()).thenReturn(true);
+    var runs = mock(SandboxRuns.class);
+    var session =
+        new E2bRunSession(
+            remote,
+            SandboxRun.builder()
+                .credentialVersion("version")
+                .id("sandbox")
+                .ownerId("owner")
+                .allowInternet(true)
+                .build(),
+            runs,
+            SandboxFixtures.connection());
+    var bridge = mock(E2bSessionBridge.class);
+    when(bridge.open(lease)).thenReturn(session);
+    var execution =
+        new SandboxExecution(
+            bridge,
+            workspace,
+            checkpoints,
+            runs,
+            mock(SandboxSkillProjector.class),
+            mock(SandboxRunArchives.class));
+
+    try (var opened = execution.open(lease)) {
+      if (presignerAvailable) {
+        verify(remote).restoreArchive(new ArchiveRestoreTarget(presignedUrl, tar.length, sha256));
+        verify(maintenance, never()).readTemporary(any(), any());
+        verify(remote, never()).uploadFile(any(), any());
+      } else {
+        verify(remote, never()).restoreArchive(any());
+        verify(maintenance).readTemporary("owner", "temporary");
+        verify(remote).uploadFile("restored.txt", new byte[] {9});
+      }
+    }
+  }
 }

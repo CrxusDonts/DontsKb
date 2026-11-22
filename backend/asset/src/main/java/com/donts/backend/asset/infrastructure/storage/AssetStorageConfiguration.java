@@ -2,6 +2,7 @@ package com.donts.backend.asset.infrastructure.storage;
 
 import com.donts.backend.asset.domain.storage.DirectUploadStorage;
 import com.donts.backend.asset.domain.storage.ObjectStorage;
+import com.donts.backend.asset.domain.storage.PresignedReadStorage;
 import java.net.URI;
 import java.time.Duration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -73,5 +74,11 @@ public class AssetStorageConfiguration {
   @Bean
   ObjectStorage assetObjectStorage(S3Client assetS3Client, S3StorageProperties properties) {
     return new S3ObjectStorage(assetS3Client, properties.getBucket());
+  }
+
+  @Bean
+  PresignedReadStorage assetPresignedReadStorage(
+      S3Presigner assetS3Presigner, S3StorageProperties properties) {
+    return new S3PresignedReads(assetS3Presigner, properties.getBucket());
   }
 }

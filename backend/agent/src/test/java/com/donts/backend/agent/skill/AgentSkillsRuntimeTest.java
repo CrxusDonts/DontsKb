@@ -10,7 +10,11 @@ import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnect
 import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections;
 import com.donts.backend.agent.application.skill.AgentSkills;
 import com.donts.backend.agent.application.skill.BuiltInSkillCatalog;
+import com.donts.backend.agent.application.skill.SkillArchiveReader;
+import com.donts.backend.agent.application.skill.SkillBundleArchive;
+import com.donts.backend.agent.application.skill.SkillContentValidator;
 import com.donts.backend.agent.application.skill.dto.AgentSkillDetail;
+import com.donts.backend.agent.application.skill.dto.AgentSkillFile;
 import com.donts.backend.agent.application.skill.dto.AgentSkillFileInput;
 import com.donts.backend.agent.application.skill.dto.AgentSkillFileSummary;
 import com.donts.backend.agent.application.skill.dto.AgentSkillSummary;
@@ -21,6 +25,7 @@ import com.donts.backend.agent.application.skill.dto.FrozenSkill;
 import com.donts.backend.agent.application.skill.dto.StoredAgentSkill;
 import com.donts.backend.agent.application.skill.dto.UpdateAgentSkillCommand;
 import com.donts.backend.agent.application.skill.port.AgentSkillStore;
+import com.donts.backend.agent.application.skill.port.SkillBundleStore;
 import com.donts.backend.agent.application.skill.port.SkillUrlFetcher;
 import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
 import com.donts.backend.agent.application.task.dto.ExecutionLease;
@@ -28,6 +33,7 @@ import com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.ExecutionLimits;
 import com.donts.backend.agent.domain.task.model.TaskKind;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.infrastructure.engine.HarnessFactory;
 import com.donts.backend.agent.infrastructure.engine.TaskExecutionMiddleware;
 import com.donts.backend.agent.infrastructure.engine.skill.UserSkillRepository;
@@ -36,7 +42,9 @@ import com.donts.backend.agent.infrastructure.persistence.skill.AgentSkillRow;
 import com.donts.backend.agent.infrastructure.persistence.skill.MybatisAgentSkillStore;
 import com.donts.backend.agent.infrastructure.sandbox.E2bRunSession;
 import com.donts.backend.agent.infrastructure.sandbox.FencedSandbox;
+import com.donts.backend.agent.infrastructure.sandbox.SkillMountTarget;
 import com.donts.backend.agent.infrastructure.sandbox.workspace.SandboxSkillProjector;
+import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import io.agentscope.core.agent.RuntimeContext;
@@ -53,9 +61,13 @@ import io.agentscope.core.state.InMemoryAgentStateStore;
 import io.agentscope.core.tool.Toolkit;
 import io.agentscope.harness.agent.HarnessAgent;
 import io.agentscope.harness.agent.skill.SkillResources;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -66,11 +78,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import org.assertj.core.api.ThrowableAssert;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import reactor.core.publisher.Flux;
 import reactor.core.scheduler.Schedulers;
 
@@ -90,10 +105,11 @@ class AgentSkillsRuntimeTest {
   @Test
   void crudOptimisticLockQuotaToggleOwnershipAndTaskFreezing() {
     InMemorySkillStore store = new InMemorySkillStore();
+    InMemorySkillBundleStore bundles = new InMemorySkillBundleStore();
     BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog();
     SkillUrlFetcher fetcher = mock(SkillUrlFetcher.class);
     Clock clock = Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC);
-    AgentSkills service = new AgentSkills(builtIns, store, fetcher, clock);
+    AgentSkills service = new AgentSkills(builtIns, store, fetcher, clock, bundles);
 
     // 初始包含 3 个默认启用的内置技能
     List<AgentSkillSummary> initial = service.list("alice", null, null);
@@ -104,7 +120,7 @@ class AgentSkillsRuntimeTest {
             "builtin:data-analysis-chart",
             "builtin:technical-writing");
 
-    // 保留内置名冲突 409
+    // 保留内置名冲突 409，且不上传孤儿 bundle
     assertError(
         () ->
             service.create(
@@ -114,6 +130,7 @@ class AgentSkillsRuntimeTest {
                     List.of(),
                     true)),
         ErrorCode.OPERATION_CONFLICT);
+    assertThat(bundles.storedCount()).isZero();
 
     // 创建用户技能 + 附带文件
     AgentSkillDetail created =
@@ -126,15 +143,21 @@ class AgentSkillsRuntimeTest {
     assertThat(created.builtin()).isFalse();
     assertThat(created.revision()).isEqualTo(1L);
     assertThat(created.fileCount()).isEqualTo(1);
+    String createdBundleId = store.findById("alice", created.id()).orElseThrow().bundleAssetId();
+    assertThat(bundles.contains(createdBundleId)).isTrue();
 
-    // 同账号重名冲突 409，跨账号可同名
+    // 同账号重名冲突 409 时必须补偿清理已上传的 bundle；跨账号可同名
     assertError(
         () ->
             service.create("alice", new CreateAgentSkillCommand(CUSTOM_SKILL_MD, List.of(), true)),
         ErrorCode.OPERATION_CONFLICT);
+    assertThat(bundles.discardedAssetIds).hasSize(1);
+    assertThat(bundles.storedCount()).isEqualTo(1);
+
     AgentSkillDetail bobCopy =
         service.create("bob", new CreateAgentSkillCommand(CUSTOM_SKILL_MD, List.of(), true));
     assertThat(bobCopy.id()).isNotEqualTo(created.id());
+    assertThat(bundles.storedCount()).isEqualTo(2);
 
     // 跨账号访问/修改/删除均为 404
     assertError(() -> service.get("bob", created.id()), ErrorCode.NOT_FOUND);
@@ -147,13 +170,23 @@ class AgentSkillsRuntimeTest {
         ErrorCode.NOT_FOUND);
     assertError(() -> service.delete("bob", created.id()), ErrorCode.NOT_FOUND);
 
-    // 乐观锁更新与冲突
+    // 乐观锁更新与冲突（成功更新清理旧 bundle；冲突回滚清理新上传 bundle）
     AgentSkillDetail updated =
         service.update(
             "alice",
             created.id(),
             new UpdateAgentSkillCommand(1L, CUSTOM_SKILL_MD + "\n补充细节。", List.of(), true));
     assertThat(updated.revision()).isEqualTo(2L);
+    String updatedBundleId = store.findById("alice", created.id()).orElseThrow().bundleAssetId();
+    assertThat(updatedBundleId).isNotEqualTo(createdBundleId);
+    assertThat(bundles.contains(createdBundleId)).isFalse();
+    assertThat(bundles.contains(updatedBundleId)).isTrue();
+    // 无附带文件时 get() 不必读 R2
+    int readsBeforeGet = bundles.readCalls.get();
+    AgentSkillDetail fetchedAfterUpdate = service.get("alice", created.id());
+    assertThat(fetchedAfterUpdate.files()).isEmpty();
+    assertThat(bundles.readCalls.get()).isEqualTo(readsBeforeGet);
+
     assertError(
         () ->
             service.update(
@@ -161,6 +194,7 @@ class AgentSkillsRuntimeTest {
                 created.id(),
                 new UpdateAgentSkillCommand(1L, CUSTOM_SKILL_MD, List.of(), true)),
         ErrorCode.REVISION_CONFLICT);
+    assertThat(bundles.storedCount()).isEqualTo(2);
 
     // 内置技能只可开关，不可编辑/删除
     AgentSkillSummary toggledBuiltIn =
@@ -198,13 +232,18 @@ class AgentSkillsRuntimeTest {
         () -> service.freezeForTask("alice", List.of("a", "b", "c", "d", "e", "f")),
         ErrorCode.INVALID_INPUT);
 
-    // 50 技能配额
+    // 删除 bob 的自定义技能后清理其 bundle
+    service.delete("bob", bobCopy.id());
+    assertThat(bundles.storedCount()).isEqualTo(1);
+
+    // 50 技能配额（超限时补偿清理已上传 bundle）
     for (int i = 0; i < AgentSkills.MAX_USER_SKILLS - 1; i++) {
       service.create(
           "alice",
           new CreateAgentSkillCommand(
               "---\nname: quota-skill-" + i + "\ndescription: quota\n---\nbody", List.of(), false));
     }
+    int beforeOverflow = bundles.storedCount();
     assertError(
         () ->
             service.create(
@@ -214,29 +253,43 @@ class AgentSkillsRuntimeTest {
                     List.of(),
                     true)),
         ErrorCode.PAYLOAD_TOO_LARGE);
+    assertThat(bundles.storedCount()).isEqualTo(beforeOverflow);
   }
 
   @Test
-  void userSkillRepositoryAndHarnessSkillMiddlewareWorkInNonSandboxAndSandboxPaths() {
+  void userSkillRepositoryAndHarnessSkillMiddlewareWorkWithoutUnnecessaryBundleReads() {
     InMemorySkillStore store = new InMemorySkillStore();
+    InMemorySkillBundleStore bundles = new InMemorySkillBundleStore();
     BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog();
     AgentSkills service =
         new AgentSkills(
             builtIns,
             store,
             mock(SkillUrlFetcher.class),
-            Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC));
+            Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC),
+            bundles);
+
+    AgentSkillDetail custom =
+        service.create(
+            "alice",
+            new CreateAgentSkillCommand(
+                CUSTOM_SKILL_MD,
+                List.of(new AgentSkillFileInput("references/checklist.md", "- [ ] 检查回滚步骤")),
+                true));
     List<FrozenSkill> frozen =
         service.freezeForTask("alice", List.of("builtin:data-analysis-chart"));
 
-    // 1. UserSkillRepository 权限与沙箱路径提示差异校验
-    UserSkillRepository nonSandboxRepo = new UserSkillRepository(service, "alice", frozen, false);
-    UserSkillRepository sandboxRepo = new UserSkillRepository(service, "alice", frozen, true);
+    // 1. UserSkillRepository 权限、零 R2 读 SKILL.md / list()、与沙箱目录后缀说明校验
+    List<String> accessed = new ArrayList<>();
+    UserSkillRepository nonSandboxRepo =
+        new UserSkillRepository(service, "alice", frozen, false, accessed::add);
+    UserSkillRepository sandboxRepo =
+        new UserSkillRepository(service, "alice", frozen, true, accessed::add);
     RuntimeContext aliceCtx = RuntimeContext.builder().userId("alice").build();
     RuntimeContext bobCtx = RuntimeContext.builder().userId("bob").build();
 
     assertThat(nonSandboxRepo.getAllSkills(bobCtx)).isEmpty();
-    assertThat(nonSandboxRepo.getAllSkills(aliceCtx)).hasSize(3);
+    assertThat(nonSandboxRepo.getAllSkills(aliceCtx)).hasSize(4);
 
     SkillResources nonSandboxRes = nonSandboxRepo.resourcesFor("data-analysis-chart", aliceCtx);
     assertThat(nonSandboxRes.list()).containsExactly("SKILL.md", "references/chart-style.md");
@@ -244,9 +297,20 @@ class AgentSkillsRuntimeTest {
         .doesNotContain("/home/user/workspace/skills/data-analysis-chart/");
     assertThat(nonSandboxRes.read("references/chart-style.md").orElseThrow()).isNotBlank();
 
-    SkillResources sandboxRes = sandboxRepo.resourcesFor("data-analysis-chart", aliceCtx);
+    SkillResources sandboxRes = sandboxRepo.resourcesFor("release-notes", aliceCtx);
+    int readsBeforeCustom = bundles.readCalls.get();
+    assertThat(sandboxRes.list()).containsExactly("SKILL.md", "references/checklist.md");
     assertThat(sandboxRes.read("SKILL.md").orElseThrow())
-        .contains("/home/user/workspace/skills/data-analysis-chart/");
+        .contains("/home/user/workspace/skills/release-notes/")
+        .contains("不含 _dontskb-agent-skills-v1 后缀");
+    assertThat(sandboxRes.read("references/missing.md")).isEmpty();
+    assertThat(bundles.readCalls.get()).isEqualTo(readsBeforeCustom);
+
+    // 仅在真正读取附带文件时才读取 bundle 并直接解压目标条目
+    assertThat(sandboxRes.read("references/checklist.md")).contains("- [ ] 检查回滚步骤");
+    assertThat(bundles.readCalls.get()).isEqualTo(readsBeforeCustom + 1);
+    assertThat(accessed).contains("data-analysis-chart", "release-notes");
+    assertThat(custom.id()).isNotBlank();
 
     // 2. 非沙箱 HarnessAgent 通过真实 HarnessSkillMiddleware 暴露 <available_skills> 与
     // load_skill_through_path
@@ -355,48 +419,117 @@ class AgentSkillsRuntimeTest {
   }
 
   @Test
-  void sandboxSkillProjectorMountsSkillMdAndAttachedFilesReadOnlyAndEnforcesBudget()
+  @SuppressWarnings("unchecked")
+  void sandboxSkillProjectorMountsInitialPinnedActivatedAndSingleLazilyWithPresignSelection()
       throws Exception {
     InMemorySkillStore store = new InMemorySkillStore();
+    InMemorySkillBundleStore bundles = new InMemorySkillBundleStore();
     BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog();
     AgentSkills service =
         new AgentSkills(
             builtIns,
             store,
             mock(SkillUrlFetcher.class),
-            Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC));
+            Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC),
+            bundles);
     SandboxSkillProjector projector = new SandboxSkillProjector(service);
 
+    AgentSkillDetail pinnedCustom =
+        service.create(
+            "alice",
+            new CreateAgentSkillCommand(
+                "---\nname: pinned-skill\ndescription: pinned\n---\n# Pinned\n",
+                List.of(new AgentSkillFileInput("scripts/run.py", "print(1)")),
+                true));
+    AgentSkillDetail lazyCustom =
+        service.create(
+            "alice",
+            new CreateAgentSkillCommand(
+                "---\nname: lazy-skill\ndescription: lazy\n---\n# Lazy\n",
+                List.of(new AgentSkillFileInput("references/guide.md", "guide")),
+                true));
+    service.create(
+        "alice",
+        new CreateAgentSkillCommand(
+            "---\nname: unaccessed-skill\ndescription: unaccessed\n---\n# Unaccessed\n",
+            List.of(),
+            true));
+
     FencedSandbox sandbox = mock(FencedSandbox.class);
+    when(sandbox.allowInternet()).thenReturn(true);
     E2bRunSession session = mock(E2bRunSession.class);
     when(session.sandbox()).thenReturn(sandbox);
     ExecutionLease lease = ExecutionLease.builder().ownerId("alice").taskId("t1").build();
 
-    List<FrozenSkill> frozen = service.freezeForTask("alice", List.of());
-    projector.project(lease, session, frozen);
+    List<FrozenSkill> frozen = service.freezeForTask("alice", List.of(pinnedCustom.id()));
+    bundles.presignEnabled = true;
 
-    verify(sandbox).projectReadOnly(eq("skills/knowledge-synthesis/SKILL.md"), any(byte[].class));
-    verify(sandbox).projectReadOnly(eq("skills/data-analysis-chart/SKILL.md"), any(byte[].class));
-    verify(sandbox)
-        .projectReadOnly(
-            eq("skills/data-analysis-chart/references/chart-style.md"), any(byte[].class));
-    verify(sandbox).projectReadOnly(eq("skills/technical-writing/SKILL.md"), any(byte[].class));
+    // 1. projectInitial 仅挂载 builtin + pinned + activated，排除 unaccessed-skill
+    Set<String> mounted = projector.projectInitial(lease, session, frozen, Set.of("lazy-skill"));
+    assertThat(mounted)
+        .containsExactlyInAnyOrder(
+            "knowledge-synthesis",
+            "data-analysis-chart",
+            "technical-writing",
+            "pinned-skill",
+            "lazy-skill");
 
-    // 超文件数预算（>320）触发 PAYLOAD_TOO_LARGE
+    ArgumentCaptor<List<SkillMountTarget>> targetsCaptor = ArgumentCaptor.forClass(List.class);
+    ArgumentCaptor<Set<String>> keepCaptor = ArgumentCaptor.forClass(Set.class);
+    verify(sandbox).mountSkills(targetsCaptor.capture(), keepCaptor.capture(), eq(true));
+    assertThat(keepCaptor.getValue()).containsExactlyInAnyOrderElementsOf(mounted);
+    assertThat(targetsCaptor.getValue())
+        .filteredOn(t -> t.name().equals("pinned-skill") || t.name().equals("lazy-skill"))
+        .allSatisfy(
+            target -> {
+              assertThat(target.presignedUrl()).isNotNull();
+              assertThat(target.inlineZipBytes()).isNull();
+            });
+    assertThat(targetsCaptor.getValue())
+        .filteredOn(t -> t.name().equals("data-analysis-chart"))
+        .singleElement()
+        .satisfies(
+            target -> {
+              assertThat(target.presignedUrl()).isNull();
+              assertThat(target.inlineZipBytes()).isNotNull();
+            });
+
+    // 2. 离线沙箱时走 inlineZipBytes（无预签名 URL）
+    reset(sandbox);
+    when(sandbox.allowInternet()).thenReturn(false);
+    FrozenSkill lazyFrozen =
+        frozen.stream().filter(s -> s.id().equals(lazyCustom.id())).findFirst().orElseThrow();
+    projector.mountSingle(lease, session, lazyFrozen);
+    ArgumentCaptor<List<SkillMountTarget>> singleCaptor = ArgumentCaptor.forClass(List.class);
+    verify(sandbox).mountSkills(singleCaptor.capture(), eq(Set.of("lazy-skill")), eq(false));
+    assertThat(singleCaptor.getValue())
+        .singleElement()
+        .satisfies(
+            target -> {
+              assertThat(target.name()).isEqualTo("lazy-skill");
+              assertThat(target.presignedUrl()).isNull();
+              assertThat(target.inlineZipBytes()).isNotNull();
+            });
+
+    // 3. 超文件数预算（>1000）触发 PAYLOAD_TOO_LARGE
     List<FrozenSkill> overflow = new ArrayList<>();
     for (int i = 0; i < SandboxSkillProjector.MAX_PROJECTED_FILES + 1; i++) {
       overflow.add(frozen.getFirst());
     }
-    assertError(() -> projector.project(lease, session, overflow), ErrorCode.PAYLOAD_TOO_LARGE);
+    assertError(
+        () -> projector.projectInitial(lease, session, overflow, Set.of()),
+        ErrorCode.PAYLOAD_TOO_LARGE);
   }
 
   @Test
-  void listAndFreezeForTaskUseSummaryProjectionWithoutReadingFullSkillBodies() {
+  void listAndFreezeForTaskUseSummaryProjectionWithoutReadingFullSkillBodiesOrR2() {
     InMemorySkillStore delegate = new InMemorySkillStore();
     AgentSkillStore store = spy(delegate);
+    InMemorySkillBundleStore bundles = new InMemorySkillBundleStore();
     BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog();
     Clock clock = Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC);
-    AgentSkills service = new AgentSkills(builtIns, store, mock(SkillUrlFetcher.class), clock);
+    AgentSkills service =
+        new AgentSkills(builtIns, store, mock(SkillUrlFetcher.class), clock, bundles);
 
     AgentSkillDetail withFile =
         service.create(
@@ -413,6 +546,7 @@ class AgentSkillsRuntimeTest {
             new CreateAgentSkillCommand(
                 "---\nname: dormant-skill\ndescription: 已停用无附带文件\n---\nbody", List.of(), false));
 
+    int readsBefore = bundles.readCalls.get();
     List<AgentSkillSummary> listed = service.list("alice", null, null);
     AgentSkillSummary withFileSummary =
         listed.stream().filter(s -> s.id().equals(withFile.id())).findFirst().orElseThrow();
@@ -440,11 +574,12 @@ class AgentSkillsRuntimeTest {
               assertThat(f.hasFiles()).isFalse();
               assertThat(f.pinned()).isTrue();
             });
+    assertThat(bundles.readCalls.get()).isEqualTo(readsBefore);
 
     verify(store, times(2)).listSummariesByOwner("alice");
     verify(store, never()).listByOwner(anyString());
 
-    // 核验 MybatisAgentSkillStore 摘要投影在 skillMd=null 且仅含 path/size/sha256 时与全量摘要完全一致
+    // 核验 MybatisAgentSkillStore 摘要投影在 skillMd=null 且仅含 file_manifest 时与全量摘要完全一致
     AgentSkillMapper mapper = mock(AgentSkillMapper.class);
     AgentSkillRow summaryRow = new AgentSkillRow();
     summaryRow.setId(withFile.id());
@@ -452,7 +587,7 @@ class AgentSkillsRuntimeTest {
     summaryRow.setName(withFile.name());
     summaryRow.setDescription(withFile.description());
     summaryRow.setSkillMd(null);
-    summaryRow.setFilesJson(
+    summaryRow.setFileManifest(
         "[{\"path\":\"references/checklist.md\",\"size\":"
             + withFile.files().get(0).size()
             + ",\"sha256\":\""
@@ -474,15 +609,42 @@ class AgentSkillsRuntimeTest {
     List<AgentSkillSummary> mapped = mybatisStore.listSummariesByOwner("alice");
     assertThat(mapped).containsExactly(withFile.summary());
     verify(mapper, never()).listByOwner(anyString());
+
+    // 核验 MybatisAgentSkillStore 拒绝超过 256 KiB 的 file_manifest
+    List<AgentSkillFileSummary> oversizedManifest = new ArrayList<>();
+    for (int i = 0; i < 1200; i++) {
+      oversizedManifest.add(
+          new AgentSkillFileSummary(
+              "dir-" + i + "/" + "a".repeat(180) + ".md", 10L, "a".repeat(64)));
+    }
+    StoredAgentSkill oversizedSkill =
+        StoredAgentSkill.builder()
+            .id(UUID.randomUUID().toString())
+            .ownerId("alice")
+            .name("oversized-manifest")
+            .description("oversized")
+            .skillMd(CUSTOM_SKILL_MD)
+            .fileManifest(oversizedManifest)
+            .bundleAssetId(UUID.randomUUID().toString())
+            .bundleSha256("a".repeat(64))
+            .bundleSize(128)
+            .enabled(true)
+            .sourceKind("manual")
+            .revision(1L)
+            .createdAt(clock.instant())
+            .updatedAt(clock.instant())
+            .build();
+    assertError(() -> mybatisStore.insert(oversizedSkill), ErrorCode.PAYLOAD_TOO_LARGE);
   }
 
   @Test
   void inspectAndImportMultiSkillGitHubArchiveTracksConflictsAndSourceRefs() throws Exception {
     InMemorySkillStore store = new InMemorySkillStore();
+    InMemorySkillBundleStore bundles = new InMemorySkillBundleStore();
     BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog();
     SkillUrlFetcher fetcher = mock(SkillUrlFetcher.class);
     Clock clock = Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC);
-    AgentSkills service = new AgentSkills(builtIns, store, fetcher, clock);
+    AgentSkills service = new AgentSkills(builtIns, store, fetcher, clock, bundles);
 
     ByteArrayOutputStream zipBuf = new ByteArrayOutputStream();
     try (ZipOutputStream zip = new ZipOutputStream(zipBuf)) {
@@ -544,6 +706,237 @@ class AgentSkillsRuntimeTest {
     // 再次解析显示 alreadyInstalled=true
     AgentSkillUrlInspection after = service.inspectUrl("alice", "acme/repo");
     assertThat(after.skills().get(0).alreadyInstalled()).isTrue();
+  }
+
+  @Test
+  void inspectAndImportUseOutboundProxyAndEnforceDeterministicZipBundleLimits() throws Exception {
+    InMemorySkillStore store = new InMemorySkillStore();
+    InMemorySkillBundleStore bundles = new InMemorySkillBundleStore();
+    BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog();
+    SkillUrlFetcher fetcher = mock(SkillUrlFetcher.class);
+    ToolServiceConnections toolServices = mock(ToolServiceConnections.class);
+    Clock clock = Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC);
+    AgentSkills service = new AgentSkills(builtIns, store, fetcher, clock, bundles, toolServices);
+
+    ToolServiceConnection proxyConn =
+        new ToolServiceConnection(
+            "alice",
+            ToolServiceProvider.OUTBOUND_PROXY,
+            "ver-1",
+            "proxy-token",
+            null,
+            false,
+            "https://proxy.example.com");
+    when(toolServices.current("alice", ToolServiceProvider.OUTBOUND_PROXY))
+        .thenReturn(Optional.of(proxyConn));
+
+    // 多技能仓库中存在一个超大异常目录（> 10 MiB 原始技能）与合法目标目录；指定 skillPath 时跳过无关目录解压。
+    ByteArrayOutputStream zipBuffer = new ByteArrayOutputStream();
+    try (ZipOutputStream zip = new ZipOutputStream(zipBuffer)) {
+      zip.putNextEntry(new ZipEntry("repo-main/skills/valid-one/SKILL.md"));
+      zip.write(CUSTOM_SKILL_MD.getBytes(StandardCharsets.UTF_8));
+      zip.closeEntry();
+
+      zip.putNextEntry(new ZipEntry("repo-main/skills/broken-giant/SKILL.md"));
+      zip.write(
+          """
+          ---
+          name: broken-giant
+          description: huge sibling
+          ---
+          # Giant
+          """
+              .getBytes(StandardCharsets.UTF_8));
+      zip.closeEntry();
+
+      zip.putNextEntry(new ZipEntry("repo-main/skills/broken-giant/big.txt"));
+      zip.write("a".repeat(11 * 1024 * 1024).getBytes(StandardCharsets.UTF_8));
+      zip.closeEntry();
+    }
+    SkillUrlFetcher.FetchedSkillSource.Archive multiArchive =
+        new SkillUrlFetcher.FetchedSkillSource.Archive(
+            "github_repo",
+            "https://github.com/org/skills",
+            "org",
+            "skills",
+            "HEAD",
+            "",
+            zipBuffer.toByteArray());
+    when(fetcher.fetchSource(
+            eq("org/skills"),
+            eq(new SkillUrlFetcher.OutboundProxy("https://proxy.example.com", "proxy-token"))))
+        .thenReturn(multiArchive);
+
+    AgentSkillDetail imported = service.importUrl("alice", "org/skills", "skills/valid-one");
+    assertThat(imported.name()).isEqualTo("release-notes");
+    verify(fetcher)
+        .fetchSource(
+            "org/skills",
+            new SkillUrlFetcher.OutboundProxy("https://proxy.example.com", "proxy-token"));
+
+    // 确定性 ZIP 打包、解包及单条目直读验证
+    List<AgentSkillFile> sampleFiles =
+        List.of(
+            new AgentSkillFile(
+                "scripts/run.py", "print('ok')", 11L, ContentDigests.sha256("print('ok')")),
+            new AgentSkillFile("assets/a.txt", "hello", 5L, ContentDigests.sha256("hello")));
+    byte[] packedA = SkillBundleArchive.pack(CUSTOM_SKILL_MD, sampleFiles);
+    byte[] packedB =
+        SkillBundleArchive.pack(CUSTOM_SKILL_MD, List.of(sampleFiles.get(1), sampleFiles.get(0)));
+    assertThat(packedA).isEqualTo(packedB);
+    assertThat(SkillBundleArchive.unpackAttachedFiles(packedA))
+        .extracting(AgentSkillFile::path)
+        .containsExactly("assets/a.txt", "scripts/run.py");
+    assertThat(SkillBundleArchive.readAttachedFile(packedA, "scripts/run.py"))
+        .contains("print('ok')");
+    assertThat(SkillBundleArchive.readAttachedFile(packedA, "SKILL.md")).isEmpty();
+    assertThat(SkillBundleArchive.readAttachedFile(packedA, "../etc/passwd")).isEmpty();
+
+    // 验证 raw 内容虽 <= 10 MiB，但不可压缩数据打包 ZIP 超出 6 MiB 上限时返回 PAYLOAD_TOO_LARGE (413)
+    List<AgentSkillFileInput> incompressibleFiles = new ArrayList<>();
+    for (int i = 0; i < 16; i++) {
+      incompressibleFiles.add(
+          new AgentSkillFileInput(
+              "part-" + i + ".txt", deterministicHighEntropyText(i, 480 * 1024)));
+    }
+    CreateAgentSkillCommand oversizedZipCmd =
+        new CreateAgentSkillCommand(CUSTOM_SKILL_MD, incompressibleFiles, true);
+    assertError(() -> service.create("alice", oversizedZipCmd), ErrorCode.PAYLOAD_TOO_LARGE);
+    assertThat(bundles.uploadCalls.get()).isEqualTo(1);
+  }
+
+  @Test
+  void normalizesNfdPathsToNfcInManifestAndBundleAndRejectsColonPaths() throws Exception {
+    InMemorySkillStore store = new InMemorySkillStore();
+    InMemorySkillBundleStore bundles = new InMemorySkillBundleStore();
+    BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog();
+    Clock clock = Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC);
+    AgentSkills service =
+        new AgentSkills(builtIns, store, mock(SkillUrlFetcher.class), clock, bundles);
+
+    // 1. 手动创建时 macOS NFD 路径必须在 file_manifest 与 bundle.zip 中均规范化为 NFC
+    String nfdCreatePath = "references/Cafe\u0301.md";
+    String nfcCreatePath = "references/Caf\u00e9.md";
+    assertThat(Normalizer.isNormalized(nfdCreatePath, Normalizer.Form.NFC)).isFalse();
+    assertThat(Normalizer.normalize(nfdCreatePath, Normalizer.Form.NFC)).isEqualTo(nfcCreatePath);
+
+    AgentSkillDetail created =
+        service.create(
+            "alice",
+            new CreateAgentSkillCommand(
+                CUSTOM_SKILL_MD,
+                List.of(new AgentSkillFileInput(nfdCreatePath, "# 咖啡笔记\n")),
+                true));
+    assertThat(created.files()).extracting(AgentSkillFile::path).containsExactly(nfcCreatePath);
+    StoredAgentSkill storedCreated = store.findById("alice", created.id()).orElseThrow();
+    assertThat(storedCreated.fileManifest())
+        .extracting(AgentSkillFileSummary::path)
+        .containsExactly(nfcCreatePath);
+
+    byte[] createdBundleBytes =
+        bundles.read("alice", storedCreated.bundleAssetId(), storedCreated.bundleSha256());
+    assertThat(readZipEntryNames(createdBundleBytes)).containsExactly("SKILL.md", nfcCreatePath);
+    assertThat(SkillBundleArchive.readAttachedFile(createdBundleBytes, nfdCreatePath))
+        .contains("# 咖啡笔记\n");
+    assertThat(SkillBundleArchive.readAttachedFile(createdBundleBytes, nfcCreatePath))
+        .contains("# 咖啡笔记\n");
+
+    // 2. macOS .zip 导入中的 NFD 条目路径也必须以 NFC 落入 file_manifest 与 bundle.zip
+    String nfdZipRelPath = "references/Re\u0301sume\u0301.md";
+    String nfcZipRelPath = "references/R\u00e9sum\u00e9.md";
+    String macSkillMd =
+        """
+        ---
+        name: macos-nfd-skill
+        description: 验证 macOS NFD 归档路径规范化。
+        ---
+        # NFD Test
+        """;
+    ByteArrayOutputStream macZipBuf = new ByteArrayOutputStream();
+    try (ZipOutputStream zip = new ZipOutputStream(macZipBuf, StandardCharsets.UTF_8)) {
+      zip.putNextEntry(new ZipEntry("macos-skill/SKILL.md"));
+      zip.write(macSkillMd.getBytes(StandardCharsets.UTF_8));
+      zip.closeEntry();
+      zip.putNextEntry(new ZipEntry("macos-skill/" + nfdZipRelPath));
+      zip.write("resume".getBytes(StandardCharsets.UTF_8));
+      zip.closeEntry();
+    }
+
+    AgentSkillDetail imported =
+        service.importFile("alice", "macos-skill.zip", macZipBuf.toByteArray());
+    assertThat(imported.files()).extracting(AgentSkillFile::path).containsExactly(nfcZipRelPath);
+    StoredAgentSkill storedImported = store.findById("alice", imported.id()).orElseThrow();
+    assertThat(storedImported.fileManifest())
+        .extracting(AgentSkillFileSummary::path)
+        .containsExactly(nfcZipRelPath);
+    byte[] importedBundleBytes =
+        bundles.read("alice", storedImported.bundleAssetId(), storedImported.bundleSha256());
+    assertThat(readZipEntryNames(importedBundleBytes)).containsExactly("SKILL.md", nfcZipRelPath);
+
+    // 同包中 NFD 与 NFC 指向同一规范路径时按重复路径拒绝
+    assertError(
+        () ->
+            service.create(
+                "alice",
+                new CreateAgentSkillCommand(
+                    "---\nname: dup-nfc\ndescription: dup\n---\nbody",
+                    List.of(
+                        new AgentSkillFileInput(nfdCreatePath, "a"),
+                        new AgentSkillFileInput(nfcCreatePath, "b")),
+                    true)),
+        ErrorCode.INVALID_INPUT);
+
+    // 3. 含冒号的路径在校验、创建与严格归档读取边界统一以 INVALID_INPUT 拒绝，且不上传孤儿 bundle
+    int uploadsBeforeColon = bundles.uploadCalls.get();
+    assertThat(SkillContentValidator.isAllowedRelativePath("references/a:b.md")).isFalse();
+    assertError(
+        () -> SkillContentValidator.validateRelativePath("scripts/c:d.py"),
+        ErrorCode.INVALID_INPUT);
+    assertError(
+        () ->
+            service.create(
+                "alice",
+                new CreateAgentSkillCommand(
+                    "---\nname: colon-skill\ndescription: colon\n---\nbody",
+                    List.of(new AgentSkillFileInput("references/a:b.md", "bad")),
+                    true)),
+        ErrorCode.INVALID_INPUT);
+    assertThat(bundles.uploadCalls.get()).isEqualTo(uploadsBeforeColon);
+
+    ByteArrayOutputStream colonZipBuf = new ByteArrayOutputStream();
+    try (ZipOutputStream zip = new ZipOutputStream(colonZipBuf, StandardCharsets.UTF_8)) {
+      zip.putNextEntry(new ZipEntry("SKILL.md"));
+      zip.write(macSkillMd.getBytes(StandardCharsets.UTF_8));
+      zip.closeEntry();
+      zip.putNextEntry(new ZipEntry("references/a:b.md"));
+      zip.write("bad".getBytes(StandardCharsets.UTF_8));
+      zip.closeEntry();
+    }
+    assertError(
+        () -> SkillArchiveReader.discoverSkillsFromZip(colonZipBuf.toByteArray(), null, false),
+        ErrorCode.INVALID_INPUT);
+  }
+
+  private static List<String> readZipEntryNames(byte[] zipBytes) throws Exception {
+    List<String> names = new ArrayList<>();
+    try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(zipBytes))) {
+      ZipEntry entry;
+      while ((entry = zip.getNextEntry()) != null) {
+        names.add(entry.getName());
+      }
+    }
+    return names;
+  }
+
+  private static String deterministicHighEntropyText(int seed, int length) {
+    java.util.Random random = new java.util.Random(1000L + seed);
+    char[] chars = new char[length];
+    String alphabet =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*()-_=+[]{}|;:,.<>?";
+    for (int i = 0; i < length; i++) {
+      chars[i] = alphabet.charAt(random.nextInt(alphabet.length()));
+    }
+    return new String(chars);
   }
 
   private static void assertError(ThrowableAssert.ThrowingCallable action, ErrorCode expected) {
@@ -647,83 +1040,71 @@ class AgentSkillsRuntimeTest {
     }
   }
 
-  @Test
-  void inspectAndImportUseEnabledOutboundProxyNarrowSubpathFilterAndRejectOversizedFilesJson()
-      throws Exception {
-    InMemorySkillStore store = new InMemorySkillStore();
-    BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog();
-    SkillUrlFetcher fetcher = mock(SkillUrlFetcher.class);
-    ToolServiceConnections toolServices = mock(ToolServiceConnections.class);
-    Clock clock = Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC);
-    AgentSkills service = new AgentSkills(builtIns, store, fetcher, clock, toolServices);
+  private static final class InMemorySkillBundleStore implements SkillBundleStore {
+    private record StoredObject(String ownerId, String sha256, byte[] bytes) {}
 
-    ToolServiceConnection proxyConn =
-        new ToolServiceConnection(
-            "alice",
-            ToolServiceProvider.OUTBOUND_PROXY,
-            "ver-1",
-            "proxy-token",
-            null,
-            false,
-            "https://proxy.example.com");
-    when(toolServices.current("alice", ToolServiceProvider.OUTBOUND_PROXY))
-        .thenReturn(Optional.of(proxyConn));
+    private final Map<String, StoredObject> objects = new LinkedHashMap<>();
+    final AtomicInteger uploadCalls = new AtomicInteger();
+    final AtomicInteger readCalls = new AtomicInteger();
+    final List<String> discardedAssetIds = new ArrayList<>();
+    boolean presignEnabled;
 
-    // 多技能仓库中存在一个超大异常目录（> 10 MiB 原始技能）与合法目标目录；指定 skillPath 时跳过无关目录解压。
-    ByteArrayOutputStream zipBuffer = new ByteArrayOutputStream();
-    try (ZipOutputStream zip = new ZipOutputStream(zipBuffer)) {
-      zip.putNextEntry(new ZipEntry("repo-main/skills/valid-one/SKILL.md"));
-      zip.write(CUSTOM_SKILL_MD.getBytes(StandardCharsets.UTF_8));
-      zip.closeEntry();
-
-      zip.putNextEntry(new ZipEntry("repo-main/skills/broken-giant/SKILL.md"));
-      zip.write(
-          """
-          ---
-          name: broken-giant
-          description: huge sibling
-          ---
-          # Giant
-          """
-              .getBytes(StandardCharsets.UTF_8));
-      zip.closeEntry();
-
-      zip.putNextEntry(new ZipEntry("repo-main/skills/broken-giant/big.txt"));
-      zip.write("a".repeat(11 * 1024 * 1024).getBytes(StandardCharsets.UTF_8));
-      zip.closeEntry();
+    @Override
+    public StoredBundle upload(String ownerId, byte[] zipBytes) {
+      uploadCalls.incrementAndGet();
+      String assetId = UUID.randomUUID().toString();
+      byte[] copy = zipBytes.clone();
+      String sha256 = ContentDigests.sha256(copy);
+      objects.put(assetId, new StoredObject(ownerId, sha256, copy));
+      return new StoredBundle(assetId, sha256, copy.length);
     }
-    SkillUrlFetcher.FetchedSkillSource.Archive multiArchive =
-        new SkillUrlFetcher.FetchedSkillSource.Archive(
-            "github_repo",
-            "https://github.com/org/skills",
-            "org",
-            "skills",
-            "HEAD",
-            "",
-            zipBuffer.toByteArray());
-    when(fetcher.fetchSource(
-            eq("org/skills"),
-            eq(new SkillUrlFetcher.OutboundProxy("https://proxy.example.com", "proxy-token"))))
-        .thenReturn(multiArchive);
 
-    AgentSkillDetail imported = service.importUrl("alice", "org/skills", "skills/valid-one");
-    assertThat(imported.name()).isEqualTo("release-notes");
-    verify(fetcher)
-        .fetchSource(
-            "org/skills",
-            new SkillUrlFetcher.OutboundProxy("https://proxy.example.com", "proxy-token"));
-
-    // 验证 raw 内容虽 <= 10 MiB，但 JSON 转义（大量引号 \"）超出 16 MiB files_json 上限时返回 PAYLOAD_TOO_LARGE (413)。
-    String heavyQuotes = "\"".repeat(450 * 1024);
-    List<AgentSkillFileInput> escapingHeavyFiles = new ArrayList<>();
-    for (int i = 0; i < 20; i++) {
-      escapingHeavyFiles.add(new AgentSkillFileInput("part-" + i + ".txt", heavyQuotes));
+    @Override
+    public byte[] read(String ownerId, String assetId, String expectedSha256) {
+      readCalls.incrementAndGet();
+      StoredObject found = objects.get(assetId);
+      if (found == null || !found.ownerId().equals(ownerId)) {
+        throw new BusinessException(ErrorCode.NOT_FOUND);
+      }
+      if (!found.sha256().equals(expectedSha256)) {
+        throw new BusinessException(ErrorCode.INTERNAL_ERROR);
+      }
+      return found.bytes().clone();
     }
-    CreateAgentSkillCommand oversizedJsonCmd =
-        new CreateAgentSkillCommand(CUSTOM_SKILL_MD, escapingHeavyFiles, true);
-    assertThatThrownBy(() -> service.create("alice", oversizedJsonCmd))
-        .isInstanceOfSatisfying(
-            BusinessException.class,
-            err -> assertThat(err.getCode()).isEqualTo(ErrorCode.PAYLOAD_TOO_LARGE));
+
+    @Override
+    public Optional<AssetApi.PresignedDownload> presignRead(
+        String ownerId, String assetId, Duration validity) {
+      if (!presignEnabled) {
+        return Optional.empty();
+      }
+      StoredObject found = objects.get(assetId);
+      if (found == null || !found.ownerId().equals(ownerId)) {
+        throw new BusinessException(ErrorCode.NOT_FOUND);
+      }
+      return Optional.of(
+          new AssetApi.PresignedDownload(
+              URI.create("https://r2.example.test/bundles/" + assetId + "?sig=test"),
+              found.bytes().length,
+              found.sha256(),
+              Instant.parse("2026-11-21T00:01:00Z")));
+    }
+
+    @Override
+    public void discardUnreferenced(String ownerId, String assetId) {
+      discardedAssetIds.add(assetId);
+      StoredObject found = objects.get(assetId);
+      if (found != null && found.ownerId().equals(ownerId)) {
+        objects.remove(assetId);
+      }
+    }
+
+    boolean contains(String assetId) {
+      return objects.containsKey(assetId);
+    }
+
+    int storedCount() {
+      return objects.size();
+    }
   }
 }

@@ -33,11 +33,19 @@ public final class E2bRunSession implements AutoCloseable {
    */
   private final E2bExecutionSession execution;
 
+  /** 本次打开是否承接了同一会话上一任务的空闲沙箱实例。 */
+  @Getter private final boolean reused;
+
   /** 会话持有期间的独立期限核验。 */
   private SandboxLeaseRenewal renewal;
 
   /** 已转入会话热保持时标记，防止后续 close() 误杀已分离的远端实例。 */
   private volatile boolean detached;
+
+  public E2bRunSession(
+      FencedSandbox sandbox, SandboxRun run, SandboxRuns runs, E2bExecutionSession execution) {
+    this(sandbox, run, runs, execution, false);
+  }
 
   /** 即使模型请求长时间没有工具I/O，仍按原任务围栏检查实例期限。 */
   void startRenewal(com.donts.backend.agent.application.task.dto.ExecutionLease lease) {

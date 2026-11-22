@@ -1,0 +1,915 @@
+package com.donts.backend.agent.infrastructure.sandbox;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import com.donts.backend.agent.application.sandbox.SandboxRuns;
+import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
+import com.donts.backend.agent.application.sandbox.dto.SandboxFailureCode;
+import com.donts.backend.agent.application.sandbox.dto.SandboxRun;
+import com.donts.backend.agent.application.sandbox.dto.WorkspaceFile;
+import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
+import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bFiles;
+import com.donts.backend.common.json.JsonUtils;
+import com.sun.net.httpserver.HttpServer;
+import io.agentscope.harness.agent.sandbox.ExecResult;
+import io.agentscope.harness.agent.sandbox.Sandbox;
+import io.agentscope.harness.agent.sandbox.SandboxFileTransfer;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
+import java.time.Instant;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
+import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
+import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
+import org.apache.commons.compress.archivers.tar.TarConstants;
+import org.apache.commons.compress.archivers.zip.UnixStat;
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
+import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class E2bWorkspaceFilesTest {
+
+  @Test
+  void neutralTargetsValidateInputsDefensivelyCopyAndRedactSecrets() {
+    String digestUpper = "A".repeat(64);
+    String digestLower = "a".repeat(64);
+    URI url = URI.create("https://r2.example.invalid/skills/demo.zip?X-Amz-Signature=secret123");
+    byte[] rawZip = new byte[] {1, 2, 3, 4};
+
+    SkillMountTarget urlTarget = new SkillMountTarget("demo-skill_1", digestUpper, url, null);
+    assertThat(urlTarget.sha256()).isEqualTo(digestLower);
+    assertThat(urlTarget.inlineZipBytes()).isNull();
+    assertThat(urlTarget.toString())
+        .contains("demo-skill_1")
+        .contains(digestLower)
+        .doesNotContain("secret123")
+        .doesNotContain("r2.example.invalid");
+
+    SkillMountTarget inlineTarget = new SkillMountTarget("inline-skill", digestLower, null, rawZip);
+    rawZip[0] = 99;
+    assertThat(inlineTarget.inlineZipBytes()).containsExactly(1, 2, 3, 4);
+    byte[] copy = inlineTarget.inlineZipBytes();
+    copy[1] = 88;
+    assertThat(inlineTarget.inlineZipBytes()).containsExactly(1, 2, 3, 4);
+    assertThat(inlineTarget.toString()).contains("inline-skill").doesNotContain("1, 2, 3");
+
+    assertThatThrownBy(() -> new SkillMountTarget("BadName", digestLower, url, null))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new SkillMountTarget("-bad", digestLower, url, null))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new SkillMountTarget("a".repeat(65), digestLower, url, null))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new SkillMountTarget("good", "not-hex", url, null))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new SkillMountTarget("good", digestLower, url, new byte[] {1}))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new SkillMountTarget("good", digestLower, null, null))
+        .isInstanceOf(IllegalArgumentException.class);
+
+    URI archiveUrl = URI.create("https://r2.example.invalid/archive.tar?token=top-secret");
+    ArchiveRestoreTarget archive = new ArchiveRestoreTarget(archiveUrl, 1024L, digestUpper);
+    assertThat(archive.sha256()).isEqualTo(digestLower);
+    assertThat(archive.toString())
+        .contains("expectedSize=1024")
+        .contains(digestLower)
+        .doesNotContain("top-secret")
+        .doesNotContain("r2.example.invalid");
+
+    assertThatThrownBy(() -> new ArchiveRestoreTarget(null, 1024L, digestLower))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new ArchiveRestoreTarget(archiveUrl, 0L, digestLower))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new ArchiveRestoreTarget(archiveUrl, 6_291_457L, digestLower))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new ArchiveRestoreTarget(archiveUrl, 1024L, "abc"))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void projectReadOnlyBatchPacksDeterministicallyAndSplitsLargeIncompressibleChunks()
+      throws Exception {
+    Sandbox sandbox = mock(Sandbox.class);
+    E2bFiles files = mock(E2bFiles.class);
+    Sandbox admin = mock(Sandbox.class);
+    when(admin.exec(isNull(), anyString(), eq(60))).thenReturn(new ExecResult(0, "", "", false));
+    E2bWorkspaceFiles channel = new E2bWorkspaceFiles(sandbox, files, admin);
+
+    // Empty batch performs zero RPCs
+    channel.projectReadOnlyBatch(List.of());
+    verifyNoInteractions(files, admin);
+
+    // Invalid batch paths fail before any upload/exec
+    assertThatThrownBy(
+            () ->
+                channel.projectReadOnlyBatch(
+                    List.of(new WorkspaceFile("outputs/bad.txt", new byte[] {1}))))
+        .isInstanceOfSatisfying(
+            SandboxFailure.class,
+            failure ->
+                assertThat(failure.getCode())
+                    .isEqualTo(SandboxFailureCode.WORKSPACE_PROJECTION_INVALID.getCode()));
+    verifyNoInteractions(files, admin);
+
+    // Deterministic packing of multiple inputs/skills files into one ZIP
+    List<byte[]> uploadedZips = new ArrayList<>();
+    List<String> uploadedPaths = new ArrayList<>();
+    doAnswer(
+            inv -> {
+              uploadedPaths.add(inv.getArgument(0));
+              uploadedZips.add(inv.getArgument(2));
+              return null;
+            })
+        .when(files)
+        .write(anyString(), eq(E2bFiles.ROOT_USER), any(byte[].class));
+
+    List<WorkspaceFile> smallBatch =
+        List.of(
+            new WorkspaceFile("inputs/b.txt", "second".getBytes(StandardCharsets.UTF_8)),
+            new WorkspaceFile("inputs/a.txt", "first".getBytes(StandardCharsets.UTF_8)));
+    channel.projectReadOnlyBatch(smallBatch);
+    channel.projectReadOnlyBatch(List.of(smallBatch.get(1), smallBatch.get(0)));
+
+    assertThat(uploadedZips).hasSize(2);
+    assertThat(uploadedZips.get(0)).isEqualTo(uploadedZips.get(1));
+    assertThat(uploadedPaths)
+        .allSatisfy(path -> assertThat(path).startsWith("/tmp/dontskb-proj-").endsWith(".zip"));
+    assertThat(readZipEntries(uploadedZips.get(0)).keySet())
+        .containsExactly("inputs/a.txt", "inputs/b.txt");
+    verify(admin, times(2)).exec(isNull(), contains("projection_root"), eq(60));
+
+    // Incompressible files exceeding 4 MiB split into multiple <= 4 MiB chunks
+    uploadedZips.clear();
+    Random deterministicRandom = new Random(42L);
+    byte[] chunkA = new byte[2_500_000];
+    byte[] chunkB = new byte[2_500_000];
+    deterministicRandom.nextBytes(chunkA);
+    deterministicRandom.nextBytes(chunkB);
+    channel.projectReadOnlyBatch(
+        List.of(
+            new WorkspaceFile("inputs/bin-a.dat", chunkA),
+            new WorkspaceFile("inputs/bin-b.dat", chunkB)));
+
+    assertThat(uploadedZips).hasSize(2);
+    assertThat(uploadedZips.get(0).length).isLessThanOrEqualTo(4 * 1024 * 1024);
+    assertThat(uploadedZips.get(1).length).isLessThanOrEqualTo(4 * 1024 * 1024);
+
+    // Single incompressible 4.5 MiB file (<= 6 MiB) still transfers as one ZIP chunk
+    uploadedZips.clear();
+    byte[] singleLarge = new byte[4_500_000];
+    deterministicRandom.nextBytes(singleLarge);
+    channel.projectReadOnlyBatch(List.of(new WorkspaceFile("inputs/single.dat", singleLarge)));
+    assertThat(uploadedZips).hasSize(1);
+    assertThat(uploadedZips.getFirst().length).isLessThanOrEqualTo(6_291_456);
+  }
+
+  @Test
+  void mountSkillsAndRestoreArchiveWriteSpecsInvokeAdminAndNeverLeakUrls() throws Exception {
+    Sandbox sandbox = mock(Sandbox.class);
+    E2bFiles files = mock(E2bFiles.class);
+    Sandbox admin = mock(Sandbox.class);
+    E2bWorkspaceFiles channel = new E2bWorkspaceFiles(sandbox, files, admin);
+
+    // No-op when pruneStale=false and targets empty
+    channel.mountSkills(List.of(), Set.of("keep"), false);
+    verifyNoInteractions(files, admin);
+
+    // pruneStale=true with empty targets still runs mount_skills.py
+    Map<String, byte[]> writes = new LinkedHashMap<>();
+    doAnswer(
+            inv -> {
+              writes.put(inv.getArgument(0), inv.getArgument(2));
+              return null;
+            })
+        .when(files)
+        .write(anyString(), eq(E2bFiles.ROOT_USER), any(byte[].class));
+    when(admin.exec(isNull(), anyString(), eq(60))).thenReturn(new ExecResult(0, "", "", false));
+
+    channel.mountSkills(List.of(), Set.of("keep-a"), true);
+    assertThat(writes.keySet())
+        .singleElement()
+        .asString()
+        .startsWith("/tmp/dontskb-skill-spec-")
+        .endsWith(".json");
+    Map<?, ?> pruneSpec =
+        JsonUtils.fromJson(
+            new String(writes.values().iterator().next(), StandardCharsets.UTF_8), Map.class);
+    assertThat(pruneSpec.get("pruneStale")).isEqualTo(true);
+    assertThat(pruneSpec.get("keepNames")).isEqualTo(List.of("keep-a"));
+    assertThat(pruneSpec.get("skills")).isEqualTo(List.of());
+
+    // Mixed presigned URL + inline zip bytes
+    writes.clear();
+    URI secretUrl = URI.create("https://r2.invalid/s1.zip?X-Amz-Signature=super-secret-mount");
+    byte[] inlineBytes =
+        buildZip(Map.of("SKILL.md", "---\nname: s2\ndescription: d\n---\n".getBytes()));
+    SkillMountTarget t1 = new SkillMountTarget("s1", "a".repeat(64), secretUrl, null);
+    SkillMountTarget t2 =
+        new SkillMountTarget("s2", ContentDigests.sha256(inlineBytes), null, inlineBytes);
+    channel.mountSkills(List.of(t1, t2), Set.of("s2", "s1"), true);
+
+    String localZipPath =
+        writes.keySet().stream()
+            .filter(p -> p.startsWith("/tmp/dontskb-skill-") && p.endsWith(".zip"))
+            .findFirst()
+            .orElseThrow();
+    String specPath =
+        writes.keySet().stream()
+            .filter(p -> p.startsWith("/tmp/dontskb-skill-spec-") && p.endsWith(".json"))
+            .findFirst()
+            .orElseThrow();
+    assertThat(writes.get(localZipPath)).isEqualTo(inlineBytes);
+    Map<?, ?> mountSpec =
+        JsonUtils.fromJson(new String(writes.get(specPath), StandardCharsets.UTF_8), Map.class);
+    assertThat(mountSpec.get("keepNames")).isEqualTo(List.of("s1", "s2"));
+    @SuppressWarnings("unchecked")
+    List<Map<String, Object>> skillEntries = (List<Map<String, Object>>) mountSpec.get("skills");
+    assertThat(skillEntries).hasSize(2);
+    assertThat(skillEntries.get(0))
+        .containsEntry("name", "s1")
+        .containsEntry("url", secretUrl.toString());
+    assertThat(skillEntries.get(1))
+        .containsEntry("name", "s2")
+        .containsEntry("localZip", localZipPath);
+
+    // Restore archive spec & failure
+    writes.clear();
+    URI restoreUrl = URI.create("https://r2.invalid/cp.tar?X-Amz-Signature=super-secret-restore");
+    ArchiveRestoreTarget restoreTarget =
+        new ArchiveRestoreTarget(restoreUrl, 2048L, "b".repeat(64));
+    when(admin.exec(isNull(), anyString(), eq(60)))
+        .thenReturn(new ExecResult(1, "", "restore_sha256_mismatch", false));
+    assertThatThrownBy(() -> channel.restoreArchive(restoreTarget))
+        .isInstanceOfSatisfying(
+            SandboxFailure.class,
+            failure ->
+                assertThat(failure.getCode())
+                    .isEqualTo(SandboxFailureCode.WORKSPACE_RESTORE_FAILED.getCode()))
+        .hasMessageNotContaining("super-secret-restore");
+    String restoreSpecPath = writes.keySet().iterator().next();
+    assertThat(restoreSpecPath).startsWith("/tmp/dontskb-restore-spec-").endsWith(".json");
+    Map<?, ?> restoreSpec =
+        JsonUtils.fromJson(
+            new String(writes.get(restoreSpecPath), StandardCharsets.UTF_8), Map.class);
+    assertThat(restoreSpec.get("url")).isEqualTo(restoreUrl.toString());
+    assertThat(((Number) restoreSpec.get("expectedSize")).longValue()).isEqualTo(2048L);
+    assertThat(restoreSpec.get("sha256")).isEqualTo("b".repeat(64));
+  }
+
+  @Test
+  void fencedSandboxExposesAllowInternetAndGuardsNewChannelMethods() throws Exception {
+    Sandbox sdk = mock(Sandbox.class);
+    SandboxRuns runs = mock(SandboxRuns.class);
+    WorkspaceFileChannel channel = mock(WorkspaceFileChannel.class);
+    ExecutionLease lease = ExecutionLease.builder().ownerId("owner").taskId("task").build();
+    SandboxRun onlineRun =
+        SandboxRun.builder()
+            .id("run-1")
+            .ownerId("owner")
+            .credentialVersion("v1")
+            .allowInternet(true)
+            .deadline(Instant.now().plusSeconds(60))
+            .build();
+    SandboxRun offlineRun = onlineRun.toBuilder().allowInternet(false).build();
+
+    FencedSandbox online = new FencedSandbox(sdk, lease, onlineRun, runs, channel);
+    FencedSandbox offline = new FencedSandbox(sdk, lease, offlineRun, runs, channel);
+    assertThat(online.allowInternet()).isTrue();
+    assertThat(offline.allowInternet()).isFalse();
+
+    List<WorkspaceFile> batch = List.of(new WorkspaceFile("inputs/a.txt", new byte[] {1, 2}));
+    online.projectReadOnlyBatch(batch);
+    verify(runs, times(2)).authorize(lease, "run-1");
+    verify(channel)
+        .projectReadOnlyBatch(
+            argThat(
+                list ->
+                    list.size() == 1
+                        && "inputs/a.txt".equals(list.getFirst().relativePath())
+                        && Arrays.equals(new byte[] {1, 2}, list.getFirst().bytes())));
+
+    List<SkillMountTarget> targets =
+        List.of(new SkillMountTarget("s1", "a".repeat(64), null, new byte[] {1}));
+    online.mountSkills(targets, Set.of("s1"), true);
+    verify(runs, times(4)).authorize(lease, "run-1");
+    verify(channel).mountSkills(targets, Set.of("s1"), true);
+
+    ArchiveRestoreTarget restore =
+        new ArchiveRestoreTarget(
+            URI.create("https://example.invalid/a.tar"), 1024L, "b".repeat(64));
+    online.restoreArchive(restore);
+    verify(runs, times(6)).authorize(lease, "run-1");
+    verify(channel).restoreArchive(restore);
+
+    FencedSandbox plainTransfer =
+        new FencedSandbox(sdk, lease, onlineRun, runs, mock(SandboxFileTransfer.class));
+    assertThatThrownBy(() -> plainTransfer.projectReadOnlyBatch(batch))
+        .isInstanceOfSatisfying(
+            SandboxFailure.class,
+            f ->
+                assertThat(f.getCode())
+                    .isEqualTo(SandboxFailureCode.WORKSPACE_PROJECTION_UNAVAILABLE.getCode()));
+    assertThatThrownBy(() -> plainTransfer.mountSkills(targets, Set.of("s1"), true))
+        .isInstanceOfSatisfying(
+            SandboxFailure.class,
+            f ->
+                assertThat(f.getCode())
+                    .isEqualTo(SandboxFailureCode.WORKSPACE_PROJECTION_UNAVAILABLE.getCode()));
+    assertThatThrownBy(() -> plainTransfer.restoreArchive(restore))
+        .isInstanceOfSatisfying(
+            SandboxFailure.class,
+            f ->
+                assertThat(f.getCode())
+                    .isEqualTo(SandboxFailureCode.WORKSPACE_PROJECTION_UNAVAILABLE.getCode()));
+  }
+
+  @Test
+  void mountSkillsPythonScriptMountsVerifiesSealsPrunesAndRedactsUrls(@TempDir Path tempDir)
+      throws Exception {
+    Path workspace = tempDir.resolve("workspace");
+    Files.createDirectories(workspace);
+    try {
+      byte[] skillAlphaV1 =
+          buildZip(
+              Map.of(
+                  "SKILL.md",
+                  "---\nname: alpha\ndescription: v1\n---\nalpha v1"
+                      .getBytes(StandardCharsets.UTF_8),
+                  "references/guide.md",
+                  "# Guide v1".getBytes(StandardCharsets.UTF_8)));
+      byte[] skillBeta =
+          buildZip(
+              Map.of(
+                  "SKILL.md",
+                  "---\nname: beta\ndescription: b\n---\nbeta".getBytes(StandardCharsets.UTF_8)));
+      byte[] skillStale =
+          buildZip(
+              Map.of(
+                  "SKILL.md",
+                  "---\nname: stale\ndescription: s\n---\nstale".getBytes(StandardCharsets.UTF_8)));
+
+      String secretQuery = "X-Amz-Signature=skill-presigned-secret-999";
+      HttpServer server =
+          HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+      server.createContext(
+          "/alpha.zip",
+          exchange -> {
+            byte[] body = skillAlphaV1;
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+          });
+      server.createContext(
+          "/forbidden.zip",
+          exchange -> {
+            exchange.sendResponseHeaders(403, -1);
+            exchange.close();
+          });
+      server.start();
+      try {
+        int port = server.getAddress().getPort();
+        String alphaUrl = "http://127.0.0.1:" + port + "/alpha.zip?" + secretQuery;
+        String forbiddenUrl = "http://127.0.0.1:" + port + "/forbidden.zip?" + secretQuery;
+
+        // 1. Mount alpha via URL, beta via localZip, stale via localZip
+        Path betaZip = tempDir.resolve("beta.zip");
+        Path staleZip = tempDir.resolve("stale.zip");
+        Files.write(betaZip, skillBeta);
+        Files.write(staleZip, skillStale);
+        Path spec1 = tempDir.resolve("spec1.json");
+        Files.writeString(
+            spec1,
+            JsonUtils.toJson(
+                Map.of(
+                    "pruneStale",
+                    false,
+                    "keepNames",
+                    List.of("alpha", "beta", "stale"),
+                    "skills",
+                    List.of(
+                        Map.of(
+                            "name",
+                            "alpha",
+                            "sha256",
+                            ContentDigests.sha256(skillAlphaV1),
+                            "url",
+                            alphaUrl),
+                        Map.of(
+                            "name",
+                            "beta",
+                            "sha256",
+                            ContentDigests.sha256(skillBeta),
+                            "localZip",
+                            betaZip.toString()),
+                        Map.of(
+                            "name",
+                            "stale",
+                            "sha256",
+                            ContentDigests.sha256(skillStale),
+                            "localZip",
+                            staleZip.toString())))));
+        PythonResult res1 = runWorkspaceScript("/agent-sandbox/mount_skills.py", workspace, spec1);
+        assertThat(res1.exitCode()).as("stderr=%s", res1.stderr()).isZero();
+        assertThat(spec1).doesNotExist();
+        assertThat(betaZip).doesNotExist();
+        assertThat(staleZip).doesNotExist();
+        assertThat(workspace.resolve("skills/alpha/references/guide.md")).hasContent("# Guide v1");
+        assertThat(Files.getPosixFilePermissions(workspace.resolve("skills")))
+            .containsExactlyInAnyOrder(
+                PosixFilePermission.OWNER_READ,
+                PosixFilePermission.OWNER_EXECUTE,
+                PosixFilePermission.GROUP_READ,
+                PosixFilePermission.GROUP_EXECUTE,
+                PosixFilePermission.OTHERS_READ,
+                PosixFilePermission.OTHERS_EXECUTE);
+        assertThat(Files.getPosixFilePermissions(workspace.resolve("skills/alpha/SKILL.md")))
+            .containsExactlyInAnyOrder(
+                PosixFilePermission.OWNER_READ,
+                PosixFilePermission.GROUP_READ,
+                PosixFilePermission.OTHERS_READ);
+
+        // 2. Cache hit skips download (even with forbidden URL!) and deletes localZip; pruneStale
+        // removes stale
+        Path betaCachedZip = tempDir.resolve("beta-cached.zip");
+        Files.write(betaCachedZip, skillBeta);
+        Path spec2 = tempDir.resolve("spec2.json");
+        Files.writeString(
+            spec2,
+            JsonUtils.toJson(
+                Map.of(
+                    "pruneStale",
+                    true,
+                    "keepNames",
+                    List.of("alpha", "beta"),
+                    "skills",
+                    List.of(
+                        Map.of(
+                            "name",
+                            "alpha",
+                            "sha256",
+                            ContentDigests.sha256(skillAlphaV1),
+                            "url",
+                            forbiddenUrl),
+                        Map.of(
+                            "name",
+                            "beta",
+                            "sha256",
+                            ContentDigests.sha256(skillBeta),
+                            "localZip",
+                            betaCachedZip.toString())))));
+        PythonResult res2 = runWorkspaceScript("/agent-sandbox/mount_skills.py", workspace, spec2);
+        assertThat(res2.exitCode()).as("stderr=%s", res2.stderr()).isZero();
+        assertThat(betaCachedZip).doesNotExist();
+        assertThat(workspace.resolve("skills/stale")).doesNotExist();
+        assertThat(workspace.resolve("skills/alpha/SKILL.md")).exists();
+        assertThat(workspace.resolve("skills/.manifest.json"))
+            .content()
+            .doesNotContain("stale")
+            .contains("alpha")
+            .contains("beta");
+
+        // 3. Replace updated skill when sha256 changes
+        byte[] skillAlphaV2 =
+            buildZip(
+                Map.of(
+                    "SKILL.md",
+                    "---\nname: alpha\ndescription: v2\n---\nalpha v2"
+                        .getBytes(StandardCharsets.UTF_8)));
+        Path alphaV2Zip = tempDir.resolve("alpha-v2.zip");
+        Files.write(alphaV2Zip, skillAlphaV2);
+        Path spec3 = tempDir.resolve("spec3.json");
+        Files.writeString(
+            spec3,
+            JsonUtils.toJson(
+                Map.of(
+                    "pruneStale",
+                    true,
+                    "keepNames",
+                    List.of("alpha", "beta"),
+                    "skills",
+                    List.of(
+                        Map.of(
+                            "name",
+                            "alpha",
+                            "sha256",
+                            ContentDigests.sha256(skillAlphaV2),
+                            "localZip",
+                            alphaV2Zip.toString())))));
+        PythonResult res3 = runWorkspaceScript("/agent-sandbox/mount_skills.py", workspace, spec3);
+        assertThat(res3.exitCode()).as("stderr=%s", res3.stderr()).isZero();
+        assertThat(workspace.resolve("skills/alpha/SKILL.md")).content().contains("alpha v2");
+        assertThat(workspace.resolve("skills/alpha/references/guide.md")).doesNotExist();
+
+        // 4. HTTP 403 error must unlink spec and NEVER print presigned URL in stderr
+        Path spec4 = tempDir.resolve("spec4.json");
+        Files.writeString(
+            spec4,
+            JsonUtils.toJson(
+                Map.of(
+                    "pruneStale",
+                    false,
+                    "keepNames",
+                    List.of("gamma"),
+                    "skills",
+                    List.of(
+                        Map.of("name", "gamma", "sha256", "c".repeat(64), "url", forbiddenUrl)))));
+        PythonResult res4 = runWorkspaceScript("/agent-sandbox/mount_skills.py", workspace, spec4);
+        assertThat(res4.exitCode()).isNotZero();
+        assertThat(spec4).doesNotExist();
+        assertThat(res4.stderr())
+            .contains("skill_fetch_http_error:gamma:403")
+            .doesNotContain("skill-presigned-secret-999")
+            .doesNotContain("forbidden.zip");
+
+        // 5. Security rejections: SHA mismatch, symlink zip entry, traversal, secret file, >501
+        // entries
+        byte[] symlinkZip = buildZipWithSymlink("SKILL.md", "bad-link");
+        for (byte[] maliciousZip :
+            List.of(
+                symlinkZip,
+                buildZip(Map.of("../escape.md", "bad".getBytes(StandardCharsets.UTF_8))),
+                buildZip(Map.of("references/.env", "SECRET=1".getBytes(StandardCharsets.UTF_8))),
+                buildZip(Map.of("references/.ssh/id_rsa", "key".getBytes(StandardCharsets.UTF_8))),
+                buildZip(
+                    Map.of("a/b/c/d/e/f/g/h/too-deep.md", "deep".getBytes(StandardCharsets.UTF_8))),
+                buildManyEntriesZip(502),
+                buildZip(Map.of("references/huge.txt", new byte[512 * 1024 + 1])))) {
+          Path badZip = tempDir.resolve("bad-" + UUID.randomUUID() + ".zip");
+          Files.write(badZip, maliciousZip);
+          Path badSpec = tempDir.resolve("bad-spec-" + UUID.randomUUID() + ".json");
+          Files.writeString(
+              badSpec,
+              JsonUtils.toJson(
+                  Map.of(
+                      "pruneStale",
+                      false,
+                      "keepNames",
+                      List.of("bad-skill"),
+                      "skills",
+                      List.of(
+                          Map.of(
+                              "name",
+                              "bad-skill",
+                              "sha256",
+                              ContentDigests.sha256(maliciousZip),
+                              "localZip",
+                              badZip.toString())))));
+          PythonResult badRes =
+              runWorkspaceScript("/agent-sandbox/mount_skills.py", workspace, badSpec);
+          assertThat(badRes.exitCode()).isNotZero();
+          assertThat(badSpec).doesNotExist();
+          assertThat(badZip).doesNotExist();
+          assertThat(workspace.resolve("skills/bad-skill")).doesNotExist();
+        }
+      } finally {
+        server.stop(0);
+      }
+    } finally {
+      makeWritable(tempDir);
+    }
+  }
+
+  @Test
+  void restoreArchivePythonScriptRestoresFilesSkipsCachesAndRejectsInvalid(@TempDir Path tempDir)
+      throws Exception {
+    Path workspace = tempDir.resolve("workspace");
+    Files.createDirectories(workspace.resolve("inputs"));
+    Files.writeString(workspace.resolve("inputs/existing.txt"), "keep-me");
+    try {
+      byte[] validTar =
+          buildTar(
+              List.of(
+                  new TarInput("outputs/chart.png", TarConstants.LF_NORMAL, new byte[] {1, 2, 3}),
+                  new TarInput(
+                      "main.py",
+                      TarConstants.LF_NORMAL,
+                      "print(1)\n".getBytes(StandardCharsets.UTF_8)),
+                  new TarInput(
+                      ".cache/pip/noise.bin",
+                      TarConstants.LF_NORMAL,
+                      "noise".getBytes(StandardCharsets.UTF_8)),
+                  new TarInput(
+                      "node_modules/pkg/index.js",
+                      TarConstants.LF_NORMAL,
+                      "noise".getBytes(StandardCharsets.UTF_8))));
+
+      String secretQuery = "X-Amz-Signature=restore-secret-xyz";
+      HttpServer server =
+          HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+      server.createContext(
+          "/ok.tar",
+          exchange -> {
+            exchange.sendResponseHeaders(200, validTar.length);
+            exchange.getResponseBody().write(validTar);
+            exchange.close();
+          });
+      server.createContext(
+          "/denied.tar",
+          exchange -> {
+            exchange.sendResponseHeaders(403, -1);
+            exchange.close();
+          });
+      server.start();
+      try {
+        int port = server.getAddress().getPort();
+        Path specUrl = tempDir.resolve("restore-url.json");
+        Files.writeString(
+            specUrl,
+            JsonUtils.toJson(
+                Map.of(
+                    "url",
+                    "http://127.0.0.1:" + port + "/ok.tar?" + secretQuery,
+                    "expectedSize",
+                    validTar.length,
+                    "sha256",
+                    ContentDigests.sha256(validTar))));
+        PythonResult okRes =
+            runWorkspaceScript("/agent-sandbox/restore_archive.py", workspace, specUrl);
+        assertThat(okRes.exitCode()).as("stderr=%s", okRes.stderr()).isZero();
+        assertThat(specUrl).doesNotExist();
+        assertThat(workspace.resolve("outputs/chart.png")).hasBinaryContent(new byte[] {1, 2, 3});
+        assertThat(workspace.resolve("main.py")).hasContent("print(1)\n");
+        assertThat(workspace.resolve("inputs/existing.txt")).hasContent("keep-me");
+        assertThat(workspace.resolve(".cache")).doesNotExist();
+        assertThat(workspace.resolve("node_modules")).doesNotExist();
+
+        // HTTP 403 error must not leak URL
+        Path deniedSpec = tempDir.resolve("restore-denied.json");
+        Files.writeString(
+            deniedSpec,
+            JsonUtils.toJson(
+                Map.of(
+                    "url",
+                    "http://127.0.0.1:" + port + "/denied.tar?" + secretQuery,
+                    "expectedSize",
+                    validTar.length,
+                    "sha256",
+                    ContentDigests.sha256(validTar))));
+        PythonResult deniedRes =
+            runWorkspaceScript("/agent-sandbox/restore_archive.py", workspace, deniedSpec);
+        assertThat(deniedRes.exitCode()).isNotZero();
+        assertThat(deniedSpec).doesNotExist();
+        assertThat(deniedRes.stderr())
+            .contains("restore_fetch_http_error:403")
+            .doesNotContain("restore-secret-xyz")
+            .doesNotContain("denied.tar");
+
+        // Invalid tars: symlink, hardlink, inputs/, skills/, .env, >32 files, >128 entries
+        List<TarInput> tooManyFiles = new ArrayList<>();
+        for (int i = 0; i < 33; i++) {
+          tooManyFiles.add(new TarInput("f" + i + ".txt", TarConstants.LF_NORMAL, new byte[] {1}));
+        }
+        List<TarInput> tooManyEntries = new ArrayList<>();
+        for (int i = 0; i < 129; i++) {
+          tooManyEntries.add(new TarInput("d" + i, TarConstants.LF_DIR, new byte[0]));
+        }
+        for (byte[] badTar :
+            List.of(
+                buildTar(List.of(new TarInput("evil-link", TarConstants.LF_SYMLINK, new byte[0]))),
+                buildTar(List.of(new TarInput("evil-hard", TarConstants.LF_LINK, new byte[0]))),
+                buildTar(
+                    List.of(
+                        new TarInput("inputs/hack.txt", TarConstants.LF_NORMAL, new byte[] {1}))),
+                buildTar(
+                    List.of(
+                        new TarInput("skills/hack.txt", TarConstants.LF_NORMAL, new byte[] {1}))),
+                buildTar(
+                    List.of(new TarInput(".env.local", TarConstants.LF_NORMAL, new byte[] {1}))),
+                buildTar(tooManyFiles),
+                buildTar(tooManyEntries))) {
+          Path localTar = tempDir.resolve("bad-" + UUID.randomUUID() + ".tar");
+          Files.write(localTar, badTar);
+          Path badSpec = tempDir.resolve("bad-restore-" + UUID.randomUUID() + ".json");
+          Files.writeString(
+              badSpec,
+              JsonUtils.toJson(
+                  Map.of(
+                      "localTar",
+                      localTar.toString(),
+                      "expectedSize",
+                      badTar.length,
+                      "sha256",
+                      ContentDigests.sha256(badTar))));
+          PythonResult badRes =
+              runWorkspaceScript("/agent-sandbox/restore_archive.py", workspace, badSpec);
+          assertThat(badRes.exitCode()).isNotZero();
+          assertThat(badSpec).doesNotExist();
+          assertThat(localTar).doesNotExist();
+        }
+      } finally {
+        server.stop(0);
+      }
+    } finally {
+      makeWritable(tempDir);
+    }
+  }
+
+  @Test
+  void projectReadOnlyZipPythonScriptExtractsSealsSupportsIncrementalAndRejectsUnsafe(
+      @TempDir Path tempDir) throws Exception {
+    Path workspace = tempDir.resolve("workspace");
+    Files.createDirectories(workspace);
+    try {
+      byte[] firstZip =
+          buildZip(
+              Map.of(
+                  "inputs/documents/doc1.md",
+                  "# Doc 1".getBytes(StandardCharsets.UTF_8),
+                  "inputs/manifest.json",
+                  "[1]".getBytes(StandardCharsets.UTF_8),
+                  "skills/demo/SKILL.md",
+                  "demo".getBytes(StandardCharsets.UTF_8)));
+      Path zip1 = tempDir.resolve("proj1.zip");
+      Files.write(zip1, firstZip);
+      PythonResult res1 =
+          runWorkspaceScript("/agent-sandbox/project_readonly_zip.py", workspace, zip1);
+      assertThat(res1.exitCode()).as("stderr=%s", res1.stderr()).isZero();
+      assertThat(zip1).doesNotExist();
+      assertThat(workspace.resolve("inputs/documents/doc1.md")).hasContent("# Doc 1");
+      assertThat(workspace.resolve("inputs/manifest.json")).hasContent("[1]");
+      assertThat(workspace.resolve("skills/demo/SKILL.md")).hasContent("demo");
+      assertThat(Files.getPosixFilePermissions(workspace.resolve("inputs/documents")))
+          .containsExactlyInAnyOrder(
+              PosixFilePermission.OWNER_READ,
+              PosixFilePermission.OWNER_EXECUTE,
+              PosixFilePermission.GROUP_READ,
+              PosixFilePermission.GROUP_EXECUTE,
+              PosixFilePermission.OTHERS_READ,
+              PosixFilePermission.OTHERS_EXECUTE);
+      assertThat(Files.getPosixFilePermissions(workspace.resolve("inputs/manifest.json")))
+          .containsExactlyInAnyOrder(
+              PosixFilePermission.OWNER_READ,
+              PosixFilePermission.GROUP_READ,
+              PosixFilePermission.OTHERS_READ);
+
+      // Incremental call updates sealed inputs/manifest.json and adds inputs/captures/c1.md
+      byte[] secondZip =
+          buildZip(
+              Map.of(
+                  "inputs/captures/c1.md",
+                  "# Cap 1".getBytes(StandardCharsets.UTF_8),
+                  "inputs/manifest.json",
+                  "[1,2]".getBytes(StandardCharsets.UTF_8)));
+      Path zip2 = tempDir.resolve("proj2.zip");
+      Files.write(zip2, secondZip);
+      PythonResult res2 =
+          runWorkspaceScript("/agent-sandbox/project_readonly_zip.py", workspace, zip2);
+      assertThat(res2.exitCode()).as("stderr=%s", res2.stderr()).isZero();
+      assertThat(zip2).doesNotExist();
+      assertThat(workspace.resolve("inputs/captures/c1.md")).hasContent("# Cap 1");
+      assertThat(workspace.resolve("inputs/manifest.json")).hasContent("[1,2]");
+
+      // Rejections: outside inputs/skills, symlink, traversal, secret
+      for (byte[] badBytes :
+          List.of(
+              buildZip(Map.of("outputs/evil.txt", "x".getBytes(StandardCharsets.UTF_8))),
+              buildZip(Map.of("inputs/../escape.txt", "x".getBytes(StandardCharsets.UTF_8))),
+              buildZip(Map.of("inputs/.env", "x".getBytes(StandardCharsets.UTF_8))),
+              buildZipWithSymlink("inputs/ok.txt", "inputs/sym"))) {
+        Path badZip = tempDir.resolve("proj-bad-" + UUID.randomUUID() + ".zip");
+        Files.write(badZip, badBytes);
+        PythonResult badRes =
+            runWorkspaceScript("/agent-sandbox/project_readonly_zip.py", workspace, badZip);
+        assertThat(badRes.exitCode()).isNotZero();
+        assertThat(badZip).doesNotExist();
+      }
+    } finally {
+      makeWritable(tempDir);
+    }
+  }
+
+  private static PythonResult runWorkspaceScript(String resource, Path workspace, Path argFile)
+      throws Exception {
+    String script;
+    try (InputStream stream = E2bWorkspaceFiles.class.getResourceAsStream(resource)) {
+      assertThat(stream).isNotNull();
+      script = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+    }
+    String patched =
+        script.replace(
+            "ROOT = Path('/home/user/workspace')",
+            "ROOT = Path(" + JsonUtils.toJson(workspace.toString()) + ")");
+    Process process =
+        new ProcessBuilder("python3", "-c", patched, argFile.toString())
+            .redirectErrorStream(false)
+            .start();
+    String stdout = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+    String stderr = new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
+    assertThat(process.waitFor(30, TimeUnit.SECONDS)).isTrue();
+    return new PythonResult(process.exitValue(), stdout, stderr);
+  }
+
+  private static Map<String, byte[]> readZipEntries(byte[] zipBytes) throws IOException {
+    Map<String, byte[]> result = new LinkedHashMap<>();
+    try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(zipBytes))) {
+      ZipEntry entry;
+      while ((entry = zip.getNextEntry()) != null) {
+        result.put(entry.getName(), zip.readAllBytes());
+      }
+    }
+    return result;
+  }
+
+  private static byte[] buildZip(Map<String, byte[]> files) throws IOException {
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    try (ZipOutputStream zip = new ZipOutputStream(out, StandardCharsets.UTF_8)) {
+      for (Map.Entry<String, byte[]> entry : files.entrySet()) {
+        zip.putNextEntry(new ZipEntry(entry.getKey()));
+        zip.write(entry.getValue());
+        zip.closeEntry();
+      }
+    }
+    return out.toByteArray();
+  }
+
+  private static byte[] buildManyEntriesZip(int count) throws IOException {
+    Map<String, byte[]> files = new LinkedHashMap<>();
+    for (int i = 0; i < count; i++) {
+      files.put("references/f" + i + ".md", new byte[] {1});
+    }
+    return buildZip(files);
+  }
+
+  private static byte[] buildZipWithSymlink(String regularName, String symlinkName)
+      throws IOException {
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    try (ZipArchiveOutputStream zip = new ZipArchiveOutputStream(out)) {
+      ZipArchiveEntry regular = new ZipArchiveEntry(regularName);
+      zip.putArchiveEntry(regular);
+      zip.write("ok".getBytes(StandardCharsets.UTF_8));
+      zip.closeArchiveEntry();
+
+      ZipArchiveEntry symlink = new ZipArchiveEntry(symlinkName);
+      symlink.setUnixMode(UnixStat.LINK_FLAG | 0777);
+      zip.putArchiveEntry(symlink);
+      zip.write("/etc/passwd".getBytes(StandardCharsets.UTF_8));
+      zip.closeArchiveEntry();
+    }
+    return out.toByteArray();
+  }
+
+  private static byte[] buildTar(List<TarInput> entries) throws IOException {
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    try (TarArchiveOutputStream tar = new TarArchiveOutputStream(out)) {
+      tar.setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX);
+      for (TarInput item : entries) {
+        TarArchiveEntry entry = new TarArchiveEntry(item.name(), item.type(), true);
+        if (item.type() == TarConstants.LF_NORMAL) {
+          entry.setSize(item.bytes().length);
+        } else if (item.type() == TarConstants.LF_SYMLINK || item.type() == TarConstants.LF_LINK) {
+          entry.setLinkName("/etc/passwd");
+        }
+        tar.putArchiveEntry(entry);
+        if (item.type() == TarConstants.LF_NORMAL && item.bytes().length > 0) {
+          tar.write(item.bytes());
+        }
+        tar.closeArchiveEntry();
+      }
+    }
+    return out.toByteArray();
+  }
+
+  private static void makeWritable(Path root) throws IOException {
+    if (!Files.exists(root)) {
+      return;
+    }
+    try (var walk = Files.walk(root)) {
+      List<Path> paths = walk.sorted(Comparator.reverseOrder()).toList();
+      for (Path path : paths) {
+        if (Files.isSymbolicLink(path)) {
+          continue;
+        }
+        if (Files.isDirectory(path)) {
+          Files.setPosixFilePermissions(
+              path,
+              EnumSet.of(
+                  PosixFilePermission.OWNER_READ,
+                  PosixFilePermission.OWNER_WRITE,
+                  PosixFilePermission.OWNER_EXECUTE));
+        } else {
+          Files.setPosixFilePermissions(
+              path, EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
+        }
+      }
+    }
+  }
+
+  private record PythonResult(int exitCode, String stdout, String stderr) {}
+
+  private record TarInput(String name, byte type, byte[] bytes) {}
+}

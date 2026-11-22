@@ -15,6 +15,7 @@ import io.agentscope.harness.agent.sandbox.*;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.*;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -612,6 +613,10 @@ public final class FencedSandbox implements ManagedSandbox {
     }
   }
 
+  public boolean allowInternet() {
+    return run != null && Boolean.TRUE.equals(run.allowInternet());
+  }
+
   public void projectReadOnly(String path, byte[] bytes) throws Exception {
     enterIo();
     try {
@@ -623,6 +628,60 @@ public final class FencedSandbox implements ManagedSandbox {
       channel.projectReadOnly(normalized, bytes);
       authorize();
 
+    } finally {
+      ioGate.unlock();
+    }
+  }
+
+  public void projectReadOnlyBatch(List<WorkspaceFile> files) throws Exception {
+    enterIo();
+    try {
+      List<WorkspaceFile> normalized = new ArrayList<>();
+      if (files != null) {
+        for (WorkspaceFile file : files) {
+          if (file == null) {
+            throw new SandboxFailure(SandboxFailureCode.WORKSPACE_PROJECTION_INVALID);
+          }
+          normalized.add(
+              new WorkspaceFile(WorkspacePaths.relative(file.relativePath()), file.bytes()));
+        }
+      }
+      authorize();
+      if (!(transfer instanceof WorkspaceFileChannel channel)) {
+        throw new SandboxFailure(SandboxFailureCode.WORKSPACE_PROJECTION_UNAVAILABLE);
+      }
+      channel.projectReadOnlyBatch(List.copyOf(normalized));
+      authorize();
+    } finally {
+      ioGate.unlock();
+    }
+  }
+
+  public void mountSkills(List<SkillMountTarget> targets, Set<String> keepNames, boolean pruneStale)
+      throws Exception {
+    enterIo();
+    try {
+      authorize();
+      if (!(transfer instanceof WorkspaceFileChannel channel)) {
+        throw new SandboxFailure(SandboxFailureCode.WORKSPACE_PROJECTION_UNAVAILABLE);
+      }
+      channel.mountSkills(targets, keepNames, pruneStale);
+      authorize();
+    } finally {
+      ioGate.unlock();
+    }
+  }
+
+  public void restoreArchive(ArchiveRestoreTarget target) throws Exception {
+    Objects.requireNonNull(target);
+    enterIo();
+    try {
+      authorize();
+      if (!(transfer instanceof WorkspaceFileChannel channel)) {
+        throw new SandboxFailure(SandboxFailureCode.WORKSPACE_PROJECTION_UNAVAILABLE);
+      }
+      channel.restoreArchive(target);
+      authorize();
     } finally {
       ioGate.unlock();
     }

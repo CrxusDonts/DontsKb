@@ -21,6 +21,7 @@ import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.AgentTool;
 import com.donts.backend.agent.infrastructure.engine.HarnessFactory;
 import com.donts.backend.agent.infrastructure.engine.TaskExecutionMiddleware;
+import com.donts.backend.agent.infrastructure.sandbox.ArchiveRestoreTarget;
 import com.donts.backend.agent.infrastructure.sandbox.DemandSandbox;
 import com.donts.backend.agent.infrastructure.sandbox.E2bRunSession;
 import com.donts.backend.agent.infrastructure.sandbox.E2bSessionBridge;
@@ -37,6 +38,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import lombok.extern.slf4j.Slf4j;
@@ -115,10 +117,16 @@ public class SandboxExecution {
 
   public DemandSandbox demand(ExecutionLease lease) {
     AtomicReference<DemandSandbox> ref = new AtomicReference<>();
+    Set<String> mountedSkills = ConcurrentHashMap.newKeySet();
     DemandSandbox demand =
         new DemandSandbox(
             () ->
-                open(lease, List.of(), ref.get() == null ? null : ref.get().projectedMaterialIds()),
+                open(
+                    lease,
+                    List.of(),
+                    ref.get() == null ? null : ref.get().projectedMaterialIds(),
+                    ref.get() == null ? Set.of() : ref.get().activatedSkillNames(),
+                    mountedSkills),
             null,
             workspace.inputs(lease));
     ref.set(demand);
@@ -129,14 +137,57 @@ public class SandboxExecution {
   public DemandSandbox demand(ExecutionLease lease, CapabilitySnapshot snapshot) {
     List<FrozenSkill> frozen = snapshot.skills();
     AtomicReference<DemandSandbox> ref = new AtomicReference<>();
+    Set<String> mountedSkills = ConcurrentHashMap.newKeySet();
     DemandSandbox demand =
         new DemandSandbox(
-            () -> open(lease, frozen, ref.get() == null ? null : ref.get().projectedMaterialIds()),
+            () ->
+                open(
+                    lease,
+                    frozen,
+                    ref.get() == null ? null : ref.get().projectedMaterialIds(),
+                    ref.get() == null ? Set.of() : ref.get().activatedSkillNames(),
+                    mountedSkills),
             null,
             snapshot.executionInputs());
     ref.set(demand);
     demand.configureRecovery(session -> recover(lease, session));
+    if (skillProjector != null && !frozen.isEmpty()) {
+      demand.configureSkillActivation(
+          (activeSession, skillName) ->
+              mountActivatedSkill(lease, activeSession, frozen, skillName, mountedSkills));
+    }
     return demand;
+  }
+
+  private void mountActivatedSkill(
+      ExecutionLease lease,
+      E2bRunSession activeSession,
+      List<FrozenSkill> frozen,
+      String skillName,
+      Set<String> mountedSkills) {
+    if (skillProjector == null || activeSession == null || skillName == null) {
+      return;
+    }
+    FrozenSkill target = null;
+    for (FrozenSkill item : frozen) {
+      if (skillName.equals(item.name())) {
+        target = item;
+        break;
+      }
+    }
+    if (target == null || !mountedSkills.add(skillName)) {
+      return;
+    }
+    try {
+      skillProjector.mountSingle(lease, activeSession, target);
+    } catch (Exception failed) {
+      mountedSkills.remove(skillName);
+      log.warn(
+          "On-demand skill mount failed: taskId={}, skillName={}, cause={}",
+          lease.taskId(),
+          skillName,
+          failed.getClass().getSimpleName());
+    }
   }
 
   private void recover(ExecutionLease lease, E2bRunSession session) {
@@ -159,34 +210,58 @@ public class SandboxExecution {
   }
 
   public E2bRunSession open(ExecutionLease lease) {
-    return open(lease, List.of(), null);
+    return open(lease, List.of(), null, Set.of(), null);
   }
 
   private E2bRunSession open(
-      ExecutionLease lease, List<FrozenSkill> frozen, Set<String> projectedMaterialIds) {
+      ExecutionLease lease,
+      List<FrozenSkill> frozen,
+      Set<String> projectedMaterialIds,
+      Set<String> activatedSkillNames,
+      Set<String> mountedSkills) {
     if (lease.kind() != TaskKind.AGENT) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     E2bRunSession session = bridge.open(lease);
     try {
-      Optional<List<WorkspaceFile>> restored = checkpoints.restore(lease);
+      Optional<ArchiveRestoreTarget> presignedRestore =
+          session.sandbox().allowInternet()
+              ? checkpoints.preparePresignedRestore(lease)
+              : Optional.empty();
+      if (presignedRestore.isPresent()) {
+        session.sandbox().restoreArchive(presignedRestore.get());
+      } else {
+        Optional<List<WorkspaceFile>> restored = checkpoints.restore(lease);
+        if (restored.isPresent()) {
+          for (WorkspaceFile file : restored.get()) {
+            session.sandbox().uploadFile(file.relativePath(), file.bytes());
+          }
+        }
+      }
       Set<String> projected = workspace.importInputs(lease, session.sandbox());
       if (projectedMaterialIds != null && projected != null) {
         projectedMaterialIds.clear();
         projectedMaterialIds.addAll(projected);
       }
-      if (skillProjector != null && !frozen.isEmpty()) {
-        skillProjector.project(lease, session, frozen);
-      }
-      if (restored.isPresent()) {
-        for (WorkspaceFile file : restored.get()) {
-          session.sandbox().uploadFile(file.relativePath(), file.bytes());
+      if (skillProjector != null && (!frozen.isEmpty() || session.isReused())) {
+        if (mountedSkills != null) {
+          mountedSkills.clear();
+        }
+        Set<String> mounted =
+            skillProjector.projectInitial(lease, session, frozen, activatedSkillNames);
+        if (mountedSkills != null && mounted != null) {
+          mountedSkills.addAll(mounted);
         }
       }
       session.sandbox().bindCheckpoints(checkpoints);
       bindOutputSync(lease, session);
       return session;
     } catch (Exception failure) {
+      log.warn(
+          "SandboxExecution open failed: taskId={}, sandboxRunId={}, cause={}",
+          lease.taskId(),
+          session.getRun() == null ? null : session.getRun().id(),
+          failure.getClass().getSimpleName());
       session.close();
       if (failure instanceof BusinessException business) {
         throw business;

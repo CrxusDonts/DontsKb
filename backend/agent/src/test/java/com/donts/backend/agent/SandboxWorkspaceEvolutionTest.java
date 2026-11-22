@@ -365,6 +365,16 @@ class SandboxWorkspaceEvolutionTest {
             })
         .when(remote)
         .projectReadOnly(anyString(), any());
+    doAnswer(
+            inv -> {
+              List<WorkspaceFile> batch = inv.getArgument(0);
+              for (WorkspaceFile file : batch) {
+                projected.put(file.relativePath(), file.bytes());
+              }
+              return null;
+            })
+        .when(remote)
+        .projectReadOnlyBatch(anyList());
 
     var lease =
         ExecutionLease.builder()
@@ -408,6 +418,8 @@ class SandboxWorkspaceEvolutionTest {
     // Refreshed manifest.json must preserve embedded document images from prior projection
     String manifestJson = new String(projected.get("inputs/manifest.json"), StandardCharsets.UTF_8);
     assertThat(manifestJson).contains("\"images\"").contains("chart.png");
+    verify(remote, times(2)).projectReadOnlyBatch(anyList());
+    verify(remote, never()).projectReadOnly(anyString(), any());
 
     // Cumulative 32 MiB budget cannot be bypassed across incremental syncMaterials calls
     String mat3 = "77777777-7777-4777-8777-777777777777";

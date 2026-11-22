@@ -376,4 +376,103 @@ class DemandSandboxTest {
       demand.close();
     }
   }
+
+  @Test
+  void skillAccessWithoutActiveSessionRecordsNameWithoutCreatingRemoteSandbox() {
+    var factoryCalls = new AtomicInteger();
+    var activationCalls = new AtomicInteger();
+    var demand =
+        new DemandSandbox(
+            () -> {
+              factoryCalls.incrementAndGet();
+              return mock(E2bRunSession.class);
+            });
+    demand.configureSkillActivation((session, name) -> activationCalls.incrementAndGet());
+
+    demand.notifySkillAccessed("data-analysis-chart");
+    demand.notifySkillAccessed("technical-writing");
+    demand.notifySkillAccessed("  ");
+    demand.notifySkillAccessed(null);
+
+    assertThat(demand.activatedSkillNames())
+        .containsExactlyInAnyOrder("data-analysis-chart", "technical-writing");
+    assertThat(factoryCalls.get()).isZero();
+    assertThat(activationCalls.get()).isZero();
+    assertThat(demand.current()).isEmpty();
+    demand.close();
+  }
+
+  @Test
+  void skillAccessWithLiveSessionInvokesHandlerUnderIoGateAndIgnoresConcurrentFailure()
+      throws Exception {
+    var session = mock(E2bRunSession.class);
+    var sandbox = mock(FencedSandbox.class);
+    when(session.sandbox()).thenReturn(sandbox);
+    var activated = new java.util.ArrayList<String>();
+    var demand = new DemandSandbox(() -> session);
+    demand.configureSkillActivation(
+        (activeSession, skillName) -> {
+          assertThat(activeSession).isSameAs(session);
+          if ("failing-skill".equals(skillName)) {
+            throw new IllegalStateException("concurrent close");
+          }
+          activated.add(skillName);
+        });
+
+    demand.materialize();
+    demand.notifySkillAccessed("data-analysis-chart");
+    assertThatCode(() -> demand.notifySkillAccessed("failing-skill")).doesNotThrowAnyException();
+
+    assertThat(activated).containsExactly("data-analysis-chart");
+    assertThat(demand.activatedSkillNames())
+        .containsExactlyInAnyOrder("data-analysis-chart", "failing-skill");
+
+    demand.close();
+    demand.notifySkillAccessed("after-close-skill");
+    assertThat(activated).containsExactly("data-analysis-chart");
+  }
+
+  @Test
+  void concurrentSkillAccessDuringSessionCreationIsActivatedOnceSessionIsPublished()
+      throws Exception {
+    var session = mock(E2bRunSession.class);
+    var sandbox = mock(FencedSandbox.class);
+    when(session.sandbox()).thenReturn(sandbox);
+    var enteredFactory = new java.util.concurrent.CountDownLatch(1);
+    var releaseFactory = new java.util.concurrent.CountDownLatch(1);
+    var activated = new java.util.concurrent.CopyOnWriteArrayList<String>();
+    var demand =
+        new DemandSandbox(
+            () -> {
+              enteredFactory.countDown();
+              try {
+                if (!releaseFactory.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                  throw new IllegalStateException("timed out");
+                }
+              } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(interrupted);
+              }
+              return session;
+            });
+    demand.configureSkillActivation(
+        (activeSession, skillName) -> {
+          assertThat(activeSession).isSameAs(session);
+          activated.add(skillName);
+        });
+
+    try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+      var opening = executor.submit(() -> demand.session());
+      assertThat(enteredFactory.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+      // 在 factory.get() 尚未发布 session 之前触发访问，不会在 session==null 时丢掉挂载
+      demand.notifySkillAccessed("concurrent-skill");
+      assertThat(activated).isEmpty();
+      releaseFactory.countDown();
+      assertThat(opening.get(5, java.util.concurrent.TimeUnit.SECONDS)).isSameAs(session);
+      assertThat(activated).containsExactly("concurrent-skill");
+    } finally {
+      releaseFactory.countDown();
+      demand.close();
+    }
+  }
 }

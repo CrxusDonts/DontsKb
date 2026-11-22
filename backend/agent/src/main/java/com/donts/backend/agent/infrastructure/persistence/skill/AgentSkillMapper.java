@@ -13,16 +13,13 @@ import org.apache.ibatis.annotations.Update;
 public interface AgentSkillMapper {
   /** 标准读取列投影。 */
   String COLUMNS =
-      "id, owner_id, name, description, skill_md, files_json::text AS files_json, "
+      "id, owner_id, name, description, skill_md, file_manifest::text AS file_manifest, "
+          + "bundle_asset_id, bundle_sha256, bundle_size, "
           + "enabled, source_kind, source_ref, revision, created_at, updated_at";
 
-  /** 列表与任务冻结使用的轻量摘要列投影（不读取 skill_md 与附带文件正文）。 */
+  /** 列表与任务冻结使用的轻量摘要列投影（直接读取 file_manifest，不读取 skill_md 与包正文）。 */
   String SUMMARY_COLUMNS =
-      "id, owner_id, name, description, "
-          + "COALESCE((SELECT jsonb_agg("
-          + "jsonb_build_object('path', f->'path', 'size', f->'size', 'sha256', f->'sha256') "
-          + "ORDER BY ord) "
-          + "FROM jsonb_array_elements(files_json) WITH ORDINALITY AS elem(f, ord)), '[]'::jsonb)::text AS files_json, "
+      "id, owner_id, name, description, file_manifest::text AS file_manifest, "
           + "enabled, source_kind, source_ref, revision, created_at, updated_at";
 
   @Select(
@@ -48,9 +45,12 @@ public interface AgentSkillMapper {
 
   @Insert(
       "INSERT INTO agent_skills("
-          + "id, owner_id, name, description, skill_md, files_json, enabled, source_kind, source_ref, revision, created_at, updated_at"
+          + "id, owner_id, name, description, skill_md, file_manifest, "
+          + "bundle_asset_id, bundle_sha256, bundle_size, "
+          + "enabled, source_kind, source_ref, revision, created_at, updated_at"
           + ") VALUES("
-          + "#{id}, #{ownerId}, #{name}, #{description}, #{skillMd}, CAST(#{filesJson} AS jsonb), "
+          + "#{id}, #{ownerId}, #{name}, #{description}, #{skillMd}, CAST(#{fileManifest} AS jsonb), "
+          + "#{bundleAssetId}, #{bundleSha256}, #{bundleSize}, "
           + "#{enabled}, #{sourceKind}, #{sourceRef}, #{revision}, #{createdAt}, #{updatedAt}"
           + ")")
   int insert(
@@ -59,7 +59,10 @@ public interface AgentSkillMapper {
       String name,
       String description,
       String skillMd,
-      String filesJson,
+      String fileManifest,
+      String bundleAssetId,
+      String bundleSha256,
+      int bundleSize,
       boolean enabled,
       String sourceKind,
       String sourceRef,
@@ -70,8 +73,9 @@ public interface AgentSkillMapper {
   @Update(
       "UPDATE agent_skills SET "
           + "name=#{name}, description=#{description}, skill_md=#{skillMd}, "
-          + "files_json=CAST(#{filesJson} AS jsonb), enabled=#{enabled}, "
-          + "revision=#{nextRevision}, updated_at=#{updatedAt} "
+          + "file_manifest=CAST(#{fileManifest} AS jsonb), "
+          + "bundle_asset_id=#{bundleAssetId}, bundle_sha256=#{bundleSha256}, bundle_size=#{bundleSize}, "
+          + "enabled=#{enabled}, revision=#{nextRevision}, updated_at=#{updatedAt} "
           + "WHERE owner_id=#{ownerId} AND id=#{id} AND revision=#{expectedRevision}")
   int update(
       String ownerId,
@@ -79,7 +83,10 @@ public interface AgentSkillMapper {
       String name,
       String description,
       String skillMd,
-      String filesJson,
+      String fileManifest,
+      String bundleAssetId,
+      String bundleSha256,
+      int bundleSize,
       boolean enabled,
       long nextRevision,
       long expectedRevision,

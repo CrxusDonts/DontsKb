@@ -206,7 +206,8 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
               return next.apply(input)
                   .publishOn(blocking, 1)
                   .doOnNext(trace::accept)
-                  .doOnError(trace::failed);
+                  .doOnError(trace::failed)
+                  .doOnCancel(trace::cancelled);
             })
         .subscribeOn(blocking);
   }

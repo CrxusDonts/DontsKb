@@ -32,6 +32,8 @@ S3 PUT重放412只能进入后端确认，不能直接视为上传成功。后�
 
 内部Agent/导入仍可使用AssetApi上传已在服务端持有的字节，其SDK条件写入与失败核实保持。新上传6MiB与已存对象的20MiB有界读取预算分开；收紧入口不会使已提交附件失效。下载始终octet-stream、attachment、no-store、nosniff；长度/摘要损坏500，存储依赖失败503。
 
+对于仅限内部模块受控调用的只读直连场景（当前用于开启 `allowInternet=true` 的 E2B 沙箱直连拉取技能 `bundle.zip` 与工作区恢复归档），`AssetApi.presignRead`（`AssetService`）与 `AssetMaintenanceApi.presignTemporaryRead`（`TemporaryAssets`）通过 `PresignedReadStorage` / `S3PresignedReads`（复用独立 `assetS3Presigner` 签名端点）签发短时只读预签名 GET URL。两入口均严格校验可信 `ownerId` 归属（临时对象另核实 `STORED` 状态与未过期 `expiresAt`）以及 `1..120` 秒有效窗口，返回 `AssetApi.PresignedDownload`（`toString()` 固定掩码为 `url=REDACTED`）；预签名存储不可用时返回空以便调用方回退服务端读取。任何 HTTP 接口均不对外暴露预签名 GET URL，签名地址也不得写入日志或命令行参数。
+
 ## 配置
 
 附件默认关闭。启用时显式配置endpoint、region、bucket、access-key、secret-key；不使用默认凭据链或公开桶。连接5秒、socket30秒、单次尝试50秒、总调用60秒，成熟SDK负责签名。

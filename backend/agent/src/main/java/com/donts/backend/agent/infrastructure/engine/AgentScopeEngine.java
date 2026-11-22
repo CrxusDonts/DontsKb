@@ -505,7 +505,7 @@ public class AgentScopeEngine implements AgentEngine {
             tasks, lease, keepRunning, agentBlockingScheduler, personalMemory);
     execution.allowResultReader(
         snapshot.toolNames().contains(AgentTool.READ_EXECUTION_RESULT.getCode()));
-    List<AgentSkillRepository> skillRepositories = skillRepositories(lease, snapshot);
+    List<AgentSkillRepository> skillRepositories = skillRepositories(lease, snapshot, session);
     if (session != null) {
       return sandboxExecution.harness(
           model,
@@ -528,16 +528,21 @@ public class AgentScopeEngine implements AgentEngine {
   }
 
   private List<AgentSkillRepository> skillRepositories(
-      ExecutionLease lease, CapabilitySnapshot snapshot) {
+      ExecutionLease lease, CapabilitySnapshot snapshot, DemandSandbox session) {
     if (snapshot.skills().isEmpty()) {
       return List.of();
     }
     if (agentSkills == null) {
       throw new IllegalStateException("AgentSkills unavailable for task with frozen skills");
     }
+    Consumer<String> onSkillAccessed = session == null ? null : session::notifySkillAccessed;
     return List.of(
         new UserSkillRepository(
-            agentSkills, lease.ownerId(), snapshot.skills(), snapshot.sandboxEnabled()));
+            agentSkills,
+            lease.ownerId(),
+            snapshot.skills(),
+            snapshot.sandboxEnabled(),
+            onSkillAccessed));
   }
 
   private Toolkit unifiedToolkit(

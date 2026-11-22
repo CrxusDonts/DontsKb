@@ -1,6 +1,9 @@
 package com.donts.backend.agent.infrastructure.sandbox;
 
+import com.donts.backend.agent.application.sandbox.dto.WorkspaceFile;
 import io.agentscope.harness.agent.sandbox.SandboxFileTransfer;
+import java.util.List;
+import java.util.Set;
 
 /**
  * 产品投影入口与普通模型文件写入口分离，root权限仅运行固定准备程序。
@@ -14,4 +17,25 @@ interface WorkspaceFileChannel extends SandboxFileTransfer {
   }
 
   void projectReadOnly(String relativePath, byte[] bytes) throws Exception;
+
+  /** 批量只读投影；默认逐个委托给单文件投影，支持通道可打包压缩一次性投递。 */
+  default void projectReadOnlyBatch(List<WorkspaceFile> files) throws Exception {
+    if (files == null || files.isEmpty()) {
+      return;
+    }
+    for (WorkspaceFile file : files) {
+      projectReadOnly(file.relativePath(), file.bytes());
+    }
+  }
+
+  /** 将受控技能包挂载到沙箱只读技能目录，按需裁剪过期技能。 */
+  default void mountSkills(
+      List<SkillMountTarget> targets, Set<String> keepNames, boolean pruneStale) throws Exception {
+    throw new UnsupportedOperationException("Skill mounting unavailable");
+  }
+
+  /** 让远端沙箱直接拉取并校验解压工作区归档。 */
+  default void restoreArchive(ArchiveRestoreTarget target) throws Exception {
+    throw new UnsupportedOperationException("Archive restore unavailable");
+  }
 }

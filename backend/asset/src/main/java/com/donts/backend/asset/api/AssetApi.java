@@ -1,9 +1,12 @@
 package com.donts.backend.asset.api;
 
+import java.net.URI;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import lombok.Builder;
 
 public interface AssetApi {
@@ -17,6 +20,19 @@ public interface AssetApi {
   List<AssetView> listOwned(String ownerId, List<String> assetIds);
 
   AssetDownload read(String ownerId, String assetId);
+
+  /**
+   * 仅限内部受控调用：在校验归属后为私有附件签发短时只读预签名地址，对象存储预签名不可用时返回空。
+   *
+   * @param ownerId 可信服务端归属账号标识
+   * @param assetId 私有附件标识
+   * @param validity 短时签名有效时长，允许范围 1..120 秒
+   * @return 含短时只读签名地址与不可变完整性摘要的结果；预签名存储不可用时为空
+   */
+  default Optional<PresignedDownload> presignRead(
+      String ownerId, String assetId, Duration validity) {
+    return Optional.empty();
+  }
 
   /**
    * 仅在任何业务表均未引用该归属附件时补偿删除元数据与原始对象；若仍被引用或不存在则安全跳过。
@@ -82,6 +98,42 @@ public interface AssetApi {
     @Override
     public String toString() {
       return "AssetDownload[assetId=" + metadata.id() + ", bytes=REDACTED]";
+    }
+  }
+
+  /**
+   * 仅供内部模块使用的短时只读预签名结果，签名地址不得暴露给 HTTP 接口或写入日志。
+   *
+   * @param url 短时只读预签名地址，不允许为空
+   * @param size 已登记原始字节数，不能为负数
+   * @param sha256 已登记原始字节 SHA-256 摘要，不允许为空白
+   * @param expiresAt 预签名预计失效时刻，不允许为空
+   */
+  record PresignedDownload(URI url, long size, String sha256, Instant expiresAt) {
+    public PresignedDownload {
+      if (url == null) {
+        throw new IllegalArgumentException("Presigned download url must not be null");
+      }
+      if (size < 0) {
+        throw new IllegalArgumentException("Presigned download size must not be negative");
+      }
+      if (sha256 == null || sha256.isBlank()) {
+        throw new IllegalArgumentException("Presigned download sha256 must not be blank");
+      }
+      if (expiresAt == null) {
+        throw new IllegalArgumentException("Presigned download expiresAt must not be null");
+      }
+    }
+
+    @Override
+    public String toString() {
+      return "PresignedDownload[size="
+          + size
+          + ", sha256="
+          + sha256
+          + ", expiresAt="
+          + expiresAt
+          + ", url=REDACTED]";
     }
   }
 }

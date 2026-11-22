@@ -7,8 +7,14 @@ import io.agentscope.core.skill.repository.AgentSkillRepository;
 import io.agentscope.extensions.sandbox.e2b.E2bSandboxState;
 import io.agentscope.harness.agent.sandbox.*;
 import java.io.InputStream;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -64,8 +70,16 @@ public final class DemandSandbox implements ManagedSandbox {
   private final java.util.Set<String> projectedMaterialIds =
       java.util.concurrent.ConcurrentHashMap.newKeySet();
 
+  /** 当前会话通过技能读取工具实际触发过的技能名称集合。 */
+  private final Set<String> activatedSkillNames = ConcurrentHashMap.newKeySet();
+
   public java.util.Set<String> projectedMaterialIds() {
     return projectedMaterialIds;
+  }
+
+  /** 返回当前任务会话已访问过的技能名称只读视图。 */
+  public Set<String> activatedSkillNames() {
+    return Collections.unmodifiableSet(activatedSkillNames);
   }
 
   public DemandSandbox(Supplier<E2bRunSession> factory) {
@@ -75,6 +89,9 @@ public final class DemandSandbox implements ManagedSandbox {
   /** 只有产品完成原实例检查点和关闭后才允许更换。 */
   private java.util.function.Consumer<E2bRunSession> recovery;
 
+  /** 活跃沙箱会话产生新访问技能时的按需挂载回调。 */
+  private volatile BiConsumer<E2bRunSession, String> skillActivation;
+
   /**
    * 设置受产品围栏保护的原实例回收和检查点流程。
    *
@@ -82,6 +99,51 @@ public final class DemandSandbox implements ManagedSandbox {
    */
   public void configureRecovery(java.util.function.Consumer<E2bRunSession> handler) {
     recovery = java.util.Objects.requireNonNull(handler);
+  }
+
+  /**
+   * 设置活跃沙箱会话产生按需技能挂载请求时的回调。
+   *
+   * @param handler 接收当前活跃会话与技能名称的回调
+   */
+  public void configureSkillActivation(BiConsumer<E2bRunSession, String> handler) {
+    skillActivation = Objects.requireNonNull(handler);
+  }
+
+  /**
+   * 记录模型通过工具访问的技能；仅在已有活跃沙箱会话时在 I/O 门控下触发挂载回调，绝不隐式创建远端实例。
+   *
+   * @param skillName 被访问的技能名称
+   */
+  public void notifySkillAccessed(String skillName) {
+    if (skillName == null || skillName.isBlank()) {
+      return;
+    }
+    activatedSkillNames.add(skillName);
+    BiConsumer<E2bRunSession, String> handler = skillActivation;
+    if (handler == null) {
+      return;
+    }
+    synchronized (stateLock) {
+      if (closed || session == null || failure.get() != null) {
+        return;
+      }
+    }
+    enterIo();
+    try {
+      E2bRunSession current;
+      synchronized (stateLock) {
+        if (closed || session == null || failure.get() != null) {
+          return;
+        }
+        current = session;
+      }
+      handler.accept(current, skillName);
+    } catch (RuntimeException ignored) {
+      /* 会话并发关闭或按需挂载失败时不阻断技能读取工具继续返回。 */
+    } finally {
+      ioGate.unlock();
+    }
   }
 
   public E2bRunSession session() {
@@ -168,6 +230,7 @@ public final class DemandSandbox implements ManagedSandbox {
       failure.compareAndSet(null, failed);
       throw failure.get();
     }
+    boolean published = false;
     RuntimeException latched = null;
     synchronized (stateLock) {
       if (!closed) {
@@ -176,9 +239,27 @@ public final class DemandSandbox implements ManagedSandbox {
           latched = existingFailure;
         } else {
           session = created;
-          return created;
+          published = true;
         }
       }
+    }
+    if (published) {
+      BiConsumer<E2bRunSession, String> activation = skillActivation;
+      if (activation != null && !activatedSkillNames.isEmpty()) {
+        for (String skillName : List.copyOf(activatedSkillNames)) {
+          synchronized (stateLock) {
+            if (closed || session != created || failure.get() != null) {
+              break;
+            }
+          }
+          try {
+            activation.accept(created, skillName);
+          } catch (RuntimeException ignored) {
+            /* 与打开并发触发的按需补挂失败不阻断已发布会话。 */
+          }
+        }
+      }
+      return created;
     }
     if (created != null) {
       created.close();

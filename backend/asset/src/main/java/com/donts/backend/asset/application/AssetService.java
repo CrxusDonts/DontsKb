@@ -4,19 +4,23 @@ import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.domain.model.Asset;
 import com.donts.backend.asset.domain.repository.AssetRepository;
 import com.donts.backend.asset.domain.storage.ObjectStorage;
+import com.donts.backend.asset.domain.storage.PresignedReadStorage;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import java.net.URI;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.*;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@RequiredArgsConstructor
 @Slf4j
 @ConditionalOnProperty(prefix = "backend.asset", name = "enabled", havingValue = "true")
 public class AssetService implements AssetApi {
@@ -34,6 +38,27 @@ public class AssetService implements AssetApi {
    * 元数据创建时刻使用的可控时钟。
    */
   private final Clock clock;
+
+  /**
+   * 可选注入的短时只读预签名存储边界；未启用预签名存储时回退为空。
+   */
+  private final ObjectProvider<PresignedReadStorage> presignedReads;
+
+  @Autowired
+  public AssetService(
+      AssetRepository assets,
+      ObjectStorage storage,
+      Clock clock,
+      ObjectProvider<PresignedReadStorage> presignedReads) {
+    this.assets = assets;
+    this.storage = storage;
+    this.clock = clock;
+    this.presignedReads = presignedReads;
+  }
+
+  public AssetService(AssetRepository assets, ObjectStorage storage, Clock clock) {
+    this(assets, storage, clock, null);
+  }
 
   @Override
   @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -90,6 +115,28 @@ public class AssetService implements AssetApi {
       throw new BusinessException(ErrorCode.INTERNAL_ERROR);
     }
     return new AssetDownload(view(owned), bytes);
+  }
+
+  @Override
+  public Optional<PresignedDownload> presignRead(
+      String ownerId, String assetId, Duration validity) {
+    // 1. 校验短时预签名有效窗口，在查询元数据前拒绝非法时长。
+    PresignedReadStorage.requireValidity(validity);
+
+    // 2. 先核实可信归属元数据，未归属或不存在附件不得触达签名器。
+    Asset owned =
+        assets
+            .findOwned(ownerId, assetId)
+            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+
+    // 3. 预签名存储不可用时回退为空，否则仅对服务端对象键签发短时只读地址。
+    PresignedReadStorage signer = presignedReads == null ? null : presignedReads.getIfAvailable();
+    if (signer == null) {
+      return Optional.empty();
+    }
+    Instant expiresAt = clock.instant().plus(validity);
+    URI url = signer.presignGet(owned.objectKey(), validity);
+    return Optional.of(new PresignedDownload(url, owned.size(), owned.sha256(), expiresAt));
   }
 
   @Override
