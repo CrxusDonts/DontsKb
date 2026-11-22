@@ -114,7 +114,7 @@ V21保存会话、任务、执行、事件、结果和非秘密模型绑定；V2
 | GET `/operations/{operationId}` | 按原确认操作核实权威结果 |
 | GET `/conversations/{id}/events?after=…` | authenticated fetch SSE，凭据只在头部 |
 
-SSE先读快照再按sequence续传；重复去重、缺口重同步。7天增量保留边界或未来游标返回409，最终结果不依赖增量。连接25秒且重新鉴权，最多64观察者。
+SSE先读快照再按sequence续传；重复去重、缺口重同步。7天增量保留边界或未来游标返回409，最终结果不依赖增量。连接25秒且重新鉴权，最多64观察者。客户端提前断开触发 `AsyncRequestNotUsableException` 由 `ApiErrors` 单独在 DEBUG 级别忽略，已提交或 `text/event-stream` 响应不再尝试序列化 `{code,desc,data}` JSON 错误包。
 
 Web `features/personal-agent` 只消费 Java 生成协议。完整页 `/agent?c=<会话 id>` 的当前会话由 URL 决定；仅在没有 `c` 时，将旧的 origin/owner 会话选择缓存用于初始跳转。`WorkspaceShell.sidebarContext` 承载按今天、昨天、过去 7 天、更早分组的历史列表，保留标题搜索、最近活动排序；不按任务状态筛选会话。普通会话只显示标题，活跃任务和待你确认事项以可操作提示显示。主区顶栏高 46px，对话区最大宽 680px；用量弹层合计当前会话任务的模型请求数、工具调用数与执行毫秒数。
 
@@ -217,7 +217,7 @@ Web 保留标题搜索、最近活动排序及今天/昨天/过去 7 天/更早�
 
 ## 对话中的执行过程
 
-等待模型时使用带轻量旋转动效的“思考中”，工具执行时显示当前工具的可读动作；正文开始流式输出后使用回答光标，不再叠加“等待模型响应”占位。遵循系统减少动态效果设置。执行过程默认折叠，停止后以实际用时作为入口，不使用“处理记录”栏目名；展开后按需查看调用步骤、思考过程、计划与执行详情。连续相同动作合并展示次数，更早步骤可显式展开，原始工具标识放在单步详情内。不展示零来源计数，不在会话中添加回执实现说明或重复的“已调用”标签。
+等待模型时使用带轻量旋转动效的“思考中”，工具执行时显示当前工具的可读动作；正文开始流式输出后使用回答光标，不再叠加“等待模型响应”占位。遵循系统减少动态效果设置。执行过程默认折叠，停止后以实际用时作为入口（优先使用当前预算轮次 `executionUsage.activeMillis`，缺省回退至累计 `task.activeMillis`），不使用“处理记录”栏目名；展开后按需查看调用步骤、思考过程、计划与执行详情。连续相同动作合并展示次数，更早步骤可显式展开，原始工具标识放在单步详情内。不展示零来源计数，不在会话中添加回执实现说明或重复的“已调用”标签。
 
 消息区域沿用工作区 tokens、字体和轻量缩进，不使用独立的大卡片样式。停止入口只保留在 composer；排队撤销、审批、受阻恢复沿原有操作。长正文在展示层按句分段，保留代码、引用与 Markdown 原文复制。现有 activity 事件只有当前动作，不携带逐调用返回结果，不能据此显示单次成功或失败。此处展示不等同于改进模型工具循环质量。
 
@@ -293,6 +293,6 @@ Composer 支持 `+` 菜单与拖拽上传本地文件（单文件上限 6 MiB、
 
 沙箱与文章支持双向桥接：`prepare_document_artifact` 新增 `ArtifactKind.IMAGE`（仅接受 `sandboxPath`，经 `ImageIO` 校验像素与格式后入库私有资产并生成原生 `assetImage` 块），`mermaid`/`drawio`/`html` 同样支持经 `sandboxPath` 直接读取沙箱文件；当账号已配置 E2B 时，`kind=html` 会调用离线 Playwright（`render.cjs`）渲染有界 PNG 回传模型视觉自检。新建与编辑文章分别支持 `prepare_document_create(format=markdown, markdownSandboxPath=...)`（解析 `![alt](dontskb-artifact:<ref>)` 拼接原生块）与 `prepare_document_edit` 的 `insert_markdown_from_sandbox` 操作；所有正式文章写入仍必须经过不可变提案与用户确认，不绕过审批或 CAS。
 
-任务正常结束或等待审批暂停时，后端将活动 E2B 实例转入 `idle` 热保活（最长 5 分钟，不超过原实例期限，仍受单账号唯一槽位约束）。同会话内且 `templateId`、`credentialVersion`、`allowInternet` 一致的后续任务直接复用远端实例免重建；切换会话、变更配置或超时则主动驱逐并由回收器清理。
+任务正常结束或等待审批暂停时，后端将活动 E2B 实例转入 `idle` 热保活（最长 5 分钟，不超过原实例期限，仍受单账号唯一槽位约束）。同会话内且 `templateId`、`credentialVersion`、`allowInternet` 一致的后续任务直接复用远端实例免重建；切换会话、变更配置或超时则主动驱逐并由回收器清理。沙箱 `UserSkillRepository` 直接注入完整 `SKILL.md` 正文与目录提示，`TaskExecutionMiddleware` 在派发 `load_skill_through_path` 前预激活沙箱挂载；`execute` 默认 60s（上限 180s），超时按可恢复退出码 `124` 记录而非锁定未知命令；检查点经 `snapshot_if_changed.py` 按指纹条件打包并跨已终态命令复用物理归档。
 
 前端工作台 E2E 位于 `apps/web/tests/e2e/redesign/agent-workspace.spec.ts`（全 Mock API，覆盖 1440px 分栏、富预览器、提案内联审阅、本地上传、暗色模式与 375px 抽屉）；需要 PostgreSQL/MinIO 容器的集成测试及需 `TEST_REAL_E2B=true` 的真实 E2B 远端验收需单独启动对应环境执行，详见[E2B 代码执行与可复用作品](../backend/docs/features/agent-sandbox.md)。

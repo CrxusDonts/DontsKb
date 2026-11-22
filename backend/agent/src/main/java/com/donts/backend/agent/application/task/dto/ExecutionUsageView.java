@@ -5,6 +5,7 @@ import lombok.Builder;
 /**
  * 当前预算轮次的额度扣减和实际尝试；未知 usage 的输出继续计入预留。
  * @param cachedTokens cachedTokens 的值
+ * @param activeMillis 当前预算轮次主动执行毫秒数
  * @param inputTokens inputTokens 的值
  * @param modelAttempts modelAttempts 的值
  * @param modelCharges modelCharges 的值
@@ -24,4 +25,5 @@ public record ExecutionUsageView(
     long outputTokensReserved,
     long outputUsageUnknownAttempts,
     Long inputTokens,
-    Long cachedTokens) {}
+    Long cachedTokens,
+    Long activeMillis) {}

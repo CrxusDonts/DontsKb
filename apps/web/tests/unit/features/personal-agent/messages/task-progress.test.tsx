@@ -827,3 +827,33 @@ it('auto-collapses steps when answering starts or task completes, and reveals fu
   expect(screen.getByText('步骤 1')).toBeVisible();
   expect(screen.getByText('步骤 5')).toBeVisible();
 });
+
+it('prefers current-epoch executionUsage.activeMillis over cumulative task.activeMillis when provided', () => {
+  const epochTask = {
+    ...task,
+    id: 'task-epoch-duration',
+    status: 'completed',
+    toolCalls: 21,
+    activeMillis: 1566000,
+    executionPolicy: {
+      budgetEpoch: 4,
+      maxModelRequests: 30,
+      maxToolCalls: 80,
+      maxActiveMillis: 600000,
+    },
+    executionUsage: {
+      modelCharges: 12,
+      modelAttempts: 12,
+      toolCharges: 21,
+      toolAttempts: 21,
+      outputTokensUsed: 1000,
+      outputTokensReserved: 0,
+      outputUsageUnknownAttempts: 0,
+      activeMillis: 636000,
+    },
+  } as unknown as PersonalTask;
+
+  render(<TaskProgress task={epochTask} hasText />);
+  expect(getTrigger('本次处理 · 21 步 · 10 分 36 秒')).toBeInTheDocument();
+  expect(screen.queryByText(/26 分 6 秒/)).not.toBeInTheDocument();
+});

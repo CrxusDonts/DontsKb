@@ -35,6 +35,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
 import org.apache.commons.compress.archivers.tar.TarConstants;
 import org.apache.commons.compress.archivers.zip.UnixStat;
@@ -795,6 +796,11 @@ class E2bWorkspaceFilesTest {
 
   private static PythonResult runWorkspaceScript(String resource, Path workspace, Path argFile)
       throws Exception {
+    return runWorkspaceScript(resource, workspace, argFile.toString());
+  }
+
+  private static PythonResult runWorkspaceScript(String resource, Path workspace, String... args)
+      throws Exception {
     String script;
     try (InputStream stream = E2bWorkspaceFiles.class.getResourceAsStream(resource)) {
       assertThat(stream).isNotNull();
@@ -804,14 +810,95 @@ class E2bWorkspaceFilesTest {
         script.replace(
             "ROOT = Path('/home/user/workspace')",
             "ROOT = Path(" + JsonUtils.toJson(workspace.toString()) + ")");
-    Process process =
-        new ProcessBuilder("python3", "-c", patched, argFile.toString())
-            .redirectErrorStream(false)
-            .start();
+    List<String> command = new ArrayList<>();
+    command.add("python3");
+    command.add("-c");
+    command.add(patched);
+    command.addAll(Arrays.asList(args));
+    Process process = new ProcessBuilder(command).redirectErrorStream(false).start();
     String stdout = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
     String stderr = new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
     assertThat(process.waitFor(30, TimeUnit.SECONDS)).isTrue();
     return new PythonResult(process.exitValue(), stdout, stderr);
+  }
+
+  @Test
+  void snapshotIfChangedPythonScriptDetectsUnchangedChangesAndRejectsSymlinks(@TempDir Path tempDir)
+      throws Exception {
+    Path workspace = tempDir.resolve("workspace");
+    Files.createDirectories(workspace.resolve("outputs"));
+    Files.writeString(workspace.resolve("outputs/chart.svg"), "<svg/>", StandardCharsets.UTF_8);
+    Files.writeString(workspace.resolve("draw.py"), "print('hi')\n", StandardCharsets.UTF_8);
+    Files.createDirectories(workspace.resolve("inputs"));
+    Files.writeString(workspace.resolve("inputs/ignored.txt"), "secret", StandardCharsets.UTF_8);
+
+    Path initialTar = tempDir.resolve("initial.tar");
+    PythonResult first =
+        runWorkspaceScript(
+            "/agent-sandbox/snapshot_if_changed.py", workspace, initialTar.toString(), "", "0");
+    assertThat(first.exitCode()).as("stderr=%s", first.stderr()).isZero();
+    String firstOut = first.stdout().strip();
+    assertThat(firstOut).startsWith("CHANGED:");
+    String fp1 = firstOut.substring("CHANGED:".length());
+    assertThat(fp1).matches("[0-9a-f]{64}");
+    assertThat(initialTar).exists();
+
+    List<WorkspaceFile> unpacked1 = readTarEntries(Files.readAllBytes(initialTar));
+    assertThat(unpacked1)
+        .extracting(WorkspaceFile::relativePath)
+        .containsExactlyInAnyOrder("draw.py", "outputs/chart.svg");
+    assertThat(com.donts.backend.agent.application.sandbox.WorkspaceFingerprint.of(unpacked1))
+        .isEqualTo(fp1);
+
+    // Unchanged with matching known_fp and double_scan=1 prints UNCHANGED and skips writing tar
+    Path unchangedTar = tempDir.resolve("unchanged.tar");
+    PythonResult second =
+        runWorkspaceScript(
+            "/agent-sandbox/snapshot_if_changed.py", workspace, unchangedTar.toString(), fp1, "1");
+    assertThat(second.exitCode()).as("stderr=%s", second.stderr()).isZero();
+    assertThat(second.stdout().strip()).isEqualTo("UNCHANGED:" + fp1);
+    assertThat(unchangedTar).doesNotExist();
+
+    // Modification triggers CHANGED with new fingerprint and fresh tar
+    Files.writeString(
+        workspace.resolve("outputs/chart.svg"), "<svg>v2</svg>", StandardCharsets.UTF_8);
+    Path changedTar = tempDir.resolve("changed.tar");
+    PythonResult third =
+        runWorkspaceScript(
+            "/agent-sandbox/snapshot_if_changed.py", workspace, changedTar.toString(), fp1, "0");
+    assertThat(third.exitCode()).as("stderr=%s", third.stderr()).isZero();
+    String thirdOut = third.stdout().strip();
+    assertThat(thirdOut).startsWith("CHANGED:");
+    String fp2 = thirdOut.substring("CHANGED:".length());
+    assertThat(fp2).isNotEqualTo(fp1).matches("[0-9a-f]{64}");
+    assertThat(changedTar).exists();
+    assertThat(
+            com.donts.backend.agent.application.sandbox.WorkspaceFingerprint.of(
+                readTarEntries(Files.readAllBytes(changedTar))))
+        .isEqualTo(fp2);
+
+    // Symlink in workspace fails cleanly without leaving tar
+    Files.createSymbolicLink(workspace.resolve("evil-link"), workspace.resolve("draw.py"));
+    Path symlinkTar = tempDir.resolve("symlink.tar");
+    PythonResult rejected =
+        runWorkspaceScript(
+            "/agent-sandbox/snapshot_if_changed.py", workspace, symlinkTar.toString(), fp2, "0");
+    assertThat(rejected.exitCode()).isNotZero();
+    assertThat(symlinkTar).doesNotExist();
+  }
+
+  private static List<WorkspaceFile> readTarEntries(byte[] tarBytes) throws IOException {
+    List<WorkspaceFile> entries = new ArrayList<>();
+    try (TarArchiveInputStream tar =
+        new TarArchiveInputStream(new ByteArrayInputStream(tarBytes))) {
+      TarArchiveEntry entry;
+      while ((entry = tar.getNextEntry()) != null) {
+        if (!entry.isDirectory()) {
+          entries.add(new WorkspaceFile(entry.getName(), tar.readAllBytes()));
+        }
+      }
+    }
+    return entries;
   }
 
   private static Map<String, byte[]> readZipEntries(byte[] zipBytes) throws IOException {

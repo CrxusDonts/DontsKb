@@ -11,12 +11,14 @@ import lombok.extern.slf4j.Slf4j;
 import org.redisson.client.RedisException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
@@ -104,8 +106,19 @@ public class ApiErrors {
     return response(ErrorCode.UNSUPPORTED_MEDIA_TYPE, response);
   }
 
+  @ExceptionHandler(AsyncRequestNotUsableException.class)
+  void asyncNotUsable(AsyncRequestNotUsableException error) {
+    log.debug("异步响应通道已断开：{}", error.getClass().getSimpleName());
+  }
+
   @ExceptionHandler(Exception.class)
   ApiResponse<Void> unexpected(Exception error, HttpServletResponse response) {
+    String contentType = response.getContentType();
+    if (response.isCommitted()
+        || (contentType != null && contentType.startsWith(MediaType.TEXT_EVENT_STREAM_VALUE))) {
+      log.warn("响应已提交或流通道已关闭，异常类别：{}", error.getClass().getSimpleName());
+      return null;
+    }
     log.error("请求未完成，异常类别：{}", error.getClass().getSimpleName());
     return response(ErrorCode.INTERNAL_ERROR, response);
   }

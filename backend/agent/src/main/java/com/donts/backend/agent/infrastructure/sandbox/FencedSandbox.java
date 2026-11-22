@@ -40,6 +40,12 @@ public final class FencedSandbox implements ManagedSandbox {
    */
   public static final String MUTATION = "dontskb.sandbox.mutation";
 
+  /** 单次命令未显式指定 timeout 时的默认超时秒数（60 秒）。 */
+  public static final int DEFAULT_COMMAND_TIMEOUT_SECONDS = 60;
+
+  /** 单次命令允许的最大超时秒数（180 秒）。 */
+  public static final int MAX_COMMAND_TIMEOUT_SECONDS = 180;
+
   /**
    * 正式SDK远端执行器。
    */
@@ -95,6 +101,9 @@ public final class FencedSandbox implements ManagedSandbox {
 
   /** 命令执行完成后用于追加终端事件的可选回调。 */
   private java.util.function.Consumer<SandboxCommand> commandListener;
+
+  /** 当前活跃沙箱最近一次已确认持久化检查点的工作区内容指纹。 */
+  private volatile String lastSavedFingerprint;
 
   public void bindCheckpoints(WorkspaceCheckpoints checkpoints) {
     if (this.checkpoints != null) {
@@ -163,6 +172,18 @@ public final class FencedSandbox implements ManagedSandbox {
   public boolean hasRenewalFailure() {
     FailureState failure = fatal.get();
     return failure != null && failure.renewal();
+  }
+
+  /** 当前实例是否已锁存致命故障（用于收尾跳过必败的额外检查点写入）。 */
+  public boolean hasFatalFailure() {
+    return fatal.get() != null;
+  }
+
+  /** 记录最近已持久化检查点的内容指纹，供后续条件快照复用。 */
+  public void markSavedFingerprint(String fingerprint) {
+    if (fingerprint != null && fingerprint.matches("[0-9a-f]{64}")) {
+      this.lastSavedFingerprint = fingerprint;
+    }
   }
 
   private void enterIo() {
@@ -271,7 +292,10 @@ public final class FencedSandbox implements ManagedSandbox {
       recordFatal(exhausted);
       throw exhausted;
     }
-    int requested = timeout == null || timeout <= 0 ? 30 : Math.min(timeout, 60);
+    int requested =
+        timeout == null || timeout <= 0
+            ? DEFAULT_COMMAND_TIMEOUT_SECONDS
+            : Math.min(timeout, MAX_COMMAND_TIMEOUT_SECONDS);
     int limit = (int) Math.min(remaining, requested);
     Instant startedAt = Instant.now();
     SandboxCommand tracked = track(context, command, requested, startedAt);
@@ -289,6 +313,16 @@ public final class FencedSandbox implements ManagedSandbox {
     ExecResult result;
     try {
       result = bounded(delegate.exec(context, command, limit));
+    } catch (SandboxException.ExecTimeoutException timedOut) {
+      String message =
+          timedOut.getMessage() != null && !timedOut.getMessage().isBlank()
+              ? timedOut.getMessage()
+              : "Command timed out after " + limit + "s";
+      ExecResult failed = bounded(new ExecResult(124, "", message, false));
+      record(tracked, failed, startedAt);
+      runs.execution(lease, run.id(), SandboxExecutionStatus.FAILED.getCode());
+      authorize();
+      throw timedOut;
     } catch (SandboxException.ExecException exited) {
       ExecResult failed =
           bounded(
@@ -425,26 +459,41 @@ public final class FencedSandbox implements ManagedSandbox {
 
   private byte[] saveCheckpoint(String operation) {
     try {
-      String fingerprint = operation.startsWith("before:") ? fingerprint() : null;
-      if (fingerprint != null) {
-        checkpoints.saveBeforeWithFingerprint(
-            lease,
-            run.id(),
-            operation,
-            fingerprint,
-            () -> {
-              try {
-                return checkpoint();
-              } catch (Exception failure) {
-                throw new IllegalStateException("Workspace checkpoint unavailable", failure);
-              }
-            });
-        return null;
-      } else {
-        byte[] archive = checkpoint();
-        checkpoints.save(lease, run.id(), operation, archive);
-        return archive;
+      boolean isBefore = operation.startsWith("before:");
+      String known = lastSavedFingerprint;
+      if (known != null && transfer instanceof WorkspaceFileChannel channel) {
+        WorkspaceSnapshotOutcome outcome = channel.snapshotIfChanged(known, isBefore);
+        if (outcome != null) {
+          if (outcome.archive() == null) {
+            CheckpointView saved = saveReusedCheckpoint(operation, isBefore, outcome.fingerprint());
+            if (saved != null) {
+              markSavedFingerprint(saved.contentFingerprint());
+            }
+            return null;
+          }
+          CheckpointView saved = checkpoints.save(lease, run.id(), operation, outcome.archive());
+          if (saved != null) {
+            markSavedFingerprint(saved.contentFingerprint());
+          }
+          return outcome.archive();
+        }
       }
+      if (isBefore) {
+        String fingerprint = fingerprint();
+        if (fingerprint != null) {
+          CheckpointView saved = saveReusedCheckpoint(operation, true, fingerprint);
+          if (saved != null) {
+            markSavedFingerprint(saved.contentFingerprint());
+          }
+          return null;
+        }
+      }
+      byte[] archive = checkpoint();
+      CheckpointView saved = checkpoints.save(lease, run.id(), operation, archive);
+      if (saved != null) {
+        markSavedFingerprint(saved.contentFingerprint());
+      }
+      return archive;
     } catch (BusinessException denied) {
       if (Set.of(
               ErrorCode.AGENT_LEASE_LOST,
@@ -592,6 +641,42 @@ public final class FencedSandbox implements ManagedSandbox {
       runs.authorize(lease, run.id());
       checkpoints.assertRecoverySafe(lease);
       checkpoints.save(lease, run.id(), operation, archive);
+    } finally {
+      ioGate.unlock();
+    }
+  }
+
+  private CheckpointView saveReusedCheckpoint(
+      String operation, boolean isBefore, String fingerprint) {
+    java.util.function.Supplier<byte[]> snapshotSupplier =
+        () -> {
+          try {
+            return checkpoint();
+          } catch (Exception failure) {
+            throw new IllegalStateException("Workspace checkpoint unavailable", failure);
+          }
+        };
+    return isBefore
+        ? checkpoints.saveBeforeWithFingerprint(
+            lease, run.id(), operation, fingerprint, snapshotSupplier)
+        : checkpoints.saveWithFingerprint(
+            lease, run.id(), operation, fingerprint, snapshotSupplier);
+  }
+
+  public WorkspaceSnapshotOutcome checkpointIfChanged(boolean stableDoubleScan) throws Exception {
+    enterIo();
+    try {
+      authorize();
+      String known = lastSavedFingerprint;
+      if (known != null && transfer instanceof WorkspaceFileChannel channel) {
+        WorkspaceSnapshotOutcome outcome = channel.snapshotIfChanged(known, stableDoubleScan);
+        if (outcome != null) {
+          authorize();
+          return outcome;
+        }
+      }
+      byte[] archive = checkpoint();
+      return new WorkspaceSnapshotOutcome(null, archive);
     } finally {
       ioGate.unlock();
     }

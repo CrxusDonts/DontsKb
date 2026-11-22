@@ -419,6 +419,128 @@ class AgentSkillsRuntimeTest {
   }
 
   @Test
+  void loadSkillThroughPathReturnsFullSkillMdBodyAndSandboxHintWithoutReadingBundle() {
+    InMemorySkillStore store = new InMemorySkillStore();
+    InMemorySkillBundleStore bundles = new InMemorySkillBundleStore();
+    BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog();
+    AgentSkills service =
+        new AgentSkills(
+            builtIns,
+            store,
+            mock(SkillUrlFetcher.class),
+            Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC),
+            bundles);
+
+    service.create(
+        "alice",
+        new CreateAgentSkillCommand(
+            CUSTOM_SKILL_MD,
+            List.of(new AgentSkillFileInput("scripts/render.py", "print('render')")),
+            true));
+    List<FrozenSkill> frozen = service.freezeForTask("alice", List.of());
+    List<String> accessed = new ArrayList<>();
+    UserSkillRepository sandboxRepo =
+        new UserSkillRepository(service, "alice", frozen, true, accessed::add);
+    RuntimeContext aliceCtx = RuntimeContext.builder().userId("alice").build();
+
+    String customSkillId =
+        sandboxRepo.getAllSkills(aliceCtx).stream()
+            .filter(skill -> "release-notes".equals(skill.getName()))
+            .findFirst()
+            .orElseThrow()
+            .getSkillId();
+    assertThat(UserSkillRepository.skillNameFromId(customSkillId)).contains("release-notes");
+
+    int readsBefore = bundles.readCalls.get();
+    AtomicInteger turn = new AtomicInteger();
+    List<String> capturedToolResults = new ArrayList<>();
+    Model mockModel =
+        new Model() {
+          @Override
+          public Flux<ChatResponse> stream(
+              List<Msg> messages, List<ToolSchema> tools, GenerateOptions options) {
+            for (Msg msg : messages) {
+              if (msg.getRole() == MsgRole.TOOL) {
+                msg.getContentBlocks(ToolResultBlock.class)
+                    .forEach(block -> capturedToolResults.add(block.getOutput().toString()));
+              }
+            }
+            if (turn.getAndIncrement() == 0) {
+              return Flux.just(
+                  ChatResponse.builder()
+                      .content(
+                          List.of(
+                              ToolUseBlock.builder()
+                                  .id("call-skill-md")
+                                  .name("load_skill_through_path")
+                                  .input(Map.of("skillId", customSkillId, "path", "SKILL.md"))
+                                  .build()))
+                      .build());
+            }
+            return Flux.just(
+                ChatResponse.builder()
+                    .content(List.of(TextBlock.builder().text("已获取完整 SKILL.md").build()))
+                    .build());
+          }
+
+          @Override
+          public String getModelName() {
+            return "test-model";
+          }
+        };
+
+    TaskStore taskStore = mock(TaskStore.class);
+    when(taskStore.remaining(any())).thenReturn(new ExecutionBudgetRemaining(600_000, 128));
+    ExecutionLease lease =
+        ExecutionLease.builder()
+            .ownerId("alice")
+            .taskId("t-skill-md")
+            .kind(TaskKind.AGENT)
+            .policy(
+                ExecutionPolicySnapshot.builder()
+                    .ownerId("alice")
+                    .taskId("t-skill-md")
+                    .budgetEpoch(1)
+                    .limits(ExecutionLimits.defaults())
+                    .modelId("model")
+                    .modelVersion("v1")
+                    .initialOptions(ModelExecutionOptions.defaults())
+                    .build())
+            .build();
+    TaskExecutionMiddleware execution =
+        new TaskExecutionMiddleware(
+            taskStore, lease, () -> true, Schedulers.immediate(), mock(PersonalMemoryStore.class));
+
+    HarnessAgent sandboxAgent =
+        HarnessFactory.agent(
+            mockModel,
+            new InMemoryAgentStateStore(),
+            new Toolkit(),
+            execution,
+            List.of(sandboxRepo),
+            Set.of("load_skill_through_path"),
+            Set.of());
+    try {
+      Msg reply =
+          sandboxAgent
+              .call(Msg.builder().role(MsgRole.USER).textContent("生成发布说明").build(), aliceCtx)
+              .block();
+      assertThat(reply.getTextContent()).isEqualTo("已获取完整 SKILL.md");
+      assertThat(capturedToolResults)
+          .singleElement()
+          .satisfies(
+              result ->
+                  assertThat(result)
+                      .contains("# 发布说明编写规范")
+                      .contains("按新增、修复、破坏性变更分组输出")
+                      .contains("/home/user/workspace/skills/release-notes/"));
+      assertThat(bundles.readCalls.get()).isEqualTo(readsBefore);
+    } finally {
+      sandboxAgent.close();
+    }
+  }
+
+  @Test
   @SuppressWarnings("unchecked")
   void sandboxSkillProjectorMountsInitialPinnedActivatedAndSingleLazilyWithPresignSelection()
       throws Exception {

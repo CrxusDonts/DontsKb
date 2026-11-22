@@ -58,6 +58,13 @@ final class E2bWorkspaceFiles implements WorkspaceFileChannel {
   /** 远端批量脚本执行超时秒数。 */
   private static final int BATCH_SCRIPT_TIMEOUT_SECONDS = 60;
 
+  /** 64 位小写 SHA-256 十六进制格式。 */
+  private static final Pattern HEX_SHA256 = Pattern.compile("[0-9a-f]{64}");
+
+  private static boolean isSha256(String value) {
+    return value != null && HEX_SHA256.matcher(value).matches();
+  }
+
   /** 只读输入目录相对前缀。 */
   private static final String PREFIX_INPUTS = "inputs/";
 
@@ -181,13 +188,73 @@ final class E2bWorkspaceFiles implements WorkspaceFileChannel {
   }
 
   @Override
+  public WorkspaceSnapshotOutcome snapshotIfChanged(
+      String knownFingerprint, boolean stableDoubleScan) throws Exception {
+    String path = "/tmp/dontskb-checkpoint-" + UUID.randomUUID() + ".tar";
+    String normalizedKnown = isSha256(knownFingerprint) ? knownFingerprint : "";
+    boolean cleanupNeeded = true;
+    try {
+      String script =
+          loadScript(
+              "/agent-sandbox/snapshot_if_changed.py",
+              SandboxFailureCode.WORKSPACE_EXPORT_UNAVAILABLE);
+      ExecResult result =
+          sandbox.exec(
+              null,
+              PYTHON
+                  + WorkspacePaths.quote(script)
+                  + " "
+                  + WorkspacePaths.quote(path)
+                  + " "
+                  + WorkspacePaths.quote(normalizedKnown)
+                  + " "
+                  + (stableDoubleScan ? "1" : "0"),
+              30);
+      String stdout = result.stdout() == null ? "" : result.stdout().strip();
+      if (!result.ok() || result.truncated()) {
+        log.warn(
+            "Workspace conditional snapshot failed: exitCode={}, truncated={}, reason={}",
+            result.exitCode(),
+            result.truncated(),
+            extractSafeReason(result.stderr()));
+        throw new SandboxFailure(SandboxFailureCode.WORKSPACE_EXPORT_FAILED);
+      }
+      if (stdout.startsWith("UNCHANGED:")) {
+        String digest = stdout.substring("UNCHANGED:".length()).strip();
+        if (!isSha256(digest) || !digest.equals(normalizedKnown)) {
+          throw new SandboxFailure(SandboxFailureCode.WORKSPACE_EXPORT_FAILED);
+        }
+        cleanupNeeded = false;
+        return new WorkspaceSnapshotOutcome(digest, null);
+      }
+      if (stdout.startsWith("CHANGED:")) {
+        String digest = stdout.substring("CHANGED:".length()).strip();
+        if (!isSha256(digest)) {
+          throw new SandboxFailure(SandboxFailureCode.WORKSPACE_EXPORT_FAILED);
+        }
+        byte[] archive = files.read(path, USER);
+        return new WorkspaceSnapshotOutcome(digest, archive);
+      }
+      throw new SandboxFailure(SandboxFailureCode.WORKSPACE_EXPORT_FAILED);
+    } finally {
+      if (cleanupNeeded) {
+        try {
+          sandbox.exec(null, "rm -f -- " + WorkspacePaths.quote(path), 5);
+        } catch (Exception ignored) {
+          /* 远端固定临时文件随整个实例销毁。 */
+        }
+      }
+    }
+  }
+
+  @Override
   public String fingerprint() throws Exception {
     String script =
         loadScript(
             "/agent-sandbox/fingerprint.py", SandboxFailureCode.WORKSPACE_EXPORT_UNAVAILABLE);
     ExecResult result = sandbox.exec(null, PYTHON + WorkspacePaths.quote(script), 30);
     String value = result.stdout() == null ? "" : result.stdout().strip();
-    if (!result.ok() || result.truncated() || !value.matches("[0-9a-f]{64}")) {
+    if (!result.ok() || result.truncated() || !isSha256(value)) {
       log.warn(
           "Workspace fingerprint failed: exitCode={}, truncated={}, reason={}",
           result.exitCode(),

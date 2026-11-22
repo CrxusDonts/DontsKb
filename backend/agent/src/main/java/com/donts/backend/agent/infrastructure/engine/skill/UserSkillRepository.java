@@ -6,6 +6,7 @@ import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.skill.AgentSkill;
 import io.agentscope.core.skill.repository.AgentSkillRepositoryInfo;
 import io.agentscope.core.skill.repository.RuntimeContextSkillRepository;
+import io.agentscope.core.skill.util.MarkdownSkillParser;
 import io.agentscope.harness.agent.skill.LazyResourceCapable;
 import io.agentscope.harness.agent.skill.SkillResources;
 import java.nio.charset.StandardCharsets;
@@ -22,6 +23,12 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public final class UserSkillRepository
     implements RuntimeContextSkillRepository, LazyResourceCapable {
+  /** 标准技能仓库来源标识。 */
+  public static final String SOURCE = "dontskb-agent-skills-v1";
+
+  /** SkillLoadTool 使用的 {@code <name>_<source>} 标识符后缀。 */
+  private static final String SOURCE_SUFFIX = "_" + SOURCE;
+
   /** 技能主文件的标准路径名。 */
   private static final String MAIN = "SKILL.md";
 
@@ -45,6 +52,15 @@ public final class UserSkillRepository
     this(skills, ownerId, frozen, sandboxEnabled, null);
   }
 
+  /** 从 {@code load_skill_through_path} 的 {@code skillId}（{@code <name>_dontskb-agent-skills-v1}）解析技能名。 */
+  public static Optional<String> skillNameFromId(String skillId) {
+    if (skillId == null || !skillId.endsWith(SOURCE_SUFFIX)) {
+      return Optional.empty();
+    }
+    String name = skillId.substring(0, skillId.length() - SOURCE_SUFFIX.length());
+    return name.isBlank() ? Optional.empty() : Optional.of(name);
+  }
+
   @Override
   public List<AgentSkill> getAllSkills(RuntimeContext context) {
     if (context == null || !ownerId.equals(context.getUserId())) {
@@ -52,9 +68,14 @@ public final class UserSkillRepository
     }
     List<AgentSkill> result = new ArrayList<>(frozen.size());
     for (FrozenSkill item : frozen) {
+      Optional<String> rawSkillMd = skills.readRuntimeFile(ownerId, item, MAIN);
+      if (rawSkillMd.isEmpty()) {
+        continue;
+      }
       String description = item.description();
+      String skillContent = appendSandboxDirectoryHint(item, extractBody(rawSkillMd.get()));
       AgentSkill skill =
-          new AgentSkill(item.name(), description, description, Map.of(), getSource());
+          new AgentSkill(item.name(), description, skillContent, Map.of(), getSource());
       result.add(skill);
     }
     return List.copyOf(result);
@@ -82,15 +103,8 @@ public final class UserSkillRepository
           return Optional.empty();
         }
         notifyAccessed(target.name());
-        if (MAIN.equals(path) && sandboxEnabled && target.hasFiles()) {
-          String body =
-              content.get()
-                  + "\n\n> 沙箱只读附带文件目录：/home/user/workspace/skills/"
-                  + target.name()
-                  + "/（目录名为技能名 "
-                  + target.name()
-                  + "，不含 _dontskb-agent-skills-v1 后缀）\n";
-          return Optional.of(body);
+        if (MAIN.equals(path)) {
+          return Optional.of(appendSandboxDirectoryHint(target, content.get()));
         }
         return content;
       }
@@ -109,6 +123,30 @@ public final class UserSkillRepository
         return files;
       }
     };
+  }
+
+  private static String extractBody(String rawSkillMd) {
+    try {
+      MarkdownSkillParser.ParsedMarkdown parsed = MarkdownSkillParser.parse(rawSkillMd);
+      if (parsed != null && parsed.getContent() != null) {
+        return parsed.getContent();
+      }
+    } catch (RuntimeException ignored) {
+      /* 非标准 frontmatter 时保留原始全文。 */
+    }
+    return rawSkillMd;
+  }
+
+  private String appendSandboxDirectoryHint(FrozenSkill target, String content) {
+    if (!sandboxEnabled || !target.hasFiles()) {
+      return content;
+    }
+    return content
+        + "\n\n> 沙箱只读附带文件目录：/home/user/workspace/skills/"
+        + target.name()
+        + "/（目录名为技能名 "
+        + target.name()
+        + "，不含 _dontskb-agent-skills-v1 后缀）\n";
   }
 
   private void notifyAccessed(String skillName) {
@@ -154,7 +192,7 @@ public final class UserSkillRepository
 
   @Override
   public String getSource() {
-    return "dontskb-agent-skills-v1";
+    return SOURCE;
   }
 
   @Override

@@ -7,6 +7,7 @@ import com.donts.backend.agent.application.task.port.TaskExecutionContext;
 import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.memory.PersonalMemoryContext;
 import com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel;
+import com.donts.backend.agent.infrastructure.engine.skill.UserSkillRepository;
 import com.donts.backend.agent.infrastructure.engine.trace.ExecutionMessages;
 import com.donts.backend.agent.infrastructure.engine.trace.ToolExecutionTrace;
 import io.agentscope.core.agent.Agent;
@@ -24,6 +25,7 @@ import io.agentscope.core.model.GenerateOptions;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import reactor.core.publisher.Flux;
@@ -57,9 +59,17 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
   /** 当前执行的受理快照是否明确冻结结果读取能力。 */
   private boolean resultReaderAllowed;
 
+  /** 技能读取工具派发前的可选按需激活通知（用于在并行执行沙箱命令前完成就绪挂载）。 */
+  private Consumer<String> skillActivation;
+
   /** 只由可信装配按已验证快照设置。 */
   void allowResultReader(boolean allowed) {
     resultReaderAllowed = allowed;
+  }
+
+  /** 注册技能访问激活回调，在 load_skill_through_path 实际执行前通知沙箱准备挂载。 */
+  void onSkillAccessed(Consumer<String> handler) {
+    skillActivation = handler;
   }
 
   ExecutionBudgetRemaining budget() {
@@ -202,6 +212,7 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
                     AgentToolCatalog.WRITES.contains(call.getName()),
                     isRecovery);
               }
+              notifyPreDispatchSkillAccess(input.toolCalls());
               ToolExecutionTrace trace = new ToolExecutionTrace(tasks, lease, input.toolCalls());
               return next.apply(input)
                   .publishOn(blocking, 1)
@@ -210,5 +221,30 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
                   .doOnCancel(trace::cancelled);
             })
         .subscribeOn(blocking);
+  }
+
+  private void notifyPreDispatchSkillAccess(List<ToolUseBlock> toolCalls) {
+    Consumer<String> handler = skillActivation;
+    if (handler == null || toolCalls == null || toolCalls.isEmpty()) {
+      return;
+    }
+    for (ToolUseBlock call : toolCalls) {
+      if (!AgentTool.LOAD_SKILL.getCode().equals(call.getName()) || call.getInput() == null) {
+        continue;
+      }
+      Object rawSkillId = call.getInput().get("skillId");
+      if (!(rawSkillId instanceof String skillId) || skillId.isBlank()) {
+        continue;
+      }
+      UserSkillRepository.skillNameFromId(skillId)
+          .ifPresent(
+              skillName -> {
+                try {
+                  handler.accept(skillName);
+                } catch (RuntimeException ignored) {
+                  /* 预通知激活失败不阻断技能工具本身的调用。 */
+                }
+              });
+    }
   }
 }

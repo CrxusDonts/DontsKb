@@ -203,7 +203,11 @@ export function TaskProgress({
     }
   }
 
-  const seconds = Math.floor(task.activeMillis / 1000);
+  const activeMillis =
+    typeof task.executionUsage?.activeMillis === 'number'
+      ? task.executionUsage.activeMillis
+      : task.activeMillis;
+  const seconds = Math.floor(activeMillis / 1000);
   const formattedDuration = seconds >= 60 ? `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒` : `${seconds} 秒`;
   const toolAttempts = task.executionUsage?.toolAttempts ?? task.toolCalls;
   const attemptScope = task.executionUsage && (task.executionPolicy?.budgetEpoch ?? 1) > 1 ? '本次处理' : '';

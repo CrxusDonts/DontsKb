@@ -34,6 +34,9 @@ public class WorkspaceCheckpoints {
    */
   private static final String ARCHIVE_MEDIA_TYPE = "application/x-tar";
 
+  /** 命令后置检查点操作前缀。 */
+  private static final String AFTER_OPERATION_PREFIX = "after:";
+
   /**
    * 产品围栏事务。
    */
@@ -74,31 +77,32 @@ public class WorkspaceCheckpoints {
       String operation,
       String fingerprint,
       java.util.function.Supplier<byte[]> snapshot) {
+    return saveWithFingerprint(lease, runId, operation, fingerprint, snapshot);
+  }
+
+  /** 指纹命中同实例最近有效检查点时仅新增逻辑元数据并复用原对象，不重复打包或下载。 */
+  public CheckpointView saveWithFingerprint(
+      ExecutionLease lease,
+      String runId,
+      String operation,
+      String fingerprint,
+      java.util.function.Supplier<byte[]> snapshot) {
     if (fingerprint == null || !fingerprint.matches("[0-9a-f]{64}")) {
       return save(lease, runId, operation, snapshot.get());
     }
-    Optional<CheckpointView> candidate = tasks.fenced(lease, () -> reusable(lease, runId));
+    String activeCallId = activeCallIdFor(operation);
+    Optional<CheckpointView> candidate =
+        tasks.fenced(lease, () -> reusable(lease, runId, activeCallId));
     if (candidate.isEmpty() || !fingerprint.equals(candidate.get().contentFingerprint())) {
       return save(lease, runId, operation, snapshot.get());
     }
     CheckpointView prior = candidate.get();
-    try {
-      byte[] bytes =
-          maintenance().readTemporary(lease.ownerId(), prior.temporaryObjectId()).bytes();
-      if (bytes.length != prior.size()
-          || !ContentDigests.sha256(bytes).equals(prior.sha256())
-          || !fingerprint.equals(WorkspaceFingerprint.of(archives.unpack(bytes)))) {
-        return save(lease, runId, operation, snapshot.get());
-      }
-    } catch (BusinessException | SandboxFailure unavailable) {
-      return save(lease, runId, operation, snapshot.get());
-    }
     Optional<CheckpointView> reused =
-        tasks.fenced(lease, () -> reuse(lease, runId, operation, prior));
+        tasks.fenced(lease, () -> reuse(lease, runId, operation, prior, activeCallId));
     return reused.orElseGet(() -> save(lease, runId, operation, snapshot.get()));
   }
 
-  /** 两次稳定扫描一致且原对象可验证时，仅复用物理字节，仍新增独立 before 事实。 */
+  /** 两次稳定扫描一致且内容指纹命中最近有效检查点时，仅复用物理字节，仍新增独立 before 事实。 */
   public CheckpointView saveBefore(
       ExecutionLease lease, String runId, String operation, byte[] first, byte[] second) {
     String firstHash = WorkspaceFingerprint.of(archives.unpack(first));
@@ -106,37 +110,37 @@ public class WorkspaceCheckpoints {
     if (!firstHash.equals(secondHash)) {
       return save(lease, runId, operation, second);
     }
-    Optional<CheckpointView> candidate = tasks.fenced(lease, () -> reusable(lease, runId));
-    if (candidate.isEmpty()) {
+    Optional<CheckpointView> candidate = tasks.fenced(lease, () -> reusable(lease, runId, null));
+    if (candidate.isEmpty() || !secondHash.equals(candidate.get().contentFingerprint())) {
       return save(lease, runId, operation, second);
     }
     CheckpointView prior = candidate.get();
-    byte[] original;
-    try {
-      original = maintenance().readTemporary(lease.ownerId(), prior.temporaryObjectId()).bytes();
-    } catch (BusinessException unavailable) {
-      return save(lease, runId, operation, second);
-    }
-    if (original.length != prior.size()
-        || !ContentDigests.sha256(original).equals(prior.sha256())) {
-      return save(lease, runId, operation, second);
-    }
-    try {
-      if (!WorkspaceFingerprint.of(archives.unpack(original)).equals(secondHash)) {
-        return save(lease, runId, operation, second);
-      }
-    } catch (SandboxFailure invalidArchive) {
-      return save(lease, runId, operation, second);
-    }
     Optional<CheckpointView> reused =
-        tasks.fenced(lease, () -> reuse(lease, runId, operation, prior));
+        tasks.fenced(lease, () -> reuse(lease, runId, operation, prior, null));
     return reused.orElseGet(() -> save(lease, runId, operation, second));
   }
 
-  private Optional<CheckpointView> reusable(ExecutionLease lease, String runId) {
+  private static String activeCallIdFor(String operation) {
+    if (operation != null
+        && operation.startsWith(AFTER_OPERATION_PREFIX)
+        && operation.length() > AFTER_OPERATION_PREFIX.length()) {
+      return operation.substring(AFTER_OPERATION_PREFIX.length());
+    }
+    return null;
+  }
+
+  private Optional<CheckpointView> reusable(
+      ExecutionLease lease, String runId, String activeCallId) {
     bound(lease, runId);
-    if (!commands.run(lease.ownerId(), runId).isEmpty()) {
-      return Optional.empty();
+    for (SandboxCommand cmd : commands.run(lease.ownerId(), runId)) {
+      if (activeCallId != null && activeCallId.equals(cmd.callId())) {
+        continue;
+      }
+      if (cmd.exitCode() == null
+          || !Set.of(SandboxCommandState.SUCCEEDED.getCode(), SandboxCommandState.FAILED.getCode())
+              .contains(cmd.state())) {
+        return Optional.empty();
+      }
     }
     return store
         .latest(lease.ownerId(), lease.taskId(), lease.goalRevision())
@@ -149,8 +153,12 @@ public class WorkspaceCheckpoints {
   }
 
   private Optional<CheckpointView> reuse(
-      ExecutionLease lease, String runId, String operation, CheckpointView prior) {
-    Optional<CheckpointView> live = reusable(lease, runId);
+      ExecutionLease lease,
+      String runId,
+      String operation,
+      CheckpointView prior,
+      String activeCallId) {
+    Optional<CheckpointView> live = reusable(lease, runId, activeCallId);
     if (live.isEmpty()
         || !live.get().id().equals(prior.id())
         || !live.get().expiresAt().equals(prior.expiresAt())) {
@@ -299,7 +307,7 @@ public class WorkspaceCheckpoints {
       ExecutionLease lease, String callId, CheckpointView latest) {
     CheckpointView after =
         store
-            .operation(lease.ownerId(), lease.taskId(), "after:" + callId)
+            .operation(lease.ownerId(), lease.taskId(), AFTER_OPERATION_PREFIX + callId)
             .orElseThrow(
                 () -> new SandboxFailure(SandboxFailureCode.WORKSPACE_CHECKPOINT_UNAVAILABLE));
     if (!CheckpointState.SAVED.getCode().equals(after.state())

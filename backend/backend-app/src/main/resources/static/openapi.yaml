@@ -12109,6 +12109,7 @@ components:
         outputTokensUsed: {type: integer, format: int64}
         outputTokensReserved: {type: integer, format: int64}
         outputUsageUnknownAttempts: {type: integer, format: int64}
+        activeMillis: {type: [integer, 'null'], format: int64}
         inputTokens: {type: [integer, 'null'], format: int64}
         cachedTokens: {type: [integer, 'null'], format: int64}
     AgentTask:

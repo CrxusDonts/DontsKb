@@ -16,6 +16,22 @@ interface WorkspaceFileChannel extends SandboxFileTransfer {
     throw new UnsupportedOperationException("Workspace fingerprint unavailable");
   }
 
+  /** 单次远端扫描并在指纹未命中时原子产出工作区 tar；命中已知指纹时 archive 为 null。 */
+  default WorkspaceSnapshotOutcome snapshotIfChanged(
+      String knownFingerprint, boolean stableDoubleScan) throws Exception {
+    if (knownFingerprint != null && knownFingerprint.matches("[0-9a-f]{64}") && stableDoubleScan) {
+      try {
+        String current = fingerprint();
+        if (knownFingerprint.equals(current)) {
+          return new WorkspaceSnapshotOutcome(current, null);
+        }
+      } catch (UnsupportedOperationException ignored) {
+        /* 退回完整快照路径。 */
+      }
+    }
+    return new WorkspaceSnapshotOutcome(null, snapshot());
+  }
+
   void projectReadOnly(String relativePath, byte[] bytes) throws Exception;
 
   /** 批量只读投影；默认逐个委托给单文件投影，支持通道可打包压缩一次性投递。 */

@@ -10,11 +10,13 @@ import com.donts.backend.common.error.ErrorCode;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 
 class ProtocolErrorsTest {
   /**
@@ -60,6 +62,31 @@ class ProtocolErrorsTest {
         .andExpect(header().string("Cache-Control", "no-store"))
         .andExpect(
             content().json("{\"code\":\"rate_limited\",\"desc\":\"请求过于频繁，请稍后重试\",\"data\":null}"));
+  }
+
+  @Test
+  void asyncDisconnectAndCommittedOrSseResponsesDoNotEmitJsonErrorBody() {
+    ApiErrors handler = new ApiErrors();
+    handler.asyncNotUsable(new AsyncRequestNotUsableException("broken pipe"));
+
+    MockHttpServletResponse sseResponse = new MockHttpServletResponse();
+    sseResponse.setContentType("text/event-stream;charset=UTF-8");
+    org.assertj.core.api.Assertions.assertThat(
+            handler.unexpected(new IllegalStateException("stream closed"), sseResponse))
+        .isNull();
+    org.assertj.core.api.Assertions.assertThat(sseResponse.getStatus()).isEqualTo(200);
+
+    MockHttpServletResponse committed = new MockHttpServletResponse();
+    committed.setCommitted(true);
+    org.assertj.core.api.Assertions.assertThat(
+            handler.unexpected(new IllegalStateException("already written"), committed))
+        .isNull();
+
+    MockHttpServletResponse normal = new MockHttpServletResponse();
+    var jsonError = handler.unexpected(new IllegalStateException("boom"), normal);
+    org.assertj.core.api.Assertions.assertThat(jsonError).isNotNull();
+    org.assertj.core.api.Assertions.assertThat(jsonError.code()).isEqualTo("internal_error");
+    org.assertj.core.api.Assertions.assertThat(normal.getStatus()).isEqualTo(500);
   }
 
   @RestController

@@ -4659,6 +4659,8 @@ export interface components {
             /** Format: int64 */
             outputUsageUnknownAttempts: number;
             /** Format: int64 */
+            activeMillis?: number | null;
+            /** Format: int64 */
             inputTokens?: number | null;
             /** Format: int64 */
             cachedTokens?: number | null;

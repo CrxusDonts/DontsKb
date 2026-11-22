@@ -154,4 +154,117 @@ class CheckpointReuseTest {
     verify(api, times(5))
         .putTemporary(anyString(), anyString(), any(), anyString(), anyString(), any());
   }
+
+  @SuppressWarnings("unchecked")
+  @Test
+  void saveWithFingerprintReusesAcrossCompletedCommandsWithoutReadingTemporaryBytes()
+      throws Exception {
+    var tasks = mock(FencedExecutionHistory.class);
+    var sandboxes = mock(SandboxStore.class);
+    var store = mock(CheckpointStore.class);
+    var assets = (ObjectProvider<AssetMaintenanceApi>) mock(ObjectProvider.class);
+    var api = mock(AssetMaintenanceApi.class);
+    var archives = mock(WorkspaceArchives.class);
+    var commands = mock(SandboxCommandStore.class);
+    var now = Instant.parse("2026-11-15T00:00:00Z");
+    var lease =
+        ExecutionLease.builder()
+            .ownerId("owner")
+            .conversationId("22222222-2222-2222-2222-222222222222")
+            .taskId("11111111-1111-1111-1111-111111111111")
+            .runId("agent-run")
+            .goalRevision(1)
+            .fencing(2)
+            .build();
+    var run =
+        SandboxRun.builder()
+            .credentialVersion("version")
+            .id("sandbox-run")
+            .ownerId("owner")
+            .taskId("11111111-1111-1111-1111-111111111111")
+            .agentRunId("agent-run")
+            .goalRevision(1)
+            .fencing(2)
+            .status("running")
+            .templateId("template")
+            .revision(1)
+            .build();
+    byte[] fresh = {4, 5, 6};
+    String fingerprint = "c".repeat(64);
+    var prior =
+        CheckpointView.builder()
+            .id("chk-1")
+            .ownerId("owner")
+            .taskId("11111111-1111-1111-1111-111111111111")
+            .sandboxRunId("sandbox-run")
+            .goalRevision(1)
+            .templateId("template")
+            .temporaryObjectId("obj-1")
+            .sha256(ContentDigests.sha256(fresh))
+            .contentFingerprint(fingerprint)
+            .size(fresh.length)
+            .state("saved")
+            .expiresAt(now.plusSeconds(120))
+            .build();
+    when(tasks.fenced(any(), any())).thenAnswer(c -> ((Supplier<?>) c.getArgument(1)).get());
+    when(sandboxes.find("owner", "sandbox-run")).thenReturn(Optional.of(run));
+    when(sandboxes.save(any(), eq(1L))).thenReturn(true);
+    when(store.latest("owner", "11111111-1111-1111-1111-111111111111", 1))
+        .thenReturn(Optional.of(prior));
+    when(store.operation(anyString(), anyString(), anyString())).thenReturn(Optional.empty());
+    when(assets.getIfAvailable()).thenReturn(api);
+    when(api.putTemporary(anyString(), anyString(), any(), anyString(), anyString(), any()))
+        .thenAnswer(
+            call -> {
+              byte[] bytes = call.getArgument(5);
+              return new TemporaryAssetView(
+                  UUID.randomUUID().toString(),
+                  "stored",
+                  bytes.length,
+                  ContentDigests.sha256(bytes),
+                  now.plusSeconds(120));
+            });
+
+    var service =
+        new WorkspaceCheckpoints(
+            tasks, sandboxes, store, assets, archives, Clock.fixed(now, ZoneOffset.UTC), commands);
+
+    // Completed succeeded/failed (including timed-out exit 124) commands allow reuse without S3
+    // read
+    when(commands.run("owner", "sandbox-run"))
+        .thenReturn(
+            List.of(
+                SandboxCommand.builder().callId("call-1").state("succeeded").exitCode(0).build(),
+                SandboxCommand.builder().callId("call-2").state("failed").exitCode(124).build()));
+    var snapshotCalls = new java.util.concurrent.atomic.AtomicInteger();
+    Supplier<byte[]> snapshot =
+        () -> {
+          snapshotCalls.incrementAndGet();
+          return fresh;
+        };
+
+    CheckpointView paused =
+        service.saveWithFingerprint(lease, "sandbox-run", "pause:agent-run", fingerprint, snapshot);
+    assertThat(paused.temporaryObjectId()).isEqualTo("obj-1");
+    assertThat(paused.contentFingerprint()).isEqualTo(fingerprint);
+    assertThat(snapshotCalls).hasValue(0);
+    verify(api, never()).readTemporary(anyString(), anyString());
+
+    // after:<callId> skips its own in-flight dispatched record and reuses prior fingerprint
+    when(commands.run("owner", "sandbox-run"))
+        .thenReturn(
+            List.of(
+                SandboxCommand.builder().callId("call-1").state("succeeded").exitCode(0).build(),
+                SandboxCommand.builder().callId("call-3").state("dispatched").build()));
+    CheckpointView afterCall3 =
+        service.saveWithFingerprint(lease, "sandbox-run", "after:call-3", fingerprint, snapshot);
+    assertThat(afterCall3.temporaryObjectId()).isEqualTo("obj-1");
+    assertThat(snapshotCalls).hasValue(0);
+
+    // Another command still dispatched or unknown blocks reuse for before:/pause:
+    CheckpointView beforeBlocked =
+        service.saveWithFingerprint(lease, "sandbox-run", "before:call-4", fingerprint, snapshot);
+    assertThat(snapshotCalls).hasValue(1);
+    assertThat(beforeBlocked.temporaryObjectId()).isNotEqualTo("obj-1");
+  }
 }

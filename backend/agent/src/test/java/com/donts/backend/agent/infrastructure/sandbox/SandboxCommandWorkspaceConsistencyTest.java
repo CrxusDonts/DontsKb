@@ -15,6 +15,12 @@ import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bExecutionSession;
 import com.donts.backend.agent.infrastructure.sandbox.workspace.SandboxSkillProjector;
 import com.donts.backend.agent.infrastructure.sandbox.workspace.WorkspaceFiles;
 import io.agentscope.core.agent.RuntimeContext;
+import io.agentscope.core.message.ToolResultBlock;
+import io.agentscope.core.message.ToolUseBlock;
+import io.agentscope.core.tool.AgentTool;
+import io.agentscope.core.tool.ToolBase;
+import io.agentscope.core.tool.ToolCallParam;
+import io.agentscope.core.tool.Toolkit;
 import io.agentscope.harness.agent.sandbox.*;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -22,6 +28,7 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
+import reactor.core.publisher.Mono;
 
 class SandboxCommandWorkspaceConsistencyTest {
   @Test
@@ -351,6 +358,164 @@ class SandboxCommandWorkspaceConsistencyTest {
     assertThatThrownBy(fixture.remote::throwIfFailed).isSameAs(original);
   }
 
+  @Test
+  void execTimeoutRecordsExit124AsRecoverableAndAllowsSubsequentCommands() throws Exception {
+    var fixture = new Fixture();
+    fixture.open();
+    when(fixture.sdk.exec(any(), eq("python3 slow.py"), eq(60)))
+        .thenThrow(new SandboxException.ExecTimeoutException("command exceeded 60s", 60));
+    when(fixture.sdk.exec(any(), eq("python3 fast.py"), eq(180)))
+        .thenReturn(new ExecResult(0, "done", "", false));
+
+    assertThatThrownBy(() -> fixture.remote.exec(fixture.context, "python3 slow.py", null))
+        .isInstanceOf(SandboxException.ExecTimeoutException.class);
+    assertThat(fixture.remote.hasFatalFailure()).isFalse();
+    assertThat(fixture.current.get()).isNotNull();
+    assertThat(fixture.current.get().state()).isEqualTo("failed");
+    assertThat(fixture.current.get().exitCode()).isEqualTo(124);
+    verify(fixture.runs, never()).unknown(any(), any(), any());
+    verify(fixture.runs).execution(fixture.lease, "sandbox", "failed");
+
+    RuntimeContext retryCtx =
+        RuntimeContext.builder().put(FencedSandbox.COMMAND, "call-retry").build();
+    ExecResult retry = fixture.remote.exec(retryCtx, "python3 fast.py", 300);
+    assertThat(retry.exitCode()).isZero();
+    assertThat(retry.stdout()).isEqualTo("done");
+    verify(fixture.sdk).exec(any(), eq("python3 fast.py"), eq(180));
+  }
+
+  @Test
+  void conditionalSnapshotReusesUnchangedFingerprintAcrossCompletedCommands() throws Exception {
+    var fixture = new Fixture();
+    String fp = "b".repeat(64);
+    CheckpointView savedAfterFirst =
+        CheckpointView.builder()
+            .id("chk-after-1")
+            .ownerId("owner")
+            .taskId("task")
+            .sandboxRunId("sandbox")
+            .goalRevision(1)
+            .templateId("template")
+            .temporaryObjectId("obj-1")
+            .contentFingerprint(fp)
+            .state("saved")
+            .expiresAt(Instant.now().plusSeconds(300))
+            .build();
+    doReturn(savedAfterFirst)
+        .when(fixture.checkpoints)
+        .save(any(), any(), eq("after:call-1"), any());
+    when(fixture.checkpoints.saveBeforeWithFingerprint(any(), any(), any(), eq(fp), any()))
+        .thenReturn(savedAfterFirst);
+    when(fixture.checkpoints.saveWithFingerprint(any(), any(), any(), eq(fp), any()))
+        .thenReturn(savedAfterFirst);
+    when(fixture.transfer.snapshotIfChanged(eq(fp), anyBoolean()))
+        .thenReturn(new WorkspaceSnapshotOutcome(fp, null));
+
+    fixture.open();
+    RuntimeContext firstCtx = RuntimeContext.builder().put(FencedSandbox.COMMAND, "call-1").build();
+    fixture.remote.exec(firstCtx, "generate", 30);
+    clearInvocations(fixture.transfer);
+
+    RuntimeContext secondCtx =
+        RuntimeContext.builder().put(FencedSandbox.COMMAND, "call-2").build();
+    fixture.remote.exec(secondCtx, "ls -la", 30);
+
+    verify(fixture.transfer).snapshotIfChanged(fp, true);
+    verify(fixture.transfer).snapshotIfChanged(fp, false);
+    verify(fixture.transfer, never()).snapshot();
+    verify(fixture.checkpoints)
+        .saveBeforeWithFingerprint(
+            eq(fixture.lease), eq("sandbox"), eq("before:call-2"), eq(fp), any());
+    verify(fixture.checkpoints)
+        .saveWithFingerprint(eq(fixture.lease), eq("sandbox"), eq("after:call-2"), eq(fp), any());
+  }
+
+  @Test
+  void sandboxToolBindingsInjectDefaultTimeoutAndPropagateFatalStateBeforeSuccess() {
+    Toolkit toolkit = new Toolkit();
+    Map<String, Object> baseSchema =
+        Map.of(
+            "type",
+            "object",
+            "properties",
+            Map.of(
+                "command",
+                Map.of("type", "string"),
+                "timeout",
+                Map.of("type", "integer", "description", "old timeout")));
+    ToolBase.Builder builder =
+        ToolBase.builder()
+            .name("execute")
+            .description("exec")
+            .inputSchema(baseSchema)
+            .readOnly(false)
+            .concurrencySafe(false);
+    AtomicReference<Object> seenTimeout = new AtomicReference<>();
+    for (String toolName :
+        com.donts.backend.agent.infrastructure.engine.AgentToolCatalog.SANDBOX_FILESYSTEM_NAMES) {
+      if ("execute".equals(toolName)) {
+        toolkit.registerTool(
+            new ToolBase(builder) {
+              @Override
+              public Mono<ToolResultBlock> callAsync(ToolCallParam parameter) {
+                seenTimeout.set(parameter.getInput().get("timeout"));
+                return Mono.just(ToolResultBlock.text("ok"));
+              }
+            });
+      } else {
+        ToolBase.Builder other =
+            ToolBase.builder()
+                .name(toolName)
+                .description(toolName)
+                .inputSchema(Map.of("type", "object", "properties", Map.of()))
+                .readOnly(false)
+                .concurrencySafe(false);
+        toolkit.registerTool(
+            new ToolBase(other) {
+              @Override
+              public Mono<ToolResultBlock> callAsync(ToolCallParam parameter) {
+                return Mono.just(ToolResultBlock.text("ok"));
+              }
+            });
+      }
+    }
+
+    AtomicReference<RuntimeException> fatalState = new AtomicReference<>();
+    List<Throwable> recordedFatals = new ArrayList<>();
+    SandboxToolBindings.bind(
+        toolkit,
+        ignored -> {},
+        recordedFatals::add,
+        () -> {
+          if (fatalState.get() != null) {
+            throw fatalState.get();
+          }
+        });
+
+    AgentTool bound = toolkit.getTool("execute");
+    @SuppressWarnings("unchecked")
+    Map<String, Object> props = (Map<String, Object>) bound.getParameters().get("properties");
+    @SuppressWarnings("unchecked")
+    Map<String, Object> timeoutProp = (Map<String, Object>) props.get("timeout");
+    assertThat(String.valueOf(timeoutProp.get("description"))).contains("60").contains("180");
+
+    ToolCallParam callWithoutTimeout =
+        ToolCallParam.builder()
+            .toolUseBlock(ToolUseBlock.builder().id("c-1").name("execute").input(Map.of()).build())
+            .input(Map.of("command", "echo ok"))
+            .runtimeContext(RuntimeContext.builder().build())
+            .build();
+    ToolResultBlock ok = bound.callAsync(callWithoutTimeout).block();
+    assertThat(ok).isNotNull();
+    assertThat(ok.isSuspended()).isFalse();
+    assertThat(seenTimeout.get()).isEqualTo(60);
+
+    fatalState.set(new SandboxFailure(SandboxFailureCode.SANDBOX_COMMAND_UNKNOWN));
+    assertThatThrownBy(() -> bound.callAsync(callWithoutTimeout).block())
+        .isInstanceOf(SandboxFailure.class);
+    assertThat(recordedFatals).hasSize(1);
+  }
+
   private static final class Fixture {
     final ExecutionLease lease =
         ExecutionLease.builder()
@@ -377,6 +542,7 @@ class SandboxCommandWorkspaceConsistencyTest {
     final WorkspaceCheckpoints checkpoints = mock(WorkspaceCheckpoints.class);
     final AtomicReference<String> bytes = new AtomicReference<>("old");
     final AtomicReference<SandboxCommand> current = new AtomicReference<>();
+    final Map<String, SandboxCommand> byCall = new LinkedHashMap<>();
     final AtomicReference<String> publishedWorkspace = new AtomicReference<>();
     final Map<String, String> saved = new LinkedHashMap<>();
     final SandboxCommands commands;
@@ -388,17 +554,21 @@ class SandboxCommandWorkspaceConsistencyTest {
       when(tasks.fenced(any(), any())).thenAnswer(c -> ((Supplier<?>) c.getArgument(1)).get());
       var store = mock(SandboxCommandStore.class);
       when(store.find(any(), any(), anyLong(), any()))
-          .thenAnswer(c -> Optional.ofNullable(current.get()));
+          .thenAnswer(c -> Optional.ofNullable(byCall.get((String) c.getArgument(3))));
       doAnswer(
               c -> {
-                current.set(c.getArgument(2));
+                SandboxCommand cmd = c.getArgument(2);
+                byCall.put(cmd.callId(), cmd);
+                current.set(cmd);
                 return null;
               })
           .when(store)
           .insert(any(), any(), any());
       doAnswer(
               c -> {
-                current.set(c.getArgument(2));
+                SandboxCommand cmd = c.getArgument(2);
+                byCall.put(cmd.callId(), cmd);
+                current.set(cmd);
                 publishedWorkspace.set(saved.get("after:call"));
                 return null;
               })

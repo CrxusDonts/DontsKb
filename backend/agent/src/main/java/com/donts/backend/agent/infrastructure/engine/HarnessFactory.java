@@ -353,7 +353,8 @@ public final class HarnessFactory {
       agent.close();
       throw new IllegalStateException(UNEXPECTED);
     }
-    SandboxToolBindings.bind(agent.getToolkit(), beforeMutation, sandbox::recordFatal);
+    SandboxToolBindings.bind(
+        agent.getToolkit(), beforeMutation, sandbox::recordFatal, sandbox::throwIfFailed);
     return agent;
   }
 

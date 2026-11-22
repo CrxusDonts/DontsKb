@@ -15,11 +15,21 @@ import io.agentscope.core.tool.*;
 import java.util.*;
 import java.util.function.Consumer;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.SynchronousSink;
 
 /**
- * 保留框架工具schema和实现，仅增加可信执行标记与只读输入目录保护。
+ * 保留框架工具schema和实现，仅增加可信执行标记、默认命令超时对齐、致命异常穿透与只读输入目录保护。
  */
 public final class SandboxToolBindings {
+  /** JSON Schema 属性字段名。 */
+  private static final String FIELD_PROPERTIES = "properties";
+
+  /** 命令超时字段名。 */
+  private static final String FIELD_TIMEOUT = "timeout";
+
+  /** JSON Schema 描述字段名。 */
+  private static final String FIELD_DESCRIPTION = "description";
+
   private SandboxToolBindings() {}
 
   public static void bind(Toolkit toolkit) {
@@ -32,71 +42,145 @@ public final class SandboxToolBindings {
 
   public static void bind(
       Toolkit toolkit, Consumer<ToolCallParam> beforeMutation, Consumer<Throwable> fatal) {
+    bind(toolkit, beforeMutation, fatal, () -> {});
+  }
+
+  public static void bind(
+      Toolkit toolkit,
+      Consumer<ToolCallParam> beforeMutation,
+      Consumer<Throwable> fatal,
+      Runnable checkFatal) {
+    Runnable fatalCheck = checkFatal == null ? () -> {} : checkFatal;
     for (String name : AgentToolCatalog.SANDBOX_FILESYSTEM_NAMES) {
       AgentTool original = toolkit.getTool(name);
+      Map<String, Object> schema =
+          EXECUTE.getCode().equals(name)
+              ? withExecuteTimeoutSchema(original.getParameters())
+              : original.getParameters();
       ToolBase.Builder definition =
           ToolBase.builder()
               .name(name)
               .description(original.getDescription())
-              .inputSchema(original.getParameters())
+              .inputSchema(schema)
               .readOnly(original.isReadOnly())
               .concurrencySafe(false);
       toolkit.removeTool(name);
       toolkit.registerTool(
-          new ToolBase(definition) {
-            @Override
-            public Mono<ToolResultBlock> callAsync(ToolCallParam parameter) {
-              return Mono.defer(
-                      () -> {
-                        boolean mutation =
-                            name.equals(WRITE_FILE.getCode()) || name.equals(EDIT_FILE.getCode());
-                        if (mutation && parameter.getInput() != null) {
-                          for (Map.Entry<String, Object> argument :
-                              parameter.getInput().entrySet()) {
-                            if (argument.getKey().toLowerCase(Locale.ROOT).contains("path")
-                                && argument.getValue() instanceof String path) {
-                              String relative = WorkspacePaths.relative(path);
-                              if (relative.equals("inputs")
-                                  || relative.startsWith("inputs/")
-                                  || relative.equals("skills")
-                                  || relative.startsWith("skills/")) {
-                                return Mono.error(
-                                    new IllegalArgumentException(
-                                        SandboxFailureCode.WORKSPACE_READ_ONLY_INPUT.getCode()));
-                              }
-                            }
-                          }
-                        }
-                        if (name.equals(EXECUTE.getCode())) {
-                          beforeMutation.accept(parameter);
-                        }
-                        RuntimeContext.Builder contextBuilder =
-                            RuntimeContext.builder(parameter.getRuntimeContext());
-                        if (name.equals(EXECUTE.getCode())) {
-                          contextBuilder.put(
-                              FencedSandbox.COMMAND, parameter.getToolUseBlock().getId());
-                        }
-                        if (mutation) {
-                          contextBuilder.put(FencedSandbox.MUTATION, true);
-                        }
-                        RuntimeContext context = contextBuilder.build();
-                        ToolCallParam call =
-                            ToolCallParam.builder(parameter).runtimeContext(context).build();
-                        return original
-                            .callAsync(call)
-                            .doOnNext(
-                                result -> {
-                                  if (mutation
-                                      && !result.isSuspended()
-                                      && (result.getState() == ToolResultState.SUCCESS
-                                          || result.getState() == ToolResultState.RUNNING)) {
-                                    beforeMutation.accept(parameter);
-                                  }
-                                });
-                      })
-                  .doOnError(fatal);
-            }
-          });
+          wrapSandboxTool(name, original, definition, beforeMutation, fatal, fatalCheck));
     }
+  }
+
+  private static ToolBase wrapSandboxTool(
+      String name,
+      AgentTool original,
+      ToolBase.Builder definition,
+      Consumer<ToolCallParam> beforeMutation,
+      Consumer<Throwable> fatal,
+      Runnable fatalCheck) {
+    boolean mutation = name.equals(WRITE_FILE.getCode()) || name.equals(EDIT_FILE.getCode());
+    return new ToolBase(definition) {
+      @Override
+      public Mono<ToolResultBlock> callAsync(ToolCallParam parameter) {
+        return Mono.defer(
+                () -> {
+                  if (mutation && targetsReadOnlyDirectory(parameter)) {
+                    return Mono.error(
+                        new IllegalArgumentException(
+                            SandboxFailureCode.WORKSPACE_READ_ONLY_INPUT.getCode()));
+                  }
+                  if (EXECUTE.getCode().equals(name)) {
+                    beforeMutation.accept(parameter);
+                  }
+                  ToolCallParam call = buildTrustedCallParam(name, mutation, parameter);
+                  return original
+                      .callAsync(call)
+                      .handle(
+                          (ToolResultBlock result, SynchronousSink<ToolResultBlock> sink) -> {
+                            fatalCheck.run();
+                            if (mutation && succeededOrRunning(result)) {
+                              beforeMutation.accept(parameter);
+                            }
+                            sink.next(result);
+                          });
+                })
+            .doOnError(fatal);
+      }
+    };
+  }
+
+  private static boolean targetsReadOnlyDirectory(ToolCallParam parameter) {
+    if (parameter.getInput() == null) {
+      return false;
+    }
+    for (Map.Entry<String, Object> argument : parameter.getInput().entrySet()) {
+      if (argument.getKey().toLowerCase(Locale.ROOT).contains("path")
+          && argument.getValue() instanceof String path) {
+        String relative = WorkspacePaths.relative(path);
+        if (relative.equals("inputs")
+            || relative.startsWith("inputs/")
+            || relative.equals("skills")
+            || relative.startsWith("skills/")) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  private static ToolCallParam buildTrustedCallParam(
+      String name, boolean mutation, ToolCallParam parameter) {
+    RuntimeContext.Builder contextBuilder = RuntimeContext.builder(parameter.getRuntimeContext());
+    if (EXECUTE.getCode().equals(name)) {
+      contextBuilder.put(FencedSandbox.COMMAND, parameter.getToolUseBlock().getId());
+    }
+    if (mutation) {
+      contextBuilder.put(FencedSandbox.MUTATION, true);
+    }
+    RuntimeContext context = contextBuilder.build();
+    ToolCallParam.Builder callBuilder = ToolCallParam.builder(parameter).runtimeContext(context);
+    if (EXECUTE.getCode().equals(name)) {
+      applyDefaultExecuteTimeout(parameter.getInput(), callBuilder);
+    }
+    return callBuilder.build();
+  }
+
+  private static void applyDefaultExecuteTimeout(
+      Map<String, Object> input, ToolCallParam.Builder callBuilder) {
+    Object rawTimeout = input == null ? null : input.get(FIELD_TIMEOUT);
+    if (!(rawTimeout instanceof Number number) || number.intValue() <= 0) {
+      Map<String, Object> updated = new LinkedHashMap<>(input == null ? Map.of() : input);
+      updated.put(FIELD_TIMEOUT, FencedSandbox.DEFAULT_COMMAND_TIMEOUT_SECONDS);
+      callBuilder.input(Collections.unmodifiableMap(updated));
+    }
+  }
+
+  private static boolean succeededOrRunning(ToolResultBlock result) {
+    return !result.isSuspended()
+        && (result.getState() == ToolResultState.SUCCESS
+            || result.getState() == ToolResultState.RUNNING);
+  }
+
+  @SuppressWarnings("unchecked")
+  private static Map<String, Object> withExecuteTimeoutSchema(Map<String, Object> originalSchema) {
+    if (originalSchema == null
+        || !(originalSchema.get(FIELD_PROPERTIES) instanceof Map<?, ?> props)) {
+      return originalSchema;
+    }
+    if (!(props.get(FIELD_TIMEOUT) instanceof Map<?, ?> timeoutProp)) {
+      return originalSchema;
+    }
+    Map<String, Object> updatedTimeout = new LinkedHashMap<>((Map<String, Object>) timeoutProp);
+    updatedTimeout.put(
+        FIELD_DESCRIPTION,
+        "Timeout in seconds (default: "
+            + FencedSandbox.DEFAULT_COMMAND_TIMEOUT_SECONDS
+            + ", max: "
+            + FencedSandbox.MAX_COMMAND_TIMEOUT_SECONDS
+            + ")");
+    Map<String, Object> updatedProps = new LinkedHashMap<>((Map<String, Object>) props);
+    updatedProps.put(FIELD_TIMEOUT, Collections.unmodifiableMap(updatedTimeout));
+    Map<String, Object> updatedSchema = new LinkedHashMap<>(originalSchema);
+    updatedSchema.put(FIELD_PROPERTIES, Collections.unmodifiableMap(updatedProps));
+    return Collections.unmodifiableMap(updatedSchema);
   }
 }

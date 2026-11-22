@@ -4,6 +4,7 @@ import com.donts.backend.agent.application.sandbox.SandboxRunArchives;
 import com.donts.backend.agent.application.sandbox.SandboxRuns;
 import com.donts.backend.agent.application.sandbox.WorkspaceCheckpoints;
 import com.donts.backend.agent.application.sandbox.WorkspaceOutputs;
+import com.donts.backend.agent.application.sandbox.dto.CheckpointView;
 import com.donts.backend.agent.application.sandbox.dto.SandboxCommand;
 import com.donts.backend.agent.application.sandbox.dto.SandboxCommandView;
 import com.donts.backend.agent.application.sandbox.dto.SandboxEventKind;
@@ -25,6 +26,7 @@ import com.donts.backend.agent.infrastructure.sandbox.ArchiveRestoreTarget;
 import com.donts.backend.agent.infrastructure.sandbox.DemandSandbox;
 import com.donts.backend.agent.infrastructure.sandbox.E2bRunSession;
 import com.donts.backend.agent.infrastructure.sandbox.E2bSessionBridge;
+import com.donts.backend.agent.infrastructure.sandbox.WorkspaceSnapshotOutcome;
 import com.donts.backend.agent.infrastructure.sandbox.workspace.SandboxSkillProjector;
 import com.donts.backend.agent.infrastructure.sandbox.workspace.WorkspaceFiles;
 import com.donts.backend.common.error.BusinessException;
@@ -379,6 +381,9 @@ public class SandboxExecution {
     } catch (RuntimeException unavailable) {
       runs.checkpointFailed(lease.ownerId(), session.getRun().id());
     }
+    if (session.sandbox().hasFatalFailure()) {
+      return;
+    }
     byte[] archive = checkpoint(lease, session, "pause:" + lease.runId(), false);
     if (archive != null && workspaceOutputs != null && archives != null) {
       try {
@@ -392,8 +397,31 @@ public class SandboxExecution {
   private byte[] checkpoint(
       ExecutionLease lease, E2bRunSession session, String operation, boolean required) {
     try {
-      byte[] archive = session.sandbox().checkpoint();
-      checkpoints.save(lease, session.getRun().id(), operation, archive);
+      WorkspaceSnapshotOutcome outcome = session.sandbox().checkpointIfChanged(false);
+      if (outcome != null && outcome.archive() == null) {
+        CheckpointView saved =
+            checkpoints.saveWithFingerprint(
+                lease,
+                session.getRun().id(),
+                operation,
+                outcome.fingerprint(),
+                () -> {
+                  try {
+                    return session.sandbox().checkpoint();
+                  } catch (Exception failure) {
+                    throw new IllegalStateException("Workspace checkpoint unavailable", failure);
+                  }
+                });
+        if (saved != null && saved.contentFingerprint() != null) {
+          session.sandbox().markSavedFingerprint(saved.contentFingerprint());
+        }
+        return null;
+      }
+      byte[] archive = outcome != null ? outcome.archive() : session.sandbox().checkpoint();
+      CheckpointView saved = checkpoints.save(lease, session.getRun().id(), operation, archive);
+      if (saved != null && saved.contentFingerprint() != null) {
+        session.sandbox().markSavedFingerprint(saved.contentFingerprint());
+      }
       return archive;
     } catch (BusinessException denied) {
       if (Set.of(

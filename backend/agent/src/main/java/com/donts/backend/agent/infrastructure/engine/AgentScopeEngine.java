@@ -62,12 +62,15 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Scheduler;
+import reactor.util.context.Context;
 
+@Slf4j
 @Component
 public class AgentScopeEngine implements AgentEngine {
   /** 候选及作品均已收口。 */
@@ -324,6 +327,17 @@ public class AgentScopeEngine implements AgentEngine {
                   lease,
                   () -> approvalResumption.input(lease, guarded, resumeInput, systemDecisions));
           ctx.put(TrustedAskResumption.class, TrustedAskResumption.from(nextInput));
+          Consumer<Throwable> droppedErrorHandler =
+              dropped -> {
+                if (dropped instanceof CancellationException) {
+                  log.debug("Agent stream cancelled and dropped signal: taskId={}", lease.taskId());
+                } else {
+                  log.warn(
+                      "Agent stream dropped error after termination: taskId={}, cause={}",
+                      lease.taskId(),
+                      dropped == null ? "unknown" : dropped.getClass().getSimpleName());
+                }
+              };
           harness
               .streamEvents(nextInput, ctx)
               .subscribeOn(agentBlockingScheduler)
@@ -332,6 +346,7 @@ public class AgentScopeEngine implements AgentEngine {
               .doOnNext(
                   guardedEvents(
                       session, event -> consume(event, lease, delta, result, approval, external)))
+              .contextWrite(Context.of("reactor.onErrorDropped.local", droppedErrorHandler))
               .blockLast(phaseDeadline(lease, session));
         } while (external.get());
         if (approval.get()) {
@@ -505,6 +520,9 @@ public class AgentScopeEngine implements AgentEngine {
             tasks, lease, keepRunning, agentBlockingScheduler, personalMemory);
     execution.allowResultReader(
         snapshot.toolNames().contains(AgentTool.READ_EXECUTION_RESULT.getCode()));
+    if (session != null) {
+      execution.onSkillAccessed(session::notifySkillAccessed);
+    }
     List<AgentSkillRepository> skillRepositories = skillRepositories(lease, snapshot, session);
     if (session != null) {
       return sandboxExecution.harness(
