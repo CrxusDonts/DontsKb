@@ -47,9 +47,16 @@ for (const width of [1280, 360]) {
       await route.fulfill({ json: { code: 'success', desc: '成功', data } });
     });
     await page.goto('/tests/e2e/fixtures/blog-management.html');
-    await expect(page.getByRole('link', { name: /^博客(?:管理)?$/ }).first()).toHaveAttribute('aria-current', 'page');
-    if (width === 360)
+    if (width === 360) {
       await expect(page.locator('header:visible').filter({ hasText: /^\s*博客(?:管理)?\s*$/ })).toHaveCount(1);
+      await page.getByRole('button', { name: '打开侧栏' }).click();
+      const drawer = page.getByRole('dialog', { name: '侧栏导航' });
+      await expect(drawer.getByRole('link', { name: /^博客(?:管理)?$/ })).toHaveAttribute('aria-current', 'page');
+      await page.keyboard.press('Escape');
+      await expect(drawer).toHaveCount(0);
+    } else {
+      await expect(page.getByRole('link', { name: /^博客(?:管理)?$/ }).first()).toHaveAttribute('aria-current', 'page');
+    }
     const nameInput = page.getByLabel('站点名称');
     await expect(nameInput).toHaveValue('原站点');
     await page.evaluate(

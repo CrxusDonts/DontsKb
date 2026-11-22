@@ -156,3 +156,29 @@ it('renders custom title on image cards and falls back to hostname on URL-first 
   });
   expect(captureCardCopy(urlFirstNote).title).toBe('notes.example.org');
 });
+
+it('renders pinned badge inline on media-less cards and keeps absolute overlay on image cards', () => {
+  const quoteCard = captureFixture({
+    id: 'quote-pinned',
+    kind: 'quote',
+    pinned: true,
+    rawText: '置顶摘录不应与元数据重叠。',
+    sourceUrl: 'https://notes.example.test/post',
+    sourceHostname: 'notes.example.test',
+    snapshot: null,
+  });
+  const quoteView = render(<CaptureCardView capture={quoteCard} onOpen={vi.fn()} />);
+  const quoteBadge = screen.getByLabelText('已星标置顶');
+  expect(quoteBadge).not.toHaveClass('absolute');
+  quoteView.unmount();
+
+  const imageCard = captureFixture({
+    id: 'img-pinned',
+    kind: 'image',
+    pinned: true,
+    rawText: '图片置顶保留左上角浮标',
+    assets: [{ assetId: 'asset-img-pin', position: 0, width: 1200, height: 900 }],
+  });
+  render(<CaptureCardView capture={imageCard} onOpen={vi.fn()} />);
+  expect(screen.getByLabelText('已星标置顶')).toHaveClass('absolute');
+});

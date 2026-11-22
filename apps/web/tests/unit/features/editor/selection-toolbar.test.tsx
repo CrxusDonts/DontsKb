@@ -312,7 +312,9 @@ it('shows Ask Agent only with context, opens InlineAiPopover, and passes the sel
     current.view.focus();
     current.commands.setTextSelection({ from: 1, to: 9 });
   });
-  await userEvent.click(await screen.findByRole('button', { name: '问 Agent' }));
+  const askButton = await screen.findByRole('button', { name: '问 Agent' });
+  expect(askButton.textContent?.trim()).toBe('');
+  await userEvent.click(askButton);
   expect(await screen.findByRole('dialog', { name: '就地 AI 快捷动作' })).toBeVisible();
   await userEvent.click(screen.getByRole('menuitem', { name: '润色表达' }));
   expect(askAgent).toHaveBeenCalledWith({
@@ -327,7 +329,9 @@ it('shows Ask Agent only with context, opens InlineAiPopover, and passes the sel
     current.view.focus();
     current.commands.setTextSelection({ from: 1, to: 9 });
   });
-  await userEvent.click(await screen.findByRole('button', { name: '问 Agent' }));
+  const customAskButton = await screen.findByRole('button', { name: '问 Agent' });
+  expect(customAskButton.textContent?.trim()).toBe('');
+  await userEvent.click(customAskButton);
   await userEvent.click(await screen.findByRole('menuitem', { name: '在右侧对话自由提问' }));
   expect(askAgent).toHaveBeenLastCalledWith({
     text: 'Selected',

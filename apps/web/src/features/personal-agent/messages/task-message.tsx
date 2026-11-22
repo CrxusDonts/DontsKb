@@ -539,7 +539,7 @@ function MaterialLink({ href, children }: ComponentProps<'a'>) {
     <sup>
       <button
         type="button"
-        aria-label={`来源 ${number}：${citations.materials.find(m => m.id === id)?.title}`}
+        aria-label={`引用 ${number}：${citations.materials.find(m => m.id === id)?.title}`}
         className="mx-0.5 inline-flex h-[18px] min-w-[18px] cursor-pointer items-center justify-center rounded-[5px] border border-kb-primary/20 bg-kb-tint px-1 text-[10.5px] font-medium tabular-nums text-kb-tint-fg transition-colors hover:border-kb-primary hover:bg-kb-primary hover:text-kb-on-primary focus-visible:outline-2 focus-visible:outline-kb-primary pointer-coarse:min-h-11 pointer-coarse:min-w-11"
         onClick={event => {
           event.currentTarget.focus({ preventScroll: true });

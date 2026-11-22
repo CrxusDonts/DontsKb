@@ -222,7 +222,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
         editor={editor}
         pluginKey={selectionToolbarPluginKey}
         {...(workspaceMain === null ? {} : { appendTo: workspaceMain })}
-        className="selection-toolbar z-[26] flex max-w-[min(var(--selection-toolbar-available-width,calc(100vw-1rem)),calc(100vw-1rem))] flex-wrap items-center justify-center gap-0.5 rounded-kb-control border border-kb-line-strong/35 bg-kb-float-bg p-1 font-kb-ui text-kb-float-fg shadow-kb-overlay motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]"
+        className="selection-toolbar fixed! z-[26] flex w-max max-w-[min(var(--selection-toolbar-available-width,calc(100vw-1rem)),calc(100vw-1rem))] flex-wrap items-center justify-center gap-0.5 rounded-kb-control border border-kb-line-strong/35 bg-kb-float-bg p-1 font-kb-ui text-kb-float-fg shadow-kb-overlay motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]"
         role="toolbar"
         aria-label={editor.isEditable ? '文字格式' : '引用选区'}
         updateDelay={120}
@@ -507,12 +507,12 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
                   <Button
                     size="sm"
                     variant="ghost"
-                    className={`${selectionButtonClass} bg-kb-primary/25 font-medium text-kb-float-fg hover:bg-kb-primary/40 hover:text-kb-float-fg`}
+                    className={`${selectionButtonClass} bg-kb-primary/25 text-kb-float-fg hover:bg-kb-primary/40 hover:text-kb-float-fg`}
                     aria-label="问 Agent"
                     aria-expanded={aiOpen}
                     onPointerDown={event => event.preventDefault()}
                   >
-                    <Sparkles aria-hidden />问 Agent
+                    <Sparkles aria-hidden />
                   </Button>
                 </InlineAiPopover>
               </>

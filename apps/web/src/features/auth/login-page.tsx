@@ -85,7 +85,7 @@ export function LoginPage({
   return (
     <main className="grid min-h-dvh place-items-center bg-kb-paper px-4 py-10 font-kb-ui text-kb-fg">
       <section
-        className="w-full min-w-0 max-w-[380px] rounded-kb-dialog border border-kb-line bg-kb-surface p-8 max-sm:p-6"
+        className="w-full min-w-0 max-w-[360px] rounded-kb-dialog border border-kb-line bg-kb-surface p-8 max-sm:p-6"
         aria-labelledby="login-title"
       >
         <div className="mb-7 flex items-center gap-3">

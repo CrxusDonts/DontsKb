@@ -174,7 +174,7 @@ it.each(['footnote', 'card'])(
     render(<TaskMessage {...props} />);
     const trigger =
       kind === 'footnote'
-        ? screen.getAllByRole('button', { name: '来源 1：文章乙' })[0]!
+        ? screen.getAllByRole('button', { name: '引用 1：文章乙' })[0]!
         : within(screen.getByRole('region', { name: '来源' })).getAllByRole('button')[0]!;
     expect(trigger).not.toHaveFocus();
     fireEvent.click(trigger);

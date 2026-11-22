@@ -1,6 +1,7 @@
 import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover';
+import { Tooltip } from '@dontskb/ui/kit/tooltip';
 import type { Editor } from '@tiptap/react';
 import {
   ArrowUp,
@@ -172,7 +173,11 @@ export function InlineAiPopover({
         if (!composing()) onOpenChange(next);
       }}
     >
-      {children ? <PopoverTrigger asChild>{children}</PopoverTrigger> : null}
+      {children ? (
+        <Tooltip content="问 Agent">
+          <PopoverTrigger asChild>{children}</PopoverTrigger>
+        </Tooltip>
+      ) : null}
       <PopoverContent
         side="bottom"
         align="start"

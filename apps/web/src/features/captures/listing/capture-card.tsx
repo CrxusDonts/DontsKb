@@ -180,6 +180,17 @@ export interface CaptureCardActions {
   onRemoveTag?: ((capture: CaptureCard, tagName: string) => void) | undefined;
 }
 
+function InlinePinnedBadge() {
+  return (
+    <span
+      aria-label="已星标置顶"
+      className="inline-flex shrink-0 items-center gap-1 rounded-kb-menu-item border border-kb-line bg-kb-tint px-1.5 py-0.5 text-[11px] font-medium text-kb-primary"
+    >
+      <Star size={11} className="fill-current" aria-hidden />
+    </span>
+  );
+}
+
 export const CaptureCardView = memo(function CaptureCardView({
   capture,
   active = false,
@@ -195,6 +206,20 @@ export const CaptureCardView = memo(function CaptureCardView({
   const hostname = captureHostname(capture);
   const trashed = capture.trashedAt !== null;
   const pendingSnapshot = capture.kind === 'link' && capture.snapshot?.status === 'pending';
+  const showImageMetadata =
+    capture.kind === 'image' &&
+    Boolean(
+      capture.title?.trim() ||
+        capture.rawText.trim() ||
+        capture.enrichment?.imageCaption?.trim() ||
+        capture.tags.length > 0 ||
+        capture.entryCount > 0,
+    );
+  const hasTopMedia =
+    (capture.kind === 'image' && (capture.assets.length > 0 || !showImageMetadata)) ||
+    (capture.kind === 'link' && Boolean(capture.snapshot?.coverAssetId)) ||
+    (capture.kind === 'note' && capture.assets.length > 0);
+  const showPinnedInline = capture.pinned && !trashed && !hasTopMedia;
 
   return (
     <article
@@ -213,8 +238,8 @@ export const CaptureCardView = memo(function CaptureCardView({
         className="absolute inset-0 z-0 cursor-pointer appearance-none rounded-kb-card border-0 bg-transparent p-0 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-kb-primary"
       />
 
-      {/* 顶部星标徽标 */}
-      {capture.pinned && !trashed && (
+      {/* 顶部星标徽标：仅在顶部存在图片媒体时叠放于图片左上角，无图卡片置于标题元数据行内避免遮挡 */}
+      {capture.pinned && !trashed && hasTopMedia && (
         <span
           aria-label="已星标置顶"
           className="pointer-events-none absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1 rounded-kb-menu-item border border-kb-line bg-kb-surface px-1.5 py-0.5 text-[11px] font-medium text-kb-primary shadow-kb-card"
@@ -317,14 +342,13 @@ export const CaptureCardView = memo(function CaptureCardView({
       {capture.kind === 'image' && (
         <div className="pointer-events-none relative z-[1] flex flex-col">
           <ImageGalleryMedia assets={capture.assets} title={title} />
-          {(capture.title?.trim() ||
-            capture.rawText.trim() ||
-            capture.enrichment?.imageCaption?.trim() ||
-            capture.tags.length > 0 ||
-            capture.entryCount > 0) && (
+          {showImageMetadata && (
             <div className="flex flex-col gap-2 px-4 py-3">
               <div className="flex items-center justify-between gap-2 text-[11.5px] text-kb-fg-faint">
-                <span className="font-kb-mono">{captureKindLabels.image}</span>
+                <span className="inline-flex min-w-0 items-center gap-1.5 font-kb-mono">
+                  {showPinnedInline && <InlinePinnedBadge />}
+                  <span>{captureKindLabels.image}</span>
+                </span>
                 <span className="font-kb-mono">{formatCaptureShortTime(capture.createdAt)}</span>
               </div>
               {capture.title?.trim() && (
@@ -379,6 +403,7 @@ export const CaptureCardView = memo(function CaptureCardView({
           <div className="flex flex-col gap-1.5 px-4 py-3.5">
             <div className="flex items-center justify-between gap-2 text-[12px] text-kb-fg-muted">
               <div className="flex min-w-0 items-center gap-2">
+                {showPinnedInline && <InlinePinnedBadge />}
                 {!capture.snapshot?.coverAssetId && (
                   <span className="grid size-5 shrink-0 place-items-center rounded-kb-menu-item bg-kb-tint text-[11px] font-semibold text-kb-tint-fg">
                     {hostMonogram(hostname)}
@@ -447,11 +472,14 @@ export const CaptureCardView = memo(function CaptureCardView({
       {capture.kind === 'quote' && (
         <div className="pointer-events-none relative z-[1] flex flex-col gap-2 px-4 py-3.5">
           <div className="flex items-center justify-between gap-2 text-[11.5px] text-kb-fg-muted">
-            <span className="inline-flex min-w-0 items-center gap-1 truncate font-kb-mono">
-              <span>{captureKindLabels.quote}</span>
-              <span aria-hidden>·</span>
-              <span className="truncate">{hostname || '读书摘录'}</span>
-            </span>
+            <div className="flex min-w-0 items-center gap-1.5">
+              {showPinnedInline && <InlinePinnedBadge />}
+              <span className="inline-flex min-w-0 items-center gap-1 truncate font-kb-mono">
+                <span>{captureKindLabels.quote}</span>
+                <span aria-hidden>·</span>
+                <span className="truncate">{hostname || '读书摘录'}</span>
+              </span>
+            </div>
             <span className="shrink-0 font-kb-mono text-kb-fg-faint">{formatCaptureShortTime(capture.createdAt)}</span>
           </div>
           {capture.title?.trim() && (
@@ -476,7 +504,10 @@ export const CaptureCardView = memo(function CaptureCardView({
           {capture.assets.length > 0 && <ImageGalleryMedia assets={capture.assets} title={title} />}
           <div className="flex flex-col gap-2 px-4 py-3.5">
             <div className="flex items-center justify-between gap-2 text-[11.5px] text-kb-fg-muted">
-              <span className="font-kb-mono">{captureKindLabels.note} · 随手记</span>
+              <span className="inline-flex min-w-0 items-center gap-1.5 font-kb-mono">
+                {showPinnedInline && <InlinePinnedBadge />}
+                <span>{captureKindLabels.note} · 随手记</span>
+              </span>
               <span className="font-kb-mono text-kb-fg-faint">{formatCaptureShortTime(capture.createdAt)}</span>
             </div>
             {capture.title?.trim() && (

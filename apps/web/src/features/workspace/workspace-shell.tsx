@@ -361,11 +361,12 @@ export function WorkspaceShell({
       globalThis.sessionStorage?.removeItem(readingReturnAnchorKey);
     }
   }, [currentDocumentId, documentLoading, documentPreparing, restoreScrollAnchor]);
-  const navigate = async (href: string) => {
+  const navigate = async (href: string, beforeCommit?: () => void) => {
     if (workspaceNavigationPending.current) return false;
     workspaceNavigationPending.current = true;
     try {
       if (beforeWorkspaceNavigation && !(await beforeWorkspaceNavigation())) return false;
+      beforeCommit?.();
       if (href.startsWith('/settings') && currentDocumentId) {
         globalThis.sessionStorage?.setItem(
           readingReturnAnchorKey,
@@ -993,11 +994,7 @@ export function WorkspaceShell({
                       </Tooltip>
                     ) : undefined
                   }
-                  onOpenFullPage={href =>
-                    void navigate(href).then(accepted => {
-                      if (accepted) closePanel();
-                    })
-                  }
+                  onOpenFullPage={href => void navigate(href, closePanel)}
                   currentDocument={
                     currentDocumentId && documentRevision
                       ? { id: currentDocumentId, title: documentTitle, revision: documentRevision }

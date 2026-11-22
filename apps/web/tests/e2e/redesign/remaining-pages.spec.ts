@@ -44,8 +44,8 @@ for (const theme of ['light', 'dark']) {
     const action = notice.getByRole('button', { name: '撤销移入回收站' });
     await expect(notice).toBeVisible();
     await expect(page.getByLabel('写作焦点')).toBeFocused();
-    await expect(notice).toHaveCSS('background-color', theme === 'light' ? 'rgb(31, 42, 36)' : 'rgb(228, 235, 230)');
-    await expect(action).toHaveCSS('color', theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(35, 42, 38)');
+    await expect(notice).toHaveCSS('background-color', theme === 'light' ? 'rgb(36, 33, 30)' : 'rgb(42, 38, 34)');
+    await expect(action).toHaveCSS('color', theme === 'light' ? 'rgb(250, 248, 245)' : 'rgb(234, 228, 220)');
     await action.click();
     await expect(notice).toContainText('已恢复');
     await notice.getByRole('button', { name: '关闭通知' }).click();
