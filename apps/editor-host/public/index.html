@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; frame-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>DontsKb 编辑器</title>
+  <link rel="stylesheet" href="editor.css">
+  <link rel="stylesheet" href="code-block.css">
+  <link rel="stylesheet" href="diagram-block.css">
+  <link rel="stylesheet" href="asset-node-view.css">
+</head>
+<body>
+  <nav id="format" aria-label="正文格式" hidden>
+    <button data-action="bold" title="加粗" aria-label="加粗"><b>B</b></button>
+    <button data-action="italic" title="斜体" aria-label="斜体"><i>I</i></button>
+    <button data-action="list">列表</button>
+    <button data-action="task">待办</button>
+    <button data-action="table">表格</button>
+    <button data-action="image">图片</button>
+    <button data-action="asset">附件</button>
+    <button id="block-menu-toggle" type="button" aria-expanded="false" aria-controls="block-menu">块操作</button>
+    <button data-action="find" title="查找与替换 (⌘F)">查找与替换</button>
+  </nav>
+  <div id="block-menu" role="group" aria-label="当前块操作" hidden></div>
+  <section id="find-replace" aria-label="查找与替换" hidden>
+    <label for="find-query">查找</label>
+    <input id="find-query" placeholder="查找当前文档" maxlength="500">
+    <output id="find-results" aria-label="查找结果" aria-live="polite"></output>
+    <div class="find-actions">
+      <button id="find-previous" type="button" data-requires-match>上一处</button>
+      <button id="find-next" type="button" data-requires-match>下一处</button>
+      <label class="find-case"><input id="find-case" type="checkbox">区分大小写</label>
+      <button id="find-close" type="button" aria-label="关闭查找替换">关闭</button>
+    </div>
+    <label for="replace-text">替换为</label>
+    <input id="replace-text" placeholder="留空则删除匹配文字">
+    <div class="find-actions">
+      <button id="replace-current" type="button" data-requires-match>替换当前</button>
+      <button id="replace-all" type="button" data-requires-match>全部替换</button>
+    </div>
+    <span id="find-notice" role="status"></span>
+  </section>
+  <main id="editor" aria-label="正文编辑器">
+    <textarea id="doc-title" rows="1" placeholder="无标题" aria-label="文档标题" autocomplete="off" hidden></textarea>
+    <div id="editor-body"></div>
+  </main>
+  <script src="editor.js"></script>
+</body>
+</html>

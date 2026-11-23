@@ -1,27 +1,18 @@
+import type { BackendComponents } from '@dontskb/api-client';
+
+import { type PreviewContent, initializePreviewNavigation, renderPreviewContent } from '../lib/preview-content';
 import { acceptsPreviewMessage, validPreviewNonce } from '../lib/preview-protocol';
 
-import { createSocialLinks } from '../lib/social-icons';
-import { enhanceContent } from '../lib/reader';
-import { resetReadingMotion } from '../lib/reading-motion';
-import { closeMediaViewer } from '../lib/media-viewer';
-import type { BackendComponents } from '@dontskb/api-client';
 const root = document.querySelector<HTMLElement>('#preview-root')!;
 const origins: string[] = JSON.parse(root.dataset.appOrigins!);
 const nonce = location.hash.slice(1);
 const urls: string[] = [];
 let generation = 0;
-const element = (tag: string, text?: string, className?: string) => {
-  const node = document.createElement(tag);
-  if (text) node.textContent = text;
-  if (className) node.className = className;
-  return node;
-};
+initializePreviewNavigation();
 if (validPreviewNonce(nonce) && parent !== window) {
   addEventListener('message', async event => {
     if (!acceptsPreviewMessage(event, parent, origins, nonce)) return;
     const currentGeneration = ++generation;
-    closeMediaViewer();
-    resetReadingMotion();
     const data = event.data as {
       snapshot: BackendComponents['schemas']['PublishingSnapshot'];
       html: string;
@@ -38,59 +29,38 @@ if (validPreviewNonce(nonce) && parent !== window) {
     const snapshot = data.snapshot;
     const article = snapshot.kind === 'post' ? snapshot.metadata : null;
     const site = snapshot.kind === 'site' ? snapshot.site : null;
-    const resourcePath = (role: string) => {
-      const resource = snapshot.resources.find(value => value.role === role && value.key);
-      return resource
-        ? `/api/v1/publishing/previews/${encodeURIComponent(snapshot.id)}/media/${encodeURIComponent(resource.key!)}`
-        : null;
+    const resource = (role: string) => {
+      const match = snapshot.resources.find(value => value.role === role && value.key);
+      if (!match?.key) return undefined;
+      return media.get(
+        `/api/v1/publishing/previews/${encodeURIComponent(snapshot.id)}/media/${encodeURIComponent(match.key)}`,
+      );
     };
-    const content = element('section', undefined, article ? 'reading-page' : 'home-sections');
+    let content: PreviewContent | null = null;
     if (article) {
-      content.append(
-        element('div', '文章预览 · 尚未发布', 'eyebrow'),
-        element('h1', article.title),
-        element('p', article.summary, 'summary'),
+      const permittedDownloads = new Map(
+        snapshot.resources.filter(file => file.key && file.downloadAllowed).map(file => [file.assetId, file]),
       );
-      if (resourcePath('cover') && media.has(resourcePath('cover')!)) {
-        const image = document.createElement('img');
-        image.src = media.get(resourcePath('cover')!)!;
-        image.className = 'cover';
-        content.append(image);
-      }
-      const prose = element('div', undefined, 'prose');
-      prose.innerHTML = data.html;
-      content.append(prose);
+      content = {
+        kind: 'post',
+        title: article.title,
+        summary: article.summary,
+        cover: resource('cover'),
+        tags: article.tags.map(tag => tag.name),
+        readingMinutes: Math.max(1, Math.ceil(Array.from(snapshot.projection.text).length / 500)),
+        headings: snapshot.projection.headings,
+        downloads: article.downloadAssetIds.flatMap(id => {
+          const file = permittedDownloads.get(id);
+          return file ? [{ filename: file.filename, size: file.size }] : [];
+        }),
+      };
     } else if (site) {
-      const hero = element('section', undefined, 'hero');
-      if (resourcePath('avatar') && media.has(resourcePath('avatar')!)) {
-        const image = document.createElement('img');
-        image.src = media.get(resourcePath('avatar')!)!;
-        image.className = 'avatar';
-        hero.append(image);
-      }
-      hero.append(element('h1', site.name), element('p', site.tagline, 'tagline'), createSocialLinks(site.links));
-      content.append(
-        hero,
-        element('h2', 'About'),
-        element('p', site.role, 'role'),
-        element('p', site.introduction, 'intro'),
-      );
-      const prose = element('div', undefined, 'prose');
-      prose.innerHTML = data.html;
-      content.append(prose);
+      content = { kind: 'site', ...site, avatar: resource('avatar') };
     }
-    for (const image of content.querySelectorAll('img')) {
-      image.loading = 'eager';
-      const path = image.getAttribute('src')!;
-      if (path.startsWith('/api/v1/publishing/previews/')) {
-        const url = media.get(path);
-        if (url) image.src = url;
-        else image.removeAttribute('src');
-      }
-    }
-    for (const link of content.querySelectorAll('a')) link.addEventListener('click', event => event.preventDefault());
-    root.append(content);
-    await enhanceContent(root);
+    if (!content) return;
+    await renderPreviewContent(root, content, data.html, source =>
+      source.startsWith('/api/v1/publishing/previews/') ? media.get(source) : source,
+    );
     if (currentGeneration !== generation) return;
     parent.postMessage({ type: 'blog-preview-rendered', nonce }, event.origin);
   });

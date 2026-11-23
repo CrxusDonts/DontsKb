@@ -1,5 +1,5 @@
 import { type ReactNode, useMemo } from 'react';
-import { codeLowlight, normalizeSyntaxLanguage, syntaxLanguageLabel } from '../../../../ui/syntax-languages';
+import { codeLowlight, syntaxLanguageForFile, syntaxLanguageLabel } from '../../../../ui/syntax-languages';
 import '../../../editor/editor-content.css';
 import { truncatePreviewText } from './file-loader';
 
@@ -30,17 +30,6 @@ function renderHast(nodes: HastNode[], keyPrefix = ''): ReactNode[] {
   });
 }
 
-function guessLanguage(fileName: string, languageHint?: string): string {
-  if (languageHint) return normalizeSyntaxLanguage(languageHint);
-  const clean = fileName.split('/').pop() ?? fileName;
-  const lower = clean.toLowerCase();
-  if (lower === 'dockerfile') return 'dockerfile';
-  if (lower === 'makefile') return 'makefile';
-  const dot = lower.lastIndexOf('.');
-  if (dot <= 0) return '';
-  return normalizeSyntaxLanguage(lower.slice(dot + 1));
-}
-
 export function CodeTextPreview({
   text,
   fileName,
@@ -53,7 +42,7 @@ export function CodeTextPreview({
   headerMeta?: ReactNode;
 }) {
   const { slice, truncated } = useMemo(() => truncatePreviewText(text), [text]);
-  const language = useMemo(() => guessLanguage(fileName, languageHint), [fileName, languageHint]);
+  const language = useMemo(() => syntaxLanguageForFile(fileName, languageHint), [fileName, languageHint]);
   const highlighted = useMemo(() => {
     if (!language || !codeLowlight.registered(language) || slice.length > 120_000) return null;
     try {

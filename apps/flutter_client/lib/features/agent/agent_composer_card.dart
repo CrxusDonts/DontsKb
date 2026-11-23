@@ -1,0 +1,1163 @@
+import 'package:desktop_drop/desktop_drop.dart';
+// Shares Flutter Material primitives with workspace screens.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
+
+import '../../ui/core/ui_core.dart';
+import 'agent_excerpt.dart';
+import 'agent_input_uploads.dart';
+import 'agent_page_reference.dart';
+import 'agent_quick_menu.dart';
+import 'agent_workflow.dart';
+
+enum AgentComposerMode { hero, docked }
+
+/// Dual-mode Warm Editorial 20px-radius composer card (`hero` for centered
+/// empty state, `docked` for active conversation / panel).
+class AgentComposerCard extends StatefulWidget {
+  const AgentComposerCard({
+    super.key,
+    required this.mode,
+    required this.inputController,
+    required this.focusNode,
+    required this.quickMenu,
+    required this.uploads,
+    required this.selectedDocuments,
+    required this.selectedCaptures,
+    required this.selectedSkills,
+    required this.documentId,
+    required this.captureId,
+    required this.attachedExcerpt,
+    required this.workflow,
+    required this.steerMode,
+    required this.steerableGoalAvailable,
+    required this.hasPendingSteer,
+    required this.hasSteerAttachments,
+    required this.canChooseSendMode,
+    required this.canAttachContext,
+    required this.canRemoveContext,
+    required this.acceptsPageReference,
+    required this.onDropPageReference,
+    required this.onDropFiles,
+    required this.busy,
+    required this.preparingSend,
+    required this.selectingFiles,
+    required this.hasUnresolvedSubmission,
+    required this.canSend,
+    required this.sendLabel,
+    required this.onSend,
+    required this.activeRunningTask,
+    required this.onStopRunningTask,
+    required this.onSteerModeChanged,
+    required this.onRemoveWorkflow,
+    required this.onRemoveExcerpt,
+    required this.onRemoveDocument,
+    required this.onRemoveCapture,
+    required this.onRemoveSkill,
+    required this.onPickFiles,
+    required this.onPasteImage,
+    required this.onOrganizeCapture,
+    required this.onPickContext,
+    required this.onSelectQuickItem,
+    required this.modelControl,
+  });
+
+  final AgentComposerMode mode;
+  final TextEditingController inputController;
+  final FocusNode focusNode;
+  final AgentQuickMenu quickMenu;
+  final AgentInputUploads uploads;
+  final Map<String, String> selectedDocuments;
+  final Map<String, String> selectedCaptures;
+  final Map<String, String> selectedSkills;
+  final String? documentId;
+  final String? captureId;
+  final AgentExcerpt? attachedExcerpt;
+  final AgentWorkflow? workflow;
+  final bool steerMode;
+  final bool steerableGoalAvailable;
+  final bool hasPendingSteer;
+  final bool hasSteerAttachments;
+  final bool canChooseSendMode;
+  final bool canAttachContext;
+  final bool canRemoveContext;
+  final bool Function(AgentPageReference) acceptsPageReference;
+  final ValueChanged<AgentPageReference> onDropPageReference;
+  final ValueChanged<List<DropItem>> onDropFiles;
+  final bool busy;
+  final bool preparingSend;
+  final bool selectingFiles;
+  final bool hasUnresolvedSubmission;
+  final bool canSend;
+  final String sendLabel;
+  final VoidCallback onSend;
+  final bool activeRunningTask;
+  final VoidCallback? onStopRunningTask;
+  final ValueChanged<bool> onSteerModeChanged;
+  final VoidCallback onRemoveWorkflow;
+  final VoidCallback onRemoveExcerpt;
+  final ValueChanged<String> onRemoveDocument;
+  final ValueChanged<String> onRemoveCapture;
+  final ValueChanged<String> onRemoveSkill;
+  final VoidCallback onPickFiles;
+  final VoidCallback onPasteImage;
+  final VoidCallback? onOrganizeCapture;
+  final ValueChanged<String> onPickContext;
+  final ValueChanged<QuickItem> onSelectQuickItem;
+  final Widget modelControl;
+
+  @override
+  State<AgentComposerCard> createState() => _AgentComposerCardState();
+}
+
+class _AgentComposerCardState extends State<AgentComposerCard> {
+  bool _draggingFiles = false;
+  bool _focused = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _focused = widget.focusNode.hasFocus;
+    widget.focusNode.addListener(_focusChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant AgentComposerCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.focusNode != widget.focusNode) {
+      oldWidget.focusNode.removeListener(_focusChanged);
+      _focused = widget.focusNode.hasFocus;
+      widget.focusNode.addListener(_focusChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.focusNode.removeListener(_focusChanged);
+    super.dispose();
+  }
+
+  void _focusChanged() {
+    if (mounted && _focused != widget.focusNode.hasFocus) {
+      setState(() => _focused = widget.focusNode.hasFocus);
+    }
+  }
+
+  bool get _hasChips =>
+      (widget.documentId != null &&
+          widget.workflow == null &&
+          !widget.steerMode) ||
+      (widget.captureId != null &&
+          widget.workflow == null &&
+          !widget.steerMode) ||
+      widget.selectedDocuments.isNotEmpty ||
+      widget.selectedCaptures.isNotEmpty ||
+      widget.selectedSkills.isNotEmpty ||
+      widget.attachedExcerpt != null ||
+      widget.workflow != null ||
+      widget.uploads.entries.isNotEmpty;
+
+  @override
+  Widget build(BuildContext context) {
+    final isHero = widget.mode == AgentComposerMode.hero;
+    return DragTarget<AgentPageReference>(
+      onWillAcceptWithDetails: (details) =>
+          widget.acceptsPageReference(details.data),
+      onAcceptWithDetails: (details) =>
+          widget.onDropPageReference(details.data),
+      builder: (context, candidates, rejected) {
+        final draggingPage = candidates.whereType<AgentPageReference>().any(
+          widget.acceptsPageReference,
+        );
+        return DropTarget(
+          enable:
+              widget.workflow == null &&
+              !widget.steerMode &&
+              !widget.busy &&
+              !widget.hasUnresolvedSubmission &&
+              !widget.selectingFiles,
+          onDragEntered: (_) => setState(() => _draggingFiles = true),
+          onDragExited: (_) => setState(() => _draggingFiles = false),
+          onDragDone: (details) {
+            setState(() => _draggingFiles = false);
+            widget.onDropFiles(details.files);
+          },
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 740),
+              child: Padding(
+                padding: isHero
+                    ? EdgeInsets.zero
+                    : const EdgeInsets.fromLTRB(16, 6, 16, 16),
+                child: _buildCard(context, draggingPage: draggingPage),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildCard(BuildContext context, {required bool draggingPage}) {
+    final kb = context.kb;
+    final isHero = widget.mode == AgentComposerMode.hero;
+    final activeDrag = _draggingFiles || draggingPage;
+    final surfaceColor = kb.brightness == Brightness.dark
+        ? kb.subtle
+        : kb.surface;
+    final borderColor = activeDrag
+        ? kb.primary
+        : _focused
+        ? kb.primary.withValues(alpha: 0.55)
+        : kb.line;
+
+    return AnimatedContainer(
+      duration: KbMotion.fastOf(context),
+      curve: KbMotion.curve,
+      decoration: BoxDecoration(
+        color: surfaceColor,
+        borderRadius: kb.borderRadiusComposer,
+        border: Border.all(color: borderColor, width: activeDrag ? 1.5 : 1),
+        boxShadow: <BoxShadow>[
+          if (isHero) ...kb.shadowSurface else ...kb.shadowCard,
+          if (_focused && !activeDrag)
+            BoxShadow(color: kb.ring, spreadRadius: 2, blurRadius: 0),
+        ],
+      ),
+      child: Stack(
+        children: <Widget>[
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              if (widget.workflow == null &&
+                  (widget.steerableGoalAvailable || widget.steerMode))
+                _buildSendModeBar(context),
+              if (_hasChips) _buildChipTray(context),
+              if (widget.quickMenu.trigger != null &&
+                  widget.workflow == null &&
+                  !widget.steerMode &&
+                  !widget.busy &&
+                  !widget.hasUnresolvedSubmission)
+                _buildQuickMenu(context),
+              TextField(
+                focusNode: widget.focusNode,
+                readOnly: widget.busy || widget.hasUnresolvedSubmission,
+                controller: widget.inputController,
+                minLines: isHero ? 3 : 2,
+                maxLines: 8,
+                style: kb.uiTextStyle(
+                  fontSize: 14.5,
+                  height: 1.55,
+                  color: kb.fg,
+                ),
+                decoration: InputDecoration(
+                  filled: false,
+                  hintText: widget.workflow is ReplaceArticleDiagram
+                      ? '描述你想怎样修改这张图…'
+                      : widget.steerMode
+                      ? '补充当前任务的要求…'
+                      : '向 Agent 提问…（@ 引用页面或收集，/ 选择技能）',
+                  hintStyle: kb.uiTextStyle(fontSize: 14, color: kb.fgFaint),
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  contentPadding: EdgeInsets.fromLTRB(
+                    16,
+                    _hasChips ? 8 : 14,
+                    16,
+                    6,
+                  ),
+                ),
+              ),
+              _buildToolbar(context),
+            ],
+          ),
+          if (draggingPage)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: surfaceColor.withValues(alpha: 0.94),
+                    borderRadius: kb.borderRadiusComposer,
+                  ),
+                  child: Center(
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Icon(
+                            LucideIcons.fileText,
+                            size: 16,
+                            color: kb.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '松开以引用页面',
+                            style: kb.uiTextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
+                              color: kb.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSendModeBar(BuildContext context) {
+    final kb = context.kb;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: <Widget>[
+          Container(
+            padding: const EdgeInsets.all(2),
+            decoration: BoxDecoration(
+              color: kb.sidebar,
+              borderRadius: kb.borderRadiusControl,
+              border: Border.all(color: kb.line),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                _ModeSegment(
+                  label: '排队',
+                  selected: !widget.steerMode,
+                  enabled: widget.canChooseSendMode,
+                  onTap: () => widget.onSteerModeChanged(false),
+                ),
+                _ModeSegment(
+                  label: '引导',
+                  selected: widget.steerMode,
+                  enabled:
+                      widget.canChooseSendMode && widget.steerableGoalAvailable,
+                  onTap: () => widget.onSteerModeChanged(true),
+                ),
+              ],
+            ),
+          ),
+          if (widget.steerMode &&
+              !widget.hasPendingSteer &&
+              widget.hasSteerAttachments)
+            Text(
+              '引导使用当前任务的材料。请移除新增内容，或切换为排队。',
+              style: kb.uiTextStyle(fontSize: 12, color: kb.warning),
+            ),
+          if (widget.steerMode &&
+              !widget.hasPendingSteer &&
+              !widget.steerableGoalAvailable)
+            Text(
+              '当前任务已变化。切换为排队可保留并发送这段输入。',
+              style: kb.uiTextStyle(fontSize: 12, color: kb.warning),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildChipTray(BuildContext context) {
+    final kb = context.kb;
+    final disableDelete =
+        widget.preparingSend || widget.busy || widget.hasUnresolvedSubmission;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: <Widget>[
+          if (widget.documentId != null &&
+              widget.workflow == null &&
+              !widget.steerMode)
+            _ComposerChip(icon: LucideIcons.fileText, label: '当前文章'),
+          if (widget.captureId != null &&
+              widget.workflow == null &&
+              !widget.steerMode)
+            _ComposerChip(icon: LucideIcons.inbox, label: '当前收集'),
+          if (widget.workflow case final workflow?)
+            _ComposerChip(
+              icon: LucideIcons.workflow,
+              label: workflow.label,
+              accent: true,
+              deleteTooltip: '移除专用流程',
+              onDeleted: disableDelete ? null : widget.onRemoveWorkflow,
+            ),
+          if (widget.attachedExcerpt case final excerpt?)
+            _ComposerChip(
+              icon: LucideIcons.quote,
+              label: '选区 · ${excerpt.text.replaceAll(RegExp(r'\s+'), ' ')}',
+              deleteTooltip: '移除选区',
+              onDeleted: disableDelete ? null : widget.onRemoveExcerpt,
+            ),
+          for (final entry in widget.selectedDocuments.entries)
+            _ComposerChip(
+              icon: LucideIcons.fileText,
+              label: entry.value,
+              deleteTooltip: '移除页面：${entry.value}',
+              onDeleted: !widget.canRemoveContext
+                  ? null
+                  : () => widget.onRemoveDocument(entry.key),
+            ),
+          for (final entry in widget.selectedCaptures.entries)
+            _ComposerChip(
+              icon: LucideIcons.inbox,
+              label: entry.value,
+              deleteTooltip: '移除收集：${entry.value}',
+              onDeleted: !widget.canRemoveContext
+                  ? null
+                  : () => widget.onRemoveCapture(entry.key),
+            ),
+          for (final entry in widget.selectedSkills.entries)
+            _ComposerChip(
+              icon: LucideIcons.sparkles,
+              label: entry.value,
+              accent: true,
+              deleteTooltip: '移除技能：${entry.value}',
+              onDeleted: !widget.canRemoveContext
+                  ? null
+                  : () => widget.onRemoveSkill(entry.key),
+            ),
+          for (final attachment in widget.uploads.entries)
+            _ComposerChip(
+              leading: attachment.status == AgentUploadStatus.uploading
+                  ? SizedBox(
+                      width: 12,
+                      height: 12,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 1.8,
+                        color: kb.primary,
+                      ),
+                    )
+                  : Icon(
+                      attachment.status == AgentUploadStatus.failed
+                          ? LucideIcons.circleAlert
+                          : LucideIcons.paperclip,
+                      size: 13,
+                      color: attachment.status == AgentUploadStatus.failed
+                          ? kb.danger
+                          : kb.fgMuted,
+                    ),
+              label:
+                  '${attachment.filename}${attachment.status == AgentUploadStatus.uploading
+                      ? ' · 上传中'
+                      : attachment.status == AgentUploadStatus.failed
+                      ? ' · 上传失败'
+                      : ''}',
+              danger: attachment.status == AgentUploadStatus.failed,
+              tooltip: attachment.status == AgentUploadStatus.failed
+                  ? '上传失败：${attachment.error ?? ''}，点击重试'
+                  : attachment.filename,
+              onTap:
+                  attachment.status == AgentUploadStatus.failed &&
+                      !widget.hasUnresolvedSubmission &&
+                      !widget.busy
+                  ? () => widget.uploads.start(attachment.id)
+                  : null,
+              deleteTooltip: '移除附件：${attachment.filename}',
+              onDeleted: widget.busy || widget.hasUnresolvedSubmission
+                  ? null
+                  : () => widget.uploads.remove(attachment.id),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildQuickMenu(BuildContext context) {
+    final kb = context.kb;
+    final quick = widget.quickMenu;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 10, 12, 2),
+      decoration: BoxDecoration(
+        color: kb.surface,
+        borderRadius: kb.borderRadiusCard,
+        border: Border.all(color: kb.lineStrong),
+        boxShadow: kb.shadowOverlay,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (quick.loading)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                '正在搜索…',
+                style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
+              ),
+            )
+          else if (quick.error != null)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                '未能读取列表，请稍后重试。',
+                style: kb.uiTextStyle(fontSize: 12.5, color: kb.danger),
+              ),
+            )
+          else if (quick.items.isEmpty)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                '没有匹配结果',
+                style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
+              ),
+            )
+          else
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 196),
+              child: ListView.builder(
+                shrinkWrap: true,
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                itemCount: quick.items.length,
+                itemBuilder: (context, index) {
+                  final item = quick.items[index];
+                  final active = index == quick.active;
+                  final attached = item.kind == 'document'
+                      ? widget.selectedDocuments.containsKey(item.id) ||
+                            widget.documentId == item.id
+                      : item.kind == 'capture'
+                      ? widget.selectedCaptures.containsKey(item.id) ||
+                            widget.captureId == item.id
+                      : widget.selectedSkills.containsKey(item.id);
+
+                  return Material(
+                    color: active ? kb.tint : Colors.transparent,
+                    child: InkWell(
+                      onTap: () => widget.onSelectQuickItem(item),
+                      child: Container(
+                        decoration: active
+                            ? BoxDecoration(
+                                border: Border(
+                                  left: BorderSide(color: kb.primary, width: 2),
+                                ),
+                              )
+                            : null,
+                        padding: EdgeInsets.fromLTRB(
+                          active ? 10 : 12,
+                          7,
+                          12,
+                          7,
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            Icon(
+                              item.kind == 'skill'
+                                  ? LucideIcons.sparkles
+                                  : item.kind == 'capture'
+                                  ? LucideIcons.inbox
+                                  : LucideIcons.fileText,
+                              size: 15,
+                              color: active ? kb.primary : kb.fgMuted,
+                            ),
+                            const SizedBox(width: 9),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Text(
+                                    item.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: kb.uiTextStyle(
+                                      fontSize: 13,
+                                      fontWeight: active
+                                          ? FontWeight.w600
+                                          : FontWeight.w500,
+                                      color: kb.fg,
+                                    ),
+                                  ),
+                                  if (item.description.isNotEmpty)
+                                    Text(
+                                      item.description,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: kb.uiTextStyle(
+                                        fontSize: 11.5,
+                                        color: kb.fgMuted,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            if (attached) ...<Widget>[
+                              const SizedBox(width: 8),
+                              Text(
+                                '已挂载',
+                                style: kb.uiTextStyle(
+                                  fontSize: 11,
+                                  color: kb.tintFg,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          Container(
+            decoration: BoxDecoration(
+              color: kb.paper,
+              border: Border(top: BorderSide(color: kb.line)),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+            child: Text(
+              '↑↓ 选择 · Enter 挂载 · Esc 关闭',
+              style: kb.uiTextStyle(fontSize: 11, color: kb.fgFaint),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildToolbar(BuildContext context) {
+    final kb = context.kb;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < 360;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
+          child: Row(
+            children: <Widget>[
+              PopupMenuButton<String>(
+                tooltip: '添加上下文或技能',
+                enabled: widget.canAttachContext,
+                padding: EdgeInsets.zero,
+                icon: Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: kb.subtle.withValues(
+                      alpha: widget.canAttachContext ? 0.9 : 0.4,
+                    ),
+                    borderRadius: kb.borderRadiusMenuItem,
+                    border: Border.all(color: kb.line),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    LucideIcons.plus,
+                    size: 15,
+                    color: widget.canAttachContext ? kb.fg : kb.fgFaint,
+                  ),
+                ),
+                onSelected: (value) {
+                  if (value == 'file') {
+                    widget.onPickFiles();
+                  } else if (value == 'clipboard') {
+                    widget.onPasteImage();
+                  } else if (value == 'organize') {
+                    widget.onOrganizeCapture?.call();
+                  } else {
+                    widget.onPickContext(value);
+                  }
+                },
+                itemBuilder: (_) => <PopupMenuEntry<String>>[
+                  if (widget.captureId != null &&
+                      widget.onOrganizeCapture != null)
+                    const PopupMenuItem(
+                      value: 'organize',
+                      child: Text('按卡片生成文章'),
+                    ),
+                  const PopupMenuItem(value: 'file', child: Text('添加本地文件')),
+                  const PopupMenuItem(value: 'clipboard', child: Text('粘贴图片')),
+                  const PopupMenuItem(value: 'document', child: Text('添加页面')),
+                  const PopupMenuItem(value: 'capture', child: Text('添加收集卡片')),
+                  const PopupMenuItem(value: 'skill', child: Text('使用技能')),
+                ],
+              ),
+              const SizedBox(width: 4),
+              Tooltip(
+                message: '使用技能',
+                child: ShadButton.ghost(
+                  size: ShadButtonSize.sm,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: compact ? 6 : 9,
+                    vertical: 4,
+                  ),
+                  onPressed: widget.canAttachContext
+                      ? () => widget.onPickContext('skill')
+                      : null,
+                  leading: Icon(
+                    LucideIcons.sparkles,
+                    size: 14,
+                    color: widget.canAttachContext ? kb.fgMuted : kb.fgFaint,
+                  ),
+                  child: compact
+                      ? null
+                      : Text(
+                          '技能',
+                          style: kb.uiTextStyle(
+                            fontSize: 12.5,
+                            color: widget.canAttachContext
+                                ? kb.fgMuted
+                                : kb.fgFaint,
+                          ),
+                        ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: widget.modelControl,
+                ),
+              ),
+              if (widget.activeRunningTask &&
+                  widget.onStopRunningTask != null) ...<Widget>[
+                const SizedBox(width: 6),
+                IconButton(
+                  tooltip: '停止当前任务',
+                  style: IconButton.styleFrom(
+                    fixedSize: const Size(32, 32),
+                    minimumSize: const Size(32, 32),
+                    padding: EdgeInsets.zero,
+                    backgroundColor: kb.dangerTint,
+                    foregroundColor: kb.danger,
+                    shape: const CircleBorder(),
+                  ),
+                  onPressed: widget.onStopRunningTask,
+                  icon: const Icon(LucideIcons.square, size: 13),
+                ),
+              ],
+              const SizedBox(width: 6),
+              IconButton.filled(
+                tooltip: widget.sendLabel,
+                style: IconButton.styleFrom(
+                  fixedSize: const Size(32, 32),
+                  minimumSize: const Size(32, 32),
+                  padding: EdgeInsets.zero,
+                  backgroundColor: kb.primary,
+                  foregroundColor: kb.onPrimary,
+                  disabledBackgroundColor: kb.subtle,
+                  disabledForegroundColor: kb.fgFaint,
+                  shape: const CircleBorder(),
+                ),
+                onPressed: widget.canSend ? widget.onSend : null,
+                icon: const Icon(LucideIcons.arrowUp, size: 16),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ModeSegment extends StatelessWidget {
+  const _ModeSegment({
+    required this.label,
+    required this.selected,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    return MouseRegion(
+      cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      child: GestureDetector(
+        onTap: enabled ? onTap : null,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+          decoration: BoxDecoration(
+            color: selected ? kb.surface : Colors.transparent,
+            borderRadius: kb.borderRadiusMenuItem,
+            boxShadow: selected ? kb.shadowCard : null,
+          ),
+          child: Text(
+            label,
+            style: kb.uiTextStyle(
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+              color: !enabled
+                  ? kb.fgFaint
+                  : selected
+                  ? kb.fg
+                  : kb.fgMuted,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ComposerChip extends StatelessWidget {
+  const _ComposerChip({
+    this.icon,
+    this.leading,
+    required this.label,
+    this.accent = false,
+    this.danger = false,
+    this.tooltip,
+    this.deleteTooltip,
+    this.onTap,
+    this.onDeleted,
+  });
+
+  final IconData? icon;
+  final Widget? leading;
+  final String label;
+  final bool accent;
+  final bool danger;
+  final String? tooltip;
+  final String? deleteTooltip;
+  final VoidCallback? onTap;
+  final VoidCallback? onDeleted;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final bg = danger
+        ? kb.dangerTint
+        : accent
+        ? kb.tint
+        : kb.paper;
+    final fg = danger
+        ? kb.danger
+        : accent
+        ? kb.tintFg
+        : kb.fg;
+    final borderColor = danger
+        ? kb.danger.withValues(alpha: 0.3)
+        : accent
+        ? kb.primary.withValues(alpha: 0.28)
+        : kb.line;
+
+    Widget chip = Container(
+      constraints: const BoxConstraints(maxWidth: 220),
+      padding: EdgeInsets.fromLTRB(8, 4, onDeleted != null ? 4 : 8, 4),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: kb.borderRadiusMenuItem,
+        border: Border.all(color: borderColor),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (leading != null) ...<Widget>[
+            leading!,
+            const SizedBox(width: 5),
+          ] else if (icon != null) ...<Widget>[
+            Icon(icon, size: 13, color: accent ? kb.primary : fg),
+            const SizedBox(width: 5),
+          ],
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: kb.uiTextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: fg,
+              ),
+            ),
+          ),
+          if (onDeleted != null) ...<Widget>[
+            const SizedBox(width: 4),
+            Tooltip(
+              message: deleteTooltip ?? '移除',
+              child: InkWell(
+                borderRadius: BorderRadius.circular(4),
+                onTap: onDeleted,
+                child: Padding(
+                  padding: const EdgeInsets.all(2),
+                  child: Icon(LucideIcons.x, size: 12, color: fg),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+
+    if (onTap != null) {
+      chip = InkWell(
+        borderRadius: kb.borderRadiusMenuItem,
+        onTap: onTap,
+        child: chip,
+      );
+    }
+    if (tooltip != null) {
+      chip = Tooltip(message: tooltip!, child: chip);
+    }
+    return chip;
+  }
+}
+
+/// Centered Warm Editorial Hero empty state for the standalone Agent page.
+class AgentHeroEmptyState extends StatelessWidget {
+  const AgentHeroEmptyState({
+    super.key,
+    required this.composer,
+    required this.onFillSuggestion,
+    this.onOrganizeCapture,
+    this.loadingCaptureSource = false,
+  });
+
+  final Widget composer;
+  final ValueChanged<String> onFillSuggestion;
+  final VoidCallback? onOrganizeCapture;
+  final bool loadingCaptureSource;
+
+  static const _suggestions =
+      <({IconData icon, String title, String description, String prompt})>[
+        (
+          icon: LucideIcons.filePenLine,
+          title: '梳理一篇主题笔记',
+          description: '结合知识库已有内容整理结构与观点',
+          prompt: '请结合我的知识库相关页面，帮我梳理一篇结构清晰的主题笔记大纲：',
+        ),
+        (
+          icon: LucideIcons.inbox,
+          title: '整理最近收集',
+          description: '提炼收集箱里的摘录、想法与链接要点',
+          prompt: '请帮我查看最近的收集箱内容，归类提炼核心要点并给出整理建议。',
+        ),
+        (
+          icon: LucideIcons.search,
+          title: '调研并形成草稿',
+          description: '核对来源、对比方案并产出待审阅文章',
+          prompt: '请帮我围绕以下主题检索资料、对比关键结论，并起草一篇可供审阅的文章：',
+        ),
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: (constraints.maxHeight - 48).clamp(
+                0.0,
+                double.infinity,
+              ),
+            ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 740),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: kb.tint,
+                        borderRadius: kb.borderRadiusDialog,
+                        border: Border.all(
+                          color: kb.primary.withValues(alpha: 0.22),
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(
+                        LucideIcons.sparkles,
+                        size: 20,
+                        color: kb.primary,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      '今天想完成什么？',
+                      textAlign: TextAlign.center,
+                      style: kb.serifTextStyle(
+                        fontSize: 30,
+                        fontWeight: FontWeight.w600,
+                        height: 1.25,
+                        letterSpacing: -0.3,
+                        color: kb.fg,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '直接输入问题或引用知识库页面，所有正式修改都将先交由你确认。',
+                      textAlign: TextAlign.center,
+                      style: kb.uiTextStyle(
+                        fontSize: 13,
+                        height: 1.5,
+                        color: kb.fgMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+                    composer,
+                    const SizedBox(height: 16),
+                    LayoutBuilder(
+                      builder: (context, cardConstraints) {
+                        final stacked = cardConstraints.maxWidth < 540;
+                        if (stacked) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              for (var i = 0; i < _suggestions.length; i++) ...[
+                                _ScenarioCard(
+                                  icon: _suggestions[i].icon,
+                                  title: _suggestions[i].title,
+                                  description: _suggestions[i].description,
+                                  onTap: () =>
+                                      onFillSuggestion(_suggestions[i].prompt),
+                                ),
+                                if (i < _suggestions.length - 1)
+                                  const SizedBox(height: 8),
+                              ],
+                            ],
+                          );
+                        }
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            for (var i = 0; i < _suggestions.length; i++) ...[
+                              Expanded(
+                                child: _ScenarioCard(
+                                  icon: _suggestions[i].icon,
+                                  title: _suggestions[i].title,
+                                  description: _suggestions[i].description,
+                                  onTap: () =>
+                                      onFillSuggestion(_suggestions[i].prompt),
+                                ),
+                              ),
+                              if (i < _suggestions.length - 1)
+                                const SizedBox(width: 10),
+                            ],
+                          ],
+                        );
+                      },
+                    ),
+                    if (onOrganizeCapture != null) ...<Widget>[
+                      const SizedBox(height: 14),
+                      ShadButton.outline(
+                        size: ShadButtonSize.sm,
+                        onPressed: loadingCaptureSource
+                            ? null
+                            : onOrganizeCapture,
+                        leading: Icon(
+                          LucideIcons.fileText,
+                          size: 14,
+                          color: kb.primary,
+                        ),
+                        child: const Text('按卡片生成文章'),
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    Text(
+                      '输入 @ 引用页面或收集 · 输入 / 调用技能 · 支持拖入文章与本地文件',
+                      textAlign: TextAlign.center,
+                      style: kb.uiTextStyle(fontSize: 11.5, color: kb.fgFaint),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ScenarioCard extends StatefulWidget {
+  const _ScenarioCard({
+    required this.icon,
+    required this.title,
+    required this.description,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String description;
+  final VoidCallback onTap;
+
+  @override
+  State<_ScenarioCard> createState() => _ScenarioCardState();
+}
+
+class _ScenarioCardState extends State<_ScenarioCard> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Material(
+        color: _hovered ? kb.surface : kb.panel,
+        borderRadius: kb.borderRadiusGroup,
+        child: InkWell(
+          borderRadius: kb.borderRadiusGroup,
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: KbMotion.fastOf(context),
+            curve: KbMotion.curve,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              borderRadius: kb.borderRadiusGroup,
+              border: Border.all(color: _hovered ? kb.lineStrong : kb.line),
+              boxShadow: _hovered ? kb.shadowCard : null,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(
+                  widget.icon,
+                  size: 16,
+                  color: _hovered ? kb.primary : kb.fgMuted,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  widget.title,
+                  style: kb.uiTextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: kb.fg,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  widget.description,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: kb.uiTextStyle(
+                    fontSize: 12,
+                    height: 1.45,
+                    color: kb.fgMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

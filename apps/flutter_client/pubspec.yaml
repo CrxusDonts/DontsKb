@@ -1,0 +1,45 @@
+name: dontskb_client
+description: DontsKb native knowledge workspace.
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: '>=3.14.0 <4.0.0'
+  flutter: '>=3.50.1'
+
+dependencies:
+  crypto: ^3.0.7
+  desktop_drop: 0.8.4
+  dio: ^5.9.0
+  file_selector: ^1.1.0
+  flutter:
+    sdk: flutter
+  flutter_animate: ^4.5.2
+  flutter_secure_storage: ^10.0.0
+  flutter_staggered_grid_view: 0.7.0
+  go_router: ^18.1.0
+  gpt_markdown: ^1.4.1
+  mime: ^2.0.0
+  multi_split_view: ^3.6.2
+  provider: ^6.1.5
+  shadcn_ui: ^0.61.2
+  shared_preferences: ^2.5.0
+  skeletonizer: ^3.0.0
+  unorm_dart: 0.3.3
+  url_launcher: ^6.3.0
+  uuid: ^4.5.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  pigeon: ^26.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/editor/
+    - assets/blog-preview/index.html
+    - assets/blog-preview/preview.js

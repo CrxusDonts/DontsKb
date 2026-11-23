@@ -1,4 +1,4 @@
-import { codeBlockLanguage, enhanceCodeBlock, transferMediaPresentation } from './code-block';
+import { type CopyCode, codeBlockLanguage, enhanceCodeBlock, transferMediaPresentation } from './code-block';
 import { closeMediaViewer, makeZoomable, refreshMediaViewer } from './media-viewer';
 import { type ReaderTheme, readerTheme, renderDiagram } from './mermaid';
 import { enhanceMotion } from './motion';
@@ -77,7 +77,7 @@ function render(state: Diagram): Promise<void> {
   return task;
 }
 
-export async function enhanceContent(root: ParentNode = document): Promise<void> {
+export async function enhanceContent(root: ParentNode = document, copyCode?: CopyCode): Promise<void> {
   for (const state of diagrams) {
     if (!state.figure.isConnected) {
       state.generation++;
@@ -128,7 +128,7 @@ export async function enhanceContent(root: ParentNode = document): Promise<void>
         })(),
       );
     }
-    enhanceCodeBlock(code, source, language);
+    enhanceCodeBlock(code, source, language, copyCode);
   }
   for (const image of root.querySelectorAll<HTMLImageElement>('.prose figure img')) {
     makeZoomable(image);

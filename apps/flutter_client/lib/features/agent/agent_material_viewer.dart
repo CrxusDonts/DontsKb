@@ -1,0 +1,401 @@
+import 'package:dio/dio.dart';
+// Shares Flutter Material primitives with workspace screens.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../data/session.dart';
+import '../../ui/core/ui_core.dart';
+import 'agent_protocol.dart';
+import 'agent_ui_kit.dart';
+import 'agent_workspace_data.dart';
+
+Future<void> showAgentMaterial(
+  BuildContext context, {
+  required AgentWorkspaceRepository repository,
+  required String taskId,
+  required Map<String, dynamic> material,
+  bool Function()? isScopeCurrent,
+  ValueChanged<String>? onOpenDocument,
+}) async {
+  final id = material['id'];
+  if (id is! String || id.isEmpty) return;
+  final session = context.read<SessionController?>();
+  final account = session?.account;
+  bool current() =>
+      context.mounted &&
+      (isScopeCurrent?.call() ?? true) &&
+      (session == null ||
+          (account != null &&
+              identical(session.account, account) &&
+              !session.reauthenticationRequired));
+  if (!current()) return;
+  final documentId = await showDialog<String>(
+    context: context,
+    builder: (_) => _MaterialViewer(
+      repository: repository,
+      taskId: taskId,
+      materialId: id,
+      material: material,
+      session: session,
+      isScopeCurrent: current,
+      canOpenDocument: onOpenDocument != null,
+    ),
+  );
+  if (documentId != null && current()) onOpenDocument?.call(documentId);
+}
+
+class _MaterialViewer extends StatefulWidget {
+  const _MaterialViewer({
+    required this.repository,
+    required this.taskId,
+    required this.materialId,
+    required this.material,
+    required this.session,
+    required this.isScopeCurrent,
+    required this.canOpenDocument,
+  });
+
+  final AgentWorkspaceRepository repository;
+  final String taskId, materialId;
+  final Map<String, dynamic> material;
+  final SessionController? session;
+  final bool Function() isScopeCurrent;
+  final bool canOpenDocument;
+
+  @override
+  State<_MaterialViewer> createState() => _MaterialViewerState();
+}
+
+class _MaterialViewerState extends State<_MaterialViewer> {
+  Map<String, dynamic>? _source;
+  Map<String, dynamic> _card = const {};
+  String _text = '';
+  int? _nextOffset = 0;
+  bool _loading = false, _failed = false, _showOriginal = false;
+  final _request = CancelToken();
+
+  bool get _current => !_request.isCancelled && widget.isScopeCurrent();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.session?.addListener(_checkScope);
+    _read();
+  }
+
+  @override
+  void dispose() {
+    widget.session?.removeListener(_checkScope);
+    _request.cancel();
+    super.dispose();
+  }
+
+  bool _checkScope() {
+    if (_current) return true;
+    if (!_request.isCancelled) {
+      _request.cancel();
+      setState(() {
+        _source = null;
+        _card = const {};
+        _text = '';
+        _nextOffset = null;
+      });
+    }
+    return false;
+  }
+
+  Future<void> _read() async {
+    final offset = _nextOffset;
+    if (!_checkScope() || offset == null || _loading) return;
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
+    try {
+      final page = await widget.repository.material(
+        widget.taskId,
+        widget.materialId,
+        offset,
+        cancelToken: _request,
+      );
+      if (!mounted || !_checkScope()) return;
+      final material = agentMap(page['material']);
+      final next = page['nextOffset'];
+      final text = page['text'];
+      final previous = _source;
+      if (page['offset'] != offset ||
+          material['id'] != widget.materialId ||
+          material['revision'] is! int ||
+          material['sha256'] is! String ||
+          (previous != null &&
+              (material['revision'] != previous['revision'] ||
+                  material['sha256'] != previous['sha256'])) ||
+          (next != null && (next is! int || next <= offset)) ||
+          text is! String) {
+        throw StateError('冻结材料版本或分页游标无效');
+      }
+      setState(() {
+        _source = material;
+        _card = agentMap(
+          page['card'] ??
+              material['card'] ??
+              (previous == null ? widget.material['card'] : _card),
+        );
+        _text += text;
+        _nextOffset = next as int?;
+      });
+    } catch (_) {
+      if (mounted && _checkScope()) setState(() => _failed = true);
+    } finally {
+      if (mounted && _current) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _openLink(Uri url) async {
+    if (!_checkScope()) return;
+    try {
+      if (await launchUrl(url, mode: LaunchMode.externalApplication)) return;
+    } on Exception {
+      // A failed external launch leaves the material open.
+    }
+    if (!mounted || !_checkScope()) return;
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(const SnackBar(content: Text('无法打开来源链接。')));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ensureAgentShadTheme(context, child: Builder(builder: _buildBody));
+  }
+
+  Widget _buildBody(BuildContext context) {
+    final kb = context.kb;
+    final close = ShadButton.ghost(
+      onPressed: () => Navigator.pop(context),
+      child: const Text('关闭'),
+    );
+    if (!_current) {
+      return AlertDialog(
+        title: const Text('材料无法继续查看'),
+        content: const Text('登录或会话已变化，请关闭后重新打开。'),
+        actions: <Widget>[close],
+      );
+    }
+    final source = _source;
+    final subtitle = _nonempty(_card['subtitle']);
+    final summary = _nonempty(_card['summary']);
+    final url = _sourceUrl(_card['url']);
+    final items = agentList(_card['items'])
+        .where(
+          (item) =>
+              _nonempty(item['title']) != null ||
+              _nonempty(item['domain']) != null ||
+              _nonempty(item['snippet']) != null ||
+              _sourceUrl(item['url']) != null,
+        )
+        .toList();
+    final hasCard =
+        subtitle != null || summary != null || url != null || items.isNotEmpty;
+    final documentId = _nonempty((source ?? widget.material)['documentId']);
+
+    return AlertDialog(
+      scrollable: true,
+      title: Text('${source?['title'] ?? widget.material['title'] ?? '参考材料'}'),
+      content: SizedBox(
+        width: 600,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 12,
+          children: <Widget>[
+            if (source?['revision'] case final int revision)
+              KbStatusPill(
+                label: '冻结版本 v$revision',
+                tone: KbStatusTone.neutral,
+              ),
+            if (subtitle != null || url != null)
+              Wrap(
+                spacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: <Widget>[
+                  if (subtitle != null)
+                    Text(
+                      subtitle,
+                      style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
+                    ),
+                  if (url != null)
+                    ShadButton.outline(
+                      size: ShadButtonSize.sm,
+                      onPressed: () => _openLink(url),
+                      leading: const Icon(LucideIcons.externalLink, size: 13),
+                      child: const Text('打开链接'),
+                    ),
+                ],
+              ),
+            if (summary != null)
+              SelectableText(
+                summary,
+                style: kb.uiTextStyle(
+                  fontSize: 13.5,
+                  height: 1.6,
+                  color: kb.fg,
+                ),
+              ),
+            for (final item in items) _sourceItem(item),
+            if (_text.isNotEmpty) ...<Widget>[
+              if (hasCard)
+                ShadButton.ghost(
+                  size: ShadButtonSize.sm,
+                  onPressed: () =>
+                      setState(() => _showOriginal = !_showOriginal),
+                  leading: Icon(
+                    _showOriginal
+                        ? LucideIcons.chevronUp
+                        : LucideIcons.chevronDown,
+                    size: 14,
+                  ),
+                  child: Text(_showOriginal ? '收起冻结原文' : '查看冻结原文'),
+                ),
+              if (!hasCard || _showOriginal)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: kb.paper,
+                    borderRadius: kb.borderRadiusCard,
+                    border: Border.all(color: kb.line),
+                  ),
+                  child: SelectableText(
+                    _text,
+                    style: kb.uiTextStyle(
+                      fontSize: 13,
+                      height: 1.65,
+                      color: kb.fg,
+                    ),
+                  ),
+                ),
+            ] else if (source != null && !hasCard)
+              Text(
+                '这份材料暂无可显示内容',
+                style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgFaint),
+              ),
+            if (_loading)
+              Semantics(
+                label: '正在读取材料',
+                child: const AgentLoadingPlaceholder(lines: 2),
+              ),
+            if (_failed)
+              Semantics(
+                liveRegion: true,
+                child: AgentStatusBanner(
+                  message: source == null ? '无法加载这份材料' : '剩余内容未能加载',
+                  tone: KbStatusTone.danger,
+                  margin: EdgeInsets.zero,
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: <Widget>[
+        if (!_loading && _nextOffset != null)
+          ShadButton.outline(
+            onPressed: _read,
+            child: Text(_failed ? '重试' : '继续读取材料'),
+          ),
+        if (widget.canOpenDocument && documentId != null)
+          ShadButton.outline(
+            onPressed: () {
+              if (_checkScope()) Navigator.pop(context, documentId);
+            },
+            child: const Text('打开文章'),
+          ),
+        close,
+      ],
+    );
+  }
+
+  Widget _sourceItem(Map<String, dynamic> item) {
+    final kb = context.kb;
+    final title = _nonempty(item['title']);
+    final domain = _nonempty(item['domain']);
+    final snippet = _nonempty(item['snippet']);
+    final url = _sourceUrl(item['url']);
+    return Container(
+      decoration: BoxDecoration(
+        color: kb.paper,
+        border: Border.all(color: kb.line),
+        borderRadius: kb.borderRadiusCard,
+      ),
+      padding: const EdgeInsets.all(12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 4,
+              children: <Widget>[
+                if (domain != null)
+                  Text(
+                    domain,
+                    style: kb.uiTextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                      color: kb.fgMuted,
+                    ),
+                  ),
+                if (title != null)
+                  Text(
+                    title,
+                    style: kb.uiTextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: kb.fg,
+                    ),
+                  ),
+                if (snippet != null)
+                  SelectableText(
+                    snippet,
+                    style: kb.uiTextStyle(
+                      fontSize: 12.5,
+                      height: 1.5,
+                      color: kb.fgMuted,
+                    ),
+                  ),
+                if (title == null &&
+                    domain == null &&
+                    snippet == null &&
+                    url != null)
+                  Text(url.host),
+              ],
+            ),
+          ),
+          if (url != null)
+            IconButton(
+              onPressed: () => _openLink(url),
+              icon: Icon(LucideIcons.externalLink, size: 15, color: kb.primary),
+              tooltip: '打开原网页',
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+String? _nonempty(Object? raw) {
+  final value = raw is String ? raw.trim() : null;
+  return value?.isNotEmpty == true ? value : null;
+}
+
+Uri? _sourceUrl(Object? raw) {
+  if (raw is! String) return null;
+  final uri = Uri.tryParse(raw.trim());
+  return uri != null &&
+          const {'http', 'https'}.contains(uri.scheme) &&
+          uri.host.isNotEmpty &&
+          uri.userInfo.isEmpty
+      ? uri
+      : null;
+}

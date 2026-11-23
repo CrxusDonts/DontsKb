@@ -1,0 +1,124 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const entry = process.env.DONTSKB_EDITOR_FIXTURE ?? new URL('../../flutter_client/assets/editor/index.html', import.meta.url).href;
+const blockId = '7c41b335-ff82-488b-b3cc-58aae63ba225';
+async function open(page: Page, language: string | null, source: string, readOnly = false) {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'webkit', { configurable: true, value: { messageHandlers: { editor: { postMessage: (value: string) => {
+      document.dispatchEvent(new CustomEvent('test-editor-message', { detail: value }));
+    } } } } });
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (value: string) => { document.documentElement.dataset.copied = value; } } });
+  });
+  await page.goto(entry);
+  await page.evaluate(({ language, source, readOnly, blockId }) => {
+    document.addEventListener('test-editor-message', event => {
+      document.documentElement.dataset.lastMessage = (event as CustomEvent<string>).detail;
+    });
+    window.dontskbReceive({ type: 'open', session: 'test', readOnly, content: { type: 'doc', content: [
+      { type: 'codeBlock', attrs: { blockId, language, widthPercent: 80, alignment: 'center', blockHeight: null }, content: [{ type: 'text', text: source }] },
+    ] } });
+  }, { language, source, readOnly, blockId });
+}
+
+test('ordinary documents do not load either optional engine', async ({ page }) => {
+  await page.goto(entry);
+  await page.evaluate(() => window.dontskbReceive({ type: 'open', session: 'test', content: { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'p1' } }] } }));
+  await expect(page.locator('script[src$="syntax.js"]')).toHaveCount(0);
+  await expect(page.locator('script[src$="mermaid.js"]')).toHaveCount(0);
+});
+
+test('artifact highlighting shares language aliases and preserves UTF-16 source offsets', async ({ page }) => {
+  await open(page, 'javascript', 'const example = 42;');
+  await expect(page.locator('.hljs-keyword')).toHaveText('const');
+  const source = 'const title = "中文 📝";\r\n\tconst next = 42;';
+  const result = await page.evaluate(value => {
+    const preview = (globalThis as typeof globalThis & {
+      dontskbCodeSyntax: {
+        highlightPreview: (text: string, fileName: string) => { label: string; spans: [number, string][] };
+      };
+    }).dontskbCodeSyntax.highlightPreview;
+    return {
+      code: preview(value, 'outputs/REPORT.TS'),
+      docker: preview('FROM scratch', 'Dockerfile'),
+      unknown: preview(value, 'example.unknown'),
+      oversized: preview('const x = 42;\n'.repeat(10000), 'large.ts'),
+    };
+  }, source);
+  expect(result.code.label).toBe('TypeScript');
+  expect(result.code.spans[0]).toEqual([5, 'hljs-keyword']);
+  expect(result.code.spans.at(-1)?.[0]).toBe(source.length);
+  expect(result.docker.label).toBe('Dockerfile');
+  expect(result.docker.spans.length).toBeGreaterThan(0);
+  expect(result.unknown).toEqual({ label: 'unknown（未启用高亮）', spans: [] });
+  expect(result.oversized).toEqual({ label: 'TypeScript', spans: [] });
+});
+
+test('language and highlighter preserve block identity and code, with undo', async ({ page }) => {
+  await open(page, 'javascript', 'const hello = 42;');
+  const block = page.getByRole('group', { name: '代码块' });
+  await expect(block).toHaveAttribute('data-blockid', blockId);
+  await expect(block.locator('.hljs-keyword')).toHaveText('const');
+  await expect(page.locator('script[src$="mermaid.js"]')).toHaveCount(0);
+  await block.getByLabel('代码语言').selectOption('python');
+  await page.evaluate(() => window.dontskbReceive({ type: 'snapshot', session: 'test', requestId: 3 }));
+  const snapshot = await page.evaluate(() => JSON.parse(document.documentElement.dataset.lastMessage!));
+  expect(snapshot.content.content[0].attrs).toMatchObject({ blockId, language: 'python', widthPercent: 80, alignment: 'center' });
+  expect(snapshot.content.content[0].content[0].text).toBe('const hello = 42;');
+  await block.locator('code').click();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(block.getByLabel('代码语言')).toHaveValue('javascript');
+});
+
+test('long code can collapse, wrap, copy and expand without mutation', async ({ page }) => {
+  const source = Array.from({ length: 20 }, (_, i) => `line ${i}`).join('\n');
+  await open(page, null, source);
+  const block = page.getByRole('group', { name: '代码块' });
+  await block.getByRole('button', { name: '自动换行' }).click();
+  await expect(block.getByRole('button', { name: '自动换行' })).toHaveAttribute('aria-pressed', 'true');
+  await block.getByRole('button', { name: '复制代码' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-copied', source);
+  await block.getByRole('button', { name: '收起代码' }).click();
+  await expect(block.locator('pre')).toBeHidden();
+  await block.getByRole('button', { name: '展开代码' }).click();
+  await expect(block.locator('code')).toHaveText(source);
+});
+
+test('Mermaid uses an isolated image and readonly retains source toggle', async ({ page }) => {
+  const remote: string[] = [];
+  page.on('request', request => { if (/^https?:/.test(request.url())) remote.push(request.url()); });
+  await open(page, 'mermaid', 'flowchart LR\n A[Start] --> B[End]\n click A "https://example.invalid/track"', true);
+  const block = page.getByRole('group', { name: '代码块' });
+  await expect(block.locator('.native-mermaid-preview img')).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('script[src$="mermaid.js"]')).toHaveCount(1);
+  expect(remote).toEqual([]);
+  await expect(block.getByLabel('代码语言')).toBeHidden();
+  await block.getByRole('button', { name: '查看源码' }).click();
+  await expect(block.locator('code')).toContainText('flowchart LR');
+  await block.getByRole('button', { name: '查看图表' }).click();
+  await expect(block.locator('.native-mermaid-preview img')).toBeVisible({ timeout: 15000 });
+  expect(remote).toEqual([]);
+});
+
+test('Mermaid directives cannot enable external images or execute page script', async ({ page }) => {
+  const remote: string[] = [];
+  page.on('request', request => { if (/^https?:/.test(request.url())) remote.push(request.url()); });
+  await open(page, 'mermaid', `%%{init: {"securityLevel":"loose", "htmlLabels":true}}%%\nflowchart LR\n A["<img src='https://example.invalid/tracker' onerror='window.pwned=1'>"] --> B[Done]`, true);
+  const preview = page.locator('.native-mermaid-preview');
+  await expect.poll(async () => (await preview.locator('img').count()) > 0 || (await preview.textContent())?.includes('无法渲染')).toBeTruthy();
+  await page.waitForTimeout(200);
+  expect(remote).toEqual([]);
+  expect(await page.evaluate(() => Object.hasOwn(window, 'pwned'))).toBe(false);
+});
+
+test('code body remains editable and undoable without losing its node identity', async ({ page }) => {
+  await open(page, 'javascript', 'const x = 1;');
+  const block = page.getByRole('group', { name: '代码块' });
+  const code = block.locator('code');
+  await code.click();
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowRight' : 'End');
+  await page.keyboard.insertText(' // note');
+  await expect(code).toHaveText('const x = 1; // note');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(code).toHaveText('const x = 1;');
+  await expect(block).toHaveAttribute('data-blockid', blockId);
+});

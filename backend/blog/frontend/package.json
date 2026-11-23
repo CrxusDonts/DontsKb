@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
+    "build:desktop-preview": "vite build --config vite.desktop-preview.config.ts && node scripts/build-desktop-preview-shell.mjs",
     "check": "tsc --noEmit",
     "test": "vitest run tests"
   },

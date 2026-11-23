@@ -1,0 +1,306 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import '../../data/api_client.dart';
+import 'agent_protocol.dart';
+
+enum QuickMode { mention, skill }
+
+class QuickTrigger {
+  const QuickTrigger(this.mode, this.start, this.end, this.query);
+  final QuickMode mode;
+  final int start, end;
+  final String query;
+  String get key => '${mode.name}:$start';
+}
+
+QuickTrigger? detectAgentQuickTrigger(TextEditingValue value) {
+  final selection = value.selection;
+  if (!selection.isValid ||
+      !selection.isCollapsed ||
+      (value.composing.isValid && !value.composing.isCollapsed)) {
+    return null;
+  }
+  final caret = selection.extentOffset;
+  if (caret < 0 || caret > value.text.length) return null;
+  final before = value.text.substring(0, caret);
+  for (final entry in [
+    (QuickMode.skill, RegExp(r'(^|[^A-Za-z0-9._/:-])/([^\s/\n]{0,60})$')),
+    (QuickMode.mention, RegExp(r'(^|[^A-Za-z0-9._-])@([^\s@\n]{0,60})$')),
+  ]) {
+    final match = entry.$2.firstMatch(before);
+    if (match != null) {
+      return QuickTrigger(
+        entry.$1,
+        match.start + (match.group(1)?.length ?? 0),
+        caret,
+        match.group(2) ?? '',
+      );
+    }
+  }
+  return null;
+}
+
+TextEditingValue removeAgentQuickToken(
+  TextEditingValue value,
+  QuickTrigger trigger,
+) {
+  if (trigger.start < 0 ||
+      trigger.end > value.text.length ||
+      trigger.start > trigger.end) {
+    return value;
+  }
+  final before = value.text.substring(0, trigger.start);
+  var after = value.text.substring(trigger.end);
+  if (before.endsWith(' ') && after.startsWith(' ')) after = after.substring(1);
+  return TextEditingValue(
+    text: before + after,
+    selection: TextSelection.collapsed(offset: before.length),
+  );
+}
+
+class AgentConversationGroup {
+  const AgentConversationGroup(this.label, this.items);
+  final String label;
+  final List<Map<String, dynamic>> items;
+}
+
+List<AgentConversationGroup> groupAgentConversations(
+  List<Map<String, dynamic>> entries,
+  DateTime now,
+) {
+  final midnight = DateTime(now.year, now.month, now.day);
+  final buckets = List.generate(4, (_) => <Map<String, dynamic>>[]);
+  for (final entry in entries) {
+    final time = DateTime.tryParse('${entry['updatedAt'] ?? ''}')?.toLocal();
+    final index = time == null
+        ? 3
+        : !time.isBefore(midnight)
+        ? 0
+        : !time.isBefore(DateTime(now.year, now.month, now.day - 1))
+        ? 1
+        : !time.isBefore(DateTime(now.year, now.month, now.day - 6))
+        ? 2
+        : 3;
+    buckets[index].add(entry);
+  }
+  for (final bucket in buckets) {
+    bucket.sort(
+      (a, b) => '${b['updatedAt'] ?? ''}'.compareTo('${a['updatedAt'] ?? ''}'),
+    );
+  }
+  const labels = ['今天', '昨天', '过去 7 天', '更早'];
+  return [
+    for (var i = 0; i < 4; i++)
+      if (buckets[i].isNotEmpty) AgentConversationGroup(labels[i], buckets[i]),
+  ];
+}
+
+class QuickItem {
+  const QuickItem(this.kind, this.id, this.title, this.description);
+  final String kind, id, title, description;
+}
+
+class AgentQuickMenu extends ChangeNotifier {
+  AgentQuickMenu(this.api, this.input, {this.canTrigger}) {
+    input.addListener(_changed);
+    _changed();
+  }
+  final ApiClient api;
+  final TextEditingController input;
+  final bool Function()? canTrigger;
+  QuickTrigger? trigger;
+  List<QuickItem> items = [];
+  int active = 0;
+  bool loading = false;
+  String? error, _dismissed;
+  Timer? _timer;
+  int _generation = 0;
+  bool _disposed = false;
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  void _changed() {
+    final next = canTrigger?.call() == false
+        ? null
+        : detectAgentQuickTrigger(input.value);
+    if (_dismissed != null && next?.key != _dismissed) _dismissed = null;
+    if (next == null || next.key == _dismissed) {
+      if (trigger != null || loading) {
+        trigger = null;
+        items = [];
+        loading = false;
+        _timer?.cancel();
+        _generation++;
+        _notify();
+      }
+      return;
+    }
+    if (trigger?.key == next.key &&
+        trigger?.query == next.query &&
+        trigger?.end == next.end) {
+      return;
+    }
+    trigger = next;
+    items = [];
+    active = 0;
+    loading = true;
+    error = null;
+    _timer?.cancel();
+    final generation = ++_generation;
+    _timer = Timer(
+      const Duration(milliseconds: 100),
+      () => _search(next, generation),
+    );
+    _notify();
+  }
+
+  Future<void> _search(QuickTrigger request, int generation) async {
+    try {
+      final List<QuickItem> found;
+      if (request.mode == QuickMode.skill) {
+        final all = agentList(
+          await api.get('/api/v1/agent/skills', query: {'enabled': true}),
+        );
+        final q = request.query.toLowerCase();
+        int score(Map<String, dynamic> item) {
+          final name = '${item['name'] ?? ''}'.toLowerCase(),
+              desc = '${item['description'] ?? ''}'.toLowerCase();
+          if (q.isEmpty) return 1;
+          if (name.startsWith(q)) return 100;
+          if (name.contains(q)) return 80;
+          var i = 0;
+          for (final rune in name.runes) {
+            if (i < q.length && String.fromCharCode(rune) == q[i]) i++;
+          }
+          if (i == q.length) return 60;
+          return desc.contains(q) ? 40 : 0;
+        }
+
+        final ranked =
+            all
+                .map((s) => (item: s, score: score(s)))
+                .where((e) => e.score > 0)
+                .toList()
+              ..sort((a, b) => b.score.compareTo(a.score));
+        found = [
+          for (final entry in ranked)
+            if (entry.item['id'] is String)
+              QuickItem(
+                'skill',
+                '${entry.item['id']}',
+                '${entry.item['name']}',
+                '${entry.item['description'] ?? ''}',
+              ),
+        ];
+      } else {
+        Future<List<Map<String, dynamic>>> pages() async {
+          if (request.query.isEmpty) {
+            return agentList(
+              await api.get('/api/v1/documents', query: {'limit': 6}),
+            );
+          }
+          return agentList(
+            await api.get(
+              '/api/v1/agent/context-documents',
+              query: {'q': request.query},
+            ),
+          );
+        }
+
+        Future<List<Map<String, dynamic>>> captures() async => agentList(
+          agentMap(
+            await api.get(
+              '/api/v1/captures',
+              query: {
+                'view': 'all',
+                'limit': 20,
+                if (request.query.isNotEmpty) 'q': request.query,
+              },
+            ),
+          )['items'],
+        );
+        final results = await Future.wait([
+          pages().then(
+            (v) => (v, true),
+            onError: (_) => (<Map<String, dynamic>>[], false),
+          ),
+          captures().then(
+            (v) => (v, true),
+            onError: (_) => (<Map<String, dynamic>>[], false),
+          ),
+        ]);
+        if (!results[0].$2 && !results[1].$2) throw StateError('未能读取上下文列表。');
+        found = [
+          for (final p in results[0].$1.take(6))
+            if (p['id'] is String)
+              QuickItem(
+                'document',
+                '${p['id']}',
+                '${p['title'] ?? '未命名'}',
+                '${p['snippet'] ?? ''}',
+              ),
+          for (final c in results[1].$1.take(4))
+            if (c['id'] is String)
+              QuickItem(
+                'capture',
+                '${c['id']}',
+                '${c['displayTitle'] ?? '未命名'}',
+                '${agentMap(c['enrichment'])['summary'] ?? agentMap(c['snapshot'])['description'] ?? c['rawText'] ?? ''}',
+              ),
+        ];
+      }
+      if (_disposed || generation != _generation) return;
+      items = found;
+      active = 0;
+      loading = false;
+      _notify();
+    } catch (e) {
+      if (_disposed || generation != _generation) return;
+      error = '$e';
+      loading = false;
+      _notify();
+    }
+  }
+
+  void move(int delta) {
+    if (items.isEmpty) return;
+    active = (active + delta) % items.length;
+    _notify();
+  }
+
+  void dismiss() {
+    final current = trigger;
+    if (current == null) return;
+    _dismissed = current.key;
+    trigger = null;
+    items = [];
+    loading = false;
+    _timer?.cancel();
+    _generation++;
+    _notify();
+  }
+
+  void consume() {
+    final current = trigger;
+    if (current == null) return;
+    _dismissed = current.key;
+    trigger = null;
+    items = [];
+    _timer?.cancel();
+    _generation++;
+    input.value = removeAgentQuickToken(input.value, current);
+    _notify();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _timer?.cancel();
+    _generation++;
+    input.removeListener(_changed);
+    super.dispose();
+  }
+}

@@ -62,6 +62,7 @@ export {
   repairMissingBlockIds,
 } from './tiptap/block-id';
 export { isNodeRangeSelection, NodeRangeSelection, selectedBlockRange } from './tiptap/block-range-selection';
+export { BlockTarget, type BlockTargetStorage } from './tiptap/block-target';
 export {
   Callout,
   type CalloutAttributes,

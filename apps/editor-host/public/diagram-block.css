@@ -1,0 +1,93 @@
+/* Warm Editorial Draw.io diagram block */
+.native-diagram {
+  box-sizing: border-box;
+  margin: 1em 0;
+  border: 1px solid var(--kb-line);
+  border-radius: var(--kb-radius-surface);
+  overflow: hidden;
+  background: var(--kb-surface);
+  box-shadow: var(--kb-shadow-card);
+  transition: border-color var(--kb-dur-fast) var(--kb-ease-out);
+}
+.native-diagram:hover {
+  border-color: var(--kb-line-strong);
+}
+
+.native-diagram-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  background: var(--kb-sidebar);
+  border-bottom: 1px solid var(--kb-line);
+  font-family: var(--kb-font-ui);
+  font-size: 13px;
+  color: var(--kb-fg);
+}
+.native-diagram-toolbar strong {
+  font-weight: 550;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.native-diagram-toolbar button {
+  height: 26px;
+  padding: 0 10px;
+  color: var(--kb-fg);
+  background: var(--kb-surface);
+  border: 1px solid var(--kb-line);
+  border-radius: var(--kb-radius-control);
+  font-family: var(--kb-font-ui);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--kb-dur-fast) var(--kb-ease-out),
+    border-color var(--kb-dur-fast) var(--kb-ease-out);
+}
+.native-diagram-toolbar button:hover:enabled {
+  background: var(--kb-hover);
+  border-color: var(--kb-line-strong);
+}
+.native-diagram-toolbar button:focus-visible {
+  outline: none;
+  border-color: var(--kb-primary);
+  box-shadow: 0 0 0 3px var(--kb-ring);
+}
+.native-diagram-toolbar button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+.native-diagram-canvas {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 176px;
+  overflow: auto;
+  padding: 14px 16px;
+  background-color: var(--kb-paper);
+  background-image: radial-gradient(var(--kb-line-strong) 1px, transparent 1px);
+  background-size: 14px 14px;
+}
+.native-diagram-canvas img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.native-diagram-canvas img + .native-diagram-placeholder {
+  display: none;
+}
+.native-diagram-placeholder {
+  color: var(--kb-fg-muted);
+  font-family: var(--kb-font-ui);
+  font-size: 13px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .native-diagram,
+  .native-diagram-toolbar button {
+    transition: none;
+  }
+}

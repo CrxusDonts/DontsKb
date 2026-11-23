@@ -1,0 +1,406 @@
+// Shares Flutter Material primitives with workspace screens.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:gpt_markdown/gpt_markdown.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../app/workspace_theme.dart';
+import '../../ui/core/ui_core.dart';
+
+/// Ensures [ShadTheme] is present in the widget tree even when a feature screen
+/// or dialog is pumped in isolation inside a bare [MaterialApp] in tests.
+Widget ensureAgentShadTheme(BuildContext context, {required Widget child}) {
+  if (ShadTheme.maybeOf(context) != null) {
+    return child;
+  }
+  return ShadTheme(
+    data: workspaceShadTheme(Theme.of(context).brightness),
+    child: child,
+  );
+}
+
+/// Validates and launches an external HTTP(S) (or optional `mailto:`) link.
+Future<bool> launchSafeExternalLink(
+  String? href, {
+  bool allowMailto = false,
+}) async {
+  final uri = href == null ? null : Uri.tryParse(href.trim());
+  if (uri == null) return false;
+  final allowed =
+      (allowMailto && uri.scheme == 'mailto') ||
+      (const {'http', 'https'}.contains(uri.scheme) &&
+          uri.host.isNotEmpty &&
+          uri.userInfo.isEmpty);
+  if (!allowed) return false;
+  try {
+    return await launchUrl(uri, mode: LaunchMode.externalApplication);
+  } on Exception {
+    return false;
+  }
+}
+
+/// Warm Editorial Markdown renderer powered by [GptMarkdown] with LaTeX,
+/// custom dark-header code blocks (language label + copy button), and safe
+/// external link launching.
+class AgentMarkdownView extends StatelessWidget {
+  const AgentMarkdownView({
+    super.key,
+    required this.data,
+    this.isStreaming = false,
+    this.compact = false,
+    this.allowMailto = false,
+    this.onLinkLaunchFailed,
+  });
+
+  final String data;
+  final bool isStreaming;
+  final bool compact;
+  final bool allowMailto;
+  final VoidCallback? onLinkLaunchFailed;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final bodyStyle = compact
+        ? kb.uiTextStyle(fontSize: 14, height: 1.7, color: kb.fg)
+        : kb.uiTextStyle(fontSize: 16, height: 1.8, color: kb.fg);
+
+    return GptMarkdown(
+      data,
+      isStreaming: isStreaming,
+      useDollarSignsForLatex: true,
+      style: bodyStyle,
+      inlineCodeStyle: InlineCodeStyle(
+        fontFamily: kb.fontMono,
+        fontFamilyFallback: kb.fontMonoFallback,
+        color: kb.tintFg,
+        backgroundColor: kb.subtle,
+        borderColor: kb.line,
+        borderRadius: Radius.circular(kb.radiusMenuItem),
+      ),
+      onLinkTap: (url, _) async {
+        final opened = await launchSafeExternalLink(
+          url,
+          allowMailto: allowMailto,
+        );
+        if (!opened) onLinkLaunchFailed?.call();
+      },
+      imageBuilder: (context, imageUrl, width, height) => Text(
+        '[图片]',
+        style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
+      ),
+      codeBuilder: (context, name, code, closed) =>
+          _AgentCodeBlock(language: name, code: code, closed: closed),
+    );
+  }
+}
+
+class _AgentCodeBlock extends StatefulWidget {
+  const _AgentCodeBlock({
+    required this.language,
+    required this.code,
+    required this.closed,
+  });
+
+  final String language;
+  final String code;
+  final bool closed;
+
+  @override
+  State<_AgentCodeBlock> createState() => _AgentCodeBlockState();
+}
+
+class _AgentCodeBlockState extends State<_AgentCodeBlock> {
+  bool _copied = false;
+
+  Future<void> _copy() async {
+    try {
+      await Clipboard.setData(ClipboardData(text: widget.code));
+      if (!mounted) return;
+      setState(() => _copied = true);
+      Future<void>.delayed(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _copied = false);
+      });
+    } on PlatformException {
+      // Clipboard errors stay silent inside passive code blocks.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final label = widget.language.trim().isEmpty
+        ? 'text'
+        : widget.language.trim();
+
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 10),
+      decoration: BoxDecoration(
+        color: kb.codeBg,
+        borderRadius: kb.borderRadiusSurface,
+        border: Border.all(color: kb.codeHead),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Container(
+            color: kb.codeHead,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Row(
+              children: <Widget>[
+                Text(
+                  label,
+                  style: kb.monoTextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w500,
+                    color: kb.codeMuted,
+                  ),
+                ),
+                const Spacer(),
+                Tooltip(
+                  message: _copied ? '已复制代码' : '复制代码',
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _copy,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Icon(
+                              _copied ? LucideIcons.check : LucideIcons.copy,
+                              size: 13,
+                              color: _copied ? kb.success : kb.codeMuted,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              _copied ? '已复制' : '复制',
+                              style: kb.uiTextStyle(
+                                fontSize: 11.5,
+                                color: _copied ? kb.success : kb.codeMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.all(14),
+            child: Text(
+              widget.code,
+              style: kb.monoTextStyle(
+                fontSize: 13,
+                height: 1.6,
+                color: kb.codeFg,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Editorial semantic banner replacing heavy Material [MaterialBanner]s.
+class AgentStatusBanner extends StatelessWidget {
+  const AgentStatusBanner({
+    super.key,
+    required this.message,
+    this.tone = KbStatusTone.danger,
+    this.action,
+    this.margin = const EdgeInsets.fromLTRB(16, 8, 16, 4),
+  });
+
+  final String message;
+  final KbStatusTone tone;
+  final Widget? action;
+  final EdgeInsetsGeometry margin;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final (bg, fg, border, icon) = switch (tone) {
+      KbStatusTone.danger => (
+        kb.dangerTint,
+        kb.danger,
+        kb.danger.withValues(alpha: 0.25),
+        LucideIcons.circleAlert,
+      ),
+      KbStatusTone.warning => (
+        kb.warningTint,
+        kb.warning,
+        kb.warning.withValues(alpha: 0.28),
+        LucideIcons.triangleAlert,
+      ),
+      KbStatusTone.success => (
+        kb.successTint,
+        kb.success,
+        kb.success.withValues(alpha: 0.28),
+        LucideIcons.circleCheck,
+      ),
+      KbStatusTone.primary => (
+        kb.tint,
+        kb.tintFg,
+        kb.primary.withValues(alpha: 0.25),
+        LucideIcons.info,
+      ),
+      KbStatusTone.neutral => (
+        kb.subtle,
+        kb.fgMuted,
+        kb.line,
+        LucideIcons.info,
+      ),
+    };
+
+    return Container(
+      margin: margin,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: kb.borderRadiusSurface,
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(icon, size: 15, color: fg),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: kb.uiTextStyle(fontSize: 12.5, height: 1.45, color: fg),
+            ),
+          ),
+          if (action case final trailing?) ...<Widget>[
+            const SizedBox(width: 8),
+            trailing,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Maps backend Agent task status strings to Warm Editorial copy and tones.
+({String label, KbStatusTone tone, bool showDot, bool breathing})
+agentTaskStatusMeta(Object? status) {
+  return switch (status) {
+    'queued' => (
+      label: '排队中',
+      tone: KbStatusTone.neutral,
+      showDot: true,
+      breathing: false,
+    ),
+    'running' => (
+      label: '执行中',
+      tone: KbStatusTone.success,
+      showDot: true,
+      breathing: true,
+    ),
+    'stopping' => (
+      label: '正在停止',
+      tone: KbStatusTone.warning,
+      showDot: true,
+      breathing: true,
+    ),
+    'waiting_confirmation' => (
+      label: '等待确认',
+      tone: KbStatusTone.warning,
+      showDot: true,
+      breathing: false,
+    ),
+    'completed' => (
+      label: '已完成',
+      tone: KbStatusTone.success,
+      showDot: false,
+      breathing: false,
+    ),
+    'blocked' => (
+      label: '已暂停',
+      tone: KbStatusTone.warning,
+      showDot: true,
+      breathing: false,
+    ),
+    'cancelled' => (
+      label: '已停止',
+      tone: KbStatusTone.neutral,
+      showDot: false,
+      breathing: false,
+    ),
+    _ => (
+      label: '$status',
+      tone: KbStatusTone.neutral,
+      showDot: false,
+      breathing: false,
+    ),
+  };
+}
+
+/// Maps backend Agent proposal status strings to Warm Editorial copy and tones.
+({String label, KbStatusTone tone}) agentProposalStatusMeta(Object? status) {
+  return switch (status) {
+    'pending' => (label: '待确认', tone: KbStatusTone.warning),
+    'applied' => (label: '已应用', tone: KbStatusTone.success),
+    'rejected' => (label: '已拒绝', tone: KbStatusTone.neutral),
+    'expired' => (label: '已过期', tone: KbStatusTone.neutral),
+    'cancelled' => (label: '已取消', tone: KbStatusTone.neutral),
+    'conflicted' => (label: '存在冲突', tone: KbStatusTone.danger),
+    'executing' => (label: '处理中', tone: KbStatusTone.primary),
+    'unknown' => (label: '结果未知', tone: KbStatusTone.warning),
+    _ => (label: '${status ?? ''}', tone: KbStatusTone.neutral),
+  };
+}
+
+/// Quiet Warm Editorial skeleton block replacing jarring linear progress bars.
+class AgentLoadingPlaceholder extends StatelessWidget {
+  const AgentLoadingPlaceholder({
+    super.key,
+    this.lines = 2,
+    this.padding = const EdgeInsets.symmetric(vertical: 8),
+  });
+
+  final int lines;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    return Padding(
+      padding: padding,
+      child: KbSkeleton(
+        enabled: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            for (var i = 0; i < lines; i++) ...<Widget>[
+              Container(
+                height: 12,
+                width: i == lines - 1 ? 140 : double.infinity,
+                decoration: BoxDecoration(
+                  color: kb.subtle,
+                  borderRadius: kb.borderRadiusMenuItem,
+                ),
+              ),
+              if (i < lines - 1) const SizedBox(height: 8),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

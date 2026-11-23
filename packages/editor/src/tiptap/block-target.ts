@@ -1,4 +1,4 @@
-import { Decoration, Extension } from '@tiptap/react';
+import { Decoration, Extension } from '@tiptap/core';
 
 export interface BlockTargetStorage {
   targetBlockId: string | null;
