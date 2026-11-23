@@ -1,0 +1,139 @@
+import 'package:dio/dio.dart';
+import 'package:dontskb_client/data/api_client.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('sends a bearer only to the configured API and unwraps data', () async {
+    final dio = Dio();
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          expect(options.uri.host, 'kb.invalid');
+          expect(options.headers['Authorization'], 'Bearer test-token');
+          expect(options.followRedirects, isFalse);
+          handler.resolve(
+            Response(
+              requestOptions: options,
+              statusCode: 200,
+              data: {
+                'code': 'success',
+                'data': {'value': 1},
+              },
+            ),
+          );
+        },
+      ),
+    );
+    final api = ApiClient(
+      origin: Uri.parse('https://kb.invalid'),
+      bearer: () => 'test-token',
+      dio: dio,
+    );
+    expect(await api.get('/api/v1/auth/me'), {'value': 1});
+    await expectLater(
+      api.get('https://other.invalid/api/v1/auth/me'),
+      throwsArgumentError,
+    );
+  });
+
+  test('retains HTTP status and stable error code', () async {
+    final dio = Dio();
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) => handler.resolve(
+          Response(
+            requestOptions: options,
+            statusCode: 409,
+            data: {'code': 'revision_conflict', 'desc': '版本冲突', 'data': null},
+          ),
+        ),
+      ),
+    );
+    final api = ApiClient(origin: Uri.parse('https://kb.invalid'), dio: dio);
+    await expectLater(
+      api.put('/api/v1/documents/1', data: {}),
+      throwsA(
+        isA<ApiException>()
+            .having((e) => e.statusCode, 'status', 409)
+            .having((e) => e.code, 'code', 'revision_conflict'),
+      ),
+    );
+  });
+
+  test('archive downloads authenticate an origin-bound binary POST', () async {
+    final dio = Dio();
+    var mimeType = 'application/zip';
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          expect(options.uri.host, 'kb.invalid');
+          expect(options.method, 'POST');
+          expect(options.headers['Authorization'], 'Bearer test-token');
+          expect(options.headers['Accept'], 'application/zip');
+          expect(options.followRedirects, isFalse);
+          expect(options.responseType, ResponseType.bytes);
+          expect(options.data, {
+            'documentIds': ['test-document'],
+          });
+          handler.resolve(
+            Response<List<int>>(
+              requestOptions: options,
+              statusCode: 200,
+              headers: Headers.fromMap({
+                'content-type': [mimeType],
+              }),
+              data: [80, 75, 3, 4],
+            ),
+          );
+        },
+      ),
+    );
+    final api = ApiClient(
+      origin: Uri.parse('https://kb.invalid'),
+      bearer: () => 'test-token',
+      dio: dio,
+    );
+    Future<List<int>> download() => api.postBytes(
+      '/api/v1/exchange/exports',
+      expectedContentType: 'application/zip',
+      data: {
+        'documentIds': ['test-document'],
+      },
+    );
+
+    expect(await download(), [80, 75, 3, 4]);
+    mimeType = 'text/html';
+    await expectLater(download(), throwsA(isA<ApiException>()));
+  });
+
+  test(
+    'bounded binary reads stop when actual streamed bytes exceed the limit',
+    () async {
+      final dio = Dio();
+      var returnedBytes = [1, 2];
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            expect(options.responseType, ResponseType.stream);
+            expect(options.headers['Accept'], '*/*');
+            handler.resolve(
+              Response<ResponseBody>(
+                requestOptions: options,
+                statusCode: 200,
+                data: ResponseBody.fromBytes(returnedBytes, 200),
+              ),
+            );
+          },
+        ),
+      );
+      final api = ApiClient(origin: Uri.parse('https://kb.invalid'), dio: dio);
+      const path = '/api/v1/assets/test/content';
+      expect(await api.getBytesBounded(path, 2), [1, 2]);
+      returnedBytes = [1, 2, 3];
+      await expectLater(
+        api.getBytesBounded(path, 2),
+        throwsA(isA<ApiException>()),
+      );
+    },
+  );
+}

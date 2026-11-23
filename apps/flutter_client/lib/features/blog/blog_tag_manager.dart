@@ -1,0 +1,828 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
+
+import '../../app/workspace_theme.dart';
+import '../../ui/core/ui_core.dart';
+import 'blog_api.dart';
+
+class BlogTagManager extends StatefulWidget {
+  const BlogTagManager({
+    super.key,
+    required this.api,
+    required this.blocked,
+    required this.onBusyChanged,
+    required this.onNeedsRefreshChanged,
+    required this.onChanged,
+  });
+  final BlogApi api;
+  final bool blocked;
+  final ValueChanged<bool> onBusyChanged;
+  final ValueChanged<bool> onNeedsRefreshChanged;
+  final Future<void> Function() onChanged;
+  @override
+  State<BlogTagManager> createState() => _BlogTagManagerState();
+}
+
+class _BlogTagManagerState extends State<BlogTagManager>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+  final query = TextEditingController();
+  final rename = TextEditingController();
+  final _mergeSelectController = ShadSelectController<String>();
+  List<dynamic> tags = [];
+  List<dynamic> posts = [];
+  int page = 1, total = 0, postPage = 1, postTotal = 0;
+  bool busy = false, needsRefresh = false;
+  String? error, selectedSlug, selectedName, action, mergeSlug;
+  bool noticeSuccess = false;
+  int generation = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCatalog();
+  }
+
+  @override
+  void didUpdateWidget(covariant BlogTagManager oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.api.api != widget.api.api) {
+      selectedSlug = null;
+      selectedName = null;
+      action = null;
+      posts = [];
+      tags = [];
+      page = 1;
+      needsRefresh = false;
+      mergeSlug = null;
+      _mergeSelectController.value = {};
+      _loadCatalog();
+    }
+  }
+
+  Widget _wrapShad(BuildContext context, Widget child) {
+    if (ShadTheme.maybeOf(context) != null) return child;
+    return ShadTheme(
+      data: workspaceShadTheme(Theme.of(context).brightness),
+      child: child,
+    );
+  }
+
+  Future<void> _loadCatalog() async {
+    final token = ++generation;
+    setState(() {
+      busy = true;
+      error = null;
+      noticeSuccess = false;
+    });
+
+    try {
+      final result = await widget.api.tagPage(
+        query: query.text.trim(),
+        page: page,
+      );
+      if (mounted && token == generation) {
+        setState(() {
+          tags = result['items'] as List;
+          total = result['total'] as int;
+          if (mergeSlug != null &&
+              !tags.whereType<Map>().any((tag) => tag['slug'] == mergeSlug)) {
+            mergeSlug = null;
+            _mergeSelectController.value = {};
+          }
+        });
+      }
+    } catch (e) {
+      if (mounted && token == generation) {
+        setState(() {
+          error = '读取标签失败：$e';
+          noticeSuccess = false;
+        });
+      }
+    } finally {
+      if (mounted && token == generation) {
+        setState(() => busy = false);
+      }
+    }
+  }
+
+  Future<void> _open(Map raw, String kind) async {
+    if (busy || widget.blocked || needsRefresh) return;
+    setState(() {
+      selectedSlug = raw['slug'] as String;
+      selectedName = raw['name'] as String;
+      rename.text = selectedName!;
+      action = kind;
+      postPage = 1;
+      posts = [];
+      mergeSlug = null;
+      _mergeSelectController.value = {};
+    });
+    await _loadPosts();
+  }
+
+  Future<void> _loadPosts() async {
+    if (selectedSlug == null) return;
+    setState(() {
+      busy = true;
+      error = null;
+      noticeSuccess = false;
+    });
+
+    try {
+      final result = await widget.api.posts(
+        tag: selectedSlug,
+        page: postPage,
+        pageSize: 100,
+      );
+      if (mounted) {
+        setState(() {
+          posts = result['items'] as List;
+          postTotal = result['total'] as int;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          error = '读取关联文章失败：$e';
+          noticeSuccess = false;
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => busy = false);
+      }
+    }
+  }
+
+  Future<void> _refresh() async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+      noticeSuccess = false;
+    });
+
+    try {
+      final catalog = await widget.api.tagPage(
+        query: query.text.trim(),
+        page: page,
+      );
+      final association = selectedSlug == null
+          ? null
+          : await widget.api.posts(
+              tag: selectedSlug,
+              page: postPage,
+              pageSize: 100,
+            );
+      if (mounted) {
+        setState(() {
+          tags = catalog['items'] as List;
+          total = catalog['total'] as int;
+          if (association != null) {
+            posts = association['items'] as List;
+            postTotal = association['total'] as int;
+          }
+          needsRefresh = false;
+          error = '已重新读取，请核对当前文章后再操作。';
+          noticeSuccess = true;
+        });
+      }
+      widget.onNeedsRefreshChanged(false);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          error = '重新读取失败：$e';
+          noticeSuccess = false;
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => busy = false);
+      }
+    }
+  }
+
+  Future<void> _submit() async {
+    if (busy ||
+        widget.blocked ||
+        needsRefresh ||
+        selectedSlug == null ||
+        posts.isEmpty ||
+        action == null ||
+        action == 'inspect') {
+      return;
+    }
+    Map<String, String>? replacement;
+    if (action == 'rename') {
+      final name = rename.text.trim();
+      if (name.isEmpty || name.runes.length > 50) {
+        setState(() {
+          error = '名称须为 1 至 50 个字符。';
+          noticeSuccess = false;
+        });
+        return;
+      }
+      replacement = {'name': name, 'slug': selectedSlug!};
+    } else if (action == 'merge') {
+      final matches = tags
+          .whereType<Map>()
+          .where((t) => t['slug'] == mergeSlug && t['slug'] != selectedSlug)
+          .toList();
+      if (matches.isEmpty) {
+        setState(() {
+          error = '请选择目标标签。';
+          noticeSuccess = false;
+        });
+        return;
+      }
+      replacement = {
+        'name': matches.first['name'] as String,
+        'slug': matches.first['slug'] as String,
+      };
+    }
+    final kb = context.kb;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierColor: kb.scrim,
+      builder: (dialogContext) => _wrapShad(
+        dialogContext,
+        ShadDialog.alert(
+          title: const Text('确认修改标签？'),
+          description: Text('将修改本批 ${posts.length} 篇文章的发布草稿，已公开版本需重新发布后才会改变。'),
+          actions: <Widget>[
+            ShadButton.outline(
+              size: ShadButtonSize.sm,
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('取消'),
+            ),
+            action == 'remove'
+                ? ShadButton.destructive(
+                    size: ShadButtonSize.sm,
+                    onPressed: () => Navigator.pop(dialogContext, true),
+                    child: const Text('确认修改'),
+                  )
+                : ShadButton(
+                    size: ShadButtonSize.sm,
+                    onPressed: () => Navigator.pop(dialogContext, true),
+                    child: const Text('确认修改'),
+                  ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      busy = true;
+      error = null;
+      noticeSuccess = false;
+    });
+    widget.onBusyChanged(true);
+    try {
+      await widget.api.changeTags(
+        slug: selectedSlug!,
+        replacement: replacement,
+        posts: [
+          for (final post in posts)
+            {'id': post['id'], 'baseRevision': post['revision']},
+        ],
+      );
+      await widget.onChanged();
+      final catalog = await widget.api.tagPage(
+        query: query.text.trim(),
+        page: page,
+      );
+      final association = await widget.api.posts(
+        tag: selectedSlug,
+        page: postPage,
+        pageSize: 100,
+      );
+      if (mounted) {
+        setState(() {
+          tags = catalog['items'] as List;
+          total = catalog['total'] as int;
+          posts = association['items'] as List;
+          postTotal = association['total'] as int;
+          error = '本批发布草稿已更新，请核对剩余文章。';
+          noticeSuccess = true;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          needsRefresh = true;
+          error = '修改结果未确认或修订冲突，请先重新读取并核对：$e';
+          noticeSuccess = false;
+        });
+      }
+      widget.onNeedsRefreshChanged(true);
+    } finally {
+      if (mounted) {
+        setState(() => busy = false);
+        widget.onBusyChanged(false);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    generation++;
+    query.dispose();
+    rename.dispose();
+    _mergeSelectController.dispose();
+    super.dispose();
+  }
+
+  Widget _noticeBox(
+    BuildContext context, {
+    required String text,
+    required KbStatusTone tone,
+    Widget? actionWidget,
+  }) {
+    final kb = context.kb;
+    final (Color bg, Color fg, Color border, IconData icon) = switch (tone) {
+      KbStatusTone.danger => (
+        kb.dangerTint,
+        kb.danger,
+        kb.danger.withValues(alpha: 0.28),
+        LucideIcons.circleAlert,
+      ),
+      KbStatusTone.warning => (
+        kb.warningTint,
+        kb.warning,
+        kb.warning.withValues(alpha: 0.28),
+        LucideIcons.triangleAlert,
+      ),
+      KbStatusTone.success => (
+        kb.successTint,
+        kb.success,
+        kb.success.withValues(alpha: 0.28),
+        LucideIcons.circleCheck,
+      ),
+      _ => (kb.subtle, kb.fgMuted, kb.line, LucideIcons.info),
+    };
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: kb.borderRadiusSurface,
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(icon, size: 15, color: fg),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: kb.uiTextStyle(fontSize: 12.5, height: 1.45, color: fg),
+            ),
+          ),
+          if (actionWidget != null) ...<Widget>[
+            const SizedBox(width: 10),
+            actionWidget,
+          ],
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final kb = context.kb;
+    final interactive = !busy && !widget.blocked && !needsRefresh;
+    final mergeCandidates = tags
+        .whereType<Map>()
+        .where((tag) => tag['slug'] != selectedSlug)
+        .toList();
+
+    return _wrapShad(
+      context,
+      SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text(
+                  '标签管理',
+                  style: kb.uiTextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                    color: kb.fg,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '标签变更只修改发布草稿；公开文章需重新发布。',
+                  style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
+                ),
+                const SizedBox(height: 16),
+                if (widget.blocked)
+                  _noticeBox(
+                    context,
+                    text: '请先保存或放弃当前未保存表单。',
+                    tone: KbStatusTone.warning,
+                  ),
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: ShadInput(
+                        controller: query,
+                        leading: Icon(
+                          LucideIcons.search,
+                          size: 14,
+                          color: kb.fgFaint,
+                        ),
+                        placeholder: const Text('搜索标签'),
+                        onSubmitted: (_) {
+                          page = 1;
+                          _loadCatalog();
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Tooltip(
+                      message: '搜索标签',
+                      child: ShadButton.outline(
+                        size: ShadButtonSize.sm,
+                        enabled: !busy,
+                        onPressed: busy
+                            ? null
+                            : () {
+                                page = 1;
+                                _loadCatalog();
+                              },
+                        leading: const Icon(LucideIcons.search, size: 13),
+                        child: const Text('搜索'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                if (error != null)
+                  _noticeBox(
+                    context,
+                    text: error!,
+                    tone: needsRefresh
+                        ? KbStatusTone.warning
+                        : noticeSuccess
+                        ? KbStatusTone.success
+                        : KbStatusTone.danger,
+                    actionWidget: needsRefresh
+                        ? ShadButton(
+                            size: ShadButtonSize.sm,
+                            enabled: !busy,
+                            onPressed: busy ? null : _refresh,
+                            child: const Text('重新读取并核对'),
+                          )
+                        : null,
+                  ),
+                if (busy && tags.isEmpty)
+                  KbSkeleton(
+                    enabled: true,
+                    child: SettingsGroup(
+                      title: '全部标签',
+                      children: <Widget>[
+                        for (var i = 0; i < 3; i++)
+                          const SettingsRow(
+                            title: '#标签加载中',
+                            description: 'tag-slug · 3 篇',
+                            trailing: SizedBox(width: 88, height: 26),
+                          ),
+                      ],
+                    ),
+                  )
+                else if (tags.isEmpty)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 14),
+                    decoration: BoxDecoration(
+                      color: kb.surface,
+                      borderRadius: kb.borderRadiusGroup,
+                      border: Border.all(color: kb.line),
+                    ),
+                    child: const KbEmptyState(
+                      icon: LucideIcons.tag,
+                      title: '暂无标签',
+                      description: '在文章发布资料中添加标签后，会显示在这里。',
+                    ),
+                  )
+                else
+                  SettingsGroup(
+                    title: '标签目录',
+                    children: <Widget>[
+                      for (final raw in tags.whereType<Map>())
+                        SettingsRow(
+                          key: ValueKey('blog-tag-${raw['slug']}'),
+                          leading: Icon(
+                            LucideIcons.hash,
+                            size: 15,
+                            color: selectedSlug == raw['slug']
+                                ? kb.primary
+                                : kb.fgMuted,
+                          ),
+                          title: '#${raw['name']}',
+                          description: '${raw['slug']} · ${raw['count']} 篇',
+                          onTap: interactive
+                              ? () => _open(raw, 'inspect')
+                              : null,
+                          trailing: Wrap(
+                            spacing: 4,
+                            children: <Widget>[
+                              Tooltip(
+                                message: '查看关联文章',
+                                child: ShadButton.ghost(
+                                  size: ShadButtonSize.sm,
+                                  enabled: interactive,
+                                  onPressed: interactive
+                                      ? () => _open(raw, 'inspect')
+                                      : null,
+                                  child: const Text('关联文章'),
+                                ),
+                              ),
+                              Tooltip(
+                                message: '重命名',
+                                child: ShadButton.ghost(
+                                  size: ShadButtonSize.sm,
+                                  enabled: interactive,
+                                  onPressed: interactive
+                                      ? () => _open(raw, 'rename')
+                                      : null,
+                                  child: const Text('重命名'),
+                                ),
+                              ),
+                              Tooltip(
+                                message: '合并',
+                                child: ShadButton.ghost(
+                                  size: ShadButtonSize.sm,
+                                  enabled: interactive,
+                                  onPressed: interactive
+                                      ? () => _open(raw, 'merge')
+                                      : null,
+                                  child: const Text('合并'),
+                                ),
+                              ),
+                              Tooltip(
+                                message: '移除',
+                                child: ShadButton.ghost(
+                                  size: ShadButtonSize.sm,
+                                  enabled: interactive,
+                                  foregroundColor: kb.danger,
+                                  hoverForegroundColor: kb.danger,
+                                  onPressed: interactive
+                                      ? () => _open(raw, 'remove')
+                                      : null,
+                                  child: const Text('移除'),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                Row(
+                  children: <Widget>[
+                    Text(
+                      '共 $total 个标签',
+                      style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                    ),
+                    const Spacer(),
+                    ShadButton.outline(
+                      size: ShadButtonSize.sm,
+                      enabled: !busy && page > 1,
+                      onPressed: busy || page <= 1
+                          ? null
+                          : () {
+                              page--;
+                              _loadCatalog();
+                            },
+                      child: const Text('上一页'),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Text(
+                        '$page',
+                        style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                      ),
+                    ),
+                    ShadButton.outline(
+                      size: ShadButtonSize.sm,
+                      enabled: !busy && page * 50 < total,
+                      onPressed: busy || page * 50 >= total
+                          ? null
+                          : () {
+                              page++;
+                              _loadCatalog();
+                            },
+                      child: const Text('下一页'),
+                    ),
+                  ],
+                ),
+                if (selectedSlug != null) ...<Widget>[
+                  const SizedBox(height: 20),
+                  SettingsGroup(
+                    title: '#$selectedName · 关联文章',
+                    trailing: Tooltip(
+                      message: '关闭关联文章',
+                      child: ShadButton.ghost(
+                        height: 24,
+                        width: 24,
+                        padding: EdgeInsets.zero,
+                        enabled: !busy,
+                        onPressed: busy
+                            ? null
+                            : () => setState(() {
+                                selectedSlug = null;
+                                action = null;
+                                posts = [];
+                              }),
+                        child: Icon(LucideIcons.x, size: 14, color: kb.fgMuted),
+                      ),
+                    ),
+                    children: <Widget>[
+                      if (action == 'rename')
+                        Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              Text(
+                                '新名称（网址标识保持不变）',
+                                style: kb.uiTextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: kb.fg,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              ShadInput(
+                                controller: rename,
+                                maxLength: 50,
+                                placeholder: const Text('输入新标签名称'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (action == 'merge')
+                        Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              Text(
+                                '目标标签（当前目录页）',
+                                style: kb.uiTextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: kb.fg,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              ShadSelect<String>(
+                                controller: _mergeSelectController,
+                                initialValue: mergeSlug,
+                                placeholder: const Text('选择目标标签'),
+                                onChanged: (v) => setState(() => mergeSlug = v),
+                                selectedOptionBuilder: (context, value) {
+                                  final matched = mergeCandidates.where(
+                                    (tag) => tag['slug'] == value,
+                                  );
+                                  final label = matched.isNotEmpty
+                                      ? '${matched.first['name']}'
+                                      : value;
+                                  return Text(label);
+                                },
+                                options: <Widget>[
+                                  for (final tag in mergeCandidates)
+                                    ShadOption<String>(
+                                      value: tag['slug'] as String,
+                                      child: Text('${tag['name']}'),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (action == 'remove')
+                        Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Text(
+                            '将从当前批次文章中移除此标签。',
+                            style: kb.uiTextStyle(
+                              fontSize: 12.5,
+                              color: kb.warning,
+                            ),
+                          ),
+                        ),
+                      if (posts.isEmpty && !busy)
+                        const Padding(
+                          padding: EdgeInsets.all(14),
+                          child: Text('当前批次没有关联文章。'),
+                        )
+                      else
+                        for (final item in posts)
+                          SettingsRow(
+                            leading: Icon(
+                              LucideIcons.fileText,
+                              size: 14,
+                              color: kb.fgMuted,
+                            ),
+                            title: '${item['metadata']['title']}',
+                            trailing: KbStatusPill(
+                              label: '修订 ${item['revision']}',
+                              tone: KbStatusTone.neutral,
+                            ),
+                          ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            Text(
+                              '共 $postTotal 篇',
+                              style: kb.uiTextStyle(
+                                fontSize: 12,
+                                color: kb.fgMuted,
+                              ),
+                            ),
+                            const Spacer(),
+                            ShadButton.outline(
+                              size: ShadButtonSize.sm,
+                              enabled: !busy && postPage > 1,
+                              onPressed: busy || postPage <= 1
+                                  ? null
+                                  : () {
+                                      postPage--;
+                                      _loadPosts();
+                                    },
+                              child: const Text('上一批'),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
+                              child: Text(
+                                '$postPage',
+                                style: kb.uiTextStyle(
+                                  fontSize: 12,
+                                  color: kb.fgMuted,
+                                ),
+                              ),
+                            ),
+                            ShadButton.outline(
+                              size: ShadButtonSize.sm,
+                              enabled: !busy && postPage * 100 < postTotal,
+                              onPressed: busy || postPage * 100 >= postTotal
+                                  ? null
+                                  : () {
+                                      postPage++;
+                                      _loadPosts();
+                                    },
+                              child: const Text('下一批'),
+                            ),
+                            if (action != 'inspect') ...<Widget>[
+                              const SizedBox(width: 12),
+                              action == 'remove'
+                                  ? ShadButton.destructive(
+                                      size: ShadButtonSize.sm,
+                                      enabled: interactive && posts.isNotEmpty,
+                                      onPressed: !interactive || posts.isEmpty
+                                          ? null
+                                          : _submit,
+                                      child: const Text('移除此批标签'),
+                                    )
+                                  : ShadButton(
+                                      size: ShadButtonSize.sm,
+                                      enabled: interactive && posts.isNotEmpty,
+                                      onPressed: !interactive || posts.isEmpty
+                                          ? null
+                                          : _submit,
+                                      child: Text(
+                                        action == 'merge'
+                                            ? '合并此批标签'
+                                            : '重命名此批标签',
+                                      ),
+                                    ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

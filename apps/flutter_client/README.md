@@ -1,0 +1,95 @@
+# DontsKb Flutter macOS
+
+全新安装版，知识库、收集箱、博客管理与 Agent 接入当前 Java API。界面遵循 Warm Editorial 设计系统，采用 `shadcn_ui`、`skeletonizer`、`multi_split_view` 与 `flutter_animate` 构建统一可调宽侧栏、沉浸式 macOS 原生透明标题栏及基础交互控件；正文使用随应用打包的 Tiptap（文档标题与正文同容器滚动，位于 `apps/editor-host`），Agent 对话使用原生滚动流与 `gpt_markdown` 流式渲染。HTTP 会话在新 bundle ID 的 Keychain 命名空间下保存。未保存内容只存在当前窗口的内存里。
+
+## 本地开发
+
+开发使用 `.flutter-version` 固定的 Flutter 3.50.1、Xcode 和仓库固定的 Node/Corepack pnpm。先在仓库根目录打包编辑器和博客发布预览，再进入本目录。
+
+```sh
+corepack pnpm install --frozen-lockfile
+corepack pnpm --filter @dontskb/editor-host build
+corepack pnpm --filter @dontskb/blog build:desktop-preview
+cd apps/flutter_client
+flutter pub get
+flutter run -d macos
+```
+
+默认 Java origin 为 `https://kb.ddonts.com`。隔离 Debug 联调可在运行命令后加 `--dart-define=DONTSKB_API_ORIGIN=http://127.0.0.1:8080`。Release 要求 HTTPS。公共接口以 [Java OpenAPI](../../backend/backend-app/src/main/resources/static/openapi.yaml) 为准。Dart 生成器目前有 [探针记录的契约和生成问题](tool/openapi_probe/README.md)，当前由 Dio 适配器校验响应并按功能解析数据。
+
+更新平台桥后重新生成再格式化。
+
+```sh
+dart run pigeon --input pigeons/editor.dart
+dart format lib/platform/editor_messages.g.dart pigeons/editor.dart
+```
+
+## 验证
+
+```sh
+dart format --output=none --set-exit-if-changed lib test integration_test pigeons
+flutter analyze --no-pub
+flutter test --no-pub test
+flutter test --no-pub integration_test/editor_test.dart -d macos
+flutter build macos --release --no-pub
+```
+
+如需验证官方 Draw.io 画布在真实 macOS WKWebView 中可打开，可联网运行下列用例。该用例只载入一个空白画布。[Draw.io 嵌入协议](https://www.drawio.com/docs/reference/embed-mode/)
+
+```sh
+flutter test --no-pub integration_test/editor_test.dart -d macos \
+  --dart-define=DONTS_TEST_DRAWIO_LIVE=true
+```
+
+在仓库根目录运行以下命令，验证编辑器查找替换、表格、选区和 Agent 回答插入等操作。
+
+```sh
+corepack pnpm --filter @dontskb/editor-host build
+corepack pnpm --filter @dontskb/editor-host exec playwright install chromium webkit
+corepack pnpm --filter @dontskb/editor-host test
+corepack pnpm --filter @dontskb/editor-host test --browser=webkit
+```
+
+真实 Java 集成需要已构建的 JAR 和 Docker。脚本为本轮测试创建带标识的临时 PostgreSQL、Redis、S3、隔离账号和合成模型服务，结束后仅清理本轮资源。Keychain 使用测试替身。测试验证应用协议和真实 WKWebView 桥接，物理中文输入法和 VoiceOver 需要人工实机验证。
+
+```sh
+python3 scripts/test_java_workspace.py \
+  --jar ../../backend/backend-app/target/donts-backend.jar \
+  --flutter "$(command -v flutter)"
+```
+
+可加 `--blog` 单独验收博客发布和撤回。用例从 macOS 的「博客管理」发布临时站点和文章，并匿名读取公开页面、图片和授权下载。重开预览后核对站点名、首次发布日期和首页最近文章。将测试文章的源文档移到回收站后，从「已发布」筛选直接撤回，再到「已撤回」核对文章与匿名资源响应。
+
+可加 `--capture-inbox` 单独验收收集箱卡片、「随便看看」和展开收集。用例在列表核对最新追记、筛选后换一批，再从行内展开收集，验证自定义标题、原文和首条追记。
+
+可加 `--document-export` 单独验收文章菜单「导出此页」。用例在真实 macOS 客户端修改标题、勾选子页面并保存 ZIP。文件选择器使用测试替身指定隔离路径，脚本检查 ZIP 内的最新标题、页面层级、Markdown、Tiptap 正文和私有附件原始字节。
+
+可加 `--workspace-search` 单独验收全局搜索。用例从正文命中结果进入只读预览，核对上级路径和目标块，再打开完整文章。随后在搜索中用新关键词创建顶层页面，从隔离 Java 回读标题。
+
+可加 `--agent-input` 验收 Agent 确认、长期记忆与工作台产物。用例从 macOS 会话完成答复、跳过和取消，重开会话查看已提交的答复，并在设置中启用、添加和清空记忆。产物用例在隔离数据库中准备私有附件和执行记录，核对 Markdown、SVG、HTML、TSV 与 TypeScript 预览，并从执行记录打开私有源文件和 TypeScript 产物。用例还会通过任务消息定位 Markdown，将两种文章指令填进同一会话并手动发送给合成模型，再从工作台审阅收集卡片生成的提案、确认创建并回读文章。
+
+可加 `--agent-task-updates` 单独验收 Agent 任务更新。用例先用合成模型产生一个待确认任务，再从会话编辑第二个排队任务并引导第一个任务。隔离 Java 回读核对两项操作保留原任务 ID、推进目标修订并撤销旧的确认请求。
+
+可加 `--cross-client` 启动 Web 和 macOS，由两个客户端先后编辑同一篇文章。安装仓库依赖和 Chromium 后，从本目录执行下列命令。
+
+```sh
+corepack pnpm --filter @dontskb/web exec playwright install chromium
+python3 scripts/test_java_workspace.py \
+  --jar ../../backend/backend-app/target/donts-backend.jar \
+  --flutter "$(command -v flutter)" --cross-client
+```
+
+跨端用例验证修订冲突、差异对比、另存副本和使用服务器版本。Web 上传并替换私有图片，macOS 核对图片字节，Web 重新打开后核对正文格式、图片布局和原块标识。运行器另外创建一个隔离账号，用来验证该账号无法读取这两份附件。Web 通过 Vite 连接同一隔离 Java 后端，浏览器登录测试关闭 trace、HAR 和截图。
+
+## 本地签名试用包
+
+完成 release 构建后，从此目录用可用 Developer ID Application 身份签名现有构建产物，并创建一个新的 DMG 路径。脚本校验应用签名、DMG 签名和镜像校验和。
+
+```sh
+scripts/sign_macos.sh "build/macos/Build/Products/Release/DontsKb Flutter.app" \
+  ../../.local/flutter-macos/DontsKb-Flutter-preview.dmg 'Developer ID Application'
+```
+
+当前安装版身份是 `com.ddonts.dontskb.flutter`。公证和正式 Sparkle 更新渠道使用独立的发布流程。
+
+Sparkle 从构建设置 `DONTSKB_SPARKLE_FEED_URL` 与 `DONTSKB_SPARKLE_PUBLIC_KEY` 读取 HTTPS 更新源和 Ed25519 公钥。试用包默认留空。用户可以从 macOS 应用菜单手动检查，更新安装导致的退出也经过正文未保存检查。

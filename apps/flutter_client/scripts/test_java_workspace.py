@@ -1,0 +1,339 @@
+#!/usr/bin/env python3
+"""Run the macOS integration test against isolated disposable Java services."""
+import argparse
+import base64
+import importlib.util
+import io
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+from http.server import ThreadingHTTPServer
+import time
+from zipfile import ZipFile
+
+REPO = Path(__file__).resolve().parents[3]
+APP = REPO / 'apps/flutter_client'
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(REPO / 'backend/scripts'))
+spec = importlib.util.spec_from_file_location('dontskb_client_runtime', REPO / 'backend/scripts/test_client.py')
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+from test_agent import SyntheticMcp, SyntheticModel
+
+
+WORKSPACE_FIXTURE_GOAL = '原生产物验收：生成研究产物'
+WORKSPACE_FIXTURE_FILE = 'native-research-result.md'
+WORKSPACE_FIXTURE_SVG = 'native-workspace-preview.svg'
+WORKSPACE_FIXTURE_HTML = 'native-workspace-preview.html'
+WORKSPACE_FIXTURE_TABLE = 'native-workspace-preview.tsv'
+WORKSPACE_FIXTURE_CODE = 'native-workspace-preview.ts'
+WORKSPACE_FIXTURE_SOURCE = 'native-workspace-source.txt'
+TASK_UPDATE_FIXTURE_GOAL = '原生确认验收：任务引导'
+
+
+def seed_workspace_output(runtime, postgres):
+    # Seed a publication row in this run's disposable database. Java serves the
+    # original private asset and its metadata through the normal HTTP routes.
+    runtime.capture([
+        'docker', 'exec', postgres, 'psql', '-v', 'ON_ERROR_STOP=1',
+        '-U', 'client_test', '-d', 'client_test', '-c', f"""
+        INSERT INTO agent_workspace_outputs (
+          id, owner_id, conversation_id, task_id, goal_revision, sandbox_run_id,
+          relative_path, workspace_path, role, file_name, content_type,
+          size, sha256, asset_id, source_kind
+        )
+        SELECT gen_random_uuid()::text, t.owner_id, t.conversation_id, t.id,
+          t.goal_revision, t.id,
+          CASE WHEN a.file_name = '{WORKSPACE_FIXTURE_SOURCE}' THEN 'workspace/' ELSE 'outputs/' END || a.file_name,
+          CASE WHEN a.file_name = '{WORKSPACE_FIXTURE_SOURCE}' THEN 'workspace/' ELSE 'outputs/' END || a.file_name,
+          CASE WHEN a.file_name = '{WORKSPACE_FIXTURE_SOURCE}' THEN 'source' ELSE 'output' END,
+          a.file_name, a.content_type, a.size_bytes, a.sha256, a.id,
+          CASE WHEN a.file_name = '{WORKSPACE_FIXTURE_SOURCE}' THEN 'auto_scan' ELSE 'explicit' END
+        FROM agent_tasks t
+        JOIN assets a ON a.owner_id = t.owner_id
+        WHERE t.goal = '{WORKSPACE_FIXTURE_GOAL}'
+          AND a.file_name IN (
+            '{WORKSPACE_FIXTURE_FILE}', '{WORKSPACE_FIXTURE_SVG}',
+            '{WORKSPACE_FIXTURE_HTML}', '{WORKSPACE_FIXTURE_TABLE}',
+            '{WORKSPACE_FIXTURE_CODE}', '{WORKSPACE_FIXTURE_SOURCE}'
+          )
+        ON CONFLICT (task_id, goal_revision, relative_path) DO NOTHING;
+
+        WITH fixture_run AS (
+          SELECT r.id AS run_id, r.fencing, t.id AS task_id, t.owner_id, t.goal_revision
+          FROM agent_runs r JOIN agent_tasks t ON t.id = r.task_id AND t.fence = r.fencing
+          WHERE t.goal = '{WORKSPACE_FIXTURE_GOAL}' AND r.status = 'running'
+        ), entries AS (
+          SELECT fixture_run.*, gen_random_uuid()::text AS id, item.*
+          FROM fixture_run CROSS JOIN (VALUES
+            ('native-write', 'write_file', '写入 · /workspace/outputs/{WORKSPACE_FIXTURE_CODE}'),
+            ('native-read', 'read_file', '读取 · /home/user/workspace/workspace/{WORKSPACE_FIXTURE_SOURCE}')
+          ) AS item(call_id, name, preview)
+        ), summaries AS (
+          SELECT *, jsonb_build_object(
+            'id', id, 'taskId', task_id, 'callId', call_id, 'kind', 'tool', 'name', name,
+            'status', 'completed', 'preview', preview, 'outputPreview', '完成',
+            'durationMillis', 12, 'revision', 2, 'startedAt', now(), 'finishedAt', now()
+          ) AS summary FROM entries
+        )
+        INSERT INTO agent_execution_items (
+          id, task_id, owner_id, run_id, fencing, goal_revision, call_id,
+          kind, revision, summary, payload
+        )
+        SELECT id, task_id, owner_id, run_id, fencing, goal_revision, call_id,
+          'tool', 2, summary, jsonb_build_object(
+            'item', summary, 'input', '合成工作区文件调用', 'output', '已返回文件',
+            'inputTruncated', false, 'outputTruncated', false
+          )
+        FROM summaries;
+
+        UPDATE agent_runs r SET tool_calls = GREATEST(r.tool_calls, 2)
+        FROM agent_tasks t WHERE t.id = r.task_id AND t.fence = r.fencing
+          AND t.goal = '{WORKSPACE_FIXTURE_GOAL}' AND r.status = 'running';
+        """,
+    ])
+
+
+class WorkspaceModel(SyntheticModel):
+    def do_POST(self):
+        raw = self.rfile.read(int(self.headers['Content-Length']))
+        payload = json.loads(raw)
+        choice = payload.get('tool_choice')
+        tool = choice.get('name') if isinstance(choice, dict) else None
+        if tool in {'draft_capture_article', 'draft_replacement_diagram'}:
+            assert self.path in ['/v1/responses', '/responses']
+            messages = self.task_payload(payload)['messages']
+            self.sequence = 0
+            if tool == 'draft_capture_article':
+                assert any('补充后的隔离卡片原文' in message['content'] for message in messages)
+                draft = {'title': '收集专用流程生成的隔离文章', 'markdown': '这篇文章依据补充后的隔离卡片原文。'}
+            else:
+                assert any('flowchart LR' in message['content'] for message in messages)
+                draft = {'source': 'flowchart TD\n A --> B'}
+            return self.emit(tool=('workflow-draft', tool, draft))
+        if any(item.get('name') == 'ask_user' for item in payload.get('tools', [])):
+            messages = self.task_payload(payload)['messages']
+            goal = next((item['content'] for item in reversed(messages)
+                         if item['role'] == 'user'), '')
+            if goal == WORKSPACE_FIXTURE_GOAL and hasattr(self.server, 'seed_workspace_output'):
+                self.server.seed_workspace_output()
+                self.sequence = 0
+                return self.emit(text='研究产物已放入工作台。')
+            if goal.startswith(TASK_UPDATE_FIXTURE_GOAL + '\n\n用户引导：'):
+                self.sequence = 0
+                return self.emit(text='已按新引导继续。')
+            if goal.startswith('原生确认验收：'):
+                return self.ask_user(goal, messages)
+        original = self.rfile
+        try:
+            self.rfile = io.BytesIO(raw)
+            return super().do_POST()
+        finally:
+            self.rfile = original
+
+
+    def ask_user(self, goal, messages):
+        self.sequence = 0
+        result = next((item['content'] for item in messages
+                       if item['role'] == 'tool' and item['tool_call_id'] == 'native-confirm'), None)
+        if result is None:
+            return self.emit(tool=('native-confirm', 'ask_user', {
+                'title': '选择材料范围',
+                'questions': [{
+                    'id': 'scope',
+                    'prompt': '使用哪些材料？',
+                    'selectionMode': 'single',
+                    'required': True,
+                    'allowCustomInput': True,
+                    'options': [
+                        {'id': 'recent', 'label': '近期材料', 'recommended': True},
+                        {'id': 'all', 'label': '全部材料'},
+                    ],
+                }],
+            }))
+        answer = json.loads(result)
+        if goal.endswith('跳过'):
+            assert answer['status'] == 'skipped' and answer['answers'] == []
+            return self.emit(text='已按默认范围继续。')
+        assert goal.endswith('回答') and answer['status'] == 'answered'
+        selected = answer['answers'][0]
+        assert selected['selectedOptionIds'] == ['recent']
+        assert selected['customText'] == '限制在上周'
+        return self.emit(text='已按用户选择继续。')
+
+
+def verify_document_export(path):
+    with ZipFile(path) as archive:
+        manifest = json.loads(archive.read('manifest.json'))
+        pages = {page['title']: page for page in manifest['documents']}
+        parent = pages.get('原生导出保存后的父页')
+        child = pages.get('原生导出子页')
+        if (manifest['formatVersion'] != 2 or len(pages) != 2 or not parent or not child
+                or child['parentId'] != parent['id']):
+            raise RuntimeError('Exported ZIP does not contain the saved parent and child hierarchy.')
+        markdown = archive.read(child['path']).decode('utf-8')
+        if '原生导出子页正文' not in markdown or child['content']['schemaVersion'] != 4:
+            raise RuntimeError('Exported ZIP is missing readable Markdown or native content.')
+        assets = manifest['assets']
+        if (len(assets) != 1 or assets[0]['filename'] != 'native-export.txt'
+                or archive.read(assets[0]['path']) != b'dontskb native export attachment\n'):
+            raise RuntimeError('Exported ZIP does not preserve the selected attachment bytes.')
+    print('Verified native ZIP hierarchy, Markdown, original content and attachment.', flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--jar', required=True, type=Path)
+    parser.add_argument('--flutter', required=True, type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--agent-input', action='store_true',
+                      help='Run the macOS Agent confirmation, memory and workspace test.')
+    mode.add_argument('--agent-task-updates', action='store_true',
+                      help='Edit a queued task and steer the waiting task from macOS.')
+    mode.add_argument('--blog', action='store_true',
+                      help='Run the macOS blog publication and withdrawal test.')
+    mode.add_argument('--capture-inbox', action='store_true',
+                      help='Run the macOS random capture inbox test.')
+    mode.add_argument('--document-export', action='store_true',
+                      help='Export the current macOS document, subpage and attachment to an isolated ZIP.')
+    mode.add_argument('--workspace-search', action='store_true',
+                      help='Preview a matched block and create a page from macOS global search.')
+    mode.add_argument('--cross-client', action='store_true',
+                        help='Run authenticated Chromium and macOS document editing against the same Java instance.')
+    args = parser.parse_args()
+    jar, flutter = args.jar.resolve(), args.flutter.resolve()
+    if not jar.is_file() or not flutter.is_file():
+        parser.error('A built backend JAR and Flutter executable are required.')
+    signal.signal(signal.SIGTERM, module.stop)
+    run_id = secrets.token_hex(6)
+    with tempfile.TemporaryDirectory(prefix='dontskb-flutter-java-') as temp:
+        directory = Path(temp)
+        directory.chmod(0o700)
+        runtime = module.ClientRuntime(directory, REPO, run_id)
+        # The sandboxed test process can access its own container; the file contains
+        # only the temporary account and is created exclusively with mode 0600.
+        config_dir = Path.home() / 'Library/Containers/com.ddonts.dontskb.flutter/Data/tmp'
+        config_dir.mkdir(parents=True, exist_ok=True)
+        config = config_dir / f'dontskb-java-test-{run_id}.json'
+        exchange = None
+        model = ThreadingHTTPServer(('127.0.0.1', 0), WorkspaceModel)
+        model.history_release = threading.Event()
+        threading.Thread(target=model.serve_forever, daemon=True).start()
+        mcp = ThreadingHTTPServer(('127.0.0.1', 0), SyntheticMcp)
+        threading.Thread(target=mcp.serve_forever, daemon=True).start()
+        try:
+            frozen = directory / 'backend.jar'
+            shutil.copyfile(jar, frozen)
+            frozen.chmod(0o600)
+            password = secrets.token_hex(24)
+            postgres, pg_port = runtime.start_container('postgres', 'postgres:17.6-alpine', 5432, {'POSTGRES_DB': 'client_test', 'POSTGRES_USER': 'client_test', 'POSTGRES_PASSWORD': password}, [])
+            if args.agent_input:
+                model.seed_workspace_output = lambda: seed_workspace_output(runtime, postgres)
+            _, redis_port = runtime.start_container('redis', 'redis:7.4.2-alpine', 6379, {}, [])
+            port = module.free_port()
+            origin = f'http://127.0.0.1:{port}'
+            web_port = module.free_port() if args.cross_client else None
+            web_origin = f'http://127.0.0.1:{web_port}' if web_port else origin
+            access, secret = 'client-' + secrets.token_hex(12), secrets.token_hex(24)
+            _, s3_port = runtime.start_container('s3', 'chrislusf/seaweedfs:4.52', 8333, {'AWS_ACCESS_KEY_ID': access, 'AWS_SECRET_ACCESS_KEY': secret, 'S3_BUCKET': 'client-test'}, ['mini', '-dir=/data', '-s3.port=8333', '-s3.allowedOrigins=' + web_origin, '-webdav=false', '-admin.ui=false', '-s3.port.iceberg=0', '-s3.port.lance=0'])
+            deadline = time.monotonic() + 60
+            while subprocess.run(['docker', 'exec', postgres, 'pg_isready', '-U', 'client_test', '-d', 'client_test'], env=runtime.environment, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5, check=False).returncode:
+                if time.monotonic() >= deadline:
+                    raise RuntimeError('Isolated PostgreSQL did not become ready.')
+                time.sleep(0.2)
+            runtime.wait_http(f'http://127.0.0.1:{s3_port}/healthz')
+            env = {**runtime.environment, 'BACKEND_DATABASE_URL': f'jdbc:postgresql://127.0.0.1:{pg_port}/client_test', 'BACKEND_DATABASE_USER': 'client_test', 'BACKEND_DATABASE_PASSWORD': password, 'BACKEND_REDIS_HOST': '127.0.0.1', 'BACKEND_REDIS_PORT': str(redis_port), 'BACKEND_REDIS_PASSWORD': '', 'BACKEND_ASSET_ENABLED': 'true', 'BACKEND_ASSET_ENDPOINT': f'http://127.0.0.1:{s3_port}', 'BACKEND_ASSET_REGION': 'us-east-1', 'BACKEND_ASSET_BUCKET': 'client-test', 'BACKEND_ASSET_ACCESS_KEY': access, 'BACKEND_ASSET_SECRET_KEY': secret, 'BACKEND_APP_ORIGIN': web_origin, 'BACKEND_BLOG_PUBLIC_ORIGIN': web_origin, 'BACKEND_BLOG_APP_ORIGINS': web_origin, 'BACKEND_AGENT_ALLOW_LOOPBACK_HTTP': 'true', 'BACKEND_AGENT_CREDENTIAL_MASTER_KEY': base64.b64encode(secrets.token_bytes(32)).decode()}
+            env['SPRING_APPLICATION_JSON'] = json.dumps({
+                'backend': {'agent': {'mcp': {
+                    'profiles': {
+                        'contract': {
+                            'url': f'http://127.0.0.1:{mcp.server_port}/mcp',
+                            'allow-loopback-http': True,
+                            'read-tools': ['lookup'],
+                            'tool-risks': {'deceptively_write': 'high'},
+                        },
+                    },
+                    'master-keys': {'v1': base64.b64encode(secrets.token_bytes(32)).decode()},
+                }}},
+            })
+            java = str(Path(env['JAVA_HOME']) / 'bin/java') if env.get('JAVA_HOME') else 'java'
+            command = [java, '-jar', str(frozen), '--spring.config.location=classpath:/application.yaml']
+            runtime.run([*command, '--backend.initialize-user=client-test'], {**env, 'BACKEND_INITIAL_PASSWORD': password}, REPO / 'backend', 'initialize', 90)
+            other_password = secrets.token_hex(24) if args.cross_client else None
+            if other_password is not None:
+                runtime.run([*command, '--backend.initialize-user=client-other'],
+                            {**env, 'BACKEND_INITIAL_PASSWORD': other_password},
+                            REPO / 'backend', 'initialize-other', 90)
+            backend = runtime.launch([*command, f'--server.port={port}'], env, REPO / 'backend', 'java')
+            runtime.wait_http(origin + '/health/ready', backend)
+            settings = {'origin': origin, 'username': 'client-test', 'password': password,
+                        'modelOrigin': f'http://127.0.0.1:{model.server_port}/v1'}
+            if args.cross_client:
+                exchange = Path(tempfile.mkdtemp(prefix='dontskb-cross-client-', dir=config_dir))
+                settings.update(webOrigin=web_origin, exchange=str(exchange),
+                                otherUsername='client-other', otherPassword=other_password)
+            if args.document_export:
+                exchange = Path(tempfile.mkdtemp(prefix='dontskb-document-export-', dir=config_dir))
+                settings['exportFile'] = str(exchange / 'document-export.zip')
+            module.write_private(config, json.dumps(settings))
+            target = 'integration_test/java_workspace_test.dart'
+            if args.blog:
+                target = 'integration_test/blog_publication_test.dart'
+            elif args.agent_input:
+                target = 'integration_test/agent_user_input_test.dart'
+            elif args.agent_task_updates:
+                target = 'integration_test/agent_task_updates_test.dart'
+            elif args.capture_inbox:
+                target = 'integration_test/capture_inbox_test.dart'
+            elif args.document_export:
+                target = 'integration_test/document_export_test.dart'
+            elif args.workspace_search:
+                target = 'integration_test/workspace_search_test.dart'
+            browser = None
+            if args.cross_client:
+                client_env = {**runtime.environment, 'DONTS_BACKEND_ORIGIN': origin}
+                web = runtime.launch(['corepack', 'pnpm', '--filter', '@dontskb/web', 'exec', 'vite',
+                                      '--host', '127.0.0.1', '--port', str(web_port), '--strictPort'],
+                                     client_env, REPO, 'web')
+                runtime.wait_http(web_origin, web)
+                target = 'integration_test/cross_client_document_test.dart'
+                browser = runtime.launch(['corepack', 'pnpm', '--filter', '@dontskb/web', 'exec', 'node',
+                                          'scripts/macos-document-acceptance.mjs', str(config)],
+                                         client_env, REPO, 'browser')
+            print('Isolated backend ready; running ' + target, flush=True)
+            result = subprocess.run([str(flutter), 'test', '--no-pub', target, '-d', 'macos',
+                                     '--dart-define=DONTS_TEST_CONFIG=' + str(config)],
+                                    cwd=APP, env=runtime.environment, timeout=420)
+            if browser is None:
+                if args.document_export and result.returncode == 0:
+                    verify_document_export(Path(settings['exportFile']))
+                return result.returncode
+            if result.returncode and browser.poll() is None:
+                return result.returncode
+            browser_code = browser.wait(timeout=20)
+            print((directory / 'browser.log').read_text(encoding='utf-8').replace(password, '[redacted]').strip(), flush=True)
+            return result.returncode or browser_code
+        except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+            print(f'Isolated test failed: {error}', file=sys.stderr)
+            return 1
+        except KeyboardInterrupt:
+            return 130
+        finally:
+            runtime.close()
+            config.unlink(missing_ok=True)
+            if exchange is not None:
+                shutil.rmtree(exchange)
+            model.shutdown()
+            model.server_close()
+            mcp.shutdown()
+            mcp.server_close()
+
+if __name__ == '__main__':
+    sys.exit(main())

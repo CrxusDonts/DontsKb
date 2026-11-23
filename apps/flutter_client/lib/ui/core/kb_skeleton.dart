@@ -1,0 +1,108 @@
+import 'package:flutter/widgets.dart';
+import 'package:skeletonizer/skeletonizer.dart';
+
+import 'kb_motion.dart';
+import 'kb_tokens.dart';
+
+/// Warm Editorial wrapper around [Skeletonizer] that renders low-contrast warm
+/// pulse placeholders and automatically degrades to a static [SolidColorEffect]
+/// (zero tickers) when reduced motion or
+/// [KbMotion.disableContinuousAnimations] is active.
+class KbSkeleton extends StatelessWidget {
+  const KbSkeleton({
+    super.key,
+    required this.enabled,
+    required this.child,
+    this.ignoreContainers,
+    this.justifyMultiLineText = true,
+    this.ignorePointers = true,
+    this.enableSwitchAnimation = false,
+  }) : _mode = _KbSkeletonMode.standard;
+
+  const KbSkeleton.zone({
+    super.key,
+    required this.enabled,
+    required this.child,
+    this.ignoreContainers,
+    this.justifyMultiLineText = true,
+    this.ignorePointers = true,
+    this.enableSwitchAnimation = false,
+  }) : _mode = _KbSkeletonMode.zone;
+
+  const KbSkeleton.sliver({
+    super.key,
+    required this.enabled,
+    required this.child,
+    this.ignoreContainers,
+    this.justifyMultiLineText = true,
+    this.ignorePointers = true,
+  }) : enableSwitchAnimation = false,
+       _mode = _KbSkeletonMode.sliver;
+
+  final bool enabled;
+  final Widget child;
+  final bool? ignoreContainers;
+  final bool justifyMultiLineText;
+  final bool ignorePointers;
+  final bool enableSwitchAnimation;
+  final _KbSkeletonMode _mode;
+
+  static PaintingEffect effectFor(BuildContext context, KbTokens kb) {
+    final baseColor = kb.subtle;
+    final highlightColor = kb.brightness == Brightness.dark
+        ? kb.lineStrong
+        : kb.line;
+    if (!KbMotion.shouldAnimateAmbient(context)) {
+      return SolidColorEffect(color: baseColor);
+    }
+    return PulseEffect(
+      from: baseColor,
+      to: highlightColor,
+      duration: const Duration(milliseconds: 1400),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final effect = effectFor(context, kb);
+    final textRadius = TextBoneBorderRadius(kb.borderRadiusMenuItem);
+
+    return switch (_mode) {
+      _KbSkeletonMode.standard => Skeletonizer(
+        enabled: enabled,
+        effect: effect,
+        containersColor: kb.surface,
+        textBoneBorderRadius: textRadius,
+        ignoreContainers: ignoreContainers,
+        justifyMultiLineText: justifyMultiLineText,
+        ignorePointers: ignorePointers,
+        enableSwitchAnimation: enableSwitchAnimation,
+        child: child,
+      ),
+      _KbSkeletonMode.zone => Skeletonizer.zone(
+        enabled: enabled,
+        effect: effect,
+        containersColor: kb.surface,
+        textBoneBorderRadius: textRadius,
+        ignoreContainers: ignoreContainers,
+        justifyMultiLineText: justifyMultiLineText,
+        ignorePointers: ignorePointers,
+        enableSwitchAnimation: enableSwitchAnimation,
+        child: child,
+      ),
+      _KbSkeletonMode.sliver => Skeletonizer.sliver(
+        enabled: enabled,
+        effect: effect,
+        containersColor: kb.surface,
+        textBoneBorderRadius: textRadius,
+        ignoreContainers: ignoreContainers,
+        justifyMultiLineText: justifyMultiLineText,
+        ignorePointers: ignorePointers,
+        child: child,
+      ),
+    };
+  }
+}
+
+enum _KbSkeletonMode { standard, zone, sliver }

@@ -1,0 +1,81 @@
+name: Verify Flutter macOS
+
+on:
+  pull_request:
+    paths:
+      - 'apps/flutter_client/**'
+      - 'apps/editor-host/**'
+      - 'backend/blog/frontend/**'
+      - 'backend/blog/src/main/resources/templates/blog/preview.html'
+      - 'apps/web/src/features/editor/menus/slash-items.ts'
+      - 'apps/web/src/features/editor/reveal-details.ts'
+      - 'apps/web/src/ui/ime.ts'
+      - 'packages/editor/**'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/verify-flutter-macos.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22.23.1'
+      - name: Install pinned Flutter SDK
+        shell: bash
+        run: |
+          version="$(cat apps/flutter_client/.flutter-version)"
+          architecture="$(uname -m)"
+          if [[ "$architecture" == "x86_64" ]]; then architecture=x64; fi
+          manifest="$RUNNER_TEMP/flutter-macos-releases.json"
+          archive="$RUNNER_TEMP/flutter-macos.zip"
+          curl --fail --silent --show-error --retry 2 --location \
+            https://storage.googleapis.com/flutter_infra_release/releases/releases_macos.json \
+            --output "$manifest"
+          read -r url checksum < <(python3 - "$manifest" "$version" "$architecture" <<'PY'
+          import json
+          import sys
+
+          with open(sys.argv[1], encoding="utf-8") as source:
+              manifest = json.load(source)
+          release = next(
+              record for record in manifest["releases"]
+              if record["channel"] == "stable"
+              and record["version"] == sys.argv[2]
+              and record.get("dart_sdk_arch") == sys.argv[3]
+          )
+          print(f'{manifest["base_url"]}/{release["archive"]} {release["sha256"]}')
+          PY
+          )
+          curl --fail --silent --show-error --retry 2 --location "$url" --output "$archive"
+          printf '%s  %s\n' "$checksum" "$archive" | shasum -a 256 -c -
+          ditto -x -k "$archive" "$RUNNER_TEMP/dontskb-sdk"
+          printf '%s\n' "$RUNNER_TEMP/dontskb-sdk/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build bundled editor
+        run: |
+          corepack pnpm install --frozen-lockfile
+          corepack pnpm --filter @dontskb/editor-host check
+          corepack pnpm --filter @dontskb/editor-host build
+          corepack pnpm --filter @dontskb/blog build:desktop-preview
+          corepack pnpm --filter @dontskb/editor-host exec playwright install chromium webkit
+          corepack pnpm --filter @dontskb/editor-host test
+          corepack pnpm --filter @dontskb/editor-host test --browser=webkit
+      - name: Verify Flutter code and build
+        working-directory: apps/flutter_client
+        run: |
+          xcodebuild -version
+          flutter --version
+          flutter pub get --enforce-lockfile
+          dart format --output=none --set-exit-if-changed lib test integration_test pigeons
+          flutter analyze --no-pub
+          flutter test --no-pub test
+          flutter test --no-pub integration_test/editor_test.dart -d macos
+          flutter build macos --release --no-pub
