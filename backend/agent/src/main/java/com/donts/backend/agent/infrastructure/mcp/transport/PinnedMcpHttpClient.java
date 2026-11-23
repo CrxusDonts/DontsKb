@@ -1,5 +1,6 @@
 package com.donts.backend.agent.infrastructure.mcp.transport;
 
+import com.donts.backend.common.net.OutboundProxyConfig;
 import com.donts.backend.common.net.PinnedHttpConnections;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -103,6 +104,16 @@ final class PinnedMcpHttpClient extends HttpClient {
   private final Consumer<byte[]> dispatch;
 
   /**
+   * 可选出站代理配置；非空时通过 CF Worker {@code /proxy} 转发并钉住代理域名 DNS。
+   */
+  private final OutboundProxyConfig proxy;
+
+  /**
+   * 是否允许本机回环 HTTP 测试出站代理端点。
+   */
+  private final boolean allowProxyLoopback;
+
+  /**
    * 尚未释放真实socket的请求集合，关闭时逐一取消。
    */
   private final Set<PendingRequest> active = ConcurrentHashMap.newKeySet();
@@ -111,6 +122,10 @@ final class PinnedMcpHttpClient extends HttpClient {
    * 客户端是否已关闭；关闭后拒绝新请求。
    */
   private volatile boolean closed;
+
+  PinnedMcpHttpClient(URI endpoint, boolean local, Runnable authorize, Consumer<byte[]> dispatch) {
+    this(endpoint, local, authorize, dispatch, null, false);
+  }
 
   private static byte[] body(HttpRequest.BodyPublisher publisher) throws Exception {
     CompletableFuture<byte[]> done = new CompletableFuture<byte[]>();
@@ -222,8 +237,23 @@ final class PinnedMcpHttpClient extends HttpClient {
       CompletableFuture<HttpResponse<T>> result,
       PendingRequest pending)
       throws Exception {
-    // 1. 发送前只解析并验证一次DNS；socket直接使用已批准地址，不回退系统DNS。
-    InetAddress[] addresses = McpEndpointPolicy.addresses(endpoint.toString(), local);
+    // 1. 发送前只解析并验证一次DNS；启用出站代理时钉住代理主机DNS，不向本地DNS泄露目标或回退系统DNS。
+    String pinnedHost;
+    InetAddress[] addresses;
+    URI outboundUri;
+    if (proxy == null) {
+      pinnedHost = endpoint.getHost();
+      addresses = McpEndpointPolicy.addresses(endpoint.toString(), local);
+      outboundUri = request.uri();
+    } else {
+      McpEndpointPolicy.validateTargetWithoutDns(endpoint.toString(), local);
+      if (!"https".equalsIgnoreCase(request.uri().getScheme())) {
+        throw new IllegalArgumentException("Proxied MCP target must use https");
+      }
+      pinnedHost = proxy.endpointUri().getHost();
+      addresses = McpEndpointPolicy.addresses(proxy.endpointUrl(), allowProxyLoopback);
+      outboundUri = proxy.proxyUri(request.uri().toString());
+    }
     byte[] requestBody =
         request.bodyPublisher().isPresent() ? body(request.bodyPublisher().get()) : null;
     pending.check();
@@ -231,8 +261,8 @@ final class PinnedMcpHttpClient extends HttpClient {
     Timeout socketTimeout = Timeout.ofSeconds(20);
     PoolingHttpClientConnectionManager manager =
         PinnedHttpConnections.buildConnectionManager(
-            endpoint.getHost(), addresses, connectTimeout, socketTimeout, connectTimeout);
-    HttpUriRequestBase q = new HttpUriRequestBase(request.method(), request.uri());
+            pinnedHost, addresses, connectTimeout, socketTimeout, connectTimeout);
+    HttpUriRequestBase q = new HttpUriRequestBase(request.method(), outboundUri);
     pending.current.set(q);
     if (pending.cancelled.get()) {
       q.cancel();
@@ -240,7 +270,16 @@ final class PinnedMcpHttpClient extends HttpClient {
     request
         .headers()
         .map()
-        .forEach((name, values) -> values.forEach(value -> q.addHeader(name, value)));
+        .forEach(
+            (name, values) -> {
+              if (proxy != null && OutboundProxyConfig.PROXY_AUTH_HEADER.equalsIgnoreCase(name)) {
+                return;
+              }
+              values.forEach(value -> q.addHeader(name, value));
+            });
+    if (proxy != null) {
+      q.setHeader(OutboundProxyConfig.PROXY_AUTH_HEADER, proxy.bearerHeaderValue());
+    }
     if (requestBody != null) {
       q.setEntity(new ByteArrayEntity(requestBody, ContentType.APPLICATION_JSON));
     }

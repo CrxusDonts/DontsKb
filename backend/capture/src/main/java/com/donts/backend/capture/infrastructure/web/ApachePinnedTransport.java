@@ -72,6 +72,9 @@ public class ApachePinnedTransport implements WebTransport {
       request.setHeader(HttpHeaders.ACCEPT, spec.acceptHeader());
       request.setHeader(HttpHeaders.USER_AGENT, USER_AGENT);
       request.setHeader(HttpHeaders.ACCEPT_ENCODING, "identity");
+      if (spec.authorizationHeader() != null && !spec.authorizationHeader().isBlank()) {
+        request.setHeader(HttpHeaders.AUTHORIZATION, spec.authorizationHeader());
+      }
 
       AtomicBoolean completed = new AtomicBoolean(false);
       Thread watchdog = startDeadlineWatchdog(request, remainingMillis, completed);

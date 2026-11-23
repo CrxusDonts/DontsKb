@@ -32,6 +32,7 @@ import com.donts.backend.capture.domain.snapshot.repository.CaptureSnapshotRepos
 import com.donts.backend.capture.infrastructure.media.ImageInspector;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.net.OutboundProxyConfig;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.net.InetAddress;
@@ -171,7 +172,7 @@ class WebMetadataAndSnapshotFlowTest {
           <meta property="og:image" content="https://cdn.example.com/cover.png" />
         </head><body><article><p>完整网页正文段落内容，超过二十个字并带标点。</p></article></body></html>
         """;
-    when(fetcher.fetch("https://example.com/post"))
+    when(fetcher.fetch(ownerId, "https://example.com/post"))
         .thenReturn(
             new FetchedPage(
                 URI.create("https://example.com/post"),
@@ -182,7 +183,7 @@ class WebMetadataAndSnapshotFlowTest {
     ByteArrayOutputStream coverBytesOut = new ByteArrayOutputStream();
     ImageIO.write(coverImg, "png", coverBytesOut);
     byte[] coverBytes = coverBytesOut.toByteArray();
-    when(fetcher.fetchImage("https://cdn.example.com/cover.png"))
+    when(fetcher.fetchImage(ownerId, "https://cdn.example.com/cover.png"))
         .thenReturn(
             new FetchedImage(
                 URI.create("https://cdn.example.com/cover.png"), "image/png", coverBytes));
@@ -249,12 +250,13 @@ class WebMetadataAndSnapshotFlowTest {
             .leaseOwner("worker-1")
             .build();
     when(snapshots.claim(any(), eq(NOW), any())).thenReturn(Optional.of(job));
-    when(fetcher.fetchImage("https://cdn.example.com/bad-cover.png"))
+    when(fetcher.fetchImage("owner-1", "https://cdn.example.com/bad-cover.png"))
         .thenThrow(new SnapshotFailure(SnapshotError.INVALID_IMAGE));
     when(snapshots.complete(eq(job), any())).thenReturn(true);
 
     assertThat(service.runOne()).isTrue();
     verify(fetcher, never()).fetch(any());
+    verify(fetcher, never()).fetch(any(), any());
     ArgumentCaptor<CaptureSnapshot> savedCaptor = ArgumentCaptor.forClass(CaptureSnapshot.class);
     verify(snapshots).complete(eq(job), savedCaptor.capture());
     assertThat(savedCaptor.getValue().status()).isEqualTo(SnapshotStatus.READY);
@@ -296,7 +298,7 @@ class WebMetadataAndSnapshotFlowTest {
             .leaseOwner("worker-1")
             .build();
     when(snapshots.claim(any(), eq(NOW), any())).thenReturn(Optional.of(retryJob));
-    when(fetcher.fetch("https://example.com/flaky"))
+    when(fetcher.fetch("owner-1", "https://example.com/flaky"))
         .thenThrow(new SnapshotFailure(SnapshotError.HTTP_5XX));
 
     assertThat(service.runOne()).isTrue();
@@ -313,7 +315,7 @@ class WebMetadataAndSnapshotFlowTest {
             .leaseOwner("worker-1")
             .build();
     when(snapshots.claim(any(), eq(NOW), any())).thenReturn(Optional.of(permanentJob));
-    when(fetcher.fetch("http://127.0.0.1/blocked"))
+    when(fetcher.fetch("owner-1", "http://127.0.0.1/blocked"))
         .thenThrow(new SnapshotFailure(SnapshotError.BLOCKED_TARGET));
     when(snapshots.complete(eq(permanentJob), any())).thenReturn(true);
 
@@ -386,7 +388,7 @@ class WebMetadataAndSnapshotFlowTest {
             .leaseOwner("worker-1")
             .build();
     when(snapshots.claim(any(), eq(NOW), any())).thenReturn(Optional.of(staleLeaseJob));
-    when(fetcher.fetch("https://example.com/orphan"))
+    when(fetcher.fetch("owner-1", "https://example.com/orphan"))
         .thenReturn(
             new FetchedPage(
                 URI.create("https://example.com/orphan"),
@@ -401,7 +403,7 @@ class WebMetadataAndSnapshotFlowTest {
     ByteArrayOutputStream pngOut = new ByteArrayOutputStream();
     ImageIO.write(img, "png", pngOut);
     byte[] png = pngOut.toByteArray();
-    when(fetcher.fetchImage("https://cdn.example.com/cover.png"))
+    when(fetcher.fetchImage("owner-1", "https://cdn.example.com/cover.png"))
         .thenReturn(
             new FetchedImage(URI.create("https://cdn.example.com/cover.png"), "image/png", png));
     when(assetApi.upload(eq("owner-1"), eq("capture-cover.png"), eq("image/png"), any()))
@@ -432,7 +434,7 @@ class WebMetadataAndSnapshotFlowTest {
             .leaseOwner("worker-2")
             .build();
     when(snapshots.claim(any(), eq(NOW), any())).thenReturn(Optional.of(deletedCaptureJob));
-    when(fetcher.fetch("https://example.com/deleted"))
+    when(fetcher.fetch("owner-1", "https://example.com/deleted"))
         .thenReturn(
             new FetchedPage(
                 URI.create("https://example.com/deleted"),
@@ -443,7 +445,7 @@ class WebMetadataAndSnapshotFlowTest {
                 </head><body><article><p>Body</p></article></body></html>
                 """
                     .getBytes(StandardCharsets.UTF_8)));
-    when(fetcher.fetchImage("https://cdn.example.com/cover2.png"))
+    when(fetcher.fetchImage("owner-1", "https://cdn.example.com/cover2.png"))
         .thenReturn(
             new FetchedImage(URI.create("https://cdn.example.com/cover2.png"), "image/png", png));
     when(assetApi.upload(eq("owner-1"), eq("capture-cover.png"), eq("image/png"), any()))
@@ -474,7 +476,7 @@ class WebMetadataAndSnapshotFlowTest {
             .leaseOwner("worker-3")
             .build();
     when(snapshots.claim(any(), eq(NOW), any())).thenReturn(Optional.of(interruptedJob));
-    when(fetcher.fetch("https://example.com/slow"))
+    when(fetcher.fetch("owner-1", "https://example.com/slow"))
         .thenAnswer(
             inv -> {
               Thread.currentThread().interrupt();
@@ -488,5 +490,84 @@ class WebMetadataAndSnapshotFlowTest {
     }
     verify(snapshots).releaseLease(interruptedJob, NOW);
     verify(snapshots, never()).scheduleRetry(eq(interruptedJob), any(), any(), any());
+  }
+
+  @Test
+  void safeWebFetcherRoutesHttpsThroughOutboundProxyWithPinnedDnsAndKeepsHttpDirect()
+      throws Exception {
+    InetAddress proxyIp =
+        InetAddress.getByAddress("proxy.example.com", new byte[] {104, 21, 10, 20});
+    InetAddress originIp =
+        InetAddress.getByAddress("plain.example.com", new byte[] {93, (byte) 184, (byte) 216, 34});
+    List<String> resolvedHosts = new java.util.ArrayList<>();
+    WebTransport transport = mock(WebTransport.class);
+    SafeWebFetcher fetcher =
+        new SafeWebFetcher(
+            transport,
+            host -> {
+              resolvedHosts.add(host);
+              return "proxy.example.com".equals(host) ? List.of(proxyIp) : List.of(originIp);
+            },
+            Duration.ofSeconds(5),
+            owner ->
+                "owner-proxy".equals(owner)
+                    ? Optional.of(
+                        new OutboundProxyConfig("https://proxy.example.com", "secret-proxy-tok"))
+                    : Optional.empty());
+
+    when(transport.send(
+            eq(
+                URI.create(
+                    "https://proxy.example.com/fetch?url=https%3A%2F%2Fdocs.example.com%2Fp")),
+            eq(List.of(proxyIp)),
+            any(),
+            any()))
+        .thenReturn(
+            new WebTransport.Response(
+                200,
+                "text/html; charset=utf-8",
+                null,
+                "<p>ok</p>".getBytes(StandardCharsets.UTF_8)));
+
+    FetchedPage proxied = fetcher.fetch("owner-proxy", "https://docs.example.com/p#frag");
+    assertThat(proxied.url()).isEqualTo(URI.create("https://docs.example.com/p"));
+    assertThat(resolvedHosts).containsExactly("proxy.example.com");
+
+    ArgumentCaptor<WebTransport.FetchSpec> specCaptor =
+        ArgumentCaptor.forClass(WebTransport.FetchSpec.class);
+    verify(transport)
+        .send(
+            eq(
+                URI.create(
+                    "https://proxy.example.com/fetch?url=https%3A%2F%2Fdocs.example.com%2Fp")),
+            eq(List.of(proxyIp)),
+            any(),
+            specCaptor.capture());
+    assertThat(specCaptor.getValue().authorizationHeader()).isEqualTo("Bearer secret-proxy-tok");
+    assertThat(specCaptor.getValue().toString()).doesNotContain("secret-proxy-tok");
+
+    when(transport.send(
+            eq(
+                URI.create(
+                    "https://proxy.example.com/fetch?url=https%3A%2F%2Fcdn.example.com%2Fhuge.png")),
+            eq(List.of(proxyIp)),
+            any(),
+            any()))
+        .thenReturn(new WebTransport.Response(413, "application/json", null, new byte[0]));
+    assertThatThrownBy(() -> fetcher.fetchImage("owner-proxy", "https://cdn.example.com/huge.png"))
+        .isInstanceOfSatisfying(
+            SnapshotFailure.class,
+            err -> assertThat(err.getReason()).isEqualTo(SnapshotError.TOO_LARGE));
+
+    // HTTP 明文网页即使开启出站代理也保持直连（Worker /fetch 仅接受 https://）。
+    when(transport.send(
+            eq(URI.create("http://plain.example.com/a")), eq(List.of(originIp)), any(), any()))
+        .thenReturn(
+            new WebTransport.Response(
+                200, "text/html", null, "<p>http</p>".getBytes(StandardCharsets.UTF_8)));
+    FetchedPage directHttp = fetcher.fetch("owner-proxy", "http://plain.example.com/a");
+    assertThat(directHttp.url()).isEqualTo(URI.create("http://plain.example.com/a"));
+    assertThat(resolvedHosts)
+        .containsExactly("proxy.example.com", "proxy.example.com", "plain.example.com");
   }
 }

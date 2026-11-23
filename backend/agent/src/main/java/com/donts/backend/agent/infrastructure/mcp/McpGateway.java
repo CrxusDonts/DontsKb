@@ -8,8 +8,11 @@ import com.donts.backend.agent.infrastructure.mcp.McpProperties.Profile;
 import com.donts.backend.agent.infrastructure.mcp.transport.BoundedMcpHttpClient;
 import com.donts.backend.agent.infrastructure.mcp.transport.ExplicitCatalogMcpTransport;
 import com.donts.backend.agent.infrastructure.mcp.transport.McpEndpointPolicy;
+import com.donts.backend.agent.infrastructure.skill.AgentSkillProperties;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.net.OutboundProxyConfig;
+import com.donts.backend.common.net.OutboundProxyResolver;
 import io.agentscope.core.message.*;
 import io.agentscope.core.tool.ToolCallParam;
 import io.agentscope.core.tool.mcp.McpClientWrapper;
@@ -27,6 +30,8 @@ import java.net.http.HttpRequest;
 import java.time.Duration;
 import java.util.*;
 import java.util.function.Consumer;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -52,11 +57,41 @@ public class McpGateway {
    */
   private final CredentialCodec credentials;
 
+  /**
+   * 可选按账号解析 Cloudflare 出站代理配置。
+   */
+  private final OutboundProxyResolver proxyResolver;
+
+  /**
+   * 是否允许测试环境的本机回环出站代理。
+   */
+  private final boolean allowProxyLoopback;
+
   public McpGateway(McpProperties properties) {
+    this(properties, null, false);
+  }
+
+  @Autowired
+  public McpGateway(
+      McpProperties properties,
+      ObjectProvider<OutboundProxyResolver> proxyResolverProvider,
+      ObjectProvider<AgentSkillProperties> skillPropertiesProvider) {
+    this(
+        properties,
+        proxyResolverProvider == null ? null : proxyResolverProvider.getIfAvailable(),
+        skillPropertiesProvider != null
+            && skillPropertiesProvider.getIfAvailable() != null
+            && skillPropertiesProvider.getIfAvailable().isAllowLoopbackHttp());
+  }
+
+  McpGateway(
+      McpProperties properties, OutboundProxyResolver proxyResolver, boolean allowProxyLoopback) {
     this.properties = properties;
     this.probes = new CatalogProbes(this);
     this.actions = new ActionExecutor(this);
     this.credentials = new CredentialCodec(properties);
+    this.proxyResolver = proxyResolver;
+    this.allowProxyLoopback = allowProxyLoopback;
   }
 
   public McpProperties.Profile profile(String id) {
@@ -80,8 +115,10 @@ public class McpGateway {
     // 1. 从部署配置选定端点与安全HTTP边界；不接受模型指定的任意URL。
     Profile p = profile(connection.profile());
     URI uri = URI.create(p.getUrl());
+    OutboundProxyConfig outboundProxy = resolveProxy(connection, uri, p.isAllowLoopbackHttp());
     HttpClient.Builder httpBuilder =
-        BoundedMcpHttpClient.builder(uri, p.isAllowLoopbackHttp(), authorize, dispatch);
+        BoundedMcpHttpClient.builder(
+            uri, p.isAllowLoopbackHttp(), authorize, dispatch, outboundProxy, allowProxyLoopback);
     // 2. SDK customizeRequest在传输构建时执行并保存Bearer头；每次实际发送仍由HTTP边界重新授权。
     Consumer<HttpRequest.Builder> headers = credentials.headers(connection);
     String origin = uri.getScheme() + "://" + uri.getRawAuthority();
@@ -124,6 +161,16 @@ public class McpGateway {
       }
       throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
     }
+  }
+
+  private OutboundProxyConfig resolveProxy(
+      McpConnectionData connection, URI endpointUri, boolean allowLoopbackHttp) {
+    if (proxyResolver == null
+        || allowLoopbackHttp
+        || !"https".equalsIgnoreCase(endpointUri.getScheme())) {
+      return null;
+    }
+    return proxyResolver.resolve(connection.ownerId()).orElse(null);
   }
 
   public List<McpToolView> catalog(McpConnectionData connection, Runnable authorize) {

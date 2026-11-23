@@ -347,4 +347,51 @@ class TavilyClientTest {
         .isInstanceOf(TavilyCallException.class);
     assertThat(Duration.ofNanos(System.nanoTime() - before)).isLessThan(Duration.ofSeconds(1));
   }
+
+  @Test
+  void routesHttpsRequestsThroughOutboundProxyWithBothProxyAndUpstreamAuthHeaders() {
+    var seenUrls = new java.util.concurrent.CopyOnWriteArrayList<String>();
+    var connections =
+        com.donts.backend.agent.ToolServiceFixtures.connections("tavily-api-key", null);
+    server.createContext(
+        "/proxy",
+        e -> {
+          seenUrls.add(e.getRequestMethod() + " " + e.getRequestURI());
+          assertThat(e.getRequestHeaders().getFirst("X-Proxy-Authorization"))
+              .isEqualTo("Bearer tavily-proxy-tok");
+          assertThat(e.getRequestHeaders().getFirst("Authorization"))
+              .isEqualTo("Bearer tavily-api-key");
+          String requestJson =
+              new String(e.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+          assertThat(requestJson).contains("\"query\":\"cf proxy test\"");
+          byte[] responseJson =
+              "{\"request_id\":\"r-proxy\",\"results\":[{\"title\":\"Proxied\",\"url\":\"https://example.com\",\"content\":\"ok\",\"score\":0.9}]}"
+                  .getBytes(StandardCharsets.UTF_8);
+          e.sendResponseHeaders(200, responseJson.length);
+          e.getResponseBody().write(responseJson);
+          e.close();
+        });
+    server.start();
+
+    client =
+        new TavilyClient(
+            connections,
+            URI.create("https://api.tavily.com"),
+            Duration.ofSeconds(5),
+            owner ->
+                java.util.Optional.of(
+                    new com.donts.backend.common.net.OutboundProxyConfig(
+                        "http://127.0.0.1:" + server.getAddress().getPort(), "tavily-proxy-tok")));
+
+    TavilyResponse response =
+        client.execute(
+            "owner",
+            "version",
+            TavilyRequest.parse(TavilyOperation.SEARCH, Map.of("query", "cf proxy test")),
+            () -> {},
+            () -> true);
+    assertThat(seenUrls).containsExactly("POST /proxy?url=https%3A%2F%2Fapi.tavily.com%2Fsearch");
+    assertThat(response.status()).isEqualTo("completed");
+    assertThat(response.text()).contains("Proxied").contains("https://example.com");
+  }
 }

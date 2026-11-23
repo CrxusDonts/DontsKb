@@ -202,7 +202,7 @@ public class CaptureSnapshotService implements CaptureSnapshotWorkerPort {
           .build();
     }
 
-    FetchedPage page = fetcher.fetch(job.sourceUrl());
+    FetchedPage page = fetcher.fetch(job.ownerId(), job.sourceUrl());
     ExtractedWebPage extracted = extractor.extract(page.bytes(), page.contentType(), page.url());
     String coverUrl =
         extracted.coverImageUrl() != null ? extracted.coverImageUrl() : job.coverImageUrl();
@@ -291,7 +291,7 @@ public class CaptureSnapshotService implements CaptureSnapshotWorkerPort {
       return CoverResult.EMPTY;
     }
     try {
-      FetchedImage fetched = fetcher.fetchImage(coverUrl);
+      FetchedImage fetched = fetcher.fetchImage(ownerId, coverUrl);
       byte[] bytes = fetched.bytes();
       Optional<ImageMetadata> metadata = imageInspector.inspect(bytes);
       if (metadata.isEmpty()) {

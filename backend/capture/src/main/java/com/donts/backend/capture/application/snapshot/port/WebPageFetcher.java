@@ -17,12 +17,34 @@ public interface WebPageFetcher {
   FetchedPage fetch(String source);
 
   /**
+   * 按所属账号策略（可选经出站代理）抓取目标网页的原始 HTML 字节（上限 2 MiB）。
+   *
+   * @param ownerId 可信账号标识（可为空，空时直连）
+   * @param source  目标公开 HTTP(S) URL
+   * @return 抓取结果
+   */
+  default FetchedPage fetch(String ownerId, String source) {
+    return fetch(source);
+  }
+
+  /**
    * 安全下载目标网页封面图原始字节（上限 3 MiB）。
    *
    * @param source 封面图公开 HTTP(S) URL
    * @return 图片抓取结果
    */
   FetchedImage fetchImage(String source);
+
+  /**
+   * 按所属账号策略（可选经出站代理）安全下载目标网页封面图原始字节（上限 3 MiB）。
+   *
+   * @param ownerId 可信账号标识（可为空，空时直连）
+   * @param source  封面图公开 HTTP(S) URL
+   * @return 图片抓取结果
+   */
+  default FetchedImage fetchImage(String ownerId, String source) {
+    return fetchImage(source);
+  }
 
   /**
    * 有界 HTML 抓取结果；防御性复制字节，{@code toString} 脱敏。

@@ -48,6 +48,31 @@ public class E2bExecutionSession implements AutoCloseable {
    */
   private final SandboxSessionSpec spec;
 
+  /**
+   * 本次会话 HTTP 传输阶段追踪器（可空，测试替身缺省按保守路径处理）。
+   */
+  private final E2bTransportTracker transportTracker;
+
+  public E2bExecutionSession(
+      Sandbox sandbox,
+      E2bSandboxClient client,
+      OkHttpClient http,
+      E2bControlClient control,
+      String apiKey,
+      SandboxSessionSpec spec) {
+    this(sandbox, client, http, control, apiKey, spec, null);
+  }
+
+  /** 创建请求头是否已实际发出；无追踪器时保守返回 true，避免重复创建远端实例。 */
+  public boolean creationRequestSent() {
+    return transportTracker == null || transportTracker.isCreationRequestSent();
+  }
+
+  /** 返回当前或失败时的网络传输阶段标签。 */
+  public String transportPhase() {
+    return transportTracker == null ? "unknown" : transportTracker.lastPhase();
+  }
+
   public void start() throws Exception {
     remaining();
     sandbox.start();
@@ -66,7 +91,8 @@ public class E2bExecutionSession implements AutoCloseable {
     return client.serializeState(sandbox.getState());
   }
 
-  public Sandbox projector() throws Exception {
+  /** 返回复用已就绪状态与共享 HTTP 客户端的 root 投影句柄，避免重复 connect 握手。 */
+  public Sandbox projector() {
     E2bSandboxClientOptions options = new E2bSandboxClientOptions();
     options.setApiKey(apiKey);
     options.setHttpClient(http);
@@ -74,9 +100,7 @@ public class E2bExecutionSession implements AutoCloseable {
     options.setRunUser(E2bFiles.ROOT_USER);
     options.setSandboxTimeoutSeconds(remaining());
     options.setWorkspaceRoot(WorkspacePaths.ROOT);
-    Sandbox admin = new E2bSandbox((E2bSandboxState) sandbox.getState(), options);
-    admin.start();
-    return admin;
+    return new E2bSandbox((E2bSandboxState) sandbox.getState(), options);
   }
 
   public E2bFiles files(int maximumBytes) {

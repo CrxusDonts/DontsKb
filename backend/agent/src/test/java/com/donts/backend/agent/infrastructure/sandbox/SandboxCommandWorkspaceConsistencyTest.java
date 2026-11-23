@@ -172,6 +172,7 @@ class SandboxCommandWorkspaceConsistencyTest {
     var fixture = new Fixture();
     fixture.enableRecoveryFingerprint();
     fixture.open();
+    clearInvocations(fixture.checkpoints);
     fixture.remote.renewalFailed(new SandboxFailure("sandbox_verification_unavailable"));
     fixture.remote.checkpointForRecovery("recovery:run");
     assertThat(fixture.saved.get("recovery:run")).isEqualTo("old");

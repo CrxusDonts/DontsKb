@@ -30,11 +30,31 @@ public interface WebTransport {
   /**
    * 单次抓取请求约束。
    *
-   * @param acceptHeader 请求 Accept 头
-   * @param maxBytes     最大允许读取的正文字节数
-   * @param expectImage  是否要求 2xx 响应为白名单图片 MIME
+   * @param acceptHeader        请求 Accept 头
+   * @param maxBytes            最大允许读取的正文字节数
+   * @param expectImage         是否要求 2xx 响应为白名单图片 MIME
+   * @param authorizationHeader 可选代理鉴权头值（{@code Bearer <token>}，仅代理跳使用）
    */
-  record FetchSpec(String acceptHeader, int maxBytes, boolean expectImage) {}
+  record FetchSpec(
+      String acceptHeader, int maxBytes, boolean expectImage, String authorizationHeader) {
+    /** 构造不含代理鉴权头的直连抓取约束。 */
+    public FetchSpec(String acceptHeader, int maxBytes, boolean expectImage) {
+      this(acceptHeader, maxBytes, expectImage, null);
+    }
+
+    @Override
+    public String toString() {
+      return "FetchSpec[acceptHeader="
+          + acceptHeader
+          + ", maxBytes="
+          + maxBytes
+          + ", expectImage="
+          + expectImage
+          + ", hasAuth="
+          + (authorizationHeader != null && !authorizationHeader.isBlank())
+          + "]";
+    }
+  }
 
   /**
    * 单跳 HTTP 响应，防御性拷贝正文字节。

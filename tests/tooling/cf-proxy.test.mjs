@@ -72,6 +72,25 @@ function makeProxyRequest(targetUrl, { method = 'GET', token = VALID_TOKEN, head
   return new Request(url.toString(), { method, headers: reqHeaders });
 }
 
+function makeRelayRequest(targetUrl, { method = 'POST', proxyToken = VALID_TOKEN, headers = {}, body } = {}) {
+  const url = new URL('https://proxy.ddonts.com/proxy');
+  if (targetUrl !== undefined) {
+    url.searchParams.set('url', targetUrl);
+  }
+  const reqHeaders = new Headers(headers);
+  if (proxyToken !== null && !reqHeaders.has('x-proxy-authorization')) {
+    reqHeaders.set('X-Proxy-Authorization', `Bearer ${proxyToken}`);
+  }
+  const init = { method, headers: reqHeaders };
+  if (body !== undefined) {
+    init.body = body;
+    if (typeof body !== 'string' && !(body instanceof Uint8Array)) {
+      init.duplex = 'half';
+    }
+  }
+  return new Request(url.toString(), init);
+}
+
 test('ops/cf-proxy/wrangler.jsonc matches production Worker deployment contract', () => {
   const raw = readFileSync(new URL('../../ops/cf-proxy/wrangler.jsonc', import.meta.url), 'utf8');
   const config = JSON.parse(stripJsonComments(raw));
@@ -618,4 +637,193 @@ test('streams upstream chunks incrementally without buffering full response', as
 
   const done = await reader.read();
   assert.equal(done.done, true);
+});
+
+test('/proxy validates X-Proxy-Authorization separately from upstream Authorization and supports API methods', async () => {
+  let upstreamCalls = 0;
+  const unexpectedFetch = async () => {
+    upstreamCalls++;
+    return new Response('unexpected');
+  };
+
+  // Plain Authorization without X-Proxy-Authorization must be rejected with 401.
+  const onlyUpstreamAuth = makeRelayRequest('https://api.e2b.app/sandboxes', {
+    proxyToken: null,
+    headers: { Authorization: `Bearer ${VALID_TOKEN}` },
+    body: '{}',
+  });
+  assert.equal((await handleRequest(onlyUpstreamAuth, ENV, unexpectedFetch)).status, 401);
+
+  const wrongToken = makeRelayRequest('https://api.e2b.app/sandboxes', {
+    proxyToken: `${VALID_TOKEN}-bad`,
+    body: '{}',
+  });
+  assert.equal((await handleRequest(wrongToken, ENV, unexpectedFetch)).status, 401);
+
+  // Unsupported method on /proxy returns 405 with Allow listing supported methods.
+  const optionsRes = await handleRequest(
+    makeRelayRequest('https://api.e2b.app/sandboxes', { method: 'OPTIONS' }),
+    ENV,
+    unexpectedFetch,
+  );
+  assert.equal(optionsRes.status, 405);
+  assert.equal(optionsRes.headers.get('allow'), 'GET, HEAD, POST, PUT, PATCH, DELETE');
+  assert.equal(upstreamCalls, 0);
+
+  // Supports GET, HEAD, POST, PUT, PATCH, DELETE while forwarding upstream headers and stripping proxy/CF headers.
+  for (const method of ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE']) {
+    let forwarded = null;
+    const bodyText = method === 'GET' || method === 'HEAD' ? undefined : JSON.stringify({ method });
+    const req = makeRelayRequest('https://api.tavily.com/search?mode=fast', {
+      method,
+      headers: {
+        Authorization: 'Bearer tvly-upstream-key',
+        'X-API-Key': 'e2b-api-key',
+        'Connect-Protocol-Version': '1',
+        'Mcp-Session-Id': 'sess-123',
+        'Content-Type': 'application/json',
+        Cookie: 'local-cookie=secret',
+        'CF-Connecting-IP': '203.0.113.10',
+        'CF-Ray': 'incoming-ray',
+        'X-Forwarded-For': '203.0.113.10',
+      },
+      body: bodyText,
+    });
+
+    let capturedRequestBody = '';
+    const res = await handleRequest(req, ENV, async input => {
+      forwarded = input instanceof Request ? input : new Request(input);
+      assert.equal(forwarded.redirect, 'manual');
+      if (bodyText !== undefined) {
+        capturedRequestBody = await forwarded.text();
+      }
+      return new Response(method === 'HEAD' ? null : `ok:${method}`, {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json',
+          'Mcp-Session-Id': 'resp-sess-456',
+          'Set-Cookie': 'upstream=drop-me',
+          'CF-Ray': 'upstream-ray',
+          Server: 'upstream-server',
+        },
+      });
+    });
+
+    assert.equal(res.status, 200);
+    assert.ok(forwarded);
+    assert.equal(forwarded.url, 'https://api.tavily.com/search?mode=fast');
+    assert.equal(forwarded.method, method);
+    assert.equal(forwarded.headers.get('x-proxy-authorization'), null);
+    assert.equal(forwarded.headers.get('cookie'), null);
+    assert.equal(forwarded.headers.get('cf-connecting-ip'), null);
+    assert.equal(forwarded.headers.get('cf-ray'), null);
+    assert.equal(forwarded.headers.get('x-forwarded-for'), null);
+    assert.equal(forwarded.headers.get('authorization'), 'Bearer tvly-upstream-key');
+    assert.equal(forwarded.headers.get('x-api-key'), 'e2b-api-key');
+    assert.equal(forwarded.headers.get('connect-protocol-version'), '1');
+    assert.equal(forwarded.headers.get('mcp-session-id'), 'sess-123');
+    if (bodyText !== undefined) {
+      assert.equal(capturedRequestBody, bodyText);
+    }
+    assert.equal(res.headers.get('mcp-session-id'), 'resp-sess-456');
+    assert.equal(res.headers.get('cache-control'), 'no-store');
+    assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(res.headers.get('set-cookie'), null);
+    assert.equal(res.headers.get('cf-ray'), null);
+    assert.equal(res.headers.get('server'), null);
+    if (method !== 'HEAD') {
+      assert.equal(await res.text(), `ok:${method}`);
+    }
+  }
+});
+
+test('/proxy enforces SSRF, does NOT auto-follow redirects, caps request/response bodies, and redacts logs', async () => {
+  let upstreamCalls = 0;
+  for (const blocked of ['http://api.e2b.app/sandboxes', 'https://127.0.0.1/admin', 'https://kb.ddonts.com/api']) {
+    const res = await handleRequest(
+      makeRelayRequest(blocked, { method: 'POST', body: '{}' }),
+      ENV,
+      async () => {
+        upstreamCalls++;
+        return new Response('nope');
+      },
+    );
+    assert.ok(res.status === 400 || res.status === 403);
+  }
+  assert.equal(upstreamCalls, 0);
+
+  // Does not auto-follow upstream 302 so credentials are never leaked to redirect Location.
+  const redirectRes = await handleRequest(
+    makeRelayRequest('https://api.e2b.app/redirect', { method: 'GET' }),
+    ENV,
+    async () =>
+      new Response(null, {
+        status: 302,
+        headers: { Location: 'https://evil.example.com/steal', 'Set-Cookie': 'dropped=1' },
+      }),
+  );
+  assert.equal(redirectRes.status, 302);
+  assert.equal(redirectRes.headers.get('location'), 'https://evil.example.com/steal');
+  assert.equal(redirectRes.headers.get('set-cookie'), null);
+
+  // Request body exceeding 32 MiB is rejected with 413 (both advertised Content-Length and streamed).
+  const reqHeader413 = await handleRequest(
+    makeRelayRequest('https://api.e2b.app/files', {
+      method: 'POST',
+      headers: { 'Content-Length': String(MAX_PROXY_BODY_BYTES + 1) },
+      body: 'small',
+    }),
+    ENV,
+    async () => new Response('should-not-run'),
+  );
+  assert.equal(reqHeader413.status, 413);
+  assert.equal((await reqHeader413.json()).error, 'payload_too_large');
+
+  const bigChunk = new Uint8Array(1024 * 1024);
+  let sentChunks = 0;
+  const overflowingBody = new ReadableStream({
+    pull(controller) {
+      sentChunks++;
+      if (sentChunks <= 33) {
+        controller.enqueue(bigChunk);
+      } else {
+        controller.close();
+      }
+    },
+  });
+  const reqStream413 = await handleRequest(
+    makeRelayRequest('https://api.e2b.app/files', { method: 'POST', body: overflowingBody }),
+    ENV,
+    async input => {
+      const req = input instanceof Request ? input : new Request(input);
+      await req.arrayBuffer();
+      return new Response('unexpected');
+    },
+  );
+  assert.equal(reqStream413.status, 413);
+  assert.equal((await reqStream413.json()).error, 'payload_too_large');
+
+  // Redacted error log on upstream transport error (no tokens or query params leaked).
+  const logged = [];
+  const origError = console.error;
+  console.error = (...args) => logged.push(args.join(' '));
+  try {
+    const errRes = await handleRequest(
+      makeRelayRequest('https://api.e2b.app/sandboxes?token=secret-query', { method: 'POST', body: '{}' }),
+      ENV,
+      async () => {
+        throw new Error('tls timeout');
+      },
+    );
+    assert.equal(errRes.status, 502);
+    assert.equal((await errRes.json()).error, 'upstream_fetch_failed');
+  } finally {
+    console.error = origError;
+  }
+  assert.equal(logged.length, 1);
+  const parsedLog = JSON.parse(logged[0]);
+  assert.equal(parsedLog.event, 'outbound_proxy_relay_failed');
+  assert.equal(parsedLog.method, 'POST');
+  assert.equal(parsedLog.host, 'api.e2b.app');
+  assert.doesNotMatch(logged[0], /secret-query|test-proxy-auth-token/);
 });

@@ -424,4 +424,57 @@ class McpGatewayBoundsTest {
       executor.close();
     }
   }
+
+  @Test
+  void routesHttpsMcpRequestsThroughOutboundProxyPreservingUpstreamAuthAndOriginalUri()
+      throws Exception {
+    HttpServer proxyServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
+    proxyServer.setExecutor(executor);
+    var seen = new CopyOnWriteArrayList<String>();
+    proxyServer.createContext(
+        "/proxy",
+        exchange -> {
+          try (exchange) {
+            seen.add(exchange.getRequestMethod() + " " + exchange.getRequestURI());
+            assertThat(exchange.getRequestHeaders().getFirst("X-Proxy-Authorization"))
+                .isEqualTo("Bearer mcp-proxy-token");
+            assertThat(exchange.getRequestHeaders().getFirst("Authorization"))
+                .isEqualTo("Bearer upstream-mcp-secret");
+            byte[] response =
+                "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"ok\":true}}"
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, response.length);
+            exchange.getResponseBody().write(response);
+          }
+        });
+    proxyServer.start();
+    try {
+      java.net.URI mcpTarget = java.net.URI.create("https://mcp.example.com/mcp");
+      var proxyConfig =
+          new com.donts.backend.common.net.OutboundProxyConfig(
+              "http://127.0.0.1:" + proxyServer.getAddress().getPort(), "mcp-proxy-token");
+      java.net.http.HttpClient http =
+          BoundedMcpHttpClient.builder(mcpTarget, false, () -> {}, body -> {}, proxyConfig, true)
+              .build();
+      try (http) {
+        java.net.http.HttpRequest req =
+            java.net.http.HttpRequest.newBuilder(mcpTarget)
+                .header("Authorization", "Bearer upstream-mcp-secret")
+                .header("Content-Type", "application/json")
+                .POST(java.net.http.HttpRequest.BodyPublishers.ofString("{\"jsonrpc\":\"2.0\"}"))
+                .build();
+        java.net.http.HttpResponse<String> resp =
+            http.send(req, java.net.http.HttpResponse.BodyHandlers.ofString());
+        assertThat(resp.statusCode()).isEqualTo(200);
+        assertThat(resp.uri()).isEqualTo(mcpTarget);
+        assertThat(resp.body()).contains("\"ok\":true");
+        assertThat(seen).containsExactly("POST /proxy?url=https%3A%2F%2Fmcp.example.com%2Fmcp");
+      }
+    } finally {
+      proxyServer.stop(0);
+      executor.close();
+    }
+  }
 }

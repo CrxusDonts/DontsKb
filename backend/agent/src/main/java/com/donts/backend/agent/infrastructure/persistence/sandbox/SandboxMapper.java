@@ -15,7 +15,7 @@ public interface SandboxMapper {
 
   @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
   @Select(
-      "UPDATE agent_sandbox_runs SET cleanup_until=clock_timestamp()+interval '30 seconds',cleanup_token=cleanup_token+1 WHERE id=#{id} AND cleanup_until<=clock_timestamp() AND status IN ('creating','running','idle','closing','unknown') RETURNING cleanup_token")
+      "UPDATE agent_sandbox_runs SET cleanup_until=clock_timestamp()+interval '20 seconds',cleanup_token=cleanup_token+1 WHERE id=#{id} AND cleanup_until<=clock_timestamp() AND status IN ('creating','running','idle','closing','unknown') RETURNING cleanup_token")
   Long claimCleanup(String id);
 
   @Select(

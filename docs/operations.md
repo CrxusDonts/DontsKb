@@ -42,11 +42,11 @@ Caddy 将 `/api/*`、`/health/*` 和博客页面、预览、资源及 `/robots.t
 - **路由与可观测性**：Worker 名为 `dontskb-proxy`，禁用 `workers.dev`，绑定自定义域名 `proxy.ddonts.com`（`custom_domain: true`），开启全量结构化日志（`observability.enabled = true`, `head_sampling_rate = 1`）。
 - **Secret 与发布流程**：部署前先在本地通过 `node --test tests/tooling/cf-proxy.test.mjs`，获得授权后在 `ops/cf-proxy` 目录执行 `wrangler secret put PROXY_AUTH_TOKEN` 写入强随机共享密钥，再执行 `npx --yes wrangler@4.166.0 deploy` 发布（禁止在未授权工作树直接运行 `wrangler deploy`）。
 - **请求契约与安全护栏**：
-  - 仅支持 `GET` 与 `HEAD`（其余返回 `405` + `Allow: GET, HEAD`）。
-  - `GET /health` 返回 `200 {"status":"UP"}` 与 `Cache-Control: no-store`。
-  - `GET /fetch?url=<https-url>` 校验 `Authorization: Bearer <PROXY_AUTH_TOKEN>`（使用 SHA-256 摘要 + `crypto.subtle.timingSafeEqual` 常量时间比对；未配置密钥返回 `503` JSON，鉴权缺失或失败返回 `401` JSON）。
-  - **SSRF 与防环回**：仅允许 `https:` 协议；拒绝携带用户名/密码的 URL；拒绝回环、私网、链路本地、CGNAT、组播、未指定、ULA、IPv6 过渡前缀（如 `64:ff9b::/96`、`2002::/16`、`2001::/32`、`::ffff:0:0/96`）的 IPv4/IPv6 字面量，以及 `localhost`、`*.localhost`、`*.local`、`*.internal`、`*.invalid`、单标签主机名、`ddonts.com` 与 `*.ddonts.com`；手动跟随最多 3 跳 `https:` 重定向（`redirect: 'manual'`），每跳对 `Location` 执行完整重校验。
-  - **头剥离与 32 MiB 流式限流**：向上游剥离 `Authorization`、`Cookie`、`CF-*` 等请求头，仅转发清洗后的 `Accept` 与固定 `User-Agent: DontsKb-Outbound-Proxy/1.0`；响应通过 `Content-Length` 预检（超限返回 `413` JSON）与流式 `TransformStream` 字节计数器强制执行 `32 MiB`（`33554432` 字节）硬上限并在超限时取消上游流，仅透传安全内容头（`Content-Type`、`Content-Length`、`ETag`）并强制 `Cache-Control: no-store`，`HEAD`/`204`/`205`/`304` 响应不附带消息体。
+  - `GET`/`HEAD /health`（仅允许 `GET`/`HEAD`，其余返回 `405` + `Allow: GET, HEAD`）返回 `200 {"status":"UP"}` 与 `Cache-Control: no-store`。
+  - `GET`/`HEAD /fetch?url=<https-url>`（仅允许 `GET`/`HEAD`）：校验 `Authorization: Bearer <PROXY_AUTH_TOKEN>`（使用 SHA-256 摘要 + `crypto.subtle.timingSafeEqual` 常量时间比对；未配置密钥返回 `503` JSON，鉴权缺失或失败返回 `401` JSON），用于技能 URL/归档抓取与收集快照 `https://` 网页及封面图抓取；手动跟随最多 3 跳 `https:` 重定向，剥离 `Authorization`/`Cookie`/`CF-*` 等请求头，强制 `32 MiB` 流式响应限额。
+  - `GET`/`HEAD`/`POST`/`PUT`/`PATCH`/`DELETE /proxy?url=<https-url>`（其余方法返回 `405` + `Allow: GET, HEAD, POST, PUT, PATCH, DELETE`）：用于后端非模型外部 HTTPS API 转发（覆盖 E2B 控制面与运行面、Tavily、MCP 远端服务）。为避免与上游 `Authorization` 凭据冲突，代理鉴权强制使用独立请求头 `X-Proxy-Authorization: Bearer <PROXY_AUTH_TOKEN>`，转发前剥离代理鉴权头与 `Cookie`/`CF-*`/`X-Forwarded-*` 等客户端/边缘头，完整保留上游 API 请求头（如 `Authorization`、`X-API-Key`、`X-Access-Token`、`E2b-*`、`Connect-*`、`Mcp-*`、`Idempotency-Key`）；采用 `redirect: 'manual'` 禁止自动跟随重定向以防泄露凭据，对请求体与响应体流式强制 `32 MiB` 上限，仅透传安全响应头并屏蔽 `Set-Cookie`/`Server`/`CF-Ray`。
+  - **SSRF 与防环回**：`/fetch` 与 `/proxy` 统一仅允许 `https:` 协议；拒绝携带用户名/密码的 URL；拒绝回环、私网、链路本地、CGNAT、组播、未指定、ULA、IPv6 过渡前缀（如 `64:ff9b::/96`、`2002::/16`、`2001::/32`、`::ffff:0:0/96`）的 IPv4/IPv6 字面量，以及 `localhost`、`*.localhost`、`*.local`、`*.internal`、`*.invalid`、单标签主机名、`ddonts.com` 与 `*.ddonts.com`。
+  - **统一适用边界**：账号启用 `outbound_proxy` 后，E2B 沙箱（运行与控制面）、Tavily 搜索/研究、非回环 `https://` MCP、技能导入与收集网页快照/封面图（`https://`）均经该 Worker 转发；大模型直连请求与 Cloudflare R2/S3 存储（自带 SigV4 与原生边缘节点）及本地 `http://` 测试回环地址不走该代理。
 
 <a id="authentication-lifecycle"></a>
 ## 认证生命周期

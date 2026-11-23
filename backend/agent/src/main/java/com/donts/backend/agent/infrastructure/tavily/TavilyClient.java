@@ -5,7 +5,11 @@ import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnect
 import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections;
 import com.donts.backend.agent.application.tavily.dto.*;
 import com.donts.backend.agent.application.tavily.port.TavilyGateway;
+import com.donts.backend.agent.infrastructure.serviceconfig.ToolServiceOutboundProxyResolver;
 import com.donts.backend.common.json.JsonUtils;
+import com.donts.backend.common.net.OutboundProxyConfig;
+import com.donts.backend.common.net.OutboundProxyResolver;
+import com.donts.backend.common.net.OutboundTargetPolicy;
 import jakarta.annotation.PreDestroy;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -44,6 +48,11 @@ public final class TavilyClient implements TavilyGateway, AutoCloseable {
   private final ToolServiceConnections connections;
 
   /**
+   * 可选按账号解析 Cloudflare 出站代理配置。
+   */
+  private final OutboundProxyResolver proxyResolver;
+
+  /**
    * 固定端点；包内测试只可替换为字面量回环。
    */
   private final URI endpoint;
@@ -73,23 +82,44 @@ public final class TavilyClient implements TavilyGateway, AutoCloseable {
    */
   private final HttpClient client;
 
-  @Autowired
   public TavilyClient(ToolServiceConnections connections) {
-    this(connections, ENDPOINT, Duration.ofSeconds(60));
+    this(
+        connections,
+        ENDPOINT,
+        Duration.ofSeconds(60),
+        owner -> ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false));
+  }
+
+  @Autowired
+  public TavilyClient(ToolServiceConnections connections, OutboundProxyResolver proxyResolver) {
+    this(connections, ENDPOINT, Duration.ofSeconds(60), proxyResolver);
   }
 
   TavilyClient(ToolServiceConnections connections, URI endpoint, Duration timeout) {
+    this(
+        connections,
+        endpoint,
+        timeout,
+        owner -> ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false));
+  }
+
+  TavilyClient(
+      ToolServiceConnections connections,
+      URI endpoint,
+      Duration timeout,
+      OutboundProxyResolver proxyResolver) {
     if (!endpoint.equals(ENDPOINT)
         && !(endpoint.getHost().equals("127.0.0.1") && endpoint.getScheme().equals("http"))) {
       throw new IllegalArgumentException("Tavily endpoint denied");
     }
     this.connections = connections;
+    this.proxyResolver = proxyResolver;
     this.endpoint = endpoint;
     this.timeout = timeout;
     HttpClient.Builder builder =
         HttpClient.newBuilder()
             .executor(executor)
-            .connectTimeout(Duration.ofSeconds(5))
+            .connectTimeout(Duration.ofSeconds(15))
             .followRedirects(HttpClient.Redirect.NEVER);
     builder.proxy(
         new ProxySelector() {
@@ -142,7 +172,11 @@ public final class TavilyClient implements TavilyGateway, AutoCloseable {
     boolean dispatched = false;
     boolean creating = request.operation() == TavilyOperation.RESEARCH;
     try {
-      HttpRequest outgoing = request(request, connection.apiKey());
+      Optional<OutboundProxyConfig> proxy = resolveProxyIfHttps(owner);
+      if (proxy.isPresent() && !proxy.get().isLoopbackHttp()) {
+        OutboundTargetPolicy.resolveEndpointAddresses(proxy.get().endpointUrl(), false);
+      }
+      HttpRequest outgoing = request(request, connection.apiKey(), proxy.orElse(null));
       if (!active.getAsBoolean()) {
         throw new CancellationException();
       }
@@ -164,7 +198,10 @@ public final class TavilyClient implements TavilyGateway, AutoCloseable {
     } catch (InterruptedException error) {
       Thread.currentThread().interrupt();
       throw new CancellationException();
-    } catch (ExecutionException | TimeoutException | IllegalArgumentException error) {
+    } catch (ExecutionException
+        | TimeoutException
+        | IllegalArgumentException
+        | UnknownHostException error) {
       throw new TavilyCallException(
           error instanceof TimeoutException ? "timeout" : "transport_failed",
           creating && dispatched);
@@ -177,16 +214,28 @@ public final class TavilyClient implements TavilyGateway, AutoCloseable {
     }
   }
 
-  private HttpRequest request(TavilyRequest request, String apiKey) {
+  private Optional<OutboundProxyConfig> resolveProxyIfHttps(String owner) {
+    if (proxyResolver == null || !"https".equalsIgnoreCase(endpoint.getScheme())) {
+      return Optional.empty();
+    }
+    return proxyResolver.resolve(owner);
+  }
+
+  private HttpRequest request(TavilyRequest request, String apiKey, OutboundProxyConfig proxy) {
     String path = request.operation().getPath();
     if (request.operation() == TavilyOperation.RESULT) {
       path += UUID.fromString((String) request.parameters().get(TavilyRequest.PARAM_RESEARCH_ID));
     }
+    URI targetUri = endpoint.resolve(path);
+    URI actualUri = proxy == null ? targetUri : proxy.proxyUri(targetUri.toString());
     HttpRequest.Builder builder =
-        HttpRequest.newBuilder(endpoint.resolve(path))
+        HttpRequest.newBuilder(actualUri)
             .timeout(timeout)
             .header(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
             .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE);
+    if (proxy != null) {
+      builder.header(OutboundProxyConfig.PROXY_AUTH_HEADER, proxy.bearerHeaderValue());
+    }
     if (request.operation() == TavilyOperation.RESULT) {
       builder.GET();
     } else {

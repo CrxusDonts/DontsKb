@@ -74,10 +74,11 @@ const PROVIDER_META: Record<
   },
   outbound_proxy: {
     shortName: '出站代理',
-    title: '出站代理（技能加载）',
-    description: '用于后端通过 Cloudflare Worker 代理访问 GitHub 等外部站点加载 Agent 技能',
+    title: '出站代理',
+    description:
+      '用于后端通过 Cloudflare Worker 代理访问外部服务与网页（E2B 沙箱、Tavily、MCP、技能导入与网页快照；模型请求除外）',
     switchLabel: '启用出站代理',
-    switchDescription: '开启后，导入外部技能仓库的请求将经由下方 HTTPS Worker 代理转发。',
+    switchDescription: '开启后，除模型请求外的后端外部 HTTPS 请求将经由下方 Worker 代理转发。',
     keyLabel: '访问密钥',
     keyPlaceholder: '对应 Worker 的 PROXY_AUTH_TOKEN',
     keyConfiguredDescription: '已配置。留空保留现有密钥；输入新值将替换。',

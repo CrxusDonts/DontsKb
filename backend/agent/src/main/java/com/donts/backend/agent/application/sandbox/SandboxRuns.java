@@ -23,6 +23,12 @@ public class SandboxRuns {
   private static final Set<String> TERMINAL_STATUSES =
       Set.of(SandboxRunStatus.CLOSED.getCode(), SandboxRunStatus.FAILED.getCode());
 
+  /** 创建结果未知后等待远端可查与核实的最长核实窗口（45 秒）。 */
+  private static final Duration CREATION_SETTLE_WINDOW = Duration.ofSeconds(45);
+
+  /** 主动核实未知创建前的短暂等待间隔（1.5 秒）。 */
+  private static final Duration SETTLE_RETRY_DELAY = Duration.ofMillis(1500);
+
   /**
    * 产品租约事务。
    */
@@ -121,6 +127,11 @@ public class SandboxRuns {
     if (remaining < 1000) {
       throw new SandboxFailure(SandboxFailureCode.BUDGET_EXHAUSTED_BEFORE_DISPATCH);
     }
+    Instant now = clock.instant();
+    Instant deadline = now.plusMillis(Math.min(600000, remaining));
+    Instant settleCandidate = now.plus(CREATION_SETTLE_WINDOW);
+    Instant maxSettle = deadline.plusSeconds(5);
+    Instant creationSettleAt = settleCandidate.isBefore(maxSettle) ? settleCandidate : maxSettle;
     SandboxRun run =
         SandboxRun.builder()
             .id(UUID.randomUUID().toString())
@@ -134,12 +145,13 @@ public class SandboxRuns {
             .credentialVersion(credVersion)
             .operationId(UUID.randomUUID().toString())
             .status(SandboxRunStatus.CREATING.getCode())
-            .deadline(clock.instant().plusMillis(Math.min(600000, remaining)))
-            .taskDeadline(clock.instant().plusMillis(remaining))
+            .deadline(deadline)
+            .taskDeadline(now.plusMillis(remaining))
             .executionStatus(SandboxExecutionStatus.NOT_RUN.getCode())
             .revision(1)
             .conversationId(lease.conversationId())
             .allowInternet(allowInternet)
+            .creationSettleAt(creationSettleAt)
             .build();
     store.insert(run);
     return run;
@@ -489,6 +501,53 @@ public class SandboxRuns {
     }
   }
 
+  /** 创建请求尚未发出且确定无远端实例时，直接原子推进至终态并释放 owner 槽位。 */
+  public boolean closeBeforeDispatch(String owner, String id, String reason) {
+    for (int attempt = 0; attempt < 3; attempt++) {
+      SandboxRun run = require(owner, id);
+      if (TERMINAL_STATUSES.contains(run.status())) {
+        return true;
+      }
+      if (run.remoteId() != null) {
+        requestClose(owner, id, reason);
+        return SandboxRunStatus.CLOSED.getCode().equals(require(owner, id).status());
+      }
+      SandboxRun closed =
+          run.toBuilder()
+              .status(SandboxRunStatus.CLOSED.getCode())
+              .outcome(resolvedCloseOutcome(run, reason))
+              .executionStatus(closedExecutionStatus(run))
+              .revision(run.revision() + 1)
+              .build();
+      if (store.save(closed, run.revision())) {
+        return true;
+      }
+    }
+    throw new SandboxFailure(SandboxFailureCode.SANDBOX_STATE_CONFLICT);
+  }
+
+  /** 请求关闭并在未立即确认时做一次短暂核实，用于桥接层的安全有限重试前确认槽位已清空。 */
+  public boolean settleAndClose(String owner, String id, String reason) {
+    requestClose(owner, id, reason);
+    SandboxRun current = require(owner, id);
+    if (SandboxRunStatus.CLOSED.getCode().equals(current.status())) {
+      return true;
+    }
+    if (SandboxRunStatus.CLOSING.getCode().equals(current.status())
+        && current.remoteId() == null
+        && !Thread.currentThread().isInterrupted()) {
+      try {
+        Thread.sleep(SETTLE_RETRY_DELAY.toMillis());
+      } catch (InterruptedException interrupted) {
+        Thread.currentThread().interrupt();
+        return false;
+      }
+      reconcile(current);
+      return SandboxRunStatus.CLOSED.getCode().equals(require(owner, id).status());
+    }
+    return false;
+  }
+
   public void requestClose(String owner, String id, String reason) {
     for (int attempt = 0; attempt < 3; attempt++) {
       SandboxRun run = require(owner, id);
@@ -498,15 +557,8 @@ public class SandboxRuns {
       SandboxRun closing =
           run.toBuilder()
               .status(SandboxRunStatus.CLOSING.getCode())
-              .outcome(
-                  SandboxFailureCode.SESSION_CLOSED.getCode().equals(reason)
-                          && run.outcome() != null
-                      ? run.outcome()
-                      : reason)
-              .executionStatus(
-                  SandboxExecutionStatus.DISPATCHING.getCode().equals(run.executionStatus())
-                      ? SandboxExecutionStatus.UNKNOWN.getCode()
-                      : run.executionStatus())
+              .outcome(resolvedCloseOutcome(run, reason))
+              .executionStatus(closedExecutionStatus(run))
               .revision(run.revision() + 1)
               .build();
       if (store.save(closing, run.revision())) {
@@ -525,20 +577,8 @@ public class SandboxRuns {
     try {
       if (run.remoteId() != null) {
         control.kill(run.ownerId(), run.credentialVersion(), run.remoteId());
-      } else {
-        List<RemoteSandboxRef> remote =
-            control.findCreation(run.ownerId(), run.credentialVersion(), run.operationId());
-        for (RemoteSandboxRef ref : remote) {
-          control.kill(run.ownerId(), run.credentialVersion(), ref.id());
-        }
-        if (clock.instant().isBefore(run.deadline().plusSeconds(5))) {
-          return;
-        }
-        if (!control
-            .findCreation(run.ownerId(), run.credentialVersion(), run.operationId())
-            .isEmpty()) {
-          return;
-        }
+      } else if (!reconcileUnconfirmedCreation(run)) {
+        return;
       }
       SandboxRun current = require(run.ownerId(), run.id());
       SandboxRun closed = current.toBuilder().status(SandboxRunStatus.CLOSED.getCode()).build();
@@ -546,6 +586,40 @@ public class SandboxRuns {
     } catch (RuntimeException unavailable) {
       /* 保留原ID/操作与owner槽，下一轮重试同一回收。 */
     }
+  }
+
+  private boolean reconcileUnconfirmedCreation(SandboxRun run) {
+    List<RemoteSandboxRef> remote =
+        control.findCreation(run.ownerId(), run.credentialVersion(), run.operationId());
+    for (RemoteSandboxRef ref : remote) {
+      control.kill(run.ownerId(), run.credentialVersion(), ref.id());
+    }
+    if (remote.isEmpty() && clock.instant().isBefore(creationSettleDeadline(run))) {
+      return false;
+    }
+    return control
+        .findCreation(run.ownerId(), run.credentialVersion(), run.operationId())
+        .isEmpty();
+  }
+
+  private Instant creationSettleDeadline(SandboxRun run) {
+    Instant fallback = run.deadline().plusSeconds(5);
+    if (run.creationSettleAt() == null) {
+      return fallback;
+    }
+    return run.creationSettleAt().isBefore(fallback) ? run.creationSettleAt() : fallback;
+  }
+
+  private static String resolvedCloseOutcome(SandboxRun run, String reason) {
+    return SandboxFailureCode.SESSION_CLOSED.getCode().equals(reason) && run.outcome() != null
+        ? run.outcome()
+        : reason;
+  }
+
+  private static String closedExecutionStatus(SandboxRun run) {
+    return SandboxExecutionStatus.DISPATCHING.getCode().equals(run.executionStatus())
+        ? SandboxExecutionStatus.UNKNOWN.getCode()
+        : run.executionStatus();
   }
 
   public void recoverExpired() {

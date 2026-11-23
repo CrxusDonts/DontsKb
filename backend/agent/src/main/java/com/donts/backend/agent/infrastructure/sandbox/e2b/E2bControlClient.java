@@ -4,14 +4,17 @@ import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.SandboxControl;
 import com.donts.backend.agent.application.serviceconfig.dto.ToolServiceProvider;
 import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections;
+import com.donts.backend.agent.infrastructure.serviceconfig.ToolServiceOutboundProxyResolver;
 import com.donts.backend.common.json.JsonUtils;
+import com.donts.backend.common.net.OutboundProxyConfig;
+import com.donts.backend.common.net.OutboundProxyResolver;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.net.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.*;
-import lombok.RequiredArgsConstructor;
 import okhttp3.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -20,7 +23,6 @@ import org.springframework.stereotype.Component;
  * 固定E2B控制面：严格核对原operation标签，DELETE后必须GET 404。
  */
 @Component
-@RequiredArgsConstructor
 public class E2bControlClient implements SandboxControl {
   /**
    * 固定目的主机。
@@ -35,6 +37,12 @@ public class E2bControlClient implements SandboxControl {
   /** 单个远端实例的控制路径前缀。 */
   private static final String SANDBOX_PATH = "/sandboxes/";
 
+  /** 幂等 GET 最多尝试次数（首试 + 1 次退避重试）。 */
+  private static final int IDEMPOTENT_GET_MAX_ATTEMPTS = 2;
+
+  /** 幂等 GET 瞬时失败后的退避毫秒数。 */
+  private static final long IDEMPOTENT_GET_RETRY_DELAY_MS = 300L;
+
   /**
    * 原账号供应商版本，运行调用与远端清理分别授权。
    */
@@ -45,19 +53,49 @@ public class E2bControlClient implements SandboxControl {
    */
   private final OkHttpClient http;
 
-  @Autowired
+  /**
+   * 可选按账号解析 Cloudflare 出站代理配置。
+   */
+  private final OutboundProxyResolver proxyResolver;
+
   public E2bControlClient(ToolServiceConnections connections) {
+    this(
+        connections,
+        createDefaultHttpClient(),
+        owner -> ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false));
+  }
+
+  @Autowired
+  public E2bControlClient(ToolServiceConnections connections, OutboundProxyResolver proxyResolver) {
+    this(connections, createDefaultHttpClient(), proxyResolver);
+  }
+
+  public E2bControlClient(ToolServiceConnections connections, OkHttpClient http) {
+    this(
+        connections,
+        http,
+        owner -> ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false));
+  }
+
+  public E2bControlClient(
+      ToolServiceConnections connections, OkHttpClient http, OutboundProxyResolver proxyResolver) {
     this.connections = connections;
-    this.http =
-        new OkHttpClient.Builder()
-            .proxy(Proxy.NO_PROXY)
-            .followRedirects(false)
-            .followSslRedirects(false)
-            .retryOnConnectionFailure(false)
-            .connectTimeout(Duration.ofSeconds(10))
-            .readTimeout(Duration.ofSeconds(15))
-            .callTimeout(Duration.ofSeconds(20))
-            .build();
+    this.http = http;
+    this.proxyResolver = proxyResolver;
+  }
+
+  private static OkHttpClient createDefaultHttpClient() {
+    return new OkHttpClient.Builder()
+        .proxy(Proxy.NO_PROXY)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .retryOnConnectionFailure(false)
+        .dns(E2bProxyRelayInterceptor.safeDns(true))
+        .pingInterval(Duration.ofSeconds(15))
+        .connectTimeout(Duration.ofSeconds(15))
+        .readTimeout(Duration.ofSeconds(15))
+        .callTimeout(Duration.ofSeconds(20))
+        .build();
   }
 
   /**
@@ -97,13 +135,17 @@ public class E2bControlClient implements SandboxControl {
             .addQueryParameter("limit", "100")
             .build();
     Request request =
-        new Request.Builder()
-            .url(url)
-            .header(
-                KEY,
-                connections.forCleanup(owner, ToolServiceProvider.E2B, credentialVersion).apiKey())
-            .build();
-    try (Response response = http.newCall(request).execute()) {
+        applyProxy(
+            owner,
+            new Request.Builder()
+                .url(url)
+                .header(
+                    KEY,
+                    connections
+                        .forCleanup(owner, ToolServiceProvider.E2B, credentialVersion)
+                        .apiKey())
+                .build());
+    try (Response response = executeIdempotentGet(request)) {
       if (!response.isSuccessful() || response.body() == null) {
         throw new SandboxFailure(SandboxFailureCode.SANDBOX_VERIFICATION_UNAVAILABLE);
       }
@@ -137,15 +179,17 @@ public class E2bControlClient implements SandboxControl {
     boolean interrupted = Thread.interrupted();
     try {
       Request remove =
-          new Request.Builder()
-              .url(ROOT + SANDBOX_PATH + remote)
-              .header(
-                  KEY,
-                  connections
-                      .forCleanup(owner, ToolServiceProvider.E2B, credentialVersion)
-                      .apiKey())
-              .delete()
-              .build();
+          applyProxy(
+              owner,
+              new Request.Builder()
+                  .url(ROOT + SANDBOX_PATH + remote)
+                  .header(
+                      KEY,
+                      connections
+                          .forCleanup(owner, ToolServiceProvider.E2B, credentialVersion)
+                          .apiKey())
+                  .delete()
+                  .build());
       try (Response response = http.newCall(remove).execute()) {
         if (!response.isSuccessful() && response.code() != 404) {
           throw new SandboxFailure(SandboxFailureCode.SANDBOX_CLEANUP_PENDING);
@@ -154,15 +198,17 @@ public class E2bControlClient implements SandboxControl {
         /* 原ID的GET核实可解决DELETE响应丢失，绝不删除另一个实例。 */
       }
       Request verify =
-          new Request.Builder()
-              .url(ROOT + SANDBOX_PATH + remote)
-              .header(
-                  KEY,
-                  connections
-                      .forCleanup(owner, ToolServiceProvider.E2B, credentialVersion)
-                      .apiKey())
-              .build();
-      try (Response response = http.newCall(verify).execute()) {
+          applyProxy(
+              owner,
+              new Request.Builder()
+                  .url(ROOT + SANDBOX_PATH + remote)
+                  .header(
+                      KEY,
+                      connections
+                          .forCleanup(owner, ToolServiceProvider.E2B, credentialVersion)
+                          .apiKey())
+                  .build());
+      try (Response response = executeIdempotentGet(verify)) {
         if (response.code() != 404) {
           throw new SandboxFailure(SandboxFailureCode.SANDBOX_CLEANUP_PENDING);
         }
@@ -190,12 +236,15 @@ public class E2bControlClient implements SandboxControl {
         RequestBody.create(
             JsonUtils.toJson(Map.of("timeout", timeoutSeconds)), MediaType.get("application/json"));
     Request update =
-        new Request.Builder()
-            .url(ROOT + SANDBOX_PATH + remote + "/timeout")
-            .header(
-                KEY, connections.pinned(owner, ToolServiceProvider.E2B, credentialVersion).apiKey())
-            .post(body)
-            .build();
+        applyProxy(
+            owner,
+            new Request.Builder()
+                .url(ROOT + SANDBOX_PATH + remote + "/timeout")
+                .header(
+                    KEY,
+                    connections.pinned(owner, ToolServiceProvider.E2B, credentialVersion).apiKey())
+                .post(body)
+                .build());
     try (Response ignored = http.newCall(update).execute()) {
       // 响应未知或错误均只核验原实例，不重建。
     } catch (IOException | RuntimeException unknown) {
@@ -215,12 +264,15 @@ public class E2bControlClient implements SandboxControl {
       throw new SandboxFailure(SandboxFailureCode.SANDBOX_ID_INVALID);
     }
     Request verify =
-        new Request.Builder()
-            .url(ROOT + SANDBOX_PATH + remote)
-            .header(
-                KEY, connections.pinned(owner, ToolServiceProvider.E2B, credentialVersion).apiKey())
-            .build();
-    try (Response response = http.newCall(verify).execute()) {
+        applyProxy(
+            owner,
+            new Request.Builder()
+                .url(ROOT + SANDBOX_PATH + remote)
+                .header(
+                    KEY,
+                    connections.pinned(owner, ToolServiceProvider.E2B, credentialVersion).apiKey())
+                .build());
+    try (Response response = executeIdempotentGet(verify)) {
       if (!response.isSuccessful() || response.body() == null) {
         throw new SandboxFailure(SandboxFailureCode.SANDBOX_VERIFICATION_UNAVAILABLE);
       }
@@ -241,6 +293,66 @@ public class E2bControlClient implements SandboxControl {
       return end;
     } catch (IOException | java.time.DateTimeException error) {
       throw new SandboxFailure(SandboxFailureCode.SANDBOX_VERIFICATION_UNAVAILABLE);
+    }
+  }
+
+  private Response executeIdempotentGet(Request request) throws IOException {
+    IOException lastFailure = null;
+    for (int attempt = 0; attempt < IDEMPOTENT_GET_MAX_ATTEMPTS; attempt++) {
+      try {
+        Response response = http.newCall(request).execute();
+        if (attempt + 1 < IDEMPOTENT_GET_MAX_ATTEMPTS && isTransientStatus(response.code())) {
+          response.close();
+          sleepRetryBackoff();
+          continue;
+        }
+        return response;
+      } catch (IOException failure) {
+        lastFailure = failure;
+        if (attempt + 1 >= IDEMPOTENT_GET_MAX_ATTEMPTS || Thread.currentThread().isInterrupted()) {
+          throw failure;
+        }
+        sleepRetryBackoff();
+      }
+    }
+    throw lastFailure != null ? lastFailure : new IOException("Idempotent GET failed");
+  }
+
+  private static boolean isTransientStatus(int code) {
+    return code == 502 || code == 503 || code == 504;
+  }
+
+  private static void sleepRetryBackoff() throws InterruptedIOException {
+    try {
+      Thread.sleep(IDEMPOTENT_GET_RETRY_DELAY_MS);
+    } catch (InterruptedException interrupted) {
+      Thread.currentThread().interrupt();
+      throw new InterruptedIOException("Interrupted during control GET retry");
+    }
+  }
+
+  private Request applyProxy(String owner, Request directRequest) {
+    Optional<OutboundProxyConfig> resolved = resolveProxy(owner);
+    if (resolved.isEmpty()) {
+      return directRequest;
+    }
+    OutboundProxyConfig proxy = resolved.get();
+    return directRequest
+        .newBuilder()
+        .url(proxy.proxyUri(directRequest.url().toString()).toString())
+        .header(OutboundProxyConfig.PROXY_AUTH_HEADER, proxy.bearerHeaderValue())
+        .build();
+  }
+
+  private Optional<OutboundProxyConfig> resolveProxy(String owner) {
+    if (proxyResolver == null) {
+      return Optional.empty();
+    }
+    try {
+      return proxyResolver.resolve(owner);
+    } catch (RuntimeException ignored) {
+      // 控制面核验与资源回收在代理读取异常时安全退回直连，防止阻塞既有实例释放。
+      return Optional.empty();
     }
   }
 

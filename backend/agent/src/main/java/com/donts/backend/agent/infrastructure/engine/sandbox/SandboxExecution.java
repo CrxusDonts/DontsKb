@@ -41,6 +41,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import lombok.extern.slf4j.Slf4j;
@@ -224,8 +225,14 @@ public class SandboxExecution {
     if (lease.kind() != TaskKind.AGENT) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
+    if (checkpoints != null) {
+      checkpoints.assertRecoverySafe(lease);
+    }
+    long startedNanos = System.nanoTime();
+    String stage = "bridge";
     E2bRunSession session = bridge.open(lease);
     try {
+      stage = "restore";
       Optional<ArchiveRestoreTarget> presignedRestore =
           session.sandbox().allowInternet()
               ? checkpoints.preparePresignedRestore(lease)
@@ -240,11 +247,13 @@ public class SandboxExecution {
           }
         }
       }
+      stage = "inputs";
       Set<String> projected = workspace.importInputs(lease, session.sandbox());
       if (projectedMaterialIds != null && projected != null) {
         projectedMaterialIds.clear();
         projectedMaterialIds.addAll(projected);
       }
+      stage = "skills";
       if (skillProjector != null && (!frozen.isEmpty() || session.isReused())) {
         if (mountedSkills != null) {
           mountedSkills.clear();
@@ -259,11 +268,14 @@ public class SandboxExecution {
       bindOutputSync(lease, session);
       return session;
     } catch (Exception failure) {
+      long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos);
       log.warn(
-          "SandboxExecution open failed: taskId={}, sandboxRunId={}, cause={}",
+          "SandboxExecution open failed: taskId={}, sandboxRunId={}, stage={}, elapsedMs={}, cause={}",
           lease.taskId(),
           session.getRun() == null ? null : session.getRun().id(),
-          failure.getClass().getSimpleName());
+          stage,
+          elapsedMs,
+          describeOpenFailure(failure));
       session.close();
       if (failure instanceof BusinessException business) {
         throw business;
@@ -273,6 +285,20 @@ public class SandboxExecution {
       }
       throw new SandboxFailure(SandboxFailureCode.WORKSPACE_RESTORE_FAILED);
     }
+  }
+
+  private static String describeOpenFailure(Throwable failure) {
+    if (failure instanceof SandboxFailure sandboxFailure) {
+      return "SandboxFailure:" + sandboxFailure.getCode();
+    }
+    if (failure instanceof BusinessException business) {
+      return "BusinessException:" + business.getCode().getCode();
+    }
+    Throwable root = failure;
+    for (int depth = 0; root.getCause() != null && root.getCause() != root && depth < 32; depth++) {
+      root = root.getCause();
+    }
+    return root.getClass().getSimpleName();
   }
 
   private void bindOutputSync(ExecutionLease lease, E2bRunSession session) {

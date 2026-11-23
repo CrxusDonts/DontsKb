@@ -283,4 +283,57 @@ class WorkspaceRestoreOrderTest {
       }
     }
   }
+
+  @org.junit.jupiter.api.Test
+  void openAbortsBeforeStartingRemoteSandboxWhenUnknownCommandExists() {
+    var tasks = mock(TaskStore.class);
+    when(tasks.fenced(any(), any())).thenAnswer(c -> ((Supplier<?>) c.getArgument(1)).get());
+    var store = mock(CheckpointStore.class);
+    var options = mock(SandboxStore.class);
+    var maintenance = mock(AssetMaintenanceApi.class);
+    var commandStore =
+        mock(com.donts.backend.agent.application.sandbox.port.SandboxCommandStore.class);
+    var lease =
+        ExecutionLease.builder()
+            .ownerId("owner")
+            .conversationId("conversation")
+            .taskId("task")
+            .runId("run")
+            .goalRevision(1)
+            .fencing(1)
+            .kind(TaskKind.AGENT)
+            .build();
+    when(store.latest("owner", "task", 1)).thenReturn(Optional.empty());
+    when(commandStore.goal("owner", "task", 1, 0))
+        .thenReturn(
+            List.of(
+                SandboxCommand.builder()
+                    .callId("call-unknown")
+                    .state(SandboxCommandState.UNKNOWN.getCode())
+                    .build()));
+    var checkpoints =
+        new WorkspaceCheckpoints(
+            tasks,
+            options,
+            store,
+            SandboxFixtures.provider(AssetMaintenanceApi.class, maintenance),
+            mock(WorkspaceArchives.class),
+            Clock.systemUTC(),
+            commandStore);
+    var bridge = mock(E2bSessionBridge.class);
+    var execution =
+        new SandboxExecution(
+            bridge,
+            mock(WorkspaceFiles.class),
+            checkpoints,
+            mock(SandboxRuns.class),
+            mock(SandboxSkillProjector.class),
+            mock(SandboxRunArchives.class));
+
+    assertThatThrownBy(() -> execution.open(lease))
+        .isInstanceOfSatisfying(
+            SandboxFailure.class,
+            failure -> assertThat(failure.getCode()).isEqualTo("sandbox_command_unknown"));
+    verifyNoInteractions(bridge);
+  }
 }

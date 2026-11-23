@@ -11,8 +11,36 @@ const PROXY_USER_AGENT = 'DontsKb-Outbound-Proxy/1.0';
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const EMPTY_BODY_STATUSES = new Set([204, 205, 304]);
+const RELAY_ALLOWED_METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE']);
 const BLOCKED_EXACT_HOSTS = new Set(['localhost', 'ddonts.com']);
 const BLOCKED_HOST_SUFFIXES = ['.localhost', '.local', '.internal', '.invalid', '.ddonts.com'];
+const STRIPPED_RELAY_REQUEST_HEADERS = new Set([
+  'x-proxy-authorization',
+  'host',
+  'connection',
+  'keep-alive',
+  'proxy-authenticate',
+  'proxy-authorization',
+  'te',
+  'trailer',
+  'transfer-encoding',
+  'upgrade',
+  'cookie',
+  'content-length',
+  'accept-encoding',
+  'cdn-loop',
+  'true-client-ip',
+  'x-real-ip',
+]);
+const STRIPPED_RELAY_REQUEST_PREFIXES = ['cf-', 'x-forwarded-', 'x-amzn-'];
+const SAFE_RELAY_RESPONSE_HEADERS = [
+  'content-type',
+  'etag',
+  'mcp-session-id',
+  'connect-content-encoding',
+  'connect-accept-encoding',
+  'retry-after',
+];
 
 // Matches ASCII control characters and whitespace anywhere in target URLs or headers.
 const UNSAFE_TEXT_CHARS = /[\u0000-\u001f\u007f\s]/;
@@ -347,6 +375,79 @@ function parseContentLength(raw: string | null): number | null {
   return Number.isSafeInteger(parsed) ? parsed : null;
 }
 
+async function authorizeProxyRequest(
+  request: Request,
+  env: ProxyEnv,
+  headerName: 'authorization' | 'x-proxy-authorization',
+): Promise<Response | null> {
+  const expectedToken = env.PROXY_AUTH_TOKEN;
+  if (typeof expectedToken !== 'string' || expectedToken.trim().length === 0) {
+    return jsonResponse(
+      503,
+      { error: 'proxy_not_configured', message: 'Proxy authentication secret is not configured.' },
+      request.method,
+    );
+  }
+
+  const authHeader = request.headers.get(headerName);
+  const bearerMatch = authHeader ? BEARER_HEADER_PATTERN.exec(authHeader.trim()) : null;
+  const providedToken = bearerMatch?.[1];
+  if (!providedToken || !(await constantTimeTokenMatch(providedToken, expectedToken))) {
+    const extraHeaders = headerName === 'authorization' ? { 'WWW-Authenticate': 'Bearer' } : undefined;
+    return jsonResponse(
+      401,
+      { error: 'unauthorized', message: 'Valid Bearer authentication is required.' },
+      request.method,
+      extraHeaders,
+    );
+  }
+  return null;
+}
+
+function validateSingleTargetParam(
+  request: Request,
+  requestUrl: URL,
+): { ok: true; url: URL } | { ok: false; response: Response } {
+  const targetParams = requestUrl.searchParams.getAll('url');
+  if (targetParams.length !== 1) {
+    return {
+      ok: false,
+      response: jsonResponse(
+        400,
+        { error: 'invalid_url', message: 'Exactly one url query parameter is required.' },
+        request.method,
+      ),
+    };
+  }
+  const validation = validateTargetUrl(targetParams[0] ?? '', null, requestUrl.hostname);
+  if (!validation.ok) {
+    return {
+      ok: false,
+      response: jsonResponse(
+        validation.status,
+        { error: validation.error, message: validation.message },
+        request.method,
+      ),
+    };
+  }
+  return { ok: true, url: validation.url };
+}
+
+function createByteLimitTransform(limitMessage: string, onOverflow?: () => void): TransformStream<Uint8Array, Uint8Array> {
+  let bytesTransferred = 0;
+  return new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      bytesTransferred += chunk.byteLength;
+      if (bytesTransferred > MAX_PROXY_BODY_BYTES) {
+        onOverflow?.();
+        controller.error(new RangeError(limitMessage));
+        return;
+      }
+      controller.enqueue(chunk);
+    },
+  });
+}
+
 function buildSafeResponseHeaders(upstreamResponse: Response, parsedContentLength: number | null): Headers {
   const headers = new Headers({
     'Cache-Control': 'no-store',
@@ -367,49 +468,65 @@ function buildSafeResponseHeaders(upstreamResponse: Response, parsedContentLengt
   return headers;
 }
 
+function buildRelayRequestHeaders(incomingHeaders: Headers): Headers {
+  const headers = new Headers();
+  incomingHeaders.forEach((value, rawName) => {
+    const name = rawName.toLowerCase();
+    if (STRIPPED_RELAY_REQUEST_HEADERS.has(name)) {
+      return;
+    }
+    if (STRIPPED_RELAY_REQUEST_PREFIXES.some(prefix => name.startsWith(prefix))) {
+      return;
+    }
+    if (CONTROL_CHARS.test(value)) {
+      return;
+    }
+    headers.append(rawName, value);
+  });
+  if (!headers.has('user-agent')) {
+    headers.set('User-Agent', PROXY_USER_AGENT);
+  }
+  return headers;
+}
+
+function buildRelayResponseHeaders(upstreamResponse: Response, parsedContentLength: number | null): Headers {
+  const headers = new Headers({
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  for (const name of SAFE_RELAY_RESPONSE_HEADERS) {
+    const value = upstreamResponse.headers.get(name);
+    if (value && !CONTROL_CHARS.test(value)) {
+      headers.set(name, value);
+    }
+  }
+  if (REDIRECT_STATUSES.has(upstreamResponse.status)) {
+    const location = upstreamResponse.headers.get('location');
+    if (location && !CONTROL_CHARS.test(location)) {
+      headers.set('Location', location);
+    }
+  }
+  const contentEncoding = upstreamResponse.headers.get('content-encoding')?.trim().toLowerCase();
+  if (parsedContentLength !== null && (!contentEncoding || contentEncoding === 'identity')) {
+    headers.set('Content-Length', String(parsedContentLength));
+  }
+  return headers;
+}
+
 async function handleFetchProxy(
   request: Request,
   requestUrl: URL,
   env: ProxyEnv,
   upstreamFetch: FetchLike,
 ): Promise<Response> {
-  const expectedToken = env.PROXY_AUTH_TOKEN;
-  if (typeof expectedToken !== 'string' || expectedToken.trim().length === 0) {
-    return jsonResponse(
-      503,
-      { error: 'proxy_not_configured', message: 'Proxy authentication secret is not configured.' },
-      request.method,
-    );
+  const authError = await authorizeProxyRequest(request, env, 'authorization');
+  if (authError) {
+    return authError;
   }
 
-  const authHeader = request.headers.get('authorization');
-  const bearerMatch = authHeader ? BEARER_HEADER_PATTERN.exec(authHeader.trim()) : null;
-  const providedToken = bearerMatch?.[1];
-  if (!providedToken || !(await constantTimeTokenMatch(providedToken, expectedToken))) {
-    return jsonResponse(
-      401,
-      { error: 'unauthorized', message: 'Valid Bearer authentication is required.' },
-      request.method,
-      { 'WWW-Authenticate': 'Bearer' },
-    );
-  }
-
-  const targetParams = requestUrl.searchParams.getAll('url');
-  if (targetParams.length !== 1) {
-    return jsonResponse(
-      400,
-      { error: 'invalid_url', message: 'Exactly one url query parameter is required.' },
-      request.method,
-    );
-  }
-
-  const initialValidation = validateTargetUrl(targetParams[0] ?? '', null, requestUrl.hostname);
-  if (!initialValidation.ok) {
-    return jsonResponse(
-      initialValidation.status,
-      { error: initialValidation.error, message: initialValidation.message },
-      request.method,
-    );
+  const targetResult = validateSingleTargetParam(request, requestUrl);
+  if (!targetResult.ok) {
+    return targetResult.response;
   }
 
   const upstreamHeaders = new Headers({
@@ -417,7 +534,7 @@ async function handleFetchProxy(
     'User-Agent': PROXY_USER_AGENT,
   });
 
-  let currentUrl = initialValidation.url;
+  let currentUrl = targetResult.url;
   for (let redirects = 0; redirects <= MAX_PROXY_REDIRECTS; redirects++) {
     let upstreamResponse: Response;
     try {
@@ -496,18 +613,7 @@ async function handleFetchProxy(
       });
     }
 
-    let bytesRead = 0;
-    const byteCounter = new TransformStream<Uint8Array, Uint8Array>({
-      transform(chunk, controller) {
-        bytesRead += chunk.byteLength;
-        if (bytesRead > MAX_PROXY_BODY_BYTES) {
-          controller.error(new RangeError(`Upstream response exceeded ${MAX_PROXY_BODY_BYTES} bytes limit`));
-          return;
-        }
-        controller.enqueue(chunk);
-      },
-    });
-
+    const byteCounter = createByteLimitTransform(`Upstream response exceeded ${MAX_PROXY_BODY_BYTES} bytes limit`);
     return new Response(upstreamResponse.body.pipeThrough(byteCounter), {
       status: upstreamResponse.status,
       statusText: upstreamResponse.statusText,
@@ -522,26 +628,154 @@ async function handleFetchProxy(
   );
 }
 
+async function handleApiRelayProxy(
+  request: Request,
+  requestUrl: URL,
+  env: ProxyEnv,
+  upstreamFetch: FetchLike,
+): Promise<Response> {
+  const authError = await authorizeProxyRequest(request, env, 'x-proxy-authorization');
+  if (authError) {
+    await request.body?.cancel();
+    return authError;
+  }
+
+  const targetResult = validateSingleTargetParam(request, requestUrl);
+  if (!targetResult.ok) {
+    await request.body?.cancel();
+    return targetResult.response;
+  }
+
+  const requestContentLength = parseContentLength(request.headers.get('content-length'));
+  if (requestContentLength !== null && requestContentLength > MAX_PROXY_BODY_BYTES) {
+    await request.body?.cancel();
+    return jsonResponse(
+      413,
+      {
+        error: 'payload_too_large',
+        message: `Relay request exceeded ${MAX_PROXY_BODY_BYTES} bytes limit.`,
+      },
+      request.method,
+    );
+  }
+
+  const upstreamHeaders = buildRelayRequestHeaders(request.headers);
+  const requestInit: RequestInit & { duplex?: 'half' } = {
+    method: request.method,
+    headers: upstreamHeaders,
+    redirect: 'manual',
+  };
+
+  let requestOverflow = false;
+  if (request.method !== 'GET' && request.method !== 'HEAD' && request.body !== null) {
+    const requestLimiter = createByteLimitTransform(
+      `Relay request exceeded ${MAX_PROXY_BODY_BYTES} bytes limit`,
+      () => {
+        requestOverflow = true;
+      },
+    );
+    requestInit.body = request.body.pipeThrough(requestLimiter);
+    requestInit.duplex = 'half';
+  }
+
+  let upstreamResponse: Response;
+  try {
+    upstreamResponse = await upstreamFetch(new Request(targetResult.url.toString(), requestInit));
+  } catch (error) {
+    if (requestOverflow) {
+      return jsonResponse(
+        413,
+        {
+          error: 'payload_too_large',
+          message: `Relay request exceeded ${MAX_PROXY_BODY_BYTES} bytes limit.`,
+        },
+        request.method,
+      );
+    }
+    console.error(
+      JSON.stringify({
+        event: 'outbound_proxy_relay_failed',
+        method: request.method,
+        host: targetResult.url.hostname,
+        error: errorMessage(error),
+      }),
+    );
+    return jsonResponse(
+      502,
+      { error: 'upstream_fetch_failed', message: 'Failed to reach upstream HTTPS target.' },
+      request.method,
+    );
+  }
+
+  const parsedContentLength = parseContentLength(upstreamResponse.headers.get('content-length'));
+  if (parsedContentLength !== null && parsedContentLength > MAX_PROXY_BODY_BYTES) {
+    await upstreamResponse.body?.cancel();
+    return jsonResponse(
+      413,
+      {
+        error: 'payload_too_large',
+        message: `Upstream response exceeded ${MAX_PROXY_BODY_BYTES} bytes limit.`,
+      },
+      request.method,
+    );
+  }
+
+  const responseHeaders = buildRelayResponseHeaders(upstreamResponse, parsedContentLength);
+  if (request.method === 'HEAD' || EMPTY_BODY_STATUSES.has(upstreamResponse.status) || !upstreamResponse.body) {
+    await upstreamResponse.body?.cancel();
+    return new Response(null, {
+      status: upstreamResponse.status,
+      statusText: upstreamResponse.statusText,
+      headers: responseHeaders,
+    });
+  }
+
+  const byteCounter = createByteLimitTransform(`Upstream response exceeded ${MAX_PROXY_BODY_BYTES} bytes limit`);
+  return new Response(upstreamResponse.body.pipeThrough(byteCounter), {
+    status: upstreamResponse.status,
+    statusText: upstreamResponse.statusText,
+    headers: responseHeaders,
+  });
+}
+
 export async function handleRequest(
   request: Request,
   env: ProxyEnv = {},
   upstreamFetch: FetchLike = fetch,
 ): Promise<Response> {
-  if (request.method !== 'GET' && request.method !== 'HEAD') {
-    return jsonResponse(
-      405,
-      { error: 'method_not_allowed', message: 'Only GET and HEAD methods are supported.' },
-      request.method,
-      { Allow: 'GET, HEAD' },
-    );
-  }
-
   const requestUrl = new URL(request.url);
   if (requestUrl.pathname === '/health') {
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      return jsonResponse(
+        405,
+        { error: 'method_not_allowed', message: 'Only GET and HEAD methods are supported.' },
+        request.method,
+        { Allow: 'GET, HEAD' },
+      );
+    }
     return jsonResponse(200, { status: 'UP' }, request.method);
   }
   if (requestUrl.pathname === '/fetch') {
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      return jsonResponse(
+        405,
+        { error: 'method_not_allowed', message: 'Only GET and HEAD methods are supported.' },
+        request.method,
+        { Allow: 'GET, HEAD' },
+      );
+    }
     return handleFetchProxy(request, requestUrl, env, upstreamFetch);
+  }
+  if (requestUrl.pathname === '/proxy') {
+    if (!RELAY_ALLOWED_METHODS.has(request.method)) {
+      return jsonResponse(
+        405,
+        { error: 'method_not_allowed', message: 'Only GET, HEAD, POST, PUT, PATCH and DELETE methods are supported.' },
+        request.method,
+        { Allow: 'GET, HEAD, POST, PUT, PATCH, DELETE' },
+      );
+    }
+    return handleApiRelayProxy(request, requestUrl, env, upstreamFetch);
   }
 
   return jsonResponse(404, { error: 'not_found', message: 'Endpoint not found.' }, request.method);

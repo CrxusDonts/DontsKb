@@ -65,6 +65,7 @@ class SandboxRunsTest {
             .goalRevision(1)
             .build();
     var begun = runs.begin(lease);
+    assertThat(begun.creationSettleAt()).isEqualTo(Instant.parse("2026-11-14T00:00:45Z"));
     assertThat(runs.dispatching(lease, begun.id())).isTrue();
     assertThat(runs.dispatching(lease, begun.id())).isFalse();
     assertThat(current.get().status()).isEqualTo("unknown");
@@ -72,8 +73,138 @@ class SandboxRunsTest {
         .isInstanceOf(RuntimeException.class);
     when(control.findCreation("owner", "version", begun.operationId())).thenReturn(List.of());
     runs.reconcile(current.get());
-    assertThat(current.get().status()).isEqualTo("unknown"); // 空目录不证明创建丢响应的实例已不存在，仍等硬deadline。
+    assertThat(current.get().status()).isEqualTo("unknown"); // 45秒核实窗口内空目录不关闭，避免遗漏远端延迟可见实例。
+    var afterSettleWindow =
+        new SandboxRuns(
+            tasks,
+            store,
+            identity,
+            availability,
+            control,
+            Clock.fixed(Instant.parse("2026-11-14T00:00:46Z"), ZoneOffset.UTC));
+    afterSettleWindow.reconcile(current.get());
+    assertThat(current.get().status()).isEqualTo("closed");
     verify(store, times(1)).insert(any());
+  }
+
+  @Test
+  void reconcileClosesImmediatelyOnceOrphanCreationIsFoundAndKilled() {
+    var store = mock(SandboxStore.class);
+    var control = mock(SandboxControl.class);
+    var now = Instant.parse("2026-11-14T00:00:05Z");
+    var unknownRun =
+        SandboxRun.builder()
+            .id("run-orphan")
+            .ownerId("owner")
+            .credentialVersion("version")
+            .operationId("op-orphan")
+            .status("closing")
+            .deadline(now.plusSeconds(595))
+            .creationSettleAt(now.plusSeconds(40))
+            .revision(2)
+            .build();
+    var state = new AtomicReference<>(unknownRun);
+    when(store.find("owner", "run-orphan")).thenAnswer(c -> Optional.of(state.get()));
+    when(store.save(any(), anyLong()))
+        .thenAnswer(
+            c -> {
+              state.set(c.getArgument(0));
+              return true;
+            });
+    when(control.findCreation("owner", "version", "op-orphan"))
+        .thenReturn(List.of(new RemoteSandboxRef("orphan-1", "op-orphan", "running")), List.of());
+    var runs =
+        new SandboxRuns(
+            mock(TaskStore.class),
+            store,
+            mock(ExecutionIdentity.class),
+            mock(SandboxAvailability.class),
+            control,
+            Clock.fixed(now, ZoneOffset.UTC));
+
+    runs.reconcile(unknownRun);
+    verify(control).kill("owner", "version", "orphan-1");
+    assertThat(state.get().status()).isEqualTo("closed");
+  }
+
+  @Test
+  void closeBeforeDispatchClosesImmediatelyWithoutControlCalls() {
+    var store = mock(SandboxStore.class);
+    var control = mock(SandboxControl.class);
+    var run =
+        SandboxRun.builder()
+            .id("run-pre")
+            .ownerId("owner")
+            .credentialVersion("version")
+            .status("unknown")
+            .executionStatus("dispatching")
+            .revision(2)
+            .build();
+    var state = new AtomicReference<>(run);
+    when(store.find("owner", "run-pre")).thenAnswer(c -> Optional.of(state.get()));
+    when(store.save(any(), anyLong()))
+        .thenAnswer(
+            c -> {
+              state.set(c.getArgument(0));
+              return true;
+            });
+    var runs =
+        new SandboxRuns(
+            mock(TaskStore.class),
+            store,
+            mock(ExecutionIdentity.class),
+            mock(SandboxAvailability.class),
+            control,
+            Clock.systemUTC());
+
+    assertThat(runs.closeBeforeDispatch("owner", "run-pre", "sandbox_start_unconfirmed")).isTrue();
+    assertThat(state.get().status()).isEqualTo("closed");
+    assertThat(state.get().outcome()).isEqualTo("sandbox_start_unconfirmed");
+    assertThat(state.get().executionStatus()).isEqualTo("unknown");
+    verifyNoInteractions(control);
+  }
+
+  @Test
+  void settleAndCloseCatchesDelayedOrphanOnSecondCheckAndReleasesSlot() {
+    var store = mock(SandboxStore.class);
+    var control = mock(SandboxControl.class);
+    var now = Instant.parse("2026-11-14T00:00:05Z");
+    var run =
+        SandboxRun.builder()
+            .id("run-delayed")
+            .ownerId("owner")
+            .credentialVersion("version")
+            .operationId("op-delayed")
+            .status("unknown")
+            .deadline(now.plusSeconds(595))
+            .creationSettleAt(now.plusSeconds(40))
+            .revision(2)
+            .build();
+    var state = new AtomicReference<>(run);
+    when(store.find("owner", "run-delayed")).thenAnswer(c -> Optional.of(state.get()));
+    when(store.save(any(), anyLong()))
+        .thenAnswer(
+            c -> {
+              state.set(c.getArgument(0));
+              return true;
+            });
+    when(control.findCreation("owner", "version", "op-delayed"))
+        .thenReturn(
+            List.of(),
+            List.of(new RemoteSandboxRef("orphan-delayed", "op-delayed", "running")),
+            List.of());
+    var runs =
+        new SandboxRuns(
+            mock(TaskStore.class),
+            store,
+            mock(ExecutionIdentity.class),
+            mock(SandboxAvailability.class),
+            control,
+            Clock.fixed(now, ZoneOffset.UTC));
+
+    assertThat(runs.settleAndClose("owner", "run-delayed", "sandbox_start_unconfirmed")).isTrue();
+    verify(control).kill("owner", "version", "orphan-delayed");
+    assertThat(state.get().status()).isEqualTo("closed");
   }
 
   @Test

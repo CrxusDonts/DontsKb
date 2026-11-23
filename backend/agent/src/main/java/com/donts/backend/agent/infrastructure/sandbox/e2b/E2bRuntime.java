@@ -7,20 +7,23 @@ import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnect
 import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections;
 import com.donts.backend.agent.infrastructure.sandbox.shared.SandboxSessionSpec;
 import com.donts.backend.agent.infrastructure.sandbox.shared.WorkspacePaths;
+import com.donts.backend.agent.infrastructure.serviceconfig.ToolServiceOutboundProxyResolver;
+import com.donts.backend.common.net.OutboundProxyConfig;
+import com.donts.backend.common.net.OutboundProxyResolver;
 import io.agentscope.extensions.sandbox.e2b.*;
 import io.agentscope.harness.agent.sandbox.*;
 import io.agentscope.harness.agent.sandbox.snapshot.NoopSnapshotSpec;
 import java.net.Proxy;
 import java.time.*;
-import lombok.RequiredArgsConstructor;
+import java.util.Optional;
 import okhttp3.OkHttpClient;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
  * 所有远端程序共用一个SDK会话工厂和私有环境，无内容类型分支。
  */
 @Component
-@RequiredArgsConstructor
 public class E2bRuntime {
   /**
    * 按可信账号读取任务冻结的凭据和模板。
@@ -31,6 +34,28 @@ public class E2bRuntime {
    * 原操作回收和GET404核实。
    */
   private final E2bControlClient control;
+
+  /**
+   * 可选按账号解析 Cloudflare 出站代理配置。
+   */
+  private final OutboundProxyResolver proxyResolver;
+
+  public E2bRuntime(ToolServiceConnections connections, E2bControlClient control) {
+    this(
+        connections,
+        control,
+        owner -> ToolServiceOutboundProxyResolver.resolveFrom(connections, owner, false));
+  }
+
+  @Autowired
+  public E2bRuntime(
+      ToolServiceConnections connections,
+      E2bControlClient control,
+      OutboundProxyResolver proxyResolver) {
+    this.connections = connections;
+    this.control = control;
+    this.proxyResolver = proxyResolver;
+  }
 
   public E2bExecutionSession prepare(SandboxSessionSpec spec) {
     ToolServiceConnection connection =
@@ -43,26 +68,38 @@ public class E2bRuntime {
     if (remaining < 1) {
       throw new SandboxFailure(SandboxFailureCode.BUDGET_EXHAUSTED_BEFORE_DISPATCH);
     }
+    Optional<OutboundProxyConfig> proxy =
+        proxyResolver == null ? Optional.empty() : proxyResolver.resolve(spec.ownerId());
     E2bCreatePolicy policy =
         new E2bCreatePolicy(
             spec.operationId(), spec.mayCreate(), spec.deadline(), spec.allowInternet());
-    OkHttpClient http =
+    E2bTransportTracker tracker = new E2bTransportTracker();
+    OkHttpClient.Builder httpBuilder =
         new OkHttpClient.Builder()
             .proxy(Proxy.NO_PROXY)
             .followRedirects(false)
             .followSslRedirects(false)
             .retryOnConnectionFailure(false)
-            .connectTimeout(Duration.ofSeconds(10))
+            .pingInterval(Duration.ofSeconds(15))
+            .connectTimeout(Duration.ofSeconds(15))
             .readTimeout(spec.readTimeout())
             .callTimeout(spec.callTimeout())
+            .eventListener(tracker)
             .addInterceptor(
                 chain -> {
                   connections.pinned(
                       spec.ownerId(), ToolServiceProvider.E2B, spec.credentialVersion());
                   return chain.proceed(chain.request());
                 })
-            .addInterceptor(policy)
-            .build();
+            .addInterceptor(policy);
+    if (proxy.isPresent()) {
+      OutboundProxyConfig relay = proxy.get();
+      if (!relay.isLoopbackHttp()) {
+        httpBuilder.dns(E2bProxyRelayInterceptor.safeDns(false));
+      }
+      httpBuilder.addInterceptor(new E2bProxyRelayInterceptor(relay));
+    }
+    OkHttpClient http = httpBuilder.build();
     try {
       E2bSandboxClientOptions options = new E2bSandboxClientOptions();
       options.setApiKey(connection.apiKey());
@@ -82,7 +119,8 @@ public class E2bRuntime {
       } else {
         sandbox = client.resume(client.deserializeState(spec.serializedState()));
       }
-      return new E2bExecutionSession(sandbox, client, http, control, connection.apiKey(), spec);
+      return new E2bExecutionSession(
+          sandbox, client, http, control, connection.apiKey(), spec, tracker);
     } catch (RuntimeException invalid) {
       http.dispatcher().executorService().shutdown();
       http.connectionPool().evictAll();

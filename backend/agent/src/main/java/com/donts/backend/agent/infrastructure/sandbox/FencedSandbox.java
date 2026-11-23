@@ -331,6 +331,14 @@ public final class FencedSandbox implements ManagedSandbox {
       runs.execution(lease, run.id(), SandboxExecutionStatus.FAILED.getCode());
       throw exited;
     } catch (Exception lostResponse) {
+      long elapsedMs = Math.max(0L, Duration.between(startedAt, Instant.now()).toMillis());
+      log.warn(
+          "Sandbox command execution unconfirmed: taskId={}, sandboxRunId={}, callId={}, elapsedMs={}, cause={}",
+          lease.taskId(),
+          run.id(),
+          tracked == null ? null : tracked.callId(),
+          elapsedMs,
+          describeFailure(lostResponse));
       if (tracked != null) {
         Instant finishedAt = Instant.now();
         SandboxCommand unknown =

@@ -24,10 +24,11 @@ import lombok.Builder;
  * @param outcome         安全执行/收尾原因
  * @param executionStatus 最后命令状态
  * @param revision        行CAS修订
- * @param conversationId  所属会话标识（用于同会话热续接）
- * @param idleUntil       热保持截止时间
- * @param allowInternet   本次实例是否开启出网权限
- * @param reusedFromRunId 热续接来源沙箱运行标识
+ * @param conversationId   所属会话标识（用于同会话热续接）
+ * @param idleUntil        热保持截止时间
+ * @param allowInternet    本次实例是否开启出网权限
+ * @param reusedFromRunId  热续接来源沙箱运行标识
+ * @param creationSettleAt 创建丢响应后的最长核实窗口截止时间，历史空值按 deadline+5s 处理
  */
 @Builder(toBuilder = true)
 @JsonInclude(JsonInclude.Include.ALWAYS)
@@ -54,7 +55,8 @@ public record SandboxRun(
     String conversationId,
     Instant idleUntil,
     Boolean allowInternet,
-    String reusedFromRunId) {
+    String reusedFromRunId,
+    Instant creationSettleAt) {
   public SandboxRun {
     allowInternet = Boolean.TRUE.equals(allowInternet);
   }

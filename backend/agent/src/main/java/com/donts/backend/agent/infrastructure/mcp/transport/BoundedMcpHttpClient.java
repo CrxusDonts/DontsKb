@@ -2,6 +2,7 @@ package com.donts.backend.agent.infrastructure.mcp.transport;
 
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.net.OutboundProxyConfig;
 import java.io.IOException;
 import java.net.*;
 import java.net.http.HttpClient;
@@ -43,7 +44,7 @@ public final class BoundedMcpHttpClient extends HttpClient {
   private final boolean local;
 
   public static HttpClient.Builder builder(URI endpoint, boolean local) {
-    return new Builder(endpoint, local, () -> {}, body -> {});
+    return builder(endpoint, local, () -> {}, body -> {});
   }
 
   public static HttpClient.Builder builder(URI endpoint, boolean local, Runnable authorize) {
@@ -52,7 +53,17 @@ public final class BoundedMcpHttpClient extends HttpClient {
 
   public static HttpClient.Builder builder(
       URI endpoint, boolean local, Runnable authorize, Consumer<byte[]> dispatch) {
-    return new Builder(endpoint, local, authorize, dispatch);
+    return builder(endpoint, local, authorize, dispatch, null, false);
+  }
+
+  public static HttpClient.Builder builder(
+      URI endpoint,
+      boolean local,
+      Runnable authorize,
+      Consumer<byte[]> dispatch,
+      OutboundProxyConfig proxy,
+      boolean allowProxyLoopback) {
+    return new Builder(endpoint, local, authorize, dispatch, proxy, allowProxyLoopback);
   }
 
   private static <T> HttpResponse.BodyHandler<T> bounded(HttpResponse.BodyHandler<T> target) {
@@ -262,6 +273,16 @@ public final class BoundedMcpHttpClient extends HttpClient {
     private final Consumer<byte[]> dispatch;
 
     /**
+     * 可选出站代理配置；非空时通过 CF Worker {@code /proxy} 转发并钉住代理域名 DNS。
+     */
+    private final OutboundProxyConfig proxy;
+
+    /**
+     * 是否允许本机回环 HTTP 测试出站代理端点。
+     */
+    private final boolean allowProxyLoopback;
+
+    /**
      * 最近构建的客户端，供SDK包装关闭时释放底层资源。
      */
     private HttpClient built;
@@ -336,7 +357,10 @@ public final class BoundedMcpHttpClient extends HttpClient {
     public HttpClient build() {
       built =
           new BoundedMcpHttpClient(
-              new PinnedMcpHttpClient(endpoint, local, authorize, dispatch), endpoint, local);
+              new PinnedMcpHttpClient(
+                  endpoint, local, authorize, dispatch, proxy, allowProxyLoopback),
+              endpoint,
+              local);
       return built;
     }
   }

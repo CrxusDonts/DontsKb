@@ -256,7 +256,7 @@ describe('personal tool service settings', () => {
   it('validates, normalizes, and persists outbound_proxy settings', async () => {
     const api = fake();
     render(<ToolServiceSettingsPanel api={api} scope="owner" />);
-    const panel = group('出站代理（技能加载）');
+    const panel = group('出站代理');
     const urlInput = await panel.findByLabelText('代理地址');
     const keyInput = panel.getByLabelText('访问密钥');
     const toggle = panel.getByRole('switch', { name: '启用出站代理' });

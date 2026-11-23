@@ -267,4 +267,215 @@ class E2bControlClientTest {
       control.close();
     }
   }
+
+  @Test
+  void inspectAndFindCreationRetryOnceAfterTransientSocketException() {
+    var end = java.time.Instant.now().plusSeconds(500);
+    var inspectCalls = new java.util.concurrent.atomic.AtomicInteger();
+    var listCalls = new java.util.concurrent.atomic.AtomicInteger();
+    OkHttpClient http =
+        new OkHttpClient.Builder()
+            .addInterceptor(
+                chain -> {
+                  var request = chain.request();
+                  if (request.url().encodedPath().equals("/sandboxes/original")) {
+                    if (inspectCalls.getAndIncrement() == 0) {
+                      throw new java.net.SocketException("Connection reset");
+                    }
+                    return new Response.Builder()
+                        .request(request)
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("ok")
+                        .body(
+                            ResponseBody.create(
+                                "{\"sandboxID\":\"original\",\"state\":\"running\",\"endAt\":\""
+                                    + end
+                                    + "\"}",
+                                MediaType.get("application/json")))
+                        .build();
+                  }
+                  if (listCalls.getAndIncrement() == 0) {
+                    throw new java.net.SocketException("Broken pipe");
+                  }
+                  return new Response.Builder()
+                      .request(request)
+                      .protocol(Protocol.HTTP_1_1)
+                      .code(200)
+                      .message("ok")
+                      .body(
+                          ResponseBody.create(
+                              "[{\"sandboxID\":\"found-1\",\"metadata\":{\"dontskb_operation\":\"op-1\",\"dontskb_role\":\"agent-code-v1\"}}]",
+                              MediaType.get("application/json")))
+                      .build();
+                })
+            .build();
+    var connections = com.donts.backend.agent.ToolServiceFixtures.connections();
+    var control = new E2bControlClient(connections, http);
+    try {
+      assertThat(control.inspect("owner", "version", "original")).isEqualTo(end);
+      assertThat(inspectCalls).hasValue(2);
+      assertThat(control.findCreation("owner", "version", "op-1"))
+          .extracting(com.donts.backend.agent.application.sandbox.dto.RemoteSandboxRef::id)
+          .containsExactly("found-1");
+      assertThat(listCalls).hasValue(2);
+    } finally {
+      control.close();
+    }
+  }
+
+  @Test
+  void controlClientRoutesRequestsThroughProxyWhenConfigured() {
+    var end = java.time.Instant.now().plusSeconds(400);
+    var seenUrls = new ArrayList<String>();
+    var connections = com.donts.backend.agent.ToolServiceFixtures.connections();
+    OkHttpClient http =
+        new OkHttpClient.Builder()
+            .addInterceptor(
+                chain -> {
+                  Request request = chain.request();
+                  seenUrls.add(request.method() + " " + request.url());
+                  assertThat(request.header("X-Proxy-Authorization"))
+                      .isEqualTo("Bearer e2b-proxy-token");
+                  assertThat(request.header("X-API-Key")).isEqualTo("test-only");
+                  String target = request.url().queryParameter("url");
+                  assertThat(target).isNotNull();
+                  String body;
+                  int code;
+                  if (request.method().equals("DELETE")) {
+                    code = 204;
+                    body = "";
+                  } else if (request.method().equals("POST") && target.endsWith("/timeout")) {
+                    code = 204;
+                    body = "";
+                  } else if (target.contains("/v2/sandboxes")) {
+                    code = 200;
+                    body =
+                        "[{\"sandboxID\":\"sbx-1\",\"metadata\":{\"dontskb_operation\":\"op-proxy\",\"dontskb_role\":\"agent-code-v1\"}}]";
+                  } else if (seenUrls.stream().anyMatch(entry -> entry.startsWith("DELETE "))) {
+                    code = 404;
+                    body = "";
+                  } else {
+                    code = 200;
+                    body =
+                        "{\"sandboxID\":\"sbx-1\",\"state\":\"running\",\"endAt\":\"" + end + "\"}";
+                  }
+                  return new Response.Builder()
+                      .request(request)
+                      .protocol(Protocol.HTTP_1_1)
+                      .code(code)
+                      .message("ok")
+                      .body(ResponseBody.create(body, MediaType.get("application/json")))
+                      .build();
+                })
+            .build();
+    var control =
+        new E2bControlClient(
+            connections,
+            http,
+            owner ->
+                java.util.Optional.of(
+                    new com.donts.backend.common.net.OutboundProxyConfig(
+                        "https://proxy.example.com", "e2b-proxy-token")));
+    try {
+      assertThat(control.findCreation("owner", "version", "op-proxy"))
+          .extracting(com.donts.backend.agent.application.sandbox.dto.RemoteSandboxRef::id)
+          .containsExactly("sbx-1");
+      assertThat(control.renew("owner", "version", "sbx-1", 400)).isEqualTo(end);
+      control.kill("owner", "version", "sbx-1");
+      assertThat(seenUrls)
+          .allSatisfy(
+              url ->
+                  assertThat(url)
+                      .contains("https://proxy.example.com/proxy?url=https%3A%2F%2Fapi.e2b.app"));
+    } finally {
+      control.close();
+    }
+  }
+
+  @Test
+  void proxyRelayInterceptorAndTransportTrackerSupportE2bControlAndEnvd() throws Exception {
+    com.sun.net.httpserver.HttpServer proxyServer =
+        com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+    var serverExecutor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
+    proxyServer.setExecutor(serverExecutor);
+    record Captured(
+        String method,
+        String uri,
+        String proxyAuth,
+        String auth,
+        String accessToken,
+        String apiKey) {}
+    var seen = new java.util.concurrent.CopyOnWriteArrayList<Captured>();
+    proxyServer.createContext(
+        "/proxy",
+        exchange -> {
+          try (exchange) {
+            seen.add(
+                new Captured(
+                    exchange.getRequestMethod(),
+                    exchange.getRequestURI().toString(),
+                    exchange.getRequestHeaders().getFirst("X-Proxy-Authorization"),
+                    exchange.getRequestHeaders().getFirst("Authorization"),
+                    exchange.getRequestHeaders().getFirst("X-Access-Token"),
+                    exchange.getRequestHeaders().getFirst("X-API-Key")));
+            byte[] ok = "{}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, ok.length);
+            exchange.getResponseBody().write(ok);
+          }
+        });
+    proxyServer.start();
+    try {
+      var relay =
+          new com.donts.backend.agent.infrastructure.sandbox.e2b.E2bProxyRelayInterceptor(
+              new com.donts.backend.common.net.OutboundProxyConfig(
+                  "http://127.0.0.1:" + proxyServer.getAddress().getPort(), "relay-tok"));
+      var tracker = new com.donts.backend.agent.infrastructure.sandbox.e2b.E2bTransportTracker();
+      OkHttpClient client =
+          new OkHttpClient.Builder()
+              .proxy(java.net.Proxy.NO_PROXY)
+              .eventListener(tracker)
+              .addInterceptor(relay)
+              .build();
+
+      Request envdReq =
+          new Request.Builder()
+              .url("https://49983-sbx123.e2b.app/process.Process/Start")
+              .header("Authorization", "Basic dXNlcjo=")
+              .header("X-Access-Token", "envd-tok")
+              .post(RequestBody.create("{}", MediaType.get("application/json")))
+              .build();
+      try (Response ignored = client.newCall(envdReq).execute()) {
+        assertThat(tracker.isCreationRequestSent()).isFalse();
+      }
+
+      Request createReq =
+          new Request.Builder()
+              .url("https://api.e2b.app/sandboxes")
+              .header("X-API-Key", "e2b-secret")
+              .post(RequestBody.create("{}", MediaType.get("application/json")))
+              .build();
+      try (Response ignored = client.newCall(createReq).execute()) {
+        assertThat(tracker.isCreationRequestSent()).isTrue();
+      }
+
+      assertThat(seen).hasSize(2);
+      assertThat(seen.get(0).uri())
+          .isEqualTo("/proxy?url=https%3A%2F%2F49983-sbx123.e2b.app%2Fprocess.Process%2FStart");
+      assertThat(seen.get(0).proxyAuth()).isEqualTo("Bearer relay-tok");
+      assertThat(seen.get(0).auth()).isEqualTo("Basic dXNlcjo=");
+      assertThat(seen.get(0).accessToken()).isEqualTo("envd-tok");
+      assertThat(seen.get(1).uri()).isEqualTo("/proxy?url=https%3A%2F%2Fapi.e2b.app%2Fsandboxes");
+      assertThat(seen.get(1).apiKey()).isEqualTo("e2b-secret");
+
+      Request disallowed = new Request.Builder().url("https://evil.example.com/sandboxes").build();
+      assertThatThrownBy(() -> client.newCall(disallowed).execute())
+          .isInstanceOf(java.io.IOException.class)
+          .hasMessageContaining("Unexpected sandbox relay destination");
+    } finally {
+      proxyServer.stop(0);
+      serverExecutor.close();
+    }
+  }
 }
