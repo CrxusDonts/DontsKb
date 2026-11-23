@@ -16,6 +16,15 @@ function focusHeading(heading: HTMLElement) {
   if (temporary) heading.addEventListener('blur', () => heading.removeAttribute('tabindex'), { once: true });
 }
 
+export function jumpToHeading(heading: HTMLElement) {
+  revealHeading(heading);
+  heading.scrollIntoView({
+    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    block: 'start',
+  });
+  focusHeading(heading);
+}
+
 export function enhanceReadingMotion() {
   const prose = document.querySelector<HTMLElement>(
     '.article-layout .prose, .reading-page .prose, #preview-root .prose',
@@ -147,10 +156,8 @@ export function enhanceReadingMotion() {
           event.preventDefault();
           suppressReturnFocus = true;
           closeDrawer(true);
-          revealHeading(target);
-          history.pushState(null, '', `#${encodeURIComponent(target.id)}`);
-          target.scrollIntoView({ behavior: reduced.matches ? 'instant' : 'smooth', block: 'start' });
-          focusHeading(target);
+          if (!article.closest('#preview-root')) history.pushState(null, '', link.hash);
+          jumpToHeading(target);
         },
         { signal },
       );

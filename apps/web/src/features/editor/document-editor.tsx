@@ -1,4 +1,6 @@
 import {
+  BlockTarget,
+  type BlockTargetStorage,
   createEditorExtensions,
   type EditorDocument,
   parseEditorDocument,
@@ -34,7 +36,6 @@ import { PagePreview } from './page-preview';
 import { revealDetails } from './reveal-details';
 import { AskAgentContext } from './selection/ask-agent-context';
 import { BlockControls } from './selection/block-controls';
-import { BlockTarget, type BlockTargetStorage } from './selection/block-target-extension';
 import { EDITOR_AI_INTENTS, type EditorAiIntent } from './selection/editor-ai-intents';
 import { EditorToolbarHost } from './toolbars/format-toolbar';
 import { LinkHoverCard } from './toolbars/link-hover-card';

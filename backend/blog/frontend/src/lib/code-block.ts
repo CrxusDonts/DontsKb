@@ -16,7 +16,12 @@ export function transferMediaPresentation(source: HTMLElement, target: HTMLEleme
 }
 
 /** 语法高亮会改动 DOM；后续处理仍以捕获的原文为准。 */
-export function enhanceCodeBlock(code: HTMLElement, source: string, language?: string) {
+export function enhanceCodeBlock(
+  code: HTMLElement,
+  source: string,
+  language?: string,
+  copyCode: CopyCode = source => navigator.clipboard.writeText(source),
+) {
   const pre = code.parentElement!;
   const block = document.createElement('div');
   block.className = 'code-block';
@@ -50,13 +55,13 @@ export function enhanceCodeBlock(code: HTMLElement, source: string, language?: s
   pre.before(block);
   block.append(toolbar, pre);
   let reset: number | undefined;
-  button.addEventListener('click', async () => {
+  button.addEventListener('click', async event => {
     if (reset !== undefined) window.clearTimeout(reset);
     button.disabled = true;
     button.setAttribute('aria-busy', 'true');
     status.textContent = '';
     try {
-      await navigator.clipboard.writeText(source);
+      await copyCode(source, event);
       text.textContent = '已复制';
       button.setAttribute('aria-label', '已复制代码');
       status.textContent = '代码已复制。';
@@ -75,3 +80,5 @@ export function enhanceCodeBlock(code: HTMLElement, source: string, language?: s
     }
   });
 }
+
+export type CopyCode = (source: string, event: MouseEvent) => Promise<void>;

@@ -1,12 +1,9 @@
-import '../styles/blog.css';
-import '../styles/motion.css';
-import '../styles/media-motion.css';
-import '../styles/search.css';
-import { enhanceSocialLinks } from '../lib/social-icons';
-import { initializeSearch } from '../lib/search-dialog';
-import { initializeStaticSearch } from '../lib/static-search';
-import { initializeReader } from '../lib/reader';
+import '../styles/site.css';
 import { initializeMotion } from '../lib/motion';
+import { initializeReader } from '../lib/reader';
+import { initializeSearch } from '../lib/search-dialog';
+import { enhanceSocialLinks } from '../lib/social-icons';
+import { initializeStaticSearch } from '../lib/static-search';
 
 enhanceSocialLinks();
 initializeSearch();

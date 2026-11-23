@@ -122,6 +122,14 @@ export function syntaxLanguageLabel(value: unknown): string {
   );
 }
 
+export function syntaxLanguageForFile(fileName: string, languageHint?: string): string {
+  if (languageHint) return normalizeSyntaxLanguage(languageHint);
+  const baseName = (fileName.split('/').pop() ?? fileName).toLowerCase();
+  if (baseName === 'dockerfile' || baseName === 'makefile') return baseName;
+  const dot = baseName.lastIndexOf('.');
+  return dot > 0 ? normalizeSyntaxLanguage(baseName.slice(dot + 1)) : '';
+}
+
 // Never run auto-detection across all grammars while typing plain/unknown code.
 export const editorCodeHighlighter = {
   ...codeLowlight,

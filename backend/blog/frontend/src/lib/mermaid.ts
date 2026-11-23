@@ -3,6 +3,7 @@ import type { Mermaid } from 'mermaid';
 export type ReaderTheme = 'light' | 'dark';
 let renderer: Promise<Mermaid> | undefined;
 let queue: Promise<unknown> = Promise.resolve();
+let diagramSequence = 0;
 
 export function readerTheme(): ReaderTheme {
   const theme = document.documentElement.dataset.theme;
@@ -71,7 +72,7 @@ export function renderDiagram(source: string, theme: ReaderTheme): Promise<strin
     container.style.cssText = 'position:fixed;left:-100000px;top:0;width:1200px;visibility:hidden;pointer-events:none';
     document.body.append(container);
     try {
-      const { svg } = await mermaid.render(`blog-mermaid-${crypto.randomUUID()}`, source, container);
+      const { svg } = await mermaid.render(`blog-mermaid-${++diagramSequence}`, source, container);
       const root = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
       const box = root
         .getAttribute('viewBox')
