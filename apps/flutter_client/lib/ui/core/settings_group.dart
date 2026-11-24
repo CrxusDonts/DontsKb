@@ -108,6 +108,7 @@ class SettingsRow extends StatefulWidget {
     super.key,
     required this.title,
     this.description,
+    this.descriptionMaxLines = 2,
     this.leading,
     this.trailing,
     this.expandedChild,
@@ -117,6 +118,7 @@ class SettingsRow extends StatefulWidget {
 
   final String title;
   final String? description;
+  final int? descriptionMaxLines;
   final Widget? leading;
   final Widget? trailing;
   final Widget? expandedChild;
@@ -138,10 +140,15 @@ class _SettingsRowState extends State<SettingsRow> {
     Widget rowContent = Padding(
       padding: widget.padding,
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
+        crossAxisAlignment: widget.description != null
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.center,
         children: <Widget>[
           if (widget.leading != null) ...<Widget>[
-            widget.leading!,
+            Padding(
+              padding: EdgeInsets.only(top: widget.description != null ? 2 : 0),
+              child: widget.leading!,
+            ),
             const SizedBox(width: 10),
           ],
           Expanded(
@@ -162,6 +169,10 @@ class _SettingsRowState extends State<SettingsRow> {
                   const SizedBox(height: 2),
                   Text(
                     widget.description!,
+                    maxLines: widget.descriptionMaxLines,
+                    overflow: widget.descriptionMaxLines != null
+                        ? TextOverflow.ellipsis
+                        : null,
                     style: kb.uiTextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w400,

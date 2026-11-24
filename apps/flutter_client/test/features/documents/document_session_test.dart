@@ -220,4 +220,40 @@ void main() {
       s.dispose();
     },
   );
+  test('unchanged change notification does not schedule save or trigger saving status', () async {
+    final api = FakeApi();
+    final initial = doc(1, '标题');
+    final s = DocumentSession(api, 'id', initial);
+    var snapshotCalls = 0;
+    s.requestDocumentSnapshot = () async {
+      snapshotCalls += 1;
+      return EditorSnapshot(
+        title: initial['title'] as String,
+        content: Map<String, dynamic>.from(
+          (initial['content'] as Map)['editor'] as Map,
+        ),
+      );
+    };
+    final statuses = <SaveStatus>[];
+    s.addListener(() {
+      statuses.add(s.status);
+    });
+
+    s.change(
+      editor: Map<String, dynamic>.from(
+        (initial['content'] as Map)['editor'] as Map,
+      ),
+    );
+    expect(s.dirty, isFalse);
+    expect(s.status, SaveStatus.saved);
+
+    await Future<void>.delayed(const Duration(milliseconds: 900));
+    expect(snapshotCalls, 0);
+    expect(api.writes, isEmpty);
+
+    await s.save();
+    expect(api.writes, isEmpty);
+    expect(statuses, everyElement(SaveStatus.saved));
+    s.dispose();
+  });
 }

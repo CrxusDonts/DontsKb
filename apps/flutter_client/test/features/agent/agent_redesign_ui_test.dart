@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
+import 'package:skeletonizer/skeletonizer.dart';
 
 import 'package:dontskb_client/app/workspace_shell.dart';
 import 'package:dontskb_client/app/workspace_theme.dart';
@@ -372,6 +373,49 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       await api.events.close();
       await tester.pump(const Duration(seconds: 31));
+    },
+  );
+
+  testWidgets(
+    'Warm Editorial markdown theme, visible skeleton containers, and truncated settings description',
+    (tester) async {
+      final kb = KbTokens.light;
+      final markdownTheme = kbGptMarkdownTheme(kb);
+      expect(markdownTheme.h1?.fontSize, 19);
+      expect(markdownTheme.autoAddDividerLineAfterH1, isFalse);
+      expect(markdownTheme.linkColor, kb.primary);
+
+      const longDescription =
+          '这是一段非常长的技能描述文本，用来验证在设置页列表行中会自动限制为两行并以省略号截断，避免整张卡片被长说明撑开影响排版均衡。';
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: workspaceTheme(Brightness.light),
+          home: Scaffold(
+            body: Column(
+              children: const <Widget>[
+                KbSkeleton(
+                  enabled: true,
+                  child: SizedBox(width: 120, height: 12),
+                ),
+                SettingsRow(
+                  title: 'diagram-design',
+                  description: longDescription,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      final skeleton = tester.widget<Skeletonizer>(
+        find.byWidgetPredicate((widget) => widget is Skeletonizer),
+      );
+      expect(skeleton.containersColor, isNull);
+
+      final descriptionText = tester.widget<Text>(find.text(longDescription));
+      expect(descriptionText.maxLines, 2);
+      expect(descriptionText.overflow, TextOverflow.ellipsis);
     },
   );
 }

@@ -49,9 +49,7 @@ class KbSkeleton extends StatelessWidget {
 
   static PaintingEffect effectFor(BuildContext context, KbTokens kb) {
     final baseColor = kb.subtle;
-    final highlightColor = kb.brightness == Brightness.dark
-        ? kb.lineStrong
-        : kb.line;
+    final highlightColor = kb.lineStrong;
     if (!KbMotion.shouldAnimateAmbient(context)) {
       return SolidColorEffect(color: baseColor);
     }
@@ -72,7 +70,7 @@ class KbSkeleton extends StatelessWidget {
       _KbSkeletonMode.standard => Skeletonizer(
         enabled: enabled,
         effect: effect,
-        containersColor: kb.surface,
+        containersColor: null,
         textBoneBorderRadius: textRadius,
         ignoreContainers: ignoreContainers,
         justifyMultiLineText: justifyMultiLineText,
@@ -83,7 +81,7 @@ class KbSkeleton extends StatelessWidget {
       _KbSkeletonMode.zone => Skeletonizer.zone(
         enabled: enabled,
         effect: effect,
-        containersColor: kb.surface,
+        containersColor: null,
         textBoneBorderRadius: textRadius,
         ignoreContainers: ignoreContainers,
         justifyMultiLineText: justifyMultiLineText,
@@ -94,7 +92,7 @@ class KbSkeleton extends StatelessWidget {
       _KbSkeletonMode.sliver => Skeletonizer.sliver(
         enabled: enabled,
         effect: effect,
-        containersColor: kb.surface,
+        containersColor: null,
         textBoneBorderRadius: textRadius,
         ignoreContainers: ignoreContainers,
         justifyMultiLineText: justifyMultiLineText,

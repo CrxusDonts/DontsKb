@@ -1,6 +1,7 @@
 // Shares Flutter Material types with MaterialApp.router and existing features.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../ui/core/kb_motion.dart';
@@ -433,8 +434,66 @@ ShadThemeData workspaceShadTheme(Brightness brightness) {
       textStyle: textTheme.small.copyWith(fontWeight: FontWeight.w400),
       trailingTextStyle: textTheme.muted,
     ),
+    switchTheme: ShadSwitchTheme(
+      width: 34,
+      height: 20,
+      margin: 2,
+      checkedTrackColor: tokens.primary,
+      uncheckedTrackColor: tokens.control,
+      thumbColor: tokens.surface,
+    ),
   );
 }
+
+/// Warm Editorial typography & accent theme for `GptMarkdown` inside Agent surfaces.
+GptMarkdownThemeData kbGptMarkdownTheme(KbTokens tokens) =>
+    GptMarkdownThemeData(
+      brightness: tokens.brightness,
+      highlightColor: tokens.tint,
+      h1: tokens.uiTextStyle(
+        fontSize: 19,
+        fontWeight: FontWeight.w600,
+        height: 1.38,
+        letterSpacing: -0.2,
+        color: tokens.fg,
+      ),
+      h2: tokens.uiTextStyle(
+        fontSize: 16.5,
+        fontWeight: FontWeight.w600,
+        height: 1.4,
+        letterSpacing: -0.1,
+        color: tokens.fg,
+      ),
+      h3: tokens.uiTextStyle(
+        fontSize: 15,
+        fontWeight: FontWeight.w600,
+        height: 1.42,
+        color: tokens.fg,
+      ),
+      h4: tokens.uiTextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        height: 1.45,
+        color: tokens.fg,
+      ),
+      h5: tokens.uiTextStyle(
+        fontSize: 13.5,
+        fontWeight: FontWeight.w600,
+        height: 1.45,
+        color: tokens.fg,
+      ),
+      h6: tokens.uiTextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+        height: 1.45,
+        color: tokens.fgMuted,
+      ),
+      autoAddDividerLineAfterH1: false,
+      hrLineThickness: 1,
+      hrLineColor: tokens.line,
+      linkColor: tokens.primary,
+      linkHoverColor: tokens.primaryHover,
+    );
 
 /// Builds the Warm Editorial Material [ThemeData] with [NoSplash.splashFactory]
 /// and attaches [KbTokens] as a [ThemeExtension].
@@ -475,6 +534,11 @@ ThemeData workspaceTheme(Brightness brightness) {
   final buttonShape = RoundedRectangleBorder(
     borderRadius: tokens.borderRadiusControl,
   );
+  final controlTextStyle = tokens.uiTextStyle(
+    fontSize: 13,
+    fontWeight: FontWeight.w500,
+    height: 1.25,
+  );
 
   final base = ThemeData(
     useMaterial3: true,
@@ -503,10 +567,53 @@ ThemeData workspaceTheme(Brightness brightness) {
     dialogTheme: DialogThemeData(
       backgroundColor: tokens.surface,
       surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      actionsPadding: const EdgeInsets.fromLTRB(18, 6, 18, 14),
+      titleTextStyle: tokens.uiTextStyle(
+        fontSize: 15.5,
+        fontWeight: FontWeight.w600,
+        height: 1.35,
+        color: tokens.fg,
+      ),
+      contentTextStyle: tokens.uiTextStyle(
+        fontSize: 13,
+        height: 1.55,
+        color: tokens.fgMuted,
+      ),
       shape: RoundedRectangleBorder(
         borderRadius: tokens.borderRadiusDialog,
         side: BorderSide(color: tokens.line),
       ),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: tokens.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 8,
+      shadowColor: const Color(0x241B1917),
+      menuPadding: const EdgeInsets.all(4),
+      position: PopupMenuPosition.under,
+      shape: RoundedRectangleBorder(
+        borderRadius: tokens.borderRadiusCard,
+        side: BorderSide(color: tokens.line),
+      ),
+      textStyle: tokens.uiTextStyle(
+        fontSize: 13,
+        height: 1.35,
+        color: tokens.fg,
+      ),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: tokens.floatBg,
+      elevation: 4,
+      shape: RoundedRectangleBorder(borderRadius: tokens.borderRadiusCard),
+      contentTextStyle: tokens.uiTextStyle(
+        fontSize: 13,
+        height: 1.35,
+        color: tokens.floatFg,
+      ),
+      actionTextColor: tokens.primary,
     ),
     tooltipTheme: TooltipThemeData(
       waitDuration: const Duration(milliseconds: 400),
@@ -525,6 +632,9 @@ ThemeData workspaceTheme(Brightness brightness) {
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         shape: buttonShape,
+        minimumSize: const Size(0, 32),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        textStyle: controlTextStyle,
         splashFactory: NoSplash.splashFactory,
         backgroundColor: tokens.primary,
         foregroundColor: tokens.onPrimary,
@@ -533,6 +643,9 @@ ThemeData workspaceTheme(Brightness brightness) {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         shape: buttonShape,
+        minimumSize: const Size(0, 32),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        textStyle: controlTextStyle,
         splashFactory: NoSplash.splashFactory,
         backgroundColor: tokens.surface,
         foregroundColor: tokens.fg,
@@ -542,6 +655,9 @@ ThemeData workspaceTheme(Brightness brightness) {
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         shape: buttonShape,
+        minimumSize: const Size(0, 30),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        textStyle: controlTextStyle,
         splashFactory: NoSplash.splashFactory,
         foregroundColor: tokens.fg,
       ),

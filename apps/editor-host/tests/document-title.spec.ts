@@ -291,3 +291,26 @@ test('selection toolbar uses Warm Editorial kb-glass and tint active styling', a
   expect(await bold.evaluate(el => getComputedStyle(el).height)).toBe('28px');
   expect(await bold.evaluate(el => getComputedStyle(el).borderRadius)).toBe('7px');
 });
+
+test('opening a document with missing blockIds does not emit spurious changed events', async ({ page }) => {
+  const { byType } = await openFixture(page, { title: '占位标题', paragraphs: ['第一段'] });
+  await page.evaluate(() =>
+    window.dontskbReceive({
+      type: 'open',
+      session: 'open-clean-check',
+      readOnly: false,
+      title: '新文章',
+      content: { type: 'doc', content: [{ type: 'paragraph' }] },
+    }),
+  );
+  await page.waitForTimeout(160);
+  const cleanChanges = byType('changed').filter(event => event.session === 'open-clean-check');
+  expect(cleanChanges).toHaveLength(0);
+
+  const body = page.locator('.tiptap');
+  await body.click();
+  await body.pressSequentially('你好');
+  await expect
+    .poll(() => byType('changed').filter(event => event.session === 'open-clean-check').length)
+    .toBeGreaterThan(0);
+});

@@ -647,12 +647,15 @@ class SettingsScreenState extends State<SettingsScreen> {
             if (widget.onClose case final close?)
               Tooltip(
                 message: '返回工作区',
-                child: ShadButton.ghost(
-                  height: 30,
-                  width: 30,
-                  padding: EdgeInsets.zero,
+                child: ShadButton.outline(
+                  size: ShadButtonSize.sm,
                   onPressed: close,
-                  child: Icon(LucideIcons.x, size: 16, color: kb.fgMuted),
+                  leading: Icon(
+                    LucideIcons.arrowLeft,
+                    size: 13,
+                    color: kb.fgMuted,
+                  ),
+                  child: const Text('返回'),
                 ),
               ),
           ],

@@ -173,15 +173,60 @@ class _MaterialViewerState extends State<_MaterialViewer> {
 
   Widget _buildBody(BuildContext context) {
     final kb = context.kb;
-    final close = ShadButton.ghost(
+    final close = ShadButton.outline(
+      size: ShadButtonSize.sm,
       onPressed: () => Navigator.pop(context),
       child: const Text('关闭'),
     );
     if (!_current) {
-      return AlertDialog(
-        title: const Text('材料无法继续查看'),
-        content: const Text('登录或会话已变化，请关闭后重新打开。'),
-        actions: <Widget>[close],
+      return Dialog(
+        backgroundColor: kb.surface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: kb.borderRadiusDialog,
+          side: BorderSide(color: kb.line),
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 15, 18, 10),
+                child: Text(
+                  '材料无法继续查看',
+                  style: kb.uiTextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: kb.fg,
+                  ),
+                ),
+              ),
+              Divider(height: 1, color: kb.line),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+                child: Text(
+                  '登录或会话已变化，请关闭后重新打开。',
+                  style: kb.uiTextStyle(
+                    fontSize: 13,
+                    height: 1.5,
+                    color: kb.fgMuted,
+                  ),
+                ),
+              ),
+              Divider(height: 1, color: kb.line),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: <Widget>[close],
+                ),
+              ),
+            ],
+          ),
+        ),
       );
     }
     final source = _source;
@@ -200,119 +245,209 @@ class _MaterialViewerState extends State<_MaterialViewer> {
     final hasCard =
         subtitle != null || summary != null || url != null || items.isNotEmpty;
     final documentId = _nonempty((source ?? widget.material)['documentId']);
+    final titleText =
+        '${source?['title'] ?? widget.material['title'] ?? '参考材料'}';
+    final initialLoading =
+        source == null && _text.isEmpty && !hasCard && _loading;
 
-    return AlertDialog(
-      scrollable: true,
-      title: Text('${source?['title'] ?? widget.material['title'] ?? '参考材料'}'),
-      content: SizedBox(
-        width: 600,
+    return Dialog(
+      backgroundColor: kb.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      shape: RoundedRectangleBorder(
+        borderRadius: kb.borderRadiusDialog,
+        side: BorderSide(color: kb.line),
+      ),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: initialLoading ? 480 : 620,
+          maxHeight: 560,
+        ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 12,
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            if (source?['revision'] case final int revision)
-              KbStatusPill(
-                label: '冻结版本 v$revision',
-                tone: KbStatusTone.neutral,
-              ),
-            if (subtitle != null || url != null)
-              Wrap(
-                spacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
+              child: Row(
                 children: <Widget>[
-                  if (subtitle != null)
-                    Text(
-                      subtitle,
-                      style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
+                  Expanded(
+                    child: Text(
+                      titleText,
+                      style: kb.uiTextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        height: 1.35,
+                        color: kb.fg,
+                      ),
                     ),
-                  if (url != null)
-                    ShadButton.outline(
-                      size: ShadButtonSize.sm,
-                      onPressed: () => _openLink(url),
-                      leading: const Icon(LucideIcons.externalLink, size: 13),
-                      child: const Text('打开链接'),
+                  ),
+                  if (source?['revision'] case final int revision) ...<Widget>[
+                    const SizedBox(width: 10),
+                    KbStatusPill(
+                      label: '冻结版本 v$revision',
+                      tone: KbStatusTone.neutral,
                     ),
+                  ],
                 ],
               ),
-            if (summary != null)
-              SelectableText(
-                summary,
-                style: kb.uiTextStyle(
-                  fontSize: 13.5,
-                  height: 1.6,
-                  color: kb.fg,
+            ),
+            Divider(height: 1, color: kb.line),
+            Flexible(
+              fit: FlexFit.loose,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 12,
+                  children: <Widget>[
+                    if (subtitle != null || url != null)
+                      Wrap(
+                        spacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: <Widget>[
+                          if (subtitle != null)
+                            Text(
+                              subtitle,
+                              style: kb.uiTextStyle(
+                                fontSize: 12.5,
+                                color: kb.fgMuted,
+                              ),
+                            ),
+                          if (url != null)
+                            ShadButton.outline(
+                              size: ShadButtonSize.sm,
+                              onPressed: () => _openLink(url),
+                              leading: const Icon(
+                                LucideIcons.externalLink,
+                                size: 13,
+                              ),
+                              child: const Text('打开链接'),
+                            ),
+                        ],
+                      ),
+                    if (summary != null)
+                      SelectableText(
+                        summary,
+                        style: kb.uiTextStyle(
+                          fontSize: 13.5,
+                          height: 1.6,
+                          color: kb.fg,
+                        ),
+                      ),
+                    for (final item in items) _sourceItem(item),
+                    if (_text.isNotEmpty) ...<Widget>[
+                      if (hasCard)
+                        ShadButton.ghost(
+                          size: ShadButtonSize.sm,
+                          onPressed: () =>
+                              setState(() => _showOriginal = !_showOriginal),
+                          leading: Icon(
+                            _showOriginal
+                                ? LucideIcons.chevronUp
+                                : LucideIcons.chevronDown,
+                            size: 14,
+                          ),
+                          child: Text(_showOriginal ? '收起冻结原文' : '查看冻结原文'),
+                        ),
+                      if (!hasCard || _showOriginal)
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: kb.paper,
+                            borderRadius: kb.borderRadiusCard,
+                            border: Border.all(color: kb.line),
+                          ),
+                          child: SelectableText(
+                            _text,
+                            style: kb.uiTextStyle(
+                              fontSize: 13,
+                              height: 1.65,
+                              color: kb.fg,
+                            ),
+                          ),
+                        ),
+                    ] else if (source != null && !hasCard)
+                      Text(
+                        '这份材料暂无可显示内容',
+                        style: kb.uiTextStyle(
+                          fontSize: 12.5,
+                          color: kb.fgFaint,
+                        ),
+                      ),
+                    if (_loading)
+                      Semantics(
+                        label: '正在读取材料',
+                        child: ExcludeSemantics(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Text(
+                                '正在读取材料…',
+                                style: kb.uiTextStyle(
+                                  fontSize: 12.5,
+                                  color: kb.fgMuted,
+                                ),
+                              ),
+                              AgentLoadingPlaceholder(
+                                lines: initialLoading ? 3 : 2,
+                                padding: const EdgeInsets.only(
+                                  top: 10,
+                                  bottom: 2,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    if (_failed)
+                      Semantics(
+                        liveRegion: true,
+                        child: AgentStatusBanner(
+                          message: source == null ? '无法加载这份材料' : '剩余内容未能加载',
+                          tone: KbStatusTone.danger,
+                          margin: EdgeInsets.zero,
+                        ),
+                      ),
+                  ],
                 ),
               ),
-            for (final item in items) _sourceItem(item),
-            if (_text.isNotEmpty) ...<Widget>[
-              if (hasCard)
-                ShadButton.ghost(
-                  size: ShadButtonSize.sm,
-                  onPressed: () =>
-                      setState(() => _showOriginal = !_showOriginal),
-                  leading: Icon(
-                    _showOriginal
-                        ? LucideIcons.chevronUp
-                        : LucideIcons.chevronDown,
-                    size: 14,
-                  ),
-                  child: Text(_showOriginal ? '收起冻结原文' : '查看冻结原文'),
-                ),
-              if (!hasCard || _showOriginal)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: kb.paper,
-                    borderRadius: kb.borderRadiusCard,
-                    border: Border.all(color: kb.line),
-                  ),
-                  child: SelectableText(
-                    _text,
-                    style: kb.uiTextStyle(
-                      fontSize: 13,
-                      height: 1.65,
-                      color: kb.fg,
+            ),
+            Divider(height: 1, color: kb.line),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: <Widget>[
+                  if (!_loading && _nextOffset != null) ...<Widget>[
+                    ShadButton.outline(
+                      size: ShadButtonSize.sm,
+                      onPressed: _read,
+                      child: Text(_failed ? '重试' : '继续读取材料'),
                     ),
-                  ),
-                ),
-            ] else if (source != null && !hasCard)
-              Text(
-                '这份材料暂无可显示内容',
-                style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgFaint),
+                    const SizedBox(width: 8),
+                  ],
+                  if (widget.canOpenDocument && documentId != null) ...<Widget>[
+                    ShadButton.outline(
+                      size: ShadButtonSize.sm,
+                      onPressed: () {
+                        if (_checkScope()) Navigator.pop(context, documentId);
+                      },
+                      child: const Text('打开文章'),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  close,
+                ],
               ),
-            if (_loading)
-              Semantics(
-                label: '正在读取材料',
-                child: const AgentLoadingPlaceholder(lines: 2),
-              ),
-            if (_failed)
-              Semantics(
-                liveRegion: true,
-                child: AgentStatusBanner(
-                  message: source == null ? '无法加载这份材料' : '剩余内容未能加载',
-                  tone: KbStatusTone.danger,
-                  margin: EdgeInsets.zero,
-                ),
-              ),
+            ),
           ],
         ),
       ),
-      actions: <Widget>[
-        if (!_loading && _nextOffset != null)
-          ShadButton.outline(
-            onPressed: _read,
-            child: Text(_failed ? '重试' : '继续读取材料'),
-          ),
-        if (widget.canOpenDocument && documentId != null)
-          ShadButton.outline(
-            onPressed: () {
-              if (_checkScope()) Navigator.pop(context, documentId);
-            },
-            child: const Text('打开文章'),
-          ),
-        close,
-      ],
     );
   }
 

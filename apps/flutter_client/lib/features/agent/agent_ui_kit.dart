@@ -50,6 +50,7 @@ class AgentMarkdownView extends StatelessWidget {
     required this.data,
     this.isStreaming = false,
     this.compact = false,
+    this.muted = false,
     this.allowMailto = false,
     this.onLinkLaunchFailed,
   });
@@ -57,42 +58,118 @@ class AgentMarkdownView extends StatelessWidget {
   final String data;
   final bool isStreaming;
   final bool compact;
+  final bool muted;
   final bool allowMailto;
   final VoidCallback? onLinkLaunchFailed;
 
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final bodyStyle = compact
-        ? kb.uiTextStyle(fontSize: 14, height: 1.7, color: kb.fg)
-        : kb.uiTextStyle(fontSize: 16, height: 1.8, color: kb.fg);
+    final textColor = muted ? kb.fgMuted : kb.fg;
+    final bodyStyle = muted
+        ? kb.uiTextStyle(fontSize: 13, height: 1.58, color: textColor)
+        : compact
+        ? kb.uiTextStyle(fontSize: 13.5, height: 1.65, color: textColor)
+        : kb.uiTextStyle(fontSize: 14.5, height: 1.72, color: textColor);
+    final animateBlocks = isStreaming && KbMotion.shouldAnimateAmbient(context);
 
-    return GptMarkdown(
-      data,
-      isStreaming: isStreaming,
-      useDollarSignsForLatex: true,
-      style: bodyStyle,
-      inlineCodeStyle: InlineCodeStyle(
-        fontFamily: kb.fontMono,
-        fontFamilyFallback: kb.fontMonoFallback,
-        color: kb.tintFg,
-        backgroundColor: kb.subtle,
-        borderColor: kb.line,
-        borderRadius: Radius.circular(kb.radiusMenuItem),
+    final markdown = GptMarkdownTheme(
+      gptThemeData: kbGptMarkdownTheme(kb),
+      child: GptMarkdown(
+        data,
+        isStreaming: isStreaming,
+        blockAnimation: animateBlocks
+            ? GptMarkdownBlockAnimation.fadeIn
+            : GptMarkdownBlockAnimation.none,
+        blockAnimationDuration: const Duration(milliseconds: 140),
+        useDollarSignsForLatex: true,
+        style: bodyStyle,
+        inlineCodeStyle: InlineCodeStyle(
+          fontFamily: kb.fontMono,
+          fontFamilyFallback: kb.fontMonoFallback,
+          color: kb.tintFg,
+          backgroundColor: kb.subtle,
+          borderColor: kb.line,
+          borderRadius: Radius.circular(kb.radiusMenuItem),
+        ),
+        onLinkTap: (url, _) async {
+          final opened = await launchSafeExternalLink(
+            url,
+            allowMailto: allowMailto,
+          );
+          if (!opened) onLinkLaunchFailed?.call();
+        },
+        imageBuilder: (context, imageUrl, width, height) => Text(
+          '[图片]',
+          style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
+        ),
+        codeBuilder: (context, name, code, closed) =>
+            _AgentCodeBlock(language: name, code: code, closed: closed),
       ),
-      onLinkTap: (url, _) async {
-        final opened = await launchSafeExternalLink(
-          url,
-          allowMailto: allowMailto,
-        );
-        if (!opened) onLinkLaunchFailed?.call();
-      },
-      imageBuilder: (context, imageUrl, width, height) => Text(
-        '[图片]',
-        style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
+    );
+    if (!isStreaming) return markdown;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        markdown,
+        const SizedBox(height: 6),
+        _StreamingPulseDot(color: kb.primary, animate: animateBlocks),
+      ],
+    );
+  }
+}
+
+class _StreamingPulseDot extends StatefulWidget {
+  const _StreamingPulseDot({required this.color, required this.animate});
+
+  final Color color;
+  final bool animate;
+
+  @override
+  State<_StreamingPulseDot> createState() => _StreamingPulseDotState();
+}
+
+class _StreamingPulseDotState extends State<_StreamingPulseDot>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.animate) _controller.repeat(reverse: true);
+  }
+
+  @override
+  void didUpdateWidget(_StreamingPulseDot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.animate && !_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    } else if (!widget.animate && _controller.isAnimating) {
+      _controller.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: widget.animate
+          ? Tween<double>(begin: 0.35, end: 1).animate(_controller)
+          : const AlwaysStoppedAnimation<double>(0.75),
+      child: Container(
+        width: 7,
+        height: 7,
+        decoration: BoxDecoration(color: widget.color, shape: BoxShape.circle),
       ),
-      codeBuilder: (context, name, code, closed) =>
-          _AgentCodeBlock(language: name, code: code, closed: closed),
     );
   }
 }
@@ -392,7 +469,7 @@ class AgentLoadingPlaceholder extends StatelessWidget {
                 height: 12,
                 width: i == lines - 1 ? 140 : double.infinity,
                 decoration: BoxDecoration(
-                  color: kb.subtle,
+                  color: kb.line,
                   borderRadius: kb.borderRadiusMenuItem,
                 ),
               ),

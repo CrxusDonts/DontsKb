@@ -237,22 +237,26 @@ class _AgentSettingsState extends State<AgentSettings> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           if (widget.tabs.length > 1) ...<Widget>[
-            ShadTabs<AgentSettingsTab>(
-              value: tab,
-              onChanged: (next) {
-                if (!loading) _select(next);
-              },
-              scrollable: true,
-              tabs: <ShadTab<AgentSettingsTab>>[
-                for (final entry in widget.tabs)
-                  ShadTab<AgentSettingsTab>(
-                    value: entry,
-                    enabled: !loading,
-                    child: Text(entry.label),
-                  ),
-              ],
+            Align(
+              alignment: Alignment.centerLeft,
+              child: ShadTabs<AgentSettingsTab>(
+                value: tab,
+                onChanged: (next) {
+                  if (!loading) _select(next);
+                },
+                tabBarAlignment: Alignment.centerLeft,
+                scrollable: true,
+                tabs: <ShadTab<AgentSettingsTab>>[
+                  for (final entry in widget.tabs)
+                    ShadTab<AgentSettingsTab>(
+                      value: entry,
+                      enabled: !loading,
+                      child: Text(entry.label),
+                    ),
+                ],
+              ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
           ],
           ..._content(),
         ],
@@ -426,7 +430,7 @@ class _AgentSettingsState extends State<AgentSettings> {
     final id = skill['id'] as String;
     final builtin = skill['builtin'] == true;
     final source = switch (skill['sourceKind']) {
-      'builtin' => '只读',
+      'builtin' => null,
       'manual' => '手动创建',
       'upload_md' => 'SKILL.md',
       'upload_zip' => 'ZIP 包',
@@ -434,11 +438,11 @@ class _AgentSettingsState extends State<AgentSettings> {
       _ => null,
     };
     final fileCount = skill['fileCount'];
-    final meta = <String>[
-      '${skill['description']}',
+    final sourceSummary = <String>[
       ?source,
       if (fileCount is int && fileCount > 0) '$fileCount 个附带文件',
     ].join(' · ');
+    final descriptionText = '${skill['description'] ?? ''}'.trim();
 
     return SettingsRow(
       leading: Icon(
@@ -447,7 +451,8 @@ class _AgentSettingsState extends State<AgentSettings> {
         color: skill['enabled'] == true ? kb.primary : kb.fgFaint,
       ),
       title: '${skill['name']}',
-      description: meta,
+      description: descriptionText.isEmpty ? null : descriptionText,
+      descriptionMaxLines: 2,
       onTap: loading ? null : () => _editSkill(skill),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -456,6 +461,22 @@ class _AgentSettingsState extends State<AgentSettings> {
             const Padding(
               padding: EdgeInsets.only(right: 8),
               child: ShadBadge.secondary(child: Text('内置')),
+            )
+          else if (sourceSummary.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: kb.subtle,
+                  borderRadius: kb.borderRadiusMenuItem,
+                  border: Border.all(color: kb.line),
+                ),
+                child: Text(
+                  sourceSummary,
+                  style: kb.uiTextStyle(fontSize: 11, color: kb.fgMuted),
+                ),
+              ),
             ),
           if (!builtin)
             IconButton(
@@ -1326,6 +1347,30 @@ class _AgentSettingsState extends State<AgentSettings> {
     List<Widget> actions = const <Widget>[],
   }) {
     final kb = context.kb;
+    if (widget.inline && widget.tabs.length > 1) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                description,
+                style: kb.uiTextStyle(
+                  fontSize: 12.5,
+                  height: 1.45,
+                  color: kb.fgMuted,
+                ),
+              ),
+            ),
+            if (actions.isNotEmpty) ...<Widget>[
+              const SizedBox(width: 12),
+              ...actions,
+            ],
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Column(

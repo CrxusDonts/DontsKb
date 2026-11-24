@@ -101,6 +101,7 @@ class _AgentScreenState extends State<AgentScreen> {
   late final FocusNode composerFocus = FocusNode(onKeyEvent: _composerKey);
   final AgentMessageStreamController _streamController =
       AgentMessageStreamController();
+  final ShadPopoverController _modelPopover = ShadPopoverController();
   final expandedGroups = <String>{'今天'};
   final collapsedSearchGroups = <String>{};
   final memoryDrafts =
@@ -422,6 +423,7 @@ class _AgentScreenState extends State<AgentScreen> {
   void dispose() {
     quick.removeListener(_quickChanged);
     quick.dispose();
+    _modelPopover.dispose();
     composerFocus.dispose();
     _workspaceResizeFocus.dispose();
     uploads.removeListener(_uploadsChanged);
@@ -1019,100 +1021,109 @@ class _AgentScreenState extends State<AgentScreen> {
             vm.busy ||
             vm.hasUnresolvedSubmission);
 
+    final canOpenMenu = !disabled && choices.isNotEmpty;
+
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         Flexible(
-          child: PopupMenuButton<String>(
-            key: const ValueKey('agent-model-picker'),
-            tooltip: '切换模型',
-            enabled: !disabled && choices.isNotEmpty,
-            color: kb.surface,
-            onSelected: (value) {
-              if (isPreConversation) {
-                setState(() => _heroModelProfileId = value);
-              } else {
-                vm.chooseModel(value);
-              }
-            },
-            itemBuilder: (_) => <PopupMenuEntry<String>>[
-              for (final p in choices)
-                PopupMenuItem<String>(
-                  value: p['id'] as String,
-                  child: Row(
-                    children: <Widget>[
-                      SizedBox(
-                        width: 18,
-                        child: p['id'] == selectedId
-                            ? Icon(
-                                LucideIcons.check,
-                                size: 14,
-                                color: kb.primary,
-                              )
-                            : null,
-                      ),
-                      Expanded(
-                        child: Text(
-                          '${p['name']}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: kb.uiTextStyle(
-                            fontSize: 13,
-                            fontWeight: p['id'] == selectedId
-                                ? FontWeight.w600
-                                : FontWeight.w400,
-                            color: kb.fg,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 190),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                decoration: BoxDecoration(
-                  color: kb.hover,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: kb.line),
-                ),
-                child: Row(
+          child: ShadPopover(
+            controller: _modelPopover,
+            padding: const EdgeInsets.all(4),
+            decoration: ShadDecoration(
+              color: kb.surface,
+              shadows: kb.shadowOverlay,
+              border: ShadBorder.all(
+                radius: kb.borderRadiusCard,
+                color: kb.lineStrong,
+                width: 1,
+              ),
+            ),
+            popover: (_) => ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 168, maxWidth: 260),
+              child: IntrinsicWidth(
+                child: Column(
                   mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    if (vm.modelBusy) ...<Widget>[
-                      SizedBox(
-                        width: 11,
-                        height: 11,
-                        child: KbMotion.shouldAnimateAmbient(context)
-                            ? CircularProgressIndicator(
-                                strokeWidth: 1.6,
-                                color: kb.primary,
-                              )
-                            : KbBreathingDot(color: kb.primary, size: 7),
+                    for (final p in choices)
+                      _ModelPickerOption(
+                        label: '${p['name']}',
+                        selected: p['id'] == selectedId,
+                        onTap: () {
+                          _modelPopover.hide();
+                          final value = p['id'] as String;
+                          if (isPreConversation) {
+                            setState(() => _heroModelProfileId = value);
+                          } else {
+                            vm.chooseModel(value);
+                          }
+                        },
                       ),
-                      const SizedBox(width: 6),
-                    ],
-                    Flexible(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: kb.uiTextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: disabled ? kb.fgFaint : kb.fgMuted,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Icon(
-                      LucideIcons.chevronDown,
-                      size: 13,
-                      color: disabled ? kb.fgFaint : kb.fgMuted,
-                    ),
                   ],
+                ),
+              ),
+            ),
+            child: Tooltip(
+              message: '切换模型',
+              child: MouseRegion(
+                cursor: canOpenMenu
+                    ? SystemMouseCursors.click
+                    : SystemMouseCursors.basic,
+                child: GestureDetector(
+                  key: const ValueKey('agent-model-picker'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: canOpenMenu ? _modelPopover.toggle : null,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 190),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: kb.hover,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: kb.line),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          if (vm.modelBusy) ...<Widget>[
+                            SizedBox(
+                              width: 11,
+                              height: 11,
+                              child: KbMotion.shouldAnimateAmbient(context)
+                                  ? CircularProgressIndicator(
+                                      strokeWidth: 1.6,
+                                      color: kb.primary,
+                                    )
+                                  : KbBreathingDot(color: kb.primary, size: 7),
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                          Flexible(
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: kb.uiTextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: disabled ? kb.fgFaint : kb.fgMuted,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            LucideIcons.chevronDown,
+                            size: 13,
+                            color: disabled ? kb.fgFaint : kb.fgMuted,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -2743,4 +2754,75 @@ class _ContextPickerState extends State<_ContextPicker> {
       ),
     ),
   );
+}
+
+class _ModelPickerOption extends StatefulWidget {
+  const _ModelPickerOption({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_ModelPickerOption> createState() => _ModelPickerOptionState();
+}
+
+class _ModelPickerOptionState extends State<_ModelPickerOption> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final bg = widget.selected
+        ? kb.tint
+        : _hovered
+        ? kb.hover
+        : Colors.transparent;
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 30),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: kb.borderRadiusMenuItem,
+          ),
+          child: Row(
+            children: <Widget>[
+              SizedBox(
+                width: 18,
+                child: widget.selected
+                    ? Icon(LucideIcons.check, size: 14, color: kb.primary)
+                    : null,
+              ),
+              Expanded(
+                child: Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: kb.uiTextStyle(
+                    fontSize: 13,
+                    fontWeight: widget.selected
+                        ? FontWeight.w600
+                        : FontWeight.w400,
+                    color: widget.selected ? kb.tintFg : kb.fg,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

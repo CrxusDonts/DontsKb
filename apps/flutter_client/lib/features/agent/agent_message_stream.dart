@@ -1,6 +1,7 @@
 // Shares Flutter Material primitives with workspace screens.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../ui/core/ui_core.dart';
@@ -42,9 +43,15 @@ class _GoalEntry extends _StreamEntry {
 }
 
 class _AssistantEntry extends _StreamEntry {
-  const _AssistantEntry(super.id, this.text, {required this.isStreaming});
+  const _AssistantEntry(
+    super.id,
+    this.text, {
+    required this.isStreaming,
+    this.isProcessNote = false,
+  });
   final String text;
   final bool isStreaming;
+  final bool isProcessNote;
 }
 
 class _TaskEntry extends _StreamEntry {
@@ -205,9 +212,16 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
     final distanceFromBottom = metrics.maxScrollExtent - metrics.pixels;
     final nearBottom = distanceFromBottom <= 48;
     final showPill = distanceFromBottom > 56 && metrics.maxScrollExtent > 80;
-    if (notification is UserScrollNotification ||
-        notification is ScrollUpdateNotification) {
-      _pinnedToBottom = nearBottom;
+    final userScrolledUp =
+        (notification is UserScrollNotification &&
+            notification.direction == ScrollDirection.forward) ||
+        (notification is ScrollUpdateNotification &&
+            (notification.dragDetails != null ||
+                (notification.scrollDelta ?? 0) < -1));
+    if (nearBottom) {
+      _pinnedToBottom = true;
+    } else if (userScrolledUp) {
+      _pinnedToBottom = false;
     }
     if (showPill != _showJumpToBottom) {
       setState(() => _showJumpToBottom = showPill);
@@ -222,25 +236,33 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
       final running = task['status'] == 'running';
       entries.add(_GoalEntry('goal:$id', '${task['goal'] ?? ''}'));
       final seen = <String>{};
+      final closed = <Map<String, dynamic>>[];
       for (final message in <Map<String, dynamic>>[
         ...agentList(agentMap(task['messageHistory'])['items']),
         ...agentList(task['closedMessages']),
       ]) {
         if (message['id'] is String && seen.add(message['id'] as String)) {
-          entries.add(
-            _AssistantEntry(
-              'msg:${message['id']}',
-              '${message['text'] ?? ''}',
-              isStreaming: false,
-            ),
-          );
+          closed.add(message);
         }
       }
-      if (task['currentMessageId'] is String &&
-          seen.add(task['currentMessageId'] as String)) {
+      final currentId = task['currentMessageId'];
+      final hasCurrent = currentId is String && seen.add(currentId);
+      for (var i = 0; i < closed.length; i++) {
+        final message = closed[i];
+        final isProcessNote = hasCurrent || running || i < closed.length - 1;
         entries.add(
           _AssistantEntry(
-            'msg:${task['currentMessageId']}',
+            'msg:${message['id']}',
+            '${message['text'] ?? ''}',
+            isStreaming: false,
+            isProcessNote: isProcessNote,
+          ),
+        );
+      }
+      if (hasCurrent) {
+        entries.add(
+          _AssistantEntry(
+            'msg:$currentId',
             '${task['currentText'] ?? ''}',
             isStreaming: running,
           ),
@@ -287,7 +309,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
                     horizontalPadding,
                     16,
                     horizontalPadding,
-                    32,
+                    64,
                   ),
                   childrenDelegate: SliverChildBuilderDelegate(
                     (context, index) {
@@ -318,7 +340,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
                 left: 0,
                 right: 0,
                 bottom: 0,
-                height: 44,
+                height: 52,
                 child: IgnorePointer(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
@@ -335,7 +357,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
                 ),
               ),
               Positioned(
-                bottom: 10,
+                bottom: 12,
                 left: 0,
                 right: 0,
                 child: Center(
@@ -382,17 +404,36 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
           ),
         ),
       ),
-      _AssistantEntry(:final text, :final isStreaming) => Padding(
-        padding: const EdgeInsets.only(top: 4, bottom: 10),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: AgentMarkdownView(
-            data: text,
-            isStreaming: isStreaming,
-            compact: widget.compact,
+      _AssistantEntry(:final text, :final isStreaming, :final isProcessNote) =>
+        Padding(
+          padding: EdgeInsets.only(
+            top: isProcessNote ? 2 : 6,
+            bottom: isProcessNote ? 6 : 10,
+          ),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: isProcessNote
+                ? Container(
+                    padding: const EdgeInsets.only(left: 10),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        left: BorderSide(color: kb.lineStrong, width: 2),
+                      ),
+                    ),
+                    child: AgentMarkdownView(
+                      data: text,
+                      isStreaming: false,
+                      compact: true,
+                      muted: true,
+                    ),
+                  )
+                : AgentMarkdownView(
+                    data: text,
+                    isStreaming: isStreaming,
+                    compact: widget.compact,
+                  ),
           ),
         ),
-      ),
       _TaskEntry(:final taskId, :final task) => Padding(
         padding: const EdgeInsets.only(top: 4, bottom: 14),
         child: KeyedSubtree(

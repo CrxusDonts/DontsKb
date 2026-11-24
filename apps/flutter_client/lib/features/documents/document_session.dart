@@ -84,7 +84,8 @@ class DocumentSession extends ChangeNotifier {
       status = dirty ? SaveStatus.dirty : SaveStatus.saved;
     }
     _timer?.cancel();
-    if (!composing &&
+    if (dirty &&
+        !composing &&
         status != SaveStatus.conflict &&
         status != SaveStatus.unknown) {
       _timer = Timer(const Duration(milliseconds: 800), () {
@@ -132,8 +133,11 @@ class DocumentSession extends ChangeNotifier {
   }
 
   Future<void> _saveLoop() async {
-    status = SaveStatus.saving;
-    _notify();
+    final alreadyDirty = _uncertain != null || !current.same(confirmed);
+    if (alreadyDirty) {
+      status = SaveStatus.saving;
+      _notify();
+    }
     if (requestDocumentSnapshot != null) {
       EditorSnapshot? snapshot;
       try {
@@ -167,6 +171,17 @@ class DocumentSession extends ChangeNotifier {
       final content = _copy(current.content);
       content['editor'] = _copy(editor);
       current = DocumentSnapshot(title: current.title, content: content);
+    }
+    if (_uncertain == null && current.same(confirmed)) {
+      if (status != SaveStatus.conflict && status != SaveStatus.unknown) {
+        status = SaveStatus.saved;
+        _notify();
+      }
+      return;
+    }
+    if (!alreadyDirty) {
+      status = SaveStatus.saving;
+      _notify();
     }
     if (_uncertain != null && !await _reconcile()) return;
     while (!current.same(confirmed) && !composing) {

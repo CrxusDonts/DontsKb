@@ -5,6 +5,7 @@ import {
   createBlockId,
   createEditorExtensions,
   parseEditorDocument,
+  repairMissingBlockIds,
 } from '@dontskb/editor';
 import { Editor } from '@tiptap/core';
 import { Selection } from '@tiptap/pm/state';
@@ -87,7 +88,10 @@ let agentEnabled = false;
 let blockLinksEnabled = false;
 let referencePreviewEnabled = false;
 let blockHighlight: ReturnType<typeof setTimeout> | undefined;
+let openStabilizeTimer: ReturnType<typeof setTimeout> | undefined;
 let pendingUpdate: ReturnType<typeof setTimeout> | undefined;
+let suppressUpdates = false;
+let lastPublishedContentJson = '';
 let lastEmittedTitle = '';
 let assetRequest = 0;
 const TITLE_LINE_BREAKS = /[\r\n]+/g;
@@ -151,13 +155,18 @@ function askAgent(text: string, from: number, to: number, prompt?: string, allow
 }
 
 function publishDocument(): void {
-  if (!editor || isComposing) return;
+  if (!editor || isComposing || suppressUpdates) return;
   clearTimeout(pendingUpdate);
   pendingUpdate = undefined;
-  emit('changed', { content: editor.getJSON(), sequence: ++sequence });
+  const content = editor.getJSON();
+  const nextJson = JSON.stringify(content);
+  if (nextJson === lastPublishedContentJson) return;
+  lastPublishedContentJson = nextJson;
+  emit('changed', { content, sequence: ++sequence });
 }
 
 function scheduleDocument(): void {
+  if (suppressUpdates) return;
   clearTimeout(pendingUpdate);
   pendingUpdate = setTimeout(publishDocument, 45);
 }
@@ -784,8 +793,11 @@ window.dontskbReceive = message => {
   }
   if (message.type === 'open') {
     try {
-      const content = parseEditorDocument(message.content);
+      const content = repairMissingBlockIds(parseEditorDocument(message.content));
       clearTimeout(pendingUpdate);
+      pendingUpdate = undefined;
+      clearTimeout(openStabilizeTimer);
+      openStabilizeTimer = undefined;
       clearTimeout(blockHighlight);
       findReplace.close();
       blockToolbar.close();
@@ -799,9 +811,12 @@ window.dontskbReceive = message => {
       agentAnswer.reset();
       closeMenu();
       assetReceivers.clear();
-      session = message.session;
+      const openedSession = message.session;
+      session = openedSession;
       imagePaste.setScope(message.workspaceId, message.origin);
       sequence = 0;
+      suppressUpdates = true;
+      lastPublishedContentJson = '';
       bodyComposing = false;
       titleComposing = false;
       isComposing = false;
@@ -835,7 +850,7 @@ window.dontskbReceive = message => {
         ],
         editable: !readOnly,
         onUpdate: () => {
-          scheduleDocument();
+          if (!suppressUpdates) scheduleDocument();
           updateMenu();
         },
         onSelectionUpdate: updateMenu,
@@ -852,8 +867,17 @@ window.dontskbReceive = message => {
       syncTitleEditability();
       resizeTitle();
       if (format) format.hidden = readOnly;
+      openStabilizeTimer = setTimeout(() => {
+        openStabilizeTimer = undefined;
+        if (session !== openedSession || !editor) return;
+        suppressUpdates = false;
+        lastPublishedContentJson = JSON.stringify(editor.getJSON());
+      }, 0);
       emit('opened');
     } catch {
+      clearTimeout(openStabilizeTimer);
+      openStabilizeTimer = undefined;
+      suppressUpdates = false;
       session = message.session;
       titleInput.hidden = true;
       emit('error', { message: '无法加载这篇文章的正文。' });
