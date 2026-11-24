@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:dontskb_client/app/workspace_shell.dart';
+import 'package:dontskb_client/app/workspace_theme.dart';
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/data/asset_service.dart';
 import 'package:dontskb_client/platform/pasteboard.dart';
@@ -166,27 +167,32 @@ class CapturesScreenState extends State<CapturesScreen> {
     _confirmingDiscard = true;
     try {
       final kb = context.kb;
-      final discard = await showDialog<bool>(
+      final discard = await showKbDialog<bool>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(
-            '收集内容尚未保存',
-            style: kb.uiTextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-          ),
-          content: Text(
-            '离开会放弃当前窗口中的内容。',
-            style: kb.uiTextStyle(fontSize: 13.5, color: kb.fgMuted),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('继续编辑'),
+        builder: (dialogContext) => ensureKbShadTheme(
+          dialogContext,
+          child: AlertDialog(
+            title: Text(
+              '收集内容尚未保存',
+              style: kb.uiTextStyle(fontSize: 16, fontWeight: FontWeight.w600),
             ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('放弃并离开'),
+            content: Text(
+              '离开会放弃当前窗口中的内容。',
+              style: kb.uiTextStyle(fontSize: 13.5, color: kb.fgMuted),
             ),
-          ],
+            actions: [
+              ShadButton.outline(
+                size: ShadButtonSize.sm,
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('继续编辑'),
+              ),
+              ShadButton.destructive(
+                size: ShadButtonSize.sm,
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('放弃并离开'),
+              ),
+            ],
+          ),
         ),
       );
       return discard == true;
@@ -1606,6 +1612,7 @@ class CapturesScreenState extends State<CapturesScreen> {
       context: context,
       builder: builder,
       barrierDismissible: barrierDismissible,
+      barrierColor: context.kb.scrim,
     );
     final value = await Navigator.of(context).push(route);
     await route.completed;
@@ -2096,26 +2103,33 @@ class CapturesScreenState extends State<CapturesScreen> {
     final workbenchStack = Stack(
       children: [
         _workbench(sidebarVisible),
-        if (_selectedIds.isNotEmpty)
-          Positioned(
-            left: 16,
-            right: 16,
-            bottom: _activeToast != null ? 68 : 16,
-            child: Center(
-              child: CaptureBatchBar(
-                selectedCount: _selectedIds.length,
-                trashedView: view == 'trashed',
-                busy: busy,
-                onOrganizeWithAgent: _organizeSelectedWithAgent,
-                onArchiveSelected: () =>
-                    _runBatchAction(CaptureCardAction.archive),
-                onTrashSelected: () => _runBatchAction(CaptureCardAction.trash),
-                onRestoreSelected: () =>
-                    _runBatchAction(CaptureCardAction.restore),
-                onClear: () => setState(() => _selectedIds.clear()),
-              ),
+        Positioned(
+          left: 16,
+          right: 16,
+          bottom: _activeToast != null ? 68 : 16,
+          child: Center(
+            child: AnimatedSwitcher(
+              duration: KbMotion.overlayOf(context),
+              switchInCurve: KbMotion.curve,
+              switchOutCurve: KbMotion.curve,
+              child: _selectedIds.isEmpty
+                  ? const SizedBox.shrink()
+                  : CaptureBatchBar(
+                      selectedCount: _selectedIds.length,
+                      trashedView: view == 'trashed',
+                      busy: busy,
+                      onOrganizeWithAgent: _organizeSelectedWithAgent,
+                      onArchiveSelected: () =>
+                          _runBatchAction(CaptureCardAction.archive),
+                      onTrashSelected: () =>
+                          _runBatchAction(CaptureCardAction.trash),
+                      onRestoreSelected: () =>
+                          _runBatchAction(CaptureCardAction.restore),
+                      onClear: () => setState(() => _selectedIds.clear()),
+                    ),
             ),
           ),
+        ),
         if (_activeToast case final toast?)
           Positioned(
             left: 16,
@@ -2184,32 +2198,40 @@ class CapturesScreenState extends State<CapturesScreen> {
     Widget mainColumn() => Column(
       children: [
         _topbar(context),
-        CaptureQuickBar(
-          textController: quickText,
-          tagController: quickTagInput,
-          focusNode: quickFocus,
-          files: quickFiles,
-          tags: quickTags,
-          availableTags: _scopedTags,
-          saving: quickSaving,
-          reading: quickReading,
-          dragging: dragging,
-          dropEnabled: ModalRoute.of(context)?.isCurrent ?? true,
-          error: quickError,
-          confirmationMessage: _quickConfirmation,
-          onDragChanged: (active) => setState(() => dragging = active),
-          onDropDone: _dropQuick,
-          onPaste: _pasteQuick,
-          onSubmit: _submitQuick,
-          onPickFiles: () async {
-            final selected = await openFiles();
-            if (mounted) await addQuickFiles(selected);
-          },
-          onRemoveFile: (file) => setState(() => quickFiles.remove(file)),
-          onAddTag: _addQuickTag,
-          onPickTag: (name) => _addQuickTag(name),
-          onRemoveTag: _removeQuickTag,
-          onExpandFullForm: () => createDialog(fromQuick: true),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: _masonry ? 1080.0 : 760.0),
+              child: CaptureQuickBar(
+                textController: quickText,
+                tagController: quickTagInput,
+                focusNode: quickFocus,
+                files: quickFiles,
+                tags: quickTags,
+                availableTags: _scopedTags,
+                saving: quickSaving,
+                reading: quickReading,
+                dragging: dragging,
+                dropEnabled: ModalRoute.of(context)?.isCurrent ?? true,
+                error: quickError,
+                confirmationMessage: _quickConfirmation,
+                onDragChanged: (active) => setState(() => dragging = active),
+                onDropDone: _dropQuick,
+                onPaste: _pasteQuick,
+                onSubmit: _submitQuick,
+                onPickFiles: () async {
+                  final selected = await openFiles();
+                  if (mounted) await addQuickFiles(selected);
+                },
+                onRemoveFile: (file) => setState(() => quickFiles.remove(file)),
+                onAddTag: _addQuickTag,
+                onPickTag: (name) => _addQuickTag(name),
+                onRemoveTag: _removeQuickTag,
+                onExpandFullForm: () => createDialog(fromQuick: true),
+              ),
+            ),
+          ),
         ),
         _filterToolbar(context, sidebar),
         if (error != null)
@@ -2295,36 +2317,13 @@ class CapturesScreenState extends State<CapturesScreen> {
                 ],
                 const Spacer(),
                 if (view == 'random')
-                  TextButton.icon(
+                  CaptureEditorialButton(
+                    label: '换一批',
+                    icon: LucideIcons.shuffle,
+                    compact: true,
                     onPressed: loading
                         ? null
                         : () => _applySearch(refresh: true),
-                    style: TextButton.styleFrom(
-                      backgroundColor: kb.surface,
-                      foregroundColor: kb.fg,
-                      side: BorderSide(color: kb.line),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: kb.borderRadiusControl,
-                      ),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      minimumSize: const Size(0, 28),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    icon: Icon(
-                      LucideIcons.shuffle,
-                      size: 13,
-                      color: kb.fgMuted,
-                    ),
-                    label: Text(
-                      '换一批',
-                      style: kb.uiTextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
                   )
                 else if (!compact)
                   CaptureEditorialButton(

@@ -285,14 +285,11 @@ class DocumentDialogFrame extends StatelessWidget {
                   Divider(height: 1, thickness: 1, color: kb.line),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        for (var i = 0; i < actions!.length; i++) ...[
-                          if (i > 0) const SizedBox(width: 8),
-                          actions![i],
-                        ],
-                      ],
+                    child: Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: actions!,
                     ),
                   ),
                 ],

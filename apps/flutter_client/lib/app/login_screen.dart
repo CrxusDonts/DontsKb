@@ -31,9 +31,11 @@ class _LoginScreenState extends State<LoginScreen> {
   late final _username = TextEditingController(
     text: widget.session.account?.username,
   );
+  final _usernameFocus = FocusNode();
   final _password = TextEditingController();
   final _passwordFocus = FocusNode();
   bool _showPassword = false;
+  String? _validationError;
 
   bool _isComposing(TextEditingController controller) {
     final composing = controller.value.composing;
@@ -44,7 +46,26 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _submit() async {
     if (widget.session.busy || _anyComposing) return;
-    if (_username.text.trim().isEmpty || _password.text.isEmpty) return;
+    final emptyUser = _username.text.trim().isEmpty;
+    final emptyPass = _password.text.isEmpty;
+    if (emptyUser || emptyPass) {
+      setState(() {
+        _validationError = emptyUser && emptyPass
+            ? '请输入用户名和密码'
+            : emptyUser
+            ? '请输入用户名'
+            : '请输入密码';
+      });
+      if (emptyUser) {
+        _usernameFocus.requestFocus();
+      } else {
+        _passwordFocus.requestFocus();
+      }
+      return;
+    }
+    if (_validationError != null) {
+      setState(() => _validationError = null);
+    }
     await widget.session.signIn(_username.text, _password.text);
     if (mounted &&
         widget.session.account != null &&
@@ -180,12 +201,18 @@ class _LoginScreenState extends State<LoginScreen> {
                 const SizedBox(height: 6),
                 ShadInput(
                   key: const ValueKey('login-username'),
+                  focusNode: _usernameFocus,
                   autofocus: true,
                   enabled: !busy,
                   controller: _username,
                   placeholder: const Text('输入用户名'),
                   autofillHints: const <String>[AutofillHints.username],
                   textInputAction: TextInputAction.next,
+                  onChanged: (_) {
+                    if (_validationError != null) {
+                      setState(() => _validationError = null);
+                    }
+                  },
                   onSubmitted: (_) {
                     if (!_isComposing(_username)) {
                       _passwordFocus.requestFocus();
@@ -204,6 +231,11 @@ class _LoginScreenState extends State<LoginScreen> {
                   placeholder: const Text('输入密码'),
                   autofillHints: const <String>[AutofillHints.password],
                   textInputAction: TextInputAction.done,
+                  onChanged: (_) {
+                    if (_validationError != null) {
+                      setState(() => _validationError = null);
+                    }
+                  },
                   trailing: WorkspaceIconButton(
                     tooltip: _showPassword ? '隐藏密码' : '显示密码',
                     icon: _showPassword ? LucideIcons.eyeOff : LucideIcons.eye,
@@ -215,7 +247,8 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   onSubmitted: (_) => _submit(),
                 ),
-                if (session.error case final error?) ...<Widget>[
+                if ((_validationError ?? session.error)
+                    case final error?) ...<Widget>[
                   const SizedBox(height: 14),
                   Semantics(
                     liveRegion: true,
@@ -357,6 +390,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void dispose() {
     _username.dispose();
+    _usernameFocus.dispose();
     _password.dispose();
     _passwordFocus.dispose();
     super.dispose();

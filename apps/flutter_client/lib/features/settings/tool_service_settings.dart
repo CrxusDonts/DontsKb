@@ -383,7 +383,6 @@ class _ServiceFormRowState extends State<_ServiceFormRow> {
     return SettingsRow(
       leading: Icon(widget.icon, size: 16, color: kb.fgMuted),
       title: widget.title,
-      description: statusLabel,
       onTap: () => setState(() => expanded = !expanded),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,

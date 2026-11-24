@@ -64,6 +64,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
         })?
       >(null);
   final _sidebarHidden = ValueNotifier(false);
+  final _accountPopover = ShadPopoverController();
   late final _localSettings = SharedPreferencesAsync();
   bool _sidebarChanged = false;
   bool _navLock = false;
@@ -335,6 +336,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
       barrierColor: context.kb.scrim,
       builder: (context) {
         final kb = context.kb;
+        final viewport = MediaQuery.sizeOf(context);
         return Dialog(
           backgroundColor: kb.surface,
           shape: RoundedRectangleBorder(
@@ -342,9 +344,11 @@ class _DontsKbAppState extends State<DontsKbApp> {
             side: BorderSide(color: kb.line),
           ),
           clipBehavior: Clip.antiAlias,
-          child: SizedBox(
-            width: 960,
-            height: 730,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: (viewport.width - 48).clamp(360.0, 960.0),
+              maxHeight: (viewport.height * 0.86).clamp(400.0, 730.0),
+            ),
             child: SettingsScreen(
               api: widget.session.api,
               accountPreferences: _preferences,
@@ -909,55 +913,71 @@ class _DontsKbAppState extends State<DontsKbApp> {
             Row(
               children: <Widget>[
                 Expanded(
-                  child: PopupMenuButton<_AccountAction>(
-                    key: const ValueKey('sidebar-account-menu'),
-                    tooltip: '账户',
-                    color: kb.surface,
-                    surfaceTintColor: Colors.transparent,
-                    elevation: 6,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: kb.borderRadiusCard,
-                      side: BorderSide(color: kb.lineStrong),
+                  child: ShadPopover(
+                    controller: _accountPopover,
+                    padding: const EdgeInsets.all(4),
+                    decoration: ShadDecoration(
+                      color: kb.surface,
+                      shadows: kb.shadowOverlay,
+                      border: ShadBorder.all(
+                        radius: kb.borderRadiusCard,
+                        color: kb.lineStrong,
+                        width: 1,
+                      ),
                     ),
-                    onSelected: _selectAccountAction,
-                    itemBuilder: (_) => <PopupMenuEntry<_AccountAction>>[
-                      PopupMenuItem<_AccountAction>(
-                        value: _AccountAction.settings,
-                        height: 34,
-                        child: _AccountMenuItemRow(
-                          icon: LucideIcons.settings,
-                          label: '设置',
-                        ),
+                    popover: (_) => SizedBox(
+                      width: 184,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          _AccountPopoverOption(
+                            icon: LucideIcons.settings,
+                            label: '设置',
+                            onTap: () {
+                              _accountPopover.hide();
+                              _selectAccountAction(_AccountAction.settings);
+                            },
+                          ),
+                          _AccountPopoverOption(
+                            icon: LucideIcons.trash2,
+                            label: '回收站',
+                            onTap: () {
+                              _accountPopover.hide();
+                              _selectAccountAction(_AccountAction.trash);
+                            },
+                          ),
+                          _AccountPopoverOption(
+                            icon: LucideIcons.keyboard,
+                            label: '键盘快捷键',
+                            onTap: () {
+                              _accountPopover.hide();
+                              _selectAccountAction(_AccountAction.shortcuts);
+                            },
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 3),
+                            child: Divider(height: 1, color: kb.line),
+                          ),
+                          _AccountPopoverOption(
+                            icon: LucideIcons.logOut,
+                            label: '退出登录',
+                            destructive: true,
+                            onTap: () {
+                              _accountPopover.hide();
+                              _selectAccountAction(_AccountAction.logout);
+                            },
+                          ),
+                        ],
                       ),
-                      PopupMenuItem<_AccountAction>(
-                        value: _AccountAction.trash,
-                        height: 34,
-                        child: _AccountMenuItemRow(
-                          icon: LucideIcons.trash2,
-                          label: '回收站',
-                        ),
+                    ),
+                    child: Tooltip(
+                      message: '账户',
+                      child: _AccountMenuTrigger(
+                        key: const ValueKey('sidebar-account-menu'),
+                        username: widget.session.account?.username ?? '',
+                        onTap: _accountPopover.toggle,
                       ),
-                      PopupMenuItem<_AccountAction>(
-                        value: _AccountAction.shortcuts,
-                        height: 34,
-                        child: _AccountMenuItemRow(
-                          icon: LucideIcons.keyboard,
-                          label: '键盘快捷键',
-                        ),
-                      ),
-                      const PopupMenuDivider(height: 8),
-                      PopupMenuItem<_AccountAction>(
-                        value: _AccountAction.logout,
-                        height: 34,
-                        child: _AccountMenuItemRow(
-                          icon: LucideIcons.logOut,
-                          label: '退出登录',
-                          destructive: true,
-                        ),
-                      ),
-                    ],
-                    child: _AccountMenuTrigger(
-                      username: widget.session.account?.username ?? '',
                     ),
                   ),
                 ),
@@ -981,11 +1001,11 @@ class _DontsKbAppState extends State<DontsKbApp> {
   Future<void> _reauthenticate() async {
     final context = _navigator.currentContext;
     if (context == null) return;
-    await showDialog<void>(
+    await showKbDialog<void>(
       context: context,
-      barrierColor: context.kb.scrim,
       builder: (dialogContext) {
         final kb = dialogContext.kb;
+        final viewport = MediaQuery.sizeOf(dialogContext);
         return Dialog(
           backgroundColor: kb.surface,
           shape: RoundedRectangleBorder(
@@ -993,13 +1013,30 @@ class _DontsKbAppState extends State<DontsKbApp> {
             side: BorderSide(color: kb.line),
           ),
           clipBehavior: Clip.antiAlias,
-          child: SizedBox(
-            width: 420,
-            height: 460,
-            child: LoginScreen(
-              session: widget.session,
-              embedded: true,
-              onSuccess: () => Navigator.pop(dialogContext),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: (viewport.width - 40).clamp(320.0, 420.0),
+              maxHeight: (viewport.height * 0.85).clamp(360.0, 520.0),
+            ),
+            child: Stack(
+              children: <Widget>[
+                SingleChildScrollView(
+                  child: LoginScreen(
+                    session: widget.session,
+                    embedded: true,
+                    onSuccess: () => Navigator.pop(dialogContext),
+                  ),
+                ),
+                Positioned(
+                  top: 10,
+                  right: 10,
+                  child: WorkspaceIconButton(
+                    tooltip: '关闭',
+                    icon: LucideIcons.x,
+                    onPressed: () => Navigator.pop(dialogContext),
+                  ),
+                ),
+              ],
             ),
           ),
         );
@@ -1011,42 +1048,17 @@ class _DontsKbAppState extends State<DontsKbApp> {
     listenable: widget.session,
     child: content,
     builder: (context, child) {
-      final kb = context.kb;
       return Column(
         children: <Widget>[
           if (widget.session.reauthenticationRequired)
-            Container(
+            KbBanner(
               key: const ValueKey('session-reauth-banner'),
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
-                color: kb.warningTint,
-                border: Border(bottom: BorderSide(color: kb.line)),
-              ),
-              child: ShadAlert(
-                decoration: const ShadDecoration(
-                  color: Colors.transparent,
-                  border: ShadBorder.none,
-                ),
-                icon: Icon(
-                  LucideIcons.triangleAlert,
-                  size: 16,
-                  color: kb.warning,
-                ),
-                iconPadding: const EdgeInsets.only(right: 10, top: 1),
-                description: Text(
-                  '登录已失效。当前窗口的修改仍然保留。',
-                  style: kb.uiTextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: kb.warning,
-                  ),
-                ),
-                trailing: ShadButton.outline(
-                  size: ShadButtonSize.sm,
-                  onPressed: _reauthenticate,
-                  child: const Text('重新登录'),
-                ),
+              tone: KbStatusTone.warning,
+              message: '登录已失效。当前窗口的修改仍然保留。',
+              trailing: ShadButton.outline(
+                size: ShadButtonSize.sm,
+                onPressed: _reauthenticate,
+                child: const Text('重新登录'),
               ),
             ),
           Expanded(child: child!),
@@ -1280,6 +1292,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
     _preferences.dispose();
     _agentContext.dispose();
     _sidebarHidden.dispose();
+    _accountPopover.dispose();
     _router.dispose();
     super.dispose();
   }
@@ -1370,9 +1383,14 @@ class _SidebarSearchButtonState extends State<_SidebarSearchButton> {
 }
 
 class _AccountMenuTrigger extends StatefulWidget {
-  const _AccountMenuTrigger({required this.username});
+  const _AccountMenuTrigger({
+    super.key,
+    required this.username,
+    required this.onTap,
+  });
 
   final String username;
+  final VoidCallback onTap;
 
   @override
   State<_AccountMenuTrigger> createState() => _AccountMenuTriggerState();
@@ -1380,78 +1398,134 @@ class _AccountMenuTrigger extends StatefulWidget {
 
 class _AccountMenuTriggerState extends State<_AccountMenuTrigger> {
   bool _hovered = false;
+  bool _focused = false;
 
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: AnimatedContainer(
-        duration: KbMotion.fastOf(context),
-        curve: KbMotion.curve,
-        height: 32,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        decoration: BoxDecoration(
-          color: _hovered ? kb.hover : Colors.transparent,
-          borderRadius: kb.borderRadiusMenuItem,
-        ),
-        child: Row(
-          children: <Widget>[
-            Container(
-              width: 20,
-              height: 20,
+    return Semantics(
+      button: true,
+      label: '账户',
+      child: Focus(
+        onFocusChange: (focused) => setState(() => _focused = focused),
+        onKeyEvent: (_, event) {
+          if (event is KeyDownEvent &&
+              (event.logicalKey == LogicalKeyboardKey.enter ||
+                  event.logicalKey == LogicalKeyboardKey.space)) {
+            widget.onTap();
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            child: AnimatedContainer(
+              duration: KbMotion.fastOf(context),
+              curve: KbMotion.curve,
+              height: 32,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
               decoration: BoxDecoration(
-                color: kb.tint,
+                color: _hovered ? kb.hover : Colors.transparent,
                 borderRadius: kb.borderRadiusMenuItem,
+                border: _focused
+                    ? Border.all(color: kb.primary, width: 1.5)
+                    : null,
               ),
-              alignment: Alignment.center,
-              child: Icon(LucideIcons.user, size: 12, color: kb.tintFg),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                widget.username,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: kb.uiTextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: kb.fg,
-                ),
+              child: Row(
+                children: <Widget>[
+                  Container(
+                    width: 20,
+                    height: 20,
+                    decoration: BoxDecoration(
+                      color: kb.tint,
+                      borderRadius: kb.borderRadiusMenuItem,
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(LucideIcons.user, size: 12, color: kb.tintFg),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      widget.username,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: kb.uiTextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: kb.fg,
+                      ),
+                    ),
+                  ),
+                  Icon(LucideIcons.chevronsUpDown, size: 13, color: kb.fgFaint),
+                ],
               ),
             ),
-            Icon(LucideIcons.chevronsUpDown, size: 13, color: kb.fgFaint),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _AccountMenuItemRow extends StatelessWidget {
-  const _AccountMenuItemRow({
+class _AccountPopoverOption extends StatefulWidget {
+  const _AccountPopoverOption({
     required this.icon,
     required this.label,
+    required this.onTap,
     this.destructive = false,
   });
 
   final IconData icon;
   final String label;
+  final VoidCallback onTap;
   final bool destructive;
+
+  @override
+  State<_AccountPopoverOption> createState() => _AccountPopoverOptionState();
+}
+
+class _AccountPopoverOptionState extends State<_AccountPopoverOption> {
+  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final color = destructive ? kb.danger : kb.fg;
-    final iconColor = destructive ? kb.danger : kb.fgMuted;
-    return Row(
-      children: <Widget>[
-        Icon(icon, size: 14, color: iconColor),
-        const SizedBox(width: 8),
-        Text(label, style: kb.uiTextStyle(fontSize: 13, color: color)),
-      ],
+    final fg = widget.destructive ? kb.danger : kb.fg;
+    final iconColor = widget.destructive ? kb.danger : kb.fgMuted;
+    final hoverBg = widget.destructive ? kb.dangerTint : kb.hover;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 30),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          decoration: BoxDecoration(
+            color: _hovered ? hoverBg : Colors.transparent,
+            borderRadius: kb.borderRadiusMenuItem,
+          ),
+          child: Row(
+            children: <Widget>[
+              Icon(widget.icon, size: 14, color: iconColor),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  widget.label,
+                  style: kb.uiTextStyle(fontSize: 13, color: fg),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

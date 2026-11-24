@@ -112,6 +112,7 @@ class AgentComposerCard extends StatefulWidget {
 }
 
 class _AgentComposerCardState extends State<AgentComposerCard> {
+  final _contextPopover = ShadPopoverController();
   bool _draggingFiles = false;
   bool _focused = false;
 
@@ -134,6 +135,7 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
 
   @override
   void dispose() {
+    _contextPopover.dispose();
     widget.focusNode.removeListener(_focusChanged);
     super.dispose();
   }
@@ -637,51 +639,108 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
           padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
           child: Row(
             children: <Widget>[
-              PopupMenuButton<String>(
-                tooltip: '添加上下文或技能',
-                enabled: widget.canAttachContext,
-                padding: EdgeInsets.zero,
-                icon: Container(
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: kb.subtle.withValues(
-                      alpha: widget.canAttachContext ? 0.9 : 0.4,
-                    ),
-                    borderRadius: kb.borderRadiusMenuItem,
-                    border: Border.all(color: kb.line),
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(
-                    LucideIcons.plus,
-                    size: 15,
-                    color: widget.canAttachContext ? kb.fg : kb.fgFaint,
+              ShadPopover(
+                controller: _contextPopover,
+                padding: const EdgeInsets.all(4),
+                decoration: ShadDecoration(
+                  color: kb.surface,
+                  shadows: kb.shadowOverlay,
+                  border: ShadBorder.all(
+                    radius: kb.borderRadiusCard,
+                    color: kb.lineStrong,
+                    width: 1,
                   ),
                 ),
-                onSelected: (value) {
-                  if (value == 'file') {
-                    widget.onPickFiles();
-                  } else if (value == 'clipboard') {
-                    widget.onPasteImage();
-                  } else if (value == 'organize') {
-                    widget.onOrganizeCapture?.call();
-                  } else {
-                    widget.onPickContext(value);
-                  }
-                },
-                itemBuilder: (_) => <PopupMenuEntry<String>>[
-                  if (widget.captureId != null &&
-                      widget.onOrganizeCapture != null)
-                    const PopupMenuItem(
-                      value: 'organize',
-                      child: Text('按卡片生成文章'),
+                popover: (_) => SizedBox(
+                  width: 176,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      if (widget.captureId != null &&
+                          widget.onOrganizeCapture != null)
+                        _ComposerContextOption(
+                          icon: LucideIcons.fileText,
+                          label: '按卡片生成文章',
+                          onTap: () {
+                            _contextPopover.hide();
+                            widget.onOrganizeCapture?.call();
+                          },
+                        ),
+                      _ComposerContextOption(
+                        icon: LucideIcons.upload,
+                        label: '添加本地文件',
+                        onTap: () {
+                          _contextPopover.hide();
+                          widget.onPickFiles();
+                        },
+                      ),
+                      _ComposerContextOption(
+                        icon: LucideIcons.clipboardPaste,
+                        label: '粘贴图片',
+                        onTap: () {
+                          _contextPopover.hide();
+                          widget.onPasteImage();
+                        },
+                      ),
+                      _ComposerContextOption(
+                        icon: LucideIcons.fileText,
+                        label: '添加页面',
+                        onTap: () {
+                          _contextPopover.hide();
+                          widget.onPickContext('document');
+                        },
+                      ),
+                      _ComposerContextOption(
+                        icon: LucideIcons.inbox,
+                        label: '添加收集卡片',
+                        onTap: () {
+                          _contextPopover.hide();
+                          widget.onPickContext('capture');
+                        },
+                      ),
+                      _ComposerContextOption(
+                        icon: LucideIcons.sparkles,
+                        label: '使用技能',
+                        onTap: () {
+                          _contextPopover.hide();
+                          widget.onPickContext('skill');
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                child: Tooltip(
+                  message: '添加上下文或技能',
+                  child: MouseRegion(
+                    cursor: widget.canAttachContext
+                        ? SystemMouseCursors.click
+                        : SystemMouseCursors.basic,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: widget.canAttachContext
+                          ? _contextPopover.toggle
+                          : null,
+                      child: Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          color: kb.subtle.withValues(
+                            alpha: widget.canAttachContext ? 0.9 : 0.4,
+                          ),
+                          borderRadius: kb.borderRadiusMenuItem,
+                          border: Border.all(color: kb.line),
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(
+                          LucideIcons.plus,
+                          size: 15,
+                          color: widget.canAttachContext ? kb.fg : kb.fgFaint,
+                        ),
+                      ),
                     ),
-                  const PopupMenuItem(value: 'file', child: Text('添加本地文件')),
-                  const PopupMenuItem(value: 'clipboard', child: Text('粘贴图片')),
-                  const PopupMenuItem(value: 'document', child: Text('添加页面')),
-                  const PopupMenuItem(value: 'capture', child: Text('添加收集卡片')),
-                  const PopupMenuItem(value: 'skill', child: Text('使用技能')),
-                ],
+                  ),
+                ),
               ),
               const SizedBox(width: 4),
               Tooltip(
@@ -1030,23 +1089,26 @@ class AgentHeroEmptyState extends StatelessWidget {
                             ],
                           );
                         }
-                        return Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            for (var i = 0; i < _suggestions.length; i++) ...[
-                              Expanded(
-                                child: _ScenarioCard(
-                                  icon: _suggestions[i].icon,
-                                  title: _suggestions[i].title,
-                                  description: _suggestions[i].description,
-                                  onTap: () =>
-                                      onFillSuggestion(_suggestions[i].prompt),
+                        return IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: <Widget>[
+                              for (var i = 0; i < _suggestions.length; i++) ...[
+                                Expanded(
+                                  child: _ScenarioCard(
+                                    icon: _suggestions[i].icon,
+                                    title: _suggestions[i].title,
+                                    description: _suggestions[i].description,
+                                    onTap: () => onFillSuggestion(
+                                      _suggestions[i].prompt,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                              if (i < _suggestions.length - 1)
-                                const SizedBox(width: 10),
+                                if (i < _suggestions.length - 1)
+                                  const SizedBox(width: 10),
+                              ],
                             ],
-                          ],
+                          ),
                         );
                       },
                     ),
@@ -1155,6 +1217,59 @@ class _ScenarioCardState extends State<_ScenarioCard> {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ComposerContextOption extends StatefulWidget {
+  const _ComposerContextOption({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  State<_ComposerContextOption> createState() => _ComposerContextOptionState();
+}
+
+class _ComposerContextOptionState extends State<_ComposerContextOption> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 30),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          decoration: BoxDecoration(
+            color: _hovered ? kb.hover : Colors.transparent,
+            borderRadius: kb.borderRadiusMenuItem,
+          ),
+          child: Row(
+            children: <Widget>[
+              Icon(widget.icon, size: 14, color: kb.fgMuted),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  widget.label,
+                  style: kb.uiTextStyle(fontSize: 13, color: kb.fg),
+                ),
+              ),
+            ],
           ),
         ),
       ),

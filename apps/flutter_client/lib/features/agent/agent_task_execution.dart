@@ -151,7 +151,7 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
     final taskId = _taskId;
     final path = _path;
     try {
-      await showDialog<void>(
+      await showKbDialog<void>(
         context: context,
         builder: (context) => ensureAgentShadTheme(
           context,
@@ -177,6 +177,7 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
               ),
               actions: <Widget>[
                 ShadButton.ghost(
+                  size: ShadButtonSize.sm,
                   onPressed: () => Navigator.pop(context),
                   child: const Text('关闭'),
                 ),

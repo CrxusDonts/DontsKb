@@ -533,12 +533,15 @@ class _BlogTagManagerState extends State<BlogTagManager>
                               ? () => _open(raw, 'inspect')
                               : null,
                           trailing: Wrap(
-                            spacing: 4,
+                            spacing: 2,
                             children: <Widget>[
                               Tooltip(
                                 message: '查看关联文章',
                                 child: ShadButton.ghost(
                                   size: ShadButtonSize.sm,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
                                   enabled: interactive,
                                   onPressed: interactive
                                       ? () => _open(raw, 'inspect')
@@ -550,6 +553,9 @@ class _BlogTagManagerState extends State<BlogTagManager>
                                 message: '重命名',
                                 child: ShadButton.ghost(
                                   size: ShadButtonSize.sm,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
                                   enabled: interactive,
                                   onPressed: interactive
                                       ? () => _open(raw, 'rename')
@@ -561,6 +567,9 @@ class _BlogTagManagerState extends State<BlogTagManager>
                                 message: '合并',
                                 child: ShadButton.ghost(
                                   size: ShadButtonSize.sm,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
                                   enabled: interactive,
                                   onPressed: interactive
                                       ? () => _open(raw, 'merge')
@@ -572,6 +581,9 @@ class _BlogTagManagerState extends State<BlogTagManager>
                                 message: '移除',
                                 child: ShadButton.ghost(
                                   size: ShadButtonSize.sm,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
                                   enabled: interactive,
                                   foregroundColor: kb.danger,
                                   hoverForegroundColor: kb.danger,

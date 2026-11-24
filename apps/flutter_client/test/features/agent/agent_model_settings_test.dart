@@ -4,6 +4,7 @@ import 'package:dontskb_client/features/agent/agent_settings.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 const modelsPath = '/api/v1/agent/model-profiles';
 
@@ -152,7 +153,7 @@ void main() {
       await press(tester, find.byTooltip('归档 原默认'));
       expect(
         tester
-            .widget<FilledButton>(find.widgetWithText(FilledButton, '确认归档'))
+            .widget<ShadButton>(find.widgetWithText(ShadButton, '确认归档'))
             .onPressed,
         isNull,
       );

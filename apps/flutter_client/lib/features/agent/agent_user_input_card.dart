@@ -261,7 +261,8 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
               spacing: 8,
               runSpacing: 6,
               children: <Widget>[
-                FilledButton(
+                ShadButton(
+                  size: ShadButtonSize.sm,
                   onPressed: canEdit ? () => _submit(questions) : null,
                   child: const Text('提交回复并继续'),
                 ),

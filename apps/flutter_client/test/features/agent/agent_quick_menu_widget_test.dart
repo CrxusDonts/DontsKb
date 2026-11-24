@@ -1281,8 +1281,8 @@ void main() {
       await tester.pump();
       await tapLabel(tester, '测试会话');
       await tapLabel(tester, '更新研究结论');
-      final save = find.widgetWithText(FilledButton, '保存修改');
-      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      final save = find.widgetWithText(ShadButton, '保存修改');
+      expect(tester.widget<ShadButton>(save).onPressed, isNull);
       await tapLabel(tester, '作品校验');
       expect(find.text('diagram：节点有重叠'), findsOneWidget);
       expect(find.text('复核文字对齐'), findsOneWidget);
@@ -1292,7 +1292,7 @@ void main() {
       artifact['status'] = 'ready';
       artifact['issues'] = [];
       await tapLabel(tester, '重新读取');
-      expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
+      expect(tester.widget<ShadButton>(save).onPressed, isNotNull);
       expect(api.decisions, isEmpty);
       await tester.pumpWidget(const SizedBox.shrink());
       await api.events.close();
@@ -2185,7 +2185,7 @@ void main() {
     await tapLabel(tester, '提交回复并继续');
     expect(
       tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, '提交回复并继续'))
+          .widget<ShadButton>(find.widgetWithText(ShadButton, '提交回复并继续'))
           .onPressed,
       isNull,
     );
@@ -2304,6 +2304,11 @@ void main() {
     await tester.enterText(composer, '发送时保留这段问题');
     tester.widget<TextField>(composer).focusNode!.unfocus();
     await tester.pump();
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer();
+    await mouse.moveTo(tester.getCenter(find.text('页面树引用 0').first));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('拖拽到 Agent 输入框引用页面：页面树引用 0'));
     await tester.pumpAndSettle();
     expect(opened, isEmpty);
@@ -2312,6 +2317,8 @@ void main() {
       VoidCallback? beforeDrop,
       bool accepted = true,
     }) async {
+      await mouse.moveTo(tester.getCenter(find.text('页面树引用 $index').first));
+      await tester.pumpAndSettle();
       final grip = find.byTooltip('拖拽到 Agent 输入框引用页面：页面树引用 $index');
       final gesture = await tester.startGesture(
         tester.getCenter(grip),

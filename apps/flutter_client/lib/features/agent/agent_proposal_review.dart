@@ -364,19 +364,10 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    KbStatusPill(
-                      label: statusMeta.label,
-                      tone: statusMeta.tone,
-                      showDot: pending,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '状态：$status',
-                      style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
-                    ),
-                  ],
+                KbStatusPill(
+                  label: statusMeta.label,
+                  tone: statusMeta.tone,
+                  showDot: pending,
                 ),
                 if (receipt.isNotEmpty) ...<Widget>[
                   const SizedBox(height: 4),
@@ -461,7 +452,8 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
                             : null,
                         child: const Text('拒绝'),
                       ),
-                      FilledButton(
+                      ShadButton(
+                        size: ShadButtonSize.sm,
                         onPressed:
                             enabled &&
                                 !_verifyRequired &&

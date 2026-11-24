@@ -300,7 +300,7 @@ class KbTokens extends ThemeExtension<KbTokens> {
     shellFrom: Color(0xFF141210),
     shellTo: Color(0xFF191715),
     surface: Color(0xFF221F1C),
-    subtle: Color(0xFF221F1C),
+    subtle: Color(0xFF2B2723),
     fg: Color(0xFFEAE4DC),
     fgMuted: Color(0xFF9C9389),
     fgFaint: Color(0xFF706860),

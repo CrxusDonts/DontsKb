@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../app/workspace_shell.dart';
 import '../../data/api_client.dart';
 import '../../platform/window_chrome.dart';
 import '../../ui/core/ui_core.dart';
@@ -210,10 +211,17 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
       color: kb.fg,
     );
 
+    final sidebarCollapsed = WorkspaceSidebarChromeScope.isCollapsedOf(context);
     return EnsureDocumentShadTheme(
       child: Column(
         children: [
-          const WindowDragArea(child: SizedBox(height: kMacTitlebarHeight / 2)),
+          WindowDragArea(
+            child: SizedBox(
+              height: sidebarCollapsed
+                  ? kMacTitlebarHeight
+                  : kMacTitlebarHeight / 2,
+            ),
+          ),
           Expanded(
             child: SingleChildScrollView(
               child: Center(

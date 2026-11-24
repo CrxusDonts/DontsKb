@@ -7,6 +7,16 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../ui/core/kb_motion.dart';
 import '../ui/core/kb_tokens.dart';
 
+/// Ensures [ShadTheme] is present even when a screen or dialog is rendered
+/// inside a standalone Material route or widget test without [ShadApp].
+Widget ensureKbShadTheme(BuildContext context, {required Widget child}) {
+  if (ShadTheme.maybeOf(context) != null) return child;
+  return ShadTheme(
+    data: workspaceShadTheme(Theme.of(context).brightness),
+    child: child,
+  );
+}
+
 /// Wraps [appBuilder] in [ShadApp.custom] while accepting Flutter's [ThemeMode].
 ///
 /// Under Flutter 3.50.1, `shadcn_ui` 0.61.x uses `package:material_ui`'s
@@ -189,7 +199,7 @@ ShadThemeData workspaceShadTheme(Brightness brightness) {
     ),
     outlineButtonTheme: ShadButtonTheme(
       backgroundColor: tokens.surface,
-      hoverBackgroundColor: tokens.hover,
+      hoverBackgroundColor: Color.alphaBlend(tokens.hover, tokens.surface),
       foregroundColor: tokens.fg,
       hoverForegroundColor: tokens.fg,
       decoration: ShadDecoration(
@@ -687,6 +697,74 @@ ThemeData workspaceTheme(Brightness brightness) {
         final alpha = states.contains(WidgetState.hovered) ? 0.45 : 0.25;
         return tokens.fgMuted.withValues(alpha: alpha);
       }),
+    ),
+    chipTheme: ChipThemeData(
+      backgroundColor: tokens.subtle,
+      selectedColor: tokens.tint,
+      disabledColor: tokens.subtle.withValues(alpha: 0.6),
+      side: BorderSide(color: tokens.line),
+      shape: RoundedRectangleBorder(borderRadius: tokens.borderRadiusMenuItem),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+      labelStyle: tokens.uiTextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w500,
+        color: tokens.fg,
+      ),
+      secondaryLabelStyle: tokens.uiTextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w500,
+        color: tokens.tintFg,
+      ),
+    ),
+    checkboxTheme: CheckboxThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+      side: BorderSide(color: tokens.control, width: 1.2),
+      fillColor: WidgetStateProperty.resolveWith<Color>((states) {
+        if (states.contains(WidgetState.selected)) return tokens.primary;
+        return tokens.surface;
+      }),
+      checkColor: WidgetStatePropertyAll<Color>(tokens.onPrimary),
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStatePropertyAll<Color>(tokens.surface),
+      trackColor: WidgetStateProperty.resolveWith<Color>((states) {
+        if (states.contains(WidgetState.selected)) return tokens.primary;
+        return tokens.control;
+      }),
+      trackOutlineColor: const WidgetStatePropertyAll<Color>(
+        Colors.transparent,
+      ),
+    ),
+    listTileTheme: ListTileThemeData(
+      dense: true,
+      shape: RoundedRectangleBorder(borderRadius: tokens.borderRadiusMenuItem),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+      titleTextStyle: tokens.uiTextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w500,
+        color: tokens.fg,
+      ),
+      subtitleTextStyle: tokens.uiTextStyle(
+        fontSize: 12,
+        color: tokens.fgMuted,
+      ),
+      iconColor: tokens.fgMuted,
+    ),
+    expansionTileTheme: ExpansionTileThemeData(
+      shape: const Border(),
+      collapsedShape: const Border(),
+      tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+      childrenPadding: EdgeInsets.zero,
+      iconColor: tokens.fgMuted,
+      collapsedIconColor: tokens.fgMuted,
+      textColor: tokens.fg,
+      collapsedTextColor: tokens.fg,
+    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: tokens.primary,
+      linearTrackColor: tokens.subtle,
+      circularTrackColor: tokens.subtle,
     ),
   );
 

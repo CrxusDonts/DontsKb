@@ -314,31 +314,39 @@ class _CaptureCardTileState extends State<CaptureCardTile> {
     final kindLabel = captureKindLabel(kind);
     return Row(
       children: [
-        if (showSelectToggle) ...[
-          Tooltip(
-            message: widget.multiSelected ? '取消选择' : '选择卡片',
-            child: MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: GestureDetector(
-                key: ValueKey('capture-card-select-$id'),
-                behavior: HitTestBehavior.opaque,
-                onTap: widget.onToggleSelect,
-                child: Padding(
-                  padding: const EdgeInsets.only(right: 6),
+        SizedBox(
+          width: 16,
+          height: 16,
+          child: showSelectToggle
+              ? Tooltip(
+                  message: widget.multiSelected ? '取消选择' : '选择卡片',
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      key: ValueKey('capture-card-select-$id'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: widget.onToggleSelect,
+                      child: Center(
+                        child: Icon(
+                          widget.multiSelected
+                              ? LucideIcons.squareCheck
+                              : LucideIcons.square,
+                          size: 15,
+                          color: widget.multiSelected ? kb.primary : kb.fgFaint,
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              : Center(
                   child: Icon(
-                    widget.multiSelected
-                        ? LucideIcons.squareCheck
-                        : LucideIcons.square,
-                    size: 15,
-                    color: widget.multiSelected ? kb.primary : kb.fgFaint,
+                    captureKindIcon(kind),
+                    size: 13.5,
+                    color: kb.fgFaint,
                   ),
                 ),
-              ),
-            ),
-          ),
-        ],
-        Icon(captureKindIcon(kind), size: 13.5, color: kb.fgFaint),
-        const SizedBox(width: 5),
+        ),
+        const SizedBox(width: 6),
         Expanded(
           child: Text(
             kind == 'link' && site != null ? '$kindLabel · $site' : kindLabel,
@@ -351,49 +359,55 @@ class _CaptureCardTileState extends State<CaptureCardTile> {
             ),
           ),
         ),
-        if (_hovered && !widget.busy)
-          AnimatedOpacity(
+        IgnorePointer(
+          ignoring: !(_hovered && !widget.busy),
+          child: AnimatedOpacity(
             duration: KbMotion.fastOf(context),
             curve: KbMotion.curve,
-            opacity: _hovered ? 1 : 0,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (!trashed) ...[
-                  _triageIconButton(
-                    context,
-                    icon: pinned ? LucideIcons.pinOff : LucideIcons.pin,
-                    tooltip: pinned ? '取消置顶' : '置顶',
-                    color: pinned ? kb.primary : kb.fgMuted,
-                    onTap: () => widget.onAction(CaptureCardAction.pin),
-                  ),
-                  _triageIconButton(
-                    context,
-                    icon: archived
-                        ? LucideIcons.archiveRestore
-                        : LucideIcons.archive,
-                    tooltip: archived ? '取消归档' : '归档',
-                    color: kb.fgMuted,
-                    onTap: () => widget.onAction(CaptureCardAction.archive),
-                  ),
-                  _triageIconButton(
-                    context,
-                    icon: LucideIcons.trash2,
-                    tooltip: '移到回收站',
-                    color: kb.fgMuted,
-                    onTap: () => widget.onAction(CaptureCardAction.trash),
-                  ),
-                ] else
-                  _triageIconButton(
-                    context,
-                    icon: LucideIcons.rotateCcw,
-                    tooltip: '恢复',
-                    color: kb.fgMuted,
-                    onTap: () => widget.onAction(CaptureCardAction.restore),
-                  ),
-              ],
-            ),
+            opacity: _hovered && !widget.busy ? 1 : 0,
+            child: _hovered && !widget.busy
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (!trashed) ...[
+                        _triageIconButton(
+                          context,
+                          icon: pinned ? LucideIcons.pinOff : LucideIcons.pin,
+                          tooltip: pinned ? '取消置顶' : '置顶',
+                          color: pinned ? kb.primary : kb.fgMuted,
+                          onTap: () => widget.onAction(CaptureCardAction.pin),
+                        ),
+                        _triageIconButton(
+                          context,
+                          icon: archived
+                              ? LucideIcons.archiveRestore
+                              : LucideIcons.archive,
+                          tooltip: archived ? '取消归档' : '归档',
+                          color: kb.fgMuted,
+                          onTap: () =>
+                              widget.onAction(CaptureCardAction.archive),
+                        ),
+                        _triageIconButton(
+                          context,
+                          icon: LucideIcons.trash2,
+                          tooltip: '移到回收站',
+                          color: kb.fgMuted,
+                          onTap: () => widget.onAction(CaptureCardAction.trash),
+                        ),
+                      ] else
+                        _triageIconButton(
+                          context,
+                          icon: LucideIcons.rotateCcw,
+                          tooltip: '恢复',
+                          color: kb.fgMuted,
+                          onTap: () =>
+                              widget.onAction(CaptureCardAction.restore),
+                        ),
+                    ],
+                  )
+                : const SizedBox.shrink(),
           ),
+        ),
         if (kind == 'link' && source != null)
           _triageIconButton(
             context,

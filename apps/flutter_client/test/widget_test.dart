@@ -200,7 +200,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('session-reauth-banner')), findsOneWidget);
-    expect(find.byType(ShadAlert), findsOneWidget);
+    expect(find.byType(KbBanner), findsOneWidget);
     expect(find.byType(MaterialBanner), findsNothing);
     expect(find.text('重新登录'), findsOneWidget);
   });

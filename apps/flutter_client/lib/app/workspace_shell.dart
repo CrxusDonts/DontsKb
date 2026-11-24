@@ -114,7 +114,31 @@ class _WorkspaceShellExpandHost extends InheritedWidget {
 
   @override
   bool updateShouldNotify(covariant _WorkspaceShellExpandHost oldWidget) =>
-      oldWidget.handlesCollapsedExpand != handlesCollapsedExpand;
+      handlesCollapsedExpand != oldWidget.handlesCollapsedExpand;
+}
+
+/// Exposes whether the enclosing [WorkspaceSidebarFrame] is collapsed so top
+/// bars rendered by route content can reserve leading clearance for the macOS
+/// traffic lights and floating expand button.
+class WorkspaceSidebarChromeScope extends InheritedWidget {
+  const WorkspaceSidebarChromeScope({
+    super.key,
+    required this.isCollapsed,
+    required super.child,
+  });
+
+  final bool isCollapsed;
+
+  static bool isCollapsedOf(BuildContext context) {
+    return context
+            .dependOnInheritedWidgetOfExactType<WorkspaceSidebarChromeScope>()
+            ?.isCollapsed ??
+        false;
+  }
+
+  @override
+  bool updateShouldNotify(covariant WorkspaceSidebarChromeScope oldWidget) =>
+      isCollapsed != oldWidget.isCollapsed;
 }
 
 class _WorkspaceSidebarFrameState extends State<WorkspaceSidebarFrame> {
@@ -226,7 +250,12 @@ class _WorkspaceSidebarFrameState extends State<WorkspaceSidebarFrame> {
   }
 
   Widget _buildContentSlot({required bool providesExpandHost}) {
-    final content = KeyedSubtree(key: widget.contentKey, child: widget.content);
+    final collapsed =
+        widget.hidden || WorkspaceSidebarChromeScope.isCollapsedOf(context);
+    final content = WorkspaceSidebarChromeScope(
+      isCollapsed: collapsed,
+      child: KeyedSubtree(key: widget.contentKey, child: widget.content),
+    );
     if (!providesExpandHost) return content;
     return _WorkspaceShellExpandHost(
       handlesCollapsedExpand: true,
@@ -376,7 +405,7 @@ class _WorkspaceNavItemState extends State<WorkspaceNavItem> {
   Widget build(BuildContext context) {
     final kb = context.kb;
     final background = widget.selected
-        ? kb.surface
+        ? kb.tint.withValues(alpha: 0.65)
         : _pressed || _hovered
         ? kb.hover
         : Colors.transparent;
@@ -419,21 +448,27 @@ class _WorkspaceNavItemState extends State<WorkspaceNavItem> {
               duration: KbMotion.fastOf(context),
               curve: KbMotion.curve,
               height: 32,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
+              padding: const EdgeInsets.only(right: 10),
               decoration: BoxDecoration(
                 color: background,
                 borderRadius: kb.borderRadiusMenuItem,
                 border: _focused
                     ? Border.all(color: kb.primary, width: 1.5)
-                    : widget.selected
-                    ? Border.all(color: kb.line)
                     : Border.all(color: Colors.transparent),
-                boxShadow: widget.selected
-                    ? kb.shadowCard
-                    : const <BoxShadow>[],
               ),
               child: Row(
                 children: <Widget>[
+                  AnimatedContainer(
+                    duration: KbMotion.fastOf(context),
+                    curve: KbMotion.curve,
+                    width: 2,
+                    height: widget.selected ? 18 : 0,
+                    margin: const EdgeInsets.only(right: 8),
+                    decoration: BoxDecoration(
+                      color: widget.selected ? kb.primary : Colors.transparent,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
                   Icon(widget.icon, size: 15, color: iconColor),
                   const SizedBox(width: 9),
                   Expanded(

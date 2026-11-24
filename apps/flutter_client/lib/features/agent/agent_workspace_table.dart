@@ -1,6 +1,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import '../../ui/core/ui_core.dart';
 import 'agent_workspace_data.dart';
 import 'agent_workspace_text.dart';
 
@@ -78,27 +79,35 @@ class _AgentWorkspaceTableState extends State<AgentWorkspaceTable> {
 
   Widget _buildTable() {
     if (_table.headers.isEmpty) return const Center(child: Text('表格内容为空。'));
-    final theme = Theme.of(context);
-    return LayoutBuilder(
-      builder: (context, constraints) => SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: SizedBox(
-          width: _indexWidth + _table.headers.length * _cellWidth,
-          height: constraints.maxHeight,
-          child: Column(
-            children: [
-              ColoredBox(
-                color: theme.colorScheme.surfaceContainerHigh,
-                child: _row(_table.headers, index: '#', heading: true),
-              ),
-              Expanded(
-                child: ListView.builder(
-                  itemCount: _table.rows.length,
-                  itemBuilder: (_, index) =>
-                      _row(_table.rows[index], index: '${index + 1}'),
+    final kb = context.kb;
+    return Container(
+      decoration: BoxDecoration(
+        color: kb.surface,
+        borderRadius: kb.borderRadiusCard,
+        border: Border.all(color: kb.line),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(
+            width: _indexWidth + _table.headers.length * _cellWidth,
+            height: constraints.maxHeight,
+            child: Column(
+              children: [
+                ColoredBox(
+                  color: kb.subtle,
+                  child: _row(_table.headers, index: '#', heading: true),
                 ),
-              ),
-            ],
+                Expanded(
+                  child: ListView.builder(
+                    itemCount: _table.rows.length,
+                    itemBuilder: (_, index) =>
+                        _row(_table.rows[index], index: '${index + 1}'),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -122,7 +131,7 @@ class _AgentWorkspaceTableState extends State<AgentWorkspaceTable> {
   );
 
   Widget _cell(String value, double width, {required bool heading}) {
-    final theme = Theme.of(context);
+    final kb = context.kb;
     final singleLine = truncateWorkspaceText(
       value,
       320,
@@ -135,8 +144,8 @@ class _AgentWorkspaceTableState extends State<AgentWorkspaceTable> {
       child: DecoratedBox(
         decoration: BoxDecoration(
           border: Border(
-            bottom: BorderSide(color: theme.dividerColor),
-            right: BorderSide(color: theme.dividerColor),
+            bottom: BorderSide(color: kb.line),
+            right: BorderSide(color: kb.line),
           ),
         ),
         child: Padding(
@@ -146,8 +155,10 @@ class _AgentWorkspaceTableState extends State<AgentWorkspaceTable> {
             child: SelectableText(
               label,
               maxLines: 1,
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontWeight: heading ? FontWeight.w600 : null,
+              style: kb.uiTextStyle(
+                fontSize: 12.5,
+                fontWeight: heading ? FontWeight.w600 : FontWeight.w400,
+                color: heading ? kb.fg : kb.fgMuted,
               ),
             ),
           ),

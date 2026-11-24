@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:unorm_dart/unorm_dart.dart' show nfkc;
 
+import '../../app/workspace_shell.dart';
 import '../../data/account_preferences.dart';
 import '../../data/api_client.dart';
 import '../../platform/window_chrome.dart';
@@ -546,6 +547,10 @@ class SettingsScreenState extends State<SettingsScreen> {
       ),
     ],
     SettingsCategory.models => <Widget>[
+      const SettingsSectionHeader(
+        title: '模型服务',
+        description: '默认模型只影响新会话。已有会话保留自己的选择。',
+      ),
       AgentSettings(
         api: widget.api,
         inline: true,
@@ -625,6 +630,7 @@ class SettingsScreenState extends State<SettingsScreen> {
 
   Widget _buildHeader(BuildContext context) {
     final kb = context.kb;
+    final sidebarCollapsed = WorkspaceSidebarChromeScope.isCollapsedOf(context);
     return WindowDragArea(
       child: Container(
         height: kMacTitlebarHeight,
@@ -632,9 +638,13 @@ class SettingsScreenState extends State<SettingsScreen> {
           color: kb.paper,
           border: Border(bottom: BorderSide(color: kb.line)),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: EdgeInsets.fromLTRB(sidebarCollapsed ? 16 : 20, 0, 16, 0),
         child: Row(
           children: <Widget>[
+            if (sidebarCollapsed) ...<Widget>[
+              const MacTrafficLightSpacer(),
+              const SizedBox(width: 40),
+            ],
             Text(
               '设置',
               style: kb.uiTextStyle(

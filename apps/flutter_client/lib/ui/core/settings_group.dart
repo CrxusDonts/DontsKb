@@ -1,6 +1,7 @@
 // Shares Flutter Material Ink/Divider semantics with workspace pages.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'kb_tokens.dart';
 
@@ -131,6 +132,7 @@ class SettingsRow extends StatefulWidget {
 
 class _SettingsRowState extends State<SettingsRow> {
   bool _hovered = false;
+  bool _focused = false;
 
   @override
   Widget build(BuildContext context) {
@@ -140,15 +142,10 @@ class _SettingsRowState extends State<SettingsRow> {
     Widget rowContent = Padding(
       padding: widget.padding,
       child: Row(
-        crossAxisAlignment: widget.description != null
-            ? CrossAxisAlignment.start
-            : CrossAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: <Widget>[
           if (widget.leading != null) ...<Widget>[
-            Padding(
-              padding: EdgeInsets.only(top: widget.description != null ? 2 : 0),
-              child: widget.leading!,
-            ),
+            widget.leading!,
             const SizedBox(width: 10),
           ],
           Expanded(
@@ -193,16 +190,33 @@ class _SettingsRowState extends State<SettingsRow> {
     );
 
     if (interactive) {
-      rowContent = MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap,
-          child: ColoredBox(
-            color: _hovered ? kb.hover : Colors.transparent,
-            child: rowContent,
+      rowContent = Focus(
+        onFocusChange: (focused) => setState(() => _focused = focused),
+        onKeyEvent: (_, event) {
+          if (event is KeyDownEvent &&
+              (event.logicalKey == LogicalKeyboardKey.enter ||
+                  event.logicalKey == LogicalKeyboardKey.space)) {
+            widget.onTap?.call();
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: _hovered ? kb.hover : Colors.transparent,
+                border: _focused
+                    ? Border.all(color: kb.primary, width: 1.5)
+                    : null,
+              ),
+              child: rowContent,
+            ),
           ),
         ),
       );

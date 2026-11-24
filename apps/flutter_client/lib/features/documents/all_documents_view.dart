@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../app/workspace_shell.dart';
 import '../../data/api_client.dart';
 import '../../platform/window_chrome.dart';
 import '../../ui/core/ui_core.dart';
@@ -330,40 +331,6 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
                     iconSize: 15,
                     onPressed: () => preview(id),
                   ),
-                PopupMenuButton<String>(
-                  tooltip: '页面操作',
-                  color: kb.surface,
-                  surfaceTintColor: Colors.transparent,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: kb.borderRadiusCard,
-                    side: BorderSide(color: kb.lineStrong),
-                  ),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints.tightFor(
-                    width: 28,
-                    height: 28,
-                  ),
-                  icon: Icon(LucideIcons.ellipsis, size: 15, color: kb.fgMuted),
-                  onSelected: (_) => widget.onOpenDocument(id),
-                  itemBuilder: (_) => [
-                    PopupMenuItem(
-                      value: 'open',
-                      height: 34,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            LucideIcons.fileText,
-                            size: 14,
-                            color: kb.fgMuted,
-                          ),
-                          const SizedBox(width: 8),
-                          const Text('打开页面'),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
               ],
             ),
           ),
@@ -371,10 +338,102 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
       );
     }
 
+    Widget gridCard(Map<String, dynamic> doc) {
+      final id = '${doc['id']}';
+      final title = '${doc['title'] ?? ''}';
+      final displayTitle = title.isEmpty ? '无标题页面' : title;
+      final isSelected = selected.contains(id);
+      final updatedAt = doc['updatedAt'] as String?;
+      final date = updatedAt == null ? null : DateTime.tryParse(updatedAt);
+      final docPath = path(id);
+
+      return Material(
+        color: isSelected ? kb.tint.withValues(alpha: 0.45) : kb.surface,
+        child: InkWell(
+          hoverColor: kb.hover,
+          splashFactory: NoSplash.splashFactory,
+          onTap: () => widget.onOpenDocument(id),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Semantics(
+                      label: '选择$displayTitle',
+                      checked: isSelected,
+                      child: ShadCheckbox(
+                        key: ValueKey('all-docs-check-$id'),
+                        value: isSelected,
+                        onChanged: (checked) => setState(() {
+                          if (checked) {
+                            selected.add(id);
+                          } else {
+                            selected.remove(id);
+                          }
+                        }),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Icon(LucideIcons.fileText, size: 15, color: kb.fgMuted),
+                    const Spacer(),
+                    if (widget.onPeekDocument case final preview?)
+                      DocumentIconButton(
+                        tooltip: '预览 $displayTitle',
+                        icon: LucideIcons.eye,
+                        size: 26,
+                        iconSize: 14,
+                        onPressed: () => preview(id),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  displayTitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: kb.uiTextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                    height: 1.35,
+                  ),
+                ),
+                if (docPath.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    docPath,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                  ),
+                ],
+                if (date != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}',
+                    style: kb.uiTextStyle(fontSize: 11.5, color: kb.fgFaint),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final sidebarCollapsed = WorkspaceSidebarChromeScope.isCollapsedOf(context);
     return EnsureDocumentShadTheme(
       child: Column(
         children: [
-          const WindowDragArea(child: SizedBox(height: kMacTitlebarHeight / 2)),
+          WindowDragArea(
+            child: SizedBox(
+              height: sidebarCollapsed
+                  ? kMacTitlebarHeight
+                  : kMacTitlebarHeight / 2,
+            ),
+          ),
           Expanded(
             child: SingleChildScrollView(
               child: Center(
@@ -608,10 +667,7 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
                                           borderRadius: kb.borderRadiusCard,
                                           boxShadow: kb.shadowCard,
                                         ),
-                                        child: row(
-                                          item,
-                                          showBottomBorder: false,
-                                        ),
+                                        child: gridCard(item),
                                       ),
                                     ),
                                 ],

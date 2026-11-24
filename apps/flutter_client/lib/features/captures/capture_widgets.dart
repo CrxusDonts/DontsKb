@@ -543,9 +543,23 @@ class CaptureLoadingSkeleton extends StatelessWidget {
         children: [
           Row(
             children: [
-              Container(width: 48, height: 12, color: kb.subtle),
+              Container(
+                width: 48,
+                height: 12,
+                decoration: BoxDecoration(
+                  color: kb.subtle,
+                  borderRadius: kb.borderRadiusMenuItem,
+                ),
+              ),
               const Spacer(),
-              Container(width: 24, height: 12, color: kb.subtle),
+              Container(
+                width: 24,
+                height: 12,
+                decoration: BoxDecoration(
+                  color: kb.subtle,
+                  borderRadius: kb.borderRadiusMenuItem,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 12),

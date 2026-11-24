@@ -143,8 +143,11 @@ class _BlogPreviewDialogState extends State<BlogPreviewDialog> {
         child: Padding(
           padding: const EdgeInsets.only(top: 12),
           child: SizedBox(
-            width: 800,
-            height: 540,
+            width: (MediaQuery.sizeOf(context).width - 48).clamp(360.0, 800.0),
+            height: (MediaQuery.sizeOf(context).height * 0.78).clamp(
+              280.0,
+              540.0,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[

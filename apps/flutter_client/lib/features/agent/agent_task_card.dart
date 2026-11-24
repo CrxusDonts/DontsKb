@@ -364,30 +364,15 @@ class _ProposalSummaryCardState extends State<_ProposalSummaryCard> {
                               color: kb.fg,
                             ),
                           ),
-                          const SizedBox(height: 3),
-                          Row(
-                            children: <Widget>[
-                              KbStatusPill(
-                                label: meta.label,
-                                tone: meta.tone,
-                                showDot: pending,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
-                                ),
-                              ),
-                              if (proposal['status'] is String &&
-                                  proposal['status'] != meta.label) ...<Widget>[
-                                const SizedBox(width: 6),
-                                Text(
-                                  '${proposal['status']}',
-                                  style: kb.uiTextStyle(
-                                    fontSize: 11,
-                                    color: kb.fgFaint,
-                                  ),
-                                ),
-                              ],
-                            ],
+                          const SizedBox(height: 4),
+                          KbStatusPill(
+                            label: meta.label,
+                            tone: meta.tone,
+                            showDot: pending,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
                           ),
                         ],
                       ),

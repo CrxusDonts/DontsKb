@@ -736,7 +736,7 @@ void main() {
       await mount(tester, api);
       await tester.tap(find.text('hello').first);
       await tester.pumpAndSettle();
-      expect(find.text('网页快照：pending'), findsOneWidget);
+      expect(find.text('网页快照：处理中'), findsOneWidget);
       final entry = find.widgetWithText(TextField, '添加追记');
       await tester.ensureVisible(entry);
       await tester.enterText(entry, '正在写的追记');
@@ -745,11 +745,11 @@ void main() {
         ..revision = 3;
       await tester.pump(const Duration(milliseconds: 2500));
       await tester.pumpAndSettle();
-      expect(find.text('AI 理解：pending'), findsOneWidget);
+      expect(find.text('AI 理解：处理中'), findsOneWidget);
       api.revision = 5;
       await tester.pump(const Duration(milliseconds: 2500));
       await tester.pumpAndSettle();
-      expect(find.text('AI 理解：ready'), findsOneWidget);
+      expect(find.text('AI 理解：已就绪'), findsOneWidget);
       await tester.scrollUntilVisible(entry, 140, scrollable: detailScroll());
       expect(tester.widget<TextField>(entry).controller!.text, '正在写的追记');
       expect(api.detailReads, 3);
@@ -1736,7 +1736,7 @@ void main() {
     await tester.tap(trigger);
     await tester.pumpAndSettle();
     expect(api.mutations, ['/api/v1/captures/capture/re-enrich']);
-    expect(find.text('AI 理解：pending'), findsOneWidget);
+    expect(find.text('AI 理解：处理中'), findsOneWidget);
   });
   testWidgets('failed entry edit keeps the user text available for retry', (
     tester,

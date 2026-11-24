@@ -310,7 +310,10 @@ class _WorkspaceExportDialogState extends State<WorkspaceExportDialog> {
         child: Padding(
           padding: const EdgeInsets.only(top: 12),
           child: SizedBox(
-            height: 410,
+            height: (MediaQuery.sizeOf(context).height * 0.7).clamp(
+              240.0,
+              410.0,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[

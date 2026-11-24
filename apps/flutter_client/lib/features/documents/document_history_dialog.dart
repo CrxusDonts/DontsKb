@@ -5,6 +5,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../../data/api_client.dart';
 import '../../platform/editor_view.dart';
 import '../../ui/core/ui_core.dart';
+import '../settings/settings_ui_helpers.dart';
 import 'document_ui_helpers.dart';
 import 'document_version_comparison.dart';
 
@@ -702,7 +703,7 @@ class _VersionRowState extends State<_VersionRow> {
                 if (widget.savedAt.isNotEmpty) ...[
                   const SizedBox(height: 3),
                   Text(
-                    widget.savedAt,
+                    formatChineseDateTime(widget.savedAt),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: kb.uiTextStyle(

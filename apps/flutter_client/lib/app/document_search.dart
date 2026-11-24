@@ -531,7 +531,8 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
             padding: const EdgeInsets.only(top: 6),
             child: Align(
               alignment: Alignment.centerLeft,
-              child: TextButton(
+              child: ShadButton.ghost(
+                size: ShadButtonSize.sm,
                 onPressed: _loadFilterOptions,
                 child: const Text('重试加载标签与位置'),
               ),
@@ -566,7 +567,11 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
         return KbEmptyState(
           icon: LucideIcons.circleAlert,
           title: _error!,
-          action: TextButton(onPressed: _loadMore, child: const Text('重新搜索')),
+          action: ShadButton.outline(
+            size: ShadButtonSize.sm,
+            onPressed: _loadMore,
+            child: const Text('重新搜索'),
+          ),
         );
       }
       if (_query.isEmpty) {
@@ -757,7 +762,12 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
               ),
               if (_showFilters) _filterRow(kb),
               if (_loading || (_showFilters && _loadingFilters))
-                Container(height: 2, color: kb.primary.withValues(alpha: 0.45)),
+                KbMotion.shouldAnimateAmbient(context)
+                    ? const LinearProgressIndicator(minHeight: 2)
+                    : Container(
+                        height: 2,
+                        color: kb.primary.withValues(alpha: 0.45),
+                      ),
               // Results + preview pane
               Expanded(
                 child: LayoutBuilder(
@@ -799,7 +809,8 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
                   ),
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: TextButton(
+                    child: ShadButton.ghost(
+                      size: ShadButtonSize.sm,
                       onPressed: _loadMore,
                       child: Text(_error == null ? '加载更多' : '重新搜索'),
                     ),

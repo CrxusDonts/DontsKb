@@ -23,11 +23,16 @@ Future<void> showKeyboardShortcuts(BuildContext context) {
             child: const Text('关闭'),
           ),
         ],
-        child: const Padding(
-          padding: EdgeInsets.only(top: 8),
-          child: SizedBox(
-            height: 420,
-            child: SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: (MediaQuery.sizeOf(dialogContext).height * 0.72).clamp(
+                240.0,
+                420.0,
+              ),
+            ),
+            child: const SingleChildScrollView(
               child: ShortcutsSettings(showHeader: false),
             ),
           ),

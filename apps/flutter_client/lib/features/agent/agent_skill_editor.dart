@@ -275,7 +275,10 @@ class _AgentSkillEditorState extends State<AgentSkillEditor> {
         alignment: Alignment.centerRight,
         child: ShadButton.outline(
           size: ShadButtonSize.sm,
-          onPressed: () => Clipboard.setData(ClipboardData(text: _source.text)),
+          onPressed: () {
+            Clipboard.setData(ClipboardData(text: _source.text));
+            showKbToast(context, '已复制源码');
+          },
           leading: const Icon(LucideIcons.copy, size: 13),
           child: const Text('复制源码'),
         ),
@@ -329,34 +332,46 @@ class _AgentSkillEditorState extends State<AgentSkillEditor> {
           ),
           const SizedBox(height: 10),
         ],
-        if (visible.isEmpty) const Text('没有匹配的附带文件'),
-        DropdownButtonFormField<String>(
-          key: ValueKey((_selected, filter)),
-          initialValue: visible.contains(_selected) ? _selected : null,
-          isExpanded: true,
-          items: <DropdownMenuItem<String>>[
-            for (final path in visible)
-              DropdownMenuItem<String>(
-                value: path,
-                child: Text(path, overflow: TextOverflow.ellipsis),
+        if (visible.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              '没有匹配的附带文件',
+              style: context.kb.uiTextStyle(
+                fontSize: 12.5,
+                color: context.kb.fgMuted,
               ),
-          ],
-          onChanged: _saving
-              ? null
-              : (path) => setState(() => _selectFile(path)),
-          decoration: const InputDecoration(labelText: '附带文件'),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _content,
-          readOnly: _readOnly || _saving,
-          minLines: 6,
-          maxLines: null,
-          onChanged: (value) {
-            if (_selected case final path?) _files[path] = value;
-          },
-          decoration: const InputDecoration(labelText: '文件内容'),
-        ),
+            ),
+          )
+        else ...<Widget>[
+          DropdownButtonFormField<String>(
+            key: ValueKey((_selected, filter)),
+            initialValue: visible.contains(_selected) ? _selected : null,
+            isExpanded: true,
+            items: <DropdownMenuItem<String>>[
+              for (final path in visible)
+                DropdownMenuItem<String>(
+                  value: path,
+                  child: Text(path, overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onChanged: _saving
+                ? null
+                : (path) => setState(() => _selectFile(path)),
+            decoration: const InputDecoration(labelText: '附带文件'),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _content,
+            readOnly: _readOnly || _saving,
+            minLines: 6,
+            maxLines: null,
+            onChanged: (value) {
+              if (_selected case final path?) _files[path] = value;
+            },
+            decoration: const InputDecoration(labelText: '文件内容'),
+          ),
+        ],
         if (!_readOnly) ...<Widget>[
           const SizedBox(height: 8),
           Align(

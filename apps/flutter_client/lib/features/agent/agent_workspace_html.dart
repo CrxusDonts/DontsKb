@@ -1,5 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../data/api_client.dart';
 import '../../platform/html_runtime_preview.dart';
@@ -74,14 +75,19 @@ class _AgentWorkspaceHtmlState extends State<AgentWorkspaceHtml> {
                     ? '已允许外部静态资源'
                     : '已拦截 $_externalOriginCount 个外部资源源',
               ),
-              TextButton(
+              ShadButton.outline(
+                size: ShadButtonSize.sm,
                 onPressed: () =>
                     setState(() => _allowExternal = !_allowExternal),
                 child: Text(_allowExternal ? '恢复离线隔离' : '允许外部资源'),
               ),
             ] else ...[
               const Text('无法确认应用地址，当前保持离线隔离。'),
-              TextButton(onPressed: _loadOrigins, child: const Text('重试读取地址')),
+              ShadButton.outline(
+                size: ShadButtonSize.sm,
+                onPressed: _loadOrigins,
+                child: const Text('重试读取地址'),
+              ),
             ],
         ],
       ),

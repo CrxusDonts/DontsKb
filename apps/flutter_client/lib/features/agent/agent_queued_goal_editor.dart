@@ -105,10 +105,12 @@ class _AgentQueuedGoalEditorState extends State<AgentQueuedGoalEditor> {
           ),
           actions: <Widget>[
             ShadButton.ghost(
+              size: ShadButtonSize.sm,
               onPressed: _saving ? null : () => Navigator.pop(context),
               child: const Text('关闭'),
             ),
-            FilledButton(
+            ShadButton(
+              size: ShadButtonSize.sm,
               onPressed: _saving || !_validLength || _input.text.trim().isEmpty
                   ? null
                   : _save,

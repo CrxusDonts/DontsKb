@@ -159,45 +159,44 @@ class _DocumentTreeRowState extends State<DocumentTreeRow>
                           ),
                         ),
                       ),
-                      AnimatedOpacity(
-                        duration: KbMotion.fastOf(context),
-                        curve: KbMotion.curve,
-                        opacity: showActions ? 1 : 0,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (widget.agentReference case final reference?)
-                              _AgentReferenceGrip(
-                                reference: reference,
-                                color: iconColor,
-                                focus: widget.focus,
+                      if (showActions)
+                        IgnorePointer(
+                          ignoring: !showActions,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (widget.agentReference case final reference?)
+                                _AgentReferenceGrip(
+                                  reference: reference,
+                                  color: iconColor,
+                                  focus: widget.focus,
+                                ),
+                              if (widget.onCreateChild case final createChild?)
+                                _TreeInlineAction(
+                                  tooltip: '新建子页面：${item.title}',
+                                  icon: LucideIcons.plus,
+                                  color: iconColor,
+                                  onTap: createChild,
+                                ),
+                              Builder(
+                                builder: (anchor) => _TreeInlineAction(
+                                  tooltip: '页面操作：${item.title}',
+                                  icon: LucideIcons.ellipsis,
+                                  color: iconColor,
+                                  onTap: () {
+                                    final box =
+                                        anchor.findRenderObject()! as RenderBox;
+                                    widget.onMenu(
+                                      box.localToGlobal(
+                                        box.size.bottomRight(Offset.zero),
+                                      ),
+                                    );
+                                  },
+                                ),
                               ),
-                            if (widget.onCreateChild case final createChild?)
-                              _TreeInlineAction(
-                                tooltip: '新建子页面：${item.title}',
-                                icon: LucideIcons.plus,
-                                color: iconColor,
-                                onTap: createChild,
-                              ),
-                            Builder(
-                              builder: (anchor) => _TreeInlineAction(
-                                tooltip: '页面操作：${item.title}',
-                                icon: LucideIcons.ellipsis,
-                                color: iconColor,
-                                onTap: () {
-                                  final box =
-                                      anchor.findRenderObject()! as RenderBox;
-                                  widget.onMenu(
-                                    box.localToGlobal(
-                                      box.size.bottomRight(Offset.zero),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
                       const SizedBox(width: 2),
                     ],
                   ),

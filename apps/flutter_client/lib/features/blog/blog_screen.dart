@@ -10,6 +10,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../app/workspace_shell.dart';
 import '../../app/workspace_theme.dart';
 import '../../data/api_client.dart';
 import '../../data/asset_service.dart';
@@ -713,58 +714,85 @@ class BlogScreenState extends State<BlogScreen> {
     final label = TextEditingController();
     final url = TextEditingController();
     final kb = context.kb;
+    String? linkError;
     final result = await showDialog<Map<String, String>>(
       context: context,
       barrierColor: kb.scrim,
-      builder: (dialogContext) => _wrapShad(
-        dialogContext,
-        ShadDialog(
-          constraints: const BoxConstraints(maxWidth: 420),
-          title: const Text('添加站点链接'),
-          actions: <Widget>[
-            ShadButton.outline(
-              size: ShadButtonSize.sm,
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('取消'),
-            ),
-            ShadButton(
-              size: ShadButtonSize.sm,
-              onPressed: () {
-                final uri = Uri.tryParse(url.text.trim());
-                if (label.text.trim().isEmpty ||
-                    label.text.trim().length > 50 ||
-                    uri == null ||
-                    !{'http', 'https'}.contains(uri.scheme) ||
-                    uri.host.isEmpty ||
-                    uri.userInfo.isNotEmpty) {
-                  return;
-                }
-                Navigator.pop(dialogContext, {
-                  'label': label.text.trim(),
-                  'url': uri.toString(),
-                });
-              },
-              child: const Text('添加'),
-            ),
-          ],
-          child: Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                _fieldLabel(dialogContext, '名称'),
-                ShadInput(
-                  controller: label,
-                  placeholder: const Text('例如 GitHub'),
-                ),
-                const SizedBox(height: 12),
-                _fieldLabel(dialogContext, 'HTTPS 链接'),
-                ShadInput(
-                  controller: url,
-                  placeholder: const Text('https://example.com'),
-                ),
-              ],
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => _wrapShad(
+          dialogContext,
+          ShadDialog(
+            constraints: const BoxConstraints(maxWidth: 420),
+            title: const Text('添加站点链接'),
+            actions: <Widget>[
+              ShadButton.outline(
+                size: ShadButtonSize.sm,
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('取消'),
+              ),
+              ShadButton(
+                size: ShadButtonSize.sm,
+                onPressed: () {
+                  final trimmedLabel = label.text.trim();
+                  final uri = Uri.tryParse(url.text.trim());
+                  if (trimmedLabel.isEmpty || trimmedLabel.length > 50) {
+                    setDialogState(() => linkError = '请输入 1–50 个字的链接名称。');
+                    return;
+                  }
+                  if (uri == null ||
+                      !{'http', 'https'}.contains(uri.scheme) ||
+                      uri.host.isEmpty ||
+                      uri.userInfo.isNotEmpty) {
+                    setDialogState(() => linkError = '请输入有效的 HTTP/HTTPS 链接。');
+                    return;
+                  }
+                  Navigator.pop(dialogContext, {
+                    'label': trimmedLabel,
+                    'url': uri.toString(),
+                  });
+                },
+                child: const Text('添加'),
+              ),
+            ],
+            child: Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  _fieldLabel(dialogContext, '名称'),
+                  ShadInput(
+                    controller: label,
+                    placeholder: const Text('例如 GitHub'),
+                    onChanged: (_) {
+                      if (linkError != null) {
+                        setDialogState(() => linkError = null);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  _fieldLabel(dialogContext, 'HTTPS 链接'),
+                  ShadInput(
+                    controller: url,
+                    placeholder: const Text('https://example.com'),
+                    onChanged: (_) {
+                      if (linkError != null) {
+                        setDialogState(() => linkError = null);
+                      }
+                    },
+                  ),
+                  if (linkError != null) ...<Widget>[
+                    const SizedBox(height: 10),
+                    Text(
+                      linkError!,
+                      style: dialogContext.kb.uiTextStyle(
+                        fontSize: 12.5,
+                        color: dialogContext.kb.danger,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
         ),
@@ -1368,6 +1396,7 @@ class BlogScreenState extends State<BlogScreen> {
   Widget _buildTopbar(BuildContext context) {
     final kb = context.kb;
     final hasUnsaved = dirtySite || dirtyPost;
+    final sidebarCollapsed = WorkspaceSidebarChromeScope.isCollapsedOf(context);
     return WindowDragArea(
       child: Container(
         height: kMacTitlebarHeight,
@@ -1375,9 +1404,13 @@ class BlogScreenState extends State<BlogScreen> {
           color: kb.paper,
           border: Border(bottom: BorderSide(color: kb.line)),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 20),
+        padding: EdgeInsets.fromLTRB(sidebarCollapsed ? 16 : 28, 0, 28, 0),
         child: Row(
           children: <Widget>[
+            if (sidebarCollapsed) ...<Widget>[
+              const MacTrafficLightSpacer(),
+              const SizedBox(width: 40),
+            ],
             Text(
               '博客管理',
               style: kb.uiTextStyle(
@@ -1512,29 +1545,35 @@ class BlogScreenState extends State<BlogScreen> {
           child: Row(
             children: <Widget>[
               if (dirtyFlag)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    KbBreathingDot(color: kb.warning, size: 7),
-                    const SizedBox(width: 7),
-                    Text(
-                      unsavedLabel,
-                      style: kb.uiTextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w500,
-                        color: kb.warning,
+                Flexible(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      KbBreathingDot(color: kb.warning, size: 7),
+                      const SizedBox(width: 7),
+                      Flexible(
+                        child: Text(
+                          unsavedLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: kb.uiTextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                            color: kb.warning,
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
-                )
-              else
-                const SizedBox.shrink(),
+                    ],
+                  ),
+                ),
               const Spacer(),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                alignment: WrapAlignment.end,
-                children: actions,
+              Flexible(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.end,
+                  children: actions,
+                ),
               ),
             ],
           ),

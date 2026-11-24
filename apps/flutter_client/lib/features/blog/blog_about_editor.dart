@@ -140,8 +140,14 @@ class _BlogAboutEditorState extends State<BlogAboutEditor> {
           child: Padding(
             padding: const EdgeInsets.only(top: 12),
             child: SizedBox(
-              width: 760,
-              height: 520,
+              width: (MediaQuery.sizeOf(context).width - 48).clamp(
+                360.0,
+                760.0,
+              ),
+              height: (MediaQuery.sizeOf(context).height * 0.78).clamp(
+                280.0,
+                520.0,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[

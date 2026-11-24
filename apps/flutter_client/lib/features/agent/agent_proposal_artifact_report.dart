@@ -4,8 +4,10 @@ import 'dart:ui' as ui;
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../data/asset_service.dart';
+import '../../ui/core/ui_core.dart';
 import 'agent_protocol.dart';
 
 Future<void> verifyArtifactPage(Uint8List bytes) async {
@@ -94,30 +96,55 @@ class _AgentProposalArtifactReportState
     final report = widget.report;
     final sourceId = _sourceId;
     final page = _page;
-    final theme = Theme.of(context);
-    return Card(
+    final kb = context.kb;
+    return Container(
+      decoration: BoxDecoration(
+        color: kb.surface,
+        borderRadius: kb.borderRadiusCard,
+        border: Border.all(color: kb.line),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(switch (report['kind']) {
-              'drawio' => 'Draw.io 完整图源',
-              'mermaid' => 'Mermaid 图形',
-              'html' => 'HTML 作品',
-              _ => '作品',
-            }, style: theme.textTheme.titleSmall),
+            Text(
+              switch (report['kind']) {
+                'drawio' => 'Draw.io 完整图源',
+                'mermaid' => 'Mermaid 图形',
+                'html' => 'HTML 作品',
+                _ => '作品',
+              },
+              style: kb.uiTextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: kb.fg,
+              ),
+            ),
+            const SizedBox(height: 2),
             Text(
               '校验状态 · ${const {'preparing': '准备中', 'needs_correction': '需修正', 'ready': '就绪', 'bound': '已绑定', 'repair_stopped': '已停止修复', 'unavailable': '无法读取'}[report['status']] ?? '待核实'}',
+              style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
             ),
             for (final warning in agentList(report['warnings']))
-              if (warning['desc'] case final String desc) Text(desc),
+              if (warning['desc'] case final String desc)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    desc,
+                    style: kb.uiTextStyle(fontSize: 12.5, color: kb.warning),
+                  ),
+                ),
             for (final issue in agentList(report['issues']))
-              Text(
-                '${issue['path'] ?? ''}：${issue['message'] ?? ''}',
-                style: TextStyle(color: theme.colorScheme.error),
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  '${issue['path'] ?? ''}：${issue['message'] ?? ''}',
+                  style: kb.uiTextStyle(fontSize: 12.5, color: kb.danger),
+                ),
               ),
             if (page != null) ...[
+              const SizedBox(height: 8),
               DropdownButton<String>(
                 isExpanded: true,
                 value: page,
@@ -139,13 +166,20 @@ class _AgentProposalArtifactReportState
                 future: _image,
                 builder: (context, snapshot) {
                   if (snapshot.connectionState != ConnectionState.done) {
-                    return const Text('正在加载预览…');
+                    return const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: Text('正在加载预览…'),
+                    );
                   }
                   final bytes = snapshot.data;
                   if (bytes == null) {
-                    return TextButton(
-                      onPressed: () => _selectPage(page),
-                      child: const Text('重新加载预览'),
+                    return Align(
+                      alignment: Alignment.centerLeft,
+                      child: ShadButton.outline(
+                        size: ShadButtonSize.sm,
+                        onPressed: () => _selectPage(page),
+                        child: const Text('重新加载预览'),
+                      ),
                     );
                   }
                   return ConstrainedBox(
@@ -160,9 +194,13 @@ class _AgentProposalArtifactReportState
                             widget.onResourceFailure('page:$page', true);
                           }
                         });
-                        return TextButton(
-                          onPressed: () => _selectPage(page),
-                          child: const Text('重新加载预览'),
+                        return Align(
+                          alignment: Alignment.centerLeft,
+                          child: ShadButton.outline(
+                            size: ShadButtonSize.sm,
+                            onPressed: () => _selectPage(page),
+                            child: const Text('重新加载预览'),
+                          ),
                         );
                       },
                     ),
@@ -176,15 +214,25 @@ class _AgentProposalArtifactReportState
                 future: _source,
                 builder: (context, snapshot) {
                   if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Text('正在加载源码…');
+                    return const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: Text('正在加载源码…'),
+                    );
                   }
                   if (snapshot.data case final String value) {
-                    return SizedBox(
+                    return Container(
                       height: 250,
+                      margin: const EdgeInsets.only(top: 8),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: kb.paper,
+                        borderRadius: kb.borderRadiusControl,
+                        border: Border.all(color: kb.line),
+                      ),
                       child: SingleChildScrollView(
                         child: SelectableText(
                           value,
-                          style: const TextStyle(fontFamily: 'monospace'),
+                          style: kb.monoTextStyle(fontSize: 12, color: kb.fg),
                         ),
                       ),
                     );

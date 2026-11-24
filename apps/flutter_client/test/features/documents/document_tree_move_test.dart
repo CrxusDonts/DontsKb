@@ -140,7 +140,13 @@ void main() {
     final api = TreeActionsApi();
     final opened = <String>[];
     await _openTree(tester, api, opened);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer();
+
     Future<void> createUnder(String label) async {
+      await mouse.moveTo(tester.getCenter(find.text(label)));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('页面操作：$label'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('新建子页面'));

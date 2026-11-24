@@ -5,6 +5,9 @@ import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
+
+import '../ui/core/ui_core.dart';
 
 typedef _HtmlPreviewReport = ({String status, int externalOriginCount});
 
@@ -169,24 +172,35 @@ class _HtmlRuntimePreviewState extends State<HtmlRuntimePreview> {
               left: 12,
               right: 12,
               bottom: 12,
-              child: Material(
-                color: Theme.of(context).colorScheme.surfaceContainer,
-                borderRadius: BorderRadius.circular(8),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(child: Text(statusText)),
-                      if (_status != 'loading')
-                        TextButton(
-                          onPressed: _restart,
-                          child: const Text('重新运行'),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: context.kb.surface,
+                  borderRadius: context.kb.borderRadiusCard,
+                  border: Border.all(color: context.kb.lineStrong),
+                  boxShadow: context.kb.shadowOverlay,
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        statusText,
+                        style: context.kb.uiTextStyle(
+                          fontSize: 12.5,
+                          color: context.kb.fg,
                         ),
-                    ],
-                  ),
+                      ),
+                    ),
+                    if (_status != 'loading')
+                      ShadButton.outline(
+                        size: ShadButtonSize.sm,
+                        onPressed: _restart,
+                        child: const Text('重新运行'),
+                      ),
+                  ],
                 ),
               ),
             ),

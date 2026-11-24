@@ -384,20 +384,21 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
           alignment: Alignment.centerRight,
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: (contentWidth * 0.80).clamp(180.0, 592.0),
+              maxWidth: (contentWidth * 0.82).clamp(180.0, 608.0),
             ),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
-                color: kb.primary,
-                borderRadius: kb.borderRadiusGroup,
+                color: kb.subtle,
+                border: Border.all(color: kb.line),
+                borderRadius: kb.borderRadiusSurface,
               ),
               child: Text(
                 text,
                 style: kb.uiTextStyle(
-                  fontSize: widget.compact ? 14 : 15,
-                  height: 1.6,
-                  color: kb.onPrimary,
+                  fontSize: widget.compact ? 13.5 : 14.5,
+                  height: 1.62,
+                  color: kb.fg,
                 ),
               ),
             ),

@@ -4,9 +4,13 @@ import 'dart:convert';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:uuid/uuid.dart';
 
+import '../app/workspace_theme.dart';
 import '../data/asset_service.dart';
+import '../ui/core/ui_core.dart';
+import 'window_chrome.dart';
 
 typedef DiagramAssets = ({String sourceAssetId, String previewAssetId});
 
@@ -199,17 +203,19 @@ class _DrawioDialogState extends State<DrawioDialog> {
     if (_working || _confirming) return;
     if (_dirty || (_ready && askWhenClean)) {
       _confirming = true;
-      final discard = await showDialog<bool>(
+      final discard = await showKbDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('图表修改尚未保存'),
           content: const Text('关闭图表编辑器会放弃本次修改。'),
           actions: [
-            TextButton(
+            ShadButton.outline(
+              size: ShadButtonSize.sm,
               onPressed: () => Navigator.pop(context, false),
               child: const Text('继续编辑图表'),
             ),
-            TextButton(
+            ShadButton.destructive(
+              size: ShadButtonSize.sm,
               onPressed: () => Navigator.pop(context, true),
               child: const Text('仍然离开'),
             ),
@@ -250,51 +256,95 @@ class _DrawioDialogState extends State<DrawioDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: false,
-    onPopInvokedWithResult: (popped, _) {
-      if (!popped) unawaited(_close());
-    },
-    child: Dialog.fullscreen(
-      child: Column(
-        children: [
-          ListTile(
-            leading: const Icon(Icons.account_tree_outlined),
-            title: const Text('图表编辑器'),
-            subtitle: Text(_working ? '正在保存…' : '在画布中编辑，完成后点击保存并退出'),
-            trailing: TextButton(
-              onPressed: _working ? null : _close,
-              child: const Text('关闭'),
-            ),
-          ),
-          if (_error case final message?)
-            MaterialBanner(
-              content: Text(message),
-              actions: _pending != null || !_ready
-                  ? [TextButton(onPressed: _retry, child: const Text('重试'))]
-                  : [
-                      TextButton(
-                        onPressed: () => setState(() => _error = null),
-                        child: const Text('知道了'),
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    return ensureKbShadTheme(
+      context,
+      child: PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped) unawaited(_close());
+        },
+        child: Dialog.fullscreen(
+          backgroundColor: kb.paper,
+          child: Column(
+            children: [
+              WindowDragArea(
+                child: Container(
+                  height: kMacTitlebarHeight,
+                  decoration: BoxDecoration(
+                    color: kb.surface,
+                    border: Border(bottom: BorderSide(color: kb.line)),
+                  ),
+                  padding: const EdgeInsets.fromLTRB(12, 0, 14, 0),
+                  child: Row(
+                    children: [
+                      const MacTrafficLightSpacer(),
+                      Icon(LucideIcons.workflow, size: 15, color: kb.primary),
+                      const SizedBox(width: 8),
+                      Text(
+                        '图表编辑器',
+                        style: kb.uiTextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: kb.fg,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          _working ? '正在保存…' : '在画布中编辑，完成后点击保存并退出',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: kb.uiTextStyle(
+                            fontSize: 12,
+                            color: kb.fgMuted,
+                          ),
+                        ),
+                      ),
+                      ShadButton.outline(
+                        size: ShadButtonSize.sm,
+                        onPressed: _working ? null : _close,
+                        child: const Text('关闭'),
                       ),
                     ],
-            ),
-          if (_working) const LinearProgressIndicator(),
-          Expanded(
-            child: _loading
-                ? const Center(child: CircularProgressIndicator())
-                : widget.sourceAssetId != null && _source == null
-                ? const SizedBox.shrink()
-                : AppKitView(
-                    key: ValueKey(_attempt),
-                    viewType: 'dontskb/drawio',
-                    creationParamsCodec: const StandardMessageCodec(),
-                    creationParams: {'source': _source},
-                    onPlatformViewCreated: _created,
                   ),
+                ),
+              ),
+              if (_error case final message?)
+                KbBanner(
+                  tone: KbStatusTone.danger,
+                  message: message,
+                  trailing: _pending != null || !_ready
+                      ? ShadButton.outline(
+                          size: ShadButtonSize.sm,
+                          onPressed: _retry,
+                          child: const Text('重试'),
+                        )
+                      : ShadButton.ghost(
+                          size: ShadButtonSize.sm,
+                          onPressed: () => setState(() => _error = null),
+                          child: const Text('知道了'),
+                        ),
+                ),
+              if (_working) const LinearProgressIndicator(minHeight: 2),
+              Expanded(
+                child: _loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : widget.sourceAssetId != null && _source == null
+                    ? const SizedBox.shrink()
+                    : AppKitView(
+                        key: ValueKey(_attempt),
+                        viewType: 'dontskb/drawio',
+                        creationParamsCodec: const StandardMessageCodec(),
+                        creationParams: {'source': _source},
+                        onPlatformViewCreated: _created,
+                      ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

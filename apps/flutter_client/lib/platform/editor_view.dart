@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:provider/provider.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:uuid/uuid.dart';
 
 import '../data/api_client.dart';
@@ -16,6 +17,7 @@ import '../data/asset_service.dart';
 import '../data/session.dart';
 import '../features/agent/agent_excerpt.dart';
 import '../features/documents/document_reference.dart';
+import '../ui/core/ui_core.dart';
 import 'drawio_dialog.dart';
 import 'editor_asset_transfers.dart';
 import 'editor_messages.g.dart';
@@ -780,54 +782,84 @@ class _EditorViewState extends State<EditorView> {
       final result = await assets.readWithLimit(id, 5 * 1024 * 1024);
       final html = utf8.decode(result);
       if (!mounted || session != _session || !authenticated()) return;
-      await showDialog<void>(
+      await showKbDialog<void>(
         context: context,
         builder: (context) {
+          final kb = context.kb;
+          final viewport = MediaQuery.sizeOf(context);
+          final targetHeight = height is int
+              ? height.clamp(280, 960).toDouble() + 56
+              : 620.0;
           final dialog = Dialog(
+            backgroundColor: kb.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: kb.borderRadiusDialog,
+              side: BorderSide(color: kb.line),
+            ),
             clipBehavior: Clip.antiAlias,
-            child: SizedBox(
-              width: 850,
-              height: height is int
-                  ? height.clamp(280, 960).toDouble() + 56
-                  : 620,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: (viewport.width - 48).clamp(360.0, 850.0),
+                maxHeight: (viewport.height * 0.86).clamp(320.0, targetHeight),
+              ),
               child: Column(
                 children: [
-                  ListTile(
-                    dense: true,
-                    title: Text(
-                      title is String && title.isNotEmpty
-                          ? title
-                          : sourceOnly
-                          ? 'HTML 源码'
-                          : 'HTML 预览',
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
+                  Container(
+                    height: 46,
+                    color: kb.surface,
+                    padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
+                    child: Row(
                       children: [
+                        Icon(LucideIcons.code, size: 15, color: kb.fgMuted),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            title is String && title.isNotEmpty
+                                ? title
+                                : sourceOnly
+                                ? 'HTML 源码'
+                                : 'HTML 预览',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: kb.uiTextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: kb.fg,
+                            ),
+                          ),
+                        ),
                         if (sourceOnly)
-                          TextButton(
-                            onPressed: () =>
-                                Clipboard.setData(ClipboardData(text: html)),
+                          ShadButton.outline(
+                            size: ShadButtonSize.sm,
+                            onPressed: () {
+                              Clipboard.setData(ClipboardData(text: html));
+                              showKbToast(context, '已复制源码');
+                            },
                             child: const Text('复制源码'),
                           ),
+                        const SizedBox(width: 4),
                         IconButton(
                           onPressed: () => Navigator.pop(context),
                           tooltip: '关闭',
-                          icon: const Icon(Icons.close),
+                          icon: Icon(
+                            LucideIcons.x,
+                            size: 16,
+                            color: kb.fgMuted,
+                          ),
                         ),
                       ],
                     ),
                   ),
-                  const Divider(),
+                  Divider(height: 1, color: kb.line),
                   Expanded(
                     child: sourceOnly
                         ? SingleChildScrollView(
                             padding: const EdgeInsets.all(18),
                             child: SelectableText(
                               html,
-                              style: const TextStyle(
-                                fontFamily: 'Menlo',
+                              style: kb.monoTextStyle(
                                 fontSize: 12,
+                                color: kb.fg,
                               ),
                             ),
                           )
@@ -851,7 +883,8 @@ class _EditorViewState extends State<EditorView> {
                 : AlertDialog(
                     title: const Text('登录已结束'),
                     actions: [
-                      TextButton(
+                      ShadButton.outline(
+                        size: ShadButtonSize.sm,
                         onPressed: () => Navigator.pop(context),
                         child: const Text('关闭'),
                       ),
@@ -862,8 +895,7 @@ class _EditorViewState extends State<EditorView> {
       );
     } on Exception {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('无法载入 HTML 预览。')));
+        showKbToast(context, '无法载入 HTML 预览。', tone: KbStatusTone.danger);
       }
     }
   }

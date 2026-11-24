@@ -3,7 +3,10 @@ import 'dart:io';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../app/workspace_theme.dart';
+import '../../ui/core/ui_core.dart';
 import 'agent_workspace_text.dart';
 
 enum _Backdrop { theme, light, dark }
@@ -35,7 +38,7 @@ class _AgentWorkspaceImageState extends State<AgentWorkspaceImage> {
   Key _svgViewKey = UniqueKey();
 
   Color get _background => switch (_backdrop) {
-    _Backdrop.theme => Theme.of(context).colorScheme.surface,
+    _Backdrop.theme => context.kb.surface,
     _Backdrop.light => const Color(0xfffaf8f5),
     _Backdrop.dark => const Color(0xff191715),
   };
@@ -121,72 +124,113 @@ class _AgentWorkspaceImageState extends State<AgentWorkspaceImage> {
   @override
   Widget build(BuildContext context) {
     final canZoom = !_isSvg || _svgReady == true;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Wrap(
-          spacing: 12,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            if (_isSvg)
-              AgentWorkspacePreviewMode(
-                label: 'SVG 显示方式',
-                primary: '预览',
-                showSource: _showSource,
-                onChanged: (value) => setState(() {
-                  _showSource = value;
-                  _restartSvg();
-                }),
-              ),
-            if (!_showSource) ...[
-              SegmentedButton<_Backdrop>(
-                segments: const [
-                  ButtonSegment(value: _Backdrop.theme, label: Text('跟随主题')),
-                  ButtonSegment(value: _Backdrop.light, label: Text('浅色底')),
-                  ButtonSegment(value: _Backdrop.dark, label: Text('深色底')),
-                ],
-                selected: {_backdrop},
-                showSelectedIcon: false,
-                onSelectionChanged: (selected) =>
-                    _selectBackdrop(selected.single),
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    tooltip: '缩小',
-                    onPressed: canZoom ? () => _zoom(_Zoom.smaller) : null,
-                    icon: const Icon(Icons.zoom_out),
-                  ),
-                  IconButton(
-                    tooltip: '适应窗口',
-                    onPressed: canZoom ? () => _zoom(_Zoom.fit) : null,
-                    icon: const Icon(Icons.fit_screen_outlined),
-                  ),
-                  IconButton(
-                    tooltip: '放大',
-                    onPressed: canZoom ? () => _zoom(_Zoom.larger) : null,
-                    icon: const Icon(Icons.zoom_in),
-                  ),
-                ],
-              ),
-            ],
-          ],
-        ),
-        const SizedBox(height: 8),
-        Expanded(
-          child: _showSource
-              ? AgentWorkspaceSource(
-                  source: widget.svgSource!,
-                  languageHint: 'xml',
-                )
-              : ColoredBox(
-                  color: _background,
-                  child: _isSvg ? _svgPreview() : _raster(),
+    return ensureKbShadTheme(
+      context,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 12,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (_isSvg)
+                AgentWorkspacePreviewMode(
+                  label: 'SVG 显示方式',
+                  primary: '预览',
+                  showSource: _showSource,
+                  onChanged: (value) => setState(() {
+                    _showSource = value;
+                    _restartSvg();
+                  }),
                 ),
-        ),
-      ],
+              if (!_showSource) ...[
+                Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    color: context.kb.sidebar,
+                    borderRadius: context.kb.borderRadiusControl,
+                    border: Border.all(color: context.kb.line),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      for (final option in const [
+                        (_Backdrop.theme, '跟随主题'),
+                        (_Backdrop.light, '浅色底'),
+                        (_Backdrop.dark, '深色底'),
+                      ])
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => _selectBackdrop(option.$1),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _backdrop == option.$1
+                                  ? context.kb.surface
+                                  : Colors.transparent,
+                              borderRadius: context.kb.borderRadiusMenuItem,
+                              boxShadow: _backdrop == option.$1
+                                  ? context.kb.shadowCard
+                                  : null,
+                            ),
+                            child: Text(
+                              option.$2,
+                              style: context.kb.uiTextStyle(
+                                fontSize: 12,
+                                fontWeight: _backdrop == option.$1
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                                color: _backdrop == option.$1
+                                    ? context.kb.fg
+                                    : context.kb.fgMuted,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: '缩小',
+                      onPressed: canZoom ? () => _zoom(_Zoom.smaller) : null,
+                      icon: const Icon(LucideIcons.zoomOut, size: 15),
+                    ),
+                    IconButton(
+                      tooltip: '适应窗口',
+                      onPressed: canZoom ? () => _zoom(_Zoom.fit) : null,
+                      icon: const Icon(LucideIcons.maximize2, size: 14),
+                    ),
+                    IconButton(
+                      tooltip: '放大',
+                      onPressed: canZoom ? () => _zoom(_Zoom.larger) : null,
+                      icon: const Icon(LucideIcons.zoomIn, size: 15),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: _showSource
+                ? AgentWorkspaceSource(
+                    source: widget.svgSource!,
+                    languageHint: 'xml',
+                  )
+                : ColoredBox(
+                    color: _background,
+                    child: _isSvg ? _svgPreview() : _raster(),
+                  ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -236,7 +280,9 @@ class _AgentWorkspaceImageState extends State<AgentWorkspaceImage> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Text('SVG 无法预览，可查看源码或下载。'),
-                TextButton(
+                const SizedBox(height: 8),
+                ShadButton.outline(
+                  size: ShadButtonSize.sm,
                   onPressed: () => setState(_restartSvg),
                   child: const Text('重新显示图像'),
                 ),

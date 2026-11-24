@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../data/api_client.dart';
+import '../../platform/window_chrome.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_controller.dart';
 import 'agent_material_viewer.dart';
@@ -215,65 +216,70 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Container(
-            height: 46,
-            color: kb.surface,
-            padding: const EdgeInsets.fromLTRB(14, 0, 8, 0),
-            child: Row(
-              children: <Widget>[
-                Icon(LucideIcons.layers, size: 15, color: kb.primary),
-                const SizedBox(width: 7),
-                Text(
-                  '任务工作台',
-                  style: kb.uiTextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: kb.fg,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      isDense: true,
-                      isExpanded: true,
-                      dropdownColor: kb.surface,
-                      style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
-                      value: tasks.any((t) => t['id'] == taskId)
-                          ? taskId
-                          : null,
-                      items: <DropdownMenuItem<String>>[
-                        for (final t in tasks)
-                          DropdownMenuItem<String>(
-                            value: '${t['id']}',
-                            child: Text(
-                              '${t['goal'] ?? '任务'}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                      ],
-                      onChanged: (value) {
-                        if (value != null) _selectTask(value);
-                      },
+          WindowDragArea(
+            child: Container(
+              height: 46,
+              color: kb.surface,
+              padding: const EdgeInsets.fromLTRB(14, 0, 8, 0),
+              child: Row(
+                children: <Widget>[
+                  Icon(LucideIcons.layers, size: 15, color: kb.primary),
+                  const SizedBox(width: 7),
+                  Text(
+                    '任务工作台',
+                    style: kb.uiTextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: kb.fg,
                     ),
                   ),
-                ),
-                IconButton(
-                  tooltip: '刷新工作台',
-                  onPressed: loading ? null : _load,
-                  icon: Icon(
-                    LucideIcons.refreshCw,
-                    size: 15,
-                    color: kb.fgMuted,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<String>(
+                        isDense: true,
+                        isExpanded: true,
+                        dropdownColor: kb.surface,
+                        style: kb.uiTextStyle(
+                          fontSize: 12.5,
+                          color: kb.fgMuted,
+                        ),
+                        value: tasks.any((t) => t['id'] == taskId)
+                            ? taskId
+                            : null,
+                        items: <DropdownMenuItem<String>>[
+                          for (final t in tasks)
+                            DropdownMenuItem<String>(
+                              value: '${t['id']}',
+                              child: Text(
+                                '${t['goal'] ?? '任务'}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) _selectTask(value);
+                        },
+                      ),
+                    ),
                   ),
-                ),
-                IconButton(
-                  tooltip: '关闭工作台',
-                  onPressed: widget.onClose ?? () => Navigator.pop(context),
-                  icon: Icon(LucideIcons.x, size: 16, color: kb.fgMuted),
-                ),
-              ],
+                  IconButton(
+                    tooltip: '刷新工作台',
+                    onPressed: loading ? null : _load,
+                    icon: Icon(
+                      LucideIcons.refreshCw,
+                      size: 15,
+                      color: kb.fgMuted,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '关闭工作台',
+                    onPressed: widget.onClose ?? () => Navigator.pop(context),
+                    icon: Icon(LucideIcons.x, size: 16, color: kb.fgMuted),
+                  ),
+                ],
+              ),
             ),
           ),
           Divider(height: 1, thickness: 1, color: kb.line),
@@ -342,9 +348,16 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
       ),
     );
     if (widget.onClose != null) return content;
+    final viewport = MediaQuery.sizeOf(context);
     return Dialog(
       clipBehavior: Clip.antiAlias,
-      child: SizedBox(width: 1000, height: 680, child: content),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: (viewport.width - 48).clamp(360.0, 1000.0),
+          maxHeight: (viewport.height * 0.86).clamp(400.0, 680.0),
+        ),
+        child: content,
+      ),
     );
   }
 
@@ -475,7 +488,8 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
                     color: context.kb.primary,
                   ),
                   title: '${p['summary'] ?? '提案'}',
-                  description: '提案 · ${p['status']}',
+                  description:
+                      '提案 · ${agentProposalStatusMeta(p['status']).label}',
                   trailing: Icon(
                     LucideIcons.chevronRight,
                     size: 15,
@@ -719,7 +733,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  '沙箱 · ${view.sandbox['status'] ?? '未知'}',
+                  '沙箱 · ${_sandboxStatusLabel(view.sandbox['status'])}',
                   style: kb.uiTextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w500,
@@ -737,6 +751,16 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
       ),
     );
   }
+
+  String _sandboxStatusLabel(Object? raw) => switch (raw) {
+    'ready' => '已就绪',
+    'running' => '运行中',
+    'idle' => '空闲',
+    'starting' => '启动中',
+    'stopped' => '已停止',
+    'failed' || 'error' => '异常',
+    _ => '未知',
+  };
 
   Widget _files(AgentWorkspaceData view) {
     final kb = context.kb;
@@ -814,7 +838,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
               style: kb.monoTextStyle(fontSize: 12.5, color: kb.codeFg),
             ),
             subtitle: Text(
-              '${command['state']} · 退出码 ${command['exitCode'] ?? '—'}${command['truncated'] == true ? ' · 已截断' : ''}',
+              '${const {'running': '执行中', 'completed': '已完成', 'failed': '失败', 'cancelled': '已取消', 'timed_out': '已超时', 'queued': '排队中'}[command['state']] ?? '${command['state'] ?? '未知'}'} · 退出码 ${command['exitCode'] ?? '—'}${command['truncated'] == true ? ' · 已截断' : ''}',
               style: kb.uiTextStyle(fontSize: 11.5, color: kb.codeMuted),
             ),
             children: [
@@ -1157,9 +1181,20 @@ class _AssetViewerState extends State<_AssetViewer> {
         ],
       );
     }
+    final viewport = MediaQuery.sizeOf(context);
     return AlertDialog(
       title: Text('${widget.item['fileName'] ?? '文件'}'),
-      content: SizedBox(width: 720, height: 480, child: preview),
+      content: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: (viewport.width - 48).clamp(360.0, 720.0),
+          maxHeight: (viewport.height * 0.78).clamp(280.0, 480.0),
+        ),
+        child: SizedBox(
+          width: 720,
+          height: (viewport.height * 0.78).clamp(280.0, 480.0),
+          child: preview,
+        ),
+      ),
       actions: [
         ...actions,
         ShadButton.ghost(

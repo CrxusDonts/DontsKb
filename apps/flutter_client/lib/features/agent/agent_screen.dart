@@ -102,6 +102,7 @@ class _AgentScreenState extends State<AgentScreen> {
   final AgentMessageStreamController _streamController =
       AgentMessageStreamController();
   final ShadPopoverController _modelPopover = ShadPopoverController();
+  final ShadPopoverController _usagePopover = ShadPopoverController();
   final expandedGroups = <String>{'今天'};
   final collapsedSearchGroups = <String>{};
   final memoryDrafts =
@@ -424,6 +425,7 @@ class _AgentScreenState extends State<AgentScreen> {
     quick.removeListener(_quickChanged);
     quick.dispose();
     _modelPopover.dispose();
+    _usagePopover.dispose();
     composerFocus.dispose();
     _workspaceResizeFocus.dispose();
     uploads.removeListener(_uploadsChanged);
@@ -821,34 +823,47 @@ class _AgentScreenState extends State<AgentScreen> {
       proposals += agentList(task['proposals']).length;
       materials += agentList(task['materials']).length;
     }
-    return PopupMenuButton<String>(
-      tooltip: '会话用量',
-      icon: Icon(LucideIcons.info, size: 16, color: kb.fgMuted),
-      color: kb.surface,
-      itemBuilder: (_) => <PopupMenuEntry<String>>[
-        PopupMenuItem<String>(
-          enabled: false,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Text(
-                '当前会话统计',
-                style: kb.uiTextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: kb.fg,
-                ),
-              ),
-              const SizedBox(height: 6),
-              _usageRow(kb, LucideIcons.listChecks, '任务数', '${tasks.length}'),
-              _usageRow(kb, LucideIcons.wrench, '工具调用', '$toolCalls'),
-              _usageRow(kb, LucideIcons.fileDiff, '提案数', '$proposals'),
-              _usageRow(kb, LucideIcons.bookOpen, '参考材料', '$materials'),
-            ],
-          ),
+    return ShadPopover(
+      controller: _usagePopover,
+      padding: const EdgeInsets.all(12),
+      decoration: ShadDecoration(
+        color: kb.surface,
+        shadows: kb.shadowOverlay,
+        border: ShadBorder.all(
+          radius: kb.borderRadiusCard,
+          color: kb.lineStrong,
+          width: 1,
         ),
-      ],
+      ),
+      popover: (_) => SizedBox(
+        width: 210,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              '当前会话统计',
+              style: kb.uiTextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: kb.fg,
+              ),
+            ),
+            const SizedBox(height: 8),
+            _usageRow(kb, LucideIcons.listChecks, '任务数', '${tasks.length}'),
+            _usageRow(kb, LucideIcons.wrench, '工具调用', '$toolCalls'),
+            _usageRow(kb, LucideIcons.fileDiff, '提案数', '$proposals'),
+            _usageRow(kb, LucideIcons.bookOpen, '参考材料', '$materials'),
+          ],
+        ),
+      ),
+      child: WorkspaceIconButton(
+        tooltip: '会话用量',
+        icon: LucideIcons.info,
+        size: 28,
+        iconSize: 15,
+        onPressed: _usagePopover.toggle,
+      ),
     );
   }
 
@@ -2342,7 +2357,7 @@ class _AgentScreenState extends State<AgentScreen> {
       final current = agentMap(detail['proposal']);
       if (current['id'] != id) throw StateError('提案已变更');
       if (current['kind'] == 'user_input') {
-        await showDialog<void>(
+        await showKbDialog<void>(
           context: context,
           builder: (context) => ensureAgentShadTheme(
             context,
@@ -2367,26 +2382,30 @@ class _AgentScreenState extends State<AgentScreen> {
         );
         return;
       }
-      await showDialog<void>(
+      await showKbDialog<void>(
         context: context,
-        builder: (context) => Dialog(
-          child: SizedBox(
-            width: 680,
-            height: 680,
-            child: _buildProposalReview(
-              current,
-              () => Navigator.pop(context),
-              conversationId: conversationId,
-              account: account,
-              initial: detail,
+        builder: (context) {
+          final viewport = MediaQuery.sizeOf(context);
+          return Dialog(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: (viewport.width - 48).clamp(360.0, 680.0),
+                maxHeight: (viewport.height * 0.86).clamp(400.0, 680.0),
+              ),
+              child: _buildProposalReview(
+                current,
+                () => Navigator.pop(context),
+                conversationId: conversationId,
+                account: account,
+                initial: detail,
+              ),
             ),
-          ),
-        ),
+          );
+        },
       );
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('无法加载提案：$e')));
+        showKbToast(context, '无法加载提案：$e', tone: KbStatusTone.danger);
       }
     }
   }
@@ -2654,6 +2673,7 @@ class _ContextPickerState extends State<_ContextPicker> {
       );
     }
 
+    final viewport = MediaQuery.sizeOf(context);
     return ensureAgentShadTheme(
       context,
       child: AlertDialog(
@@ -2663,8 +2683,8 @@ class _ContextPickerState extends State<_ContextPicker> {
           _ => '使用技能',
         }),
         content: SizedBox(
-          width: 480,
-          height: 420,
+          width: (viewport.width - 48).clamp(320.0, 480.0),
+          height: (viewport.height * 0.72).clamp(280.0, 420.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[

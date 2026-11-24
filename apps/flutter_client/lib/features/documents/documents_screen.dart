@@ -268,12 +268,11 @@ class DocumentsScreenState extends State<DocumentsScreen> {
       );
       if (!mounted || !isCurrent()) return;
       if (snapshot == null) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('请等待正文编辑器或附件操作完成')));
+        showKbToast(context, '请等待正文编辑器或附件操作完成', tone: KbStatusTone.warning);
         return;
       }
       current.change(title: snapshot.title, editor: snapshot.content);
-      final resolution = await showDialog<DocumentConflictResolution>(
+      final resolution = await showKbDialog<DocumentConflictResolution>(
         context: context,
         barrierDismissible: false,
         builder: (_) =>
@@ -369,7 +368,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
       snapshot = null;
     }
     if (!mounted || session != current) return;
-    await showDialog<void>(
+    await showKbDialog<void>(
       context: context,
       builder: (context) => DocumentHistoryDialog(
         api: widget.api,
@@ -388,7 +387,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     final s = session;
     if (s == null || !await canLeave()) return;
     if (!mounted) return;
-    final confirm = await showDialog<bool>(
+    final confirm = await showKbDialog<bool>(
       context: context,
       builder: (context) => DocumentDialogFrame(
         title: '恢复历史版本？',
@@ -436,7 +435,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
         '/api/v1/documents/${widget.documentId}/backlinks',
       ) as List;
       if (!mounted) return;
-      await showDialog<void>(
+      await showKbDialog<void>(
         context: context,
         builder: (context) {
           final kb = context.kb;
@@ -553,7 +552,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
           .join('\n');
       if (!mounted) return;
       if (warnings.isNotEmpty) {
-        await showDialog<void>(
+        await showKbDialog<void>(
           context: context,
           builder: (context) => DocumentDialogFrame(
             title: '导出提示',
@@ -595,7 +594,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     final api = widget.api;
     final account = widget.authenticatedScope?.call();
     if (session != current || !_isTreeScope(api, account)) return;
-    await showDialog<void>(
+    await showKbDialog<void>(
       context: context,
       builder: (context) => WorkspaceExportDialog(
         api: api,
@@ -657,7 +656,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
       }
 
       String? parentId;
-      final choice = await showDialog<bool>(
+      final choice = await showKbDialog<bool>(
         context: context,
         builder: (context) => DocumentDialogFrame(
           title: '选择保存位置',
@@ -703,7 +702,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
         sameScope: sameScope,
       );
       String? createdId;
-      await showDialog<Map<String, dynamic>>(
+      await showKbDialog<Map<String, dynamic>>(
         context: context,
         barrierDismissible: false,
         builder: (_) => HtmlEditorDialog(
@@ -764,7 +763,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
       final warnings = (preview['warnings'] as List)
           .map((w) => w['desc'])
           .join('\n');
-      final accept = await showDialog<bool>(
+      final accept = await showKbDialog<bool>(
         context: context,
         builder: (context) => DocumentDialogFrame(
           title: '导入 Markdown',
@@ -820,7 +819,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     final s = session;
     if (s == null || !await canLeave()) return;
     if (!mounted) return;
-    final accept = await showDialog<bool>(
+    final accept = await showKbDialog<bool>(
       context: context,
       builder: (context) => DocumentDialogFrame(
         title: '移到回收站？',
@@ -861,7 +860,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     }
   }
 
-  Future<void> _trash() => showDialog<void>(
+  Future<void> _trash() => showKbDialog<void>(
     context: context,
     builder: (context) => DocumentDialogFrame(
       title: '回收站',
@@ -925,8 +924,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
       }
       if (plan == null) {
         if (mounted) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(const SnackBar(content: Text('页面位置已变化，无法执行此次移动。')));
+          showKbToast(context, '页面位置已变化，无法执行此次移动。', tone: KbStatusTone.warning);
         }
       } else {
         await api.put(
@@ -966,7 +964,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
       if (index < 0) return;
       final parent = items[index].parentId;
       final excluded = excludedTreeParents(tree, id);
-      final destination = await showDialog<String>(
+      final destination = await showKbDialog<String>(
         context: context,
         builder: (context) {
           final kb = context.kb;
@@ -1099,8 +1097,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
       );
       await Clipboard.setData(ClipboardData(text: url.toString()));
       if (mounted && current()) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$label已复制')));
+        showKbToast(context, '$label已复制');
       }
     } catch (e) {
       if (current()) await _showError('无法复制$label', e);
@@ -1208,7 +1205,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
       final assets =
           await widget.api.get('/api/v1/documents/$id/attachments') as List;
       if (!mounted) return;
-      await showDialog<void>(
+      await showKbDialog<void>(
         context: context,
         builder: (dialogContext) {
           final kb = dialogContext.kb;
@@ -1383,12 +1380,10 @@ class DocumentsScreenState extends State<DocumentsScreen> {
             code != 408 &&
             code != 429;
         if (rejected) _createOperations.remove(key);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              rejected ? '新建页面失败，请检查目标后重试。' : '新建结果未确认。再次选择同一位置可重试。',
-            ),
-          ),
+        showKbToast(
+          context,
+          rejected ? '新建页面失败，请检查目标后重试。' : '新建结果未确认。再次选择同一位置可重试。',
+          tone: KbStatusTone.danger,
         );
       }
     } finally {
@@ -1410,8 +1405,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     await current.save();
     if (!mounted || session != current) return false;
     if (!current.dirty && current.status == SaveStatus.saved) return true;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('请先处理当前文档未保存的修改。')));
+    showKbToast(context, '请先处理当前文档未保存的修改。', tone: KbStatusTone.warning);
     return false;
   }
 
@@ -1435,8 +1429,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     }
     if (!mounted || session != current) return;
     if (!_containsAgentDiagram(current.confirmed.content['editor'], blockId)) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('图表已变更，请重新选择。')));
+      showKbToast(context, '图表已变更，请重新选择。', tone: KbStatusTone.warning);
       return;
     }
     widget.onAskAgentDiagram?.call(
@@ -1481,8 +1474,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     if (_editingLocked) return false;
     if (_uploading || _creating || _importing) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('请等待当前操作完成')));
+        showKbToast(context, '请等待当前操作完成', tone: KbStatusTone.warning);
       }
       return false;
     }
@@ -1490,8 +1482,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     if (s == null) return true;
     if (s.composing) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('请先完成输入法组合输入')));
+        showKbToast(context, '请先完成输入法组合输入', tone: KbStatusTone.warning);
       }
       return false;
     }
@@ -1507,8 +1498,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
           editorController.operationInProgress ||
           s.composing) {
         if (mounted) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(const SnackBar(content: Text('请等待正文编辑器或附件操作完成')));
+          showKbToast(context, '请等待正文编辑器或附件操作完成', tone: KbStatusTone.warning);
         }
         return false;
       }
@@ -1520,12 +1510,11 @@ class DocumentsScreenState extends State<DocumentsScreen> {
       }
       if (s.composing) {
         if (mounted) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(const SnackBar(content: Text('请先完成输入法组合输入')));
+          showKbToast(context, '请先完成输入法组合输入', tone: KbStatusTone.warning);
         }
         return false;
       }
-      final choice = await showDialog<String>(
+      final choice = await showKbDialog<String>(
         context: context,
         builder: (context) => DocumentDialogFrame(
           title: '文档尚未保存',
@@ -1595,7 +1584,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
         ModalRoute.of(context)?.isCurrent == false) {
       return;
     }
-    final target = await showDialog<DocumentReference>(
+    final target = await showKbDialog<DocumentReference>(
       context: context,
       builder: (_) => DocumentReferenceDialog(
         api: api,
@@ -1973,45 +1962,12 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     required bool destructive,
     required List<Widget> actions,
   }) {
-    final kb = context.kb;
-    final bg = destructive ? kb.dangerTint : kb.warningTint;
-    final border = (destructive ? kb.danger : kb.warning).withValues(
-      alpha: 0.28,
-    );
-    final fg = destructive ? kb.danger : kb.warning;
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-      child: ShadAlert.destructive(
-        decoration: ShadDecoration(
-          color: bg,
-          border: ShadBorder.all(
-            color: border,
-            width: 1,
-            radius: kb.borderRadiusCard,
-          ),
-        ),
-        icon: Icon(
-          destructive ? LucideIcons.circleAlert : LucideIcons.triangleAlert,
-          size: 16,
-          color: fg,
-        ),
-        iconPadding: const EdgeInsets.only(right: 10),
-        description: Row(
-          children: [
-            Expanded(
-              child: Text(
-                message,
-                style: kb.uiTextStyle(fontSize: 12.5, height: 1.45, color: fg),
-              ),
-            ),
-            if (actions.isNotEmpty) ...[
-              const SizedBox(width: 12),
-              Wrap(spacing: 6, runSpacing: 4, children: actions),
-            ],
-          ],
-        ),
-      ),
+    return KbBanner(
+      message: message,
+      tone: destructive ? KbStatusTone.danger : KbStatusTone.warning,
+      trailing: actions.isEmpty
+          ? null
+          : Wrap(spacing: 6, runSpacing: 4, children: actions),
     );
   }
 

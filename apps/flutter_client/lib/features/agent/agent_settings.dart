@@ -113,7 +113,7 @@ class _AgentSettingsState extends State<AgentSettings> {
     for (final entry in budgetFields.entries) {
       final value = requested[entry.key];
       entry.value.text = entry.key == 'activeMillis' && value is int
-          ? '${value / 60000}'
+          ? (value % 60000 == 0 ? '${value ~/ 60000}' : '${value / 60000}')
           : '${value ?? ''}';
     }
   }
@@ -263,11 +263,12 @@ class _AgentSettingsState extends State<AgentSettings> {
       );
     }
 
+    final viewport = MediaQuery.sizeOf(context);
     return Dialog(
       clipBehavior: Clip.antiAlias,
       child: SizedBox(
-        width: 840,
-        height: 660,
+        width: (viewport.width - 48).clamp(360.0, 840.0),
+        height: (viewport.height * 0.86).clamp(380.0, 660.0),
         child: ColoredBox(
           color: kb.paper,
           child: Column(
@@ -700,7 +701,7 @@ class _AgentSettingsState extends State<AgentSettings> {
         )
         .toList();
     Map<String, dynamic>? replacement;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showKbDialog<bool>(
       context: context,
       builder: (context) => ensureAgentShadTheme(
         context,
@@ -741,10 +742,12 @@ class _AgentSettingsState extends State<AgentSettings> {
             ),
             actions: <Widget>[
               ShadButton.ghost(
+                size: ShadButtonSize.sm,
                 onPressed: () => Navigator.pop(context, false),
                 child: const Text('取消'),
               ),
-              FilledButton(
+              ShadButton(
+                size: ShadButtonSize.sm,
                 onPressed: isDefault && replacement == null
                     ? null
                     : () => Navigator.pop(context, true),
@@ -1108,7 +1111,7 @@ class _AgentSettingsState extends State<AgentSettings> {
               ],
             ),
             subtitle: Text(
-              '${connection['endpoint']} · $status',
+              '${connection['endpoint']}',
               style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
             ),
             children: <Widget>[
@@ -1347,6 +1350,13 @@ class _AgentSettingsState extends State<AgentSettings> {
     List<Widget> actions = const <Widget>[],
   }) {
     final kb = context.kb;
+    if (widget.inline && widget.tabs.length == 1) {
+      if (actions.isEmpty) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Row(mainAxisAlignment: MainAxisAlignment.end, children: actions),
+      );
+    }
     if (widget.inline && widget.tabs.length > 1) {
       return Padding(
         padding: const EdgeInsets.only(bottom: 12),
@@ -1406,7 +1416,7 @@ class _AgentSettingsState extends State<AgentSettings> {
   }
 
   Future<void> _editSkill(Map<String, dynamic>? skill) async {
-    final saved = await showDialog<bool>(
+    final saved = await showKbDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (_) => AgentSkillEditor(api: widget.api, skill: skill),
@@ -1415,7 +1425,7 @@ class _AgentSettingsState extends State<AgentSettings> {
   }
 
   Future<void> _deleteSkill(Map<String, dynamic> skill) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showKbDialog<bool>(
       context: context,
       builder: (context) => ensureAgentShadTheme(
         context,
@@ -1424,10 +1434,12 @@ class _AgentSettingsState extends State<AgentSettings> {
           content: Text('删除「${skill['name']}」及其附带文件。'),
           actions: <Widget>[
             ShadButton.ghost(
+              size: ShadButtonSize.sm,
               onPressed: () => Navigator.pop(context, false),
               child: const Text('取消'),
             ),
             ShadButton.destructive(
+              size: ShadButtonSize.sm,
               onPressed: () => Navigator.pop(context, true),
               child: const Text('删除技能'),
             ),
@@ -1443,7 +1455,7 @@ class _AgentSettingsState extends State<AgentSettings> {
   }
 
   Future<void> _importSkill() async {
-    await showDialog<void>(
+    await showKbDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (_) => AgentSkillImport(api: widget.api),
@@ -1456,47 +1468,78 @@ class _AgentSettingsState extends State<AgentSettings> {
     List<String> labels, {
     List<String>? initial,
     Set<int> secret = const {},
+    Set<int> requiredFields = const {},
   }) async {
     final controllers = List.generate(
       labels.length,
       (i) => TextEditingController(text: initial != null ? initial[i] : ''),
     );
-    final result = await showDialog<List<String>>(
+    String? validationError;
+    final result = await showKbDialog<List<String>>(
       context: context,
       builder: (ctx) => ensureAgentShadTheme(
         ctx,
-        child: AlertDialog(
-          title: Text(title),
-          content: SizedBox(
-            width: 480,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  for (var i = 0; i < labels.length; i++)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: TextField(
-                        controller: controllers[i],
-                        obscureText: secret.contains(i),
-                        decoration: InputDecoration(labelText: labels[i]),
+        child: StatefulBuilder(
+          builder: (ctx, setDialogState) => AlertDialog(
+            title: Text(title),
+            content: SizedBox(
+              width: (MediaQuery.sizeOf(ctx).width - 48).clamp(300.0, 480.0),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    for (var i = 0; i < labels.length; i++)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: TextField(
+                          controller: controllers[i],
+                          obscureText: secret.contains(i),
+                          onChanged: (_) {
+                            if (validationError != null) {
+                              setDialogState(() => validationError = null);
+                            }
+                          },
+                          decoration: InputDecoration(labelText: labels[i]),
+                        ),
                       ),
-                    ),
-                ],
+                    if (validationError != null)
+                      Text(
+                        validationError!,
+                        style: ctx.kb.uiTextStyle(
+                          fontSize: 12.5,
+                          color: ctx.kb.danger,
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
+            actions: <Widget>[
+              ShadButton.ghost(
+                size: ShadButtonSize.sm,
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('取消'),
+              ),
+              ShadButton(
+                size: ShadButtonSize.sm,
+                onPressed: () {
+                  for (final index in requiredFields) {
+                    if (index >= 0 &&
+                        index < controllers.length &&
+                        controllers[index].text.trim().isEmpty) {
+                      setDialogState(
+                        () => validationError = '请填写${labels[index]}',
+                      );
+                      return;
+                    }
+                  }
+                  Navigator.pop(ctx, controllers.map((c) => c.text).toList());
+                },
+                child: const Text('保存'),
+              ),
+            ],
           ),
-          actions: <Widget>[
-            ShadButton.ghost(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('取消'),
-            ),
-            ShadButton(
-              onPressed: () =>
-                  Navigator.pop(ctx, controllers.map((c) => c.text).toList()),
-              child: const Text('保存'),
-            ),
-          ],
         ),
       ),
     );
@@ -1507,7 +1550,7 @@ class _AgentSettingsState extends State<AgentSettings> {
   }
 
   Future<void> _editModel(Map<String, dynamic>? profile) async {
-    await showDialog<bool>(
+    await showKbDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (_) => AgentModelEditor(api: widget.api, profile: profile),
@@ -1522,26 +1565,55 @@ class _AgentSettingsState extends State<AgentSettings> {
           ? raw.whereType<String>().toList()
           : <String>[];
       if (!mounted) return;
-      final profile = await showDialog<String>(
+      final profile = await showKbDialog<String>(
         context: context,
-        builder: (ctx) => SimpleDialog(
-          title: const Text('选择连接类型'),
-          children: <Widget>[
-            for (final p in profiles)
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(ctx, p),
-                child: Text(p),
+        builder: (ctx) => ensureAgentShadTheme(
+          ctx,
+          child: AlertDialog(
+            title: const Text('选择连接类型'),
+            content: SizedBox(
+              width: (MediaQuery.sizeOf(ctx).width - 48).clamp(280.0, 380.0),
+              child: profiles.isEmpty
+                  ? Text(
+                      '没有可用的连接类型',
+                      style: ctx.kb.uiTextStyle(
+                        fontSize: 13,
+                        color: ctx.kb.fgMuted,
+                      ),
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        for (final p in profiles)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: ShadButton.outline(
+                              size: ShadButtonSize.sm,
+                              onPressed: () => Navigator.pop(ctx, p),
+                              child: Text(p),
+                            ),
+                          ),
+                      ],
+                    ),
+            ),
+            actions: <Widget>[
+              ShadButton.ghost(
+                size: ShadButtonSize.sm,
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('取消'),
               ),
-            if (profiles.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('没有可用的连接类型'),
-              ),
-          ],
+            ],
+          ),
         ),
       );
       if (profile == null || !mounted) return;
-      final values = await _textDialog('添加连接', ['名称', '凭据（可选）'], secret: {1});
+      final values = await _textDialog(
+        '添加连接',
+        ['名称', '凭据（可选）'],
+        secret: {1},
+        requiredFields: {0},
+      );
       if (values == null || values[0].trim().isEmpty) return;
       await _mutation(
         'connection-new',
@@ -1558,7 +1630,7 @@ class _AgentSettingsState extends State<AgentSettings> {
   }
 
   Future<void> _revokeConnection(Map<String, dynamic> c) async {
-    final yes = await showDialog<bool>(
+    final yes = await showKbDialog<bool>(
       context: context,
       builder: (ctx) => ensureAgentShadTheme(
         ctx,
@@ -1567,10 +1639,12 @@ class _AgentSettingsState extends State<AgentSettings> {
           content: Text('${c['name']}'),
           actions: <Widget>[
             ShadButton.ghost(
+              size: ShadButtonSize.sm,
               onPressed: () => Navigator.pop(ctx, false),
               child: const Text('取消'),
             ),
             ShadButton.destructive(
+              size: ShadButtonSize.sm,
               onPressed: () => Navigator.pop(ctx, true),
               child: const Text('撤销'),
             ),
@@ -1719,7 +1793,7 @@ class _AgentSettingsState extends State<AgentSettings> {
     required String description,
     required String action,
   }) async =>
-      await showDialog<bool>(
+      await showKbDialog<bool>(
         context: context,
         builder: (context) => ensureAgentShadTheme(
           context,
@@ -1729,10 +1803,12 @@ class _AgentSettingsState extends State<AgentSettings> {
             scrollable: true,
             actions: <Widget>[
               ShadButton.ghost(
+                size: ShadButtonSize.sm,
                 onPressed: () => Navigator.pop(context, false),
                 child: const Text('取消'),
               ),
               ShadButton.destructive(
+                size: ShadButtonSize.sm,
                 onPressed: () => Navigator.pop(context, true),
                 child: Text(action),
               ),

@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import 'package:dontskb_client/app/workspace_shell.dart';
+import 'package:dontskb_client/app/workspace_theme.dart';
 import 'package:dontskb_client/platform/window_chrome.dart';
 import 'package:dontskb_client/ui/core/ui_core.dart';
 
@@ -182,96 +184,103 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
     final linkedDocs = captureLinkedDocuments(d);
     final entries = (d['entries'] as List? ?? []).whereType<Map>().toList();
 
-    return ColoredBox(
-      color: kb.panel,
-      child: Column(
-        children: [
-          _header(context, d, trashed: trashed, pinned: pinned),
-          Expanded(
-            child: ListView(
-              key: ValueKey('capture-detail-scroll-${d['id']}'),
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-              children: [
-                _titleSection(context, d, trashed: trashed),
-                const SizedBox(height: 16),
-                if (hasReadable) ...[
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: CaptureSegmentedControl<bool>(
-                      value: widget.linkReader,
-                      semanticLabel: '阅读模式',
-                      options: const [
-                        (
-                          value: true,
-                          label: '站内阅读',
-                          icon: LucideIcons.bookOpen,
-                        ),
-                        (
-                          value: false,
-                          label: '原始输入 / 快照',
-                          icon: LucideIcons.fileText,
-                        ),
-                      ],
-                      onChanged: widget.onToggleLinkReader,
+    return ensureKbShadTheme(
+      context,
+      child: ColoredBox(
+        color: kb.panel,
+        child: Column(
+          children: [
+            _header(context, d, trashed: trashed, pinned: pinned),
+            Expanded(
+              child: ListView(
+                key: ValueKey('capture-detail-scroll-${d['id']}'),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                children: [
+                  _titleSection(context, d, trashed: trashed),
+                  const SizedBox(height: 16),
+                  if (hasReadable) ...[
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: CaptureSegmentedControl<bool>(
+                        value: widget.linkReader,
+                        semanticLabel: '阅读模式',
+                        options: const [
+                          (
+                            value: true,
+                            label: '站内阅读',
+                            icon: LucideIcons.bookOpen,
+                          ),
+                          (
+                            value: false,
+                            label: '原始输入 / 快照',
+                            icon: LucideIcons.fileText,
+                          ),
+                        ],
+                        onChanged: widget.onToggleLinkReader,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 14),
-                ],
-                if (hasReadable && widget.linkReader && snapshot != null) ...[
-                  _markdownReader(
-                    context,
-                    snapshot['readableMarkdown'] as String,
-                  ),
-                  const SizedBox(height: 16),
-                ] else if ('${d['rawText'] ?? ''}'.trim().isNotEmpty) ...[
-                  _rawBody(context, d),
-                  const SizedBox(height: 14),
-                ],
-                if (source != null || d['sourceUrl'] != null) ...[
-                  _sourceBar(context, source, d['sourceUrl'] as String?),
-                  const SizedBox(height: 16),
-                ],
-                if (d['kind'] == 'image' && detailAssets.isNotEmpty) ...[
-                  _imageGallery(context, detailAssets, imageTitle),
-                  const SizedBox(height: 18),
-                ] else if (detailAssets.isNotEmpty) ...[
-                  for (final (index, asset) in detailAssets.indexed) ...[
-                    _assetView(context, asset, '$imageTitle · 附件 ${index + 1}'),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
                   ],
-                ],
-                if (snapshot != null ||
-                    enrichment != null ||
-                    !trashed ||
-                    d['sourceUrl'] != null) ...[
-                  _metadataCard(
-                    context,
-                    d,
-                    trashed: trashed,
-                    snapshot: snapshot,
-                    snapshotCover: snapshotCover,
-                    imageTitle: imageTitle,
-                    enrichment: enrichment,
-                  ),
+                  if (hasReadable && widget.linkReader && snapshot != null) ...[
+                    _markdownReader(
+                      context,
+                      snapshot['readableMarkdown'] as String,
+                    ),
+                    const SizedBox(height: 16),
+                  ] else if ('${d['rawText'] ?? ''}'.trim().isNotEmpty) ...[
+                    _rawBody(context, d),
+                    const SizedBox(height: 14),
+                  ],
+                  if (source != null || d['sourceUrl'] != null) ...[
+                    _sourceBar(context, source, d['sourceUrl'] as String?),
+                    const SizedBox(height: 16),
+                  ],
+                  if (d['kind'] == 'image' && detailAssets.isNotEmpty) ...[
+                    _imageGallery(context, detailAssets, imageTitle),
+                    const SizedBox(height: 18),
+                  ] else if (detailAssets.isNotEmpty) ...[
+                    for (final (index, asset) in detailAssets.indexed) ...[
+                      _assetView(
+                        context,
+                        asset,
+                        '$imageTitle · 附件 ${index + 1}',
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                  ],
+                  if (snapshot != null ||
+                      enrichment != null ||
+                      !trashed ||
+                      d['sourceUrl'] != null) ...[
+                    _metadataCard(
+                      context,
+                      d,
+                      trashed: trashed,
+                      snapshot: snapshot,
+                      snapshotCover: snapshotCover,
+                      imageTitle: imageTitle,
+                      enrichment: enrichment,
+                    ),
+                    const SizedBox(height: 20),
+                  ],
+                  if (linkedDocs.isNotEmpty) ...[
+                    _linkedDocsSection(context, linkedDocs),
+                    const SizedBox(height: 20),
+                  ],
+                  _tagsSection(context, d, trashed: trashed),
                   const SizedBox(height: 20),
+                  _entriesSection(context, entries, trashed: trashed),
                 ],
-                if (linkedDocs.isNotEmpty) ...[
-                  _linkedDocsSection(context, linkedDocs),
-                  const SizedBox(height: 20),
-                ],
-                _tagsSection(context, d, trashed: trashed),
-                const SizedBox(height: 20),
-                _entriesSection(context, entries, trashed: trashed),
-              ],
+              ),
             ),
-          ),
-          _bottomBar(
-            context,
-            trashed: trashed,
-            pinned: pinned,
-            archived: archived,
-          ),
-        ],
+            _bottomBar(
+              context,
+              trashed: trashed,
+              pinned: pinned,
+              archived: archived,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -284,78 +293,79 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
   }) {
     final kb = context.kb;
     final status = captureCardStateBadge(card);
-    return Container(
-      height: kMacTitlebarHeight,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: BoxDecoration(
-        color: kb.surface,
-        border: Border(bottom: BorderSide(color: kb.line)),
-      ),
-      child: Row(
-        children: [
-          if (widget.showBackButton) ...[
-            TextButton.icon(
-              onPressed: widget.onClose,
-              style: TextButton.styleFrom(
+    final sidebarCollapsed = WorkspaceSidebarChromeScope.isCollapsedOf(context);
+    return WindowDragArea(
+      child: Container(
+        height: kMacTitlebarHeight,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: kb.surface,
+          border: Border(bottom: BorderSide(color: kb.line)),
+        ),
+        child: Row(
+          children: [
+            if (widget.showBackButton && sidebarCollapsed) ...[
+              const MacTrafficLightSpacer(),
+              const SizedBox(width: 36),
+            ],
+            if (widget.showBackButton) ...[
+              ShadButton.ghost(
+                size: ShadButtonSize.sm,
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                minimumSize: const Size(0, 30),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-              icon: Icon(LucideIcons.arrowLeft, size: 15, color: kb.fgMuted),
-              label: Text(
-                '返回收集箱',
-                style: kb.uiTextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
-                  color: kb.fg,
+                onPressed: widget.onClose,
+                leading: Icon(
+                  LucideIcons.arrowLeft,
+                  size: 14,
+                  color: kb.fgMuted,
                 ),
+                child: const Text('返回收集箱'),
               ),
+              const SizedBox(width: 6),
+            ],
+            Icon(captureKindIcon(card['kind']), size: 14, color: kb.fgMuted),
+            const SizedBox(width: 6),
+            KbStatusPill(label: status.label, tone: status.tone),
+            if (pinned && !trashed) ...[
+              const SizedBox(width: 6),
+              Icon(LucideIcons.pin, size: 13, color: kb.primary),
+            ],
+            const Spacer(),
+            IconButton(
+              onPressed: widget.hasPrevious && !widget.busy
+                  ? widget.onPrevious
+                  : null,
+              icon: const Icon(LucideIcons.chevronLeft, size: 16),
+              tooltip: '上一张卡片 (K)',
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+              padding: EdgeInsets.zero,
             ),
-            const SizedBox(width: 6),
+            IconButton(
+              onPressed: widget.hasNext && !widget.busy ? widget.onNext : null,
+              icon: const Icon(LucideIcons.chevronRight, size: 16),
+              tooltip: '下一张卡片 (J)',
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+              padding: EdgeInsets.zero,
+            ),
+            IconButton(
+              onPressed: widget.onCopyMarkdown,
+              icon: const Icon(LucideIcons.copy, size: 15),
+              tooltip: '复制 Markdown',
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+              padding: EdgeInsets.zero,
+            ),
+            IconButton(
+              onPressed: widget.onClose,
+              icon: const Icon(LucideIcons.x, size: 16),
+              tooltip: '关闭详情',
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+              padding: EdgeInsets.zero,
+            ),
           ],
-          Icon(captureKindIcon(card['kind']), size: 14, color: kb.fgMuted),
-          const SizedBox(width: 6),
-          KbStatusPill(label: status.label, tone: status.tone),
-          if (pinned && !trashed) ...[
-            const SizedBox(width: 6),
-            Icon(LucideIcons.pin, size: 13, color: kb.primary),
-          ],
-          const Spacer(),
-          IconButton(
-            onPressed: widget.hasPrevious && !widget.busy
-                ? widget.onPrevious
-                : null,
-            icon: const Icon(LucideIcons.chevronLeft, size: 16),
-            tooltip: '上一张卡片 (K)',
-            visualDensity: VisualDensity.compact,
-            constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-            padding: EdgeInsets.zero,
-          ),
-          IconButton(
-            onPressed: widget.hasNext && !widget.busy ? widget.onNext : null,
-            icon: const Icon(LucideIcons.chevronRight, size: 16),
-            tooltip: '下一张卡片 (J)',
-            visualDensity: VisualDensity.compact,
-            constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-            padding: EdgeInsets.zero,
-          ),
-          IconButton(
-            onPressed: widget.onCopyMarkdown,
-            icon: const Icon(LucideIcons.copy, size: 15),
-            tooltip: '复制 Markdown',
-            visualDensity: VisualDensity.compact,
-            constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-            padding: EdgeInsets.zero,
-          ),
-          IconButton(
-            onPressed: widget.onClose,
-            icon: const Icon(LucideIcons.x, size: 16),
-            tooltip: '关闭详情',
-            visualDensity: VisualDensity.compact,
-            constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-            padding: EdgeInsets.zero,
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -548,106 +558,109 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
         border: Border.all(color: kb.line),
       ),
       child: SelectionArea(
-        child: GptMarkdown(
-          markdown,
-          isStreaming: false,
-          style: kb.uiTextStyle(fontSize: 14, height: 1.8, color: kb.fg),
-          onLinkTap: (url, _) {
-            if (captureHttpUri(url) case final uri?) {
-              widget.onOpenLink(uri);
-            }
-          },
-          imageBuilder: (context, imageUrl, width, height) => Container(
-            margin: const EdgeInsets.symmetric(vertical: 6),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: kb.subtle,
-              borderRadius: kb.borderRadiusMenuItem,
-              border: Border.all(color: kb.line),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(LucideIcons.image, size: 13, color: kb.fgMuted),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    imageUrl.isEmpty ? '图片' : imageUrl,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          codeBuilder: (context, name, code, closed) => Container(
-            margin: const EdgeInsets.symmetric(vertical: 8),
-            decoration: BoxDecoration(
-              color: kb.codeBg,
-              borderRadius: kb.borderRadiusSurface,
-              border: Border.all(color: kb.codeHead),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(
-                  color: kb.codeHead,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  child: Row(
-                    children: [
-                      Text(
-                        name.isEmpty ? 'text' : name,
-                        style: kb.monoTextStyle(
-                          fontSize: 11.5,
-                          color: kb.codeMuted,
-                        ),
-                      ),
-                      const Spacer(),
-                      MouseRegion(
-                        cursor: SystemMouseCursors.click,
-                        child: GestureDetector(
-                          onTap: () => widget.onCopyCodeBlock(code),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                LucideIcons.copy,
-                                size: 12,
-                                color: kb.codeMuted,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                '复制',
-                                style: kb.uiTextStyle(
-                                  fontSize: 11.5,
-                                  color: kb.codeMuted,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.all(12),
-                  child: Text(
-                    code,
-                    style: kb.monoTextStyle(
-                      fontSize: 12.5,
-                      height: 1.55,
-                      color: kb.codeFg,
+        child: GptMarkdownTheme(
+          gptThemeData: kbGptMarkdownTheme(kb),
+          child: GptMarkdown(
+            markdown,
+            isStreaming: false,
+            style: kb.uiTextStyle(fontSize: 14, height: 1.8, color: kb.fg),
+            onLinkTap: (url, _) {
+              if (captureHttpUri(url) case final uri?) {
+                widget.onOpenLink(uri);
+              }
+            },
+            imageBuilder: (context, imageUrl, width, height) => Container(
+              margin: const EdgeInsets.symmetric(vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: kb.subtle,
+                borderRadius: kb.borderRadiusMenuItem,
+                border: Border.all(color: kb.line),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(LucideIcons.image, size: 13, color: kb.fgMuted),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      imageUrl.isEmpty ? '图片' : imageUrl,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
+            ),
+            codeBuilder: (context, name, code, closed) => Container(
+              margin: const EdgeInsets.symmetric(vertical: 8),
+              decoration: BoxDecoration(
+                color: kb.codeBg,
+                borderRadius: kb.borderRadiusSurface,
+                border: Border.all(color: kb.codeHead),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    color: kb.codeHead,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    child: Row(
+                      children: [
+                        Text(
+                          name.isEmpty ? 'text' : name,
+                          style: kb.monoTextStyle(
+                            fontSize: 11.5,
+                            color: kb.codeMuted,
+                          ),
+                        ),
+                        const Spacer(),
+                        MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: GestureDetector(
+                            onTap: () => widget.onCopyCodeBlock(code),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  LucideIcons.copy,
+                                  size: 12,
+                                  color: kb.codeMuted,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  '复制',
+                                  style: kb.uiTextStyle(
+                                    fontSize: 11.5,
+                                    color: kb.codeMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.all(12),
+                    child: Text(
+                      code,
+                      style: kb.monoTextStyle(
+                        fontSize: 12.5,
+                        height: 1.55,
+                        color: kb.codeFg,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -730,7 +743,7 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                       Expanded(
                         child: Text(
                           snapshot != null
-                              ? '网页快照：${snapshot['status'] ?? '未知'}'
+                              ? '网页快照：${_captureBackendStatusLabel(snapshot['status'])}'
                               : '网页快照',
                           style: kb.uiTextStyle(
                             fontSize: 12.5,
@@ -810,7 +823,7 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                         child: Text(
                           enrichment == null
                               ? '暂无 AI 摘要'
-                              : 'AI 理解：${enrichment['status'] ?? '未知'}',
+                              : 'AI 理解：${_captureBackendStatusLabel(enrichment['status'])}',
                           style: kb.uiTextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
@@ -1604,3 +1617,15 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
     );
   }
 }
+
+String _captureBackendStatusLabel(Object? raw) => switch (raw) {
+  'ready' => '已就绪',
+  'pending' => '处理中',
+  'queued' => '排队中',
+  'processing' || 'running' => '处理中',
+  'succeeded' || 'completed' => '已完成',
+  'failed' || 'error' => '失败',
+  'skipped' => '已跳过',
+  'unavailable' => '不可用',
+  _ => '未知',
+};
