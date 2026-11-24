@@ -1,0 +1,302 @@
+name: Build Flutter macOS
+
+on:
+  push:
+    tags: ['flutter-macos-v*']
+  workflow_dispatch:
+    inputs:
+      signed:
+        description: 'Sign, notarize and staple DMG/app using configured Apple secrets'
+        type: boolean
+        default: true
+      publish_release:
+        description: 'Also publish a GitHub pre-release for this commit'
+        type: boolean
+        default: false
+
+concurrency:
+  group: flutter-macos-build-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      DONTSKB_DESKTOP_API_ORIGIN: ${{ vars.DONTSKB_DESKTOP_API_ORIGIN || 'https://kb.ddonts.com' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22.23.1'
+      - name: Install pinned Flutter SDK
+        shell: bash
+        run: |
+          version="$(cat apps/flutter_client/.flutter-version)"
+          architecture="$(uname -m)"
+          if [[ "$architecture" == "x86_64" ]]; then architecture=x64; fi
+          manifest="$RUNNER_TEMP/flutter-macos-releases.json"
+          archive="$RUNNER_TEMP/flutter-macos.zip"
+          curl --fail --silent --show-error --retry 2 --location \
+            https://storage.googleapis.com/flutter_infra_release/releases/releases_macos.json \
+            --output "$manifest"
+          read -r url checksum < <(python3 - "$manifest" "$version" "$architecture" <<'PY'
+          import json
+          import sys
+
+          with open(sys.argv[1], encoding="utf-8") as source:
+              manifest = json.load(source)
+          release = next(
+              record for record in manifest["releases"]
+              if record["channel"] == "stable"
+              and record["version"] == sys.argv[2]
+              and record.get("dart_sdk_arch") == sys.argv[3]
+          )
+          print(f'{manifest["base_url"]}/{release["archive"]} {release["sha256"]}')
+          PY
+          )
+          curl --fail --silent --show-error --retry 2 --location "$url" --output "$archive"
+          printf '%s  %s\n' "$checksum" "$archive" | shasum -a 256 -c -
+          ditto -x -k "$archive" "$RUNNER_TEMP/dontskb-sdk"
+          printf '%s\n' "$RUNNER_TEMP/dontskb-sdk/flutter/bin" >> "$GITHUB_PATH"
+      - name: Resolve version and validate tag
+        id: meta
+        env:
+          RELEASE_REF: ${{ github.ref_name }}
+          GITHUB_REF_FULL: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          version="$(python3 - <<'PY'
+          import pathlib, re
+          text = pathlib.Path('apps/flutter_client/pubspec.yaml').read_text(encoding='utf-8')
+          match = re.search(r'^version:\s*([0-9]+\.[0-9]+\.[0-9]+)(?:\+[0-9]+)?\s*$', text, re.M)
+          assert match, 'Could not parse version in apps/flutter_client/pubspec.yaml'
+          print(match.group(1))
+          PY
+          )"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF_FULL" == refs/tags/flutter-macos-v* ]]; then
+            if [[ "$RELEASE_REF" != "flutter-macos-v$version" ]]; then
+              echo "Tag $RELEASE_REF does not match pubspec version flutter-macos-v$version" >&2
+              exit 1
+            fi
+          fi
+      - name: Build bundled editor and blog preview
+        run: |
+          corepack enable
+          corepack pnpm install --frozen-lockfile
+          corepack pnpm --filter @dontskb/editor-host check
+          corepack pnpm --filter @dontskb/editor-host build
+          corepack pnpm --filter @dontskb/blog build:desktop-preview
+      - name: Verify and build Flutter macOS release
+        working-directory: apps/flutter_client
+        run: |
+          xcodebuild -version
+          flutter --version
+          flutter pub get --enforce-lockfile
+          dart format --output=none --set-exit-if-changed lib test integration_test pigeons
+          flutter analyze --no-pub
+          flutter test --no-pub test
+          flutter build macos --release --no-pub --dart-define=DONTSKB_API_ORIGIN="$DONTSKB_DESKTOP_API_ORIGIN"
+      - name: Import Developer ID signing certificate
+        if: ${{ inputs.signed || startsWith(github.ref, 'refs/tags/flutter-macos-v') }}
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_TEAM_ID; do
+            if [ -z "${!name}" ]; then echo "Missing required setting: $name"; exit 1; fi
+          done
+          dt_kc_pass="$(openssl rand -base64 32)"
+          echo "::add-mask::$dt_kc_pass"
+          dt_keychain="$RUNNER_TEMP/dontskb-signing.keychain-db"
+          dt_p12="$RUNNER_TEMP/dontskb-certificate.p12"
+          rm -f "$dt_keychain" "$dt_p12"
+          trap 'rm -f "$dt_p12"' EXIT
+          security create-keychain -p "$dt_kc_pass" "$dt_keychain"
+          security set-keychain-settings -lut 21600 "$dt_keychain"
+          security unlock-keychain -p "$dt_kc_pass" "$dt_keychain"
+          printf 'DONTSKB_SIGNING_KEYCHAIN=%s\n' "$dt_keychain" >> "$GITHUB_ENV"
+
+          dt_xcode_dev="$(xcode-select -p)"
+          dt_g2=''
+          for dt_candidate in \
+            "$dt_xcode_dev/../SharedFrameworks/DVTFoundation.framework/Versions/A/Resources/DeveloperIDCA-G2.cer" \
+            "$dt_xcode_dev/../SharedFrameworks/AssetRuntime/DVTFoundation.framework/Versions/A/Resources/DeveloperIDCA-G2.cer"; do
+            if [[ -f "$dt_candidate" ]]; then
+              dt_g2="$dt_candidate"
+              break
+            fi
+          done
+          if [[ -n "$dt_g2" ]]; then
+            dt_g2_sha="$(shasum -a 256 "$dt_g2")"
+            if [[ "${dt_g2_sha%% *}" != 'f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a' ]]; then
+              echo 'Unexpected DeveloperIDCA-G2.cer checksum.' >&2
+              exit 1
+            fi
+            security import "$dt_g2" -k "$dt_keychain"
+          elif ! security find-certificate -c 'Developer ID Certification Authority' /Library/Keychains/System.keychain >/dev/null 2>&1; then
+            echo 'Developer ID G2 intermediate certificate not found in Xcode or System keychain.' >&2
+            exit 1
+          fi
+
+          python3 -c 'import base64, os, pathlib, sys; pathlib.Path(sys.argv[1]).write_bytes(base64.b64decode(os.environ["APPLE_CERTIFICATE"]))' "$dt_p12"
+          chmod 600 "$dt_p12"
+          security import "$dt_p12" -k "$dt_keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          rm -f "$dt_p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$dt_kc_pass" "$dt_keychain" >/dev/null
+
+          dt_existing=()
+          while IFS= read -r dt_line; do
+            dt_line="${dt_line#"${dt_line%%[![:space:]]*}"}"
+            dt_line="${dt_line%\"}"
+            dt_line="${dt_line#\"}"
+            [[ -n "$dt_line" && "$dt_line" != "$dt_keychain" ]] && dt_existing+=("$dt_line")
+          done < <(security list-keychains -d user)
+          security list-keychains -d user -s "$dt_keychain" ${dt_existing[@]+"${dt_existing[@]}"}
+          security find-identity -v -p codesigning "$dt_keychain" | grep -F -q "$APPLE_SIGNING_IDENTITY"
+          security find-identity -v -p codesigning "$dt_keychain" | grep -F -q "($APPLE_TEAM_ID)"
+      - name: Sign, notarize and package DMG and ZIP
+        if: ${{ inputs.signed || startsWith(github.ref, 'refs/tags/flutter-macos-v') }}
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          for name in APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            if [ -z "${!name}" ]; then echo "Missing required setting: $name"; exit 1; fi
+          done
+          out_dir="$RUNNER_TEMP/flutter-macos-artifacts"
+          rm -rf "$out_dir"
+          mkdir -p "$out_dir"
+          dmg_name="DontsKb-Flutter-${VERSION}-macos.dmg"
+          zip_name="DontsKb-Flutter-${VERSION}-macos.zip"
+          source_app="apps/flutter_client/build/macos/Build/Products/Release/DontsKb Flutter.app"
+
+          apps/flutter_client/scripts/sign_macos.sh "$source_app" "$out_dir/$dmg_name" "$APPLE_SIGNING_IDENTITY"
+
+          xcrun notarytool submit "$out_dir/$dmg_name" \
+            --apple-id "$APPLE_ID" \
+            --password "$APPLE_PASSWORD" \
+            --team-id "$APPLE_TEAM_ID" \
+            --wait --timeout 30m
+          xcrun stapler staple "$out_dir/$dmg_name"
+          xcrun stapler validate "$out_dir/$dmg_name"
+
+          mount_dir="$RUNNER_TEMP/flutter-dmg-mount"
+          app_stage="$RUNNER_TEMP/flutter-app-stage"
+          rm -rf "$mount_dir" "$app_stage"
+          mkdir -p "$mount_dir" "$app_stage"
+          trap 'hdiutil detach "$mount_dir" -quiet >/dev/null 2>&1 || true; rm -rf "$app_stage"' EXIT
+          hdiutil attach "$out_dir/$dmg_name" -nobrowse -readonly -mountpoint "$mount_dir"
+          ditto "$mount_dir/DontsKb Flutter.app" "$app_stage/DontsKb Flutter.app"
+          hdiutil detach "$mount_dir" -quiet
+
+          signed_app="$app_stage/DontsKb Flutter.app"
+          codesign --verify --deep --strict --verbose=2 "$signed_app"
+          if ! xcrun stapler staple "$signed_app"; then
+            tmp_zip="$RUNNER_TEMP/flutter-app-notary.zip"
+            rm -f "$tmp_zip"
+            ditto -c -k --sequesterRsrc --keepParent "$signed_app" "$tmp_zip"
+            xcrun notarytool submit "$tmp_zip" \
+              --apple-id "$APPLE_ID" \
+              --password "$APPLE_PASSWORD" \
+              --team-id "$APPLE_TEAM_ID" \
+              --wait --timeout 30m
+            rm -f "$tmp_zip"
+            xcrun stapler staple "$signed_app"
+          fi
+          xcrun stapler validate "$signed_app"
+          spctl --assess --type execute --verbose=4 "$signed_app"
+          ditto -c -k --sequesterRsrc --keepParent "$signed_app" "$out_dir/$zip_name"
+      - name: Package unsigned DMG and ZIP
+        if: ${{ !inputs.signed && !startsWith(github.ref, 'refs/tags/flutter-macos-v') }}
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          out_dir="$RUNNER_TEMP/flutter-macos-artifacts"
+          stage="$RUNNER_TEMP/flutter-unsigned-stage"
+          rm -rf "$out_dir" "$stage"
+          mkdir -p "$out_dir" "$stage"
+          trap 'rm -rf "$stage"' EXIT
+          source_app="apps/flutter_client/build/macos/Build/Products/Release/DontsKb Flutter.app"
+          dmg_name="DontsKb-Flutter-${VERSION}-macos-unsigned.dmg"
+          zip_name="DontsKb-Flutter-${VERSION}-macos-unsigned.zip"
+
+          ditto "$source_app" "$stage/DontsKb Flutter.app"
+          ln -s /Applications "$stage/Applications"
+          hdiutil create -volname 'DontsKb Flutter' -srcfolder "$stage" -format UDZO "$out_dir/$dmg_name"
+          ditto -c -k --sequesterRsrc --keepParent "$source_app" "$out_dir/$zip_name"
+      - name: Compute checksums
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/flutter-macos-artifacts"
+          shasum -a 256 ./* > SHA256SUMS
+          shasum -a 256 -c SHA256SUMS
+          ls -lh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: dontskb-flutter-macos-${{ (inputs.signed || startsWith(github.ref, 'refs/tags/flutter-macos-v')) && 'signed' || 'unsigned' }}-${{ github.sha }}
+          path: ${{ runner.temp }}/flutter-macos-artifacts/*
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+      - name: Publish GitHub Release
+        if: ${{ inputs.publish_release || startsWith(github.ref, 'refs/tags/flutter-macos-v') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          GITHUB_REF_FULL: ${{ github.ref }}
+          RELEASE_REF: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN"
+          out_dir="$RUNNER_TEMP/flutter-macos-artifacts"
+          short_sha="${GITHUB_SHA::9}"
+          if [[ "$GITHUB_REF_FULL" == refs/tags/flutter-macos-v* ]]; then
+            tag="$RELEASE_REF"
+            prerelease_flag=()
+            title="DontsKb Flutter macOS $VERSION"
+          else
+            tag="flutter-macos-v${VERSION}-${short_sha}"
+            prerelease_flag=(--prerelease)
+            title="DontsKb Flutter macOS $VERSION ($short_sha)"
+          fi
+          cat > "$RUNNER_TEMP/flutter-release-notes.md" <<EOF
+          DontsKb Flutter macOS 客户端 ${VERSION}（最低 macOS 14.4），连接 ${DONTSKB_DESKTOP_API_ORIGIN}。
+
+          - 含签名公证安装包 \`.dmg\` 与应用归档 \`.zip\`（详见 \`SHA256SUMS\`）。
+          - 源代码：${GITHUB_REPOSITORY}，提交 ${GITHUB_SHA}。
+          EOF
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            test "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
+            gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$title" --notes-file "$RUNNER_TEMP/flutter-release-notes.md"
+          else
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --latest=false "${prerelease_flag[@]}" --title "$title" --notes-file "$RUNNER_TEMP/flutter-release-notes.md"
+          fi
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber "$out_dir"/*
+          check_dir="$RUNNER_TEMP/flutter-release-check"
+          rm -rf "$check_dir"
+          mkdir -p "$check_dir"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$check_dir"
+          (cd "$check_dir" && shasum -a 256 -c SHA256SUMS)
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false
+      - name: Clean up signing keychain
+        if: ${{ always() && (inputs.signed || startsWith(github.ref, 'refs/tags/flutter-macos-v')) }}
+        run: |
+          if [[ -n "${DONTSKB_SIGNING_KEYCHAIN:-}" ]]; then
+            security delete-keychain "$DONTSKB_SIGNING_KEYCHAIN" 2>/dev/null || true
+          fi
+          rm -f "$RUNNER_TEMP/dontskb-certificate.p12"
