@@ -284,7 +284,7 @@ jobs:
             test "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
             gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$title" --notes-file "$RUNNER_TEMP/flutter-release-notes.md"
           else
-            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --latest=false "${prerelease_flag[@]}" --title "$title" --notes-file "$RUNNER_TEMP/flutter-release-notes.md"
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --latest=false ${prerelease_flag[@]+"${prerelease_flag[@]}"} --title "$title" --notes-file "$RUNNER_TEMP/flutter-release-notes.md"
           fi
           gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber "$out_dir"/*
           check_dir="$RUNNER_TEMP/flutter-release-check"
