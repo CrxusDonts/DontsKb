@@ -89,6 +89,7 @@ let blockLinksEnabled = false;
 let referencePreviewEnabled = false;
 let blockHighlight: ReturnType<typeof setTimeout> | undefined;
 let openStabilizeTimer: ReturnType<typeof setTimeout> | undefined;
+let openStabilizeFrame: number | undefined;
 let pendingUpdate: ReturnType<typeof setTimeout> | undefined;
 let suppressUpdates = false;
 let lastPublishedContentJson = '';
@@ -165,8 +166,18 @@ function publishDocument(): void {
   emit('changed', { content, sequence: ++sequence });
 }
 
+function clearOpenStabilizers(): void {
+  clearTimeout(openStabilizeTimer);
+  openStabilizeTimer = undefined;
+  if (openStabilizeFrame !== undefined && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(openStabilizeFrame);
+  }
+  openStabilizeFrame = undefined;
+}
+
 function scheduleDocument(): void {
-  if (suppressUpdates) return;
+  if (!editor || suppressUpdates || isComposing) return;
+  if (JSON.stringify(editor.getJSON()) === lastPublishedContentJson) return;
   clearTimeout(pendingUpdate);
   pendingUpdate = setTimeout(publishDocument, 45);
 }
@@ -796,8 +807,7 @@ window.dontskbReceive = message => {
       const content = repairMissingBlockIds(parseEditorDocument(message.content));
       clearTimeout(pendingUpdate);
       pendingUpdate = undefined;
-      clearTimeout(openStabilizeTimer);
-      openStabilizeTimer = undefined;
+      clearOpenStabilizers();
       clearTimeout(blockHighlight);
       findReplace.close();
       blockToolbar.close();
@@ -849,8 +859,8 @@ window.dontskbReceive = message => {
           htmlBridge.dropExtension(),
         ],
         editable: !readOnly,
-        onUpdate: () => {
-          if (!suppressUpdates) scheduleDocument();
+        onUpdate: ({ transaction }) => {
+          if (!suppressUpdates && transaction.docChanged) scheduleDocument();
           updateMenu();
         },
         onSelectionUpdate: updateMenu,
@@ -867,16 +877,30 @@ window.dontskbReceive = message => {
       syncTitleEditability();
       resizeTitle();
       if (format) format.hidden = readOnly;
-      openStabilizeTimer = setTimeout(() => {
-        openStabilizeTimer = undefined;
-        if (session !== openedSession || !editor) return;
-        suppressUpdates = false;
+      let finished = false;
+      const finishOpen = () => {
+        if (finished || session !== openedSession || !editor) return;
+        finished = true;
+        clearOpenStabilizers();
         lastPublishedContentJson = JSON.stringify(editor.getJSON());
-      }, 0);
-      emit('opened');
+        suppressUpdates = false;
+        emit('opened');
+      };
+      const afterCreate = () => {
+        if (finished || session !== openedSession || !editor) return;
+        clearOpenStabilizers();
+        if (typeof requestAnimationFrame === 'function') {
+          openStabilizeFrame = requestAnimationFrame(finishOpen);
+        }
+        openStabilizeTimer = setTimeout(finishOpen, 48);
+      };
+      if (editor.isInitialized) {
+        afterCreate();
+      } else {
+        editor.on('create', afterCreate);
+      }
     } catch {
-      clearTimeout(openStabilizeTimer);
-      openStabilizeTimer = undefined;
+      clearOpenStabilizers();
       suppressUpdates = false;
       session = message.session;
       titleInput.hidden = true;

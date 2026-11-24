@@ -161,6 +161,12 @@ ShadThemeData workspaceShadTheme(Brightness brightness) {
     borderRadius: tokens.borderRadiusMenuItem,
   );
 
+  final buttonTextStyle = tokens.uiTextStyle(
+    fontSize: 12.5,
+    fontWeight: FontWeight.w500,
+    height: 1.25,
+  );
+
   return ShadThemeData(
     brightness: brightness,
     colorScheme: scheme,
@@ -180,6 +186,7 @@ ShadThemeData workspaceShadTheme(Brightness brightness) {
       hoverBackgroundColor: tokens.primaryHover,
       foregroundColor: tokens.onPrimary,
       hoverForegroundColor: tokens.onPrimary,
+      textStyle: buttonTextStyle,
       decoration: ShadDecoration(
         border: ShadBorder.all(radius: tokens.borderRadiusControl, width: 0),
       ),
@@ -189,6 +196,7 @@ ShadThemeData workspaceShadTheme(Brightness brightness) {
       hoverBackgroundColor: tokens.subtle,
       foregroundColor: tokens.fg,
       hoverForegroundColor: tokens.fg,
+      textStyle: buttonTextStyle,
       decoration: ShadDecoration(
         border: ShadBorder.all(
           radius: tokens.borderRadiusControl,
@@ -202,6 +210,7 @@ ShadThemeData workspaceShadTheme(Brightness brightness) {
       hoverBackgroundColor: Color.alphaBlend(tokens.hover, tokens.surface),
       foregroundColor: tokens.fg,
       hoverForegroundColor: tokens.fg,
+      textStyle: buttonTextStyle,
       decoration: ShadDecoration(
         border: ShadBorder.all(
           radius: tokens.borderRadiusControl,
@@ -214,6 +223,7 @@ ShadThemeData workspaceShadTheme(Brightness brightness) {
       hoverBackgroundColor: tokens.hover,
       foregroundColor: tokens.fg,
       hoverForegroundColor: tokens.fg,
+      textStyle: buttonTextStyle,
       decoration: ShadDecoration(
         border: ShadBorder.all(radius: tokens.borderRadiusControl, width: 0),
       ),
@@ -223,6 +233,7 @@ ShadThemeData workspaceShadTheme(Brightness brightness) {
       hoverBackgroundColor: tokens.danger.withValues(alpha: 0.9),
       foregroundColor: tokens.onPrimary,
       hoverForegroundColor: tokens.onPrimary,
+      textStyle: buttonTextStyle,
       decoration: ShadDecoration(
         border: ShadBorder.all(radius: tokens.borderRadiusControl, width: 0),
       ),
@@ -233,8 +244,8 @@ ShadThemeData workspaceShadTheme(Brightness brightness) {
         padding: EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       ),
       sm: ShadButtonSizeTheme(
-        height: 28,
-        padding: EdgeInsets.symmetric(horizontal: 10),
+        height: 30,
+        padding: EdgeInsets.symmetric(horizontal: 11),
       ),
       lg: ShadButtonSizeTheme(
         height: 40,
@@ -683,7 +694,14 @@ ThemeData workspaceTheme(Brightness brightness) {
       isDense: true,
       filled: true,
       fillColor: tokens.surface,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
       hintStyle: tokens.uiTextStyle(fontSize: 13, color: tokens.fgFaint),
+      labelStyle: tokens.uiTextStyle(fontSize: 13, color: tokens.fgMuted),
+      floatingLabelStyle: tokens.uiTextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w500,
+        color: tokens.fgMuted,
+      ),
       border: border,
       enabledBorder: border,
       focusedBorder: border.copyWith(

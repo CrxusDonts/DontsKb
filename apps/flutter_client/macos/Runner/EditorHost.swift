@@ -4,6 +4,7 @@ import WebKit
 
 final class EditorHost: NSObject, FlutterPlatformViewFactory, EditorPlatformApi {
   private let webViews = NSMapTable<NSNumber, WKWebView>(keyOptions: .strongMemory, valueOptions: .weakMemory)
+  private let containers = NSMapTable<NSNumber, EditorContainerView>(keyOptions: .strongMemory, valueOptions: .weakMemory)
   private let flutter: EditorFlutterApi
   private let entry: URL?
 
@@ -15,28 +16,65 @@ final class EditorHost: NSObject, FlutterPlatformViewFactory, EditorPlatformApi 
     EditorPlatformApiSetup.setUp(binaryMessenger: messenger, api: self)
   }
 
+  func createArgsCodec() -> (FlutterMessageCodec & NSObjectProtocol)? {
+    FlutterStandardMessageCodec.sharedInstance()
+  }
+
   func create(withViewIdentifier viewId: Int64, arguments args: Any?) -> NSView {
     guard let entry, FileManager.default.fileExists(atPath: entry.path) else {
       return NSTextField(labelWithString: "编辑器资源缺失，请重新安装应用。")
     }
 
-    let receiver = EditorMessageReceiver(entry: entry) { [weak self] json in
-      self?.flutter.receive(viewId: viewId, json: json) { _ in }
+    let themeArg = (args as? [String: Any])?["theme"] as? String
+    let isDark = switch themeArg {
+    case "dark": true
+    case "light": false
+    default: NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
     }
+
+    let container = EditorContainerView(dark: isDark)
+    let receiver = EditorMessageReceiver(
+      entry: entry,
+      receive: { [weak self] json in
+        self?.flutter.receive(viewId: viewId, json: json) { _ in }
+      },
+      reveal: { [weak container] in
+        container?.reveal()
+      }
+    )
     let configuration = WKWebViewConfiguration()
     configuration.websiteDataStore = .nonPersistent()
     configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
+    configuration.userContentController.addUserScript(WKUserScript(
+      source: "document.documentElement.dataset.theme = '\(isDark ? "dark" : "light")';",
+      injectionTime: .atDocumentStart,
+      forMainFrameOnly: true
+    ))
     configuration.userContentController.add(receiver, name: "editor")
     let view = WKWebView(frame: .zero, configuration: configuration)
+    view.setValue(false, forKey: "drawsBackground")
+    view.underPageBackgroundColor = EditorContainerView.paperColor(dark: isDark)
+    view.wantsLayer = true
+    view.layer?.backgroundColor = NSColor.clear.cgColor
+    view.alphaValue = 0
     view.navigationDelegate = receiver
+    container.attach(webView: view)
     webViews.setObject(view, forKey: NSNumber(value: viewId))
+    containers.setObject(container, forKey: NSNumber(value: viewId))
     view.loadFileURL(entry, allowingReadAccessTo: entry.deletingLastPathComponent())
-    return view
+    return container
   }
 
   func send(viewId: Int64, json: String) throws {
     guard let view = webViews.object(forKey: NSNumber(value: viewId)) else {
       throw PigeonError(code: "editor_unavailable", message: nil, details: nil)
+    }
+    if json.contains("\"appearance\""),
+       let data = json.data(using: .utf8),
+       let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+       payload["type"] as? String == "appearance",
+       let theme = payload["theme"] as? String {
+      containers.object(forKey: NSNumber(value: viewId))?.updateTheme(dark: theme == "dark")
     }
     view.callAsyncJavaScript(
       "window.dontskbReceive?.(JSON.parse(payload));",
@@ -106,13 +144,70 @@ final class EditorHost: NSObject, FlutterPlatformViewFactory, EditorPlatformApi 
   }
 }
 
+private final class EditorContainerView: NSView {
+  private weak var webView: WKWebView?
+  private var revealed = false
+
+  static func paperColor(dark: Bool) -> NSColor {
+    if dark {
+      return NSColor(srgbRed: 0x19 / 255.0, green: 0x17 / 255.0, blue: 0x15 / 255.0, alpha: 1.0)
+    }
+    return NSColor(srgbRed: 0xFA / 255.0, green: 0xF8 / 255.0, blue: 0xF5 / 255.0, alpha: 1.0)
+  }
+
+  init(dark: Bool) {
+    super.init(frame: .zero)
+    wantsLayer = true
+    layer?.backgroundColor = Self.paperColor(dark: dark).cgColor
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { return nil }
+
+  func attach(webView: WKWebView) {
+    self.webView = webView
+    webView.translatesAutoresizingMaskIntoConstraints = true
+    webView.frame = bounds
+    webView.autoresizingMask = [.width, .height]
+    addSubview(webView)
+  }
+
+  func updateTheme(dark: Bool) {
+    let apply = {
+      let color = Self.paperColor(dark: dark)
+      self.layer?.backgroundColor = color.cgColor
+      self.webView?.underPageBackgroundColor = color
+    }
+    if Thread.isMainThread {
+      apply()
+    } else {
+      DispatchQueue.main.async(execute: apply)
+    }
+  }
+
+  func reveal() {
+    let apply = {
+      guard !self.revealed else { return }
+      self.revealed = true
+      self.webView?.alphaValue = 1
+    }
+    if Thread.isMainThread {
+      apply()
+    } else {
+      DispatchQueue.main.async(execute: apply)
+    }
+  }
+}
+
 private final class EditorMessageReceiver: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
   private let trustedEntry: URL
   private let receive: (String) -> Void
+  private let reveal: () -> Void
 
-  init(entry: URL, receive: @escaping (String) -> Void) {
+  init(entry: URL, receive: @escaping (String) -> Void, reveal: @escaping () -> Void) {
     trustedEntry = entry.resolvingSymlinksInPath().standardizedFileURL
     self.receive = receive
+    self.reveal = reveal
   }
 
   private func isTrusted(_ url: URL?) -> Bool {
@@ -127,6 +222,19 @@ private final class EditorMessageReceiver: NSObject, WKScriptMessageHandler, WKN
           let json = message.body as? String, json.utf8.count <= 9 * 1024 * 1024
     else { return }
     receive(json)
+    if let data = json.data(using: .utf8),
+       let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+       let type = object["type"] as? String,
+       type == "opened" || type == "error" {
+      reveal()
+    }
+  }
+
+  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    guard isTrusted(webView.url) else { return }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [reveal] in
+      reveal()
+    }
   }
 
   func webView(

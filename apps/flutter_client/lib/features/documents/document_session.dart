@@ -10,6 +10,101 @@ import '../../platform/editor_view.dart';
 Map<String, dynamic> _copy(Map<String, dynamic> value) =>
     Map<String, dynamic>.from(jsonDecode(jsonEncode(value)) as Map);
 
+bool _dropNodeAttrDefault(String nodeType, String key, Object? value) {
+  if (value == null) return true;
+  return switch (nodeType) {
+    'tableCell' ||
+    'tableHeader' => (key == 'colspan' || key == 'rowspan') && value == 1,
+    'codeBlock' || 'assetImage' || 'diagram' || 'htmlEmbed' =>
+      (key == 'widthPercent' && value == 100) ||
+          (key == 'alignment' && value == 'left'),
+    'orderedList' => key == 'start' && value == 1,
+    _ => false,
+  };
+}
+
+Object? _canonicalizeEditorValue(Object? value) {
+  if (value is List) {
+    return [for (final item in value) _canonicalizeEditorValue(item)];
+  }
+  if (value is! Map) return value;
+  final nodeType = value['type'];
+  if (nodeType is! String) {
+    return {
+      for (final entry in value.entries)
+        '${entry.key}': _canonicalizeEditorValue(entry.value),
+    };
+  }
+
+  final out = <String, Object?>{};
+  for (final entry in value.entries) {
+    final key = '${entry.key}';
+    final raw = entry.value;
+    if (key == 'attrs') {
+      if (raw is Map) {
+        final attrs = <String, Object?>{};
+        for (final attr in raw.entries) {
+          final attrKey = '${attr.key}';
+          if (_dropNodeAttrDefault(nodeType, attrKey, attr.value)) continue;
+          attrs[attrKey] = _canonicalizeEditorValue(attr.value);
+        }
+        if (attrs.isNotEmpty) out['attrs'] = attrs;
+      }
+    } else if (key == 'marks') {
+      if (raw is List) {
+        final marks = <Object?>[];
+        for (final rawMark in raw) {
+          if (rawMark is Map) {
+            final mark = <String, Object?>{};
+            for (final markEntry in rawMark.entries) {
+              final markKey = '${markEntry.key}';
+              final markVal = markEntry.value;
+              if (markKey == 'attrs') {
+                if (markVal is Map) {
+                  final attrs = <String, Object?>{
+                    for (final attr in markVal.entries)
+                      if (attr.value != null)
+                        '${attr.key}': _canonicalizeEditorValue(attr.value),
+                  };
+                  if (attrs.isNotEmpty) mark['attrs'] = attrs;
+                }
+              } else {
+                mark[markKey] = _canonicalizeEditorValue(markVal);
+              }
+            }
+            marks.add(mark);
+          } else {
+            marks.add(_canonicalizeEditorValue(rawMark));
+          }
+        }
+        if (marks.isNotEmpty) out['marks'] = marks;
+      }
+    } else if (key == 'content') {
+      if (raw is List) {
+        final children = [
+          for (final child in raw) _canonicalizeEditorValue(child),
+        ];
+        if (nodeType == 'doc' || children.isNotEmpty) {
+          out['content'] = children;
+        }
+      }
+    } else {
+      out[key] = _canonicalizeEditorValue(raw);
+    }
+  }
+  return out;
+}
+
+Map<String, Object?> _canonicalizeContent(Map<String, dynamic> content) {
+  final out = <String, Object?>{};
+  for (final entry in content.entries) {
+    out[entry.key] = entry.key == 'editor'
+        ? _canonicalizeEditorValue(entry.value)
+        : entry.value;
+  }
+  return out;
+}
+
 bool _equal(Object? a, Object? b) {
   if (a is Map && b is Map) {
     return a.length == b.length &&
@@ -28,7 +123,11 @@ class DocumentSnapshot {
   final String title;
   final Map<String, dynamic> content;
   bool same(DocumentSnapshot other) =>
-      title == other.title && _equal(content, other.content);
+      title == other.title &&
+      _equal(
+        _canonicalizeContent(content),
+        _canonicalizeContent(other.content),
+      );
 }
 
 enum SaveStatus { saved, dirty, saving, conflict, unknown, error }
@@ -77,7 +176,12 @@ class DocumentSession extends ChangeNotifier {
   void change({String? title, Map<String, dynamic>? editor}) {
     final content = _copy(current.content);
     if (editor != null) content['editor'] = _copy(editor);
-    current = DocumentSnapshot(title: title ?? current.title, content: content);
+    final next = DocumentSnapshot(
+      title: title ?? current.title,
+      content: content,
+    );
+    if (next.same(current) && !dirty) return;
+    current = next;
     if (status != SaveStatus.conflict &&
         status != SaveStatus.unknown &&
         status != SaveStatus.saving) {

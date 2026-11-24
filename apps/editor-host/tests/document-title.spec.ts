@@ -314,3 +314,83 @@ test('opening a document with missing blockIds does not emit spurious changed ev
     .poll(() => byType('changed').filter(event => event.session === 'open-clean-check').length)
     .toBeGreaterThan(0);
 });
+
+test('opening a rich schema v4 document with server-omitted defaults emits opened cleanly without changed', async ({
+  page,
+}) => {
+  const { byType } = await openFixture(page, { title: '前置标题', paragraphs: ['前置正文'] });
+  await page.evaluate(() => {
+    window.dontskbReceive({
+      type: 'open',
+      session: 'open-rich-clean',
+      readOnly: false,
+      showTitle: true,
+      title: '富文本架构页',
+      content: {
+        type: 'doc',
+        content: [
+          { type: 'heading', attrs: { blockId: 'h1', level: 1 }, content: [{ type: 'text', text: '一级标题' }] },
+          {
+            type: 'paragraph',
+            attrs: { blockId: 'p1' },
+            content: [
+              { type: 'text', text: '包含 ' },
+              { type: 'text', text: 'inline code', marks: [{ type: 'code', attrs: {} }] },
+            ],
+          },
+          {
+            type: 'bulletList',
+            attrs: { blockId: 'bl1' },
+            content: [
+              {
+                type: 'listItem',
+                attrs: { blockId: 'li1' },
+                content: [{ type: 'paragraph', attrs: { blockId: 'p2' }, content: [{ type: 'text', text: '项目' }] }],
+              },
+            ],
+          },
+          {
+            type: 'orderedList',
+            attrs: { blockId: 'ol1' },
+            content: [
+              {
+                type: 'listItem',
+                attrs: { blockId: 'li2' },
+                content: [{ type: 'paragraph', attrs: { blockId: 'p3' }, content: [{ type: 'text', text: '序号' }] }],
+              },
+            ],
+          },
+          { type: 'codeBlock', attrs: { blockId: 'cb1', language: 'ts' }, content: [{ type: 'text', text: 'const x = 1;' }] },
+          {
+            type: 'table',
+            attrs: { blockId: 't1' },
+            content: [
+              {
+                type: 'tableRow',
+                attrs: { blockId: 'tr1' },
+                content: [
+                  {
+                    type: 'tableCell',
+                    attrs: { blockId: 'td1' },
+                    content: [{ type: 'paragraph', attrs: { blockId: 'p4' }, content: [{ type: 'text', text: '格' }] }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    window.dontskbReceive({ type: 'appearance', theme: 'light', serif: false, wide: false });
+  });
+
+  await expect.poll(() => byType('opened').filter(event => event.session === 'open-rich-clean').length).toBe(1);
+  await page.locator('.tiptap').click();
+  await page.waitForTimeout(300);
+  expect(byType('changed').filter(event => event.session === 'open-rich-clean')).toHaveLength(0);
+
+  await page.keyboard.type('新输入');
+  await expect
+    .poll(() => byType('changed').filter(event => event.session === 'open-rich-clean').length)
+    .toBeGreaterThan(0);
+});

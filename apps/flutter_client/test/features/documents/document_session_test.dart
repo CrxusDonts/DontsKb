@@ -256,4 +256,322 @@ void main() {
     expect(statuses, everyElement(SaveStatus.saved));
     s.dispose();
   });
+
+  test('tiptap schema defaults and empty mark attrs compare equal without triggering save', () async {
+    final api = FakeApi();
+    final serverDoc = <String, dynamic>{
+      'revision': 4,
+      'title': '架构文档',
+      'content': {
+        'schemaVersion': 4,
+        'editor': {
+          'type': 'doc',
+          'content': [
+            {
+              'type': 'heading',
+              'attrs': {'blockId': 'h1', 'level': 1},
+              'content': [
+                {'type': 'text', 'text': '标题'},
+              ],
+            },
+            {
+              'type': 'paragraph',
+              'attrs': {'blockId': 'p1'},
+              'content': [
+                {'type': 'text', 'text': '正文 '},
+                {
+                  'type': 'text',
+                  'text': 'code',
+                  'marks': [
+                    {'type': 'code', 'attrs': <String, Object?>{}},
+                  ],
+                },
+              ],
+            },
+            {
+              'type': 'orderedList',
+              'attrs': {'blockId': 'ol1'},
+              'content': [
+                {
+                  'type': 'listItem',
+                  'attrs': {'blockId': 'li1'},
+                  'content': [
+                    {
+                      'type': 'paragraph',
+                      'attrs': {'blockId': 'p2'},
+                      'content': [
+                        {'type': 'text', 'text': '条目'},
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              'type': 'codeBlock',
+              'attrs': {'blockId': 'cb1', 'language': 'ts'},
+              'content': [
+                {'type': 'text', 'text': 'const a = 1;'},
+              ],
+            },
+            {
+              'type': 'table',
+              'attrs': {'blockId': 't1'},
+              'content': [
+                {
+                  'type': 'tableRow',
+                  'attrs': {'blockId': 'tr1'},
+                  'content': [
+                    {
+                      'type': 'tableCell',
+                      'attrs': {'blockId': 'td1'},
+                      'content': [
+                        {
+                          'type': 'paragraph',
+                          'attrs': {'blockId': 'p3'},
+                          'content': [
+                            {'type': 'text', 'text': '值'},
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      },
+    };
+
+    final tiptapSnapshotEditor = <String, dynamic>{
+      'type': 'doc',
+      'content': [
+        {
+          'type': 'heading',
+          'attrs': {'blockId': 'h1', 'textAlign': null, 'level': 1},
+          'content': [
+            {'type': 'text', 'text': '标题'},
+          ],
+        },
+        {
+          'type': 'paragraph',
+          'attrs': {'blockId': 'p1', 'textAlign': null},
+          'content': [
+            {'type': 'text', 'text': '正文 '},
+            {
+              'type': 'text',
+              'text': 'code',
+              'marks': [
+                {'type': 'code'},
+              ],
+            },
+          ],
+        },
+        {
+          'type': 'orderedList',
+          'attrs': {'blockId': 'ol1', 'start': 1},
+          'content': [
+            {
+              'type': 'listItem',
+              'attrs': {'blockId': 'li1'},
+              'content': [
+                {
+                  'type': 'paragraph',
+                  'attrs': {'blockId': 'p2', 'textAlign': null},
+                  'content': [
+                    {'type': 'text', 'text': '条目'},
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+        {
+          'type': 'codeBlock',
+          'attrs': {
+            'blockId': 'cb1',
+            'widthPercent': 100,
+            'alignment': 'left',
+            'blockHeight': null,
+            'language': 'ts',
+          },
+          'content': [
+            {'type': 'text', 'text': 'const a = 1;'},
+          ],
+        },
+        {
+          'type': 'table',
+          'attrs': {'blockId': 't1'},
+          'content': [
+            {
+              'type': 'tableRow',
+              'attrs': {'blockId': 'tr1'},
+              'content': [
+                {
+                  'type': 'tableCell',
+                  'attrs': {
+                    'blockId': 'td1',
+                    'colspan': 1,
+                    'rowspan': 1,
+                    'colwidth': null,
+                    'align': null,
+                  },
+                  'content': [
+                    {
+                      'type': 'paragraph',
+                      'attrs': {'blockId': 'p3', 'textAlign': null},
+                      'content': [
+                        {'type': 'text', 'text': '值'},
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    final s = DocumentSession(api, 'id', serverDoc);
+    s.requestDocumentSnapshot = () async =>
+        EditorSnapshot(title: '架构文档', content: tiptapSnapshotEditor);
+    var notifications = 0;
+    s.addListener(() => notifications++);
+
+    s.change(editor: tiptapSnapshotEditor);
+    expect(s.dirty, isFalse);
+    expect(s.status, SaveStatus.saved);
+    expect(notifications, 0);
+
+    await s.save();
+    expect(api.writes, isEmpty);
+    expect(s.dirty, isFalse);
+    expect(s.status, SaveStatus.saved);
+    s.dispose();
+  });
+
+  test(
+    'real non-default attr resets and text edits mark dirty and trigger PUT',
+    () async {
+      final api = FakeApi();
+      api.write = (body) async => doc(2, body['title'] as String);
+      final initial = <String, dynamic>{
+        'revision': 1,
+        'title': '非默认属性',
+        'content': {
+          'schemaVersion': 4,
+          'editor': {
+            'type': 'doc',
+            'content': [
+              {
+                'type': 'orderedList',
+                'attrs': {'blockId': 'ol1', 'start': 3},
+                'content': [
+                  {
+                    'type': 'listItem',
+                    'attrs': {'blockId': 'li1'},
+                    'content': [
+                      {
+                        'type': 'paragraph',
+                        'attrs': {'blockId': 'p1'},
+                        'content': [
+                          {'type': 'text', 'text': '第三项'},
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+              {
+                'type': 'codeBlock',
+                'attrs': {
+                  'blockId': 'cb1',
+                  'widthPercent': 60,
+                  'alignment': 'center',
+                  'blockHeight': 300,
+                  'language': 'ts',
+                },
+                'content': [
+                  {'type': 'text', 'text': 'const a = 1;'},
+                ],
+              },
+              {
+                'type': 'table',
+                'attrs': {'blockId': 't1'},
+                'content': [
+                  {
+                    'type': 'tableRow',
+                    'attrs': {'blockId': 'tr1'},
+                    'content': [
+                      {
+                        'type': 'tableCell',
+                        'attrs': {'blockId': 'td1', 'colspan': 2},
+                        'content': [
+                          {
+                            'type': 'paragraph',
+                            'attrs': {'blockId': 'p2'},
+                            'content': [
+                              {'type': 'text', 'text': '宽格'},
+                            ],
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      };
+      final s = DocumentSession(api, 'id', initial);
+      final resetEditor = _copyEditor(
+        (initial['content'] as Map)['editor'] as Map<String, dynamic>,
+      );
+      ((resetEditor['content'] as List)[0] as Map)['attrs']['start'] = 1;
+      ((resetEditor['content'] as List)[1] as Map)['attrs']
+        ..['alignment'] = 'left'
+        ..['blockHeight'] = null
+        ..['widthPercent'] = 100;
+      ((((resetEditor['content'] as List)[2] as Map)['content'] as List)[0]
+              as Map)['content'][0]['attrs']['colspan'] =
+          1;
+      ((((((resetEditor['content'] as List)[2] as Map)['content'] as List)[0]
+                      as Map)['content'][0]['content']
+                  as List)[0]
+              as Map)['content'][0]['text'] =
+          '窄格';
+
+      s.change(editor: resetEditor);
+      expect(s.dirty, isTrue);
+      expect(s.status, SaveStatus.dirty);
+
+      await s.save();
+      expect(api.writes, hasLength(1));
+      expect(s.status, SaveStatus.saved);
+      s.dispose();
+    },
+  );
 }
+
+Map<String, dynamic> _copyEditor(Map<String, dynamic> value) =>
+    Map<String, dynamic>.from(
+      Map<String, dynamic>.from(value).map(
+        (k, v) => MapEntry(
+          k,
+          v is List
+              ? v
+                    .map(
+                      (e) => e is Map
+                          ? _copyEditor(Map<String, dynamic>.from(e))
+                          : e,
+                    )
+                    .toList()
+              : v is Map
+              ? _copyEditor(Map<String, dynamic>.from(v))
+              : v,
+        ),
+      ),
+    );

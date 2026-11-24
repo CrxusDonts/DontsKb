@@ -474,8 +474,8 @@ class _EditorViewState extends State<EditorView> {
     if (decoded is! Map<String, dynamic> || decoded['version'] != 1) return;
     if (decoded['type'] == 'ready') {
       _ready = true;
-      _open();
       _sendAppearance();
+      _open();
       return;
     }
     if (decoded['session'] != _session) return;
@@ -1213,9 +1213,15 @@ class _EditorViewState extends State<EditorView> {
     if (!Platform.isMacOS) {
       return const Center(child: Text('正文编辑器将在 macOS 上打开。'));
     }
-    return AppKitView(
-      viewType: 'dontskb/editor',
-      onPlatformViewCreated: _onPlatformViewCreated,
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return ColoredBox(
+      color: context.kb.paper,
+      child: AppKitView(
+        viewType: 'dontskb/editor',
+        creationParams: <String, Object>{'theme': isDark ? 'dark' : 'light'},
+        creationParamsCodec: const StandardMessageCodec(),
+        onPlatformViewCreated: _onPlatformViewCreated,
+      ),
     );
   }
 
