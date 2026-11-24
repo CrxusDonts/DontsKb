@@ -12,6 +12,16 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum ConversationEventKind {
   /**
+   * 独立或关联任务的会话消息写入事件（允许 taskId 为空）。
+   */
+  MESSAGE("message", "会话消息事件"),
+
+  /**
+   * 任务逐项交付状态更新事件。
+   */
+  DELIVERY("delivery", "交付状态事件"),
+
+  /**
    * 完整任务状态快照变更事件。
    */
   TASK("task", "任务状态事件"),
@@ -31,7 +41,9 @@ public enum ConversationEventKind {
    */
   THINKING_DELTA("thinking_delta", "思考增量事件"),
 
-  /** 已提交的可见消息已闭合。 */
+  /**
+   * 已提交的可见消息已闭合。
+   */
   MESSAGE_CLOSED("message_closed", "消息闭合事件"),
 
   /**

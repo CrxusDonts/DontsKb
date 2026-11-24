@@ -23,7 +23,7 @@ await page.addInitScript(() => {
   window.__taskSelectionRevisions = [];
   window.fetch = async (input, init) => {
     const request = input instanceof Request ? input : new Request(input, init);
-    if (request.method === 'POST' && /\/conversations\/[^/]+\/tasks$/.test(new URL(request.url).pathname)) {
+    if (request.method === 'POST' && /\/conversations\/[^/]+\/messages$/.test(new URL(request.url).pathname)) {
       const body = await request.clone().json();
       window.__taskSelectionRevisions.push(body.expectedSelectionRevision);
     }
@@ -131,15 +131,19 @@ async function send(goal) {
   await input.fill(goal);
   const [response] = await Promise.all([
     page.waitForResponse(
-      res => res.request().method() === 'POST' && /\/conversations\/[^/]+\/tasks$/.test(new URL(res.url()).pathname),
+      res => res.request().method() === 'POST' && /\/conversations\/[^/]+\/messages$/.test(new URL(res.url()).pathname),
     ),
     page.getByRole('button', { name: '发送', exact: true }).click(),
   ]);
-  assert.ok(response.ok(), 'Task submission must succeed');
+  assert.ok(response.ok(), 'Message submission must succeed');
   let task;
   try {
-    task = (await response.json()).data;
+    const accepted = (await response.json()).data;
+    task = accepted?.task;
   } catch {
+    task = undefined;
+  }
+  if (!task) {
     const convId = conversation ?? observedConversationId ?? new URL(page.url()).searchParams.get('c');
     assert.ok(convId);
     const snapshot = await call(page, `conversations/${convId}/snapshot`);
@@ -171,15 +175,17 @@ async function permissions(target = page) {
   await target.getByRole('option', { name: title, exact: true }).click();
   return group;
 }
-// All UI/API submissions use the unified agent kind; the deterministic provider
+// All UI/API submissions use the unified conversation messages contract; the deterministic provider
 // chooses a business script from the explicit test goal, matching the live tool catalog.
-async function seed(target, goal, extra = {}) {
-  const task = await call(target, `conversations/${conversation}/tasks`, {
+async function seed(target, content, extra = {}) {
+  const accepted = await call(target, `conversations/${conversation}/messages`, {
     operationId: crypto.randomUUID(),
-    goal,
+    content,
+    action: 'new_task',
+    rework: false,
     ...extra,
   });
-  return target.getByRole('log').locator(`[data-row-key="${task.id}"]`);
+  return target.getByRole('log').locator(`[data-row-key="${accepted.task.id}"]`);
 }
 async function layout(name, width, height, theme) {
   await page.setViewportSize({ width, height });
@@ -505,7 +511,9 @@ try {
   await captureSide.locator('header button').first().click();
   await page.getByRole('menuitem', { name: /LONG 请展示/ }).click();
   await expect(captureSide.locator('article[data-row-key]').first()).toBeVisible();
-  await seed(page, '整理当前卡片 COLLECT_CAPTURE:' + captureId, { contextCaptureIds: [captureId] });
+  await seed(page, '整理当前卡片 COLLECT_CAPTURE:' + captureId, {
+    contextRefs: [{ refType: 'capture', captureId, revision: 0 }],
+  });
   let collect = captureSide.locator('article[data-row-key]').last();
   await state(collect, 'waiting_confirmation');
   let captureApproval = collect.getByRole('region', { name: '收集条目提案' });
@@ -530,7 +538,9 @@ try {
     const otherGrants = await permissions(other);
     await expect(otherGrants.getByText('其他设备', { exact: true }).first()).toBeVisible();
     await agent(other);
-    await seed(other, '另一设备应等待确认 COLLECT_CAPTURE:' + captureId, { contextCaptureIds: [captureId] });
+    await seed(other, '另一设备应等待确认 COLLECT_CAPTURE:' + captureId, {
+      contextRefs: [{ refType: 'capture', captureId, revision: 0 }],
+    });
     await state(rows(other).last(), 'waiting_confirmation');
     await other.getByRole('button', { name: '停止', exact: true }).click();
     await state(rows(other).last(), 'cancelled');

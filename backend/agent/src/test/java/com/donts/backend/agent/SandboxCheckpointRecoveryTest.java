@@ -4,11 +4,12 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.sandbox.WorkspaceCheckpoints;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.*;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.asset.api.*;
 import com.donts.backend.common.error.*;
 import java.time.*;
@@ -39,7 +40,8 @@ class SandboxCheckpointRecoveryTest {
         .expireTemporary(eq("owner"), any(), eq("tmp1"));
     var service =
         new WorkspaceCheckpoints(
-            mock(TaskStore.class),
+            mock(TaskFence.class),
+            mock(ExecutionHistoryStore.class),
             mock(SandboxStore.class),
             store,
             SandboxFixtures.provider(AssetMaintenanceApi.class, assets),
@@ -53,7 +55,7 @@ class SandboxCheckpointRecoveryTest {
 
   @Test
   void uploadSuccessAfterFenceLossCannotAdvertiseResumableCheckpoint() {
-    var tasks = mock(TaskStore.class);
+    var tasks = mock(TaskFence.class);
     var sandboxes = mock(SandboxStore.class);
     var store = mock(CheckpointStore.class);
     var assets = mock(AssetMaintenanceApi.class);
@@ -84,7 +86,7 @@ class SandboxCheckpointRecoveryTest {
         .save(any());
     when(store.find(any(), any())).thenAnswer(c -> Optional.ofNullable(saved.get()));
     var lease =
-        ExecutionLease.builder()
+        RunLease.builder()
             .ownerId(UUID.randomUUID().toString())
             .taskId(UUID.randomUUID().toString())
             .conversationId(UUID.randomUUID().toString())
@@ -121,6 +123,7 @@ class SandboxCheckpointRecoveryTest {
     var checkpoints =
         new WorkspaceCheckpoints(
             tasks,
+            mock(ExecutionHistoryStore.class),
             sandboxes,
             store,
             SandboxFixtures.provider(AssetMaintenanceApi.class, assets),
@@ -154,7 +157,8 @@ class SandboxCheckpointRecoveryTest {
                     "original-object", "stored", 3, "a".repeat(64), view.expiresAt())));
     var checkpoints =
         new WorkspaceCheckpoints(
-            mock(TaskStore.class),
+            mock(TaskFence.class),
+            mock(ExecutionHistoryStore.class),
             mock(SandboxStore.class),
             store,
             SandboxFixtures.provider(AssetMaintenanceApi.class, assets),

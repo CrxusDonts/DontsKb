@@ -15,10 +15,7 @@ import com.donts.backend.agent.application.skill.dto.FrozenSkill;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
-import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.asset.api.AssetUploadApi;
-import com.donts.backend.common.error.BusinessException;
-import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.util.HashSet;
 import java.util.List;
@@ -28,7 +25,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
-/** 在任务准入事务中冻结实际可用范围，后续目标修订继续使用同一快照。 */
+/** 在任务准入事务中按单一 V2 工具契约冻结实际可用范围，后续目标修订与恢复继续遵守同一快照。 */
 @Component
 @RequiredArgsConstructor
 public class CapabilityAdmission implements TaskCapabilityAdmission {
@@ -54,13 +51,10 @@ public class CapabilityAdmission implements TaskCapabilityAdmission {
   public void freeze(
       SessionReference session,
       String taskId,
-      TaskKind kind,
       ExecutionInputs inputs,
       String template,
       List<String> requestedSkillIds) {
-    if (kind != TaskKind.AGENT) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
+    // 1. 冻结当前会话已授权的 MCP 范围、E2B/Tavily 连接与可用技能版本，不包含任何凭据。
     List<FrozenMcpScope> scopes = store.frozenScopes(session.ownerId(), taskId, session.digest());
     Optional<ToolServiceConnection> e2b =
         connections.freeze(session.ownerId(), taskId, ToolServiceProvider.E2B);
@@ -69,17 +63,19 @@ public class CapabilityAdmission implements TaskCapabilityAdmission {
     boolean sandboxEnabled = e2b.isPresent() && sandbox.available(session.ownerId());
     Set<String> artifactKinds = artifactKinds(e2b.isPresent());
     List<FrozenSkill> frozenSkills = skills.freezeForTask(session.ownerId(), requestedSkillIds);
+
+    // 2. 基于统一工具目录裁剪本次允许的工具集合，并锁定须审批的正式写入工具子集。
     Set<String> names =
         admittedTools(scopes, search.isPresent(), sandboxEnabled, artifactKinds, frozenSkills);
     Set<String> asks = new HashSet<>(AgentToolNames.WRITES);
     asks.retainAll(names);
+
+    // 3. 写入 V2 不可变能力快照，确保恢复与引导期间不隐式扩权。
     CapabilitySnapshot snapshot =
         CapabilitySnapshot.builder()
-            .schemaVersion(1)
-            .toolContractVersion(2)
+            .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)
             .taskId(taskId)
             .admissionGoalRevision(1)
-            .kind(kind)
             .toolNames(names)
             .askToolNames(asks)
             .artifactKinds(artifactKinds)
@@ -118,6 +114,7 @@ public class CapabilityAdmission implements TaskCapabilityAdmission {
       boolean sandboxEnabled,
       Set<String> artifactKinds,
       List<FrozenSkill> frozenSkills) {
+    // 核心目录默认包含 open_reference、知识读写、文档读写与候选流转，再按授权维度裁剪外部能力。
     boolean read =
         scopes.stream().anyMatch(s -> McpGrantScope.READ_ONLY.getCode().equals(s.resourceScope()));
     boolean action =

@@ -5,19 +5,25 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.approval.ApprovalService;
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialView;
+import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.mcp.dto.McpActionContent;
 import com.donts.backend.agent.application.mcp.dto.McpConnectionData;
+import com.donts.backend.agent.application.mcp.dto.McpScope;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.FencedTaskMaterials;
+import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
+import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
+import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
+import com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.application.task.port.TaskFence;
-import com.donts.backend.agent.application.task.port.TaskStore;
-import com.donts.backend.agent.domain.task.model.HistoryWindow;
-import com.donts.backend.agent.domain.task.model.TaskKind;
+import com.donts.backend.agent.domain.task.model.ExecutionLimits;
+import com.donts.backend.agent.infrastructure.engine.AgentToolCatalog;
 import com.donts.backend.agent.infrastructure.engine.HarnessFactory;
 import com.donts.backend.agent.infrastructure.engine.TaskExecutionMiddleware;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
@@ -30,6 +36,7 @@ import io.agentscope.core.event.RequireUserConfirmEvent;
 import io.agentscope.core.message.*;
 import io.agentscope.core.model.*;
 import io.agentscope.core.state.InMemoryAgentStateStore;
+import io.agentscope.core.tool.SchemaOnlyTool;
 import io.agentscope.core.tool.ToolCallParam;
 import io.agentscope.core.tool.Toolkit;
 import java.nio.file.Path;
@@ -44,40 +51,33 @@ import reactor.core.scheduler.Schedulers;
 
 class StructuredToolHarnessTest {
   @TempDir Path workspace;
-  private final ExecutionLease lease =
-      ExecutionLease.builder()
+  private final RunLease lease =
+      RunLease.builder()
           .runId("run")
           .taskId("task")
           .conversationId("conversation")
           .ownerId("owner")
           .sessionDigest("digest")
           .fencing(1)
-          .goal("目标")
           .goalRevision(1)
+          .build();
+  private final ExecutionPolicySnapshot policy =
+      ExecutionPolicySnapshot.builder()
+          .ownerId("owner")
+          .taskId("task")
+          .budgetEpoch(1)
+          .limits(ExecutionLimits.defaults())
           .modelId("m")
           .modelVersion("v")
-          .history(HistoryWindow.freeze(List.of()))
-          .kind(TaskKind.AGENT)
-          .policy(
-              com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
-                  .ownerId("owner")
-                  .taskId("task")
-                  .budgetEpoch(1)
-                  .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
-                  .modelId("m")
-                  .modelVersion("v")
-                  .initialOptions(
-                      com.donts.backend.agent.application.model.dto.ModelExecutionOptions
-                          .defaults())
-                  .build())
-          .previousOutput("")
+          .initialOptions(ModelExecutionOptions.defaults())
           .build();
 
   @Test
   void queryObjectTraversesHarnessAndLegacyJsonReplays() {
     McpConnectionStore connections = mock(McpConnectionStore.class);
     McpGateway gateway = mock(McpGateway.class);
-    FencedTaskMaterials fence = mock(FencedTaskMaterials.class);
+    TaskFence fence = mock(TaskFence.class);
+    TaskMaterialStore materialStore = mock(TaskMaterialStore.class);
     KnowledgeMaterials materials = mock(KnowledgeMaterials.class);
     when(fence.fenced(eq(lease), any()))
         .thenAnswer(inv -> ((Supplier<?>) inv.getArgument(1)).get());
@@ -89,7 +89,7 @@ class StructuredToolHarnessTest {
                 "[{\"name\":\"read\",\"description\":\"read\",\"risk\":\"read\",\"readOnlyHint\":true,\"inputSchema\":{\"type\":\"object\"}}]")
             .build();
     when(connections.resolve(lease, "c", "read")).thenReturn(connection);
-    when(fence.material(eq(lease), anyString())).thenReturn(Optional.empty());
+    when(materialStore.material(eq(lease), anyString())).thenReturn(Optional.empty());
     when(gateway.query(eq(connection), any(), any(), any())).thenReturn("result");
     MaterialContent saved = new MaterialContent(mock(MaterialView.class), "result", null);
     when(materials.external(
@@ -106,11 +106,12 @@ class StructuredToolHarnessTest {
                         && "GitHub MCP · read".equals(card.subtitle())
                         && "result".equals(card.summary()))))
         .thenReturn(saved);
-    McpTools tools = new McpTools(connections, gateway, fence, materials, Schedulers.immediate());
+    McpTools tools =
+        new McpTools(connections, gateway, fence, materialStore, materials, Schedulers.immediate());
     Map<String, Object> args = Map.of("nested", Map.of("flag", true));
     Toolkit toolkit = tools.toolkit(lease);
     Map<String, Object> input = Map.of("connectionId", "c", "tool", "read", "args", args);
-    assertThat(run(toolkit, call(McpTools.QUERY, input), Set.of()))
+    assertThat(run(toolkit, call(McpTools.QUERY, input)))
         .anyMatch(AgentResultEvent.class::isInstance);
     org.mockito.ArgumentCaptor<ToolCallParam> captured =
         org.mockito.ArgumentCaptor.forClass(ToolCallParam.class);
@@ -138,8 +139,7 @@ class StructuredToolHarnessTest {
         new McpActionTools(connections, gateway, fence, approvals, Schedulers.immediate());
     Toolkit toolkit = tools.toolkit(lease);
     Map<String, Object> input = Map.of("connectionId", "c", "tool", "write", "args", args);
-    List<?> events =
-        run(toolkit, call(McpActionTools.PREPARE, input), Set.of(McpActionTools.PREPARE));
+    List<?> events = run(toolkit, call(McpActionTools.PREPARE, input));
     RequireUserConfirmEvent ask =
         (RequireUserConfirmEvent)
             events.stream()
@@ -159,7 +159,8 @@ class StructuredToolHarnessTest {
         new McpTools(
             mock(McpConnectionStore.class),
             mock(McpGateway.class),
-            mock(FencedTaskMaterials.class),
+            mock(TaskFence.class),
+            mock(TaskMaterialStore.class),
             mock(KnowledgeMaterials.class),
             Schedulers.immediate());
     assertThat(tools.toolkit(lease).getTool(McpTools.QUERY).getParameters().toString())
@@ -188,7 +189,8 @@ class StructuredToolHarnessTest {
         new McpTools(
             connections,
             gateway,
-            mock(FencedTaskMaterials.class),
+            mock(TaskFence.class),
+            mock(TaskMaterialStore.class),
             mock(KnowledgeMaterials.class),
             Schedulers.immediate());
     var actions =
@@ -223,7 +225,7 @@ class StructuredToolHarnessTest {
         .build();
   }
 
-  private List<?> run(Toolkit toolkit, ToolUseBlock call, Set<String> asks) {
+  private List<?> run(Toolkit toolkit, ToolUseBlock call) {
     AtomicInteger calls = new AtomicInteger();
     Model model =
         new Model() {
@@ -246,21 +248,38 @@ class StructuredToolHarnessTest {
                         .build());
           }
         };
-    TaskStore tasks = mock(TaskStore.class);
-    when(tasks.remaining(lease))
-        .thenReturn(
-            new com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining(600000, 128));
+    CapabilitySnapshot base = CurrentEngineFixtures.snapshot(lease, false, false);
+    Set<String> names = new HashSet<>(base.toolNames());
+    names.addAll(toolkit.getToolNames());
+    Set<String> asks = new HashSet<>(names);
+    asks.retainAll(AgentToolCatalog.WRITES);
+    CapabilitySnapshot snapshot =
+        base.toBuilder()
+            .toolNames(names)
+            .askToolNames(asks)
+            .mcpScopes(List.of(mock(McpScope.class)))
+            .build();
+    for (String name : snapshot.toolNames()) {
+      if (!toolkit.getToolNames().contains(name)) {
+        toolkit.registerTool(
+            new SchemaOnlyTool(name, "fixture", Map.of("type", "object", "properties", Map.of())));
+      }
+    }
+    TaskBudgetStore budgets = mock(TaskBudgetStore.class);
+    when(budgets.remaining(lease)).thenReturn(new ExecutionBudgetRemaining(600000, 128));
     TaskExecutionMiddleware middleware =
         new TaskExecutionMiddleware(
-            tasks, lease, () -> true, Schedulers.immediate(), mock(PersonalMemoryStore.class));
+            budgets,
+            mock(ExecutionHistoryStore.class),
+            lease,
+            policy,
+            snapshot,
+            () -> true,
+            Schedulers.immediate(),
+            mock(PersonalMemoryStore.class),
+            Set.of());
     var harness =
-        HarnessFactory.agent(
-            model,
-            new InMemoryAgentStateStore(),
-            toolkit,
-            middleware,
-            Set.copyOf(toolkit.getToolNames()),
-            asks);
+        HarnessFactory.agent(model, new InMemoryAgentStateStore(), toolkit, middleware, snapshot);
     try (harness) {
       return harness
           .streamEvents("目标", RuntimeContext.builder().userId("owner").sessionId("run").build())

@@ -2,9 +2,9 @@ package com.donts.backend.agent.infrastructure.sandbox.workspace;
 
 import com.donts.backend.agent.application.skill.AgentSkills;
 import com.donts.backend.agent.application.skill.dto.FrozenSkill;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.skill.dto.SkillMountTarget;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.infrastructure.sandbox.E2bRunSession;
-import com.donts.backend.agent.infrastructure.sandbox.SkillMountTarget;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.util.ArrayList;
@@ -36,7 +36,7 @@ public class SandboxSkillProjector {
    * @return 实际已挂载进沙箱的技能名称集合
    */
   public Set<String> projectInitial(
-      ExecutionLease lease,
+      RunLease lease,
       E2bRunSession session,
       List<FrozenSkill> frozen,
       Set<String> activatedSkillNames)
@@ -81,7 +81,7 @@ public class SandboxSkillProjector {
   }
 
   /** 在已打开的活跃沙箱中按需补充挂载单个已激活技能（不清理已有技能）。 */
-  public void mountSingle(ExecutionLease lease, E2bRunSession session, FrozenSkill target)
+  public void mountSingle(RunLease lease, E2bRunSession session, FrozenSkill target)
       throws Exception {
     if (target == null) {
       return;
@@ -100,7 +100,7 @@ public class SandboxSkillProjector {
   }
 
   /** 兼容入口：仅挂载内置与显式指定技能并清理过期目录。 */
-  public void project(ExecutionLease lease, E2bRunSession session, List<FrozenSkill> frozen)
+  public void project(RunLease lease, E2bRunSession session, List<FrozenSkill> frozen)
       throws Exception {
     projectInitial(lease, session, frozen, Set.of());
   }

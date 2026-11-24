@@ -4,10 +4,13 @@ import com.donts.backend.agent.application.mcp.dto.McpConnectionData;
 import com.donts.backend.agent.application.mcp.dto.McpConnectionView;
 import com.donts.backend.agent.application.mcp.dto.McpGrantView;
 import com.donts.backend.agent.application.mcp.dto.McpScope;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.util.List;
 
+/**
+ * MCP 连接配置、设备授权与任务调用审计的持久化端口。
+ */
 public interface McpConnectionStore {
   List<McpConnectionView> list(String owner);
 
@@ -29,19 +32,14 @@ public interface McpConnectionStore {
 
   void freeze(String owner, String task, String session);
 
-  List<McpScope> scopes(ExecutionLease lease);
+  List<McpScope> scopes(RunLease lease);
 
-  McpConnectionData resolve(ExecutionLease lease, String connection, String tool);
+  McpConnectionData resolve(RunLease lease, String connection, String tool);
 
-  McpConnectionData resolveAction(ExecutionLease lease, String connection, String tool);
+  McpConnectionData resolveAction(RunLease lease, String connection, String tool);
 
-  void begin(ExecutionLease lease, String call, String connection, String tool, String inputHash);
+  void begin(RunLease lease, String call, String connection, String tool, String inputHash);
 
   void audit(
-      ExecutionLease lease,
-      String call,
-      String connection,
-      String tool,
-      String status,
-      String digest);
+      RunLease lease, String call, String connection, String tool, String status, String digest);
 }

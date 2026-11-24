@@ -77,13 +77,15 @@ def model(handler, payload):
             assert parsed.get('contextKind') == 'working_set', parsed
             data = parsed['data']
     assert data is not None, 'Frozen working set must be present as data'
-    documents = [entry for entry in data['entries'] if entry['kind'] == 'document']
-    rejected = [entry for entry in data['entries'] if entry['kind'] == 'proposal' and entry.get('status') == 'rejected']
-    assert len(documents) == 1 and len(rejected) == 1 and rejected[0]['targetId'] == documents[0]['objectId']
-    assert 'workset-follow-read' not in results or results['workset-follow-read']['documentId'] == documents[0]['objectId']
+    assert isinstance(data, list), data
+    documents = [entry for entry in data if (entry.get('ref') or {}).get('refType') == 'document']
+    rejected = [entry for entry in data if (entry.get('ref') or {}).get('refType') == 'proposal' and entry.get('status') == 'rejected']
+    assert len(documents) == 1 and len(rejected) == 1 and rejected[0]['ref']['targetId'] == documents[0]['ref']['documentId']
+    assert documents[0].get('handle') and rejected[0].get('handle')
+    assert 'workset-follow-read' not in results or results['workset-follow-read']['documentId'] == documents[0]['ref']['documentId']
     if 'workset-follow-read' not in results:
-        return handler.emit(tool=('workset-follow-read', 'read_document_blocks', {'documentId': documents[0]['objectId'], 'view': 'native'}))
-    assert results['workset-follow-read']['revision'] > documents[0]['revision'], 'Follow-up must reread the newer server revision'
+        return handler.emit(tool=('workset-follow-read', 'read_document_blocks', {'documentId': documents[0]['ref']['documentId'], 'view': 'native'}))
+    assert results['workset-follow-read']['revision'] > documents[0]['ref']['revision'], 'Follow-up must reread the newer server revision'
     return handler.emit('已重新读取刚才的文章；先前删除提案被拒绝，未执行删除。')
 
 

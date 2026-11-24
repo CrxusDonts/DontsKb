@@ -1,6 +1,6 @@
 package com.donts.backend.agent.infrastructure.engine.checkpoint;
 
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import io.agentscope.core.state.AgentState;
 import io.agentscope.core.state.AgentStateStore;
@@ -29,21 +29,21 @@ public class FencedAgentStateStore implements AgentStateStore {
   /**
    * 当前执行的可信身份、目标修订和租约。
    */
-  private final ExecutionLease lease;
+  private final RunLease lease;
 
   /**
    * 框架保存前重验本次执行致命故障，避免普通工具错误覆盖未知命令事实。
    */
   private final Runnable executionGuard;
 
-  public FencedAgentStateStore(AgentStateStore delegate, TaskFence tasks, ExecutionLease lease) {
+  public FencedAgentStateStore(AgentStateStore delegate, TaskFence tasks, RunLease lease) {
     this(delegate, tasks, lease, () -> {});
   }
 
   /**
    * 编辑目标修订后的旧ASK只能审计，不能在新意图中复活；同修订继续仍复用原断点。
    */
-  public static String checkpointId(ExecutionLease lease) {
+  public static String checkpointId(RunLease lease) {
     return lease.goalRevision() > 1
         ? lease.taskId() + ":goal:" + lease.goalRevision()
         : lease.taskId();

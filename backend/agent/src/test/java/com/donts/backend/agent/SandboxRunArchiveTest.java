@@ -7,7 +7,7 @@ import static org.mockito.Mockito.*;
 import com.donts.backend.agent.application.sandbox.*;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.*;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.asset.api.*;
 import com.donts.backend.asset.api.placement.*;
 import java.util.*;
@@ -19,7 +19,7 @@ class SandboxRunArchiveTest {
     var assets = mock(AssetMaintenanceApi.class);
     var commands = mock(SandboxCommandStore.class);
     var lease =
-        ExecutionLease.builder()
+        RunLease.builder()
             .ownerId(UUID.randomUUID().toString())
             .conversationId(UUID.randomUUID().toString())
             .taskId(UUID.randomUUID().toString())

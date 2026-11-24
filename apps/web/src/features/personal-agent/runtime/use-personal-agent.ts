@@ -12,7 +12,7 @@ import type { SendOptions } from '../composer/agent-composer';
 import { createPersonalAgentApi } from '../personal-agent-api';
 import { createAgentSkillsApi } from '../skills/agent-skills-api';
 import { type ActionOutcome, definitelyRejected } from './operation-outcome';
-import { applyTaskEvent, retainActivity, type TaskSnapshot } from './task-stream';
+import { applyTaskEvent, retainActivity, type TaskSnapshot, type WorkRef } from './task-stream';
 
 const activeTaskStatuses = new Set(['queued', 'running', 'stopping', 'waiting_confirmation']);
 
@@ -312,19 +312,42 @@ export function usePersonalAgent(
     setBusy(true);
     setError(null);
     try {
-      if (options?.steer) await api.steer(options.steer.id, operationId, options.steer.goalRevision, goal);
-      else
-        await api.submit(
-          id,
-          operationId,
-          goal,
-          options?.contexts?.map(item => item.id),
-          options?.captures?.map(item => item.id),
-          options?.executionInputs,
-          options?.expectedSelectionRevision,
-          options?.workflow,
-          options?.skillIds,
-        );
+      const contextRefs: WorkRef[] = [
+        ...(options?.contexts ?? []).map(item => ({
+          refType: 'document' as const,
+          documentId: item.id,
+          revision: item.revision ?? 0,
+        })),
+        ...(options?.captures ?? []).map(item => ({
+          refType: 'capture' as const,
+          captureId: item.id,
+          revision: item.revision ?? 0,
+        })),
+      ];
+      const body: BackendComponents['schemas']['AgentPostMessageRequest'] = options?.steer
+        ? {
+            operationId,
+            content: goal,
+            action: 'steer',
+            targetTaskId: options.steer.id,
+            expectedGoalRevision: options.steer.goalRevision,
+            rework: false,
+          }
+        : {
+            operationId,
+            content: goal,
+            action: options?.action ?? 'auto',
+            rework: Boolean(options?.rework),
+            ...(options?.targetRef ? { targetRef: options.targetRef } : {}),
+            ...(contextRefs.length ? { contextRefs } : {}),
+            ...(options?.executionInputs ? { executionInputs: options.executionInputs } : {}),
+            ...(options?.skillIds?.length ? { skillIds: options.skillIds } : {}),
+            ...(options?.expectedSelectionRevision !== undefined
+              ? { expectedSelectionRevision: options.expectedSelectionRevision }
+              : {}),
+            ...(options?.workflow ? { workflow: options.workflow } : {}),
+          };
+      await api.postMessage(id, body);
       if (isOwned() && selection.current === id) setReconnect(value => value + 1);
       void cache.invalidateQueries({ queryKey: conversationsQueryKey });
       return true;
@@ -463,7 +486,7 @@ export function usePersonalAgent(
   );
   const taskAction = useCallback(
     async (
-      task: { id: string; goalRevision: number },
+      task: { id: string; goalRevision: number; conversationId?: string },
       kind: 'resume' | 'edit',
       instruction?: string,
     ): Promise<ActionOutcome> => {
@@ -481,8 +504,19 @@ export function usePersonalAgent(
           return 'unknown';
         }
         localStorage.setItem(key, JSON.stringify(action));
-        if (kind === 'resume') await api.resume(task.id, action.operationId, task.goalRevision);
-        else await api.edit(task.id, action.operationId, task.goalRevision, action.instruction ?? '');
+        if (kind === 'resume') {
+          const targetConversationId = task.conversationId ?? selection.current;
+          if (!targetConversationId) throw new Error('Missing conversation for resume');
+          await api.postMessage(targetConversationId, {
+            operationId: action.operationId,
+            action: 'resume',
+            targetTaskId: task.id,
+            expectedGoalRevision: task.goalRevision,
+            rework: false,
+          });
+        } else {
+          await api.edit(task.id, action.operationId, task.goalRevision, action.instruction ?? '');
+        }
         localStorage.removeItem(key);
         if (isCurrentAction()) setReconnect(value => value + 1);
         return 'acknowledged';
@@ -551,6 +585,7 @@ export function usePersonalAgent(
     taskAction,
     pendingEdit,
     material: api.material,
+    listReferences: api.listReferences,
     proposalApi: api,
     approvalScope: JSON.stringify([origin, owner]),
     refreshAfterWrite,

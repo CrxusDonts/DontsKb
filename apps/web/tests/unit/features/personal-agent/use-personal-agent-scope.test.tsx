@@ -5,8 +5,7 @@ const state = vi.hoisted(() => ({
   owner: 'first',
   snapshot: vi.fn(),
   backend: {},
-  submit: vi.fn(),
-  resume: vi.fn(),
+  postMessage: vi.fn(),
   queryClient: { invalidateQueries: vi.fn() },
   queryOptions: [] as Array<{
     queryKey: unknown[];
@@ -23,8 +22,8 @@ vi.mock('../../../../src/platform/runtime', () => ({ getPlatform: () => ({ apiOr
 vi.mock('../../../../src/features/personal-agent/personal-agent-api', () => ({
   createPersonalAgentApi: () => ({
     snapshot: state.snapshot,
-    submit: (...args: unknown[]) => state.submit(...args),
-    resume: (...args: unknown[]) => state.resume(...args),
+    postMessage: (...args: unknown[]) => state.postMessage(...args),
+    listReferences: vi.fn(),
     observe: async function* () {
       await new Promise(() => {});
     },
@@ -83,8 +82,8 @@ it('does not merge a previous owner snapshot into the new owner response', async
 });
 it('ignores a late send error after switching owners', async () => {
   let reject!: (reason: Error) => void;
-  state.snapshot.mockResolvedValue({ conversation: { id: 'c' }, sequence: 1, tasks: [] });
-  state.submit = vi.fn(
+  state.snapshot.mockResolvedValue({ conversation: { id: 'c' }, sequence: 1, messages: [], tasks: [], references: [] });
+  state.postMessage = vi.fn(
     () =>
       new Promise((_resolve, fail) => {
         reject = fail;
@@ -105,10 +104,10 @@ it('ignores a late send error after switching owners', async () => {
   expect(view.result.current.error).toBeNull();
 });
 it('ignores an old A action after A to B to A while a newer action is busy', async () => {
-  state.snapshot.mockResolvedValue({ conversation: { id: 'c' }, sequence: 1, tasks: [] });
+  state.snapshot.mockResolvedValue({ conversation: { id: 'c' }, sequence: 1, messages: [], tasks: [], references: [] });
   let rejectOld!: (reason: Error) => void;
   let resolveNew!: () => void;
-  state.submit = vi
+  state.postMessage = vi
     .fn()
     .mockImplementationOnce(
       () =>
@@ -148,8 +147,8 @@ it('ignores an old A action after A to B to A while a newer action is busy', asy
   });
 });
 it('masks connection, error and busy on the first render of another scope', async () => {
-  state.snapshot.mockResolvedValue({ conversation: { id: 'c' }, sequence: 1, tasks: [] });
-  state.submit = vi
+  state.snapshot.mockResolvedValue({ conversation: { id: 'c' }, sequence: 1, messages: [], tasks: [], references: [] });
+  state.postMessage = vi
     .fn()
     .mockRejectedValueOnce(Error('offline'))
     .mockImplementationOnce(() => new Promise(() => {}));
@@ -177,8 +176,8 @@ it('masks connection, error and busy on the first render of another scope', asyn
   });
 });
 it('masks an existing error on the first render after a conversation switch', async () => {
-  state.snapshot.mockImplementation(async (id: string) => ({ conversation: { id }, sequence: 1, tasks: [] }));
-  state.submit = vi.fn().mockRejectedValueOnce(Error('offline'));
+  state.snapshot.mockImplementation(async (id: string) => ({ conversation: { id }, sequence: 1, messages: [], tasks: [], references: [] }));
+  state.postMessage = vi.fn().mockRejectedValueOnce(Error('offline'));
   const renders: Array<{ id: string | null; error: string | null; connected: boolean }> = [];
   const view = renderHook(
     ({ id }) => {
@@ -197,10 +196,10 @@ it('masks an existing error on the first render after a conversation switch', as
   expect(renders.find(value => value.id === 'b')).toEqual({ id: 'b', error: null, connected: false });
 });
 it('does not let an older same-scope action clear a newer action busy state', async () => {
-  state.snapshot.mockResolvedValue({ conversation: { id: 'c' }, sequence: 1, tasks: [] });
+  state.snapshot.mockResolvedValue({ conversation: { id: 'c' }, sequence: 1, messages: [], tasks: [], references: [] });
   let firstDone!: () => void;
   let secondDone!: () => void;
-  state.submit = vi
+  state.postMessage = vi
     .fn()
     .mockImplementationOnce(
       () =>
@@ -234,9 +233,9 @@ it('does not let an older same-scope action clear a newer action busy state', as
 });
 
 it('keeps an unknown operation id when its original scope becomes current again', async () => {
-  state.snapshot.mockResolvedValue({ conversation: { id: 'c' }, sequence: 1, tasks: [] });
+  state.snapshot.mockResolvedValue({ conversation: { id: 'c' }, sequence: 1, messages: [], tasks: [], references: [] });
   let reject!: (reason: Error) => void;
-  state.resume = vi
+  state.postMessage = vi
     .fn()
     .mockImplementationOnce(
       () =>
@@ -262,14 +261,20 @@ it('keeps an unknown operation id when its original scope becomes current again'
   await act(async () => {
     await view.result.current.taskAction(task, 'resume');
   });
-  expect(state.resume).toHaveBeenCalledTimes(2);
-  expect(state.resume.mock.calls[1]![1]).toBe(state.resume.mock.calls[0]![1]);
+  expect(state.postMessage).toHaveBeenCalledTimes(2);
+  expect(state.postMessage.mock.calls[0]![0]).toBe('c');
+  expect(state.postMessage.mock.calls[1]![1]).toMatchObject({
+    operationId: (state.postMessage.mock.calls[0]![1] as { operationId: string }).operationId,
+    action: 'resume',
+    targetTaskId: 'task',
+    expectedGoalRevision: 1,
+  });
 });
 
 it('keeps a pending action busy when observation reconnects in the same scope', async () => {
-  state.snapshot.mockResolvedValue({ conversation: { id: 'c' }, sequence: 1, tasks: [] });
+  state.snapshot.mockResolvedValue({ conversation: { id: 'c' }, sequence: 1, messages: [], tasks: [], references: [] });
   let finish!: () => void;
-  state.submit = vi.fn(
+  state.postMessage = vi.fn(
     () =>
       new Promise<void>(resolve => {
         finish = resolve;
@@ -296,8 +301,8 @@ it('keeps a pending action busy when observation reconnects in the same scope', 
 });
 it('asks for renewed model confirmation after a stale selection without losing input', async () => {
   const { BackendApiError } = await import('@dontskb/api-client');
-  state.snapshot.mockResolvedValue({ conversation: { id: 'c' }, sequence: 1, tasks: [] });
-  state.submit = vi.fn().mockRejectedValue(new BackendApiError(503, 'agent_model_unavailable', 'unavailable'));
+  state.snapshot.mockResolvedValue({ conversation: { id: 'c' }, sequence: 1, messages: [], tasks: [], references: [] });
+  state.postMessage = vi.fn().mockRejectedValue(new BackendApiError(503, 'agent_model_unavailable', 'unavailable'));
   const view = renderHook(() => usePersonalAgent('c'));
   await waitFor(() => expect(view.result.current.snapshot).not.toBeNull());
   let result: unknown;

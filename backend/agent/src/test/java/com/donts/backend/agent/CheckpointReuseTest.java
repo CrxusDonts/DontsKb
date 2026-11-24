@@ -4,11 +4,12 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.sandbox.WorkspaceCheckpoints;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.*;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.FencedExecutionHistory;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.asset.api.*;
 import java.time.*;
@@ -21,7 +22,7 @@ class CheckpointReuseTest {
   @SuppressWarnings("unchecked")
   @Test
   void unchangedBeforeCreatesNewLogicalCheckpointWithoutAnotherUpload() throws Exception {
-    var tasks = mock(FencedExecutionHistory.class);
+    var tasks = mock(TaskFence.class);
     var sandboxes = mock(SandboxStore.class);
     var store = mock(CheckpointStore.class);
     var assets = (ObjectProvider<AssetMaintenanceApi>) mock(ObjectProvider.class);
@@ -30,7 +31,7 @@ class CheckpointReuseTest {
     var commands = mock(SandboxCommandStore.class);
     var now = Instant.parse("2026-11-15T00:00:00Z");
     var lease =
-        ExecutionLease.builder()
+        RunLease.builder()
             .ownerId("owner")
             .conversationId("22222222-2222-2222-2222-222222222222")
             .taskId("11111111-1111-1111-1111-111111111111")
@@ -81,7 +82,14 @@ class CheckpointReuseTest {
     when(archives.unpack(fresh)).thenReturn(List.of(file));
     var service =
         new WorkspaceCheckpoints(
-            tasks, sandboxes, store, assets, archives, Clock.fixed(now, ZoneOffset.UTC), commands);
+            tasks,
+            mock(ExecutionHistoryStore.class),
+            sandboxes,
+            store,
+            assets,
+            archives,
+            Clock.fixed(now, ZoneOffset.UTC),
+            commands);
     var fingerprint =
         com.donts.backend.agent.application.sandbox.WorkspaceFingerprint.of(List.of(file));
     var builder = old.toBuilder();
@@ -100,7 +108,7 @@ class CheckpointReuseTest {
             WorkspaceCheckpoints.class
                 .getMethod(
                     "saveBeforeWithFingerprint",
-                    ExecutionLease.class,
+                    RunLease.class,
                     String.class,
                     String.class,
                     String.class,
@@ -159,7 +167,7 @@ class CheckpointReuseTest {
   @Test
   void saveWithFingerprintReusesAcrossCompletedCommandsWithoutReadingTemporaryBytes()
       throws Exception {
-    var tasks = mock(FencedExecutionHistory.class);
+    var tasks = mock(TaskFence.class);
     var sandboxes = mock(SandboxStore.class);
     var store = mock(CheckpointStore.class);
     var assets = (ObjectProvider<AssetMaintenanceApi>) mock(ObjectProvider.class);
@@ -168,7 +176,7 @@ class CheckpointReuseTest {
     var commands = mock(SandboxCommandStore.class);
     var now = Instant.parse("2026-11-15T00:00:00Z");
     var lease =
-        ExecutionLease.builder()
+        RunLease.builder()
             .ownerId("owner")
             .conversationId("22222222-2222-2222-2222-222222222222")
             .taskId("11111111-1111-1111-1111-111111111111")
@@ -227,7 +235,14 @@ class CheckpointReuseTest {
 
     var service =
         new WorkspaceCheckpoints(
-            tasks, sandboxes, store, assets, archives, Clock.fixed(now, ZoneOffset.UTC), commands);
+            tasks,
+            mock(ExecutionHistoryStore.class),
+            sandboxes,
+            store,
+            assets,
+            archives,
+            Clock.fixed(now, ZoneOffset.UTC),
+            commands);
 
     // Completed succeeded/failed (including timed-out exit 124) commands allow reuse without S3
     // read

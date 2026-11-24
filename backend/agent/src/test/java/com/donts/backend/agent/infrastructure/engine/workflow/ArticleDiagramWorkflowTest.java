@@ -28,7 +28,8 @@ class ArticleDiagramWorkflowTest {
     var candidates = mock(DocumentCandidates.class);
     var workflow =
         new ArticleDiagramWorkflow(progress, model, blocks, artifacts, visuals, candidates);
-    var lease = ExecutionLease.builder().goal("改善布局").build();
+    var lease = RunLease.builder().build();
+    var input = RunInput.builder().lease(lease).goal("改善布局").build();
     var target =
         DocumentWorkflowView.builder()
             .type("replace_article_diagram")
@@ -49,7 +50,8 @@ class ArticleDiagramWorkflowTest {
     var invalid = artifact(1, ArtifactState.INVALID, null);
     var crowded = artifact(2, ArtifactState.READY, "hash2");
     var good = artifact(3, ArtifactState.READY, "hash3");
-    when(artifacts.prepareV2(eq(lease), anyString(), any())).thenReturn(invalid, crowded, good);
+    when(artifacts.prepare(eq(lease), anyString(), any(), any()))
+        .thenReturn(invalid, crowded, good);
     when(visuals.images(eq(lease), any(), eq(1)))
         .thenReturn(List.of(new ImageBlock(new Base64Source("image/png", "iVBORw0KGgo="))));
     when(model.generate(
@@ -59,10 +61,10 @@ class ArticleDiagramWorkflowTest {
             new ArticleDiagramWorkflow.Review("pass", List.of()));
     var result =
         CandidateView.builder().status("ready").issues(List.of()).warnings(List.of()).build();
-    when(candidates.prepareV2(eq(lease), anyString(), any())).thenReturn(result);
-    assertThat(workflow.prepare(lease, source, () -> true)).isSameAs(result);
+    when(candidates.prepare(eq(lease), anyString(), any(), any())).thenReturn(result);
+    assertThat(workflow.prepare(input, source, () -> true)).isSameAs(result);
     var command = org.mockito.ArgumentCaptor.forClass(CandidateCommand.class);
-    verify(candidates).prepareV2(eq(lease), anyString(), command.capture());
+    verify(candidates).prepare(eq(lease), anyString(), command.capture(), any());
     assertThat(command.getValue().operations())
         .isEqualTo(
             List.of(Map.of("type", "replace_artifact", "blockId", "block", "artifactId", "art")));
@@ -90,7 +92,8 @@ class ArticleDiagramWorkflowTest {
     var candidates = mock(DocumentCandidates.class);
     var workflow =
         new ArticleDiagramWorkflow(progress, model, blocks, artifacts, visuals, candidates);
-    var lease = ExecutionLease.builder().goal("调整").build();
+    var lease = RunLease.builder().build();
+    var input = RunInput.builder().lease(lease).goal("调整").build();
     var target =
         DocumentWorkflowView.builder()
             .type("replace_article_diagram")
@@ -104,18 +107,18 @@ class ArticleDiagramWorkflowTest {
     when(progress.get(lease, "diagram_draft_0", ArticleDiagramWorkflow.Draft.class))
         .thenReturn(new ArticleDiagramWorkflow.Draft("new"));
     var artifact = artifact(1, ArtifactState.READY, "digest");
-    when(artifacts.prepareV2(eq(lease), anyString(), any())).thenReturn(artifact);
+    when(artifacts.prepare(eq(lease), anyString(), any(), any())).thenReturn(artifact);
     when(progress.get(lease, "diagram_review_0_1", ArticleDiagramWorkflow.ReviewProof.class))
         .thenReturn(
             new ArticleDiagramWorkflow.ReviewProof(
                 "art", 1, "digest", new ArticleDiagramWorkflow.Review("pass", List.of())));
     var result =
         CandidateView.builder().status("ready").issues(List.of()).warnings(List.of()).build();
-    when(candidates.prepareV2(eq(lease), anyString(), any())).thenReturn(result);
-    assertThat(workflow.prepare(lease, source, () -> true)).isSameAs(result);
+    when(candidates.prepare(eq(lease), anyString(), any(), any())).thenReturn(result);
+    assertThat(workflow.prepare(input, source, () -> true)).isSameAs(result);
     verifyNoInteractions(model, visuals);
     var command = org.mockito.ArgumentCaptor.forClass(ArtifactCommand.class);
-    verify(artifacts).prepareV2(eq(lease), anyString(), command.capture());
+    verify(artifacts).prepare(eq(lease), anyString(), command.capture(), any());
     assertThat(command.getValue().kind()).isEqualTo(ArtifactKind.DRAWIO);
   }
 

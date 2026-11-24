@@ -6,7 +6,7 @@ import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.sandbox.SandboxRuns;
 import com.donts.backend.agent.application.sandbox.dto.*;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.infrastructure.sandbox.FencedSandbox;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.extensions.sandbox.e2b.*;
@@ -30,7 +30,7 @@ class Sandbox204ContractTest {
             .id("product-run")
             .deadline(Instant.now().plusSeconds(60))
             .build();
-    var lease = ExecutionLease.builder().ownerId("owner").build();
+    var lease = RunLease.builder().ownerId("owner").build();
     var runs = mock(SandboxRuns.class);
     var fenced = new FencedSandbox(underlying, lease, run, runs, mock(SandboxFileTransfer.class));
     assertThat(JsonUtils.toJson(fenced.getState())).doesNotContain("fixture-secret");
@@ -43,7 +43,7 @@ class Sandbox204ContractTest {
   void authorizationFailureIsBeforeDispatchButLostCommandResponseBecomesUnknown() throws Exception {
     var underlying = mock(Sandbox.class);
     var runs = mock(SandboxRuns.class);
-    var lease = ExecutionLease.builder().ownerId("owner").build();
+    var lease = RunLease.builder().ownerId("owner").build();
     var run =
         SandboxRun.builder()
             .credentialVersion("version")
@@ -76,7 +76,7 @@ class Sandbox204ContractTest {
     var fenced =
         new FencedSandbox(
             mock(Sandbox.class),
-            ExecutionLease.builder().ownerId("owner").build(),
+            RunLease.builder().ownerId("owner").build(),
             run,
             mock(SandboxRuns.class),
             transfer);

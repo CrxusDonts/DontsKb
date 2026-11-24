@@ -1,6 +1,6 @@
 package com.donts.backend.agent.infrastructure.persistence.tavily;
 
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.tavily.dto.TavilyResearchJob;
 import com.donts.backend.agent.application.tavily.dto.TavilyResearchState;
 import com.donts.backend.agent.application.tavily.port.TavilyResearchStore;
@@ -20,7 +20,7 @@ public class MybatisTavilyResearchStore implements TavilyResearchStore {
   private final TavilyResearchMapper mapper;
 
   @Override
-  public Optional<TavilyResearchJob> find(ExecutionLease lease) {
+  public Optional<TavilyResearchJob> find(RunLease lease) {
     return Optional.ofNullable(mapper.find(lease.ownerId(), lease.taskId(), lease.goalRevision()));
   }
 

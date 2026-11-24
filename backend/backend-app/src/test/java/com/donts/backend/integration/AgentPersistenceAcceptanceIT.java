@@ -6,14 +6,35 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.donts.backend.agent.application.content.dto.CandidateCommand;
 import com.donts.backend.agent.application.content.dto.CandidateMode;
 import com.donts.backend.agent.application.conversation.dto.AgentEventView;
-import com.donts.backend.agent.application.model.dto.ModelView;
+import com.donts.backend.agent.application.conversation.dto.ConversationMessageAction;
+import com.donts.backend.agent.application.conversation.dto.ConversationMessageCommand;
+import com.donts.backend.agent.application.conversation.dto.ConversationMessageKind;
+import com.donts.backend.agent.application.conversation.dto.ConversationMessageRole;
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
+import com.donts.backend.agent.application.execution.TaskDelivery;
+import com.donts.backend.agent.application.execution.dto.EngineRunResult;
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
+import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
+import com.donts.backend.agent.application.sandbox.dto.WorkspaceOutputView;
+import com.donts.backend.agent.application.sandbox.port.WorkspaceOutputStore;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowInput;
+import com.donts.backend.agent.application.task.dto.EnqueueTaskCommand;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.dto.TaskAdmissionQuery;
 import com.donts.backend.agent.application.task.dto.TaskView;
+import com.donts.backend.agent.application.task.port.TaskBudgetStore;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.application.task.port.TaskStore;
-import com.donts.backend.agent.domain.task.model.TaskKind;
+import com.donts.backend.agent.application.task.port.TaskStreamStore;
+import com.donts.backend.agent.domain.task.model.DeliveryAssessment;
+import com.donts.backend.agent.domain.task.model.DeliveryItem;
+import com.donts.backend.agent.domain.task.model.DeliveryStatus;
+import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
+import com.donts.backend.agent.domain.task.model.DocumentRef;
+import com.donts.backend.agent.domain.task.model.EditRequirement;
+import com.donts.backend.agent.domain.task.model.OutputRef;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.FencedAgentStateStore;
-import com.donts.backend.agent.infrastructure.engine.workflow.DocumentWorkflowExecutor;
 import com.donts.backend.capture.api.CaptureAgentApi;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -21,9 +42,12 @@ import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import com.donts.backend.identity.api.IdentityApi;
 import io.agentscope.core.state.AgentStateStore;
 import io.agentscope.core.state.State;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,6 +62,14 @@ import org.springframework.test.context.DynamicPropertySource;
     properties = {"backend.agent.worker-enabled=false", "backend.asset.enabled=false"})
 class AgentPersistenceAcceptanceIT {
   @Autowired TaskStore tasks;
+  @Autowired ConversationStore conversations;
+  @Autowired TaskFence fence;
+  @Autowired TaskBudgetStore budgets;
+  @Autowired TaskStreamStore streams;
+  @Autowired ExecutionHistoryStore history;
+  @Autowired TaskMaterialStore taskMaterials;
+  @Autowired TaskDelivery taskDelivery;
+  @Autowired WorkspaceOutputStore workspaceOutputs;
   @Autowired com.donts.backend.agent.application.model.ModelProfiles modelProfiles;
   @Autowired AgentStateStore framework;
   @Autowired IdentityApi identity;
@@ -53,10 +85,6 @@ class AgentPersistenceAcceptanceIT {
   @Autowired com.donts.backend.knowledge.api.KnowledgeEditApi edits;
   @Autowired com.donts.backend.agent.application.approval.ApprovalService approvals;
   @Autowired com.donts.backend.agent.application.content.DocumentCandidates documentCandidates;
-  @Autowired DocumentWorkflowExecutor documentWorkflows;
-
-  @Autowired
-  com.donts.backend.agent.application.content.artifact.DocumentArtifacts documentArtifacts;
 
   @Autowired com.donts.backend.agent.application.content.port.DocumentCandidateStore candidateStore;
 
@@ -65,8 +93,6 @@ class AgentPersistenceAcceptanceIT {
 
   String owner;
   SessionReference session;
-  static final ModelView MODEL =
-      new ModelView("contract-model", "deterministic-only", "contract-v1", true, "responses");
 
   @DynamicPropertySource
   static void environment(DynamicPropertyRegistry registry) {
@@ -103,7 +129,14 @@ class AgentPersistenceAcceptanceIT {
   }
 
   String conversation() {
-    return tasks.createConversation(owner, UUID.randomUUID().toString()).id();
+    return conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+  }
+
+  void finishAssessed(RunLease lease, String answer) {
+    DeliveryAssessment assessment =
+        taskDelivery.assess(
+            tasks.loadRunInput(lease), new EngineRunResult.Completed(answer, List.of()));
+    tasks.finish(lease, assessment, null);
   }
 
   @Test
@@ -129,13 +162,17 @@ class AgentPersistenceAcceptanceIT {
                 com.donts.backend.agent.application.content.artifact.dto.ArtifactState.UNAVAILABLE)
             .build();
     artifactStore.save(base);
+    assertThat(
+            taskDelivery
+                .assess(tasks.loadRunInput(lease), new EngineRunResult.Completed("说明", List.of()))
+                .verdict())
+        .isEqualTo(DeliveryVerdict.BLOCKED);
     var abandoned =
         base.toBuilder()
             .state(com.donts.backend.agent.application.content.artifact.dto.ArtifactState.ABANDONED)
             .abandonReason("无法继续")
             .build();
     artifactStore.save(abandoned);
-    assertThat(documentArtifacts.settlement(lease).status()).isEqualTo("incomplete");
     var ready =
         base.toBuilder()
             .id(UUID.randomUUID().toString())
@@ -178,7 +215,8 @@ class AgentPersistenceAcceptanceIT {
     var proposal =
         documentCandidates.request(lease, "approve-artifact", candidateId, 1, digest).proposal();
     assertThat(proposal).isNotNull();
-    assertThat(documentArtifacts.settlement(lease).status()).isEqualTo("incomplete");
+    assertThat(taskDelivery.assessProgress(tasks.loadRunInput(lease)).verdict())
+        .isEqualTo(DeliveryVerdict.AWAITING_DECISION);
     tasks.finish(lease, null, "approval_required");
     var receipt =
         approvals.confirm(session, proposal.id(), UUID.randomUUID().toString(), proposal.digest());
@@ -187,11 +225,22 @@ class AgentPersistenceAcceptanceIT {
     var resumed = tasks.claim().orElseThrow();
     assertThat(artifactStore.find(resumed, ready.id()).orElseThrow().state())
         .isEqualTo(com.donts.backend.agent.application.content.artifact.dto.ArtifactState.BOUND);
-    assertThat(documentArtifacts.settlement(resumed).status()).isEqualTo("clear");
+    assertThat(
+            taskDelivery
+                .assess(
+                    tasks.loadRunInput(resumed), new EngineRunResult.Completed("已完成保存。", List.of()))
+                .verdict())
+        .isEqualTo(DeliveryVerdict.COMPLETE);
   }
 
   TaskView submit(String conversation, String operation, String goal) {
-    return tasks.enqueue(session, conversation, operation, goal);
+    return tasks.enqueue(
+        EnqueueTaskCommand.builder()
+            .session(session)
+            .conversationId(conversation)
+            .operationId(operation)
+            .goal(goal)
+            .build());
   }
 
   @Test
@@ -217,19 +266,19 @@ class AgentPersistenceAcceptanceIT {
     String conversation = conversation();
     var task =
         tasks.enqueue(
-            session,
-            conversation,
-            UUID.randomUUID().toString(),
-            "整理会议",
-            TaskKind.AGENT,
-            List.of(admission.material()),
-            ExecutionInputs.empty(),
-            null,
-            admission.source());
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(conversation)
+                .operationId(UUID.randomUUID().toString())
+                .goal("整理会议")
+                .contextMaterials(List.of(admission.material()))
+                .executionInputs(ExecutionInputs.empty())
+                .workflow(admission.source())
+                .build());
     var lease = tasks.claim().orElseThrow();
     assertThat(lease.taskId()).isEqualTo(task.id());
     var candidate =
-        documentCandidates.prepareV2(
+        documentCandidates.prepare(
             lease,
             "draft",
             CandidateCommand.builder()
@@ -239,11 +288,19 @@ class AgentPersistenceAcceptanceIT {
                 .body("周五核对记录。")
                 .build());
     var staged = documentCandidates.stageWorkflowReview(lease, admission.source(), candidate);
-    documentWorkflows.publishReview(lease, admission.source(), staged);
-    var waiting = tasks.snapshot(owner, conversation).tasks().getFirst();
+    fence.fenced(
+        lease, () -> documentCandidates.publishWorkflowReview(lease, admission.source(), staged));
+    tasks.finish(lease, null, "approval_required");
+    var waiting = conversations.snapshot(owner, conversation).tasks().getFirst();
     assertThat(waiting.status()).isEqualTo("waiting_confirmation");
     var initial = waiting.proposals().getFirst();
-    assertThatThrownBy(() -> documentWorkflows.publishReview(lease, admission.source(), staged))
+    assertThatThrownBy(
+            () ->
+                fence.fenced(
+                    lease,
+                    () ->
+                        documentCandidates.publishWorkflowReview(
+                            lease, admission.source(), staged)))
         .isInstanceOf(BusinessException.class);
     jdbc.update(
         "UPDATE agent_proposals SET expires_at=now() - interval '1 minute' WHERE id=?",
@@ -255,14 +312,17 @@ class AgentPersistenceAcceptanceIT {
     tasks.resume(session, task.id(), UUID.randomUUID().toString(), task.goalRevision());
     var resumed = tasks.claim().orElseThrow();
     var renewed = documentCandidates.stageWorkflowReview(resumed, admission.source(), candidate);
-    documentWorkflows.publishReview(resumed, admission.source(), renewed);
+    fence.fenced(
+        resumed,
+        () -> documentCandidates.publishWorkflowReview(resumed, admission.source(), renewed));
+    tasks.finish(resumed, null, "approval_required");
     assertThat(renewed.body().id()).isNotEqualTo(initial.id());
     assertThat(renewed.body().digest()).isEqualTo(initial.digest());
     var confirmed =
         approvals.confirm(
             session, renewed.body().id(), UUID.randomUUID().toString(), renewed.body().digest());
     assertThat(confirmed.status()).isEqualTo("applied");
-    var complete = tasks.snapshot(owner, conversation).tasks().getFirst();
+    var complete = conversations.snapshot(owner, conversation).tasks().getFirst();
     assertThat(complete.status()).isEqualTo("completed");
     assertThat(complete.answer()).isEqualTo("文章已创建。");
     assertThat(complete.modelRequests()).isZero();
@@ -344,42 +404,39 @@ class AgentPersistenceAcceptanceIT {
     documentReads.record(first, doc.id(), doc.title(), doc.revision());
     var material = materials.read(first, doc.id(), 0);
     assertThat(material.text()).isNotBlank();
-    tasks.finish(first, "读过原文", null);
+    finishAssessed(first, "读过原文");
     var secondTask = submit(conversationId, UUID.randomUUID().toString(), "精简刚才那篇");
     var second = tasks.claim().orElseThrow();
-    assertThat(second.workingSet().entries())
+    var secondInput = tasks.loadRunInput(second);
+    assertThat(secondInput.visibleRefs())
         .anySatisfy(
             entry -> {
-              assertThat(entry.objectId()).isEqualTo(doc.id());
+              assertThat(entry.ref()).isInstanceOf(DocumentRef.class);
+              DocumentRef docRef = (DocumentRef) entry.ref();
+              assertThat(docRef.documentId()).isEqualTo(doc.id());
+              assertThat(docRef.revision()).isEqualTo(doc.revision());
               assertThat(entry.title()).isEqualTo("真实文章");
-              assertThat(entry.revision()).isEqualTo(doc.revision());
-              assertThat(entry.materialId()).isNotBlank();
+              assertThat(entry.handle()).startsWith("d");
             });
-    assertThat(second.history().exchanges()).extracting("taskId").contains(first.taskId());
+    assertThat(secondInput.history().exchanges()).extracting("taskId").contains(first.taskId());
     assertThatThrownBy(() -> workingSets.freeze("outsider", conversationId))
         .isInstanceOf(BusinessException.class);
-    var original = second.workingSet();
+    var original = secondInput.visibleRefs();
     tasks.finish(second, null, "execution_interrupted");
     tasks.resume(session, secondTask.id(), UUID.randomUUID().toString(), 1);
     var resumed = tasks.claim().orElseThrow();
-    assertThat(resumed.workingSet()).isEqualTo(original);
-    assertThat(resumed.history()).isEqualTo(second.history());
+    var resumedInput = tasks.loadRunInput(resumed);
+    assertThat(resumedInput.visibleRefs()).isEqualTo(original);
+    assertThat(resumedInput.history()).isEqualTo(secondInput.history());
     assertThatThrownBy(() -> documentReads.record(second, doc.id(), doc.title(), doc.revision()))
         .isInstanceOf(BusinessException.class);
   }
 
   @Test
-  void batchReplayIsIdempotentAndRejectsDifferentInputAndStaleLease() throws Exception {
+  void batchReplayIsIdempotentAndRejectsDifferentInputAndStaleLease() {
     String conversation = conversation();
     TaskView task = submit(conversation, UUID.randomUUID().toString(), "批次恢复");
     var lease = tasks.claim().orElseThrow();
-    var method =
-        tasks
-            .getClass()
-            .getMethod(
-                "appendDeltas",
-                com.donts.backend.agent.application.task.dto.ExecutionLease.class,
-                com.donts.backend.agent.application.task.dto.StreamDeltaBatch.class);
     String batchId = UUID.randomUUID().toString();
     var batch =
         new com.donts.backend.agent.application.task.dto.StreamDeltaBatch(
@@ -390,12 +447,12 @@ class AgentPersistenceAcceptanceIT {
     long before =
         jdbc.queryForObject(
             "SELECT sequence FROM agent_conversations WHERE id=?", Long.class, conversation);
-    method.invoke(tasks, lease, batch);
+    streams.appendDeltas(lease, batch);
     long committed =
         jdbc.queryForObject(
             "SELECT sequence FROM agent_conversations WHERE id=?", Long.class, conversation);
     assertThat(committed).isGreaterThan(before);
-    method.invoke(tasks, lease, batch);
+    streams.appendDeltas(lease, batch);
     assertThat(
             jdbc.queryForObject(
                 "SELECT sequence FROM agent_conversations WHERE id=?", Long.class, conversation))
@@ -410,13 +467,13 @@ class AgentPersistenceAcceptanceIT {
             1,
             java.util.List.of(
                 new com.donts.backend.agent.application.task.dto.DeltaPart("text", "不同")));
-    assertThatThrownBy(() -> method.invoke(tasks, lease, changed))
-        .hasCauseInstanceOf(BusinessException.class);
+    assertThatThrownBy(() -> streams.appendDeltas(lease, changed))
+        .isInstanceOf(BusinessException.class);
     assertThatThrownBy(
             () ->
-                method.invoke(tasks, lease.toBuilder().fencing(lease.fencing() + 1).build(), batch))
-        .hasCauseInstanceOf(BusinessException.class);
-    assertThat(tasks.events(owner, conversation, before))
+                streams.appendDeltas(lease.toBuilder().fencing(lease.fencing() + 1).build(), batch))
+        .isInstanceOf(BusinessException.class);
+    assertThat(conversations.events(owner, conversation, before))
         .filteredOn(event -> event.kind().equals("message_delta"))
         .hasSize(1)
         .first()
@@ -431,7 +488,7 @@ class AgentPersistenceAcceptanceIT {
     var lease = tasks.claim().orElseThrow();
     long ordinal = 0;
     for (int message = 0; message < 2; message++) {
-      tasks.reserveModel(lease, java.util.UUID.randomUUID().toString(), 1);
+      budgets.reserveModel(lease, java.util.UUID.randomUUID().toString(), 1);
       for (int part = 0; part < 15; part++) {
         var batch =
             new com.donts.backend.agent.application.task.dto.StreamDeltaBatch(
@@ -440,7 +497,7 @@ class AgentPersistenceAcceptanceIT {
                 java.util.List.of(
                     new com.donts.backend.agent.application.task.dto.DeltaPart(
                         "text", "x".repeat(4096))));
-        tasks.appendDeltas(lease, batch);
+        streams.appendDeltas(lease, batch);
       }
     }
     assertThat(
@@ -462,34 +519,34 @@ class AgentPersistenceAcceptanceIT {
     String conversation = conversation();
     submit(conversation, UUID.randomUUID().toString(), "消息收尾");
     var lease = tasks.claim().orElseThrow();
-    tasks.appendDeltas(
+    streams.appendDeltas(
         lease,
         new com.donts.backend.agent.application.task.dto.StreamDeltaBatch(
             UUID.randomUUID().toString(),
             1,
             java.util.List.of(
                 new com.donts.backend.agent.application.task.dto.DeltaPart("text", "末尾"))));
-    tasks.finish(lease, "答案", null);
+    finishAssessed(lease, "答案");
     assertThat(
             jdbc.queryForObject(
                 "SELECT closed_sequence FROM agent_stream_messages WHERE task_id=?",
                 Long.class,
                 lease.taskId()))
         .isPositive();
-    assertThat(tasks.events(owner, conversation, 0))
+    assertThat(conversations.events(owner, conversation, 0))
         .extracting(AgentEventView::kind)
         .containsSubsequence("message_delta", "message_closed", "result");
   }
 
   @Test
-  void snapshotPagesStayAtTheirHighWaterWhileLaterMessagesArrive() throws Exception {
+  void snapshotPagesStayAtTheirHighWaterWhileLaterMessagesArrive() {
     String conversation = conversation();
     TaskView task = submit(conversation, UUID.randomUUID().toString(), "分页恢复");
     var lease = tasks.claim().orElseThrow();
     long ordinal = 0;
     for (int message = 0; message < 10; message++) {
-      tasks.reserveModel(lease, java.util.UUID.randomUUID().toString(), 1);
-      tasks.appendDeltas(
+      budgets.reserveModel(lease, java.util.UUID.randomUUID().toString(), 1);
+      streams.appendDeltas(
           lease,
           new com.donts.backend.agent.application.task.dto.StreamDeltaBatch(
               UUID.randomUUID().toString(),
@@ -498,8 +555,8 @@ class AgentPersistenceAcceptanceIT {
                   new com.donts.backend.agent.application.task.dto.DeltaPart(
                       "text", "消息" + message))));
     }
-    tasks.reserveModel(lease, java.util.UUID.randomUUID().toString(), 1);
-    var snapshot = tasks.snapshot(owner, conversation);
+    budgets.reserveModel(lease, java.util.UUID.randomUUID().toString(), 1);
+    var snapshot = conversations.snapshot(owner, conversation);
     var first =
         snapshot.tasks().stream()
             .filter(item -> item.id().equals(task.id()))
@@ -509,36 +566,30 @@ class AgentPersistenceAcceptanceIT {
     assertThat(first.snapshotSequence()).isEqualTo(snapshot.sequence());
     assertThat(first.items()).hasSize(8);
     assertThat(first.nextCursor()).isNotBlank();
-    tasks.appendDeltas(
+    streams.appendDeltas(
         lease,
         new com.donts.backend.agent.application.task.dto.StreamDeltaBatch(
             UUID.randomUUID().toString(),
             ++ordinal,
             java.util.List.of(
                 new com.donts.backend.agent.application.task.dto.DeltaPart("text", "快照后"))));
-    tasks.reserveModel(lease, java.util.UUID.randomUUID().toString(), 1);
-    var method =
-        tasks.getClass().getMethod("messagePage", String.class, String.class, String.class);
-    var second =
-        (com.donts.backend.agent.application.task.dto.StreamMessagePage)
-            method.invoke(tasks, owner, task.id(), first.nextCursor());
+    budgets.reserveModel(lease, java.util.UUID.randomUUID().toString(), 1);
+    var second = streams.messagePage(owner, task.id(), first.nextCursor());
     assertThat(second.snapshotSequence()).isEqualTo(first.snapshotSequence());
     assertThat(second.items()).extracting("text").containsExactly("消息8", "消息9");
     assertThat(second.nextCursor()).isNull();
-    assertThatThrownBy(() -> method.invoke(tasks, "other-owner", task.id(), first.nextCursor()))
-        .hasCauseInstanceOf(BusinessException.class);
+    assertThatThrownBy(() -> streams.messagePage("other-owner", task.id(), first.nextCursor()))
+        .isInstanceOf(BusinessException.class);
     tasks.steer(session, task.id(), UUID.randomUUID().toString(), 1, "调整目标");
-    assertThatThrownBy(() -> method.invoke(tasks, owner, task.id(), first.nextCursor()))
-        .hasCauseInstanceOf(BusinessException.class);
+    assertThatThrownBy(() -> streams.messagePage(owner, task.id(), first.nextCursor()))
+        .isInstanceOf(BusinessException.class);
     var newer =
-        tasks.snapshot(owner, conversation).tasks().stream()
+        conversations.snapshot(owner, conversation).tasks().stream()
             .filter(item -> item.id().equals(task.id()))
             .findFirst()
             .orElseThrow()
             .messageHistory();
-    var newerTail =
-        (com.donts.backend.agent.application.task.dto.StreamMessagePage)
-            method.invoke(tasks, owner, task.id(), newer.nextCursor());
+    var newerTail = streams.messagePage(owner, task.id(), newer.nextCursor());
     assertThat(newerTail.items()).extracting("text").containsExactly("消息8", "消息9", "快照后");
   }
 
@@ -547,7 +598,7 @@ class AgentPersistenceAcceptanceIT {
     String conversation = conversation();
     submit(conversation, UUID.randomUUID().toString(), "过期恢复");
     var lease = tasks.claim().orElseThrow();
-    tasks.appendDeltas(
+    streams.appendDeltas(
         lease,
         new com.donts.backend.agent.application.task.dto.StreamDeltaBatch(
             UUID.randomUUID().toString(),
@@ -564,7 +615,7 @@ class AgentPersistenceAcceptanceIT {
                 Long.class,
                 lease.taskId()))
         .isPositive();
-    assertThat(tasks.events(owner, conversation, 0))
+    assertThat(conversations.events(owner, conversation, 0))
         .extracting(AgentEventView::kind)
         .containsSubsequence("message_delta", "message_closed", "task");
   }
@@ -574,29 +625,29 @@ class AgentPersistenceAcceptanceIT {
     String conversation = conversation();
     TaskView task = submit(conversation, UUID.randomUUID().toString(), "保留旧草稿");
     var lease = tasks.claim().orElseThrow();
-    tasks.appendDeltas(
+    streams.appendDeltas(
         lease,
         new com.donts.backend.agent.application.task.dto.StreamDeltaBatch(
             UUID.randomUUID().toString(),
             1,
             java.util.List.of(
                 new com.donts.backend.agent.application.task.dto.DeltaPart("text", "前一段"))));
-    tasks.retryAnswer(lease);
+    streams.retryAnswer(lease);
     assertThat(
             jdbc.queryForObject(
                 "SELECT content FROM agent_stream_messages WHERE task_id=? ORDER BY ordinal DESC LIMIT 1",
                 String.class,
                 task.id()))
         .isEqualTo("前一段");
-    tasks.reserveModel(lease, java.util.UUID.randomUUID().toString(), 1);
-    tasks.appendDeltas(
+    budgets.reserveModel(lease, java.util.UUID.randomUUID().toString(), 1);
+    streams.appendDeltas(
         lease,
         new com.donts.backend.agent.application.task.dto.StreamDeltaBatch(
             UUID.randomUUID().toString(),
             2,
             java.util.List.of(
                 new com.donts.backend.agent.application.task.dto.DeltaPart("text", "新回答"))));
-    var snapshot = tasks.snapshot(owner, conversation);
+    var snapshot = conversations.snapshot(owner, conversation);
     var view =
         snapshot.tasks().stream()
             .filter(item -> item.id().equals(task.id()))
@@ -611,9 +662,9 @@ class AgentPersistenceAcceptanceIT {
     String conversation = conversation();
     submit(conversation, UUID.randomUUID().toString(), "首轮");
     var lease = tasks.claim().orElseThrow();
-    tasks.reserveModel(lease, java.util.UUID.randomUUID().toString(), 1);
+    budgets.reserveModel(lease, java.util.UUID.randomUUID().toString(), 1);
     for (int part = 1; part <= 16; part++) {
-      tasks.appendDeltas(
+      streams.appendDeltas(
           lease,
           new com.donts.backend.agent.application.task.dto.StreamDeltaBatch(
               UUID.randomUUID().toString(),
@@ -622,8 +673,8 @@ class AgentPersistenceAcceptanceIT {
                   new com.donts.backend.agent.application.task.dto.DeltaPart(
                       "text", "x".repeat(4096)))));
     }
-    tasks.reserveModel(lease, java.util.UUID.randomUUID().toString(), 1);
-    tasks.appendDeltas(
+    budgets.reserveModel(lease, java.util.UUID.randomUUID().toString(), 1);
+    streams.appendDeltas(
         lease,
         new com.donts.backend.agent.application.task.dto.StreamDeltaBatch(
             UUID.randomUUID().toString(),
@@ -633,7 +684,7 @@ class AgentPersistenceAcceptanceIT {
     tasks.finish(lease, null, "execution_interrupted");
     submit(conversation, UUID.randomUUID().toString(), "继续");
     var next = tasks.claim().orElseThrow();
-    assertThat(next.history().exchanges().getLast().answer()).isEqualTo("真实末尾");
+    assertThat(tasks.loadRunInput(next).history().exchanges().getLast().answer()).isEqualTo("真实末尾");
   }
 
   @Test
@@ -641,7 +692,7 @@ class AgentPersistenceAcceptanceIT {
     String conversation = conversation();
     TaskView task = submit(conversation, UUID.randomUUID().toString(), "旧目标");
     var lease = tasks.claim().orElseThrow();
-    tasks.appendDeltas(
+    streams.appendDeltas(
         lease,
         new com.donts.backend.agent.application.task.dto.StreamDeltaBatch(
             UUID.randomUUID().toString(),
@@ -650,7 +701,7 @@ class AgentPersistenceAcceptanceIT {
                 new com.donts.backend.agent.application.task.dto.DeltaPart("text", "旧目标已提交"))));
     tasks.steer(session, task.id(), UUID.randomUUID().toString(), 1, "新目标");
     var steered =
-        tasks.snapshot(owner, conversation).tasks().stream()
+        conversations.snapshot(owner, conversation).tasks().stream()
             .filter(item -> item.id().equals(task.id()))
             .findFirst()
             .orElseThrow();
@@ -659,7 +710,7 @@ class AgentPersistenceAcceptanceIT {
     assertThat(steered.messageHistory().items()).extracting("text").contains("旧目标已提交");
     assertThatThrownBy(
             () ->
-                tasks.appendDeltas(
+                streams.appendDeltas(
                     lease,
                     new com.donts.backend.agent.application.task.dto.StreamDeltaBatch(
                         UUID.randomUUID().toString(),
@@ -678,7 +729,7 @@ class AgentPersistenceAcceptanceIT {
     var part = new com.donts.backend.agent.application.task.dto.DeltaPart("text", "片段");
     assertThatThrownBy(
             () ->
-                tasks.appendDeltas(
+                streams.appendDeltas(
                     lease,
                     new com.donts.backend.agent.application.task.dto.StreamDeltaBatch(
                         UUID.randomUUID().toString(), 2, java.util.List.of(part))))
@@ -689,13 +740,13 @@ class AgentPersistenceAcceptanceIT {
                 Integer.class,
                 lease.runId()))
         .isZero();
-    tasks.appendDeltas(
+    streams.appendDeltas(
         lease,
         new com.donts.backend.agent.application.task.dto.StreamDeltaBatch(
             UUID.randomUUID().toString(), 1, java.util.List.of(part)));
     assertThatThrownBy(
             () ->
-                tasks.appendDeltas(
+                streams.appendDeltas(
                     lease,
                     new com.donts.backend.agent.application.task.dto.StreamDeltaBatch(
                         UUID.randomUUID().toString(), 3, java.util.List.of(part))))
@@ -707,7 +758,7 @@ class AgentPersistenceAcceptanceIT {
     String conversation = conversation();
     TaskView task = submit(conversation, UUID.randomUUID().toString(), "取消流");
     var lease = tasks.claim().orElseThrow();
-    tasks.appendDeltas(
+    streams.appendDeltas(
         lease,
         new com.donts.backend.agent.application.task.dto.StreamDeltaBatch(
             UUID.randomUUID().toString(),
@@ -720,7 +771,7 @@ class AgentPersistenceAcceptanceIT {
             "SELECT sequence FROM agent_conversations WHERE id=?", Long.class, conversation);
     assertThatThrownBy(
             () ->
-                tasks.appendDeltas(
+                streams.appendDeltas(
                     lease,
                     new com.donts.backend.agent.application.task.dto.StreamDeltaBatch(
                         UUID.randomUUID().toString(),
@@ -740,7 +791,7 @@ class AgentPersistenceAcceptanceIT {
     String conversation = conversation();
     TaskView task = submit(conversation, UUID.randomUUID().toString(), "旧目标");
     var old = tasks.claim().orElseThrow();
-    tasks.appendDeltas(
+    streams.appendDeltas(
         old,
         new com.donts.backend.agent.application.task.dto.StreamDeltaBatch(
             UUID.randomUUID().toString(),
@@ -753,7 +804,7 @@ class AgentPersistenceAcceptanceIT {
     tasks.finish(revised, null, "execution_interrupted");
     submit(conversation, UUID.randomUUID().toString(), "下一轮");
     var next = tasks.claim().orElseThrow();
-    assertThat(next.history().exchanges().getLast().answer()).isNull();
+    assertThat(tasks.loadRunInput(next).history().exchanges().getLast().answer()).isNull();
   }
 
   @Test
@@ -769,7 +820,7 @@ class AgentPersistenceAcceptanceIT {
             () ->
                 transaction.executeWithoutResult(
                     status -> {
-                      tasks.delta(lease, "rolled-back");
+                      streams.delta(lease, "rolled-back");
                       throw new IllegalStateException("rollback");
                     }))
         .isInstanceOf(IllegalStateException.class);
@@ -783,29 +834,31 @@ class AgentPersistenceAcceptanceIT {
                 Integer.class, task.id()))
         .isZero();
     assertThatThrownBy(
-            () -> tasks.delta(lease.toBuilder().fencing(lease.fencing() + 1).build(), "stale"))
+            () -> streams.delta(lease.toBuilder().fencing(lease.fencing() + 1).build(), "stale"))
         .isInstanceOf(BusinessException.class);
     assertThatThrownBy(
             () ->
-                tasks.delta(
+                streams.delta(
                     lease.toBuilder().goalRevision(lease.goalRevision() + 1).build(), "stale"))
         .isInstanceOf(BusinessException.class);
-    assertThatThrownBy(() -> tasks.delta(lease.toBuilder().sessionDigest("wrong").build(), "stale"))
+    assertThatThrownBy(
+            () -> streams.delta(lease.toBuilder().sessionDigest("wrong").build(), "stale"))
         .isInstanceOf(BusinessException.class);
-    tasks.delta(lease, "committed");
-    tasks.thinking(lease, "think");
+    streams.delta(lease, "committed");
+    streams.thinking(lease, "think");
     assertThat(
             jdbc.queryForObject(
                 "SELECT thinking_bytes FROM agent_tasks WHERE id=?", Integer.class, task.id()))
         .isEqualTo(5);
-    assertThat(tasks.events(owner, c, 0))
+    assertThat(conversations.events(owner, c, 0))
         .anySatisfy(
             event -> {
               assertThat(event.kind()).isEqualTo("thinking_delta");
               assertThat(event.payload().text()).isEqualTo("think");
             });
     tasks.cancel(owner, task.id());
-    assertThatThrownBy(() -> tasks.delta(lease, "cancelled")).isInstanceOf(BusinessException.class);
+    assertThatThrownBy(() -> streams.delta(lease, "cancelled"))
+        .isInstanceOf(BusinessException.class);
     assertThat(
             jdbc.queryForObject(
                 "SELECT content FROM agent_stream_messages WHERE task_id=? ORDER BY ordinal DESC LIMIT 1",
@@ -828,7 +881,7 @@ class AgentPersistenceAcceptanceIT {
             () ->
                 transaction.executeWithoutResult(
                     status -> {
-                      tasks.delta(lease, "before-cancel");
+                      streams.delta(lease, "before-cancel");
                       written.countDown();
                       try {
                         if (!release.await(10, java.util.concurrent.TimeUnit.SECONDS))
@@ -856,7 +909,7 @@ class AgentPersistenceAcceptanceIT {
     writer.get(10, java.util.concurrent.TimeUnit.SECONDS);
     assertThat(cancellation.get(10, java.util.concurrent.TimeUnit.SECONDS).status())
         .isEqualTo("stopping");
-    assertThatThrownBy(() -> tasks.delta(lease, "after-cancel"))
+    assertThatThrownBy(() -> streams.delta(lease, "after-cancel"))
         .isInstanceOf(BusinessException.class);
     assertThat(
             jdbc.queryForObject(
@@ -885,7 +938,7 @@ class AgentPersistenceAcceptanceIT {
             .startedAt(java.time.Instant.now())
             .revision(1)
             .build();
-    tasks.toolExecution(
+    history.toolExecution(
         lease,
         new com.donts.backend.agent.application.execution.dto.ExecutionItemDetail(
             item, "{}", "", false, false));
@@ -899,11 +952,11 @@ class AgentPersistenceAcceptanceIT {
         "approval-call",
         UUID.randomUUID().toString());
     var paused = item.toBuilder().status("unknown").revision(2).build();
-    tasks.toolExecution(
+    history.toolExecution(
         lease,
         new com.donts.backend.agent.application.execution.dto.ExecutionItemDetail(
             paused, "{}", "[Awaiting external execution]", false, false));
-    assertThat(tasks.events(owner, c, 0))
+    assertThat(conversations.events(owner, c, 0))
         .anySatisfy(
             event -> {
               assertThat(event.payload().executionItem()).isNotNull();
@@ -911,7 +964,7 @@ class AgentPersistenceAcceptanceIT {
                   .isEqualTo("waiting_confirmation");
             });
     tasks.finish(lease, null, "approval_required");
-    assertThat(tasks.executionItem(owner, task.id(), itemId).item().status())
+    assertThat(history.executionItem(owner, task.id(), itemId).item().status())
         .isEqualTo("waiting_confirmation");
     String receipt =
         "{\"action\":\"document_create\",\"targetId\":\"saved-doc\",\"operationId\":\"op\",\"revision\":1,\"resultHash\":\"hash\",\"changedBlockIds\":[]}";
@@ -919,23 +972,25 @@ class AgentPersistenceAcceptanceIT {
         "UPDATE agent_proposals SET status='applied',receipt=?::jsonb WHERE id=?",
         receipt,
         proposal);
-    var detail = tasks.executionItem(owner, task.id(), itemId);
+    var detail = history.executionItem(owner, task.id(), itemId);
     assertThat(detail.item().status()).isEqualTo("completed");
     assertThat(detail.output()).contains("saved-doc", "document_create", "revision");
     assertThat(detail.item().errorCode()).isNull();
-    assertThat(tasks.executionItems(owner, task.id(), null).items().getFirst())
+    assertThat(history.executionItems(owner, task.id(), null).items().getFirst())
         .isEqualTo(detail.item());
     for (String status : java.util.List.of("rejected", "expired", "cancelled", "conflicted")) {
       jdbc.update("UPDATE agent_proposals SET status=?,receipt=NULL WHERE id=?", status, proposal);
-      assertThat(tasks.executionItem(owner, task.id(), itemId).item().status())
+      assertThat(history.executionItem(owner, task.id(), itemId).item().status())
           .isEqualTo("rejected");
-      assertThat(tasks.executionItem(owner, task.id(), itemId).output()).contains(status);
+      assertThat(history.executionItem(owner, task.id(), itemId).output()).contains(status);
     }
     jdbc.update("UPDATE agent_proposals SET status='unknown' WHERE id=?", proposal);
-    assertThat(tasks.executionItem(owner, task.id(), itemId).item().status()).isEqualTo("unknown");
+    assertThat(history.executionItem(owner, task.id(), itemId).item().status())
+        .isEqualTo("unknown");
     jdbc.update("UPDATE agent_proposals SET goal_revision=2 WHERE id=?", proposal);
-    assertThat(tasks.executionItem(owner, task.id(), itemId).item().status()).isEqualTo("unknown");
-    assertThat(tasks.executionItem(owner, task.id(), itemId).output())
+    assertThat(history.executionItem(owner, task.id(), itemId).item().status())
+        .isEqualTo("unknown");
+    assertThat(history.executionItem(owner, task.id(), itemId).output())
         .isEqualTo("[Awaiting external execution]");
   }
 
@@ -944,12 +999,13 @@ class AgentPersistenceAcceptanceIT {
     String c = conversation();
     TaskView admitted = submit(c, UUID.randomUUID().toString(), "执行时间线");
     var lease = tasks.claim().orElseThrow();
-    tasks.reserveModel(lease, java.util.UUID.randomUUID().toString(), 1);
-    tasks.delta(lease, "早前说明。");
-    tasks.reserveModel(lease, java.util.UUID.randomUUID().toString(), 1);
-    tasks.delta(lease, "当前回答。");
-    assertThat(tasks.snapshot(owner, c).tasks().getFirst().currentText()).isEqualTo("当前回答。");
-    assertThat(tasks.snapshot(owner, c).tasks().getFirst().messageHistory().items())
+    budgets.reserveModel(lease, java.util.UUID.randomUUID().toString(), 1);
+    streams.delta(lease, "早前说明。");
+    budgets.reserveModel(lease, java.util.UUID.randomUUID().toString(), 1);
+    streams.delta(lease, "当前回答。");
+    assertThat(conversations.snapshot(owner, c).tasks().getFirst().currentText())
+        .isEqualTo("当前回答。");
+    assertThat(conversations.snapshot(owner, c).tasks().getFirst().messageHistory().items())
         .extracting("text")
         .contains("早前说明。");
     String last = null;
@@ -968,7 +1024,7 @@ class AgentPersistenceAcceptanceIT {
               .startedAt(java.time.Instant.now())
               .revision(1)
               .build();
-      tasks.toolExecution(
+      history.toolExecution(
           lease,
           new com.donts.backend.agent.application.execution.dto.ExecutionItemDetail(
               item, "{\"query\":\"MySQL\"}", "", false, false));
@@ -978,37 +1034,37 @@ class AgentPersistenceAcceptanceIT {
         var detail =
             new com.donts.backend.agent.application.execution.dto.ExecutionItemDetail(
                 ended, "{\"query\":\"MySQL\"}", "large-result-body", false, false);
-        tasks.toolExecution(lease, detail);
-        long sequence = tasks.snapshot(owner, c).sequence();
-        tasks.toolExecution(lease, detail);
-        tasks.toolExecution(
+        history.toolExecution(lease, detail);
+        long sequence = conversations.snapshot(owner, c).sequence();
+        history.toolExecution(lease, detail);
+        history.toolExecution(
             lease,
             new com.donts.backend.agent.application.execution.dto.ExecutionItemDetail(
                 item, "", "", false, false));
-        assertThat(tasks.snapshot(owner, c).sequence()).isEqualTo(sequence);
-        assertThat(tasks.executionItem(owner, admitted.id(), id).item().status())
+        assertThat(conversations.snapshot(owner, c).sequence()).isEqualTo(sequence);
+        assertThat(history.executionItem(owner, admitted.id(), id).item().status())
             .isEqualTo("needs_correction");
       }
       last = id;
     }
-    var page = tasks.executionItems(owner, admitted.id(), null);
+    var page = history.executionItems(owner, admitted.id(), null);
     assertThat(page.items()).hasSize(20);
-    assertThat(tasks.executionItems(owner, admitted.id(), page.nextCursor()).items()).hasSize(3);
+    assertThat(history.executionItems(owner, admitted.id(), page.nextCursor()).items()).hasSize(3);
     assertThat(com.donts.backend.common.json.JsonUtils.toJson(page))
         .doesNotContain("large-result-body");
-    assertThat(tasks.events(owner, c, 0))
+    assertThat(conversations.events(owner, c, 0))
         .anySatisfy(event -> assertThat(event.payload().executionItem()).isNotNull());
     String itemId = last;
-    assertThatThrownBy(() -> tasks.executionItem("other-owner", admitted.id(), itemId))
+    assertThatThrownBy(() -> history.executionItem("other-owner", admitted.id(), itemId))
         .isInstanceOf(BusinessException.class);
-    assertThatThrownBy(() -> tasks.executionItems("other-owner", admitted.id(), null))
+    assertThatThrownBy(() -> history.executionItems("other-owner", admitted.id(), null))
         .isInstanceOf(BusinessException.class);
     jdbc.update(
         "UPDATE agent_runs SET lease_until=now()-interval '1 second' WHERE id=?", lease.runId());
-    assertThat(tasks.executionItem(owner, admitted.id(), itemId).item().status())
+    assertThat(history.executionItem(owner, admitted.id(), itemId).item().status())
         .isEqualTo("unknown");
-    var pending = tasks.executionItem(owner, admitted.id(), itemId);
-    assertThatThrownBy(() -> tasks.toolExecution(lease, pending))
+    var pending = history.executionItem(owner, admitted.id(), itemId);
+    assertThatThrownBy(() -> history.toolExecution(lease, pending))
         .isInstanceOf(BusinessException.class);
   }
 
@@ -1016,7 +1072,8 @@ class AgentPersistenceAcceptanceIT {
   void conversationAttentionHasPreciseOwnerScopedTaskAndActionableProposalTargets() {
     String c = conversation();
     var first = submit(c, UUID.randomUUID().toString(), "待执行");
-    String queued = com.donts.backend.common.json.JsonUtils.toJson(tasks.conversations(owner));
+    String queued =
+        com.donts.backend.common.json.JsonUtils.toJson(conversations.conversations(owner));
     assertThat(queued).contains("\"attention\"").contains("\"taskId\":\"" + first.id() + "\"");
     assertThat(queued).doesNotContain("completedTasks", "pendingApprovals", "activeTasks");
     var lease = tasks.claim().orElseThrow();
@@ -1036,43 +1093,59 @@ class AgentPersistenceAcceptanceIT {
           status);
     }
     String current =
-        com.donts.backend.common.json.JsonUtils.toJson(tasks.snapshot(owner, c).conversation());
+        com.donts.backend.common.json.JsonUtils.toJson(
+            conversations.snapshot(owner, c).conversation());
     assertThat(current).contains(valid).contains("\"kind\":\"approval\"");
     assertThat(current).doesNotContain("executing", "unknown");
     jdbc.update(
         "UPDATE agent_proposals SET expires_at=now()-interval '1 second' WHERE id=?", valid);
     assertThat(
-            com.donts.backend.common.json.JsonUtils.toJson(tasks.snapshot(owner, c).conversation()))
+            com.donts.backend.common.json.JsonUtils.toJson(
+                conversations.snapshot(owner, c).conversation()))
         .doesNotContain(valid);
     jdbc.update(
         "UPDATE agent_proposals SET expires_at=now()+interval '1 hour',goal_revision=2 WHERE id=?",
         valid);
     assertThat(
-            com.donts.backend.common.json.JsonUtils.toJson(tasks.snapshot(owner, c).conversation()))
+            com.donts.backend.common.json.JsonUtils.toJson(
+                conversations.snapshot(owner, c).conversation()))
         .doesNotContain(valid);
     jdbc.update("UPDATE agent_tasks SET status='completed' WHERE id=?", first.id());
-    assertThat(com.donts.backend.common.json.JsonUtils.toJson(tasks.conversations(owner)))
+    assertThat(com.donts.backend.common.json.JsonUtils.toJson(conversations.conversations(owner)))
         .doesNotContain(first.id());
-    assertThat(tasks.conversations(UUID.randomUUID().toString())).isEmpty();
+    assertThat(conversations.conversations(UUID.randomUUID().toString())).isEmpty();
   }
 
   @Test
   void unifiedTaskCompletesWithoutRubricOrReceiptsAndDoesNotResolveKind() {
     String c = conversation();
     String op = UUID.randomUUID().toString();
-    var task = tasks.enqueue(session, c, op, "统一任务", TaskKind.AGENT, java.util.List.of());
+    var task =
+        tasks.enqueue(
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(c)
+                .operationId(op)
+                .goal("统一任务")
+                .build());
     var lease = tasks.claim().orElseThrow();
-    assertThat(lease.kind().getCode()).isEqualTo("agent");
-    tasks.finish(lease, "直接回答即可完成", null);
-    var saved = tasks.snapshot(owner, c).tasks().getFirst();
+    assertThat(lease.goalRevision()).isEqualTo(1L);
+    finishAssessed(lease, "直接回答即可完成");
+    var saved = conversations.snapshot(owner, c).tasks().getFirst();
     assertThat(saved.status()).isEqualTo("completed");
     assertThat(
             tasks
-                .admitted(owner, c, op, "统一任务", TaskKind.AGENT, java.util.List.of())
+                .admitted(
+                    TaskAdmissionQuery.builder()
+                        .ownerId(owner)
+                        .conversationId(c)
+                        .operationId(op)
+                        .goal("统一任务")
+                        .build())
                 .orElseThrow()
                 .id())
         .isEqualTo(task.id());
-    assertThat(tasks.events(owner, c, 0)).noneMatch(e -> e.kind().equals("kind_resolved"));
+    assertThat(conversations.events(owner, c, 0)).noneMatch(e -> e.kind().equals("kind_resolved"));
   }
 
   @Test
@@ -1082,13 +1155,15 @@ class AgentPersistenceAcceptanceIT {
     var first = CompletableFuture.supplyAsync(() -> submit(c, operation, "中文目标"));
     var second = CompletableFuture.supplyAsync(() -> submit(c, operation, "中文目标"));
     assertThat(first.join().id()).isEqualTo(second.join().id());
-    assertThat(tasks.snapshot(owner, c).tasks()).hasSize(1);
+    assertThat(conversations.snapshot(owner, c).tasks()).hasSize(1);
     assertThatThrownBy(() -> submit(c, operation, "其他目标"))
         .isInstanceOfSatisfying(
             BusinessException.class,
             e -> assertThat(e.getCode()).isEqualTo(ErrorCode.OPERATION_CONFLICT));
-    assertThatThrownBy(() -> tasks.snapshot("outsider", c)).isInstanceOf(BusinessException.class);
-    assertThatThrownBy(() -> tasks.events("outsider", c, 0)).isInstanceOf(BusinessException.class);
+    assertThatThrownBy(() -> conversations.snapshot("outsider", c))
+        .isInstanceOf(BusinessException.class);
+    assertThatThrownBy(() -> conversations.events("outsider", c, 0))
+        .isInstanceOf(BusinessException.class);
     String firstTaskId = first.join().id();
     assertThatThrownBy(() -> tasks.cancel("outsider", firstTaskId))
         .isInstanceOf(BusinessException.class);
@@ -1099,18 +1174,40 @@ class AgentPersistenceAcceptanceIT {
     String conversationId = conversation();
     var task = submit(conversationId, UUID.randomUUID().toString(), "写文章");
     var lease = tasks.claim().orElseThrow();
-    var outcome =
-        new com.donts.backend.agent.application.task.dto.AgentExecutionOutcome(
-            "结构仍不合法，暂时无法保存。", false, "document_candidate_pending");
-    tasks.finish(lease, outcome);
+    String deliveryId =
+        tasks.deliveryRequirements(owner, task.id(), lease.goalRevision()).getFirst().deliveryId();
+    var incompleteItem =
+        DeliveryItem.builder()
+            .deliveryId(deliveryId)
+            .kind("answer")
+            .label("回复用户请求")
+            .required(true)
+            .status(DeliveryStatus.INCOMPLETE.getCode())
+            .reason("document_candidate_pending")
+            .build();
+    var assessment =
+        new DeliveryAssessment(
+            DeliveryVerdict.BLOCKED,
+            List.of(incompleteItem),
+            null,
+            null,
+            "document_candidate_pending");
+    tasks.finish(lease, assessment, null);
     var saved =
-        tasks.snapshot(owner, conversationId).tasks().stream()
+        conversations.snapshot(owner, conversationId).tasks().stream()
             .filter(value -> value.id().equals(task.id()))
             .findFirst()
             .orElseThrow();
     assertThat(saved.status()).isEqualTo("blocked");
     assertThat(saved.answer()).isNull();
-    assertThat(saved.outcome()).isEqualTo(outcome);
+    assertThat(saved.blocker()).isEqualTo("document_candidate_pending");
+    assertThat(saved.deliveries())
+        .singleElement()
+        .satisfies(
+            item -> {
+              assertThat(item.status()).isEqualTo("incomplete");
+              assertThat(item.reason()).isEqualTo("document_candidate_pending");
+            });
     assertThat(
             jdbc.queryForObject(
                 "SELECT count(*) FROM agent_task_results WHERE task_id=?",
@@ -1125,12 +1222,12 @@ class AgentPersistenceAcceptanceIT {
     submit(c, UUID.randomUUID().toString(), "budget");
     var lease = tasks.claim().orElseThrow();
     for (int i = 0; i < 128; i++)
-      tasks.reserveModel(lease, java.util.UUID.randomUUID().toString(), 1);
-    assertThatThrownBy(() -> tasks.reserveModel(lease, java.util.UUID.randomUUID().toString(), 1))
+      budgets.reserveModel(lease, java.util.UUID.randomUUID().toString(), 1);
+    assertThatThrownBy(() -> budgets.reserveModel(lease, java.util.UUID.randomUUID().toString(), 1))
         .isInstanceOfSatisfying(
             BusinessException.class,
             e -> assertThat(e.getCode()).isEqualTo(ErrorCode.AGENT_BUDGET_EXHAUSTED));
-    var guarded = new FencedAgentStateStore(framework, tasks, lease);
+    var guarded = new FencedAgentStateStore(framework, fence, lease);
     guarded.save(owner, lease.runId(), "contract", new TextState("持久内容"));
     assertThat(
             framework.get(owner, lease.taskId(), "contract", TextState.class).orElseThrow().text())
@@ -1141,9 +1238,9 @@ class AgentPersistenceAcceptanceIT {
     TextState staleState = new TextState("旧执行");
     assertThatThrownBy(() -> guarded.saveIfVersion(owner, expiredRunId, "contract", staleState, 1))
         .isInstanceOf(BusinessException.class);
-    tasks.finish(lease, "不得提交", null);
+    finishAssessed(lease, "不得提交");
     tasks.recoverExpired();
-    var restored = tasks.snapshot(owner, c).tasks().getFirst();
+    var restored = conversations.snapshot(owner, c).tasks().getFirst();
     assertThat(restored.status()).isEqualTo("blocked");
     assertThat(restored.answer()).isNull();
     assertThat(restored.modelRequests()).isEqualTo(128);
@@ -1155,21 +1252,21 @@ class AgentPersistenceAcceptanceIT {
     String c = conversation();
     var first = submit(c, UUID.randomUUID().toString(), "原始目标");
     var lease = tasks.claim().orElseThrow();
-    tasks.delta(lease, "片段");
+    streams.delta(lease, "片段");
     var queued = submit(c, UUID.randomUUID().toString(), "后续目标");
     assertThat(tasks.claim()).isEmpty();
-    assertThat(tasks.snapshot(owner, c).tasks().getFirst().goal()).isEqualTo("原始目标");
+    assertThat(conversations.snapshot(owner, c).tasks().getFirst().goal()).isEqualTo("原始目标");
     assertThat(tasks.cancel(owner, first.id()).status()).isEqualTo("stopping");
-    tasks.finish(lease, "迟到回答", null);
-    assertThat(tasks.snapshot(owner, c).tasks().getFirst().status()).isEqualTo("cancelled");
-    assertThat(tasks.snapshot(owner, c).tasks().getFirst().messageHistory().items())
+    finishAssessed(lease, "迟到回答");
+    assertThat(conversations.snapshot(owner, c).tasks().getFirst().status()).isEqualTo("cancelled");
+    assertThat(conversations.snapshot(owner, c).tasks().getFirst().messageHistory().items())
         .extracting("text")
         .contains("片段");
     var next = tasks.claim().orElseThrow();
     assertThat(next.taskId()).isEqualTo(queued.id());
-    tasks.finish(next, "正式回答", null);
-    tasks.finish(lease, "旧执行", null);
-    assertThat(tasks.snapshot(owner, c).tasks().getLast().answer()).isEqualTo("正式回答");
+    finishAssessed(next, "正式回答");
+    finishAssessed(lease, "旧执行");
+    assertThat(conversations.snapshot(owner, c).tasks().getLast().answer()).isEqualTo("正式回答");
   }
 
   @Test
@@ -1177,13 +1274,13 @@ class AgentPersistenceAcceptanceIT {
     String c = conversation();
     submit(c, UUID.randomUUID().toString(), "问题");
     var lease = tasks.claim().orElseThrow();
-    tasks.delta(lease, "中");
-    tasks.delta(lease, "文");
-    var before = tasks.snapshot(owner, c);
-    tasks.finish(lease, "中文", null);
-    var after = tasks.snapshot(owner, c);
+    streams.delta(lease, "中");
+    streams.delta(lease, "文");
+    var before = conversations.snapshot(owner, c);
+    finishAssessed(lease, "中文");
+    var after = conversations.snapshot(owner, c);
     assertThat(after.tasks().getFirst().status()).isEqualTo("completed");
-    assertThat(tasks.events(owner, c, before.sequence()))
+    assertThat(conversations.events(owner, c, before.sequence()))
         .extracting(AgentEventView::kind)
         .containsExactly("message_closed", "result");
     assertThat(
@@ -1191,24 +1288,24 @@ class AgentPersistenceAcceptanceIT {
                 "SELECT completion_check->>'policy' FROM agent_task_results WHERE task_id=?",
                 String.class,
                 lease.taskId()))
-        .isEqualTo("answer_presence_v1");
+        .isEqualTo("delivery_assessment_v2");
     long futureSequence = after.sequence() + 1;
-    assertThatThrownBy(() -> tasks.events(owner, c, futureSequence))
+    assertThatThrownBy(() -> conversations.events(owner, c, futureSequence))
         .isInstanceOf(BusinessException.class);
     jdbc.update(
         "UPDATE agent_events SET expires_at=now()-interval '1 second' WHERE conversation_id=? AND kind='message_delta'",
         c);
-    assertThatThrownBy(() -> tasks.events(owner, c, 0))
+    assertThatThrownBy(() -> conversations.events(owner, c, 0))
         .isInstanceOfSatisfying(
             BusinessException.class,
             e -> assertThat(e.getCode()).isEqualTo(ErrorCode.AGENT_RESYNC_REQUIRED));
     jdbc.update(
         "DELETE FROM agent_events WHERE conversation_id=? AND sequence<=?", c, before.sequence());
-    assertThatThrownBy(() -> tasks.events(owner, c, 0))
+    assertThatThrownBy(() -> conversations.events(owner, c, 0))
         .isInstanceOfSatisfying(
             BusinessException.class,
             e -> assertThat(e.getCode()).isEqualTo(ErrorCode.AGENT_RESYNC_REQUIRED));
-    assertThat(tasks.snapshot(owner, c).tasks().getFirst().answer()).isEqualTo("中文");
+    assertThat(conversations.snapshot(owner, c).tasks().getFirst().answer()).isEqualTo("中文");
   }
 
   @Test
@@ -1217,10 +1314,10 @@ class AgentPersistenceAcceptanceIT {
     var first = submit(c, UUID.randomUUID().toString(), "我叫小明");
     var active = tasks.claim().orElseThrow();
     var queued = submit(c, UUID.randomUUID().toString(), "我刚才叫什么");
-    tasks.finish(active, "你叫小明", null);
+    finishAssessed(active, "你叫小明");
     var next = tasks.claim().orElseThrow();
     assertThat(next.taskId()).isEqualTo(queued.id());
-    assertThat(next.history().exchanges())
+    assertThat(tasks.loadRunInput(next).history().exchanges())
         .singleElement()
         .satisfies(
             exchange -> {
@@ -1234,7 +1331,7 @@ class AgentPersistenceAcceptanceIT {
                 String.class,
                 next.runId()))
         .isEqualTo("你叫小明");
-    tasks.finish(next, "小明", null);
+    finishAssessed(next, "小明");
   }
 
   @Test
@@ -1242,8 +1339,8 @@ class AgentPersistenceAcceptanceIT {
     String c = conversation();
     submit(c, UUID.randomUUID().toString(), "问题");
     var lease = tasks.claim().orElseThrow();
-    tasks.finish(lease, "", null);
-    assertThat(tasks.snapshot(owner, c).tasks().getFirst().status()).isEqualTo("blocked");
+    finishAssessed(lease, "");
+    assertThat(conversations.snapshot(owner, c).tasks().getFirst().status()).isEqualTo("blocked");
     String c2 = conversation();
     submit(c2, UUID.randomUUID().toString(), "回滚");
     var next = tasks.claim().orElseThrow();
@@ -1252,8 +1349,9 @@ class AgentPersistenceAcceptanceIT {
     jdbc.execute(
         "CREATE TRIGGER agent_test_reject_result BEFORE INSERT ON agent_task_results FOR EACH ROW EXECUTE FUNCTION agent_test_reject_result()");
     try {
-      assertThatThrownBy(() -> tasks.finish(next, "回答", null)).isInstanceOf(RuntimeException.class);
-      assertThat(tasks.snapshot(owner, c2).tasks().getFirst().status()).isEqualTo("running");
+      assertThatThrownBy(() -> finishAssessed(next, "回答")).isInstanceOf(RuntimeException.class);
+      assertThat(conversations.snapshot(owner, c2).tasks().getFirst().status())
+          .isEqualTo("running");
       assertThat(
               jdbc.queryForObject(
                   "SELECT count(*) FROM agent_task_results WHERE task_id=?",
@@ -1272,24 +1370,24 @@ class AgentPersistenceAcceptanceIT {
     String c = conversation();
     var original = submit(c, UUID.randomUUID().toString(), "研究原始目标");
     var lease = tasks.claim().orElseThrow();
-    tasks.reserveModel(lease, java.util.UUID.randomUUID().toString(), 1);
+    budgets.reserveModel(lease, java.util.UUID.randomUUID().toString(), 1);
     String operation = UUID.randomUUID().toString();
     var steered = tasks.steer(session, original.id(), operation, 1, "只分析风险");
     assertThat(steered.goalRevision()).isEqualTo(2);
     assertThat(tasks.steer(session, original.id(), operation, 1, "只分析风险").goalRevision())
         .isEqualTo(2);
-    assertThatThrownBy(() -> tasks.delta(lease, "旧目标输出")).isInstanceOf(BusinessException.class);
-    tasks.finish(lease, "旧目标结果", null);
+    assertThatThrownBy(() -> streams.delta(lease, "旧目标输出")).isInstanceOf(BusinessException.class);
+    finishAssessed(lease, "旧目标结果");
     var next = tasks.claim().orElseThrow();
     assertThat(next.taskId()).isEqualTo(original.id());
     assertThat(next.goalRevision()).isEqualTo(2);
-    assertThat(next.goal()).contains("研究原始目标", "只分析风险");
+    assertThat(tasks.loadRunInput(next).goal()).contains("研究原始目标", "只分析风险");
     for (int n = 0; n < 127; n++)
-      tasks.reserveModel(next, java.util.UUID.randomUUID().toString(), 1);
-    assertThatThrownBy(() -> tasks.reserveModel(next, java.util.UUID.randomUUID().toString(), 1))
+      budgets.reserveModel(next, java.util.UUID.randomUUID().toString(), 1);
+    assertThatThrownBy(() -> budgets.reserveModel(next, java.util.UUID.randomUUID().toString(), 1))
         .isInstanceOf(BusinessException.class);
-    tasks.finish(next, "新版结果", null);
-    assertThat(tasks.snapshot(owner, c).tasks().getFirst().answer()).isEqualTo("新版结果");
+    finishAssessed(next, "新版结果");
+    assertThat(conversations.snapshot(owner, c).tasks().getFirst().answer()).isEqualTo("新版结果");
     String completedTaskId = original.id();
     String lateSteeringOperation = UUID.randomUUID().toString();
     assertThatThrownBy(
@@ -1302,9 +1400,9 @@ class AgentPersistenceAcceptanceIT {
     String c = conversation();
     var original = submit(c, UUID.randomUUID().toString(), "恢复目标");
     var lease = tasks.claim().orElseThrow();
-    tasks.reserveModel(lease, java.util.UUID.randomUUID().toString(), 1);
-    tasks.delta(lease, "中断内容");
-    new FencedAgentStateStore(framework, tasks, lease)
+    budgets.reserveModel(lease, java.util.UUID.randomUUID().toString(), 1);
+    streams.delta(lease, "中断内容");
+    new FencedAgentStateStore(framework, fence, lease)
         .save(owner, lease.runId(), "checkpoint", new TextState("框架断点"));
     tasks.finish(lease, null, "execution_interrupted");
     String operation = UUID.randomUUID().toString();
@@ -1316,21 +1414,21 @@ class AgentPersistenceAcceptanceIT {
     assertThat(tasks.resume(session, original.id(), operation, 1).id()).isEqualTo(original.id());
     var resumed = tasks.claim().orElseThrow();
     assertThat(resumed.taskId()).isEqualTo(original.id());
-    assertThat(resumed.previousOutput()).contains("中断内容");
+    assertThat(tasks.loadRunInput(resumed).previousOutput()).contains("中断内容");
     var recovered =
-        new FencedAgentStateStore(framework, tasks, resumed)
+        new FencedAgentStateStore(framework, fence, resumed)
             .get(owner, resumed.runId(), "checkpoint", TextState.class)
             .orElseThrow();
     assertThat(recovered.text()).isEqualTo("框架断点");
-    FencedAgentStateStore expiredStore = new FencedAgentStateStore(framework, tasks, lease);
+    FencedAgentStateStore expiredStore = new FencedAgentStateStore(framework, fence, lease);
     String expiredRunId = lease.runId();
     TextState staleState = new TextState("旧worker");
     assertThatThrownBy(() -> expiredStore.save(owner, expiredRunId, "checkpoint", staleState))
         .isInstanceOf(BusinessException.class);
     for (int n = 0; n < 12; n++)
-      tasks.reserveModel(resumed, java.util.UUID.randomUUID().toString(), 1);
-    tasks.finish(resumed, "最终结果", null);
-    assertThat(tasks.snapshot(owner, c).tasks().getFirst().modelRequests()).isEqualTo(13);
+      budgets.reserveModel(resumed, java.util.UUID.randomUUID().toString(), 1);
+    finishAssessed(resumed, "最终结果");
+    assertThat(conversations.snapshot(owner, c).tasks().getFirst().modelRequests()).isEqualTo(13);
   }
 
   @Test
@@ -1339,7 +1437,7 @@ class AgentPersistenceAcceptanceIT {
     submit(c, UUID.randomUUID().toString(), "知识工具");
     var lease = tasks.claim().orElseThrow();
     for (int n = 0; n < 512; n++)
-      tasks.reserveTool(
+      budgets.reserveTool(
           lease,
           "search_knowledge",
           java.util.UUID.randomUUID().toString(),
@@ -1348,7 +1446,7 @@ class AgentPersistenceAcceptanceIT {
           false);
     assertThatThrownBy(
             () ->
-                tasks.reserveTool(
+                budgets.reserveTool(
                     lease,
                     "read_document",
                     java.util.UUID.randomUUID().toString(),
@@ -1356,12 +1454,12 @@ class AgentPersistenceAcceptanceIT {
                     false,
                     false))
         .isInstanceOf(BusinessException.class);
-    assertThat(tasks.snapshot(owner, c).tasks().getFirst().toolCalls()).isEqualTo(512);
-    tasks.plan(lease, "- 阅读资料\n- 核对结果");
-    assertThat(tasks.snapshot(owner, c).tasks().getFirst().plan()).contains("核对结果");
+    assertThat(conversations.snapshot(owner, c).tasks().getFirst().toolCalls()).isEqualTo(512);
+    history.plan(lease, "- 阅读资料\n- 核对结果");
+    assertThat(conversations.snapshot(owner, c).tasks().getFirst().plan()).contains("核对结果");
     jdbc.update(
         "UPDATE agent_runs SET lease_until=now()-interval '1 second' WHERE id=?", lease.runId());
-    assertThatThrownBy(() -> tasks.plan(lease, "旧计划")).isInstanceOf(BusinessException.class);
+    assertThatThrownBy(() -> history.plan(lease, "旧计划")).isInstanceOf(BusinessException.class);
   }
 
   @Test
@@ -1372,18 +1470,19 @@ class AgentPersistenceAcceptanceIT {
     String c = conversation();
     var task =
         tasks.enqueue(
-            session,
-            c,
-            UUID.randomUUID().toString(),
-            "研究问题",
-            TaskKind.AGENT,
-            java.util.List.of(materials.freeze(owner, doc.id())));
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(c)
+                .operationId(UUID.randomUUID().toString())
+                .goal("研究问题")
+                .contextMaterials(java.util.List.of(materials.freeze(owner, doc.id())))
+                .build());
     var lease = tasks.claim().orElseThrow();
     var frozen = task.materials().getFirst();
     String taskId = task.id();
     String materialId = frozen.id();
     String documentId = doc.id();
-    assertThatThrownBy(() -> tasks.readMaterial("outsider", taskId, materialId))
+    assertThatThrownBy(() -> taskMaterials.readMaterial("outsider", taskId, materialId))
         .isInstanceOf(BusinessException.class);
     assertThatThrownBy(() -> materials.freeze("outsider", documentId))
         .isInstanceOf(BusinessException.class);
@@ -1396,35 +1495,37 @@ class AgentPersistenceAcceptanceIT {
     var page = materials.read(lease, doc.id(), 0);
     assertThat(page.material().revision()).isEqualTo(doc.revision());
     assertThat(page.text()).contains("原始知识正文").doesNotContain("新的正文");
-    tasks.plan(lease, "核对资料并综合结论");
-    tasks.finish(lease, "研究结论 [来源](dontskb-material:" + frozen.id() + ")；未核验外网。", null);
-    assertThat(tasks.snapshot(owner, c).tasks().getFirst().status()).isEqualTo("completed");
+    history.plan(lease, "核对资料并综合结论");
+    finishAssessed(lease, "研究结论 [来源](dontskb-material:" + frozen.id() + ")；未核验外网。");
+    assertThat(conversations.snapshot(owner, c).tasks().getFirst().status()).isEqualTo("completed");
     String c2 = conversation();
     var notRead =
         tasks.enqueue(
-            session,
-            c2,
-            UUID.randomUUID().toString(),
-            "不得编造阅读",
-            TaskKind.AGENT,
-            java.util.List.of(materials.freeze(owner, doc.id())));
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(c2)
+                .operationId(UUID.randomUUID().toString())
+                .goal("不得编造阅读")
+                .contextMaterials(java.util.List.of(materials.freeze(owner, doc.id())))
+                .build());
     var second = tasks.claim().orElseThrow();
-    tasks.plan(second, "计划");
-    tasks.finish(
-        second, "伪造依据 [来源](dontskb-material:" + notRead.materials().getFirst().id() + ")", null);
-    assertThat(tasks.snapshot(owner, c2).tasks().getFirst().status()).isEqualTo("blocked");
+    history.plan(second, "计划");
+    finishAssessed(
+        second, "伪造依据 [来源](dontskb-material:" + notRead.materials().getFirst().id() + ")");
+    assertThat(conversations.snapshot(owner, c2).tasks().getFirst().status()).isEqualTo("blocked");
 
     String c3 = conversation();
     submit(c3, UUID.randomUUID().toString(), "无引用回答");
     var plain = tasks.claim().orElseThrow();
-    tasks.finish(plain, "普通回答", null);
-    assertThat(tasks.snapshot(owner, c3).tasks().getFirst().status()).isEqualTo("completed");
+    finishAssessed(plain, "普通回答");
+    assertThat(conversations.snapshot(owner, c3).tasks().getFirst().status())
+        .isEqualTo("completed");
 
     String c4 = conversation();
     submit(c4, UUID.randomUUID().toString(), "引用外部任务材料");
     var foreign = tasks.claim().orElseThrow();
-    tasks.finish(foreign, "[来源](dontskb-material:" + frozen.id() + ")", null);
-    assertThat(tasks.snapshot(owner, c4).tasks().getFirst().status()).isEqualTo("blocked");
+    finishAssessed(foreign, "[来源](dontskb-material:" + frozen.id() + ")");
+    assertThat(conversations.snapshot(owner, c4).tasks().getFirst().status()).isEqualTo("blocked");
   }
 
   @Test
@@ -1432,15 +1533,16 @@ class AgentPersistenceAcceptanceIT {
     String c = conversation();
     var task = submit(c, UUID.randomUUID().toString(), "原始排队");
     String operation = UUID.randomUUID().toString();
-    var edited = tasks.edit(session, task.id(), operation, 1, "编辑后的目标");
+    var edited = tasks.editQueued(session, task.id(), operation, 1, "编辑后的目标");
     assertThat(edited.goalRevision()).isEqualTo(2);
-    assertThat(tasks.edit(session, task.id(), operation, 1, "编辑后的目标").goal()).isEqualTo("编辑后的目标");
+    assertThat(tasks.editQueued(session, task.id(), operation, 1, "编辑后的目标").goal())
+        .isEqualTo("编辑后的目标");
     String taskId = task.id();
     String staleEditingOperation = UUID.randomUUID().toString();
-    assertThatThrownBy(() -> tasks.edit(session, taskId, staleEditingOperation, 1, "旧目标"))
+    assertThatThrownBy(() -> tasks.editQueued(session, taskId, staleEditingOperation, 1, "旧目标"))
         .isInstanceOf(BusinessException.class);
     var lease = tasks.claim().orElseThrow();
-    assertThat(lease.goal()).isEqualTo("编辑后的目标");
+    assertThat(tasks.loadRunInput(lease).goal()).isEqualTo("编辑后的目标");
   }
 
   @Test
@@ -1487,9 +1589,8 @@ class AgentPersistenceAcceptanceIT {
         .isInstanceOf(BusinessException.class);
   }
 
-  @org.junit.jupiter.params.ParameterizedTest
-  @org.junit.jupiter.params.provider.ValueSource(strings = {"agent"})
-  void immutableProposalWaitsForHumanAndConfirmationHasOneAtomicReceipt(String kind) {
+  @Test
+  void immutableProposalWaitsForHumanAndConfirmationHasOneAtomicReceipt() {
     liveSession();
     var doc =
         knowledge.createDocument(
@@ -1502,12 +1603,12 @@ class AgentPersistenceAcceptanceIT {
     String c = conversation();
     var task =
         tasks.enqueue(
-            session,
-            c,
-            UUID.randomUUID().toString(),
-            "改为新标题",
-            TaskKind.fromCode(kind),
-            java.util.List.of());
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(c)
+                .operationId(UUID.randomUUID().toString())
+                .goal("改为新标题")
+                .build());
     var lease = tasks.claim().orElseThrow();
     var command =
         com.donts.backend.agent.application.content.dto.CandidateCommand.builder()
@@ -1517,7 +1618,7 @@ class AgentPersistenceAcceptanceIT {
             .title("提案标题")
             .operations(java.util.List.of())
             .build();
-    var candidate = documentCandidates.prepareV2(lease, "call-one", command);
+    var candidate = documentCandidates.prepare(lease, "call-one", command);
     var proposal =
         documentCandidates
             .request(
@@ -1528,7 +1629,7 @@ class AgentPersistenceAcceptanceIT {
                 candidate.digest())
             .proposal();
     assertThat(knowledge.readSnapshot(owner, doc.id()).title()).isEqualTo("审批文章");
-    assertThat(documentCandidates.prepareV2(lease, "call-one", command).candidateId())
+    assertThat(documentCandidates.prepare(lease, "call-one", command).candidateId())
         .isEqualTo(candidate.candidateId());
     var duplicateRequest =
         documentCandidates.request(
@@ -1545,24 +1646,23 @@ class AgentPersistenceAcceptanceIT {
                 .proposalId())
         .isEqualTo(proposal.id());
     tasks.finish(lease, null, "approval_required");
-    assertThat(tasks.snapshot(owner, c).tasks().getFirst().status())
+    assertThat(conversations.snapshot(owner, c).tasks().getFirst().status())
         .isEqualTo("waiting_confirmation");
     assertThat(tasks.claim()).isEmpty();
-    assertThat(tasks.snapshot(owner, c).conversation().attention())
+    assertThat(conversations.snapshot(owner, c).conversation().attention())
         .anyMatch(a -> proposal.id().equals(a.proposalId()));
     var receipt =
         approvals.confirm(session, proposal.id(), UUID.randomUUID().toString(), proposal.digest());
     assertThat(receipt.status()).isEqualTo("applied");
-    assertThat(tasks.snapshot(owner, c).conversation().attention())
+    assertThat(conversations.snapshot(owner, c).conversation().attention())
         .noneMatch(a -> proposal.id().equals(a.proposalId()));
     assertThat(approvals.inspect(owner, proposal.id()).receipt()).isNotNull();
     assertThat(knowledge.readSnapshot(owner, doc.id()).revision()).isEqualTo(doc.revision() + 1);
-    assertThat(tasks.snapshot(owner, c).tasks().getFirst().status()).isEqualTo("queued");
+    assertThat(conversations.snapshot(owner, c).tasks().getFirst().status()).isEqualTo("queued");
     var checking = tasks.claim().orElseThrow();
     assertThat(checking.taskId()).isEqualTo(task.id());
-    tasks.finish(checking, "仅执行首个提案不能代表目标已完成", null);
-    assertThat(tasks.snapshot(owner, c).tasks().getFirst().status())
-        .isEqualTo(kind.equals("agent") ? "completed" : "blocked");
+    finishAssessed(checking, "仅执行首个提案不能代表目标已完成");
+    assertThat(conversations.snapshot(owner, c).tasks().getFirst().status()).isEqualTo("completed");
     assertThat(
             approvals
                 .confirm(session, proposal.id(), UUID.randomUUID().toString(), proposal.digest())
@@ -1587,7 +1687,12 @@ class AgentPersistenceAcceptanceIT {
             null);
     String c = conversation();
     tasks.enqueue(
-        session, c, UUID.randomUUID().toString(), "改标题", TaskKind.AGENT, java.util.List.of());
+        EnqueueTaskCommand.builder()
+            .session(session)
+            .conversationId(c)
+            .operationId(UUID.randomUUID().toString())
+            .goal("改标题")
+            .build());
     var lease = tasks.claim().orElseThrow();
     var command =
         com.donts.backend.agent.application.content.dto.CandidateCommand.builder()
@@ -1597,7 +1702,7 @@ class AgentPersistenceAcceptanceIT {
             .title("候选")
             .operations(java.util.List.of())
             .build();
-    var candidate = documentCandidates.prepareV2(lease, "conflict", command);
+    var candidate = documentCandidates.prepare(lease, "conflict", command);
     var proposal =
         documentCandidates
             .request(
@@ -1617,15 +1722,15 @@ class AgentPersistenceAcceptanceIT {
     assertThat(approvals.inspect(owner, proposal.id()).digest()).isEqualTo(proposal.digest());
     String second = conversation();
     tasks.enqueue(
-        session,
-        second,
-        UUID.randomUUID().toString(),
-        "另一个修改",
-        TaskKind.AGENT,
-        java.util.List.of());
+        EnqueueTaskCommand.builder()
+            .session(session)
+            .conversationId(second)
+            .operationId(UUID.randomUUID().toString())
+            .goal("另一个修改")
+            .build());
     var another = tasks.claim().orElseThrow();
     var cancelCandidate =
-        documentCandidates.prepareV2(
+        documentCandidates.prepare(
             another,
             "cancel",
             com.donts.backend.agent.application.content.dto.CandidateCommand.builder()
@@ -1663,20 +1768,25 @@ class AgentPersistenceAcceptanceIT {
     String c = conversation();
     var task =
         tasks.enqueue(
-            session, c, UUID.randomUUID().toString(), "旧编辑目标", TaskKind.AGENT, java.util.List.of());
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(c)
+                .operationId(UUID.randomUUID().toString())
+                .goal("旧编辑目标")
+                .build());
     var old = tasks.claim().orElseThrow();
-    tasks.reserveModel(old, java.util.UUID.randomUUID().toString(), 1);
-    var oldStore = new FencedAgentStateStore(framework, tasks, old);
+    budgets.reserveModel(old, java.util.UUID.randomUUID().toString(), 1);
+    var oldStore = new FencedAgentStateStore(framework, fence, old);
     oldStore.save(owner, old.runId(), "intent", new TextState("过时的编辑工具调用"));
     tasks.steer(session, task.id(), UUID.randomUUID().toString(), 1, "新的明确修改要求");
     tasks.finish(old, null, "execution_stopped");
     var next = tasks.claim().orElseThrow();
     assertThat(next.goalRevision()).isEqualTo(2);
-    var currentStore = new FencedAgentStateStore(framework, tasks, next);
+    var currentStore = new FencedAgentStateStore(framework, fence, next);
     assertThat(currentStore.get(owner, next.runId(), "intent", TextState.class)).isEmpty();
     assertThat(framework.get(owner, task.id(), "intent", TextState.class).orElseThrow().text())
         .contains("过时");
-    assertThat(tasks.snapshot(owner, c).tasks().getFirst().modelRequests()).isEqualTo(1);
+    assertThat(conversations.snapshot(owner, c).tasks().getFirst().modelRequests()).isEqualTo(1);
     String oldRunId = old.runId();
     TextState staleState = new TextState("不得写入");
     assertThatThrownBy(() -> oldStore.save(owner, oldRunId, "intent", staleState))
@@ -1686,20 +1796,19 @@ class AgentPersistenceAcceptanceIT {
   @Autowired com.donts.backend.agent.application.capture.port.CaptureGrantStore captureGrants;
   @Autowired com.donts.backend.capture.api.CaptureAgentApi captures;
 
-  @org.junit.jupiter.params.ParameterizedTest
-  @org.junit.jupiter.params.provider.ValueSource(strings = {"agent"})
-  void captureGrantIsDeviceScopedRevocableAndReceiptIsAtomicWithCaptureCreation(String kind) {
+  @Test
+  void captureGrantIsDeviceScopedRevocableAndReceiptIsAtomicWithCaptureCreation() {
     liveSession();
     String c = conversation();
     String grant = UUID.randomUUID().toString();
     captureGrants.grant(session, c, grant, 600);
     tasks.enqueue(
-        session,
-        c,
-        UUID.randomUUID().toString(),
-        "收集想法",
-        TaskKind.fromCode(kind),
-        java.util.List.of());
+        EnqueueTaskCommand.builder()
+            .session(session)
+            .conversationId(c)
+            .operationId(UUID.randomUUID().toString())
+            .goal("收集想法")
+            .build());
     var lease = tasks.claim().orElseThrow();
     var note = captures.validateNote("想法", "未发布条目原文");
     var proposal = approvals.prepareCapture(lease, "capture-one", note);
@@ -1718,7 +1827,7 @@ class AgentPersistenceAcceptanceIT {
     var next = approvals.prepareCapture(lease, "capture-two", note);
     assertThat(approvals.tryAutoCapture(lease, next.id())).isFalse();
     tasks.finish(lease, null, "approval_required");
-    assertThat(tasks.snapshot(owner, c).tasks().getFirst().status())
+    assertThat(conversations.snapshot(owner, c).tasks().getFirst().status())
         .isEqualTo("waiting_confirmation");
     var receipt =
         approvals.confirm(session, next.id(), UUID.randomUUID().toString(), next.digest());
@@ -1733,7 +1842,12 @@ class AgentPersistenceAcceptanceIT {
     liveSession();
     String c = conversation();
     tasks.enqueue(
-        session, c, UUID.randomUUID().toString(), "新建条目", TaskKind.AGENT, java.util.List.of());
+        EnqueueTaskCommand.builder()
+            .session(session)
+            .conversationId(c)
+            .operationId(UUID.randomUUID().toString())
+            .goal("新建条目")
+            .build());
     captureGrants.grant(session, c, UUID.randomUUID().toString(), 600);
     var lease = tasks.claim().orElseThrow();
     var proposal = approvals.prepareCapture(lease, "late-grant", captures.validateNote(null, "内容"));
@@ -1780,6 +1894,403 @@ class AgentPersistenceAcceptanceIT {
                 "SELECT count(*) FROM agent_memory_operations WHERE owner_id=? AND result::text LIKE '%偏好%'",
                 Integer.class, owner))
         .isZero();
+  }
+
+  @Test
+  void flywayV4SchemaIncludesV2TablesNullableEventTaskIdAndVersionedOutputs() {
+    List<String> v2Tables =
+        jdbc.queryForList(
+            "SELECT table_name FROM information_schema.tables WHERE table_schema='public' "
+                + "AND table_name IN ('agent_conversation_messages','agent_task_deliveries',"
+                + "'agent_conversation_references','agent_task_material_reads')",
+            String.class);
+    assertThat(v2Tables)
+        .containsExactlyInAnyOrder(
+            "agent_conversation_messages",
+            "agent_task_deliveries",
+            "agent_conversation_references",
+            "agent_task_material_reads");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT is_nullable FROM information_schema.columns WHERE table_schema='public' "
+                    + "AND table_name='agent_events' AND column_name='task_id'",
+                String.class))
+        .isEqualTo("YES");
+    assertThat(
+            jdbc.queryForList(
+                "SELECT column_name FROM information_schema.columns WHERE table_schema='public' "
+                    + "AND table_name='agent_workspace_outputs' AND column_name IN ('version','parent_output_id')",
+                String.class))
+        .containsExactlyInAnyOrder("version", "parent_output_id");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' "
+                    + "AND table_name='agent_proposals' AND column_name='delivery_id'",
+                Integer.class))
+        .isEqualTo(1);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' "
+                    + "AND table_name='agent_tasks' AND column_name IN ('partial_text','execution_outcome')",
+                Integer.class))
+        .isZero();
+  }
+
+  @Test
+  void concurrentFencingRejectsStaleLeaseWritesAndFinishWithoutOverwritingNewerTaskState() {
+    String c = conversation();
+    var task = submit(c, UUID.randomUUID().toString(), "并发围栏初始目标");
+    var staleLease = tasks.claim().orElseThrow();
+    tasks.steer(session, task.id(), UUID.randomUUID().toString(), 1, "并发围栏新版目标");
+    // 1. steer 推进 goalRevision 后旧租约写入即被围栏拒绝；旧运行收尾应丢弃旧答复并重新入队。
+    assertThatThrownBy(() -> fence.fenced(staleLease, () -> true))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.AGENT_LEASE_LOST));
+    tasks.finish(
+        staleLease,
+        new DeliveryAssessment(DeliveryVerdict.COMPLETE, List.of(), "旧租约伪造回答", null, null),
+        null);
+    var activeLease = tasks.claim().orElseThrow();
+    assertThat(activeLease.goalRevision()).isEqualTo(2L);
+    assertThat(activeLease.fencing()).isGreaterThan(staleLease.fencing());
+
+    // 2. 新租约领取推进 fencing 后，旧租约所有围栏写入与迟到 finish 均不得污染新状态。
+    assertThatThrownBy(() -> fence.fenced(staleLease, () -> true))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.AGENT_LEASE_LOST));
+    assertThatThrownBy(() -> streams.delta(staleLease, "旧租约偷写"))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.AGENT_LEASE_LOST));
+    assertThatThrownBy(() -> budgets.reserveModel(staleLease, UUID.randomUUID().toString(), 1))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.AGENT_LEASE_LOST));
+    assertThatThrownBy(() -> tasks.saveDeliveries(staleLease, List.of(), List.of()))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.AGENT_LEASE_LOST));
+
+    finishAssessed(activeLease, "新版权威回答");
+    tasks.finish(
+        staleLease,
+        new DeliveryAssessment(DeliveryVerdict.COMPLETE, List.of(), "旧租约迟到覆盖", null, null),
+        null);
+
+    var saved = conversations.snapshot(owner, c).tasks().getFirst();
+    assertThat(saved.status()).isEqualTo("completed");
+    assertThat(saved.goalRevision()).isEqualTo(2L);
+    assertThat(saved.answer()).isEqualTo("新版权威回答");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT body FROM agent_task_results WHERE task_id=?", String.class, task.id()))
+        .isEqualTo("新版权威回答");
+  }
+
+  @Test
+  void duplicateProposalConfirmByReplayAndConcurrencyWritesFormalDocumentExactlyOnce()
+      throws Exception {
+    liveSession();
+    // 1. 同一 operationId 重放确认只写入一份正式文档并返回相同回执。
+    String c1 = conversation();
+    submit(c1, UUID.randomUUID().toString(), "幂等重放新建文档");
+    var lease1 = tasks.claim().orElseThrow();
+    var candidate1 =
+        documentCandidates.prepare(
+            lease1,
+            "create-replay",
+            CandidateCommand.builder()
+                .mode(CandidateMode.CREATE)
+                .title("重放去重文档")
+                .format("markdown")
+                .body("仅允许落库一次。")
+                .build());
+    var proposal1 =
+        documentCandidates
+            .request(
+                lease1,
+                "ask-replay",
+                candidate1.candidateId(),
+                candidate1.candidateVersion(),
+                candidate1.digest())
+            .proposal();
+    tasks.finish(lease1, null, "approval_required");
+
+    String sameOp = UUID.randomUUID().toString();
+    var firstConfirm = approvals.confirm(session, proposal1.id(), sameOp, proposal1.digest());
+    var replayConfirm = approvals.confirm(session, proposal1.id(), sameOp, proposal1.digest());
+    assertThat(firstConfirm.status()).isEqualTo("applied");
+    assertThat(replayConfirm.receipt()).isEqualTo(firstConfirm.receipt());
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM knowledge_documents WHERE owner_id=? AND title='重放去重文档'",
+                Integer.class,
+                owner))
+        .isEqualTo(1);
+
+    // 2. 并发不同 operationId 确认同一待审批提案也只写入一份正式文档。
+    String c2 = conversation();
+    submit(c2, UUID.randomUUID().toString(), "并发确认新建文档");
+    var lease2 = tasks.claim().orElseThrow();
+    var candidate2 =
+        documentCandidates.prepare(
+            lease2,
+            "create-concurrent",
+            CandidateCommand.builder()
+                .mode(CandidateMode.CREATE)
+                .title("并发去重文档")
+                .format("markdown")
+                .body("并发确认同样仅落库一次。")
+                .build());
+    var proposal2 =
+        documentCandidates
+            .request(
+                lease2,
+                "ask-concurrent",
+                candidate2.candidateId(),
+                candidate2.candidateVersion(),
+                candidate2.digest())
+            .proposal();
+    tasks.finish(lease2, null, "approval_required");
+
+    CountDownLatch ready = new CountDownLatch(2);
+    CountDownLatch gate = new CountDownLatch(1);
+    CompletableFuture<com.donts.backend.agent.application.approval.dto.ProposalSummary> left =
+        CompletableFuture.supplyAsync(
+            () -> {
+              ready.countDown();
+              try {
+                if (!gate.await(10, TimeUnit.SECONDS)) {
+                  throw new IllegalStateException("gate timeout");
+                }
+              } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(interrupted);
+              }
+              return approvals.confirm(
+                  session, proposal2.id(), UUID.randomUUID().toString(), proposal2.digest());
+            });
+    CompletableFuture<com.donts.backend.agent.application.approval.dto.ProposalSummary> right =
+        CompletableFuture.supplyAsync(
+            () -> {
+              ready.countDown();
+              try {
+                if (!gate.await(10, TimeUnit.SECONDS)) {
+                  throw new IllegalStateException("gate timeout");
+                }
+              } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(interrupted);
+              }
+              return approvals.confirm(
+                  session, proposal2.id(), UUID.randomUUID().toString(), proposal2.digest());
+            });
+    assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+    gate.countDown();
+    var leftResult = left.get(15, TimeUnit.SECONDS);
+    var rightResult = right.get(15, TimeUnit.SECONDS);
+    assertThat(leftResult.status()).isEqualTo("applied");
+    assertThat(rightResult.status()).isEqualTo("applied");
+    assertThat(leftResult.receipt().targetId()).isEqualTo(rightResult.receipt().targetId());
+    assertThat(leftResult.receipt().operationId()).isEqualTo(rightResult.receipt().operationId());
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM knowledge_documents WHERE owner_id=? AND title='并发去重文档'",
+                Integer.class,
+                owner))
+        .isEqualTo(1);
+  }
+
+  @Test
+  void partialDeliveryPersistsOpenableOutputAndDeliveryRowWhenLaterRequirementFails() {
+    var doc =
+        knowledge.createDocument(
+            owner,
+            UUID.randomUUID().toString(),
+            "后续未完成的文章",
+            knowledge.parseMarkdown("原始内容", List.of()).content(),
+            null,
+            null);
+    String c = conversation();
+    String editDeliveryId = UUID.randomUUID().toString();
+    var editRequirement =
+        EditRequirement.builder()
+            .deliveryId(editDeliveryId)
+            .goalRevision(1L)
+            .label("更新目标文章")
+            .documentId(doc.id())
+            .baseRevision(doc.revision())
+            .required(true)
+            .build();
+    var task =
+        tasks.enqueue(
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(c)
+                .operationId(UUID.randomUUID().toString())
+                .goal("产出图表并更新文章")
+                .initialDeliveries(List.of(editRequirement))
+                .build());
+    var lease = tasks.claim().orElseThrow();
+
+    String assetId = UUID.randomUUID().toString();
+    String outputId = UUID.randomUUID().toString();
+    jdbc.update(
+        "INSERT INTO assets(id,owner_id,object_key,file_name,content_type,size_bytes,sha256,state,created_at) "
+            + "VALUES(?,?,?,?,?,?,?,'stored',now())",
+        assetId,
+        owner,
+        "agent/" + owner + "/partial/report.png",
+        "report.png",
+        "image/png",
+        256L,
+        "c".repeat(64));
+    Instant now = Instant.now();
+    workspaceOutputs.upsert(
+        owner,
+        c,
+        task.id(),
+        lease.goalRevision(),
+        UUID.randomUUID().toString(),
+        WorkspaceOutputView.builder()
+            .id(outputId)
+            .relativePath("outputs/report.png")
+            .workspacePath("outputs/report.png")
+            .fileName("report.png")
+            .role("output")
+            .contentType("image/png")
+            .size(256L)
+            .sha256("c".repeat(64))
+            .assetId(assetId)
+            .sourceKind("explicit")
+            .version(1)
+            .createdAt(now)
+            .updatedAt(now)
+            .build());
+
+    DeliveryAssessment assessment =
+        taskDelivery.assess(
+            tasks.loadRunInput(lease),
+            new EngineRunResult.Failed("later_step_failed", "后续步骤失败", null));
+    assertThat(assessment.verdict()).isEqualTo(DeliveryVerdict.PARTIAL_DELIVERED);
+    assertThat(assessment.hasDeliveredItems()).isTrue();
+    tasks.finish(lease, assessment, null);
+
+    var saved = conversations.snapshot(owner, c).tasks().getFirst();
+    assertThat(saved.status()).isEqualTo("blocked");
+    assertThat(saved.blocker()).isEqualTo("later_step_failed");
+    assertThat(saved.deliveries())
+        .anySatisfy(
+            item -> {
+              assertThat(item.kind()).isEqualTo("output");
+              assertThat(item.status()).isEqualTo("delivered");
+              assertThat(item.ref()).isInstanceOf(OutputRef.class);
+              OutputRef ref = (OutputRef) item.ref();
+              assertThat(ref.outputId()).isEqualTo(outputId);
+              assertThat(workspaceOutputs.findById(owner, task.id(), ref.outputId())).isPresent();
+            })
+        .anySatisfy(
+            item -> {
+              assertThat(item.deliveryId()).isEqualTo(editDeliveryId);
+              assertThat(item.kind()).isEqualTo("document_edit");
+              assertThat(item.status()).isEqualTo("incomplete");
+            });
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM agent_task_deliveries WHERE task_id=? AND status='delivered'",
+                Integer.class,
+                task.id()))
+        .isEqualTo(1);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM agent_task_deliveries WHERE task_id=?",
+                Integer.class,
+                task.id()))
+        .isEqualTo(2);
+  }
+
+  @Test
+  void standaloneConversationMessagesAndTaskEventsShareMonotonicSequenceInSnapshot() {
+    String c = conversation();
+    var userAsk =
+        conversations.appendMessage(
+            ConversationMessageCommand.builder()
+                .conversationId(c)
+                .ownerId(owner)
+                .operationId(UUID.randomUUID().toString())
+                .role(ConversationMessageRole.USER)
+                .kind(ConversationMessageKind.USER_INPUT)
+                .content("当前状态如何？")
+                .action(ConversationMessageAction.STATUS_QUERY)
+                .build());
+    var statusReply =
+        conversations.appendMessage(
+            ConversationMessageCommand.builder()
+                .conversationId(c)
+                .ownerId(owner)
+                .role(ConversationMessageRole.ASSISTANT)
+                .kind(ConversationMessageKind.STATUS_REPLY)
+                .content("目前没有运行中的任务。")
+                .build());
+
+    var task = submit(c, UUID.randomUUID().toString(), "执行具体任务");
+    var lease = tasks.claim().orElseThrow();
+    streams.delta(lease, "执行中片段");
+    finishAssessed(lease, "任务已完成");
+
+    var clarifyAsk =
+        conversations.appendMessage(
+            ConversationMessageCommand.builder()
+                .conversationId(c)
+                .ownerId(owner)
+                .operationId(UUID.randomUUID().toString())
+                .role(ConversationMessageRole.USER)
+                .kind(ConversationMessageKind.USER_INPUT)
+                .content("改一下刚才那份")
+                .action(ConversationMessageAction.AUTO)
+                .build());
+    var clarification =
+        conversations.appendMessage(
+            ConversationMessageCommand.builder()
+                .conversationId(c)
+                .ownerId(owner)
+                .role(ConversationMessageRole.ASSISTANT)
+                .kind(ConversationMessageKind.CLARIFICATION)
+                .content("请确认你要修改哪一份成果？")
+                .build());
+
+    List<Long> sequences =
+        jdbc.queryForList(
+            "SELECT sequence FROM agent_events WHERE conversation_id=? ORDER BY sequence ASC",
+            Long.class,
+            c);
+    assertThat(sequences).isNotEmpty();
+    for (int i = 1; i < sequences.size(); i++) {
+      assertThat(sequences.get(i)).isGreaterThan(sequences.get(i - 1));
+    }
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM agent_events WHERE conversation_id=? AND task_id IS NULL AND kind='message'",
+                Integer.class,
+                c))
+        .isEqualTo(4);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM agent_events WHERE conversation_id=? AND task_id=?",
+                Integer.class,
+                c,
+                task.id()))
+        .isGreaterThanOrEqualTo(4);
+
+    var snapshot = conversations.snapshot(owner, c);
+    assertThat(snapshot.sequence()).isEqualTo(sequences.getLast());
+    assertThat(snapshot.messages())
+        .extracting("id")
+        .containsExactly(userAsk.id(), statusReply.id(), clarifyAsk.id(), clarification.id());
+    assertThat(snapshot.messages()).allSatisfy(msg -> assertThat(msg.linkedTaskId()).isNull());
+    assertThat(snapshot.tasks()).singleElement().extracting("id").isEqualTo(task.id());
   }
 
   static SessionReference activeSession(String owner) {

@@ -1,11 +1,12 @@
 package com.donts.backend.agent.application.model;
 
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.model.dto.*;
 import com.donts.backend.agent.application.model.port.SessionModelAdmission;
 import com.donts.backend.agent.application.model.port.TaskModelSelectionStore;
 import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskExecutionStore;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.common.error.*;
 import com.donts.backend.common.json.JsonUtils;
 import java.nio.charset.StandardCharsets;
@@ -24,8 +25,11 @@ public class TaskModelSelections implements SessionModelAdmission {
   /** 个人模型版本校验入口。 */
   private final ModelProfiles profiles;
 
-  /** 预算和 fencing 的事务存储。 */
-  private final TaskExecutionStore tasks;
+  /** 预算预留与结算的事务存储。 */
+  private final TaskBudgetStore budgets;
+
+  /** 执行活动进展更新端口。 */
+  private final ExecutionHistoryStore history;
 
   /** 会话撤销状态的权威入口。 */
   private final com.donts.backend.identity.api.ExecutionIdentity identity;
@@ -34,30 +38,31 @@ public class TaskModelSelections implements SessionModelAdmission {
   public TaskModelSelections(
       TaskModelSelectionStore store,
       ModelProfiles profiles,
-      TaskExecutionStore tasks,
+      TaskBudgetStore budgets,
+      ExecutionHistoryStore history,
       com.donts.backend.identity.api.ExecutionIdentity identity) {
     this.store = Objects.requireNonNull(store);
     this.profiles = Objects.requireNonNull(profiles);
-    this.tasks = Objects.requireNonNull(tasks);
+    this.budgets = Objects.requireNonNull(budgets);
+    this.history = Objects.requireNonNull(history);
     this.identity = Objects.requireNonNull(identity);
   }
 
   /** 在锁内固定本次选择并预留预算；重复请求只能读取回执。 */
   @Transactional
-  public ModelRequestBinding beginRequest(ExecutionLease lease, String requestId) {
+  public ModelRequestBinding beginRequest(RunLease lease, String requestId) {
     return beginRequest(lease, requestId, false);
   }
 
   /** 仅显式支持图片的选择可处理包含图片的上下文。 */
   @Transactional
-  public ModelRequestBinding beginRequest(
-      ExecutionLease lease, String requestId, boolean hasImages) {
+  public ModelRequestBinding beginRequest(RunLease lease, String requestId, boolean hasImages) {
     try {
       UUID.fromString(requestId);
     } catch (RuntimeException invalid) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    ExecutionBudgetRemaining remaining = tasks.remaining(lease);
+    ExecutionBudgetRemaining remaining = budgets.remaining(lease);
     if (!identity.isActive(
         new com.donts.backend.identity.api.ExecutionIdentity.SessionReference(
             lease.ownerId(), lease.sessionDigest()))) {
@@ -109,16 +114,16 @@ public class TaskModelSelections implements SessionModelAdmission {
         new com.donts.backend.agent.application.task.dto.InFlightModelRequest(
             requestId, selectionRevision, safeModel);
     store.setInFlight(lease.ownerId(), lease.taskId(), requestId, JsonUtils.toJson(inFlight));
-    tasks.reserveModel(lease, requestId, options.maxOutputTokens());
+    budgets.reserveModel(lease, requestId, options.maxOutputTokens());
     return binding;
   }
 
   /** 完成、错误或取消时仅清除仍匹配该请求的在途投影。 */
   @Transactional
-  public void endRequest(ExecutionLease lease, String requestId) {
-    tasks.remaining(lease);
+  public void endRequest(RunLease lease, String requestId) {
+    budgets.remaining(lease);
     if (store.clearInFlight(lease.ownerId(), lease.taskId(), requestId)) {
-      tasks.progress(lease, null);
+      history.progress(lease, null);
     }
   }
 
@@ -290,7 +295,7 @@ public class TaskModelSelections implements SessionModelAdmission {
 
   /** 判断当前会话选中的模型是否显式声明支持图片输入。 */
   @Transactional(readOnly = true)
-  public boolean supportsVision(ExecutionLease lease) {
+  public boolean supportsVision(RunLease lease) {
     if (lease == null || lease.ownerId() == null || lease.conversationId() == null) {
       return false;
     }
@@ -302,26 +307,17 @@ public class TaskModelSelections implements SessionModelAdmission {
     return Boolean.TRUE.equals(profiles.supportsVision(lease.ownerId(), choice.get().selection()));
   }
 
-  /** 只结算可信且完整的 usage；未知值保留原预留。 */
-  public void settle(
-      ExecutionLease lease, String requestId, io.agentscope.core.model.ChatUsage usage) {
-    if (usage != null
-        && usage.getInputTokens() >= 0
-        && usage.getOutputTokens() >= 0
-        && usage.getCachedTokens() >= 0
-        && usage.getCachedTokens() <= usage.getInputTokens()) {
-      tasks.settleModel(
-          lease,
-          requestId,
-          usage.getInputTokens(),
-          usage.getOutputTokens(),
-          usage.getCachedTokens());
+  /** 只结算可信且完整的模型用量；未知或非法值保留原预留，不依赖第三方 SDK 类型。 */
+  public void settle(RunLease lease, String requestId, ModelTokenUsage usage) {
+    if (usage != null && usage.isTrustworthy()) {
+      budgets.settleModel(
+          lease, requestId, usage.inputTokens(), usage.outputTokens(), usage.cachedTokens());
     }
   }
 
   /** 仅转发可证明来自本次不可变模型版本的私有上下文。 */
   public boolean allowsPrivateContext(
-      ExecutionLease lease, ModelRequestBinding binding, String kind, Object value) {
+      RunLease lease, ModelRequestBinding binding, String kind, Object value) {
     return store.hasPrivateContext(
         lease.ownerId(),
         lease.conversationId(),
@@ -333,8 +329,8 @@ public class TaskModelSelections implements SessionModelAdmission {
   /** 在租约有效时登记私有上下文来源，只持久化不可逆指纹。 */
   @Transactional
   public void rememberPrivateContext(
-      ExecutionLease lease, ModelRequestBinding binding, String kind, Object value) {
-    tasks.remaining(lease);
+      RunLease lease, ModelRequestBinding binding, String kind, Object value) {
+    budgets.remaining(lease);
     store.rememberPrivateContext(
         lease.ownerId(),
         lease.conversationId(),

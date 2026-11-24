@@ -1,957 +1,1094 @@
 package com.donts.backend.agent.infrastructure.persistence.task;
 
+import com.donts.backend.agent.application.approval.dto.ProposalStatus;
+import com.donts.backend.agent.application.capability.port.CapabilityStore;
 import com.donts.backend.agent.application.capability.port.TaskCapabilityAdmission;
-import com.donts.backend.agent.application.conversation.dto.AgentEventView;
+import com.donts.backend.agent.application.conversation.dto.ConversationContextSnapshot;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
-import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
-import com.donts.backend.agent.application.conversation.dto.ConversationView;
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
+import com.donts.backend.agent.application.conversation.dto.FrozenConversationContext;
+import com.donts.backend.agent.application.conversation.dto.VisibleWorkRef;
+import com.donts.backend.agent.application.conversation.port.ConversationWorkingSetStore;
 import com.donts.backend.agent.application.conversation.port.TaskContextFreezer;
-import com.donts.backend.agent.application.execution.dto.ExecutionItem;
-import com.donts.backend.agent.application.execution.dto.ExecutionItemDetail;
-import com.donts.backend.agent.application.execution.dto.ExecutionItemKind;
-import com.donts.backend.agent.application.execution.dto.ExecutionItemPage;
 import com.donts.backend.agent.application.material.dto.MaterialCard;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
-import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
-import com.donts.backend.agent.application.model.dto.ModelSelection;
 import com.donts.backend.agent.application.model.dto.ModelView;
 import com.donts.backend.agent.application.model.port.SessionModelAdmission;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
-import com.donts.backend.agent.application.sandbox.dto.SandboxEventView;
 import com.donts.backend.agent.application.sandbox.port.SandboxStore;
 import com.donts.backend.agent.application.sandbox.port.SandboxTemplateResolver;
 import com.donts.backend.agent.application.serviceconfig.dto.ToolServiceProvider;
 import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections;
-import com.donts.backend.agent.application.task.dto.DeltaPart;
+import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowSource;
-import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.dto.StreamDeltaBatch;
-import com.donts.backend.agent.application.task.dto.StreamMessagePage;
+import com.donts.backend.agent.application.task.dto.EnqueueTaskCommand;
+import com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot;
+import com.donts.backend.agent.application.task.dto.RunInput;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.dto.TaskAdmissionQuery;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.policy.port.ExecutionPolicyAccess;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.application.task.port.TaskStore;
-import com.donts.backend.agent.domain.task.model.TaskKind;
+import com.donts.backend.agent.domain.task.model.ActionRequirement;
+import com.donts.backend.agent.domain.task.model.AgentTask;
+import com.donts.backend.agent.domain.task.model.AnswerRequirement;
+import com.donts.backend.agent.domain.task.model.CaptureRequirement;
+import com.donts.backend.agent.domain.task.model.CreateDocumentRequirement;
+import com.donts.backend.agent.domain.task.model.DeliveryAssessment;
+import com.donts.backend.agent.domain.task.model.DeliveryItem;
+import com.donts.backend.agent.domain.task.model.DeliveryRequirement;
+import com.donts.backend.agent.domain.task.model.DeliveryStatus;
+import com.donts.backend.agent.domain.task.model.DocumentRef;
+import com.donts.backend.agent.domain.task.model.EditRequirement;
+import com.donts.backend.agent.domain.task.model.HistoryWindow;
+import com.donts.backend.agent.domain.task.model.OutputRef;
+import com.donts.backend.agent.domain.task.model.OutputRequirement;
+import com.donts.backend.agent.domain.task.model.ProposalRef;
+import com.donts.backend.agent.domain.task.model.TaskActionKind;
+import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
+import com.donts.backend.agent.domain.task.model.TaskEventIntent;
+import com.donts.backend.agent.domain.task.model.TaskRef;
+import com.donts.backend.agent.domain.task.model.TaskStatus;
+import com.donts.backend.agent.domain.task.model.TaskTransition;
 import com.donts.backend.agent.domain.task.service.ResearchPolicy;
-import com.donts.backend.agent.domain.task.service.TaskPolicy;
+import com.donts.backend.agent.infrastructure.execution.task.TaskQueueSignal;
 import com.donts.backend.agent.infrastructure.persistence.approval.ApprovalMapper;
+import com.donts.backend.agent.infrastructure.persistence.approval.ProposalRow;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
-import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationRow;
-import com.donts.backend.agent.infrastructure.persistence.conversation.EventRow;
-import com.donts.backend.agent.infrastructure.persistence.execution.ExecutionItemRow;
-import com.donts.backend.agent.infrastructure.persistence.material.MaterialRow;
+import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMapper;
+import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationReferenceRow;
+import com.donts.backend.agent.infrastructure.persistence.material.TaskMaterialMapper;
 import com.donts.backend.agent.infrastructure.persistence.model.ModelBindingMapper;
+import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetMaintenanceApi;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
-import java.nio.charset.StandardCharsets;
-import java.util.*;
-import java.util.function.Supplier;
+import java.util.Arrays;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
-import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * 任务聚合、准入、领取、CAS 状态迁移、租约心跳与逐项交付的 1-to-1 MyBatis 持久化适配器。
+ */
 @Repository
 public class MybatisTaskStore implements TaskStore {
-  /**
-   * 当前功能的持久化访问入口，参与调用方事务。
-   */
-  private final AgentMapper mapper;
+  /** 单会话最大任务数上限。 */
+  private static final int MAX_TASKS_PER_CONVERSATION = 100;
 
-  /**
-   * 与业务修改共同提交的会话事件追加器。
-   */
+  /** 默认答复交付项名称。 */
+  private static final String DEFAULT_ANSWER_LABEL = "回答用户问题";
+
+  /** 交付核验完成证据策略标识。 */
+  private static final String DELIVERY_POLICY = "delivery_assessment_v2";
+
+  /** 任务引用标题最大截取长度。 */
+  private static final int MAX_REF_TITLE_LENGTH = 160;
+
+  /** 阻止任务控制动作的在途或未知外部操作提案状态集合。 */
+  private static final EnumSet<ProposalStatus> IN_FLIGHT_PROPOSALS =
+      EnumSet.of(ProposalStatus.EXECUTING, ProposalStatus.UNKNOWN);
+
+  /** 任务、运行与交付专属 Mapper。 */
+  private final TaskMapper tasks;
+
+  /** 会话行锁、消息绑定与引用索引 Mapper。 */
+  private final ConversationMapper conversations;
+
+  /** 流消息闭合与恢复文本读取 Mapper。 */
+  private final TaskStreamMapper streams;
+
+  /** 准入冻结初始材料写入 Mapper。 */
+  private final TaskMaterialMapper materials;
+
+  /** 同事务会话事件追加器。 */
   private final ConversationEvents events;
 
-  /**
-   * 审批提案持久化入口，用于任务终态与待确认状态协作。
-   */
+  /** 审批提案状态查询与失效处理 Mapper。 */
   private final ApprovalMapper approvals;
 
-  /**
-   * MCP 连接与授权快照访问入口。
-   */
+  /** 运行租约围栏端口。 */
+  private final TaskFence fence;
+
+  /** MCP 连接授权冻结存储端口。 */
   private final McpConnectionStore connections;
 
-  /**
-   * 任务准入时冻结模型及连接版本的持久化入口。
-   */
+  /** 模型元数据持久化入口。 */
   private final ModelBindingMapper models;
 
-  /**
-   * 任务准入时冻结账号的供应商连接。
-   */
+  /** 工具服务配置冻结端口。 */
   private final ToolServiceConnections toolServices;
 
-  /**
-   * 原事务内的状态转移与隔离校验协作者。
-   */
-  private final TaskLifecycle lifecycle;
-
-  /**
-   * 原事务内的模型和工具预算预留协作者。
-   */
-  private final BudgetReservations budgets;
-
-  /**
-   * 任务授权与固定模板持久化。
-   */
+  /** 沙箱准入选项存储端口。 */
   private final SandboxStore sandboxes;
 
-  /**
-   * 不进行远端I/O的模板绑定用例。
-   */
+  /** 沙箱模板准入解析端口。 */
   private final SandboxTemplateResolver sandboxAdmissions;
 
-  /** 准入事务中的不可变工具能力。 */
+  /** 任务能力快照冻结端口。 */
   private final TaskCapabilityAdmission capabilityAdmission;
 
-  /** executionPolicies 的可信配置或持久化入口。 */
+  /** 任务能力快照读取端口。 */
+  private final CapabilityStore capabilityStore;
+
+  /** 预算周期执行策略存储端口。 */
   private final ExecutionPolicyAccess executionPolicies;
 
-  /** 会话模型选择与入队共同提交。 */
+  /** 任务领取时冻结会话历史与工作集端口。 */
+  private final TaskContextFreezer contextFreezer;
+
+  /** 冻结工作集读取端口。 */
+  private final ConversationWorkingSetStore workingSets;
+
+  /** 会话模型选择准入与修订校验端口。 */
   private final ObjectProvider<SessionModelAdmission> modelSelections;
 
-  /** 可选注入的临时对象维护边界，用于按批次核验沙箱检查点的可恢复状态。 */
+  /** 可选注入的临时对象维护边界。 */
   private final ObjectProvider<AssetMaintenanceApi> temporaryAssets;
 
-  /** 可选注入的私有资产只读查询边界，用于按批次投影任务挂载的本地输入文件摘要。 */
-  private final ObjectProvider<com.donts.backend.asset.api.AssetApi> ownedAssets;
+  /** 可选注入的私有资产查询边界。 */
+  private final ObjectProvider<AssetApi> ownedAssets;
 
-  @org.springframework.beans.factory.annotation.Autowired
+  /** 提交后唤醒本进程后台调度器的信号器。 */
+  private TaskQueueSignal queueSignal;
+
+  @Autowired
   public MybatisTaskStore(
-      AgentMapper mapper,
+      TaskMapper tasks,
+      ConversationMapper conversations,
+      TaskStreamMapper streams,
+      TaskMaterialMapper materials,
       ConversationEvents events,
       ApprovalMapper approvals,
+      TaskFence fence,
       McpConnectionStore connections,
       ModelBindingMapper models,
       ToolServiceConnections toolServices,
       SandboxStore sandboxes,
       SandboxTemplateResolver sandboxAdmissions,
       TaskCapabilityAdmission capabilityAdmission,
+      CapabilityStore capabilityStore,
       ExecutionPolicyAccess executionPolicies,
-      TaskContextFreezer workingSets,
+      TaskContextFreezer contextFreezer,
+      ConversationWorkingSetStore workingSets,
       ObjectProvider<SessionModelAdmission> modelSelections,
       ObjectProvider<AssetMaintenanceApi> temporaryAssets,
-      ObjectProvider<com.donts.backend.asset.api.AssetApi> ownedAssets) {
-    this.sandboxes = sandboxes;
-    this.sandboxAdmissions = sandboxAdmissions;
-    this.capabilityAdmission = capabilityAdmission;
-    this.executionPolicies = executionPolicies;
-    this.modelSelections = modelSelections;
-    this.temporaryAssets = temporaryAssets;
-    this.ownedAssets = ownedAssets;
-    this.mapper = mapper;
+      ObjectProvider<AssetApi> ownedAssets) {
+    this.tasks = tasks;
+    this.conversations = conversations;
+    this.streams = streams;
+    this.materials = materials;
     this.events = events;
     this.approvals = approvals;
+    this.fence = fence;
     this.connections = connections;
     this.models = models;
     this.toolServices = toolServices;
-    this.lifecycle =
-        new TaskLifecycle(
-            mapper,
-            events,
-            approvals,
-            executionPolicies,
-            workingSets,
-            modelSelections == null ? () -> null : modelSelections::getIfAvailable,
-            this::taskView);
-    this.budgets =
-        new BudgetReservations(
-            mapper, events, lifecycle, new StreamMessages(mapper, events), this::taskView);
+    this.sandboxes = sandboxes;
+    this.sandboxAdmissions = sandboxAdmissions;
+    this.capabilityAdmission = capabilityAdmission;
+    this.capabilityStore = capabilityStore;
+    this.executionPolicies = executionPolicies;
+    this.contextFreezer = contextFreezer;
+    this.workingSets = workingSets;
+    this.modelSelections = modelSelections;
+    this.temporaryAssets = temporaryAssets;
+    this.ownedAssets = ownedAssets;
   }
 
-  @Override
-  @Transactional
-  public void toolExecution(ExecutionLease lease, ExecutionItemDetail detail) {
-    lifecycle.assertFence(lease);
-    ExecutionItem item = detail.item();
-    if (!lease.taskId().equals(item.taskId())
-        || item.id() == null
-        || item.callId() == null
-        || item.callId().length() > 200) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    if (item.revision() == 1 && ExecutionItemKind.TOOL.getCode().equals(item.kind())) {
-      String previous = mapper.previousExecution(lease, item.callId());
-      item = item.toBuilder().retryOf(previous).build();
-    } else if (ExecutionItemKind.TOOL.getCode().equals(item.kind())) {
-      ExecutionItemRow previous = mapper.executionItem(lease.ownerId(), lease.taskId(), item.id());
-      if (previous != null) {
-        item = item.toBuilder().retryOf(previous.item().retryOf()).build();
-      }
-    }
-    ExecutionItemDetail saved =
-        new ExecutionItemDetail(
-            item,
-            detail.input(),
-            detail.output(),
-            detail.inputTruncated(),
-            detail.outputTruncated());
-    String summary = JsonUtils.toJson(item);
-    String payload = JsonUtils.toJson(saved);
-    if (mapper.execution(lease, saved, summary, payload) == 1) {
-      TaskRow row = lifecycle.requireTask(lease.ownerId(), lease.taskId());
-      ExecutionItem published = item;
-      if ("apply_document_candidate".equals(item.name())) {
-        ExecutionItemRow authoritative =
-            mapper.executionItem(lease.ownerId(), lease.taskId(), item.id());
-        if (authoritative != null) {
-          published = authoritative.item();
-        }
-      }
-      EventPayload event = EventPayload.builder().executionItem(published).build();
-      events.append(row, ConversationEventKind.ACTIVITY, event);
-    }
-  }
-
-  @Override
-  public ExecutionItemPage executionItems(String owner, String task, String cursor) {
-    lifecycle.requireTask(owner, task);
-    if (cursor != null) {
-      executionItem(owner, task, cursor);
-    }
-    List<ExecutionItemRow> rows = mapper.executionItems(owner, task, cursor);
-    List<ExecutionItem> items = rows.stream().limit(20).map(ExecutionItemRow::item).toList();
-    return new ExecutionItemPage(items, rows.size() > 20 ? items.getLast().id() : null);
-  }
-
-  @Override
-  public ExecutionItemDetail executionItem(String owner, String task, String item) {
-    lifecycle.requireTask(owner, task);
-    ExecutionItemRow row = mapper.executionItem(owner, task, item);
-    if (row == null) {
-      throw new BusinessException(ErrorCode.NOT_FOUND);
-    }
-    return row.detail();
-  }
-
-  @Override
-  @Transactional
-  public ConversationView createConversation(String owner, String operationId) {
-    // 同一账号与操作键只创建一个会话，冲突时读取已存在结果。
-    mapper.createConversation(UUID.randomUUID().toString(), owner, operationId);
-    return mapper.byOperation(owner, operationId).view();
-  }
-
-  @Override
-  @Transactional
-  public ConversationView createConversation(
-      SessionReference session, String operationId, ModelSelection initialSelection) {
-    String encoded = initialSelection == null ? null : JsonUtils.toJson(initialSelection);
-    int inserted =
-        mapper.createConversationWithSelection(
-            UUID.randomUUID().toString(), session.ownerId(), operationId, encoded);
-    ConversationView conversation = mapper.byOperation(session.ownerId(), operationId).view();
-    SessionModelAdmission selections = modelSelections.getObject();
-    if (inserted == 1) {
-      selections.initializeForSession(session, conversation.id(), initialSelection);
-    } else {
-      selections.getForSession(session, conversation.id());
-      String old = mapper.initialModelSelection(session.ownerId(), conversation.id());
-      ModelSelection original = old == null ? null : JsonUtils.fromJson(old, ModelSelection.class);
-      if (!Objects.equals(original, initialSelection)) {
-        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-      }
-    }
-    return conversation;
-  }
-
-  @Override
-  public List<ConversationView> conversations(String owner) {
-    return mapper.conversations(owner).stream().map(ConversationRow::view).toList();
-  }
-
-  @Override
-  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-  public ConversationSnapshot snapshot(String owner, String id) {
-    // 在同一可重复读快照中读取会话序号与任务投影，作为后续增量订阅基线。
-    ConversationView c = requireConversation(owner, id);
-    List<TaskRow> rows = mapper.tasks(id);
-    List<TaskView> resolved = TaskRow.resolveViews(owner, rows, temporaryAssets, ownedAssets);
-    StreamMessagePages pages = new StreamMessagePages(mapper);
-    Map<String, StreamMessagePage> firstPages = pages.firstPages(owner, rows, c.sequence());
-    List<TaskView> taskViews = new ArrayList<>(rows.size());
-    for (int i = 0; i < rows.size(); i++) {
-      TaskRow row = rows.get(i);
-      TaskView base = resolved.get(i);
-      TaskView view =
-          base.toBuilder()
-              .messageHistory(firstPages.get(row.getId()))
-              .currentMessageId(row.getCurrentMessageId())
-              .build();
-      taskViews.add(view);
-    }
-    return new ConversationSnapshot(c, List.copyOf(taskViews), c.sequence());
-  }
-
-  @Override
-  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-  public StreamMessagePage messagePage(String owner, String task, String cursor) {
-    TaskRow row = lifecycle.requireTask(owner, task);
-    long sequence = requireConversationSequence(owner, row.getConversationId());
-    StreamMessagePages pages = new StreamMessagePages(mapper);
-    return pages.next(owner, task, row.getGoalRevision(), sequence, cursor);
-  }
-
-  @Override
-  @Transactional
-  public TaskView enqueue(
-      SessionReference session, String conversation, String operation, String goal) {
-    return enqueue(session, conversation, operation, goal, TaskKind.AGENT, List.of());
-  }
-
-  @Override
-  @Transactional
-  public TaskView enqueue(
-      SessionReference session,
-      String conversation,
-      String operation,
-      String goal,
-      TaskKind kind,
-      List<MaterialContent> context) {
-    return enqueue(session, conversation, operation, goal, kind, context, ExecutionInputs.empty());
-  }
-
-  @Override
-  @Transactional
-  public TaskView enqueue(
-      SessionReference session,
-      String conversation,
-      String operation,
-      String goal,
-      TaskKind kind,
-      List<MaterialContent> context,
-      ExecutionInputs options) {
-    return enqueue(session, conversation, operation, goal, kind, context, options, null);
-  }
-
-  @Override
-  @Transactional
-  public TaskView enqueue(
-      SessionReference session,
-      String conversation,
-      String operation,
-      String goal,
-      TaskKind kind,
-      List<MaterialContent> context,
-      ExecutionInputs options,
-      Long expectedSelectionRevision) {
-    return enqueue(
-        session,
-        conversation,
-        operation,
-        goal,
-        kind,
-        context,
-        options,
-        expectedSelectionRevision,
-        null);
-  }
-
-  @Override
-  @Transactional
-  public TaskView enqueue(
-      SessionReference session,
-      String conversation,
-      String operation,
-      String goal,
-      TaskKind kind,
-      List<MaterialContent> context,
-      ExecutionInputs options,
-      Long expectedSelectionRevision,
-      DocumentWorkflowSource workflow) {
-    return enqueue(
-        session,
-        conversation,
-        operation,
-        goal,
-        kind,
-        context,
-        options,
-        expectedSelectionRevision,
-        workflow,
-        List.of());
-  }
-
-  @Override
-  @Transactional
-  public TaskView enqueue(
-      SessionReference session,
-      String conversation,
-      String operation,
-      String goal,
-      TaskKind kind,
-      List<MaterialContent> context,
-      ExecutionInputs options,
-      Long expectedSelectionRevision,
-      DocumentWorkflowSource workflow,
-      List<String> skillIds) {
-    if (kind == null) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    List<String> requestedSkills = skillIds == null ? List.of() : List.copyOf(skillIds);
-    // 1. 先锁定会话并核对幂等输入；已准入请求不受当前模型可用性变化影响。
-    lifecycle.lockConversation(session.ownerId(), conversation);
-    List<String> contextIds = context.stream().map(m -> m.metadata().sourceId()).sorted().toList();
-    Optional<TaskView> duplicate =
-        admitted(
-            session.ownerId(),
-            conversation,
-            operation,
-            goal,
-            kind,
-            contextIds,
-            options,
-            expectedSelectionRevision,
-            workflow == null ? null : workflow.digest(),
-            requestedSkills);
-    if (duplicate.isPresent()) {
-      return duplicate.get();
-    }
-    SessionModelAdmission selections = modelSelections.getObject();
-    selections.requireSelectionRevision(session.ownerId(), conversation, expectedSelectionRevision);
-    ModelView model = selections.admitForSession(session, conversation);
-    if (!model.available()) {
-      throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
-    }
-    if (mapper.taskCount(conversation) >= 100) {
-      throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
-    }
-    // 2. 冻结模型、设备授权与材料来源，任务和初始化材料共同提交。
-    models.model(model.id(), model.version(), model.name(), model.version());
-    TaskRow row = new TaskRow();
-    row.setId(UUID.randomUUID().toString());
-    row.setConversationId(conversation);
-    row.setOwnerId(session.ownerId());
-    row.setOperationId(operation);
-    row.setSessionDigest(session.digest());
-    row.setGoal(goal);
-    row.setKind(kind.getCode());
-    List<String> frozenContextIds =
-        context.stream().map(m -> m.metadata().sourceId()).sorted().toList();
-    String contextIdsJson = JsonUtils.toJson(frozenContextIds);
-    row.setContextIds(contextIdsJson);
-    row.setModelId(model.id());
-    row.setModelVersion(model.version());
-    if (workflow != null) {
-      row.setWorkflowInput(JsonUtils.toJson(workflow));
-    }
-    mapper.insertTask(row);
-    mapper.expectedSelectionRevision(session.ownerId(), row.getId(), expectedSelectionRevision);
-    ModelExecutionOptions initialOptions =
-        selections.initialOptions(session.ownerId(), conversation);
-    executionPolicies.forNewEpoch(session.ownerId(), row.getId(), 1, model, initialOptions);
-    toolServices.freeze(session.ownerId(), row.getId(), ToolServiceProvider.E2B);
-    toolServices.freeze(session.ownerId(), row.getId(), ToolServiceProvider.TAVILY);
-    String template = sandboxAdmissions.template(session.ownerId(), row.getId(), options);
-    sandboxes.admit(session.ownerId(), row.getId(), options, template);
-    connections.freeze(session.ownerId(), row.getId(), session.digest());
-    capabilityAdmission.freeze(session, row.getId(), kind, options, template, requestedSkills);
-    ResearchPolicy.materialBudget(
-        context.size(), context.stream().mapToLong(m -> m.metadata().byteSize()).sum());
-    for (MaterialContent material : context) {
-      mapper.materialInsert(row.getId(), session.ownerId(), material, materialCardJson(material));
-    }
-    // 3. 更新会话展示并追加任务事件；事件失败时回滚本次准入。
-    mapper.title(conversation, goal);
-    TaskRow saved = mapper.task(session.ownerId(), row.getId());
-    TaskView view = taskView(saved);
-    events.append(saved, ConversationEventKind.TASK, new EventPayload(view, null, null));
-    if (queueSignal != null) {
-      queueSignal.afterCommitWake();
-    }
-    return view;
-  }
-
-  /** 本进程提交后通知调度器；数据库领取仍是唯一权威。 */
-  private com.donts.backend.agent.infrastructure.execution.task.TaskQueueSignal queueSignal;
-
-  @org.springframework.beans.factory.annotation.Autowired
-  public void setTaskQueueSignal(
-      com.donts.backend.agent.infrastructure.execution.task.TaskQueueSignal signal) {
+  /**
+   * 注入可选的任务队列唤醒信号；数据库领取始终是唯一权威。
+   *
+   * @param signal 队列唤醒信号组件
+   */
+  @Autowired(required = false)
+  public void setTaskQueueSignal(TaskQueueSignal signal) {
     this.queueSignal = signal;
-    this.lifecycle.setTaskQueueSignal(signal);
   }
 
   @Override
-  @Transactional
-  public TaskView cancel(String owner, String id) {
-    return lifecycle.cancel(owner, id);
-  }
-
-  @Override
-  @Transactional
-  public Optional<ExecutionLease> claim() {
-    return lifecycle.claim();
-  }
-
-  @Override
-  @Transactional
-  public boolean heartbeat(ExecutionLease lease) {
-    return lifecycle.heartbeat(lease);
-  }
-
-  @Override
-  @Transactional
-  public ExecutionBudgetRemaining remaining(ExecutionLease lease) {
-    lifecycle.assertFence(lease);
-    return mapper.remaining(lease.ownerId(), lease.taskId());
-  }
-
-  @Override
-  @Transactional
-  public void reserveModel(ExecutionLease lease, String operation, int maxOutput) {
-    budgets.reserveModel(lease, operation, maxOutput);
-  }
-
-  @Override
-  @Transactional
-  public void settleModel(
-      ExecutionLease lease, String operation, int input, int output, int cached) {
-    budgets.settleModel(lease, operation, input, output, cached);
-  }
-
-  @Override
-  @Transactional
-  public void appendDeltas(ExecutionLease lease, StreamDeltaBatch batch) {
-    lifecycle.streamFence(lease);
-    String hash = streamBatchHash(batch);
-    if (mapper.insertStreamBatch(lease, batch.batchId(), batch.ordinal(), hash) == 0) {
-      StreamBatchRow previous = mapper.streamBatch(batch.batchId());
-      if (previous == null
-          || !previous.ownerId().equals(lease.ownerId())
-          || !previous.taskId().equals(lease.taskId())
-          || !previous.runId().equals(lease.runId())
-          || previous.goalRevision() != lease.goalRevision()
-          || previous.ordinal() != batch.ordinal()
-          || !previous.inputSha256().equals(hash)) {
-        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-      }
-      return;
-    }
-    if (mapper.previousStreamOrdinal(lease.runId(), batch.ordinal()) != batch.ordinal() - 1) {
-      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-    }
-    StreamMessages messages = new StreamMessages(mapper, events);
-    int ordinal = 0;
-    for (DeltaPart part : batch.parts()) {
-      String message = "text".equals(part.kind()) ? messages.current(lease) : null;
-      mapper.streamSegment(batch.batchId(), ordinal++, message, part.kind(), part.text());
-      if (message != null) {
-        messages.text(lease, message, part.text());
-      } else {
-        thinking(lease, part.text());
-      }
-    }
-  }
-
-  private String streamBatchHash(StreamDeltaBatch batch) {
-    try {
-      UUID.fromString(batch.batchId());
-      int size = 0;
-      if (batch.ordinal() < 1 || batch.parts().isEmpty()) {
-        throw new IllegalArgumentException();
-      }
-      for (DeltaPart part : batch.parts()) {
-        if (!("text".equals(part.kind()) || "thinking".equals(part.kind()))
-            || part.text() == null
-            || part.text().isEmpty()) {
-          throw new IllegalArgumentException();
-        }
-        size += part.text().getBytes(StandardCharsets.UTF_8).length;
-      }
-      if (size > 4096) {
-        throw new IllegalArgumentException();
-      }
-      byte[] input = JsonUtils.toJson(batch.parts()).getBytes(StandardCharsets.UTF_8);
-      return HexFormat.of()
-          .formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(input));
-    } catch (IllegalArgumentException | NullPointerException invalid) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    } catch (java.security.NoSuchAlgorithmException impossible) {
-      throw new IllegalStateException(impossible);
-    }
-  }
-
-  @Override
-  @Transactional
-  public void delta(ExecutionLease lease, String text) {
-    lifecycle.streamFence(lease);
-    StreamMessages messages = new StreamMessages(mapper, events);
-    messages.text(lease, messages.current(lease), text);
-  }
-
-  @Override
-  @Transactional
-  public void thinking(ExecutionLease lease, String text) {
-    // 与回答使用同一会话锁与租约围栏；预算及事件共同提交，跨恢复仍受单任务上限约束。
-    StreamFenceRow row = lifecycle.streamFence(lease);
-    if (text == null || text.isEmpty()) {
-      return;
-    }
-    if (row.thinkingBytes() > 65536) {
-      return;
-    }
-    long total = row.thinkingBytes() + (long) text.getBytes(StandardCharsets.UTF_8).length;
-    mapper.thinkingBytes(lease.taskId(), (int) Math.min(total, 65537));
-    if (total <= 65536) {
-      events.append(
-          row.id(),
-          row.conversationId(),
-          ConversationEventKind.THINKING_DELTA,
-          new EventPayload(null, text, null));
-    }
-  }
-
-  @Override
-  @Transactional
-  public void progress(ExecutionLease lease, String action) {
-    lifecycle.assertFence(lease);
-    TaskRow row = lifecycle.requireTask(lease.ownerId(), lease.taskId());
-    if (Objects.equals(row.getCurrentAction(), action)) {
-      return;
-    }
-    mapper.activity(lease.taskId(), action);
-    events.appendTask(row, ConversationEventKind.ACTIVITY);
-  }
-
-  @Override
-  @Transactional
-  public void finish(ExecutionLease lease, String answer, String blocker) {
-    lifecycle.finish(lease, answer, blocker);
-  }
-
-  @Override
-  @Transactional
-  public void finish(
-      ExecutionLease lease,
-      com.donts.backend.agent.application.task.dto.AgentExecutionOutcome outcome) {
-    lifecycle.finish(lease, outcome);
-  }
-
-  @Override
-  @Transactional
-  public void recoverExpired() {
-    lifecycle.recoverExpired();
-  }
-
-  @Override
-  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-  public List<AgentEventView> events(String owner, String conversation, long after) {
-    // 在一致快照内核对归属和游标覆盖范围，缺失增量时明确要求重新取快照。
-    long sequence = requireConversationSequence(owner, conversation);
-    if (TaskPolicy.needsSnapshot(after, mapper.first(conversation), sequence)) {
-      throw new BusinessException(ErrorCode.AGENT_RESYNC_REQUIRED);
-    }
-    List<EventRow> rows = mapper.events(conversation, after);
-    return rows.stream()
-        .map(
-            e ->
-                AgentEventView.builder()
-                    .schemaVersion(1)
-                    .eventId(e.eventId())
-                    .conversationId(e.conversationId())
-                    .taskId(e.taskId())
-                    .sequence(e.sequence())
-                    .occurredAt(e.occurredAt())
-                    .kind(e.kind())
-                    .payload(JsonUtils.fromJson(e.payload(), EventPayload.class))
-                    .build())
-        .toList();
-  }
-
-  @Override
-  public long firstSequence(String owner, String conversation) {
-    requireConversationSequence(owner, conversation);
-    return mapper.first(conversation);
-  }
-
-  @Override
-  @Transactional
-  public <T> T fenced(ExecutionLease lease, Supplier<T> work) {
-    return lifecycle.fenced(lease, work);
-  }
-
-  @Override
-  public Optional<TaskView> admitted(
-      String owner,
-      String conversation,
-      String operation,
-      String goal,
-      TaskKind kind,
-      List<String> contextIds) {
-    return admitted(
-        owner, conversation, operation, goal, kind, contextIds, ExecutionInputs.empty());
-  }
-
-  @Override
-  public Optional<TaskView> admitted(
-      String owner,
-      String conversation,
-      String operation,
-      String goal,
-      TaskKind kind,
-      List<String> contextIds,
-      ExecutionInputs options) {
-    return admitted(owner, conversation, operation, goal, kind, contextIds, options, null, null);
-  }
-
-  @Override
-  public Optional<TaskView> admitted(
-      String owner,
-      String conversation,
-      String operation,
-      String goal,
-      TaskKind kind,
-      List<String> contextIds,
-      ExecutionInputs options,
-      Long expectedSelectionRevision,
-      String workflowDigest) {
-    return admitted(
-        owner,
-        conversation,
-        operation,
-        goal,
-        kind,
-        contextIds,
-        options,
-        expectedSelectionRevision,
-        workflowDigest,
-        List.of());
-  }
-
-  @Override
-  public Optional<TaskView> admitted(
-      String owner,
-      String conversation,
-      String operation,
-      String goal,
-      TaskKind kind,
-      List<String> contextIds,
-      ExecutionInputs options,
-      Long expectedSelectionRevision,
-      String workflowDigest,
-      List<String> skillIds) {
-    if (kind == null) {
+  public Optional<TaskView> admitted(TaskAdmissionQuery query) {
+    // 1. 先核实会话归属并查找同操作键的历史任务记录。
+    if (query == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    requireConversationSequence(owner, conversation);
-    TaskRow row = mapper.duplicate(conversation, operation);
+    requireConversationExists(query.ownerId(), query.conversationId());
+    TaskRow row = tasks.duplicate(query.conversationId(), query.operationId());
     if (row == null) {
       return Optional.empty();
     }
-    List<String> requestedSkills =
-        skillIds == null ? List.of() : skillIds.stream().distinct().sorted().toList();
-    List<String> existingSkills = capabilityAdmission.pinnedSkillIds(owner, row.getId());
+    // 2. 逐项核对幂等指纹（原始目标、上下文材料、执行选项、模型修订、工作流、技能与父/返工关联）。
+    List<String> requestedSkills = query.skillIds().stream().distinct().sorted().toList();
+    List<String> existingSkills = capabilityAdmission.pinnedSkillIds(query.ownerId(), row.getId());
     DocumentWorkflowSource existingWorkflow = row.workflowSource();
-    if (!sandboxes.options(owner, row.getId()).equals(options)
-        || !row.getOriginalGoal().equals(goal)
-        || !row.getKind().equals(kind.getCode())
-        || !Objects.equals(row.getExpectedSelectionRevision(), expectedSelectionRevision)
-        || !Objects.equals(
-            existingWorkflow == null ? null : existingWorkflow.digest(), workflowDigest)
+    String existingWorkflowDigest = existingWorkflow == null ? null : existingWorkflow.digest();
+    List<String> existingContexts =
+        Arrays.asList(JsonUtils.fromJson(row.getContextIds(), String[].class));
+    if (!sandboxes.options(query.ownerId(), row.getId()).equals(query.executionInputs())
+        || !row.getOriginalGoal().equals(query.goal())
+        || !Objects.equals(row.getExpectedSelectionRevision(), query.expectedSelectionRevision())
+        || !Objects.equals(existingWorkflowDigest, query.workflowDigest())
         || !existingSkills.equals(requestedSkills)
-        || !Arrays.asList(JsonUtils.fromJson(row.getContextIds(), String[].class))
-            .equals(contextIds)) {
+        || !Objects.equals(row.getParentTaskId(), query.parentTaskId())
+        || !Objects.equals(row.getReworkOfTaskId(), query.reworkOfTaskId())
+        || !existingContexts.equals(query.contextIds())) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
-    return Optional.of(taskView(row));
+    return Optional.of(resolveView(row));
   }
 
   @Override
-  public Optional<TaskView> admitted(
-      String owner,
-      String conversation,
-      String operation,
-      String goal,
-      TaskKind kind,
-      List<String> contextIds,
-      ExecutionInputs options,
-      Long expectedSelectionRevision) {
-    return admitted(
-        owner,
-        conversation,
-        operation,
-        goal,
-        kind,
-        contextIds,
-        options,
-        expectedSelectionRevision,
-        null);
+  @Transactional
+  public TaskView enqueue(EnqueueTaskCommand command) {
+    // 1. 锁定会话并优先核对幂等重放；已准入请求直接返回，不受当前模型可用性波动影响。
+    if (command == null || command.session() == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    SessionReference session = command.session();
+    lockConversation(session.ownerId(), command.conversationId());
+    List<String> contextIds =
+        command.contextMaterials().stream()
+            .map(material -> material.metadata().sourceId())
+            .sorted()
+            .toList();
+    TaskAdmissionQuery admissionQuery =
+        TaskAdmissionQuery.builder()
+            .ownerId(session.ownerId())
+            .conversationId(command.conversationId())
+            .operationId(command.operationId())
+            .goal(command.goal())
+            .contextIds(contextIds)
+            .executionInputs(command.executionInputs())
+            .expectedSelectionRevision(command.expectedSelectionRevision())
+            .workflowDigest(command.workflow() == null ? null : command.workflow().digest())
+            .skillIds(command.skillIds())
+            .parentTaskId(command.parentTaskId())
+            .reworkOfTaskId(command.reworkOfTaskId())
+            .build();
+    Optional<TaskView> duplicate = admitted(admissionQuery);
+    if (duplicate.isPresent()) {
+      return duplicate.get();
+    }
+    // 2. 校验会话模型选择修订、可用模型与单会话任务数量预算。
+    SessionModelAdmission selections = modelSelections.getObject();
+    selections.requireSelectionRevision(
+        session.ownerId(), command.conversationId(), command.expectedSelectionRevision());
+    ModelView model = selections.admitForSession(session, command.conversationId());
+    if (!model.available()) {
+      throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
+    }
+    if (tasks.taskCount(command.conversationId()) >= MAX_TASKS_PER_CONVERSATION) {
+      throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
+    }
+    // 3. 写入任务主表并冻结策略、工具服务、沙箱、MCP 连接、能力快照、初始材料与初始交付要求。
+    models.model(model.id(), model.version(), model.name(), model.version());
+    TaskRow row = buildNewTaskRow(command, model, contextIds);
+    tasks.insertTask(row);
+    tasks.expectedSelectionRevision(
+        session.ownerId(), row.getId(), command.expectedSelectionRevision());
+    freezeTaskDependencies(command, row.getId(), model, selections);
+    persistInitialMaterials(session.ownerId(), row.getId(), command.contextMaterials());
+    persistInitialDeliveriesInternal(
+        session.ownerId(), row.getId(), 1L, command.initialDeliveries());
+    // 4. 关联触发消息、登记会话任务引用、更新标题并同事务追加 TASK 事件后唤醒队列。
+    if (command.triggerMessageId() != null && !command.triggerMessageId().isBlank()) {
+      int linked =
+          conversations.linkMessageTask(
+              session.ownerId(), command.conversationId(), command.triggerMessageId(), row.getId());
+      if (linked != 1) {
+        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+      }
+    }
+    upsertTaskReference(
+        session.ownerId(),
+        command.conversationId(),
+        row.getId(),
+        1L,
+        command.goal(),
+        TaskStatus.QUEUED.getCode());
+    conversations.updateTitle(command.conversationId(), command.goal());
+    TaskRow saved = requireTask(session.ownerId(), row.getId());
+    TaskView view = resolveView(saved);
+    EventPayload payload = new EventPayload(view, null, null);
+    events.append(saved, ConversationEventKind.TASK, payload);
+    wakeQueueAfterCommit();
+    return view;
+  }
+
+  @Override
+  public Optional<TaskView> findView(String ownerId, String taskId) {
+    TaskRow row = tasks.task(ownerId, taskId);
+    return Optional.ofNullable(row).map(this::resolveView);
+  }
+
+  @Override
+  public List<TaskView> listViews(String ownerId, String conversationId) {
+    requireConversationExists(ownerId, conversationId);
+    List<TaskRow> rows = tasks.tasks(conversationId);
+    return TaskRow.resolveViews(ownerId, rows, temporaryAssets, ownedAssets);
+  }
+
+  @Override
+  public AgentTask loadAggregate(String ownerId, String taskId) {
+    TaskRow row = requireTask(ownerId, taskId);
+    return toAggregate(row);
+  }
+
+  @Override
+  @Transactional
+  public TaskView applyTransition(AgentTask previous, TaskTransition transition) {
+    // 1. 先按归属锁会话，再按原修订和原 fencing 执行条件 CAS 更新。
+    lockConversation(previous.ownerId(), previous.conversationId());
+    AgentTask next = transition.next();
+    if (transition.eventIntent() == TaskEventIntent.NONE && next.equals(previous)) {
+      return resolveView(requireTask(previous.ownerId(), previous.id()));
+    }
+    boolean clearAction =
+        next.status() == TaskStatus.QUEUED
+            || next.status() == TaskStatus.RUNNING
+            || next.status() == TaskStatus.COMPLETED
+            || next.status() == TaskStatus.BLOCKED
+            || next.status() == TaskStatus.CANCELLED;
+    int updated =
+        tasks.casUpdateTask(
+            previous.id(),
+            previous.ownerId(),
+            previous.goalRevision(),
+            previous.fence(),
+            next.goal(),
+            next.goalRevision(),
+            next.status().getCode(),
+            next.fence(),
+            next.sessionDigest(),
+            next.budgetEpoch(),
+            next.answer(),
+            next.blocker(),
+            clearAction);
+    if (updated != 1) {
+      ErrorCode conflict =
+          previous.status() == TaskStatus.RUNNING && next.currentRunId() == null
+              ? ErrorCode.AGENT_LEASE_LOST
+              : ErrorCode.OPERATION_CONFLICT;
+      throw new BusinessException(conflict);
+    }
+    // 2. 在同一事务内执行迁移要求附带的提案作废、流闭合与新目标修订初始交付项初始化。
+    if (transition.invalidatePendingProposals()) {
+      approvals.invalidate(previous.id(), TaskStatus.CANCELLED.getCode());
+    }
+    if (transition.closeActiveStream()) {
+      StreamMessageSupport streamSupport = new StreamMessageSupport(streams, events);
+      streamSupport.close(previous.ownerId(), previous.id(), previous.conversationId());
+    }
+    if (next.goalRevision() > previous.goalRevision()) {
+      persistInitialDeliveriesInternal(
+          previous.ownerId(), previous.id(), next.goalRevision(), List.of());
+    }
+    upsertTaskReference(
+        previous.ownerId(),
+        previous.conversationId(),
+        previous.id(),
+        next.goalRevision(),
+        next.goal(),
+        next.status().getCode());
+    // 3. 读取最新投影并追加对应会话事件；需要重新调度时登记提交后唤醒信号。
+    TaskRow saved = requireTask(previous.ownerId(), previous.id());
+    TaskView view = resolveView(saved);
+    appendTransitionEvent(saved, view, transition.eventIntent(), next.blocker());
+    if (transition.requeue()) {
+      wakeQueueAfterCommit();
+    }
+    return view;
   }
 
   @Override
   @Transactional
   public TaskView steer(
-      SessionReference session, String task, String operation, long revision, String instruction) {
-    return lifecycle.steer(session, task, operation, revision, instruction);
+      SessionReference session,
+      String taskId,
+      String operationId,
+      long expectedRevision,
+      String instruction) {
+    return executeControlAction(
+        session, taskId, operationId, expectedRevision, TaskActionKind.STEER, instruction);
   }
 
   @Override
   @Transactional
-  public TaskView edit(
-      SessionReference session, String task, String operation, long revision, String goal) {
-    return lifecycle.edit(session, task, operation, revision, goal);
+  public TaskView editQueued(
+      SessionReference session,
+      String taskId,
+      String operationId,
+      long expectedRevision,
+      String newGoal) {
+    return executeControlAction(
+        session, taskId, operationId, expectedRevision, TaskActionKind.EDIT, newGoal);
   }
 
   @Override
   @Transactional
-  public TaskView resume(SessionReference session, String task, String operation, long revision) {
-    return lifecycle.resume(session, task, operation, revision);
+  public TaskView resume(
+      SessionReference session, String taskId, String operationId, long expectedRevision) {
+    return executeControlAction(
+        session, taskId, operationId, expectedRevision, TaskActionKind.RESUME, null);
   }
 
   @Override
   @Transactional
-  public void reserveTool(
-      ExecutionLease lease,
-      String tool,
-      String call,
-      String inputHash,
-      boolean ask,
-      boolean trustedRecovery) {
-    budgets.reserveTool(lease, tool, call, inputHash, ask, trustedRecovery);
+  public TaskView cancel(String ownerId, String taskId) {
+    TaskRow original = requireTask(ownerId, taskId);
+    lockConversation(ownerId, original.getConversationId());
+    TaskRow locked = requireTask(ownerId, taskId);
+    AgentTask aggregate = toAggregate(locked);
+    TaskTransition transition = aggregate.cancel();
+    return applyTransition(aggregate, transition);
   }
 
   @Override
   @Transactional
-  public void sandboxEvent(ExecutionLease lease, SandboxEventView event) {
-    lifecycle.assertFence(lease);
-    TaskRow row = lifecycle.requireTask(lease.ownerId(), lease.taskId());
-    EventPayload payload =
-        EventPayload.builder().task(taskView(row)).sandbox(event).code(event.code()).build();
-    events.append(row, event.kind(), payload);
-  }
-
-  @Override
-  @Transactional
-  public void plan(ExecutionLease lease, String text) {
-    lifecycle.assertFence(lease);
-    if (text == null || text.isBlank() || text.getBytes(StandardCharsets.UTF_8).length > 32768) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
+  public Optional<RunLease> claim() {
+    // 1. 跳过已被其他调度器持有的会话锁，确保同一会话仅有一个活跃任务。
+    String conversationId = tasks.claimConversation();
+    if (conversationId == null) {
+      return Optional.empty();
     }
-    mapper.plan(lease.taskId(), text);
-    TaskRow row = lifecycle.requireTask(lease.ownerId(), lease.taskId());
-    events.append(row, ConversationEventKind.ACTIVITY, new EventPayload(taskView(row), null, null));
-  }
-
-  @Override
-  @Transactional
-  public void recordRead(ExecutionLease lease, String material, int offset, int end) {
-    lifecycle.assertFence(lease);
-    if (offset < 0
-        || end < offset
-        || mapper.recordRead(lease.taskId(), material, offset, end) != 1) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    TaskRow row = lifecycle.requireTask(lease.ownerId(), lease.taskId());
-    events.append(row, ConversationEventKind.ACTIVITY, new EventPayload(taskView(row), null, null));
-  }
-
-  @Override
-  @Transactional
-  public void retryAnswer(ExecutionLease lease) {
-    lifecycle.assertFence(lease);
-    StreamMessages streamMessages = new StreamMessages(mapper, events);
-    streamMessages.close(lease);
-    TaskRow row = lifecycle.requireTask(lease.ownerId(), lease.taskId());
-    events.append(row, ConversationEventKind.ACTIVITY, new EventPayload(taskView(row), null, null));
-  }
-
-  @Override
-  @Transactional
-  public List<MaterialView> materialViews(ExecutionLease lease) {
-    lifecycle.assertFence(lease);
-    List<MaterialView> views =
-        mapper.materialViews(lease.ownerId(), lease.taskId()).stream()
-            .map(MaterialRow::view)
-            .toList();
-    ResearchPolicy.materialBudget(views.size(), 0);
-    return views;
-  }
-
-  @Override
-  @Transactional
-  public Optional<MaterialContent> material(ExecutionLease lease, String document) {
-    lifecycle.assertFence(lease);
-    MaterialRow row = mapper.material(lease.taskId(), document);
-    return Optional.ofNullable(row).map(MaterialRow::content);
-  }
-
-  @Override
-  @Transactional
-  public MaterialContent saveMaterial(ExecutionLease lease, MaterialContent material) {
-    lifecycle.assertFence(lease);
-    // 同来源优先复用原冻结材料；新增材料才计入数量和字节预算。
-    MaterialRow duplicate = mapper.material(lease.taskId(), material.metadata().sourceId());
-    if (duplicate != null) {
-      return duplicate.content();
-    }
-    List<MaterialView> current =
-        lifecycle.requireTask(lease.ownerId(), lease.taskId()).view().materials();
-    ResearchPolicy.materialBudget(
-        current.size() + 1,
-        current.stream().mapToLong(MaterialView::byteSize).sum() + material.metadata().byteSize());
-    // 材料与活动事件共同提交，正文转存继续使用该持久材料标识。
-    mapper.materialInsert(lease.taskId(), lease.ownerId(), material, materialCardJson(material));
-    TaskRow row = lifecycle.requireTask(lease.ownerId(), lease.taskId());
-    events.append(row, ConversationEventKind.ACTIVITY, new EventPayload(taskView(row), null, null));
-    MaterialRow saved = mapper.material(lease.taskId(), material.metadata().sourceId());
-    return saved.content();
-  }
-
-  private static String materialCardJson(MaterialContent material) {
-    MaterialCard card = material.metadata().card();
-    return card == null ? null : JsonUtils.toJson(card);
-  }
-
-  @Override
-  @Transactional
-  public MaterialContent materialBlob(ExecutionLease lease, String document, String asset) {
-    lifecycle.assertFence(lease);
-    MaterialRow material = mapper.material(lease.taskId(), document);
-    if (material == null) {
-      throw new BusinessException(ErrorCode.NOT_FOUND);
-    }
-    // 上传在事务外完成；只有当前租约仍有效时才将冻结原文切换到稳定附件。
-    mapper.materialBlob(lease.taskId(), material.id(), asset);
-    MaterialRow saved = mapper.material(lease.taskId(), document);
-    return saved.content();
-  }
-
-  @Override
-  public MaterialContent readMaterial(String owner, String task, String id) {
-    lifecycle.requireTask(owner, task);
-    MaterialRow row = mapper.materialById(owner, task, id);
+    TaskRow row = tasks.nextQueued(conversationId);
     if (row == null) {
-      throw new BusinessException(ErrorCode.NOT_FOUND);
+      return Optional.empty();
     }
-    return row.content();
+    // 2. 通过领域聚合根执行 claim 迁移并以 CAS 提交递增的隔离令牌。
+    String runId = UUID.randomUUID().toString();
+    AgentTask aggregate = toAggregate(row);
+    TaskTransition transition = aggregate.claim(runId);
+    AgentTask next = transition.next();
+    int updated =
+        tasks.casUpdateTask(
+            aggregate.id(),
+            aggregate.ownerId(),
+            aggregate.goalRevision(),
+            aggregate.fence(),
+            next.goal(),
+            next.goalRevision(),
+            next.status().getCode(),
+            next.fence(),
+            next.sessionDigest(),
+            next.budgetEpoch(),
+            next.answer(),
+            next.blocker(),
+            true);
+    if (updated != 1) {
+      return Optional.empty();
+    }
+    // 3. 在领取时刻冻结历史与可见工作引用，登记本次运行并发布 TASK 事件。
+    HistoryWindow history = freezeContextOnClaim(row, conversationId);
+    String previousOutput =
+        streams.latestStreamText(row.getOwnerId(), row.getId(), row.getGoalRevision());
+    tasks.insertRun(
+        runId,
+        row.getId(),
+        next.fence(),
+        JsonUtils.toJson(history.exchanges()),
+        history.omitted(),
+        row.getBudgetEpoch(),
+        row.getGoalRevision(),
+        previousOutput == null ? "" : previousOutput);
+    TaskRow saved = requireTask(row.getOwnerId(), row.getId());
+    TaskView view = resolveView(saved);
+    EventPayload payload = new EventPayload(view, null, null);
+    events.append(saved, ConversationEventKind.TASK, payload);
+    RunLease lease =
+        RunLease.builder()
+            .runId(runId)
+            .taskId(row.getId())
+            .conversationId(conversationId)
+            .ownerId(row.getOwnerId())
+            .sessionDigest(row.getSessionDigest())
+            .fencing(next.fence())
+            .goalRevision(row.getGoalRevision())
+            .build();
+    return Optional.of(lease);
   }
 
-  private TaskView taskView(TaskRow row) {
+  @Override
+  @Transactional(readOnly = true)
+  public RunInput loadRunInput(RunLease lease) {
+    // 组装单次运行所需的不可变上下文，避免将聊天历史与策略塞进轻量租约 RunLease。
+    TaskRow row = requireTask(lease.ownerId(), lease.taskId());
+    ExecutionPolicySnapshot policy =
+        executionPolicies
+            .find(lease.ownerId(), lease.taskId(), row.getBudgetEpoch())
+            .orElseThrow(() -> new IllegalStateException("Missing current execution policy"));
+    CapabilitySnapshot capabilities =
+        capabilityStore
+            .find(lease.ownerId(), lease.taskId())
+            .orElseThrow(() -> new IllegalStateException("Missing task capability snapshot"));
+    Optional<FrozenConversationContext> frozen =
+        workingSets.frozen(lease.ownerId(), lease.taskId(), lease.goalRevision());
+    HistoryWindow history =
+        frozen.map(FrozenConversationContext::history).orElse(HistoryWindow.freeze(List.of()));
+    List<VisibleWorkRef> visibleRefs =
+        frozen
+            .map(FrozenConversationContext::workingSet)
+            .map(ConversationContextSnapshot::refs)
+            .orElse(List.of());
+    String previousOutput =
+        streams.latestStreamText(lease.ownerId(), lease.taskId(), lease.goalRevision());
+    List<DeliveryRequirement> requirements =
+        deliveryRequirements(lease.ownerId(), lease.taskId(), lease.goalRevision());
+    return RunInput.builder()
+        .lease(lease)
+        .goal(row.getGoal())
+        .modelId(row.getModelId())
+        .modelVersion(row.getModelVersion())
+        .history(history)
+        .visibleRefs(visibleRefs)
+        .previousOutput(previousOutput == null ? "" : previousOutput)
+        .policy(policy)
+        .capabilities(capabilities)
+        .workflow(row.workflowSource())
+        .deliveryRequirements(requirements)
+        .build();
+  }
+
+  @Override
+  @Transactional
+  public boolean heartbeat(RunLease lease) {
+    lockConversation(lease.ownerId(), lease.conversationId());
+    String state = tasks.fenceStatus(lease.runId(), lease.fencing());
+    TaskRow task = requireTask(lease.ownerId(), lease.taskId());
+    return TaskStatus.RUNNING.getCode().equals(state)
+        && task.getGoalRevision() == lease.goalRevision()
+        && tasks.heartbeat(lease.runId()) == 1;
+  }
+
+  @Override
+  @Transactional
+  public void finish(RunLease lease, DeliveryAssessment assessment, String forcedBlocker) {
+    // 1. 固定先锁会话再校验运行租约；租约已过期或已被接管时静默返回，拒绝迟到结果。
+    lockConversation(lease.ownerId(), lease.conversationId());
+    String state = tasks.fenceStatus(lease.runId(), lease.fencing());
+    if (state == null) {
+      return;
+    }
+    TaskRow locked = requireTask(lease.ownerId(), lease.taskId());
+    AgentTask aggregate = toAggregate(locked);
+    // 2. 调用领域聚合根判定合法终态或重排意图，并按需落库本轮逐项交付结果。
+    TaskTransition transition =
+        aggregate.finish(
+            lease.runId(), lease.fencing(), lease.goalRevision(), assessment, forcedBlocker);
+    AgentTask next = transition.next();
+    if (assessment != null
+        && !assessment.items().isEmpty()
+        && aggregate.status() != TaskStatus.STOPPING
+        && aggregate.goalRevision() == lease.goalRevision()) {
+      upsertDeliveryItemsInternal(
+          lease.ownerId(), lease.taskId(), lease.goalRevision(), assessment.items());
+    }
+    // 3. 闭合流、执行任务 CAS 更新、保存完成结果、推进运行终态并追加会话事件。
+    StreamMessageSupport streamSupport = new StreamMessageSupport(streams, events);
+    streamSupport.close(lease);
+    int updated =
+        tasks.casUpdateTask(
+            aggregate.id(),
+            aggregate.ownerId(),
+            aggregate.goalRevision(),
+            aggregate.fence(),
+            next.goal(),
+            next.goalRevision(),
+            next.status().getCode(),
+            next.fence(),
+            next.sessionDigest(),
+            next.budgetEpoch(),
+            next.answer(),
+            next.blocker(),
+            true);
+    if (updated != 1) {
+      throw new BusinessException(ErrorCode.AGENT_LEASE_LOST);
+    }
+    if (transition.invalidatePendingProposals()) {
+      approvals.invalidate(lease.taskId(), TaskStatus.CANCELLED.getCode());
+    }
+    if (next.status() == TaskStatus.COMPLETED
+        && next.answer() != null
+        && !next.answer().isBlank()) {
+      Map<String, Object> completionEvidence =
+          Map.of(
+              "revision", lease.goalRevision(), "deterministic", true, "policy", DELIVERY_POLICY);
+      tasks.insertTaskResult(
+          lease.taskId(),
+          lease.goalRevision(),
+          next.answer(),
+          JsonUtils.toJson(completionEvidence));
+    }
+    tasks.finishRun(lease.runId(), toRunTerminalStatus(next.status()));
+    upsertTaskReference(
+        lease.ownerId(),
+        lease.conversationId(),
+        lease.taskId(),
+        next.goalRevision(),
+        next.goal(),
+        next.status().getCode());
+    TaskRow saved = requireTask(lease.ownerId(), lease.taskId());
+    TaskView view = resolveView(saved);
+    appendTransitionEvent(saved, view, transition.eventIntent(), next.blocker());
+    if (transition.requeue()) {
+      wakeQueueAfterCommit();
+    }
+  }
+
+  @Override
+  @Transactional
+  public void recoverExpired() {
+    // 1. 先处理超时的待审批提案，将其标记过期并阻塞等待中的任务。
+    for (String taskId : approvals.expiredTasks()) {
+      TaskRow original = tasks.findTask(taskId);
+      if (original == null) {
+        continue;
+      }
+      lockConversation(original.getOwnerId(), original.getConversationId());
+      TaskRow current = requireTask(original.getOwnerId(), taskId);
+      if (TaskStatus.fromCode(current.getStatus()) != TaskStatus.WAITING_CONFIRMATION) {
+        continue;
+      }
+      approvals.invalidate(taskId, ProposalStatus.EXPIRED.getCode());
+      tasks.forceTaskStatus(
+          taskId, TaskStatus.BLOCKED.getCode(), null, TaskBlockerCode.PROPOSAL_EXPIRED.getCode());
+      TaskRow saved = requireTask(original.getOwnerId(), taskId);
+      EventPayload payload = new EventPayload(resolveView(saved), null, saved.getBlocker());
+      events.append(saved, ConversationEventKind.APPROVAL, payload);
+    }
+    // 2. 再处理已超过租约期限的活跃运行；仅终止确认失活的运行，不重放结果未知的写入。
+    for (String taskId : tasks.expiredTaskIds()) {
+      TaskRow original = tasks.findTask(taskId);
+      if (original == null) {
+        continue;
+      }
+      lockConversation(original.getOwnerId(), original.getConversationId());
+      TaskRow locked = tasks.lockTask(taskId);
+      TaskStatus nextStatus =
+          TaskStatus.fromCode(locked.getStatus()) == TaskStatus.STOPPING
+              ? TaskStatus.CANCELLED
+              : TaskStatus.BLOCKED;
+      if (tasks.expireRuns(taskId, nextStatus.getCode()) == 0) {
+        continue;
+      }
+      StreamMessageSupport streamSupport = new StreamMessageSupport(streams, events);
+      streamSupport.close(locked.getOwnerId(), taskId, locked.getConversationId());
+      approvals.invalidate(taskId, TaskStatus.CANCELLED.getCode());
+      String blocker =
+          nextStatus == TaskStatus.BLOCKED ? TaskBlockerCode.EXECUTION_INTERRUPTED.getCode() : null;
+      tasks.forceTaskStatus(taskId, nextStatus.getCode(), null, blocker);
+      TaskRow saved = requireTask(locked.getOwnerId(), taskId);
+      EventPayload payload = new EventPayload(resolveView(saved), null, saved.getBlocker());
+      events.append(saved, ConversationEventKind.TASK, payload);
+    }
+  }
+
+  @Override
+  public List<DeliveryRequirement> deliveryRequirements(
+      String ownerId, String taskId, long goalRevision) {
+    requireTask(ownerId, taskId);
+    return tasks.listDeliveries(ownerId, taskId, goalRevision).stream()
+        .map(TaskDeliveryRow::requirement)
+        .toList();
+  }
+
+  @Override
+  public List<DeliveryItem> deliveries(String ownerId, String taskId, long goalRevision) {
+    requireTask(ownerId, taskId);
+    return tasks.listDeliveries(ownerId, taskId, goalRevision).stream()
+        .map(TaskDeliveryRow::item)
+        .toList();
+  }
+
+  @Override
+  @Transactional
+  public void saveDeliveries(
+      RunLease lease, List<DeliveryRequirement> requirements, List<DeliveryItem> items) {
+    fence.assertActive(lease);
+    Map<String, DeliveryRequirement> requirementById = new LinkedHashMap<>();
+    if (requirements != null) {
+      for (DeliveryRequirement requirement : requirements) {
+        requirementById.put(requirement.deliveryId(), requirement);
+      }
+    }
+    List<DeliveryItem> safeItems = items == null ? List.of() : List.copyOf(items);
+    for (int i = 0; i < safeItems.size(); i++) {
+      DeliveryItem item = safeItems.get(i);
+      DeliveryRequirement requirement = requirementById.get(item.deliveryId());
+      TaskDeliveryRow row =
+          toDeliveryRow(
+              lease.ownerId(), lease.taskId(), lease.goalRevision(), i, requirement, item);
+      tasks.upsertDelivery(row);
+    }
+    TaskRow saved = requireTask(lease.ownerId(), lease.taskId());
+    TaskView view = resolveView(saved);
+    EventPayload payload = EventPayload.builder().task(view).deliveries(safeItems).build();
+    events.append(saved, ConversationEventKind.DELIVERY, payload);
+  }
+
+  @Override
+  @Transactional
+  public void saveInitialDeliveries(
+      String ownerId, String taskId, long goalRevision, List<DeliveryRequirement> requirements) {
+    TaskRow row = requireTask(ownerId, taskId);
+    lockConversation(ownerId, row.getConversationId());
+    persistInitialDeliveriesInternal(ownerId, taskId, goalRevision, requirements);
+  }
+
+  private TaskView executeControlAction(
+      SessionReference session,
+      String taskId,
+      String operationId,
+      long expectedRevision,
+      TaskActionKind kind,
+      String instruction) {
+    // 1. 锁定所属会话后先检查 agent_task_actions 幂等记录，重复提交直接返回当前视图。
+    TaskRow original = requireTask(session.ownerId(), taskId);
+    lockConversation(session.ownerId(), original.getConversationId());
+    TaskRow locked = requireTask(session.ownerId(), taskId);
+    ActionRow duplicate = tasks.action(taskId, operationId);
+    if (duplicate != null) {
+      if (!duplicate.kind().equals(kind.getCode())
+          || duplicate.baseRevision() != expectedRevision
+          || !Objects.equals(duplicate.instruction(), instruction)) {
+        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+      }
+      return resolveView(locked);
+    }
+    // 2. 通过领域聚合根校验修订与状态合法性并产出迁移意图。
+    AgentTask aggregate = toAggregate(locked);
+    TaskTransition transition =
+        switch (kind) {
+          case STEER -> aggregate.steer(expectedRevision, instruction, session.digest());
+          case EDIT -> aggregate.editQueued(expectedRevision, instruction, session.digest());
+          case RESUME -> aggregate.resume(expectedRevision, session.digest());
+        };
+    // 3. 恢复路径显式冻结新预算周期的执行策略；随后 CAS 提交聚合变更与动作幂等记录。
+    if (transition.openNewBudgetEpoch()) {
+      SessionModelAdmission selections = modelSelections.getObject();
+      ModelView binding = selections.existingBindingForSession(session, locked.getConversationId());
+      ModelExecutionOptions initialOptions =
+          selections.initialOptions(session.ownerId(), locked.getConversationId());
+      executionPolicies.forNewEpoch(
+          session.ownerId(), taskId, transition.next().budgetEpoch(), binding, initialOptions);
+    }
+    tasks.insertAction(taskId, operationId, kind.getCode(), expectedRevision, instruction);
+    return applyTransition(aggregate, transition);
+  }
+
+  private TaskRow buildNewTaskRow(
+      EnqueueTaskCommand command, ModelView model, List<String> contextIds) {
+    TaskRow row = new TaskRow();
+    row.setId(UUID.randomUUID().toString());
+    row.setConversationId(command.conversationId());
+    row.setOwnerId(command.session().ownerId());
+    row.setOperationId(command.operationId());
+    row.setSessionDigest(command.session().digest());
+    row.setGoal(command.goal());
+    row.setContextIds(JsonUtils.toJson(contextIds));
+    row.setModelId(model.id());
+    row.setModelVersion(model.version());
+    if (command.workflow() != null) {
+      row.setWorkflowInput(JsonUtils.toJson(command.workflow()));
+    }
+    row.setTriggerMessageId(command.triggerMessageId());
+    row.setParentTaskId(command.parentTaskId());
+    if (command.sourceRef() != null) {
+      row.setSourceRefJson(JsonUtils.toJson(command.sourceRef()));
+    }
+    row.setReworkOfTaskId(command.reworkOfTaskId());
+    return row;
+  }
+
+  private void freezeTaskDependencies(
+      EnqueueTaskCommand command,
+      String taskId,
+      ModelView model,
+      SessionModelAdmission selections) {
+    SessionReference session = command.session();
+    ExecutionInputs options = command.executionInputs();
+    ModelExecutionOptions initialOptions =
+        selections.initialOptions(session.ownerId(), command.conversationId());
+    executionPolicies.forNewEpoch(session.ownerId(), taskId, 1, model, initialOptions);
+    toolServices.freeze(session.ownerId(), taskId, ToolServiceProvider.E2B);
+    toolServices.freeze(session.ownerId(), taskId, ToolServiceProvider.TAVILY);
+    String template = sandboxAdmissions.template(session.ownerId(), taskId, options);
+    sandboxes.admit(session.ownerId(), taskId, options, template);
+    connections.freeze(session.ownerId(), taskId, session.digest());
+    capabilityAdmission.freeze(session, taskId, options, template, command.skillIds());
+  }
+
+  private void persistInitialMaterials(
+      String ownerId, String taskId, List<MaterialContent> contextMaterials) {
+    long totalBytes =
+        contextMaterials.stream().mapToLong(material -> material.metadata().byteSize()).sum();
+    ResearchPolicy.materialBudget(contextMaterials.size(), totalBytes);
+    for (MaterialContent material : contextMaterials) {
+      MaterialCard card = material.metadata().card();
+      String cardJson = card == null ? null : JsonUtils.toJson(card);
+      materials.insertMaterial(taskId, ownerId, material, cardJson);
+    }
+  }
+
+  private void persistInitialDeliveriesInternal(
+      String ownerId,
+      String taskId,
+      long goalRevision,
+      List<DeliveryRequirement> initialDeliveries) {
+    List<DeliveryRequirement> requirements =
+        initialDeliveries == null || initialDeliveries.isEmpty()
+            ? List.of(
+                new AnswerRequirement(
+                    UUID.randomUUID().toString(), goalRevision, DEFAULT_ANSWER_LABEL, true))
+            : initialDeliveries;
+    for (int i = 0; i < requirements.size(); i++) {
+      DeliveryRequirement requirement = requirements.get(i);
+      DeliveryItem pendingItem =
+          DeliveryItem.builder()
+              .deliveryId(requirement.deliveryId())
+              .kind(requirement.deliveryKind().getCode())
+              .label(requirement.label())
+              .required(requirement.required())
+              .status(DeliveryStatus.PENDING.getCode())
+              .build();
+      TaskDeliveryRow row =
+          toDeliveryRow(ownerId, taskId, goalRevision, i, requirement, pendingItem);
+      tasks.upsertDelivery(row);
+    }
+  }
+
+  private void upsertDeliveryItemsInternal(
+      String ownerId, String taskId, long goalRevision, List<DeliveryItem> items) {
+    List<TaskDeliveryRow> existingRows = tasks.listDeliveries(ownerId, taskId, goalRevision);
+    Map<String, DeliveryRequirement> requirementById = new LinkedHashMap<>();
+    for (TaskDeliveryRow row : existingRows) {
+      requirementById.put(row.id(), row.requirement());
+    }
+    for (int i = 0; i < items.size(); i++) {
+      DeliveryItem item = items.get(i);
+      DeliveryRequirement requirement = requirementById.get(item.deliveryId());
+      TaskDeliveryRow row = toDeliveryRow(ownerId, taskId, goalRevision, i, requirement, item);
+      tasks.upsertDelivery(row);
+    }
+  }
+
+  private TaskDeliveryRow toDeliveryRow(
+      String ownerId,
+      String taskId,
+      long goalRevision,
+      int ordinal,
+      DeliveryRequirement requirement,
+      DeliveryItem item) {
+    DeliveryRequirement resolvedRequirement =
+        requirement != null ? requirement : fallbackRequirement(goalRevision, item);
+    String workRefJson = item.ref() == null ? null : JsonUtils.toJson(item.ref());
+    return TaskDeliveryRow.builder()
+        .id(item.deliveryId())
+        .taskId(taskId)
+        .ownerId(ownerId)
+        .goalRevision(goalRevision)
+        .ordinal(ordinal)
+        .kind(item.kind())
+        .label(item.label())
+        .required(item.required())
+        .status(item.status())
+        .requirementJson(JsonUtils.toJson(resolvedRequirement))
+        .workRefJson(workRefJson)
+        .reason(item.reason())
+        .nextAction(item.nextAction())
+        .receiptOperationId(item.receiptOperationId())
+        .build();
+  }
+
+  private static DeliveryRequirement fallbackRequirement(long goalRevision, DeliveryItem item) {
+    return switch (item.kindEnum()) {
+      case ANSWER ->
+          new AnswerRequirement(item.deliveryId(), goalRevision, item.label(), item.required());
+      case OUTPUT ->
+          new OutputRequirement(
+              item.deliveryId(),
+              goalRevision,
+              item.label(),
+              item.ref() instanceof OutputRef output ? output.relativePath() : null,
+              item.required());
+      case DOCUMENT_EDIT -> {
+        // 优先从正式文档引用或提案目标提取真实文档 ID；已交付项的基准修订需低于已保存修订，避免重评失败。
+        String documentId = resolveEditDocumentId(item);
+        long baseRevision = resolveEditBaseRevision(item);
+        yield EditRequirement.builder()
+            .deliveryId(item.deliveryId())
+            .goalRevision(goalRevision)
+            .label(item.label())
+            .documentId(documentId)
+            .baseRevision(baseRevision)
+            .required(item.required())
+            .build();
+      }
+      case DOCUMENT_CREATE ->
+          new CreateDocumentRequirement(
+              item.deliveryId(), goalRevision, item.label(), item.required());
+      case CAPTURE_NOTE ->
+          new CaptureRequirement(item.deliveryId(), goalRevision, item.label(), item.required());
+      case MCP_ACTION ->
+          ActionRequirement.builder()
+              .deliveryId(item.deliveryId())
+              .goalRevision(goalRevision)
+              .label(item.label())
+              .required(item.required())
+              .build();
+    };
+  }
+
+  private static String resolveEditDocumentId(DeliveryItem item) {
+    if (item.ref() instanceof DocumentRef doc) {
+      return doc.documentId();
+    }
+    if (item.ref() instanceof ProposalRef proposal && proposal.targetId() != null) {
+      return proposal.targetId();
+    }
+    return item.deliveryId();
+  }
+
+  private static long resolveEditBaseRevision(DeliveryItem item) {
+    if (item.ref() instanceof DocumentRef doc) {
+      return item.isDelivered() ? Math.max(0L, doc.revision() - 1L) : doc.revision();
+    }
+    return 0L;
+  }
+
+  private HistoryWindow freezeContextOnClaim(TaskRow row, String conversationId) {
+    List<TaskRow> previousTasks = tasks.tasks(conversationId);
+    List<TaskView> historyViews =
+        previousTasks.stream()
+            .filter(task -> !task.getId().equals(row.getId()))
+            .map(this::historyView)
+            .toList();
+    HistoryWindow history =
+        contextFreezer != null
+            ? contextFreezer.freezeHistory(historyViews)
+            : HistoryWindow.freeze(List.of());
+    if (contextFreezer != null) {
+      FrozenConversationContext context =
+          contextFreezer.freezeForTask(
+              row.getOwnerId(), conversationId, row.getId(), row.getGoalRevision(), history);
+      history = context.history();
+    }
+    return history;
+  }
+
+  private TaskView historyView(TaskRow row) {
+    TaskView view = row.view();
+    String latest = streams.latestStreamText(row.getOwnerId(), row.getId(), row.getGoalRevision());
+    TaskView.TaskViewBuilder builder = view.toBuilder();
+    return builder.currentText(latest == null ? "" : latest).build();
+  }
+
+  private void upsertTaskReference(
+      String ownerId,
+      String conversationId,
+      String taskId,
+      long goalRevision,
+      String goal,
+      String status) {
+    TaskRef ref = new TaskRef(taskId, goalRevision);
+    String title =
+        goal != null && goal.length() > MAX_REF_TITLE_LENGTH
+            ? goal.substring(0, MAX_REF_TITLE_LENGTH)
+            : goal == null || goal.isBlank() ? taskId : goal;
+    ConversationReferenceRow row =
+        ConversationReferenceRow.builder()
+            .id(UUID.randomUUID().toString())
+            .ownerId(ownerId)
+            .conversationId(conversationId)
+            .refType(ref.refType())
+            .objectKey(ref.objectKey())
+            .sourceTaskId(taskId)
+            .goalRevision(goalRevision)
+            .versionLabel("r" + goalRevision)
+            .title(title)
+            .status(status)
+            .refJson(JsonUtils.toJson(ref))
+            .build();
+    conversations.upsertReference(row);
+  }
+
+  private void appendTransitionEvent(
+      TaskRow saved, TaskView view, TaskEventIntent intent, String blocker) {
+    if (intent == null || intent == TaskEventIntent.NONE) {
+      return;
+    }
+    ConversationEventKind kind =
+        switch (intent) {
+          case TASK -> ConversationEventKind.TASK;
+          case APPROVAL -> ConversationEventKind.APPROVAL;
+          case DELIVERY -> ConversationEventKind.DELIVERY;
+          case RESULT -> ConversationEventKind.RESULT;
+          case ERROR -> ConversationEventKind.ERROR;
+          case NONE -> ConversationEventKind.TASK;
+        };
+    EventPayload payload = new EventPayload(view, null, blocker);
+    events.append(saved, kind, payload);
+  }
+
+  private static String toRunTerminalStatus(TaskStatus nextStatus) {
+    return switch (nextStatus) {
+      case COMPLETED -> TaskStatus.COMPLETED.getCode();
+      case CANCELLED -> TaskStatus.CANCELLED.getCode();
+      default -> TaskStatus.BLOCKED.getCode();
+    };
+  }
+
+  private AgentTask toAggregate(TaskRow row) {
+    List<ProposalRow> taskProposals = approvals.list(row.getId());
+    boolean inFlight =
+        taskProposals.stream()
+            .anyMatch(
+                proposal ->
+                    IN_FLIGHT_PROPOSALS.contains(ProposalStatus.fromCode(proposal.getStatus())));
+    boolean pending = approvals.pending(row.getId(), row.getGoalRevision());
+    return row.toAggregate(inFlight, pending);
+  }
+
+  private TaskView resolveView(TaskRow row) {
     return TaskRow.resolveView(row, temporaryAssets, ownedAssets);
   }
 
-  private ConversationView requireConversation(String owner, String id) {
-    ConversationRow c = mapper.conversation(owner, id);
-    if (c == null) {
+  private TaskRow requireTask(String ownerId, String taskId) {
+    TaskRow row = tasks.task(ownerId, taskId);
+    if (row == null) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
-    return c.view();
+    return row;
   }
 
-  private long requireConversationSequence(String owner, String id) {
-    Long sequence = mapper.conversationSequence(owner, id);
-    if (sequence == null) {
+  private void requireConversationExists(String ownerId, String conversationId) {
+    if (conversations.conversationSequence(ownerId, conversationId) == null) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
-    return sequence;
+  }
+
+  private void lockConversation(String ownerId, String conversationId) {
+    if (conversations.lockConversation(ownerId, conversationId) == null) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+  }
+
+  private void wakeQueueAfterCommit() {
+    if (queueSignal != null) {
+      queueSignal.afterCommitWake();
+    }
   }
 }

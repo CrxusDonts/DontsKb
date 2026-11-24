@@ -4,13 +4,24 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
-import com.donts.backend.agent.application.task.dto.TaskView;
+import com.donts.backend.agent.application.execution.LoopProgressGuard;
+import com.donts.backend.agent.application.execution.TaskDelivery;
+import com.donts.backend.agent.application.execution.TaskRunner;
+import com.donts.backend.agent.application.execution.port.DocumentWorkflowRunner;
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
+import com.donts.backend.agent.application.material.port.TaskMaterialStore;
+import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
+import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
+import com.donts.backend.agent.application.task.dto.RunInput;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskBudgetStore;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.TaskStreamStore;
 import com.donts.backend.agent.infrastructure.engine.AgentScopeEngine;
+import com.donts.backend.agent.infrastructure.engine.AgentToolCatalog;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
-import com.donts.backend.agent.infrastructure.engine.model.AgentModelProperties;
 import com.donts.backend.agent.infrastructure.execution.task.AgentLeaseKeeper;
 import com.donts.backend.agent.infrastructure.execution.task.AgentWorker;
 import com.donts.backend.agent.infrastructure.execution.task.BoundedAgentIo;
@@ -28,6 +39,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import reactor.core.publisher.Flux;
 import reactor.core.scheduler.Schedulers;
 
@@ -36,15 +48,16 @@ class AgentWorkerReactorCancellationTest {
   void workerStopCancelsActualEngineProducerBeforeSlowCommitReturns() throws Exception {
     UnifiedHarnessTest fixture = new UnifiedHarnessTest();
     TaskStore tasks = fixture.tasks;
-    var properties = new AgentModelProperties();
-    var lease = fixture.lease;
+    TaskFence fence = fixture.fence;
+    TaskBudgetStore budgets = fixture.budgets;
+    TaskStreamStore streams = fixture.streams;
+    ExecutionHistoryStore history = fixture.history;
+    TaskMaterialStore materialStore = fixture.materialStore;
+    RunLease lease = fixture.lease;
     when(tasks.claim()).thenReturn(Optional.of(lease), Optional.empty());
-    when(tasks.snapshot("owner", "conversation"))
-        .thenReturn(
-            new ConversationSnapshot(
-                null, List.of(TaskView.builder().id("task").materials(List.of()).build()), 0));
+    when(materialStore.materialViews(lease)).thenReturn(List.of());
     doAnswer(invocation -> ((Supplier<?>) invocation.getArgument(1)).get())
-        .when(tasks)
+        .when(fence)
         .fenced(eq(lease), any());
     CountDownLatch sqlEntered = new CountDownLatch(1);
     CountDownLatch releaseSql = new CountDownLatch(1);
@@ -55,7 +68,7 @@ class AgentWorkerReactorCancellationTest {
               releaseSql.await();
               return null;
             })
-        .when(tasks)
+        .when(streams)
         .appendDeltas(eq(lease), any());
     Model scripted =
         new Model() {
@@ -81,12 +94,10 @@ class AgentWorkerReactorCancellationTest {
     var identity = mock(ExecutionIdentity.class);
     when(identity.isActive(any())).thenReturn(true);
     try (BoundedAgentIo io = new BoundedAgentIo();
-        AgentLeaseKeeper keeper = new AgentLeaseKeeper(tasks, identity)) {
+        AgentLeaseKeeper keeper = new AgentLeaseKeeper(tasks, budgets, identity)) {
       var scheduler = Schedulers.fromExecutorService(io);
       try {
-        var names =
-            new java.util.HashSet<String>(
-                com.donts.backend.agent.infrastructure.engine.AgentToolCatalog.CORE_NAMES);
+        var names = new java.util.HashSet<String>(AgentToolCatalog.CORE_NAMES);
         names.removeAll(
             java.util.Set.of(
                 "prepare_document_artifact",
@@ -101,14 +112,12 @@ class AgentWorkerReactorCancellationTest {
                 "discard_document_candidate",
                 "read_execution_result"));
         var asks = new java.util.HashSet<String>(names);
-        asks.retainAll(com.donts.backend.agent.infrastructure.engine.AgentToolCatalog.WRITES);
+        asks.retainAll(AgentToolCatalog.WRITES);
         var snapshot =
-            com.donts.backend.agent.application.task.dto.CapabilitySnapshot.builder()
-                .schemaVersion(1)
-                .toolContractVersion(2)
+            CapabilitySnapshot.builder()
+                .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)
                 .taskId("task")
                 .admissionGoalRevision(1)
-                .kind(com.donts.backend.agent.domain.task.model.TaskKind.AGENT)
                 .toolNames(names)
                 .askToolNames(asks)
                 .artifactKinds(java.util.Set.of())
@@ -118,9 +127,16 @@ class AgentWorkerReactorCancellationTest {
                 .executionInputs(
                     com.donts.backend.agent.application.sandbox.dto.ExecutionInputs.empty())
                 .build();
-        var capabilities =
-            mock(com.donts.backend.agent.application.capability.port.CapabilityStore.class);
-        when(capabilities.find("owner", "task")).thenReturn(Optional.of(snapshot));
+        RunInput runInput =
+            RunInput.builder()
+                .lease(lease)
+                .goal("统一目标")
+                .modelId("m")
+                .modelVersion("v")
+                .policy(CurrentEngineFixtures.policy(lease))
+                .capabilities(snapshot)
+                .build();
+        when(tasks.loadRunInput(lease)).thenReturn(runInput);
         var core = new io.agentscope.core.tool.Toolkit();
         for (String name : names) {
           if (!name.equals("read_execution_result")) {
@@ -168,15 +184,12 @@ class AgentWorkerReactorCancellationTest {
                         "m", "m", "v", true, "responses"))
                 .options(
                     com.donts.backend.agent.application.model.dto.ModelExecutionOptions.defaults())
-                .remaining(
-                    new com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining(
-                        600000, 128))
+                .remaining(new ExecutionBudgetRemaining(600000, 128))
                 .dispatchAllowed(true)
                 .build();
         when(selections.beginRequest(eq(lease), anyString(), anyBoolean())).thenReturn(binding);
         var engine =
             new AgentScopeEngine(
-                properties,
                 mock(com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class),
                 knowledge,
                 mcp,
@@ -188,17 +201,29 @@ class AgentWorkerReactorCancellationTest {
                 new ApprovalResumption(
                     mock(com.donts.backend.agent.application.approval.port.ApprovalStore.class)),
                 new InMemoryAgentStateStore(),
-                tasks,
+                fence,
+                budgets,
+                streams,
+                history,
+                materialStore,
                 scheduler,
                 factory,
                 mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
-                capabilities,
                 selections,
                 new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate(),
                 null,
                 reader,
-                null);
-        AgentWorker worker = new AgentWorker(tasks, engine, identity);
+                null,
+                null,
+                CurrentEngineFixtures.emptyDispatcher(),
+                CurrentEngineFixtures.emptyBridge());
+        var delivery = mock(TaskDelivery.class);
+        when(delivery.ensureRequirements(any())).thenReturn(List.of());
+        @SuppressWarnings("unchecked")
+        ObjectProvider<DocumentWorkflowRunner> workflows = mock(ObjectProvider.class);
+        TaskRunner runner =
+            new TaskRunner(tasks, delivery, engine, workflows, identity, new LoopProgressGuard());
+        AgentWorker worker = new AgentWorker(tasks, budgets, streams, runner, identity);
         worker.setLeaseKeeper(keeper);
         worker.start();
         try {
@@ -211,7 +236,7 @@ class AgentWorkerReactorCancellationTest {
             Thread.sleep(10);
           }
           assertThat(io.getActiveCount()).isZero();
-          verify(tasks, timeout(2000)).finish(eq(lease), isNull(), anyString());
+          verify(tasks, timeout(2000)).finish(eq(lease), any(), anyString());
           assertThat(releaseSql.getCount()).isEqualTo(1);
         } finally {
           releaseSql.countDown();

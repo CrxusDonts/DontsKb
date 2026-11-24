@@ -5,7 +5,7 @@ import com.donts.backend.agent.application.content.dto.CandidateIssueCode;
 import com.donts.backend.agent.application.content.dto.CandidateState;
 import com.donts.backend.agent.application.content.dto.InspectionView;
 import com.donts.backend.agent.application.conversation.ConversationDocumentReads;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.ToolSchemas;
@@ -121,7 +121,7 @@ public class DocumentReadTools {
   private final ConversationDocumentReads documentReads;
 
   /** 装配统一文章读取工具箱（能力查询与正文块读取）。 */
-  public Toolkit toolkit(ExecutionLease lease, BooleanSupplier active) {
+  public Toolkit toolkit(RunLease lease, BooleanSupplier active) {
     Toolkit toolkit = new Toolkit();
     for (DocumentTool tool : List.of(DocumentTool.CAPABILITIES, DocumentTool.READ)) {
       ToolBase.Builder definition =
@@ -144,7 +144,7 @@ public class DocumentReadTools {
   }
 
   private ToolResultBlock invoke(
-      ExecutionLease lease, DocumentTool tool, ToolCallParam call, BooleanSupplier active) {
+      RunLease lease, DocumentTool tool, ToolCallParam call, BooleanSupplier active) {
     authorize(lease, active);
     Object result;
     boolean failed = false;
@@ -221,7 +221,7 @@ public class DocumentReadTools {
     return directory;
   }
 
-  private Object read(ExecutionLease lease, Map<String, Object> input) {
+  private Object read(RunLease lease, Map<String, Object> input) {
     String document = text(input, FIELD_DOCUMENT_ID, true);
     KnowledgeApi.DocumentSnapshot snapshot = knowledge.readSnapshot(lease.ownerId(), document);
     String block = text(input, FIELD_BLOCK_ID, false);
@@ -262,7 +262,7 @@ public class DocumentReadTools {
   }
 
   private Object readNative(
-      ExecutionLease lease,
+      RunLease lease,
       KnowledgeApi.DocumentSnapshot snapshot,
       EditorNode root,
       Map<String, Object> input,
@@ -282,7 +282,7 @@ public class DocumentReadTools {
   }
 
   private Object readOutline(
-      ExecutionLease lease,
+      RunLease lease,
       KnowledgeApi.DocumentSnapshot snapshot,
       EditorNode root,
       String block,
@@ -309,13 +309,13 @@ public class DocumentReadTools {
     return result;
   }
 
-  private void rememberRead(ExecutionLease lease, KnowledgeApi.DocumentSnapshot snapshot) {
+  private void rememberRead(RunLease lease, KnowledgeApi.DocumentSnapshot snapshot) {
     if (documentReads != null) {
       documentReads.record(lease, snapshot.id(), snapshot.title(), snapshot.revision());
     }
   }
 
-  private void authorize(ExecutionLease lease, BooleanSupplier active) {
+  private void authorize(RunLease lease, BooleanSupplier active) {
     if (!active.getAsBoolean()) {
       throw new CancellationException();
     }
@@ -346,7 +346,7 @@ public class DocumentReadTools {
   }
 
   private static int offset(
-      ExecutionLease lease, Map<String, Object> input, long revision, String block) {
+      RunLease lease, Map<String, Object> input, long revision, String block) {
     String encoded = text(input, FIELD_CURSOR, false);
     if (encoded == null) {
       return 0;

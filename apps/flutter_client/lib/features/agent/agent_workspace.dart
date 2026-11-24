@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:file_selector/file_selector.dart';
@@ -7,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../app/workspace_shell.dart';
 import '../../data/api_client.dart';
 import '../../platform/window_chrome.dart';
 import '../../ui/core/ui_core.dart';
@@ -28,7 +30,7 @@ typedef AgentWorkspaceArticleRequest = ({
   String fileName,
 });
 
-enum AgentWorkspaceTab { outputs, inputs, files }
+enum AgentWorkspaceTab { outputs, files, terminal }
 
 typedef AgentWorkspaceSelection = ({
   String taskId,
@@ -38,6 +40,15 @@ typedef AgentWorkspaceSelection = ({
   String? proposalId,
 });
 
+/// Right-side Artifact & Diff split canvas (Warm Editorial v2).
+///
+/// Features a 2-level chrome architecture:
+/// 1. Primary 44px object bar (current artifact/proposal icon + title, compact
+///    task switcher when multiple tasks exist, centered `预览 | 源码` segmented
+///    toggle for previewable artifacts, terracotta `写入文章` CTA + ghost
+///    copy/download/more/close actions).
+/// 2. Slim 36px secondary context strip shown only when multiple non-empty
+///    categories (`产物`, `文件`, `终端`) or multiple outputs/proposals exist.
 class AgentWorkspace extends StatefulWidget {
   const AgentWorkspace({
     super.key,
@@ -50,6 +61,7 @@ class AgentWorkspace extends StatefulWidget {
     this.allowArticleActions = false,
     this.onClose,
     this.onArticleRequest,
+    this.onModifyOutput,
     this.selection,
     this.onSelectionChanged,
     this.buildProposalReview,
@@ -64,6 +76,8 @@ class AgentWorkspace extends StatefulWidget {
   final bool allowArticleActions;
   final VoidCallback? onClose;
   final ValueChanged<AgentWorkspaceArticleRequest>? onArticleRequest;
+  final void Function(Map<String, dynamic> task, Map<String, dynamic> output)?
+  onModifyOutput;
   final AgentWorkspaceSelection? selection;
   final ValueChanged<AgentWorkspaceSelection>? onSelectionChanged;
   final Widget Function(Map<String, dynamic>, VoidCallback)?
@@ -74,28 +88,57 @@ class AgentWorkspace extends StatefulWidget {
 }
 
 class _AgentWorkspaceState extends State<AgentWorkspace> {
+  static const double _primaryHeaderHeight = 44.0;
+  static const double _contextStripHeight = 36.0;
+
   late final AgentWorkspaceRepository repository;
-  late String _dialogTaskId;
-  AgentWorkspaceTab _dialogTab = AgentWorkspaceTab.outputs;
-  String get taskId => widget.selection?.taskId ?? _dialogTaskId;
-  AgentWorkspaceTab get activeTab => widget.selection?.tab ?? _dialogTab;
+  late AgentWorkspaceSelection _localSelection;
+  final ShadPopoverController _taskPopover = ShadPopoverController();
+
   AgentWorkspaceData? data;
   bool loading = false;
   String? error;
   int generation = 0;
 
+  // Active asset preview state lifted so the 44px primary header controls
+  // `预览 | 源码`, `写入文章`, `复制`, `下载`, and `更多产物操作`.
+  String? _loadedAssetKey;
+  Uint8List? _assetBytes;
+  String? _assetText;
+  String? _assetError;
+  String? _assetActionStatus;
+  bool _assetLoading = false;
+  bool _assetDownloading = false;
+  bool _showSource = false;
+  bool _copiedRecently = false;
+  int _assetGeneration = 0;
+  Timer? _copiedResetTimer;
+
+  AgentWorkspaceSelection get _selection => widget.selection ?? _localSelection;
+  String get taskId => _selection.taskId;
+  AgentWorkspaceTab get activeTab => _selection.tab;
+
   @override
   void initState() {
     super.initState();
     repository = AgentWorkspaceRepository(widget.api);
-    _dialogTaskId = widget.initialTaskId;
+    _localSelection = (
+      taskId: widget.initialTaskId,
+      tab: AgentWorkspaceTab.outputs,
+      outputId: null,
+      filePath: null,
+      proposalId: null,
+    );
     widget.controller.addListener(_changed);
-    _load();
+    unawaited(_load());
   }
 
   @override
   void dispose() {
     generation++;
+    _assetGeneration++;
+    _copiedResetTimer?.cancel();
+    _taskPopover.dispose();
     widget.controller.removeListener(_changed);
     super.dispose();
   }
@@ -103,45 +146,57 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
   @override
   void didUpdateWidget(covariant AgentWorkspace oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if ((oldWidget.selection?.taskId ?? oldWidget.initialTaskId) != taskId) {
+    final previousTask = oldWidget.selection?.taskId ?? oldWidget.initialTaskId;
+    if (previousTask != taskId) {
       data = null;
-      _load();
+      _clearActiveAsset();
+      unawaited(_load());
+    } else if (oldWidget.selection != widget.selection) {
+      _syncActiveAsset();
+    }
+  }
+
+  void _updateSelection(AgentWorkspaceSelection next) {
+    if (widget.selection != null) {
+      widget.onSelectionChanged?.call(next);
+    } else {
+      setState(() => _localSelection = next);
+      _syncActiveAsset();
     }
   }
 
   void _selectTask(String id) {
     if (taskId == id) return;
-    if (widget.selection case final selection?) {
-      widget.onSelectionChanged?.call((
-        taskId: id,
-        tab: selection.tab,
-        outputId: null,
-        filePath: null,
-        proposalId: null,
-      ));
+    final next = (
+      taskId: id,
+      tab: AgentWorkspaceTab.outputs,
+      outputId: null,
+      filePath: null,
+      proposalId: null,
+    );
+    if (widget.selection != null) {
+      widget.onSelectionChanged?.call(next);
       return;
     }
     setState(() {
-      _dialogTaskId = id;
+      _localSelection = next;
       data = null;
+      _clearActiveAsset();
     });
-    _load();
+    unawaited(_load());
   }
 
   void _selectTab(AgentWorkspaceTab next) {
-    if (widget.selection case final selection?) {
-      widget.onSelectionChanged?.call((
-        taskId: selection.taskId,
-        tab: next,
-        outputId: selection.outputId,
-        filePath: selection.filePath,
-        proposalId: next == AgentWorkspaceTab.outputs
-            ? selection.proposalId
-            : null,
-      ));
-    } else {
-      setState(() => _dialogTab = next);
-    }
+    final currentSelection = _selection;
+    _updateSelection((
+      taskId: currentSelection.taskId,
+      tab: next,
+      outputId: currentSelection.outputId,
+      filePath: currentSelection.filePath,
+      proposalId: next == AgentWorkspaceTab.outputs
+          ? currentSelection.proposalId
+          : null,
+    ));
   }
 
   Map<String, dynamic>? get task {
@@ -153,26 +208,29 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
   }
 
   void _changed() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    _syncActiveAsset();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool reloadAsset = false}) async {
     final target = task;
     if (target == null) return;
-    final current = ++generation;
+    final currentGen = ++generation;
     setState(() {
       loading = true;
       error = null;
     });
     try {
       final result = await repository.load(target);
-      if (!mounted || current != generation) return;
+      if (!mounted || currentGen != generation) return;
       setState(() {
         data = result;
         loading = false;
       });
+      _syncActiveAsset(force: reloadAsset);
     } catch (e) {
-      if (mounted && current == generation) {
+      if (mounted && currentGen == generation) {
         setState(() {
           error = '$e';
           loading = false;
@@ -200,6 +258,352 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
     });
   }
 
+  List<Map<String, dynamic>> _docProposals(AgentWorkspaceData view) => view
+      .proposals
+      .where(
+        (proposal) =>
+            ['document_edit', 'document_create'].contains(proposal['kind']),
+      )
+      .toList();
+
+  List<({AgentWorkspaceTab tab, String label, int count})> _visibleTabs(
+    AgentWorkspaceData view,
+    List<Map<String, dynamic>> docProposals,
+  ) {
+    final outputCount = view.outputs.length + docProposals.length;
+    final outputPaths = {
+      for (final output in view.outputs) workspaceFilePath(output),
+    }..remove('');
+    final hasDistinctFiles =
+        view.inputs.isNotEmpty ||
+        view.materials.isNotEmpty ||
+        view.sandbox.isNotEmpty ||
+        view.files.any((f) => !outputPaths.contains(workspaceFilePath(f)));
+    final filesCount = view.files.length + view.materials.length;
+    final hasFiles =
+        hasDistinctFiles ||
+        (filesCount > 0 && outputCount == 0) ||
+        activeTab == AgentWorkspaceTab.files;
+    final hasTerminal =
+        view.commands.isNotEmpty || activeTab == AgentWorkspaceTab.terminal;
+    final hasOutputs =
+        outputCount > 0 ||
+        (activeTab == AgentWorkspaceTab.outputs && !hasFiles && !hasTerminal);
+
+    return <({AgentWorkspaceTab tab, String label, int count})>[
+      if (hasOutputs)
+        (tab: AgentWorkspaceTab.outputs, label: '产物', count: outputCount),
+      if (hasFiles)
+        (tab: AgentWorkspaceTab.files, label: '文件', count: filesCount),
+      if (hasTerminal)
+        (
+          tab: AgentWorkspaceTab.terminal,
+          label: '终端',
+          count: view.commands.length,
+        ),
+    ];
+  }
+
+  AgentWorkspaceTab _resolveTab(
+    AgentWorkspaceData view,
+    List<({AgentWorkspaceTab tab, String label, int count})> tabs,
+  ) {
+    if (tabs.any((entry) => entry.tab == activeTab)) {
+      // If user landed on outputs by default but there are no outputs/proposals
+      // while files or terminal exist, jump directly to the first populated tab.
+      if (activeTab == AgentWorkspaceTab.outputs &&
+          view.outputs.isEmpty &&
+          _docProposals(view).isEmpty &&
+          tabs.length > 1) {
+        return tabs
+            .firstWhere(
+              (entry) => entry.tab != AgentWorkspaceTab.outputs,
+              orElse: () => tabs.first,
+            )
+            .tab;
+      }
+      return activeTab;
+    }
+    return tabs.isNotEmpty ? tabs.first.tab : activeTab;
+  }
+
+  ({
+    Map<String, dynamic>? item,
+    Map<String, dynamic>? proposal,
+    bool isOutput,
+    String? outputPath,
+    String? filePath,
+  })
+  _resolveActiveObject(
+    AgentWorkspaceData view,
+    AgentWorkspaceTab tab,
+    List<Map<String, dynamic>> docProposals,
+  ) {
+    if (tab == AgentWorkspaceTab.terminal) {
+      return (
+        item: null,
+        proposal: null,
+        isOutput: false,
+        outputPath: null,
+        filePath: null,
+      );
+    }
+    if (tab == AgentWorkspaceTab.files) {
+      final filesMap = {
+        for (final file in view.files) workspaceFilePath(file): file,
+      }..remove('');
+      final target = _selection.filePath;
+      final selected = target == null
+          ? filesMap.values.firstOrNull
+          : findWorkspaceFile(filesMap.values, target);
+      return (
+        item: selected,
+        proposal: null,
+        isOutput: false,
+        outputPath: null,
+        filePath: selected == null ? null : workspaceFilePath(selected),
+      );
+    }
+    // Outputs tab (deliverables + document proposals)
+    final review =
+        docProposals
+            .where((item) => item['id'] == _selection.proposalId)
+            .firstOrNull ??
+        (view.outputs.isEmpty && widget.buildProposalReview != null
+            ? docProposals.firstOrNull
+            : null);
+    if (review != null && widget.buildProposalReview != null) {
+      return (
+        item: null,
+        proposal: review,
+        isOutput: false,
+        outputPath: null,
+        filePath: null,
+      );
+    }
+    final selected =
+        view.outputs
+            .where((item) => item['id'] == _selection.outputId)
+            .firstOrNull ??
+        view.outputs.firstOrNull;
+    return (
+      item: selected,
+      proposal: null,
+      isOutput: selected != null,
+      outputPath: selected?['workspacePath'] as String?,
+      filePath: selected == null ? null : workspaceFilePath(selected),
+    );
+  }
+
+  void _clearActiveAsset() {
+    _assetGeneration++;
+    _loadedAssetKey = null;
+    _assetBytes = null;
+    _assetText = null;
+    _assetError = null;
+    _assetActionStatus = null;
+    _assetLoading = false;
+    _assetDownloading = false;
+    _showSource = false;
+    _copiedRecently = false;
+  }
+
+  void _syncActiveAsset({bool force = false}) {
+    final view = current;
+    if (view == null) {
+      if (_loadedAssetKey != null || _assetLoading) {
+        setState(_clearActiveAsset);
+      }
+      return;
+    }
+    final proposals = _docProposals(view);
+    final tabs = _visibleTabs(view, proposals);
+    final tab = _resolveTab(view, tabs);
+    final active = _resolveActiveObject(view, tab, proposals);
+    final item = active.item;
+    if (item == null || item['assetId'] is! String) {
+      if (_loadedAssetKey != null || _assetLoading) {
+        setState(_clearActiveAsset);
+      }
+      return;
+    }
+    final key =
+        '$taskId|${view.task['goalRevision']}|${active.isOutput ? 'out' : 'file'}|${item['id'] ?? workspaceFilePath(item)}|${item['assetId']}|${item['sha256']}';
+    if (!force && key == _loadedAssetKey) return;
+    _loadedAssetKey = key;
+    unawaited(_loadActiveAsset(item, key));
+  }
+
+  Future<void> _loadActiveAsset(Map<String, dynamic> item, String key) async {
+    final currentAssetGen = ++_assetGeneration;
+    setState(() {
+      _assetLoading = true;
+      _assetBytes = null;
+      _assetText = null;
+      _assetError = null;
+      _assetActionStatus = null;
+      _showSource = false;
+    });
+    try {
+      if (!workspaceCanPreview(item)) {
+        throw StateError('文件超过 6 MiB 预览上限。');
+      }
+      final bytes = await repository.asset(item);
+      if (bytes.length > 6 * 1024 * 1024) {
+        throw StateError('文件超过 6 MiB 预览上限。');
+      }
+      if (!mounted ||
+          currentAssetGen != _assetGeneration ||
+          _loadedAssetKey != key) {
+        return;
+      }
+      setState(() {
+        _assetBytes = bytes;
+        _assetText = _decodeText(item, bytes);
+        _assetLoading = false;
+      });
+    } catch (e) {
+      if (mounted &&
+          currentAssetGen == _assetGeneration &&
+          _loadedAssetKey == key) {
+        setState(() {
+          _assetError = '$e';
+          _assetLoading = false;
+        });
+      }
+    }
+  }
+
+  String _lowerName(Map<String, dynamic> item) =>
+      '${item['fileName'] ?? ''}'.toLowerCase();
+
+  String _mimeOf(Map<String, dynamic> item) =>
+      '${item['contentType'] ?? ''}'.toLowerCase().split(';').first.trim();
+
+  bool _isRasterImage(Map<String, dynamic> item) {
+    final name = _lowerName(item);
+    final mime = _mimeOf(item);
+    return ['.png', '.jpg', '.jpeg', '.gif', '.webp'].any(name.endsWith) ||
+        ['image/png', 'image/jpeg', 'image/gif', 'image/webp'].contains(mime);
+  }
+
+  bool _isSvg(Map<String, dynamic> item) =>
+      _lowerName(item).endsWith('.svg') || _mimeOf(item) == 'image/svg+xml';
+
+  bool _isHtml(Map<String, dynamic> item) {
+    final name = _lowerName(item);
+    return name.endsWith('.html') ||
+        name.endsWith('.htm') ||
+        _mimeOf(item) == 'text/html';
+  }
+
+  bool _isMarkdown(Map<String, dynamic> item) {
+    final name = _lowerName(item);
+    return name.endsWith('.md') ||
+        name.endsWith('.markdown') ||
+        _mimeOf(item) == 'text/markdown';
+  }
+
+  bool _isTable(Map<String, dynamic> item) {
+    final name = _lowerName(item);
+    final mime = _mimeOf(item);
+    return name.endsWith('.csv') ||
+        name.endsWith('.tsv') ||
+        mime == 'text/csv' ||
+        mime == 'text/tab-separated-values';
+  }
+
+  bool _supportsSourceToggle(Map<String, dynamic> item) =>
+      !_assetLoading &&
+      _assetError == null &&
+      _assetBytes != null &&
+      _assetText != null &&
+      (_isHtml(item) || _isSvg(item) || _isMarkdown(item) || _isTable(item));
+
+  String? _decodeText(Map<String, dynamic> item, Uint8List data) {
+    if (_isRasterImage(item) && !_isSvg(item) && !_isHtml(item)) return null;
+    try {
+      final text = utf8.decode(data);
+      return text.contains('\u0000') ? null : text;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  IconData _iconForItem(Map<String, dynamic> item) {
+    if (_isHtml(item)) return LucideIcons.globe;
+    if (_isSvg(item) || _isRasterImage(item)) return LucideIcons.image;
+    if (_isTable(item)) return LucideIcons.table;
+    if (_isMarkdown(item)) return LucideIcons.fileText;
+    return LucideIcons.fileCode2;
+  }
+
+  Future<void> _saveActiveAsset(Map<String, dynamic> item) async {
+    if (_assetDownloading) return;
+    setState(() => _assetDownloading = true);
+    try {
+      final raw = '${item['fileName'] ?? 'download'}';
+      final name = raw.replaceAll(RegExp(r'[\\/\x00-\x1f]'), '_');
+      final location = await getSaveLocation(suggestedName: name);
+      if (location == null) return;
+      final bytes = _assetBytes ?? await repository.asset(item);
+      await XFile.fromData(bytes, name: name).saveTo(location.path);
+    } catch (e) {
+      if (mounted) setState(() => _assetError = '保存失败：$e');
+    } finally {
+      if (mounted) setState(() => _assetDownloading = false);
+    }
+  }
+
+  Future<void> _copyTextOrPath(String fallbackPath) async {
+    final text = _assetText;
+    try {
+      await Clipboard.setData(ClipboardData(text: text ?? fallbackPath));
+      if (!mounted) return;
+      _copiedResetTimer?.cancel();
+      setState(() {
+        _copiedRecently = true;
+        _assetActionStatus = text == null ? '已复制路径' : '已复制内容';
+      });
+      _copiedResetTimer = Timer(const Duration(seconds: 2), () {
+        if (mounted) {
+          setState(() => _copiedRecently = false);
+        }
+      });
+    } catch (_) {
+      if (mounted) setState(() => _assetActionStatus = '复制失败，请重试');
+    }
+  }
+
+  void _finishArticleAction(
+    AgentWorkspaceArticleAction action,
+    Map<String, dynamic> originalTask,
+    Map<String, dynamic> item,
+  ) {
+    final path = item['workspacePath'];
+    final fileName = item['fileName'];
+    if (path is! String || fileName is! String) return;
+    final latest = current;
+    if (latest == null ||
+        latest.task['id'] != originalTask['id'] ||
+        latest.task['goalRevision'] != originalTask['goalRevision'] ||
+        !latest.outputs.any(
+          (candidate) =>
+              candidate['id'] == item['id'] &&
+              candidate['workspacePath'] == path &&
+              candidate['assetId'] == item['assetId'],
+        )) {
+      setState(() => error = '产物已变更，请刷新后重新选择。');
+      return;
+    }
+    final request = (action: action, workspacePath: path, fileName: fileName);
+    if (widget.onArticleRequest case final handle?) {
+      handle(request);
+    } else {
+      Navigator.of(context).pop<AgentWorkspaceArticleRequest>(request);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return ensureAgentShadTheme(context, child: Builder(builder: _buildBody));
@@ -209,102 +613,59 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
     final kb = context.kb;
     final tasks = widget.controller.snapshot?.tasks ?? <Map<String, dynamic>>[];
     final view = current;
-    final selection = widget.selection;
+    final docProposals = view == null
+        ? const <Map<String, dynamic>>[]
+        : _docProposals(view);
+    final visibleTabs = view == null
+        ? const <({AgentWorkspaceTab tab, String label, int count})>[]
+        : _visibleTabs(view, docProposals);
+    final resolvedTab = view == null
+        ? activeTab
+        : _resolveTab(view, visibleTabs);
+    final active = view == null
+        ? (
+            item: null,
+            proposal: null,
+            isOutput: false,
+            outputPath: null,
+            filePath: null,
+          )
+        : _resolveActiveObject(view, resolvedTab, docProposals);
+
+    final showContextStrip =
+        view != null &&
+        (visibleTabs.length > 1 ||
+            (resolvedTab == AgentWorkspaceTab.outputs &&
+                view.outputs.length + docProposals.length > 1));
 
     final content = Material(
       color: kb.panel,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          WindowDragArea(
-            child: Container(
-              height: 46,
-              color: kb.surface,
-              padding: const EdgeInsets.fromLTRB(14, 0, 8, 0),
-              child: Row(
-                children: <Widget>[
-                  Icon(LucideIcons.layers, size: 15, color: kb.primary),
-                  const SizedBox(width: 7),
-                  Text(
-                    '任务工作台',
-                    style: kb.uiTextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: kb.fg,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
-                        isDense: true,
-                        isExpanded: true,
-                        dropdownColor: kb.surface,
-                        style: kb.uiTextStyle(
-                          fontSize: 12.5,
-                          color: kb.fgMuted,
-                        ),
-                        value: tasks.any((t) => t['id'] == taskId)
-                            ? taskId
-                            : null,
-                        items: <DropdownMenuItem<String>>[
-                          for (final t in tasks)
-                            DropdownMenuItem<String>(
-                              value: '${t['id']}',
-                              child: Text(
-                                '${t['goal'] ?? '任务'}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                        ],
-                        onChanged: (value) {
-                          if (value != null) _selectTask(value);
-                        },
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: '刷新工作台',
-                    onPressed: loading ? null : _load,
-                    icon: Icon(
-                      LucideIcons.refreshCw,
-                      size: 15,
-                      color: kb.fgMuted,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: '关闭工作台',
-                    onPressed: widget.onClose ?? () => Navigator.pop(context),
-                    icon: Icon(LucideIcons.x, size: 16, color: kb.fgMuted),
-                  ),
-                ],
-              ),
-            ),
+          _buildPrimaryHeader(
+            context,
+            tasks: tasks,
+            view: view,
+            resolvedTab: resolvedTab,
+            activeItem: active.item,
+            activeProposal: active.proposal,
+            isOutput: active.isOutput,
+            outputPath: active.outputPath,
           ),
           Divider(height: 1, thickness: 1, color: kb.line),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-            child: ShadTabs<AgentWorkspaceTab>(
-              value: activeTab,
-              onChanged: _selectTab,
-              tabs: const <ShadTab<AgentWorkspaceTab>>[
-                ShadTab<AgentWorkspaceTab>(
-                  value: AgentWorkspaceTab.outputs,
-                  child: Text('产物'),
-                ),
-                ShadTab<AgentWorkspaceTab>(
-                  value: AgentWorkspaceTab.inputs,
-                  child: Text('输入'),
-                ),
-                ShadTab<AgentWorkspaceTab>(
-                  value: AgentWorkspaceTab.files,
-                  child: Text('文件与终端'),
-                ),
-              ],
+          if (showContextStrip) ...<Widget>[
+            _buildContextStrip(
+              context,
+              view: view,
+              tabs: visibleTabs,
+              resolvedTab: resolvedTab,
+              docProposals: docProposals,
+              activeItem: active.item,
+              activeProposal: active.proposal,
             ),
-          ),
-          Divider(height: 1, thickness: 1, color: kb.line),
+            Divider(height: 1, thickness: 1, color: kb.line),
+          ],
           if (loading && view != null)
             const AgentLoadingPlaceholder(
               lines: 1,
@@ -326,27 +687,33 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
                           )
                         : const KbEmptyState(
                             icon: LucideIcons.circleAlert,
-                            title: '无法读取当前任务工作台',
+                            title: '无法读取当前内容',
                           ),
                   )
-                : selection == null
-                ? switch (activeTab) {
-                    AgentWorkspaceTab.outputs => _outputs(view),
-                    AgentWorkspaceTab.inputs => _inputs(view),
-                    AgentWorkspaceTab.files => _files(view),
-                  }
-                : switch (selection.tab) {
-                    AgentWorkspaceTab.inputs => _inputs(view),
-                    AgentWorkspaceTab.files => _inlineFiles(view, selection),
-                    AgentWorkspaceTab.outputs => _inlineOutputs(
-                      view,
-                      selection,
+                : switch (resolvedTab) {
+                    AgentWorkspaceTab.outputs => _buildOutputsCanvas(
+                      context,
+                      view: view,
+                      docProposals: docProposals,
+                      selected: active.item,
+                      review: active.proposal,
+                    ),
+                    AgentWorkspaceTab.files => _buildFilesCanvas(
+                      context,
+                      view: view,
+                      selected: active.item,
+                      selectedPath: active.filePath,
+                    ),
+                    AgentWorkspaceTab.terminal => _buildTerminalCanvas(
+                      context,
+                      view: view,
                     ),
                   },
           ),
         ],
       ),
     );
+
     if (widget.onClose != null) return content;
     final viewport = MediaQuery.sizeOf(context);
     return Dialog(
@@ -361,126 +728,491 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
     );
   }
 
-  Widget _inlineOutputs(
-    AgentWorkspaceData view,
-    AgentWorkspaceSelection selection,
+  Widget _buildPrimaryHeader(
+    BuildContext context, {
+    required List<Map<String, dynamic>> tasks,
+    required AgentWorkspaceData? view,
+    required AgentWorkspaceTab resolvedTab,
+    required Map<String, dynamic>? activeItem,
+    required Map<String, dynamic>? activeProposal,
+    required bool isOutput,
+    required String? outputPath,
+  }) {
+    final kb = context.kb;
+    final canToggleSource =
+        activeItem != null && _supportsSourceToggle(activeItem);
+    final hasAsset = activeItem != null && activeItem['assetId'] is String;
+    final hasOutputPath =
+        isOutput && outputPath != null && outputPath.isNotEmpty;
+    final showArticleCta =
+        hasOutputPath &&
+        widget.allowArticleActions &&
+        activeItem != null &&
+        activeItem['fileName'] is String &&
+        view != null;
+    final copyTarget =
+        outputPath ?? (activeItem == null ? '' : workspaceFilePath(activeItem));
+
+    final IconData titleIcon;
+    final Color iconColor;
+    final String title;
+    if (activeProposal != null) {
+      titleIcon = LucideIcons.fileDiff;
+      iconColor = kb.primary;
+      title = '${activeProposal['summary'] ?? '变更审阅'}';
+    } else if (activeItem != null) {
+      titleIcon = _iconForItem(activeItem);
+      iconColor = isOutput ? kb.primary : kb.fgMuted;
+      title = '${activeItem['fileName'] ?? workspaceFilePath(activeItem)}';
+    } else if (resolvedTab == AgentWorkspaceTab.terminal) {
+      titleIcon = LucideIcons.terminal;
+      iconColor = kb.fgMuted;
+      title = '终端记录';
+    } else if (resolvedTab == AgentWorkspaceTab.files) {
+      titleIcon = LucideIcons.folderOpen;
+      iconColor = kb.fgMuted;
+      title = '文件';
+    } else {
+      titleIcon = LucideIcons.layers;
+      iconColor = kb.primary;
+      title = '产物预览';
+    }
+
+    return WindowDragArea(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final spacious = constraints.maxWidth >= 460;
+          final showInlineStatus = constraints.maxWidth >= 540;
+          final showCopyButton = hasAsset && (!hasOutputPath || spacious);
+
+          return Container(
+            height: _primaryHeaderHeight,
+            color: kb.surface,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(titleIcon, size: 15, color: iconColor),
+                      const SizedBox(width: 7),
+                      Flexible(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: kb.uiTextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: kb.fg,
+                          ),
+                        ),
+                      ),
+                      if (isOutput &&
+                          activeItem != null &&
+                          activeItem['version'] is int &&
+                          (activeItem['version'] as int) >= 1) ...<Widget>[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 1.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: kb.subtle,
+                            borderRadius: BorderRadius.circular(5),
+                            border: Border.all(color: kb.line),
+                          ),
+                          child: Text(
+                            'v${activeItem['version']}',
+                            style: kb.monoTextStyle(
+                              fontSize: 10.5,
+                              height: 1.2,
+                              color: kb.fgMuted,
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (isOutput &&
+                          activeItem != null &&
+                          view != null &&
+                          classifyWorkspaceOutput(
+                                activeItem,
+                                deliveries: view.deliveries,
+                              ) ==
+                              WorkspaceOutputCategory.draft) ...<Widget>[
+                        const SizedBox(width: 6),
+                        const KbStatusPill(
+                          label: '草稿',
+                          tone: KbStatusTone.warning,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 1.5,
+                          ),
+                        ),
+                      ],
+                      if (tasks.length >= 2) ...<Widget>[
+                        const SizedBox(width: 4),
+                        _buildTaskSwitcher(context, tasks),
+                      ],
+                    ],
+                  ),
+                ),
+                if (canToggleSource) ...<Widget>[
+                  const SizedBox(width: 8),
+                  AgentWorkspacePreviewMode(
+                    label: '显示方式',
+                    primary: '预览',
+                    showSource: _showSource,
+                    compact: true,
+                    onChanged: (value) => setState(() => _showSource = value),
+                  ),
+                ],
+                const SizedBox(width: 8),
+                if (_assetActionStatus case final status?
+                    when showInlineStatus) ...<Widget>[
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      status,
+                      style: kb.uiTextStyle(fontSize: 11.5, color: kb.fgMuted),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                ] else if (_assetActionStatus case final status?)
+                  Semantics(
+                    liveRegion: true,
+                    label: status,
+                    child: const SizedBox.shrink(),
+                  ),
+                if (showArticleCta) ...<Widget>[
+                  _articleMenu(view.task, activeItem, compact: !spacious),
+                  const SizedBox(width: 4),
+                ],
+                if (showCopyButton)
+                  WorkspaceIconButton(
+                    tooltip: _copiedRecently ? '已复制' : '复制',
+                    icon: _copiedRecently
+                        ? LucideIcons.check
+                        : LucideIcons.copy,
+                    color: _copiedRecently ? kb.success : null,
+                    size: 26,
+                    iconSize: 14,
+                    onPressed: _assetLoading
+                        ? null
+                        : () => _copyTextOrPath(copyTarget),
+                  ),
+                if (hasAsset)
+                  WorkspaceIconButton(
+                    tooltip: _assetDownloading ? '下载中…' : '下载',
+                    icon: LucideIcons.download,
+                    size: 26,
+                    iconSize: 14,
+                    onPressed: _assetLoading || _assetDownloading
+                        ? null
+                        : () => _saveActiveAsset(activeItem),
+                  ),
+                if (hasOutputPath)
+                  _buildMoreOutputMenu(
+                    context,
+                    outputPath,
+                    task: view?.task,
+                    output: activeItem,
+                  )
+                else if (activeProposal == null)
+                  WorkspaceIconButton(
+                    tooltip: '刷新内容',
+                    icon: LucideIcons.refreshCw,
+                    size: 26,
+                    iconSize: 14,
+                    onPressed: loading ? null : () => _load(reloadAsset: true),
+                  ),
+                WorkspaceIconButton(
+                  tooltip: '关闭预览',
+                  icon: LucideIcons.x,
+                  size: 26,
+                  iconSize: 15,
+                  onPressed: widget.onClose ?? () => Navigator.pop(context),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildTaskSwitcher(
+    BuildContext context,
+    List<Map<String, dynamic>> tasks,
   ) {
     final kb = context.kb;
-    final outputs = view.outputs;
-    final proposals = view.proposals.where(
-      (proposal) =>
-          ['document_edit', 'document_create'].contains(proposal['kind']),
-    );
-    if (outputs.isEmpty && proposals.isEmpty) return _outputs(view);
-    final selected =
-        outputs.where((item) => item['id'] == selection.outputId).firstOrNull ??
-        outputs.firstOrNull;
-    final review = proposals
-        .where((item) => item['id'] == selection.proposalId)
-        .firstOrNull;
-    final buildReview = widget.buildProposalReview;
-    void choose({String? outputId, String? proposalId}) =>
-        widget.onSelectionChanged?.call((
-          taskId: selection.taskId,
-          tab: selection.tab,
-          outputId: outputId ?? selection.outputId,
-          filePath: selection.filePath,
-          proposalId: proposalId,
-        ));
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Row(
-            spacing: 8,
-            children: [
-              for (final proposal in proposals)
-                ChoiceChip(
-                  avatar: Icon(
-                    LucideIcons.fileDiff,
-                    size: 14,
-                    color: identical(review, proposal)
-                        ? kb.primary
-                        : kb.fgMuted,
-                  ),
-                  label: Text('${proposal['summary'] ?? '提案'}'),
-                  selected: identical(review, proposal),
-                  onSelected: (selected) {
-                    if (buildReview == null) {
-                      widget.onReviewProposal(proposal);
-                    } else {
-                      choose(
-                        proposalId: selected ? proposal['id'] as String? : null,
-                      );
-                    }
-                  },
-                ),
-              for (final item in outputs)
-                ChoiceChip(
-                  label: Text('${item['fileName'] ?? '文件'}'),
-                  selected: review == null && identical(item, selected),
-                  onSelected: (_) => choose(outputId: item['id'] as String?),
-                ),
-            ],
-          ),
+    return ShadPopover(
+      controller: _taskPopover,
+      padding: const EdgeInsets.all(4),
+      decoration: ShadDecoration(
+        color: kb.surface,
+        shadows: kb.shadowOverlay,
+        border: ShadBorder.all(
+          radius: kb.borderRadiusCard,
+          color: kb.lineStrong,
+          width: 1,
         ),
-        Divider(height: 1, color: kb.line),
-        if (review != null && buildReview != null)
-          Expanded(
-            child: KeyedSubtree(
-              key: ValueKey((taskId, view.task['goalRevision'], review['id'])),
-              child: buildReview(review, () => choose()),
+      ),
+      popover: (_) => ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 180, maxWidth: 280),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+              child: Text(
+                '切换任务',
+                style: kb.uiTextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: kb.fgMuted,
+                ),
+              ),
             ),
-          )
-        else if (selected?['assetId'] is String)
-          Expanded(
-            child: _AssetViewer(
-              key: ValueKey((
-                taskId,
-                view.task['goalRevision'],
-                selected!['id'],
-                selected['assetId'],
-                selected['sha256'],
-              )),
-              repository: repository,
-              item: selected,
-              outputPath: selected['workspacePath'] as String?,
-              allowArticleActions: widget.allowArticleActions,
-              embedded: true,
-              onArticleAction: (action) =>
-                  _finishArticleAction(action, view.task, selected),
-            ),
-          )
-        else if (selected != null)
-          const Expanded(
-            child: KbEmptyState(icon: LucideIcons.fileX, title: '暂无附件'),
-          )
-        else if (proposals.isNotEmpty)
-          const Expanded(
-            child: KbEmptyState(
-              icon: LucideIcons.fileDiff,
-              title: '选择文章提案开始审阅',
-            ),
+            for (final t in tasks)
+              _CanvasMenuOption(
+                label: '${t['goal'] ?? '任务'}',
+                selected: t['id'] == taskId,
+                onTap: () {
+                  _taskPopover.hide();
+                  final id = t['id'];
+                  if (id is String) _selectTask(id);
+                },
+              ),
+          ],
+        ),
+      ),
+      child: WorkspaceIconButton(
+        tooltip: '切换任务',
+        icon: LucideIcons.chevronsUpDown,
+        size: 22,
+        iconSize: 13,
+        onPressed: _taskPopover.toggle,
+      ),
+    );
+  }
+
+  Widget _articleMenu(
+    Map<String, dynamic> originalTask,
+    Map<String, dynamic> item, {
+    required bool compact,
+  }) => MenuAnchor(
+    builder: (context, controller, _) => ShadButton(
+      size: ShadButtonSize.sm,
+      padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 10, vertical: 0),
+      onPressed: controller.isOpen ? controller.close : controller.open,
+      leading: compact ? null : const Icon(LucideIcons.filePlus2, size: 13),
+      child: const Text('写入文章'),
+    ),
+    menuChildren: <Widget>[
+      MenuItemButton(
+        onPressed: () => _finishArticleAction(
+          AgentWorkspaceArticleAction.create,
+          originalTask,
+          item,
+        ),
+        child: const Text('作为新文章草稿（进入审批）'),
+      ),
+      MenuItemButton(
+        onPressed: () => _finishArticleAction(
+          AgentWorkspaceArticleAction.insert,
+          originalTask,
+          item,
+        ),
+        child: const Text('插入到已有文章（进入审批）'),
+      ),
+    ],
+  );
+
+  Widget _buildMoreOutputMenu(
+    BuildContext context,
+    String outputPath, {
+    Map<String, dynamic>? task,
+    Map<String, dynamic>? output,
+  }) {
+    final kb = context.kb;
+    final canModify =
+        widget.onModifyOutput != null &&
+        widget.allowArticleActions &&
+        task != null &&
+        output != null &&
+        output['id'] is String;
+    return PopupMenuButton<String>(
+      tooltip: '更多产物操作',
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+      iconSize: 15,
+      icon: Icon(LucideIcons.ellipsis, size: 15, color: kb.fgMuted),
+      color: kb.surface,
+      onSelected: (value) {
+        if (value == 'modify' && canModify) {
+          widget.onModifyOutput!(task, output);
+        } else if (value == 'copy') {
+          unawaited(_copyTextOrPath(outputPath));
+        } else if (value == 'refresh') {
+          unawaited(_load(reloadAsset: true));
+        }
+      },
+      itemBuilder: (_) => <PopupMenuEntry<String>>[
+        if (canModify)
+          const PopupMenuItem<String>(
+            value: 'modify',
+            child: Text('基于此版本继续修改'),
           ),
+        PopupMenuItem<String>(
+          value: 'copy',
+          child: Text(_assetText == null ? '复制工作区路径' : '复制文本内容'),
+        ),
+        const PopupMenuItem<String>(value: 'refresh', child: Text('刷新内容')),
       ],
     );
   }
 
-  Widget _outputs(AgentWorkspaceData view) => ListView(
-    padding: const EdgeInsets.all(14),
-    children: [
-      if (view.outputs.isEmpty &&
-          !view.proposals.any(
-            (p) => ['document_edit', 'document_create'].contains(p['kind']),
-          ))
-        const KbEmptyState(icon: LucideIcons.packageOpen, title: '暂无产物')
-      else
-        SettingsGroup(
-          children: <Widget>[
-            for (final p in view.proposals)
-              if (['document_edit', 'document_create'].contains(p['kind']))
+  Widget _buildContextStrip(
+    BuildContext context, {
+    required AgentWorkspaceData view,
+    required List<({AgentWorkspaceTab tab, String label, int count})> tabs,
+    required AgentWorkspaceTab resolvedTab,
+    required List<Map<String, dynamic>> docProposals,
+    required Map<String, dynamic>? activeItem,
+    required Map<String, dynamic>? activeProposal,
+  }) {
+    final kb = context.kb;
+    final showOutputPills =
+        resolvedTab == AgentWorkspaceTab.outputs &&
+        view.outputs.length + docProposals.length > 1;
+
+    void choose({String? outputId, String? proposalId}) {
+      final sel = _selection;
+      _updateSelection((
+        taskId: sel.taskId,
+        tab: AgentWorkspaceTab.outputs,
+        outputId: outputId ?? sel.outputId,
+        filePath: sel.filePath,
+        proposalId: proposalId,
+      ));
+    }
+
+    return Container(
+      height: _contextStripHeight,
+      color: kb.surface,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Row(
+        children: <Widget>[
+          for (final entry in tabs) ...<Widget>[
+            _CanvasUnderlineTab(
+              key: ValueKey('agent-canvas-tab-${entry.tab.name}'),
+              label: entry.count > 0
+                  ? '${entry.label} (${entry.count})'
+                  : entry.label,
+              selected: entry.tab == resolvedTab,
+              onTap: () => _selectTab(entry.tab),
+            ),
+            const SizedBox(width: 4),
+          ],
+          if (showOutputPills) ...<Widget>[
+            const SizedBox(width: 6),
+            Container(width: 1, height: 14, color: kb.line),
+            const SizedBox(width: 8),
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: <Widget>[
+                    for (final proposal in docProposals) ...<Widget>[
+                      _CanvasItemPill(
+                        key: ValueKey(
+                          'agent-canvas-proposal-${proposal['id']}',
+                        ),
+                        icon: LucideIcons.fileDiff,
+                        label: '${proposal['summary'] ?? '变更审阅'}',
+                        selected: identical(activeProposal, proposal),
+                        onTap: () {
+                          if (widget.buildProposalReview == null) {
+                            unawaited(widget.onReviewProposal(proposal));
+                          } else {
+                            choose(proposalId: proposal['id'] as String?);
+                          }
+                        },
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    for (final item in view.outputs) ...<Widget>[
+                      _CanvasItemPill(
+                        key: ValueKey('agent-canvas-output-${item['id']}'),
+                        icon: _iconForItem(item),
+                        label: '${item['fileName'] ?? '文件'}',
+                        badge:
+                            classifyWorkspaceOutput(
+                                  item,
+                                  deliveries: view.deliveries,
+                                ) ==
+                                WorkspaceOutputCategory.draft
+                            ? '草稿'
+                            : (item['version'] is int &&
+                                      (item['version'] as int) > 1
+                                  ? 'v${item['version']}'
+                                  : null),
+                        selected:
+                            activeProposal == null &&
+                            identical(item, activeItem),
+                        onTap: () => choose(outputId: item['id'] as String?),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOutputsCanvas(
+    BuildContext context, {
+    required AgentWorkspaceData view,
+    required List<Map<String, dynamic>> docProposals,
+    required Map<String, dynamic>? selected,
+    required Map<String, dynamic>? review,
+  }) {
+    if (review != null && widget.buildProposalReview != null) {
+      return KeyedSubtree(
+        key: ValueKey((taskId, view.task['goalRevision'], review['id'])),
+        child: widget.buildProposalReview!(review, () {
+          if (view.outputs.isEmpty) {
+            (widget.onClose ?? () => Navigator.of(context).pop())();
+          } else {
+            _updateSelection((
+              taskId: _selection.taskId,
+              tab: AgentWorkspaceTab.outputs,
+              outputId: _selection.outputId,
+              filePath: _selection.filePath,
+              proposalId: null,
+            ));
+          }
+        }),
+      );
+    }
+    if (selected != null) {
+      return _buildFramedAssetPreview(context, selected);
+    }
+    if (docProposals.isNotEmpty) {
+      return ListView(
+        padding: const EdgeInsets.all(14),
+        children: <Widget>[
+          SettingsGroup(
+            children: <Widget>[
+              for (final p in docProposals)
                 SettingsRow(
                   leading: Icon(
                     LucideIcons.fileDiff,
@@ -489,262 +1221,353 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
                   ),
                   title: '${p['summary'] ?? '提案'}',
                   description:
-                      '提案 · ${agentProposalStatusMeta(p['status']).label}',
+                      '变更审阅 · ${agentProposalStatusMeta(p['status']).label}',
                   trailing: Icon(
                     LucideIcons.chevronRight,
                     size: 15,
                     color: context.kb.fgFaint,
                   ),
-                  onTap: () => widget.onReviewProposal(p),
+                  onTap: () {
+                    if (widget.buildProposalReview != null) {
+                      _updateSelection((
+                        taskId: _selection.taskId,
+                        tab: AgentWorkspaceTab.outputs,
+                        outputId: _selection.outputId,
+                        filePath: _selection.filePath,
+                        proposalId: p['id'] as String?,
+                      ));
+                    } else {
+                      unawaited(widget.onReviewProposal(p));
+                    }
+                  },
                 ),
-            for (final item in view.outputs)
-              _assetRow(
-                item,
-                subtitle: '产物 · ${item['relativePath'] ?? ''}',
-                output: true,
-              ),
-          ],
-        ),
-    ],
-  );
+            ],
+          ),
+        ],
+      );
+    }
+    return const KbEmptyState(icon: LucideIcons.packageOpen, title: '暂无产物');
+  }
 
-  Widget _inputs(AgentWorkspaceData view) => ListView(
-    padding: const EdgeInsets.all(14),
-    children: [
-      if (view.inputs.isEmpty && view.materials.isEmpty)
-        const KbEmptyState(icon: LucideIcons.bookOpen, title: '暂无输入材料')
-      else
-        SettingsGroup(
-          children: <Widget>[
-            for (final item in view.inputs)
-              _assetRow(item, subtitle: '输入文件 · ${item['size'] ?? 0} 字节'),
-            for (final material in view.materials)
-              SettingsRow(
-                leading: Icon(
-                  LucideIcons.bookOpen,
-                  size: 16,
-                  color: context.kb.fgMuted,
-                ),
-                title: '${material['title'] ?? '材料'}',
-                description:
-                    '${agentMap(material['card'])['summary'] ?? '修订 ${material['revision'] ?? '—'}'}',
-                trailing: Icon(
-                  LucideIcons.chevronRight,
-                  size: 15,
-                  color: context.kb.fgFaint,
-                ),
-                onTap: () => showAgentMaterial(
-                  context,
-                  repository: repository,
-                  taskId: taskId,
-                  material: material,
-                  isScopeCurrent: widget.isMaterialScopeCurrent,
-                  onOpenDocument: widget.onOpenDocument,
-                ),
-              ),
-          ],
-        ),
-    ],
-  );
-
-  Widget _inlineFiles(
-    AgentWorkspaceData view,
-    AgentWorkspaceSelection selection,
-  ) {
+  Widget _buildFilesCanvas(
+    BuildContext context, {
+    required AgentWorkspaceData view,
+    required Map<String, dynamic>? selected,
+    required String? selectedPath,
+  }) {
     final kb = context.kb;
     final files = {for (final file in view.files) workspaceFilePath(file): file}
       ..remove('');
-    final target = selection.filePath;
-    final selected = target == null
-        ? files.values.firstOrNull
-        : findWorkspaceFile(files.values, target);
-    final selectedPath = selected == null ? null : workspaceFilePath(selected);
-    void select(String? path) {
+    final target = _selection.filePath;
+
+    void selectFile(String? path) {
       if (path == null) return;
-      widget.onSelectionChanged?.call((
+      _updateSelection((
         taskId: taskId,
         tab: AgentWorkspaceTab.files,
-        outputId: selection.outputId,
+        outputId: _selection.outputId,
         filePath: path,
         proposalId: null,
       ));
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (view.sandbox.isNotEmpty) _sandboxStatus(view),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final preview = selected == null
-                  ? KbEmptyState(
-                      icon: LucideIcons.fileCode,
-                      title: target == null ? '暂无文件' : '找不到工作区文件：$target',
-                    )
-                  : selected['assetId'] is String
-                  ? _AssetViewer(
-                      key: ValueKey((
-                        taskId,
-                        view.task['goalRevision'],
-                        selectedPath,
-                        selected['assetId'],
-                        selected['sha256'],
-                      )),
-                      repository: repository,
-                      item: selected,
-                      outputPath: null,
-                      allowArticleActions: false,
-                      embedded: true,
-                    )
-                  : Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Text(
-                          '$selectedPath\n仅在沙箱临时目录中，尚未持久化为可下载文件。',
-                          textAlign: TextAlign.center,
-                          style: kb.uiTextStyle(
-                            fontSize: 12.5,
-                            color: kb.fgMuted,
-                          ),
-                        ),
-                      ),
-                    );
-              if (files.isEmpty) return preview;
-              if (constraints.maxWidth >= 560) {
-                return Row(
-                  children: [
-                    SizedBox(
-                      width: 184,
-                      child: ListView(
-                        padding: const EdgeInsets.all(6),
-                        children: [
-                          for (final entry in files.entries)
-                            InkWell(
-                              borderRadius: kb.borderRadiusMenuItem,
-                              onTap: () => select(entry.key),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 7,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: entry.key == selectedPath
-                                      ? kb.surface
-                                      : Colors.transparent,
-                                  borderRadius: kb.borderRadiusMenuItem,
-                                  border: entry.key == selectedPath
-                                      ? Border.all(color: kb.line)
-                                      : null,
-                                ),
-                                child: Text(
-                                  '${entry.value['fileName'] ?? entry.key}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: kb.uiTextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: entry.key == selectedPath
-                                        ? FontWeight.w600
-                                        : FontWeight.w400,
-                                    color: kb.fg,
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    VerticalDivider(width: 1, color: kb.line),
-                    Expanded(child: preview),
-                  ],
-                );
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
-                        isExpanded: true,
-                        hint: const Text('选择工作区文件'),
-                        value: selectedPath,
-                        items: [
-                          for (final path in files.keys)
-                            DropdownMenuItem(
-                              value: path,
-                              child: Text(
-                                path,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                        ],
-                        onChanged: select,
-                      ),
-                    ),
-                  ),
-                  Divider(height: 1, color: kb.line),
-                  Expanded(child: preview),
-                ],
-              );
-            },
-          ),
+    String resolveMaterialSourceTaskId(Map<String, dynamic> material) {
+      if (material['sourceTaskId'] is String &&
+          (material['sourceTaskId'] as String).isNotEmpty) {
+        return material['sourceTaskId'] as String;
+      }
+      final materialId = material['id'];
+      if (materialId is String) {
+        for (final summary
+            in widget.controller.snapshot?.visibleRefs ??
+                const <Map<String, dynamic>>[]) {
+          final ref = agentMap(summary['ref']);
+          if (ref['refType'] == 'material' &&
+              ref['materialId'] == materialId &&
+              ref['sourceTaskId'] is String &&
+              (ref['sourceTaskId'] as String).isNotEmpty) {
+            return ref['sourceTaskId'] as String;
+          }
+        }
+      }
+      return taskId;
+    }
+
+    void openMaterial(Map<String, dynamic> material) {
+      unawaited(
+        showAgentMaterial(
+          context,
+          repository: repository,
+          taskId: resolveMaterialSourceTaskId(material),
+          material: material,
+          isScopeCurrent: widget.isMaterialScopeCurrent,
+          onOpenDocument: widget.onOpenDocument,
         ),
-        Divider(height: 1, color: kb.line),
-        ExpansionTile(
-          title: Text(
-            '终端记录',
-            style: kb.uiTextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: kb.fg,
+      );
+    }
+
+    if (files.isEmpty && view.materials.isEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (view.sandbox.isNotEmpty) _sandboxStatusStrip(view),
+          Expanded(
+            child: KbEmptyState(
+              icon: LucideIcons.fileCode,
+              title: target == null ? '暂无文件' : '找不到工作区文件：$target',
             ),
           ),
-          initiallyExpanded: view.commands.isNotEmpty,
-          children: [
-            SizedBox(
-              height: 140,
-              child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                children: _terminalRecords(view),
+        ],
+      );
+    }
+
+    if (files.isEmpty && view.materials.isNotEmpty) {
+      return ListView(
+        padding: const EdgeInsets.all(14),
+        children: <Widget>[
+          if (view.sandbox.isNotEmpty) ...<Widget>[
+            _sandboxStatusStrip(view, boxed: true),
+            const SizedBox(height: 12),
+          ],
+          SettingsGroup(
+            title: '参考来源',
+            children: <Widget>[
+              for (final material in view.materials)
+                SettingsRow(
+                  leading: Icon(
+                    LucideIcons.bookOpen,
+                    size: 15,
+                    color: kb.fgMuted,
+                  ),
+                  title: '${material['title'] ?? '材料'}',
+                  description:
+                      '${agentMap(material['card'])['summary'] ?? '修订 ${material['revision'] ?? '—'}'}',
+                  trailing: Icon(
+                    LucideIcons.chevronRight,
+                    size: 15,
+                    color: kb.fgFaint,
+                  ),
+                  onTap: () => openMaterial(material),
+                ),
+            ],
+          ),
+        ],
+      );
+    }
+
+    final preview = selected == null
+        ? KbEmptyState(
+            icon: LucideIcons.fileCode,
+            title: target == null ? '暂无文件' : '找不到工作区文件：$target',
+          )
+        : selected['assetId'] is String
+        ? _buildFramedAssetPreview(context, selected)
+        : Center(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Text(
+                '$selectedPath\n仅在沙箱临时目录中，尚未持久化为可下载文件。',
+                textAlign: TextAlign.center,
+                style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
               ),
             ),
-          ],
+          );
+
+    final deliveredEntries = <MapEntry<String, Map<String, dynamic>>>[];
+    final draftEntries = <MapEntry<String, Map<String, dynamic>>>[];
+    final inputEntries = <MapEntry<String, Map<String, dynamic>>>[];
+    final scratchEntries = <MapEntry<String, Map<String, dynamic>>>[];
+    for (final entry in files.entries) {
+      if (entry.value['role'] == 'input') {
+        inputEntries.add(entry);
+      } else {
+        switch (classifyWorkspaceOutput(
+          entry.value,
+          deliveries: view.deliveries,
+        )) {
+          case WorkspaceOutputCategory.delivered:
+            deliveredEntries.add(entry);
+          case WorkspaceOutputCategory.draft:
+            draftEntries.add(entry);
+          case WorkspaceOutputCategory.scratch:
+            scratchEntries.add(entry);
+        }
+      }
+    }
+
+    Widget sectionHeading(String title) => Padding(
+      padding: const EdgeInsets.fromLTRB(8, 10, 8, 4),
+      child: Text(
+        title,
+        style: kb.uiTextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: kb.fgFaint,
         ),
-      ],
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= 560) {
+          return Row(
+            children: <Widget>[
+              Container(
+                width: 192,
+                color: kb.panel,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Expanded(
+                      child: ListView(
+                        padding: const EdgeInsets.all(8),
+                        children: <Widget>[
+                          if (deliveredEntries.isNotEmpty) ...<Widget>[
+                            sectionHeading('正式交付'),
+                            for (final entry in deliveredEntries)
+                              _FileTreeRow(
+                                icon: _iconForItem(entry.value),
+                                label:
+                                    '${entry.value['fileName'] ?? entry.key}',
+                                badge: entry.value['version'] is int
+                                    ? 'v${entry.value['version']}'
+                                    : null,
+                                selected: entry.key == selectedPath,
+                                onTap: () => selectFile(entry.key),
+                              ),
+                          ],
+                          if (draftEntries.isNotEmpty) ...<Widget>[
+                            sectionHeading('草稿'),
+                            for (final entry in draftEntries)
+                              _FileTreeRow(
+                                icon: _iconForItem(entry.value),
+                                label:
+                                    '${entry.value['fileName'] ?? entry.key}',
+                                badge: '草稿',
+                                selected: entry.key == selectedPath,
+                                onTap: () => selectFile(entry.key),
+                              ),
+                          ],
+                          if (inputEntries.isNotEmpty) ...<Widget>[
+                            sectionHeading('输入文件'),
+                            for (final entry in inputEntries)
+                              _FileTreeRow(
+                                icon: _iconForItem(entry.value),
+                                label:
+                                    '${entry.value['fileName'] ?? entry.key}',
+                                badge: '输入',
+                                selected: entry.key == selectedPath,
+                                onTap: () => selectFile(entry.key),
+                              ),
+                          ],
+                          if (scratchEntries.isNotEmpty) ...<Widget>[
+                            sectionHeading('检查与调试'),
+                            for (final entry in scratchEntries)
+                              _FileTreeRow(
+                                icon: _iconForItem(entry.value),
+                                label:
+                                    '${entry.value['fileName'] ?? entry.key}',
+                                selected: entry.key == selectedPath,
+                                onTap: () => selectFile(entry.key),
+                              ),
+                          ],
+                          if (view.materials.isNotEmpty) ...<Widget>[
+                            sectionHeading('参考来源'),
+                            for (final material in view.materials)
+                              _FileTreeRow(
+                                icon: LucideIcons.bookOpen,
+                                label: '${material['title'] ?? '材料'}',
+                                selected: false,
+                                onTap: () => openMaterial(material),
+                              ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (view.sandbox.isNotEmpty)
+                      _sandboxStatusStrip(view, topBorder: true),
+                  ],
+                ),
+              ),
+              VerticalDivider(width: 1, thickness: 1, color: kb.line),
+              Expanded(child: preview),
+            ],
+          );
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Container(
+              color: kb.surface,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: <Widget>[
+                    for (final entry in files.entries) ...<Widget>[
+                      _CanvasItemPill(
+                        icon: _iconForItem(entry.value),
+                        label: '${entry.value['fileName'] ?? entry.key}',
+                        selected: entry.key == selectedPath,
+                        onTap: () => selectFile(entry.key),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    for (final material in view.materials) ...<Widget>[
+                      _CanvasItemPill(
+                        icon: LucideIcons.bookOpen,
+                        label: '${material['title'] ?? '材料'}',
+                        selected: false,
+                        onTap: () => openMaterial(material),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            Divider(height: 1, thickness: 1, color: kb.line),
+            if (view.sandbox.isNotEmpty) _sandboxStatusStrip(view),
+            Expanded(child: preview),
+          ],
+        );
+      },
     );
   }
 
-  Widget _sandboxStatus(AgentWorkspaceData view) {
+  Widget _sandboxStatusStrip(
+    AgentWorkspaceData view, {
+    bool topBorder = false,
+    bool boxed = false,
+  }) {
     final kb = context.kb;
+    final status = _sandboxStatusLabel(view.sandbox['status']);
+    final network = view.sandbox['allowInternet'] == true ? '允许联网' : '离线隔离';
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: kb.surface,
-        border: Border(bottom: BorderSide(color: kb.line)),
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: boxed
+          ? BoxDecoration(
+              color: kb.surface,
+              borderRadius: kb.borderRadiusCard,
+              border: Border.all(color: kb.line),
+            )
+          : BoxDecoration(
+              color: kb.surface,
+              border: topBorder
+                  ? Border(top: BorderSide(color: kb.line))
+                  : Border(bottom: BorderSide(color: kb.line)),
+            ),
       child: Row(
         children: <Widget>[
-          Icon(LucideIcons.terminal, size: 15, color: kb.fgMuted),
-          const SizedBox(width: 8),
+          Icon(LucideIcons.terminal, size: 13, color: kb.fgMuted),
+          const SizedBox(width: 6),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  '沙箱 · ${_sandboxStatusLabel(view.sandbox['status'])}',
-                  style: kb.uiTextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w500,
-                    color: kb.fg,
-                  ),
-                ),
-                Text(
-                  view.sandbox['allowInternet'] == true ? '已允许联网' : '未显示联网许可',
-                  style: kb.uiTextStyle(fontSize: 11.5, color: kb.fgMuted),
-                ),
-              ],
+            child: Text(
+              '沙箱 · $status · $network',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: kb.uiTextStyle(fontSize: 11.5, color: kb.fgMuted),
             ),
           ),
         ],
@@ -762,487 +1585,686 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
     _ => '未知',
   };
 
-  Widget _files(AgentWorkspaceData view) {
-    final kb = context.kb;
-    return ListView(
-      padding: const EdgeInsets.all(14),
-      children: [
-        if (view.sandbox.isNotEmpty) ...[
-          Container(
-            margin: const EdgeInsets.only(bottom: 12),
-            decoration: BoxDecoration(
-              borderRadius: kb.borderRadiusGroup,
-              border: Border.all(color: kb.line),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: _sandboxStatus(view),
-          ),
-        ],
-        if (view.files.isEmpty)
-          const SettingsGroup(
-            title: '文件',
-            children: [SettingsRow(title: '暂无文件')],
-          )
-        else
-          SettingsGroup(
-            title: '文件',
-            children: [
-              for (final item in view.files)
-                _assetRow(
-                  item,
-                  subtitle:
-                      '${item['relativePath'] ?? item['workspacePath'] ?? ''}',
-                ),
-            ],
-          ),
-        const SizedBox(height: 8),
-        Text(
-          '终端记录',
-          style: kb.uiTextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w500,
-            color: kb.fgMuted,
-          ),
-        ),
-        const SizedBox(height: 6),
-        ..._terminalRecords(view),
-      ],
-    );
-  }
-
-  List<Widget> _terminalRecords(AgentWorkspaceData view) {
-    final kb = context.kb;
-    return [
-      if (view.commands.isEmpty)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Text(
-            '暂无终端记录',
-            style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgFaint),
-          ),
-        ),
-      for (final command in view.commands)
-        Container(
-          margin: const EdgeInsets.only(bottom: 8),
-          decoration: BoxDecoration(
-            color: kb.codeBg,
-            borderRadius: kb.borderRadiusSurface,
-            border: Border.all(color: kb.codeHead),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: ExpansionTile(
-            iconColor: kb.codeMuted,
-            collapsedIconColor: kb.codeMuted,
-            title: SelectableText(
-              '${command['command'] ?? '命令'}',
-              style: kb.monoTextStyle(fontSize: 12.5, color: kb.codeFg),
-            ),
-            subtitle: Text(
-              '${const {'running': '执行中', 'completed': '已完成', 'failed': '失败', 'cancelled': '已取消', 'timed_out': '已超时', 'queued': '排队中'}[command['state']] ?? '${command['state'] ?? '未知'}'} · 退出码 ${command['exitCode'] ?? '—'}${command['truncated'] == true ? ' · 已截断' : ''}',
-              style: kb.uiTextStyle(fontSize: 11.5, color: kb.codeMuted),
-            ),
-            children: [
-              if ('${command['stdout'] ?? ''}'.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        '标准输出',
-                        style: kb.uiTextStyle(
-                          fontSize: 11,
-                          color: kb.codeMuted,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      SelectableText(
-                        '${command['stdout']}',
-                        style: kb.monoTextStyle(
-                          fontSize: 12,
-                          height: 1.5,
-                          color: kb.codeFg,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              if ('${command['stderr'] ?? ''}'.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        '标准错误',
-                        style: kb.uiTextStyle(fontSize: 11, color: kb.danger),
-                      ),
-                      const SizedBox(height: 4),
-                      SelectableText(
-                        '${command['stderr']}',
-                        style: kb.monoTextStyle(
-                          fontSize: 12,
-                          height: 1.5,
-                          color: kb.danger,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ),
-    ];
-  }
-
-  Widget _assetRow(
-    Map<String, dynamic> item, {
-    required String subtitle,
-    bool output = false,
+  Widget _buildTerminalCanvas(
+    BuildContext context, {
+    required AgentWorkspaceData view,
   }) {
     final kb = context.kb;
-    final hasAsset = item['assetId'] is String;
-    return SettingsRow(
-      leading: Icon(
-        output ? LucideIcons.fileOutput : LucideIcons.fileText,
-        size: 16,
-        color: output ? kb.primary : kb.fgMuted,
-      ),
-      title: '${item['fileName'] ?? '文件'}',
-      description: subtitle,
-      trailing: hasAsset
-          ? Icon(LucideIcons.chevronRight, size: 15, color: kb.fgFaint)
-          : Text(
-              '暂无附件',
-              style: kb.uiTextStyle(fontSize: 11.5, color: kb.fgFaint),
-            ),
-      onTap: hasAsset ? () => _openAsset(item, output: output) : null,
-    );
-  }
-
-  Future<void> _openAsset(
-    Map<String, dynamic> item, {
-    required bool output,
-  }) async {
-    final path = output ? item['workspacePath'] as String? : null;
-    final originalTask = task;
-    final action = await showDialog<AgentWorkspaceArticleAction>(
-      context: context,
-      builder: (_) => _AssetViewer(
-        repository: repository,
-        item: item,
-        outputPath: path,
-        allowArticleActions: widget.allowArticleActions,
-      ),
-    );
-    if (!mounted || action == null || originalTask == null) return;
-    _finishArticleAction(action, originalTask, item);
-  }
-
-  void _finishArticleAction(
-    AgentWorkspaceArticleAction action,
-    Map<String, dynamic> originalTask,
-    Map<String, dynamic> item,
-  ) {
-    final path = item['workspacePath'];
-    final fileName = item['fileName'];
-    if (path is! String || fileName is! String) return;
-    final latest = current;
-    if (latest == null ||
-        latest.task['id'] != originalTask['id'] ||
-        latest.task['goalRevision'] != originalTask['goalRevision'] ||
-        !latest.outputs.any(
-          (candidate) =>
-              candidate['id'] == item['id'] &&
-              candidate['workspacePath'] == path &&
-              candidate['assetId'] == item['assetId'],
-        )) {
-      setState(() => error = '产物已变更，请刷新工作台后重新选择。');
-      return;
+    if (view.commands.isEmpty) {
+      return const KbEmptyState(icon: LucideIcons.terminal, title: '暂无终端记录');
     }
-    final request = (action: action, workspacePath: path, fileName: fileName);
-    if (widget.onArticleRequest case final handle?) {
-      handle(request);
-    } else {
-      Navigator.of(context).pop<AgentWorkspaceArticleRequest>(request);
-    }
-  }
-}
-
-class _AssetViewer extends StatefulWidget {
-  const _AssetViewer({
-    super.key,
-    required this.repository,
-    required this.item,
-    required this.outputPath,
-    required this.allowArticleActions,
-    this.onArticleAction,
-    this.embedded = false,
-  });
-  final AgentWorkspaceRepository repository;
-  final Map<String, dynamic> item;
-  final String? outputPath;
-  final bool allowArticleActions;
-  final bool embedded;
-  final ValueChanged<AgentWorkspaceArticleAction>? onArticleAction;
-
-  @override
-  State<_AssetViewer> createState() => _AssetViewerState();
-}
-
-class _AssetViewerState extends State<_AssetViewer> {
-  Uint8List? bytes;
-  String? error, actionStatus, decodedText;
-  bool loading = true;
-  bool downloading = false;
-
-  String get _name => '${widget.item['fileName'] ?? ''}'.toLowerCase();
-  String get _mime => '${widget.item['contentType'] ?? ''}'
-      .toLowerCase()
-      .split(';')
-      .first
-      .trim();
-  bool get _image =>
-      ['.png', '.jpg', '.jpeg', '.gif', '.webp'].any(_name.endsWith) ||
-      ['image/png', 'image/jpeg', 'image/gif', 'image/webp'].contains(_mime);
-  bool get _svg => _name.endsWith('.svg') || _mime == 'image/svg+xml';
-  bool get _html =>
-      _name.endsWith('.html') || _name.endsWith('.htm') || _mime == 'text/html';
-
-  String? _decodeText(Uint8List data) {
-    if (_image && !_svg && !_html) return null;
-    try {
-      final text = utf8.decode(data);
-      return text.contains('\u0000') ? null : text;
-    } on FormatException {
-      return null;
-    }
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    setState(() {
-      loading = true;
-      bytes = null;
-      decodedText = null;
-      error = null;
-    });
-    try {
-      if (!workspaceCanPreview(widget.item)) {
-        throw StateError('文件超过 6 MiB 预览上限。');
-      }
-      final value = await widget.repository.asset(widget.item);
-      if (value.length > 6 * 1024 * 1024) throw StateError('文件超过 6 MiB 预览上限。');
-      if (mounted) {
-        setState(() {
-          bytes = value;
-          decodedText = _decodeText(value);
-        });
-      }
-    } catch (e) {
-      if (mounted) setState(() => error = '$e');
-    } finally {
-      if (mounted) setState(() => loading = false);
-    }
-  }
-
-  Future<void> _save() async {
-    if (downloading) return;
-    setState(() => downloading = true);
-    try {
-      final raw = '${widget.item['fileName'] ?? 'download'}';
-      final name = raw.replaceAll(RegExp(r'[\\/\x00-\x1f]'), '_');
-      final location = await getSaveLocation(suggestedName: name);
-      if (location == null) return;
-      final data = bytes ?? await widget.repository.asset(widget.item);
-      await XFile.fromData(data, name: name).saveTo(location.path);
-    } catch (e) {
-      if (mounted) setState(() => error = '保存失败：$e');
-    } finally {
-      if (mounted) setState(() => downloading = false);
-    }
-  }
-
-  Future<void> _copyOutput(String path) async {
-    final text = decodedText;
-    try {
-      await Clipboard.setData(ClipboardData(text: text ?? path));
-      if (mounted) {
-        setState(() => actionStatus = text == null ? '已复制路径' : '已复制内容');
-      }
-    } catch (_) {
-      if (mounted) setState(() => actionStatus = '复制失败，请重试');
-    }
-  }
-
-  Widget _articleMenu() => MenuAnchor(
-    builder: (context, controller, _) => ShadButton(
-      size: ShadButtonSize.sm,
-      onPressed: controller.isOpen ? controller.close : controller.open,
-      leading: const Icon(LucideIcons.filePlus2, size: 14),
-      child: const Text('写入文章'),
-    ),
-    menuChildren: [
-      MenuItemButton(
-        onPressed: () =>
-            _chooseArticleAction(AgentWorkspaceArticleAction.create),
-        child: const Text('作为新文章草稿（进入审批）'),
-      ),
-      MenuItemButton(
-        onPressed: () =>
-            _chooseArticleAction(AgentWorkspaceArticleAction.insert),
-        child: const Text('插入到已有文章（进入审批）'),
-      ),
-    ],
-  );
-
-  void _chooseArticleAction(AgentWorkspaceArticleAction action) {
-    if (!mounted) return;
-    if (widget.onArticleAction case final handle?) {
-      handle(action);
-    } else {
-      Navigator.pop(context, action);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ensureAgentShadTheme(context, child: Builder(builder: _buildBody));
-  }
-
-  Widget _buildBody(BuildContext context) {
-    final kb = context.kb;
-    final preview = loading
-        ? const Center(child: AgentLoadingPlaceholder(lines: 4))
-        : error != null
-        ? SelectableText(
-            error!,
-            style: kb.uiTextStyle(fontSize: 13, color: kb.danger),
-          )
-        : _preview();
-    final actions = <Widget>[
-      TextButton(
-        onPressed: loading || downloading ? null : _save,
-        child: Text(downloading ? '下载中…' : '下载'),
-      ),
-      if (error != null && workspaceCanPreview(widget.item))
-        ShadButton.outline(
-          size: ShadButtonSize.sm,
-          onPressed: downloading ? null : _load,
-          child: const Text('重试预览'),
-        ),
-      if (widget.outputPath case final path? when path.isNotEmpty) ...[
-        if (widget.allowArticleActions && widget.item['fileName'] is String)
-          _articleMenu(),
-        PopupMenuButton<String>(
-          tooltip: '更多产物操作',
-          icon: Icon(LucideIcons.ellipsis, size: 16, color: kb.fgMuted),
-          color: kb.surface,
-          onSelected: (_) => _copyOutput(path),
-          itemBuilder: (_) => [
-            PopupMenuItem(
-              value: 'copy',
-              child: Text(decodedText == null ? '复制工作区路径' : '复制文本内容'),
-            ),
-          ],
-        ),
-      ],
-      if (actionStatus case final status?)
-        Semantics(
-          liveRegion: true,
-          child: Text(
-            status,
-            style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: <Widget>[
+        for (final command in view.commands)
+          _TerminalCommandCard(
+            command: command,
+            initiallyExpanded: view.commands.length <= 2,
           ),
-        ),
-    ];
-    if (widget.embedded) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: Padding(padding: const EdgeInsets.all(12), child: preview),
-          ),
-          Divider(height: 1, color: kb.line),
+        if (view.sandbox.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 4),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            child: Wrap(
-              alignment: WrapAlignment.end,
-              spacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: actions,
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              '沙箱状态：${_sandboxStatusLabel(view.sandbox['status'])} · '
+              '${view.sandbox['allowInternet'] == true ? '已允许联网' : '离线隔离'}',
+              style: kb.uiTextStyle(fontSize: 11.5, color: kb.fgFaint),
             ),
           ),
         ],
-      );
-    }
-    final viewport = MediaQuery.sizeOf(context);
-    return AlertDialog(
-      title: Text('${widget.item['fileName'] ?? '文件'}'),
-      content: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: (viewport.width - 48).clamp(360.0, 720.0),
-          maxHeight: (viewport.height * 0.78).clamp(280.0, 480.0),
-        ),
-        child: SizedBox(
-          width: 720,
-          height: (viewport.height * 0.78).clamp(280.0, 480.0),
-          child: preview,
-        ),
-      ),
-      actions: [
-        ...actions,
-        ShadButton.ghost(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('关闭'),
-        ),
       ],
     );
   }
 
-  Widget _preview() {
-    final data = bytes!;
-    final name = _name;
-    final mime = _mime;
-    if (!_html && (_svg || _image)) {
-      if (_svg && decodedText == null) {
-        return const Center(child: Text('SVG 无法预览，可下载原文件。'));
+  Widget _buildFramedAssetPreview(
+    BuildContext context,
+    Map<String, dynamic> item,
+  ) {
+    final kb = context.kb;
+    if (item['assetId'] is! String) {
+      return const KbEmptyState(icon: LucideIcons.fileX, title: '暂无附件');
+    }
+
+    Widget inner;
+    if (_assetLoading) {
+      inner = const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: AgentLoadingPlaceholder(lines: 4),
+        ),
+      );
+    } else if (_assetError != null) {
+      final canRetry = workspaceCanPreview(item);
+      inner = Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(LucideIcons.circleAlert, size: 22, color: kb.danger),
+              const SizedBox(height: 10),
+              SelectableText(
+                _assetError!,
+                textAlign: TextAlign.center,
+                style: kb.uiTextStyle(fontSize: 13, color: kb.danger),
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
+                children: <Widget>[
+                  if (canRetry)
+                    ShadButton.outline(
+                      size: ShadButtonSize.sm,
+                      onPressed: _assetDownloading
+                          ? null
+                          : () {
+                              if (_loadedAssetKey case final key?) {
+                                unawaited(_loadActiveAsset(item, key));
+                              }
+                            },
+                      child: const Text('重试预览'),
+                    ),
+                  ShadButton.outline(
+                    size: ShadButtonSize.sm,
+                    onPressed: _assetDownloading
+                        ? null
+                        : () => _saveActiveAsset(item),
+                    leading: const Icon(LucideIcons.download, size: 13),
+                    child: Text(_assetDownloading ? '下载中…' : '下载文件'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    } else if (_assetBytes == null) {
+      inner = const Center(child: AgentLoadingPlaceholder(lines: 3));
+    } else {
+      inner = _buildPreviewWidget(item, _assetBytes!, _assetText);
+    }
+
+    return Padding(
+      padding: const EdgeInsets.all(12),
+      child: Container(
+        decoration: BoxDecoration(
+          color: kb.surface,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: kb.line),
+          boxShadow: kb.shadowCard,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: inner,
+      ),
+    );
+  }
+
+  Widget _buildPreviewWidget(
+    Map<String, dynamic> item,
+    Uint8List bytes,
+    String? decodedText,
+  ) {
+    final kb = context.kb;
+    final html = _isHtml(item);
+    final svg = _isSvg(item);
+    final raster = _isRasterImage(item);
+    if (!html && (svg || raster)) {
+      if (svg && decodedText == null) {
+        return Center(
+          child: Text(
+            'SVG 无法预览，可下载原文件。',
+            style: kb.uiTextStyle(fontSize: 13, color: kb.fgMuted),
+          ),
+        );
       }
       return AgentWorkspaceImage(
-        bytes: data,
-        fileName: '${widget.item['fileName'] ?? '图像'}',
-        svgSource: _svg ? decodedText : null,
+        key: ValueKey(_loadedAssetKey),
+        bytes: bytes,
+        fileName: '${item['fileName'] ?? '图像'}',
+        svgSource: svg ? decodedText : null,
+        showSource: svg ? _showSource : null,
+        onShowSourceChanged: svg
+            ? (v) => setState(() => _showSource = v)
+            : null,
+        framed: true,
       );
     }
-    final decoded = decodedText;
-    if (decoded == null) {
-      return const Center(child: Text('此文件类型暂不支持预览，可下载查看。'));
+    if (decodedText == null) {
+      return Center(
+        child: Text(
+          '此文件类型暂不支持预览，可下载查看。',
+          style: kb.uiTextStyle(fontSize: 13, color: kb.fgMuted),
+        ),
+      );
     }
-    if (_html) {
-      return AgentWorkspaceHtml(source: decoded, api: widget.repository.api);
+    if (html) {
+      return AgentWorkspaceHtml(
+        key: ValueKey(_loadedAssetKey),
+        source: decodedText,
+        api: repository.api,
+        showSource: _showSource,
+        onShowSourceChanged: (v) => setState(() => _showSource = v),
+        framed: true,
+      );
     }
-    if (name.endsWith('.md') ||
-        name.endsWith('.markdown') ||
-        mime == 'text/markdown') {
-      return AgentWorkspaceMarkdown(source: decoded);
+    if (_isMarkdown(item)) {
+      return AgentWorkspaceMarkdown(
+        key: ValueKey(_loadedAssetKey),
+        source: decodedText,
+        showSource: _showSource,
+        onShowSourceChanged: (v) => setState(() => _showSource = v),
+        framed: true,
+      );
     }
-    if (name.endsWith('.csv') ||
-        name.endsWith('.tsv') ||
-        mime == 'text/csv' ||
-        mime == 'text/tab-separated-values') {
+    if (_isTable(item)) {
+      final name = _lowerName(item);
+      final mime = _mimeOf(item);
       return AgentWorkspaceTable(
-        source: decoded,
+        key: ValueKey(_loadedAssetKey),
+        source: decodedText,
         tsv: name.endsWith('.tsv') || mime == 'text/tab-separated-values',
+        showSource: _showSource,
+        onShowSourceChanged: (v) => setState(() => _showSource = v),
+        framed: true,
       );
     }
     return AgentWorkspaceSource(
-      source: decoded,
-      fileName: '${widget.item['fileName'] ?? ''}',
+      key: ValueKey(_loadedAssetKey),
+      source: decodedText,
+      fileName: '${item['fileName'] ?? ''}',
+      framed: true,
+    );
+  }
+}
+
+class _CanvasUnderlineTab extends StatefulWidget {
+  const _CanvasUnderlineTab({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_CanvasUnderlineTab> createState() => _CanvasUnderlineTabState();
+}
+
+class _CanvasUnderlineTabState extends State<_CanvasUnderlineTab> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: Container(
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: widget.selected ? kb.primary : Colors.transparent,
+                width: 2,
+              ),
+            ),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            widget.label,
+            style: kb.uiTextStyle(
+              fontSize: 12,
+              fontWeight: widget.selected ? FontWeight.w600 : FontWeight.w400,
+              color: widget.selected
+                  ? kb.fg
+                  : _hovered
+                  ? kb.fg
+                  : kb.fgMuted,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CanvasItemPill extends StatefulWidget {
+  const _CanvasItemPill({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.badge,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final String? badge;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_CanvasItemPill> createState() => _CanvasItemPillState();
+}
+
+class _CanvasItemPillState extends State<_CanvasItemPill> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final bg = widget.selected
+        ? kb.tint
+        : _hovered
+        ? kb.hover
+        : kb.paper;
+    final borderColor = widget.selected
+        ? kb.primary.withValues(alpha: 0.35)
+        : kb.line;
+    final fg = widget.selected ? kb.tintFg : kb.fgMuted;
+
+    return Semantics(
+      button: true,
+      selected: widget.selected,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 196),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: kb.borderRadiusMenuItem,
+              border: Border.all(color: borderColor),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(
+                  widget.icon,
+                  size: 12.5,
+                  color: widget.selected ? kb.primary : kb.fgMuted,
+                ),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    widget.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: kb.uiTextStyle(
+                      fontSize: 11.5,
+                      fontWeight: widget.selected
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                      color: fg,
+                    ),
+                  ),
+                ),
+                if (widget.badge case final badge?) ...<Widget>[
+                  const SizedBox(width: 4),
+                  Text(
+                    badge,
+                    style: kb.monoTextStyle(
+                      fontSize: 10,
+                      color: widget.selected ? kb.tintFg : kb.fgFaint,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FileTreeRow extends StatefulWidget {
+  const _FileTreeRow({
+    required this.icon,
+    required this.label,
+    this.badge,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final String? badge;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_FileTreeRow> createState() => _FileTreeRowState();
+}
+
+class _FileTreeRowState extends State<_FileTreeRow> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 2),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          decoration: BoxDecoration(
+            color: widget.selected
+                ? kb.surface
+                : _hovered
+                ? kb.hover
+                : Colors.transparent,
+            borderRadius: kb.borderRadiusMenuItem,
+            border: widget.selected
+                ? Border.all(color: kb.line)
+                : Border.all(color: Colors.transparent),
+          ),
+          child: Row(
+            children: <Widget>[
+              Icon(
+                widget.icon,
+                size: 13.5,
+                color: widget.selected ? kb.primary : kb.fgMuted,
+              ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: kb.uiTextStyle(
+                    fontSize: 12.5,
+                    fontWeight: widget.selected
+                        ? FontWeight.w600
+                        : FontWeight.w400,
+                    color: widget.selected ? kb.fg : kb.fgMuted,
+                  ),
+                ),
+              ),
+              if (widget.badge case final badge?) ...<Widget>[
+                const SizedBox(width: 4),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: kb.subtle,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    badge,
+                    style: kb.uiTextStyle(fontSize: 10, color: kb.fgMuted),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TerminalCommandCard extends StatefulWidget {
+  const _TerminalCommandCard({
+    required this.command,
+    required this.initiallyExpanded,
+  });
+
+  final Map<String, dynamic> command;
+  final bool initiallyExpanded;
+
+  @override
+  State<_TerminalCommandCard> createState() => _TerminalCommandCardState();
+}
+
+class _TerminalCommandCardState extends State<_TerminalCommandCard> {
+  late bool _expanded = widget.initiallyExpanded;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final command = widget.command;
+    final state = command['state'];
+    final exitCode = command['exitCode'];
+    final stdout = '${command['stdout'] ?? ''}';
+    final stderr = '${command['stderr'] ?? ''}';
+    final hasOutput = stdout.isNotEmpty || stderr.isNotEmpty;
+    final ok =
+        exitCode == 0 ||
+        (exitCode == null && const {'completed', 'succeeded'}.contains(state));
+    final failed =
+        (exitCode is int && exitCode != 0) ||
+        const {'failed', 'timed_out'}.contains(state);
+    final statusLabel =
+        const {
+          'running': '执行中',
+          'completed': '已完成',
+          'succeeded': '已完成',
+          'failed': '失败',
+          'cancelled': '已取消',
+          'timed_out': '已超时',
+          'queued': '排队中',
+        }[state] ??
+        '${state ?? '未知'}';
+    final exitText = exitCode != null ? 'exit $exitCode' : statusLabel;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: kb.codeBg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: kb.codeHead),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          InkWell(
+            onTap: hasOutput
+                ? () => setState(() => _expanded = !_expanded)
+                : null,
+            child: Container(
+              color: kb.codeHead,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(
+                children: <Widget>[
+                  Text(
+                    '\$',
+                    style: kb.monoTextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: kb.codeMuted,
+                    ),
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: SelectableText(
+                      '${command['command'] ?? '命令'}',
+                      style: kb.monoTextStyle(fontSize: 12.5, color: kb.codeFg),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: ok
+                          ? kb.success.withValues(alpha: 0.18)
+                          : failed
+                          ? kb.danger.withValues(alpha: 0.2)
+                          : kb.codeBg,
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                    child: Text(
+                      exitText,
+                      style: kb.monoTextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        color: ok
+                            ? kb.success
+                            : failed
+                            ? kb.danger
+                            : kb.codeMuted,
+                      ),
+                    ),
+                  ),
+                  if (hasOutput) ...<Widget>[
+                    const SizedBox(width: 6),
+                    Icon(
+                      _expanded
+                          ? LucideIcons.chevronDown
+                          : LucideIcons.chevronRight,
+                      size: 14,
+                      color: kb.codeMuted,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          if (_expanded && hasOutput)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  if (stdout.isNotEmpty) ...<Widget>[
+                    Text(
+                      '标准输出',
+                      style: kb.uiTextStyle(fontSize: 11, color: kb.codeMuted),
+                    ),
+                    const SizedBox(height: 4),
+                    SelectableText(
+                      stdout,
+                      style: kb.monoTextStyle(
+                        fontSize: 12,
+                        height: 1.5,
+                        color: kb.codeFg,
+                      ),
+                    ),
+                  ],
+                  if (stderr.isNotEmpty) ...<Widget>[
+                    if (stdout.isNotEmpty) const SizedBox(height: 10),
+                    Text(
+                      '标准错误',
+                      style: kb.uiTextStyle(fontSize: 11, color: kb.danger),
+                    ),
+                    const SizedBox(height: 4),
+                    SelectableText(
+                      stderr,
+                      style: kb.monoTextStyle(
+                        fontSize: 12,
+                        height: 1.5,
+                        color: kb.danger,
+                      ),
+                    ),
+                  ],
+                  if (command['truncated'] == true) ...<Widget>[
+                    const SizedBox(height: 6),
+                    Text(
+                      '输出已截断',
+                      style: kb.uiTextStyle(fontSize: 11, color: kb.codeMuted),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CanvasMenuOption extends StatefulWidget {
+  const _CanvasMenuOption({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_CanvasMenuOption> createState() => _CanvasMenuOptionState();
+}
+
+class _CanvasMenuOptionState extends State<_CanvasMenuOption> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 30),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          decoration: BoxDecoration(
+            color: widget.selected
+                ? kb.tint
+                : _hovered
+                ? kb.hover
+                : Colors.transparent,
+            borderRadius: kb.borderRadiusMenuItem,
+          ),
+          child: Row(
+            children: <Widget>[
+              SizedBox(
+                width: 16,
+                child: widget.selected
+                    ? Icon(LucideIcons.check, size: 13, color: kb.primary)
+                    : null,
+              ),
+              Expanded(
+                child: Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: kb.uiTextStyle(
+                    fontSize: 12.5,
+                    fontWeight: widget.selected
+                        ? FontWeight.w600
+                        : FontWeight.w400,
+                    color: widget.selected ? kb.tintFg : kb.fg,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

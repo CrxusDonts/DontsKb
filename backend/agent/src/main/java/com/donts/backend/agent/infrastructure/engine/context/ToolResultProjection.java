@@ -1,7 +1,7 @@
 package com.donts.backend.agent.infrastructure.engine.context;
 
 import com.donts.backend.agent.application.material.ExecutionResults;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.infrastructure.engine.AgentTool;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -24,7 +24,7 @@ public class ToolResultProjection {
   private final ExecutionResults results;
 
   /** 旧目录没有恢复工具时原样保留；只替换与真实调用配对的旧结果。 */
-  public List<Msg> project(ExecutionLease lease, List<Msg> messages, boolean readerAuthorized) {
+  public List<Msg> project(RunLease lease, List<Msg> messages, boolean readerAuthorized) {
     if (!readerAuthorized) {
       return messages;
     }
@@ -78,7 +78,7 @@ public class ToolResultProjection {
   }
 
   private ToolResultBlock fold(
-      ExecutionLease lease,
+      RunLease lease,
       ToolResultBlock result,
       Map<String, String> calls,
       Set<String> ambiguous,

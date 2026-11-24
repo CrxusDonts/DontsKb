@@ -7,8 +7,8 @@ import static org.mockito.Mockito.*;
 import com.donts.backend.agent.application.sandbox.*;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.*;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import java.time.*;
 import java.util.*;
@@ -20,7 +20,7 @@ class SandboxRunsTest {
   @Test
   void unknownCreationCannotDispatchAgainAndHoldsOwnerSlotUntilVerifiedClosed() {
     var store = mock(SandboxStore.class);
-    var tasks = mock(TaskStore.class);
+    var tasks = mock(TaskFence.class);
     var identity = mock(ExecutionIdentity.class);
     var availability = mock(SandboxAvailability.class);
     var control = mock(SandboxControl.class);
@@ -57,7 +57,7 @@ class SandboxRunsTest {
             control,
             Clock.fixed(Instant.parse("2026-11-14T00:00:00Z"), ZoneOffset.UTC));
     var lease =
-        ExecutionLease.builder()
+        RunLease.builder()
             .ownerId("owner")
             .taskId("task")
             .runId("run")
@@ -115,7 +115,7 @@ class SandboxRunsTest {
         .thenReturn(List.of(new RemoteSandboxRef("orphan-1", "op-orphan", "running")), List.of());
     var runs =
         new SandboxRuns(
-            mock(TaskStore.class),
+            mock(TaskFence.class),
             store,
             mock(ExecutionIdentity.class),
             mock(SandboxAvailability.class),
@@ -150,7 +150,7 @@ class SandboxRunsTest {
             });
     var runs =
         new SandboxRuns(
-            mock(TaskStore.class),
+            mock(TaskFence.class),
             store,
             mock(ExecutionIdentity.class),
             mock(SandboxAvailability.class),
@@ -195,7 +195,7 @@ class SandboxRunsTest {
             List.of());
     var runs =
         new SandboxRuns(
-            mock(TaskStore.class),
+            mock(TaskFence.class),
             store,
             mock(ExecutionIdentity.class),
             mock(SandboxAvailability.class),
@@ -209,7 +209,7 @@ class SandboxRunsTest {
 
   @Test
   void revokedSessionFailsBeforeReservationAndNeverBecomesUnknown() {
-    var tasks = mock(TaskStore.class);
+    var tasks = mock(TaskFence.class);
     var store = mock(SandboxStore.class);
     var identity = mock(ExecutionIdentity.class);
     var control = mock(SandboxControl.class);
@@ -217,12 +217,7 @@ class SandboxRunsTest {
         new SandboxRuns(
             tasks, store, identity, mock(SandboxAvailability.class), control, Clock.systemUTC());
     var lease =
-        ExecutionLease.builder()
-            .ownerId("owner")
-            .taskId("task")
-            .runId("run")
-            .goalRevision(1)
-            .build();
+        RunLease.builder().ownerId("owner").taskId("task").runId("run").goalRevision(1).build();
     assertThatThrownBy(() -> runs.begin(lease)).isInstanceOf(RuntimeException.class);
     verifyNoInteractions(store, control);
   }
@@ -240,7 +235,7 @@ class SandboxRunsTest {
     when(store.find("owner", "run")).thenReturn(Optional.of(run));
     var runs =
         new SandboxRuns(
-            mock(TaskStore.class),
+            mock(TaskFence.class),
             store,
             mock(ExecutionIdentity.class),
             mock(SandboxAvailability.class),
@@ -265,7 +260,7 @@ class SandboxRunsTest {
     when(store.find("owner", "run")).thenReturn(Optional.of(run));
     var runs =
         new SandboxRuns(
-            mock(TaskStore.class),
+            mock(TaskFence.class),
             store,
             mock(ExecutionIdentity.class),
             mock(SandboxAvailability.class),
@@ -304,7 +299,7 @@ class SandboxRunsTest {
     when(store.save(any(), anyLong())).thenReturn(true);
     var runs =
         new SandboxRuns(
-            mock(TaskStore.class),
+            mock(TaskFence.class),
             store,
             mock(ExecutionIdentity.class),
             mock(SandboxAvailability.class),
@@ -329,7 +324,7 @@ class SandboxRunsTest {
     when(store.find("owner", "run")).thenReturn(Optional.of(run));
     var runs =
         new SandboxRuns(
-            mock(TaskStore.class),
+            mock(TaskFence.class),
             store,
             mock(ExecutionIdentity.class),
             mock(SandboxAvailability.class),
@@ -345,7 +340,7 @@ class SandboxRunsTest {
   @Test
   void taskBudgetDeadlineIsNotTruncatedToInitialSandboxTtl() throws Exception {
     var store = mock(SandboxStore.class);
-    var tasks = mock(TaskStore.class);
+    var tasks = mock(TaskFence.class);
     var identity = mock(ExecutionIdentity.class);
     var availability = mock(SandboxAvailability.class);
     when(tasks.fenced(any(), any())).thenAnswer(c -> ((Supplier<?>) c.getArgument(1)).get());
@@ -364,7 +359,7 @@ class SandboxRunsTest {
             mock(SandboxControl.class),
             Clock.fixed(instant, ZoneOffset.UTC));
     var lease =
-        ExecutionLease.builder()
+        RunLease.builder()
             .ownerId("owner")
             .taskId("task")
             .runId("run")
@@ -380,7 +375,7 @@ class SandboxRunsTest {
   @Test
   void nearingExpiryRenewsOnlyOriginalInstanceAndFencesPersistedDeadline() {
     var store = mock(SandboxStore.class);
-    var tasks = mock(TaskStore.class);
+    var tasks = mock(TaskFence.class);
     var identity = mock(ExecutionIdentity.class);
     var control = mock(SandboxControl.class);
     var now = Instant.parse("2026-11-15T00:10:00Z");
@@ -414,7 +409,7 @@ class SandboxRunsTest {
             control,
             Clock.fixed(now, ZoneOffset.UTC));
     var lease =
-        ExecutionLease.builder()
+        RunLease.builder()
             .ownerId("owner")
             .taskId("task")
             .runId("run")
@@ -430,7 +425,7 @@ class SandboxRunsTest {
   @Test
   void revokedDuringRenewalCannotPublishNewDeadline() {
     var store = mock(SandboxStore.class);
-    var tasks = mock(TaskStore.class);
+    var tasks = mock(TaskFence.class);
     var identity = mock(ExecutionIdentity.class);
     var control = mock(SandboxControl.class);
     var now = Instant.parse("2026-11-15T00:10:00Z");
@@ -463,7 +458,7 @@ class SandboxRunsTest {
             control,
             Clock.fixed(now, ZoneOffset.UTC));
     var lease =
-        ExecutionLease.builder()
+        RunLease.builder()
             .ownerId("owner")
             .taskId("task")
             .runId("run")
@@ -478,7 +473,7 @@ class SandboxRunsTest {
   @Test
   void reconnectDeadlineMustBeFencedAndPersistedForSameInstance() {
     var store = mock(SandboxStore.class);
-    var tasks = mock(TaskStore.class);
+    var tasks = mock(TaskFence.class);
     var identity = mock(ExecutionIdentity.class);
     var now = Instant.parse("2026-11-15T00:10:00Z");
     var run =
@@ -510,7 +505,7 @@ class SandboxRunsTest {
             mock(SandboxControl.class),
             Clock.fixed(now, ZoneOffset.UTC));
     var lease =
-        ExecutionLease.builder()
+        RunLease.builder()
             .ownerId("owner")
             .taskId("task")
             .runId("run")
@@ -532,7 +527,7 @@ class SandboxRunsTest {
   @Test
   void closeRetriesIfConcurrentRenewalWinsTheRevisionRace() {
     var store = mock(SandboxStore.class);
-    var tasks = mock(TaskStore.class);
+    var tasks = mock(TaskFence.class);
     var identity = mock(ExecutionIdentity.class);
     var control = mock(SandboxControl.class);
     var now = Instant.parse("2026-11-15T00:10:00Z");
@@ -583,7 +578,7 @@ class SandboxRunsTest {
   @Test
   void lateRenewalCannotPublishAfterCloseEvenWhenRemoteIgnoresInterrupt() throws Exception {
     var store = mock(SandboxStore.class);
-    var tasks = mock(TaskStore.class);
+    var tasks = mock(TaskFence.class);
     var identity = mock(ExecutionIdentity.class);
     var control = mock(SandboxControl.class);
     var now = Instant.parse("2026-11-15T00:10:00Z");
@@ -641,7 +636,7 @@ class SandboxRunsTest {
             control,
             Clock.fixed(now, ZoneOffset.UTC));
     var lease =
-        ExecutionLease.builder()
+        RunLease.builder()
             .ownerId("owner")
             .taskId("task")
             .runId("run")

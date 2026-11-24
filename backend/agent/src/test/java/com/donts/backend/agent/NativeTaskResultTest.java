@@ -3,7 +3,9 @@ package com.donts.backend.agent;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.execution.dto.EngineRunResult;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.StreamSink;
 import com.donts.backend.agent.infrastructure.engine.AgentScopeEngine;
 import io.agentscope.core.event.AgentResultEvent;
 import io.agentscope.core.message.Msg;
@@ -30,10 +32,10 @@ class NativeTaskResultTest {
                     engine,
                     "consume",
                     event,
-                    ExecutionLease.builder().build(),
-                    null,
+                    RunLease.builder().build(),
+                    mock(StreamSink.class),
                     output,
-                    new AtomicBoolean(),
+                    new AtomicReference<EngineRunResult.PausedForDecision>(),
                     new AtomicBoolean()))
         .isInstanceOf(IllegalStateException.class);
     assertThat(output.get()).isNull();
@@ -53,10 +55,10 @@ class NativeTaskResultTest {
         engine,
         "consume",
         event,
-        ExecutionLease.builder().build(),
-        null,
+        RunLease.builder().build(),
+        mock(StreamSink.class),
         output,
-        new AtomicBoolean(),
+        new AtomicReference<EngineRunResult.PausedForDecision>(),
         new AtomicBoolean());
     assertThat(output).hasValue("complete");
   }

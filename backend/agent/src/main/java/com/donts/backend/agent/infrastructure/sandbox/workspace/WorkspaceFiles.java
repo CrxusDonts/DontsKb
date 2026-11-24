@@ -2,11 +2,12 @@ package com.donts.backend.agent.infrastructure.sandbox.workspace;
 
 import com.donts.backend.agent.application.material.MaterialContentReader;
 import com.donts.backend.agent.application.material.dto.*;
+import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceInputNaming;
 import com.donts.backend.agent.application.sandbox.port.SandboxStore;
 import com.donts.backend.agent.application.task.dto.*;
-import com.donts.backend.agent.application.task.port.FencedTaskMaterials;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.infrastructure.sandbox.FencedSandbox;
 import com.donts.backend.asset.api.*;
@@ -72,8 +73,11 @@ public class WorkspaceFiles {
   /** 输入存证也按产品目录幂等保存。 */
   private final ObjectProvider<AssetUploadApi> uploads;
 
-  /** 当前任务围栏与冻结材料。 */
-  private final FencedTaskMaterials tasks;
+  /** 当前任务租约围栏。 */
+  private final TaskFence fence;
+
+  /** 任务冻结材料存储。 */
+  private final TaskMaterialStore materialStore;
 
   /** 内联/附件材料的统一校验。 */
   private final MaterialContentReader materials;
@@ -86,13 +90,15 @@ public class WorkspaceFiles {
       SandboxStore options,
       ObjectProvider<AssetApi> assets,
       ObjectProvider<AssetUploadApi> uploads,
-      FencedTaskMaterials tasks,
+      TaskFence fence,
+      TaskMaterialStore materialStore,
       MaterialContentReader materials,
       ObjectProvider<KnowledgeApi> knowledge) {
     this.options = options;
     this.assets = assets;
     this.uploads = uploads;
-    this.tasks = tasks;
+    this.fence = fence;
+    this.materialStore = materialStore;
     this.materials = materials;
     this.knowledge = knowledge;
   }
@@ -101,17 +107,18 @@ public class WorkspaceFiles {
       SandboxStore options,
       ObjectProvider<AssetApi> assets,
       ObjectProvider<AssetUploadApi> uploads,
-      FencedTaskMaterials tasks,
+      TaskFence fence,
+      TaskMaterialStore materialStore,
       MaterialContentReader materials) {
-    this(options, assets, uploads, tasks, materials, null);
+    this(options, assets, uploads, fence, materialStore, materials, null);
   }
 
-  public ExecutionInputs inputs(ExecutionLease lease) {
+  public ExecutionInputs inputs(RunLease lease) {
     return options.options(lease.ownerId(), lease.taskId());
   }
 
-  public Set<String> importInputs(ExecutionLease lease, FencedSandbox sandbox) throws Exception {
-    tasks.fenced(lease, () -> null);
+  public Set<String> importInputs(RunLease lease, FencedSandbox sandbox) throws Exception {
+    fence.fenced(lease, () -> null);
     ExecutionInputs context = inputs(lease);
     List<Map<String, Object>> manifest = new ArrayList<>();
     Set<String> projectedMaterialIds = new LinkedHashSet<>();
@@ -119,7 +126,7 @@ public class WorkspaceFiles {
     Set<String> usedMaterialNames = new HashSet<>();
     List<WorkspaceFile> batch = new ArrayList<>();
     long[] total = {0L};
-    for (MaterialView material : tasks.materialViews(lease)) {
+    for (MaterialView material : materialStore.materialViews(lease)) {
       Map<String, Object> entry = projectMaterial(lease, material, usedMaterialNames, total, batch);
       manifest.add(entry);
       projectedMaterialIds.add(material.id());
@@ -153,13 +160,13 @@ public class WorkspaceFiles {
    * 将任务中途新读取并冻结的文章/收集材料及其内嵌图片增量同步到运行中的沙箱 inputs/ 目录。
    */
   public List<Map<String, Object>> syncMaterials(
-      ExecutionLease lease,
+      RunLease lease,
       FencedSandbox sandbox,
       Set<String> projectedMaterialIds,
       Collection<String> filterIds)
       throws Exception {
-    tasks.fenced(lease, () -> null);
-    List<MaterialView> allMaterials = tasks.materialViews(lease);
+    fence.fenced(lease, () -> null);
+    List<MaterialView> allMaterials = materialStore.materialViews(lease);
     Set<String> filter = filterIds == null || filterIds.isEmpty() ? null : new HashSet<>(filterIds);
     List<MaterialView> pending =
         allMaterials.stream()
@@ -202,7 +209,7 @@ public class WorkspaceFiles {
   }
 
   private long estimateProjectedBytes(
-      ExecutionLease lease, List<MaterialView> allMaterials, Set<String> projectedMaterialIds) {
+      RunLease lease, List<MaterialView> allMaterials, Set<String> projectedMaterialIds) {
     long bytes = 0L;
     for (MaterialView material : allMaterials) {
       if (projectedMaterialIds.contains(material.id())) {
@@ -229,7 +236,7 @@ public class WorkspaceFiles {
   }
 
   private List<Map<String, Object>> describeDocumentImages(
-      ExecutionLease lease, String documentId, String materialSandboxPath) {
+      RunLease lease, String documentId, String materialSandboxPath) {
     KnowledgeApi knowledgeApi = knowledge == null ? null : knowledge.getIfAvailable();
     AssetApi assetApi = assets.getIfAvailable();
     if (knowledgeApi == null || assetApi == null) {
@@ -277,7 +284,7 @@ public class WorkspaceFiles {
   }
 
   private byte[] buildManifestBytes(
-      ExecutionLease lease, List<MaterialView> allMaterials, Set<String> projectedMaterialIds) {
+      RunLease lease, List<MaterialView> allMaterials, Set<String> projectedMaterialIds) {
     List<Map<String, Object>> manifest = new ArrayList<>();
     Set<String> usedMaterialNames = new HashSet<>();
     for (MaterialView material : allMaterials) {
@@ -340,12 +347,13 @@ public class WorkspaceFiles {
   }
 
   private Map<String, Object> projectMaterial(
-      ExecutionLease lease,
+      RunLease lease,
       MaterialView material,
       Set<String> usedMaterialNames,
       long[] total,
       List<WorkspaceFile> batch) {
-    MaterialContent frozen = tasks.readMaterial(lease.ownerId(), lease.taskId(), material.id());
+    MaterialContent frozen =
+        materialStore.readMaterial(lease.ownerId(), lease.taskId(), material.id());
     byte[] bytes = materials.content(lease.ownerId(), frozen).getBytes(StandardCharsets.UTF_8);
     total[0] += bytes.length;
     limit(total[0]);
@@ -380,7 +388,7 @@ public class WorkspaceFiles {
   }
 
   private List<Map<String, Object>> projectDocumentImages(
-      ExecutionLease lease,
+      RunLease lease,
       String documentId,
       String materialSandboxPath,
       long[] total,
@@ -469,7 +477,7 @@ public class WorkspaceFiles {
   }
 
   private void recordInput(
-      ExecutionLease lease, String id, String path, byte[] bytes, List<WorkspaceFile> batch) {
+      RunLease lease, String id, String path, byte[] bytes, List<WorkspaceFile> batch) {
     String operation =
         UUID.nameUUIDFromBytes(
                 (lease.taskId() + ":" + id + ":" + ContentDigests.sha256(bytes))
@@ -489,7 +497,7 @@ public class WorkspaceFiles {
         "content",
         MediaType.APPLICATION_OCTET_STREAM_VALUE,
         bytes);
-    tasks.fenced(lease, () -> null);
+    fence.fenced(lease, () -> null);
     batch.add(new WorkspaceFile(INPUTS_PREFIX + path, bytes));
   }
 

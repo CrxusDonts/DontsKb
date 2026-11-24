@@ -3,7 +3,7 @@ package com.donts.backend.agent.application.content.artifact;
 import com.donts.backend.agent.application.content.ModelReferences;
 import com.donts.backend.agent.application.content.artifact.dto.*;
 import com.donts.backend.agent.application.content.dto.ModelReference;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.knowledge.api.draft.DraftIssue;
@@ -15,13 +15,23 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class ModelArtifactReferences {
+  /** 作品引用类型标识。 */
+  private static final String KIND_ARTIFACT = "artifact";
+
+  /** 作品引用字段名。 */
+  private static final String FIELD_ARTIFACT_REF = "artifactRef";
+
+  /** 作品实体标识字段名。 */
+  private static final String FIELD_ARTIFACT_ID = "artifactId";
+
   /** 协作依赖 references。 */
   private final ModelReferences references;
 
   /** 协作依赖 artifacts。 */
   private final DocumentArtifacts artifacts;
 
-  public Object resolve(ExecutionLease lease, Object input) {
+  /** 递归解析输入结构中的作品引用占位符，将其替换为当前目标下已就绪的作品实体标识。 */
+  public Object resolve(RunLease lease, Object input) {
     if (input instanceof List<?> list) {
       return list.stream().map(item -> resolve(lease, item)).toList();
     }
@@ -30,16 +40,17 @@ public class ModelArtifactReferences {
     }
     Map<String, Object> result = new LinkedHashMap<>();
     boolean placeholder =
-        "artifact".equals(map.get("type")) || "replace_artifact".equals(map.get("type"));
+        KIND_ARTIFACT.equals(map.get("type")) || "replace_artifact".equals(map.get("type"));
     if (placeholder) {
-      if (map.containsKey("artifactId")
-          || !(map.get("artifactRef") instanceof String ref)
+      // 1. 禁止模型绕过引用直接传入 artifactId，强制校验不透明引用对应的 READY 精确版本。
+      if (map.containsKey(FIELD_ARTIFACT_ID)
+          || !(map.get(FIELD_ARTIFACT_REF) instanceof String ref)
           || ref.isBlank()) {
         throw invalid();
       }
       ModelReference resolved;
       try {
-        resolved = references.resolve(lease, ref, "artifact");
+        resolved = references.resolve(lease, ref, KIND_ARTIFACT);
       } catch (BusinessException failure) {
         if (failure.getCode() != ErrorCode.NOT_FOUND) {
           throw failure;
@@ -56,13 +67,14 @@ public class ModelArtifactReferences {
                           && a.state() == ArtifactState.READY)
               .findFirst()
               .orElseThrow(ModelArtifactReferences::invalid);
-      result.put("artifactId", artifact.id());
+      result.put(FIELD_ARTIFACT_ID, artifact.id());
     }
+    // 2. 透传其余字段并移除已被替换的 artifactRef 占位键。
     for (Map.Entry<?, ?> entry : map.entrySet()) {
       if (!(entry.getKey() instanceof String key)) {
         throw invalid();
       }
-      if (placeholder && key.equals("artifactRef")) {
+      if (placeholder && key.equals(FIELD_ARTIFACT_REF)) {
         continue;
       }
       result.put(key, resolve(lease, entry.getValue()));

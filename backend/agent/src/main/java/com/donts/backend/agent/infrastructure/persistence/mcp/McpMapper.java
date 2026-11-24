@@ -3,13 +3,16 @@ package com.donts.backend.agent.infrastructure.persistence.mcp;
 import com.donts.backend.agent.application.mcp.dto.McpConnectionData;
 import com.donts.backend.agent.application.mcp.dto.McpGrantView;
 import com.donts.backend.agent.application.mcp.dto.McpScope;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import java.util.List;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
+/**
+ * MCP 连接、设备授权与调用审计 MyBatis Mapper。
+ */
 @Mapper
 public interface McpMapper {
   /**
@@ -83,20 +86,14 @@ public interface McpMapper {
 
   @Insert(
       "INSERT INTO agent_mcp_calls(id,task_id,run_id,owner_id,goal_revision,call_id,connection_id,tool_name,status,input_hash) VALUES(#{id},#{lease.taskId},#{lease.runId},#{lease.ownerId},#{lease.goalRevision},#{call},#{connection},#{tool},'started',#{hash}) ON CONFLICT(task_id,goal_revision,call_id) DO NOTHING")
-  void begin(
-      String id, ExecutionLease lease, String call, String connection, String tool, String hash);
+  void begin(String id, RunLease lease, String call, String connection, String tool, String hash);
 
   @Select(
       "SELECT input_hash FROM agent_mcp_calls WHERE owner_id=#{lease.ownerId} AND task_id=#{lease.taskId} AND goal_revision=#{lease.goalRevision} AND call_id=#{call}")
-  String callHash(ExecutionLease lease, String call);
+  String callHash(RunLease lease, String call);
 
   @Update(
       "UPDATE agent_mcp_calls SET status=#{status},result_hash=#{digest},updated_at=clock_timestamp() WHERE owner_id=#{lease.ownerId} AND task_id=#{lease.taskId} AND goal_revision=#{lease.goalRevision} AND call_id=#{call} AND connection_id=#{connection} AND tool_name=#{tool}")
   int audit(
-      ExecutionLease lease,
-      String call,
-      String connection,
-      String tool,
-      String status,
-      String digest);
+      RunLease lease, String call, String connection, String tool, String status, String digest);
 }

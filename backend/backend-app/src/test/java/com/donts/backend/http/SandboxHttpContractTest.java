@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import com.donts.backend.agent.application.conversation.ConversationMessageService;
 import com.donts.backend.agent.application.sandbox.port.SandboxAvailability;
 import com.donts.backend.agent.application.task.AgentService;
 import com.donts.backend.agent.interfaces.http.conversation.AgentController;
@@ -28,6 +29,7 @@ class SandboxHttpContractTest {
   final com.donts.backend.agent.application.task.ExecutionPolicies executionPolicies =
       mock(com.donts.backend.agent.application.task.ExecutionPolicies.class);
   final AgentService agent = mock(AgentService.class);
+  final ConversationMessageService messages = mock(ConversationMessageService.class);
   final MockMvc mvc;
 
   SandboxHttpContractTest() {
@@ -47,7 +49,7 @@ class SandboxHttpContractTest {
                     factory.getBeanProvider(AssetUploadApi.class),
                     factory.getBeanProvider(AssetMaintenanceApi.class),
                     executionPolicies),
-                new AgentController(agent))
+                new AgentController(agent, messages))
             .setMessageConverters(new JacksonJsonHttpMessageConverter(JsonUtils.sharedMapper()))
             .setControllerAdvice(new ApiErrors(), new RequestBodyLimit())
             .build();
@@ -56,14 +58,14 @@ class SandboxHttpContractTest {
   @Test
   void retiredClientSandboxSwitchIsRejectedWithoutCompatibilityConversion() throws Exception {
     mvc.perform(
-            post("/api/v1/agent/conversations/" + UUID.randomUUID() + "/tasks")
+            post("/api/v1/agent/conversations/" + UUID.randomUUID() + "/messages")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     "{\"operationId\":\""
                         + UUID.randomUUID()
-                        + "\",\"goal\":\"画图\",\"sandbox\":{\"enabled\":true}}"))
+                        + "\",\"content\":\"画图\",\"sandbox\":{\"enabled\":true}}"))
         .andExpect(status().isBadRequest());
-    verifyNoInteractions(agent);
+    verifyNoInteractions(messages);
   }
 
   @Test
@@ -100,32 +102,30 @@ class SandboxHttpContractTest {
   @Test
   void sandboxFieldsAreStrictAndExplicitAdmissionIsPassedToApplication() throws Exception {
     mvc.perform(
-            post("/api/v1/agent/conversations/test/tasks")
+            post("/api/v1/agent/conversations/test/messages")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     "{\"operationId\":\""
                         + UUID.randomUUID()
-                        + "\",\"goal\":\"compute\",\"executionInputs\":{\"shell\":\"host\"}}"))
+                        + "\",\"content\":\"compute\",\"executionInputs\":{\"shell\":\"host\"}}"))
         .andExpect(status().isBadRequest());
-    verifyNoInteractions(agent);
+    verifyNoInteractions(messages);
     mvc.perform(
-            post("/api/v1/agent/conversations/test/tasks")
+            post("/api/v1/agent/conversations/test/messages")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     "{\"operationId\":\""
                         + UUID.randomUUID()
-                        + "\",\"goal\":\"compute\",\"executionInputs\":{},\"skillIds\":[\"builtin:data-analysis-chart\"]}"))
-        .andExpect(status().isAccepted());
-    verify(agent)
-        .submit(
-            eq("test"),
-            any(),
-            eq("compute"),
-            isNull(),
-            isNull(),
-            argThat(options -> options.inputAssetIds().isEmpty()),
-            isNull(),
-            isNull(),
-            eq(List.of("builtin:data-analysis-chart")));
+                        + "\",\"content\":\"compute\",\"executionInputs\":{},\"skillIds\":[\"builtin:data-analysis-chart\"]}"))
+        .andExpect(status().isOk());
+    verify(messages)
+        .postMessage(
+            argThat(
+                cmd ->
+                    "test".equals(cmd.conversationId())
+                        && "compute".equals(cmd.content())
+                        && cmd.executionInputs() != null
+                        && cmd.executionInputs().inputAssetIds().isEmpty()
+                        && List.of("builtin:data-analysis-chart").equals(cmd.skillIds())));
   }
 }

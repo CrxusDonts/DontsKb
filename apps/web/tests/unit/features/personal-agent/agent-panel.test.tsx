@@ -24,11 +24,15 @@ it('expands with the same c and closes the panel', () => {
   expect(navigate).toHaveBeenCalledWith({ to: '/agent', search: { c: 'shared' } });
   expect(close).toHaveBeenCalledOnce();
 });
-it('switches recent conversations from the header menu', async () => {
+it('switches recent conversations from the header menu and starts a new conversation from the header button', async () => {
+  select.mockClear();
   render(<AgentPanel onClose={vi.fn()} />);
   fireEvent.pointerDown(screen.getByRole('button', { name: /共享会话/ }), { button: 0, ctrlKey: false });
   fireEvent.click(await screen.findByRole('menuitem', { name: '最近会话' }));
   expect(select).toHaveBeenCalledWith('recent');
+
+  fireEvent.click(screen.getByRole('button', { name: '新对话' }));
+  expect(select).toHaveBeenCalledWith(null);
 });
 it('handles global command J while ignoring composing events', () => {
   const toggle = vi.fn();

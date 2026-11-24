@@ -16,10 +16,10 @@ import com.donts.backend.agent.application.content.artifact.port.*;
 import com.donts.backend.agent.application.content.dto.*;
 import com.donts.backend.agent.application.content.port.DocumentCandidateStore;
 import com.donts.backend.agent.application.material.MaterialContentReader;
+import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.task.CorrectionProgress;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
-import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.infrastructure.content.render.RenderStage;
 import com.donts.backend.agent.infrastructure.content.source.NativeArtifactSources;
 import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools;
@@ -48,8 +48,8 @@ import org.junit.jupiter.api.Test;
 import reactor.core.scheduler.Schedulers;
 
 class SandboxDocumentBridgeTest {
-  static final ExecutionLease LEASE =
-      ExecutionLease.builder()
+  static final RunLease LEASE =
+      RunLease.builder()
           .ownerId("00000000-0000-4000-8000-000000000001")
           .conversationId("00000000-0000-4000-8000-000000000002")
           .taskId("00000000-0000-4000-8000-000000000003")
@@ -62,7 +62,7 @@ class SandboxDocumentBridgeTest {
   void imageArtifactValidatesBytesUploadsPrivateAssetAndProducesNativeAssetImageNode()
       throws Exception {
     var store = mock(DocumentArtifactStore.class);
-    var tasks = mock(TaskStore.class);
+    var tasks = mock(TaskFence.class);
     var upload = mock(AssetUploadApi.class);
     var renderer = mock(ArtifactRenderer.class);
     when(tasks.fenced(any(), any())).thenAnswer(c -> ((Supplier<?>) c.getArgument(1)).get());
@@ -98,7 +98,7 @@ class SandboxDocumentBridgeTest {
             .fileName("trend.png")
             .imageBytes(png)
             .build();
-    DocumentArtifact ready = artifacts.prepareV2(LEASE, "call-img-1", validCmd);
+    DocumentArtifact ready = artifacts.prepare(LEASE, "call-img-1", validCmd);
     assertThat(ready.state()).isEqualTo(ArtifactState.READY);
     assertThat(ready.sourceAssetId()).isEqualTo("11111111-1111-4111-8111-111111111111");
     assertThat(ready.node()).containsEntry("type", "assetImage");
@@ -117,7 +117,7 @@ class SandboxDocumentBridgeTest {
             .fileName("bad.png")
             .imageBytes("not-a-png".getBytes(StandardCharsets.UTF_8))
             .build();
-    DocumentArtifact invalid = artifacts.prepareV2(LEASE, "call-img-bad", invalidCmd);
+    DocumentArtifact invalid = artifacts.prepare(LEASE, "call-img-bad", invalidCmd);
     assertThat(invalid.state()).isEqualTo(ArtifactState.INVALID);
     verify(upload, times(1)).uploadOnce(any(), any(), any(), any(), any());
   }
@@ -125,7 +125,7 @@ class SandboxDocumentBridgeTest {
   @Test
   void htmlArtifactViaSandboxPathRendersPlaywrightScreenshotWhenSupported() throws Exception {
     var store = mock(DocumentArtifactStore.class);
-    var tasks = mock(TaskStore.class);
+    var tasks = mock(TaskFence.class);
     var upload = mock(AssetUploadApi.class);
     var renderer = mock(ArtifactRenderer.class);
     when(tasks.fenced(any(), any())).thenAnswer(c -> ((Supplier<?>) c.getArgument(1)).get());
@@ -196,6 +196,7 @@ class SandboxDocumentBridgeTest {
             mock(BlockSources.class),
             mock(MaterialContentReader.class),
             tasks,
+            mock(TaskMaterialStore.class),
             Schedulers.immediate(),
             visuals,
             refs,
@@ -263,7 +264,7 @@ class SandboxDocumentBridgeTest {
             });
 
     var capturedCommand = new AtomicReference<CandidateCommand>();
-    when(candidates.prepareV2(eq(LEASE), anyString(), any()))
+    when(candidates.prepare(eq(LEASE), anyString(), any()))
         .thenAnswer(
             inv -> {
               CandidateCommand cmd = inv.getArgument(2);

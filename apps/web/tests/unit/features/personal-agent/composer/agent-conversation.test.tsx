@@ -550,3 +550,39 @@ it('tracks explicit selection replacement metadata separately from manual quote 
   expect(screen.getByRole('textbox', { name: '给 Agent 发送消息' })).toBeVisible();
   expect(screen.getByRole('button', { name: '总结这个页面' })).toBeVisible();
 });
+
+it('uses generous bottom clearance and >140px threshold before showing the jump-to-latest pill', () => {
+  const agent = {
+    owner: 'owner',
+    origin: 'http://localhost:5174',
+    conversationId: 'scroll-conv',
+    snapshot: { conversation: { id: 'scroll-conv' }, tasks: [{ id: 't-1', status: 'completed', goal: 'hi' }] },
+    catalog: {
+      data: {
+        revision: 1,
+        defaultSource: 'personal',
+        defaultProfileId: 'm',
+        items: [{ id: 'm', name: 'M', enabled: true, archived: false }],
+      },
+    },
+    conversationModel: { data: null },
+    send: vi.fn(),
+    busy: false,
+  };
+  render(<AgentConversation layout="page" agent={agent as unknown as ReturnType<typeof usePersonalAgent>} />);
+  const log = screen.getByRole('log', { name: 'Agent 对话' });
+  expect(log).toHaveClass('pb-24');
+  Object.defineProperties(log, {
+    scrollHeight: { configurable: true, value: 1000 },
+    clientHeight: { configurable: true, value: 300 },
+  });
+  // 100px from bottom (<= 140px) stays quiet
+  log.scrollTop = 600;
+  fireEvent.scroll(log);
+  expect(screen.queryByRole('button', { name: '回到最新' })).not.toBeInTheDocument();
+
+  // 200px from bottom (> 140px) reveals the pill
+  log.scrollTop = 500;
+  fireEvent.scroll(log);
+  expect(screen.getByRole('button', { name: '回到最新' })).toBeVisible();
+});

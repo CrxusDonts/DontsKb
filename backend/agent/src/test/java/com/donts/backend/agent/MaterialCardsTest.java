@@ -12,7 +12,7 @@ import com.donts.backend.agent.application.material.dto.MaterialCardKind;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialPage;
 import com.donts.backend.agent.application.material.dto.MaterialView;
-import com.donts.backend.agent.application.task.port.TaskMaterialContext;
+import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.infrastructure.persistence.material.MaterialRow;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetUploadApi;
@@ -159,7 +159,7 @@ class MaterialCardsTest {
             mock(KnowledgeApi.class),
             captures,
             new MaterialContentReader(assets),
-            mock(TaskMaterialContext.class),
+            mock(TaskMaterialStore.class),
             uploads);
 
     MaterialContent frozen = materials.freeze("owner-1", "capture:cap-rich-1");

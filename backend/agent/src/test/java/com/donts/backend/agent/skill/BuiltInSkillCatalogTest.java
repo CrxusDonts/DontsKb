@@ -6,6 +6,7 @@ import com.donts.backend.agent.application.skill.BuiltInSkillCatalog;
 import com.donts.backend.agent.application.skill.dto.AgentSkillDetail;
 import com.donts.backend.agent.application.skill.dto.AgentSkillFile;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
+import com.donts.backend.agent.infrastructure.skill.AgentScopeSkillMarkdownParser;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -13,7 +14,7 @@ import org.junit.jupiter.api.Test;
 class BuiltInSkillCatalogTest {
   @Test
   void loadsAllThreeBuiltInSkillsDeterministicallyWithValidContentAndFiles() {
-    BuiltInSkillCatalog catalog = new BuiltInSkillCatalog();
+    BuiltInSkillCatalog catalog = new BuiltInSkillCatalog(new AgentScopeSkillMarkdownParser());
     List<AgentSkillDetail> all = catalog.all();
 
     assertThat(all)

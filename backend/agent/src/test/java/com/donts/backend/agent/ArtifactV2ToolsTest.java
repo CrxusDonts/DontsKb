@@ -13,9 +13,10 @@ import com.donts.backend.agent.application.content.artifact.dto.ArtifactState;
 import com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact;
 import com.donts.backend.agent.application.content.dto.ModelReference;
 import com.donts.backend.agent.application.material.MaterialContentReader;
+import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.task.CorrectionProgress;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactVisuals;
 import com.donts.backend.agent.infrastructure.engine.contentedit.BlockSourceTool;
@@ -33,7 +34,7 @@ class ArtifactV2ToolsTest {
     var refs = mock(ModelReferences.class);
     var artifacts = mock(DocumentArtifacts.class);
     var visuals = mock(ArtifactVisuals.class);
-    var lease = ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
+    var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     var ref =
         ModelReference.builder()
             .ref("opaque")
@@ -55,7 +56,7 @@ class ArtifactV2ToolsTest {
             .state(ArtifactState.READY)
             .pages(List.of(new ArtifactPage("Mermaid", "png", 1, 1)))
             .build();
-    when(artifacts.prepareV2(eq(lease), eq("call"), any())).thenReturn(ready);
+    when(artifacts.prepare(eq(lease), eq("call"), any())).thenReturn(ready);
     var image =
         ImageBlock.builder()
             .source(new Base64Source("image/png", "iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB"))
@@ -81,7 +82,7 @@ class ArtifactV2ToolsTest {
     var refs = mock(ModelReferences.class);
     var artifacts = mock(DocumentArtifacts.class);
     var progress = mock(CorrectionProgress.class);
-    var lease = ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
+    var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     var issue = new DraftIssue("bad", "/source", "bad", null, Map.of());
     var current =
         DocumentArtifact.builder()
@@ -93,7 +94,7 @@ class ArtifactV2ToolsTest {
             .state(ArtifactState.INVALID)
             .issues(List.of(issue))
             .build();
-    when(artifacts.prepareV2(eq(lease), eq("call"), any())).thenReturn(current);
+    when(artifacts.prepare(eq(lease), eq("call"), any())).thenReturn(current);
     when(artifacts.inspect(lease, "id")).thenReturn(current);
     var ref =
         ModelReference.builder()
@@ -131,7 +132,7 @@ class ArtifactV2ToolsTest {
     var refs = mock(ModelReferences.class);
     var artifacts = mock(DocumentArtifacts.class);
     var progress = mock(CorrectionProgress.class);
-    var lease = ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
+    var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     var old =
         ModelReference.builder()
             .ref("old-ref")
@@ -166,9 +167,8 @@ class ArtifactV2ToolsTest {
     when(refs.resolve(lease, "old-ref", "artifact")).thenReturn(old);
     when(refs.issue(lease, "artifact", "id", 2, "new-hash")).thenReturn(next);
     when(artifacts.inspect(lease, "id")).thenReturn(first, current, current, current);
-    when(artifacts.recordedV2(lease, "same-call"))
-        .thenReturn(Optional.empty(), Optional.of(current));
-    when(artifacts.prepareV2(eq(lease), eq("same-call"), any())).thenReturn(current);
+    when(artifacts.recorded(lease, "same-call")).thenReturn(Optional.empty(), Optional.of(current));
+    when(artifacts.prepare(eq(lease), eq("same-call"), any())).thenReturn(current);
     var tools = artifactTools(artifacts, mock(ArtifactVisuals.class), refs, progress);
     var v2tool =
         tools.toolkit(lease, () -> true, Set.of("html")).getTool("revise_document_artifact");
@@ -210,7 +210,7 @@ class ArtifactV2ToolsTest {
     var refs = mock(ModelReferences.class);
     var artifacts = mock(DocumentArtifacts.class);
     var progress = mock(CorrectionProgress.class);
-    var lease = ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
+    var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     var ref =
         ModelReference.builder()
             .ref("opaque")
@@ -245,7 +245,7 @@ class ArtifactV2ToolsTest {
       ArtifactVisuals visuals,
       ModelReferences refs,
       CorrectionProgress progress) {
-    TaskStore tasks = mock(TaskStore.class);
+    TaskFence tasks = mock(TaskFence.class);
     when(tasks.fenced(any(), any())).thenAnswer(a -> ((Supplier<?>) a.getArgument(1)).get());
     BlockSources sources = mock(BlockSources.class);
     return new ArtifactTools(
@@ -254,6 +254,7 @@ class ArtifactV2ToolsTest {
         sources,
         mock(MaterialContentReader.class),
         tasks,
+        mock(TaskMaterialStore.class),
         Schedulers.immediate(),
         visuals,
         refs,

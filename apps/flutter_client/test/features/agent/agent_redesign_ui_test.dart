@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:dio/dio.dart';
 // Shares Flutter Material primitives with workspace screens.
@@ -16,20 +17,27 @@ import 'package:dontskb_client/features/agent/agent_composer_card.dart';
 import 'package:dontskb_client/features/agent/agent_conversation_list.dart';
 import 'package:dontskb_client/features/agent/agent_message_stream.dart';
 import 'package:dontskb_client/features/agent/agent_screen.dart';
+import 'package:dontskb_client/features/agent/agent_task_card.dart';
 import 'package:dontskb_client/ui/core/ui_core.dart';
 
 class _HeroRedesignApi extends ApiClient {
-  _HeroRedesignApi({this.conversations = const [], this.tasks = const []})
-    : super(origin: Uri.parse('http://localhost'));
+  _HeroRedesignApi({
+    this.conversations = const [],
+    this.tasks = const [],
+    this.messages = const [],
+    this.references = const [],
+  }) : super(origin: Uri.parse('http://localhost'));
 
   final List<Map<String, dynamic>> conversations;
   final List<Map<String, dynamic>> tasks;
+  final List<Map<String, dynamic>> messages;
+  final List<Map<String, dynamic>> references;
   final StreamController<List<int>> events =
       StreamController<List<int>>.broadcast();
   int createCount = 0;
   Completer<void>? createGate;
   final List<Map<String, dynamic>> modelPuts = <Map<String, dynamic>>[];
-  final List<Map<String, dynamic>> submittedTasks = <Map<String, dynamic>>[];
+  final List<Map<String, dynamic>> submittedMessages = <Map<String, dynamic>>[];
   String? selectedProfileId = 'p1';
 
   @override
@@ -71,15 +79,36 @@ class _HeroRedesignApi extends ApiClient {
         'selection': {'source': 'personal', 'profileId': selectedProfileId},
       };
     }
+    if (path.endsWith('/workspace')) {
+      final taskId = path.split('/')[5];
+      final matchedTask =
+          tasks.where((t) => t['id'] == taskId).firstOrNull ??
+          (tasks.isNotEmpty ? tasks.first : null);
+      return {
+        'taskId': matchedTask?['id'] ?? taskId,
+        'goalRevision': matchedTask?['goalRevision'] ?? 1,
+        'outputs': matchedTask?['workspaceOutputs'] ?? const <Object>[],
+        'inputAssets': matchedTask?['inputAssets'] ?? const <Object>[],
+        'files': const <Object>[],
+        'commands': matchedTask?['sandboxCommands'] ?? const <Object>[],
+      };
+    }
     if (path.endsWith('/snapshot')) {
-      final id = path.split('/')[4];
+      final id = path.split('/')[5];
       return {
         'conversation': {'id': id, 'title': '新会话'},
+        'messages': messages,
+        'references': references,
         'sequence': 1,
         'tasks': tasks,
       };
     }
     return const <Object>[];
+  }
+
+  @override
+  Future<Uint8List> getBytesBounded(String path, int maxBytes) async {
+    return Uint8List.fromList(utf8.encode('# 示例产物正文'));
   }
 
   @override
@@ -96,10 +125,28 @@ class _HeroRedesignApi extends ApiClient {
       }
       return {'id': 'hero-conv-$createCount', 'title': '新会话'};
     }
-    if (path.endsWith('/tasks')) {
+    if (path.endsWith('/messages')) {
       final body = Map<String, dynamic>.from(data as Map);
-      submittedTasks.add(body);
-      return {'id': 'task-${submittedTasks.length}'};
+      submittedMessages.add(body);
+      final taskId = 'task-${submittedMessages.length}';
+      return {
+        'resolution': body['action'] == 'resume'
+            ? 'task_resumed'
+            : 'task_created',
+        'userMessage': {
+          'id': 'u-${submittedMessages.length}',
+          'conversationId': path.split('/')[5],
+          'role': 'user',
+          'kind': 'user_input',
+          'content': body['content'] ?? '继续执行',
+          'linkedTaskId': taskId,
+          'references': const [],
+          'createdAt': '2026-11-24T10:00:00Z',
+        },
+        'assistantMessage': null,
+        'task': {'id': taskId, 'goalRevision': 1},
+        'sequence': submittedMessages.length + 1,
+      };
     }
     return const <String, Object?>{};
   }
@@ -162,7 +209,7 @@ void main() {
       await tester.tap(find.text('梳理一篇主题笔记'));
       await tester.pumpAndSettle();
       expect(api.createCount, 0);
-      expect(api.submittedTasks, isEmpty);
+      expect(api.submittedMessages, isEmpty);
       final composerField = find.byWidgetPredicate(
         (w) =>
             w is TextField &&
@@ -179,14 +226,15 @@ void main() {
       await tester.tap(find.text('深度推理模型 B').last);
       await tester.pumpAndSettle();
 
-      // Send auto-creates conversation, applies selected model, and submits task.
+      // Send auto-creates conversation, applies selected model, and submits message.
       await tester.tap(find.byTooltip('发送'));
       await tester.pumpAndSettle();
       expect(api.createCount, 1);
       expect(api.modelPuts, hasLength(1));
       expect((api.modelPuts.single['selection'] as Map)['profileId'], 'p2');
-      expect(api.submittedTasks, hasLength(1));
-      expect(api.submittedTasks.single['goal'], contains('主题笔记大纲'));
+      expect(api.submittedMessages, hasLength(1));
+      expect(api.submittedMessages.single['content'], contains('主题笔记大纲'));
+      expect(api.submittedMessages.single['action'], 'auto');
 
       await tester.pumpWidget(const SizedBox.shrink());
       await api.events.close();
@@ -416,6 +464,653 @@ void main() {
       final descriptionText = tester.widget<Text>(find.text(longDescription));
       expect(descriptionText.maxLines, 2);
       expect(descriptionText.overflow, TextOverflow.ellipsis);
+    },
+  );
+
+  testWidgets(
+    'topbar hides canvas toggle for pure Q&A and renders semantic 产物/审阅/文件 pills when content exists',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 820));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final now = DateTime.now().toUtc().toIso8601String();
+
+      // 1. Pure Q&A conversation -> NO side-pane toggle pill, zero "工作台".
+      final qaApi = _HeroRedesignApi(
+        conversations: [
+          {'id': 'c-qa', 'title': '纯问答', 'updatedAt': now},
+        ],
+        tasks: [
+          {
+            'id': 't-qa',
+            'goal': '什么是 Warm Editorial',
+            'goalRevision': 1,
+            'status': 'completed',
+            'answer': '一种温润纸感与赤陶墨的设计体系。',
+          },
+        ],
+      );
+      await tester.pumpWidget(
+        buildWorkspaceShadApp(
+          themeMode: ThemeMode.light,
+          appBuilder: (_) => MaterialApp(
+            theme: workspaceTheme(Brightness.light),
+            home: Scaffold(body: AgentScreen(api: qaApi)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('纯问答'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('agent-canvas-toggle')), findsNothing);
+      expect(find.textContaining('工作台'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await qaApi.events.close();
+      await tester.pump(const Duration(seconds: 31));
+
+      // 2. Deliverables conversation -> shows `产物 · 2` pill and opens 2-level split canvas.
+      final artifactApi = _HeroRedesignApi(
+        conversations: [
+          {'id': 'c-art', 'title': '产物会话', 'updatedAt': now},
+        ],
+        tasks: [
+          {
+            'id': 't-art',
+            'goal': '生成两份文档',
+            'goalRevision': 1,
+            'status': 'completed',
+            'answer': '已生成。',
+            'workspaceOutputs': [
+              {
+                'id': 'o1',
+                'relativePath': 'outputs/one.md',
+                'workspacePath': 'outputs/one.md',
+                'fileName': 'one.md',
+                'role': 'output',
+                'sourceKind': 'explicit',
+                'assetId': 'asset-1',
+                'contentType': 'text/markdown',
+                'size': utf8.encode('# 示例产物正文').length,
+              },
+              {
+                'id': 'o2',
+                'relativePath': 'outputs/two.md',
+                'workspacePath': 'outputs/two.md',
+                'fileName': 'two.md',
+                'role': 'output',
+                'sourceKind': 'explicit',
+                'assetId': 'asset-2',
+                'contentType': 'text/markdown',
+                'size': utf8.encode('# 示例产物正文').length,
+              },
+            ],
+          },
+        ],
+      );
+      await tester.pumpWidget(
+        buildWorkspaceShadApp(
+          themeMode: ThemeMode.light,
+          appBuilder: (_) => MaterialApp(
+            theme: workspaceTheme(Brightness.light),
+            home: Scaffold(body: AgentScreen(api: artifactApi)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('产物会话'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('agent-canvas-toggle')), findsOneWidget);
+      expect(find.text('产物 · 2'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('agent-workspace-pane')),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('关闭预览'), findsOneWidget);
+      expect(find.textContaining('工作台'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await artifactApi.events.close();
+      await tester.pump(const Duration(seconds: 31));
+
+      // 3. Pending proposal -> shows `审阅 · 1` pill.
+      final reviewApi = _HeroRedesignApi(
+        conversations: [
+          {'id': 'c-rev', 'title': '审阅会话', 'updatedAt': now},
+        ],
+        tasks: [
+          {
+            'id': 't-rev',
+            'goal': '修订文章',
+            'goalRevision': 1,
+            'status': 'waiting_confirmation',
+            'proposals': [
+              {
+                'id': 'p1',
+                'taskId': 't-rev',
+                'goalRevision': 1,
+                'kind': 'document_edit',
+                'status': 'pending',
+                'summary': '更新引言',
+                'digest': 'd1',
+              },
+            ],
+          },
+        ],
+      );
+      await tester.pumpWidget(
+        buildWorkspaceShadApp(
+          themeMode: ThemeMode.light,
+          appBuilder: (_) => MaterialApp(
+            theme: workspaceTheme(Brightness.light),
+            home: Scaffold(body: AgentScreen(api: reviewApi)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('审阅会话'));
+      await tester.pumpAndSettle();
+      expect(find.text('审阅 · 1'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await reviewApi.events.close();
+      await tester.pump(const Duration(seconds: 31));
+
+      // 4. Sandbox commands only -> shows `文件 · 1` pill.
+      final fileApi = _HeroRedesignApi(
+        conversations: [
+          {'id': 'c-file', 'title': '沙箱会话', 'updatedAt': now},
+        ],
+        tasks: [
+          {
+            'id': 't-file',
+            'goal': '跑脚本',
+            'goalRevision': 1,
+            'status': 'completed',
+            'sandboxCommands': [
+              {'callId': 'cmd1', 'state': 'completed', 'command': 'ls'},
+            ],
+          },
+        ],
+      );
+      await tester.pumpWidget(
+        buildWorkspaceShadApp(
+          themeMode: ThemeMode.light,
+          appBuilder: (_) => MaterialApp(
+            theme: workspaceTheme(Brightness.light),
+            home: Scaffold(body: AgentScreen(api: fileApi)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('沙箱会话'));
+      await tester.pumpAndSettle();
+      expect(find.text('文件 · 1'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await fileApi.events.close();
+      await tester.pump(const Duration(seconds: 31));
+    },
+  );
+
+  testWidgets(
+    'running task composer renders Codex-style 插入引导 | 加入队列 bar and consequence hints in Warm Espresso dark theme',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1100, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final api = _HeroRedesignApi(
+        conversations: [
+          {
+            'id': 'c-run',
+            'title': '运行中会话',
+            'updatedAt': DateTime.now().toUtc().toIso8601String(),
+          },
+        ],
+        tasks: [
+          {
+            'id': 't-run',
+            'goal': '分析年度笔记',
+            'goalRevision': 2,
+            'status': 'running',
+          },
+        ],
+      );
+
+      await tester.pumpWidget(
+        buildWorkspaceShadApp(
+          themeMode: ThemeMode.dark,
+          appBuilder: (_) => MaterialApp(
+            theme: workspaceTheme(Brightness.dark),
+            home: Scaffold(body: AgentScreen(api: api)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('运行中会话'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('agent-send-mode-bar')), findsOneWidget);
+      expect(find.text('插入引导'), findsOneWidget);
+      expect(find.text('加入队列'), findsOneWidget);
+      expect(find.text('发送后将在当前任务完成后执行'), findsOneWidget);
+      expect(find.byTooltip('排队发送'), findsOneWidget);
+
+      await tester.tap(find.text('插入引导'));
+      await tester.pumpAndSettle();
+      expect(find.text('发送后将调整当前任务方向'), findsOneWidget);
+      expect(find.byTooltip('发送引导'), findsOneWidget);
+
+      await tester.tap(find.text('加入队列'));
+      await tester.pumpAndSettle();
+      expect(find.text('发送后将在当前任务完成后执行'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await api.events.close();
+      await tester.pump(const Duration(seconds: 31));
+    },
+  );
+
+  testWidgets(
+    'companion side panel header provides conversation dropdown, expand-to-full-page, new chat, and close in Dark mode',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(420, 820));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      var closed = false;
+      var expanded = false;
+      final now = DateTime.now().toUtc().toIso8601String();
+      final api = _HeroRedesignApi(
+        conversations: [
+          {'id': 'c1', 'title': '文章润色会话', 'updatedAt': now},
+        ],
+      );
+
+      await tester.pumpWidget(
+        buildWorkspaceShadApp(
+          themeMode: ThemeMode.dark,
+          appBuilder: (_) => MaterialApp(
+            theme: workspaceTheme(Brightness.dark),
+            home: Scaffold(
+              body: SizedBox(
+                width: 360,
+                child: AgentScreen(
+                  api: api,
+                  onClose: () => closed = true,
+                  onOpenFullPage: () => expanded = true,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('agent-companion-conversation-trigger')),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('agent-companion-conversation-trigger')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('文章润色会话'), findsOneWidget);
+      await tester.tap(find.text('文章润色会话'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('展开为完整页'));
+      await tester.pumpAndSettle();
+      expect(expanded, isTrue);
+
+      await tester.tap(find.byTooltip('关闭 Agent'));
+      await tester.pumpAndSettle();
+      expect(closed, isTrue);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await api.events.close();
+      await tester.pump(const Duration(seconds: 31));
+    },
+  );
+
+  testWidgets(
+    'standalone status reply exits hero empty state and renders without creating AgentTaskCard',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1180, 820));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final now = DateTime.now().toUtc().toIso8601String();
+      final api = _HeroRedesignApi(
+        conversations: [
+          {'id': 'c-status', 'title': '状态问答会话', 'updatedAt': now},
+        ],
+        references: [
+          {
+            'ref': {
+              'refType': 'document',
+              'documentId': 'doc-ref-1',
+              'revision': 3,
+            },
+            'title': '项目背景笔记',
+            'versionLabel': 'r3',
+            'goalRevision': 0,
+          },
+        ],
+        messages: [
+          {
+            'id': 'm-u1',
+            'conversationId': 'c-status',
+            'role': 'user',
+            'kind': 'user_input',
+            'content': '到哪了？',
+            'linkedTaskId': null,
+            'references': const [],
+            'createdAt': '2026-11-24T10:00:00Z',
+          },
+          {
+            'id': 'm-a1',
+            'conversationId': 'c-status',
+            'role': 'assistant',
+            'kind': 'status_reply',
+            'content': '当前会话还没有正在执行的任务，直接告诉我需要处理的事项即可开始。',
+            'linkedTaskId': null,
+            'references': [
+              {'refType': 'document', 'documentId': 'doc-ref-1', 'revision': 3},
+            ],
+            'createdAt': '2026-11-24T10:00:00Z',
+          },
+        ],
+      );
+
+      String? openedDocId;
+      await tester.pumpWidget(
+        buildWorkspaceShadApp(
+          themeMode: ThemeMode.light,
+          appBuilder: (_) => MaterialApp(
+            theme: workspaceTheme(Brightness.light),
+            home: Scaffold(
+              body: AgentScreen(
+                api: api,
+                onOpenDocument: (id) => openedDocId = id,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('状态问答会话'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AgentHeroEmptyState), findsNothing);
+      expect(find.byType(AgentMessageStream), findsOneWidget);
+      expect(find.byType(AgentTaskCard), findsNothing);
+      expect(find.text('到哪了？'), findsOneWidget);
+      expect(
+        find.textContaining('当前会话还没有正在执行的任务', findRichText: true),
+        findsOneWidget,
+      );
+      expect(find.text('《项目背景笔记》r3'), findsOneWidget);
+      await tester.tap(find.text('《项目背景笔记》r3'));
+      await tester.pumpAndSettle();
+      expect(openedDocId, 'doc-ref-1');
+      expect(find.textContaining('工作台'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await api.events.close();
+      await tester.pump(const Duration(seconds: 31));
+    },
+  );
+
+  testWidgets(
+    'partial delivery renders openable versioned artifacts before Chinese gap banner with resume CTA',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1220, 860));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final now = DateTime.now().toUtc().toIso8601String();
+      final api = _HeroRedesignApi(
+        conversations: [
+          {'id': 'c-part', 'title': '部分交付会话', 'updatedAt': now},
+        ],
+        tasks: [
+          {
+            'id': 't-part',
+            'goal': '整理访谈并生成汇总表',
+            'goalRevision': 2,
+            'status': 'blocked',
+            'blocker': 'partial_delivery',
+            'answer': '已整理好访谈文字摘要，表格因运行环境中断尚未导出。',
+            'workspaceOutputs': [
+              {
+                'id': 'o-delivered',
+                'relativePath': 'outputs/interview.md',
+                'workspacePath': 'outputs/interview.md',
+                'fileName': 'interview.md',
+                'role': 'output',
+                'sourceKind': 'explicit',
+                'version': 2,
+                'assetId': 'asset-1',
+                'contentType': 'text/markdown',
+                'size': utf8.encode('# 示例产物正文').length,
+              },
+              {
+                'id': 'o-draft',
+                'relativePath': 'outputs/table_draft.csv',
+                'workspacePath': 'outputs/table_draft.csv',
+                'fileName': 'table_draft.csv',
+                'role': 'output',
+                'sourceKind': 'auto_scan',
+                'version': 1,
+                'assetId': 'asset-2',
+                'contentType': 'text/csv',
+                'size': utf8.encode('# 示例产物正文').length,
+              },
+            ],
+            'deliveries': [
+              {
+                'deliveryId': 'd-ans',
+                'kind': 'answer',
+                'label': '访谈总结',
+                'required': true,
+                'status': 'delivered',
+              },
+              {
+                'deliveryId': 'd-md',
+                'kind': 'output',
+                'label': 'interview.md',
+                'required': true,
+                'status': 'delivered',
+                'ref': {
+                  'refType': 'output',
+                  'sourceTaskId': 't-part',
+                  'outputId': 'o-delivered',
+                  'version': 2,
+                },
+              },
+              {
+                'deliveryId': 'd-csv',
+                'kind': 'output',
+                'label': 'table_draft.csv',
+                'required': false,
+                'status': 'draft',
+                'ref': {
+                  'refType': 'output',
+                  'sourceTaskId': 't-part',
+                  'outputId': 'o-draft',
+                  'version': 1,
+                },
+              },
+              {
+                'deliveryId': 'd-gap',
+                'kind': 'output',
+                'label': '汇总表格导出',
+                'required': true,
+                'status': 'incomplete',
+                'reason': 'sandbox_lost',
+                'nextAction': 'resume',
+              },
+            ],
+          },
+        ],
+      );
+
+      await tester.pumpWidget(
+        buildWorkspaceShadApp(
+          themeMode: ThemeMode.light,
+          appBuilder: (_) => MaterialApp(
+            theme: workspaceTheme(Brightness.light),
+            home: Scaffold(body: AgentScreen(api: api)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('部分交付会话'));
+      await tester.pumpAndSettle();
+
+      final artifactFinder = find.byKey(
+        const ValueKey('agent-artifact-card-o-delivered'),
+      );
+      final bannerFinder = find.byKey(
+        const ValueKey('agent-task-gap-banner-t-part'),
+      );
+      expect(artifactFinder, findsOneWidget);
+      expect(bannerFinder, findsOneWidget);
+      // Openable deliverable renders ABOVE the gap/blocker banner.
+      expect(
+        tester.getTopLeft(artifactFinder).dy,
+        lessThan(tester.getTopLeft(bannerFinder).dy),
+      );
+      // Version & delivery status pills shown cleanly; raw blocker code never shown.
+      expect(find.text('v2'), findsWidgets);
+      expect(find.text('已交付'), findsOneWidget);
+      expect(find.text('草稿'), findsWidgets);
+      expect(find.textContaining('partial_delivery'), findsNothing);
+      expect(find.textContaining('sandbox_lost'), findsNothing);
+      expect(find.textContaining('已完成部分交付'), findsOneWidget);
+      expect(find.textContaining('汇总表格导出（未完成）'), findsOneWidget);
+      expect(find.textContaining('点击「继续」补齐剩余步骤'), findsOneWidget);
+
+      // Resume CTA sends unified POST /messages with action: resume.
+      await tester.tap(find.text('继续'));
+      await tester.pumpAndSettle();
+      expect(api.submittedMessages, hasLength(1));
+      expect(api.submittedMessages.single['action'], 'resume');
+      expect(api.submittedMessages.single['targetTaskId'], 't-part');
+      expect(api.submittedMessages.single['expectedGoalRevision'], 2);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await api.events.close();
+      await tester.pump(const Duration(seconds: 31));
+    },
+  );
+
+  testWidgets(
+    'sourceRef badge renders 正在修改/基于 pills, opens referenced output, and supports selecting an output as targetRef',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1240, 860));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final now = DateTime.now().toUtc().toIso8601String();
+      final api = _HeroRedesignApi(
+        conversations: [
+          {'id': 'c-ver', 'title': '版本迭代会话', 'updatedAt': now},
+        ],
+        tasks: [
+          {
+            'id': 't1',
+            'goal': '整理三份访谈',
+            'goalRevision': 1,
+            'status': 'completed',
+            'answer': '已完成初版整理。',
+            'createdAt': '2026-11-24T10:00:00Z',
+            'workspaceOutputs': [
+              {
+                'id': 'o1',
+                'relativePath': 'outputs/interview.md',
+                'workspacePath': 'outputs/interview.md',
+                'fileName': 'interview.md',
+                'role': 'output',
+                'sourceKind': 'explicit',
+                'version': 2,
+                'assetId': 'asset-1',
+                'contentType': 'text/markdown',
+                'size': utf8.encode('# 示例产物正文').length,
+              },
+            ],
+          },
+          {
+            'id': 't2',
+            'goal': '去掉第三份访谈',
+            'goalRevision': 1,
+            'status': 'running',
+            'parentTaskId': 't1',
+            'createdAt': '2026-11-24T10:05:00Z',
+            'sourceRef': {
+              'ref': {
+                'refType': 'output',
+                'sourceTaskId': 't1',
+                'outputId': 'o1',
+                'version': 2,
+              },
+              'title': 'interview.md',
+              'versionLabel': 'v2',
+              'sourceTaskId': 't1',
+              'goalRevision': 1,
+            },
+          },
+        ],
+      );
+
+      await tester.pumpWidget(
+        buildWorkspaceShadApp(
+          themeMode: ThemeMode.light,
+          appBuilder: (_) => MaterialApp(
+            theme: workspaceTheme(Brightness.light),
+            home: Scaffold(body: AgentScreen(api: api)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('版本迭代会话'));
+      await tester.pumpAndSettle();
+
+      // Active linked task displays clickable `正在修改《interview.md》v2` pill.
+      final badge = find.byKey(const ValueKey('agent-source-ref-badge-t2'));
+      expect(badge, findsOneWidget);
+      expect(find.text('正在修改《interview.md》v2'), findsOneWidget);
+
+      // Tapping badge opens the referenced output in the Canvas pane.
+      await tester.tap(badge);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('agent-workspace-pane')),
+        findsOneWidget,
+      );
+
+      // Select the completed output as targetRef from its artifact entry card.
+      final modifyBtn = find.byKey(const ValueKey('agent-artifact-modify-o1'));
+      await tester.ensureVisible(modifyBtn);
+      await tester.tap(modifyBtn);
+      await tester.pumpAndSettle();
+      expect(find.text('修改《interview.md》v2'), findsOneWidget);
+
+      // Enter modification instruction and submit -> sends targetRef to /messages.
+      final composerField = find.byWidgetPredicate(
+        (w) => w is TextField && (w.decoration?.hintText == '描述你想如何修改这份内容…'),
+      );
+      await tester.enterText(composerField, '精简第二段');
+      await tester.tap(find.byTooltip('排队发送'));
+      await tester.pumpAndSettle();
+      expect(api.submittedMessages, hasLength(1));
+      expect(api.submittedMessages.single['content'], '精简第二段');
+      expect(api.submittedMessages.single['targetRef'], {
+        'refType': 'output',
+        'sourceTaskId': 't1',
+        'outputId': 'o1',
+        'version': 2,
+        'relativePath': 'outputs/interview.md',
+      });
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await api.events.close();
+      await tester.pump(const Duration(seconds: 31));
     },
   );
 }

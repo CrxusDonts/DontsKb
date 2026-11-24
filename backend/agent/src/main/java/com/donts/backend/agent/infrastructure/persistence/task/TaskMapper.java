@@ -1,0 +1,258 @@
+package com.donts.backend.agent.infrastructure.persistence.task;
+
+import java.util.List;
+import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
+
+/**
+ * 任务聚合、调度领取、CAS 状态迁移、运行租约、控制动作与逐项交付的专属 MyBatis Mapper。
+ */
+@Mapper
+public interface TaskMapper {
+  /**
+   * 阻止同会话继续领取任务的活跃状态集合。
+   */
+  String ACTIVE_STATUSES = "'running','stopping','waiting_confirmation'";
+
+  /**
+   * 仅领取当前 V2 能力快照与当前预算周期策略完整的排队任务。
+   */
+  String CURRENT_ELIGIBLE =
+      " AND EXISTS(SELECT 1 FROM agent_task_capabilities cap WHERE cap.task_id=t.id AND cap.owner_id=t.owner_id AND cap.snapshot->>'schemaVersion'='2')"
+          + " AND EXISTS(SELECT 1 FROM agent_execution_policies ep WHERE ep.task_id=t.id AND ep.owner_id=t.owner_id AND ep.budget_epoch=t.budget_epoch AND jsonb_typeof(ep.snapshot->'limits')='object' AND jsonb_typeof(ep.snapshot->'initialOptions')='object' AND COALESCE(ep.snapshot->>'modelId','')<>'' AND COALESCE(ep.snapshot->>'modelVersion','')<>'' AND ep.snapshot->>'ownerId'=t.owner_id AND ep.snapshot->>'taskId'=t.id AND ep.snapshot->>'budgetEpoch'=t.budget_epoch::text)";
+
+  /**
+   * 权威任务读取投影，合并累计预算、材料、提案、逐项交付与工作区产物摘要。
+   */
+  String TASK_SELECT =
+      "SELECT t.id,t.conversation_id,t.owner_id,t.operation_id,t.session_digest,t.goal,"
+          + "t.goal_revision,t.status,t.model_id,t.model_version,t.thinking_bytes,t.answer,"
+          + "t.blocker,t.fence,t.context_ids::text AS context_ids,t.original_goal,t.plan,"
+          + "t.current_action,t.budget_epoch,t.expected_selection_revision,"
+          + "t.in_flight_model_request::text AS in_flight_model_request,"
+          + "t.workflow_input::text AS workflow_input,t.workflow_checkpoint::text AS workflow_checkpoint,"
+          + "t.trigger_message_id,t.parent_task_id,t.source_ref_json::text AS source_ref_json,"
+          + "t.rework_of_task_id,t.created_at,t.updated_at,"
+          + " ep.snapshot::text AS execution_policy_json,"
+          + " (CASE WHEN ep.task_id IS NOT NULL THEN jsonb_build_object("
+          + "'modelCharges',runs.epoch_model_requests,"
+          + "'modelAttempts',mr.model_attempts,"
+          + "'toolCharges',runs.epoch_tool_calls,"
+          + "'toolAttempts',(SELECT count(*) FROM agent_tool_attempts a JOIN agent_runs r ON r.id=a.run_id WHERE a.task_id=t.id AND r.budget_epoch=t.budget_epoch),"
+          + "'outputTokensUsed',mr.output_used,"
+          + "'outputTokensReserved',mr.output_reserved,"
+          + "'outputUsageUnknownAttempts',mr.unknown_attempts,"
+          + "'inputTokens',(CASE WHEN mr.unknown_attempts>0 THEN NULL ELSE mr.input_tokens END),"
+          + "'cachedTokens',(CASE WHEN mr.unknown_attempts>0 THEN NULL ELSE mr.cached_tokens END),"
+          + "'activeMillis',runs.epoch_active_millis"
+          + ") ELSE NULL END)::text AS execution_usage_json,"
+          + " open_sm.id AS current_message_id,"
+          + " open_sm.content AS current_text,"
+          + " active_run.id AS current_run_id,"
+          + " runs.total_model_requests AS model_requests,"
+          + " runs.total_active_millis + ext.verification_millis AS active_millis,"
+          + " runs.history_turns AS history_turns,"
+          + " runs.history_omitted AS history_omitted,"
+          + " runs.total_tool_calls + ext.verification_requests AS tool_calls,"
+          + " COALESCE((SELECT jsonb_agg(jsonb_build_object('id',m.id,'documentId',m.document_id,'captureId',m.capture_id,'externalSource',m.external_source,'title',m.title,'revision',m.revision,'sha256',m.sha256,'characters',m.characters,'readCharacters',m.read_characters,'byteSize',m.byte_size,'card',m.card_json) ORDER BY m.created_at,m.id) FROM agent_task_materials m WHERE m.task_id=t.id),'[]'::jsonb)::text AS materials_json,"
+          + " COALESCE((SELECT jsonb_agg(jsonb_build_object('id',p.id,'taskId',p.task_id,'kind',p.kind,'targetId',p.target_id,'baseRevision',p.base_revision,'goalRevision',p.goal_revision,'summary',p.summary,'digest',p.digest,'status',p.status,'expiresAt',p.expires_at,'receipt',p.receipt,'deliveryId',p.delivery_id) ORDER BY p.created_at,p.id) FROM agent_proposals p WHERE p.task_id=t.id),'[]'::jsonb)::text AS proposals_json,"
+          + " COALESCE((SELECT jsonb_agg(jsonb_build_object('deliveryId',d.id,'kind',d.kind,'label',d.label,'required',d.required,'status',d.status,'ref',d.work_ref_json,'reason',d.reason,'nextAction',d.next_action,'receiptOperationId',d.receipt_operation_id) ORDER BY d.ordinal,d.id) FROM agent_task_deliveries d WHERE d.task_id=t.id AND d.owner_id=t.owner_id AND d.goal_revision=t.goal_revision),'[]'::jsonb)::text AS deliveries_json,"
+          + " (CASE WHEN sandbox.status IS NOT NULL THEN jsonb_build_object('status',COALESCE(sandbox.status,'not_started'),'outcome',sandbox.payload->>'outcome','deadline',sandbox.deadline,'executionStatus',COALESCE(sandbox.payload->>'executionStatus','not_run'),'resumable',false,'allowInternet',COALESCE(sandbox.allow_internet,false),'idleUntil',sandbox.idle_until) ELSE NULL END)::text AS sandbox_json,"
+          + " (CASE WHEN sandbox.status IS NOT NULL THEN (SELECT c.temporary_object_id FROM agent_workspace_checkpoints c WHERE c.task_id=t.id AND c.owner_id=t.owner_id AND c.goal_revision=t.goal_revision AND c.state='saved' AND c.expires_at>now() ORDER BY c.created_at DESC,c.id DESC LIMIT 1) ELSE NULL END) AS sandbox_temporary_object_id,"
+          + " COALESCE(ts.options->'inputAssetIds','[]'::jsonb)::text AS input_asset_ids_json,"
+          + " COALESCE((SELECT jsonb_agg(jsonb_build_object('id',wo.id,'relativePath',wo.relative_path,'workspacePath',wo.workspace_path,'fileName',wo.file_name,'role',wo.role,'contentType',wo.content_type,'size',wo.size,'sha256',wo.sha256,'assetId',wo.asset_id,'sourceKind',wo.source_kind,'version',wo.version,'parentOutputId',wo.parent_output_id,'createdAt',wo.created_at,'updatedAt',wo.updated_at) ORDER BY CASE WHEN wo.role='output' THEN 0 ELSE 1 END,wo.updated_at DESC,wo.relative_path ASC) FROM agent_workspace_outputs wo WHERE wo.task_id=t.id AND wo.owner_id=t.owner_id AND wo.goal_revision=t.goal_revision),'[]'::jsonb)::text AS workspace_outputs_json"
+          + " FROM agent_tasks t"
+          + " LEFT JOIN agent_execution_policies ep ON ep.task_id=t.id AND ep.owner_id=t.owner_id AND ep.budget_epoch=t.budget_epoch"
+          + " LEFT JOIN agent_task_sandbox ts ON ts.task_id=t.id AND ts.owner_id=t.owner_id"
+          + " LEFT JOIN LATERAL (SELECT r.id FROM agent_runs r WHERE r.task_id=t.id AND r.fencing=t.fence AND r.status='running' ORDER BY r.started_at DESC LIMIT 1) active_run ON true"
+          + " LEFT JOIN LATERAL (SELECT COALESCE(SUM(r.model_requests) FILTER (WHERE r.budget_epoch=t.budget_epoch),0) AS epoch_model_requests, COALESCE(SUM(r.tool_calls) FILTER (WHERE r.budget_epoch=t.budget_epoch),0) AS epoch_tool_calls, COALESCE(SUM(r.active_millis) FILTER (WHERE r.budget_epoch=t.budget_epoch),0) AS epoch_active_millis, COALESCE(SUM(r.model_requests),0) AS total_model_requests, COALESCE(SUM(r.active_millis),0) AS total_active_millis, COALESCE(SUM(r.tool_calls),0) AS total_tool_calls, COALESCE(MAX(jsonb_array_length(r.context_json)) FILTER (WHERE r.fencing=t.fence),0) AS history_turns, COALESCE(MAX(r.context_omitted) FILTER (WHERE r.fencing=t.fence),0) AS history_omitted FROM agent_runs r WHERE r.task_id=t.id) runs ON true"
+          + " LEFT JOIN LATERAL (SELECT COUNT(*) AS model_attempts, COALESCE(SUM(m.charged_output) FILTER (WHERE m.settled),0) AS output_used, COALESCE(SUM(m.charged_output) FILTER (WHERE NOT m.settled),0) AS output_reserved, COUNT(*) FILTER (WHERE NOT m.settled) AS unknown_attempts, SUM(m.input_tokens) FILTER (WHERE m.settled) AS input_tokens, SUM(m.cached_tokens) FILTER (WHERE m.settled) AS cached_tokens FROM agent_model_reservations m WHERE ep.task_id IS NOT NULL AND m.task_id=t.id AND m.budget_epoch=t.budget_epoch) mr ON true"
+          + " LEFT JOIN LATERAL (SELECT COALESCE(SUM(x.verification_millis),0) AS verification_millis, COALESCE(SUM(x.verification_requests),0) AS verification_requests FROM agent_external_operations x WHERE x.task_id=t.id) ext ON true"
+          + " LEFT JOIN LATERAL (SELECT sm.id,sm.content FROM agent_stream_messages sm WHERE sm.task_id=t.id AND sm.goal_revision=t.goal_revision AND sm.closed_sequence IS NULL ORDER BY sm.ordinal DESC LIMIT 1) open_sm ON true"
+          + " LEFT JOIN LATERAL (SELECT s.status,s.deadline,s.payload,s.allow_internet,s.idle_until FROM agent_sandbox_runs s WHERE s.task_id=t.id ORDER BY s.created_at DESC,s.id DESC LIMIT 1) sandbox ON true ";
+
+  /**
+   * 交付项表标准投影列。
+   */
+  String DELIVERY_SELECT =
+      "SELECT id,task_id,owner_id,goal_revision,ordinal,kind,label,required,status,"
+          + "requirement_json::text AS requirement_json,evidence_json::text AS evidence_json,"
+          + "work_ref_json::text AS work_ref_json,reason,next_action,receipt_operation_id,"
+          + "created_at,updated_at FROM agent_task_deliveries ";
+
+  @Select(
+      TASK_SELECT + "WHERE t.conversation_id=#{conversation} ORDER BY t.created_at,t.id LIMIT 101")
+  List<TaskRow> tasks(String conversation);
+
+  @Select("SELECT count(*) FROM agent_tasks WHERE conversation_id=#{conversation}")
+  int taskCount(String conversation);
+
+  @Select(TASK_SELECT + "WHERE t.id=#{id} AND t.owner_id=#{owner}")
+  TaskRow task(String owner, String id);
+
+  @Select(TASK_SELECT + "WHERE t.conversation_id=#{conversation} AND t.operation_id=#{operation}")
+  TaskRow duplicate(String conversation, String operation);
+
+  @Select(TASK_SELECT + "WHERE t.id=#{id}")
+  TaskRow findTask(String id);
+
+  @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+  @Select(TASK_SELECT + "WHERE t.id=#{id} FOR UPDATE OF t")
+  TaskRow lockTask(String id);
+
+  @Insert(
+      "INSERT INTO agent_tasks("
+          + "id,conversation_id,owner_id,operation_id,session_digest,goal,original_goal,context_ids,"
+          + "status,model_id,model_version,workflow_input,trigger_message_id,parent_task_id,"
+          + "source_ref_json,rework_of_task_id"
+          + ") VALUES("
+          + "#{id},#{conversationId},#{ownerId},#{operationId},#{sessionDigest},#{goal},#{goal},"
+          + "CAST(#{contextIds} AS jsonb),'queued',#{modelId},#{modelVersion},"
+          + "CAST(#{workflowInput} AS jsonb),#{triggerMessageId},#{parentTaskId},"
+          + "CAST(#{sourceRefJson} AS jsonb),#{reworkOfTaskId})")
+  void insertTask(TaskRow row);
+
+  @Update(
+      "UPDATE agent_tasks SET expected_selection_revision=#{revision} WHERE owner_id=#{owner} AND id=#{task}")
+  void expectedSelectionRevision(String owner, String task, Long revision);
+
+  @Update(
+      "UPDATE agent_tasks SET workflow_checkpoint=CAST(#{checkpoint} AS jsonb) WHERE owner_id=#{owner} AND id=#{task}")
+  void workflowCheckpoint(String owner, String task, String checkpoint);
+
+  @Select(
+      "SELECT id FROM agent_conversations c WHERE EXISTS(SELECT 1 FROM agent_tasks t WHERE t.conversation_id=c.id AND t.status='queued'"
+          + CURRENT_ELIGIBLE
+          + ") AND NOT EXISTS(SELECT 1 FROM agent_tasks a WHERE a.conversation_id=c.id AND a.status IN ("
+          + ACTIVE_STATUSES
+          + ")) ORDER BY updated_at,id LIMIT 1 FOR UPDATE SKIP LOCKED")
+  String claimConversation();
+
+  @Select(
+      TASK_SELECT
+          + "WHERE t.conversation_id=#{conversation} AND t.status='queued'"
+          + CURRENT_ELIGIBLE
+          + " ORDER BY t.created_at,t.id LIMIT 1 FOR UPDATE OF t")
+  TaskRow nextQueued(String conversation);
+
+  /**
+   * 按原目标修订与原隔离令牌执行严格 CAS 更新；任一并发写入冲突时返回 0 并由上层回滚事务。
+   */
+  @Update(
+      "UPDATE agent_tasks SET "
+          + "goal=#{goal},"
+          + "goal_revision=#{nextGoalRevision},"
+          + "status=#{nextStatus},"
+          + "fence=#{nextFence},"
+          + "session_digest=#{sessionDigest},"
+          + "budget_epoch=#{budgetEpoch},"
+          + "answer=#{answer},"
+          + "blocker=#{blocker},"
+          + "current_action=CASE WHEN #{clearAction} THEN NULL ELSE current_action END,"
+          + "updated_at=now() "
+          + "WHERE id=#{id} AND owner_id=#{ownerId} AND goal_revision=#{prevGoalRevision} AND fence=#{prevFence}")
+  int casUpdateTask(
+      @Param("id") String id,
+      @Param("ownerId") String ownerId,
+      @Param("prevGoalRevision") long prevGoalRevision,
+      @Param("prevFence") long prevFence,
+      @Param("goal") String goal,
+      @Param("nextGoalRevision") long nextGoalRevision,
+      @Param("nextStatus") String nextStatus,
+      @Param("nextFence") long nextFence,
+      @Param("sessionDigest") String sessionDigest,
+      @Param("budgetEpoch") int budgetEpoch,
+      @Param("answer") String answer,
+      @Param("blocker") String blocker,
+      @Param("clearAction") boolean clearAction);
+
+  @Insert(
+      "INSERT INTO agent_runs(id,task_id,fencing,status,lease_until,context_json,context_omitted,budget_epoch,goal_revision,previous_output) VALUES(#{run},#{task},#{fence},'running',now()+interval '30 seconds',CAST(#{context} AS jsonb),#{omitted},#{epoch},#{revision},#{previous})")
+  void insertRun(
+      String run,
+      String task,
+      long fence,
+      String context,
+      int omitted,
+      int epoch,
+      long revision,
+      String previous);
+
+  @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+  @Select(
+      "SELECT t.status FROM agent_tasks t JOIN agent_runs r ON r.task_id=t.id WHERE r.id=#{run} AND t.fence=#{fence} AND r.fencing=#{fence} AND r.status='running' AND r.lease_until>clock_timestamp() FOR UPDATE OF r,t")
+  String fenceStatus(String run, long fence);
+
+  @Update(
+      "UPDATE agent_runs SET lease_until=now()+interval '30 seconds',active_millis=LEAST(agent_budget_limit(agent_runs.task_id,'millis'),EXTRACT(EPOCH FROM (clock_timestamp()-started_at))*1000)::bigint,updated_at=now() WHERE id=#{run} AND status='running' AND lease_until>clock_timestamp() AND EXTRACT(EPOCH FROM(clock_timestamp()-started_at))*1000+(SELECT COALESCE(SUM(pr.active_millis),0) FROM agent_runs pr WHERE pr.task_id=agent_runs.task_id AND pr.budget_epoch=agent_runs.budget_epoch AND pr.id<>agent_runs.id)<agent_budget_limit(agent_runs.task_id,'millis')")
+  int heartbeat(String run);
+
+  @Update(
+      "UPDATE agent_runs SET status=#{status},active_millis=LEAST(agent_budget_limit(agent_runs.task_id,'millis'),EXTRACT(EPOCH FROM (clock_timestamp()-started_at))*1000)::bigint,updated_at=now() WHERE id=#{run}")
+  void finishRun(String run, String status);
+
+  @Insert(
+      "INSERT INTO agent_task_results(task_id,goal_revision,kind,body,completion_check) VALUES(#{task},#{revision},'answer',#{answer},CAST(#{check} AS jsonb))")
+  void insertTaskResult(String task, long revision, String answer, String check);
+
+  @Select(
+      "SELECT t.id FROM agent_tasks t JOIN agent_runs r ON r.task_id=t.id AND r.fencing=t.fence WHERE r.status='running' AND r.lease_until<=clock_timestamp() LIMIT 50")
+  List<String> expiredTaskIds();
+
+  @Update(
+      "UPDATE agent_runs SET status=#{status},active_millis=GREATEST(active_millis,LEAST(agent_budget_limit(agent_runs.task_id,'millis'),EXTRACT(EPOCH FROM (LEAST(lease_until,clock_timestamp())-started_at))*1000)::bigint) WHERE task_id=#{id} AND status='running' AND lease_until<=clock_timestamp()")
+  int expireRuns(String id, String status);
+
+  @Update(
+      "UPDATE agent_tasks SET status=#{status},answer=#{answer},blocker=#{blocker},updated_at=now() WHERE id=#{task}")
+  void forceTaskStatus(String task, String status, String answer, String blocker);
+
+  /**
+   * 在提案决断或外部操作核实完成后，安全将处于 waiting_confirmation 的任务重新放回排队态。
+   *
+   * @param task 任务标识
+   * @return 更新行数（仅当前状态为 waiting_confirmation 时为 1）
+   */
+  @Update(
+      "UPDATE agent_tasks SET status='queued',answer=NULL,blocker=NULL,current_action=NULL,updated_at=now() WHERE id=#{task} AND status='waiting_confirmation'")
+  int requeue(String task);
+
+  @Select(
+      "SELECT kind,base_revision,instruction FROM agent_task_actions WHERE task_id=#{task} AND operation_id=#{operation}")
+  ActionRow action(String task, String operation);
+
+  @Insert(
+      "INSERT INTO agent_task_actions(task_id,operation_id,kind,base_revision,instruction) VALUES(#{task},#{operation},#{kind},#{revision},#{instruction})")
+  void insertAction(String task, String operation, String kind, long revision, String instruction);
+
+  @Select(
+      DELIVERY_SELECT
+          + "WHERE owner_id=#{owner} AND task_id=#{task} AND goal_revision=#{goalRevision} ORDER BY ordinal ASC,id ASC")
+  List<TaskDeliveryRow> listDeliveries(String owner, String task, long goalRevision);
+
+  @Insert(
+      "INSERT INTO agent_task_deliveries("
+          + "id,task_id,owner_id,goal_revision,ordinal,kind,label,required,status,"
+          + "requirement_json,evidence_json,work_ref_json,reason,next_action,receipt_operation_id"
+          + ") VALUES("
+          + "#{id},#{taskId},#{ownerId},#{goalRevision},#{ordinal},#{kind},#{label},#{required},#{status},"
+          + "CAST(#{requirementJson} AS jsonb),CAST(#{evidenceJson} AS jsonb),CAST(#{workRefJson} AS jsonb),"
+          + "#{reason},#{nextAction},#{receiptOperationId}) "
+          + "ON CONFLICT (id) DO UPDATE SET "
+          + "ordinal=EXCLUDED.ordinal,"
+          + "label=EXCLUDED.label,"
+          + "required=EXCLUDED.required,"
+          + "status=EXCLUDED.status,"
+          + "requirement_json=EXCLUDED.requirement_json,"
+          + "evidence_json=COALESCE(EXCLUDED.evidence_json,agent_task_deliveries.evidence_json),"
+          + "work_ref_json=EXCLUDED.work_ref_json,"
+          + "reason=EXCLUDED.reason,"
+          + "next_action=EXCLUDED.next_action,"
+          + "receipt_operation_id=COALESCE(EXCLUDED.receipt_operation_id,agent_task_deliveries.receipt_operation_id),"
+          + "updated_at=now()")
+  void upsertDelivery(TaskDeliveryRow row);
+}

@@ -1,0 +1,56 @@
+package com.donts.backend.agent.application.task.port;
+
+import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
+import com.donts.backend.agent.application.task.dto.RunLease;
+
+/**
+ * 任务执行预算（活跃时间、模型请求、输出 token、工具调用）的单一职责持久化端口。
+ */
+public interface TaskBudgetStore {
+  /**
+   * 在租约围栏内查询当前预算周期的剩余活跃时间与剩余模型请求次数。
+   *
+   * @param lease 当前运行租约
+   * @return 剩余预算视图
+   */
+  ExecutionBudgetRemaining remaining(RunLease lease);
+
+  /**
+   * 按幂等操作标识预留一次模型请求及最大输出 token 预算，并闭合先前的流式消息。
+   *
+   * @param lease 当前运行租约
+   * @param operationId 模型请求幂等标识
+   * @param maxOutput 本次请求预留的最大输出 token 数
+   */
+  void reserveModel(RunLease lease, String operationId, int maxOutput);
+
+  /**
+   * 使用模型实际返回的完整用量结算原预留记录；未知或非法用量不得调用覆盖。
+   *
+   * @param lease 当前运行租约
+   * @param operationId 模型请求幂等标识
+   * @param inputTokens 实际输入 token 数
+   * @param outputTokens 实际输出 token 数
+   * @param cachedTokens 命中缓存的输入 token 数
+   */
+  void settleModel(
+      RunLease lease, String operationId, int inputTokens, int outputTokens, int cachedTokens);
+
+  /**
+   * 为一次工具调用校验参数摘要并按规则预留工具预算；恢复已批准的同调用不重复扣费。
+   *
+   * @param lease 当前运行租约
+   * @param toolName 精确工具名称
+   * @param callId 工具调用标识
+   * @param inputHash 规范化参数的 SHA-256 摘要
+   * @param ask 是否属于需要用户批准或回复的工具
+   * @param trustedRecovery 是否处于受信任断点恢复回放路径
+   */
+  void reserveTool(
+      RunLease lease,
+      String toolName,
+      String callId,
+      String inputHash,
+      boolean ask,
+      boolean trustedRecovery);
+}

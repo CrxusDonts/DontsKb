@@ -1,6 +1,7 @@
 package com.donts.backend.agent.infrastructure.persistence.task;
 
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
+import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.sandbox.dto.SandboxTaskView;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceInputAssetView;
@@ -8,7 +9,13 @@ import com.donts.backend.agent.application.sandbox.dto.WorkspaceInputNaming;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceOutputView;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowSource;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowView;
+import com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot;
+import com.donts.backend.agent.application.task.dto.ExecutionUsageView;
+import com.donts.backend.agent.application.task.dto.InFlightModelRequest;
 import com.donts.backend.agent.application.task.dto.TaskView;
+import com.donts.backend.agent.domain.task.model.AgentTask;
+import com.donts.backend.agent.domain.task.model.DeliveryItem;
+import com.donts.backend.agent.domain.task.model.TaskStatus;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.asset.api.AssetMaintenanceApi;
@@ -24,211 +31,199 @@ import lombok.Getter;
 import lombok.Setter;
 import org.springframework.beans.factory.ObjectProvider;
 
+/**
+ * 任务表及关联聚合投影的 MyBatis 行映射对象，负责在持久化边界组装 AgentTask 聚合与 TaskView 公开视图。
+ */
 @Getter
 @Setter
 public class TaskRow {
-  /**
-   * 持久化记录标识。
-   */
+  /** 空 JSON 数组常量。 */
+  private static final String EMPTY_JSON_ARRAY = "[]";
+
+  /** 持久化记录标识。 */
   private String id;
 
-  /**
-   * 所属会话标识，用于会话串行调度与事件归属。
-   */
+  /** 所属会话标识，用于会话串行调度与事件归属。 */
   private String conversationId;
 
-  /**
-   * 可信账号标识，用于读取与写入的归属校验。
-   */
+  /** 可信账号标识，用于读取与写入的归属校验。 */
   private String ownerId;
 
-  /**
-   * 调用方操作标识，用于同一会话内的幂等准入。
-   */
+  /** 调用方操作标识，用于同一会话内的幂等准入。 */
   private String operationId;
 
-  /**
-   * 授权任务执行的设备会话摘要，不保存原始会话凭据。
-   */
+  /** 授权任务执行的设备会话摘要，不保存原始会话凭据。 */
   private String sessionDigest;
 
-  /**
-   * 当前执行目标；引导或编辑后随目标修订更新。
-   */
+  /** 当前执行目标；引导或编辑后随目标修订更新。 */
   private String goal;
 
-  /**
-   * 当前目标修订，旧执行结果不得写入新目标。
-   */
+  /** 当前目标修订，旧执行结果不得写入新目标。 */
   private long goalRevision;
 
-  /**
-   * 持久化状态编码，沿用任务或提案对应的状态机。
-   */
+  /** 持久化状态编码。 */
   private String status;
 
-  /**
-   * 任务准入时冻结的模型标识。
-   */
+  /** 任务准入时冻结的模型标识。 */
   private String modelId;
 
-  /**
-   * 任务准入时冻结的模型版本。
-   */
+  /** 任务准入时冻结的模型版本。 */
   private String modelVersion;
 
-  /**
-   * 当前执行已持久化的部分输出。
-   */
-
-  /**
-   * 单任务累计思考 UTF-8 字节数；65537 表示已超限并永久停止记录。
-   */
+  /** 单任务累计思考 UTF-8 字节数；65537 表示已超限并永久停止记录。 */
   private int thinkingBytes;
 
-  /**
-   * 已完成任务的最终回答；未完成时可以为空。
-   */
+  /** 已完成或部分交付任务的回答正文；未产出时为空。 */
   private String answer;
 
-  /**
-   * 阻塞原因编码；没有阻塞原因时为空。
-   */
+  /** 阻塞原因编码；没有阻塞原因时为空。 */
   private String blocker;
 
-  /**
-   * 当前执行的递增隔离令牌，用于拒绝旧工作线程写入。
-   */
+  /** 当前执行的递增隔离令牌，用于拒绝旧工作线程写入。 */
   private long fence;
 
-  /**
-   * 所有执行累计的模型请求次数。
-   */
+  /** 当前活跃运行标识（仅运行中或停止中时非空）。 */
+  private String currentRunId;
+
+  /** 所有执行累计的模型请求次数。 */
   private int modelRequests;
 
-  /**
-   * 任务执行与外部核实累计耗时，单位毫秒。
-   */
+  /** 任务执行与外部核实累计耗时，单位毫秒。 */
   private long activeMillis;
 
-  /**
-   * 本次执行冻结的成功历史轮数。
-   */
+  /** 本次执行冻结的成功历史轮数。 */
   private int historyTurns;
 
-  /**
-   * 冻结历史时因窗口预算省略的轮数。
-   */
+  /** 冻结历史时因窗口预算省略的轮数。 */
   private int historyOmitted;
 
-  /**
-   * 任务或提案类型的持久化编码。
-   */
-  private String kind;
-
-  /**
-   * 准入时排序后的来源标识 JSON，用于核对幂等请求是否一致。
-   */
+  /** 准入时排序后的来源标识 JSON，用于核对幂等请求是否一致。 */
   private String contextIds;
 
-  /**
-   * 最初准入的目标，用于重试时核对原操作输入。
-   */
+  /** 最初准入的目标，用于重试时核对原操作输入。 */
   private String originalGoal;
 
-  /**
-   * 任务当前持久化的研究计划。
-   */
+  /** 任务当前持久化的研究计划。 */
   private String plan;
 
-  /**
-   * 当前模型或工具活动名称；没有活动时为空。
-   */
+  /** 当前模型或工具活动名称；没有活动时为空。 */
   private String currentAction;
 
-  /**
-   * 显式恢复时递增的授权预算周期。
-   */
+  /** 显式恢复时递增的授权预算周期。 */
   private int budgetEpoch;
 
-  /**
-   * 任务执行与外部核实累计的工具请求次数。
-   */
+  /** 任务执行与外部核实累计的工具请求次数。 */
   private int toolCalls;
 
-  /**
-   * 冻结材料摘要的 JSON 投影，不包含正文。
-   */
+  /** 冻结材料摘要的 JSON 投影，不包含正文。 */
   private String materialsJson;
 
-  /**
-   * 审批提案摘要的 JSON 投影。
-   */
+  /** 审批提案摘要的 JSON 投影。 */
   private String proposalsJson;
 
-  /**
-   * 记录创建时刻。
-   */
+  /** 当前目标修订下逐项交付状态的 JSON 投影。 */
+  private String deliveriesJson;
+
+  /** 记录创建时刻。 */
   private Instant createdAt;
 
-  /**
-   * 记录最近更新时刻。
-   */
+  /** 记录最近更新时刻。 */
   private Instant updatedAt;
 
-  /**
-   * 仅安全沙箱元数据，不查询完整SDK状态。
-   */
+  /** 仅安全沙箱元数据，不查询完整 SDK 状态。 */
   private String sandboxJson;
 
-  /**
-   * 最新有效沙箱检查点关联的临时对象标识，供应用层按批次核验存储状态。
-   */
+  /** 最新有效沙箱检查点关联的临时对象标识，供应用层按批次核验存储状态。 */
   private String sandboxTemporaryObjectId;
 
-  /**
-   * 任务挂载的本地上传输入资产标识列表 JSON。
-   */
+  /** 任务挂载的本地上传输入资产标识列表 JSON。 */
   private String inputAssetIdsJson;
 
-  /**
-   * 沙箱自动采集或主动发布的工作区产物摘要 JSON。
-   */
+  /** 沙箱自动采集或主动发布的工作区产物摘要 JSON。 */
   private String workspaceOutputsJson;
 
-  /** executionPolicyJson 的可信配置或持久化入口。 */
+  /** 当前预算周期的执行限额策略快照 JSON。 */
   private String executionPolicyJson;
 
-  /** executionUsageJson 的可信配置或持久化入口。 */
+  /** 当前预算周期的执行用量统计 JSON。 */
   private String executionUsageJson;
 
-  /** 本轮可见执行解释及权威达成状态。 */
-  private String executionOutcome;
-
-  /** 提交时确认的会话选择修订，缺省表示旧客户端。 */
+  /** 提交时确认的会话选择修订，缺省表示未显式指定。 */
   private Long expectedSelectionRevision;
 
-  /** 当前已派发请求的安全身份 JSON。 */
+  /** 当前已派发模型请求的安全身份 JSON。 */
   private String inFlightModelRequest;
 
-  /** 当前模型响应，不拼接此前的执行说明。 */
+  /** 当前尚未闭合流消息的正文。 */
   private String currentText;
 
   /** 当前目标修订下尚未闭合的流式消息标识。 */
   private String currentMessageId;
 
-  /** 受理时确定的工作流目标和来源元数据。 */
+  /** 受理时确定的固定文档工作流目标和来源元数据 JSON。 */
   private String workflowInput;
 
-  /** 租约保护的工作流进度。 */
+  /** 租约保护的工作流阶段进度 JSON。 */
   private String workflowCheckpoint;
 
+  /** 触发本任务的会话消息标识。 */
+  private String triggerMessageId;
+
+  /** 续改既有任务时的父任务标识。 */
+  private String parentTaskId;
+
+  /** 续改已完成产物或文档时的来源引用摘要 JSON。 */
+  private String sourceRefJson;
+
+  /** 用户明确要求返工时的原任务标识。 */
+  private String reworkOfTaskId;
+
+  /**
+   * 重建领域层任务聚合根，用于执行纯业务状态迁移与并发 CAS 校验。
+   *
+   * @param hasInFlightExternalAction 是否存在 executing/unknown 状态的外部写入提案
+   * @param hasPendingProposals 当前目标修订是否存在待用户决断的提案
+   * @return 任务聚合根实例
+   */
+  public AgentTask toAggregate(boolean hasInFlightExternalAction, boolean hasPendingProposals) {
+    return AgentTask.builder()
+        .id(id)
+        .conversationId(conversationId)
+        .ownerId(ownerId)
+        .goalRevision(goalRevision)
+        .fence(fence)
+        .status(TaskStatus.fromCode(status))
+        .goal(goal)
+        .currentRunId(currentRunId)
+        .sessionDigest(sessionDigest)
+        .budgetEpoch(budgetEpoch)
+        .workflowBacked(workflowInput != null && !workflowInput.isBlank())
+        .hasInFlightExternalAction(hasInFlightExternalAction)
+        .hasPendingProposals(hasPendingProposals)
+        .answer(answer)
+        .blocker(blocker)
+        .parentTaskId(parentTaskId)
+        .triggerMessageId(triggerMessageId)
+        .reworkOfTaskId(reworkOfTaskId)
+        .build();
+  }
+
+  /**
+   * 解码固定文档工作流源对象。
+   *
+   * @return 文档工作流源，非工作流任务返回 null
+   */
   public DocumentWorkflowSource workflowSource() {
     return workflowInput == null
         ? null
         : JsonUtils.fromJson(workflowInput, DocumentWorkflowSource.class);
   }
 
+  /**
+   * 解码公开的文档工作流进度视图。
+   *
+   * @return 文档工作流视图，非工作流任务返回 null
+   */
   public DocumentWorkflowView workflowView() {
     DocumentWorkflowSource source = workflowSource();
     if (source == null || workflowCheckpoint == null) {
@@ -239,7 +234,54 @@ public class TaskRow {
     return source.target().toBuilder().step(checkpoint.step()).build();
   }
 
+  /**
+   * 解码任务来源对象引用摘要（驱动界面“正在修改某版本”徽章）。
+   *
+   * @return 来源工作引用摘要，不存在时返回 null
+   */
+  public WorkRefSummary sourceRef() {
+    return sourceRefJson == null || sourceRefJson.isBlank()
+        ? null
+        : JsonUtils.fromJson(sourceRefJson, WorkRefSummary.class);
+  }
+
+  /**
+   * 将当前持久化行映射为公开任务快照（未做跨模块资产可恢复性核验）。
+   *
+   * @return 任务公开快照
+   */
   public TaskView view() {
+    InFlightModelRequest inFlight =
+        inFlightModelRequest == null
+            ? null
+            : JsonUtils.fromJson(inFlightModelRequest, InFlightModelRequest.class);
+    ExecutionPolicySnapshot policy =
+        executionPolicyJson == null
+            ? null
+            : JsonUtils.fromJson(executionPolicyJson, ExecutionPolicySnapshot.class);
+    ExecutionUsageView usage =
+        executionUsageJson == null
+            ? null
+            : JsonUtils.fromJson(executionUsageJson, ExecutionUsageView.class);
+    List<MaterialView> materials =
+        List.of(
+            JsonUtils.fromJson(
+                materialsJson == null ? EMPTY_JSON_ARRAY : materialsJson, MaterialView[].class));
+    List<ProposalSummary> proposals =
+        List.of(
+            JsonUtils.fromJson(
+                proposalsJson == null ? EMPTY_JSON_ARRAY : proposalsJson, ProposalSummary[].class));
+    List<DeliveryItem> deliveries =
+        List.of(
+            JsonUtils.fromJson(
+                deliveriesJson == null ? EMPTY_JSON_ARRAY : deliveriesJson, DeliveryItem[].class));
+    SandboxTaskView sandbox =
+        sandboxJson == null ? null : JsonUtils.fromJson(sandboxJson, SandboxTaskView.class);
+    List<WorkspaceOutputView> outputs =
+        List.of(
+            JsonUtils.fromJson(
+                workspaceOutputsJson == null ? EMPTY_JSON_ARRAY : workspaceOutputsJson,
+                WorkspaceOutputView[].class));
     return TaskView.builder()
         .id(id)
         .conversationId(conversationId)
@@ -250,56 +292,29 @@ public class TaskRow {
         .answer(answer)
         .currentText(currentText)
         .workflow(workflowView())
-        .outcome(
-            executionOutcome == null
-                ? null
-                : JsonUtils.fromJson(
-                    executionOutcome,
-                    com.donts.backend.agent.application.task.dto.AgentExecutionOutcome.class))
-        .inFlightModelRequest(
-            inFlightModelRequest == null
-                ? null
-                : JsonUtils.fromJson(
-                    inFlightModelRequest,
-                    com.donts.backend.agent.application.task.dto.InFlightModelRequest.class))
-        .executionPolicy(
-            executionPolicyJson == null
-                ? null
-                : JsonUtils.fromJson(
-                    executionPolicyJson,
-                    com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.class))
-        .executionUsage(
-            executionUsageJson == null
-                ? null
-                : JsonUtils.fromJson(
-                    executionUsageJson,
-                    com.donts.backend.agent.application.task.dto.ExecutionUsageView.class))
+        .inFlightModelRequest(inFlight)
+        .executionPolicy(policy)
+        .executionUsage(usage)
         .blocker(blocker)
         .modelRequests(modelRequests)
         .activeMillis(activeMillis)
         .historyTurns(historyTurns)
         .historyOmitted(historyOmitted)
-        .kind(kind)
         .plan(plan)
         .currentAction(currentAction)
         .toolCalls(toolCalls)
         .authorization(budgetEpoch)
-        .materials(
-            List.of(
-                JsonUtils.fromJson(
-                    materialsJson == null ? "[]" : materialsJson, MaterialView[].class)))
-        .proposals(
-            List.of(
-                JsonUtils.fromJson(
-                    proposalsJson == null ? "[]" : proposalsJson, ProposalSummary[].class)))
-        .sandbox(
-            sandboxJson == null ? null : JsonUtils.fromJson(sandboxJson, SandboxTaskView.class))
+        .materials(materials)
+        .proposals(proposals)
+        .deliveries(deliveries)
+        .sandbox(sandbox)
         .inputAssets(List.of())
-        .workspaceOutputs(
-            List.of(
-                JsonUtils.fromJson(
-                    workspaceOutputsJson == null ? "[]" : workspaceOutputsJson,
-                    WorkspaceOutputView[].class)))
+        .workspaceOutputs(outputs)
+        .currentMessageId(currentMessageId)
+        .triggerMessageId(triggerMessageId)
+        .parentTaskId(parentTaskId)
+        .sourceRef(sourceRef())
+        .reworkOfTaskId(reworkOfTaskId)
         .createdAt(createdAt)
         .updatedAt(updatedAt)
         .build();
@@ -308,7 +323,7 @@ public class TaskRow {
   private List<String> parsedInputAssetIds() {
     if (inputAssetIdsJson == null
         || inputAssetIdsJson.isBlank()
-        || "[]".equals(inputAssetIdsJson)) {
+        || EMPTY_JSON_ARRAY.equals(inputAssetIdsJson)) {
       return List.of();
     }
     return List.of(JsonUtils.fromJson(inputAssetIdsJson, String[].class));
@@ -344,8 +359,8 @@ public class TaskRow {
   /**
    * 结合跨模块核验后的有效临时对象集合投影任务视图。
    *
-   * @param storedTemporaryIds 经 {@link AssetMaintenanceApi} 确认仍处于 {@code stored} 状态的临时对象集合
-   * @return 带准确 {@code sandbox.resumable} 标志的任务视图
+   * @param storedTemporaryIds 经 AssetMaintenanceApi 确认仍处于 stored 状态的临时对象集合
+   * @return 带准确 sandbox.resumable 标志的任务视图
    */
   public TaskView view(Set<String> storedTemporaryIds) {
     return view(storedTemporaryIds, Map.of());
@@ -354,9 +369,9 @@ public class TaskRow {
   /**
    * 结合跨模块核验后的临时对象与输入资产元数据投影任务视图。
    *
-   * @param storedTemporaryIds 经 {@link AssetMaintenanceApi} 确认仍处于 {@code stored} 状态的临时对象集合
-   * @param ownedAssets 经 {@link AssetApi} 批量查询的账号私有输入资产映射
-   * @return 带准确 {@code sandbox.resumable} 与 {@code inputAssets} 的任务视图
+   * @param storedTemporaryIds 经 AssetMaintenanceApi 确认仍处于 stored 状态的临时对象集合
+   * @param ownedAssets 经 AssetApi 批量查询的账号私有输入资产映射
+   * @return 带准确 sandbox.resumable 与 inputAssets 的任务视图
    */
   public TaskView view(Set<String> storedTemporaryIds, Map<String, AssetView> ownedAssets) {
     TaskView base = view();
@@ -381,11 +396,11 @@ public class TaskRow {
   }
 
   /**
-   * 批量通过可选 {@link AssetMaintenanceApi} 核验并映射同一账号下的任务集合。
+   * 批量通过可选 AssetMaintenanceApi 核验并映射同一账号下的任务集合。
    *
    * @param owner 可信账号标识
    * @param rows 待映射的任务行列表
-   * @param temporaryAssets 可选的临时对象维护边界；缺省时统一判定为不可恢复
+   * @param temporaryAssets 可选的临时对象维护边界
    * @return 与输入顺序一致的任务视图列表
    */
   public static List<TaskView> resolveViews(
@@ -394,12 +409,12 @@ public class TaskRow {
   }
 
   /**
-   * 批量通过可选 {@link AssetMaintenanceApi} 与 {@link AssetApi} 核验并映射同一账号下的任务集合。
+   * 批量通过可选 AssetMaintenanceApi 与 AssetApi 核验并映射同一账号下的任务集合。
    *
    * @param owner 可信账号标识
    * @param rows 待映射的任务行列表
-   * @param temporaryAssets 可选的临时对象维护边界；缺省时统一判定为不可恢复
-   * @param ownedAssets 可选的私有资产只读查询边界；缺省时输入资产列表为空
+   * @param temporaryAssets 可选的临时对象维护边界
+   * @param ownedAssets 可选的私有资产只读查询边界
    * @return 与输入顺序一致的任务视图列表
    */
   public static List<TaskView> resolveViews(
@@ -446,11 +461,11 @@ public class TaskRow {
   }
 
   /**
-   * 通过可选 {@link AssetMaintenanceApi} 核验并映射单个任务视图。
+   * 通过可选 AssetMaintenanceApi 核验并映射单个任务视图。
    *
    * @param row 待映射的任务行
-   * @param temporaryAssets 可选的临时对象维护边界；缺省时统一判定为不可恢复
-   * @return 映射后的任务视图；输入为 {@code null} 时返回 {@code null}
+   * @param temporaryAssets 可选的临时对象维护边界
+   * @return 映射后的任务视图；输入为 null 时返回 null
    */
   public static TaskView resolveView(
       TaskRow row, ObjectProvider<AssetMaintenanceApi> temporaryAssets) {
@@ -458,12 +473,12 @@ public class TaskRow {
   }
 
   /**
-   * 通过可选 {@link AssetMaintenanceApi} 与 {@link AssetApi} 核验并映射单个任务视图。
+   * 通过可选 AssetMaintenanceApi 与 AssetApi 核验并映射单个任务视图。
    *
    * @param row 待映射的任务行
-   * @param temporaryAssets 可选的临时对象维护边界；缺省时统一判定为不可恢复
-   * @param ownedAssets 可选的私有资产只读查询边界；缺省时输入资产列表为空
-   * @return 映射后的任务视图；输入为 {@code null} 时返回 {@code null}
+   * @param temporaryAssets 可选的临时对象维护边界
+   * @param ownedAssets 可选的私有资产只读查询边界
+   * @return 映射后的任务视图；输入为 null 时返回 null
    */
   public static TaskView resolveView(
       TaskRow row,

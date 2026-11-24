@@ -108,6 +108,9 @@ public final class AgentToolNames {
   /** 向用户发起结构化确认或澄清工具。 */
   public static final String ASK_USER = "ask_user";
 
+  /** 按服务端签发的可见短引用统一只读打开材料、文档、收集、产物、提案或任务。 */
+  public static final String OPEN_REFERENCE = "open_reference";
+
   /** 框架在远端文件系统上注册的七个工具。 */
   public static final Set<String> SANDBOX_FILESYSTEM_NAMES =
       Set.of(READ_FILE, WRITE_FILE, EDIT_FILE, GREP_FILES, GLOB_FILES, LIST_FILES, EXECUTE);
@@ -133,6 +136,7 @@ public final class AgentToolNames {
   /** 通用任务的基础必需业务工具集合。 */
   public static final Set<String> CORE_NAMES =
       Set.of(
+          OPEN_REFERENCE,
           READ_BLOCK_SOURCE,
           PREPARE_DOCUMENT_ARTIFACT,
           INSPECT_DOCUMENT_ARTIFACT,

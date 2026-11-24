@@ -1,5 +1,7 @@
 package com.donts.backend.agent.domain.task.model;
 
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import java.util.Optional;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -58,7 +60,27 @@ public enum TaskBlockerCode {
   /**
    * 任务未通过完成度检查，也无法自动完成。
    */
-  COMPLETION_CHECK_FAILED("completion_check_failed", "完成度检查未通过");
+  COMPLETION_CHECK_FAILED("completion_check_failed", "完成度检查未通过"),
+
+  /**
+   * 同原因重复尝试且无新增证据，被防空转守卫主动停止。
+   */
+  NO_PROGRESS_STOPPED("no_progress_stopped", "无进展循环已停止"),
+
+  /**
+   * 审批提案在用户决定前已超过有效期。
+   */
+  PROPOSAL_EXPIRED("proposal_expired", "审批提案已过期"),
+
+  /**
+   * 外部写入已派发但远端结果尚未核实，禁止自动重放。
+   */
+  EXTERNAL_OUTCOME_UNKNOWN("external_outcome_unknown", "外部操作结果待核实"),
+
+  /**
+   * 任务已产出部分正式交付成果，但其余必选项未能完成。
+   */
+  PARTIAL_DELIVERY("partial_delivery", "部分交付完成");
 
   /**
    * 任务阻塞字段与事件载荷沿用的稳定小写编码。
@@ -69,6 +91,16 @@ public enum TaskBlockerCode {
    * 阻断原因的中文说明。
    */
   private final String desc;
+
+  /**
+   * 按稳定编码解析阻断原因枚举；未知编码按非法输入拒绝。
+   *
+   * @param code 阻断原因编码
+   * @return 对应的阻断原因枚举
+   */
+  public static TaskBlockerCode fromCode(String code) {
+    return findByCode(code).orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT));
+  }
 
   /**
    * 按稳定编码查找匹配的阻断原因枚举。

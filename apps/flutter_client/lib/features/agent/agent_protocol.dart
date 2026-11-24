@@ -23,6 +23,24 @@ void mergeExecutionItem(
   }
 }
 
+String? agentWorkRefKey(Map<String, dynamic> ref) {
+  final type = ref['refType'];
+  return switch (type) {
+    'material'
+        when ref['sourceTaskId'] is String && ref['materialId'] is String =>
+      'material:${ref['sourceTaskId']}:${ref['materialId']}',
+    'document' when ref['documentId'] is String =>
+      'document:${ref['documentId']}',
+    'capture' when ref['captureId'] is String => 'capture:${ref['captureId']}',
+    'output' when ref['sourceTaskId'] is String && ref['outputId'] is String =>
+      'output:${ref['sourceTaskId']}:${ref['outputId']}',
+    'proposal' when ref['proposalId'] is String =>
+      'proposal:${ref['proposalId']}',
+    'task' when ref['taskId'] is String => 'task:${ref['taskId']}',
+    _ => null,
+  };
+}
+
 class AgentEvent {
   AgentEvent(
     this.conversationId,
@@ -31,12 +49,15 @@ class AgentEvent {
     this.kind,
     this.payload,
   );
-  final String conversationId, taskId, kind;
+  final String conversationId, kind;
+  final String? taskId;
   final int sequence;
   final Map<String, dynamic> payload;
   factory AgentEvent.fromJson(Object? raw, String conversationId) {
     final v = agentMap(raw), payload = agentMap(v['payload']);
     const kinds = {
+      'message',
+      'delivery',
       'task',
       'message_delta',
       'message_closed',
@@ -50,23 +71,31 @@ class AgentEvent {
       'workspace_output',
       'sandbox_command',
     };
-    if (v['schemaVersion'] != 1 ||
+    final kind = v['kind'];
+    final taskId = v['taskId'];
+    final isMessage = kind == 'message';
+    if (v['schemaVersion'] != 2 ||
         v['conversationId'] != conversationId ||
-        v['taskId'] is! String ||
+        (taskId != null && taskId is! String) ||
+        (!isMessage && (taskId is! String || taskId.isEmpty)) ||
         v['eventId'] is! String ||
         v['sequence'] is! int ||
         (v['sequence'] as int) < 1 ||
-        !kinds.contains(v['kind']) ||
+        !kinds.contains(kind) ||
         v['payload'] is! Map ||
-        ((v['kind'] == 'message_delta' || v['kind'] == 'message_closed') &&
-            (payload['messageId'] is! String || payload['messageId'] == ''))) {
+        ((kind == 'message_delta' || kind == 'message_closed') &&
+            (payload['messageId'] is! String || payload['messageId'] == '')) ||
+        (isMessage &&
+            (payload['message'] is! Map ||
+                agentMap(payload['message'])['id'] is! String ||
+                (agentMap(payload['message'])['id'] as String).isEmpty))) {
       throw ResyncRequired();
     }
     return AgentEvent(
       conversationId,
-      v['taskId'] as String,
+      taskId as String?,
       v['sequence'] as int,
-      v['kind'] as String,
+      kind as String,
       payload,
     );
   }
@@ -105,22 +134,40 @@ Stream<AgentEvent> parseAgentEvents(
   }
 }
 
+AgentSnapshot applyAgentEvent(AgentSnapshot snapshot, AgentEvent event) =>
+    snapshot.apply(event);
+
 class AgentSnapshot {
-  AgentSnapshot(this.conversation, this.tasks, this.sequence);
+  AgentSnapshot(
+    this.conversation,
+    this.tasks,
+    this.sequence, {
+    this.messages = const [],
+    this.visibleRefs = const [],
+  });
   final Map<String, dynamic> conversation;
+  final List<Map<String, dynamic>> messages;
   final List<Map<String, dynamic>> tasks;
+  final List<Map<String, dynamic>> visibleRefs;
   final int sequence;
+
+  List<Map<String, dynamic>> get references => visibleRefs;
+
   factory AgentSnapshot.fromJson(Object? raw) {
     final v = agentMap(raw), conversation = agentMap(v['conversation']);
     if (conversation['id'] is! String ||
         v['sequence'] is! int ||
-        v['tasks'] is! List) {
+        v['tasks'] is! List ||
+        (v['messages'] != null && v['messages'] is! List) ||
+        (v['references'] != null && v['references'] is! List)) {
       throw ResyncRequired();
     }
     return AgentSnapshot(
       conversation,
       agentList(v['tasks']),
       v['sequence'] as int,
+      messages: agentList(v['messages']),
+      visibleRefs: agentList(v['references']),
     );
   }
 
@@ -134,18 +181,49 @@ class AgentSnapshot {
   AgentSnapshot retainingActivityFrom(AgentSnapshot previous) {
     if (previous.conversation['id'] != conversation['id']) return this;
     final oldTasks = {for (final task in previous.tasks) task['id']: task};
-    return AgentSnapshot(conversation, [
-      for (final task in tasks)
-        if (oldTasks[task['id']] case final old?
-            when old['goalRevision'] == task['goalRevision'])
-          {
-            ...task,
-            for (final key in _liveActivityKeys)
-              if (old.containsKey(key)) key: old[key],
-          }
-        else
-          task,
-    ], sequence);
+    return AgentSnapshot(
+      conversation,
+      [
+        for (final task in tasks)
+          if (oldTasks[task['id']] case final old?
+              when old['goalRevision'] == task['goalRevision'])
+            {
+              ...task,
+              for (final key in _liveActivityKeys)
+                if (old.containsKey(key)) key: old[key],
+            }
+          else
+            task,
+      ],
+      sequence,
+      messages: messages,
+      visibleRefs: visibleRefs,
+    );
+  }
+
+  /// Idempotently merges messages returned in `AgentMessageAccepted` without
+  /// advancing [sequence], so subsequent monotonic SSE events still apply cleanly.
+  AgentSnapshot withAcceptedMessages(Map<String, dynamic> accepted) {
+    final userMsg = agentMap(accepted['userMessage']);
+    final assistantMsg = agentMap(accepted['assistantMessage']);
+    final hasUser =
+        userMsg['id'] is String && (userMsg['id'] as String).isNotEmpty;
+    final hasAssistant =
+        assistantMsg['id'] is String &&
+        (assistantMsg['id'] as String).isNotEmpty;
+    if (!hasUser && !hasAssistant) return this;
+    final nextMessages = messages
+        .map((m) => Map<String, dynamic>.from(m))
+        .toList();
+    if (hasUser) _upsertMessage(nextMessages, userMsg);
+    if (hasAssistant) _upsertMessage(nextMessages, assistantMsg);
+    return AgentSnapshot(
+      conversation,
+      tasks,
+      sequence,
+      messages: nextMessages,
+      visibleRefs: visibleRefs,
+    );
   }
 
   AgentSnapshot apply(AgentEvent event) {
@@ -153,13 +231,99 @@ class AgentSnapshot {
     if (event.sequence <= sequence) return this;
     if (event.sequence != sequence + 1) throw ResyncRequired();
     final next = tasks.map((t) => Map<String, dynamic>.from(t)).toList();
-    final index = next.indexWhere((t) => t['id'] == event.taskId);
+    final nextMessages = messages
+        .map((m) => Map<String, dynamic>.from(m))
+        .toList();
+    final nextRefs = visibleRefs
+        .map((r) => Map<String, dynamic>.from(r))
+        .toList();
+    final eventTaskId = event.taskId;
+    final index = eventTaskId == null
+        ? -1
+        : next.indexWhere((t) => t['id'] == eventTaskId);
     final update = event.payload['task'];
     final sandbox = agentMap(event.payload['sandbox']);
     final output = agentMap(sandbox['output']);
     final command = agentMap(sandbox['command']);
     final execution = event.payload['executionItem'];
-    if (event.kind == 'thinking_delta') {
+    final reference = event.payload['reference'];
+    if (reference is Map) {
+      _upsertReference(nextRefs, agentMap(reference));
+    }
+
+    int mergeTaskUpdate(Map<String, dynamic> incoming) {
+      if (incoming['id'] != eventTaskId ||
+          incoming['conversationId'] != event.conversationId ||
+          incoming['goalRevision'] is! int) {
+        throw ResyncRequired();
+      }
+      final triggerId = incoming['triggerMessageId'];
+      if (triggerId is String && triggerId.isNotEmpty) {
+        final msgIdx = nextMessages.indexWhere((m) => m['id'] == triggerId);
+        if (msgIdx >= 0 && nextMessages[msgIdx]['linkedTaskId'] == null) {
+          nextMessages[msgIdx]['linkedTaskId'] = incoming['id'];
+        }
+      }
+      if (index < 0) {
+        next.add(incoming);
+        return next.length - 1;
+      }
+      final old = next[index];
+      if (old['messageHistory'] != null &&
+          old['goalRevision'] != incoming['goalRevision']) {
+        throw ResyncRequired();
+      }
+      for (final key in [
+        'messageHistory',
+        'closedMessages',
+        'sandboxCommands',
+        'currentMessageId',
+        'currentText',
+        'workspaceOutputs',
+        'inputAssets',
+        'deliveries',
+      ]) {
+        if (!incoming.containsKey(key) && old.containsKey(key)) {
+          incoming[key] = old[key];
+        }
+      }
+      if (old['goalRevision'] == incoming['goalRevision']) {
+        for (final key in _liveActivityKeys) {
+          if (old.containsKey(key)) incoming[key] = old[key];
+        }
+      }
+      next[index] = incoming;
+      return index;
+    }
+
+    if (event.kind == 'message') {
+      final rawMsg = event.payload['message'];
+      if (rawMsg is! Map) throw ResyncRequired();
+      final msg = agentMap(rawMsg);
+      if (msg['id'] is! String ||
+          (msg['id'] as String).isEmpty ||
+          (msg['conversationId'] != null &&
+              msg['conversationId'] != event.conversationId)) {
+        throw ResyncRequired();
+      }
+      _upsertMessage(nextMessages, msg);
+      if (update is Map && eventTaskId != null) {
+        mergeTaskUpdate(agentMap(update));
+      }
+    } else if (event.kind == 'delivery') {
+      final rawDeliveries = event.payload['deliveries'];
+      if (eventTaskId == null || (rawDeliveries is! List && update is! Map)) {
+        throw ResyncRequired();
+      }
+      var resolvedIndex = index;
+      if (update is Map) {
+        resolvedIndex = mergeTaskUpdate(agentMap(update));
+      }
+      if (resolvedIndex < 0) throw ResyncRequired();
+      if (rawDeliveries is List) {
+        next[resolvedIndex]['deliveries'] = agentList(rawDeliveries);
+      }
+    } else if (event.kind == 'thinking_delta') {
       final text = event.payload['text'];
       if (index < 0 || text is! String) throw ResyncRequired();
       final task = next[index];
@@ -170,7 +334,7 @@ class AgentSnapshot {
       final id = item['id'];
       final revision = item['revision'];
       if (index < 0 ||
-          item['taskId'] != event.taskId ||
+          item['taskId'] != eventTaskId ||
           id is! String ||
           id.isEmpty ||
           revision is! int ||
@@ -195,7 +359,7 @@ class AgentSnapshot {
       final entries = agentList(task['workspaceOutputs']);
       if (update is Map) {
         final incoming = agentMap(update);
-        if (incoming['id'] != event.taskId ||
+        if (incoming['id'] != eventTaskId ||
             incoming['conversationId'] != event.conversationId ||
             incoming['goalRevision'] is! int) {
           throw ResyncRequired();
@@ -228,7 +392,7 @@ class AgentSnapshot {
       final entries = agentList(task['sandboxCommands']);
       if (update is Map) {
         final incoming = agentMap(update);
-        if (incoming['id'] != event.taskId ||
+        if (incoming['id'] != eventTaskId ||
             incoming['conversationId'] != event.conversationId ||
             incoming['goalRevision'] is! int) {
           throw ResyncRequired();
@@ -258,40 +422,7 @@ class AgentSnapshot {
         update is! Map) {
       next[index]['sandbox'] = agentMap(sandbox['state']);
     } else if (update is Map) {
-      final task = agentMap(update);
-      if (task['id'] != event.taskId ||
-          task['conversationId'] != event.conversationId ||
-          task['goalRevision'] is! int) {
-        throw ResyncRequired();
-      }
-      if (index < 0) {
-        next.add(task);
-      } else {
-        final old = next[index];
-        if (old['messageHistory'] != null &&
-            old['goalRevision'] != task['goalRevision']) {
-          throw ResyncRequired();
-        }
-        for (final key in [
-          'messageHistory',
-          'closedMessages',
-          'sandboxCommands',
-          'currentMessageId',
-          'currentText',
-          'workspaceOutputs',
-          'inputAssets',
-        ]) {
-          if (!task.containsKey(key) && old.containsKey(key)) {
-            task[key] = old[key];
-          }
-        }
-        if (old['goalRevision'] == task['goalRevision']) {
-          for (final key in _liveActivityKeys) {
-            if (old.containsKey(key)) task[key] = old[key];
-          }
-        }
-        next[index] = task;
-      }
+      mergeTaskUpdate(agentMap(update));
     } else if (event.kind == 'message_delta' ||
         event.kind == 'message_closed') {
       if (index < 0) throw ResyncRequired();
@@ -320,8 +451,40 @@ class AgentSnapshot {
       {...conversation, 'sequence': event.sequence},
       next,
       event.sequence,
+      messages: nextMessages,
+      visibleRefs: nextRefs,
     );
   }
+}
+
+void _upsertMessage(
+  List<Map<String, dynamic>> messages,
+  Map<String, dynamic> incoming,
+) {
+  final id = incoming['id'];
+  if (id is! String || id.isEmpty) return;
+  final existing = messages.indexWhere((m) => m['id'] == id);
+  if (existing < 0) {
+    messages.add(incoming);
+  } else {
+    final merged = Map<String, dynamic>.from(messages[existing])
+      ..addAll(incoming);
+    if (incoming['linkedTaskId'] == null &&
+        messages[existing]['linkedTaskId'] != null) {
+      merged['linkedTaskId'] = messages[existing]['linkedTaskId'];
+    }
+    messages[existing] = merged;
+  }
+}
+
+void _upsertReference(
+  List<Map<String, dynamic>> refs,
+  Map<String, dynamic> summary,
+) {
+  final key = agentWorkRefKey(agentMap(summary['ref']));
+  if (key == null) return;
+  refs.removeWhere((item) => agentWorkRefKey(agentMap(item['ref'])) == key);
+  refs.insert(0, summary);
 }
 
 void _appendThinkingSummary(Map<String, dynamic> task, String text) {

@@ -6,6 +6,54 @@ import 'package:dio/dio.dart';
 import '../../data/api_client.dart';
 import 'agent_protocol.dart';
 
+enum WorkspaceOutputCategory { delivered, draft, scratch }
+
+WorkspaceOutputCategory classifyWorkspaceOutput(
+  Map<String, dynamic> item, {
+  List<Map<String, dynamic>> deliveries = const [],
+}) {
+  if (item['role'] == 'source' && item['sourceKind'] != 'explicit') {
+    return WorkspaceOutputCategory.scratch;
+  }
+  final matched = findMatchingOutputDelivery(item, deliveries);
+  if (matched != null) {
+    if (matched['status'] == 'draft') return WorkspaceOutputCategory.draft;
+    if (matched['status'] == 'delivered') {
+      return WorkspaceOutputCategory.delivered;
+    }
+  }
+  if (item['sourceKind'] == 'explicit') {
+    return WorkspaceOutputCategory.delivered;
+  }
+  if (item['role'] == 'output') {
+    return WorkspaceOutputCategory.draft;
+  }
+  return WorkspaceOutputCategory.scratch;
+}
+
+Map<String, dynamic>? findMatchingOutputDelivery(
+  Map<String, dynamic> output,
+  List<Map<String, dynamic>> deliveries,
+) {
+  final outputId = output['id'];
+  final relativePath = output['relativePath'];
+  for (final delivery in deliveries) {
+    final ref = agentMap(delivery['ref']);
+    if (ref['refType'] != 'output') continue;
+    if (outputId is String &&
+        outputId.isNotEmpty &&
+        ref['outputId'] == outputId) {
+      return delivery;
+    }
+    if (relativePath is String &&
+        relativePath.isNotEmpty &&
+        ref['relativePath'] == relativePath) {
+      return delivery;
+    }
+  }
+  return null;
+}
+
 class AgentWorkspaceData {
   AgentWorkspaceData({
     required this.task,
@@ -16,6 +64,7 @@ class AgentWorkspaceData {
     required this.commands,
     required this.materials,
     required this.proposals,
+    this.deliveries = const [],
   });
   final Map<String, dynamic> task, sandbox;
   final List<Map<String, dynamic>> outputs,
@@ -23,7 +72,34 @@ class AgentWorkspaceData {
       files,
       commands,
       materials,
-      proposals;
+      proposals,
+      deliveries;
+
+  List<Map<String, dynamic>> get deliveredOutputs => outputs
+      .where(
+        (item) =>
+            classifyWorkspaceOutput(item, deliveries: deliveries) ==
+            WorkspaceOutputCategory.delivered,
+      )
+      .toList();
+
+  List<Map<String, dynamic>> get draftOutputs => outputs
+      .where(
+        (item) =>
+            classifyWorkspaceOutput(item, deliveries: deliveries) ==
+            WorkspaceOutputCategory.draft,
+      )
+      .toList();
+
+  List<Map<String, dynamic>> get scratchFiles => files
+      .where(
+        (item) =>
+            item['role'] != 'input' &&
+            classifyWorkspaceOutput(item, deliveries: deliveries) ==
+                WorkspaceOutputCategory.scratch,
+      )
+      .toList();
+
   factory AgentWorkspaceData.fromJson(
     Map<String, dynamic> task,
     Map<String, dynamic> detail,
@@ -32,6 +108,7 @@ class AgentWorkspaceData {
         detail['goalRevision'] != task['goalRevision']) {
       throw StateError('任务工作区已变更，请重新读取。');
     }
+    final deliveries = agentList(task['deliveries']);
     final outputMap = <String, Map<String, dynamic>>{};
     for (final item in [
       ...agentList(detail['outputs']),
@@ -76,15 +153,22 @@ class AgentWorkspaceData {
       commands[id] = {...?old, ...item};
     }
     final paths = files.keys.toList()..sort();
+    final deliverables = outputMap.values.where(isWorkspaceDeliverable).toList()
+      ..sort((a, b) {
+        final ca = classifyWorkspaceOutput(a, deliveries: deliveries);
+        final cb = classifyWorkspaceOutput(b, deliveries: deliveries);
+        return ca.index.compareTo(cb.index);
+      });
     return AgentWorkspaceData(
       task: task,
       sandbox: agentMap(detail['sandbox'] ?? task['sandbox']),
-      outputs: outputMap.values.where(isWorkspaceDeliverable).toList(),
+      outputs: deliverables,
       inputs: inputMap.values.toList(),
       files: [for (final path in paths) files[path]!],
       commands: commands.values.toList(),
       materials: agentList(task['materials']),
       proposals: agentList(task['proposals']),
+      deliveries: deliveries,
     );
   }
 }

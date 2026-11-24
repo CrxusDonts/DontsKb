@@ -1,12 +1,13 @@
 package com.donts.backend.agent.infrastructure.engine.mcp;
 
 import com.donts.backend.agent.application.approval.ApprovalService;
+import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.mcp.dto.McpActionContent;
 import com.donts.backend.agent.application.mcp.dto.McpConnectionData;
 import com.donts.backend.agent.application.mcp.dto.McpScope;
 import com.donts.backend.agent.application.mcp.dto.McpToolView;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.mcp.service.McpActionPolicy;
 import com.donts.backend.agent.infrastructure.engine.ToolSchemas;
@@ -85,7 +86,7 @@ public class McpActionTools {
     return (String) call.getInput().get(field);
   }
 
-  public boolean hasFrozenActions(ExecutionLease lease) {
+  public boolean hasFrozenActions(RunLease lease) {
     return tasks.fenced(
         lease,
         () -> {
@@ -101,7 +102,7 @@ public class McpActionTools {
         });
   }
 
-  public Toolkit toolkit(ExecutionLease lease) {
+  public Toolkit toolkit(RunLease lease) {
     Toolkit kit = new Toolkit();
     ToolBase.Builder listDefinition =
         ToolBase.builder()
@@ -203,7 +204,7 @@ public class McpActionTools {
   }
 
   @SuppressWarnings("unchecked")
-  public void prepare(ExecutionLease l, ToolUseBlock call) {
+  public ProposalSummary prepare(RunLease l, ToolUseBlock call) {
     // 1. 校验提案参数与负载，不允许模型提供服务端幂等字段。
     if (!PREPARE.equals(call.getName())) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
@@ -222,6 +223,6 @@ public class McpActionTools {
     McpConnectionData c = tasks.fenced(l, () -> connections.resolveAction(l, connection, tool));
     Map<String, Object> args = JsonUtils.fromJson(json, Map.class);
     McpActionContent content = gateway.actionContent(c, tool, args);
-    approvals.prepareAction(l, call.getId(), content);
+    return approvals.prepareAction(l, call.getId(), content);
   }
 }

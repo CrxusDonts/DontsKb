@@ -12,8 +12,8 @@ import com.donts.backend.agent.application.content.dto.*;
 import com.donts.backend.agent.application.mcp.port.*;
 import com.donts.backend.agent.application.task.dto.*;
 import com.donts.backend.agent.application.task.port.*;
-import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.asset.api.*;
+import com.donts.backend.capture.api.CaptureAgentApi;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.*;
 import com.donts.backend.knowledge.api.edit.*;
@@ -32,7 +32,7 @@ import org.springframework.beans.factory.ObjectProvider;
 
 class CandidateApprovalBoundaryTest {
   final AtomicInteger depth = new AtomicInteger();
-  final TaskStore tasks = mock(TaskStore.class);
+  final TaskFence tasks = mock(TaskFence.class);
   final KnowledgeApi knowledge = mock(KnowledgeApi.class);
   final KnowledgeEditApi edits = mock(KnowledgeEditApi.class);
   final ApprovalStore proposals = mock(ApprovalStore.class);
@@ -40,7 +40,13 @@ class CandidateApprovalBoundaryTest {
   final DocumentCandidateTest.MemoryStore store = new DocumentCandidateTest.MemoryStore();
   final ApprovalService approvals =
       new ApprovalService(
-          proposals, mock(ExternalActionStore.class), edits, knowledge, tasks, uploads);
+          proposals,
+          mock(ProposalDecisions.class),
+          mock(ExternalActionStore.class),
+          knowledge,
+          mock(CaptureAgentApi.class),
+          tasks,
+          uploads);
   final ContentDrafts drafts =
       new ContentDrafts(
           new MarkdownExchangeService(
@@ -57,13 +63,7 @@ class CandidateApprovalBoundaryTest {
           approvals,
           mock(com.donts.backend.agent.application.content.artifact.DocumentArtifacts.class),
           tasks);
-  final ExecutionLease lease =
-      ExecutionLease.builder()
-          .ownerId("owner")
-          .taskId("task")
-          .goalRevision(1)
-          .kind(TaskKind.AGENT)
-          .build();
+  final RunLease lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
 
   @BeforeEach
   void setup() {
@@ -88,11 +88,12 @@ class CandidateApprovalBoundaryTest {
   void largeCandidateIsFrozenAtomicallyButAssetUploadRunsOutsideTheFencedTransaction() {
     AtomicReference<CreateProposalContent> frozen = new AtomicReference<>();
     AtomicInteger uploadsPerformed = new AtomicInteger();
-    when(proposals.prepareCreate(any(), any(), any()))
+    when(proposals.prepare(any()))
         .thenAnswer(
             i -> {
               assertThat(depth.get()).isPositive();
-              frozen.set(i.getArgument(2));
+              PrepareProposalCommand cmd = i.getArgument(0);
+              frozen.set(((DocumentCreateContent) cmd.content()).payload());
               return ProposalSummary.builder().id("proposal").status("pending").build();
             });
     when(proposals.body("owner", "proposal")).thenAnswer(i -> JsonUtils.toJson(frozen.get()));
@@ -114,7 +115,7 @@ class CandidateApprovalBoundaryTest {
             .format("markdown")
             .body("# 标题\n\n" + "x".repeat(20000))
             .build();
-    CandidateView candidate = candidates.prepareV2(lease, "prepare", command);
+    CandidateView candidate = candidates.prepare(lease, "prepare", command);
     assertThat(candidate.status()).isEqualTo("ready");
     assertThat(
             candidates
@@ -166,10 +167,11 @@ class CandidateApprovalBoundaryTest {
     when(edits.preview(any(), any(), any())).thenReturn(first, changed);
     when(edits.currentRevision("owner", doc, 12)).thenReturn(true);
     AtomicReference<EditProposalContent> frozen = new AtomicReference<>();
-    when(proposals.prepare(any(), any(), any(), any()))
+    when(proposals.prepare(any()))
         .thenAnswer(
             i -> {
-              frozen.set(i.getArgument(3));
+              PrepareProposalCommand cmd = i.getArgument(0);
+              frozen.set(((DocumentEditContent) cmd.content()).payload());
               return ProposalSummary.builder().id("proposal").status("pending").build();
             });
     when(proposals.body("owner", "proposal")).thenAnswer(i -> JsonUtils.toJson(frozen.get()));
@@ -190,7 +192,7 @@ class CandidateApprovalBoundaryTest {
                         "replacement",
                         "批准前候选")))
             .build();
-    CandidateView candidate = candidates.prepareV2(lease, "prepare", command);
+    CandidateView candidate = candidates.prepare(lease, "prepare", command);
     assertThat(candidate.status()).isEqualTo("ready");
     candidates.request(lease, "request", candidate.candidateId(), 1, candidate.digest());
     assertThat(frozen.get().prepared().candidate().content()).isEqualTo(expected);
@@ -237,10 +239,11 @@ class CandidateApprovalBoundaryTest {
             });
     when(edits.currentRevision("owner", doc, 1)).thenReturn(true);
     AtomicReference<EditProposalContent> frozen = new AtomicReference<>();
-    when(proposals.prepare(any(), any(), any(), any()))
+    when(proposals.prepare(any()))
         .thenAnswer(
             invocation -> {
-              frozen.set(invocation.getArgument(3));
+              PrepareProposalCommand cmd = invocation.getArgument(0);
+              frozen.set(((DocumentEditContent) cmd.content()).payload());
               return ProposalSummary.builder().id("proposal").status("pending").build();
             });
     when(proposals.body("owner", "proposal"))
@@ -262,7 +265,7 @@ class CandidateApprovalBoundaryTest {
                         "kind",
                         "bulletList")))
             .build();
-    var candidate = candidates.prepareV2(lease, "semantic", command);
+    var candidate = candidates.prepare(lease, "semantic", command);
     assertThat(candidate.status()).isEqualTo("ready");
     assertThat(candidate.warnings())
         .anySatisfy(w -> assertThat(w.code()).isEqualTo("TASK_CHECKED_STATE_REMOVED"));

@@ -5,7 +5,6 @@ import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
-import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.persistence.task.CapabilityMapper;
 import com.donts.backend.agent.infrastructure.persistence.task.MybatisCapabilityStore;
 import com.donts.backend.common.error.BusinessException;
@@ -30,12 +29,10 @@ class CapabilityStoreTest {
   }
 
   @Test
-  void onlyCurrentToolContractIsAccepted() {
+  void onlyCurrentSchemaVersionIsAccepted() {
     CapabilitySnapshot current = snapshot("task");
-    assertThat(current.toolContractVersion()).isEqualTo(2);
-    assertThatThrownBy(() -> current.toBuilder().toolContractVersion(null).build())
-        .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> current.toBuilder().toolContractVersion(1).build())
+    assertThat(current.schemaVersion()).isEqualTo(CapabilitySnapshot.CURRENT_SCHEMA_VERSION);
+    assertThatThrownBy(() -> current.toBuilder().schemaVersion(1).build())
         .isInstanceOf(IllegalArgumentException.class);
     assertThat(JsonUtils.fromJson(JsonUtils.toJson(current), CapabilitySnapshot.class))
         .isEqualTo(current);
@@ -43,17 +40,15 @@ class CapabilityStoreTest {
 
   private CapabilitySnapshot snapshot(String task) {
     return new CapabilitySnapshot(
-        1,
+        CapabilitySnapshot.CURRENT_SCHEMA_VERSION,
         task,
         1,
-        TaskKind.AGENT,
         Set.of("search_knowledge"),
         Set.of(),
         Set.of(),
         List.of(),
         List.of(),
         false,
-        ExecutionInputs.empty(),
-        2);
+        ExecutionInputs.empty());
   }
 }

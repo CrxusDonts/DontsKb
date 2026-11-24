@@ -1,13 +1,19 @@
 package com.donts.backend.agent.interfaces.http.conversation;
 
+import com.donts.backend.agent.application.conversation.ConversationMessageService;
+import com.donts.backend.agent.application.conversation.dto.ConversationMessageAction;
 import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.conversation.dto.ConversationView;
+import com.donts.backend.agent.application.conversation.dto.MessageAcceptedView;
+import com.donts.backend.agent.application.conversation.dto.PostMessageCommand;
+import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.material.dto.DocumentCandidate;
 import com.donts.backend.agent.application.material.dto.MaterialPage;
 import com.donts.backend.agent.application.task.AgentService;
+import com.donts.backend.agent.application.task.dto.StreamMessagePage;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.interfaces.http.conversation.dto.CreateConversationRequest;
-import com.donts.backend.agent.interfaces.http.conversation.dto.CreateTaskRequest;
+import com.donts.backend.agent.interfaces.http.conversation.dto.PostMessageRequest;
 import com.donts.backend.agent.interfaces.http.conversation.dto.TaskActionRequest;
 import com.donts.backend.common.dto.ApiResponse;
 import java.util.List;
@@ -15,15 +21,30 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
+/**
+ * 会话、统一消息路由、引用检索、排队任务编辑与取消的公开 HTTP 入口；
+ * 统一以 {@code POST /conversations/{id}/messages} 承载状态问答、继续、引导与新建任务。
+ */
 @RestController
 @RequestMapping("/api/v1/agent")
 @RequiredArgsConstructor
 public class AgentController {
   /**
-   * 可信身份下的会话、任务及材料用例入口。
+   * 可信身份下的会话基础读写、排队任务控制与材料查询用例入口。
    */
   private final AgentService agent;
 
+  /**
+   * 统一会话消息受理、幂等重放与意图路由编排服务。
+   */
+  private final ConversationMessageService messages;
+
+  /**
+   * 幂等创建会话并可选初始化会话模型选择。
+   *
+   * @param request 创建会话请求体
+   * @return 创建或重放命中的会话视图
+   */
   @PostMapping("/conversations")
   @ResponseStatus(HttpStatus.CREATED)
   public ApiResponse<ConversationView> create(@RequestBody CreateConversationRequest request) {
@@ -32,48 +53,116 @@ public class AgentController {
     return ApiResponse.success(conversation);
   }
 
+  /**
+   * 列出当前账号最近活跃的会话列表。
+   *
+   * @return 会话视图列表
+   */
   @GetMapping("/conversations")
   public ApiResponse<List<ConversationView>> list() {
     List<ConversationView> conversations = agent.conversations();
     return ApiResponse.success(conversations);
   }
 
+  /**
+   * 读取会话完整一致同步快照（含消息、任务、工作引用与最新序号）。
+   *
+   * @param id 会话标识
+   * @return 一致性会话快照
+   */
   @GetMapping("/conversations/{id}/snapshot")
   public ApiResponse<ConversationSnapshot> snapshot(@PathVariable String id) {
     ConversationSnapshot snapshot = agent.snapshot(id);
     return ApiResponse.success(snapshot);
   }
 
-  @PostMapping("/conversations/{id}/tasks")
-  @ResponseStatus(HttpStatus.ACCEPTED)
-  public ApiResponse<TaskView> submit(
-      @PathVariable String id, @RequestBody CreateTaskRequest request) {
-    TaskView task =
-        agent.submit(
-            id,
-            request.operationId(),
-            request.goal(),
-            request.contextDocumentIds(),
-            request.contextCaptureIds(),
-            request.executionInputs(),
-            request.expectedSelectionRevision(),
-            request.workflow(),
-            request.skillIds());
-    return ApiResponse.success(task);
+  /**
+   * 统一会话消息入口：按显式动作或当前会话上下文分派状态查询、继续、引导、关联修改或新建任务。
+   *
+   * @param id 会话标识
+   * @param request 统一会话消息请求体
+   * @return 权威受理回执（含分派结果、用户消息、可选即时助手答复/澄清、可选任务与最新序号）
+   */
+  @PostMapping("/conversations/{id}/messages")
+  public ApiResponse<MessageAcceptedView> postMessage(
+      @PathVariable String id, @RequestBody PostMessageRequest request) {
+    // 1. 解析显式动作编码（未指定时默认 auto），组装不可变应用层受理命令。
+    ConversationMessageAction action =
+        request.action() == null || request.action().isBlank()
+            ? ConversationMessageAction.AUTO
+            : ConversationMessageAction.fromCode(request.action().strip());
+    PostMessageCommand command =
+        PostMessageCommand.builder()
+            .conversationId(id)
+            .operationId(request.operationId())
+            .content(request.content())
+            .action(action)
+            .targetTaskId(request.targetTaskId())
+            .expectedGoalRevision(request.expectedGoalRevision())
+            .targetRef(request.targetRef())
+            .rework(Boolean.TRUE.equals(request.rework()))
+            .contextRefs(request.contextRefs())
+            .executionInputs(request.executionInputs())
+            .skillIds(request.skillIds())
+            .expectedSelectionRevision(request.expectedSelectionRevision())
+            .workflow(request.workflow())
+            .build();
+    // 2. 交由会话消息服务执行幂等核对、无副作用状态答复或原子任务关联。
+    MessageAcceptedView accepted = messages.postMessage(command);
+    return ApiResponse.success(accepted);
   }
 
+  /**
+   * 在本人会话范围内按关键词与类型有界检索可引用的历史工作对象摘要。
+   *
+   * @param id 会话标识
+   * @param q 可选标题或键关键词
+   * @param type 可选工作对象类型过滤（material | document | capture | output | proposal | task）
+   * @param limit 返回数量上限（默认 50，最大 100）
+   * @return 匹配的工作引用摘要列表
+   */
+  @GetMapping("/conversations/{id}/references")
+  public ApiResponse<List<WorkRefSummary>> references(
+      @PathVariable String id,
+      @RequestParam(required = false) String q,
+      @RequestParam(required = false) String type,
+      @RequestParam(defaultValue = "50") int limit) {
+    List<WorkRefSummary> found = agent.references(id, q, type, limit);
+    return ApiResponse.success(found);
+  }
+
+  /**
+   * 取消指定任务（排队/等待/受阻立即取消，运行中转入停止中）。
+   *
+   * @param id 任务标识
+   * @return 最新任务快照
+   */
   @PostMapping("/tasks/{id}/cancel")
   public ApiResponse<TaskView> cancel(@PathVariable String id) {
     TaskView task = agent.cancel(id);
     return ApiResponse.success(task);
   }
 
+  /**
+   * 检索当前账号可作为上下文引用的知识库文章候选。
+   *
+   * @param q 搜索关键词
+   * @return 文章候选列表
+   */
   @GetMapping("/context-documents")
   public ApiResponse<List<DocumentCandidate>> context(@RequestParam String q) {
     List<DocumentCandidate> documents = agent.contextDocuments(q);
     return ApiResponse.success(documents);
   }
 
+  /**
+   * 分页读取任务的冻结材料正文。
+   *
+   * @param id 任务标识
+   * @param materialId 材料标识
+   * @param offset UTF-16 字符起始偏移
+   * @return 材料分页结果
+   */
   @GetMapping("/tasks/{id}/materials/{materialId}")
   public ApiResponse<MaterialPage> material(
       @PathVariable String id,
@@ -83,27 +172,27 @@ public class AgentController {
     return ApiResponse.success(material);
   }
 
+  /**
+   * 按固定会话快照游标分页读取任务的已闭合流消息。
+   *
+   * @param id 任务标识
+   * @param cursor 分页游标
+   * @return 流消息分页结果
+   */
   @GetMapping("/tasks/{id}/messages")
-  public ApiResponse<com.donts.backend.agent.application.task.dto.StreamMessagePage> messages(
+  public ApiResponse<StreamMessagePage> messages(
       @PathVariable String id, @RequestParam String cursor) {
-    return ApiResponse.success(agent.messages(id, cursor));
+    StreamMessagePage page = agent.messages(id, cursor);
+    return ApiResponse.success(page);
   }
 
-  @PostMapping("/tasks/{id}/steer")
-  public ApiResponse<TaskView> steer(
-      @PathVariable String id, @RequestBody TaskActionRequest request) {
-    TaskView task =
-        agent.steer(id, request.operationId(), request.baseRevision(), request.instruction());
-    return ApiResponse.success(task);
-  }
-
-  @PostMapping("/tasks/{id}/resume")
-  public ApiResponse<TaskView> resume(
-      @PathVariable String id, @RequestBody TaskActionRequest request) {
-    TaskView task = agent.resume(id, request.operationId(), request.baseRevision());
-    return ApiResponse.success(task);
-  }
-
+  /**
+   * 修改尚未开始执行的排队任务目标并递增目标修订。
+   *
+   * @param id 任务标识
+   * @param request 编辑请求体
+   * @return 更新后的任务快照
+   */
   @PatchMapping("/tasks/{id}")
   public ApiResponse<TaskView> edit(
       @PathVariable String id, @RequestBody TaskActionRequest request) {

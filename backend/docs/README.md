@@ -50,6 +50,7 @@
 | 固定图表渲染迁移E2B、业务服务器无浏览器 | [实际验证与限制](verification/2026-11-14-e2b-rendering.md) |
 | Agent原生富文本与特殊块目标设计（分片实施） | [特殊块读写设计](superpowers/specs/2026-11-11-agent-rich-blocks-design.md) |
 | Agent 分包、职责与字段/流程注释                 | [工程规范整理](verification/2026-11-08-agent-code-organization.md)                                                   |
+| Agent Java 包结构、执行编排与事务归属 | [工程结构设计提案](designs/agent-java-structure.md) |
 | JAR、镜像、资源与生产边界                       | [操作说明](operations.md)                                                                                            |
 | 开发协作与提交                                  | [贡献说明](../CONTRIBUTING.md)                                                                                       |
 | 对外内容API、CLI与真实事务验收                  | [内容操作验收](verification/2026-11-07-content-operations.md)                                                        |

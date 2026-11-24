@@ -1,7 +1,7 @@
 package com.donts.backend.agent.infrastructure.engine.workflow;
 
 import com.donts.backend.agent.application.model.TaskModelSelections;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
 import com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel;
@@ -34,7 +34,7 @@ public class WorkflowModel {
   private final AgentModelGate gate;
 
   public <T> T generate(
-      ExecutionLease lease,
+      RunLease lease,
       List<Msg> messages,
       ToolSchema schema,
       Class<T> resultType,

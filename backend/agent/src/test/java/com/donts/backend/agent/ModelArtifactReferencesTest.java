@@ -8,7 +8,7 @@ import com.donts.backend.agent.application.content.artifact.DocumentArtifacts;
 import com.donts.backend.agent.application.content.artifact.ModelArtifactReferences;
 import com.donts.backend.agent.application.content.artifact.dto.*;
 import com.donts.backend.agent.application.content.dto.ModelReference;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 
@@ -17,7 +17,7 @@ class ModelArtifactReferencesTest {
   void referenceCompilesOnlyToTheExactCurrentReadyArtifact() {
     var refs = mock(ModelReferences.class);
     var artifacts = mock(DocumentArtifacts.class);
-    var lease = ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
+    var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     var ref =
         ModelReference.builder()
             .ref("opaque")

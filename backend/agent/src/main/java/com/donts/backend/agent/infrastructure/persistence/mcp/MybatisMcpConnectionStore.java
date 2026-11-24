@@ -8,7 +8,7 @@ import com.donts.backend.agent.application.mcp.dto.McpScope;
 import com.donts.backend.agent.application.mcp.dto.McpToolRisk;
 import com.donts.backend.agent.application.mcp.dto.McpToolView;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.mcp.service.McpActionPolicy;
 import com.donts.backend.agent.infrastructure.mcp.McpGateway;
 import com.donts.backend.agent.infrastructure.mcp.McpProperties;
@@ -31,6 +31,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * 基于 MyBatis 的 MCP 连接配置、设备授权与工具调用审计持久化适配器。
+ */
 @Repository
 @RequiredArgsConstructor
 public class MybatisMcpConnectionStore implements McpConnectionStore {
@@ -263,12 +266,12 @@ public class MybatisMcpConnectionStore implements McpConnectionStore {
   }
 
   @Override
-  public List<McpScope> scopes(ExecutionLease l) {
+  public List<McpScope> scopes(RunLease l) {
     return mapper.scopes(l.ownerId(), l.taskId(), l.sessionDigest());
   }
 
   @Override
-  public McpConnectionData resolve(ExecutionLease l, String connection, String tool) {
+  public McpConnectionData resolve(RunLease l, String connection, String tool) {
     active(new SessionReference(l.ownerId(), l.sessionDigest()));
     // 先核对准入冻结范围，再比对当前目录摘要，防止工具定义变化扩大授权。
     List<McpScope> frozenScopes = scopes(l);
@@ -286,7 +289,7 @@ public class MybatisMcpConnectionStore implements McpConnectionStore {
   }
 
   @Override
-  public McpConnectionData resolveAction(ExecutionLease l, String connection, String tool) {
+  public McpConnectionData resolveAction(RunLease l, String connection, String tool) {
     active(new SessionReference(l.ownerId(), l.sessionDigest()));
     List<McpScope> frozenScopes = scopes(l);
     McpScope scope =
@@ -304,7 +307,7 @@ public class MybatisMcpConnectionStore implements McpConnectionStore {
 
   @Override
   @Transactional
-  public void begin(ExecutionLease l, String call, String connection, String tool, String hash) {
+  public void begin(RunLease l, String call, String connection, String tool, String hash) {
     // 工具调用键绑定任务与目标修订；再次使用相同调用键时必须保持输入摘要一致。
     mapper.begin(
         UUID.nameUUIDFromBytes(
@@ -323,7 +326,7 @@ public class MybatisMcpConnectionStore implements McpConnectionStore {
   @Override
   @Transactional
   public void audit(
-      ExecutionLease l, String call, String connection, String tool, String status, String digest) {
+      RunLease l, String call, String connection, String tool, String status, String digest) {
     if (mapper.audit(l, call, connection, tool, status, digest) != 1) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }

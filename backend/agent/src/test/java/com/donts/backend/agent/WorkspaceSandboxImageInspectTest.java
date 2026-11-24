@@ -9,7 +9,7 @@ import com.donts.backend.agent.application.sandbox.WorkspaceOutputs;
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailureCode;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.infrastructure.engine.AgentTool;
 import com.donts.backend.agent.infrastructure.engine.TaskToolCatalog;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPromptComposer;
@@ -43,8 +43,8 @@ class WorkspaceSandboxImageInspectTest {
   static final byte[] WEBP_1X1 =
       Base64.getDecoder().decode("UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=");
 
-  final ExecutionLease lease =
-      ExecutionLease.builder().ownerId("owner").taskId("task").runId("run").goalRevision(1).build();
+  final RunLease lease =
+      RunLease.builder().ownerId("owner").taskId("task").runId("run").goalRevision(1).build();
 
   private ToolResultBlock invokeInspect(
       byte[] fileBytes, Boolean supportsVision, Exception downloadError) throws Exception {
@@ -152,17 +152,18 @@ class WorkspaceSandboxImageInspectTest {
   }
 
   @Test
-  void legacySnapshotWithoutInspectSandboxImageRemainsValidAndPromptsGuideCorrectUsage() {
+  void snapshotWithoutInspectSandboxImageIsRejectedAndPromptsGuideCorrectUsage() {
     CapabilitySnapshot current =
         PromptFixtures.snapshot(Set.of("image", "html"), true, false, false);
     assertThat(current.toolNames()).contains(AgentTool.INSPECT_SANDBOX_IMAGE.getCode());
     assertThat(TaskToolCatalog.expected(current))
         .contains(AgentTool.INSPECT_SANDBOX_IMAGE.getCode());
 
-    Set<String> legacyTools = new HashSet<>(current.toolNames());
-    legacyTools.remove(AgentTool.INSPECT_SANDBOX_IMAGE.getCode());
-    CapabilitySnapshot legacy = current.toBuilder().toolNames(legacyTools).build();
-    assertThatCode(() -> TaskToolCatalog.expected(legacy)).doesNotThrowAnyException();
+    Set<String> incompleteTools = new HashSet<>(current.toolNames());
+    incompleteTools.remove(AgentTool.INSPECT_SANDBOX_IMAGE.getCode());
+    CapabilitySnapshot incomplete = current.toBuilder().toolNames(incompleteTools).build();
+    assertThatThrownBy(() -> TaskToolCatalog.expected(incomplete))
+        .isInstanceOf(IllegalStateException.class);
 
     String prompt = AgentPromptComposer.compose(current);
     assertThat(prompt)

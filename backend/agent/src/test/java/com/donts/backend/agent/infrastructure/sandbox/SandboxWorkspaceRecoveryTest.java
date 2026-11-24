@@ -4,12 +4,12 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.sandbox.*;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.*;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
-import com.donts.backend.agent.domain.task.model.TaskKind;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.infrastructure.sandbox.workspace.BoundedWorkspaceArchive;
 import com.donts.backend.asset.api.*;
@@ -154,15 +154,14 @@ class SandboxWorkspaceRecoveryTest {
   }
 
   private static final class Fixture {
-    final ExecutionLease lease =
-        ExecutionLease.builder()
+    final RunLease lease =
+        RunLease.builder()
             .ownerId("owner")
             .taskId("10000000-0000-0000-0000-000000000001")
             .conversationId("10000000-0000-0000-0000-000000000002")
             .runId("agent-run")
             .goalRevision(1)
             .fencing(1)
-            .kind(TaskKind.AGENT)
             .build();
     final RuntimeContext context =
         RuntimeContext.builder().put(FencedSandbox.COMMAND, "call").build();
@@ -179,7 +178,7 @@ class SandboxWorkspaceRecoveryTest {
     final SandboxCommands commands;
 
     Fixture() {
-      var tasks = mock(TaskStore.class);
+      var tasks = mock(TaskFence.class);
       when(tasks.fenced(any(), any())).thenAnswer(c -> ((Supplier<?>) c.getArgument(1)).get());
       var sandboxes = mock(SandboxStore.class);
       var run =
@@ -267,6 +266,7 @@ class SandboxWorkspaceRecoveryTest {
       checkpoints =
           new WorkspaceCheckpoints(
               tasks,
+              mock(ExecutionHistoryStore.class),
               sandboxes,
               store,
               beans.getBeanProvider(AssetMaintenanceApi.class),
@@ -276,8 +276,7 @@ class SandboxWorkspaceRecoveryTest {
       commands = new SandboxCommands(tasks, commandStore);
     }
 
-    FencedSandbox remote(
-        ExecutionLease lease, String id, Sandbox sdk, AtomicReference<String> bytes)
+    FencedSandbox remote(RunLease lease, String id, Sandbox sdk, AtomicReference<String> bytes)
         throws Exception {
       var transfer = mock(WorkspaceFileChannel.class);
       when(transfer.snapshot()).thenAnswer(c -> archive(bytes.get()));

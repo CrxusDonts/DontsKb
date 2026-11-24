@@ -30,6 +30,8 @@ def exercise(runtime, token, other, checks, pg):
                 break
             if line.startswith('data:'):
                 event = json.loads(line[5:].strip())
+                if 'kind' in event:
+                    assert event['schemaVersion'] == 2, event
                 if event.get('payload', {}).get('executionItem'):
                     assert 'input' not in event['payload']['executionItem']
                     observed = True

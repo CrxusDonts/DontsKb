@@ -3,7 +3,6 @@ package com.donts.backend.agent;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.donts.backend.agent.application.conversation.ConversationHistory;
-import com.donts.backend.agent.application.task.dto.AgentExecutionOutcome;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -17,7 +16,8 @@ class ConversationHistoryTest {
             .id("blocked")
             .goal("修改")
             .status("blocked")
-            .outcome(new AgentExecutionOutcome("未能完成", false, "document_candidate_pending"))
+            .answer("未能完成")
+            .blocker("document_candidate_pending")
             .build();
     var cancelled = TaskView.builder().id("cancelled").goal("取消").status("cancelled").build();
     var pending =

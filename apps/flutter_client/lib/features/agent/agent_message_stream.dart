@@ -38,8 +38,17 @@ sealed class _StreamEntry {
 }
 
 class _GoalEntry extends _StreamEntry {
-  const _GoalEntry(super.id, this.text);
+  const _GoalEntry(
+    super.id,
+    this.text, {
+    this.taskId,
+    this.sourceRef,
+    this.isActiveTask = false,
+  });
   final String text;
+  final String? taskId;
+  final Map<String, dynamic>? sourceRef;
+  final bool isActiveTask;
 }
 
 class _AssistantEntry extends _StreamEntry {
@@ -48,10 +57,14 @@ class _AssistantEntry extends _StreamEntry {
     this.text, {
     required this.isStreaming,
     this.isProcessNote = false,
+    this.messageKind,
+    this.references = const [],
   });
   final String text;
   final bool isStreaming;
   final bool isProcessNote;
+  final String? messageKind;
+  final List<Map<String, dynamic>> references;
 }
 
 class _TaskEntry extends _StreamEntry {
@@ -71,6 +84,8 @@ class AgentMessageStream extends StatefulWidget {
     required this.taskCardBuilder,
     this.controller,
     this.compact = false,
+    this.onOpenWorkRef,
+    this.onSelectTargetRef,
   });
 
   final AgentSnapshot snapshot;
@@ -78,6 +93,13 @@ class AgentMessageStream extends StatefulWidget {
   taskCardBuilder;
   final AgentMessageStreamController? controller;
   final bool compact;
+  final ValueChanged<Map<String, dynamic>>? onOpenWorkRef;
+  final void Function(
+    Map<String, dynamic> ref,
+    String title,
+    String? versionLabel,
+  )?
+  onSelectTargetRef;
 
   @override
   State<AgentMessageStream> createState() => _AgentMessageStreamState();
@@ -141,6 +163,17 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
 
   int _computeDigest(AgentSnapshot snapshot) {
     var hash = snapshot.sequence;
+    for (final message in snapshot.messages) {
+      hash = Object.hash(
+        hash,
+        message['id'],
+        message['role'],
+        message['kind'],
+        message['linkedTaskId'],
+        (message['content'] as String?)?.length,
+        agentList(message['references']).length,
+      );
+    }
     for (final task in snapshot.tasks) {
       hash = Object.hash(
         hash,
@@ -153,6 +186,8 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
         agentList(task['closedMessages']).length,
         agentList(agentMap(task['messageHistory'])['items']).length,
         agentList(task['proposals']).length,
+        agentList(task['deliveries']).length,
+        agentMap(task['sourceRef'])['title'],
       );
     }
     return hash;
@@ -211,7 +246,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
     final metrics = notification.metrics;
     final distanceFromBottom = metrics.maxScrollExtent - metrics.pixels;
     final nearBottom = distanceFromBottom <= 48;
-    final showPill = distanceFromBottom > 56 && metrics.maxScrollExtent > 80;
+    final showPill = distanceFromBottom > 140 && metrics.maxScrollExtent > 140;
     final userScrolledUp =
         (notification is UserScrollNotification &&
             notification.direction == ScrollDirection.forward) ||
@@ -230,11 +265,106 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
   }
 
   List<_StreamEntry> _buildEntries() {
+    final linkedTriggerIds = <String>{
+      for (final task in widget.snapshot.tasks)
+        if (task['triggerMessageId'] is String &&
+            (task['triggerMessageId'] as String).isNotEmpty)
+          task['triggerMessageId'] as String,
+    };
+
+    final timeline =
+        <
+          ({
+            int timestampMicros,
+            int bucket,
+            int index,
+            Map<String, dynamic>? task,
+            Map<String, dynamic>? message,
+          })
+        >[];
+
+    int parseTimestamp(Object? raw) {
+      if (raw is! String || raw.isEmpty) return 0;
+      return DateTime.tryParse(raw)?.microsecondsSinceEpoch ?? 0;
+    }
+
+    for (var i = 0; i < widget.snapshot.tasks.length; i++) {
+      final task = widget.snapshot.tasks[i];
+      timeline.add((
+        timestampMicros: parseTimestamp(task['createdAt']),
+        bucket: 0,
+        index: i,
+        task: task,
+        message: null,
+      ));
+    }
+
+    for (var i = 0; i < widget.snapshot.messages.length; i++) {
+      final message = widget.snapshot.messages[i];
+      final linkedTaskId = message['linkedTaskId'];
+      final id = message['id'];
+      final isLinked =
+          (linkedTaskId is String && linkedTaskId.isNotEmpty) ||
+          (id is String && linkedTriggerIds.contains(id));
+      if (isLinked) continue;
+      timeline.add((
+        timestampMicros: parseTimestamp(message['createdAt']),
+        bucket: 1,
+        index: i,
+        task: null,
+        message: message,
+      ));
+    }
+
+    timeline.sort((a, b) {
+      final timeCmp = a.timestampMicros.compareTo(b.timestampMicros);
+      if (timeCmp != 0) return timeCmp;
+      final bucketCmp = a.bucket.compareTo(b.bucket);
+      if (bucketCmp != 0) return bucketCmp;
+      return a.index.compareTo(b.index);
+    });
+
     final entries = <_StreamEntry>[];
-    for (final task in widget.snapshot.tasks) {
+    for (final item in timeline) {
+      if (item.message case final message?) {
+        final msgId = '${message['id'] ?? item.index}';
+        final content = '${message['content'] ?? ''}';
+        if (message['role'] == 'user') {
+          entries.add(_GoalEntry('cmsg:$msgId', content));
+        } else {
+          entries.add(
+            _AssistantEntry(
+              'cmsg:$msgId',
+              content,
+              isStreaming: false,
+              messageKind: message['kind'] as String?,
+              references: agentList(message['references']),
+            ),
+          );
+        }
+        continue;
+      }
+
+      final task = item.task!;
       final id = '${task['id']}';
-      final running = task['status'] == 'running';
-      entries.add(_GoalEntry('goal:$id', '${task['goal'] ?? ''}'));
+      final status = task['status'];
+      final running = status == 'running';
+      final isActive = const {
+        'queued',
+        'running',
+        'stopping',
+        'waiting_confirmation',
+      }.contains(status);
+      final sourceRef = agentMap(task['sourceRef']);
+      entries.add(
+        _GoalEntry(
+          'goal:$id',
+          '${task['goal'] ?? ''}',
+          taskId: id,
+          sourceRef: sourceRef.isEmpty ? null : sourceRef,
+          isActiveTask: isActive,
+        ),
+      );
       final seen = <String>{};
       final closed = <Map<String, dynamic>>[];
       for (final message in <Map<String, dynamic>>[
@@ -309,7 +439,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
                     horizontalPadding,
                     16,
                     horizontalPadding,
-                    64,
+                    84,
                   ),
                   childrenDelegate: SliverChildBuilderDelegate(
                     (context, index) {
@@ -357,11 +487,14 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
                 ),
               ),
               Positioned(
-                bottom: 12,
+                bottom: 10,
                 left: 0,
                 right: 0,
-                child: Center(
-                  child: _JumpToLatestPill(onPressed: _scrollToBottomSmooth),
+                child: IgnorePointer(
+                  ignoring: !_showJumpToBottom,
+                  child: Center(
+                    child: _JumpToLatestPill(onPressed: _scrollToBottomSmooth),
+                  ),
                 ),
               ),
             ],
@@ -371,6 +504,96 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
     );
   }
 
+  ({String title, String? versionLabel}) _describeWorkRef(
+    Map<String, dynamic> ref,
+  ) {
+    final key = agentWorkRefKey(ref);
+    if (key != null) {
+      for (final summary in widget.snapshot.visibleRefs) {
+        if (agentWorkRefKey(agentMap(summary['ref'])) == key) {
+          final title = '${summary['title'] ?? ''}'.trim();
+          final version = summary['versionLabel'] as String?;
+          if (title.isNotEmpty) {
+            return (title: title, versionLabel: version);
+          }
+        }
+      }
+    }
+    final type = ref['refType'];
+    if (type == 'output') {
+      final version = ref['version'] is int ? 'v${ref['version']}' : null;
+      for (final task in widget.snapshot.tasks) {
+        for (final output in agentList(task['workspaceOutputs'])) {
+          if (output['id'] == ref['outputId']) {
+            final name = '${output['fileName'] ?? ''}'.trim();
+            if (name.isNotEmpty) return (title: name, versionLabel: version);
+          }
+        }
+      }
+      final path = ref['relativePath'];
+      if (path is String && path.isNotEmpty) {
+        return (title: path.split('/').last, versionLabel: version);
+      }
+      return (title: '产物文件', versionLabel: version);
+    }
+    if (type == 'material') {
+      for (final task in widget.snapshot.tasks) {
+        for (final material in agentList(task['materials'])) {
+          if (material['id'] == ref['materialId']) {
+            final title = '${material['title'] ?? ''}'.trim();
+            if (title.isNotEmpty) {
+              final rev = material['revision'] is int
+                  ? 'r${material['revision']}'
+                  : null;
+              return (title: title, versionLabel: rev);
+            }
+          }
+        }
+      }
+      return (title: '参考材料', versionLabel: null);
+    }
+    if (type == 'proposal') {
+      for (final task in widget.snapshot.tasks) {
+        for (final proposal in agentList(task['proposals'])) {
+          if (proposal['id'] == ref['proposalId']) {
+            final summary = '${proposal['summary'] ?? ''}'.trim();
+            if (summary.isNotEmpty) {
+              return (title: summary, versionLabel: null);
+            }
+          }
+        }
+      }
+      return (title: '待确认提案', versionLabel: null);
+    }
+    if (type == 'document') {
+      final rev = ref['revision'] is int && (ref['revision'] as int) > 0
+          ? 'r${ref['revision']}'
+          : null;
+      return (title: '知识库文章', versionLabel: rev);
+    }
+    if (type == 'capture') {
+      return (title: '收集卡片', versionLabel: null);
+    }
+    if (type == 'task') {
+      for (final task in widget.snapshot.tasks) {
+        if (task['id'] == ref['taskId']) {
+          final goal = '${task['goal'] ?? ''}'.trim();
+          if (goal.isNotEmpty) {
+            final preview = goal.length > 24
+                ? '${goal.substring(0, 24)}…'
+                : goal;
+            return (
+              title: preview,
+              versionLabel: 'r${ref['goalRevision'] ?? 1}',
+            );
+          }
+        }
+      }
+      return (title: '关联任务', versionLabel: null);
+    }
+    return (title: '引用对象', versionLabel: null);
+  }
+
   Widget _buildEntry(
     BuildContext context,
     _StreamEntry entry,
@@ -378,34 +601,72 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
   ) {
     final kb = context.kb;
     return switch (entry) {
-      _GoalEntry(:final text) => Padding(
-        padding: const EdgeInsets.only(top: 12, bottom: 12),
-        child: Align(
-          alignment: Alignment.centerRight,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: (contentWidth * 0.82).clamp(180.0, 608.0),
-            ),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: kb.subtle,
-                border: Border.all(color: kb.line),
-                borderRadius: kb.borderRadiusSurface,
+      _GoalEntry(
+        :final text,
+        :final taskId,
+        :final sourceRef,
+        :final isActiveTask,
+      ) =>
+        Padding(
+          padding: const EdgeInsets.only(top: 12, bottom: 12),
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: (contentWidth * 0.82).clamp(180.0, 608.0),
               ),
-              child: Text(
-                text,
-                style: kb.uiTextStyle(
-                  fontSize: widget.compact ? 13.5 : 14.5,
-                  height: 1.62,
-                  color: kb.fg,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (sourceRef != null &&
+                      agentMap(sourceRef['ref']).isNotEmpty) ...<Widget>[
+                    _SourceRefBadgePill(
+                      key: taskId == null
+                          ? null
+                          : ValueKey('agent-source-ref-badge-$taskId'),
+                      title: '${sourceRef['title'] ?? '引用对象'}',
+                      versionLabel: sourceRef['versionLabel'] as String?,
+                      active: isActiveTask,
+                      onTap: widget.onOpenWorkRef == null
+                          ? null
+                          : () => widget.onOpenWorkRef!(
+                              agentMap(sourceRef['ref']),
+                            ),
+                    ),
+                    const SizedBox(height: 6),
+                  ],
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: kb.subtle,
+                      border: Border.all(color: kb.line),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(
+                      text,
+                      style: kb.uiTextStyle(
+                        fontSize: widget.compact ? 13.5 : 14.5,
+                        height: 1.62,
+                        color: kb.fg,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
         ),
-      ),
-      _AssistantEntry(:final text, :final isStreaming, :final isProcessNote) =>
+      _AssistantEntry(
+        :final text,
+        :final isStreaming,
+        :final isProcessNote,
+        :final messageKind,
+        :final references,
+      ) =>
         Padding(
           padding: EdgeInsets.only(
             top: isProcessNote ? 2 : 6,
@@ -428,21 +689,245 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
                       muted: true,
                     ),
                   )
-                : AgentMarkdownView(
-                    data: text,
-                    isStreaming: isStreaming,
-                    compact: widget.compact,
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      AgentMarkdownView(
+                        data: text,
+                        isStreaming: isStreaming,
+                        compact: widget.compact,
+                      ),
+                      if (references.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: <Widget>[
+                            for (final ref in references)
+                              Builder(
+                                builder: (context) {
+                                  final info = _describeWorkRef(ref);
+                                  final isClarification =
+                                      messageKind == 'clarification';
+                                  return _MessageWorkRefPill(
+                                    ref: ref,
+                                    title: info.title,
+                                    versionLabel: info.versionLabel,
+                                    emphasizeSelection: isClarification,
+                                    onTap:
+                                        isClarification &&
+                                            widget.onSelectTargetRef != null
+                                        ? () => widget.onSelectTargetRef!(
+                                            ref,
+                                            info.title,
+                                            info.versionLabel,
+                                          )
+                                        : widget.onOpenWorkRef == null
+                                        ? null
+                                        : () => widget.onOpenWorkRef!(ref),
+                                  );
+                                },
+                              ),
+                          ],
+                        ),
+                      ],
+                    ],
                   ),
           ),
         ),
       _TaskEntry(:final taskId, :final task) => Padding(
-        padding: const EdgeInsets.only(top: 4, bottom: 14),
+        padding: const EdgeInsets.only(top: 2, bottom: 16),
         child: KeyedSubtree(
           key: _keyForTask(taskId),
           child: widget.taskCardBuilder(context, task),
         ),
       ),
     };
+  }
+}
+
+class _SourceRefBadgePill extends StatefulWidget {
+  const _SourceRefBadgePill({
+    super.key,
+    required this.title,
+    this.versionLabel,
+    required this.active,
+    this.onTap,
+  });
+
+  final String title;
+  final String? versionLabel;
+  final bool active;
+  final VoidCallback? onTap;
+
+  @override
+  State<_SourceRefBadgePill> createState() => _SourceRefBadgePillState();
+}
+
+class _SourceRefBadgePillState extends State<_SourceRefBadgePill> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final version = widget.versionLabel?.trim() ?? '';
+    final prefix = widget.active ? '正在修改' : '基于';
+    final label = '$prefix《${widget.title}》$version';
+    final interactive = widget.onTap != null;
+
+    final pill = AnimatedContainer(
+      duration: KbMotion.fastOf(context),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: _hovered && interactive
+            ? kb.tint.withValues(alpha: 0.92)
+            : kb.tint,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: kb.primary.withValues(
+            alpha: _hovered && interactive ? 0.42 : 0.24,
+          ),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(LucideIcons.gitBranch, size: 12, color: kb.primary),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: kb.uiTextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w500,
+                color: kb.tintFg,
+              ),
+            ),
+          ),
+          if (interactive) ...<Widget>[
+            const SizedBox(width: 4),
+            Icon(LucideIcons.arrowUpRight, size: 11.5, color: kb.tintFg),
+          ],
+        ],
+      ),
+    );
+
+    if (!interactive) return pill;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(999),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: widget.onTap,
+          child: pill,
+        ),
+      ),
+    );
+  }
+}
+
+class _MessageWorkRefPill extends StatefulWidget {
+  const _MessageWorkRefPill({
+    required this.ref,
+    required this.title,
+    this.versionLabel,
+    this.emphasizeSelection = false,
+    this.onTap,
+  });
+
+  final Map<String, dynamic> ref;
+  final String title;
+  final String? versionLabel;
+  final bool emphasizeSelection;
+  final VoidCallback? onTap;
+
+  @override
+  State<_MessageWorkRefPill> createState() => _MessageWorkRefPillState();
+}
+
+class _MessageWorkRefPillState extends State<_MessageWorkRefPill> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final type = widget.ref['refType'];
+    final icon = switch (type) {
+      'output' => LucideIcons.fileOutput,
+      'document' => LucideIcons.fileText,
+      'material' => LucideIcons.bookOpen,
+      'proposal' => LucideIcons.fileDiff,
+      'capture' => LucideIcons.inbox,
+      _ => LucideIcons.link2,
+    };
+    final version = widget.versionLabel?.trim() ?? '';
+    final label = widget.emphasizeSelection
+        ? '修改《${widget.title}》$version'
+        : '《${widget.title}》$version';
+    final interactive = widget.onTap != null;
+    final bg = widget.emphasizeSelection
+        ? (_hovered ? kb.tint.withValues(alpha: 0.92) : kb.tint)
+        : (_hovered ? kb.subtle : kb.surface);
+    final borderColor = widget.emphasizeSelection
+        ? kb.primary.withValues(alpha: 0.28)
+        : (_hovered ? kb.lineStrong : kb.line);
+    final fg = widget.emphasizeSelection ? kb.tintFg : kb.fg;
+
+    final chip = Container(
+      constraints: const BoxConstraints(maxWidth: 280),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: kb.borderRadiusControl,
+        border: Border.all(color: borderColor),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(
+            icon,
+            size: 12.5,
+            color: widget.emphasizeSelection ? kb.primary : kb.fgMuted,
+          ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: kb.uiTextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: fg,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (!interactive) return chip;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: kb.borderRadiusControl,
+        child: InkWell(
+          borderRadius: kb.borderRadiusControl,
+          onTap: widget.onTap,
+          child: chip,
+        ),
+      ),
+    );
   }
 }
 
@@ -472,11 +957,11 @@ class _JumpToLatestPillState extends State<_JumpToLatestPill> {
           onTap: widget.onPressed,
           child: Container(
             key: const ValueKey('agent-jump-to-latest'),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5.5),
             decoration: BoxDecoration(
               color: _hovered ? kb.surface : kb.overlay,
               borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: kb.lineStrong),
+              border: Border.all(color: kb.line),
               boxShadow: kb.shadowOverlay,
             ),
             child: Row(

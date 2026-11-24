@@ -134,17 +134,14 @@ public class E2bControlClient implements SandboxControl {
             .addQueryParameter("metadata", "dontskb_operation=" + operation)
             .addQueryParameter("limit", "100")
             .build();
-    Request request =
-        applyProxy(
-            owner,
-            new Request.Builder()
-                .url(url)
-                .header(
-                    KEY,
-                    connections
-                        .forCleanup(owner, ToolServiceProvider.E2B, credentialVersion)
-                        .apiKey())
-                .build());
+    Request directRequest =
+        new Request.Builder()
+            .url(url)
+            .header(
+                KEY,
+                connections.forCleanup(owner, ToolServiceProvider.E2B, credentialVersion).apiKey())
+            .build();
+    Request request = applyProxy(owner, directRequest);
     try (Response response = executeIdempotentGet(request)) {
       if (!response.isSuccessful() || response.body() == null) {
         throw new SandboxFailure(SandboxFailureCode.SANDBOX_VERIFICATION_UNAVAILABLE);
@@ -178,18 +175,17 @@ public class E2bControlClient implements SandboxControl {
     }
     boolean interrupted = Thread.interrupted();
     try {
-      Request remove =
-          applyProxy(
-              owner,
-              new Request.Builder()
-                  .url(ROOT + SANDBOX_PATH + remote)
-                  .header(
-                      KEY,
-                      connections
-                          .forCleanup(owner, ToolServiceProvider.E2B, credentialVersion)
-                          .apiKey())
-                  .delete()
-                  .build());
+      Request directRemove =
+          new Request.Builder()
+              .url(ROOT + SANDBOX_PATH + remote)
+              .header(
+                  KEY,
+                  connections
+                      .forCleanup(owner, ToolServiceProvider.E2B, credentialVersion)
+                      .apiKey())
+              .delete()
+              .build();
+      Request remove = applyProxy(owner, directRemove);
       try (Response response = http.newCall(remove).execute()) {
         if (!response.isSuccessful() && response.code() != 404) {
           throw new SandboxFailure(SandboxFailureCode.SANDBOX_CLEANUP_PENDING);
@@ -197,17 +193,16 @@ public class E2bControlClient implements SandboxControl {
       } catch (IOException | RuntimeException lostDelete) {
         /* 原ID的GET核实可解决DELETE响应丢失，绝不删除另一个实例。 */
       }
-      Request verify =
-          applyProxy(
-              owner,
-              new Request.Builder()
-                  .url(ROOT + SANDBOX_PATH + remote)
-                  .header(
-                      KEY,
-                      connections
-                          .forCleanup(owner, ToolServiceProvider.E2B, credentialVersion)
-                          .apiKey())
-                  .build());
+      Request directVerify =
+          new Request.Builder()
+              .url(ROOT + SANDBOX_PATH + remote)
+              .header(
+                  KEY,
+                  connections
+                      .forCleanup(owner, ToolServiceProvider.E2B, credentialVersion)
+                      .apiKey())
+              .build();
+      Request verify = applyProxy(owner, directVerify);
       try (Response response = executeIdempotentGet(verify)) {
         if (response.code() != 404) {
           throw new SandboxFailure(SandboxFailureCode.SANDBOX_CLEANUP_PENDING);
@@ -235,16 +230,14 @@ public class E2bControlClient implements SandboxControl {
     RequestBody body =
         RequestBody.create(
             JsonUtils.toJson(Map.of("timeout", timeoutSeconds)), MediaType.get("application/json"));
-    Request update =
-        applyProxy(
-            owner,
-            new Request.Builder()
-                .url(ROOT + SANDBOX_PATH + remote + "/timeout")
-                .header(
-                    KEY,
-                    connections.pinned(owner, ToolServiceProvider.E2B, credentialVersion).apiKey())
-                .post(body)
-                .build());
+    Request directUpdate =
+        new Request.Builder()
+            .url(ROOT + SANDBOX_PATH + remote + "/timeout")
+            .header(
+                KEY, connections.pinned(owner, ToolServiceProvider.E2B, credentialVersion).apiKey())
+            .post(body)
+            .build();
+    Request update = applyProxy(owner, directUpdate);
     try (Response ignored = http.newCall(update).execute()) {
       // 响应未知或错误均只核验原实例，不重建。
     } catch (IOException | RuntimeException unknown) {
@@ -263,15 +256,13 @@ public class E2bControlClient implements SandboxControl {
     if (!valid(remote)) {
       throw new SandboxFailure(SandboxFailureCode.SANDBOX_ID_INVALID);
     }
-    Request verify =
-        applyProxy(
-            owner,
-            new Request.Builder()
-                .url(ROOT + SANDBOX_PATH + remote)
-                .header(
-                    KEY,
-                    connections.pinned(owner, ToolServiceProvider.E2B, credentialVersion).apiKey())
-                .build());
+    Request directVerify =
+        new Request.Builder()
+            .url(ROOT + SANDBOX_PATH + remote)
+            .header(
+                KEY, connections.pinned(owner, ToolServiceProvider.E2B, credentialVersion).apiKey())
+            .build();
+    Request verify = applyProxy(owner, directVerify);
     try (Response response = executeIdempotentGet(verify)) {
       if (!response.isSuccessful() || response.body() == null) {
         throw new SandboxFailure(SandboxFailureCode.SANDBOX_VERIFICATION_UNAVAILABLE);

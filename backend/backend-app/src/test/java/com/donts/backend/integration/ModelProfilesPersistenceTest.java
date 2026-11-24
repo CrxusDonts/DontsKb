@@ -198,7 +198,9 @@ class ModelProfilesPersistenceTest {
               choices,
               profiles,
               org.mockito.Mockito.mock(
-                  com.donts.backend.agent.application.task.port.TaskExecutionStore.class),
+                  com.donts.backend.agent.application.task.port.TaskBudgetStore.class),
+              org.mockito.Mockito.mock(
+                  com.donts.backend.agent.application.execution.port.ExecutionHistoryStore.class),
               org.mockito.Mockito.mock(com.donts.backend.identity.api.ExecutionIdentity.class));
       var result =
           selections.change(
@@ -372,14 +374,17 @@ class ModelProfilesPersistenceTest {
               new MybatisModelProfileStore(session.getMapper(ModelProfileMapper.class)),
               cipher,
               new ModelDefaults() {});
-      var tasks =
+      var budgets =
           org.mockito.Mockito.mock(
-              com.donts.backend.agent.application.task.port.TaskExecutionStore.class);
+              com.donts.backend.agent.application.task.port.TaskBudgetStore.class);
+      var history =
+          org.mockito.Mockito.mock(
+              com.donts.backend.agent.application.execution.port.ExecutionHistoryStore.class);
       var identity =
           org.mockito.Mockito.mock(com.donts.backend.identity.api.ExecutionIdentity.class);
       org.mockito.Mockito.when(identity.isActive(org.mockito.ArgumentMatchers.any()))
           .thenReturn(true);
-      var selections = new TaskModelSelections(store, profiles, tasks, identity);
+      var selections = new TaskModelSelections(store, profiles, budgets, history, identity);
       assertThatThrownBy(() -> selections.existingBinding(OWNER, conversation))
           .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
       assertThat(store.current(OWNER, conversation)).isEmpty();

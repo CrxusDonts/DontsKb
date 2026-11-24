@@ -1,21 +1,67 @@
 package com.donts.backend.agent;
 
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 
+import com.donts.backend.agent.application.approval.port.ApprovalStore;
+import com.donts.backend.agent.application.content.artifact.dto.ArtifactState;
+import com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact;
+import com.donts.backend.agent.application.content.artifact.port.DocumentArtifactStore;
+import com.donts.backend.agent.application.content.dto.CandidateState;
+import com.donts.backend.agent.application.content.dto.ModelReference;
+import com.donts.backend.agent.application.content.port.DocumentCandidateStore;
+import com.donts.backend.agent.application.execution.TaskDelivery;
+import com.donts.backend.agent.application.execution.dto.EngineRunResult;
+import com.donts.backend.agent.application.material.port.TaskMaterialStore;
+import com.donts.backend.agent.application.sandbox.port.WorkspaceOutputStore;
+import com.donts.backend.agent.application.task.dto.RunInput;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskFence;
+import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.tavily.port.TavilyResearchStore;
+import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
+import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.knowledge.api.draft.DraftIssue;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class CandidateSettlementTest {
+  private static TaskDelivery delivery(
+      DocumentCandidateStore candidates, DocumentArtifactStore artifacts, TaskFence fence) {
+    var approvals = mock(ApprovalStore.class);
+    when(approvals.listForTask(anyString(), anyString())).thenReturn(List.of());
+    var outputs = mock(WorkspaceOutputStore.class);
+    when(outputs.list(anyString(), anyString(), anyLong())).thenReturn(List.of());
+    var tavily = mock(TavilyResearchStore.class);
+    when(tavily.find(any())).thenReturn(Optional.empty());
+    var materials = mock(TaskMaterialStore.class);
+    when(materials.readMaterialIds(anyString(), anyString(), anyLong())).thenReturn(Set.of());
+    return new TaskDelivery(
+        mock(TaskStore.class), approvals, outputs, candidates, artifacts, tavily, materials, fence);
+  }
+
+  private static RunInput runInput(RunLease lease) {
+    return RunInput.builder()
+        .lease(lease)
+        .goal("写两栏")
+        .policy(CurrentEngineFixtures.policy(lease))
+        .capabilities(CurrentEngineFixtures.snapshot(lease, false, false))
+        .build();
+  }
+
   @Test
   void verificationReadsTheExactFrozenVersionAndRejectsOtherScope() {
     var fixture = new DocumentCandidateTest();
     fixture.setup();
     var first =
-        fixture.candidates.prepareV2(
+        fixture.candidates.prepare(
             fixture.lease, "first-verification", DocumentCandidateTest.command(60, 40, null, null));
     var original = fixture.candidates.verification(fixture.lease, first.candidateId(), 1);
-    fixture.candidates.prepareV2(
+    fixture.candidates.prepare(
         fixture.lease,
         "second-verification",
         DocumentCandidateTest.command(50, 50, first.candidateId(), 1));
@@ -27,12 +73,12 @@ class CandidateSettlementTest {
             () ->
                 fixture.candidates.verification(
                     fixture.lease.toBuilder().ownerId("other").build(), first.candidateId(), 1))
-        .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
+        .isInstanceOf(BusinessException.class);
     assertThatThrownBy(
             () ->
                 fixture.candidates.verification(
                     fixture.lease.toBuilder().goalRevision(2).build(), first.candidateId(), 1))
-        .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
+        .isInstanceOf(BusinessException.class);
   }
 
   @Test
@@ -44,48 +90,62 @@ class CandidateSettlementTest {
         "bad-input",
         Map.of("bad", true),
         new DraftIssue("invalid_argument", "/", "bad input", null, Map.of()));
-    assertThat(fixture.candidates.settlement(fixture.lease).status()).isEqualTo("clear");
+    var artifacts = mock(DocumentArtifactStore.class);
+    when(artifacts.list(any())).thenReturn(List.of());
+    var assessment =
+        delivery(fixture.store, artifacts, fixture.tasks)
+            .assess(runInput(fixture.lease), new EngineRunResult.Completed("已完成回答", List.of()));
+    assertThat(assessment.verdict()).isEqualTo(DeliveryVerdict.COMPLETE);
   }
 
   @Test
-  void readyCandidateNeedsApprovalWhileStoppedCandidateIsIncomplete() {
+  void readyCandidateNeedsWorkInProgressWhileStoppedCandidateIsNotComplete() {
     var readyFixture = new DocumentCandidateTest();
     readyFixture.setup();
-    readyFixture.candidates.prepareV2(
+    readyFixture.candidates.prepare(
         readyFixture.lease, "ready", DocumentCandidateTest.command(60, 40, null, null));
-    assertThat(readyFixture.candidates.settlement(readyFixture.lease).status())
-        .isEqualTo("needs_approval");
+    var emptyArtifacts = mock(DocumentArtifactStore.class);
+    when(emptyArtifacts.list(any())).thenReturn(List.of());
+    var readyProgress =
+        delivery(readyFixture.store, emptyArtifacts, readyFixture.tasks)
+            .assessProgress(runInput(readyFixture.lease));
+    assertThat(readyProgress.verdict()).isEqualTo(DeliveryVerdict.NEEDS_WORK);
+    assertThat(readyProgress.retryInstruction()).isNotBlank();
 
     var failedFixture = new DocumentCandidateTest();
     failedFixture.setup();
     var invalid =
-        failedFixture.candidates.prepareV2(
+        failedFixture.candidates.prepare(
             failedFixture.lease, "invalid", DocumentCandidateTest.command(70, 50, null, null));
     failedFixture.candidates.stopAfterNoProgress(
         failedFixture.lease, invalid.candidateId(), invalid.candidateVersion());
-    assertThat(failedFixture.candidates.settlement(failedFixture.lease).status())
-        .isEqualTo("incomplete");
+    var stoppedAssessment =
+        delivery(failedFixture.store, emptyArtifacts, failedFixture.tasks)
+            .assess(
+                runInput(failedFixture.lease),
+                new EngineRunResult.Completed("结构仍不合法，暂时无法保存。", List.of()));
+    assertThat(stoppedAssessment.verdict()).isNotEqualTo(DeliveryVerdict.COMPLETE);
+    assertThat(stoppedAssessment.blockerCode()).isEqualTo("document_candidate_pending");
   }
 
   @Test
-  void artifactSettlementRequiresBindingAndPreservesUnknownUpload() {
+  void artifactDeliveryRequiresBindingAndPreservesUnknownUpload() {
     var fixture = new ArtifactRecoveryTest();
-    var ready =
-        com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact.builder()
-            .id("artifact")
-            .state(com.donts.backend.agent.application.content.artifact.dto.ArtifactState.READY)
-            .build();
-    org.mockito.Mockito.when(fixture.store.list(fixture.lease))
-        .thenReturn(java.util.List.of(ready));
-    assertThat(fixture.artifacts.settlement(fixture.lease).status()).isEqualTo("needs_approval");
-    var unknown =
-        ready.toBuilder()
-            .state(com.donts.backend.agent.application.content.artifact.dto.ArtifactState.PREPARING)
-            .uploadStarted(true)
-            .build();
-    org.mockito.Mockito.when(fixture.store.list(fixture.lease))
-        .thenReturn(java.util.List.of(unknown));
-    assertThat(fixture.artifacts.settlement(fixture.lease).status()).isEqualTo("incomplete");
+    var ready = DocumentArtifact.builder().id("artifact").state(ArtifactState.READY).build();
+    var emptyCandidates = mock(DocumentCandidateStore.class);
+    when(emptyCandidates.list(any())).thenReturn(List.of());
+    when(fixture.store.list(fixture.lease)).thenReturn(List.of(ready));
+    var delivery = delivery(emptyCandidates, fixture.store, fixture.tasks);
+    assertThat(delivery.assessProgress(runInput(fixture.lease)).verdict())
+        .isEqualTo(DeliveryVerdict.NEEDS_WORK);
+
+    var unknown = ready.toBuilder().state(ArtifactState.PREPARING).uploadStarted(true).build();
+    when(fixture.store.list(fixture.lease)).thenReturn(List.of(unknown));
+    var assessment =
+        delivery.assess(
+            runInput(fixture.lease), new EngineRunResult.Completed("作品上传未确认", List.of()));
+    assertThat(assessment.verdict()).isNotEqualTo(DeliveryVerdict.COMPLETE);
+    assertThat(assessment.blockerCode()).isEqualTo("document_candidate_pending");
   }
 
   @Test
@@ -93,10 +153,10 @@ class CandidateSettlementTest {
     var fixture = new DocumentCandidateTest();
     fixture.setup();
     var prepared =
-        fixture.candidates.prepareV2(
+        fixture.candidates.prepare(
             fixture.lease, "first", DocumentCandidateTest.command(60, 40, null, null));
     var reference =
-        com.donts.backend.agent.application.content.dto.ModelReference.builder()
+        ModelReference.builder()
             .ref("ref")
             .kind("candidate")
             .ownerId("owner")
@@ -110,95 +170,54 @@ class CandidateSettlementTest {
     assertThat(result.status()).isEqualTo("abandoned");
     assertThat(fixture.candidates.discard(fixture.lease, "discard", reference, "无法满足要求"))
         .isEqualTo(result);
-    assertThat(fixture.candidates.settlement(fixture.lease).status()).isEqualTo("incomplete");
     var attemptedRevision =
-        fixture.candidates.prepareV2(
+        fixture.candidates.prepare(
             fixture.lease,
             "after-discard",
             DocumentCandidateTest.command(60, 40, prepared.candidateId(), 1));
     assertThat(attemptedRevision.status()).isNotEqualTo("ready");
     assertThatThrownBy(
             () -> fixture.candidates.discard(fixture.lease, "discard", reference, "different"))
-        .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
+        .isInstanceOf(BusinessException.class);
     assertThatThrownBy(
             () ->
                 fixture.candidates.discard(
                     fixture.lease.toBuilder().ownerId("other").build(), "other", reference, "x"))
-        .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
+        .isInstanceOf(BusinessException.class);
 
     var submittedFixture = new DocumentCandidateTest();
     submittedFixture.setup();
     var submitted =
-        submittedFixture.candidates.prepareV2(
+        submittedFixture.candidates.prepare(
             submittedFixture.lease, "first", DocumentCandidateTest.command(60, 40, null, null));
     var stored = submittedFixture.store.data.get(submitted.candidateId());
     submittedFixture.store.data.put(
-        stored.id(),
-        stored.toBuilder()
-            .state(com.donts.backend.agent.application.content.dto.CandidateState.SUBMITTED)
-            .build());
+        stored.id(), stored.toBuilder().state(CandidateState.SUBMITTED).build());
     var submittedRef =
         reference.toBuilder().objectId(submitted.candidateId()).digest(submitted.digest()).build();
     assertThatThrownBy(
             () ->
                 submittedFixture.candidates.discard(
                     submittedFixture.lease, "pending", submittedRef, "x"))
-        .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
-  }
-
-  @Test
-  void abandonedIntermediateArtifactRequiresBoundFinalAndNoOtherPendingWork() {
-    var fixture = new ArtifactRecoveryTest();
-    var abandoned =
-        com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact.builder()
-            .id("old")
-            .state(com.donts.backend.agent.application.content.artifact.dto.ArtifactState.ABANDONED)
-            .build();
-    var bound =
-        abandoned.toBuilder()
-            .id("final")
-            .state(com.donts.backend.agent.application.content.artifact.dto.ArtifactState.BOUND)
-            .build();
-    org.mockito.Mockito.when(fixture.store.list(fixture.lease))
-        .thenReturn(java.util.List.of(abandoned));
-    assertThat(fixture.artifacts.settlement(fixture.lease).status()).isEqualTo("incomplete");
-    org.mockito.Mockito.when(fixture.store.list(fixture.lease))
-        .thenReturn(java.util.List.of(abandoned, bound));
-    assertThat(fixture.artifacts.settlement(fixture.lease).status()).isEqualTo("clear");
-    var pending =
-        bound.toBuilder()
-            .id("pending")
-            .state(com.donts.backend.agent.application.content.artifact.dto.ArtifactState.PREPARING)
-            .uploadStarted(true)
-            .build();
-    org.mockito.Mockito.when(fixture.store.list(fixture.lease))
-        .thenReturn(java.util.List.of(abandoned, bound, pending));
-    assertThat(fixture.artifacts.settlement(fixture.lease).status()).isEqualTo("incomplete");
-    var ready =
-        pending.toBuilder()
-            .state(com.donts.backend.agent.application.content.artifact.dto.ArtifactState.READY)
-            .build();
-    org.mockito.Mockito.when(fixture.store.list(fixture.lease))
-        .thenReturn(java.util.List.of(abandoned, bound, ready));
-    assertThat(fixture.artifacts.settlement(fixture.lease).status()).isEqualTo("needs_approval");
+        .isInstanceOf(BusinessException.class);
   }
 
   @Test
   void artifactDiscardRejectsPendingProposalAndUnknownUpload() {
     var fixture = new ArtifactRecoveryTest();
     var ready =
-        com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact.builder()
+        DocumentArtifact.builder()
             .id("artifact")
             .ownerId("owner")
             .taskId("task")
             .goalRevision(1)
             .version(1)
             .sourceHash("hash")
-            .state(com.donts.backend.agent.application.content.artifact.dto.ArtifactState.READY)
+            .state(ArtifactState.READY)
             .build();
     fixture.records.put("artifact", ready);
     var reference =
-        com.donts.backend.agent.application.content.dto.ModelReference.builder()
+        ModelReference.builder()
             .ref("ref")
             .kind("artifact")
             .ownerId("owner")
@@ -208,68 +227,45 @@ class CandidateSettlementTest {
             .version(1)
             .digest("hash")
             .build();
-    org.mockito.Mockito.when(fixture.store.unresolvedBinding(fixture.lease, "artifact", 1))
-        .thenReturn(true);
+    when(fixture.store.unresolvedBinding(fixture.lease, "artifact", 1)).thenReturn(true);
     assertThatThrownBy(
             () -> fixture.artifacts.discard(fixture.lease, "pending", reference, "abandon"))
-        .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
-    org.mockito.Mockito.when(fixture.store.unresolvedBinding(fixture.lease, "artifact", 1))
-        .thenReturn(false);
+        .isInstanceOf(BusinessException.class);
+    when(fixture.store.unresolvedBinding(fixture.lease, "artifact", 1)).thenReturn(false);
     fixture.records.put(
-        "artifact",
-        ready.toBuilder()
-            .state(com.donts.backend.agent.application.content.artifact.dto.ArtifactState.PREPARING)
-            .uploadStarted(true)
-            .build());
+        "artifact", ready.toBuilder().state(ArtifactState.PREPARING).uploadStarted(true).build());
     assertThatThrownBy(
             () -> fixture.artifacts.discard(fixture.lease, "unknown", reference, "abandon"))
-        .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
+        .isInstanceOf(BusinessException.class);
     fixture.records.put("artifact", ready);
     var abandoned = fixture.artifacts.discard(fixture.lease, "discard", reference, "cannot use");
     assertThat(abandoned.state().getCode()).isEqualTo("abandoned");
     assertThat(abandoned.abandonReason()).isEqualTo("cannot use");
     assertThatThrownBy(
             () ->
-                fixture.artifacts.prepareV2(
+                fixture.artifacts.prepare(
                     fixture.lease,
                     "revise-abandoned",
                     fixture.command.toBuilder().artifactId("artifact").expectedVersion(1).build()))
-        .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
-    org.mockito.Mockito.when(fixture.store.list(fixture.lease))
-        .thenReturn(java.util.List.of(abandoned));
-    assertThat(fixture.artifacts.settlement(fixture.lease).status()).isEqualTo("incomplete");
-    org.mockito.Mockito.when(fixture.store.call(fixture.lease, "discard"))
-        .thenReturn(java.util.Optional.of(abandoned));
+        .isInstanceOf(BusinessException.class);
+    when(fixture.store.call(fixture.lease, "discard")).thenReturn(Optional.of(abandoned));
     assertThat(fixture.artifacts.discard(fixture.lease, "discard", reference, "cannot use"))
         .isEqualTo(abandoned);
     assertThatThrownBy(
             () -> fixture.artifacts.discard(fixture.lease, "discard", reference, "different"))
-        .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
+        .isInstanceOf(BusinessException.class);
   }
 
   @Test
-  void stoppedCandidateKeepsIncompleteExplanation() {
+  void emptyFinalAnswerWithoutDeliveredItemsIsBlocked() {
     var fixture = new DocumentCandidateTest();
     fixture.setup();
-    var invalid =
-        fixture.candidates.prepareV2(
-            fixture.lease, "bad", DocumentCandidateTest.command(70, 50, null, null));
-    fixture.candidates.stopAfterNoProgress(fixture.lease, invalid.candidateId(), 1);
-    var outcome =
-        com.donts.backend.agent.application.task.dto.AgentExecutionOutcome.fromSettlement(
-            "结构仍不合法，暂时无法保存。", fixture.candidates.settlement(fixture.lease));
-    assertThat(outcome.goalSatisfied()).isFalse();
-    assertThat(outcome.answer()).isEqualTo("结构仍不合法，暂时无法保存。");
-    assertThat(outcome.blocker()).isEqualTo("document_candidate_pending");
-  }
-
-  @Test
-  void clearSettlementWithoutFinalAnswerIsNotSatisfied() {
-    var outcome =
-        com.donts.backend.agent.application.task.dto.AgentExecutionOutcome.fromSettlement(
-            "",
-            new com.donts.backend.agent.application.content.dto.CandidateSettlement("clear", null));
-    assertThat(outcome.goalSatisfied()).isFalse();
-    assertThat(outcome.blocker()).isEqualTo("model_output_incomplete");
+    var emptyArtifacts = mock(DocumentArtifactStore.class);
+    when(emptyArtifacts.list(any())).thenReturn(List.of());
+    var assessment =
+        delivery(fixture.store, emptyArtifacts, fixture.tasks)
+            .assess(runInput(fixture.lease), new EngineRunResult.Completed("", List.of()));
+    assertThat(assessment.verdict()).isEqualTo(DeliveryVerdict.BLOCKED);
+    assertThat(assessment.blockerCode()).isNotBlank();
   }
 }

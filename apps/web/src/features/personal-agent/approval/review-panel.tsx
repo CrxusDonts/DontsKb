@@ -7,7 +7,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { assetAccess } from '../../assets/asset-access';
 import { ArtifactReports } from '../proposals/artifact-reports';
 import { NativeProposalContent, parseNativeProposal } from '../proposals/native-proposal-content';
-import { ProposalDiffView } from '../proposals/proposal-diff-view';
+import { proposalDiffStats } from '../proposals/proposal-diff';
+import { DiffStatPills, ProposalDiffView } from '../proposals/proposal-diff-view';
 
 type Detail = BackendComponents['schemas']['AgentProposalDetail'];
 type Proposal = Detail['proposal'];
@@ -112,13 +113,20 @@ export function ReviewPanel({
     return () => controller.abort();
   }, [attachments, attachmentsKey, attachmentAttempt]);
   const create = proposal.kind === 'document_create';
+  const diffStats = useMemo(() => {
+    if (!detail || diagramBlockId) return null;
+    const before = create ? '' : `# ${detail.beforeTitle}\n\n${detail.beforeMarkdown}`;
+    const after = `# ${detail.afterTitle}\n\n${detail.afterMarkdown}`;
+    return proposalDiffStats(before, after);
+  }, [detail, create, diagramBlockId]);
   const title = detail
     ? `${create ? '新建' : '修改'}《${create ? detail.afterTitle : detail.beforeTitle}》`
     : proposal.summary;
   return (
     <section aria-label="审阅文章" className="flex min-h-0 min-w-0 flex-1 flex-col bg-kb-paper text-kb-fg">
-      <header className="flex shrink-0 items-center gap-3 border-b border-kb-line bg-kb-sidebar px-4 py-3">
-        <h2 className="m-0 min-w-0 flex-1 pr-6 text-base font-semibold">{title}</h2>
+      <header className="flex shrink-0 items-center gap-2.5 border-b border-kb-line bg-kb-sidebar px-4 py-2.5">
+        <h2 className="m-0 min-w-0 flex-1 truncate text-[14px] font-semibold">{title}</h2>
+        <DiffStatPills stats={diffStats} />
         <Button variant="ghost" size="sm" onClick={onClose}>
           返回对话
         </Button>
@@ -248,17 +256,21 @@ export function ReviewPanel({
           {error}
         </p>
       )}
-      <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-kb-line bg-kb-sidebar px-4 py-3">
-        {onAdjust && (status === 'pending' || status === 'conflicted') && (
-          <Button variant="ghost" size="sm" disabled={busy} onClick={onAdjust}>
-            {status === 'conflicted' ? '重新准备' : '调整要求'}
-          </Button>
-        )}
-        {status === 'pending' && detail && (
-          <>
-            <Button variant="ghost" size="sm" disabled={busy} onClick={onReject}>
-              拒绝
+      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-kb-line bg-kb-sidebar px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {onAdjust && (status === 'pending' || status === 'conflicted') && (
+            <Button variant="ghost" size="sm" className="text-kb-fg-muted hover:text-kb-fg" disabled={busy} onClick={onAdjust}>
+              {status === 'conflicted' ? '重新准备' : '让助手调整…'}
             </Button>
+          )}
+          {status === 'pending' && detail && (
+            <Button variant="ghost" size="sm" className="text-kb-fg-muted hover:text-kb-danger" disabled={busy} onClick={onReject}>
+              放弃提案
+            </Button>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          {status === 'pending' && detail && (
             <Button
               size="sm"
               variant="primary"
@@ -272,15 +284,15 @@ export function ReviewPanel({
               }
               onClick={onConfirm}
             >
-              {busy ? '正在处理…' : create ? '创建文章' : '保存修改'}
+              {busy ? '正在处理…' : '确认保存'}
             </Button>
-          </>
-        )}
-        {status === 'unknown' && (
-          <Button size="sm" disabled={busy} onClick={onVerify}>
-            核实结果
-          </Button>
-        )}
+          )}
+          {status === 'unknown' && (
+            <Button size="sm" disabled={busy} onClick={onVerify}>
+              核实结果
+            </Button>
+          )}
+        </div>
       </footer>
     </section>
   );

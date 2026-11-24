@@ -8,7 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 /**
- * 任务工作区产物的 MyBatis 持久适配。
+ * 任务工作区版本化产物的 MyBatis 持久适配。
  */
 @Repository
 @RequiredArgsConstructor
@@ -25,6 +25,16 @@ public class MybatisWorkspaceOutputStore implements WorkspaceOutputStore {
   public Optional<WorkspaceOutputView> findByPath(
       String ownerId, String taskId, long goalRevision, String relativePath) {
     return Optional.ofNullable(mapper.findByPath(ownerId, taskId, goalRevision, relativePath));
+  }
+
+  @Override
+  public Optional<WorkspaceOutputView> findById(String ownerId, String outputId) {
+    return Optional.ofNullable(mapper.findById(ownerId, outputId));
+  }
+
+  @Override
+  public Optional<WorkspaceOutputView> findById(String ownerId, String taskId, String outputId) {
+    return Optional.ofNullable(mapper.findByTaskAndId(ownerId, taskId, outputId));
   }
 
   @Override
@@ -51,6 +61,8 @@ public class MybatisWorkspaceOutputStore implements WorkspaceOutputStore {
         output.sha256(),
         output.assetId(),
         output.sourceKind(),
+        output.version(),
+        output.parentOutputId(),
         output.createdAt(),
         output.updatedAt());
   }

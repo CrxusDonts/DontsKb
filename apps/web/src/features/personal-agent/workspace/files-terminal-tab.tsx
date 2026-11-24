@@ -1,16 +1,25 @@
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
-import { ChevronRight, File, FileCode2, FolderOpen, Globe, Terminal, WifiOff } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { File, FileCode2, FolderOpen, Globe, Terminal, WifiOff } from 'lucide-react';
+import { useMemo } from 'react';
 import { formatAssetSize } from '../../../ui/format-bytes';
-import { PreviewRouter } from './previewers/preview-router';
-import type { WorkspaceCommandEntry, WorkspaceFileEntry } from './workspace-types';
+import { materialCardIcon } from '../messages/material-viewer';
+import type { PersonalAgentApi } from '../personal-agent-api';
+import { InlineMaterialPreview } from './inputs-tab';
+import { supportsPreviewSourceToggle } from './previewers/file-loader';
+import { type PreviewLoadedPayload, PreviewRouter } from './previewers/preview-router';
+import type {
+  ArtifactViewMode,
+  WorkspaceCommandEntry,
+  WorkspaceFileEntry,
+  WorkspaceMaterialItem,
+} from './workspace-types';
 
 const areaLabels: Record<WorkspaceFileEntry['area'], string> = {
-  outputs: '/outputs（产出）',
-  inputs: '/inputs（输入）',
-  workspace: '/workspace（脚本与文件）',
+  outputs: '产出文件',
+  inputs: '输入文件',
+  workspace: '脚本与过程文件',
 };
 
 function commandTone(command: WorkspaceCommandEntry): 'success' | 'danger' | 'warning' | 'neutral' {
@@ -32,7 +41,7 @@ function commandBadgeLabel(command: WorkspaceCommandEntry): string {
   return '待核实';
 }
 
-function matchWorkspaceFile(files: WorkspaceFileEntry[], target?: string | null): WorkspaceFileEntry | undefined {
+export function matchWorkspaceFile(files: WorkspaceFileEntry[], target?: string | null): WorkspaceFileEntry | undefined {
   if (!target) return undefined;
   const normalized = target
     .replace(/^\/home\/user\/workspace\/+/i, '')
@@ -44,56 +53,18 @@ function matchWorkspaceFile(files: WorkspaceFileEntry[], target?: string | null)
   );
 }
 
-export function FilesTerminalTab({
-  files,
-  commands,
-  loading,
+function SandboxStatusStrip({
   sandboxStatus,
   sandboxLabel,
   networkAllowed,
-  selectedFilePath,
-  onSelectFile,
 }: {
-  files: WorkspaceFileEntry[];
-  commands: WorkspaceCommandEntry[];
-  loading?: boolean | undefined;
   sandboxStatus?: string | undefined;
   sandboxLabel?: string | undefined;
   networkAllowed?: boolean | undefined;
-  selectedFilePath?: string | null | undefined;
-  onSelectFile?: ((path: string) => void) | undefined;
 }) {
-  const [selectedPath, setSelectedPath] = useState<string | null>(() => selectedFilePath ?? files[0]?.path ?? null);
-  const [terminalOpen, setTerminalOpen] = useState(true);
-
-  useEffect(() => {
-    if (selectedFilePath) setSelectedPath(selectedFilePath);
-  }, [selectedFilePath]);
-
-  const handleSelectPath = (path: string) => {
-    setSelectedPath(path);
-    onSelectFile?.(path);
-  };
-
-  const selectedFile = useMemo(() => {
-    if (!files.length) return null;
-    return matchWorkspaceFile(files, selectedPath) ?? files[0] ?? null;
-  }, [files, selectedPath]);
-
-  const grouped = useMemo(() => {
-    const groups: Record<WorkspaceFileEntry['area'], WorkspaceFileEntry[]> = {
-      outputs: [],
-      inputs: [],
-      workspace: [],
-    };
-    for (const file of files) groups[file.area].push(file);
-    return groups;
-  }, [files]);
-
   const showNetworkBadge = Boolean(sandboxStatus && sandboxStatus !== 'not_started' && networkAllowed !== undefined);
-  const showStatusBar = Boolean(sandboxLabel || showNetworkBadge);
-
-  const statusBar = showStatusBar ? (
+  if (!sandboxLabel && !showNetworkBadge) return null;
+  return (
     <div
       role="group"
       aria-label="沙箱环境状态"
@@ -117,196 +88,297 @@ export function FilesTerminalTab({
         </Tooltip>
       )}
     </div>
-  ) : null;
+  );
+}
 
-  if (!loading && files.length === 0 && commands.length === 0) {
+export function FilesTab({
+  taskId,
+  files,
+  materials = [],
+  loading,
+  selectedFilePath,
+  selectedMaterialId,
+  onSelectFile,
+  onSelectMaterial,
+  readMaterial,
+  viewMode,
+  onViewModeChange,
+  onLoaded,
+}: {
+  taskId: string;
+  files: WorkspaceFileEntry[];
+  materials?: WorkspaceMaterialItem[] | undefined;
+  loading?: boolean | undefined;
+  selectedFilePath?: string | null | undefined;
+  selectedMaterialId?: string | null | undefined;
+  onSelectFile?: ((path: string) => void) | undefined;
+  onSelectMaterial?: ((materialId: string) => void) | undefined;
+  readMaterial?: PersonalAgentApi['material'] | undefined;
+  viewMode?: ArtifactViewMode | undefined;
+  onViewModeChange?: ((mode: ArtifactViewMode) => void) | undefined;
+  onLoaded?: ((fileKey: string, payload: PreviewLoadedPayload | null) => void) | undefined;
+}) {
+  const selectedMaterial = useMemo(() => {
+    if (!materials.length) return null;
+    if (selectedMaterialId) {
+      return materials.find(item => item.id === selectedMaterialId) ?? null;
+    }
+    return files.length === 0 ? (materials[0] ?? null) : null;
+  }, [materials, selectedMaterialId, files.length]);
+
+  const selectedFile = useMemo(() => {
+    if (selectedMaterial || !files.length) return null;
+    return matchWorkspaceFile(files, selectedFilePath) ?? files[0] ?? null;
+  }, [files, selectedFilePath, selectedMaterial]);
+
+  const grouped = useMemo(() => {
+    const groups: Record<WorkspaceFileEntry['area'], WorkspaceFileEntry[]> = {
+      outputs: [],
+      inputs: [],
+      workspace: [],
+    };
+    for (const file of files) groups[file.area].push(file);
+    return groups;
+  }, [files]);
+
+  const totalItems = files.length + materials.length;
+
+  if (!loading && totalItems === 0) {
     return (
-      <TooltipProvider>
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          {statusBar}
-          <div className="flex flex-1 items-center justify-center p-6">
-            <div className="max-w-72 rounded-kb-card border border-kb-line bg-kb-surface p-5 text-center">
-              <FolderOpen aria-hidden className="mx-auto mb-2 size-6 text-kb-fg-faint" />
-              <h3 className="m-0 text-[13px] font-medium text-kb-fg">尚无工作区文件与终端记录</h3>
-              <p className="m-0 mt-1.5 text-xs leading-5 text-kb-fg-muted">
-                当任务使用沙箱读写文件或运行命令时，工作区文件树与命令日志会汇总于此。
-              </p>
-            </div>
-          </div>
+      <div className="flex flex-1 items-center justify-center bg-kb-panel p-6">
+        <div className="max-w-72 rounded-kb-surface border border-kb-line bg-kb-surface p-5 text-center shadow-kb-surface">
+          <FolderOpen aria-hidden className="mx-auto mb-2 size-6 text-kb-fg-faint" />
+          <h3 className="m-0 text-[13px] font-medium text-kb-fg">尚无文件记录</h3>
+          <p className="m-0 mt-1.5 text-xs leading-5 text-kb-fg-muted">
+            上传的输入文件、沙箱读写的文件与参考材料会统一汇总于此。
+          </p>
         </div>
-      </TooltipProvider>
+      </div>
     );
   }
 
+  const pickerValue = selectedMaterial
+    ? `material:${selectedMaterial.id}`
+    : selectedFile
+      ? `file:${selectedFile.path}`
+      : '';
+
+  return (
+    <div className="@container flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden @[540px]:flex-row">
+        {totalItems > 0 && (
+          <>
+            {/* Narrow file picker */}
+            <div className="shrink-0 border-b border-kb-line bg-kb-panel p-2 @[540px]:hidden">
+              <Select
+                value={pickerValue}
+                onValueChange={val => {
+                  if (val.startsWith('material:')) onSelectMaterial?.(val.slice('material:'.length));
+                  else if (val.startsWith('file:')) onSelectFile?.(val.slice('file:'.length));
+                }}
+              >
+                <SelectTrigger aria-label="选择文件" size="sm" className="w-full rounded-kb-menu-item bg-kb-surface">
+                  <SelectValue placeholder="选择文件" />
+                </SelectTrigger>
+                <SelectContent>
+                  {files.map(file => (
+                    <SelectItem key={`file:${file.path}`} value={`file:${file.path}`}>
+                      {file.path}
+                    </SelectItem>
+                  ))}
+                  {materials.map(material => (
+                    <SelectItem key={`material:${material.id}`} value={`material:${material.id}`}>
+                      {material.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Wide file tree */}
+            <nav
+              aria-label="文件列表"
+              className="hidden w-[204px] shrink-0 overflow-y-auto border-r border-kb-line bg-kb-sidebar p-2 @[540px]:block"
+            >
+              {(['outputs', 'inputs', 'workspace'] as const).map(area => {
+                const entries = grouped[area];
+                if (!entries.length) return null;
+                return (
+                  <div key={area} className="mb-3 last:mb-0">
+                    <p className="m-0 mb-1 px-2 text-[11px] font-medium text-kb-fg-faint">{areaLabels[area]}</p>
+                    <ul className="m-0 list-none space-y-0.5 p-0">
+                      {entries.map(file => {
+                        const active = !selectedMaterial && selectedFile?.path === file.path;
+                        const Icon = file.role === 'source' ? FileCode2 : File;
+                        return (
+                          <li key={file.path}>
+                            <button
+                              type="button"
+                              aria-current={active ? 'true' : undefined}
+                              title={file.path}
+                              onClick={() => onSelectFile?.(file.path)}
+                              className={`flex w-full cursor-pointer items-center gap-1.5 rounded-kb-menu-item border-0 px-2 py-1.5 text-left text-xs transition-colors ${
+                                active
+                                  ? 'bg-kb-tint font-medium text-kb-tint-fg'
+                                  : 'bg-transparent text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg'
+                              }`}
+                            >
+                              <Icon aria-hidden className="size-3.5 shrink-0" />
+                              <span className="min-w-0 flex-1 truncate">{file.fileName}</span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                );
+              })}
+
+              {materials.length > 0 && (
+                <div className="mb-3 last:mb-0">
+                  <p className="m-0 mb-1 px-2 text-[11px] font-medium text-kb-fg-faint">参考材料</p>
+                  <ul className="m-0 list-none space-y-0.5 p-0">
+                    {materials.map(material => {
+                      const active = selectedMaterial?.id === material.id;
+                      const Icon = materialCardIcon(material);
+                      return (
+                        <li key={material.id}>
+                          <button
+                            type="button"
+                            aria-current={active ? 'true' : undefined}
+                            title={material.title}
+                            onClick={() => onSelectMaterial?.(material.id)}
+                            className={`flex w-full cursor-pointer items-center gap-1.5 rounded-kb-menu-item border-0 px-2 py-1.5 text-left text-xs transition-colors ${
+                              active
+                                ? 'bg-kb-tint font-medium text-kb-tint-fg'
+                                : 'bg-transparent text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg'
+                            }`}
+                          >
+                            <Icon aria-hidden className="size-3.5 shrink-0" />
+                            <span className="min-w-0 flex-1 truncate">{material.title}</span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+            </nav>
+          </>
+        )}
+
+        {/* File / material preview canvas */}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto bg-kb-panel p-4">
+          {selectedMaterial ? (
+            <InlineMaterialPreview taskId={taskId} material={selectedMaterial} readMaterial={readMaterial} />
+          ) : selectedFile ? (
+            selectedFile.assetId ? (
+              <PreviewRouter
+                key={selectedFile.assetId}
+                asset={{
+                  assetId: selectedFile.assetId,
+                  fileName: selectedFile.fileName,
+                  contentType: selectedFile.contentType || 'application/octet-stream',
+                  size: selectedFile.size,
+                  sha256: selectedFile.sha256,
+                }}
+                title={selectedFile.path}
+                viewMode={
+                  supportsPreviewSourceToggle(selectedFile.fileName, selectedFile.contentType) ? viewMode : undefined
+                }
+                onViewModeChange={onViewModeChange}
+                onLoaded={payload => onLoaded?.(selectedFile.path, payload)}
+              />
+            ) : (
+              <div className="flex flex-1 flex-col items-center justify-center gap-1 rounded-kb-surface border border-kb-line bg-kb-surface p-5 text-center text-xs text-kb-fg-muted shadow-kb-surface">
+                <p className="m-0 font-mono text-kb-fg">{selectedFile.path}</p>
+                <p className="m-0">
+                  {formatAssetSize(selectedFile.size)} · 仅在沙箱临时目录中，尚未持久化为可下载文件。
+                </p>
+              </div>
+            )
+          ) : (
+            <div className="flex flex-1 items-center justify-center text-xs text-kb-fg-muted">
+              {loading ? '正在同步文件列表…' : '暂无可浏览的文件。'}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function TerminalTab({
+  commands,
+  loading,
+  sandboxStatus,
+  sandboxLabel,
+  networkAllowed,
+}: {
+  commands: WorkspaceCommandEntry[];
+  loading?: boolean | undefined;
+  sandboxStatus?: string | undefined;
+  sandboxLabel?: string | undefined;
+  networkAllowed?: boolean | undefined;
+}) {
   return (
     <TooltipProvider>
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        {statusBar}
-        {/* Upper area: container-responsive file tree + read-only preview */}
-        <div className="@container flex min-h-0 flex-1 flex-col overflow-hidden">
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden @[560px]:flex-row">
-            {files.length > 0 && (
-              <>
-                {/* Narrow file picker */}
-                <div className="shrink-0 border-b border-kb-line bg-kb-panel p-2 @[560px]:hidden">
-                  <Select value={selectedFile?.path ?? ''} onValueChange={handleSelectPath}>
-                    <SelectTrigger
-                      aria-label="选择工作区文件"
-                      size="sm"
-                      className="w-full rounded-kb-menu-item bg-kb-surface"
-                    >
-                      <SelectValue placeholder="选择文件" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {files.map(file => (
-                        <SelectItem key={file.path} value={file.path}>
-                          {file.path}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                {/* Wide file tree */}
-                <nav
-                  aria-label="沙箱工作区文件树"
-                  className="hidden w-[200px] shrink-0 overflow-y-auto border-r border-kb-line bg-kb-sidebar p-2 @[560px]:block"
-                >
-                  {(['outputs', 'inputs', 'workspace'] as const).map(area => {
-                    const entries = grouped[area];
-                    if (!entries.length) return null;
-                    return (
-                      <div key={area} className="mb-3 last:mb-0">
-                        <p className="m-0 mb-1 px-2 text-[11px] font-medium text-kb-fg-faint">{areaLabels[area]}</p>
-                        <ul className="m-0 list-none space-y-0.5 p-0">
-                          {entries.map(file => {
-                            const active = selectedFile?.path === file.path;
-                            const Icon = file.role === 'source' ? FileCode2 : File;
-                            return (
-                              <li key={file.path}>
-                                <button
-                                  type="button"
-                                  aria-current={active ? 'true' : undefined}
-                                  title={file.path}
-                                  onClick={() => handleSelectPath(file.path)}
-                                  className={`flex w-full cursor-pointer items-center gap-1.5 rounded-kb-menu-item border-0 px-2 py-1.5 text-left text-xs transition-colors ${
-                                    active
-                                      ? 'bg-kb-tint font-medium text-kb-tint-fg'
-                                      : 'bg-transparent text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg'
-                                  }`}
-                                >
-                                  <Icon aria-hidden className="size-3.5 shrink-0" />
-                                  <span className="min-w-0 flex-1 truncate">{file.fileName}</span>
-                                </button>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      </div>
-                    );
-                  })}
-                </nav>
-              </>
-            )}
-
-            {/* File preview pane */}
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto bg-kb-panel px-4 py-3">
-              {selectedFile ? (
-                selectedFile.assetId ? (
-                  <PreviewRouter
-                    key={selectedFile.assetId}
-                    asset={{
-                      assetId: selectedFile.assetId,
-                      fileName: selectedFile.fileName,
-                      contentType: selectedFile.contentType || 'application/octet-stream',
-                      size: selectedFile.size,
-                      sha256: selectedFile.sha256,
-                    }}
-                    title={selectedFile.path}
-                    headerMeta={
-                      <>
-                        <span className="min-w-0 truncate font-mono text-[11.5px] text-kb-fg" title={selectedFile.path}>
-                          {selectedFile.path}
-                        </span>
-                        <span className="shrink-0 tabular-nums text-kb-fg-faint">
-                          {formatAssetSize(selectedFile.size)}
-                        </span>
-                      </>
-                    }
-                  />
-                ) : (
-                  <div className="flex flex-1 flex-col items-center justify-center gap-1 rounded-kb-control border border-kb-line bg-kb-surface p-4 text-center text-xs text-kb-fg-muted">
-                    <p className="m-0 font-mono text-kb-fg">{selectedFile.path}</p>
-                    <p className="m-0">
-                      {formatAssetSize(selectedFile.size)} · 仅在沙箱临时目录中，尚未持久化为可下载文件。
-                    </p>
-                  </div>
-                )
-              ) : (
-                <div className="flex flex-1 items-center justify-center text-xs text-kb-fg-muted">
-                  {loading ? '正在同步工作区文件…' : '暂无可浏览的工作区文件。'}
-                </div>
-              )}
+        <SandboxStatusStrip
+          sandboxStatus={sandboxStatus}
+          sandboxLabel={sandboxLabel}
+          networkAllowed={networkAllowed}
+        />
+        {commands.length === 0 ? (
+          <div className="flex flex-1 items-center justify-center bg-kb-panel p-6">
+            <div className="max-w-72 rounded-kb-surface border border-kb-line bg-kb-surface p-5 text-center shadow-kb-surface">
+              <Terminal aria-hidden className="mx-auto mb-2 size-6 text-kb-fg-faint" />
+              <h3 className="m-0 text-[13px] font-medium text-kb-fg">
+                {loading ? '正在同步终端记录…' : '本次任务尚未运行终端命令'}
+              </h3>
+              <p className="m-0 mt-1.5 text-xs leading-5 text-kb-fg-muted">
+                沙箱执行的命令摘要、退出码与输出日志会实时记录在这里。
+              </p>
             </div>
           </div>
-        </div>
-
-        {/* Lower area: collapsible terminal logs */}
-        <section aria-label="命令与运行日志" className="shrink-0 border-t border-kb-line bg-kb-sidebar">
-          <button
-            type="button"
-            aria-expanded={terminalOpen}
-            onClick={() => setTerminalOpen(open => !open)}
-            className="flex min-h-10 w-full cursor-pointer items-center gap-2 border-0 bg-transparent px-3 py-2 text-left text-xs font-medium text-kb-fg hover:bg-kb-hover pointer-coarse:min-h-11"
+        ) : (
+          <div
+            aria-label="命令与运行日志"
+            className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto bg-kb-code-bg p-4 font-mono text-xs text-kb-code-fg"
           >
-            <ChevronRight
-              aria-hidden
-              className={`size-3.5 shrink-0 text-kb-fg-muted transition-transform motion-reduce:transition-none ${
-                terminalOpen ? 'rotate-90' : ''
-              }`}
-            />
-            <Terminal aria-hidden className="size-3.5 shrink-0 text-kb-fg-muted" />
-            <span>命令与运行日志</span>
-            <span className="ml-auto tabular-nums text-kb-fg-faint">{commands.length} 条记录</span>
-          </button>
-
-          {terminalOpen && (
-            <div className="max-h-56 space-y-2 overflow-y-auto border-t border-kb-line bg-kb-code-bg p-3 font-mono text-xs text-kb-code-fg">
-              {commands.length === 0 ? (
-                <p className="m-0 text-kb-code-muted">本次任务尚未运行终端命令。</p>
-              ) : (
-                commands.map(cmd => (
-                  <div key={cmd.callId} className="rounded-kb-control border border-white/10 bg-kb-code-head p-2.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="min-w-0 flex-1 break-all font-medium text-kb-code-fg">
-                        $ {cmd.command || '(命令摘要未记录)'}
-                      </span>
-                      {cmd.durationMs != null && (
-                        <span className="shrink-0 text-[11px] tabular-nums text-kb-code-muted">
-                          {(cmd.durationMs / 1000).toFixed(2)}s
-                        </span>
-                      )}
-                      <Badge tone={commandTone(cmd)}>{commandBadgeLabel(cmd)}</Badge>
-                    </div>
-                    {cmd.stdout && (
-                      <pre className="m-0 mt-2 max-h-36 overflow-auto whitespace-pre-wrap break-words text-[11.5px] leading-5 text-kb-code-fg">
-                        {cmd.stdout}
-                      </pre>
-                    )}
-                    {cmd.stderr && (
-                      <pre className="m-0 mt-1.5 max-h-36 overflow-auto whitespace-pre-wrap break-words text-[11.5px] leading-5 text-kb-danger">
-                        {cmd.stderr}
-                      </pre>
-                    )}
-                    {cmd.truncated && (
-                      <p className="m-0 mt-1 text-[11px] text-kb-code-muted">输出较长，仅保留截断日志。</p>
-                    )}
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-        </section>
+            {commands.map(cmd => (
+              <div
+                key={cmd.callId}
+                className="rounded-kb-card border border-white/10 bg-kb-code-head p-3"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="min-w-0 flex-1 break-all font-medium text-kb-code-fg">
+                    $ {cmd.command || '(命令摘要未记录)'}
+                  </span>
+                  {cmd.durationMs != null && (
+                    <span className="shrink-0 text-[11px] tabular-nums text-kb-code-muted">
+                      {(cmd.durationMs / 1000).toFixed(2)}s
+                    </span>
+                  )}
+                  <Badge tone={commandTone(cmd)}>{commandBadgeLabel(cmd)}</Badge>
+                </div>
+                {cmd.stdout && (
+                  <pre className="m-0 mt-2 max-h-60 overflow-auto whitespace-pre-wrap break-words text-[11.5px] leading-5 text-kb-code-fg">
+                    {cmd.stdout}
+                  </pre>
+                )}
+                {cmd.stderr && (
+                  <pre className="m-0 mt-1.5 max-h-60 overflow-auto whitespace-pre-wrap break-words text-[11.5px] leading-5 text-kb-danger">
+                    {cmd.stderr}
+                  </pre>
+                )}
+                {cmd.truncated && (
+                  <p className="m-0 mt-1.5 text-[11px] text-kb-code-muted">输出较长，仅保留截断日志。</p>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </TooltipProvider>
   );

@@ -77,6 +77,11 @@ export function detectPreviewKind(fileName: string, contentType?: string | null)
   return 'binary';
 }
 
+export function supportsPreviewSourceToggle(fileName: string, contentType?: string | null): boolean {
+  const kind = detectPreviewKind(fileName, contentType);
+  return kind === 'html' || kind === 'svg' || kind === 'markdown' || kind === 'csv';
+}
+
 export function detectImageMimeFromBytes(bytes: Uint8Array): string | null {
   if (bytes.length >= 33) {
     const pngHeader = [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82];

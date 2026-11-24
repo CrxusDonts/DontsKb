@@ -9,12 +9,13 @@ import com.donts.backend.agent.application.approval.dto.*;
 import com.donts.backend.agent.application.approval.port.*;
 import com.donts.backend.agent.application.content.*;
 import com.donts.backend.agent.application.content.dto.*;
-import com.donts.backend.agent.application.conversation.dto.*;
+import com.donts.backend.agent.application.execution.dto.EngineRunResult;
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
+import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.memory.port.*;
 import com.donts.backend.agent.application.task.dto.*;
 import com.donts.backend.agent.application.task.port.*;
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
-import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.engine.capture.*;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.*;
@@ -68,12 +69,27 @@ class CandidateEngineTest {
     runV2ToolLoop("cancel");
   }
 
+  private static StreamSink noopSink() {
+    return new StreamSink() {
+      @Override
+      public void accept(String text) {}
+
+      @Override
+      public void thinking(String text) {}
+
+      @Override
+      public void boundary() {}
+    };
+  }
+
   private void runV2ToolLoop(String invalidMode) {
-    TaskStore tasks = mock(TaskStore.class);
-    when(tasks.fenced(any(), any())).thenAnswer(i -> ((Supplier<?>) i.getArgument(1)).get());
-    TaskView task = TaskView.builder().id("task").kind("agent").materials(List.of()).build();
-    when(tasks.snapshot("owner", "conversation"))
-        .thenReturn(new ConversationSnapshot(null, List.of(task), 0));
+    TaskFence fence = mock(TaskFence.class);
+    TaskBudgetStore budgets = mock(TaskBudgetStore.class);
+    TaskStreamStore streams = mock(TaskStreamStore.class);
+    ExecutionHistoryStore history = mock(ExecutionHistoryStore.class);
+    TaskMaterialStore materialStore = mock(TaskMaterialStore.class);
+    when(fence.fenced(any(), any())).thenAnswer(i -> ((Supplier<?>) i.getArgument(1)).get());
+    when(materialStore.materialViews(any())).thenReturn(List.of());
     KnowledgeApi knowledge = mock(KnowledgeApi.class);
     when(knowledge.renderMarkdown(any()))
         .thenReturn(new KnowledgeApi.MarkdownText("两栏", List.of()));
@@ -96,9 +112,9 @@ class CandidateEngineTest {
             mock(KnowledgeEditApi.class),
             approvals,
             mock(com.donts.backend.agent.application.content.artifact.DocumentArtifacts.class),
-            tasks);
+            fence);
     var readTools =
-        new DocumentReadTools(candidates, knowledge, tasks, Schedulers.immediate(), null);
+        new DocumentReadTools(candidates, knowledge, fence, Schedulers.immediate(), null);
     var rows = new java.util.HashMap<String, ModelReference>();
     var refStore =
         new com.donts.backend.agent.application.content.port.ModelReferenceStore() {
@@ -111,7 +127,7 @@ class CandidateEngineTest {
             return java.util.Optional.ofNullable(rows.get(ref));
           }
         };
-    var references = new ModelReferences(refStore, tasks);
+    var references = new ModelReferences(refStore, fence);
     var compiler =
         new com.donts.backend.agent.application.content.artifact.ModelArtifactReferences(
             references,
@@ -121,42 +137,22 @@ class CandidateEngineTest {
             readTools,
             candidates,
             references,
-            tasks,
+            fence,
             Schedulers.immediate(),
             compiler,
             mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
             ModelToolCallFixtures.memory());
     var artifactTools = mock(ArtifactTools.class);
     when(artifactTools.toolkit(any(), any(), anySet())).thenReturn(new Toolkit());
-    when(artifactTools.settlement(any())).thenReturn(new CandidateSettlement("clear", null));
-    AgentModelProperties properties = new AgentModelProperties();
-    ExecutionLease lease =
-        ExecutionLease.builder()
+    RunLease lease =
+        RunLease.builder()
             .ownerId("owner")
             .taskId("task")
             .runId("run")
             .conversationId("conversation")
             .sessionDigest("digest")
             .fencing(1)
-            .goal("写两栏")
             .goalRevision(1)
-            .modelId("fixture-profile")
-            .modelVersion("fixture-version")
-            .history(HistoryWindow.freeze(List.of()))
-            .kind(TaskKind.AGENT)
-            .previousOutput("")
-            .policy(
-                ExecutionPolicySnapshot.builder()
-                    .ownerId("owner")
-                    .taskId("task")
-                    .budgetEpoch(1)
-                    .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
-                    .modelId("m")
-                    .modelVersion("v")
-                    .initialOptions(
-                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
-                            .defaults())
-                    .build())
             .build();
     AtomicInteger rounds = new AtomicInteger();
     String[] refs = new String[2];
@@ -263,11 +259,9 @@ class CandidateEngineTest {
     asks.retainAll(AgentToolCatalog.WRITES);
     var snapshot =
         CapabilitySnapshot.builder()
-            .schemaVersion(1)
-            .toolContractVersion(2)
+            .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)
             .taskId("task")
             .admissionGoalRevision(1)
-            .kind(TaskKind.AGENT)
             .toolNames(names)
             .askToolNames(asks)
             .artifactKinds(Set.of())
@@ -277,8 +271,28 @@ class CandidateEngineTest {
             .executionInputs(
                 com.donts.backend.agent.application.sandbox.dto.ExecutionInputs.empty())
             .build();
-    var caps = mock(com.donts.backend.agent.application.capability.port.CapabilityStore.class);
-    when(caps.find("owner", "task")).thenReturn(Optional.of(snapshot));
+    RunInput runInput =
+        RunInput.builder()
+            .lease(lease)
+            .goal("写两栏")
+            .modelId("fixture-profile")
+            .modelVersion("fixture-version")
+            .history(HistoryWindow.freeze(List.of()))
+            .previousOutput("")
+            .policy(
+                ExecutionPolicySnapshot.builder()
+                    .ownerId("owner")
+                    .taskId("task")
+                    .budgetEpoch(1)
+                    .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
+                    .modelId("m")
+                    .modelVersion("v")
+                    .initialOptions(
+                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
+                            .defaults())
+                    .build())
+            .capabilities(snapshot)
+            .build();
     KnowledgeTools reads = mock(KnowledgeTools.class);
     Toolkit core = new Toolkit();
     for (String name : names)
@@ -302,7 +316,7 @@ class CandidateEngineTest {
     when(tavily.toolkit(any(), any())).thenReturn(new Toolkit());
     var approvalStore = mock(ApprovalStore.class);
     var stateStore = new InMemoryAgentStateStore();
-    when(tasks.remaining(any())).thenReturn(new ExecutionBudgetRemaining(600000, 128));
+    when(budgets.remaining(any())).thenReturn(new ExecutionBudgetRemaining(600000, 128));
     var selections = mock(com.donts.backend.agent.application.model.TaskModelSelections.class);
     when(selections.beginRequest(any(), anyString(), anyBoolean()))
         .thenAnswer(
@@ -321,7 +335,6 @@ class CandidateEngineTest {
                     .build());
     var engine =
         new AgentScopeEngine(
-            properties,
             memory,
             reads,
             mcp,
@@ -332,20 +345,29 @@ class CandidateEngineTest {
             tavily,
             new ApprovalResumption(approvalStore),
             stateStore,
-            tasks,
+            fence,
+            budgets,
+            streams,
+            history,
+            materialStore,
             Schedulers.immediate(),
             factory,
             mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
-            caps,
             selections,
             new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate(),
             null,
             new com.donts.backend.agent.infrastructure.engine.context.ResultReadTool(
                 mock(com.donts.backend.agent.application.material.ExecutionResults.class),
                 Schedulers.immediate()),
-            null);
+            null,
+            null,
+            CurrentEngineFixtures.emptyDispatcher(),
+            CurrentEngineFixtures.emptyBridge());
     if ("cancel".equals(invalidMode)) {
-      assertThatThrownBy(() -> engine.execute(lease, t -> {}, () -> false))
+      assertThatThrownBy(
+              () ->
+                  engine.execute(
+                      runInput, noopSink(), () -> false, CurrentEngineFixtures.completeDelivery()))
           .isInstanceOf(java.util.concurrent.CancellationException.class);
       assertThat(rounds).hasValue(0);
       assertThat(store.data).isEmpty();
@@ -353,8 +375,9 @@ class CandidateEngineTest {
       verify(approvals, never()).confirm(any(), any(), any(), any());
       return;
     }
-    assertThatThrownBy(() -> engine.execute(lease, t -> {}, () -> true))
-        .isInstanceOf(ApprovalRequiredException.class);
+    EngineRunResult paused =
+        engine.execute(runInput, noopSink(), () -> true, CurrentEngineFixtures.completeDelivery());
+    assertThat(paused).isInstanceOf(EngineRunResult.PausedForDecision.class);
     assertThat(rounds).hasValue(invalidMode == null || "receipt".equals(invalidMode) ? 3 : 5);
     if ("receipt".equals(invalidMode)) {
       var receipt =
@@ -368,10 +391,15 @@ class CandidateEngineTest {
               .build();
       when(approvalStore.resolutions(lease))
           .thenReturn(List.of(new ProposalResolution("ask-v2", 1, "applied", receipt)));
-      var outcome = engine.execute(lease, t -> {}, () -> true);
-      assertThat(outcome.answer()).isEqualTo("已保存文章");
+      EngineRunResult outcome =
+          engine.execute(
+              runInput, noopSink(), () -> true, CurrentEngineFixtures.completeDelivery());
+      assertThat(outcome).isInstanceOf(EngineRunResult.Completed.class);
+      assertThat(((EngineRunResult.Completed) outcome).candidateAnswer()).isEqualTo("已保存文章");
       assertThat(rounds).hasValue(4);
-    } else if (invalidMode != null) assertThat(store.decisions).containsKey("invalid-ask");
+    } else if (invalidMode != null) {
+      assertThat(store.decisions).containsKey("invalid-ask");
+    }
     verify(approvals, times(1)).freezeCreate(any(), any(), any());
     verify(approvals, never()).confirm(any(), any(), any(), any());
     verify(mcp, times("receipt".equals(invalidMode) ? 2 : 1)).toolkit(lease);

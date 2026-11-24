@@ -1,22 +1,22 @@
 package com.donts.backend.agent.infrastructure.execution.task;
 
 import com.donts.backend.agent.application.task.dto.DeltaPart;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.dto.StreamDeltaBatch;
 import com.donts.backend.agent.application.task.port.StreamSink;
-import com.donts.backend.agent.application.task.port.TaskExecutionStore;
+import com.donts.backend.agent.application.task.port.TaskStreamStore;
 import com.donts.backend.agent.infrastructure.engine.stream.StreamDeltaBuffer;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.dao.DataAccessException;
 
-/** Run-local ordered buffer with retry-stable batch identities. */
+/** 单次运行独享的有序流式输出缓冲，以重试稳定的批次标识持久化增量片段。 */
 final class BatchedStream implements StreamSink, AutoCloseable {
   /** 有界的本次运行流缓冲。 */
   private final StreamDeltaBuffer buffer;
 
-  BatchedStream(TaskExecutionStore tasks, ExecutionLease lease) {
+  BatchedStream(TaskStreamStore streams, RunLease lease) {
     AtomicLong ordinal = new AtomicLong();
     buffer =
         new StreamDeltaBuffer(
@@ -27,9 +27,9 @@ final class BatchedStream implements StreamSink, AutoCloseable {
                       ordinal.incrementAndGet(),
                       List.of(new DeltaPart(kind, text)));
               try {
-                tasks.appendDeltas(lease, batch);
+                streams.appendDeltas(lease, batch);
               } catch (DataAccessException retryable) {
-                tasks.appendDeltas(lease, batch);
+                streams.appendDeltas(lease, batch);
               }
             });
   }

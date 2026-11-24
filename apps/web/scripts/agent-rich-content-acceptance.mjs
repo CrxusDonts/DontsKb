@@ -89,10 +89,10 @@ try {
   await input.fill('生成标题、加粗、两栏、表格和代码，错误先自修正，批准后才保存。RICH_CONTENT:');
   const sent = page.waitForResponse(
     response =>
-      response.request().method() === 'POST' && /\/conversations\/[^/]+\/tasks$/.test(new URL(response.url()).pathname),
+      response.request().method() === 'POST' && /\/conversations\/[^/]+\/messages$/.test(new URL(response.url()).pathname),
   );
   await page.getByRole('button', { name: '发送', exact: true }).click();
-  const task = (await (await sent).json()).data;
+  const task = (await (await sent).json()).data.task;
   const row = page.getByRole('log').locator(`[data-row-key="${task.id}"]`);
   await expect(row).toHaveAttribute('data-state', 'waiting_confirmation');
   const preview = row.getByRole('region', { name: '候选正文预览' });

@@ -90,7 +90,7 @@ export function useWorkspacePaneResize(enabled: boolean) {
     <div
       ref={handleRef}
       role="separator"
-      aria-label="调整任务工作台宽度"
+      aria-label="调整右侧预览宽度"
       aria-orientation="vertical"
       aria-valuemin={minWidth}
       aria-valuemax={maxWidth}

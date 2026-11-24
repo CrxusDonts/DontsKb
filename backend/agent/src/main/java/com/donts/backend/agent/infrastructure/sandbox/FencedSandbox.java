@@ -4,7 +4,8 @@ import com.donts.backend.agent.application.sandbox.SandboxCommands;
 import com.donts.backend.agent.application.sandbox.SandboxRuns;
 import com.donts.backend.agent.application.sandbox.WorkspaceCheckpoints;
 import com.donts.backend.agent.application.sandbox.dto.*;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.skill.dto.SkillMountTarget;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.infrastructure.sandbox.shared.WorkspacePaths;
 import com.donts.backend.common.error.*;
@@ -54,7 +55,7 @@ public final class FencedSandbox implements ManagedSandbox {
   /**
    * 可信当前任务。
    */
-  private final ExecutionLease lease;
+  private final RunLease lease;
 
   /**
    * 本次绝对期限及产品身份。
@@ -121,7 +122,7 @@ public final class FencedSandbox implements ManagedSandbox {
 
   public FencedSandbox(
       Sandbox delegate,
-      ExecutionLease lease,
+      RunLease lease,
       SandboxRun run,
       SandboxRuns runs,
       SandboxFileTransfer transfer) {

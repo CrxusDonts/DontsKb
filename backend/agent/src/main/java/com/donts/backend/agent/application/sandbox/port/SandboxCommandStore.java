@@ -1,7 +1,7 @@
 package com.donts.backend.agent.application.sandbox.port;
 
 import com.donts.backend.agent.application.sandbox.dto.SandboxCommand;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import java.util.List;
 import java.util.Optional;
 
@@ -16,7 +16,7 @@ public interface SandboxCommandStore {
 
   Optional<SandboxCommand> find(String owner, String task, long goalRevision, String callId);
 
-  void insert(ExecutionLease lease, String sandboxRun, SandboxCommand command);
+  void insert(RunLease lease, String sandboxRun, SandboxCommand command);
 
-  void save(ExecutionLease lease, String sandboxRun, SandboxCommand command);
+  void save(RunLease lease, String sandboxRun, SandboxCommand command);
 }

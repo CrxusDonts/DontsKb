@@ -7,9 +7,8 @@ import static org.mockito.Mockito.*;
 import com.donts.backend.agent.application.sandbox.*;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.SandboxCommandStore;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
-import com.donts.backend.agent.domain.task.model.TaskKind;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.infrastructure.engine.sandbox.*;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bExecutionSession;
 import com.donts.backend.agent.infrastructure.sandbox.workspace.SandboxSkillProjector;
@@ -264,11 +263,11 @@ class SandboxCommandWorkspaceConsistencyTest {
         execution.demand(
             fixture.lease,
             com.donts.backend.agent.application.task.dto.CapabilitySnapshot.builder()
-                .toolContractVersion(2)
-                .schemaVersion(1)
+                .schemaVersion(
+                    com.donts.backend.agent.application.task.dto.CapabilitySnapshot
+                        .CURRENT_SCHEMA_VERSION)
                 .taskId("task")
                 .admissionGoalRevision(1)
-                .kind(TaskKind.AGENT)
                 .toolNames(Set.of())
                 .askToolNames(Set.of())
                 .artifactKinds(Set.of())
@@ -518,15 +517,14 @@ class SandboxCommandWorkspaceConsistencyTest {
   }
 
   private static final class Fixture {
-    final ExecutionLease lease =
-        ExecutionLease.builder()
+    final RunLease lease =
+        RunLease.builder()
             .ownerId("owner")
             .taskId("task")
             .conversationId("conversation")
             .runId("run")
             .goalRevision(1)
             .fencing(1)
-            .kind(TaskKind.AGENT)
             .build();
     final SandboxRun run =
         SandboxRun.builder()
@@ -551,7 +549,7 @@ class SandboxCommandWorkspaceConsistencyTest {
     final E2bSessionBridge bridge = mock(E2bSessionBridge.class);
 
     Fixture() throws Exception {
-      var tasks = mock(TaskStore.class);
+      var tasks = mock(TaskFence.class);
       when(tasks.fenced(any(), any())).thenAnswer(c -> ((Supplier<?>) c.getArgument(1)).get());
       var store = mock(SandboxCommandStore.class);
       when(store.find(any(), any(), anyLong(), any()))

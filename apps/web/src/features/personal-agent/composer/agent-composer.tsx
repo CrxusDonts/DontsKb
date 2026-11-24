@@ -9,7 +9,7 @@ import {
 } from '@dontskb/ui/kit/dropdown-menu';
 import { Textarea } from '@dontskb/ui/kit/textarea';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
-import { ArrowUp, FileText, Inbox, Paperclip, Plus, Sparkles, Square, TextQuote, X } from 'lucide-react';
+import { ArrowUp, FileText, Inbox, Layers, Paperclip, Plus, RotateCcw, Sparkles, Square, TextQuote, X } from 'lucide-react';
 import { type ClipboardEvent, type DragEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { isImeComposing } from '../../../ui/ime';
 import type { AssetApi } from '../../assets/asset-api';
@@ -23,6 +23,7 @@ import {
   readAgentDraft,
   resolveModelSettingsHref,
   type SendOptions,
+  type TargetRefMeta,
   writeAgentDraft,
 } from './agent-draft-storage';
 import { type AgentModelChoice, AgentModelControl } from './agent-model-control';
@@ -140,6 +141,9 @@ export function AgentComposer({
         document?: Attachment | undefined;
         captures?: Attachment[] | undefined;
         workflow?: AgentDocumentWorkflow | undefined;
+        targetRef?: BackendComponents['schemas']['AgentWorkRef'] | undefined;
+        targetRefMeta?: TargetRefMeta | undefined;
+        rework?: boolean | undefined;
         autoSend?: boolean | undefined;
       }
     | undefined;
@@ -204,11 +208,16 @@ export function AgentComposer({
   const steering = !!activeTask && sendMode === 'steer';
   const executionInputs = draft.options?.executionInputs;
   const workflow = draft.options?.workflow;
+  const targetRef = draft.options?.targetRef;
+  const targetRefMeta = draft.options?.targetRefMeta;
+  const isRework = Boolean(draft.options?.rework);
   const hasPendingUploads = pendingUploads.length > 0;
   const incompatibleAttachments =
     !draft.operationId &&
     steering &&
-    (contexts.length + captures.length + inputAssets.length + selectedSkills.length > 0 || !!executionInputs);
+    (contexts.length + captures.length + inputAssets.length + selectedSkills.length > 0 ||
+      !!executionInputs ||
+      !!targetRef);
   function persist(nextOrUpdater: AgentDraft | ((prev: AgentDraft) => AgentDraft)): boolean {
     const next = typeof nextOrUpdater === 'function' ? nextOrUpdater(draftRef.current) : nextOrUpdater;
     draftRef.current = next;
@@ -465,6 +474,24 @@ export function AgentComposer({
       }
       setSelectionError(false);
       input.current?.focus({ preventScroll: true });
+    } else if (starter.targetRef) {
+      if (
+        !persist(prev => ({
+          ...prev,
+          text: starter.text ? (starter.append && prev.text ? `${prev.text}\n\n${starter.text}` : prev.text || starter.text) : prev.text,
+          sendMode: 'queue',
+          options: {
+            ...prev.options,
+            steer: undefined,
+            targetRef: starter.targetRef,
+            targetRefMeta: starter.targetRefMeta,
+            rework: starter.rework ?? false,
+          },
+        }))
+      )
+        return;
+      setSelectionError(false);
+      input.current?.focus({ preventScroll: true });
     } else if (starter.selection) {
       const source = starter.document ?? currentDocument;
       if (!source) return;
@@ -492,7 +519,9 @@ export function AgentComposer({
             ...(shouldAutoSend && steering ? { sendMode: 'queue' as const } : {}),
             options: {
               ...prev.options,
-              contexts: prevAttached ? prevContexts : [...prevContexts, { id: source.id, title: source.title }],
+              contexts: prevAttached
+                ? prevContexts
+                : [...prevContexts, { id: source.id, title: source.title, ...(source.revision !== undefined ? { revision: source.revision } : {}) }],
               ...(shouldAutoSend && steering ? { steer: undefined } : {}),
             },
           };
@@ -802,6 +831,7 @@ export function AgentComposer({
     ((currentDocument && !contexts.some(item => item.id === currentDocument.id)) ||
       (currentCapture && !captures.some(item => item.id === currentCapture.id)));
   const hasAttachedContext =
+    !!targetRef ||
     contexts.length > 0 ||
     captures.length > 0 ||
     inputAssets.length > 0 ||
@@ -835,7 +865,7 @@ export function AgentComposer({
         />
         <div
           className={cn(
-            'relative rounded-kb-dialog border border-kb-line bg-kb-surface transition-[border-color,box-shadow] duration-(--kb-dur-fast) hover:border-kb-line-strong focus-within:border-kb-line-strong focus-within:ring-[2px] focus-within:ring-kb-ring',
+            'relative rounded-[18px] border border-kb-line bg-kb-surface shadow-kb-surface transition-[border-color,box-shadow] duration-(--kb-dur-fast) hover:border-kb-line-strong focus-within:border-kb-line-strong focus-within:ring-[2px] focus-within:ring-kb-ring',
             isHero && 'shadow-kb-surface',
           )}
         >
@@ -854,6 +884,62 @@ export function AgentComposer({
               onHoverIndex={quickMenu.setActiveIndex}
               onSelect={selectQuickMenuItem}
             />
+          )}
+          {activeTask && !workflow && (
+            <div
+              data-composer-send-mode-bar
+              className="flex min-h-[34px] flex-wrap items-center gap-x-2.5 gap-y-1 rounded-t-[17px] border-b border-kb-line bg-kb-sidebar/80 px-3 py-1 text-xs"
+            >
+              <div
+                role="group"
+                aria-label="发送方式"
+                className="inline-flex h-6 shrink-0 items-center rounded-kb-menu-item border border-kb-line bg-kb-panel p-[2px]"
+              >
+                <button
+                  type="button"
+                  aria-pressed={sendMode === 'steer'}
+                  disabled={frozenInput}
+                  onClick={() =>
+                    persist(prev => ({
+                      ...prev,
+                      sendMode: 'steer',
+                      options: { ...prev.options, steer: undefined },
+                    }))
+                  }
+                  className={cn(
+                    'inline-flex h-5 shrink-0 cursor-pointer items-center whitespace-nowrap rounded-[4px] border-0 px-2 text-[11.5px] transition-colors duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[2px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-9',
+                    sendMode === 'steer'
+                      ? 'bg-kb-surface font-medium text-kb-primary shadow-kb-card'
+                      : 'bg-transparent text-kb-fg-muted hover:text-kb-fg',
+                  )}
+                >
+                  插入引导
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={sendMode === 'queue'}
+                  disabled={frozenInput}
+                  onClick={() =>
+                    persist(prev => ({
+                      ...prev,
+                      sendMode: 'queue',
+                      options: { ...prev.options, steer: undefined },
+                    }))
+                  }
+                  className={cn(
+                    'inline-flex h-5 shrink-0 cursor-pointer items-center whitespace-nowrap rounded-[4px] border-0 px-2 text-[11.5px] transition-colors duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[2px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-9',
+                    sendMode === 'queue'
+                      ? 'bg-kb-surface font-medium text-kb-fg shadow-kb-card'
+                      : 'bg-transparent text-kb-fg-muted hover:text-kb-fg',
+                  )}
+                >
+                  加入队列
+                </button>
+              </div>
+              <span className="min-w-0 flex-1 truncate text-[11.5px] text-kb-fg-muted">
+                {sendMode === 'steer' ? '发送后将调整当前任务方向' : '发送后将在当前任务完成后执行'}
+              </span>
+            </div>
           )}
           {(workflow || hasQuickAttach) && (
             <div className="flex flex-wrap items-center gap-1.5 border-b border-kb-line/70 px-3.5 py-1.5 text-xs text-kb-fg-muted">
@@ -903,6 +989,51 @@ export function AgentComposer({
           )}
           {hasAttachedContext && (
             <div aria-label="已附加上下文" className="flex flex-wrap gap-1.5 px-3.5 pt-3">
+              {targetRef && (
+                <span
+                  data-slot="composer-target-ref-chip"
+                  className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item border border-kb-primary/25 bg-kb-tint pl-2 pr-1 text-xs font-medium text-kb-tint-fg"
+                >
+                  {isRework ? (
+                    <RotateCcw aria-hidden className="size-3.5 shrink-0" />
+                  ) : (
+                    <Layers aria-hidden className="size-3.5 shrink-0" />
+                  )}
+                  <span className="max-w-56 truncate">
+                    {isRework ? '返工' : '正在修改'}《{targetRefMeta?.title || '已选成果'}》
+                    {targetRefMeta?.versionLabel ?? ''}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={frozenInput}
+                    aria-pressed={isRework}
+                    onClick={() =>
+                      persist(prev => ({
+                        ...prev,
+                        options: { ...prev.options, rework: !prev.options?.rework },
+                      }))
+                    }
+                    className="cursor-pointer rounded border border-kb-primary/20 bg-kb-surface/70 px-1.5 py-0.5 text-[10.5px] font-medium text-kb-tint-fg transition-colors hover:bg-kb-surface disabled:pointer-events-none disabled:opacity-50"
+                  >
+                    {isRework ? '改为修改' : '标记返工'}
+                  </button>
+                  <Tooltip content="取消修改目标">
+                    <IconButton
+                      size="sm"
+                      className="size-5 rounded-md text-kb-tint-fg/80 hover:text-kb-tint-fg [&_svg]:size-3"
+                      label="取消修改目标"
+                      icon={<X aria-hidden />}
+                      disabled={frozenInput}
+                      onClick={() =>
+                        persist(prev => {
+                          const { targetRef: _r, targetRefMeta: _m, rework: _w, ...rest } = prev.options ?? {};
+                          return { ...prev, options: rest };
+                        })
+                      }
+                    />
+                  </Tooltip>
+                </span>
+              )}
               {contexts.map(item => chip(item, 'page'))}
               {draft.selection && (
                 <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item border border-kb-line bg-kb-sidebar pl-2 pr-1 text-xs text-kb-fg">
@@ -1033,7 +1164,7 @@ export function AgentComposer({
           <div className="flex min-w-0 flex-wrap items-center gap-1.5 px-2.5 pb-2.5 pt-1">
             <div className="flex min-w-0 items-center gap-1">
               <DropdownMenu>
-                <Tooltip content={steering ? '引导使用当前任务已有材料；添加附件请排队发送' : '添加附件'}>
+                <Tooltip content={steering ? '插入引导使用当前任务已有材料；添加附件请切换为加入队列' : '添加附件'}>
                   <DropdownMenuTrigger asChild>
                     <IconButton
                       label="添加附件"
@@ -1129,56 +1260,6 @@ export function AgentComposer({
                 )
               )}
               <div className="flex shrink-0 items-center gap-1.5">
-                {activeTask && !workflow && (
-                  <div
-                    role="group"
-                    aria-label="发送方式"
-                    className="inline-flex h-7 shrink-0 items-center rounded-kb-control border border-kb-line bg-kb-sidebar p-0.5 text-xs"
-                  >
-                    <Tooltip content="当前任务完成后再处理这条消息">
-                      <button
-                        type="button"
-                        aria-pressed={sendMode === 'queue'}
-                        disabled={frozenInput}
-                        onClick={() =>
-                          persist(prev => ({
-                            ...prev,
-                            sendMode: 'queue',
-                            options: { ...prev.options, steer: undefined },
-                          }))
-                        }
-                        className={`inline-flex h-6 shrink-0 cursor-pointer items-center whitespace-nowrap rounded-kb-menu-item border-0 px-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11 ${
-                          sendMode === 'queue'
-                            ? 'bg-kb-tint font-medium text-kb-tint-fg'
-                            : 'bg-transparent text-kb-fg-muted hover:text-kb-fg'
-                        }`}
-                      >
-                        排队
-                      </button>
-                    </Tooltip>
-                    <Tooltip content="更新当前任务目标，保留已有材料和用量，不扩大权限">
-                      <button
-                        type="button"
-                        aria-pressed={sendMode === 'steer'}
-                        disabled={frozenInput}
-                        onClick={() =>
-                          persist(prev => ({
-                            ...prev,
-                            sendMode: 'steer',
-                            options: { ...prev.options, steer: undefined },
-                          }))
-                        }
-                        className={`inline-flex h-6 shrink-0 cursor-pointer items-center whitespace-nowrap rounded-kb-menu-item border-0 px-2 text-xs transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11 ${
-                          sendMode === 'steer'
-                            ? 'bg-kb-tint font-medium text-kb-tint-fg'
-                            : 'bg-transparent text-kb-fg-muted hover:text-kb-fg'
-                        }`}
-                      >
-                        引导
-                      </button>
-                    </Tooltip>
-                  </div>
-                )}
                 {running && onStop && (
                   <Tooltip content="停止">
                     <IconButton
@@ -1211,7 +1292,7 @@ export function AgentComposer({
         </div>
         {incompatibleAttachments && (
           <p role="status" className="mt-2 text-xs text-kb-warning">
-            引导当前任务不能新增材料，请切换为排队发送，或移除新增内容。
+            引导当前任务不能新增材料，请切换为「加入队列」，或移除新增内容。
           </p>
         )}
         {skillPicker && skillsApi && (

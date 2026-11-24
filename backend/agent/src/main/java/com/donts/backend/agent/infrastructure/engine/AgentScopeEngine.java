@@ -1,21 +1,30 @@
 package com.donts.backend.agent.infrastructure.engine;
 
-import com.donts.backend.agent.application.capability.port.CapabilityStore;
+import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.content.dto.CandidateDecision;
-import com.donts.backend.agent.application.content.dto.CandidateSettlement;
+import com.donts.backend.agent.application.execution.dto.EngineRunResult;
+import com.donts.backend.agent.application.execution.dto.ToolOutcome;
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
+import com.donts.backend.agent.application.execution.port.RunControl;
+import com.donts.backend.agent.application.execution.tool.ToolDispatcher;
 import com.donts.backend.agent.application.material.dto.MaterialView;
+import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.model.TaskModelSelections;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.skill.AgentSkills;
 import com.donts.backend.agent.application.skill.dto.FrozenSkill;
-import com.donts.backend.agent.application.task.dto.AgentExecutionOutcome;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunInput;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.AgentEngine;
-import com.donts.backend.agent.application.task.port.TaskRuntimeContext;
+import com.donts.backend.agent.application.task.port.StreamSink;
+import com.donts.backend.agent.application.task.port.TaskBudgetStore;
+import com.donts.backend.agent.application.task.port.TaskFence;
+import com.donts.backend.agent.application.task.port.TaskStreamStore;
 import com.donts.backend.agent.domain.task.model.ConversationExchange;
-import com.donts.backend.agent.domain.task.model.TaskKind;
+import com.donts.backend.agent.domain.task.model.DeliveryAssessment;
+import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
 import com.donts.backend.agent.infrastructure.engine.approval.UserInputTools;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalRequiredException;
@@ -29,7 +38,6 @@ import com.donts.backend.agent.infrastructure.engine.context.ToolResultProjectio
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
-import com.donts.backend.agent.infrastructure.engine.model.AgentModelProperties;
 import com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.agent.infrastructure.engine.prompt.PromptContextData;
@@ -42,7 +50,16 @@ import com.donts.backend.agent.infrastructure.execution.task.AgentModelGate;
 import com.donts.backend.agent.infrastructure.sandbox.DemandSandbox;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.agent.RuntimeContext;
-import io.agentscope.core.event.*;
+import io.agentscope.core.event.AgentEvent;
+import io.agentscope.core.event.AgentEventType;
+import io.agentscope.core.event.AgentResultEvent;
+import io.agentscope.core.event.AllToolsDeniedEvent;
+import io.agentscope.core.event.ModelCallStartEvent;
+import io.agentscope.core.event.RequireExternalExecutionEvent;
+import io.agentscope.core.event.RequireUserConfirmEvent;
+import io.agentscope.core.event.TextBlockDeltaEvent;
+import io.agentscope.core.event.ThinkingBlockDeltaEvent;
+import io.agentscope.core.event.ToolCallStartEvent;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.message.ToolUseBlock;
@@ -54,106 +71,87 @@ import io.agentscope.harness.agent.HarnessAgent;
 import io.agentscope.harness.agent.sandbox.SandboxContext;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Scheduler;
 import reactor.util.context.Context;
 
+/**
+ * 精简后的 AgentScope 执行引擎适配器；仅聚焦 Harness 装配、事件流与 ASK 暂停循环、
+ * ToolDispatcher 桥接与阶段性交付核验回调，彻底剥离旧版 CandidateSettlement 收口耦合。
+ */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class AgentScopeEngine implements AgentEngine {
-  /** 候选及作品均已收口。 */
-  private static final String SETTLEMENT_CLEAR = "clear";
-
-  /**
-   * 本模块的服务端配置，模型和工具不能改写。
-   */
-  private final AgentModelProperties properties;
-
-  /**
-   * 用户主动确认的个人记忆存储，每次模型请求重新读取。
-   */
+  /** 用户主动确认的个人记忆存储，每次模型请求实时读取。 */
   private final PersonalMemoryStore personalMemory;
 
-  /**
-   * 本人知识检索与冻结材料读取工具。
-   */
+  /** 本人知识检索与冻结材料读取工具。 */
   private final KnowledgeTools knowledgeTools;
 
-  /**
-   * 任务授权范围内的只读远程查询工具。
-   */
+  /** 任务授权范围内的只读远程查询工具。 */
   private final McpTools mcpTools;
 
-  /**
-   * 只能生成远程操作提案的工具适配。
-   */
+  /** 只能生成远程操作提案的工具适配。 */
   private final McpActionTools actionTools;
 
-  /**
-   * 可修正候选、真实检查与唯一文章批准入口。
-   */
+  /** 可修正候选、真实检查与唯一文章批准入口。 */
   private final CandidateTools candidateTools;
 
-  /**
-   * 受控作品与源码工具。
-   */
+  /** 受控作品与源码工具。 */
   private final ArtifactTools artifactTools;
 
-  /**
-   * 收集材料读取及新建条目提案工具。
-   */
+  /** 收集材料读取及新建条目提案工具。 */
   private final CaptureTools captureTools;
 
-  /**
-   * 按配置装配的联网工具与持久研究完成检查。
-   */
+  /** 按配置装配的联网工具。 */
   private final TavilyTools tavilyTools;
 
-  /**
-   * 将产品审批决议与正式回执接回框架断点。
-   */
+  /** 将产品审批决议与正式回执接回框架断点。 */
   private final ApprovalResumption approvalResumption;
 
-  /**
-   * 框架状态的持久化存储，执行时另加租约隔离。
-   */
+  /** 框架状态的持久化存储，执行时另加租约隔离。 */
   private final AgentStateStore agentStateStore;
 
-  /**
-   * 保存任务进度，并管理执行租约和预算。
-   */
-  private final TaskRuntimeContext tasks;
+  /** 任务租约围栏端口。 */
+  private final TaskFence fence;
 
-  /**
-   * 隔离阻塞模型与工具调用的有界调度器。
-   */
+  /** 任务预算查询、预留与结算端口。 */
+  private final TaskBudgetStore budgets;
+
+  /** 任务流式增量与重试重置端口。 */
+  private final TaskStreamStore streams;
+
+  /** 任务阶段进展与执行轨迹存储端口。 */
+  private final ExecutionHistoryStore history;
+
+  /** 任务冻结材料清单读取端口。 */
+  private final TaskMaterialStore materialStore;
+
+  /** 隔离阻塞模型与工具调用的有界调度器。 */
   private final Scheduler agentBlockingScheduler;
 
-  /**
-   * 通过官方公开Builder装配模型。
-   */
+  /** 通过官方公开 Builder 装配模型。 */
   private final AgentModelFactory modelFactory;
 
-  /**
-   * 显式授权任务的远端沙箱生命周期与作品交付。
-   */
+  /** 显式授权任务的远端沙箱生命周期与作品交付。 */
   private final SandboxExecution sandboxExecution;
-
-  /** 受理时冻结的任务能力。 */
-  private final CapabilityStore capabilities;
 
   /** 按请求提交会话模型选择与预算事务。 */
   private final TaskModelSelections modelSelections;
@@ -173,149 +171,66 @@ public class AgentScopeEngine implements AgentEngine {
   /** 向用户发起结构化确认的原生 HITL 工具。 */
   private final UserInputTools userInputTools;
 
-  public AgentScopeEngine(
-      AgentModelProperties properties,
-      PersonalMemoryStore personalMemory,
-      KnowledgeTools knowledgeTools,
-      McpTools mcpTools,
-      McpActionTools actionTools,
-      CandidateTools candidateTools,
-      ArtifactTools artifactTools,
-      CaptureTools captureTools,
-      TavilyTools tavilyTools,
-      ApprovalResumption approvalResumption,
-      AgentStateStore agentStateStore,
-      TaskRuntimeContext tasks,
-      Scheduler agentBlockingScheduler,
-      AgentModelFactory modelFactory,
-      SandboxExecution sandboxExecution,
-      CapabilityStore capabilities,
-      TaskModelSelections modelSelections,
-      AgentModelGate modelGate,
-      ToolResultProjection resultProjection,
-      ResultReadTool resultReadTool,
-      AgentSkills agentSkills) {
-    this(
-        properties,
-        personalMemory,
-        knowledgeTools,
-        mcpTools,
-        actionTools,
-        candidateTools,
-        artifactTools,
-        captureTools,
-        tavilyTools,
-        approvalResumption,
-        agentStateStore,
-        tasks,
-        agentBlockingScheduler,
-        modelFactory,
-        sandboxExecution,
-        capabilities,
-        modelSelections,
-        modelGate,
-        resultProjection,
-        resultReadTool,
-        agentSkills,
-        null);
-  }
+  /** 统一应用层工具调度器（提供已接管工具名集合）。 */
+  private final ToolDispatcher toolDispatcher;
 
-  @Autowired
-  public AgentScopeEngine(
-      AgentModelProperties properties,
-      PersonalMemoryStore personalMemory,
-      KnowledgeTools knowledgeTools,
-      McpTools mcpTools,
-      McpActionTools actionTools,
-      CandidateTools candidateTools,
-      ArtifactTools artifactTools,
-      CaptureTools captureTools,
-      TavilyTools tavilyTools,
-      ApprovalResumption approvalResumption,
-      AgentStateStore agentStateStore,
-      TaskRuntimeContext tasks,
-      Scheduler agentBlockingScheduler,
-      AgentModelFactory modelFactory,
-      SandboxExecution sandboxExecution,
-      CapabilityStore capabilities,
-      TaskModelSelections modelSelections,
-      AgentModelGate modelGate,
-      ToolResultProjection resultProjection,
-      ResultReadTool resultReadTool,
-      AgentSkills agentSkills,
-      UserInputTools userInputTools) {
-    this.properties = properties;
-    this.personalMemory = personalMemory;
-    this.knowledgeTools = knowledgeTools;
-    this.mcpTools = mcpTools;
-    this.actionTools = actionTools;
-    this.candidateTools = candidateTools;
-    this.artifactTools = artifactTools;
-    this.captureTools = captureTools;
-    this.tavilyTools = tavilyTools;
-    this.approvalResumption = approvalResumption;
-    this.agentStateStore = agentStateStore;
-    this.tasks = tasks;
-    this.agentBlockingScheduler = agentBlockingScheduler;
-    this.modelFactory = modelFactory;
-    this.sandboxExecution = sandboxExecution;
-    this.capabilities = capabilities;
-    this.modelSelections = modelSelections;
-    this.modelGate = modelGate;
-    this.resultProjection = resultProjection;
-    this.resultReadTool = resultReadTool;
-    this.agentSkills = agentSkills;
-    this.userInputTools = userInputTools;
-  }
+  /** 应用层 ToolHandler 到 AgentScope ToolBase 的桥接器。 */
+  private final AgentScopeToolBridge toolBridge;
 
   @Override
-  public AgentExecutionOutcome execute(
-      ExecutionLease lease, Consumer<String> delta, BooleanSupplier keepRunning) {
-    CapabilitySnapshot snapshot =
-        capabilities
-            .find(lease.ownerId(), lease.taskId())
-            .orElseThrow(() -> new IllegalStateException("Missing task capability snapshot"));
-    if (!snapshot.taskId().equals(lease.taskId())
-        || snapshot.kind() != TaskKind.AGENT
-        || lease.requireKind() != TaskKind.AGENT
+  public EngineRunResult execute(
+      RunInput input,
+      StreamSink stream,
+      RunControl control,
+      Supplier<DeliveryAssessment> deliveryCheck) {
+    RunLease lease = input.lease();
+    CapabilitySnapshot snapshot = input.capabilities();
+    // 1. 核对不可变运行输入与冻结能力快照，确保无历史缺口或越权配置。
+    if (snapshot == null
+        || !snapshot.taskId().equals(lease.taskId())
         || snapshot.admissionGoalRevision() > lease.goalRevision()
-        || lease.policy() == null) {
+        || input.policy() == null) {
       throw new IllegalStateException("Invalid task execution snapshot");
     }
     TaskToolCatalog.expected(snapshot);
     if (!snapshot.sandboxEnabled()) {
-      return executeLease(lease, delta, keepRunning, null, snapshot);
+      return executeLease(input, stream, control, deliveryCheck, null);
     }
-    try (SandboxLeaseWatch watch = new SandboxLeaseWatch(keepRunning);
+    // 2. 启用沙箱时挂载按需沙箱与看门狗，并在正常完成或等待决策时尝试热保持。
+    try (SandboxLeaseWatch watch = new SandboxLeaseWatch(control::keepRunning);
         DemandSandbox session = sandboxExecution.demand(lease, snapshot)) {
-      boolean cleanPause = false;
+      boolean cleanEnd = false;
       try {
-        AgentExecutionOutcome outcome =
-            executeLease(
-                lease,
-                delta,
-                () -> {
-                  if (!keepRunning.getAsBoolean()) {
-                    return false;
-                  }
-                  sandboxExecution.authorize(lease, session);
-                  return true;
-                },
-                session,
-                snapshot);
-        cleanPause = true;
-        return outcome;
-      } catch (ApprovalRequiredException approval) {
-        cleanPause = true;
-        throw approval;
+        RunControl sandboxControl =
+            new RunControl() {
+              @Override
+              public boolean keepRunning() {
+                if (!control.keepRunning()) {
+                  return false;
+                }
+                sandboxExecution.authorize(lease, session);
+                return true;
+              }
+
+              @Override
+              public java.time.Instant deadline() {
+                return control.deadline();
+              }
+            };
+        EngineRunResult result =
+            executeLease(input, stream, sandboxControl, deliveryCheck, session);
+        cleanEnd =
+            result instanceof EngineRunResult.Completed
+                || result instanceof EngineRunResult.PausedForDecision;
+        return result;
       } finally {
         try {
           sandboxExecution.finish(lease, session);
         } catch (Exception stopped) {
-          cleanPause = false;
+          cleanEnd = false;
           /* 失租、撤销或停止时不提交新检查点，远端仍由外层强制关闭。 */
         }
-        if (cleanPause && keepRunning.getAsBoolean()) {
+        if (cleanEnd && control.keepRunning()) {
           try {
             session.parkIdle(lease, Duration.ofMinutes(5));
           } catch (RuntimeException ignored) {
@@ -326,12 +241,14 @@ public class AgentScopeEngine implements AgentEngine {
     }
   }
 
-  private AgentExecutionOutcome executeLease(
-      ExecutionLease lease,
-      Consumer<String> delta,
-      BooleanSupplier keepRunning,
-      DemandSandbox session,
-      CapabilitySnapshot snapshot) {
+  private EngineRunResult executeLease(
+      RunInput runInput,
+      StreamSink stream,
+      RunControl control,
+      Supplier<DeliveryAssessment> deliveryCheck,
+      DemandSandbox session) {
+    RunLease lease = runInput.lease();
+    CapabilitySnapshot snapshot = runInput.capabilities();
     SelectedTaskModel selected =
         new SelectedTaskModel(
             Objects.requireNonNull(modelSelections),
@@ -341,14 +258,19 @@ public class AgentScopeEngine implements AgentEngine {
             snapshot.toolNames().contains(ResultReadTool.NAME));
     selected.setModelGate(modelGate);
     Model model = selected;
-    // 1. 按请求选择模型并装饰预算与实时记忆；断点恢复时避免重复注入历史。
-    ArrayList<Msg> input = initialInput(lease, session, snapshot);
-    AtomicReference<String> result = new AtomicReference<String>();
-    AtomicBoolean approval = new AtomicBoolean();
+
+    // 1. 构造首次输入消息与租约隔离状态存储；断点恢复时跳过历史注入避免重复。
+    ArrayList<Msg> messages = initialInput(runInput, session, snapshot);
+    AtomicReference<String> answerRef = new AtomicReference<>();
+    AtomicReference<EngineRunResult.PausedForDecision> pausedRef = new AtomicReference<>();
+    AtomicReference<ToolOutcome.AwaitingDecision<?>> bridgedPending = new AtomicReference<>();
+    AtomicReference<ToolOutcome.OutcomeUnknown<?>> bridgedUnknown = new AtomicReference<>();
     AtomicBoolean external = new AtomicBoolean();
     FencedAgentStateStore guarded = executionState(lease, session);
-    // 2. 只装配任务能力快照允许的工具与权限，所有框架状态写入受当前租约隔离。
-    try (HarnessAgent harness = harness(model, lease, keepRunning, guarded, session, snapshot)) {
+
+    // 2. 仅装配能力快照授权的工具与权限，并把应用层 ToolDispatcher 通过桥接器注册进 Toolkit。
+    try (HarnessAgent harness =
+        harness(model, runInput, control, guarded, session, bridgedPending, bridgedUnknown)) {
       RuntimeContext ctx =
           RuntimeContext.builder().userId(lease.ownerId()).sessionId(lease.runId()).build();
       SettlementFeedback.Signal settlementFeedback = new SettlementFeedback.Signal();
@@ -360,25 +282,34 @@ public class AgentScopeEngine implements AgentEngine {
       Mono<Object> cancellation =
           Flux.interval(Duration.ofSeconds(1))
               .publishOn(agentBlockingScheduler, 1)
-              .filter(ignored -> !keepRunning.getAsBoolean())
+              .filter(ignored -> !control.keepRunning())
               .next()
               .flatMap(ignored -> Mono.error(new CancellationException()));
-      // 3. 恢复产品审批和正式外部回执；每次交付最多推进三个框架阶段。
-      boolean approvalRetried = false;
+
+      // 3. 推进执行与断点恢复循环；如应用层交付检查返回 NEEDS_WORK 则回注精准缺口指令补做一次。
+      boolean deliveryRetried = false;
       for (int attempt = 0; attempt < 3; attempt++) {
         int phases = 0;
         do {
           if (++phases > 3) {
             throw new IllegalStateException("Native external resolution did not settle");
           }
-          result.set(null);
+          answerRef.set(null);
+          pausedRef.set(null);
+          bridgedPending.set(null);
+          bridgedUnknown.set(null);
           external.set(false);
-          Map<String, String> systemDecisions = candidateTools.systemDecisions(lease);
-          List<Msg> resumeInput = input;
-          List<Msg> nextInput =
-              tasks.fenced(
-                  lease,
-                  () -> approvalResumption.input(lease, guarded, resumeInput, systemDecisions));
+          List<Msg> nextInput;
+          try {
+            Map<String, String> systemDecisions = candidateTools.systemDecisions(lease);
+            List<Msg> resumeInput = messages;
+            nextInput =
+                fence.fenced(
+                    lease,
+                    () -> approvalResumption.input(lease, guarded, resumeInput, systemDecisions));
+          } catch (ApprovalRequiredException stillPending) {
+            return new EngineRunResult.PausedForDecision(null, null, "等待用户确认挂起提案。");
+          }
           ctx.put(TrustedAskResumption.class, TrustedAskResumption.from(nextInput));
           Consumer<Throwable> droppedErrorHandler =
               dropped -> {
@@ -398,54 +329,49 @@ public class AgentScopeEngine implements AgentEngine {
               .takeUntilOther(cancellation)
               .doOnNext(
                   guardedEvents(
-                      session, event -> consume(event, lease, delta, result, approval, external)))
+                      session,
+                      event -> consume(event, lease, stream, answerRef, pausedRef, external)))
               .contextWrite(Context.of("reactor.onErrorDropped.local", droppedErrorHandler))
-              .blockLast(phaseDeadline(lease, session));
+              .blockLast(phaseDeadline(lease));
         } while (external.get());
-        if (approval.get()) {
-          throw new ApprovalRequiredException();
+
+        // 4. 按优先级收敛结果：未知外部操作 > 挂起审批/澄清 > 阶段性交付检查 > 正常返回候选答复。
+        ToolOutcome.OutcomeUnknown<?> unknown = bridgedUnknown.get();
+        if (unknown != null) {
+          return new EngineRunResult.OutcomeUnknown(
+              null, unknown.operationId(), unknown.targetRef(), unknown.diagnostic());
         }
-        if (result.get() != null) {
-          tavilyTools.requireSettled(lease);
-          CandidateSettlement settlement = settlement(lease);
-          if (needsApprovalRetry(settlement, approvalRetried)) {
-            approvalRetried = true;
-            tasks.retryAnswer(lease);
-            settlementFeedback.request();
-            input = new ArrayList<>();
+        ToolOutcome.AwaitingDecision<?> bridgedAwait = bridgedPending.get();
+        if (bridgedAwait != null) {
+          return new EngineRunResult.PausedForDecision(
+              bridgedAwait.proposalId(), bridgedAwait.proposalKind(), bridgedAwait.summary());
+        }
+        if (pausedRef.get() != null) {
+          return pausedRef.get();
+        }
+        if (answerRef.get() != null && deliveryCheck != null) {
+          DeliveryAssessment progress = deliveryCheck.get();
+          if (progress != null && progress.verdict() == DeliveryVerdict.AWAITING_DECISION) {
+            return new EngineRunResult.PausedForDecision(null, null, "存在待用户确认的正式提案。");
+          }
+          if (progress != null
+              && progress.verdict() == DeliveryVerdict.NEEDS_WORK
+              && !deliveryRetried) {
+            deliveryRetried = true;
+            streams.retryAnswer(lease);
+            settlementFeedback.request(progress.retryInstruction());
+            messages = new ArrayList<>();
             continue;
           }
-          if (!SETTLEMENT_CLEAR.equals(settlement.status())) {
-            return AgentExecutionOutcome.fromSettlement(result.get(), settlement);
-          }
         }
-        return AgentExecutionOutcome.fromSettlement(
-            result.get(), new CandidateSettlement(SETTLEMENT_CLEAR, null));
+        return new EngineRunResult.Completed(answerRef.get(), List.of());
       }
-      throw new IllegalStateException("Settlement did not complete");
+      throw new IllegalStateException("Execution delivery loop did not settle");
     }
   }
 
-  private static boolean needsApprovalRetry(CandidateSettlement settlement, boolean retried) {
-    return !retried && "needs_approval".equals(settlement.status());
-  }
-
-  private CandidateSettlement settlement(ExecutionLease lease) {
-    CandidateSettlement candidate = candidateTools.settlement(lease);
-    CandidateSettlement artifact = artifactTools.settlement(lease);
-    for (String status : List.of("incomplete", "needs_correction", "needs_approval")) {
-      if (status.equals(candidate.status())) {
-        return candidate;
-      }
-      if (status.equals(artifact.status())) {
-        return artifact;
-      }
-    }
-    return new CandidateSettlement(SETTLEMENT_CLEAR, null);
-  }
-
-  private Duration phaseDeadline(ExecutionLease lease, DemandSandbox session) {
-    return tasks.remaining(lease).phaseDeadline();
+  private Duration phaseDeadline(RunLease lease) {
+    return budgets.remaining(lease).phaseDeadline();
   }
 
   private Consumer<AgentEvent> guardedEvents(DemandSandbox session, Consumer<AgentEvent> consumer) {
@@ -457,19 +383,20 @@ public class AgentScopeEngine implements AgentEngine {
     };
   }
 
-  private FencedAgentStateStore executionState(ExecutionLease lease, DemandSandbox session) {
+  private FencedAgentStateStore executionState(RunLease lease, DemandSandbox session) {
     Runnable executionGuard =
         session == null ? () -> {} : () -> sandboxExecution.authorize(lease, session);
-    return new FencedAgentStateStore(agentStateStore, tasks, lease, executionGuard);
+    return new FencedAgentStateStore(agentStateStore, fence, lease, executionGuard);
   }
 
   private ArrayList<Msg> initialInput(
-      ExecutionLease lease, DemandSandbox session, CapabilitySnapshot snapshot) {
-    ArrayList<Msg> input = new ArrayList<Msg>();
+      RunInput runInput, DemandSandbox session, CapabilitySnapshot snapshot) {
+    RunLease lease = runInput.lease();
+    ArrayList<Msg> input = new ArrayList<>();
     boolean restored =
         agentStateStore.exists(lease.ownerId(), FencedAgentStateStore.checkpointId(lease));
-    if (!restored) {
-      for (ConversationExchange exchange : lease.history().exchanges()) {
+    if (!restored && runInput.history() != null) {
+      for (ConversationExchange exchange : runInput.history().exchanges()) {
         Msg question = Msg.builder().role(MsgRole.USER).textContent(exchange.question()).build();
         input.add(question);
         if (exchange.answer() != null && !exchange.answer().isBlank()) {
@@ -477,7 +404,7 @@ public class AgentScopeEngine implements AgentEngine {
           input.add(answer);
         }
         if (exchange.status() != null && !"completed".equals(exchange.status())) {
-          Map<String, Object> state = new java.util.LinkedHashMap<>();
+          Map<String, Object> state = new LinkedHashMap<>();
           state.put("status", exchange.status());
           if (exchange.reason() != null) {
             state.put("reason", exchange.reason());
@@ -490,34 +417,34 @@ public class AgentScopeEngine implements AgentEngine {
           input.add(outcome);
         }
       }
-      if (lease.history().omitted() > 0) {
+      if (runInput.history().omitted() > 0) {
         Msg omitted =
             Msg.builder()
                 .role(MsgRole.USER)
-                .textContent("历史窗口省略 " + lease.history().omitted() + " 轮完整问答（数量或字符上限）。")
+                .textContent("历史窗口省略 " + runInput.history().omitted() + " 轮完整问答（数量或字符上限）。")
                 .build();
         input.add(omitted);
       }
-      if (lease.workingSet() != null
-          && (!lease.workingSet().entries().isEmpty() || lease.workingSet().omitted() > 0)) {
+      if (!runInput.visibleRefs().isEmpty()) {
         Msg facts =
             Msg.builder()
                 .role(MsgRole.USER)
-                .textContent(PromptContextData.render(AgentPrompt.WORKING_SET, lease.workingSet()))
+                .textContent(
+                    PromptContextData.render(AgentPrompt.WORKING_SET, runInput.visibleRefs()))
                 .build();
         input.add(facts);
       }
     }
-    if (!lease.previousOutput().isBlank()) {
+    if (runInput.previousOutput() != null && !runInput.previousOutput().isBlank()) {
       Msg previousOutput =
           Msg.builder()
               .role(MsgRole.USER)
               .textContent(
-                  PromptContextData.render(AgentPrompt.PREVIOUS_OUTPUT, lease.previousOutput()))
+                  PromptContextData.render(AgentPrompt.PREVIOUS_OUTPUT, runInput.previousOutput()))
               .build();
       input.add(previousOutput);
     }
-    List<MaterialView> materials = tasks.materialViews(lease);
+    List<MaterialView> materials = materialStore.materialViews(lease);
     if (!materials.isEmpty()) {
       Msg context =
           Msg.builder()
@@ -556,50 +483,57 @@ public class AgentScopeEngine implements AgentEngine {
               .build();
       input.add(pinned);
     }
-    Msg goal = Msg.builder().role(MsgRole.USER).textContent(lease.goal()).build();
+    Msg goal = Msg.builder().role(MsgRole.USER).textContent(runInput.goal()).build();
     input.add(goal);
     return input;
   }
 
   private HarnessAgent harness(
       Model model,
-      ExecutionLease lease,
-      BooleanSupplier keepRunning,
+      RunInput runInput,
+      RunControl control,
       FencedAgentStateStore guarded,
       DemandSandbox session,
-      CapabilitySnapshot snapshot) {
+      AtomicReference<ToolOutcome.AwaitingDecision<?>> bridgedPending,
+      AtomicReference<ToolOutcome.OutcomeUnknown<?>> bridgedUnknown) {
+    RunLease lease = runInput.lease();
+    CapabilitySnapshot snapshot = runInput.capabilities();
+    Set<String> dispatchedNames =
+        toolDispatcher == null ? Set.of() : toolDispatcher.registeredNames();
     TaskExecutionMiddleware execution =
         new TaskExecutionMiddleware(
-            tasks, lease, keepRunning, agentBlockingScheduler, personalMemory);
-    execution.allowResultReader(
-        snapshot.toolNames().contains(AgentTool.READ_EXECUTION_RESULT.getCode()));
+            budgets,
+            history,
+            lease,
+            runInput.policy(),
+            snapshot,
+            control::keepRunning,
+            agentBlockingScheduler,
+            personalMemory,
+            dispatchedNames);
     if (session != null) {
       execution.onSkillAccessed(session::notifySkillAccessed);
     }
     List<AgentSkillRepository> skillRepositories = skillRepositories(lease, snapshot, session);
+    Toolkit toolkit =
+        unifiedToolkit(lease, control, snapshot, session, bridgedPending, bridgedUnknown);
     if (session != null) {
       return sandboxExecution.harness(
           model,
           guarded,
-          unifiedToolkit(lease, keepRunning, snapshot, session),
+          toolkit,
           execution,
           lease,
           session,
-          keepRunning,
+          control::keepRunning,
           snapshot,
           skillRepositories);
     }
-    return HarnessFactory.agent(
-        model,
-        guarded,
-        unifiedToolkit(lease, keepRunning, snapshot, null),
-        execution,
-        skillRepositories,
-        snapshot);
+    return HarnessFactory.agent(model, guarded, toolkit, execution, skillRepositories, snapshot);
   }
 
   private List<AgentSkillRepository> skillRepositories(
-      ExecutionLease lease, CapabilitySnapshot snapshot, DemandSandbox session) {
+      RunLease lease, CapabilitySnapshot snapshot, DemandSandbox session) {
     if (snapshot.skills().isEmpty()) {
       return List.of();
     }
@@ -617,10 +551,13 @@ public class AgentScopeEngine implements AgentEngine {
   }
 
   private Toolkit unifiedToolkit(
-      ExecutionLease lease,
-      BooleanSupplier active,
+      RunLease lease,
+      RunControl control,
       CapabilitySnapshot snapshot,
-      DemandSandbox session) {
+      DemandSandbox session,
+      AtomicReference<ToolOutcome.AwaitingDecision<?>> bridgedPending,
+      AtomicReference<ToolOutcome.OutcomeUnknown<?>> bridgedUnknown) {
+    BooleanSupplier active = control::keepRunning;
     Toolkit toolkit = knowledgeTools.toolkit(lease);
     Toolkit candidates =
         session == null
@@ -663,6 +600,10 @@ public class AgentScopeEngine implements AgentEngine {
       Toolkit reader = resultReadTool.toolkit(lease);
       toolkit.registerAgentTool(reader.getTool(ResultReadTool.NAME));
     }
+    // 将统一应用层 ToolDispatcher 管理的全部工具（如 open_reference）桥接注册到工具箱。
+    if (toolBridge != null) {
+      toolBridge.attach(toolkit, lease, snapshot, control, bridgedPending, bridgedUnknown);
+    }
     for (String name : Set.copyOf(toolkit.getToolNames())) {
       if (!snapshot.toolNames().contains(name)) {
         toolkit.removeTool(name);
@@ -673,22 +614,24 @@ public class AgentScopeEngine implements AgentEngine {
 
   private void consume(
       AgentEvent event,
-      ExecutionLease lease,
-      Consumer<String> delta,
+      RunLease lease,
+      StreamSink stream,
       AtomicReference<String> result,
-      AtomicBoolean approval,
+      AtomicReference<EngineRunResult.PausedForDecision> paused,
       AtomicBoolean external) {
-    // 流片段仅用于展示；只有最终结果事件构成交付候选，审批事件只准备产品提案。
-    streamBoundary(event, delta);
+    // 1. 非增量控制事件前先刷新流式输出边界，保证事件时序严格有序。
+    if (!(event instanceof TextBlockDeltaEvent) && !(event instanceof ThinkingBlockDeltaEvent)) {
+      stream.boundary();
+    }
     if (event instanceof ModelCallStartEvent) {
-      tasks.progress(lease, "model");
+      history.progress(lease, "model");
     } else if (event instanceof ToolCallStartEvent tool
-        && AgentToolCatalog.allows(lease.requireKind(), tool.getToolCallName())) {
-      tasks.progress(lease, "preparing:" + tool.getToolCallName());
+        && AgentToolCatalog.allows(tool.getToolCallName())) {
+      history.progress(lease, "preparing:" + tool.getToolCallName());
     } else if (event instanceof ThinkingBlockDeltaEvent thinking) {
-      streamThinking(lease, delta, thinking.getDelta());
+      stream.thinking(thinking.getDelta());
     } else if (event instanceof TextBlockDeltaEvent text) {
-      delta.accept(text.getDelta());
+      stream.accept(text.getDelta());
     } else if (event instanceof AgentResultEvent answer) {
       Object status = answer.getResult().getMetadata().get("openai.response.status");
       if (status != null && !"completed".equals(status)) {
@@ -696,9 +639,9 @@ public class AgentScopeEngine implements AgentEngine {
       }
       result.set(answer.getResult().getTextContent());
     } else if (event instanceof RequireUserConfirmEvent pending) {
-      prepareApproval(pending, lease, approval, external);
+      prepareApproval(pending, lease, paused, external);
     } else if (event instanceof RequireExternalExecutionEvent pending) {
-      handleExternalExecution(pending, lease, approval, external);
+      handleExternalExecution(pending, lease, paused, external);
     } else if (event instanceof AllToolsDeniedEvent denied
         && trustedValidationDenial(lease, denied)) {
       // 可信系统校验拒绝的诊断已写回框架；允许原生循环继续修正，不能当作用户批准。
@@ -710,23 +653,7 @@ public class AgentScopeEngine implements AgentEngine {
     }
   }
 
-  private void streamBoundary(AgentEvent event, Consumer<String> delta) {
-    if (!(event instanceof TextBlockDeltaEvent)
-        && !(event instanceof ThinkingBlockDeltaEvent)
-        && delta instanceof com.donts.backend.agent.application.task.port.StreamSink stream) {
-      stream.boundary();
-    }
-  }
-
-  private void streamThinking(ExecutionLease lease, Consumer<String> delta, String text) {
-    if (delta instanceof com.donts.backend.agent.application.task.port.StreamSink stream) {
-      stream.thinking(text);
-    } else {
-      tasks.thinking(lease, text);
-    }
-  }
-
-  private boolean trustedValidationDenial(ExecutionLease lease, AllToolsDeniedEvent event) {
+  private boolean trustedValidationDenial(RunLease lease, AllToolsDeniedEvent event) {
     if (event.getDeniedToolCalls().isEmpty()) {
       return false;
     }
@@ -740,23 +667,35 @@ public class AgentScopeEngine implements AgentEngine {
 
   private void prepareApproval(
       RequireUserConfirmEvent pending,
-      ExecutionLease lease,
-      AtomicBoolean approval,
+      RunLease lease,
+      AtomicReference<EngineRunResult.PausedForDecision> paused,
       AtomicBoolean external) {
     for (ToolUseBlock call : pending.getToolCalls()) {
       if (call.getName().equals(McpActionTools.PREPARE)) {
-        actionTools.prepare(lease, call);
-        approval.set(true);
+        ProposalSummary proposal = actionTools.prepare(lease, call);
+        paused.compareAndSet(
+            null,
+            new EngineRunResult.PausedForDecision(
+                proposal.id(), proposal.kind(), proposal.summary()));
       } else if (call.getName().equals(CaptureTools.CREATE)) {
-        if (captureTools.prepare(lease, call)) {
+        Optional<ProposalSummary> waiting = captureTools.prepareForDecision(lease, call);
+        if (waiting.isEmpty()) {
           external.set(true);
         } else {
-          approval.set(true);
+          ProposalSummary proposal = waiting.get();
+          paused.compareAndSet(
+              null,
+              new EngineRunResult.PausedForDecision(
+                  proposal.id(), proposal.kind(), proposal.summary()));
         }
       } else if (DocumentTool.REQUEST.getCode().equals(call.getName())) {
         CandidateDecision decision = candidateTools.request(lease, call);
         if (decision.proposal() != null) {
-          approval.set(true);
+          ProposalSummary proposal = decision.proposal();
+          paused.compareAndSet(
+              null,
+              new EngineRunResult.PausedForDecision(
+                  proposal.id(), proposal.kind(), proposal.summary()));
         } else {
           external.set(true);
         }
@@ -768,8 +707,8 @@ public class AgentScopeEngine implements AgentEngine {
 
   private void handleExternalExecution(
       RequireExternalExecutionEvent pending,
-      ExecutionLease lease,
-      AtomicBoolean approval,
+      RunLease lease,
+      AtomicReference<EngineRunResult.PausedForDecision> paused,
       AtomicBoolean external) {
     boolean waitingUserInput = false;
     boolean hasOtherExternal = false;
@@ -777,6 +716,14 @@ public class AgentScopeEngine implements AgentEngine {
       if (UserInputTools.ASK_USER.equals(call.getName())) {
         if (userInputTools != null && userInputTools.needsUserResponse(lease, call)) {
           waitingUserInput = true;
+          userInputTools
+              .findProposal(lease, call.getId())
+              .ifPresent(
+                  proposal ->
+                      paused.compareAndSet(
+                          null,
+                          new EngineRunResult.PausedForDecision(
+                              proposal.id(), proposal.kind(), proposal.summary())));
         } else {
           hasOtherExternal = true;
         }
@@ -785,7 +732,7 @@ public class AgentScopeEngine implements AgentEngine {
       }
     }
     if (waitingUserInput) {
-      approval.set(true);
+      paused.compareAndSet(null, new EngineRunResult.PausedForDecision(null, null, "等待用户补充确认。"));
     } else if (hasOtherExternal) {
       external.set(true);
     }

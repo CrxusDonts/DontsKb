@@ -4,10 +4,11 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.model.dto.*;
 import com.donts.backend.agent.application.task.dto.*;
-import com.donts.backend.agent.application.task.port.TaskExecutionContext;
+import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.domain.task.model.ExecutionLimits;
 import com.donts.backend.agent.infrastructure.engine.model.*;
 import com.donts.backend.common.json.JsonUtils;
@@ -87,25 +88,34 @@ class ExecutionPolicyTransportTest {
               "fixture-version",
               options,
               List.of());
-      var lease =
-          ExecutionLease.builder()
-              .ownerId("owner")
-              .taskId("task")
-              .runId("run")
+      var lease = RunLease.builder().ownerId("owner").taskId("task").runId("run").build();
+      var runInput =
+          RunInput.builder()
+              .lease(lease)
               .modelId("fixture-profile")
               .modelVersion("fixture-version")
               .policy(policy)
               .build();
-      var tasks = mock(TaskExecutionContext.class);
-      when(tasks.remaining(lease)).thenReturn(new ExecutionBudgetRemaining(600_000, 128));
+      var budgets = mock(TaskBudgetStore.class);
+      when(budgets.remaining(lease)).thenReturn(new ExecutionBudgetRemaining(600_000, 128));
       var memories = mock(PersonalMemoryStore.class);
       when(memories.context("owner")).thenReturn("偏好中文");
       var middleware =
           new TaskExecutionMiddleware(
-              tasks, lease, () -> true, Schedulers.boundedElastic(), memories);
+              budgets,
+              mock(ExecutionHistoryStore.class),
+              lease,
+              policy,
+              null,
+              () -> true,
+              Schedulers.boundedElastic(),
+              memories,
+              Set.of());
       try (var harness =
           HarnessFactory.create(
-              ModelTestFactory.create(factory, lease), new InMemoryAgentStateStore(), middleware)) {
+              ModelTestFactory.create(factory, runInput),
+              new InMemoryAgentStateStore(),
+              middleware)) {
         harness
             .streamEvents("test", RuntimeContext.builder().userId("owner").sessionId("run").build())
             .collectList()
@@ -115,22 +125,24 @@ class ExecutionPolicyTransportTest {
           .containsEntry("max_output_tokens", 20_000)
           .doesNotContainKey("reasoning");
       assertThat(JsonUtils.toJson(request.get())).contains("偏好中文");
-      verify(tasks).reserveModel(eq(lease), anyString(), eq(20_000));
-      verify(tasks, never()).settleModel(any(), anyString(), anyInt(), anyInt(), anyInt());
-      reset(tasks);
-      when(tasks.remaining(lease)).thenReturn(new ExecutionBudgetRemaining(600_000, 128));
+      verify(budgets).reserveModel(eq(lease), anyString(), eq(20_000));
+      verify(budgets, never()).settleModel(any(), anyString(), anyInt(), anyInt(), anyInt());
+      reset(budgets);
+      when(budgets.remaining(lease)).thenReturn(new ExecutionBudgetRemaining(600_000, 128));
       includeUsage.set(false);
       try (var harness =
           HarnessFactory.create(
-              ModelTestFactory.create(factory, lease), new InMemoryAgentStateStore(), middleware)) {
+              ModelTestFactory.create(factory, runInput),
+              new InMemoryAgentStateStore(),
+              middleware)) {
         harness
             .streamEvents(
                 "test", RuntimeContext.builder().userId("owner").sessionId("run2").build())
             .collectList()
             .block(Duration.ofSeconds(10));
       }
-      verify(tasks).reserveModel(eq(lease), anyString(), eq(20_000));
-      verify(tasks, never()).settleModel(any(), anyString(), anyInt(), anyInt(), anyInt());
+      verify(budgets).reserveModel(eq(lease), anyString(), eq(20_000));
+      verify(budgets, never()).settleModel(any(), anyString(), anyInt(), anyInt(), anyInt());
     } finally {
       server.stop(0);
     }
@@ -195,33 +207,42 @@ class ExecutionPolicyTransportTest {
               "fixture-version",
               options,
               List.of());
-      var lease =
-          ExecutionLease.builder()
-              .ownerId("owner")
-              .taskId("task")
-              .runId("run")
+      var lease = RunLease.builder().ownerId("owner").taskId("task").runId("run").build();
+      var runInput =
+          RunInput.builder()
+              .lease(lease)
               .modelId("fixture-profile")
               .modelVersion("fixture-version")
               .policy(policy)
               .build();
-      var tasks = mock(TaskExecutionContext.class);
-      when(tasks.remaining(lease)).thenReturn(new ExecutionBudgetRemaining(600_000, 128));
+      var budgets = mock(TaskBudgetStore.class);
+      when(budgets.remaining(lease)).thenReturn(new ExecutionBudgetRemaining(600_000, 128));
       var memories = mock(PersonalMemoryStore.class);
       when(memories.context("owner")).thenReturn("");
       var middleware =
           new TaskExecutionMiddleware(
-              tasks, lease, () -> true, Schedulers.boundedElastic(), memories);
+              budgets,
+              mock(ExecutionHistoryStore.class),
+              lease,
+              policy,
+              null,
+              () -> true,
+              Schedulers.boundedElastic(),
+              memories,
+              Set.of());
       var factory = ModelTestFactory.factory(endpoint);
       try (var harness =
           HarnessFactory.create(
-              ModelTestFactory.create(factory, lease), new InMemoryAgentStateStore(), middleware)) {
+              ModelTestFactory.create(factory, runInput),
+              new InMemoryAgentStateStore(),
+              middleware)) {
         harness
             .streamEvents("test", RuntimeContext.builder().userId("owner").sessionId("run").build())
             .collectList()
             .block(Duration.ofSeconds(10));
       }
-      verify(tasks).reserveModel(eq(lease), anyString(), eq(20_000));
-      verify(tasks, never()).settleModel(any(), anyString(), anyInt(), anyInt(), anyInt());
+      verify(budgets).reserveModel(eq(lease), anyString(), eq(20_000));
+      verify(budgets, never()).settleModel(any(), anyString(), anyInt(), anyInt(), anyInt());
     } finally {
       server.stop(0);
     }

@@ -101,7 +101,9 @@ def seed(runtime, token, kind, run):
 def validate(runtime, token, pg, case, original, block, old_documents, browser):
     conv = browser['conversationId']
     task = runtime.task(token, conv, browser['taskId'], 'completed', timeout=45)
-    assert task['outcome']['goalSatisfied'], 'The saved result must complete the task'
+    assert 'outcome' not in task and 'kind' not in task and isinstance(task.get('deliveries'), list), 'V2 task must expose deliveries instead of outcome'
+    assert all(item['status'] == 'delivered' for item in task['deliveries'] if item.get('required')), 'The saved result must complete the task'
+    assert not task.get('blocker'), 'Completed workflow task must not carry a blocker'
     if case == 'chat':
         assert not task['proposals'] and task['toolCalls'] == 0
         assert '2' in task['answer'] or '二' in task['answer']
@@ -114,9 +116,9 @@ def validate(runtime, token, pg, case, original, block, old_documents, browser):
     assert document['content'] == detail['afterContent'], 'Saved native content differs from approved content'
     current_documents = {item['id'] for item in runtime.call('GET', '/api/v1/documents', token)}
     request = browser['submission']
-    path = f'/api/v1/agent/conversations/{conv}/tasks'
-    replay = runtime.call('POST', path, token, request, 202)
-    assert replay['id'] == task['id'], 'Replaying the accepted submission must return its original task'
+    path = f'/api/v1/agent/conversations/{conv}/messages'
+    replay = runtime.call('POST', path, token, request, 200)
+    assert replay['resolution'] == 'task_created' and replay['task']['id'] == task['id'], 'Replaying the accepted submission must return its original task'
     conflicting_target = dict(request['workflow'])
     if case in ('mermaid', 'drawio'):
         conflicting_target['blockId'] = operation()

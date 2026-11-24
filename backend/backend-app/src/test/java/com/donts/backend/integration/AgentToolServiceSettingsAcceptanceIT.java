@@ -3,6 +3,7 @@ package com.donts.backend.integration;
 import static com.donts.backend.agent.application.serviceconfig.dto.ToolServiceProvider.*;
 import static org.assertj.core.api.Assertions.*;
 
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.model.ModelProfiles;
 import com.donts.backend.agent.application.serviceconfig.ToolServiceSettings;
 import com.donts.backend.agent.application.task.port.TaskStore;
@@ -30,6 +31,7 @@ class AgentToolServiceSettingsAcceptanceIT {
   @Autowired ModelProfiles profiles;
   @Autowired ToolServiceSettings settings;
   @Autowired TaskStore tasks;
+  @Autowired ConversationStore conversations;
   @Autowired JdbcTemplate jdbc;
   @LocalServerPort int port;
   final HttpClient http = HttpClient.newHttpClient();
@@ -93,15 +95,17 @@ class AgentToolServiceSettingsAcceptanceIT {
     assertThat(ciphertext).startsWith("v1:").doesNotContain("synthetic-private-service-key");
     assertThat(data(request("GET", path, otherToken, null)).get("revision")).isEqualTo(0);
     PersonalModelFixture.select(profiles, owner);
-    String conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
+    String conversation =
+        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
     var admitted =
         request(
             "POST",
-            "/api/v1/agent/conversations/" + conversation + "/tasks",
+            "/api/v1/agent/conversations/" + conversation + "/messages",
             token,
-            JsonUtils.toJson(Map.of("operationId", UUID.randomUUID().toString(), "goal", "绑定配置")));
-    assertThat(admitted.statusCode()).isEqualTo(202);
-    String taskId = (String) data(admitted).get("id");
+            JsonUtils.toJson(
+                Map.of("operationId", UUID.randomUUID().toString(), "content", "绑定配置")));
+    assertThat(admitted.statusCode()).isEqualTo(200);
+    String taskId = (String) ((Map<?, ?>) data(admitted).get("task")).get("id");
     var frozen = settings.forTask(owner, taskId, TAVILY).orElseThrow();
     command.put("operationId", UUID.randomUUID().toString());
     command.put("baseRevision", 1);

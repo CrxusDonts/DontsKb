@@ -1,617 +1,279 @@
 package com.donts.backend.agent.infrastructure.persistence.approval;
 
 import com.donts.backend.agent.application.approval.dto.ApprovalAction;
+import com.donts.backend.agent.application.approval.dto.CaptureNoteContent;
 import com.donts.backend.agent.application.approval.dto.CreateProposalContent;
+import com.donts.backend.agent.application.approval.dto.DocumentCreateContent;
+import com.donts.backend.agent.application.approval.dto.DocumentEditContent;
 import com.donts.backend.agent.application.approval.dto.EditProposalContent;
+import com.donts.backend.agent.application.approval.dto.LockedProposalContext;
+import com.donts.backend.agent.application.approval.dto.McpActionProposalContent;
 import com.donts.backend.agent.application.approval.dto.OperationReceipt;
+import com.donts.backend.agent.application.approval.dto.PrepareProposalCommand;
 import com.donts.backend.agent.application.approval.dto.PreparedProposalBody;
+import com.donts.backend.agent.application.approval.dto.ProposalContent;
 import com.donts.backend.agent.application.approval.dto.ProposalKind;
 import com.donts.backend.agent.application.approval.dto.ProposalResolution;
 import com.donts.backend.agent.application.approval.dto.ProposalStatus;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
-import com.donts.backend.agent.application.approval.dto.UserInputAnswer;
 import com.donts.backend.agent.application.approval.dto.UserInputContent;
 import com.donts.backend.agent.application.approval.dto.UserInputDetail;
-import com.donts.backend.agent.application.approval.dto.UserInputProtocol;
+import com.donts.backend.agent.application.approval.dto.UserInputProposalContent;
 import com.donts.backend.agent.application.approval.dto.UserInputResponse;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
-import com.donts.backend.agent.application.capture.port.CaptureGrantStore;
-import com.donts.backend.agent.application.content.artifact.port.DocumentArtifactStore;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
-import com.donts.backend.agent.application.task.dto.AgentExecutionOutcome;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.mcp.dto.McpActionContent;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
-import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.domain.task.model.TaskStatus;
+import com.donts.backend.agent.infrastructure.execution.task.TaskQueueSignal;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
-import com.donts.backend.agent.infrastructure.persistence.task.AgentMapper;
+import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMapper;
+import com.donts.backend.agent.infrastructure.persistence.task.TaskMapper;
 import com.donts.backend.agent.infrastructure.persistence.task.TaskRow;
 import com.donts.backend.asset.api.AssetApi;
-import com.donts.backend.capture.api.CaptureAgentApi;
 import com.donts.backend.capture.api.CaptureAgentApi.Note;
-import com.donts.backend.capture.api.CaptureAgentApi.Snapshot;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
-import com.donts.backend.identity.api.ExecutionIdentity;
-import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
-import com.donts.backend.knowledge.api.KnowledgeApi;
-import com.donts.backend.knowledge.api.KnowledgeApi.DocumentSnapshot;
-import com.donts.backend.knowledge.api.KnowledgeEditApi;
-import com.donts.backend.knowledge.api.KnowledgeEditApi.EditReceipt;
-import com.donts.backend.knowledge.api.edit.CommitContentEdit;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.time.Instant;
-import java.util.*;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * 审批与用户澄清提案的纯 MyBatis 持久化适配器：仅负责会话锁、幂等表、强类型 ProposalContent 编解码、
+ * 提案状态与事件追加，不含任何跨业务模块写入编排（已全部迁入应用层 ProposalDecisions）。
+ */
 @Repository
 @RequiredArgsConstructor
 public class MybatisApprovalStore implements ApprovalStore {
-  /** 提案完成后唤醒可继续执行的任务。 */
-  private com.donts.backend.agent.infrastructure.execution.task.TaskQueueSignal queueSignal;
+  /** 单任务允许创建的提案数量上限。 */
+  private static final int MAX_PROPOSALS_PER_TASK = 10;
 
-  @org.springframework.beans.factory.annotation.Autowired
-  public void setTaskQueueSignal(
-      com.donts.backend.agent.infrastructure.execution.task.TaskQueueSignal signal) {
+  /** 提案正文 UTF-8 字节上限（4 MiB）。 */
+  private static final int MAX_BODY_BYTES = 4 * 1024 * 1024;
+
+  /** 提案表与决策幂等表 Mapper。 */
+  private final ApprovalMapper mapper;
+
+  /** 任务行查询、重新入队与状态更新 Mapper。 */
+  private final TaskMapper tasks;
+
+  /** 会话行锁 Mapper。 */
+  private final ConversationMapper conversations;
+
+  /** 同事务会话事件追加器。 */
+  private final ConversationEvents events;
+
+  /** 运行租约围栏端口。 */
+  private final TaskFence fence;
+
+  /** 可选的私有附件读取入口，用于加载卸载到对象存储的提案正文。 */
+  private final ObjectProvider<AssetApi> assets;
+
+  /** 提案解决后唤醒本进程后台任务调度器的信号器。 */
+  private TaskQueueSignal queueSignal;
+
+  /**
+   * 注入可选的任务队列唤醒信号器。
+   *
+   * @param signal 队列唤醒信号组件
+   */
+  @Autowired(required = false)
+  public void setTaskQueueSignal(TaskQueueSignal signal) {
     this.queueSignal = signal;
   }
 
   /**
-   * 收集条目提案无固定已有目标时的占位目标标识。
+   * 在存储边界编码强类型提案内容的底层载荷 JSON，与外部派发和断点回放保持同一线格式与 SHA-256 摘要。
+   *
+   * @param content 强类型提案内容
+   * @return 规范载荷 JSON 字符串
    */
-  private static final String TARGET_NEW_INBOX = "new-inbox";
+  public static String encodeBody(ProposalContent content) {
+    if (content == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    return switch (content) {
+      case DocumentCreateContent create -> JsonUtils.toJson(create.payload());
+      case DocumentEditContent edit -> JsonUtils.toJson(edit.payload());
+      case CaptureNoteContent capture -> JsonUtils.toJson(capture.note());
+      case McpActionProposalContent mcp -> JsonUtils.toCanonicalJson(mcp.action());
+      case UserInputProposalContent userInput -> JsonUtils.toJson(userInput.prompt());
+    };
+  }
 
-  /**
-   * 提案确认因过期而失败时的原因编码。
-   */
-  private static final String REASON_PROPOSAL_EXPIRED = "proposal_expired";
+  private static ProposalContent decodeBody(ProposalKind kind, String targetId, String body) {
+    return switch (kind) {
+      case DOCUMENT_CREATE ->
+          new DocumentCreateContent(JsonUtils.fromJson(body, CreateProposalContent.class));
+      case DOCUMENT_EDIT ->
+          new DocumentEditContent(targetId, JsonUtils.fromJson(body, EditProposalContent.class));
+      case CAPTURE_NOTE -> new CaptureNoteContent(JsonUtils.fromJson(body, Note.class));
+      case MCP_ACTION ->
+          new McpActionProposalContent(JsonUtils.fromJson(body, McpActionContent.class));
+      case USER_INPUT ->
+          new UserInputProposalContent(JsonUtils.fromJson(body, UserInputContent.class));
+    };
+  }
 
-  /**
-   * 收集模块公开业务入口，用于校验和创建收集条目。
-   */
-  private final CaptureAgentApi captures;
-
-  /**
-   * 设备会话范围内的收集授权入口。
-   */
-  private final CaptureGrantStore captureGrants;
-
-  /**
-   * 当前功能的持久化访问入口，参与调用方事务。
-   */
-  private final ApprovalMapper mapper;
-
-  /**
-   * 读取任务和会话，用于校验归属、状态和锁。
-   */
-  private final AgentMapper agents;
-
-  /**
-   * 与业务修改共同提交的会话事件追加器。
-   */
-  private final ConversationEvents events;
-
-  /**
-   * 读取任务并校验执行租约。
-   */
-  private final TaskFence tasks;
-
-  /**
-   * 知识模块公开编辑入口，负责预览确认与业务回执。
-   */
-  private final KnowledgeEditApi edits;
-
-  /**
-   * 公开知识创建入口，复用创建幂等、导航和历史事务。
-   */
-  private final KnowledgeApi knowledge;
-
-  /**
-   * 可信设备会话身份与撤销状态查询入口。
-   */
-  private final ExecutionIdentity identity;
-
-  /**
-   * 可选的私有附件访问入口。
-   */
-  private final ObjectProvider<AssetApi> assets;
-
-  /**
-   * 正文与作品在同一业务事务绑定。
-   */
-  private final DocumentArtifactStore documentArtifacts;
-
-  private static String sha(String data) {
+  private static String sha256(String data) {
     try {
       return HexFormat.of()
           .formatHex(
               MessageDigest.getInstance("SHA-256").digest(data.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException(e);
+    } catch (NoSuchAlgorithmException error) {
+      throw new IllegalStateException(error);
     }
   }
 
   @Override
   @Transactional
-  public ProposalSummary prepare(
-      ExecutionLease lease, String call, String document, EditProposalContent content) {
-    return freeze(lease, call, document, content);
-  }
-
-  @Override
-  @Transactional
-  public ProposalSummary prepareCreate(
-      ExecutionLease lease, String call, CreateProposalContent content) {
-    if (lease.requireKind() != TaskKind.AGENT) {
+  public ProposalSummary prepare(PrepareProposalCommand command) {
+    // 1. 在会话锁与运行租约围栏内校验调用键并编码不可变载荷与摘要。
+    if (command == null || command.lease() == null || command.content() == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    return freeze(lease, call, content.operationId(), content);
+    RunLease lease = command.lease();
+    return fence.fenced(lease, () -> prepareFenced(command, lease));
   }
 
-  private ProposalSummary freeze(
-      ExecutionLease lease, String call, String document, Object content) {
-    return freeze(lease, call, document, content, null);
-  }
-
-  @Override
-  @Transactional
-  public ProposalSummary freezeWorkflow(
-      ExecutionLease lease, String target, Object content, PreparedProposalBody body) {
-    return freeze(lease, body.id(), target, content, body);
-  }
-
-  private ProposalSummary freeze(
-      ExecutionLease lease,
-      String call,
-      String document,
-      Object content,
-      PreparedProposalBody staged) {
-    // 在有效租约和会话锁覆盖的事务中准备提案，不在准备阶段执行业务修改。
-    return tasks.fenced(
-        lease,
-        () -> {
-          if (call == null || call.isBlank() || call.length() > 200) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT);
-          }
-          // 1. 固定正文与摘要，按工具调用标识核对重复提案的输入一致性。
-          String body = JsonUtils.toJson(content);
-          if (body.getBytes(StandardCharsets.UTF_8).length > 4 * 1024 * 1024) {
-            throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
-          }
-          String digest = sha(body);
-          if (staged != null && !digest.equals(staged.digest())) {
-            throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-          }
-          ProposalRow previous = mapper.byCall(lease.taskId(), lease.goalRevision(), call);
-          if (previous != null) {
-            if (!previous.getDigest().equals(digest) || !previous.getTargetId().equals(document)) {
-              throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-            }
-            return previous.view();
-          }
-          if (mapper.count(lease.taskId()) >= 10) {
-            throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
-          }
-          // 2. 保存不可变提案及目标修订，后续确认只能执行用户看到的内容。
-          ProposalRow row = new ProposalRow();
-          row.setId(staged == null ? UUID.randomUUID().toString() : staged.id());
-          row.setTaskId(lease.taskId());
-          row.setOwnerId(lease.ownerId());
-          row.setRunId(lease.runId());
-          row.setGoalRevision(lease.goalRevision());
-          row.setCallId(call);
-          row.setTargetId(document);
-          if (content instanceof CreateProposalContent create) {
-            row.setKind(ProposalKind.DOCUMENT_CREATE.getCode());
-            row.setBaseRevision(0);
-            row.setSummary("新建页面：" + create.title());
-          } else {
-            EditProposalContent edit = (EditProposalContent) content;
-            row.setKind(ProposalKind.DOCUMENT_EDIT.getCode());
-            row.setBaseRevision(edit.plan().baseRevision());
-            row.setSummary("修改文章：" + edit.prepared().before().title());
-          }
-          row.setDigest(digest);
-          row.setBody(body);
-          mapper.insert(row);
-          if (staged != null && staged.assetId() != null) {
-            mapper.offload(row.getId(), staged.assetId());
-          }
-          ProposalRow saved = mapper.get(lease.ownerId(), row.getId());
-          return saved.view();
-        });
-  }
-
-  @Override
-  @Transactional
-  public ProposalSummary prepareCapture(ExecutionLease lease, String call, Note note) {
-    if (lease.requireKind() != TaskKind.AGENT) {
+  private ProposalSummary prepareFenced(PrepareProposalCommand command, RunLease lease) {
+    String callId = command.callId();
+    if (callId == null || callId.isBlank() || callId.length() > 200) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    Note checked = captures.validateNote(note.title(), note.text());
-    return tasks.fenced(
-        lease,
-        () -> {
-          if (call == null || call.isBlank() || call.length() > 200) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT);
-          }
-          String body = JsonUtils.toJson(checked);
-          String digest = sha(body);
-          ProposalRow previous = mapper.byCall(lease.taskId(), lease.goalRevision(), call);
-          if (previous != null) {
-            if (ProposalKind.fromCode(previous.getKind()) != ProposalKind.CAPTURE_NOTE
-                || !previous.getDigest().equals(digest)) {
-              throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-            }
-            return previous.view();
-          }
-          if (mapper.count(lease.taskId()) >= 10) {
-            throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
-          }
-          ProposalRow row = new ProposalRow();
-          row.setId(UUID.randomUUID().toString());
-          row.setTaskId(lease.taskId());
-          row.setOwnerId(lease.ownerId());
-          row.setRunId(lease.runId());
-          row.setGoalRevision(lease.goalRevision());
-          row.setCallId(call);
-          row.setKind(ProposalKind.CAPTURE_NOTE.getCode());
-          row.setTargetId(TARGET_NEW_INBOX);
-          row.setBaseRevision(0);
-          row.setSummary("新建收集条目：" + (checked.title() == null ? "文字条目" : checked.title()));
-          row.setDigest(digest);
-          row.setBody(body);
-          mapper.insert(row);
-          ProposalRow saved = require(lease.ownerId(), row.getId());
-          return saved.view();
-        });
-  }
-
-  @Override
-  @Transactional
-  public boolean autoCapture(ExecutionLease lease, String id) {
-    return tasks.fenced(
-        lease,
-        () -> {
-          ProposalRow row = require(lease.ownerId(), id);
-          if (!row.getTaskId().equals(lease.taskId())
-              || row.getGoalRevision() != lease.goalRevision()
-              || ProposalKind.fromCode(row.getKind()) != ProposalKind.CAPTURE_NOTE) {
-            throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-          }
-          ProposalStatus status = ProposalStatus.fromCode(row.getStatus());
-          if (status == ProposalStatus.APPLIED) {
-            return true;
-          }
-          if (status != ProposalStatus.PENDING) {
-            throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-          }
-          // 自动执行只消费准入时冻结且当前设备仍有效的授权；没有授权则等待确认。
-          Optional<String> grant = captureGrants.lockActive(lease);
-          if (grant.isEmpty()) {
-            return false;
-          }
-          if (!row.getExpiresAt().isAfter(Instant.now())) {
-            throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-          }
-          // 3. 创建收集、保存回执和确认操作后再重新排队，事件与业务写入共同提交。
-          applyCapture(row);
-          mapper.usedGrant(id, grant.get());
-          events.appendTask(
-              agents.task(lease.ownerId(), lease.taskId()), ConversationEventKind.RESULT);
-          return true;
-        });
-  }
-
-  @Override
-  @Transactional
-  public ProposalSummary confirmCapture(
-      SessionReference session, String id, String operation, String digest) {
-    // 1. 锁定所属会话并核对确认幂等键，终态提案直接返回既有结果。
-    ProposalRow row = locked(session.ownerId(), id, operation, ApprovalAction.CONFIRM, digest);
-    ProposalStatus status = ProposalStatus.fromCode(row.getStatus());
-    if (EnumSet.of(
-            ProposalStatus.APPLIED,
-            ProposalStatus.EXPIRED,
-            ProposalStatus.REJECTED,
-            ProposalStatus.CANCELLED)
-        .contains(status)) {
-      return row.view();
+    String body = encodeBody(command.content());
+    if (body.getBytes(StandardCharsets.UTF_8).length > MAX_BODY_BYTES) {
+      throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
     }
-    // 2. 重新核对设备授权、目标修订与提案摘要，避免确认过时内容。
-    TaskRow task = agents.task(session.ownerId(), row.getTaskId());
-    validate(session, task, row, digest);
-    if (status != ProposalStatus.PENDING
-        || ProposalKind.fromCode(row.getKind()) != ProposalKind.CAPTURE_NOTE) {
+    String digest = sha256(body);
+    PreparedProposalBody staged = command.body();
+    if (staged != null && !digest.equals(staged.digest())) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
-    if (!row.getExpiresAt().isAfter(Instant.now())) {
-      mapper.record(session.ownerId(), operation, id, ApprovalAction.CONFIRM.getCode(), digest);
-      return fail(row, ProposalStatus.EXPIRED, REASON_PROPOSAL_EXPIRED);
+    // 2. 按 (taskId, goalRevision, callId) 幂等复用既有提案，载荷或目标变化时拒绝。
+    ProposalKind kind = command.content().kind();
+    String proposalId = staged == null ? UUID.randomUUID().toString() : staged.id();
+    String targetId =
+        command.targetId() == null || command.targetId().isBlank()
+            ? proposalId
+            : command.targetId().strip();
+    ProposalRow previous = mapper.byCall(lease.taskId(), lease.goalRevision(), callId);
+    if (previous != null) {
+      verifyMatchingPrevious(previous, kind, targetId, digest);
+      return previous.view();
     }
-    applyCapture(row);
-    mapper.record(session.ownerId(), operation, id, ApprovalAction.CONFIRM.getCode(), digest);
-    if (!mapper.pending(task.getId(), task.getGoalRevision())) {
-      agents.requeue(task.getId());
-      if (queueSignal != null) {
-        queueSignal.afterCommitWake();
-      }
+    if (mapper.count(lease.taskId()) >= MAX_PROPOSALS_PER_TASK) {
+      throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
     }
-    events.appendTask(task, ConversationEventKind.RESULT);
-    ProposalRow resolved = require(session.ownerId(), id);
-    return resolved.view();
+    // 3. 写入不可变提案行（附带可选 deliveryId 与附件卸载引用）。
+    ProposalRow row = buildProposalRow(command, lease, proposalId, kind, targetId, digest, body);
+    persistProposalRow(row, kind, staged);
+    return require(lease.ownerId(), row.getId()).view();
   }
 
-  private void completeWorkflow(TaskRow task, ProposalKind kind, OperationReceipt receipt) {
-    String answer = kind == ProposalKind.DOCUMENT_CREATE ? "文章已创建。" : "图表已更新。";
-    String evidence = JsonUtils.toJson(Map.of("policy", "document_workflow", "receipt", receipt));
-    agents.result(task.getId(), task.getGoalRevision(), answer, evidence);
-    agents.executionOutcome(
-        task.getId(), JsonUtils.toJson(new AgentExecutionOutcome(answer, true, null)));
-    agents.finishTask(task.getId(), TaskStatus.COMPLETED.getCode(), answer, null);
+  private static void verifyMatchingPrevious(
+      ProposalRow previous, ProposalKind kind, String targetId, String digest) {
+    boolean targetMatches =
+        kind == ProposalKind.USER_INPUT || targetId.equals(previous.getTargetId());
+    if (ProposalKind.fromCode(previous.getKind()) != kind
+        || !previous.getDigest().equals(digest)
+        || !targetMatches) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
   }
 
-  private void applyCapture(ProposalRow row) {
-    Note note = JsonUtils.fromJson(body(row.getOwnerId(), row.getId()), Note.class);
-    // 使用提案标识作为业务幂等键，收集条目与提案回执在调用方事务中共同提交。
-    Snapshot saved = captures.createNote(row.getOwnerId(), row.getId(), note);
-    OperationReceipt receipt =
-        OperationReceipt.builder()
-            .action(ProposalKind.CAPTURE_NOTE.getCode())
-            .targetId(saved.id())
-            .operationId(row.getId())
-            .revision(saved.revision())
-            .resultHash(sha(JsonUtils.toJson(saved)))
-            .changedBlockIds(List.of())
-            .build();
-    String receiptJson = JsonUtils.toJson(receipt);
-    mapper.resolve(row.getId(), ProposalStatus.APPLIED.getCode(), receiptJson);
+  private static ProposalRow buildProposalRow(
+      PrepareProposalCommand command,
+      RunLease lease,
+      String proposalId,
+      ProposalKind kind,
+      String targetId,
+      String digest,
+      String body) {
+    ProposalRow row = new ProposalRow();
+    row.setId(proposalId);
+    row.setTaskId(lease.taskId());
+    row.setOwnerId(lease.ownerId());
+    row.setRunId(lease.runId());
+    row.setGoalRevision(lease.goalRevision());
+    row.setCallId(command.callId());
+    row.setKind(kind.getCode());
+    row.setTargetId(targetId);
+    row.setBaseRevision(command.baseRevision());
+    row.setSummary(command.summary());
+    row.setDigest(digest);
+    row.setBody(body);
+    row.setDeliveryId(command.deliveryId());
+    return row;
+  }
+
+  private void persistProposalRow(ProposalRow row, ProposalKind kind, PreparedProposalBody staged) {
+    if (kind == ProposalKind.USER_INPUT) {
+      mapper.insertUserInput(row);
+    } else {
+      mapper.insert(row);
+    }
+    if (staged != null && staged.assetId() != null) {
+      mapper.offload(row.getId(), staged.assetId());
+    }
   }
 
   @Override
-  public Optional<ProposalSummary> byCall(String owner, String task, long revision, String call) {
-    ProposalRow row = mapper.byCall(task, revision, call);
-    if (row != null && !row.getOwnerId().equals(owner)) {
+  public Optional<ProposalSummary> byCall(
+      String ownerId, String taskId, long goalRevision, String callId) {
+    ProposalRow row = mapper.byCall(taskId, goalRevision, callId);
+    if (row != null && !row.getOwnerId().equals(ownerId)) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
     return Optional.ofNullable(row).map(ProposalRow::view);
   }
 
   @Override
-  public ProposalSummary inspect(String owner, String id) {
-    ProposalRow row = require(owner, id);
-    return row.view();
+  public ProposalSummary inspect(String ownerId, String proposalId) {
+    return require(ownerId, proposalId).view();
   }
 
   @Override
-  public String body(String owner, String id) {
-    ProposalRow row = require(owner, id);
-    // 内联和附件原文使用同一摘要核验，确认时不接受被替换的正文。
-    String data = row.getBody();
-    if (data == null) {
-      AssetApi api = assets.getIfAvailable();
-      if (api == null) {
-        throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
-      }
-      data = new String(api.read(owner, row.getAssetId()).bytes(), StandardCharsets.UTF_8);
+  public List<ProposalSummary> listForTask(String ownerId, String taskId) {
+    TaskRow task = tasks.task(ownerId, taskId);
+    if (task == null) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
     }
-    if (!sha(data).equals(row.getDigest())) {
-      throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
-    }
-    return data;
+    return mapper.list(taskId).stream().map(ProposalRow::view).toList();
   }
 
   @Override
-  @Transactional
-  public void offload(ExecutionLease lease, String id, String asset) {
-    tasks.fenced(
-        lease,
-        () -> {
-          ProposalRow row = require(lease.ownerId(), id);
-          if (!row.getTaskId().equals(lease.taskId())) {
-            throw new BusinessException(ErrorCode.NOT_FOUND);
-          }
-          mapper.offload(id, asset);
-          return null;
-        });
+  public ProposalContent readContent(String ownerId, String proposalId) {
+    ProposalRow row = require(ownerId, proposalId);
+    String verifiedBody = loadVerifiedBody(ownerId, row);
+    return decodeBody(ProposalKind.fromCode(row.getKind()), row.getTargetId(), verifiedBody);
   }
 
   @Override
-  @Transactional
-  public ProposalSummary confirm(
-      SessionReference session,
-      String id,
-      String operation,
-      String digest,
-      EditProposalContent content) {
-    return confirmDocument(session, id, operation, digest, content);
+  public String body(String ownerId, String proposalId) {
+    ProposalRow row = require(ownerId, proposalId);
+    return loadVerifiedBody(ownerId, row);
   }
 
   @Override
-  @Transactional
-  public ProposalSummary confirmCreate(
-      SessionReference session,
-      String id,
-      String operation,
-      String digest,
-      CreateProposalContent content) {
-    return confirmDocument(session, id, operation, digest, content);
-  }
-
-  private ProposalSummary confirmDocument(
-      SessionReference session, String id, String operation, String digest, Object content) {
-    // 1. 在会话锁内核对确认操作与提案摘要，已完成请求返回原有回执。
-    ProposalRow row = locked(session.ownerId(), id, operation, ApprovalAction.CONFIRM, digest);
-    ProposalStatus status = ProposalStatus.fromCode(row.getStatus());
-    if (status != ProposalStatus.PENDING) {
-      if (EnumSet.of(ProposalStatus.APPLIED, ProposalStatus.CONFLICTED, ProposalStatus.EXPIRED)
-          .contains(status)) {
-        return row.view();
-      }
-      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-    }
-    TaskRow task = agents.task(session.ownerId(), row.getTaskId());
-    validate(session, task, row, digest);
-    if (!sha(JsonUtils.toJson(content)).equals(row.getDigest())) {
-      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-    }
-    if (!row.getExpiresAt().isAfter(Instant.now())) {
-      mapper.record(session.ownerId(), operation, id, ApprovalAction.CONFIRM.getCode(), digest);
-      return fail(row, ProposalStatus.EXPIRED, REASON_PROPOSAL_EXPIRED);
-    }
-    OperationReceipt receipt;
-    ProposalKind kind = ProposalKind.fromCode(row.getKind());
-    if (kind == ProposalKind.DOCUMENT_CREATE && content instanceof CreateProposalContent create) {
-      DocumentSnapshot saved =
-          knowledge.createDocument(
-              session.ownerId(),
-              create.operationId(),
-              create.title(),
-              create.content(),
-              null,
-              null);
-      String resultHash =
-          sha(
-              JsonUtils.toCanonicalJson(
-                  Map.of("title", saved.title(), "content", saved.content())));
-      receipt =
-          OperationReceipt.builder()
-              .action(ProposalKind.DOCUMENT_CREATE.getCode())
-              .targetId(saved.id())
-              .operationId(create.operationId())
-              .revision(saved.revision())
-              .resultHash(resultHash)
-              .changedBlockIds(
-                  saved.content().editor().children().stream().map(n -> n.blockId()).toList())
-              .build();
-    } else if (kind == ProposalKind.DOCUMENT_EDIT && content instanceof EditProposalContent edit) {
-      // 2. 旧编辑提案仍要求原修订有效；新建页面没有已有修订可比较。
-      if (!edits.currentRevision(session.ownerId(), row.getTargetId(), row.getBaseRevision())) {
-        mapper.record(session.ownerId(), operation, id, ApprovalAction.CONFIRM.getCode(), digest);
-        return fail(row, ProposalStatus.CONFLICTED, "revision_conflict");
-      }
-      CommitContentEdit command =
-          new CommitContentEdit(edit.plan(), edit.prepared().preview().digest());
-      EditReceipt saved = edits.commit(session.ownerId(), row.getTargetId(), command);
-      receipt =
-          OperationReceipt.builder()
-              .action(ProposalKind.DOCUMENT_EDIT.getCode())
-              .targetId(saved.documentId())
-              .operationId(saved.operationId())
-              .revision(saved.revision())
-              .resultHash(saved.resultHash())
-              .changedBlockIds(saved.changedBlockIds())
-              .build();
-    } else {
-      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-    }
-    documentArtifacts.bind(session.ownerId(), id);
-    // 4. 编辑回执、确认幂等记录、重新排队和事件与正文修改共同提交。
-    String receiptJson = JsonUtils.toJson(receipt);
-    mapper.resolve(id, ProposalStatus.APPLIED.getCode(), receiptJson);
-    mapper.record(session.ownerId(), operation, id, ApprovalAction.CONFIRM.getCode(), digest);
-    if (task.workflowSource() != null) {
-      completeWorkflow(task, kind, receipt);
-    } else if (!mapper.pending(task.getId(), task.getGoalRevision())) {
-      agents.requeue(task.getId());
-      if (queueSignal != null) {
-        queueSignal.afterCommitWake();
-      }
-    }
-    events.appendTask(agents.task(session.ownerId(), task.getId()), ConversationEventKind.RESULT);
-    ProposalRow resolved = require(session.ownerId(), id);
-    return resolved.view();
-  }
-
-  @Override
-  @Transactional
-  public ProposalSummary reject(
-      SessionReference session, String id, String operation, String digest) {
-    // 在同一会话锁下记录拒绝并使其他提案失效，任务受阻而不执行任何提案内容。
-    ProposalRow row = locked(session.ownerId(), id, operation, ApprovalAction.REJECT, digest);
-    ProposalStatus status = ProposalStatus.fromCode(row.getStatus());
-    if (status == ProposalStatus.REJECTED) {
-      return row.view();
-    }
-    TaskRow task = agents.task(session.ownerId(), row.getTaskId());
-    validate(session, task, row, digest);
-    if (status != ProposalStatus.PENDING) {
-      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-    }
-    mapper.record(session.ownerId(), operation, id, ApprovalAction.REJECT.getCode(), digest);
-    mapper.resolve(id, ProposalStatus.REJECTED.getCode(), null);
-    mapper.invalidate(task.getId(), ProposalStatus.CANCELLED.getCode());
-    agents.finishTask(task.getId(), TaskStatus.BLOCKED.getCode(), null, "proposal_rejected");
-    events.appendTask(task, ConversationEventKind.APPROVAL);
-    ProposalRow resolved = require(session.ownerId(), id);
-    return resolved.view();
-  }
-
-  @Override
-  @Transactional
-  public ProposalSummary prepareUserInput(
-      ExecutionLease lease, String call, UserInputContent content) {
-    if (lease.requireKind() != TaskKind.AGENT) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    UserInputContent normalized;
-    try {
-      normalized = UserInputProtocol.normalizeContent(content);
-    } catch (IllegalArgumentException e) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    return tasks.fenced(
-        lease,
-        () -> {
-          if (call == null || call.isBlank() || call.length() > 200) {
-            throw new BusinessException(ErrorCode.INVALID_INPUT);
-          }
-          String body = JsonUtils.toJson(normalized);
-          String digest = sha(body);
-          ProposalRow previous = mapper.byCall(lease.taskId(), lease.goalRevision(), call);
-          if (previous != null) {
-            if (ProposalKind.fromCode(previous.getKind()) != ProposalKind.USER_INPUT
-                || !previous.getDigest().equals(digest)) {
-              throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-            }
-            return previous.view();
-          }
-          if (mapper.count(lease.taskId()) >= 10) {
-            throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
-          }
-          ProposalRow row = new ProposalRow();
-          String proposalId = UUID.randomUUID().toString();
-          row.setId(proposalId);
-          row.setTaskId(lease.taskId());
-          row.setOwnerId(lease.ownerId());
-          row.setRunId(lease.runId());
-          row.setGoalRevision(lease.goalRevision());
-          row.setCallId(call);
-          row.setKind(ProposalKind.USER_INPUT.getCode());
-          row.setTargetId(proposalId);
-          row.setBaseRevision(0);
-          row.setSummary("向用户确认：" + normalized.title());
-          row.setDigest(digest);
-          row.setBody(body);
-          mapper.insertUserInput(row);
-          ProposalRow saved = require(lease.ownerId(), row.getId());
-          return saved.view();
-        });
-  }
-
-  @Override
-  public UserInputDetail userInput(String owner, String id) {
-    ProposalRow row = require(owner, id);
+  public UserInputDetail userInput(String ownerId, String proposalId) {
+    ProposalRow row = require(ownerId, proposalId);
     if (ProposalKind.fromCode(row.getKind()) != ProposalKind.USER_INPUT) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
-    UserInputContent content = JsonUtils.fromJson(body(owner, id), UserInputContent.class);
+    UserInputContent content =
+        JsonUtils.fromJson(loadVerifiedBody(ownerId, row), UserInputContent.class);
     UserInputResponse response =
         row.getResponse() == null
             ? null
@@ -626,97 +288,26 @@ public class MybatisApprovalStore implements ApprovalStore {
 
   @Override
   @Transactional
-  public ProposalSummary respondUserInput(
-      SessionReference session,
-      String id,
-      String operation,
-      String digest,
-      boolean skipped,
-      List<UserInputAnswer> answers) {
-    ProposalRow original = require(session.ownerId(), id);
-    TaskRow lockedTask = agents.task(session.ownerId(), original.getTaskId());
-    if (lockedTask == null
-        || agents.lockConversation(session.ownerId(), lockedTask.getConversationId()) == null) {
-      throw new BusinessException(ErrorCode.NOT_FOUND);
-    }
-    ProposalRow row = require(session.ownerId(), id);
-    if (ProposalKind.fromCode(row.getKind()) != ProposalKind.USER_INPUT
-        || digest == null
-        || !digest.equals(row.getDigest())) {
-      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-    }
-    UserInputContent content =
-        JsonUtils.fromJson(body(session.ownerId(), id), UserInputContent.class);
-    UserInputResponse normalizedNoTs =
-        UserInputProtocol.normalizeSubmission(content, skipped, answers, null);
-    String canonicalPayload =
-        JsonUtils.toJson(
-            Map.of("skipped", normalizedNoTs.skipped(), "answers", normalizedNoTs.answers()));
-    String submissionDigest = sha(digest + ":" + canonicalPayload);
-    ProposalRow previous = mapper.operation(session.ownerId(), operation);
-    if (previous != null
-        && (!previous.getId().equals(id)
-            || !mapper
-                .fingerprint(session.ownerId(), operation)
-                .equals(ApprovalAction.RESPOND.getCode() + ":" + submissionDigest))) {
-      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-    }
-    ProposalStatus status = ProposalStatus.fromCode(row.getStatus());
-    if (EnumSet.of(
-            ProposalStatus.APPLIED,
-            ProposalStatus.EXPIRED,
-            ProposalStatus.REJECTED,
-            ProposalStatus.CANCELLED)
-        .contains(status)) {
-      return row.view();
-    }
-    TaskRow task = agents.task(session.ownerId(), row.getTaskId());
-    validate(session, task, row, digest);
-    if (status != ProposalStatus.PENDING) {
-      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-    }
-    Instant now = Instant.now();
-    if (!row.getExpiresAt().isAfter(now)) {
-      mapper.record(
-          session.ownerId(), operation, id, ApprovalAction.RESPOND.getCode(), submissionDigest);
-      return fail(row, ProposalStatus.EXPIRED, REASON_PROPOSAL_EXPIRED);
-    }
-    UserInputResponse finalResponse =
-        normalizedNoTs.toBuilder().respondedAt(now.toString()).build();
-    OperationReceipt receipt =
-        OperationReceipt.builder()
-            .action(ProposalKind.USER_INPUT.getCode())
-            .targetId(row.getId())
-            .operationId(operation)
-            .revision(1L)
-            .resultHash(sha(canonicalPayload))
-            .changedBlockIds(List.of())
-            .build();
-    mapper.resolveWithResponse(
-        id,
-        ProposalStatus.APPLIED.getCode(),
-        JsonUtils.toJson(receipt),
-        JsonUtils.toJson(finalResponse));
-    mapper.record(
-        session.ownerId(), operation, id, ApprovalAction.RESPOND.getCode(), submissionDigest);
-    if (!mapper.pending(task.getId(), task.getGoalRevision())) {
-      agents.requeue(task.getId());
-      if (queueSignal != null) {
-        queueSignal.afterCommitWake();
-      }
-    }
-    events.appendTask(agents.task(session.ownerId(), task.getId()), ConversationEventKind.RESULT);
-    return require(session.ownerId(), id).view();
+  public void offload(RunLease lease, String proposalId, String assetId) {
+    fence.fenced(
+        lease,
+        () -> {
+          ProposalRow row = require(lease.ownerId(), proposalId);
+          if (!row.getTaskId().equals(lease.taskId())) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+          }
+          mapper.offload(proposalId, assetId);
+          return null;
+        });
   }
 
   @Override
-  public List<ProposalResolution> resolutions(ExecutionLease lease) {
-    TaskRow task = agents.task(lease.ownerId(), lease.taskId());
+  public List<ProposalResolution> resolutions(RunLease lease) {
+    TaskRow task = tasks.task(lease.ownerId(), lease.taskId());
     if (task == null) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
-    List<ProposalRow> rows = mapper.list(lease.taskId());
-    return rows.stream()
+    return mapper.list(lease.taskId()).stream()
         .map(
             row ->
                 new ProposalResolution(
@@ -729,59 +320,148 @@ public class MybatisApprovalStore implements ApprovalStore {
   }
 
   @Override
-  public ProposalSummary operation(String owner, String operation) {
-    ProposalRow row = mapper.operation(owner, operation);
+  public ProposalSummary operation(String ownerId, String operationId) {
+    ProposalRow row = mapper.operation(ownerId, operationId);
     if (row == null) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
     return row.view();
   }
 
-  private ProposalRow locked(
-      String owner, String id, String operation, ApprovalAction action, String digest) {
-    // 先以可信账号定位提案与会话，再在会话锁内检查操作键和摘要。
-    ProposalRow original = require(owner, id);
-    TaskRow task = agents.task(owner, original.getTaskId());
-    if (task == null || agents.lockConversation(owner, task.getConversationId()) == null) {
+  @Override
+  public LockedProposalContext lockForDecision(String ownerId, String proposalId) {
+    // 严格保持“先查归属 -> 锁定所属会话 FOR UPDATE -> 重读提案与任务 -> 一次性解码强类型载荷”的锁顺序。
+    ProposalRow original = require(ownerId, proposalId);
+    TaskRow initialTask = tasks.task(ownerId, original.getTaskId());
+    if (initialTask == null
+        || conversations.lockConversation(ownerId, initialTask.getConversationId()) == null) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
-    ProposalRow previous = mapper.operation(owner, operation);
-    if (previous != null
-        && (!previous.getId().equals(id)
-            || !mapper.fingerprint(owner, operation).equals(action.getCode() + ":" + digest))) {
-      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    ProposalRow lockedProposal = require(ownerId, proposalId);
+    TaskRow lockedTask = tasks.task(ownerId, lockedProposal.getTaskId());
+    if (lockedTask == null) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
     }
-    ProposalRow row = require(owner, id);
-    if (digest == null || !digest.equals(row.getDigest())) {
-      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-    }
-    return row;
+    String rawBody = loadVerifiedBody(ownerId, lockedProposal);
+    ProposalContent content =
+        decodeBody(
+            ProposalKind.fromCode(lockedProposal.getKind()), lockedProposal.getTargetId(), rawBody);
+    return LockedProposalContext.builder()
+        .proposal(lockedProposal.view())
+        .content(content)
+        .conversationId(lockedTask.getConversationId())
+        .taskStatus(lockedTask.getStatus())
+        .taskSessionDigest(lockedTask.getSessionDigest())
+        .taskGoalRevision(lockedTask.getGoalRevision())
+        .workflowBacked(lockedTask.workflowSource() != null)
+        .rawBody(rawBody)
+        .build();
   }
 
-  private void validate(SessionReference session, TaskRow task, ProposalRow row, String digest) {
-    if (!identity.isActive(session)
-        || !identity.isActive(new SessionReference(task.getOwnerId(), task.getSessionDigest()))) {
-      throw new BusinessException(ErrorCode.UNAUTHENTICATED);
+  @Override
+  public Optional<ProposalSummary> checkOperation(
+      String ownerId, String operationId, String proposalId, String expectedFingerprint) {
+    ProposalRow previous = mapper.operation(ownerId, operationId);
+    if (previous == null) {
+      return Optional.empty();
     }
-    if (TaskStatus.fromCode(task.getStatus()) != TaskStatus.WAITING_CONFIRMATION
-        || task.getGoalRevision() != row.getGoalRevision()
-        || !digest.equals(row.getDigest())) {
+    String storedFingerprint = mapper.fingerprint(ownerId, operationId);
+    if (!previous.getId().equals(proposalId) || !expectedFingerprint.equals(storedFingerprint)) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
+    return Optional.of(previous.view());
   }
 
-  private ProposalSummary fail(ProposalRow row, ProposalStatus status, String reason) {
-    mapper.resolve(row.getId(), status.getCode(), null);
-    mapper.invalidate(row.getTaskId(), ProposalStatus.CANCELLED.getCode());
-    agents.finishTask(row.getTaskId(), TaskStatus.BLOCKED.getCode(), null, reason);
-    events.appendTask(
-        agents.task(row.getOwnerId(), row.getTaskId()), ConversationEventKind.APPROVAL);
-    ProposalRow saved = require(row.getOwnerId(), row.getId());
-    return saved.view();
+  @Override
+  public void recordOperation(
+      String ownerId, String operationId, String proposalId, ApprovalAction action, String digest) {
+    mapper.record(ownerId, operationId, proposalId, action.getCode(), digest);
   }
 
-  private ProposalRow require(String owner, String id) {
-    ProposalRow row = mapper.get(owner, id);
+  @Override
+  public void markResolved(
+      String proposalId,
+      ProposalStatus status,
+      OperationReceipt receipt,
+      UserInputResponse response) {
+    String receiptJson = receipt == null ? null : JsonUtils.toJson(receipt);
+    if (response != null) {
+      String responseJson = JsonUtils.toJson(response);
+      mapper.resolveWithResponse(proposalId, status.getCode(), receiptJson, responseJson);
+    } else {
+      mapper.resolve(proposalId, status.getCode(), receiptJson);
+    }
+  }
+
+  @Override
+  public void recordUsedGrant(String proposalId, String grantId) {
+    mapper.usedGrant(proposalId, grantId);
+  }
+
+  @Override
+  public void invalidatePending(String taskId, ProposalStatus status) {
+    mapper.invalidate(taskId, status.getCode());
+  }
+
+  @Override
+  public boolean hasPending(String taskId, long goalRevision) {
+    return mapper.pending(taskId, goalRevision);
+  }
+
+  @Override
+  public void completeWorkflowTask(
+      String ownerId, String taskId, long goalRevision, String answer, String evidenceJson) {
+    tasks.insertTaskResult(taskId, goalRevision, answer, evidenceJson);
+    tasks.forceTaskStatus(taskId, TaskStatus.COMPLETED.getCode(), answer, null);
+    TaskRow saved = tasks.task(ownerId, taskId);
+    events.appendTask(saved, ConversationEventKind.RESULT);
+  }
+
+  @Override
+  public void blockTask(
+      String ownerId, String taskId, String blocker, ConversationEventKind eventKind) {
+    tasks.forceTaskStatus(taskId, TaskStatus.BLOCKED.getCode(), null, blocker);
+    TaskRow saved = tasks.task(ownerId, taskId);
+    events.appendTask(saved, eventKind);
+  }
+
+  @Override
+  public void requeueIfIdleAndNotify(
+      String ownerId, String taskId, long goalRevision, ConversationEventKind eventKind) {
+    if (!mapper.pending(taskId, goalRevision)) {
+      tasks.requeue(taskId);
+      if (queueSignal != null) {
+        queueSignal.afterCommitWake();
+      }
+    }
+    TaskRow saved = tasks.task(ownerId, taskId);
+    events.appendTask(saved, eventKind);
+  }
+
+  @Override
+  public void appendTaskEvent(String ownerId, String taskId, ConversationEventKind eventKind) {
+    TaskRow saved = tasks.task(ownerId, taskId);
+    events.appendTask(saved, eventKind);
+  }
+
+  private String loadVerifiedBody(String ownerId, ProposalRow row) {
+    // 内联与附件原文均以同一 SHA-256 摘要核验，防止正文被替换。
+    String data = row.getBody();
+    if (data == null) {
+      AssetApi api = assets.getIfAvailable();
+      if (api == null) {
+        throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
+      }
+      data = new String(api.read(ownerId, row.getAssetId()).bytes(), StandardCharsets.UTF_8);
+    }
+    if (!sha256(data).equals(row.getDigest())) {
+      throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
+    }
+    return data;
+  }
+
+  private ProposalRow require(String ownerId, String proposalId) {
+    ProposalRow row = mapper.get(ownerId, proposalId);
     if (row == null) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }

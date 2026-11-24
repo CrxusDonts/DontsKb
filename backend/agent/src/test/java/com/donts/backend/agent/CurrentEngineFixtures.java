@@ -4,19 +4,22 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.capability.port.CapabilityStore;
+import com.donts.backend.agent.application.execution.tool.ToolDispatcher;
 import com.donts.backend.agent.application.task.dto.*;
-import com.donts.backend.agent.domain.task.model.TaskKind;
+import com.donts.backend.agent.domain.task.model.DeliveryAssessment;
+import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
 import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.engine.contentedit.*;
 import com.donts.backend.agent.infrastructure.engine.mcp.*;
 import io.agentscope.core.tool.*;
 import java.util.*;
+import java.util.function.Supplier;
 import reactor.core.scheduler.Schedulers;
 
 final class CurrentEngineFixtures {
   private CurrentEngineFixtures() {}
 
-  static CapabilityStore capabilities(ExecutionLease lease, boolean sandbox, boolean tavily) {
+  static CapabilitySnapshot snapshot(RunLease lease, boolean sandbox, boolean tavily) {
     Set<String> names = new HashSet<>(AgentToolCatalog.CORE_NAMES);
     names.removeAll(
         Set.of(
@@ -35,29 +38,67 @@ final class CurrentEngineFixtures {
     }
     Set<String> asks = new HashSet<>(names);
     asks.retainAll(AgentToolCatalog.WRITES);
-    var snapshot =
-        CapabilitySnapshot.builder()
-            .schemaVersion(1)
-            .toolContractVersion(2)
-            .taskId(lease.taskId())
-            .admissionGoalRevision(1)
-            .kind(TaskKind.AGENT)
-            .toolNames(names)
-            .askToolNames(asks)
-            .artifactKinds(Set.of())
-            .mcpScopes(List.of())
-            .skills(List.of())
-            .sandboxEnabled(sandbox)
-            .executionInputs(
-                com.donts.backend.agent.application.sandbox.dto.ExecutionInputs.empty())
-            .build();
+    return CapabilitySnapshot.builder()
+        .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)
+        .taskId(lease.taskId())
+        .admissionGoalRevision(1)
+        .toolNames(names)
+        .askToolNames(asks)
+        .artifactKinds(Set.of())
+        .mcpScopes(List.of())
+        .skills(List.of())
+        .sandboxEnabled(sandbox)
+        .executionInputs(com.donts.backend.agent.application.sandbox.dto.ExecutionInputs.empty())
+        .build();
+  }
+
+  static CapabilityStore capabilities(RunLease lease, boolean sandbox, boolean tavily) {
+    var snapshot = snapshot(lease, sandbox, tavily);
     var store = mock(CapabilityStore.class);
     when(store.find(lease.ownerId(), lease.taskId())).thenReturn(Optional.of(snapshot));
     return store;
   }
 
-  static com.donts.backend.agent.application.model.TaskModelSelections selections(
-      ExecutionLease lease) {
+  static ExecutionPolicySnapshot policy(RunLease lease) {
+    return ExecutionPolicySnapshot.builder()
+        .ownerId(lease.ownerId())
+        .taskId(lease.taskId())
+        .budgetEpoch(1)
+        .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
+        .modelId("model")
+        .modelVersion("v")
+        .initialOptions(
+            com.donts.backend.agent.application.model.dto.ModelExecutionOptions.defaults())
+        .build();
+  }
+
+  static RunInput runInput(RunLease lease, String goal, CapabilitySnapshot snapshot) {
+    return RunInput.builder()
+        .lease(lease)
+        .goal(goal)
+        .modelId("model")
+        .modelVersion("v")
+        .policy(policy(lease))
+        .capabilities(snapshot)
+        .build();
+  }
+
+  static Supplier<DeliveryAssessment> completeDelivery() {
+    return () -> new DeliveryAssessment(DeliveryVerdict.COMPLETE, List.of(), null, null, null);
+  }
+
+  static ToolDispatcher emptyDispatcher() {
+    var dispatcher = mock(ToolDispatcher.class);
+    when(dispatcher.registeredNames()).thenReturn(Set.of());
+    when(dispatcher.handlersFor(any())).thenReturn(List.of());
+    return dispatcher;
+  }
+
+  static AgentScopeToolBridge emptyBridge() {
+    return new AgentScopeToolBridge(emptyDispatcher(), Schedulers.immediate());
+  }
+
+  static com.donts.backend.agent.application.model.TaskModelSelections selections(RunLease lease) {
     var selections = mock(com.donts.backend.agent.application.model.TaskModelSelections.class);
     when(selections.beginRequest(eq(lease), anyString(), anyBoolean()))
         .thenAnswer(
@@ -87,9 +128,8 @@ final class CurrentEngineFixtures {
         Schedulers.immediate());
   }
 
-  static Toolkit core(ExecutionLease lease, boolean tavily) {
-    var snapshot =
-        capabilities(lease, false, tavily).find(lease.ownerId(), lease.taskId()).orElseThrow();
+  static Toolkit core(RunLease lease, boolean tavily) {
+    var snapshot = snapshot(lease, false, tavily);
     Toolkit toolkit = new Toolkit();
     Set<String> names = new HashSet<>(snapshot.toolNames());
     names.remove("read_execution_result");
@@ -100,31 +140,27 @@ final class CurrentEngineFixtures {
     return toolkit;
   }
 
-  static CandidateTools candidate(ExecutionLease lease) {
+  static CandidateTools candidate(RunLease lease) {
     var candidate = mock(CandidateTools.class);
     when(candidate.toolkit(eq(lease), any())).thenReturn(new Toolkit());
-    when(candidate.settlement(any()))
-        .thenReturn(
-            new com.donts.backend.agent.application.content.dto.CandidateSettlement("clear", null));
+    when(candidate.toolkit(eq(lease), any(), any())).thenReturn(new Toolkit());
     return candidate;
   }
 
-  static ArtifactTools artifact(ExecutionLease lease) {
+  static ArtifactTools artifact(RunLease lease) {
     var artifact = mock(ArtifactTools.class);
     when(artifact.toolkit(eq(lease), any(), any())).thenReturn(new Toolkit());
-    when(artifact.settlement(any()))
-        .thenReturn(
-            new com.donts.backend.agent.application.content.dto.CandidateSettlement("clear", null));
+    when(artifact.toolkit(eq(lease), any(), any(), any())).thenReturn(new Toolkit());
     return artifact;
   }
 
-  static McpTools mcp(ExecutionLease lease) {
+  static McpTools mcp(RunLease lease) {
     var mcp = mock(McpTools.class);
     when(mcp.toolkit(lease)).thenReturn(new Toolkit());
     return mcp;
   }
 
-  static McpActionTools action(ExecutionLease lease) {
+  static McpActionTools action(RunLease lease) {
     var action = mock(McpActionTools.class);
     when(action.toolkit(lease)).thenReturn(new Toolkit());
     return action;

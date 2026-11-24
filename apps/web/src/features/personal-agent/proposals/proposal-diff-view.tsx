@@ -1,6 +1,30 @@
 import { Button } from '@dontskb/ui/kit/button';
 import { useMemo, useState } from 'react';
-import { proposalDiff } from './proposal-diff';
+import { type ProposalDiffStats, proposalDiff } from './proposal-diff';
+
+export function DiffStatPills({ stats }: { stats: ProposalDiffStats | null | undefined }) {
+  if (!stats || (stats.added === 0 && stats.removed === 0)) return null;
+  return (
+    <span data-slot="diff-stat-pills" className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] font-medium tabular-nums">
+      {stats.added > 0 && (
+        <span
+          aria-label={`新增 ${stats.added} 行`}
+          className="rounded-kb-menu-item bg-kb-success-tint px-1.5 py-0.5 leading-none text-kb-success"
+        >
+          +{stats.added}
+        </span>
+      )}
+      {stats.removed > 0 && (
+        <span
+          aria-label={`删除 ${stats.removed} 行`}
+          className="rounded-kb-menu-item bg-kb-danger-tint px-1.5 py-0.5 leading-none text-kb-danger"
+        >
+          -{stats.removed}
+        </span>
+      )}
+    </span>
+  );
+}
 
 export function ProposalDiffView({ before, after }: { before: string; after: string }) {
   const patch = useMemo(() => proposalDiff(before, after), [before, after]);

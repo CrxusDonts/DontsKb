@@ -46,7 +46,7 @@ export function ComposerDropOverlay({
       aria-live="polite"
       data-composer-drop-overlay
       data-drop-mode={mode}
-      className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-1 rounded-kb-dialog border-2 border-dashed border-kb-primary bg-kb-tint/90 px-4 text-center"
+      className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-1 rounded-[18px] border-2 border-dashed border-kb-primary bg-kb-tint/90 px-4 text-center"
     >
       {isDocument ? (
         <FileText aria-hidden className="size-5 text-kb-primary" />

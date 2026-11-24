@@ -4,7 +4,7 @@ import com.donts.backend.agent.application.sandbox.SandboxCommands;
 import com.donts.backend.agent.application.sandbox.SandboxRuns;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.SandboxStore;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bExecutionSession;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bRuntime;
 import com.donts.backend.agent.infrastructure.sandbox.shared.SandboxSessionSpec;
@@ -63,7 +63,7 @@ public class E2bSessionBridge {
    */
   private final SandboxCommands commands;
 
-  public E2bRunSession open(ExecutionLease lease) {
+  public E2bRunSession open(RunLease lease) {
     for (int attempt = 0; attempt < MAX_OPEN_ATTEMPTS; attempt++) {
       long startedNanos = System.nanoTime();
       SandboxRun run = runs.begin(lease);
@@ -138,7 +138,7 @@ public class E2bSessionBridge {
   }
 
   private boolean handleOpenFailure(
-      ExecutionLease lease,
+      RunLease lease,
       SandboxRun run,
       E2bExecutionSession session,
       Exception failed,

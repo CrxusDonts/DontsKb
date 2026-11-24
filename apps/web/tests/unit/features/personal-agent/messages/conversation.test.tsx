@@ -24,7 +24,7 @@ it('shows return-to-latest after scrolling up, keeps the position on updates and
   const state = { ...agent, snapshot: { tasks: [{ id: 't' }] } };
   const view = render(<AgentConversation agent={state as any} />);
   const log = screen.getByRole('log');
-  expect(log).toHaveClass('pb-16');
+  expect(log).toHaveClass('pb-24');
   Object.defineProperties(log, {
     scrollHeight: { configurable: true, value: 1000 },
     clientHeight: { configurable: true, value: 200 },
@@ -86,4 +86,57 @@ it('does not use the retired single-model response while the current catalog is 
   );
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'hello' } });
   expect(screen.getByRole('button', { name: '发送' })).toBeDisabled();
+});
+
+it('renders standalone status replies without mounting TaskRow or hero empty state', () => {
+  render(
+    <AgentConversation
+      layout="page"
+      agent={
+        {
+          ...agent,
+          snapshot: {
+            conversation: { id: 'c', title: '进展查询', sequence: 2, attention: [] },
+            tasks: [],
+            references: [],
+            messages: [
+              {
+                id: 'msg-u1',
+                conversationId: 'c',
+                role: 'user',
+                kind: 'user_input',
+                content: '到哪了',
+                action: 'status_query',
+                linkedTaskId: null,
+                targetTaskId: null,
+                targetGoalRevision: null,
+                references: [],
+                usage: null,
+                createdAt: '2026-11-24T00:00:01Z',
+              },
+              {
+                id: 'msg-a1',
+                conversationId: 'c',
+                role: 'assistant',
+                kind: 'status_reply',
+                content: '当前已完成 2 份访谈读取，正在整理大纲。',
+                action: null,
+                linkedTaskId: null,
+                targetTaskId: null,
+                targetGoalRevision: null,
+                references: [],
+                usage: null,
+                createdAt: '2026-11-24T00:00:02Z',
+              },
+            ],
+            sequence: 2,
+          },
+        } as any
+      }
+    />,
+  );
+  expect(screen.getByText('到哪了')).toBeVisible();
+  expect(screen.getByText('当前已完成 2 份访谈读取，正在整理大纲。')).toBeVisible();
+  expect(screen.queryByText('今天想完成什么？')).not.toBeInTheDocument();
+  expect(screen.queryByText('消息')).not.toBeInTheDocument();
 });

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { ReviewHost } from '../../../../../src/features/personal-agent/approval/review-host';
 import type { PersonalAgentApi } from '../../../../../src/features/personal-agent/personal-agent-api';
@@ -55,7 +55,7 @@ function mount(embedded: boolean) {
 }
 it('replaces the context sidebar content in place and returns focus', async () => {
   mount(true);
-  const trigger = await screen.findByRole('button', { name: '查看并确认' });
+  const trigger = await screen.findByRole('button', { name: '查看差异' });
   fireEvent.click(trigger);
   expect(await screen.findByRole('region', { name: '审阅文章' })).toBeVisible();
   expect(screen.getByText('会话内容').parentElement).toHaveClass('hidden');
@@ -67,11 +67,12 @@ it('replaces the context sidebar content in place and returns focus', async () =
 });
 it('opens the same review in the page sheet', async () => {
   mount(false);
-  fireEvent.click(await screen.findByRole('button', { name: '查看并确认' }));
-  expect(await screen.findByRole('dialog', { name: '审阅文章' })).toBeVisible();
+  fireEvent.click(await screen.findByRole('button', { name: '查看差异' }));
+  const dialog = await screen.findByRole('dialog', { name: '审阅文章' });
+  expect(dialog).toBeVisible();
   expect(screen.getByLabelText('审阅内容')).toHaveTextContent('一份正文');
-  expect(screen.getByRole('dialog', { name: '审阅文章' })).toHaveClass('[&>button]:hidden');
-  expect(screen.getByRole('button', { name: '创建文章' })).toBeEnabled();
+  expect(dialog).toHaveClass('[&>button]:hidden');
+  expect(within(dialog).getByRole('button', { name: '确认保存' })).toBeEnabled();
 });
 it.each([false, true])(
   'does not close a later review when an earlier confirmation resolves (returnToFirst=%s)',
@@ -115,9 +116,10 @@ it.each([false, true])(
         </ReviewHost>
       </QueryClientProvider>,
     );
-    const triggers = await screen.findAllByRole('button', { name: '查看并确认' });
+    const triggers = await screen.findAllByRole('button', { name: '查看差异' });
     fireEvent.click(triggers[0]!);
-    fireEvent.click(await screen.findByRole('button', { name: '创建文章' }));
+    const dialog = await screen.findByRole('dialog', { name: '审阅文章' });
+    fireEvent.click(await within(dialog).findByRole('button', { name: '确认保存' }));
     await waitFor(() => expect(decide).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole('button', { name: '返回对话' }));
     fireEvent.click(triggers[1]!);
@@ -171,9 +173,10 @@ it('exposes the selected review view and keeps the primary action visually prima
       </ReviewHost>
     </QueryClientProvider>,
   );
-  fireEvent.click(await screen.findByRole('button', { name: '查看并确认' }));
+  fireEvent.click(await screen.findByRole('button', { name: '查看差异' }));
   expect(await screen.findByRole('tab', { name: '正文预览', selected: true })).toBeVisible();
   fireEvent.mouseDown(screen.getByRole('tab', { name: '查看差异' }), { button: 0 });
   expect(screen.getByRole('tab', { name: '查看差异', selected: true })).toBeVisible();
-  expect(screen.getByRole('button', { name: '保存修改' })).toHaveClass('bg-kb-primary');
+  const dialog = screen.getByRole('dialog', { name: '审阅文章' });
+  expect(within(dialog).getByRole('button', { name: '确认保存' })).toHaveClass('bg-kb-primary');
 });

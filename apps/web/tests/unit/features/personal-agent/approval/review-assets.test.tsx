@@ -53,5 +53,5 @@ it('blocks confirmation when a private attachment cannot be read', async () => {
   );
   await waitFor(() => expect(assets.load).toHaveBeenCalledWith('private-asset', expect.any(AbortSignal)));
   expect(await screen.findByText(/附件无法读取/)).toBeVisible();
-  expect(screen.getByRole('button', { name: '创建文章' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '确认保存' })).toBeDisabled();
 });

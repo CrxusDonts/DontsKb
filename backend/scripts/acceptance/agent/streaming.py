@@ -42,6 +42,9 @@ def exercise(runtime, token, checks, provider, browser=None):
                 if not raw.startswith(b'data:'):
                     continue
                 event = json.loads(raw[5:])
+                if 'kind' not in event:
+                    continue
+                assert event['schemaVersion'] == 2, event
                 observed.append(event)
                 if (event.get('payload', {}).get('task') or {}).get('currentAction') == 'preparing:search_knowledge':
                     break

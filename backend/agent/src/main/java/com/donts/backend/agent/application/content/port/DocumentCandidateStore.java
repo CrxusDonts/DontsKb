@@ -1,41 +1,41 @@
 package com.donts.backend.agent.application.content.port;
 
 import com.donts.backend.agent.application.content.dto.*;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import java.util.*;
 
 /**
- * 候选、不可变版本、调用与累计修复账本；所有写入由应用持有fenced事务。
+ * 候选、不可变版本、调用与累计修复账本；所有写入由应用持有 fenced 事务。
  */
 public interface DocumentCandidateStore {
-  Optional<DocumentCandidate> find(ExecutionLease lease, String id);
+  Optional<DocumentCandidate> find(RunLease lease, String id);
 
-  Optional<DocumentCandidate> findVersion(ExecutionLease lease, String id, int version);
+  Optional<DocumentCandidate> findVersion(RunLease lease, String id, int version);
 
-  Optional<DocumentCandidate> active(ExecutionLease lease, String target);
+  Optional<DocumentCandidate> active(RunLease lease, String target);
 
-  List<DocumentCandidate> list(ExecutionLease lease);
+  List<DocumentCandidate> list(RunLease lease);
 
   void save(DocumentCandidate candidate);
 
   void renewExpiredProposal(
-      ExecutionLease lease, String id, int version, String expired, String replacement);
+      RunLease lease, String id, int version, String expired, String replacement);
 
-  Optional<CandidateCall> call(ExecutionLease lease, String id);
+  Optional<CandidateCall> call(RunLease lease, String id);
 
-  void record(ExecutionLease lease, String id, CandidateCall call);
+  void record(RunLease lease, String id, CandidateCall call);
 
-  int repairs(ExecutionLease lease);
+  int repairs(RunLease lease);
 
-  int failures(ExecutionLease lease, String inputHash);
+  int failures(RunLease lease, String inputHash);
 
-  void reserveRepair(ExecutionLease lease, int maximum);
+  void reserveRepair(RunLease lease, int maximum);
 
-  default void reserveRepair(ExecutionLease lease) {
+  default void reserveRepair(RunLease lease) {
     reserveRepair(lease, 6);
   }
 
-  Map<String, String> systemDecisions(ExecutionLease lease);
+  Map<String, String> systemDecisions(RunLease lease);
 
-  void systemDecision(ExecutionLease lease, String call, String reason);
+  void systemDecision(RunLease lease, String call, String reason);
 }

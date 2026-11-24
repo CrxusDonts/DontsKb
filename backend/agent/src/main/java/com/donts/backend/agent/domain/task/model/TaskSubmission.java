@@ -34,20 +34,14 @@ public final class TaskSubmission {
   private final String goal;
 
   /**
-   * 已校验的任务类型，缺省为通用助手，对外继续使用其稳定编码。
-   */
-  private final TaskKind kind;
-
-  /**
    * 不可变、去重排序的来源标识，收集条目使用 capture: 前缀，最多五个。
    */
   private final List<String> contextIds;
 
   public static TaskSubmission normalize(
       String operationId, String goal, List<String> documentIds, List<String> captureIds) {
-    // 1. 按原有输入顺序校验目标；个人助手统一使用单轨 TaskKind.AGENT。
+    // 1. 先按既有输入顺序校验目标正文。
     String normalizedGoal = TaskPolicy.goal(goal);
-    TaskKind mode = TaskKind.AGENT;
 
     // 2. 规范化来源身份后合并、去重和排序，使幂等比较不受传入顺序影响。
     List<String> documents =
@@ -64,7 +58,7 @@ public final class TaskSubmission {
     if (contexts.size() > 5) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    return new TaskSubmission(operation(operationId), normalizedGoal, mode, contexts);
+    return new TaskSubmission(operation(operationId), normalizedGoal, contexts);
   }
 
   private static String operation(String id) {

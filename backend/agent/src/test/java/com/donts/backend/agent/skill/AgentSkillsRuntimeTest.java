@@ -3,6 +3,8 @@ package com.donts.backend.agent.skill;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import com.donts.backend.agent.PromptFixtures;
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.serviceconfig.dto.ToolServiceProvider;
@@ -22,17 +24,19 @@ import com.donts.backend.agent.application.skill.dto.AgentSkillUrlCandidate;
 import com.donts.backend.agent.application.skill.dto.AgentSkillUrlInspection;
 import com.donts.backend.agent.application.skill.dto.CreateAgentSkillCommand;
 import com.donts.backend.agent.application.skill.dto.FrozenSkill;
+import com.donts.backend.agent.application.skill.dto.SkillMountTarget;
 import com.donts.backend.agent.application.skill.dto.StoredAgentSkill;
 import com.donts.backend.agent.application.skill.dto.UpdateAgentSkillCommand;
 import com.donts.backend.agent.application.skill.port.AgentSkillStore;
 import com.donts.backend.agent.application.skill.port.SkillBundleStore;
+import com.donts.backend.agent.application.skill.port.SkillMarkdownParser;
 import com.donts.backend.agent.application.skill.port.SkillUrlFetcher;
+import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
 import com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.domain.task.model.ExecutionLimits;
-import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.infrastructure.engine.HarnessFactory;
 import com.donts.backend.agent.infrastructure.engine.TaskExecutionMiddleware;
@@ -42,8 +46,8 @@ import com.donts.backend.agent.infrastructure.persistence.skill.AgentSkillRow;
 import com.donts.backend.agent.infrastructure.persistence.skill.MybatisAgentSkillStore;
 import com.donts.backend.agent.infrastructure.sandbox.E2bRunSession;
 import com.donts.backend.agent.infrastructure.sandbox.FencedSandbox;
-import com.donts.backend.agent.infrastructure.sandbox.SkillMountTarget;
 import com.donts.backend.agent.infrastructure.sandbox.workspace.SandboxSkillProjector;
+import com.donts.backend.agent.infrastructure.skill.AgentScopeSkillMarkdownParser;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -58,6 +62,7 @@ import io.agentscope.core.model.GenerateOptions;
 import io.agentscope.core.model.Model;
 import io.agentscope.core.model.ToolSchema;
 import io.agentscope.core.state.InMemoryAgentStateStore;
+import io.agentscope.core.tool.SchemaOnlyTool;
 import io.agentscope.core.tool.Toolkit;
 import io.agentscope.harness.agent.HarnessAgent;
 import io.agentscope.harness.agent.skill.SkillResources;
@@ -90,6 +95,8 @@ import reactor.core.publisher.Flux;
 import reactor.core.scheduler.Schedulers;
 
 class AgentSkillsRuntimeTest {
+  private static final SkillMarkdownParser PARSER = new AgentScopeSkillMarkdownParser();
+
   private static final String CUSTOM_SKILL_MD =
       """
       ---
@@ -106,10 +113,10 @@ class AgentSkillsRuntimeTest {
   void crudOptimisticLockQuotaToggleOwnershipAndTaskFreezing() {
     InMemorySkillStore store = new InMemorySkillStore();
     InMemorySkillBundleStore bundles = new InMemorySkillBundleStore();
-    BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog();
+    BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog(PARSER);
     SkillUrlFetcher fetcher = mock(SkillUrlFetcher.class);
     Clock clock = Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC);
-    AgentSkills service = new AgentSkills(builtIns, store, fetcher, clock, bundles);
+    AgentSkills service = new AgentSkills(builtIns, store, fetcher, clock, bundles, PARSER);
 
     // 初始包含 3 个默认启用的内置技能
     List<AgentSkillSummary> initial = service.list("alice", null, null);
@@ -260,14 +267,15 @@ class AgentSkillsRuntimeTest {
   void userSkillRepositoryAndHarnessSkillMiddlewareWorkWithoutUnnecessaryBundleReads() {
     InMemorySkillStore store = new InMemorySkillStore();
     InMemorySkillBundleStore bundles = new InMemorySkillBundleStore();
-    BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog();
+    BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog(PARSER);
     AgentSkills service =
         new AgentSkills(
             builtIns,
             store,
             mock(SkillUrlFetcher.class),
             Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC),
-            bundles);
+            bundles,
+            PARSER);
 
     AgentSkillDetail custom =
         service.create(
@@ -367,37 +375,41 @@ class AgentSkillsRuntimeTest {
           }
         };
 
-    TaskStore taskStore = mock(TaskStore.class);
-    when(taskStore.remaining(any())).thenReturn(new ExecutionBudgetRemaining(600_000, 128));
-    ExecutionLease lease =
-        ExecutionLease.builder()
+    TaskBudgetStore budgets = mock(TaskBudgetStore.class);
+    when(budgets.remaining(any())).thenReturn(new ExecutionBudgetRemaining(600_000, 128));
+    ExecutionHistoryStore history = mock(ExecutionHistoryStore.class);
+    RunLease lease = RunLease.builder().ownerId("alice").taskId("t-skill").build();
+    ExecutionPolicySnapshot policy =
+        ExecutionPolicySnapshot.builder()
             .ownerId("alice")
             .taskId("t-skill")
-            .kind(TaskKind.AGENT)
-            .policy(
-                ExecutionPolicySnapshot.builder()
-                    .ownerId("alice")
-                    .taskId("t-skill")
-                    .budgetEpoch(1)
-                    .limits(ExecutionLimits.defaults())
-                    .modelId("model")
-                    .modelVersion("v1")
-                    .initialOptions(ModelExecutionOptions.defaults())
-                    .build())
+            .budgetEpoch(1)
+            .limits(ExecutionLimits.defaults())
+            .modelId("model")
+            .modelVersion("v1")
+            .initialOptions(ModelExecutionOptions.defaults())
             .build();
+    CapabilitySnapshot snapshot = skillSnapshot("t-skill", frozen);
     TaskExecutionMiddleware execution =
         new TaskExecutionMiddleware(
-            taskStore, lease, () -> true, Schedulers.immediate(), mock(PersonalMemoryStore.class));
+            budgets,
+            history,
+            lease,
+            policy,
+            snapshot,
+            () -> true,
+            Schedulers.immediate(),
+            mock(PersonalMemoryStore.class),
+            Set.of());
 
     HarnessAgent nonSandboxAgent =
         HarnessFactory.agent(
             mockModel,
             new InMemoryAgentStateStore(),
-            new Toolkit(),
+            toolkitForSkills(snapshot),
             execution,
             List.of(nonSandboxRepo),
-            Set.of("load_skill_through_path"),
-            Set.of());
+            snapshot);
     try {
       Msg reply =
           nonSandboxAgent
@@ -422,14 +434,15 @@ class AgentSkillsRuntimeTest {
   void loadSkillThroughPathReturnsFullSkillMdBodyAndSandboxHintWithoutReadingBundle() {
     InMemorySkillStore store = new InMemorySkillStore();
     InMemorySkillBundleStore bundles = new InMemorySkillBundleStore();
-    BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog();
+    BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog(PARSER);
     AgentSkills service =
         new AgentSkills(
             builtIns,
             store,
             mock(SkillUrlFetcher.class),
             Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC),
-            bundles);
+            bundles,
+            PARSER);
 
     service.create(
         "alice",
@@ -489,37 +502,41 @@ class AgentSkillsRuntimeTest {
           }
         };
 
-    TaskStore taskStore = mock(TaskStore.class);
-    when(taskStore.remaining(any())).thenReturn(new ExecutionBudgetRemaining(600_000, 128));
-    ExecutionLease lease =
-        ExecutionLease.builder()
+    TaskBudgetStore budgets = mock(TaskBudgetStore.class);
+    when(budgets.remaining(any())).thenReturn(new ExecutionBudgetRemaining(600_000, 128));
+    ExecutionHistoryStore history = mock(ExecutionHistoryStore.class);
+    RunLease lease = RunLease.builder().ownerId("alice").taskId("t-skill-md").build();
+    ExecutionPolicySnapshot policy =
+        ExecutionPolicySnapshot.builder()
             .ownerId("alice")
             .taskId("t-skill-md")
-            .kind(TaskKind.AGENT)
-            .policy(
-                ExecutionPolicySnapshot.builder()
-                    .ownerId("alice")
-                    .taskId("t-skill-md")
-                    .budgetEpoch(1)
-                    .limits(ExecutionLimits.defaults())
-                    .modelId("model")
-                    .modelVersion("v1")
-                    .initialOptions(ModelExecutionOptions.defaults())
-                    .build())
+            .budgetEpoch(1)
+            .limits(ExecutionLimits.defaults())
+            .modelId("model")
+            .modelVersion("v1")
+            .initialOptions(ModelExecutionOptions.defaults())
             .build();
+    CapabilitySnapshot snapshot = skillSnapshot("t-skill-md", frozen);
     TaskExecutionMiddleware execution =
         new TaskExecutionMiddleware(
-            taskStore, lease, () -> true, Schedulers.immediate(), mock(PersonalMemoryStore.class));
+            budgets,
+            history,
+            lease,
+            policy,
+            snapshot,
+            () -> true,
+            Schedulers.immediate(),
+            mock(PersonalMemoryStore.class),
+            Set.of());
 
     HarnessAgent sandboxAgent =
         HarnessFactory.agent(
             mockModel,
             new InMemoryAgentStateStore(),
-            new Toolkit(),
+            toolkitForSkills(snapshot),
             execution,
             List.of(sandboxRepo),
-            Set.of("load_skill_through_path"),
-            Set.of());
+            snapshot);
     try {
       Msg reply =
           sandboxAgent
@@ -546,14 +563,15 @@ class AgentSkillsRuntimeTest {
       throws Exception {
     InMemorySkillStore store = new InMemorySkillStore();
     InMemorySkillBundleStore bundles = new InMemorySkillBundleStore();
-    BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog();
+    BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog(PARSER);
     AgentSkills service =
         new AgentSkills(
             builtIns,
             store,
             mock(SkillUrlFetcher.class),
             Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC),
-            bundles);
+            bundles,
+            PARSER);
     SandboxSkillProjector projector = new SandboxSkillProjector(service);
 
     AgentSkillDetail pinnedCustom =
@@ -581,7 +599,7 @@ class AgentSkillsRuntimeTest {
     when(sandbox.allowInternet()).thenReturn(true);
     E2bRunSession session = mock(E2bRunSession.class);
     when(session.sandbox()).thenReturn(sandbox);
-    ExecutionLease lease = ExecutionLease.builder().ownerId("alice").taskId("t1").build();
+    RunLease lease = RunLease.builder().ownerId("alice").taskId("t1").build();
 
     List<FrozenSkill> frozen = service.freezeForTask("alice", List.of(pinnedCustom.id()));
     bundles.presignEnabled = true;
@@ -648,10 +666,10 @@ class AgentSkillsRuntimeTest {
     InMemorySkillStore delegate = new InMemorySkillStore();
     AgentSkillStore store = spy(delegate);
     InMemorySkillBundleStore bundles = new InMemorySkillBundleStore();
-    BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog();
+    BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog(PARSER);
     Clock clock = Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC);
     AgentSkills service =
-        new AgentSkills(builtIns, store, mock(SkillUrlFetcher.class), clock, bundles);
+        new AgentSkills(builtIns, store, mock(SkillUrlFetcher.class), clock, bundles, PARSER);
 
     AgentSkillDetail withFile =
         service.create(
@@ -763,10 +781,10 @@ class AgentSkillsRuntimeTest {
   void inspectAndImportMultiSkillGitHubArchiveTracksConflictsAndSourceRefs() throws Exception {
     InMemorySkillStore store = new InMemorySkillStore();
     InMemorySkillBundleStore bundles = new InMemorySkillBundleStore();
-    BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog();
+    BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog(PARSER);
     SkillUrlFetcher fetcher = mock(SkillUrlFetcher.class);
     Clock clock = Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC);
-    AgentSkills service = new AgentSkills(builtIns, store, fetcher, clock, bundles);
+    AgentSkills service = new AgentSkills(builtIns, store, fetcher, clock, bundles, PARSER);
 
     ByteArrayOutputStream zipBuf = new ByteArrayOutputStream();
     try (ZipOutputStream zip = new ZipOutputStream(zipBuf)) {
@@ -834,11 +852,12 @@ class AgentSkillsRuntimeTest {
   void inspectAndImportUseOutboundProxyAndEnforceDeterministicZipBundleLimits() throws Exception {
     InMemorySkillStore store = new InMemorySkillStore();
     InMemorySkillBundleStore bundles = new InMemorySkillBundleStore();
-    BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog();
+    BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog(PARSER);
     SkillUrlFetcher fetcher = mock(SkillUrlFetcher.class);
     ToolServiceConnections toolServices = mock(ToolServiceConnections.class);
     Clock clock = Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC);
-    AgentSkills service = new AgentSkills(builtIns, store, fetcher, clock, bundles, toolServices);
+    AgentSkills service =
+        new AgentSkills(builtIns, store, fetcher, clock, bundles, toolServices, PARSER);
 
     ToolServiceConnection proxyConn =
         new ToolServiceConnection(
@@ -931,10 +950,10 @@ class AgentSkillsRuntimeTest {
   void normalizesNfdPathsToNfcInManifestAndBundleAndRejectsColonPaths() throws Exception {
     InMemorySkillStore store = new InMemorySkillStore();
     InMemorySkillBundleStore bundles = new InMemorySkillBundleStore();
-    BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog();
+    BuiltInSkillCatalog builtIns = new BuiltInSkillCatalog(PARSER);
     Clock clock = Clock.fixed(Instant.parse("2026-11-21T00:00:00Z"), ZoneOffset.UTC);
     AgentSkills service =
-        new AgentSkills(builtIns, store, mock(SkillUrlFetcher.class), clock, bundles);
+        new AgentSkills(builtIns, store, mock(SkillUrlFetcher.class), clock, bundles, PARSER);
 
     // 1. 手动创建时 macOS NFD 路径必须在 file_manifest 与 bundle.zip 中均规范化为 NFC
     String nfdCreatePath = "references/Cafe\u0301.md";
@@ -1035,8 +1054,28 @@ class AgentSkillsRuntimeTest {
       zip.closeEntry();
     }
     assertError(
-        () -> SkillArchiveReader.discoverSkillsFromZip(colonZipBuf.toByteArray(), null, false),
+        () ->
+            SkillArchiveReader.discoverSkillsFromZip(
+                colonZipBuf.toByteArray(), null, false, PARSER),
         ErrorCode.INVALID_INPUT);
+  }
+
+  private static CapabilitySnapshot skillSnapshot(String taskId, List<FrozenSkill> frozen) {
+    return PromptFixtures.snapshot(Set.of(), false, true, false).toBuilder()
+        .taskId(taskId)
+        .skills(frozen)
+        .build();
+  }
+
+  private static Toolkit toolkitForSkills(CapabilitySnapshot snapshot) {
+    Toolkit toolkit = new Toolkit();
+    for (String name : snapshot.toolNames()) {
+      if (!"load_skill_through_path".equals(name)) {
+        toolkit.registerTool(
+            new SchemaOnlyTool(name, "fixture", Map.of("type", "object", "properties", Map.of())));
+      }
+    }
+    return toolkit;
   }
 
   private static List<String> readZipEntryNames(byte[] zipBytes) throws Exception {

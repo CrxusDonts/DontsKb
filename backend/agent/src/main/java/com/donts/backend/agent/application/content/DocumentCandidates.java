@@ -11,8 +11,9 @@ import com.donts.backend.agent.application.content.port.DocumentCandidateStore;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowInput;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowSource;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowView;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
+import com.donts.backend.agent.domain.task.model.ExecutionLimits;
 import com.donts.backend.common.error.*;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.*;
@@ -25,94 +26,69 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * 在当前任务租约事务中准备和修复候选；只有另一个明确入口能产生正式审批。
+ * 在当前任务租约事务中准备和修复文档候选；只有明确审批入口可将其冻结为强类型正式提案。
  */
 @Component
 @RequiredArgsConstructor
 public class DocumentCandidates {
-  /**
-   * 新建文档候选的固定目标槽位标识。
-   */
+  /** 新建文档候选的固定目标槽位标识。 */
   private static final String TARGET_NEW = "new";
 
-  /**
-   * 已读修订诊断路径指针。
-   */
+  /** 已读修订诊断路径指针。 */
   private static final String POINTER_BASE_REVISION = "/baseRevision";
 
-  /**
-   * 候选标识诊断路径指针。
-   */
+  /** 候选标识诊断路径指针。 */
   private static final String POINTER_CANDIDATE_ID = "/candidateId";
 
-  /**
-   * 标题字段诊断路径指针。
-   */
+  /** 标题字段诊断路径指针。 */
   private static final String POINTER_TITLE = "/title";
 
-  /**
-   * 编辑操作字段诊断路径指针。
-   */
+  /** 编辑操作字段诊断路径指针。 */
   private static final String POINTER_OPERATIONS = "/operations";
 
-  /**
-   * 候选身份字段名。
-   */
+  /** 候选身份字段名。 */
   private static final String FIELD_CANDIDATE_ID = "candidateId";
 
-  /**
-   * 候选期望版本字段名。
-   */
+  /** 候选期望版本字段名。 */
   private static final String FIELD_EXPECTED_VERSION = "expectedVersion";
 
-  /**
-   * 候选当前版本字段名。
-   */
+  /** 候选当前版本字段名。 */
   private static final String FIELD_CANDIDATE_VERSION = "candidateVersion";
 
-  /**
-   * 候选内容摘要字段名。
-   */
+  /** 候选内容摘要字段名。 */
   private static final String FIELD_DIGEST = "digest";
 
-  /**
-   * 修订变化的固定修复指引。
-   */
+  /** 修订变化的固定修复指引。 */
   private static final String REVISION_CHANGED = "文章已变化，请重读后重新准备。";
 
-  /**
-   * 保存候选、工具调用和修复记录。
-   */
+  /** 候选引用类型标识。 */
+  private static final String KIND_CANDIDATE = "candidate";
+
+  /** 默认单候选自动修复上限。 */
+  private static final int DEFAULT_CANDIDATE_REPAIRS = 2;
+
+  /** 默认单目标自动修复上限。 */
+  private static final int DEFAULT_TARGET_REPAIRS = 6;
+
+  /** 保存候选、工具调用和修复记录。 */
   private final DocumentCandidateStore store;
 
-  /**
-   * 知识模块公开的原生草稿准备和规则入口。
-   */
+  /** 知识模块公开的原生草稿准备和规则入口。 */
   private final KnowledgeDraftApi drafts;
 
-  /**
-   * Markdown投影等知识公开能力。
-   */
+  /** Markdown 投影等知识公开能力。 */
   private final KnowledgeApi knowledge;
 
-  /**
-   * 正式无写预览和修订检查。
-   */
+  /** 正式无写预览和修订检查。 */
   private final KnowledgeEditApi edits;
 
-  /**
-   * 已有产品提案冻结和正式确认入口。
-   */
+  /** 已有产品提案冻结和正式确认入口。 */
   private final ApprovalService approvals;
 
-  /**
-   * 当前目标已核实作品。
-   */
+  /** 当前目标已核实作品。 */
   private final DocumentArtifacts artifacts;
 
-  /**
-   * 会话/租约/目标修订fencing。
-   */
+  /** 会话、租约与目标修订围栏。 */
   private final TaskFence tasks;
 
   private static boolean canRevise(DocumentCandidate old, CandidateCommand command) {
@@ -188,7 +164,8 @@ public class DocumentCandidates {
     return new Prepared(null, List.of(issue), List.of());
   }
 
-  public Optional<CandidateView> recordedV2(ExecutionLease lease, String call) {
+  /** 在围栏内按调用标识查询已记录的候选结果，供工具重放复用。 */
+  public Optional<CandidateView> recorded(RunLease lease, String call) {
     return tasks.fenced(
         lease,
         () ->
@@ -197,8 +174,15 @@ public class DocumentCandidates {
                 .map(saved -> JsonUtils.fromJson(saved.result(), CandidateView.class)));
   }
 
-  public CandidateView prepareV2(ExecutionLease lease, String call, CandidateCommand command) {
-    return tasks.fenced(lease, () -> prepareLocked(lease, call, command));
+  /** 使用默认修复预算准备或编译文档候选。 */
+  public CandidateView prepare(RunLease lease, String call, CandidateCommand command) {
+    return prepare(lease, call, command, null);
+  }
+
+  /** 在围栏内按给定修复预算编译并持久化文档候选。 */
+  public CandidateView prepare(
+      RunLease lease, String call, CandidateCommand command, ExecutionLimits limits) {
+    return tasks.fenced(lease, () -> prepareLocked(lease, call, command, limits));
   }
 
   /** 将沙箱或内联 Markdown 片段编译为原生块 JSON 节点列表（用于拼接作品占位或编辑插入）。 */
@@ -223,27 +207,40 @@ public class DocumentCandidates {
     return List.copyOf(result);
   }
 
-  private static int candidateRepairs(ExecutionLease lease) {
-    return lease.policy() != null ? lease.policy().limits().candidateRepairs() : 2;
+  private static int candidateRepairs(ExecutionLimits limits) {
+    return limits != null ? limits.candidateRepairs() : DEFAULT_CANDIDATE_REPAIRS;
   }
 
-  private static int targetRepairs(ExecutionLease lease) {
-    return lease.policy() != null ? lease.policy().limits().targetRepairs() : 6;
+  private static int targetRepairs(ExecutionLimits limits) {
+    return limits != null ? limits.targetRepairs() : DEFAULT_TARGET_REPAIRS;
   }
 
+  /** 计算候选视图用于不透明引用校验的稳定摘要。 */
   public static String referenceDigest(CandidateView view) {
     return view.digest() == null ? hash(JsonUtils.toCanonicalJson(view)) : view.digest();
   }
 
+  /** 按不透明引用和默认预算修订已有文档候选。 */
   public CandidateView revise(
-      ExecutionLease lease, String call, ModelReference reference, CandidateCommand replacement) {
+      RunLease lease, String call, ModelReference reference, CandidateCommand replacement) {
+    return revise(lease, call, reference, replacement, null);
+  }
+
+  /** 在围栏内按版本引用校验一致性，并避免相同错误输入重复空转消耗预算。 */
+  public CandidateView revise(
+      RunLease lease,
+      String call,
+      ModelReference reference,
+      CandidateCommand replacement,
+      ExecutionLimits limits) {
     return tasks.fenced(
         lease,
         () -> {
+          // 1. 校验引用归属当前账号、任务、目标修订及 candidate 类型。
           if (!Objects.equals(reference.ownerId(), lease.ownerId())
               || !Objects.equals(reference.taskId(), lease.taskId())
               || reference.goalRevision() != lease.goalRevision()
-              || !"candidate".equals(reference.kind())) {
+              || !KIND_CANDIDATE.equals(reference.kind())) {
             throw new BusinessException(ErrorCode.NOT_FOUND);
           }
           DocumentCandidate current = require(lease, reference.objectId());
@@ -281,6 +278,7 @@ public class DocumentCandidates {
           if (current.version() != reference.version()) {
             throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
           }
+          // 2. 若提交与上一版 INVALID 完全一致的逻辑输入与诊断，直接复用原结果不重复扣减预算。
           if (old.state() == CandidateState.INVALID && old.errorHash() != null) {
             String sameError =
                 hash(
@@ -291,7 +289,7 @@ public class DocumentCandidates {
               return old.view();
             }
           }
-          return prepareLocked(lease, call, command);
+          return prepareLocked(lease, call, command, limits);
         });
   }
 
@@ -303,7 +301,8 @@ public class DocumentCandidates {
         || replacement.expectedVersion() != null;
   }
 
-  private CandidateView prepareLocked(ExecutionLease lease, String call, CandidateCommand command) {
+  private CandidateView prepareLocked(
+      RunLease lease, String call, CandidateCommand command, ExecutionLimits limits) {
     String hash = hash(JsonUtils.toCanonicalJson(command));
     Optional<CandidateView> replay = replayed(lease, call, hash);
     if (replay.isPresent()) {
@@ -327,16 +326,16 @@ public class DocumentCandidates {
     if (old == null && command.expectedVersion() != null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    if (old != null
-        && (old.attempts() - 1 >= candidateRepairs(lease)
-            || store.repairs(lease) >= targetRepairs(lease))) {
+    int maxCandidate = candidateRepairs(limits);
+    int maxTarget = targetRepairs(limits);
+    if (old != null && (old.attempts() - 1 >= maxCandidate || store.repairs(lease) >= maxTarget)) {
       CandidateView stopped =
           diagnostic(old, CandidateIssueCode.REPAIR_BUDGET_EXHAUSTED, "本目标自动修正预算已耗尽。");
       record(lease, call, hash, stopped);
       return stopped;
     }
     if (old != null) {
-      store.reserveRepair(lease, targetRepairs(lease));
+      store.reserveRepair(lease, maxTarget);
     }
     String id = old == null ? UUID.randomUUID().toString() : old.id();
     int version = old == null ? 1 : old.version() + 1;
@@ -344,16 +343,17 @@ public class DocumentCandidates {
         UUID.nameUUIDFromBytes((id + ":" + version).getBytes(StandardCharsets.UTF_8)).toString();
     Prepared prepared = compile(lease, operation, command);
     CandidateSeed seed = new CandidateSeed(id, version, hash);
-    return persistPrepared(lease, call, command, old, prepared, seed);
+    return persistPrepared(lease, call, command, prepared, seed, maxCandidate, maxTarget);
   }
 
   private CandidateView persistPrepared(
-      ExecutionLease lease,
+      RunLease lease,
       String call,
       CandidateCommand command,
-      DocumentCandidate old,
       Prepared prepared,
-      CandidateSeed seed) {
+      CandidateSeed seed,
+      int maxCandidate,
+      int maxTarget) {
     String errorHash =
         prepared.issues().isEmpty()
             ? null
@@ -375,8 +375,7 @@ public class DocumentCandidates {
                 Math.max(
                     0,
                     Math.min(
-                        candidateRepairs(lease) - (seed.version() - 1),
-                        targetRepairs(lease) - store.repairs(lease))))
+                        maxCandidate - (seed.version() - 1), maxTarget - store.repairs(lease))))
             .build();
     DocumentCandidate saved =
         DocumentCandidate.builder()
@@ -398,7 +397,7 @@ public class DocumentCandidates {
     return view;
   }
 
-  private Optional<CandidateView> replayed(ExecutionLease lease, String call, String hash) {
+  private Optional<CandidateView> replayed(RunLease lease, String call, String hash) {
     Optional<CandidateCall> replay = store.call(lease, call);
     if (replay.isEmpty()) {
       return Optional.empty();
@@ -409,7 +408,7 @@ public class DocumentCandidates {
     return Optional.of(JsonUtils.fromJson(replay.get().result(), CandidateView.class));
   }
 
-  private Prepared compile(ExecutionLease lease, String operation, CandidateCommand command) {
+  private Prepared compile(RunLease lease, String operation, CandidateCommand command) {
     try {
       return compileContent(lease, operation, command);
     } catch (ArtifactSourceException failure) {
@@ -417,8 +416,7 @@ public class DocumentCandidates {
     }
   }
 
-  private Prepared compileContent(
-      ExecutionLease lease, String operation, CandidateCommand command) {
+  private Prepared compileContent(RunLease lease, String operation, CandidateCommand command) {
     Set<String> references =
         ArtifactReferences.ids(
             command.mode() == CandidateMode.CREATE ? command.body() : command.operations());
@@ -491,10 +489,7 @@ public class DocumentCandidates {
   }
 
   private Prepared compileCreate(
-      ExecutionLease lease,
-      String operation,
-      CandidateCommand command,
-      List<DocumentArtifact> proofs) {
+      RunLease lease, String operation, CandidateCommand command, List<DocumentArtifact> proofs) {
     if (command.title() == null || command.title().isBlank()) {
       return issue(CandidateIssueCode.TITLE_INVALID, POINTER_TITLE, "新建标题不能为空。");
     }
@@ -518,7 +513,8 @@ public class DocumentCandidates {
     return new Prepared(JsonUtils.toJson(payload), List.of(), result.warnings());
   }
 
-  public CorrectionEvidence correctionEvidence(ExecutionLease lease, String id, int version) {
+  /** 读取候选某版本的错误指纹与诊断摘要，用于检测无进展循环。 */
+  public CorrectionEvidence correctionEvidence(RunLease lease, String id, int version) {
     return tasks.fenced(
         lease,
         () -> {
@@ -537,15 +533,16 @@ public class DocumentCandidates {
         });
   }
 
+  /** 在围栏内按版本引用放弃未提交的文档候选。 */
   public CandidateView discard(
-      ExecutionLease lease, String call, ModelReference reference, String reason) {
+      RunLease lease, String call, ModelReference reference, String reason) {
     return tasks.fenced(
         lease,
         () -> {
           if (!Objects.equals(reference.ownerId(), lease.ownerId())
               || !Objects.equals(reference.taskId(), lease.taskId())
               || reference.goalRevision() != lease.goalRevision()
-              || !"candidate".equals(reference.kind())) {
+              || !KIND_CANDIDATE.equals(reference.kind())) {
             throw new BusinessException(ErrorCode.NOT_FOUND);
           }
           if (reason == null || reason.isBlank() || reason.length() > 1000) {
@@ -574,7 +571,8 @@ public class DocumentCandidates {
         });
   }
 
-  public CandidateView stopAfterNoProgress(ExecutionLease lease, String id, int version) {
+  /** 在无进展检测触发后将候选标记为 STOPPED。 */
+  public CandidateView stopAfterNoProgress(RunLease lease, String id, int version) {
     return tasks.fenced(
         lease,
         () -> {
@@ -598,7 +596,8 @@ public class DocumentCandidates {
         });
   }
 
-  public CandidateInspection inspect(ExecutionLease lease, String id, int version) {
+  /** 在围栏内检查指定版本候选的结构内容与关联提案。 */
+  public CandidateInspection inspect(RunLease lease, String id, int version) {
     return tasks.fenced(
         lease,
         () -> {
@@ -622,8 +621,7 @@ public class DocumentCandidates {
   }
 
   /** 读取受租约和目标约束的精确历史版本，依据冻结载荷生成核对证据。 */
-  public com.donts.backend.agent.application.content.dto.CandidateVerification verification(
-      ExecutionLease lease, String id, int version) {
+  public CandidateVerification verification(RunLease lease, String id, int version) {
     return tasks.fenced(
         lease,
         () -> {
@@ -642,19 +640,21 @@ public class DocumentCandidates {
         });
   }
 
+  /** 将已就绪的精确版本候选冻结为正式文档审批提案，并在事务外按需卸载大载荷。 */
   public CandidateDecision request(
-      ExecutionLease lease, String call, String id, int version, String digest) {
+      RunLease lease, String call, String id, int version, String digest) {
     return request(lease, call, id, version, digest, null, null);
   }
 
   private CandidateDecision request(
-      ExecutionLease lease,
+      RunLease lease,
       String call,
       String id,
       int version,
       String digest,
       DocumentWorkflowSource workflow,
       PreparedWorkflowReview staged) {
+    // 1. 围栏内校验候选版本、摘要、源文档修订与引用作品版本，再原子冻结为强类型提案。
     CandidateDecision decision =
         tasks.fenced(
             lease,
@@ -736,7 +736,10 @@ public class DocumentCandidates {
                         : payload.create().operationId();
                 proposal =
                     approvals.freezeWorkflow(
-                        lease, target, proposalContent(payload), staged.body());
+                        lease,
+                        target,
+                        proposalContent(payload, candidate.targetKey()),
+                        staged.body());
               } else {
                 proposal =
                     payload.create() != null
@@ -760,14 +763,16 @@ public class DocumentCandidates {
               }
               return new CandidateDecision(proposal, null);
             });
+    // 2. 非工作流场景下在事务外按需卸载超大提案正文到私有对象存储。
     if (decision.proposal() != null && staged == null) {
       approvals.offloadCandidate(lease, decision.proposal());
     }
     return decision;
   }
 
+  /** 在数据库事务外为文档工作流候选预先准备大载荷附件，避免发布提案时跨事务 I/O。 */
   public PreparedWorkflowReview stageWorkflowReview(
-      ExecutionLease lease, DocumentWorkflowSource workflow, CandidateView view) {
+      RunLease lease, DocumentWorkflowSource workflow, CandidateView view) {
     DocumentCandidate candidate = tasks.fenced(lease, () -> require(lease, view.candidateId()));
     String expired = candidate.state() == CandidateState.SUBMITTED ? candidate.proposalId() : null;
     if (candidate.version() != view.candidateVersion()
@@ -785,12 +790,14 @@ public class DocumentCandidates {
             Integer.toString(view.candidateVersion()),
             Objects.toString(expired, "first"));
     String id = UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)).toString();
-    PreparedProposalBody body = approvals.stageWorkflowBody(lease, id, proposalContent(payload));
+    PreparedProposalBody body =
+        approvals.stageWorkflowBody(lease, id, proposalContent(payload, candidate.targetKey()));
     return new PreparedWorkflowReview(view, expired, body);
   }
 
+  /** 将已预备载荷的工作流候选正式冻结为待用户审批的提案。 */
   public ProposalSummary publishWorkflowReview(
-      ExecutionLease lease, DocumentWorkflowSource workflow, PreparedWorkflowReview staged) {
+      RunLease lease, DocumentWorkflowSource workflow, PreparedWorkflowReview staged) {
     CandidateView view = staged.candidate();
     CandidateDecision decision =
         request(
@@ -813,7 +820,7 @@ public class DocumentCandidates {
   }
 
   private boolean reviewable(
-      ExecutionLease lease, DocumentCandidate candidate, PreparedWorkflowReview staged) {
+      RunLease lease, DocumentCandidate candidate, PreparedWorkflowReview staged) {
     return candidate.state() == CandidateState.READY
         || (staged != null
             && candidate.state() == CandidateState.SUBMITTED
@@ -821,13 +828,15 @@ public class DocumentCandidates {
             && isExpired(lease, staged.expiredProposalId()));
   }
 
-  private boolean isExpired(ExecutionLease lease, String id) {
+  private boolean isExpired(RunLease lease, String id) {
     return id != null
         && ProposalStatus.EXPIRED.getCode().equals(approvals.inspect(lease.ownerId(), id).status());
   }
 
-  private static Object proposalContent(CandidatePayload payload) {
-    return payload.create() == null ? payload.edit() : payload.create();
+  private static ProposalContent proposalContent(CandidatePayload payload, String targetKey) {
+    return payload.create() != null
+        ? new DocumentCreateContent(payload.create())
+        : new DocumentEditContent(targetKey, payload.edit());
   }
 
   private static void requireWorkflowScope(
@@ -849,8 +858,8 @@ public class DocumentCandidates {
     throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
   }
 
-  public CandidateView invalidInput(
-      ExecutionLease lease, String call, Object input, DraftIssue issue) {
+  /** 记录参数级无效输入诊断并按需扣减修复预算。 */
+  public CandidateView invalidInput(RunLease lease, String call, Object input, DraftIssue issue) {
     return tasks.fenced(
         lease,
         () -> {
@@ -859,7 +868,9 @@ public class DocumentCandidates {
           if (replay.isPresent()) {
             return replay.get();
           }
-          boolean stopped = store.failures(lease, fingerprint) > 0 || store.repairs(lease) >= 6;
+          boolean stopped =
+              store.failures(lease, fingerprint) > 0
+                  || store.repairs(lease) >= DEFAULT_TARGET_REPAIRS;
           if (!stopped) {
             store.reserveRepair(lease);
           }
@@ -869,15 +880,21 @@ public class DocumentCandidates {
                   .status(status.getCode())
                   .issues(List.of(issue))
                   .warnings(List.of())
-                  .repairAttemptsRemaining(stopped ? 0 : Math.min(2, 6 - store.repairs(lease)))
+                  .repairAttemptsRemaining(
+                      stopped
+                          ? 0
+                          : Math.min(
+                              DEFAULT_CANDIDATE_REPAIRS,
+                              DEFAULT_TARGET_REPAIRS - store.repairs(lease)))
                   .build();
           record(lease, call, fingerprint, result);
           return result;
         });
   }
 
-  public CandidateDecision rejectRequestV2(
-      ExecutionLease lease, String call, Object input, DraftIssue issue) {
+  /** 拒绝不满足审批前置条件的请求并记录系统决策，不扣减候选修复预算。 */
+  public CandidateDecision rejectRequest(
+      RunLease lease, String call, Object input, DraftIssue issue) {
     return tasks.fenced(
         lease,
         () -> {
@@ -900,53 +917,28 @@ public class DocumentCandidates {
         });
   }
 
-  public CandidateDecision rejectRequest(
-      ExecutionLease lease, String call, Object input, DraftIssue issue) {
-    CandidateView diagnostic = invalidInput(lease, call, input, issue);
-    tasks.fenced(
-        lease,
-        () -> {
-          store.systemDecision(lease, call, JsonUtils.toJson(diagnostic));
-          return true;
-        });
-    return new CandidateDecision(null, diagnostic);
-  }
-
-  public Map<String, String> systemDecisions(ExecutionLease lease) {
+  /** 读取当前目标修订已记录的系统审批拒绝决策。 */
+  public Map<String, String> systemDecisions(RunLease lease) {
     return tasks.fenced(lease, () -> store.systemDecisions(lease));
   }
 
+  /** 返回知识正文草稿工具支持的全部能力描述。 */
   public Map<String, Object> capabilities() {
     return drafts.capabilities(null);
   }
 
+  /** 按节点家族返回知识正文草稿能力描述。 */
   public Map<String, Object> capabilities(String family) {
     return drafts.capabilities(family);
   }
 
-  public CandidateSettlement settlement(ExecutionLease lease) {
-    return tasks.fenced(
-        lease,
-        () -> {
-          List<DocumentCandidate> candidates = store.list(lease);
-          if (candidates.stream()
-              .anyMatch(
-                  value ->
-                      value.state() == CandidateState.STOPPED
-                          || value.state() == CandidateState.ABANDONED)) {
-            return new CandidateSettlement("incomplete", "文档候选已停止，目标尚未完成。");
-          }
-          if (candidates.stream().anyMatch(value -> value.state() == CandidateState.INVALID)) {
-            return new CandidateSettlement("needs_correction", "文档候选仍需修正。");
-          }
-          if (candidates.stream().anyMatch(value -> value.state() == CandidateState.READY)) {
-            return new CandidateSettlement("needs_approval", "文档候选已就绪，仍需请求批准。");
-          }
-          return new CandidateSettlement("clear", null);
-        });
+  /** 在围栏内列出当前目标修订的全部文档候选，供交付评估按权威证据判定。 */
+  public List<DocumentCandidate> listForGoal(RunLease lease) {
+    return tasks.fenced(lease, () -> store.list(lease));
   }
 
-  public void requireSettled(ExecutionLease lease) {
+  /** 校验当前目标下不存在未提交的悬空候选。 */
+  public void requireSettled(RunLease lease) {
     tasks.fenced(
         lease,
         () -> {
@@ -959,11 +951,11 @@ public class DocumentCandidates {
         });
   }
 
-  private DocumentCandidate require(ExecutionLease lease, String id) {
+  private DocumentCandidate require(RunLease lease, String id) {
     return store.find(lease, id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
   }
 
-  private void record(ExecutionLease lease, String call, String hash, CandidateView result) {
+  private void record(RunLease lease, String call, String hash, CandidateView result) {
     CandidateCall saved = new CandidateCall(hash, JsonUtils.toJson(result));
     store.record(lease, call, saved);
   }
@@ -971,17 +963,17 @@ public class DocumentCandidates {
   /**
    * 本次编译的稳定身份与调用指纹。
    *
-   * @param id      稳定候选身份
+   * @param id 稳定候选身份
    * @param version 候选当前版本
-   * @param hash    本调用输入指纹
+   * @param hash 本调用输入指纹
    */
   private record CandidateSeed(String id, int version, String hash) {}
 
   /**
    * 应用内部的一次无业务写编译结果。
    *
-   * @param payload  冻结的完整原生批准输入
-   * @param issues   可定位且有界的诊断
+   * @param payload 冻结的完整原生批准输入
+   * @param issues 可定位且有界的诊断
    * @param warnings 格式转换限制与告警
    */
   private record Prepared(

@@ -2,7 +2,7 @@ package com.donts.backend.agent.infrastructure.engine.contentedit;
 
 import com.donts.backend.agent.application.content.artifact.dto.ArtifactReport;
 import com.donts.backend.agent.application.model.TaskModelSelections;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.common.error.BusinessException;
@@ -49,7 +49,7 @@ public class ArtifactVisuals {
   /** PNG文件签名。 */
   private static final byte[] PNG = {(byte) 137, 80, 78, 71, 13, 10, 26, 10};
 
-  public List<ContentBlock> images(ExecutionLease lease, ArtifactReport report, int page) {
+  public List<ContentBlock> images(RunLease lease, ArtifactReport report, int page) {
     if (report.pages().isEmpty()) {
       return List.of();
     }

@@ -2,8 +2,13 @@ package com.donts.backend.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.donts.backend.agent.application.model.dto.ModelView;
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
+import com.donts.backend.agent.application.execution.TaskDelivery;
+import com.donts.backend.agent.application.execution.dto.EngineRunResult;
+import com.donts.backend.agent.application.material.port.TaskMaterialStore;
+import com.donts.backend.agent.application.task.dto.EnqueueTaskCommand;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.TaskStreamStore;
 import com.donts.backend.agent.infrastructure.execution.task.TaskQueueSignal;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import com.donts.backend.identity.api.IdentityApi;
@@ -13,6 +18,7 @@ import java.time.Duration;
 import java.util.HexFormat;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -21,11 +27,18 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** 专用 PG 验证真实任务提交与回滚的本进程唤醒。 */
+@EnabledIfEnvironmentVariable(
+    named = "TEST_DATABASE_URL",
+    matches = "jdbc:postgresql://127[.]0[.]0[.]1:[0-9]+/agent_test_[a-f0-9]+")
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.NONE,
     properties = {"backend.agent.worker-enabled=false", "backend.asset.enabled=false"})
 class AgentQueueSignalIT {
   @Autowired TaskStore tasks;
+  @Autowired ConversationStore conversations;
+  @Autowired TaskMaterialStore taskMaterials;
+  @Autowired TaskStreamStore streams;
+  @Autowired TaskDelivery taskDelivery;
   @Autowired com.donts.backend.agent.application.model.ModelProfiles modelProfiles;
   @Autowired IdentityApi identity;
   @Autowired com.donts.backend.knowledge.api.KnowledgeApi knowledge;
@@ -76,13 +89,18 @@ class AgentQueueSignalIT {
                 MessageDigest.getInstance("SHA-256")
                     .digest(token.getBytes(StandardCharsets.UTF_8)));
     SessionReference session = new SessionReference(owner, digest);
-    String conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
-    ModelView model =
-        new ModelView("contract-model", "deterministic-only", "contract-v1", true, "responses");
+    String conversation =
+        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
     TransactionTemplate tx = new TransactionTemplate(transactionManager);
     tx.executeWithoutResult(
         status -> {
-          tasks.enqueue(session, conversation, UUID.randomUUID().toString(), "rollback");
+          tasks.enqueue(
+              EnqueueTaskCommand.builder()
+                  .session(session)
+                  .conversationId(conversation)
+                  .operationId(UUID.randomUUID().toString())
+                  .goal("rollback")
+                  .build());
           try {
             assertThat(signal.await(Duration.ofMillis(10))).isFalse();
           } catch (InterruptedException e) {
@@ -91,7 +109,14 @@ class AgentQueueSignalIT {
           status.setRollbackOnly();
         });
     assertThat(signal.await(Duration.ofMillis(20))).isFalse();
-    var queued = tasks.enqueue(session, conversation, UUID.randomUUID().toString(), "commit");
+    var queued =
+        tasks.enqueue(
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(conversation)
+                .operationId(UUID.randomUUID().toString())
+                .goal("commit")
+                .build());
     assertThat(signal.await(Duration.ofSeconds(1))).isTrue();
     var lease = tasks.claim().orElseThrow();
     assertThat(tasks.claim()).isEmpty();
@@ -113,13 +138,13 @@ class AgentQueueSignalIT {
           executor.submit(
               () -> {
                 gate.await();
-                return tasks.saveMaterial(lease, oldMaterial);
+                return taskMaterials.saveMaterial(lease, oldMaterial);
               });
       var right =
           executor.submit(
               () -> {
                 gate.await();
-                return tasks.saveMaterial(lease, newMaterial);
+                return taskMaterials.saveMaterial(lease, newMaterial);
               });
       gate.countDown();
       var first = left.get(10, java.util.concurrent.TimeUnit.SECONDS);
@@ -128,7 +153,7 @@ class AgentQueueSignalIT {
       assertThat(first.metadata().revision()).isEqualTo(second.metadata().revision());
       assertThat(first.metadata().sha256()).isEqualTo(second.metadata().sha256());
     }
-    assertThat(tasks.materialViews(lease)).hasSize(1);
+    assertThat(taskMaterials.materialViews(lease)).hasSize(1);
     var pageDoc =
         knowledge.createDocument(
             owner,
@@ -203,7 +228,7 @@ class AgentQueueSignalIT {
             result ->
                 assertThat(result.getState())
                     .isNotEqualTo(io.agentscope.core.message.ToolResultState.ERROR));
-    assertThat(tasks.materialViews(lease)).hasSize(2);
+    assertThat(taskMaterials.materialViews(lease)).hasSize(2);
     for (int i = 0; i < 17; i++) {
       var doc =
           knowledge.createDocument(
@@ -213,7 +238,7 @@ class AgentQueueSignalIT {
               knowledge.parseMarkdown("body", java.util.List.of()).content(),
               null,
               null);
-      tasks.saveMaterial(lease, materials.freeze(owner, doc.id()));
+      taskMaterials.saveMaterial(lease, materials.freeze(owner, doc.id()));
     }
     var extraOne =
         knowledge.createDocument(
@@ -239,13 +264,13 @@ class AgentQueueSignalIT {
           executor.submit(
               () -> {
                 gate.await();
-                return tasks.saveMaterial(lease, candidateOne);
+                return taskMaterials.saveMaterial(lease, candidateOne);
               });
       var right =
           executor.submit(
               () -> {
                 gate.await();
-                return tasks.saveMaterial(lease, candidateTwo);
+                return taskMaterials.saveMaterial(lease, candidateTwo);
               });
       gate.countDown();
       int successes = 0;
@@ -263,13 +288,18 @@ class AgentQueueSignalIT {
       assertThat(successes).isEqualTo(1);
       assertThat(rejected).isEqualTo(1);
     }
-    assertThat(tasks.materialViews(lease)).hasSize(20);
+    assertThat(taskMaterials.materialViews(lease)).hasSize(20);
     tasks.finish(lease, null, "execution_interrupted");
     assertThat(signal.await(Duration.ofMillis(20))).isFalse();
     tasks.resume(session, queued.id(), UUID.randomUUID().toString(), 1);
     assertThat(signal.await(Duration.ofSeconds(1))).isTrue();
     var resumed = tasks.claim().orElseThrow();
-    tasks.finish(resumed, "completed", null);
+    tasks.finish(
+        resumed,
+        taskDelivery.assess(
+            tasks.loadRunInput(resumed),
+            new EngineRunResult.Completed("completed", java.util.List.of())),
+        null);
     var doc =
         knowledge.createDocument(
             owner,
@@ -280,16 +310,16 @@ class AgentQueueSignalIT {
             null);
     var editTask =
         tasks.enqueue(
-            session,
-            conversation,
-            UUID.randomUUID().toString(),
-            "change title",
-            com.donts.backend.agent.domain.task.model.TaskKind.AGENT,
-            java.util.List.of());
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(conversation)
+                .operationId(UUID.randomUUID().toString())
+                .goal("change title")
+                .build());
     assertThat(signal.await(Duration.ofSeconds(1))).isTrue();
     var editLease = tasks.claim().orElseThrow();
     var candidate =
-        documentCandidates.prepareV2(
+        documentCandidates.prepare(
             editLease,
             "queue-call",
             com.donts.backend.agent.application.content.dto.CandidateCommand.builder()
@@ -341,7 +371,7 @@ class AgentQueueSignalIT {
                         java.util.List.of(
                             new com.donts.backend.agent.application.task.dto.DeltaPart(
                                 "text", "late")));
-                tasks.appendDeltas(lastLease, batch);
+                streams.appendDeltas(lastLease, batch);
                 return null;
               });
       assertThat(ready.await(2, java.util.concurrent.TimeUnit.SECONDS)).isTrue();

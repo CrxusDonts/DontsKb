@@ -2,12 +2,15 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/features/agent/agent_controller.dart';
+import 'package:dontskb_client/features/agent/agent_goal_operation.dart';
 import 'package:dontskb_client/features/agent/agent_workflow.dart';
 
 class FakeApi extends ApiClient {
   FakeApi() : super(origin: Uri.parse('http://localhost'));
   final calls = <String>[];
+  final queries = <Map<String, dynamic>?>[];
   Object? lastBody;
+  String? lastPath;
   @override
   Future<Object?> get(
     String path, {
@@ -15,12 +18,30 @@ class FakeApi extends ApiClient {
     CancelToken? cancelToken,
   }) async {
     calls.add(path);
+    queries.add(query);
     if (path.endsWith('/snapshot')) {
       return {
         'conversation': {'id': 'c'},
+        'messages': const [],
+        'references': const [],
         'sequence': 0,
-        'tasks': [],
+        'tasks': const [],
       };
+    }
+    if (path.endsWith('/references')) {
+      return [
+        {
+          'ref': {
+            'refType': 'output',
+            'sourceTaskId': 't1',
+            'outputId': 'o1',
+            'version': 2,
+          },
+          'title': '访谈整理.md',
+          'versionLabel': 'v2',
+          'goalRevision': 1,
+        },
+      ];
     }
     if (path.endsWith('/model-profiles')) {
       return {
@@ -64,6 +85,7 @@ class FakeApi extends ApiClient {
     CancelToken? cancelToken,
   }) async {
     calls.add(path);
+    lastPath = path;
     lastBody = data;
     return {'revision': 4, 'selection': (data as Map)['selection']};
   }
@@ -76,6 +98,7 @@ class FakeApi extends ApiClient {
     CancelToken? cancelToken,
   }) async {
     calls.add(path);
+    lastPath = path;
     lastBody = data;
     throw const ApiException(message: 'offline');
   }
@@ -89,6 +112,7 @@ class RejectedTaskApi extends FakeApi {
     Map<String, dynamic>? query,
     CancelToken? cancelToken,
   }) async {
+    lastPath = path;
     lastBody = data;
     throw const ApiException(
       message: 'revision changed',
@@ -126,6 +150,8 @@ class DefaultModelAdmissionApi extends FakeApi {
     Map<String, dynamic>? query,
     CancelToken? cancelToken,
   }) async {
+    lastPath = path;
+    lastBody = data;
     final expected = (data as Map)['expectedSelectionRevision'];
     submittedRevisions.add(expected);
     if (expected != revision) {
@@ -136,7 +162,161 @@ class DefaultModelAdmissionApi extends FakeApi {
       );
     }
     if (revision == 0) revision = 1;
-    return {'id': 'task-${submittedRevisions.length}'};
+    final taskId = 'task-${submittedRevisions.length}';
+    return {
+      'resolution': 'task_created',
+      'userMessage': {
+        'id': 'msg-${submittedRevisions.length}',
+        'conversationId': 'c',
+        'role': 'user',
+        'kind': 'user_input',
+        'content': data['content'],
+        'linkedTaskId': taskId,
+        'references': const [],
+        'createdAt': '2026-11-24T10:00:00Z',
+      },
+      'assistantMessage': null,
+      'task': {'id': taskId, 'conversationId': 'c', 'goalRevision': 1},
+      'sequence': submittedRevisions.length,
+    };
+  }
+}
+
+class UnifiedMessageApi extends FakeApi {
+  final List<({String path, Map<String, dynamic> body})> posts = [];
+  List<Map<String, dynamic>> snapshotTasks = [
+    {
+      'id': 't-active',
+      'conversationId': 'c',
+      'goalRevision': 2,
+      'status': 'running',
+    },
+    {
+      'id': 't-blocked',
+      'conversationId': 'c',
+      'goalRevision': 3,
+      'status': 'blocked',
+    },
+  ];
+
+  @override
+  Future<Object?> get(
+    String path, {
+    Map<String, dynamic>? query,
+    CancelToken? cancelToken,
+  }) async {
+    if (path.endsWith('/snapshot')) {
+      return {
+        'conversation': {'id': 'c'},
+        'messages': const [],
+        'references': const [],
+        'sequence': 1,
+        'tasks': snapshotTasks,
+      };
+    }
+    return super.get(path, query: query, cancelToken: cancelToken);
+  }
+
+  @override
+  Future<Object?> post(
+    String path, {
+    Object? data,
+    Map<String, dynamic>? query,
+    CancelToken? cancelToken,
+  }) async {
+    final body = data is Map
+        ? Map<String, dynamic>.from(data)
+        : <String, dynamic>{};
+    posts.add((path: path, body: body));
+    final action = body['action'];
+    if (action == 'status_query' || body['content'] == '到哪了') {
+      return {
+        'resolution': 'replied',
+        'userMessage': {
+          'id': 'u-status',
+          'conversationId': 'c',
+          'role': 'user',
+          'kind': 'user_input',
+          'content': body['content'] ?? '查询当前进展',
+          'linkedTaskId': null,
+          'references': const [],
+          'createdAt': '2026-11-24T10:01:00Z',
+        },
+        'assistantMessage': {
+          'id': 'a-status',
+          'conversationId': 'c',
+          'role': 'assistant',
+          'kind': 'status_reply',
+          'content': '当前任务仍在执行中，已完成前两份访谈读取。',
+          'linkedTaskId': null,
+          'references': const [],
+          'createdAt': '2026-11-24T10:01:00Z',
+        },
+        'task': null,
+        'sequence': 2,
+      };
+    }
+    if (action == 'steer') {
+      snapshotTasks = [
+        {
+          'id': 't-active',
+          'conversationId': 'c',
+          'goalRevision': 3,
+          'status': 'running',
+        },
+        ...snapshotTasks.skip(1),
+      ];
+      return {
+        'resolution': 'task_steered',
+        'userMessage': {
+          'id': 'u-steer',
+          'conversationId': 'c',
+          'role': 'user',
+          'kind': 'user_input',
+          'content': body['content'],
+          'linkedTaskId': 't-active',
+          'references': const [],
+          'createdAt': '2026-11-24T10:02:00Z',
+        },
+        'assistantMessage': null,
+        'task': {'id': 't-active', 'conversationId': 'c', 'goalRevision': 3},
+        'sequence': 3,
+      };
+    }
+    if (action == 'resume') {
+      return {
+        'resolution': 'task_resumed',
+        'userMessage': {
+          'id': 'u-resume',
+          'conversationId': 'c',
+          'role': 'user',
+          'kind': 'user_input',
+          'content': '继续执行',
+          'linkedTaskId': 't-blocked',
+          'references': const [],
+          'createdAt': '2026-11-24T10:03:00Z',
+        },
+        'assistantMessage': null,
+        'task': {'id': 't-blocked', 'conversationId': 'c', 'goalRevision': 3},
+        'sequence': 4,
+      };
+    }
+    return {
+      'resolution': 'task_created',
+      'userMessage': {
+        'id': 'u-new',
+        'conversationId': 'c',
+        'role': 'user',
+        'kind': 'user_input',
+        'content': body['content'],
+        'linkedTaskId': 't-new',
+        'references': const [],
+        'createdAt': '2026-11-24T10:04:00Z',
+      },
+      'assistantMessage': null,
+      'task': {'id': 't-new', 'conversationId': 'c', 'goalRevision': 1},
+      'sequence': 5,
+    };
   }
 }
 
@@ -150,11 +330,76 @@ void main() {
       await controller.loadModels();
 
       expect(await controller.submit('第一条任务'), isTrue);
+      expect(api.lastPath, '/api/v1/agent/conversations/c/messages');
       expect(await controller.submit('同一会话的第二条任务'), isTrue);
       expect(api.submittedRevisions, [0, 1]);
       controller.dispose();
     },
   );
+
+  test('unified /messages handles standalone status reply, steer, resume, targetRef, and /references search', () async {
+    final api = UnifiedMessageApi();
+    final vm = AgentController(api);
+    await vm.select('c');
+    await vm.loadModels();
+
+    // 1. Standalone status reply ("到哪了") merges reply without creating a task.
+    String? createdTask;
+    expect(
+      await vm.submit('到哪了', onAcceptedTask: (id) => createdTask = id),
+      isTrue,
+    );
+    expect(createdTask, isNull);
+    expect(api.posts.last.path, '/api/v1/agent/conversations/c/messages');
+    expect(api.posts.last.body['action'], 'auto');
+    expect(api.posts.last.body['content'], '到哪了');
+    expect(vm.snapshot!.messages.map((m) => m['id']), ['u-status', 'a-status']);
+
+    // 2. Explicit steer routes through /conversations/c/messages with action: steer.
+    final steerOutcome = await vm.changeGoal(AgentGoalKind.steer, (
+      taskId: 't-active',
+      revision: 2,
+    ), '第三份先去掉');
+    expect(steerOutcome, AgentGoalOutcome.acknowledged);
+    expect(api.posts.last.path, '/api/v1/agent/conversations/c/messages');
+    expect(api.posts.last.body['action'], 'steer');
+    expect(api.posts.last.body['targetTaskId'], 't-active');
+    expect(api.posts.last.body['expectedGoalRevision'], 2);
+    expect(api.posts.last.body['content'], '第三份先去掉');
+
+    // 3. Resume routes through /conversations/c/messages with action: resume.
+    await vm.resumeTask({'id': 't-blocked', 'goalRevision': 3});
+    expect(api.posts.last.path, '/api/v1/agent/conversations/c/messages');
+    expect(api.posts.last.body['action'], 'resume');
+    expect(api.posts.last.body['targetTaskId'], 't-blocked');
+    expect(api.posts.last.body['expectedGoalRevision'], 3);
+
+    // 4. Versioned targetRef + rework submission.
+    const targetRef = {
+      'refType': 'output',
+      'sourceTaskId': 't-active',
+      'outputId': 'o1',
+      'version': 2,
+    };
+    expect(
+      await vm.submit('缩短到 800 字', targetRef: targetRef, rework: true),
+      isTrue,
+    );
+    expect(api.posts.last.body['targetRef'], targetRef);
+    expect(api.posts.last.body['rework'], isTrue);
+
+    // 5. Conversation references search.
+    final refs = await vm.searchReferences(
+      query: '访谈',
+      type: 'output',
+      limit: 20,
+    );
+    expect(refs.single['title'], '访谈整理.md');
+    expect(api.calls.last, '/api/v1/agent/conversations/c/references');
+    expect(api.queries.last, {'q': '访谈', 'type': 'output', 'limit': 20});
+
+    vm.dispose();
+  });
 
   test('workflow retries use exactly the frozen source and revision', () async {
     final api = FakeApi();
@@ -170,7 +415,7 @@ void main() {
       'sourceMode': 'provided_text',
       'providedText': '用户补充的正文',
     });
-    expect(submitted.containsKey('contextCaptureIds'), isFalse);
+    expect(submitted.containsKey('contextRefs'), isFalse);
     final callCount = api.calls.length;
     expect(
       await vm.submit('整理', workflow: const OrganizeCapture('capture', 8)),
@@ -213,7 +458,7 @@ void main() {
     vm.dispose();
   });
   test(
-    'submission retains selected context and original model revision on retry',
+    'submission retains typed contextRefs and original model revision on retry',
     () async {
       final api = FakeApi();
       final vm = AgentController(api);
@@ -227,8 +472,13 @@ void main() {
         skillIds: ['skill'],
       );
       final first = Map<String, dynamic>.from(api.lastBody as Map);
-      expect(first['contextDocumentIds'], ['d', 'd2']);
-      expect(first['contextCaptureIds'], ['c1']);
+      expect(first['content'], '问题');
+      expect(first['action'], 'auto');
+      expect(first['contextRefs'], [
+        {'refType': 'document', 'documentId': 'd', 'revision': 0},
+        {'refType': 'document', 'documentId': 'd2', 'revision': 0},
+        {'refType': 'capture', 'captureId': 'c1', 'revision': 0},
+      ]);
       expect(first['skillIds'], ['skill']);
       vm.conversationModel = {'revision': 99};
       await vm.submit(

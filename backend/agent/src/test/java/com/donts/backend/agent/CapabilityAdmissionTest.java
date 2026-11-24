@@ -9,7 +9,6 @@ import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.sandbox.port.SandboxAvailability;
 import com.donts.backend.agent.application.skill.AgentSkills;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
-import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.TaskToolCatalog;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.util.List;
@@ -33,11 +32,7 @@ class CapabilityAdmissionTest {
             connections,
             mock(ObjectProvider.class));
     admission.freeze(
-        new SessionReference("owner", "session"),
-        "task",
-        TaskKind.AGENT,
-        ExecutionInputs.empty(),
-        null);
+        new SessionReference("owner", "session"), "task", ExecutionInputs.empty(), null, List.of());
     verify(connections)
         .freeze(
             "owner",
@@ -72,16 +67,16 @@ class CapabilityAdmissionTest {
     admission.freeze(
         new SessionReference("owner", "session"),
         "task",
-        TaskKind.AGENT,
         ExecutionInputs.empty(),
-        "template");
+        "template",
+        List.of());
     ArgumentCaptor<CapabilitySnapshot> captured = ArgumentCaptor.forClass(CapabilitySnapshot.class);
     verify(store).insert(eq("owner"), captured.capture());
     assertThat(captured.getValue().toolNames())
-        .contains("execute")
+        .contains("execute", "open_reference")
         .doesNotContain("load_skill_through_path");
     var snapshot = captured.getValue();
-    assertThat(snapshot.toolContractVersion()).isEqualTo(2);
+    assertThat(snapshot.schemaVersion()).isEqualTo(CapabilitySnapshot.CURRENT_SCHEMA_VERSION);
     assertThat(snapshot.toolNames()).contains("revise_document_candidate");
     assertThat(snapshot.toolNames()).contains("discard_document_candidate");
     assertThat(snapshot.toolNames()).contains("read_execution_result");
@@ -100,8 +95,7 @@ class CapabilityAdmissionTest {
     legacyNames.remove("revise_document_candidate");
     legacyNames.remove("discard_document_candidate");
     legacyNames.remove("read_execution_result");
-    assertThatThrownBy(
-            () -> snapshot.toBuilder().toolContractVersion(1).toolNames(legacyNames).build())
+    assertThatThrownBy(() -> snapshot.toBuilder().schemaVersion(1).toolNames(legacyNames).build())
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(
             () -> TaskToolCatalog.expected(snapshot.toBuilder().toolNames(legacyNames).build()))

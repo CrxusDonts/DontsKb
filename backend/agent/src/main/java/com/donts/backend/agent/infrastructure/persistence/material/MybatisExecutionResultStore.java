@@ -2,34 +2,39 @@ package com.donts.backend.agent.infrastructure.persistence.material;
 
 import com.donts.backend.agent.application.material.dto.StoredExecutionResult;
 import com.donts.backend.agent.application.material.port.ExecutionResultStore;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskExecutionStore;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.identity.api.ExecutionIdentity;
+import java.time.Clock;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 在会话和租约围栏内访问不可变结果记录。 */
+/**
+ * 在会话和运行租约围栏内访问不可变只读执行结果记录。
+ */
 @Repository
 @RequiredArgsConstructor
 public class MybatisExecutionResultStore implements ExecutionResultStore {
-  /** 结果 SQL。 */
+  /** 执行结果表专属 Mapper。 */
   private final ExecutionResultMapper mapper;
 
-  /** 任务租约围栏。 */
-  private final TaskExecutionStore tasks;
+  /** 会话锁与运行租约围栏端口。 */
+  private final TaskFence taskFence;
 
-  /** 设备撤销状态。 */
+  /** 设备会话撤销状态权威查询入口。 */
   private final ExecutionIdentity identity;
 
-  /** 有效期使用可信时钟。 */
-  private final java.time.Clock clock;
+  /** 有效期校验使用的可信时钟。 */
+  private final Clock clock;
 
-  private void fence(ExecutionLease lease) {
-    tasks.remaining(lease);
+  private void assertFencedSession(RunLease lease) {
+    // 1. 先取得会话锁并校验当前运行租约与目标修订仍有效。
+    taskFence.assertActive(lease);
+    // 2. 复查发起任务的设备会话是否被撤销，避免失权设备继续读写结果。
     ExecutionIdentity.SessionReference session =
         new ExecutionIdentity.SessionReference(lease.ownerId(), lease.sessionDigest());
     if (!identity.isActive(session)) {
@@ -39,23 +44,23 @@ public class MybatisExecutionResultStore implements ExecutionResultStore {
 
   @Override
   @Transactional
-  public Optional<StoredExecutionResult> byCall(ExecutionLease lease, String callId) {
-    fence(lease);
+  public Optional<StoredExecutionResult> byCall(RunLease lease, String callId) {
+    assertFencedSession(lease);
     return Optional.ofNullable(mapper.byCall(lease, callId));
   }
 
   @Override
   @Transactional
-  public Optional<StoredExecutionResult> find(ExecutionLease lease, String ref) {
-    fence(lease);
+  public Optional<StoredExecutionResult> find(RunLease lease, String ref) {
+    assertFencedSession(lease);
     return Optional.ofNullable(mapper.find(lease, ref));
   }
 
   @Override
   @Transactional
   public StoredExecutionResult initializeChunkHashes(
-      ExecutionLease lease, StoredExecutionResult result, String hashes) {
-    fence(lease);
+      RunLease lease, StoredExecutionResult result, String hashes) {
+    assertFencedSession(lease);
     mapper.initializeChunkHashes(lease, result, hashes);
     StoredExecutionResult saved = mapper.find(lease, result.ref());
     if (saved == null
@@ -70,8 +75,8 @@ public class MybatisExecutionResultStore implements ExecutionResultStore {
 
   @Override
   @Transactional
-  public StoredExecutionResult insert(ExecutionLease lease, StoredExecutionResult result) {
-    fence(lease);
+  public StoredExecutionResult insert(RunLease lease, StoredExecutionResult result) {
+    assertFencedSession(lease);
     StoredExecutionResult existing = mapper.byCall(lease, result.callId());
     if (existing != null) {
       return existing;

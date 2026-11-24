@@ -6,31 +6,48 @@ import {
   DropdownMenuTrigger,
 } from '@dontskb/ui/kit/dropdown-menu';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
-import { Copy, Download, Ellipsis, FilePlus2, FileUp } from 'lucide-react';
+import { Check, Copy, Download, FilePenLine, FilePlus2, FileUp, RotateCcw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { downloadAssetById, triggerBytesDownload } from './previewers/file-loader';
 import type { PreviewLoadedPayload } from './previewers/preview-router';
 import type { WorkspaceOutputItem } from './workspace-types';
 
+export interface DownloadableCanvasItem {
+  id: string;
+  assetId: string;
+  fileName: string;
+  contentType: string;
+  size: number;
+  sha256?: string | null | undefined;
+  workspacePath: string;
+}
+
 export function OutputActionBar({
   output,
   loaded,
   onArticleAction,
+  onModifyOutput,
 }: {
-  output: WorkspaceOutputItem;
+  output: WorkspaceOutputItem | DownloadableCanvasItem;
   loaded: PreviewLoadedPayload | null;
   onArticleAction?: ((mode: 'create' | 'insert', output: WorkspaceOutputItem) => void) | undefined;
+  onModifyOutput?: ((output: WorkspaceOutputItem, rework?: boolean) => void) | undefined;
 }) {
   const [downloading, setDownloading] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [status, setStatus] = useState('');
 
   useEffect(() => {
     setStatus('');
+    setCopied(false);
   }, [output.id]);
 
   useEffect(() => {
     if (!status) return;
-    const timer = setTimeout(() => setStatus(''), 2500);
+    const timer = setTimeout(() => {
+      setStatus('');
+      setCopied(false);
+    }, 2500);
     return () => clearTimeout(timer);
   }, [status]);
 
@@ -61,32 +78,59 @@ export function OutputActionBar({
     const content = loaded?.text ?? output.workspacePath;
     try {
       await navigator.clipboard?.writeText(content);
+      setCopied(true);
       setStatus(loaded?.text ? '已复制内容' : '已复制路径');
     } catch {
+      setCopied(false);
       setStatus('复制失败，请重试');
     }
   }
 
+  const canWriteArticle = Boolean(onArticleAction && 'taskId' in output);
+  const canModifyOutput = Boolean(onModifyOutput && 'taskId' in output);
+
   return (
     <TooltipProvider>
-      <div
-        aria-label="产物操作"
-        className="flex shrink-0 flex-wrap items-center gap-1.5 border-t border-kb-line bg-kb-panel px-3 py-2"
-      >
-        <Button size="sm" variant="secondary" disabled={downloading} onClick={() => void handleDownload()}>
-          <Download aria-hidden />
-          下载
-        </Button>
+      <div aria-label="产物操作" className="flex shrink-0 items-center gap-1">
+        {status && (
+          <span
+            role="status"
+            className="sr-only @[520px]:not-sr-only @[520px]:text-[11.5px] @[520px]:text-kb-fg-muted"
+          >
+            {status}
+          </span>
+        )}
 
-        {onArticleAction && (
+        {canModifyOutput && onModifyOutput && 'taskId' in output && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button size="sm" variant="primary">
-                <FilePlus2 aria-hidden />
-                写入文章
+              <Button size="sm" variant="secondary" className="h-7 gap-1.5 rounded-kb-menu-item px-2.5 text-xs">
+                <FilePenLine aria-hidden className="size-3.5" />
+                <span>修改这版</span>
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => onModifyOutput(output, false)}>
+                <FilePenLine aria-hidden />
+                基于此版继续修改
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => onModifyOutput(output, true)}>
+                <RotateCcw aria-hidden />
+                质量返工重写
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+
+        {canWriteArticle && onArticleAction && 'taskId' in output && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" variant="primary" className="h-7 gap-1.5 rounded-kb-menu-item px-2.5 text-xs">
+                <FilePlus2 aria-hidden className="size-3.5" />
+                <span>写入文章</span>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
               <DropdownMenuItem onSelect={() => onArticleAction('create', output)}>
                 <FilePlus2 aria-hidden />
                 作为新文章草稿（进入审批）
@@ -99,25 +143,24 @@ export function OutputActionBar({
           </DropdownMenu>
         )}
 
-        <DropdownMenu>
-          <Tooltip content="更多产物操作">
-            <DropdownMenuTrigger asChild>
-              <IconButton size="sm" label="更多产物操作" icon={<Ellipsis aria-hidden />} />
-            </DropdownMenuTrigger>
-          </Tooltip>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={() => void handleCopy()}>
-              <Copy aria-hidden />
-              {loaded?.text ? '复制文本内容' : '复制工作区路径'}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <Tooltip content={copied ? '已复制' : loaded?.text ? '复制内容' : '复制路径'}>
+          <IconButton
+            size="sm"
+            label="复制"
+            icon={copied ? <Check aria-hidden className="text-kb-success" /> : <Copy aria-hidden />}
+            onClick={() => void handleCopy()}
+          />
+        </Tooltip>
 
-        {status && (
-          <span role="status" className="ml-auto text-xs text-kb-fg-muted">
-            {status}
-          </span>
-        )}
+        <Tooltip content="下载">
+          <IconButton
+            size="sm"
+            label="下载"
+            icon={<Download aria-hidden />}
+            disabled={downloading}
+            onClick={() => void handleDownload()}
+          />
+        </Tooltip>
       </div>
     </TooltipProvider>
   );

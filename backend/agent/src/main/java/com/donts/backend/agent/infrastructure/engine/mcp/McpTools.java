@@ -5,6 +5,7 @@ import com.donts.backend.agent.application.material.MaterialCards;
 import com.donts.backend.agent.application.material.dto.MaterialCard;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialView;
+import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.mcp.dto.McpCallStatus;
 import com.donts.backend.agent.application.mcp.dto.McpConnectionData;
 import com.donts.backend.agent.application.mcp.dto.McpDirectoryTool;
@@ -12,8 +13,8 @@ import com.donts.backend.agent.application.mcp.dto.McpScope;
 import com.donts.backend.agent.application.mcp.dto.McpToolRisk;
 import com.donts.backend.agent.application.mcp.dto.McpToolView;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.FencedTaskMaterials;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.infrastructure.engine.ToolSchemas;
 import com.donts.backend.agent.infrastructure.mcp.McpGateway;
 import com.donts.backend.agent.infrastructure.persistence.mcp.MybatisMcpConnectionStore;
@@ -68,9 +69,14 @@ public class McpTools {
   private final McpGateway gateway;
 
   /**
-   * 保存任务进度，并管理执行租约和预算。
+   * 校验当前运行租约与隔离围栏。
    */
-  private final FencedTaskMaterials tasks;
+  private final TaskFence fence;
+
+  /**
+   * 冻结材料持久化存储端口。
+   */
+  private final TaskMaterialStore materialStore;
 
   /**
    * 任务材料服务，负责冻结读取证据与有界内容。
@@ -89,15 +95,15 @@ public class McpTools {
     return (String) p.getInput().get(key);
   }
 
-  public Toolkit toolkit(ExecutionLease lease) {
+  public Toolkit toolkit(RunLease lease) {
     return attachTools(new Toolkit(), lease);
   }
 
-  public Toolkit attach(Toolkit toolkit, ExecutionLease lease) {
+  public Toolkit attach(Toolkit toolkit, RunLease lease) {
     return readScopes(lease).isEmpty() ? toolkit : attachTools(toolkit, lease);
   }
 
-  private Toolkit attachTools(Toolkit toolkit, ExecutionLease lease) {
+  private Toolkit attachTools(Toolkit toolkit, RunLease lease) {
     ToolBase.Builder listDefinition =
         ToolBase.builder()
             .name(LIST)
@@ -143,7 +149,7 @@ public class McpTools {
   }
 
   @SuppressWarnings("unchecked")
-  private ToolResultBlock query(ExecutionLease l, ToolCallParam p) {
+  private ToolResultBlock query(RunLease l, ToolCallParam p) {
     // 1. 限制参数与调用标识大小，在租约隔离范围内核对授权并登记稳定参数指纹。
     String connection = text(p, CONNECTION_ID),
         tool = text(p, TOOL),
@@ -159,7 +165,7 @@ public class McpTools {
     }
     Map<String, Object> input = JsonUtils.fromJson(args, Map.class);
     McpConnectionData c =
-        tasks.fenced(
+        fence.fenced(
             l,
             () -> {
               McpConnectionData value = connections.resolve(l, connection, tool);
@@ -188,7 +194,8 @@ public class McpTools {
                       .getBytes(StandardCharsets.UTF_8))
               .toString();
       // 2. 相同调用复用已冻结材料；真正外呼时仍再次检查连接授权。
-      Optional<MaterialContent> existing = tasks.material(l, MaterialView.EXTERNAL_PREFIX + id);
+      Optional<MaterialContent> existing =
+          materialStore.material(l, MaterialView.EXTERNAL_PREFIX + id);
       String output =
           existing.isPresent()
               ? materials.content(l.ownerId(), existing.get())
@@ -196,12 +203,12 @@ public class McpTools {
                   c,
                   entry,
                   param,
-                  () -> tasks.fenced(l, () -> connections.resolve(l, connection, tool)));
+                  () -> fence.fenced(l, () -> connections.resolve(l, connection, tool)));
       // 3. 外部结果冻结为证据后再记成功审计，远程文本不能改变任务权限。
       MaterialCard card = MaterialCards.mcp(c.name(), tool, output);
       MaterialContent saved =
           materials.external(l, id, "mcp:" + connection + "/" + tool, tool, output, card);
-      tasks.fenced(
+      fence.fenced(
           l,
           () -> {
             connections.resolve(l, connection, tool);
@@ -222,8 +229,8 @@ public class McpTools {
     }
   }
 
-  private List<McpDirectoryTool> directory(ExecutionLease l) {
-    return tasks.fenced(
+  private List<McpDirectoryTool> directory(RunLease l) {
+    return fence.fenced(
         l,
         () -> {
           ArrayList<McpDirectoryTool> result = new ArrayList<McpDirectoryTool>();
@@ -247,7 +254,7 @@ public class McpTools {
         });
   }
 
-  private List<McpScope> readScopes(ExecutionLease l) {
+  private List<McpScope> readScopes(RunLease l) {
     List<McpScope> scopes = connections.scopes(l);
     return scopes.stream()
         .filter(

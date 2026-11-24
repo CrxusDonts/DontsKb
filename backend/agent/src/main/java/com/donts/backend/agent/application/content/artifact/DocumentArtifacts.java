@@ -3,11 +3,11 @@ package com.donts.backend.agent.application.content.artifact;
 import com.donts.backend.agent.application.content.artifact.dto.*;
 import com.donts.backend.agent.application.content.artifact.port.*;
 import com.donts.backend.agent.application.content.dto.CandidatePendingException;
-import com.donts.backend.agent.application.content.dto.CandidateSettlement;
 import com.donts.backend.agent.application.content.dto.ModelReference;
 import com.donts.backend.agent.application.content.port.DocumentCandidateStore;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
+import com.donts.backend.agent.domain.task.model.ExecutionLimits;
 import com.donts.backend.asset.api.*;
 import com.donts.backend.common.error.*;
 import com.donts.backend.common.json.JsonUtils;
@@ -34,62 +34,46 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class DocumentArtifacts {
-  /**
-   * Tiptap 节点类型字段名。
-   */
+  /** Tiptap 节点类型字段名。 */
   private static final String FIELD_TYPE = "type";
 
-  /**
-   * Tiptap 节点属性字段名。
-   */
+  /** Tiptap 节点属性字段名。 */
   private static final String FIELD_ATTRS = "attrs";
 
-  /**
-   * 源码字段诊断路径指针。
-   */
+  /** 源码字段诊断路径指针。 */
   private static final String SOURCE_POINTER = "/source";
 
-  /**
-   * 作品引用字段诊断路径指针。
-   */
+  /** 作品引用字段诊断路径指针。 */
   private static final String ARTIFACT_REF_POINTER = "/artifactRef";
 
-  /**
-   * 幂等键复合分隔符。
-   */
+  /** 幂等键复合分隔符。 */
   private static final String KEY_DELIMITER = ":";
 
   /** PNG 扩展名常量。 */
   private static final String EXT_PNG = "png";
 
-  /**
-   * 保存作品状态和预算。
-   */
+  /** 默认单作品自动修复次数上限。 */
+  private static final int DEFAULT_CANDIDATE_REPAIRS = 2;
+
+  /** 默认单目标自动修复总次数上限。 */
+  private static final int DEFAULT_TARGET_REPAIRS = 6;
+
+  /** 保存作品状态和预算。 */
   private final DocumentArtifactStore store;
 
-  /**
-   * 校验任务目标、会话和租约。
-   */
+  /** 校验任务目标、会话和租约。 */
   private final TaskFence tasks;
 
-  /**
-   * 解析作品格式，不执行 HTML。
-   */
+  /** 解析作品格式，不执行 HTML。 */
   private final ArtifactSources sources;
 
-  /**
-   * 固定隔离渲染器。
-   */
+  /** 固定隔离渲染器。 */
   private final ArtifactRenderer renderer;
 
-  /**
-   * 按操作键幂等上传不可变附件。
-   */
+  /** 按操作键幂等上传不可变附件。 */
   private final ObjectProvider<AssetUploadApi> upload;
 
-  /**
-   * 与文章候选共用当前目标的六次修复预算。
-   */
+  /** 与文章候选共用当前目标的修复预算。 */
   private final DocumentCandidateStore repairs;
 
   private static AssetApi.AssetView upload(
@@ -116,7 +100,7 @@ public class DocumentArtifacts {
   }
 
   private static void validatePrevious(
-      ExecutionLease lease, DocumentArtifact old, ArtifactCommand command) {
+      int maxCandidateRepairs, DocumentArtifact old, ArtifactCommand command) {
     if (old != null
         && (command.expectedVersion() == null
             || command.expectedVersion() != old.version()
@@ -125,8 +109,7 @@ public class DocumentArtifacts {
             || old.state() == ArtifactState.ABANDONED
             || old.state() == ArtifactState.UNAVAILABLE
             || old.state() == ArtifactState.PREPARING
-            || old.version() - 1
-                >= (lease.policy() != null ? lease.policy().limits().candidateRepairs() : 2)
+            || old.version() - 1 >= maxCandidateRepairs
             || old.kind() != command.kind())) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
@@ -163,6 +146,7 @@ public class DocumentArtifacts {
         .toString();
   }
 
+  /** 计算源码文本的 SHA-256 十六进制摘要。 */
   public static String hash(String source) {
     try {
       return HexFormat.of()
@@ -217,21 +201,32 @@ public class DocumentArtifacts {
     return Map.of(FIELD_TYPE, EditorNodeType.HTML_EMBED.getCode(), FIELD_ATTRS, attrs);
   }
 
-  public Optional<DocumentArtifact> recordedV2(ExecutionLease lease, String call) {
+  /** 在围栏内按调用标识查询已记录的作品结果，供工具重放复用。 */
+  public Optional<DocumentArtifact> recorded(RunLease lease, String call) {
     return tasks.fenced(lease, () -> store.call(lease, call));
   }
 
-  public DocumentArtifact prepareV2(ExecutionLease lease, String call, ArtifactCommand command) {
-    return prepare(lease, call, command);
+  /** 使用默认修复预算准备或修订作品。 */
+  public DocumentArtifact prepare(RunLease lease, String call, ArtifactCommand command) {
+    return prepare(lease, call, command, null);
   }
 
-  private DocumentArtifact prepare(ExecutionLease lease, String call, ArtifactCommand command) {
+  /** 执行两阶段作品准备：围栏内预留 PREPARING -> 事务外校验/渲染/上传 -> 围栏内落终态并释放差额预算。 */
+  public DocumentArtifact prepare(
+      RunLease lease, String call, ArtifactCommand command, ExecutionLimits limits) {
+    int maxCandidateRepairs =
+        limits != null ? limits.candidateRepairs() : DEFAULT_CANDIDATE_REPAIRS;
+    int maxTargetRepairs = limits != null ? limits.targetRepairs() : DEFAULT_TARGET_REPAIRS;
     String hash = hash(JsonUtils.toCanonicalJson(command));
-    DocumentArtifact started = tasks.fenced(lease, () -> begin(lease, call, command, hash));
+    // 1. 围栏内登记 PREPARING 状态并预留字节与修复预算；命中幂等重放时直接返回。
+    DocumentArtifact started =
+        tasks.fenced(
+            lease, () -> begin(lease, call, command, hash, maxCandidateRepairs, maxTargetRepairs));
     DocumentArtifact work = started;
     if (work.state() != ArtifactState.PREPARING) {
       return work;
     }
+    // 2. 脱离数据库事务执行格式校验、隔离渲染与私有资产幂等上传，避免长耗时 I/O 占用连接。
     DocumentArtifact finished;
     try {
       AssetUploadApi uploader = upload.getIfAvailable();
@@ -274,6 +269,7 @@ public class DocumentArtifacts {
               .reservedBytes(work.uploadStarted() ? work.reservedBytes() : 0)
               .build();
     }
+    // 3. 重新进入租约围栏提交最终作品状态，并返还多预留的字节预算。
     DocumentArtifact result = finished;
     long held = work.reservedBytes();
     return tasks.fenced(
@@ -285,7 +281,7 @@ public class DocumentArtifacts {
         });
   }
 
-  private DocumentArtifact markUploading(ExecutionLease lease, DocumentArtifact started) {
+  private DocumentArtifact markUploading(RunLease lease, DocumentArtifact started) {
     DocumentArtifact uploading = started.toBuilder().uploadStarted(true).build();
     tasks.fenced(
         lease,
@@ -297,7 +293,7 @@ public class DocumentArtifacts {
   }
 
   private List<RenderedPage> renderArtifactPages(
-      ExecutionLease lease, ArtifactCommand command, ValidatedSource source, boolean renderHtml) {
+      RunLease lease, ArtifactCommand command, ValidatedSource source, boolean renderHtml) {
     if (command.kind() == ArtifactKind.HTML && !renderHtml) {
       return List.of();
     }
@@ -310,7 +306,7 @@ public class DocumentArtifacts {
   }
 
   private DocumentArtifact finishSourceUpload(
-      ExecutionLease lease,
+      RunLease lease,
       DocumentArtifact work,
       ArtifactCommand command,
       ValidatedSource source,
@@ -380,7 +376,7 @@ public class DocumentArtifacts {
   }
 
   private DocumentArtifact finishImageUpload(
-      ExecutionLease lease,
+      RunLease lease,
       DocumentArtifact uploading,
       ArtifactCommand command,
       ValidatedImage checked,
@@ -482,7 +478,12 @@ public class DocumentArtifacts {
   private record ValidatedImage(String mime, String extension, int width, int height) {}
 
   private DocumentArtifact begin(
-      ExecutionLease lease, String call, ArtifactCommand command, String hash) {
+      RunLease lease,
+      String call,
+      ArtifactCommand command,
+      String hash,
+      int maxCandidateRepairs,
+      int maxTargetRepairs) {
     Optional<DocumentArtifact> replay = store.call(lease, call);
     if (replay.isPresent()) {
       DocumentArtifact found = replay.get();
@@ -504,16 +505,15 @@ public class DocumentArtifacts {
             : store
                 .find(lease, command.artifactId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-    DocumentArtifact recovery = recover(lease, call, command, hash, old);
+    DocumentArtifact recovery = recover(lease, call, command, hash, old, maxTargetRepairs);
     if (recovery != null) {
       return recovery;
     }
-    validatePrevious(lease, old, command);
+    validatePrevious(maxCandidateRepairs, old, command);
     long reserve = reservation(command);
-    int targetLimit = lease.policy() != null ? lease.policy().limits().targetRepairs() : 6;
-    store.reserveV2(lease, reserve, old != null, targetLimit);
+    store.reserve(lease, reserve, old != null, maxTargetRepairs);
     if (old != null) {
-      repairs.reserveRepair(lease, targetLimit);
+      repairs.reserveRepair(lease, maxTargetRepairs);
     }
     DocumentArtifact work =
         DocumentArtifact.builder()
@@ -541,11 +541,12 @@ public class DocumentArtifacts {
   }
 
   private DocumentArtifact recover(
-      ExecutionLease lease,
+      RunLease lease,
       String call,
       ArtifactCommand command,
       String hash,
-      DocumentArtifact old) {
+      DocumentArtifact old,
+      int maxTargetRepairs) {
     if (old != null
         && command.expectedVersion() != null
         && command.expectedVersion() == old.version()
@@ -563,8 +564,7 @@ public class DocumentArtifacts {
         }
         long bytes = old.reservedBytes() == 0 ? reservation(command) : old.reservedBytes();
         if (old.reservedBytes() == 0) {
-          int targetLimit = lease.policy() != null ? lease.policy().limits().targetRepairs() : 6;
-          store.reserveV2(lease, bytes, false, targetLimit);
+          store.reserve(lease, bytes, false, maxTargetRepairs);
         }
         Map<String, String> calls = new LinkedHashMap<>(old.callHashes());
         calls.put(call, hash);
@@ -585,8 +585,9 @@ public class DocumentArtifacts {
     return null;
   }
 
+  /** 在围栏内按版本引用显式放弃未绑定的作品草稿，记录原因供交付评估审计。 */
   public DocumentArtifact discard(
-      ExecutionLease lease, String call, ModelReference reference, String reason) {
+      RunLease lease, String call, ModelReference reference, String reason) {
     return tasks.fenced(
         lease,
         () -> {
@@ -636,7 +637,8 @@ public class DocumentArtifacts {
         });
   }
 
-  public DocumentArtifact stopAfterNoProgress(ExecutionLease lease, String id, int version) {
+  /** 在连续无进展修复后将作品标记为 STOPPED，阻止继续消耗修复预算。 */
+  public DocumentArtifact stopAfterNoProgress(RunLease lease, String id, int version) {
     return tasks.fenced(
         lease,
         () -> {
@@ -652,7 +654,7 @@ public class DocumentArtifacts {
           }
           List<DraftIssue> issues = new ArrayList<>(current.issues());
           issues.add(
-              new DraftIssue("no_progress", "/source", "连续相同源码和诊断，已停止自动修正。", null, Map.of()));
+              new DraftIssue("no_progress", SOURCE_POINTER, "连续相同源码和诊断，已停止自动修正。", null, Map.of()));
           DocumentArtifact stopped =
               current.toBuilder().state(ArtifactState.STOPPED).issues(issues).build();
           store.save(stopped);
@@ -660,39 +662,20 @@ public class DocumentArtifacts {
         });
   }
 
-  public DocumentArtifact inspect(ExecutionLease lease, String id) {
+  /** 在围栏内查看单件作品的权威状态与诊断详情。 */
+  public DocumentArtifact inspect(RunLease lease, String id) {
     return tasks.fenced(
         lease,
         () -> store.find(lease, id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND)));
   }
 
-  public CandidateSettlement settlement(ExecutionLease lease) {
-    return tasks.fenced(
-        lease,
-        () -> {
-          List<DocumentArtifact> current = store.list(lease);
-          boolean hasBoundArtifact =
-              current.stream().anyMatch(value -> value.state() == ArtifactState.BOUND);
-          if (current.stream()
-              .anyMatch(
-                  value ->
-                      value.state() == ArtifactState.STOPPED
-                          || (value.state() == ArtifactState.ABANDONED && !hasBoundArtifact)
-                          || value.state() == ArtifactState.UNAVAILABLE
-                          || value.state() == ArtifactState.PREPARING)) {
-            return new CandidateSettlement("incomplete", "作品未完成或仍有待核实操作。");
-          }
-          if (current.stream().anyMatch(value -> value.state() == ArtifactState.INVALID)) {
-            return new CandidateSettlement("needs_correction", "作品仍需修正。");
-          }
-          if (current.stream().anyMatch(value -> value.state() == ArtifactState.READY)) {
-            return new CandidateSettlement("needs_approval", "作品尚未绑定已批准的文章。");
-          }
-          return new CandidateSettlement("clear", null);
-        });
+  /** 在围栏内列出当前目标修订的全部作品，供交付评估按证据统计。 */
+  public List<DocumentArtifact> listForGoal(RunLease lease) {
+    return tasks.fenced(lease, () -> store.list(lease));
   }
 
-  public void requireSettled(ExecutionLease lease) {
+  /** 校验当前目标下不存在未就绪或未绑定的悬空作品。 */
+  public void requireSettled(RunLease lease) {
     tasks.fenced(
         lease,
         () -> {
@@ -705,14 +688,17 @@ public class DocumentArtifacts {
         });
   }
 
-  public List<DocumentArtifact> ready(ExecutionLease lease) {
+  /** 列出当前目标下处于 READY 状态可供文章候选引用的作品。 */
+  public List<DocumentArtifact> ready(RunLease lease) {
     return store.list(lease).stream().filter(a -> a.state() == ArtifactState.READY).toList();
   }
 
-  public void link(ExecutionLease lease, String proposal, List<String> ids) {
+  /** 将已核实作品绑定至指定审批提案。 */
+  public void link(RunLease lease, String proposal, List<String> ids) {
     store.link(lease, proposal, ids);
   }
 
+  /** 查询绑定至指定审批提案的作品列表。 */
   public List<DocumentArtifact> proposal(String owner, String proposal) {
     return store.proposal(owner, proposal);
   }

@@ -6,9 +6,8 @@ import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.approval.ApprovalService;
 import com.donts.backend.agent.application.content.DocumentCandidates;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
-import com.donts.backend.agent.domain.task.model.TaskKind;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentReadTools;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.*;
@@ -32,7 +31,7 @@ import reactor.core.scheduler.Schedulers;
 
 class CandidateReadTest {
   final String doc = "11111111-1111-4111-8111-111111111111";
-  final TaskStore tasks = mock(TaskStore.class);
+  final TaskFence tasks = mock(TaskFence.class);
   final KnowledgeApi knowledge = mock(KnowledgeApi.class);
   final KnowledgeEditApi edits = mock(KnowledgeEditApi.class);
   final DocumentCandidateTest.MemoryStore store = new DocumentCandidateTest.MemoryStore();
@@ -54,13 +53,7 @@ class CandidateReadTest {
           tasks);
   final DocumentReadTools readTools =
       new DocumentReadTools(candidates, knowledge, tasks, Schedulers.immediate(), null);
-  final ExecutionLease lease =
-      ExecutionLease.builder()
-          .ownerId("owner")
-          .taskId("task")
-          .goalRevision(1)
-          .kind(TaskKind.AGENT)
-          .build();
+  final RunLease lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
 
   @BeforeEach
   void setup() {

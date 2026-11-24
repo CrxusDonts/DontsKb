@@ -103,8 +103,8 @@ def exercise(runtime,token,other,checks,pg,restart,real_e2b,key):
     assert runtime.sql(pg,"SELECT count(*) FROM agent_sandbox_runs WHERE task_id='"+plain['id']+"'")=='0'
     expected_budget=f"{caps['modelRequests']}/{caps['toolCalls']}/{caps['activeMillis']}"
     assert runtime.sql(pg,"SELECT agent_budget_limit('"+plain['id']+"','model')||'/'||agent_budget_limit('"+plain['id']+"','tools')||'/'||agent_budget_limit('"+plain['id']+"','millis')")==expected_budget
-    runtime.call('POST','/api/v1/agent/conversations/'+conv+'/tasks',token,{'operationId':str(uuid.uuid4()),'goal':'invalid field','sandbox':{'enabled':True,'forged':True}},400)
-    runtime.call('POST','/api/v1/agent/conversations/'+conv+'/tasks',token,{'operationId':str(uuid.uuid4()),'goal':'invalid inputs','executionInputs':{'enabled':True}},400)
+    runtime.post_message(token, conv, {'operationId': str(uuid.uuid4()), 'action': 'new_task', 'content': 'invalid field', 'sandbox': {'enabled': True, 'forged': True}}, 400)
+    runtime.post_message(token, conv, {'operationId': str(uuid.uuid4()), 'action': 'new_task', 'content': 'invalid inputs', 'executionInputs': {'enabled': True}}, 400)
     checks.append('real HTTP: ordinary answer completed with zero instances and configured '+expected_budget+' budgets; retired switch and forged execution inputs rejected')
     if not real_e2b:
         assert not caps['available']
@@ -119,10 +119,17 @@ def exercise(runtime,token,other,checks,pg,restart,real_e2b,key):
         doc=runtime.call('POST','/api/v1/documents',token,{'operationId':str(uuid.uuid4()),'title':'代码输入 '+str(value),'content':content(value)},201)
         conversation=runtime.call('POST','/api/v1/agent/conversations',token,{'operationId':str(uuid.uuid4())},201)['id']
         cfg={'value':value,'reuse':False}
-        body={'operationId':str(uuid.uuid4()),'goal':'请在离线代码沙箱编写并运行Python绘图脚本main.py：动态遍历inputs/下冻结文档材料（排除manifest.json）读取VALUE整数，用matplotlib绘制[0,VALUE,VALUE*2]折线并输出plot.png与result.json，然后发布工作区产物。SANDBOX_CODE:'+json.dumps(cfg),'contextDocumentIds':[doc['id']]}
-        task=runtime.call('POST','/api/v1/agent/conversations/'+conversation+'/tasks',token,body,202)
-        assert runtime.call('POST','/api/v1/agent/conversations/'+conversation+'/tasks',token,body,202)['id']==task['id']
-        runtime.call('POST','/api/v1/agent/conversations/'+conversation+'/tasks',token,{**body,'goal':body['goal']+'changed'},409)
+        body = {
+            'operationId': str(uuid.uuid4()),
+            'action': 'new_task',
+            'content': '请在离线代码沙箱编写并运行Python绘图脚本main.py：动态遍历inputs/下冻结文档材料（排除manifest.json）读取VALUE整数，用matplotlib绘制[0,VALUE,VALUE*2]折线并输出plot.png与result.json，然后发布工作区产物。SANDBOX_CODE:' + json.dumps(cfg),
+            'contextRefs': [{'refType': 'document', 'documentId': doc['id'], 'revision': doc['revision']}],
+        }
+        accepted = runtime.post_message(token, conversation, body)
+        assert accepted['resolution'] == 'task_created' and accepted['task'] is not None
+        task = accepted['task']
+        assert runtime.post_message(token, conversation, body)['task']['id'] == task['id']
+        runtime.post_message(token, conversation, {**body, 'content': body['content'] + 'changed'}, 409)
         done=runtime.task(token,conversation,task['id'],'completed',timeout=240)
         assert runtime.sql(pg,"SELECT agent_budget_limit('"+task['id']+"','model')||'/'||agent_budget_limit('"+task['id']+"','tools')||'/'||agent_budget_limit('"+task['id']+"','millis')")==expected_budget
         row=json.loads(runtime.sql(pg,"SELECT payload::text FROM agent_sandbox_runs WHERE task_id='"+task['id']+"' ORDER BY created_at DESC LIMIT 1"))
@@ -165,12 +172,12 @@ def exercise(runtime,token,other,checks,pg,restart,real_e2b,key):
     if not runtime.real_model:
         def waiting_task(label):
             conversation=runtime.call('POST','/api/v1/agent/conversations',token,{'operationId':str(uuid.uuid4())},201)['id']
-            task=runtime.call('POST','/api/v1/agent/conversations/'+conversation+'/tasks',token,{'operationId':str(uuid.uuid4()),'goal':'SANDBOX_WAIT '+label},202)
+            task = runtime.submit(token, conversation, 'SANDBOX_WAIT ' + label)
             remote=until(lambda:runtime.sql(pg,"SELECT payload->>'remoteId' FROM agent_sandbox_runs WHERE task_id='"+task['id']+"' AND status='running'"),timeout=60)
             until(lambda:runtime.sql(pg,"SELECT count(*) FROM agent_sandbox_commands WHERE task_id='"+task['id']+"' AND state='dispatched'")=='1',timeout=45)
             return conversation,task,remote
         restore_conv=runtime.call('POST','/api/v1/agent/conversations',token,{'operationId':str(uuid.uuid4())},201)['id']
-        restore_task=runtime.call('POST','/api/v1/agent/conversations/'+restore_conv+'/tasks',token,{'operationId':str(uuid.uuid4()),'goal':'SANDBOX_RESTORE 删除helper.py、重命名requirements.txt并保存marker后等待显式继续。'},202)
+        restore_task = runtime.submit(token, restore_conv, 'SANDBOX_RESTORE 删除helper.py、重命名requirements.txt并保存marker后等待显式继续。')
         until(lambda:getattr(runtime.sandbox_model,'sandbox_restore_waiting',False),timeout=120)
         assert runtime.sql(pg,"SELECT count(*) FROM agent_workspace_checkpoints WHERE task_id='"+restore_task['id']+"' AND operation_id='after:restore-marker' AND state='saved'")=='1'
         restart(True)
@@ -181,7 +188,13 @@ def exercise(runtime,token,other,checks,pg,restart,real_e2b,key):
         until(lambda:remote_absent(key,old_remote['remoteId']),timeout=60)
         until(lambda:runtime.sql(pg,"SELECT status FROM agent_sandbox_runs WHERE id='"+old_remote['id']+"'")=='closed',timeout=30)
         runtime.sandbox_model.sandbox_restore_resumed=True
-        runtime.call('POST','/api/v1/agent/tasks/'+restore_task['id']+'/resume',token,{'operationId':str(uuid.uuid4()),'baseRevision':restored['goalRevision']})
+        resumed_msg = runtime.post_message(token, restore_conv, {
+            'operationId': str(uuid.uuid4()),
+            'action': 'resume',
+            'targetTaskId': restore_task['id'],
+            'expectedGoalRevision': restored['goalRevision'],
+        })
+        assert resumed_msg['resolution'] == 'task_resumed' and resumed_msg['task']['id'] == restore_task['id']
         resumed=runtime.task(token,restore_conv,restore_task['id'],'completed',timeout=150)
         assert resumed['sandbox']['executionStatus']=='succeeded'
         restored_run=json.loads(runtime.sql(pg,"SELECT payload::text FROM agent_sandbox_runs WHERE task_id='"+restore_task['id']+"' ORDER BY created_at DESC,id DESC LIMIT 1"))
@@ -212,7 +225,11 @@ def exercise(runtime,token,other,checks,pg,restart,real_e2b,key):
     with urllib.request.urlopen(request,timeout=20) as stream:
         for line in stream:
             if line.startswith(b'data:'):
-                event=json.loads(line[5:]);events.append(event)
+                event=json.loads(line[5:])
+                if 'kind' not in event:
+                    continue
+                assert event['schemaVersion']==2, event
+                events.append(event)
                 if event['kind']=='result' and event['payload']['task']['status']=='completed':break
     assert {'sandbox_state','workspace_checkpointed'}<={e['kind'] for e in events}
     assert all(a['sequence']<b['sequence'] for a,b in zip(events,events[1:]))

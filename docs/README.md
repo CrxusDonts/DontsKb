@@ -43,6 +43,8 @@
 
 ## 设计背景与历史验收
 
+[通用 Agent 会话与执行设计提案（2026-11-24）](superpowers/specs/2026-11-24-agent-conversation-execution-design.md) 描述跨轮引用、任务引导、故障恢复、部分交付与跨业务验收。
+
 实施中：[Agent 工具、执行策略与交互统一改造（2026-11-15）](superpowers/specs/2026-11-15-agent-tools-execution-interaction-design.md)及[实施计划](superpowers/plans/2026-11-15-agent-tools-execution-interaction.md)。方案覆盖能力目录、宽松执行策略、工作集、性能、多模型与设置交互，以及博客一级入口；模型选择按请求边界生效，不锁定整项任务。当前证据见[首批切片](superpowers/reports/2026-11-15-agent-tools-first-slices.md)、[第二批切片](superpowers/reports/2026-11-15-agent-tools-second-slices.md)、[第三批切片](superpowers/reports/2026-11-15-agent-tools-third-slices.md)、[第四批切片](superpowers/reports/2026-11-15-agent-tools-fourth-slices.md)和[官方2.0.5最终验收](superpowers/reports/2026-11-15-agent-tools-official-205.md)，其余仍在实施；不能把目标状态当成当前能力。
 
 - [Agent 当前逻辑收敛与验收](superpowers/reports/2026-11-15-agent-current-only-cleanup.md)

@@ -5,7 +5,9 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.approval.ApprovalService;
+import com.donts.backend.agent.application.approval.ProposalDecisions;
 import com.donts.backend.agent.application.approval.dto.OperationReceipt;
+import com.donts.backend.agent.application.approval.dto.PrepareProposalCommand;
 import com.donts.backend.agent.application.approval.dto.ProposalKind;
 import com.donts.backend.agent.application.approval.dto.ProposalResolution;
 import com.donts.backend.agent.application.approval.dto.ProposalStatus;
@@ -13,10 +15,10 @@ import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.approval.dto.UserInputAnswer;
 import com.donts.backend.agent.application.approval.dto.UserInputContent;
 import com.donts.backend.agent.application.approval.dto.UserInputOption;
+import com.donts.backend.agent.application.approval.dto.UserInputProposalContent;
 import com.donts.backend.agent.application.approval.dto.UserInputQuestion;
 import com.donts.backend.agent.application.approval.dto.UserInputResponse;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
-import com.donts.backend.agent.application.capability.port.CapabilityStore;
 import com.donts.backend.agent.application.capture.port.CaptureGrantStore;
 import com.donts.backend.agent.application.content.DocumentCandidates;
 import com.donts.backend.agent.application.content.ModelReferences;
@@ -24,15 +26,19 @@ import com.donts.backend.agent.application.content.artifact.BlockSources;
 import com.donts.backend.agent.application.content.artifact.DocumentArtifacts;
 import com.donts.backend.agent.application.content.artifact.ModelArtifactReferences;
 import com.donts.backend.agent.application.content.artifact.port.DocumentArtifactStore;
-import com.donts.backend.agent.application.content.dto.CandidateSettlement;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
+import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.execution.dto.ExecutionItem;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemDetail;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemKind;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemStatus;
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
+import com.donts.backend.agent.application.execution.tool.ToolDispatcher;
 import com.donts.backend.agent.application.material.ExecutionResults;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.MaterialContentReader;
+import com.donts.backend.agent.application.material.port.TaskMaterialStore;
+import com.donts.backend.agent.application.mcp.port.ExternalActionStore;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.model.TaskModelSelections;
@@ -41,15 +47,16 @@ import com.donts.backend.agent.application.model.dto.ModelRequestBinding;
 import com.donts.backend.agent.application.model.dto.ModelView;
 import com.donts.backend.agent.application.task.CorrectionProgress;
 import com.donts.backend.agent.application.task.dto.*;
+import com.donts.backend.agent.application.task.port.StreamSink;
+import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.application.task.port.TaskFence;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.TaskStreamStore;
 import com.donts.backend.agent.domain.task.model.ExecutionLimits;
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
-import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.AgentScopeEngine;
+import com.donts.backend.agent.infrastructure.engine.AgentScopeToolBridge;
 import com.donts.backend.agent.infrastructure.engine.approval.UserInputTools;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
-import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalRequiredException;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
 import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactVisuals;
@@ -60,7 +67,6 @@ import com.donts.backend.agent.infrastructure.engine.context.ResultReadTool;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
-import com.donts.backend.agent.infrastructure.engine.model.AgentModelProperties;
 import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
 import com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution;
 import com.donts.backend.agent.infrastructure.engine.tavily.TavilyTools;
@@ -71,8 +77,9 @@ import com.donts.backend.agent.infrastructure.persistence.approval.ApprovalMappe
 import com.donts.backend.agent.infrastructure.persistence.approval.MybatisApprovalStore;
 import com.donts.backend.agent.infrastructure.persistence.approval.ProposalRow;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
+import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMapper;
 import com.donts.backend.agent.infrastructure.persistence.execution.ExecutionItemRow;
-import com.donts.backend.agent.infrastructure.persistence.task.AgentMapper;
+import com.donts.backend.agent.infrastructure.persistence.task.TaskMapper;
 import com.donts.backend.agent.infrastructure.persistence.task.TaskRow;
 import com.donts.backend.capture.api.CaptureAgentApi;
 import com.donts.backend.common.error.BusinessException;
@@ -93,6 +100,7 @@ import io.agentscope.core.model.GenerateOptions;
 import io.agentscope.core.model.Model;
 import io.agentscope.core.model.ToolSchema;
 import io.agentscope.core.state.InMemoryAgentStateStore;
+import io.agentscope.core.tool.SchemaOnlyTool;
 import io.agentscope.core.tool.Toolkit;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -107,31 +115,26 @@ import reactor.core.publisher.Flux;
 import reactor.core.scheduler.Schedulers;
 
 class UserInputHitlTest {
-  private static final ExecutionLease LEASE =
-      ExecutionLease.builder()
+  private static final RunLease LEASE =
+      RunLease.builder()
           .runId("run-hitl")
           .taskId("task-hitl")
           .conversationId("conv-hitl")
           .ownerId("owner")
           .sessionDigest("sess-digest")
           .fencing(1)
-          .goal("整理系统方案文档")
           .goalRevision(1)
+          .build();
+
+  private static final ExecutionPolicySnapshot POLICY =
+      ExecutionPolicySnapshot.builder()
+          .ownerId("owner")
+          .taskId("task-hitl")
+          .budgetEpoch(1)
+          .limits(ExecutionLimits.defaults())
           .modelId("m")
           .modelVersion("v1")
-          .history(HistoryWindow.freeze(List.of()))
-          .kind(TaskKind.AGENT)
-          .previousOutput("")
-          .policy(
-              ExecutionPolicySnapshot.builder()
-                  .ownerId("owner")
-                  .taskId("task-hitl")
-                  .budgetEpoch(1)
-                  .limits(ExecutionLimits.defaults())
-                  .modelId("m")
-                  .modelVersion("v1")
-                  .initialOptions(ModelExecutionOptions.defaults())
-                  .build())
+          .initialOptions(ModelExecutionOptions.defaults())
           .build();
 
   private static String sha256(String data) {
@@ -190,9 +193,14 @@ class UserInputHitlTest {
 
   @Test
   void askUserSuspendsOnValidCallRecoveringFromInvalidArgsAndResumesAfterUserResponse() {
-    TaskStore tasks = mock(TaskStore.class);
-    when(tasks.remaining(any())).thenReturn(new ExecutionBudgetRemaining(600_000, 128));
-    doAnswer(inv -> ((Supplier<?>) inv.getArgument(1)).get()).when(tasks).fenced(eq(LEASE), any());
+    TaskFence fence = mock(TaskFence.class);
+    TaskBudgetStore budgets = mock(TaskBudgetStore.class);
+    TaskStreamStore streams = mock(TaskStreamStore.class);
+    ExecutionHistoryStore history = mock(ExecutionHistoryStore.class);
+    TaskMaterialStore materialStore = mock(TaskMaterialStore.class);
+    when(budgets.remaining(any())).thenReturn(new ExecutionBudgetRemaining(600_000, 128));
+    when(materialStore.materialViews(LEASE)).thenReturn(List.of());
+    doAnswer(inv -> ((Supplier<?>) inv.getArgument(1)).get()).when(fence).fenced(eq(LEASE), any());
 
     List<ExecutionItemDetail> recordedItems = new ArrayList<>();
     doAnswer(
@@ -200,17 +208,17 @@ class UserInputHitlTest {
               recordedItems.add(inv.getArgument(1));
               return null;
             })
-        .when(tasks)
+        .when(history)
         .toolExecution(eq(LEASE), any());
 
     // Stateful in-memory ApprovalStore capturing prepared user_input proposal and response
     AtomicReference<ProposalRow> storedProposal = new AtomicReference<>();
     ApprovalStore approvalStore = mock(ApprovalStore.class);
-    when(approvalStore.prepareUserInput(eq(LEASE), anyString(), any()))
+    when(approvalStore.prepare(any(PrepareProposalCommand.class)))
         .thenAnswer(
             inv -> {
-              String callId = inv.getArgument(1);
-              UserInputContent content = inv.getArgument(2);
+              PrepareProposalCommand command = inv.getArgument(0);
+              UserInputContent content = ((UserInputProposalContent) command.content()).prompt();
               String body = JsonUtils.toJson(content);
               ProposalRow row = new ProposalRow();
               row.setId("prop-hitl-1");
@@ -218,11 +226,11 @@ class UserInputHitlTest {
               row.setOwnerId(LEASE.ownerId());
               row.setRunId(LEASE.runId());
               row.setGoalRevision(LEASE.goalRevision());
-              row.setCallId(callId);
+              row.setCallId(command.callId());
               row.setKind(ProposalKind.USER_INPUT.getCode());
               row.setTargetId("prop-hitl-1");
               row.setBaseRevision(0);
-              row.setSummary("向用户确认：" + content.title());
+              row.setSummary(command.summary());
               row.setDigest(sha256(body));
               row.setStatus(ProposalStatus.PENDING.getCode());
               row.setBody(body);
@@ -257,20 +265,28 @@ class UserInputHitlTest {
             });
 
     DocumentCandidates docCandidates = mock(DocumentCandidates.class);
-    when(docCandidates.settlement(any())).thenReturn(new CandidateSettlement("clear", null));
     when(docCandidates.systemDecisions(any())).thenReturn(Map.of());
 
     ApprovalService approvalService =
-        new ApprovalService(approvalStore, mock(), mock(), mock(), tasks, mock());
+        new ApprovalService(approvalStore, mock(), mock(), mock(), mock(), fence, mock());
     UserInputTools userInputTools =
         new UserInputTools(approvalService, approvalStore, Schedulers.immediate());
 
-    CapabilityStore capabilityStore = mock(CapabilityStore.class);
     CapabilitySnapshot snapshot =
         PromptFixtures.snapshot(Set.of(), false, false, false).toBuilder()
             .taskId("task-hitl")
             .build();
-    when(capabilityStore.find("owner", "task-hitl")).thenReturn(Optional.of(snapshot));
+    RunInput runInput =
+        RunInput.builder()
+            .lease(LEASE)
+            .goal("整理系统方案文档")
+            .modelId("m")
+            .modelVersion("v1")
+            .history(HistoryWindow.freeze(List.of()))
+            .previousOutput("")
+            .policy(POLICY)
+            .capabilities(snapshot)
+            .build();
 
     AgentModelFactory factory = mock(AgentModelFactory.class);
     AtomicInteger turn = new AtomicInteger();
@@ -410,45 +426,61 @@ class UserInputHitlTest {
     CandidateTools candidates =
         new CandidateTools(
             new DocumentReadTools(
-                docCandidates, mock(KnowledgeApi.class), tasks, Schedulers.immediate(), null),
+                docCandidates, mock(KnowledgeApi.class), fence, Schedulers.immediate(), null),
             docCandidates,
             mock(ModelReferences.class),
-            tasks,
+            fence,
             Schedulers.immediate(),
             mock(ModelArtifactReferences.class),
             mock(CorrectionProgress.class),
             ModelToolCallFixtures.memory());
     BlockSources blockSources = mock(BlockSources.class);
     DocumentArtifacts docArtifacts = mock(DocumentArtifacts.class);
-    when(docArtifacts.settlement(any())).thenReturn(new CandidateSettlement("clear", null));
     ArtifactTools artifacts =
         new ArtifactTools(
-            new BlockSourceTool(blockSources, tasks, Schedulers.immediate()),
+            new BlockSourceTool(blockSources, fence, Schedulers.immediate()),
             docArtifacts,
             blockSources,
             mock(MaterialContentReader.class),
-            tasks,
+            fence,
+            materialStore,
             Schedulers.immediate(),
             mock(ArtifactVisuals.class),
             mock(ModelReferences.class),
             mock(CorrectionProgress.class),
             ModelToolCallFixtures.memory());
 
+    ToolDispatcher dispatcher = mock(ToolDispatcher.class);
+    when(dispatcher.registeredNames()).thenReturn(Set.of());
+    AgentScopeToolBridge bridge = mock(AgentScopeToolBridge.class);
+    doAnswer(
+            inv -> {
+              Toolkit tk = inv.getArgument(0);
+              tk.registerTool(
+                  new SchemaOnlyTool(
+                      "open_reference",
+                      "fixture",
+                      Map.of("type", "object", "properties", Map.of())));
+              return null;
+            })
+        .when(bridge)
+        .attach(any(), any(), any(), any(), any(), any());
+
     AgentScopeEngine engine =
         new AgentScopeEngine(
-            new AgentModelProperties(),
             memory,
             new KnowledgeTools(mock(KnowledgeSearchApi.class), materials, Schedulers.immediate()),
             new McpTools(
                 mock(McpConnectionStore.class),
                 mock(McpGateway.class),
-                tasks,
+                fence,
+                materialStore,
                 materials,
                 Schedulers.immediate()),
             new McpActionTools(
                 mock(McpConnectionStore.class),
                 mock(McpGateway.class),
-                tasks,
+                fence,
                 approvalService,
                 Schedulers.immediate()),
             candidates,
@@ -458,21 +490,34 @@ class UserInputHitlTest {
             tavily,
             new ApprovalResumption(approvalStore),
             new InMemoryAgentStateStore(),
-            tasks,
+            fence,
+            budgets,
+            streams,
+            history,
+            materialStore,
             Schedulers.immediate(),
             factory,
             mock(SandboxExecution.class),
-            capabilityStore,
             selections,
             new AgentModelGate(),
             null,
             new ResultReadTool(mock(ExecutionResults.class), Schedulers.immediate()),
             null,
-            userInputTools);
+            userInputTools,
+            dispatcher,
+            bridge);
 
-    // Run 1: suspends cleanly with ApprovalRequiredException and records waiting_confirmation trace
-    assertThatThrownBy(() -> engine.execute(LEASE, ignored -> {}, () -> true))
-        .isInstanceOf(ApprovalRequiredException.class);
+    // Run 1: suspends cleanly with PausedForDecision and records waiting_confirmation trace
+    EngineRunResult first =
+        engine.execute(
+            runInput, mock(StreamSink.class), () -> true, CurrentEngineFixtures.completeDelivery());
+    assertThat(first)
+        .isInstanceOfSatisfying(
+            EngineRunResult.PausedForDecision.class,
+            paused -> {
+              assertThat(paused.proposalId()).isEqualTo("prop-hitl-1");
+              assertThat(paused.proposalKind()).isEqualTo("user_input");
+            });
     assertThat(storedProposal.get()).isNotNull();
     assertThat(storedProposal.get().getKind()).isEqualTo("user_input");
     assertThat(recordedItems)
@@ -486,8 +531,10 @@ class UserInputHitlTest {
             });
 
     // Calling resume BEFORE user responds remains paused cleanly
-    assertThatThrownBy(() -> engine.execute(LEASE, ignored -> {}, () -> true))
-        .isInstanceOf(ApprovalRequiredException.class);
+    EngineRunResult stillPaused =
+        engine.execute(
+            runInput, mock(StreamSink.class), () -> true, CurrentEngineFixtures.completeDelivery());
+    assertThat(stillPaused).isInstanceOf(EngineRunResult.PausedForDecision.class);
 
     // Simulate user responding to the proposal
     ProposalRow pending = storedProposal.get();
@@ -510,14 +557,20 @@ class UserInputHitlTest {
     pending.setResponse(JsonUtils.toJson(userResponse));
 
     // Run 2: resumes checkpoint, injects answer into ReAct loop, and completes task
-    AgentExecutionOutcome outcome = engine.execute(LEASE, ignored -> {}, () -> true);
-    assertThat(outcome.answer()).isEqualTo("已按文档+架构图方案完成");
+    EngineRunResult outcome =
+        engine.execute(
+            runInput, mock(StreamSink.class), () -> true, CurrentEngineFixtures.completeDelivery());
+    assertThat(outcome)
+        .isInstanceOfSatisfying(
+            EngineRunResult.Completed.class,
+            done -> assertThat(done.candidateAnswer()).isEqualTo("已按文档+架构图方案完成"));
   }
 
   @Test
   void respondUserInputEnforcesValidationIdempotencyAndConfirmConflict() {
     ApprovalMapper mapper = mock(ApprovalMapper.class);
-    AgentMapper agents = mock(AgentMapper.class);
+    TaskMapper tasks = mock(TaskMapper.class);
+    ConversationMapper conversations = mock(ConversationMapper.class);
     ConversationEvents events = mock(ConversationEvents.class);
     ExecutionIdentity identity = mock(ExecutionIdentity.class);
     TaskQueueSignal queueSignal = mock(TaskQueueSignal.class);
@@ -525,25 +578,30 @@ class UserInputHitlTest {
     TaskFence fence =
         new TaskFence() {
           @Override
-          public <T> T fenced(ExecutionLease lease, Supplier<T> action) {
+          public <T> T fenced(RunLease lease, Supplier<T> action) {
             return action.get();
           }
+
+          @Override
+          public void assertActive(RunLease lease) {}
         };
 
     MybatisApprovalStore store =
         new MybatisApprovalStore(
+            mapper, tasks, conversations, events, fence, mock(ObjectProvider.class));
+    store.setTaskQueueSignal(queueSignal);
+
+    ProposalDecisions decisions =
+        new ProposalDecisions(
+            store,
+            mock(ExternalActionStore.class),
+            mock(KnowledgeApi.class),
+            mock(KnowledgeEditApi.class),
             mock(CaptureAgentApi.class),
             mock(CaptureGrantStore.class),
-            mapper,
-            agents,
-            events,
-            fence,
-            mock(KnowledgeEditApi.class),
-            mock(KnowledgeApi.class),
+            mock(DocumentArtifactStore.class),
             identity,
-            mock(ObjectProvider.class),
-            mock(DocumentArtifactStore.class));
-    store.setTaskQueueSignal(queueSignal);
+            fence);
 
     SessionReference session = new SessionReference("owner", "sess-digest");
     when(identity.isActive(any())).thenReturn(true);
@@ -555,17 +613,15 @@ class UserInputHitlTest {
     task.setGoalRevision(1);
     task.setStatus("waiting_confirmation");
     task.setSessionDigest("sess-digest");
-    when(agents.task("owner", "task-hitl")).thenReturn(task);
-    when(agents.lockConversation("owner", "conv-hitl")).thenReturn("conv-hitl");
+    when(tasks.task("owner", "task-hitl")).thenReturn(task);
+    when(conversations.lockConversation("owner", "conv-hitl")).thenReturn("conv-hitl");
 
     ProposalRow row = sampleUserInputRow(null);
     when(mapper.get("owner", "prop-1")).thenReturn(row);
 
     // 1. Missing required question -> INVALID_INPUT
     assertThatThrownBy(
-            () ->
-                store.respondUserInput(
-                    session, "prop-1", "op-1", row.getDigest(), false, List.of()))
+            () -> decisions.respond(session, "prop-1", "op-1", row.getDigest(), false, List.of()))
         .isInstanceOf(BusinessException.class)
         .extracting(e -> ((BusinessException) e).getCode())
         .isEqualTo(ErrorCode.INVALID_INPUT);
@@ -573,7 +629,7 @@ class UserInputHitlTest {
     // 2. Single-select > 1 option -> INVALID_INPUT
     assertThatThrownBy(
             () ->
-                store.respondUserInput(
+                decisions.respond(
                     session,
                     "prop-1",
                     "op-1",
@@ -587,7 +643,7 @@ class UserInputHitlTest {
     // 3. customText on question with allowCustomInput=false -> INVALID_INPUT
     assertThatThrownBy(
             () ->
-                store.respondUserInput(
+                decisions.respond(
                     session,
                     "prop-1",
                     "op-1",
@@ -601,7 +657,8 @@ class UserInputHitlTest {
         .isEqualTo(ErrorCode.INVALID_INPUT);
 
     // 4. Confirm endpoint must reject user_input proposals
-    ApprovalService service = new ApprovalService(store, mock(), mock(), mock(), mock(), mock());
+    ApprovalService service =
+        new ApprovalService(store, decisions, mock(), mock(), mock(), fence, mock());
     assertThatThrownBy(
             () -> service.confirm(session, "prop-1", UUID.randomUUID().toString(), row.getDigest()))
         .isInstanceOf(BusinessException.class)
@@ -629,11 +686,11 @@ class UserInputHitlTest {
     when(mapper.pending("task-hitl", 1L)).thenReturn(false);
 
     ProposalSummary skippedSummary =
-        store.respondUserInput(session, "prop-1", "op-skip", row.getDigest(), true, List.of());
+        decisions.respond(session, "prop-1", "op-skip", row.getDigest(), true, List.of());
     assertThat(skippedSummary.status()).isEqualTo("applied");
     assertThat(skippedSummary.receipt()).isNotNull();
     assertThat(skippedSummary.receipt().action()).isEqualTo("user_input");
-    verify(agents).requeue("task-hitl");
+    verify(tasks).requeue("task-hitl");
     verify(queueSignal).afterCommitWake();
     verify(events).appendTask(task, ConversationEventKind.RESULT);
 
@@ -642,13 +699,13 @@ class UserInputHitlTest {
     when(mapper.fingerprint("owner", "op-skip"))
         .thenReturn("respond:" + capturedOpDigest.getFirst());
     ProposalSummary retried =
-        store.respondUserInput(session, "prop-1", "op-skip", row.getDigest(), true, List.of());
+        decisions.respond(session, "prop-1", "op-skip", row.getDigest(), true, List.of());
     assertThat(retried.status()).isEqualTo("applied");
 
     // 7. Conflicting answers with same operationId -> OPERATION_CONFLICT
     assertThatThrownBy(
             () ->
-                store.respondUserInput(
+                decisions.respond(
                     session,
                     "prop-1",
                     "op-skip",

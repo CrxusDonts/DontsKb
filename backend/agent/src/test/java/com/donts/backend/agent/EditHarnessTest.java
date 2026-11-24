@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
-import com.donts.backend.agent.domain.task.model.HistoryWindow;
-import com.donts.backend.agent.domain.task.model.TaskKind;
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
+import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
+import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
+import com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.infrastructure.engine.HarnessFactory;
 import com.donts.backend.agent.infrastructure.engine.TaskExecutionMiddleware;
 import io.agentscope.core.agent.RuntimeContext;
@@ -30,28 +32,25 @@ class EditHarnessTest {
   @Test
   void currentDocumentApprovalUsesReferencePromptAndSuspendsUntilAFormalReceipt() {
     var lease =
-        ExecutionLease.builder()
+        RunLease.builder()
             .runId("run")
             .taskId("task")
             .conversationId("conversation")
             .ownerId("owner")
             .sessionDigest("digest")
             .fencing(1)
-            .goal("修改")
             .goalRevision(1)
+            .build();
+    var policy =
+        ExecutionPolicySnapshot.builder()
+            .ownerId("owner")
+            .taskId("task")
+            .budgetEpoch(1)
+            .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
             .modelId("m")
             .modelVersion("v")
-            .history(HistoryWindow.freeze(List.of()))
-            .kind(TaskKind.AGENT)
-            .previousOutput("")
-            .policy(
-                com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
-                    .budgetEpoch(1)
-                    .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
-                    .initialOptions(
-                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
-                            .defaults())
-                    .build())
+            .initialOptions(
+                com.donts.backend.agent.application.model.dto.ModelExecutionOptions.defaults())
             .build();
     var snapshot = PromptFixtures.snapshot(java.util.Set.of(), false, false, false);
     var toolkit = new Toolkit();
@@ -105,18 +104,19 @@ class EditHarnessTest {
                     .build());
           }
         };
-    var tasks = mock(TaskStore.class);
-    when(tasks.remaining(any()))
-        .thenReturn(
-            new com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining(600000, 100));
+    var tasks = mock(TaskBudgetStore.class);
+    when(tasks.remaining(any())).thenReturn(new ExecutionBudgetRemaining(600000, 100));
     var middleware =
         new TaskExecutionMiddleware(
             tasks,
+            mock(ExecutionHistoryStore.class),
             lease,
+            policy,
+            snapshot,
             () -> true,
             Schedulers.immediate(),
-            org.mockito.Mockito.mock(
-                com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
+            mock(PersonalMemoryStore.class),
+            java.util.Set.of());
     try (var harness =
         HarnessFactory.agent(model, new InMemoryAgentStateStore(), toolkit, middleware, snapshot)) {
       var events =

@@ -3,10 +3,10 @@ package com.donts.backend.agent.application.skill;
 import com.donts.backend.agent.application.skill.dto.AgentSkillFile;
 import com.donts.backend.agent.application.skill.dto.AgentSkillFileInput;
 import com.donts.backend.agent.application.skill.dto.ParsedSkillDocument;
+import com.donts.backend.agent.application.skill.port.SkillMarkdownParser;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
-import io.agentscope.core.skill.util.MarkdownSkillParser;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CharsetDecoder;
@@ -131,25 +131,36 @@ public final class SkillContentValidator {
     return total;
   }
 
-  /** 校验 SKILL.md 与附带文件并输出规范化结果。 */
-  public static ParsedSkillDocument validate(String skillMd, List<AgentSkillFileInput> rawFiles) {
-    if (skillMd == null || skillMd.isBlank() || skillMd.indexOf('\0') >= 0) {
+  /**
+   * 通过注入的 Markdown 解析端口校验 SKILL.md 与附带文件并输出规范化结果。
+   *
+   * @param skillMd SKILL.md 原文
+   * @param rawFiles 附带文本与脚本文件输入列表
+   * @param parser 中立的 frontmatter 解析端口
+   * @return 校验通过的规范化技能包
+   */
+  public static ParsedSkillDocument validate(
+      String skillMd, List<AgentSkillFileInput> rawFiles, SkillMarkdownParser parser) {
+    // 1. 先检查正文非空、不含 NUL 字节及单文件体积硬上限。
+    if (skillMd == null || skillMd.isBlank() || skillMd.indexOf('\0') >= 0 || parser == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     byte[] skillMdBytes = skillMd.getBytes(StandardCharsets.UTF_8);
     if (skillMdBytes.length > MAX_SINGLE_FILE_BYTES) {
       throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
     }
-    MarkdownSkillParser.ParsedMarkdown parsed;
+    // 2. 经由端口解析 frontmatter 元数据，解析异常统一转为非法输入错误。
+    SkillMarkdownParser.ParsedFrontmatter parsed;
     try {
-      parsed = MarkdownSkillParser.parse(skillMd);
+      parsed = parser.parse(skillMd);
     } catch (RuntimeException invalid) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     if (parsed == null || !parsed.hasFrontmatter()) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    Map<String, Object> metadata = parsed.getMetadata();
+    // 3. 校验技能名格式、简介字符限制与全部附带文件的路径、扩展名及总字节预算。
+    Map<String, Object> metadata = parsed.metadata();
     String name = extractString(metadata, "name");
     if (name == null || !NAME_PATTERN.matcher(name).matches()) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);

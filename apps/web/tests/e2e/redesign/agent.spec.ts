@@ -97,7 +97,6 @@ async function fixture(page: Page, running = false) {
     goalRevision: 1,
     status: running ? 'running' : 'completed',
     modelId: 'fixture',
-    kind: 'agent',
     plan: '',
 
     answer:
@@ -108,6 +107,7 @@ async function fixture(page: Page, running = false) {
     authorization: 1,
     materials: [],
     proposals: [],
+    deliveries: [],
     historyTurns: 0,
     historyOmitted: 0,
     createdAt: now,
@@ -170,22 +170,46 @@ async function fixture(page: Page, running = false) {
       const current = task(id);
       return json({
         conversation: conversations.find(c => c.id === id),
+        messages: [],
         tasks: id === newId ? [] : [current],
+        references: [],
         sequence: 0,
       });
     }
     if (path.endsWith('/events')) {
       return route.fulfill({ contentType: 'text/event-stream', body: ': heartbeat\n\n' });
     }
-    if (path.endsWith('/tasks') && request.method() === 'POST') {
-      submissions.push(request.postDataJSON());
-      return json(task(path.split('/').at(-2)!));
+    if (path.endsWith('/messages') && request.method() === 'POST') {
+      const id = path.split('/').at(-2)!;
+      const body = request.postDataJSON() as Record<string, unknown>;
+      if (body.action === 'steer') {
+        steers.push(body);
+      } else {
+        submissions.push(body);
+      }
+      const createdTask = task(id);
+      return json({
+        resolution: body.action === 'steer' ? 'task_steered' : 'task_created',
+        userMessage: {
+          id: 'msg-user-1',
+          conversationId: id,
+          role: 'user',
+          kind: 'user_input',
+          content: String(body.content ?? ''),
+          action: body.action ?? 'auto',
+          linkedTaskId: createdTask.id,
+          targetTaskId: body.targetTaskId ?? null,
+          targetGoalRevision: body.expectedGoalRevision ?? null,
+          references: [],
+          usage: null,
+          createdAt: now,
+        },
+        assistantMessage: null,
+        task: createdTask,
+        sequence: 1,
+      });
     }
     if (path.endsWith('/context-documents')) return json([{ id: documentId, title, snippet: '已保存页面正文' }]);
-    if (path.endsWith('/steer')) {
-      steers.push(request.postDataJSON());
-      return json(task(firstId));
-    }
     if (path.endsWith('/cancel')) {
       stops++;
       return json(task(firstId));
@@ -248,7 +272,7 @@ test('URL selection, unified events, usage, history, and kind-free submission', 
   expect(submissions).toHaveLength(0);
   await input.press('Enter');
   await expect.poll(() => submissions.length).toBe(1);
-  expect(submissions[0]).toMatchObject({ goal: '浏览器中的未发送草稿' });
+  expect(submissions[0]).toMatchObject({ content: '浏览器中的未发送草稿', action: 'auto' });
   expect(submissions[0]).not.toHaveProperty('kind');
   await page.getByRole('navigation', { name: 'Agent 会话' }).getByRole('button', { name: '05-02 最近对话' }).click();
   await expect(page).toHaveURL(new RegExp('c=' + secondId));
@@ -372,8 +396,8 @@ test('selected editor text becomes durable chips and quoted goal; composing Esca
   await input.press('Enter');
   await expect.poll(() => submissions.length).toBe(1);
   expect(submissions[0]).toMatchObject({
-    goal: '> 这是需要交给 Agent\n\n解释选区',
-    contextDocumentIds: [documentId],
+    content: '> 这是需要交给 Agent\n\n解释选区',
+    contextRefs: [{ refType: 'document', documentId, revision: 1 }],
   });
   await input.press('Escape');
   await expect(panel).toHaveCount(0);
@@ -446,9 +470,11 @@ test('composer searches saved pages and inbox cards with Command, restores draft
   await page.getByRole('button', { name: '发送', exact: true }).click();
   await expect.poll(() => submissions.length).toBe(1);
   expect(submissions[0]).toMatchObject({
-    goal: '整理附件',
-    contextDocumentIds: [documentId],
-    contextCaptureIds: ['05030000-0000-4000-8000-000000000001'],
+    content: '整理附件',
+    contextRefs: [
+      { refType: 'document', documentId, revision: 0 },
+      { refType: 'capture', captureId: '05030000-0000-4000-8000-000000000001', revision: 0 },
+    ],
   });
 });
 
@@ -461,15 +487,20 @@ test('running composer queues, steers with a durable send mode, and stops; captu
   await input.fill('先排队');
   await page.getByRole('button', { name: '排队发送', exact: true }).click();
   await expect.poll(() => submissions.length).toBe(1);
-  await page.getByRole('group', { name: '发送方式' }).getByRole('button', { name: '引导' }).click();
+  await page.getByRole('group', { name: '发送方式' }).getByRole('button', { name: '插入引导' }).click();
   await input.fill('缩小范围');
   await page.getByRole('button', { name: '发送引导' }).click();
   await expect.poll(() => steers.length).toBe(1);
-  expect(steers[0]).toMatchObject({ baseRevision: 1, instruction: '缩小范围' });
+  expect(steers[0]).toMatchObject({
+    action: 'steer',
+    targetTaskId: 'task-' + firstId,
+    expectedGoalRevision: 1,
+    content: '缩小范围',
+  });
   // 请求发出不代表已收到回执；重载后应保留结果未知的草稿供恢复。
   await expect(input).toHaveValue('');
   await page.reload();
-  await expect(page.getByRole('group', { name: '发送方式' }).getByRole('button', { name: '引导' })).toHaveAttribute(
+  await expect(page.getByRole('group', { name: '发送方式' }).getByRole('button', { name: '插入引导' })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
@@ -531,7 +562,6 @@ test('05-04 messages: sources, queued inline edit, follow-latest, and responsive
     goalRevision: revision,
     status: 'completed',
     modelId: 'fixture',
-    kind: 'agent',
     plan: '',
 
     answer:
@@ -542,6 +572,7 @@ test('05-04 messages: sources, queued inline edit, follow-latest, and responsive
     authorization: 1,
     materials,
     proposals: [],
+    deliveries: [],
     historyTurns: 0,
     historyOmitted: 0,
     createdAt: now,
@@ -553,6 +584,8 @@ test('05-04 messages: sources, queued inline edit, follow-latest, and responsive
     if (path.endsWith('/snapshot'))
       return json({
         conversation: { id: firstId, title: '05-04 锚定效应资料', sequence: 0 },
+        messages: [],
+        references: [],
         sequence: 0,
         tasks: [
           task(),
@@ -581,6 +614,9 @@ test('05-04 messages: sources, queued inline edit, follow-latest, and responsive
   });
   await page.goto('/agent?c=' + firstId);
   const log = page.getByRole('log', { name: 'Agent 对话' });
+  const sourcesToggle = log.getByRole('button', { name: /2 份参考来源/ });
+  await expect(sourcesToggle).toBeVisible();
+  await sourcesToggle.click();
   const source = log.getByRole('button', { name: '来源 1：思考，快与慢' });
   await expect(source).toBeVisible();
   await expect(
@@ -654,7 +690,7 @@ test('05-04 empty suggestions only fill drafts on the full page and current-docu
       json: {
         code: 'success',
         desc: '',
-        data: { conversation: { id: firstId, title: '05-04 新对话' }, sequence: 0, tasks: [] },
+        data: { conversation: { id: firstId, title: '05-04 新对话' }, sequence: 0, messages: [], tasks: [], references: [] },
       },
     }),
   );
@@ -730,7 +766,6 @@ test('05-05 proposal cards: comparison focus, draft adjustment, original approva
     goalRevision: 1,
     status: 'waiting_confirmation',
     modelId: 'fixture',
-    kind: 'agent',
     plan: '',
 
     answer: '已准备好修改建议，请核对后确认。',
@@ -740,6 +775,7 @@ test('05-05 proposal cards: comparison focus, draft adjustment, original approva
     authorization: 1,
     materials: [],
     proposals,
+    deliveries: [],
     historyTurns: 0,
     historyOmitted: 0,
     createdAt: now,
@@ -752,7 +788,9 @@ test('05-05 proposal cards: comparison focus, draft adjustment, original approva
     if (path.endsWith('/snapshot'))
       return json({
         conversation: { id: firstId, title: '05-05 提案卡片', sequence: 0 },
+        messages: [],
         tasks: [task()],
+        references: [],
         sequence: 0,
       });
     if (path.endsWith('/events')) return route.fulfill({ contentType: 'text/event-stream', body: ': heartbeat\n\n' });
@@ -804,7 +842,7 @@ test('05-05 proposal cards: comparison focus, draft adjustment, original approva
   const doc = page.getByRole('region', { name: '文章修改提案' });
   await expect(doc.getByRole('heading', { name: '修改《思考，快与慢》' })).toBeVisible();
   expect(decisions).toHaveLength(0);
-  const compare = doc.getByRole('button', { name: '查看并确认' });
+  const compare = doc.getByRole('button', { name: '查看差异' });
   await compare.click();
   const review = page.getByRole('region', { name: '审阅文章', exact: true });
   await expect(review).toBeVisible();
@@ -815,7 +853,7 @@ test('05-05 proposal cards: comparison focus, draft adjustment, original approva
   const input = page.getByRole('textbox', { name: '给 Agent 发送消息' });
   await input.fill('已有草稿');
   await compare.click();
-  await review.getByRole('button', { name: '调整要求' }).click();
+  await review.getByRole('button', { name: '让助手调整…' }).click();
   await expect(input).toHaveValue('已有草稿\n\n请调整：');
   await expect(input).toBeFocused();
   expect(decisions).toHaveLength(0);
@@ -831,12 +869,12 @@ test('05-05 proposal cards: comparison focus, draft adjustment, original approva
   await page.keyboard.press('Escape');
   await expect(service.getByRole('button', { name: '查看参数' })).toBeFocused();
   await compare.click();
-  await expect(review.getByRole('button', { name: '调整要求', exact: true })).toBeVisible();
-  await expect(review.getByRole('button', { name: '拒绝', exact: true })).toBeVisible();
+  await expect(review.getByRole('button', { name: '让助手调整…', exact: true })).toBeVisible();
+  await expect(review.getByRole('button', { name: '放弃提案', exact: true })).toBeVisible();
   await expect
     .poll(async () => {
       const buttons = await Promise.all(
-        ['保存修改', '调整要求', '拒绝'].map(name => review.getByRole('button', { name, exact: true }).boundingBox()),
+        ['确认保存', '让助手调整…', '放弃提案'].map(name => review.getByRole('button', { name, exact: true }).boundingBox()),
       );
       return Math.max(...buttons.map(box => box!.y)) - Math.min(...buttons.map(box => box!.y));
     })
@@ -865,14 +903,14 @@ test('05-05 proposal cards: comparison focus, draft adjustment, original approva
   await page.keyboard.press('Meta+j');
   const panel = page.getByRole('region', { name: 'Agent 面板' });
   const panelProposal = panel.getByRole('region', { name: '文章修改提案' });
-  await panelProposal.getByRole('button', { name: '查看并确认' }).click();
+  await panelProposal.getByRole('button', { name: '查看差异' }).click();
   await expect(review).toBeVisible();
   await expect(page.getByRole('dialog', { name: '审阅文章', exact: true })).toHaveCount(0);
-  await expect(review.getByRole('button', { name: '保存修改' })).toBeVisible();
-  await expect(review.getByRole('button', { name: '调整要求', exact: true })).toBeVisible();
-  await expect(review.getByRole('button', { name: '拒绝', exact: true })).toBeVisible();
+  await expect(review.getByRole('button', { name: '确认保存' })).toBeVisible();
+  await expect(review.getByRole('button', { name: '让助手调整…', exact: true })).toBeVisible();
+  await expect(review.getByRole('button', { name: '放弃提案', exact: true })).toBeVisible();
   expect(decisions).toHaveLength(0);
-  await review.getByRole('button', { name: '调整要求', exact: true }).click();
+  await review.getByRole('button', { name: '让助手调整…', exact: true }).click();
   await expect(panel.getByRole('textbox', { name: '给 Agent 发送消息' })).toHaveValue(
     '已有草稿\n\n请调整：\n\n请调整：',
   );
@@ -884,11 +922,11 @@ test('05-05 proposal cards: comparison focus, draft adjustment, original approva
   await expect(page.getByRole('menuitem', { name: '拒绝', exact: true })).toBeVisible();
   expect(decisions).toHaveLength(0);
   await page.keyboard.press('Escape');
-  await panelProposal.getByRole('button', { name: '查看并确认' }).click();
+  await panelProposal.getByRole('button', { name: '查看差异' }).click();
   await expect
     .poll(async () => {
       const boxes = await Promise.all(
-        ['保存修改', '调整要求', '拒绝'].map(name => review.getByRole('button', { name, exact: true }).boundingBox()),
+        ['确认保存', '让助手调整…', '放弃提案'].map(name => review.getByRole('button', { name, exact: true }).boundingBox()),
       );
       return Math.max(...boxes.map(box => box!.y)) - Math.min(...boxes.map(box => box!.y));
     })
@@ -912,8 +950,8 @@ test('05-05 proposal cards: comparison focus, draft adjustment, original approva
   await doc.scrollIntoViewIfNeeded();
   await page.screenshot({ animations: 'disabled', path: `${shots}/agent-proposals-375-light.png` });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await doc.getByRole('button', { name: '查看并确认' }).click();
-  await review.getByRole('button', { name: '保存修改' }).click();
+  await doc.getByRole('button', { name: '查看差异' }).click();
+  await review.getByRole('button', { name: '确认保存' }).click();
   await expect(review.getByText('结果尚未确认，原操作已保留。', { exact: true })).toBeVisible();
   await review.getByRole('button', { name: '核实结果' }).click();
   await expect(doc.getByText('已保存修改', { exact: true })).toBeVisible();
@@ -933,7 +971,6 @@ test('05-05 task banners: queued edit, cancellation, new-budget resume and stopp
     conversationId: firstId,
     goalRevision: 1,
     modelId: 'fixture',
-    kind: 'agent',
     plan: '',
 
     toolCalls: 0,
@@ -942,6 +979,7 @@ test('05-05 task banners: queued edit, cancellation, new-budget resume and stopp
     authorization: 1,
     materials: [],
     proposals: [],
+    deliveries: [],
     historyTurns: 0,
     historyOmitted: 0,
     createdAt: now,
@@ -958,13 +996,42 @@ test('05-05 task banners: queued edit, cancellation, new-budget resume and stopp
     const path = new URL(route.request().url()).pathname;
     const json = (data: unknown) => route.fulfill({ json: { code: 'success', desc: '', data } });
     if (path.endsWith('/snapshot'))
-      return json({ conversation: { id: firstId, title: '05-05 任务横幅', sequence: 0 }, tasks, sequence: 0 });
+      return json({
+        conversation: { id: firstId, title: '05-05 任务横幅', sequence: 0 },
+        messages: [],
+        tasks,
+        references: [],
+        sequence: 0,
+      });
     if (path.endsWith('/events')) return route.fulfill({ contentType: 'text/event-stream', body: ': heartbeat\n\n' });
-    const t = tasks.find(t => path.includes(t.id));
-    if (t && path.endsWith('/resume')) {
-      actions.push('resume');
-      return json(t);
+    if (path.endsWith('/messages') && route.request().method() === 'POST') {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      const t = tasks.find(item => item.id === body.targetTaskId);
+      if (t && body.action === 'resume') {
+        actions.push('resume');
+        return json({
+          resolution: 'task_resumed',
+          userMessage: {
+            id: 'msg-resume',
+            conversationId: firstId,
+            role: 'user',
+            kind: 'user_input',
+            content: '继续执行',
+            action: 'resume',
+            linkedTaskId: t.id,
+            targetTaskId: t.id,
+            targetGoalRevision: t.goalRevision,
+            references: [],
+            usage: null,
+            createdAt: now,
+          },
+          assistantMessage: null,
+          task: t,
+          sequence: 1,
+        });
+      }
     }
+    const t = tasks.find(t => path.includes(t.id));
     if (t && path.endsWith('/cancel')) {
       actions.push('cancel');
       return json({ ...t, status: 'cancelled' });
@@ -1027,7 +1094,6 @@ test('05-06 SSE deltas render citations and a sequence gap resynchronizes the au
   };
   const current = {
     ...task(firstId),
-    kind: 'agent',
     plan: '检查流式来源',
     answer: null,
     currentMessageId: 'stream-live',
@@ -1044,6 +1110,8 @@ test('05-06 SSE deltas render citations and a sequence gap resynchronizes the au
         desc: '',
         data: {
           conversation: { id: firstId, title: '05-06 流式与重同步' },
+          messages: [],
+          references: [],
           sequence: snapshots > 1 ? 4 : 0,
           tasks: [
             {
@@ -1066,7 +1134,7 @@ test('05-06 SSE deltas render citations and a sequence gap resynchronizes the au
     if (streams > 1) return route.fulfill({ contentType: 'text/event-stream', body: ': heartbeat\n\n' });
     await gate;
     const frame = (sequence: number, text: string) =>
-      `event: message_delta\ndata: ${JSON.stringify({ schemaVersion: 1, conversationId: firstId, taskId: current.id, eventId: 'stream-' + sequence, sequence, kind: 'message_delta', payload: { messageId: 'stream-live', text } })}\n\n`;
+      `event: message_delta\ndata: ${JSON.stringify({ schemaVersion: 2, conversationId: firstId, taskId: current.id, eventId: 'stream-' + sequence, sequence, kind: 'message_delta', payload: { messageId: 'stream-live', text } })}\n\n`;
     return route.fulfill({
       contentType: 'text/event-stream',
       body: frame(1, '流式回答') + frame(2, '[依据](dontskb-material:stream-source)'),
@@ -1079,6 +1147,9 @@ test('05-06 SSE deltas render citations and a sequence gap resynchronizes the au
   await expect(page.getByLabel('正在输出')).toBeVisible();
   release();
   await expect(page.getByLabel('Agent 回答')).toContainText('流式回答');
+  const streamSourcesToggle = page.getByRole('button', { name: /1 份参考来源/ });
+  await expect(streamSourcesToggle).toBeVisible();
+  await streamSourcesToggle.click();
   const streamSource = page.getByRole('button', { name: '来源 1：流式来源' });
   await expect(streamSource).toBeVisible();
   await streamSource.click();
@@ -1089,7 +1160,7 @@ test('05-06 SSE deltas render citations and a sequence gap resynchronizes the au
   await page.route('**/api/v1/agent/conversations/*/events?*', route =>
     route.fulfill({
       contentType: 'text/event-stream',
-      body: `event: message_delta\ndata: ${JSON.stringify({ schemaVersion: 1, conversationId: firstId, taskId: current.id, eventId: 'gap', sequence: 7, kind: 'message_delta', payload: { messageId: 'stream-live', text: '不得拼接' } })}\n\n`,
+      body: `event: message_delta\ndata: ${JSON.stringify({ schemaVersion: 2, conversationId: firstId, taskId: current.id, eventId: 'gap', sequence: 7, kind: 'message_delta', payload: { messageId: 'stream-live', text: '不得拼接' } })}\n\n`,
     }),
   );
   await expect(page.getByLabel('Agent 回答')).toContainText('重同步后的完整回答');
@@ -1098,7 +1169,7 @@ test('05-06 SSE deltas render citations and a sequence gap resynchronizes the au
   await expect(page.getByLabel('正在输出')).toHaveCount(0);
   const stepsTrigger = page.getByRole('log').locator('[data-slot="chain-of-thought-trigger"]').first();
   await expect(stepsTrigger).toHaveAttribute('aria-expanded', 'false');
-  await expect(stepsTrigger).toContainText('1 个来源');
+  await expect(stepsTrigger).toContainText('检索了 1 篇知识库');
   await stepsTrigger.press('Enter');
   await expect(stepsTrigger).toHaveAttribute('aria-expanded', 'true');
   await stepsTrigger.press('Enter');
@@ -1184,14 +1255,16 @@ test('09-04 thinking, unified tools and page creation remain a proposal until it
     if (path.endsWith('/snapshot'))
       return json({
         conversation: { id: firstId, title: '统一助手', sequence },
+        messages: [],
         tasks: [{ ...current, proposals: sequence >= 3 ? [proposal] : [] }],
+        references: [],
         sequence,
       });
     if (path.endsWith('/events')) {
       stream++;
       const frame = (sequence: number, kind: string, payload: unknown) =>
         `event: ${kind}\ndata: ${JSON.stringify({
-          schemaVersion: 1,
+          schemaVersion: 2,
           eventId: 'unified-' + sequence,
           conversationId: firstId,
           taskId: current.id,
@@ -1255,8 +1328,8 @@ test('09-04 thinking, unified tools and page creation remain a proposal until it
   await expect(card.getByRole('link', { name: '阅读计划' })).toHaveCount(0);
   expect(confirms).toBe(0);
   const readsBefore = treeReads;
-  await card.getByRole('button', { name: '查看并确认' }).click();
-  await page.getByRole('region', { name: '审阅文章', exact: true }).getByRole('button', { name: '创建文章' }).click();
+  await card.getByRole('button', { name: '查看差异' }).click();
+  await page.getByRole('region', { name: '审阅文章', exact: true }).getByRole('button', { name: '确认保存' }).click();
   await expect(card.getByText('已创建文章')).toBeVisible();
   await expect(card.getByRole('link', { name: '阅读计划' })).toHaveAttribute('href', '/documents/' + createdId);
   await page.goto('/');
@@ -1314,7 +1387,6 @@ test('execution timeline interleaves narration, preserves failed attempts, loads
     conversationId: firstId,
     goal: '生成 MySQL 架构图',
     goalRevision: 1,
-    kind: 'agent',
     modelId: 'fixture',
     modelRequests: 2,
     toolCalls: 2,
@@ -1322,6 +1394,7 @@ test('execution timeline interleaves narration, preserves failed attempts, loads
     authorization: 1,
     materials: [],
     proposals: [],
+    deliveries: [],
     historyTurns: 0,
     historyOmitted: 0,
     plan: '',
@@ -1339,7 +1412,9 @@ test('execution timeline interleaves narration, preserves failed attempts, loads
     if (path.endsWith('/snapshot'))
       return json({
         conversation: { id: firstId, title: '执行时间线', sequence: finished ? 2 : 0, attention: [] },
+        messages: [],
         tasks: [current()],
+        references: [],
         sequence: finished ? 2 : 0,
       });
     if (path.endsWith('/execution-items')) return json({ items: [corrected, failed, narration] });
@@ -1361,7 +1436,7 @@ test('execution timeline interleaves narration, preserves failed attempts, loads
       if (finished) return route.fulfill({ contentType: 'text/event-stream', body: ': heartbeat\n\n' });
       await gate;
       const frame = (sequence: number, kind: string, payload: unknown) =>
-        `event: ${kind}\ndata: ${JSON.stringify({ schemaVersion: 1, conversationId: firstId, taskId, eventId: 'timeline-' + sequence, sequence, kind, payload })}\n\n`;
+        `event: ${kind}\ndata: ${JSON.stringify({ schemaVersion: 2, conversationId: firstId, taskId, eventId: 'timeline-' + sequence, sequence, kind, payload })}\n\n`;
       return route.fulfill({
         contentType: 'text/event-stream',
         body:
@@ -1398,4 +1473,178 @@ test('execution timeline interleaves narration, preserves failed attempts, loads
   await expect(page.getByText('已返回', { exact: true })).toHaveCount(0);
   await page.setViewportSize({ width: 375, height: 812 });
   await page.screenshot({ path: `${shots}/agent-timeline-mobile.png` });
+});
+
+test('Agent V2 continuous work: standalone status reply without task card, partial delivery results before gap banner, and versioned sourceRef badge', async ({
+  page,
+}) => {
+  await fixture(page);
+  const now = '2026-11-24T10:00:00Z';
+  const later = '2026-11-24T10:01:00Z';
+  const summaryBytes = new TextEncoder().encode('# 访谈纪要\n\n已整合前两份访谈核心结论。');
+  const summaryDigest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', summaryBytes)), b =>
+    b.toString(16).padStart(2, '0'),
+  ).join('');
+  const summaryAssetId = '09040000-0000-4000-8000-000000000099';
+  const sourceRef = {
+    ref: {
+      refType: 'output' as const,
+      sourceTaskId: 'task-v2-partial',
+      outputId: 'out-v2',
+      version: 2,
+      sha256: summaryDigest,
+      relativePath: 'outputs/interview.md',
+    },
+    title: 'interview.md',
+    versionLabel: 'v2',
+    status: 'output',
+    sourceTaskId: 'task-v2-partial',
+    goalRevision: 1,
+    touchedAt: now,
+  };
+  const partialTask = {
+    id: 'task-v2-partial',
+    conversationId: firstId,
+    goal: '把三份访谈整理成纪要并生成对比表',
+    goalRevision: 1,
+    status: 'blocked',
+    blocker: 'partial_delivery',
+    modelId: 'fixture',
+    plan: '',
+    answer: '已整理完成访谈纪要，但对比表在渲染阶段受阻。',
+    toolCalls: 2,
+    modelRequests: 1,
+    activeMillis: 3000,
+    authorization: 1,
+    materials: [],
+    proposals: [],
+    workspaceOutputs: [
+      {
+        id: 'out-v2',
+        relativePath: 'outputs/interview.md',
+        workspacePath: '/home/user/workspace/outputs/interview.md',
+        fileName: 'interview.md',
+        role: 'output',
+        contentType: 'text/markdown',
+        size: summaryBytes.byteLength,
+        sha256: summaryDigest,
+        assetId: summaryAssetId,
+        sourceKind: 'explicit',
+        version: 2,
+        parentOutputId: 'out-v1',
+        createdAt: now,
+        updatedAt: now,
+      },
+    ],
+    deliveries: [
+      {
+        deliveryId: 'del-summary',
+        kind: 'output',
+        label: 'interview.md',
+        required: true,
+        status: 'delivered',
+        ref: sourceRef.ref,
+        reason: null,
+        nextAction: null,
+        receiptOperationId: null,
+      },
+      {
+        deliveryId: 'del-table',
+        kind: 'output',
+        label: '对比表',
+        required: true,
+        status: 'failed',
+        ref: null,
+        reason: '沙箱渲染中断',
+        nextAction: '点击继续任务补齐对比表',
+        receiptOperationId: null,
+      },
+    ],
+    sourceRef,
+    historyTurns: 0,
+    historyOmitted: 0,
+    createdAt: now,
+    updatedAt: now,
+  };
+  const standaloneMessages = [
+    {
+      id: 'msg-q',
+      conversationId: firstId,
+      role: 'user',
+      kind: 'user_input',
+      content: '到哪了',
+      action: 'status_query',
+      linkedTaskId: null,
+      targetTaskId: partialTask.id,
+      targetGoalRevision: 1,
+      references: [],
+      usage: null,
+      createdAt: later,
+    },
+    {
+      id: 'msg-a',
+      conversationId: firstId,
+      role: 'assistant',
+      kind: 'status_reply',
+      content: '已完成《interview.md》v2 交付；对比表仍待补齐。',
+      action: null,
+      linkedTaskId: null,
+      targetTaskId: partialTask.id,
+      targetGoalRevision: 1,
+      references: [sourceRef.ref],
+      usage: null,
+      createdAt: '2026-11-24T10:01:01Z',
+    },
+  ];
+  await page.route('**/api/v1/assets/' + summaryAssetId + '/content', route =>
+    route.fulfill({ status: 200, contentType: 'application/octet-stream', body: Buffer.from(summaryBytes) }),
+  );
+  await page.route('**/api/v1/agent/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    const json = (data: unknown) => route.fulfill({ json: { code: 'success', desc: '', data } });
+    if (path.endsWith('/snapshot'))
+      return json({
+        conversation: { id: firstId, title: '连续工作验证', sequence: 3, attention: [] },
+        messages: standaloneMessages,
+        tasks: [partialTask],
+        references: [sourceRef],
+        sequence: 3,
+      });
+    if (path.endsWith('/workspace'))
+      return json({
+        taskId: partialTask.id,
+        goalRevision: 1,
+        sandbox: null,
+        inputAssets: [],
+        outputs: partialTask.workspaceOutputs,
+        files: [],
+        commands: [],
+      });
+    if (path.endsWith('/events')) return route.fulfill({ contentType: 'text/event-stream', body: ': heartbeat\n\n' });
+    return route.fallback();
+  });
+
+  await page.goto('/agent?c=' + firstId);
+  const log = page.getByRole('log', { name: 'Agent 对话' });
+  // Only 1 TaskRow for the actual task; standalone status query & reply render without TaskRow
+  await expect(log.locator('article[data-row-key]')).toHaveCount(1);
+  await expect(log.locator('article[data-standalone-message]')).toHaveCount(2);
+  await expect(log.getByText('到哪了', { exact: true })).toBeVisible();
+  await expect(log.getByText('已完成《interview.md》v2 交付；对比表仍待补齐。')).toBeVisible();
+
+  // Versioned sourceRef badge renders and opens referenced artifact
+  const badge = log.locator('[data-slot="source-ref-badge"]');
+  await expect(badge).toContainText('基于《interview.md》v2');
+
+  // Partial delivery shows openable delivered output FIRST, then crisp gap banner (never "这次还没有完成目标。")
+  await expect(log.getByText('这次还没有完成目标。')).toHaveCount(0);
+  const artifactCard = log.locator('[data-slot="artifact-entry-card"]').first();
+  await expect(artifactCard).toContainText('interview.md');
+  await expect(artifactCard).toContainText('v2');
+  await expect(artifactCard).toContainText('已交付');
+  const banner = log.locator('[data-slot="task-banner"]').first();
+  await expect(banner).toContainText('对比表');
+  await expect(banner).toContainText('沙箱渲染中断');
+  await expect(banner).toContainText('下一步：点击继续任务补齐对比表');
+  await expect(page.getByText(/工作台/)).toHaveCount(0);
 });

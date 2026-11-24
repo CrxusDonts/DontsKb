@@ -4,14 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
+import com.donts.backend.agent.application.approval.ApprovalService;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.mcp.dto.McpActionContent;
 import com.donts.backend.agent.application.mcp.port.ExternalActionStore;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.EnqueueTaskCommand;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.application.task.port.TaskStore;
-import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.mcp.McpGateway;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
@@ -47,16 +50,19 @@ class AgentExternalActionAcceptanceIT {
   final List<CompletableFuture<Void>> inFlight = new ArrayList<>();
 
   @Autowired TaskStore tasks;
+  @Autowired ConversationStore conversations;
+  @Autowired TaskBudgetStore budgets;
   @Autowired com.donts.backend.agent.application.model.ModelProfiles modelProfiles;
   @Autowired McpConnectionStore connections;
   @Autowired ExternalActionStore external;
   @Autowired ApprovalStore proposals;
+  @Autowired ApprovalService approvalService;
   @Autowired IdentityApi identity;
   @Autowired McpGateway gateway;
   @Autowired JdbcTemplate jdbc;
   @Autowired PlatformTransactionManager transactions;
   SessionReference session;
-  ExecutionLease task;
+  RunLease task;
   ProposalSummary proposal;
   String connection;
 
@@ -87,8 +93,14 @@ class AgentExternalActionAcceptanceIT {
     connections.probe(session, connection);
     var grant = connections.grant(session, connection, op(), "publish_note", 3600);
     assertThat(grant.resourceScope()).isEqualTo("proposal-only-connection");
-    String conversation = tasks.createConversation(owner, op()).id();
-    tasks.enqueue(session, conversation, op(), "外部正式操作", TaskKind.AGENT, List.of());
+    String conversation = conversations.createConversation(owner, op()).id();
+    tasks.enqueue(
+        EnqueueTaskCommand.builder()
+            .session(session)
+            .conversationId(conversation)
+            .operationId(op())
+            .goal("外部正式操作")
+            .build());
     task = tasks.claim().orElseThrow();
     var content =
         gateway.actionContent(
@@ -101,7 +113,8 @@ class AgentExternalActionAcceptanceIT {
 
   @Test
   void unifiedTaskPreparesExternalActionWithoutDispatchBeforeApproval() {
-    assertThat(task.kind().getCode()).isEqualTo("agent");
+    assertThat(task.taskId()).isNotBlank();
+    assertThat(task.goalRevision()).isEqualTo(1L);
     assertThat(proposals.inspect(session.ownerId(), proposal.id()).status()).isEqualTo("pending");
     assertThat(external.claim()).isEmpty();
     external.approve(session, proposal.id(), op(), proposal.digest());
@@ -160,7 +173,8 @@ class AgentExternalActionAcceptanceIT {
                 String.class,
                 proposal.id()))
         .isEqualTo("budget_exhausted_before_dispatch");
-    var blocked = tasks.snapshot(session.ownerId(), task.conversationId()).tasks().getFirst();
+    var blocked =
+        conversations.snapshot(session.ownerId(), task.conversationId()).tasks().getFirst();
     assertThat(blocked.status()).isEqualTo("blocked");
     assertThat(blocked.blocker()).isEqualTo("budget_exhausted_before_dispatch");
     external.reconcile(session, proposal.id(), op(), proposal.digest());
@@ -171,7 +185,7 @@ class AgentExternalActionAcceptanceIT {
                 Integer.class,
                 proposal.id()))
         .isZero();
-    assertThat(proposals.reject(session, proposal.id(), op(), proposal.digest()).status())
+    assertThat(approvalService.reject(session, proposal.id(), op(), proposal.digest()).status())
         .isEqualTo("rejected");
     assertThat(tasks.resume(session, task.taskId(), op(), task.goalRevision()).status())
         .isEqualTo("queued");
@@ -239,7 +253,12 @@ class AgentExternalActionAcceptanceIT {
     org.springframework.test.util.ReflectionTestUtils.setField(worker, "running", true);
     org.springframework.test.util.ReflectionTestUtils.invokeMethod(worker, "execute", lease);
     assertThat(proposals.inspect(session.ownerId(), proposal.id()).status()).isEqualTo("rejected");
-    assertThat(tasks.snapshot(session.ownerId(), task.conversationId()).tasks().getFirst().status())
+    assertThat(
+            conversations
+                .snapshot(session.ownerId(), task.conversationId())
+                .tasks()
+                .getFirst()
+                .status())
         .isEqualTo("blocked");
   }
 
@@ -271,7 +290,12 @@ class AgentExternalActionAcceptanceIT {
     var applied = proposals.inspect(session.ownerId(), proposal.id());
     assertThat(applied.status()).isEqualTo("applied");
     assertThat(applied.receipt().operationId()).isEqualTo(proposal.id());
-    assertThat(tasks.snapshot(session.ownerId(), task.conversationId()).tasks().getFirst().status())
+    assertThat(
+            conversations
+                .snapshot(session.ownerId(), task.conversationId())
+                .tasks()
+                .getFirst()
+                .status())
         .isEqualTo("queued");
   }
 
@@ -323,7 +347,12 @@ class AgentExternalActionAcceptanceIT {
     tasks.cancel(session.ownerId(), task.taskId());
     assertThatThrownBy(() -> external.authorize(lease, true)).isInstanceOf(BusinessException.class);
     external.unknown(lease);
-    assertThat(tasks.snapshot(session.ownerId(), task.conversationId()).tasks().getFirst().status())
+    assertThat(
+            conversations
+                .snapshot(session.ownerId(), task.conversationId())
+                .tasks()
+                .getFirst()
+                .status())
         .isEqualTo("cancelled");
     var stranger = new SessionReference("other", session.digest());
     String proposalId = proposal.id();
@@ -361,7 +390,12 @@ class AgentExternalActionAcceptanceIT {
             () -> external.finish(lease, receipt),
             () -> tasks.cancel(session.ownerId(), task.taskId()));
     pending.join();
-    assertThat(tasks.snapshot(session.ownerId(), task.conversationId()).tasks().getFirst().status())
+    assertThat(
+            conversations
+                .snapshot(session.ownerId(), task.conversationId())
+                .tasks()
+                .getFirst()
+                .status())
         .isEqualTo("cancelled");
     assertThat(proposals.inspect(session.ownerId(), proposal.id()).status()).isEqualTo("applied");
   }
@@ -412,7 +446,7 @@ class AgentExternalActionAcceptanceIT {
                 "SELECT active_millis FROM agent_runs WHERE id=?", Long.class, task.runId()))
         .isEqualTo(3600000L);
     assertThat(
-            tasks
+            conversations
                 .snapshot(session.ownerId(), task.conversationId())
                 .tasks()
                 .getFirst()
@@ -420,7 +454,7 @@ class AgentExternalActionAcceptanceIT {
         .isGreaterThan(3600000);
     var continuation = tasks.claim().orElseThrow();
     assertThatThrownBy(
-            () -> tasks.reserveModel(continuation, java.util.UUID.randomUUID().toString(), 1))
+            () -> budgets.reserveModel(continuation, java.util.UUID.randomUUID().toString(), 1))
         .isInstanceOf(BusinessException.class);
     tasks.finish(continuation, null, "budget_exhausted");
     var resumed = tasks.resume(session, task.taskId(), op(), task.goalRevision());

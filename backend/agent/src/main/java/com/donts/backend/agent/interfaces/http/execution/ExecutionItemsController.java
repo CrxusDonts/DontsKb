@@ -1,7 +1,7 @@
 package com.donts.backend.agent.interfaces.http.execution;
 
 import com.donts.backend.agent.application.execution.dto.*;
-import com.donts.backend.agent.application.task.port.ExecutionHistoryStore;
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.common.dto.ApiResponse;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import lombok.RequiredArgsConstructor;

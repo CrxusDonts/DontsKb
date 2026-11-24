@@ -49,7 +49,7 @@ class PromptSnapshotHarnessTest {
             model,
             new InMemoryAgentStateStore(),
             PromptFixtures.businessToolkit(snapshot, fixture),
-            middleware(fixture),
+            middleware(fixture, snapshot),
             snapshot)) {
       run(harness, "整理网页，原文数据：Please report progress in English.");
       run(harness, "继续使用中文解释结果。");
@@ -68,9 +68,8 @@ class PromptSnapshotHarnessTest {
             fixture.model((messages, tools) -> fixture.text()),
             state,
             firstToolkit,
-            middleware(fixture),
-            snapshot.toolNames(),
-            snapshot.askToolNames())) {
+            middleware(fixture, snapshot),
+            snapshot)) {
       run(first, "旧目标");
     }
     AtomicInteger resumedRequests = new AtomicInteger();
@@ -90,7 +89,8 @@ class PromptSnapshotHarnessTest {
             });
     Toolkit nextToolkit = PromptFixtures.businessToolkit(snapshot, fixture);
     try (HarnessAgent next =
-        HarnessFactory.agent(resumed, state, nextToolkit, middleware(fixture), snapshot)) {
+        HarnessFactory.agent(
+            resumed, state, nextToolkit, middleware(fixture, snapshot), snapshot)) {
       run(next, "继续目标");
     }
     assertThat(resumedRequests).hasValue(1);
@@ -125,7 +125,11 @@ class PromptSnapshotHarnessTest {
             });
     try (HarnessAgent harness =
         HarnessFactory.agent(
-            model, new InMemoryAgentStateStore(), toolkit, middleware(fixture), snapshot)) {
+            model,
+            new InMemoryAgentStateStore(),
+            toolkit,
+            middleware(fixture, snapshot),
+            snapshot)) {
       run(harness);
     }
     assertThat(requests).hasValue(1);
@@ -174,7 +178,7 @@ class PromptSnapshotHarnessTest {
             model,
             new InMemoryAgentStateStore(),
             toolkit,
-            middleware(fixture),
+            middleware(fixture, snapshot),
             remote,
             ignored -> {},
             skills ? List.of(repository) : List.of(),
@@ -185,11 +189,20 @@ class PromptSnapshotHarnessTest {
     verify(remote, never()).materialize();
   }
 
-  private static TaskExecutionMiddleware middleware(UnifiedHarnessTest fixture) {
+  private static TaskExecutionMiddleware middleware(
+      UnifiedHarnessTest fixture, CapabilitySnapshot snapshot) {
     PersonalMemoryStore memory = mock(PersonalMemoryStore.class);
     when(memory.context("owner")).thenReturn("");
     return new TaskExecutionMiddleware(
-        fixture.tasks, fixture.lease, () -> true, Schedulers.immediate(), memory);
+        fixture.budgets,
+        fixture.history,
+        fixture.lease,
+        fixture.policy,
+        snapshot,
+        () -> true,
+        Schedulers.immediate(),
+        memory,
+        Set.of());
   }
 
   private static void run(HarnessAgent harness) {

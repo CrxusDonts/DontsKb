@@ -6,8 +6,9 @@ import static org.mockito.Mockito.*;
 import com.donts.backend.agent.application.content.artifact.*;
 import com.donts.backend.agent.application.content.artifact.dto.*;
 import com.donts.backend.agent.application.material.MaterialContentReader;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.material.port.TaskMaterialStore;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactVisuals;
 import com.donts.backend.agent.infrastructure.engine.contentedit.BlockSourceTool;
@@ -21,11 +22,11 @@ import org.junit.jupiter.api.Test;
 import reactor.core.scheduler.Schedulers;
 
 class ArtifactVisionTest {
-  final TaskStore tasks = mock(TaskStore.class);
+  final TaskFence tasks = mock(TaskFence.class);
   final DocumentArtifacts artifacts = mock(DocumentArtifacts.class);
   final AssetApi assets = mock(AssetApi.class);
-  final ExecutionLease lease =
-      ExecutionLease.builder().ownerId("owner").taskId("task").runId("run").goalRevision(1).build();
+  final RunLease lease =
+      RunLease.builder().ownerId("owner").taskId("task").runId("run").goalRevision(1).build();
   final byte[] png =
       Base64.getDecoder()
           .decode(
@@ -33,7 +34,7 @@ class ArtifactVisionTest {
 
   ArtifactVisionTest() {
     when(tasks.fenced(any(), any())).thenAnswer(a -> ((Supplier<?>) a.getArgument(1)).get());
-    when(artifacts.prepareV2(any(), any(), any())).thenReturn(artifact());
+    when(artifacts.prepare(any(), any(), any())).thenReturn(artifact());
     when(artifacts.inspect(any(), eq("art"))).thenReturn(artifact());
     var metadata =
         AssetApi.AssetView.builder().id("png").contentType("image/png").size(png.length).build();
@@ -70,6 +71,7 @@ class ArtifactVisionTest {
             sources,
             mock(MaterialContentReader.class),
             tasks,
+            mock(TaskMaterialStore.class),
             Schedulers.immediate(),
             new ArtifactVisuals(ArtifactFixtures.assets(assets), tasks),
             refs,
@@ -104,7 +106,7 @@ class ArtifactVisionTest {
   @Test
   void v2PreparePreservesOwnedPngAndReportsMermaidNativeSemantics() {
     var ready = artifact().toBuilder().sourceHash("source-hash").build();
-    when(artifacts.prepareV2(any(), any(), any())).thenReturn(ready);
+    when(artifacts.prepare(any(), any(), any())).thenReturn(ready);
     var refs = mock(com.donts.backend.agent.application.content.ModelReferences.class);
     var ref =
         com.donts.backend.agent.application.content.dto.ModelReference.builder()
@@ -126,6 +128,7 @@ class ArtifactVisionTest {
             sources,
             mock(MaterialContentReader.class),
             tasks,
+            mock(TaskMaterialStore.class),
             Schedulers.immediate(),
             new ArtifactVisuals(ArtifactFixtures.assets(assets), tasks),
             refs,
@@ -217,7 +220,7 @@ class ArtifactVisionTest {
   }
 
   private static com.donts.backend.agent.application.content.ModelReferences references(
-      TaskStore tasks) {
+      TaskFence tasks) {
     var rows =
         new java.util.HashMap<
             String, com.donts.backend.agent.application.content.dto.ModelReference>();

@@ -33,7 +33,7 @@ class CandidateVerificationToolTest {
     var fixture = new DocumentCandidateTest();
     fixture.setup();
     var view =
-        fixture.candidates.prepareV2(
+        fixture.candidates.prepare(
             fixture.lease, "first", DocumentCandidateTest.command(60, 40, null, null));
     String removed = "00000000-0000-4000-8000-000000000003";
     String unchanged = "00000000-0000-4000-8000-000000000001";

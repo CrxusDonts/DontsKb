@@ -219,10 +219,10 @@ try {
   await page.getByRole('textbox', { name: '给 Agent 发送消息' }).fill('MODEL_SETTINGS_UI: 请简短回答。');
   const sent = page.waitForResponse(
     response =>
-      response.request().method() === 'POST' && /\/conversations\/[^/]+\/tasks$/.test(new URL(response.url()).pathname),
+      response.request().method() === 'POST' && /\/conversations\/[^/]+\/messages$/.test(new URL(response.url()).pathname),
   );
   await page.getByRole('button', { name: '发送', exact: true }).click();
-  const task = (await (await sent).json()).data;
+  const task = (await (await sent).json()).data.task;
   await expect(page.getByRole('log').locator(`[data-row-key="${task.id}"]`)).toHaveAttribute(
     'data-state',
     'completed',

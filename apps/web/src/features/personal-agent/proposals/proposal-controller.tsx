@@ -1,5 +1,6 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
+import { cn } from '@dontskb/ui/kit/cn';
 import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
 import {
   DropdownMenu,
@@ -8,8 +9,8 @@ import {
   DropdownMenuTrigger,
 } from '@dontskb/ui/kit/dropdown-menu';
 import { useQueryClient } from '@tanstack/react-query';
-import { FileText, MoreHorizontal } from 'lucide-react';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { FilePenLine, FileText, MoreHorizontal } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { queryKeys } from '../../../app/query-keys';
 import { getPlatform } from '../../../platform/runtime';
@@ -21,6 +22,8 @@ import { ReviewPanel } from '../approval/review-panel';
 import { publishAgentWrite } from '../approval/write-recovery';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import { ProposalCard } from './proposal-card';
+import { proposalDiffStats } from './proposal-diff';
+import { DiffStatPills } from './proposal-diff-view';
 import { UserInputCard } from './user-input-card';
 
 const approvalDrafts = new DraftStore();
@@ -368,6 +371,14 @@ function ProposalViewerInstance({
       : current.status === 'pending' && Date.parse(current.expiresAt) <= now
         ? 'expired'
         : current.status;
+  const inlineDiffStats = useMemo(() => {
+    if (!document || !detail) return null;
+    const isCreate = current.kind === 'document_create';
+    const before = isCreate ? '' : `# ${detail.beforeTitle}\n\n${detail.beforeMarkdown}`;
+    const after = `# ${detail.afterTitle}\n\n${detail.afterMarkdown}`;
+    return proposalDiffStats(before, after);
+  }, [document, detail, current.kind]);
+
   if (document && inline) {
     const open = reviewHost ? reviewHost.selected === proposal.id : localReview;
     const closeReview = (restoreFocus = true) => {
@@ -375,6 +386,13 @@ function ProposalViewerInstance({
       else setLocalReview(false);
       if (restoreFocus) requestAnimationFrame(() => reviewTrigger.current?.focus({ preventScroll: true }));
     };
+    const requiresSplitVerification = Boolean(
+      !detail ||
+        detail.afterContent != null ||
+        (detail.artifacts?.length ?? 0) > 0 ||
+        (detail.warnings?.length ?? 0) > 0 ||
+        workflow?.type === 'replace_article_diagram',
+    );
     const review = (
       <ReviewPanel
         proposal={current}
@@ -411,10 +429,14 @@ function ProposalViewerInstance({
           aria-label={label}
           role="region"
           data-state={status}
+          data-reviewing={open ? 'true' : undefined}
           onBlur={event => {
             delete event.currentTarget.dataset.locationFocus;
           }}
-          className="my-3 min-w-0 overflow-hidden rounded-kb-card border border-kb-line bg-kb-surface text-sm text-kb-fg outline-none focus-visible:ring-2 focus-visible:ring-kb-primary data-[location-focus=true]:focus:ring-2"
+          className={cn(
+            'my-3 min-w-0 overflow-hidden rounded-[14px] border bg-kb-surface text-sm text-kb-fg shadow-kb-card outline-none transition-all duration-(--kb-dur-fast) focus-visible:ring-2 focus-visible:ring-kb-primary data-[location-focus=true]:focus:ring-2',
+            open ? 'border-kb-primary/40 ring-2 ring-kb-primary/10' : 'border-kb-line',
+          )}
         >
           {current.status === 'applied' && current.receipt ? (
             <div className="flex items-center gap-2 p-3.5">
@@ -423,7 +445,7 @@ function ProposalViewerInstance({
                 aria-label={detail?.afterTitle || current.summary}
                 className="group flex min-w-0 flex-1 items-center gap-3 rounded-kb-control text-kb-fg no-underline outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
               >
-                <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-kb-menu-item bg-kb-tint text-kb-primary">
+                <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-kb-surface border border-kb-primary/15 bg-kb-tint text-kb-primary">
                   <FileText aria-hidden className="size-4" />
                 </span>
                 <div className="min-w-0">
@@ -463,12 +485,13 @@ function ProposalViewerInstance({
           ) : (
             <div>
               <header className="flex flex-wrap items-center gap-2 border-b border-kb-line bg-kb-sidebar px-3.5 py-2.5 text-[13px]">
-                <FileText aria-hidden className="size-4 shrink-0 text-kb-fg-muted" />
+                <FilePenLine aria-hidden className="size-4 shrink-0 text-kb-primary" />
                 <h3 className="m-0 min-w-0 flex-1 break-words text-[13px] font-semibold text-kb-fg">
                   {detail
                     ? `${current.kind === 'document_create' ? '新建' : '修改'}《${current.kind === 'document_create' ? detail.afterTitle : detail.beforeTitle}》`
                     : current.summary}
                 </h3>
+                <DiffStatPills stats={inlineDiffStats} />
                 {status === 'pending' && (
                   <span className="rounded-kb-menu-item bg-kb-warning-tint px-2 py-0.5 text-[11px] font-medium text-kb-warning">
                     待确认
@@ -476,14 +499,21 @@ function ProposalViewerInstance({
                 )}
               </header>
               <div className="space-y-2.5 p-3.5 text-[13px]">
-                <p className="m-0 text-kb-fg-muted">{current.summary}</p>
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <p className="m-0 min-w-0 flex-1 text-kb-fg-muted">{current.summary}</p>
+                  {current.kind === 'document_edit' && (
+                    <span className="shrink-0 text-[11px] tabular-nums text-kb-fg-faint">
+                      基于第 {current.baseRevision} 版
+                    </span>
+                  )}
+                </div>
                 {status === 'conflicted' && (
-                  <p role="alert" className="m-0 text-kb-warning">
+                  <p role="alert" className="m-0 text-xs text-kb-warning">
                     文章已更新，此次修改尚未保存。
                   </p>
                 )}
                 {status === 'unknown' && (
-                  <p role="status" className="m-0">
+                  <p role="status" className="m-0 text-xs text-kb-danger">
                     结果尚未确认，原操作已保留。
                   </p>
                 )}
@@ -496,23 +526,44 @@ function ProposalViewerInstance({
                         : '正在处理'}
                   </p>
                 )}
-                <Button
-                  ref={reviewTrigger}
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => (reviewHost ? reviewHost.open(proposal.id) : setLocalReview(true))}
-                >
-                  {status === 'pending'
-                    ? workflow?.type === 'replace_article_diagram'
-                      ? '审阅图表'
-                      : '查看并确认'
-                    : '查看原提案'}
-                </Button>
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <Button
+                    ref={reviewTrigger}
+                    size="sm"
+                    variant={open ? 'secondary' : status === 'pending' && requiresSplitVerification ? 'primary' : 'secondary'}
+                    aria-pressed={open}
+                    className={cn(open && 'border-kb-primary/40 bg-kb-tint text-kb-tint-fg hover:bg-kb-tint')}
+                    onClick={() => (reviewHost ? reviewHost.open(proposal.id) : setLocalReview(true))}
+                  >
+                    {open ? (
+                      <>
+                        <span
+                          aria-hidden
+                          className="inline-block size-1.5 rounded-full bg-kb-primary motion-safe:animate-pulse"
+                        />
+                        正在右侧审阅
+                      </>
+                    ) : status === 'pending' ? (
+                      workflow?.type === 'replace_article_diagram' ? (
+                        '审阅图表'
+                      ) : (
+                        '查看差异'
+                      )
+                    ) : (
+                      '查看原提案'
+                    )}
+                  </Button>
+                  {status === 'pending' && !open && !requiresSplitVerification && (
+                    <Button size="sm" variant="primary" disabled={busy} onClick={() => void decide('confirm')}>
+                      确认保存
+                    </Button>
+                  )}
+                </div>
               </div>
             </div>
           )}
           {error && !open && (
-            <p role="alert" className="m-0 px-3.5 pb-3 text-kb-danger">
+            <p role="alert" className="m-0 px-3.5 pb-3 text-xs text-kb-danger">
               {error}
             </p>
           )}
@@ -584,7 +635,7 @@ function ProposalViewerInstance({
       aria-label={label}
       role="region"
       data-state={status}
-      className="@container/proposal my-3 min-w-0 overflow-hidden rounded-kb-card border border-kb-line bg-kb-surface text-kb-fg outline-none focus-visible:ring-2 focus-visible:ring-kb-primary"
+      className="@container/proposal my-3 min-w-0 overflow-hidden rounded-[14px] border border-kb-line bg-kb-surface text-kb-fg shadow-kb-card outline-none focus-visible:ring-2 focus-visible:ring-kb-primary"
     >
       {content}
     </section>

@@ -233,11 +233,11 @@ class AgentExecutionDetailView extends StatelessWidget {
     return [
       if (path != null)
         _DetailSection(
-          '工作区文件',
+          '文件',
           path,
           code: true,
           action: () => onOpenFile(path),
-          actionLabel: '在工作台打开',
+          actionLabel: '查看文件',
         ),
       if (read && range.isNotEmpty)
         Padding(

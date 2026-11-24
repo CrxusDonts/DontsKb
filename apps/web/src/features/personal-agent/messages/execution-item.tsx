@@ -8,6 +8,7 @@ import type { PersonalAgentApi } from '../personal-agent-api';
 import {
   cleanPreview,
   type DiagnosticEntry,
+  extractInlineExitCode,
   extractWorkspaceFilePreview,
   formatRawJson,
   type ParsedExecutionDetail,
@@ -140,7 +141,7 @@ function SemanticDetailBody({
                 onClick={() => onOpenWorkspaceFile(parsed.filePath)}
                 className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border-0 bg-transparent px-1.5 py-0.5 text-[11px] text-kb-primary transition-colors hover:bg-kb-tint hover:text-kb-tint-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
               >
-                <span>在工作台打开</span>
+                <span>查看文件</span>
                 <ArrowUpRight aria-hidden className="size-3!" />
               </button>
             )}
@@ -315,6 +316,7 @@ export function ExecutionItemView({
   label,
   visible = true,
   isLast,
+  sandboxExitCode,
   onOpenWorkspaceFile,
 }: {
   item: ExecutionItem;
@@ -322,6 +324,7 @@ export function ExecutionItemView({
   label: string;
   visible?: boolean;
   isLast?: boolean | undefined;
+  sandboxExitCode?: number | null | undefined;
   onOpenWorkspaceFile?: ((filePath: string) => void) | undefined;
 }) {
   const [open, setOpen] = useState(false);
@@ -408,8 +411,8 @@ export function ExecutionItemView({
       <button
         type="button"
         data-workspace-file-pill={filePreview.filePath}
-        title={`在工作台查看 ${filePreview.filePath}`}
-        aria-label={`在工作台打开 ${filePreview.filePath}`}
+        title={`查看文件 ${filePreview.filePath}`}
+        aria-label={`查看文件 ${filePreview.filePath}`}
         onClick={event => {
           event.stopPropagation();
           onOpenWorkspaceFile(filePreview.filePath);
@@ -420,6 +423,13 @@ export function ExecutionItemView({
         <ArrowUpRight aria-hidden className="size-3! shrink-0 text-kb-fg-faint" />
       </button>
     ) : undefined;
+
+  const isExecute = item.name === 'execute';
+  const inlineExitCode = isExecute
+    ? (sandboxExitCode ??
+      extractInlineExitCode(item.outputPreview) ??
+      (item.status === 'completed' && !failed ? 0 : null))
+    : null;
 
   const descriptionNode = filePreview ? (
     onOpenWorkspaceFile ? (
@@ -435,8 +445,25 @@ export function ExecutionItemView({
         {filePreview.extraText ? <span className="min-w-0 truncate">{filePreview.extraText}</span> : null}
       </span>
     )
-  ) : item.name === 'execute' && preview ? (
-    <code className="font-mono text-[11.5px] text-kb-fg-muted">$ {preview.replace(/^\$\s*/, '')}</code>
+  ) : isExecute && preview ? (
+    <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
+      <code
+        data-slot="command-pill"
+        className="inline-flex max-w-[280px] truncate rounded-kb-menu-item bg-kb-code-bg px-2 py-0.5 font-mono text-[11px] leading-4 text-kb-code-fg"
+      >
+        $ {preview.replace(/^\$\s*/, '')}
+      </code>
+      {inlineExitCode !== null && (
+        <span
+          data-slot="command-exit-badge"
+          className={`inline-flex shrink-0 items-center rounded-kb-menu-item px-1.5 py-0.5 font-mono text-[10.5px] font-medium leading-4 tabular-nums ${
+            inlineExitCode === 0 ? 'bg-kb-success-tint text-kb-success' : 'bg-kb-danger-tint text-kb-danger'
+          }`}
+        >
+          exit {inlineExitCode}
+        </span>
+      )}
+    </span>
   ) : (
     preview || undefined
   );

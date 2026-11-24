@@ -14,13 +14,14 @@ import com.donts.backend.agent.application.skill.dto.CreateAgentSkillCommand;
 import com.donts.backend.agent.application.skill.dto.DiscoveredArchiveSkill;
 import com.donts.backend.agent.application.skill.dto.FrozenSkill;
 import com.donts.backend.agent.application.skill.dto.ParsedSkillDocument;
+import com.donts.backend.agent.application.skill.dto.SkillMountTarget;
 import com.donts.backend.agent.application.skill.dto.StoredAgentSkill;
 import com.donts.backend.agent.application.skill.dto.UpdateAgentSkillCommand;
 import com.donts.backend.agent.application.skill.port.AgentSkillStore;
 import com.donts.backend.agent.application.skill.port.SkillBundleStore;
+import com.donts.backend.agent.application.skill.port.SkillMarkdownParser;
 import com.donts.backend.agent.application.skill.port.SkillUrlFetcher;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
-import com.donts.backend.agent.infrastructure.sandbox.SkillMountTarget;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -90,12 +91,16 @@ public class AgentSkills {
   /** 持久化写入事务边界（网络抓取、归档打包与对象存储 I/O 不占用数据库事务）。 */
   private final TransactionOperations transactions;
 
+  /** 技能 SKILL.md frontmatter 解析端口。 */
+  private final SkillMarkdownParser markdownParser;
+
   public AgentSkills(
       BuiltInSkillCatalog builtIns,
       AgentSkillStore store,
       SkillUrlFetcher urlFetcher,
       Clock clock,
-      SkillBundleStore bundles) {
+      SkillBundleStore bundles,
+      SkillMarkdownParser markdownParser) {
     this(
         builtIns,
         store,
@@ -103,7 +108,8 @@ public class AgentSkills {
         clock,
         bundles,
         null,
-        TransactionOperations.withoutTransaction());
+        TransactionOperations.withoutTransaction(),
+        markdownParser);
   }
 
   public AgentSkills(
@@ -112,7 +118,8 @@ public class AgentSkills {
       SkillUrlFetcher urlFetcher,
       Clock clock,
       SkillBundleStore bundles,
-      ToolServiceConnections toolServices) {
+      ToolServiceConnections toolServices,
+      SkillMarkdownParser markdownParser) {
     this(
         builtIns,
         store,
@@ -120,7 +127,8 @@ public class AgentSkills {
         clock,
         bundles,
         toolServices,
-        TransactionOperations.withoutTransaction());
+        TransactionOperations.withoutTransaction(),
+        markdownParser);
   }
 
   @Autowired
@@ -131,7 +139,8 @@ public class AgentSkills {
       Clock clock,
       SkillBundleStore bundles,
       ObjectProvider<ToolServiceConnections> toolServicesProvider,
-      ObjectProvider<PlatformTransactionManager> transactionManagerProvider) {
+      ObjectProvider<PlatformTransactionManager> transactionManagerProvider,
+      SkillMarkdownParser markdownParser) {
     this(
         builtIns,
         store,
@@ -139,7 +148,8 @@ public class AgentSkills {
         clock,
         bundles,
         toolServicesProvider == null ? null : toolServicesProvider.getIfAvailable(),
-        toTransactionOperations(transactionManagerProvider));
+        toTransactionOperations(transactionManagerProvider),
+        markdownParser);
   }
 
   private AgentSkills(
@@ -149,7 +159,8 @@ public class AgentSkills {
       Clock clock,
       SkillBundleStore bundles,
       ToolServiceConnections toolServices,
-      TransactionOperations transactions) {
+      TransactionOperations transactions,
+      SkillMarkdownParser markdownParser) {
     this.builtIns = builtIns;
     this.store = store;
     this.urlFetcher = urlFetcher;
@@ -158,6 +169,7 @@ public class AgentSkills {
     this.toolServices = toolServices;
     this.transactions =
         transactions == null ? TransactionOperations.withoutTransaction() : transactions;
+    this.markdownParser = Objects.requireNonNull(markdownParser, "SkillMarkdownParser is required");
   }
 
   private static TransactionOperations toTransactionOperations(
@@ -216,7 +228,8 @@ public class AgentSkills {
     if (command == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    ParsedSkillDocument parsed = SkillContentValidator.validate(command.skillMd(), command.files());
+    ParsedSkillDocument parsed =
+        SkillContentValidator.validate(command.skillMd(), command.files(), markdownParser);
     boolean enabled = command.enabled() == null || command.enabled();
     return persistNewSkill(ownerId, parsed, AgentSkillSourceKind.MANUAL, null, enabled);
   }
@@ -234,7 +247,8 @@ public class AgentSkills {
         store
             .findById(ownerId, skillId)
             .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-    ParsedSkillDocument parsed = SkillContentValidator.validate(command.skillMd(), command.files());
+    ParsedSkillDocument parsed =
+        SkillContentValidator.validate(command.skillMd(), command.files(), markdownParser);
     if (builtIns.isReservedName(parsed.name())) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
@@ -353,7 +367,8 @@ public class AgentSkills {
 
   /** 上传 .md 或 .zip 技能包导入。 */
   public AgentSkillDetail importFile(String ownerId, String filename, byte[] bytes) {
-    SkillArchiveReader.ImportedSkill imported = SkillArchiveReader.read(filename, bytes);
+    SkillArchiveReader.ImportedSkill imported =
+        SkillArchiveReader.read(filename, bytes, markdownParser);
     return persistNewSkill(
         ownerId, imported.document(), imported.sourceKind(), imported.sourceRef(), true);
   }
@@ -369,7 +384,8 @@ public class AgentSkills {
     List<DiscoveredArchiveSkill> discovered;
     if (fetched instanceof SkillUrlFetcher.FetchedSkillSource.SingleFile single) {
       sourceType = "direct_url";
-      ParsedSkillDocument parsed = SkillContentValidator.validate(single.content(), List.of());
+      ParsedSkillDocument parsed =
+          SkillContentValidator.validate(single.content(), List.of(), markdownParser);
       discovered =
           List.of(
               new DiscoveredArchiveSkill("", parsed, 0, SkillContentValidator.totalBytes(parsed)));
@@ -377,7 +393,7 @@ public class AgentSkills {
       sourceType = archive.sourceType();
       discovered =
           SkillArchiveReader.discoverSkillsFromZip(
-              archive.zipBytes(), archive.subpathFilter(), true);
+              archive.zipBytes(), archive.subpathFilter(), true, markdownParser);
     } else {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
@@ -421,7 +437,8 @@ public class AgentSkills {
       if (requestedPath != null && !requestedPath.isEmpty()) {
         throw new BusinessException(ErrorCode.INVALID_INPUT);
       }
-      ParsedSkillDocument parsed = SkillContentValidator.validate(single.content(), List.of());
+      ParsedSkillDocument parsed =
+          SkillContentValidator.validate(single.content(), List.of(), markdownParser);
       String sourceRef = truncateSourceRef(single.normalizedUrl());
       return persistNewSkill(ownerId, parsed, AgentSkillSourceKind.URL, sourceRef, true);
     }
@@ -452,7 +469,7 @@ public class AgentSkills {
     return new SkillUrlFetcher.OutboundProxy(proxy.endpointUrl(), proxy.apiKey());
   }
 
-  private static DiscoveredArchiveSkill selectArchiveSkillFromZip(
+  private DiscoveredArchiveSkill selectArchiveSkillFromZip(
       SkillUrlFetcher.FetchedSkillSource.Archive archive, String requestedPath) {
     if (requestedPath != null) {
       String baseFilter = archive.subpathFilter();
@@ -462,11 +479,13 @@ public class AgentSkills {
         throw new BusinessException(ErrorCode.NOT_FOUND);
       }
       List<DiscoveredArchiveSkill> matched =
-          SkillArchiveReader.discoverSkillsFromZip(archive.zipBytes(), requestedPath, true, true);
+          SkillArchiveReader.discoverSkillsFromZip(
+              archive.zipBytes(), requestedPath, true, true, markdownParser);
       return selectArchiveSkill(matched, requestedPath);
     }
     List<DiscoveredArchiveSkill> discovered =
-        SkillArchiveReader.discoverSkillsFromZip(archive.zipBytes(), archive.subpathFilter(), true);
+        SkillArchiveReader.discoverSkillsFromZip(
+            archive.zipBytes(), archive.subpathFilter(), true, markdownParser);
     return selectArchiveSkill(discovered, null);
   }
 

@@ -103,6 +103,9 @@ def exercise(runtime, token, other, checks, provider, pg):
         for raw in stream:
             if raw.startswith(b'data:'):
                 event = json.loads(raw[5:])
+                if 'kind' not in event:
+                    continue
+                assert event['schemaVersion'] == 2, event
                 events.append(event)
                 if event['kind'] == 'result' and event['payload']['task']['status'] == 'completed':
                     break

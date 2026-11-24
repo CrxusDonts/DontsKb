@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.*;
 import com.donts.backend.agent.application.content.ModelReferences;
 import com.donts.backend.agent.application.content.dto.ModelReference;
 import com.donts.backend.agent.application.content.port.ModelReferenceStore;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.common.error.BusinessException;
 import java.util.HashMap;
@@ -44,18 +44,17 @@ class ModelReferenceTest {
         };
     TaskFence fence =
         new TaskFence() {
-          public <T> T fenced(ExecutionLease lease, Supplier<T> work) {
+          @Override
+          public <T> T fenced(RunLease lease, Supplier<T> work) {
             return work.get();
           }
+
+          @Override
+          public void assertActive(RunLease lease) {}
         };
     ModelReferences references = new ModelReferences(store, fence);
-    ExecutionLease lease =
-        ExecutionLease.builder()
-            .ownerId("owner")
-            .taskId("task")
-            .goalRevision(1)
-            .runId("run1")
-            .build();
+    RunLease lease =
+        RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).runId("run1").build();
     ModelReference issued = references.issue(lease, "candidate", "object", 2, "digest");
     assertThat(references.issue(lease, "candidate", "object", 2, "digest")).isEqualTo(issued);
     assertThatThrownBy(() -> references.issue(lease, "candidate", "object", 2, "different"))

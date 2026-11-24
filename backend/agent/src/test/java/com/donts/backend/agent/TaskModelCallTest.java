@@ -3,13 +3,20 @@ package com.donts.backend.agent;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
+import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
+import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
+import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
+import com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskBudgetStore;
+import com.donts.backend.agent.domain.task.model.ExecutionLimits;
 import com.donts.backend.agent.infrastructure.engine.TaskExecutionMiddleware;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.AgentEvent;
 import io.agentscope.core.middleware.ModelCallInput;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
@@ -19,15 +26,22 @@ import reactor.core.scheduler.Schedulers;
 class TaskModelCallTest {
   @Test
   void nativeHookRefreshesMemoryWithoutChangingOriginalInputOrModel() {
-    var tasks = mock(TaskStore.class);
-    var memories = mock(com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class);
+    var budgets = mock(TaskBudgetStore.class);
+    var memories = mock(PersonalMemoryStore.class);
     when(memories.context("owner")).thenReturn("偏好简洁", "");
     var lease = currentLease();
-    when(tasks.remaining(lease))
-        .thenReturn(
-            new com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining(600000, 128));
+    when(budgets.remaining(lease)).thenReturn(new ExecutionBudgetRemaining(600000, 128));
     var middleware =
-        new TaskExecutionMiddleware(tasks, lease, () -> true, Schedulers.immediate(), memories);
+        new TaskExecutionMiddleware(
+            budgets,
+            mock(ExecutionHistoryStore.class),
+            lease,
+            currentPolicy(),
+            null,
+            () -> true,
+            Schedulers.immediate(),
+            memories,
+            Set.of());
     var messages =
         List.of(io.agentscope.core.message.Msg.builder().textContent("question").build());
     var model = mock(io.agentscope.core.model.Model.class);
@@ -48,28 +62,29 @@ class TaskModelCallTest {
     assertThat(requests.getLast().messages()).isSameAs(messages);
     assertThat(requests).allSatisfy(request -> assertThat(request.model()).isSameAs(model));
     assertThat(input.messages()).hasSize(1);
-    verify(tasks, times(2)).reserveModel(eq(lease), anyString(), eq(16384));
+    verify(budgets, times(2)).reserveModel(eq(lease), anyString(), eq(16384));
   }
 
   @Test
   void nativeHookReservesOncePerSubscriptionBeforeInvokingProvider() {
-    var tasks = mock(TaskStore.class);
+    var budgets = mock(TaskBudgetStore.class);
     var lease = currentLease();
-    when(tasks.remaining(lease))
-        .thenReturn(
-            new com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining(600000, 128));
+    when(budgets.remaining(lease)).thenReturn(new ExecutionBudgetRemaining(600000, 128));
     var reservations = new AtomicInteger();
     doAnswer(ignored -> reservations.incrementAndGet())
-        .when(tasks)
+        .when(budgets)
         .reserveModel(eq(lease), anyString(), eq(16384));
     var middleware =
         new TaskExecutionMiddleware(
-            tasks,
+            budgets,
+            mock(ExecutionHistoryStore.class),
             lease,
+            currentPolicy(),
+            null,
             () -> true,
             Schedulers.immediate(),
-            org.mockito.Mockito.mock(
-                com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
+            mock(PersonalMemoryStore.class),
+            Set.of());
     var input = new ModelCallInput(List.of(), List.of(), null, null);
     var dispatches = new AtomicInteger();
     var stream =
@@ -88,21 +103,24 @@ class TaskModelCallTest {
     stream.blockLast();
     stream.blockLast();
     assertThat(dispatches).hasValue(2);
-    verify(tasks, times(2)).reserveModel(eq(lease), anyString(), eq(16384));
+    verify(budgets, times(2)).reserveModel(eq(lease), anyString(), eq(16384));
   }
 
   @Test
   void revokedExecutionNeverReservesOrInvokesProvider() {
-    var tasks = mock(TaskStore.class);
-    var lease = ExecutionLease.builder().taskId("task").ownerId("owner").build();
+    var budgets = mock(TaskBudgetStore.class);
+    var lease = currentLease();
     var middleware =
         new TaskExecutionMiddleware(
-            tasks,
+            budgets,
+            mock(ExecutionHistoryStore.class),
             lease,
+            currentPolicy(),
+            null,
             () -> false,
             Schedulers.immediate(),
-            org.mockito.Mockito.mock(
-                com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
+            mock(PersonalMemoryStore.class),
+            Set.of());
     var dispatches = new AtomicInteger();
     var input = new ModelCallInput(List.of(), List.of(), null, null);
     assertThatThrownBy(
@@ -118,27 +136,28 @@ class TaskModelCallTest {
                         })
                     .blockLast())
         .isInstanceOf(CancellationException.class);
-    verifyNoInteractions(tasks);
+    verifyNoInteractions(budgets);
     assertThat(dispatches).hasValue(0);
   }
 
   @Test
   void exhaustedBudgetNeverInvokesProvider() {
-    var tasks = mock(TaskStore.class);
+    var budgets = mock(TaskBudgetStore.class);
     var lease = currentLease();
-    when(tasks.remaining(lease))
-        .thenReturn(
-            new com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining(600000, 128));
+    when(budgets.remaining(lease)).thenReturn(new ExecutionBudgetRemaining(600000, 128));
     var failure = new IllegalStateException("budget exhausted");
-    doThrow(failure).when(tasks).reserveModel(eq(lease), anyString(), eq(16384));
+    doThrow(failure).when(budgets).reserveModel(eq(lease), anyString(), eq(16384));
     var middleware =
         new TaskExecutionMiddleware(
-            tasks,
+            budgets,
+            mock(ExecutionHistoryStore.class),
             lease,
+            currentPolicy(),
+            null,
             () -> true,
             Schedulers.immediate(),
-            org.mockito.Mockito.mock(
-                com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
+            mock(PersonalMemoryStore.class),
+            Set.of());
     var dispatches = new AtomicInteger();
     var input = new ModelCallInput(List.of(), List.of(), null, null);
     assertThatThrownBy(
@@ -159,15 +178,19 @@ class TaskModelCallTest {
 
   @Test
   void missingPolicyCannotDispatchModelOrReserveLegacyBudget() {
-    var tasks = mock(TaskStore.class);
-    var lease = ExecutionLease.builder().taskId("task").ownerId("owner").build();
+    var budgets = mock(TaskBudgetStore.class);
+    var lease = currentLease();
     var middleware =
         new TaskExecutionMiddleware(
-            tasks,
+            budgets,
+            mock(ExecutionHistoryStore.class),
             lease,
+            null,
+            null,
             () -> true,
             Schedulers.immediate(),
-            mock(com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
+            mock(PersonalMemoryStore.class),
+            Set.of());
     var dispatches = new AtomicInteger();
     assertThatThrownBy(
             () ->
@@ -183,21 +206,22 @@ class TaskModelCallTest {
                     .blockLast())
         .isInstanceOf(IllegalStateException.class);
     assertThat(dispatches).hasValue(0);
-    verifyNoInteractions(tasks);
+    verifyNoInteractions(budgets);
   }
 
-  private ExecutionLease currentLease() {
-    var policy =
-        com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
-            .ownerId("owner")
-            .taskId("task")
-            .budgetEpoch(1)
-            .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
-            .modelId("m")
-            .modelVersion("v")
-            .initialOptions(
-                com.donts.backend.agent.application.model.dto.ModelExecutionOptions.defaults())
-            .build();
-    return ExecutionLease.builder().taskId("task").ownerId("owner").policy(policy).build();
+  private RunLease currentLease() {
+    return RunLease.builder().taskId("task").ownerId("owner").build();
+  }
+
+  private ExecutionPolicySnapshot currentPolicy() {
+    return ExecutionPolicySnapshot.builder()
+        .ownerId("owner")
+        .taskId("task")
+        .budgetEpoch(1)
+        .limits(ExecutionLimits.defaults())
+        .modelId("m")
+        .modelVersion("v")
+        .initialOptions(ModelExecutionOptions.defaults())
+        .build();
   }
 }

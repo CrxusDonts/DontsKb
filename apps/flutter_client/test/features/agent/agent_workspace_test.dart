@@ -19,6 +19,8 @@ class WorkspaceApi extends ApiClient {
   var contentType = 'text/csv';
   var content = 'a,b\n1,2';
   String? webOrigin = 'https://web.example.test';
+  bool includeCommands = true;
+  bool includeOutputs = true;
   @override
   Future<Object?> get(
     String path, {
@@ -36,27 +38,29 @@ class WorkspaceApi extends ApiClient {
         'sandbox': null,
         'inputAssets': [],
         'outputs': [
-          {
-            'id': 'o',
-            'relativePath': 'outputs/$fileName',
-            'workspacePath': 'outputs/$fileName',
-            'fileName': fileName,
-            'role': 'output',
-            'sourceKind': 'explicit',
-            'assetId': 'a',
-            'contentType': contentType,
-            'size': utf8.encode(content).length,
-          },
+          if (includeOutputs)
+            {
+              'id': 'o',
+              'relativePath': 'outputs/$fileName',
+              'workspacePath': 'outputs/$fileName',
+              'fileName': fileName,
+              'role': 'output',
+              'sourceKind': 'explicit',
+              'assetId': 'a',
+              'contentType': contentType,
+              'size': utf8.encode(content).length,
+            },
         ],
         'files': [],
         'commands': [
-          {
-            'callId': 'cmd',
-            'state': 'succeeded',
-            'command': 'echo ok',
-            'stdout': 'ok',
-            'stderr': '',
-          },
+          if (includeCommands)
+            {
+              'callId': 'cmd',
+              'state': 'succeeded',
+              'command': 'echo ok',
+              'stdout': 'ok',
+              'stderr': '',
+            },
         ],
       };
     }
@@ -118,8 +122,6 @@ Future<AgentController> openWorkspaceOutput(
       ),
     ),
   );
-  await tester.pumpAndSettle();
-  await tester.tap(find.text(api.fileName));
   await tester.pumpAndSettle();
   return vm;
 }
@@ -285,10 +287,20 @@ void main() {
         api.requested.where((p) => p == '/api/v1/assets/a/content'),
         hasLength(1),
       );
-      await tester.tap(find.text('关闭'));
-      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox.shrink());
       api.webOrigin = null;
-      await tester.tap(find.text(api.fileName));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AgentWorkspace(
+              api: api,
+              controller: vm,
+              initialTaskId: 't',
+              onReviewProposal: (_) async {},
+            ),
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(views.last['externalResources'], isFalse);
       expect(views.last['excludedOrigins'], ['http://localhost']);
@@ -361,8 +373,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('report.md'));
-      await tester.pumpAndSettle();
+      expect(find.text('report.md'), findsOneWidget);
       expect(find.textContaining('附件内容', findRichText: true), findsOneWidget);
       expect(
         find.textContaining('[图片：示意图]', findRichText: true),
@@ -372,7 +383,7 @@ void main() {
       await tester.tap(find.text('源码'));
       await tester.pumpAndSettle();
       expect(find.text(source), findsOneWidget);
-      await tester.tap(find.text('阅读'));
+      await tester.tap(find.text('预览'));
       await tester.pumpAndSettle();
       expect(
         find.textContaining('[图片：示意图]', findRichText: true),
@@ -440,8 +451,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('figure'));
-      await tester.pumpAndSettle();
+      expect(find.text('figure'), findsOneWidget);
       expect(find.text('预览'), findsOneWidget);
       expect(find.text('浅色底'), findsOneWidget);
       expect(find.text('深色底'), findsOneWidget);
@@ -458,7 +468,7 @@ void main() {
     },
   );
   testWidgets(
-    'workspace opens output via authenticated asset and reads materials',
+    'workspace opens output via authenticated asset, folds materials into files, and exposes terminal tab',
     (tester) async {
       final api = WorkspaceApi();
       final openedDocuments = <String>[];
@@ -491,15 +501,32 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.textContaining('工作台'), findsNothing);
       expect(find.text('x.csv'), findsOneWidget);
-      await tester.tap(find.text('x.csv'));
-      await tester.pumpAndSettle();
       expect(find.text('a'), findsOneWidget);
       expect(find.text('2'), findsOneWidget);
       expect(api.requested, contains('/api/v1/assets/a/content'));
-      await tester.tap(find.text('关闭').last);
+
+      // Context strip displays non-empty tabs: 产物 (1), 文件 (2), 终端 (1).
+      expect(
+        find.byKey(const ValueKey('agent-canvas-tab-outputs')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('agent-canvas-tab-files')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('agent-canvas-tab-terminal')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('agent-canvas-tab-terminal')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('输入'));
+      expect(find.text('echo ok'), findsOneWidget);
+      expect(find.text('ok'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('agent-canvas-tab-files')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('材料'));
       await tester.pumpAndSettle();
@@ -513,6 +540,37 @@ void main() {
       await tester.pumpAndSettle();
       expect(openedDocuments, ['source-document']);
       expect(find.text('已冻结的来源摘要'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      vm.dispose();
+    },
+  );
+  testWidgets(
+    'single deliverable canvas hides redundant secondary strip and shows zero 工作台 text',
+    (tester) async {
+      final api = WorkspaceApi()
+        ..fileName = 'summary.md'
+        ..contentType = 'text/markdown'
+        ..content = '# 独立产物'
+        ..includeCommands = false;
+      final vm = await openWorkspaceOutput(tester, api);
+      expect(find.text('summary.md'), findsOneWidget);
+      expect(find.text('预览'), findsOneWidget);
+      expect(find.text('源码'), findsOneWidget);
+      expect(find.byTooltip('关闭预览'), findsOneWidget);
+      expect(find.textContaining('工作台'), findsNothing);
+      // Only 1 deliverable and no extra files/commands -> slim context strip hidden.
+      expect(
+        find.byKey(const ValueKey('agent-canvas-tab-outputs')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('agent-canvas-tab-files')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('agent-canvas-tab-terminal')),
+        findsNothing,
+      );
       await tester.pumpWidget(const SizedBox.shrink());
       vm.dispose();
     },
@@ -542,15 +600,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('big.bin'));
-    await tester.pumpAndSettle();
+    expect(find.text('big.bin'), findsOneWidget);
     expect(find.textContaining('超过 6 MiB'), findsOneWidget);
-    expect(
-      tester
-          .widget<TextButton>(find.widgetWithText(TextButton, '下载'))
-          .onPressed,
-      isNotNull,
-    );
+    expect(find.byTooltip('下载'), findsOneWidget);
+    expect(find.text('下载文件'), findsOneWidget);
     expect(api.requested.where((p) => p.contains('/assets/')), isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
     vm.dispose();
@@ -691,6 +744,337 @@ void main() {
       final csv = WorkspaceDelimitedTable.parse(text);
       expect(csv.truncated, isTrue);
       expect(csv.rows.single.single, prefix);
+    },
+  );
+
+  testWidgets(
+    'proposal-only task invokes onClose from embedded review while outputs+proposal returns to output',
+    (tester) async {
+      final proposal = {
+        'id': 'p1',
+        'taskId': 't',
+        'goalRevision': 1,
+        'kind': 'document_edit',
+        'status': 'pending',
+        'summary': '更新文章结论',
+      };
+
+      // 1. Proposal-only task (outputs empty) -> close callback invokes onClose.
+      final proposalOnlyApi = WorkspaceApi()
+        ..includeOutputs = false
+        ..includeCommands = false;
+      final vmOnly = AgentController(proposalOnlyApi);
+      vmOnly.snapshot = AgentSnapshot.fromJson({
+        'conversation': {'id': 'c'},
+        'sequence': 0,
+        'tasks': [
+          {
+            'id': 't',
+            'goal': '审阅提案',
+            'goalRevision': 1,
+            'proposals': [proposal],
+          },
+        ],
+      });
+      var closedCount = 0;
+      AgentWorkspaceSelection selectionOnly = (
+        taskId: 't',
+        tab: AgentWorkspaceTab.outputs,
+        outputId: null,
+        filePath: null,
+        proposalId: 'p1',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AgentWorkspace(
+              api: proposalOnlyApi,
+              controller: vmOnly,
+              initialTaskId: 't',
+              selection: selectionOnly,
+              onSelectionChanged: (next) => selectionOnly = next,
+              onReviewProposal: (_) async {},
+              onClose: () => closedCount++,
+              buildProposalReview: (_, close) => Center(
+                child: TextButton(onPressed: close, child: const Text('返回产物')),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('返回产物'));
+      await tester.pumpAndSettle();
+      expect(closedCount, 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+      vmOnly.dispose();
+
+      // 2. Outputs + proposal task -> close callback clears proposalId to return to output without closing canvas.
+      final mixedApi = WorkspaceApi()
+        ..fileName = 'report.md'
+        ..contentType = 'text/markdown'
+        ..content = '# 产出文档'
+        ..includeCommands = false;
+      final vmMixed = AgentController(mixedApi);
+      vmMixed.snapshot = AgentSnapshot.fromJson({
+        'conversation': {'id': 'c'},
+        'sequence': 0,
+        'tasks': [
+          {
+            'id': 't',
+            'goal': '审阅提案',
+            'goalRevision': 1,
+            'proposals': [proposal],
+          },
+        ],
+      });
+      var mixedClosedCount = 0;
+      AgentWorkspaceSelection selectionMixed = (
+        taskId: 't',
+        tab: AgentWorkspaceTab.outputs,
+        outputId: 'o',
+        filePath: null,
+        proposalId: 'p1',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) => AgentWorkspace(
+                api: mixedApi,
+                controller: vmMixed,
+                initialTaskId: 't',
+                selection: selectionMixed,
+                onSelectionChanged: (next) =>
+                    setState(() => selectionMixed = next),
+                onReviewProposal: (_) async {},
+                onClose: () => mixedClosedCount++,
+                buildProposalReview: (_, close) => Center(
+                  child: TextButton(
+                    onPressed: close,
+                    child: const Text('返回产物'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('返回产物'));
+      await tester.pumpAndSettle();
+      expect(mixedClosedCount, 0);
+      expect(selectionMixed.proposalId, isNull);
+      expect(find.textContaining('产出文档', findRichText: true), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      vmMixed.dispose();
+    },
+  );
+
+  testWidgets(
+    '44px primary header stays overflow-free across 360px-540px widths with multi-task switcher, preview toggle, CTA, and copy status',
+    (tester) async {
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+
+      final api = WorkspaceApi()
+        ..fileName = 'architecture_overview_report.md'
+        ..contentType = 'text/markdown'
+        ..content = '# 架构总览'
+        ..includeCommands = false;
+      final vm = AgentController(api);
+      vm.snapshot = AgentSnapshot.fromJson({
+        'conversation': {'id': 'c'},
+        'sequence': 0,
+        'tasks': [
+          {'id': 't', 'goal': '第一个任务', 'goalRevision': 1},
+          {'id': 't2', 'goal': '第二个任务', 'goalRevision': 1},
+        ],
+      });
+
+      for (final width in const [360.0, 430.0, 460.0, 520.0, 540.0]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: width,
+                  height: 600,
+                  child: AgentWorkspace(
+                    api: api,
+                    controller: vm,
+                    initialTaskId: 't',
+                    allowArticleActions: true,
+                    onClose: () {},
+                    onReviewProposal: (_) async {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('更多产物操作'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('复制文本内容'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        if (width < 540) {
+          expect(find.text('已复制内容'), findsNothing);
+        } else {
+          expect(find.text('已复制内容'), findsOneWidget);
+        }
+        await tester.pump(const Duration(seconds: 3));
+      }
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      vm.dispose();
+    },
+  );
+
+  test('workspace data separates formal delivered outputs, editable drafts, and scratch files', () {
+    final view = AgentWorkspaceData.fromJson(
+      {
+        'id': 't',
+        'goalRevision': 1,
+        'deliveries': [
+          {
+            'deliveryId': 'd1',
+            'kind': 'output',
+            'label': 'final.md',
+            'required': true,
+            'status': 'delivered',
+            'ref': {
+              'refType': 'output',
+              'sourceTaskId': 't',
+              'outputId': 'o-final',
+              'version': 2,
+            },
+          },
+          {
+            'deliveryId': 'd2',
+            'kind': 'output',
+            'label': 'draft.md',
+            'required': false,
+            'status': 'draft',
+            'ref': {
+              'refType': 'output',
+              'sourceTaskId': 't',
+              'outputId': 'o-draft',
+              'version': 1,
+            },
+          },
+        ],
+      },
+      {
+        'taskId': 't',
+        'goalRevision': 1,
+        'inputAssets': [],
+        'outputs': [
+          {
+            'id': 'o-draft',
+            'relativePath': 'outputs/draft.md',
+            'fileName': 'draft.md',
+            'role': 'output',
+            'sourceKind': 'auto_scan',
+            'version': 1,
+            'assetId': 'a-draft',
+            'size': 2,
+          },
+          {
+            'id': 'o-final',
+            'relativePath': 'outputs/final.md',
+            'fileName': 'final.md',
+            'role': 'output',
+            'sourceKind': 'explicit',
+            'version': 2,
+            'assetId': 'a-final',
+            'size': 2,
+          },
+          {
+            'id': 'o-scratch',
+            'relativePath': 'work/debug.py',
+            'fileName': 'debug.py',
+            'role': 'source',
+            'sourceKind': 'auto_scan',
+            'assetId': 'a-scratch',
+            'size': 2,
+          },
+        ],
+        'files': [],
+        'commands': [],
+      },
+    );
+    expect(view.deliveredOutputs.map((e) => e['id']), ['o-final']);
+    expect(view.draftOutputs.map((e) => e['id']), ['o-draft']);
+    expect(view.scratchFiles.map((e) => e['id']), ['o-scratch']);
+    // Formal deliverables sort ahead of drafts inside outputs.
+    expect(view.outputs.map((e) => e['id']), ['o-final', 'o-draft']);
+  });
+
+  testWidgets(
+    'workspace opens cross-task reused material using sourceTaskId from visibleRefs',
+    (tester) async {
+      final api = WorkspaceApi()
+        ..includeOutputs = false
+        ..includeCommands = false;
+      final vm = AgentController(api);
+      vm.snapshot = AgentSnapshot.fromJson({
+        'conversation': {'id': 'c'},
+        'messages': const [],
+        'references': [
+          {
+            'ref': {
+              'refType': 'material',
+              'sourceTaskId': 'earlier-task',
+              'materialId': 'm',
+            },
+            'title': '材料',
+            'versionLabel': 'r3',
+            'sourceTaskId': 'earlier-task',
+            'goalRevision': 1,
+          },
+        ],
+        'sequence': 0,
+        'tasks': [
+          {
+            'id': 't',
+            'goal': '复用上周资料',
+            'goalRevision': 1,
+            'materials': [
+              {'id': 'm', 'title': '材料', 'revision': 3},
+            ],
+          },
+        ],
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AgentWorkspace(
+              api: api,
+              controller: vm,
+              initialTaskId: 't',
+              onReviewProposal: (_) async {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('材料'));
+      await tester.pumpAndSettle();
+      expect(
+        api.requested,
+        contains('/api/v1/agent/tasks/earlier-task/materials/m'),
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      vm.dispose();
     },
   );
 }

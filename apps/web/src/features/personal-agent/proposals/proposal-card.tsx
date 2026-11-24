@@ -13,7 +13,8 @@ import { Ellipsis, FilePenLine, Inbox, Plug } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { ArtifactReports } from './artifact-reports';
 import { NativeProposalContent, parseNativeProposal } from './native-proposal-content';
-import { ProposalDiffView } from './proposal-diff-view';
+import { proposalDiffStats } from './proposal-diff';
+import { DiffStatPills, ProposalDiffView } from './proposal-diff-view';
 
 type Detail = BackendComponents['schemas']['AgentProposalDetail'];
 type Proposal = Detail['proposal'];
@@ -113,6 +114,12 @@ export function ProposalCard({
   const create = proposal.kind === 'document_create';
   const document = proposal.kind === 'document_edit' || create;
   const service = proposal.kind === 'mcp_action';
+  const diffStats = useMemo(() => {
+    if (!detail || !document) return null;
+    const before = create ? '' : `# ${detail.beforeTitle}\n\n${detail.beforeMarkdown}`;
+    const after = `# ${detail.afterTitle}\n\n${detail.afterMarkdown}`;
+    return proposalDiffStats(before, after);
+  }, [detail, document, create]);
   const Icon = document ? FilePenLine : service ? Plug : Inbox;
   const risk = detail?.beforeMarkdown.match(/^风险：[ \t]*(\w+)[ \t]*$/m)?.[1];
   const riskLabel =
@@ -137,6 +144,7 @@ export function ProposalCard({
       <header className="flex flex-wrap items-center gap-2 border-b border-kb-line bg-kb-sidebar px-3.5 py-2.5 text-[13px]">
         <Icon aria-hidden className="size-4 shrink-0 text-kb-fg-muted" />
         <h3 className="m-0 min-w-0 flex-1 break-words text-[13px] font-semibold text-kb-fg">{title}</h3>
+        {document && <DiffStatPills stats={diffStats} />}
         {service && (
           <span
             className={`rounded-kb-menu-item px-2 py-0.5 text-[11px] font-medium no-underline ${riskLabel ? riskTone : 'bg-kb-subtle text-kb-fg-muted'}`}

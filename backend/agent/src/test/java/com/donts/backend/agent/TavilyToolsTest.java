@@ -6,12 +6,12 @@ import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.dto.*;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.material.port.TaskMaterialStore;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.application.tavily.TavilyResearch;
 import com.donts.backend.agent.application.tavily.dto.*;
 import com.donts.backend.agent.application.tavily.port.TavilyGateway;
-import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.tavily.TavilyTools;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -27,17 +27,12 @@ class TavilyToolsTest {
   final TavilyGateway gateway = mock(TavilyGateway.class);
   final TavilyResearch research = mock(TavilyResearch.class);
   final KnowledgeMaterials materials = mock(KnowledgeMaterials.class);
-  final TaskStore tasks = mock(TaskStore.class);
+  final TaskFence tasks = mock(TaskFence.class);
+  final TaskMaterialStore materialStore = mock(TaskMaterialStore.class);
   final TavilyTools tools =
-      new TavilyTools(gateway, research, materials, tasks, Schedulers.immediate());
-  final ExecutionLease lease =
-      ExecutionLease.builder()
-          .ownerId("owner")
-          .taskId("task")
-          .runId("run")
-          .goalRevision(1)
-          .kind(TaskKind.AGENT)
-          .build();
+      new TavilyTools(gateway, research, materials, tasks, materialStore, Schedulers.immediate());
+  final RunLease lease =
+      RunLease.builder().ownerId("owner").taskId("task").runId("run").goalRevision(1).build();
 
   @BeforeEach
   void setup() {
@@ -147,7 +142,10 @@ class TavilyToolsTest {
             });
 
     String searchJson =
-        "{\"sources\":[{\"url\":\"https://example.org/piagent\",\"title\":\"PiAgent Architecture\",\"content\":\"PiAgent uses modular runtime.\"},{\"url\":\"https://example.org/notes\",\"title\":\"Release Notes\",\"content\":\"Updated in 2026.\"}],\"limitations\":[\"来源数量已按本地上限截断。\"]}";
+        "{\"sources\":[{\"url\":\"https://example.org/piagent\",\"title\":\"PiAgent"
+            + " Architecture\",\"content\":\"PiAgent uses modular"
+            + " runtime.\"},{\"url\":\"https://example.org/notes\",\"title\":\"Release"
+            + " Notes\",\"content\":\"Updated in 2026.\"}],\"limitations\":[\"来源数量已按本地上限截断。\"]}";
     when(gateway.execute(any(), any(), any(), any(), any()))
         .thenReturn(new TavilyResponse(null, "completed", searchJson));
     ToolResultBlock searchResult = call("tavily_search", Map.of("query", "PiAgent architecture"));
@@ -180,7 +178,8 @@ class TavilyToolsTest {
     assertThat(searchCard.getValue().items().getFirst().domain()).isEqualTo("example.org");
 
     String extractJson =
-        "{\"sources\":[{\"url\":\"https://example.org/doc\",\"title\":\"PiAgent Design Doc\",\"content\":\"Full article text.\"}],\"limitations\":[]}";
+        "{\"sources\":[{\"url\":\"https://example.org/doc\",\"title\":\"PiAgent Design"
+            + " Doc\",\"content\":\"Full article text.\"}],\"limitations\":[]}";
     when(gateway.execute(any(), any(), any(), any(), any()))
         .thenReturn(new TavilyResponse(null, "completed", extractJson));
     call("tavily_extract", Map.of("urls", List.of("https://example.org/doc")));
@@ -206,7 +205,10 @@ class TavilyToolsTest {
     assertThat(extractCard.getValue().items()).hasSize(1);
 
     String crawlJson =
-        "{\"sources\":[{\"url\":\"https://docs.example.org/a\",\"title\":\"Guide A\",\"content\":\"First page body.\"},{\"url\":\"https://docs.example.org/b\",\"title\":\"Guide B\",\"content\":\"Second page body.\"}],\"limitations\":[]}";
+        "{\"sources\":[{\"url\":\"https://docs.example.org/a\",\"title\":\"Guide"
+            + " A\",\"content\":\"First page"
+            + " body.\"},{\"url\":\"https://docs.example.org/b\",\"title\":\"Guide"
+            + " B\",\"content\":\"Second page body.\"}],\"limitations\":[]}";
     when(gateway.execute(any(), any(), any(), any(), any()))
         .thenReturn(new TavilyResponse(null, "completed", crawlJson));
     call("tavily_crawl", Map.of("url", "https://docs.example.org"));
@@ -225,11 +227,14 @@ class TavilyToolsTest {
 
     String researchId = UUID.randomUUID().toString();
     String researchJson =
-        "{\"report\":\"# PiAgent 最新架构\\n核心分层说明。\",\"sources\":[{\"url\":\"https://example.org/pi\",\"title\":\"PiAgent Repo\"}],\"limitations\":[]}";
+        "{\"report\":\"# PiAgent 最新架构\\n"
+            + "核心分层说明。\",\"sources\":[{\"url\":\"https://example.org/pi\",\"title\":\"PiAgent"
+            + " Repo\"}],\"limitations\":[]}";
     TavilyResearchJob job =
         TavilyResearchJob.builder().id(researchId).state(TavilyResearchState.SUBMITTED).build();
     when(research.bound(lease, researchId)).thenReturn(job);
-    when(tasks.material(lease, "tavily:research:" + researchId)).thenReturn(Optional.empty());
+    when(materialStore.material(lease, "tavily:research:" + researchId))
+        .thenReturn(Optional.empty());
     when(research.result(eq(lease), eq(researchId), any()))
         .thenReturn(new TavilyResponse(researchId, "completed", researchJson));
     call("tavily_research_result", Map.of("researchId", researchId));

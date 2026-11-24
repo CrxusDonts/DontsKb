@@ -1,4 +1,4 @@
-import { Brain, ChevronRight } from 'lucide-react';
+import { Brain, ChevronDown, ChevronRight } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Collapsible } from 'radix-ui';
 import {
@@ -184,7 +184,7 @@ export function ChainOfThoughtTrigger({
         data-slot="chain-of-thought-trigger"
         data-cot-trigger=""
         className={cn(
-          'group/cot-trigger inline-flex min-h-7 min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-kb-control border border-kb-line bg-kb-sidebar/75 px-2.5 py-0.5 text-left text-[13px] font-medium text-kb-fg-muted transition-colors duration-(--kb-dur-fast) hover:border-kb-line-strong hover:bg-kb-sidebar hover:text-kb-fg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11',
+          'group/cot-trigger inline-flex min-h-7 min-w-0 max-w-full cursor-pointer items-center gap-2 rounded-kb-menu-item border border-transparent bg-transparent px-1.5 py-0.5 text-left text-[13px] font-medium text-kb-fg-muted transition-colors duration-(--kb-dur-fast) hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11',
           className,
         )}
         {...props}
@@ -196,18 +196,18 @@ export function ChainOfThoughtTrigger({
         >
           {children}
         </span>
-        <ChevronRight
+        <ChevronDown
           aria-hidden
           className={cn(
             'size-3.5! shrink-0 text-kb-fg-faint transition-transform duration-200 ease-(--kb-ease-out) motion-reduce:transition-none group-hover/cot-trigger:text-kb-fg-muted',
-            open && 'rotate-90',
+            open && 'rotate-180',
           )}
         />
       </Collapsible.Trigger>
       {actions ? (
         <div
           data-slot="chain-of-thought-actions"
-          className="flex shrink-0 items-center gap-1 opacity-70 transition-opacity duration-(--kb-dur-fast) group-hover/cot:opacity-100 group-focus-within/cot:opacity-100 hover:opacity-100 pointer-coarse:opacity-100 [&_svg]:size-3.5!"
+          className="flex shrink-0 items-center gap-1 opacity-65 transition-opacity duration-(--kb-dur-fast) group-hover/cot:opacity-100 group-focus-within/cot:opacity-100 hover:opacity-100 pointer-coarse:opacity-100 [&_svg]:size-3.5!"
         >
           {actions}
         </div>
@@ -244,10 +244,10 @@ export function ChainOfThoughtSteps({ className, ...props }: ComponentProps<'div
 export type ChainOfThoughtStepStatus = 'complete' | 'active' | 'error' | 'pending';
 
 const stepNodeTone: Record<ChainOfThoughtStepStatus, string> = {
-  complete: 'border-kb-line bg-kb-sidebar text-kb-fg-muted',
-  active: 'border-kb-primary/35 bg-kb-tint text-kb-primary',
-  error: 'border-kb-warning/35 bg-kb-warning-tint text-kb-warning',
-  pending: 'border-kb-control bg-kb-surface text-kb-fg-faint',
+  complete: 'text-kb-fg-muted',
+  active: 'text-kb-primary',
+  error: 'text-kb-warning',
+  pending: 'text-kb-fg-faint',
 };
 
 export interface ChainOfThoughtStepProps {
@@ -315,14 +315,14 @@ export function ChainOfThoughtStep({
         data-slot="chain-of-thought-step"
         data-variant="note"
         data-status={status}
-        className={cn('group/cot-step flex min-w-0 gap-2.5', className)}
+        className={cn('group/cot-step flex min-w-0 gap-2', className)}
       >
-        <div className="flex w-5 shrink-0 flex-col items-center">
+        <div className="flex w-4 shrink-0 flex-col items-center">
           <span aria-hidden className="h-2 w-px bg-kb-line group-first/cot-step:invisible" />
-          <span aria-hidden className="my-0.5 size-1.5 shrink-0 rounded-full bg-kb-fg-faint/70" />
+          <span aria-hidden className="my-0.5 size-1 shrink-0 rounded-full bg-kb-fg-faint/70" />
           {!hideLine && <span aria-hidden className="mt-0.5 w-px flex-1 bg-kb-line group-last/cot-step:hidden" />}
         </div>
-        <div className="min-w-0 flex-1 px-1.5 pb-2.5 text-[13px] leading-5 text-kb-fg-muted group-last/cot-step:pb-0">
+        <div className="min-w-0 flex-1 px-1 pb-2 text-[13px] leading-5 text-kb-fg-muted group-last/cot-step:pb-0">
           {label}
         </div>
       </div>
@@ -330,19 +330,19 @@ export function ChainOfThoughtStep({
   }
 
   const rail = (
-    <div className="flex w-5 shrink-0 flex-col items-center">
+    <div className="flex w-4 shrink-0 flex-col items-center">
       <span
         aria-hidden
         data-slot="chain-of-thought-step-icon"
         data-status={status}
         className={cn(
-          'mt-1 flex size-5 shrink-0 items-center justify-center rounded-full border transition-colors [&_svg]:size-3!',
+          'mt-1.5 flex size-4 shrink-0 items-center justify-center transition-colors [&_svg]:size-[13px]!',
           stepNodeTone[status],
         )}
       >
         {icon}
       </span>
-      {!hideLine && <span aria-hidden className="mt-0.5 w-px flex-1 bg-kb-line group-last/cot-step:hidden" />}
+      {!hideLine && <span aria-hidden className="mt-1 w-px flex-1 bg-kb-line group-last/cot-step:hidden" />}
     </div>
   );
 
@@ -352,11 +352,11 @@ export function ChainOfThoughtStep({
         data-slot="chain-of-thought-step"
         data-variant="step"
         data-status={status}
-        className={cn('group/cot-step flex min-w-0 gap-2.5', className)}
+        className={cn('group/cot-step flex min-w-0 gap-2', className)}
       >
         {rail}
-        <div className="min-w-0 flex-1 pb-2.5 group-last/cot-step:pb-0">
-          <div className="flex min-h-7 min-w-0 items-center gap-2 px-1.5 py-0.5">
+        <div className="min-w-0 flex-1 pb-2 group-last/cot-step:pb-0">
+          <div className="flex min-h-7 min-w-0 items-center gap-2 px-1 py-0.5">
             <span className="flex min-w-0 flex-1 items-center gap-2">
               <span className="shrink-0 text-[13px] text-kb-fg">{label}</span>
               {pill}
@@ -364,7 +364,7 @@ export function ChainOfThoughtStep({
             </span>
             {meta ? <span className="shrink-0">{meta}</span> : null}
           </div>
-          {caption ? <div className="px-1.5 pb-0.5 text-xs leading-5">{caption}</div> : null}
+          {caption ? <div className="px-1 pb-0.5 text-xs leading-5">{caption}</div> : null}
         </div>
       </div>
     );
@@ -387,14 +387,14 @@ export function ChainOfThoughtStep({
       data-slot="chain-of-thought-step"
       data-variant="step"
       data-status={status}
-      className={cn('group/cot-step flex min-w-0 gap-2.5', className)}
+      className={cn('group/cot-step flex min-w-0 gap-2', className)}
     >
       {rail}
-      <div className="min-w-0 flex-1 pb-2.5 group-last/cot-step:pb-0">
+      <div className="min-w-0 flex-1 pb-2 group-last/cot-step:pb-0">
         {pill ? (
           <div
             data-slot="chain-of-thought-step-header"
-            className="relative flex min-h-7 min-w-0 items-center gap-2 rounded-kb-menu-item px-1.5 py-0.5 transition-colors duration-(--kb-dur-fast) hover:bg-kb-hover"
+            className="relative flex min-h-7 min-w-0 items-center gap-2 rounded-kb-menu-item px-1 py-0.5 transition-colors duration-(--kb-dur-fast) hover:bg-kb-hover"
           >
             <Collapsible.Trigger
               data-slot="chain-of-thought-step-trigger"
@@ -416,9 +416,9 @@ export function ChainOfThoughtStep({
           <Collapsible.Trigger
             data-slot="chain-of-thought-step-trigger"
             data-cot-trigger=""
-            className="flex min-h-7 w-full min-w-0 cursor-pointer items-center gap-2 rounded-kb-menu-item border-0 bg-transparent px-1.5 py-0.5 text-left text-[13px] transition-colors duration-(--kb-dur-fast) hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11"
+            className="flex min-h-7 w-full min-w-0 cursor-pointer items-center gap-2 rounded-kb-menu-item border-0 bg-transparent px-1 py-0.5 text-left text-[13px] transition-colors duration-(--kb-dur-fast) hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11"
           >
-            <span className="flex min-w-0 flex-1 items-baseline gap-2">
+            <span className="flex min-w-0 flex-1 items-center gap-2">
               <span className="shrink-0 text-kb-fg">{label}</span>
               {description ? <span className="min-w-0 truncate text-xs text-kb-fg-muted">{description}</span> : null}
             </span>
@@ -426,9 +426,9 @@ export function ChainOfThoughtStep({
             {chevron}
           </Collapsible.Trigger>
         )}
-        {caption ? <div className="px-1.5 pt-0.5 text-xs leading-5">{caption}</div> : null}
+        {caption ? <div className="px-1 pt-0.5 text-xs leading-5">{caption}</div> : null}
         <AnimatedCollapsibleContent open={open} slot="chain-of-thought-step-content" className="min-w-0">
-          <div className="pt-1.5 pb-1 pl-1.5">{children}</div>
+          <div className="pt-1.5 pb-1 pl-1">{children}</div>
         </AnimatedCollapsibleContent>
       </div>
     </Collapsible.Root>
@@ -440,6 +440,8 @@ export interface ReasoningBlockProps {
   children: ReactNode;
   /** 是否正在流式思考中：流式时启用 Shimmer 与自动预览，结束后静默收起 */
   isStreaming?: boolean | undefined;
+  /** 初始即展示完整流式推理（例如从外层渐隐预览点击展开时） */
+  defaultExpandedFull?: boolean | undefined;
   /** 折叠块标题（默认流式时「正在思考…」，结束后「思考过程」） */
   title?: ReactNode | undefined;
   /** 受控展开态 */
@@ -452,6 +454,7 @@ export interface ReasoningBlockProps {
 export function ReasoningBlock({
   children,
   isStreaming = false,
+  defaultExpandedFull = false,
   title,
   open: openProp,
   defaultOpen = false,
@@ -484,7 +487,18 @@ export function ReasoningBlock({
     [isControlled, onOpenChange],
   );
 
+  const [fullExpanded, setFullExpanded] = useState(defaultExpandedFull);
+
+  useEffect(() => {
+    if (defaultExpandedFull) setFullExpanded(true);
+  }, [defaultExpandedFull]);
+
+  useEffect(() => {
+    if (!isStreaming) setFullExpanded(false);
+  }, [isStreaming]);
+
   const heading = title ?? (isStreaming ? '正在思考…' : '思考过程');
+  const fadedPreview = isStreaming && !fullExpanded;
 
   return (
     <Collapsible.Root
@@ -493,7 +507,7 @@ export function ReasoningBlock({
       open={open}
       onOpenChange={handleOpenChange}
       className={cn(
-        'min-w-0 rounded-kb-control border border-kb-line bg-kb-sidebar/75 px-3 py-2 text-kb-fg-muted',
+        'min-w-0 border-l border-kb-line pl-3 text-kb-fg-muted',
         className,
       )}
     >
@@ -502,7 +516,7 @@ export function ReasoningBlock({
         data-cot-trigger=""
         className="flex min-h-6 w-full cursor-pointer items-center gap-1.5 rounded-sm border-0 bg-transparent p-0 text-left text-xs font-medium text-kb-fg-muted transition-colors duration-(--kb-dur-fast) hover:text-kb-fg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11"
       >
-        <Brain aria-hidden className={cn('size-3.5! shrink-0', isStreaming ? 'text-kb-primary' : 'text-kb-fg-faint')} />
+        <Brain aria-hidden className={cn('size-[13px]! shrink-0', isStreaming ? 'text-kb-primary' : 'text-kb-fg-faint')} />
         <span className={cn('min-w-0 truncate', isStreaming && 'kb-text-shimmer')}>{heading}</span>
         <ChevronRight
           aria-hidden
@@ -513,14 +527,25 @@ export function ReasoningBlock({
         />
       </Collapsible.Trigger>
       <AnimatedCollapsibleContent open={open} slot="reasoning-content">
-        <div
-          className={cn(
-            'mt-1.5 border-t border-kb-line/60 pt-2 text-xs leading-relaxed text-kb-fg-muted whitespace-pre-wrap break-words overflow-y-auto',
-            isStreaming ? 'max-h-36' : 'max-h-60',
-          )}
-        >
-          {children}
-        </div>
+        {fadedPreview ? (
+          <button
+            type="button"
+            data-slot="reasoning-faded-preview"
+            onClick={() => setFullExpanded(true)}
+            className="mt-1 block max-h-[4.75em] w-full cursor-pointer overflow-hidden border-0 bg-transparent p-0 text-left text-xs leading-relaxed text-kb-fg-muted/90 whitespace-pre-wrap break-words [mask-image:linear-gradient(to_bottom,black_48%,transparent_100%)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
+          >
+            {children}
+          </button>
+        ) : (
+          <div
+            className={cn(
+              'mt-1.5 pt-0.5 text-xs leading-relaxed text-kb-fg-muted whitespace-pre-wrap break-words overflow-y-auto',
+              isStreaming ? 'max-h-48' : 'max-h-64',
+            )}
+          >
+            {children}
+          </div>
+        )}
       </AnimatedCollapsibleContent>
     </Collapsible.Root>
   );

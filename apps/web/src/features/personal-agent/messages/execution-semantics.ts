@@ -81,6 +81,8 @@ export function resolveToolIcon(toolName: string): ToolIconMeta {
     category = 'globe';
   } else if (
     normalized.startsWith('read_document') ||
+    normalized === 'open_reference' ||
+    normalized === 'read_execution_result' ||
     normalized === 'get_document_capabilities' ||
     normalized === 'read_capture' ||
     normalized === 'read_block_source' ||
@@ -146,6 +148,70 @@ export function normalizeWorkspacePath(raw: string): string {
 
 export function isWorkspaceFileTool(toolName: string): boolean {
   return WORKSPACE_FILE_TOOLS.has(toolName);
+}
+
+export type HomogeneousReadGroupKey = 'knowledge_doc' | 'knowledge_search' | 'capture_read' | 'code_read' | 'web_read';
+
+export interface HomogeneousReadGroupMeta {
+  key: HomogeneousReadGroupKey;
+  iconTool: string;
+  formatLabel: (count: number) => string;
+}
+
+const READ_GROUP_MAP: Record<HomogeneousReadGroupKey, HomogeneousReadGroupMeta> = {
+  knowledge_doc: {
+    key: 'knowledge_doc',
+    iconTool: 'read_document',
+    formatLabel: count => `读取了 ${count} 篇知识库文档`,
+  },
+  knowledge_search: {
+    key: 'knowledge_search',
+    iconTool: 'search_knowledge',
+    formatLabel: count => `检索了 ${count} 次知识库`,
+  },
+  capture_read: {
+    key: 'capture_read',
+    iconTool: 'read_capture',
+    formatLabel: count => `读取了 ${count} 张收集卡片`,
+  },
+  code_read: {
+    key: 'code_read',
+    iconTool: 'read_file',
+    formatLabel: count => `读取了 ${count} 个代码文件`,
+  },
+  web_read: {
+    key: 'web_read',
+    iconTool: 'tavily_search',
+    formatLabel: count => `检索了 ${count} 处网络资料`,
+  },
+};
+
+export function resolveHomogeneousReadGroup(toolName: string): HomogeneousReadGroupMeta | null {
+  if (toolName === 'read_document' || toolName === 'read_document_blocks' || toolName === 'open_reference') {
+    return READ_GROUP_MAP.knowledge_doc;
+  }
+  if (toolName === 'search_knowledge') return READ_GROUP_MAP.knowledge_search;
+  if (toolName === 'read_capture') return READ_GROUP_MAP.capture_read;
+  if (toolName === 'read_file') return READ_GROUP_MAP.code_read;
+  if (toolName === 'tavily_search' || toolName === 'tavily_extract') return READ_GROUP_MAP.web_read;
+  return null;
+}
+
+export function extractInlineExitCode(outputPreview?: string): number | null {
+  if (!outputPreview) return null;
+  const trimmed = outputPreview.trim();
+  if (!trimmed) return null;
+  const parsed = asRecord(safeParseJson(trimmed));
+  if (parsed) {
+    const raw = parsed.exitCode ?? parsed.exit_code ?? parsed.code;
+    if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  }
+  const match = /(?:exit[ _]?code|exit|status)\s*[:=]?\s*(-?\d+)/i.exec(trimmed);
+  if (match) {
+    const value = Number(match[1]);
+    if (Number.isFinite(value)) return value;
+  }
+  return null;
 }
 
 export function extractWorkspaceFilePreview(

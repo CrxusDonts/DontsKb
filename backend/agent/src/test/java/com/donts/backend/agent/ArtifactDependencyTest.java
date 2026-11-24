@@ -7,6 +7,7 @@ import com.donts.backend.agent.application.content.artifact.*;
 import com.donts.backend.agent.application.content.artifact.dto.*;
 import com.donts.backend.agent.application.content.artifact.port.*;
 import com.donts.backend.agent.application.content.port.*;
+import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.task.dto.*;
 import com.donts.backend.agent.application.task.port.*;
 import com.donts.backend.agent.infrastructure.content.source.*;
@@ -19,13 +20,16 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 class ArtifactDependencyTest {
   @Test
   void ordinaryAgentCanStartWithAssetsDisabledAndArtifactPreparationReportsMissingDependency() {
-    var tasks = mock(TaskStore.class);
+    var tasks = mock(TaskFence.class);
     when(tasks.fenced(any(), any())).thenAnswer(a -> ((Supplier<?>) a.getArgument(1)).get());
     var store = mock(DocumentArtifactStore.class);
     when(store.call(any(), any())).thenReturn(Optional.empty());
     new ApplicationContextRunner()
         .withBean(DocumentArtifactStore.class, () -> store)
-        .withBean(TaskStore.class, () -> tasks)
+        .withBean(TaskFence.class, () -> tasks)
+        .withBean(
+            TaskMaterialStore.class,
+            () -> mock(com.donts.backend.agent.application.material.port.TaskMaterialStore.class))
         .withBean(ArtifactSources.class, NativeArtifactSources::new)
         .withBean(ArtifactRenderer.class, () -> mock(ArtifactRenderer.class))
         .withBean(DocumentCandidateStore.class, () -> mock(DocumentCandidateStore.class))
@@ -38,8 +42,8 @@ class ArtifactDependencyTest {
               var result =
                   context
                       .getBean(DocumentArtifacts.class)
-                      .prepareV2(
-                          ExecutionLease.builder()
+                      .prepare(
+                          RunLease.builder()
                               .ownerId("o")
                               .taskId("t")
                               .runId("r")

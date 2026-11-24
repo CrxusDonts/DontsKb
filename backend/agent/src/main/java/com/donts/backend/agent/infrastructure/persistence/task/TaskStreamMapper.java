@@ -1,0 +1,88 @@
+package com.donts.backend.agent.infrastructure.persistence.task;
+
+import com.donts.backend.agent.application.task.dto.RunLease;
+import java.util.List;
+import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
+
+/**
+ * 任务流式消息、批量片段、思考字节预算与有界消息分页的专属 MyBatis Mapper。
+ */
+@Mapper
+public interface TaskStreamMapper {
+  @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+  @Select(
+      "SELECT t.id,t.conversation_id,t.thinking_bytes FROM agent_tasks t JOIN agent_runs r ON r.task_id=t.id WHERE t.id=#{lease.taskId} AND t.owner_id=#{lease.ownerId} AND t.conversation_id=#{lease.conversationId} AND t.session_digest=#{lease.sessionDigest} AND t.goal_revision=#{lease.goalRevision} AND r.goal_revision=#{lease.goalRevision} AND r.id=#{lease.runId} AND t.fence=#{lease.fencing} AND r.fencing=#{lease.fencing} AND t.status='running' AND r.status='running' AND r.lease_until>clock_timestamp() FOR UPDATE OF t,r")
+  StreamFenceRow streamFence(@Param("lease") RunLease lease);
+
+  @Select(
+      "SELECT id,ordinal,content FROM agent_stream_messages WHERE owner_id=#{owner} AND task_id=#{task} AND closed_sequence IS NOT NULL AND closed_sequence<=#{sequence} AND ordinal>#{after} ORDER BY ordinal LIMIT 9")
+  List<StreamMessageRow> streamMessagePage(String owner, String task, long sequence, long after);
+
+  @Select(
+      "<script>"
+          + "SELECT task_id,id,ordinal,content FROM ("
+          + "SELECT task_id,id,ordinal,content,"
+          + "ROW_NUMBER() OVER (PARTITION BY task_id ORDER BY ordinal) AS rn "
+          + "FROM agent_stream_messages "
+          + "WHERE owner_id=#{owner} "
+          + "AND task_id IN <foreach collection='taskIds' item='taskId' open='(' separator=',' close=')'>#{taskId}</foreach> "
+          + "AND closed_sequence IS NOT NULL AND closed_sequence&lt;=#{sequence} AND ordinal&gt;0"
+          + ") ranked WHERE rn&lt;=9 ORDER BY task_id,ordinal"
+          + "</script>")
+  List<TaskStreamMessageRow> streamMessageFirstPages(
+      @Param("owner") String owner,
+      @Param("taskIds") List<String> taskIds,
+      @Param("sequence") long sequence);
+
+  @Select(
+      "SELECT content FROM agent_stream_messages WHERE owner_id=#{owner} AND task_id=#{task} AND goal_revision=#{goal} ORDER BY ordinal DESC LIMIT 1")
+  String latestStreamText(String owner, String task, long goal);
+
+  @Select(
+      "SELECT id FROM agent_stream_messages WHERE task_id=#{task} AND owner_id=#{owner} AND closed_sequence IS NULL ORDER BY ordinal DESC LIMIT 1")
+  String openStreamMessage(String owner, String task);
+
+  @Select(
+      "SELECT id FROM agent_stream_messages WHERE task_id=#{task} AND owner_id=#{owner} AND goal_revision=#{goal} AND closed_sequence IS NULL ORDER BY ordinal DESC LIMIT 1")
+  String openStreamMessageForGoal(String owner, String task, long goal);
+
+  @Insert(
+      "INSERT INTO agent_stream_messages(id,task_id,owner_id,goal_revision,ordinal) SELECT #{id},#{lease.taskId},#{lease.ownerId},#{lease.goalRevision},COALESCE(MAX(ordinal),0)+1 FROM agent_stream_messages WHERE task_id=#{lease.taskId}")
+  void insertStreamMessage(@Param("lease") RunLease lease, @Param("id") String id);
+
+  @Update(
+      "UPDATE agent_stream_messages SET content=content || #{text} WHERE id=#{id} AND closed_sequence IS NULL AND octet_length(content || #{text})<=65536")
+  int appendStreamMessage(String id, String text);
+
+  @Update(
+      "UPDATE agent_stream_messages SET closed_sequence=#{sequence} WHERE id=#{id} AND closed_sequence IS NULL")
+  int closeStreamMessage(String id, long sequence);
+
+  @Insert(
+      "INSERT INTO agent_stream_segments(batch_id,part_ordinal,message_id,kind,content) VALUES(#{batch},#{ordinal},#{message},#{kind},#{text})")
+  void insertStreamSegment(String batch, int ordinal, String message, String kind, String text);
+
+  @Insert(
+      "INSERT INTO agent_stream_batches(id,task_id,owner_id,run_id,goal_revision,ordinal,input_sha256) VALUES(#{batchId},#{lease.taskId},#{lease.ownerId},#{lease.runId},#{lease.goalRevision},#{ordinal},#{hash}) ON CONFLICT DO NOTHING")
+  int insertStreamBatch(
+      @Param("lease") RunLease lease,
+      @Param("batchId") String batchId,
+      @Param("ordinal") long ordinal,
+      @Param("hash") String hash);
+
+  @Select(
+      "SELECT task_id,owner_id,run_id,goal_revision,ordinal,input_sha256 FROM agent_stream_batches WHERE id=#{id}")
+  StreamBatchRow streamBatch(String id);
+
+  @Select(
+      "SELECT COALESCE(MAX(ordinal),0) FROM agent_stream_batches WHERE run_id=#{run} AND ordinal<#{ordinal}")
+  long previousStreamOrdinal(String run, long ordinal);
+
+  @Update("UPDATE agent_tasks SET thinking_bytes=#{bytes} WHERE id=#{task}")
+  void updateThinkingBytes(String task, int bytes);
+}

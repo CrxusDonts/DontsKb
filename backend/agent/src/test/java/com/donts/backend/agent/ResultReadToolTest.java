@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.material.ExecutionResults;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.message.*;
 import io.agentscope.core.tool.*;
@@ -24,14 +24,14 @@ class ResultReadToolTest {
             mock(ObjectProvider.class);
     var instant = Instant.parse("2026-11-15T00:00:00Z");
     var results = new ExecutionResults(store, assets, Clock.fixed(instant, ZoneOffset.UTC));
-    var lease = ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
+    var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     String ref = results.store(lease, "call", "原始🙂内容");
     var type =
         Class.forName("com.donts.backend.agent.infrastructure.engine.context.ResultReadTool");
     var toolset =
         type.getConstructor(ExecutionResults.class, reactor.core.scheduler.Scheduler.class)
             .newInstance(results, Schedulers.immediate());
-    var toolkit = (Toolkit) type.getMethod("toolkit", ExecutionLease.class).invoke(toolset, lease);
+    var toolkit = (Toolkit) type.getMethod("toolkit", RunLease.class).invoke(toolset, lease);
     var input = Map.<String, Object>of("resultRef", ref, "offset", 0, "limitBytes", 16384);
     var use =
         ToolUseBlock.builder().id("read-call").name("read_execution_result").input(input).build();
@@ -52,7 +52,7 @@ class ResultReadToolTest {
         type.getConstructor(ExecutionResults.class, reactor.core.scheduler.Scheduler.class)
             .newInstance(expiredResults, Schedulers.immediate());
     var expiredToolkit =
-        (Toolkit) type.getMethod("toolkit", ExecutionLease.class).invoke(expiredSet, lease);
+        (Toolkit) type.getMethod("toolkit", RunLease.class).invoke(expiredSet, lease);
     var expired =
         expiredToolkit
             .getTool("read_execution_result")

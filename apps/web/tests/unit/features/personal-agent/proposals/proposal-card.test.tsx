@@ -78,32 +78,41 @@ function mount(p = proposal, fields = {}, extra = {}, router = false) {
     cache,
   };
 }
-it('renders document diff and only confirms after the editor guard, retaining the write lock and receipt', async () => {
+it('renders +N -M diff stats, document diff, and only confirms after the editor guard, retaining the write lock and receipt', async () => {
   const beforeConfirm = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
   const { api } = mount(proposal, {}, { beforeConfirm });
   await screen.findByRole('heading', { name: '修改《思考，快与慢》' });
-  fireEvent.click(screen.getByRole('button', { name: '查看并确认' }));
+  const statPills = document.querySelector('[data-slot="diff-stat-pills"]') as HTMLElement;
+  expect(statPills).toBeInTheDocument();
+  expect(within(statPills).getByText('+1')).toHaveClass('bg-kb-success-tint', 'text-kb-success');
+  expect(within(statPills).getByText('-1')).toHaveClass('bg-kb-danger-tint', 'text-kb-danger');
+
+  fireEvent.click(screen.getByRole('button', { name: '查看差异' }));
+  expect(document.querySelector('[data-proposal-id="p"]')).toHaveAttribute('data-reviewing', 'true');
+  expect(document.querySelector('[data-proposal-id="p"]')?.textContent).toContain('正在右侧审阅');
   fireEvent.mouseDown(screen.getByRole('tab', { name: '查看差异' }), { button: 0 });
   expect(screen.getByText('原句').closest('[data-change]')).toHaveClass('bg-kb-danger-tint', 'line-through');
   expect(api.decide).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
+  fireEvent.click(within(screen.getByRole('region', { name: '审阅文章' })).getByRole('button', { name: '确认保存' }));
   await screen.findByRole('alert');
   expect(within(screen.getByRole('region', { name: '审阅文章' })).getByRole('alert')).toHaveTextContent(
     '目标文章尚未安全保存',
   );
   expect(beforeConfirm).toHaveBeenCalledWith('doc');
   expect(api.decide).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
+  fireEvent.click(within(screen.getByRole('region', { name: '审阅文章' })).getByRole('button', { name: '确认保存' }));
   await waitFor(() => expect(api.decide).toHaveBeenCalledTimes(1));
   expect(readAgentWrite('http://local', 'owner', 'doc')?.status).toBe('applied');
-  expect(screen.queryByRole('button', { name: '保存修改' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '确认保存' })).not.toBeInTheDocument();
 });
 it('keeps unknown approval identity across unmount and verifies by retrying the same decision', async () => {
   const first = mount();
   first.api.decide.mockRejectedValue(new Error('offline'));
-  fireEvent.click(await screen.findByRole('button', { name: '查看并确认' }));
-  await screen.findByRole('button', { name: '保存修改' });
-  fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
+  fireEvent.click(await screen.findByRole('button', { name: '查看差异' }));
+  const confirm = await within(screen.getByRole('region', { name: '审阅文章' })).findByRole('button', {
+    name: '确认保存',
+  });
+  fireEvent.click(confirm);
   await screen.findByText(/审批结果尚未确认/);
   const original = first.api.decide.mock.calls[0];
   first.unmount();
@@ -122,19 +131,19 @@ it('opens full comparison without confirming and offers it on conflict', async (
   expect(screen.getByLabelText('审阅内容')).toHaveTextContent('原句');
   expect(screen.getByLabelText('审阅内容')).toHaveTextContent('新句');
   expect(api.decide).not.toHaveBeenCalled();
-  expect(screen.queryByRole('button', { name: '保存修改' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '确认保存' })).not.toBeInTheDocument();
 });
 it('requests composer adjustment without sending or approving', async () => {
   const onAdjust = vi.fn();
   const { api } = mount(proposal, {}, { onAdjust });
-  fireEvent.click(await screen.findByRole('button', { name: '查看并确认' }));
-  fireEvent.click(await screen.findByRole('button', { name: '调整要求' }));
+  fireEvent.click(await screen.findByRole('button', { name: '查看差异' }));
+  fireEvent.click(await screen.findByRole('button', { name: '让助手调整…' }));
   await waitFor(() => expect(onAdjust).toHaveBeenCalledWith('请调整：'));
   expect(api.decide).not.toHaveBeenCalled();
 });
 it('folds document diffs after twelve lines and expands on request', async () => {
   mount(proposal, { beforeMarkdown: '', afterMarkdown: Array.from({ length: 20 }, (_, i) => `新增行${i}`).join('\n') });
-  fireEvent.click(await screen.findByRole('button', { name: '查看并确认' }));
+  fireEvent.click(await screen.findByRole('button', { name: '查看差异' }));
   fireEvent.mouseDown(await screen.findByRole('tab', { name: '查看差异' }), { button: 0 });
   await screen.findByRole('button', { name: '展开差异' });
   expect(screen.queryByText('新增行19')).not.toBeInTheDocument();
@@ -182,17 +191,17 @@ it.each(['applied', 'rejected', 'expired', 'cancelled', 'executing'] as const)(
   async status => {
     mount({ ...proposal, status });
     await screen.findByRole('heading', { name: '修改《思考，快与慢》' });
-    expect(screen.queryByRole('button', { name: /应用到页面|拒绝|调整要求/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /确认保存|应用到页面|放弃提案|拒绝|让助手调整/ })).not.toBeInTheDocument();
   },
 );
 it('treats elapsed pending proposals as expired and allows rejection while pending', async () => {
   const first = mount({ ...proposal, expiresAt: '2000-01-01T00:00:00Z' });
   await screen.findByText('提案已过期');
-  expect(screen.queryByRole('button', { name: '保存修改' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '确认保存' })).not.toBeInTheDocument();
   first.unmount();
   const second = mount();
-  fireEvent.click(await screen.findByRole('button', { name: '查看并确认' }));
-  fireEvent.click(await screen.findByRole('button', { name: '拒绝' }));
+  fireEvent.click(await screen.findByRole('button', { name: '查看差异' }));
+  fireEvent.click(await screen.findByRole('button', { name: '放弃提案' }));
   await waitFor(() =>
     expect(second.api.decide).toHaveBeenCalledWith('p', 'reject', expect.any(String), proposal.digest),
   );
@@ -238,7 +247,7 @@ it.each([
     </QueryClientProvider>,
   );
   expect(await screen.findByRole('link', { name: label })).toHaveAttribute('href', href);
-  expect(screen.queryByRole('button', { name: '保存修改' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '确认保存' })).not.toBeInTheDocument();
 });
 
 it('previews a new page without a base revision and refreshes its receipt target and tree after confirmation', async () => {
@@ -269,10 +278,10 @@ it('previews a new page without a base revision and refreshes its receipt target
   await screen.findByRole('heading', { name: '新建《新页面》' });
   expect(screen.queryByText(/基于第/)).not.toBeInTheDocument();
   expect(screen.queryByRole('link', { name: '打开文章' })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '查看并确认' }));
+  fireEvent.click(screen.getByRole('button', { name: '查看差异' }));
   expect(await screen.findByLabelText('审阅内容')).toHaveTextContent('新正文');
   expect(screen.queryByRole('tab', { name: '查看差异' })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '创建文章' }));
+  fireEvent.click(within(screen.getByRole('region', { name: '审阅文章' })).getByRole('button', { name: '确认保存' }));
   await waitFor(() => expect(api.decide).toHaveBeenCalledTimes(1));
   await screen.findByText('已创建文章');
   expect(cache.getQueryState(documentTreeQueryKey)?.isInvalidated).toBe(true);
@@ -316,7 +325,9 @@ it('shows the frozen native heading, emphasis and table as a read-only proposal 
     { ...proposal, kind: 'document_create' },
     { afterContent, afterMarkdown: '交换文字不能替代原生格式' },
   );
-  fireEvent.click(await screen.findByRole('button', { name: '查看并确认' }));
+  // Native content proposals require opening review before confirmation
+  expect(screen.queryByRole('button', { name: '确认保存' })).not.toBeInTheDocument();
+  fireEvent.click(await screen.findByRole('button', { name: '查看差异' }));
   const preview = await screen.findByRole('region', { name: '候选正文预览' });
   expect(await within(preview).findByRole('heading', { name: '原生标题', level: 2 })).toBeVisible();
   expect(within(preview).getByText('重点内容').closest('strong')).not.toBeNull();
@@ -327,18 +338,40 @@ it('shows the frozen native heading, emphasis and table as a read-only proposal 
 
 it('disables approval when provided native content cannot be parsed by the current editor', async () => {
   const { api } = mount(proposal, { afterContent: { schemaVersion: 4, editor: { type: 'unknown-node' } } });
-  fireEvent.click(await screen.findByRole('button', { name: '查看并确认' }));
+  expect(screen.queryByRole('button', { name: '确认保存' })).not.toBeInTheDocument();
+  fireEvent.click(await screen.findByRole('button', { name: '查看差异' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('完整正文无法显示');
-  expect(screen.getByRole('button', { name: '保存修改' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '确认保存' })).toBeDisabled();
   expect(api.decide).not.toHaveBeenCalled();
 });
-it('shows a compact document card and opens review before any confirmation', async () => {
-  const { api } = mount(proposal);
+it('shows a compact document card with diff stats, quick save guarded by beforeConfirm, and split review', async () => {
+  const beforeConfirm = vi.fn().mockResolvedValue(false);
+  const { api } = mount(proposal, {}, { beforeConfirm });
   await screen.findByRole('heading', { name: '修改《思考，快与慢》' });
-  expect(screen.queryByRole('button', { name: '保存修改' })).not.toBeInTheDocument();
   expect(screen.queryByText('原句')).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '查看并确认' }));
-  expect(await screen.findByRole('button', { name: '保存修改' })).toBeVisible();
+  // Quick save still enforces editor guard
+  fireEvent.click(screen.getByRole('button', { name: '确认保存' }));
+  await screen.findByRole('alert');
+  expect(beforeConfirm).toHaveBeenCalledWith('doc');
+  expect(api.decide).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: '查看差异' }));
+  expect(
+    await within(screen.getByRole('region', { name: '审阅文章' })).findByRole('button', { name: '确认保存' }),
+  ).toBeVisible();
+  expect(api.decide).not.toHaveBeenCalled();
+});
+
+it('requires opening split review before confirmation when a markdown proposal carries server warnings', async () => {
+  const { api } = mount(proposal, {
+    warnings: [{ code: 'LOSSY_EXPORT', desc: '部分格式在交换文本中省略' }],
+  });
+  await screen.findByRole('heading', { name: '修改《思考，快与慢》' });
+  expect(screen.queryByRole('button', { name: '确认保存' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '查看差异' }));
+  const review = await screen.findByRole('region', { name: '审阅文章' });
+  expect(within(review).getByRole('alert')).toHaveTextContent('部分格式在交换文本中省略');
+  expect(within(review).getByRole('button', { name: '确认保存' })).toBeVisible();
   expect(api.decide).not.toHaveBeenCalled();
 });
 

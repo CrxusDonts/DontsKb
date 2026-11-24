@@ -9,13 +9,13 @@ import static org.mockito.Mockito.when;
 
 import com.donts.backend.agent.infrastructure.mcp.McpGateway;
 import com.donts.backend.agent.infrastructure.mcp.McpProperties;
+import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMapper;
 import com.donts.backend.agent.infrastructure.persistence.mcp.McpMapper;
 import com.donts.backend.agent.infrastructure.persistence.mcp.MybatisMcpConnectionStore;
 import com.donts.backend.agent.infrastructure.persistence.memory.MybatisPersonalMemoryStore;
 import com.donts.backend.agent.infrastructure.persistence.memory.PersonalMemoryMapper;
 import com.donts.backend.agent.infrastructure.persistence.skill.AgentSkillMapper;
 import com.donts.backend.agent.infrastructure.persistence.skill.MybatisAgentSkillStore;
-import com.donts.backend.agent.infrastructure.persistence.task.AgentMapper;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.identity.api.ExecutionIdentity;
@@ -28,9 +28,10 @@ class AgentOwnerLockTest {
   @Test
   void personalMemoryStoreDelegatesOwnerLockToOwnerLockApiWithMemoryScope() {
     PersonalMemoryMapper mapper = mock(PersonalMemoryMapper.class);
-    AgentMapper agents = mock(AgentMapper.class);
+    ConversationMapper conversations = mock(ConversationMapper.class);
     OwnerLockApi ownerLocks = mock(OwnerLockApi.class);
-    MybatisPersonalMemoryStore store = new MybatisPersonalMemoryStore(mapper, agents, ownerLocks);
+    MybatisPersonalMemoryStore store =
+        new MybatisPersonalMemoryStore(mapper, conversations, ownerLocks);
     when(ownerLocks.lockOwner("agent.memory", "missing")).thenReturn(false);
 
     assertThatThrownBy(

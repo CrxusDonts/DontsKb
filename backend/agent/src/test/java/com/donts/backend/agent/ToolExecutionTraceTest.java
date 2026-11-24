@@ -6,9 +6,14 @@ import static org.mockito.Mockito.*;
 import com.donts.backend.agent.application.execution.dto.ExecutionErrorCode;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemDetail;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemStatus;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
-import com.donts.backend.agent.domain.task.model.TaskKind;
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
+import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
+import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
+import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
+import com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskBudgetStore;
+import com.donts.backend.agent.domain.task.model.ExecutionLimits;
 import com.donts.backend.agent.infrastructure.engine.TaskExecutionMiddleware;
 import com.donts.backend.agent.infrastructure.engine.trace.ToolExecutionTrace;
 import com.donts.backend.common.error.BusinessException;
@@ -29,49 +34,44 @@ import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
 class ToolExecutionTraceTest {
+  private static ExecutionPolicySnapshot defaultPolicy() {
+    return ExecutionPolicySnapshot.builder()
+        .ownerId("owner")
+        .taskId("task")
+        .budgetEpoch(1)
+        .limits(ExecutionLimits.defaults())
+        .modelId("model")
+        .modelVersion("v1")
+        .initialOptions(ModelExecutionOptions.defaults())
+        .build();
+  }
+
   @Test
   void keepsEachModelResponseAsItsOwnTimelineItem() {
     List<String> trace = new ArrayList<>();
-    TaskStore tasks =
+    TaskBudgetStore budgets = mock(TaskBudgetStore.class);
+    ExecutionHistoryStore history =
         mock(
-            TaskStore.class,
+            ExecutionHistoryStore.class,
             invocation -> {
               if (invocation.getMethod().getName().equals("toolExecution")) {
                 trace.add(JsonUtils.toJson(invocation.getArgument(1)));
               }
               return RETURNS_DEFAULTS.answer(invocation);
             });
-    when(tasks.remaining(any()))
-        .thenReturn(
-            new com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining(
-                600_000, 128));
-    var lease =
-        ExecutionLease.builder()
-            .ownerId("owner")
-            .taskId("task")
-            .runId("run")
-            .kind(TaskKind.AGENT)
-            .policy(
-                com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
-                    .ownerId("owner")
-                    .taskId("task")
-                    .budgetEpoch(1)
-                    .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
-                    .modelId("model")
-                    .modelVersion("v1")
-                    .initialOptions(
-                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
-                            .defaults())
-                    .build())
-            .build();
+    when(budgets.remaining(any())).thenReturn(new ExecutionBudgetRemaining(600_000, 128));
+    var lease = RunLease.builder().ownerId("owner").taskId("task").runId("run").build();
     var middleware =
         new TaskExecutionMiddleware(
-            tasks,
+            budgets,
+            history,
             lease,
+            defaultPolicy(),
+            CurrentEngineFixtures.snapshot(lease, false, false),
             () -> true,
             Schedulers.immediate(),
-            org.mockito.Mockito.mock(
-                com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
+            mock(PersonalMemoryStore.class),
+            Set.of());
     middleware
         .onReasoning(
             null,
@@ -95,9 +95,10 @@ class ToolExecutionTraceTest {
   void realFrameworkCallPersistsInputAndCorrectionOutputInsteadOfOnlyToolName(
       ToolResultState resultState) {
     List<String> trace = new ArrayList<>();
-    TaskStore tasks =
+    TaskBudgetStore budgets = mock(TaskBudgetStore.class);
+    ExecutionHistoryStore history =
         mock(
-            TaskStore.class,
+            ExecutionHistoryStore.class,
             invocation -> {
               if (invocation.getMethod().getName().equals("toolExecution")) {
                 String json = JsonUtils.toJson(invocation.getArgument(1));
@@ -107,30 +108,9 @@ class ToolExecutionTraceTest {
               }
               return RETURNS_DEFAULTS.answer(invocation);
             });
-    when(tasks.remaining(any()))
-        .thenReturn(
-            new com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining(
-                600_000, 128));
+    when(budgets.remaining(any())).thenReturn(new ExecutionBudgetRemaining(600_000, 128));
     var lease =
-        ExecutionLease.builder()
-            .ownerId("owner")
-            .taskId("task")
-            .runId("run")
-            .goalRevision(1)
-            .kind(TaskKind.AGENT)
-            .policy(
-                com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
-                    .ownerId("owner")
-                    .taskId("task")
-                    .budgetEpoch(1)
-                    .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
-                    .modelId("model")
-                    .modelVersion("v1")
-                    .initialOptions(
-                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
-                            .defaults())
-                    .build())
-            .build();
+        RunLease.builder().ownerId("owner").taskId("task").runId("run").goalRevision(1).build();
     var call =
         ToolUseBlock.builder()
             .id("call-1")
@@ -173,12 +153,15 @@ class ToolExecutionTraceTest {
         });
     var middleware =
         new TaskExecutionMiddleware(
-            tasks,
+            budgets,
+            history,
             lease,
+            defaultPolicy(),
+            CurrentEngineFixtures.snapshot(lease, false, false),
             () -> true,
             Schedulers.immediate(),
-            org.mockito.Mockito.mock(
-                com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
+            mock(PersonalMemoryStore.class),
+            Set.of());
     try (var agent =
         ReActAgent.builder()
             .name("agent")
@@ -205,23 +188,17 @@ class ToolExecutionTraceTest {
   @Test
   void writeFileTraceUsesCleanPathPreviewWhilePreservingFullDetailJson() {
     List<ExecutionItemDetail> details = new ArrayList<>();
-    TaskStore tasks =
+    ExecutionHistoryStore history =
         mock(
-            TaskStore.class,
+            ExecutionHistoryStore.class,
             invocation -> {
               if (invocation.getMethod().getName().equals("toolExecution")) {
                 details.add(invocation.getArgument(1));
               }
               return RETURNS_DEFAULTS.answer(invocation);
             });
-    ExecutionLease lease =
-        ExecutionLease.builder()
-            .ownerId("owner")
-            .taskId("task")
-            .runId("run")
-            .goalRevision(1)
-            .kind(TaskKind.AGENT)
-            .build();
+    RunLease lease =
+        RunLease.builder().ownerId("owner").taskId("task").runId("run").goalRevision(1).build();
     String script = "# -*- coding: utf-8 -*-\n" + "print('architecture diagram')\n".repeat(120);
     ToolUseBlock tool =
         ToolUseBlock.builder()
@@ -230,7 +207,7 @@ class ToolExecutionTraceTest {
             .input(Map.of("path", "/home/user/workspace/draw_arch.py", "content", script))
             .content("{}")
             .build();
-    ToolExecutionTrace trace = new ToolExecutionTrace(tasks, lease, List.of(tool));
+    ToolExecutionTrace trace = new ToolExecutionTrace(history, lease, List.of(tool));
     trace.finishDirect(
         "call-write-1",
         "{\"status\":\"needs_correction\",\"code\":\"syntax_error\",\"message\":\"第 3 行语法错误\"}",
@@ -248,46 +225,30 @@ class ToolExecutionTraceTest {
   @Test
   void actingCancellationMarksUnfinishedCallsInterruptedWithUnconfirmedError() {
     List<ExecutionItemDetail> details = new ArrayList<>();
-    TaskStore tasks =
+    TaskBudgetStore budgets = mock(TaskBudgetStore.class);
+    ExecutionHistoryStore history =
         mock(
-            TaskStore.class,
+            ExecutionHistoryStore.class,
             invocation -> {
               if (invocation.getMethod().getName().equals("toolExecution")) {
                 details.add(invocation.getArgument(1));
               }
               return RETURNS_DEFAULTS.answer(invocation);
             });
-    when(tasks.remaining(any()))
-        .thenReturn(
-            new com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining(
-                600_000, 128));
+    when(budgets.remaining(any())).thenReturn(new ExecutionBudgetRemaining(600_000, 128));
     var lease =
-        ExecutionLease.builder()
-            .ownerId("owner")
-            .taskId("task")
-            .runId("run")
-            .goalRevision(1)
-            .kind(TaskKind.AGENT)
-            .policy(
-                com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
-                    .ownerId("owner")
-                    .taskId("task")
-                    .budgetEpoch(1)
-                    .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
-                    .modelId("model")
-                    .modelVersion("v1")
-                    .initialOptions(
-                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
-                            .defaults())
-                    .build())
-            .build();
+        RunLease.builder().ownerId("owner").taskId("task").runId("run").goalRevision(1).build();
     var middleware =
         new TaskExecutionMiddleware(
-            tasks,
+            budgets,
+            history,
             lease,
+            defaultPolicy(),
+            CurrentEngineFixtures.snapshot(lease, false, false),
             () -> true,
             Schedulers.immediate(),
-            mock(com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
+            mock(PersonalMemoryStore.class),
+            Set.of());
     ToolUseBlock tool =
         ToolUseBlock.builder()
             .id("call-cancel-1")
@@ -313,7 +274,7 @@ class ToolExecutionTraceTest {
   @Test
   void traceCancelledPreservesFinishedCallsAndIgnoresLeaseOrSessionLoss() {
     List<ExecutionItemDetail> details = new ArrayList<>();
-    TaskStore tasks = mock(TaskStore.class);
+    ExecutionHistoryStore history = mock(ExecutionHistoryStore.class);
     doAnswer(
             inv -> {
               ExecutionItemDetail detail = inv.getArgument(1);
@@ -323,16 +284,10 @@ class ToolExecutionTraceTest {
               }
               return null;
             })
-        .when(tasks)
+        .when(history)
         .toolExecution(any(), any());
     var lease =
-        ExecutionLease.builder()
-            .ownerId("owner")
-            .taskId("task")
-            .runId("run")
-            .goalRevision(1)
-            .kind(TaskKind.AGENT)
-            .build();
+        RunLease.builder().ownerId("owner").taskId("task").runId("run").goalRevision(1).build();
     ToolUseBlock doneCall =
         ToolUseBlock.builder()
             .id("call-done")
@@ -348,7 +303,7 @@ class ToolExecutionTraceTest {
             .content("{}")
             .build();
 
-    ToolExecutionTrace trace = new ToolExecutionTrace(tasks, lease, List.of(doneCall, openCall));
+    ToolExecutionTrace trace = new ToolExecutionTrace(history, lease, List.of(doneCall, openCall));
     trace.accept(
         new io.agentscope.core.event.ToolResultEndEvent(
             "reply-1", "call-done", "search_knowledge", ToolResultState.SUCCESS));

@@ -1,10 +1,13 @@
 package com.donts.backend.agent.infrastructure.engine;
 
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
+import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
+import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskExecutionContext;
-import com.donts.backend.agent.domain.task.model.TaskKind;
+import com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.infrastructure.engine.memory.PersonalMemoryContext;
 import com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel;
 import com.donts.backend.agent.infrastructure.engine.skill.UserSkillRepository;
@@ -20,51 +23,90 @@ import io.agentscope.core.middleware.ActingInput;
 import io.agentscope.core.middleware.MiddlewareBase;
 import io.agentscope.core.middleware.ModelCallInput;
 import io.agentscope.core.middleware.ReasoningInput;
+import io.agentscope.core.model.ChatUsage;
 import io.agentscope.core.model.ExecutionConfig;
 import io.agentscope.core.model.GenerateOptions;
+import io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import lombok.RequiredArgsConstructor;
 import reactor.core.publisher.Flux;
 import reactor.core.scheduler.Scheduler;
 
-@RequiredArgsConstructor
+/**
+ * AgentScope 执行中间件；负责模型请求记忆注入、原生工具 ACL 与预算预留及执行轨迹落库。
+ * 对已接入应用层 ToolDispatcher 的工具跳过重复预算扣减与重复记账，保持单一权威计费点。
+ */
 public class TaskExecutionMiddleware implements MiddlewareBase {
-  /**
-   * 保存任务进度，并管理执行租约和预算。
-   */
-  private final TaskExecutionContext tasks;
+  /** 任务预算查询、预留与结算端口。 */
+  private final TaskBudgetStore budgets;
 
-  /**
-   * 当前执行的可信身份、目标修订和租约。
-   */
-  private final ExecutionLease lease;
+  /** 结构化执行轨迹持久化端口。 */
+  private final ExecutionHistoryStore history;
 
-  /**
-   * 检查执行是否仍获授权并持有有效租约的回调。
-   */
+  /** 当前运行可信租约。 */
+  private final RunLease lease;
+
+  /** 当前预算周期冻结的执行策略与限额。 */
+  private final ExecutionPolicySnapshot policy;
+
+  /** 准入时冻结的能力快照。 */
+  private final CapabilitySnapshot snapshot;
+
+  /** 检查执行是否仍获授权并持有有效租约的回调。 */
   private final BooleanSupplier active;
 
-  /**
-   * 运行阻塞调用和事件回调的有界调度器。
-   */
+  /** 运行阻塞调用和事件回调的有界调度器。 */
   private final Scheduler blocking;
 
-  /** 每次模型请求读取当前用户已确认的记忆。 */
+  /** 每次模型请求实时读取的个人记忆存储。 */
   private final PersonalMemoryStore memories;
 
-  /** 当前执行的受理快照是否明确冻结结果读取能力。 */
-  private boolean resultReaderAllowed;
+  /** 已由应用层 ToolDispatcher 统一管理预算与轨迹的工具名集合，避免重复扣费与重复记账。 */
+  private final Set<String> dispatchedToolNames;
 
   /** 技能读取工具派发前的可选按需激活通知（用于在并行执行沙箱命令前完成就绪挂载）。 */
   private Consumer<String> skillActivation;
 
-  /** 只由可信装配按已验证快照设置。 */
-  void allowResultReader(boolean allowed) {
-    resultReaderAllowed = allowed;
+  /**
+   * 构造绑定当前运行输入与能力快照的执行中间件。
+   *
+   * @param budgets 预算存储端口
+   * @param history 执行轨迹存储端口
+   * @param lease 当前运行可信租约
+   * @param policy 当前冻结执行策略
+   * @param snapshot 当前冻结能力快照
+   * @param active 活跃状态检查回调
+   * @param blocking 阻塞调用调度器
+   * @param memories 个人记忆存储
+   * @param dispatchedToolNames 由 ToolDispatcher 接管的工具名称集合
+   */
+  public TaskExecutionMiddleware(
+      TaskBudgetStore budgets,
+      ExecutionHistoryStore history,
+      RunLease lease,
+      ExecutionPolicySnapshot policy,
+      CapabilitySnapshot snapshot,
+      BooleanSupplier active,
+      Scheduler blocking,
+      PersonalMemoryStore memories,
+      Set<String> dispatchedToolNames) {
+    this.budgets = budgets;
+    this.history = history;
+    this.lease = lease;
+    this.policy = policy;
+    this.snapshot = snapshot;
+    this.active = active;
+    this.blocking = blocking;
+    this.memories = memories;
+    this.dispatchedToolNames =
+        dispatchedToolNames == null ? Set.of() : Set.copyOf(dispatchedToolNames);
   }
 
   /** 注册技能访问激活回调，在 load_skill_through_path 实际执行前通知沙箱准备挂载。 */
@@ -73,11 +115,11 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
   }
 
   ExecutionBudgetRemaining budget() {
-    return tasks.remaining(lease);
+    return budgets.remaining(lease);
   }
 
-  com.donts.backend.agent.application.model.dto.ModelExecutionOptions modelOptions() {
-    return lease.policy().initialOptions();
+  ModelExecutionOptions modelOptions() {
+    return policy.initialOptions();
   }
 
   @Override
@@ -96,9 +138,10 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
               if (!active.getAsBoolean()) {
                 return Flux.error(new CancellationException());
               }
-              if (lease.policy() == null) {
+              if (policy == null) {
                 return Flux.error(new IllegalStateException("Missing current execution policy"));
               }
+              // 1. SelectedTaskModel 内部自行完成按请求模型选择、预留与结算，此处仅注入实时个人记忆。
               if (input.model() instanceof SelectedTaskModel) {
                 PersonalMemoryContext memory = new PersonalMemoryContext(memories, lease.ownerId());
                 List<Msg> messages = memory.messages(input.messages());
@@ -109,12 +152,11 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
                             messages, input.tools(), input.options(), input.model());
                 return next.apply(request).publishOn(blocking, 1);
               }
+              // 2. 直连模型路径按策略限额计算超时并预留模型预算，随后在 ModelCallEndEvent 结算真实用量。
               ExecutionBudgetRemaining remaining = budget();
-              GenerateOptions options = input.options();
-              com.donts.backend.agent.application.model.dto.ModelExecutionOptions selected =
-                  modelOptions();
-              java.time.Duration total = selected.requestDeadline(remaining.activeMillis());
-              java.time.Duration idle = selected.idleDeadline(remaining.activeMillis());
+              ModelExecutionOptions selected = modelOptions();
+              Duration total = selected.requestDeadline(remaining.activeMillis());
+              Duration idle = selected.idleDeadline(remaining.activeMillis());
               ExecutionConfig config =
                   ExecutionConfig.builder().maxAttempts(1).timeout(total).build();
               GenerateOptions.Builder builder =
@@ -125,9 +167,10 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
                 builder.reasoningEffort(selected.reasoningEffort());
               }
               GenerateOptions requestOptions = builder.build();
-              options = GenerateOptions.mergeOptions(requestOptions, input.options());
-              String operation = java.util.UUID.randomUUID().toString();
-              tasks.reserveModel(lease, operation, selected.maxOutputTokens());
+              GenerateOptions options =
+                  GenerateOptions.mergeOptions(requestOptions, input.options());
+              String operation = UUID.randomUUID().toString();
+              budgets.reserveModel(lease, operation, selected.maxOutputTokens());
               PersonalMemoryContext memory = new PersonalMemoryContext(memories, lease.ownerId());
               List<Msg> messages = memory.messages(input.messages());
               ModelCallInput request =
@@ -135,19 +178,17 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
                       ? input
                       : new ModelCallInput(messages, input.tools(), options, input.model());
               Flux<AgentEvent> events = next.apply(request).publishOn(blocking, 1);
-              if (!(input.model()
-                  instanceof
-                  io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel)) {
+              if (!(input.model() instanceof OpenAIResponsesChatModel)) {
                 events =
                     events.doOnNext(
                         event -> {
                           if (event instanceof ModelCallEndEvent end && end.getUsage() != null) {
-                            io.agentscope.core.model.ChatUsage usage = end.getUsage();
+                            ChatUsage usage = end.getUsage();
                             if (usage.getInputTokens() >= 0
                                 && usage.getOutputTokens() >= 0
                                 && usage.getCachedTokens() >= 0
                                 && usage.getCachedTokens() <= usage.getInputTokens()) {
-                              tasks.settleModel(
+                              budgets.settleModel(
                                   lease,
                                   operation,
                                   usage.getInputTokens(),
@@ -170,7 +211,7 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
       Function<ReasoningInput, Flux<AgentEvent>> next) {
     return Flux.defer(
             () -> {
-              ExecutionMessages messages = new ExecutionMessages(tasks, lease);
+              ExecutionMessages messages = new ExecutionMessages(history, lease);
               return next.apply(input)
                   .publishOn(blocking, 1)
                   .doOnNext(messages::accept)
@@ -187,33 +228,41 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
       Function<ActingInput, Flux<AgentEvent>> next) {
     return Flux.defer(
             () -> {
-              TaskKind kind = lease.requireKind();
-              // 先检查活动身份与工具ACL并逐项预留预算，再让框架实际执行工具。
+              // 1. 逐项核对运行活跃状态、冻结能力快照 ACL，仅为非 ToolDispatcher 托管的原生工具预留预算与追踪。
+              List<ToolUseBlock> tracedCalls = new ArrayList<>();
               for (ToolUseBlock call : input.toolCalls()) {
                 if (!active.getAsBoolean()) {
                   return Flux.error(new CancellationException());
                 }
-                if (!AgentToolCatalog.allows(kind, call.getName())
-                    || (AgentTool.READ_EXECUTION_RESULT.getCode().equals(call.getName())
-                        && !resultReaderAllowed)) {
+                if (!AgentToolCatalog.allows(call.getName())
+                    || (snapshot != null && !snapshot.toolNames().contains(call.getName()))) {
                   return Flux.error(new IllegalStateException("Tool ACL denied"));
                 }
-                if (lease.policy() == null) {
+                if (policy == null) {
                   return Flux.error(new IllegalStateException("Missing current execution policy"));
+                }
+                // 已由 ToolDispatcher 接管的工具在桥接层自行完成预算预留与轨迹记录，此处跳过避免重复扣费。
+                if (dispatchedToolNames.contains(call.getName())) {
+                  continue;
                 }
                 String hash = TrustedAskResumption.hash(call);
                 TrustedAskResumption trusted = ctx.get(TrustedAskResumption.class);
                 boolean isRecovery = trusted != null && trusted.consume(call);
-                tasks.reserveTool(
+                budgets.reserveTool(
                     lease,
                     call.getName(),
                     call.getId(),
                     hash,
                     AgentToolCatalog.WRITES.contains(call.getName()),
                     isRecovery);
+                tracedCalls.add(call);
               }
+              // 2. 预通知按需技能挂载，并为原生工具绑定执行轨迹观察者。
               notifyPreDispatchSkillAccess(input.toolCalls());
-              ToolExecutionTrace trace = new ToolExecutionTrace(tasks, lease, input.toolCalls());
+              if (tracedCalls.isEmpty()) {
+                return next.apply(input).publishOn(blocking, 1);
+              }
+              ToolExecutionTrace trace = new ToolExecutionTrace(history, lease, tracedCalls);
               return next.apply(input)
                   .publishOn(blocking, 1)
                   .doOnNext(trace::accept)

@@ -5,14 +5,17 @@ import com.donts.backend.agent.application.content.dto.CandidateCommand;
 import com.donts.backend.agent.application.content.dto.CandidateMode;
 import com.donts.backend.agent.application.content.dto.CandidateState;
 import com.donts.backend.agent.application.content.dto.CandidateView;
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
+import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowInput;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowSource;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.FencedTaskMaterials;
-import com.donts.backend.agent.application.task.port.TaskExecutionContext;
+import com.donts.backend.agent.application.task.dto.RunInput;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.application.tavily.dto.TavilyCallException;
+import com.donts.backend.agent.domain.task.model.ExecutionLimits;
 import com.donts.backend.agent.infrastructure.engine.ToolSchemas;
 import com.donts.backend.agent.infrastructure.engine.tavily.TavilyTools;
 import com.donts.backend.agent.infrastructure.persistence.task.DocumentWorkflowProgress;
@@ -36,11 +39,14 @@ public class CaptureArticleWorkflow implements DocumentWorkflow {
   /** 草稿的交换格式。 */
   private static final String MARKDOWN = "markdown";
 
-  /** 租约范围内已冻结的材料。 */
-  private final FencedTaskMaterials tasks;
+  /** 租约范围内已冻结的材料存储。 */
+  private final TaskMaterialStore materialStore;
 
-  /** 外部读取预算及执行详情。 */
-  private final TaskExecutionContext execution;
+  /** 外部读取预算预留端口。 */
+  private final TaskBudgetStore budgets;
+
+  /** 工具执行轨迹存储端口。 */
+  private final ExecutionHistoryStore history;
 
   /** 材料完整性读取。 */
   private final KnowledgeMaterials materials;
@@ -64,10 +70,12 @@ public class CaptureArticleWorkflow implements DocumentWorkflow {
 
   @Override
   public CandidateView prepare(
-      ExecutionLease lease, DocumentWorkflowSource source, BooleanSupplier active) {
+      RunInput input, DocumentWorkflowSource source, BooleanSupplier active) {
+    RunLease lease = input.lease();
     progress.step(lease, "read_source");
+    // 1. 读取受理时冻结的收集卡片内容，并在需要时提取受控公开网页正文。
     MaterialContent frozen =
-        tasks.material(lease, "capture:" + source.target().captureId()).orElseThrow();
+        materialStore.material(lease, "capture:" + source.target().captureId()).orElseThrow();
     String original = materials.content(lease.ownerId(), frozen);
     String external = extract(lease, source, active, original);
     String provenance = provenance(source, external);
@@ -78,8 +86,10 @@ public class CaptureArticleWorkflow implements DocumentWorkflow {
             + original
             + (external == null ? "" : "\n\n网页提取结果（JSON，含来源及读取限制）：\n" + external);
     progress.step(lease, "draft");
+    // 2. 在修复预算上限内生成结构化草稿、附加来源段并编译为 READY 文档候选。
     CandidateView last = null;
-    int limit = lease.policy() == null ? 3 : lease.policy().limits().candidateRepairs() + 1;
+    ExecutionLimits limits = input.policy() == null ? null : input.policy().limits();
+    int limit = limits == null ? 3 : limits.candidateRepairs() + 1;
     for (int attempt = 0; attempt < limit; attempt++) {
       String key = "capture_draft_" + attempt;
       String call = "capture_candidate_" + attempt;
@@ -94,12 +104,13 @@ public class CaptureArticleWorkflow implements DocumentWorkflow {
                         + "拟一个准确的主题标题，直接写主题与要点。普通短卡片写简短文章，行动项保留负责人和时间。"
                         + "只使用材料支持的事实。返回标题和 Markdown 正文，来源段落由系统加入。")
                 .build();
-        Msg input =
+        Msg userPrompt =
             Msg.builder()
                 .role(MsgRole.USER)
-                .textContent("用户要求：" + lease.goal() + "\n\n" + material + feedback)
+                .textContent("用户要求：" + input.goal() + "\n\n" + material + feedback)
                 .build();
-        draft = model.generate(lease, List.of(instruction, input), schema(), Draft.class, active);
+        draft =
+            model.generate(lease, List.of(instruction, userPrompt), schema(), Draft.class, active);
         if (draft.title() == null
             || draft.title().isBlank()
             || draft.markdown() == null
@@ -117,7 +128,7 @@ public class CaptureArticleWorkflow implements DocumentWorkflow {
               .candidateId(last == null ? null : last.candidateId())
               .expectedVersion(last == null ? null : last.candidateVersion())
               .build();
-      last = candidates.prepareV2(lease, call, command);
+      last = candidates.prepare(lease, call, command, limits);
       if (CandidateState.READY.getCode().equals(last.status())) {
         return last;
       }
@@ -131,10 +142,7 @@ public class CaptureArticleWorkflow implements DocumentWorkflow {
   }
 
   private String extract(
-      ExecutionLease lease,
-      DocumentWorkflowSource source,
-      BooleanSupplier active,
-      String original) {
+      RunLease lease, DocumentWorkflowSource source, BooleanSupplier active, String original) {
     boolean provided = DocumentWorkflowInput.PROVIDED_TEXT.equals(source.sourceMode());
     if (!"link".equals(source.sourceKind()) || provided) {
       if (original == null || original.isBlank()) {
@@ -148,7 +156,7 @@ public class CaptureArticleWorkflow implements DocumentWorkflow {
         throw new WorkflowBlocked(SOURCE_UNAVAILABLE);
       }
       return tavily
-          .captureExtract(lease, url, active, execution)
+          .captureExtract(lease, url, active, budgets, history)
           .orElseThrow(() -> new WorkflowBlocked("tavily_not_configured"));
     } catch (TavilyCallException | IllegalArgumentException failure) {
       throw new WorkflowBlocked(SOURCE_UNAVAILABLE);

@@ -5,14 +5,20 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ReviewHost, useReviewHost } from '../../../../../src/features/personal-agent/approval/review-host';
 import { WorkspacePane } from '../../../../../src/features/personal-agent/workspace/workspace-pane';
 import type {
+  ArtifactViewMode,
   WorkspaceTab,
   WorkspaceTaskData,
 } from '../../../../../src/features/personal-agent/workspace/workspace-types';
 
 vi.mock('../../../../../src/features/personal-agent/workspace/previewers/preview-router', () => ({
-  PreviewRouter: ({ asset, headerMeta }: { asset: { fileName: string }; headerMeta?: React.ReactNode }) => (
-    <div data-testid="mock-preview-router">
-      <div data-testid="mock-preview-header">{headerMeta}</div>
+  PreviewRouter: ({
+    asset,
+    viewMode,
+  }: {
+    asset: { fileName: string };
+    viewMode?: ArtifactViewMode | undefined;
+  }) => (
+    <div data-testid="mock-preview-router" data-view-mode={viewMode ?? ''}>
       预览：{asset.fileName}
     </div>
   ),
@@ -38,8 +44,11 @@ const sampleTask: WorkspaceTaskData = {
       sha256: 'a'.repeat(64),
       assetId: 'asset-html',
       sourceKind: 'explicit',
+      version: 2,
+      deliveryStatus: 'delivered',
     },
   ],
+  deliveries: [],
   inputAssets: [
     {
       assetId: 'asset-csv',
@@ -53,6 +62,15 @@ const sampleTask: WorkspaceTaskData = {
   materials: [],
   proposals: [],
   files: [
+    {
+      path: 'inputs/files/q3.csv',
+      area: 'inputs',
+      fileName: 'q3.csv',
+      size: 1024,
+      contentType: 'text/csv',
+      assetId: 'asset-csv',
+      role: 'input',
+    },
     {
       path: 'outputs/chart.html',
       area: 'outputs',
@@ -76,8 +94,8 @@ const sampleTask: WorkspaceTaskData = {
   ],
 };
 
-describe('WorkspacePane and external ReviewHost', () => {
-  it('switches across Outputs, Inputs, and Files & Terminal tabs and triggers article writeback', () => {
+describe('WorkspacePane v2 canvas and external ReviewHost', () => {
+  it('renders 2-level header with Preview/Source toggle, folds inputs into Files, splits Terminal tab, and retires 工作台', () => {
     const onArticleAction = vi.fn();
     const onClose = vi.fn();
     function Harness() {
@@ -100,27 +118,70 @@ describe('WorkspacePane and external ReviewHost', () => {
     }
 
     render(<Harness />);
+    expect(screen.getByRole('region', { name: '产物预览' })).toBeVisible();
+    expect(screen.queryByText(/工作台/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /输入/ })).not.toBeInTheDocument();
+
+    // Primary 44px header controls preview/source mode directly
     expect(screen.getByTestId('mock-preview-router')).toHaveTextContent('预览：chart.html');
-    // Sandbox badges moved out of the Outputs header into the Files & Terminal tab
+    expect(screen.getByTestId('mock-preview-router')).toHaveAttribute('data-view-mode', 'preview');
+    fireEvent.click(screen.getByRole('radio', { name: '源码' }));
+    expect(screen.getByTestId('mock-preview-router')).toHaveAttribute('data-view-mode', 'source');
+
+    // Sandbox badges stay out of Outputs preview
     expect(screen.queryByText('沙箱热保持')).not.toBeInTheDocument();
     expect(screen.queryByText('离线')).not.toBeInTheDocument();
 
-    fireEvent.mouseDown(screen.getByRole('tab', { name: /输入/ }));
-    fireEvent.click(screen.getByRole('tab', { name: /输入/ }));
-    expect(screen.getByText('q3.csv')).toBeVisible();
+    // Files tab contains folded input files (q3.csv)
+    fireEvent.mouseDown(screen.getByRole('tab', { name: '文件 (2)' }));
+    fireEvent.click(screen.getByRole('tab', { name: '文件 (2)' }));
+    expect(screen.getByRole('region', { name: '文件与终端' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'q3.csv' })).toBeVisible();
 
-    fireEvent.mouseDown(screen.getByRole('tab', { name: '文件与终端' }));
-    fireEvent.click(screen.getByRole('tab', { name: '文件与终端' }));
+    // Dedicated Terminal tab shows sandbox environment status and command output
+    fireEvent.mouseDown(screen.getByRole('tab', { name: '终端 (1)' }));
+    fireEvent.click(screen.getByRole('tab', { name: '终端 (1)' }));
     expect(screen.getByText('沙箱热保持')).toBeVisible();
     expect(screen.getByText('离线')).toBeVisible();
     expect(screen.getByText('$ python plot.py')).toBeVisible();
     expect(screen.getByText('exit 0')).toBeVisible();
 
-    fireEvent.click(screen.getByRole('button', { name: '收起工作台' }));
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('inlines multi-task switcher with locate button and omits duplicate path when output switcher is shown', () => {
+  it('hides the slim 36px secondary context strip for a pure single deliverable with no extra sections', () => {
+    const pureArtifactTask: WorkspaceTaskData = {
+      ...sampleTask,
+      sandbox: undefined,
+      inputAssets: [],
+      files: [],
+      commands: [],
+      materials: [],
+    };
+
+    const { container } = render(
+      <WorkspacePane
+        tasks={[pureArtifactTask]}
+        selectedTaskId="task-1"
+        onSelectTask={() => {}}
+        activeTab="outputs"
+        onTabChange={() => {}}
+        selection={{ kind: 'output', id: 'out-html' }}
+        onSelectItem={() => {}}
+        activeReviewProposalId={null}
+        reviewPortalRef={() => {}}
+        onClose={() => {}}
+      />,
+    );
+
+    expect(container.querySelector('[data-canvas-context-strip]')).toBeNull();
+    expect(screen.queryByRole('tablist', { name: '产物列表' })).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: '预览' })).toBeVisible();
+    expect(screen.getByRole('radio', { name: '源码' })).toBeVisible();
+  });
+
+  it('inlines compact multi-task switcher with locate button and shows artifact switcher chips when multiple items exist', () => {
     const onLocateTask = vi.fn();
     const secondTask: WorkspaceTaskData = {
       ...sampleTask,
@@ -156,11 +217,9 @@ describe('WorkspacePane and external ReviewHost', () => {
       />,
     );
 
+    expect(screen.getByRole('tablist', { name: '产物列表' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: '定位到对话' }));
     expect(onLocateTask).toHaveBeenCalledWith('task-2');
-    // Multi-output switcher shows filename already, so preview headerMeta omits duplicate relativePath
-    expect(screen.getByTestId('mock-preview-header')).not.toHaveTextContent('outputs/chart.html');
-    expect(screen.getByTestId('mock-preview-header')).toHaveTextContent('4 KB');
   });
 
   it('portals review into externalHost target and restores focus on Escape without IME interference', async () => {
@@ -170,7 +229,7 @@ describe('WorkspacePane and external ReviewHost', () => {
       return (
         <>
           <button ref={btnRef} type="button" onClick={() => host.open('p-1')}>
-            查看并确认
+            查看差异
           </button>
           {host.selected === 'p-1' &&
             host.target &&
@@ -203,7 +262,7 @@ describe('WorkspacePane and external ReviewHost', () => {
     }
 
     render(<Outer />);
-    const trigger = screen.getByRole('button', { name: '查看并确认' });
+    const trigger = screen.getByRole('button', { name: '查看差异' });
     trigger.focus();
     fireEvent.click(trigger);
 
@@ -228,13 +287,13 @@ describe('WorkspacePane and external ReviewHost', () => {
       function Body() {
         const host = useReviewHost()!;
         return host.selected === 'p-2' && host.target
-          ? createPortal(<section aria-label="审阅文章">工作台审阅</section>, host.target)
+          ? createPortal(<section aria-label="审阅文章">右侧审阅</section>, host.target)
           : null;
       }
       return (
         <div>
           <button type="button" onClick={() => setReq(prev => ({ id: 'p-2', seq: prev.seq + 1 }))}>
-            工作台提案胶囊
+            提案胶囊
           </button>
           <ReviewHost
             scope={scope}
@@ -258,7 +317,7 @@ describe('WorkspacePane and external ReviewHost', () => {
     view.rerender(<Harness scope="scope-2" />);
     expect(onClose).not.toHaveBeenCalled();
 
-    const pill = screen.getByRole('button', { name: '工作台提案胶囊' });
+    const pill = screen.getByRole('button', { name: '提案胶囊' });
     pill.focus();
     fireEvent.click(pill);
     expect(screen.getByRole('region', { name: '审阅文章' })).toBeVisible();
@@ -268,7 +327,7 @@ describe('WorkspacePane and external ReviewHost', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('hides redundant pill switcher for single deliverable and offers one-click jump when only scratch scripts exist', () => {
+  it('auto-routes to Files when only scratch scripts exist without rendering dead empty Outputs tab', () => {
     const scriptsOnlyTask: WorkspaceTaskData = {
       ...sampleTask,
       taskId: 'task-scripts',
@@ -285,28 +344,6 @@ describe('WorkspacePane and external ReviewHost', () => {
         },
       ],
     };
-
-    function SingleOutputHarness() {
-      const [tab, setTab] = useState<WorkspaceTab>('outputs');
-      return (
-        <WorkspacePane
-          tasks={[sampleTask]}
-          selectedTaskId="task-1"
-          onSelectTask={() => {}}
-          activeTab={tab}
-          onTabChange={setTab}
-          selection={{ kind: 'output', id: 'out-html' }}
-          onSelectItem={() => {}}
-          activeReviewProposalId={null}
-          reviewPortalRef={() => {}}
-          onClose={() => {}}
-        />
-      );
-    }
-
-    const first = render(<SingleOutputHarness />);
-    expect(screen.queryByRole('tablist', { name: '产物列表' })).not.toBeInTheDocument();
-    first.unmount();
 
     function ScriptsOnlyHarness() {
       const [tab, setTab] = useState<WorkspaceTab>('outputs');
@@ -327,12 +364,16 @@ describe('WorkspacePane and external ReviewHost', () => {
     }
 
     render(<ScriptsOnlyHarness />);
-    expect(screen.getByText('本次任务暂无交付产物')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: '查看工作区脚本与文件' }));
+    // Dead empty 产物 tab is hidden; view lands directly on 文件 (1) with 终端 (1) available
+    expect(screen.queryByRole('tab', { name: /产物/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: '文件 (1)' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('mock-preview-router')).toHaveTextContent('预览：draw_arch.py');
+    fireEvent.mouseDown(screen.getByRole('tab', { name: '终端 (1)' }));
+    fireEvent.click(screen.getByRole('tab', { name: '终端 (1)' }));
     expect(screen.getByText('$ python plot.py')).toBeVisible();
   });
 
-  it('renders typed material card items and expandable raw text in InputsTab without JSON guessing', async () => {
+  it('renders typed material card items and expandable raw text folded under Files without a separate Inputs tab', async () => {
     const webMaterial = {
       id: 'mat-web',
       title: '外部网页检索',
@@ -345,7 +386,7 @@ describe('WorkspacePane and external ReviewHost', () => {
       card: {
         kind: 'web_search' as const,
         subtitle: 'docs.example.com · 1 个来源',
-        summary: '工作台输入摘要',
+        summary: '检索来源摘要',
         url: 'https://docs.example.com',
         items: [
           {
@@ -364,11 +405,11 @@ describe('WorkspacePane and external ReviewHost', () => {
       card: webMaterial.card,
     }));
 
-    function InputsHarness() {
-      const [tab, setTab] = useState<WorkspaceTab>('inputs');
+    function MaterialsHarness() {
+      const [tab, setTab] = useState<WorkspaceTab>('files');
       return (
         <WorkspacePane
-          tasks={[{ ...sampleTask, inputAssets: [], materials: [webMaterial] }]}
+          tasks={[{ ...sampleTask, files: [], inputAssets: [], materials: [webMaterial] }]}
           selectedTaskId="task-1"
           onSelectTask={() => {}}
           activeTab={tab}
@@ -383,8 +424,8 @@ describe('WorkspacePane and external ReviewHost', () => {
       );
     }
 
-    render(<InputsHarness />);
-    expect(await screen.findByText('工作台输入摘要')).toBeVisible();
+    render(<MaterialsHarness />);
+    expect(await screen.findByText('检索来源摘要')).toBeVisible();
     expect(screen.getByText('Reference Guide')).toBeVisible();
     const link = screen.getByRole('link', { name: '打开原网页' });
     expect(link).toHaveAttribute('href', 'https://docs.example.com/ref');
@@ -425,8 +466,55 @@ describe('WorkspacePane and external ReviewHost', () => {
       />,
     );
 
-    const activePanel = screen.getByRole('tabpanel', { name: '文件与终端' });
+    const activePanel = screen.getByRole('tabpanel', { name: '文件 (3)' });
     expect(within(activePanel).getByTestId('mock-preview-router')).toHaveTextContent('预览：draw_arch.py');
     expect(within(activePanel).getByRole('button', { name: 'draw_arch.py' })).toHaveAttribute('aria-current', 'true');
+  });
+
+  it('displays version badge, draft badge, and triggers modify/rework callbacks from OutputActionBar', async () => {
+    const onModifyOutput = vi.fn();
+    const draftTask: WorkspaceTaskData = {
+      ...sampleTask,
+      outputs: [
+        {
+          ...sampleTask.outputs[0]!,
+          id: 'out-draft',
+          fileName: 'draft-report.md',
+          relativePath: 'outputs/draft-report.md',
+          workspacePath: '/home/user/workspace/outputs/draft-report.md',
+          contentType: 'text/markdown',
+          version: 2,
+          deliveryStatus: 'draft',
+        },
+      ],
+    };
+
+    render(
+      <WorkspacePane
+        tasks={[draftTask]}
+        selectedTaskId="task-1"
+        onSelectTask={() => {}}
+        activeTab="outputs"
+        onTabChange={() => {}}
+        selection={{ kind: 'output', id: 'out-draft' }}
+        onSelectItem={() => {}}
+        activeReviewProposalId={null}
+        reviewPortalRef={() => {}}
+        onClose={() => {}}
+        onModifyOutput={onModifyOutput}
+      />,
+    );
+
+    expect(screen.getByText('v2')).toBeVisible();
+    expect(screen.getByText('草稿')).toBeVisible();
+
+    const trigger = screen.getByRole('button', { name: '修改这版' });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole('menuitem', { name: /基于此版继续修改/ }));
+    expect(onModifyOutput).toHaveBeenCalledWith(expect.objectContaining({ id: 'out-draft', version: 2 }), false);
+
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole('menuitem', { name: /质量返工重写/ }));
+    expect(onModifyOutput).toHaveBeenCalledWith(expect.objectContaining({ id: 'out-draft', version: 2 }), true);
   });
 });

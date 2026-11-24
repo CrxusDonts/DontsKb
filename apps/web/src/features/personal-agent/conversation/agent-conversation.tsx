@@ -1,13 +1,14 @@
+import type { BackendComponents } from '@dontskb/api-client';
 import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
 import {
   ArrowDown,
-  ArrowUpRight,
   FileText,
   Inbox,
   Lightbulb,
   ListChecks,
   LoaderCircle,
+  PenLine,
   Search,
   Sparkles,
   SpellCheck,
@@ -23,13 +24,31 @@ import {
   copyAgentDraftSnapshot,
   resolveModelSettingsHref,
   settleMigratedAgentDraft,
+  type TargetRefMeta,
 } from '../composer/agent-draft-storage';
+import { MaterialViewer } from '../messages/material-viewer';
+import { StandaloneMessageRow } from '../messages/standalone-message';
 import { TaskRow } from '../messages/task-row';
-import type { PersonalTask } from '../runtime/task-stream';
+import {
+  type ConversationMessage,
+  type PersonalTask,
+  type WorkRef,
+  type WorkRefSummary,
+  workRefKey,
+} from '../runtime/task-stream';
 import type { usePersonalAgent } from '../runtime/use-personal-agent';
 import { AgentMessagesSkeleton } from './agent-route-loading';
 import type { AgentDocumentWorkflow, AgentSelection } from './agent-selection';
 import type { ConversationFocusTarget } from './conversation-location';
+
+export interface ExternalStarterPayload {
+  id: string;
+  text: string;
+  append?: boolean | undefined;
+  targetRef?: WorkRef | undefined;
+  targetRefMeta?: TargetRefMeta | undefined;
+  rework?: boolean | undefined;
+}
 
 export interface AgentConversationProps {
   layout?: 'page' | 'panel' | undefined;
@@ -38,9 +57,10 @@ export interface AgentConversationProps {
   onOpenWorkspaceOutput?: ((taskId: string, outputId: string) => void) | undefined;
   onOpenWorkspaceFiles?: ((taskId: string) => void) | undefined;
   onOpenWorkspaceFile?: ((taskId: string, filePath: string) => void) | undefined;
+  onOpenProposalReview?: ((proposalId: string) => void) | undefined;
   activeWorkspaceOutputId?: string | null | undefined;
   scrollToTaskRequest?: { taskId: string; seq: number } | null | undefined;
-  externalStarter?: { id: string; text: string; append?: boolean } | undefined;
+  externalStarter?: ExternalStarterPayload | undefined;
   onExternalStarterConsumed?: (() => void) | undefined;
   agent: ReturnType<typeof usePersonalAgent>;
   focusTarget?: ConversationFocusTarget | undefined;
@@ -84,6 +104,7 @@ function AgentConversationContent({
   onOpenWorkspaceOutput,
   onOpenWorkspaceFiles,
   onOpenWorkspaceFile,
+  onOpenProposalReview,
   activeWorkspaceOutputId,
   scrollToTaskRequest,
   externalStarter,
@@ -98,11 +119,104 @@ function AgentConversationContent({
       return page.items.map(item => ({
         id: item.id,
         title: item.displayTitle,
+        revision: item.revision,
         snippet: (item.enrichment?.summary || item.snapshot?.description || item.rawText).slice(0, 120),
       }));
     };
   }, [backend]);
   const tasks = agent.snapshot?.tasks ?? [];
+  const standaloneMessages = useMemo(
+    () => (agent.snapshot?.messages ?? []).filter(msg => !msg.linkedTaskId),
+    [agent.snapshot?.messages],
+  );
+  const referencesByKey = useMemo(() => {
+    const map = new Map<string, WorkRefSummary>();
+    for (const summary of agent.snapshot?.references ?? []) {
+      map.set(workRefKey(summary.ref), summary);
+    }
+    for (const task of tasks) {
+      if (task.sourceRef) {
+        const key = workRefKey(task.sourceRef.ref);
+        if (!map.has(key)) map.set(key, task.sourceRef);
+      }
+      for (const output of task.workspaceOutputs ?? []) {
+        const ref: WorkRef = {
+          refType: 'output',
+          sourceTaskId: task.id,
+          outputId: output.id,
+          version: output.version ?? 1,
+          sha256: output.sha256,
+          relativePath: output.relativePath,
+        };
+        const key = workRefKey(ref);
+        if (!map.has(key)) {
+          map.set(key, {
+            ref,
+            title: output.fileName,
+            versionLabel: `v${output.version ?? 1}`,
+            status: output.role,
+            sourceTaskId: task.id,
+            goalRevision: task.goalRevision,
+            touchedAt: output.updatedAt,
+          });
+        }
+      }
+      for (const delivery of task.deliveries ?? []) {
+        if (delivery.ref) {
+          const key = workRefKey(delivery.ref);
+          if (!map.has(key)) {
+            map.set(key, {
+              ref: delivery.ref,
+              title: delivery.label,
+              versionLabel: delivery.ref.refType === 'output' ? `v${delivery.ref.version}` : null,
+              status: delivery.status,
+              sourceTaskId: task.id,
+              goalRevision: task.goalRevision,
+              touchedAt: task.updatedAt,
+            });
+          }
+        }
+      }
+    }
+    return map;
+  }, [agent.snapshot?.references, tasks]);
+  const timelineEntries = useMemo(() => {
+    if (standaloneMessages.length === 0) {
+      return tasks.map((task, index) => ({ kind: 'task' as const, id: task.id, task, taskIndex: index }));
+    }
+    type Entry =
+      | { kind: 'task'; id: string; time: number; rank: number; order: number; task: PersonalTask; taskIndex: number }
+      | { kind: 'message'; id: string; time: number; rank: number; order: number; message: ConversationMessage };
+    const entries: Entry[] = [
+      ...tasks.map((task, index) => {
+        const parsed = Date.parse(task.createdAt);
+        return {
+          kind: 'task' as const,
+          id: task.id,
+          time: Number.isFinite(parsed) ? parsed : index,
+          rank: 1,
+          order: index,
+          task,
+          taskIndex: index,
+        };
+      }),
+      ...standaloneMessages.map((message, index) => {
+        const parsed = Date.parse(message.createdAt);
+        return {
+          kind: 'message' as const,
+          id: message.id,
+          time: Number.isFinite(parsed) ? parsed : tasks.length + index,
+          rank: message.role === 'user' ? 0 : 2,
+          order: index,
+          message,
+        };
+      }),
+    ];
+    entries.sort((a, b) => a.time - b.time || a.rank - b.rank || a.order - b.order);
+    return entries;
+  }, [tasks, standaloneMessages]);
+  const hasTimelineContent = timelineEntries.length > 0;
+  const [openedMaterialRef, setOpenedMaterialRef] = useState<{ taskId: string; materialId: string } | null>(null);
   const available = agent.catalog?.data?.items.some(model => model.enabled && !model.archived) || false;
   const currentTask =
     tasks.find(task => task.status === 'running' || task.status === 'stopping') ??
@@ -139,9 +253,12 @@ function AgentConversationContent({
     prompt?: string | undefined;
     selection?: boolean;
     append?: boolean;
-    document?: { id: string; title: string } | undefined;
-    captures?: { id: string; title: string }[] | undefined;
+    document?: { id: string; title: string; revision?: number | undefined } | undefined;
+    captures?: { id: string; title: string; revision?: number | undefined }[] | undefined;
     workflow?: AgentDocumentWorkflow | undefined;
+    targetRef?: WorkRef | undefined;
+    targetRefMeta?: TargetRefMeta | undefined;
+    rework?: boolean | undefined;
     autoSend?: boolean | undefined;
     conversationId: string;
   }>();
@@ -187,7 +304,7 @@ function AgentConversationContent({
     setAway(wantsLocation);
     returning.current = false;
     if (!wantsLocation && scroll.current) {
-      scroll.current.scrollTo?.({ top: tasks.length > 0 ? scroll.current.scrollHeight : 0 });
+      scroll.current.scrollTo?.({ top: hasTimelineContent ? scroll.current.scrollHeight : 0 });
     }
   }, [agent.conversationId, wantsLocation]);
   useEffect(() => {
@@ -249,17 +366,17 @@ function AgentConversationContent({
       observer.disconnect();
     };
   }, [focusTarget, snapshotReady, agent.snapshot]);
-  const taskCountRef = useRef(tasks.length);
-  taskCountRef.current = tasks.length;
+  const timelineCountRef = useRef(timelineEntries.length);
+  timelineCountRef.current = timelineEntries.length;
   useEffect(() => {
     if (follow.current && !wantsLocation && scroll.current) {
-      scroll.current.scrollTop = tasks.length > 0 ? scroll.current.scrollHeight : 0;
+      scroll.current.scrollTop = hasTimelineContent ? scroll.current.scrollHeight : 0;
     }
-  }, [agent.snapshot, wantsLocation, tasks.length]);
+  }, [agent.snapshot, wantsLocation, hasTimelineContent]);
   useEffect(() => {
     if (typeof ResizeObserver === 'undefined' || !content.current) return;
     const observer = new ResizeObserver(() => {
-      if (follow.current && taskCountRef.current > 0 && scroll.current)
+      if (follow.current && timelineCountRef.current > 0 && scroll.current)
         scroll.current.scrollTop = scroll.current.scrollHeight;
       const target = alignedTarget.current;
       const viewport = scroll.current;
@@ -324,6 +441,9 @@ function AgentConversationContent({
       conversationId: agent.conversationId,
       text: externalStarter.text,
       append: externalStarter.append ?? true,
+      targetRef: externalStarter.targetRef,
+      targetRefMeta: externalStarter.targetRefMeta,
+      rework: externalStarter.rework,
     });
     onExternalStarterConsumed?.();
   }, [externalStarter?.id, agent.conversationId, onExternalStarterConsumed]);
@@ -344,7 +464,7 @@ function AgentConversationContent({
       behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     });
   }, [scrollToTaskRequest, tasks.length]);
-  const isEmptyState = tasks.length === 0 && (!agent.conversationId || !!agent.snapshot);
+  const isEmptyState = !hasTimelineContent && (!agent.conversationId || !!agent.snapshot);
   const isHeroLayout = layout === 'page' && isEmptyState;
   const activeConversationKey = agent.conversationId ?? '__new__';
   const composerScope = JSON.stringify([agent.origin, agent.owner, activeConversationKey]);
@@ -363,9 +483,9 @@ function AgentConversationContent({
 
   function suggest(text: string) {
     const attachedCaptures = currentCaptures?.length
-      ? currentCaptures.slice(0, 5).map(item => ({ id: item.id, title: item.title }))
+      ? currentCaptures.slice(0, 5).map(item => ({ id: item.id, title: item.title, revision: item.revision }))
       : currentCapture
-        ? [{ id: currentCapture.id, title: currentCapture.title }]
+        ? [{ id: currentCapture.id, title: currentCapture.title, revision: currentCapture.revision }]
         : undefined;
     setStarter({
       id: crypto.randomUUID(),
@@ -423,6 +543,8 @@ function AgentConversationContent({
   onOpenWorkspaceFilesRef.current = onOpenWorkspaceFiles;
   const onOpenWorkspaceFileRef = useRef(onOpenWorkspaceFile);
   onOpenWorkspaceFileRef.current = onOpenWorkspaceFile;
+  const onOpenProposalReviewRef = useRef(onOpenProposalReview);
+  onOpenProposalReviewRef.current = onOpenProposalReview;
   const onInsertToDocumentRef = useRef(onInsertToDocument);
   onInsertToDocumentRef.current = onInsertToDocument;
   const onCreatePageFromAnswerRef = useRef(onCreatePageFromAnswer);
@@ -438,6 +560,68 @@ function AgentConversationContent({
   const handleOpenWorkspaceFile = useCallback((taskId: string, filePath: string) => {
     onOpenWorkspaceFileRef.current?.(taskId, filePath);
   }, []);
+  const handleOpenWorkRef = useCallback((ref: WorkRef) => {
+    switch (ref.refType) {
+      case 'output':
+        onOpenWorkspaceOutputRef.current?.(ref.sourceTaskId, ref.outputId);
+        return;
+      case 'material':
+        setOpenedMaterialRef({ taskId: ref.sourceTaskId, materialId: ref.materialId });
+        return;
+      case 'document':
+        window.location.assign(`/documents/${encodeURIComponent(ref.documentId)}`);
+        return;
+      case 'capture':
+        window.location.assign(`/captures/${encodeURIComponent(ref.captureId)}`);
+        return;
+      case 'proposal':
+        if (onOpenProposalReviewRef.current) {
+          onOpenProposalReviewRef.current(ref.proposalId);
+        } else {
+          const el = Array.from(content.current?.querySelectorAll<HTMLElement>('[data-proposal-id]') ?? []).find(
+            node => node.dataset.proposalId === ref.proposalId,
+          );
+          el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        }
+        return;
+      case 'task': {
+        const row = Array.from(content.current?.querySelectorAll<HTMLElement>('[data-row-key]') ?? []).find(
+          node => node.dataset.rowKey === ref.taskId,
+        );
+        row?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        return;
+      }
+    }
+  }, []);
+  const handleSelectTargetRef = useCallback((ref: WorkRef, meta: TargetRefMeta, rework = false) => {
+    const currentConversationId = latestConversationIdRef.current ?? '__new__';
+    setStarter({
+      id: crypto.randomUUID(),
+      conversationId: currentConversationId,
+      text: '',
+      targetRef: ref,
+      targetRefMeta: meta,
+      rework,
+    });
+  }, []);
+  const handleModifyOutput = useCallback(
+    (taskId: string, output: BackendComponents['schemas']['AgentWorkspaceOutput'], rework = false) => {
+      const version = typeof output.version === 'number' && output.version >= 1 ? output.version : 1;
+      handleSelectTargetRef(
+        {
+          refType: 'output',
+          sourceTaskId: taskId,
+          outputId: output.id,
+          version,
+          sha256: output.sha256,
+          relativePath: output.relativePath,
+        },
+        { title: output.fileName, versionLabel: `v${version}` },
+        rework,
+      );
+    },
+    [handleSelectTargetRef],
+  );
   const handleInsertToDocument = useCallback((markdown: string, mode: AgentInsertMode) => {
     return onInsertToDocumentRef.current?.(markdown, mode);
   }, []);
@@ -471,7 +655,7 @@ function AgentConversationContent({
         conversationId: currentConversationId,
         workflow,
         text: task.goal,
-        autoSend: (task.outcome?.blocker ?? task.blocker) !== 'proposal_rejected',
+        autoSend: task.blocker !== 'proposal_rejected',
       });
     },
     [loadCapture],
@@ -559,20 +743,22 @@ function AgentConversationContent({
             {
               text: '帮我整理收集箱里的卡片',
               title: '整理收集箱',
-              description: '提炼碎片要点并起草文章',
               Icon: Inbox,
             },
             {
               text: '查找知识库中的资料',
               title: '检索知识库',
-              description: '跨文章查找依据与历史笔记',
               Icon: Search,
             },
             {
               text: '解释一个概念',
               title: '拆解一个概念',
-              description: '梳理脉络并与笔记对照',
               Icon: Lightbulb,
+            },
+            {
+              text: '帮我起草一篇结构清晰的笔记',
+              title: '起草一篇笔记',
+              Icon: PenLine,
             },
           ];
   const composerModelChoice = catalog
@@ -645,9 +831,9 @@ function AgentConversationContent({
       currentCapture={currentCapture}
       initialCaptures={
         currentCaptures?.length
-          ? currentCaptures.slice(0, 5).map(item => ({ id: item.id, title: item.title }))
+          ? currentCaptures.slice(0, 5).map(item => ({ id: item.id, title: item.title, revision: item.revision }))
           : currentCapture
-            ? [{ id: currentCapture.id, title: currentCapture.title }]
+            ? [{ id: currentCapture.id, title: currentCapture.title, revision: currentCapture.revision }]
             : undefined
       }
     />
@@ -712,7 +898,7 @@ function AgentConversationContent({
           ref={scroll}
           role="log"
           aria-label="Agent 对话"
-          className={cn('min-h-0 flex-1 overflow-y-auto px-4', isHeroLayout ? 'py-4 sm:px-6' : 'pt-5 pb-16')}
+          className={cn('min-h-0 flex-1 overflow-y-auto px-4', isHeroLayout ? 'py-4 sm:px-6' : 'pt-5 pb-24')}
           onClickCapture={event => {
             if (event.target instanceof Element && event.target.closest('summary, [data-cot-trigger]')) {
               alignedTarget.current = null;
@@ -739,71 +925,86 @@ function AgentConversationContent({
           }}
           onScroll={e => {
             const el = e.currentTarget;
-            if (returning.current && el.scrollHeight - el.scrollTop - el.clientHeight >= 48) return;
+            const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+            if (returning.current && distanceFromBottom >= 140) return;
             returning.current = false;
-            follow.current = !wantsLocation && el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+            follow.current = !wantsLocation && distanceFromBottom <= 140;
             setAway(!follow.current);
           }}
         >
           <div
             ref={content}
             className={
-              tasks.length || (agent.conversationId && !agent.snapshot) ? undefined : 'flex min-h-full flex-col'
+              hasTimelineContent || (agent.conversationId && !agent.snapshot) ? undefined : 'flex min-h-full flex-col'
             }
           >
             {agent.conversationId && !agent.snapshot ? (
               !agent.error && <AgentMessagesSkeleton />
-            ) : tasks.length ? (
-              tasks.map((task, index) => (
-                <TaskRow
-                  key={task.id}
-                  task={task}
-                  onOpenWorkspaceOutput={onOpenWorkspaceOutput ? handleOpenWorkspaceOutput : undefined}
-                  onOpenWorkspaceFiles={onOpenWorkspaceFiles ? handleOpenWorkspaceFiles : undefined}
-                  onOpenWorkspaceFile={onOpenWorkspaceFile ? handleOpenWorkspaceFile : undefined}
-                  onInsertToDocument={onInsertToDocument ? handleInsertToDocument : undefined}
-                  onCreatePageFromAnswer={onCreatePageFromAnswer ? handleCreatePageFromAnswer : undefined}
-                  canReplaceSelection={Boolean(
-                    hasActiveSelection ||
-                      (index === tasks.length - 1 &&
-                        currentDocument?.id &&
-                        selectionTriggerDocId === currentDocument.id &&
-                        selectionOrigin &&
-                        selectionOrigin.documentId === currentDocument.id &&
-                        (!selectionOrigin.taskId || selectionOrigin.taskId === task.id)),
-                  )}
-                  activeWorkspaceOutputId={
-                    activeWorkspaceOutputId && task.workspaceOutputs?.some(item => item.id === activeWorkspaceOutputId)
-                      ? activeWorkspaceOutputId
-                      : undefined
-                  }
-                  isLatest={index === tasks.length - 1}
-                  busy={agent.busy}
-                  cancel={agent.cancel}
-                  action={agent.taskAction}
-                  material={agent.material}
-                  pendingEdit={agent.pendingEdit}
-                  proposalApi={agent.proposalApi}
-                  approvalScope={agent.approvalScope}
-                  refreshAfterWrite={agent.refreshAfterWrite}
-                  beforeConfirm={beforeConfirm ? handleBeforeConfirm : undefined}
-                  onRestartCapture={task.workflow?.captureId ? handleRestartCapture : undefined}
-                  onReadCaptureText={task.workflow?.captureId ? handleReadCaptureText : undefined}
-                  onAdjust={handleAdjust}
-                />
-              ))
+            ) : hasTimelineContent ? (
+              timelineEntries.map((entry, entryIndex) =>
+                entry.kind === 'message' ? (
+                  <StandaloneMessageRow
+                    key={`msg:${entry.id}`}
+                    message={entry.message}
+                    referencesByKey={referencesByKey}
+                    isLatest={entryIndex === timelineEntries.length - 1}
+                    onOpenWorkRef={handleOpenWorkRef}
+                    onSelectTargetRef={(ref, meta) => handleSelectTargetRef(ref, meta, false)}
+                  />
+                ) : (
+                  <TaskRow
+                    key={entry.task.id}
+                    task={entry.task}
+                    onOpenWorkspaceOutput={onOpenWorkspaceOutput ? handleOpenWorkspaceOutput : undefined}
+                    onOpenWorkspaceFiles={onOpenWorkspaceFiles ? handleOpenWorkspaceFiles : undefined}
+                    onOpenWorkspaceFile={onOpenWorkspaceFile ? handleOpenWorkspaceFile : undefined}
+                    onOpenWorkRef={handleOpenWorkRef}
+                    onModifyOutput={handleModifyOutput}
+                    onInsertToDocument={onInsertToDocument ? handleInsertToDocument : undefined}
+                    onCreatePageFromAnswer={onCreatePageFromAnswer ? handleCreatePageFromAnswer : undefined}
+                    canReplaceSelection={Boolean(
+                      hasActiveSelection ||
+                        (entry.taskIndex === tasks.length - 1 &&
+                          currentDocument?.id &&
+                          selectionTriggerDocId === currentDocument.id &&
+                          selectionOrigin &&
+                          selectionOrigin.documentId === currentDocument.id &&
+                          (!selectionOrigin.taskId || selectionOrigin.taskId === entry.task.id)),
+                    )}
+                    activeWorkspaceOutputId={
+                      activeWorkspaceOutputId &&
+                      entry.task.workspaceOutputs?.some(item => item.id === activeWorkspaceOutputId)
+                        ? activeWorkspaceOutputId
+                        : undefined
+                    }
+                    isLatest={entryIndex === timelineEntries.length - 1}
+                    busy={agent.busy}
+                    cancel={agent.cancel}
+                    action={agent.taskAction}
+                    material={agent.material}
+                    pendingEdit={agent.pendingEdit}
+                    proposalApi={agent.proposalApi}
+                    approvalScope={agent.approvalScope}
+                    refreshAfterWrite={agent.refreshAfterWrite}
+                    beforeConfirm={beforeConfirm ? handleBeforeConfirm : undefined}
+                    onRestartCapture={entry.task.workflow?.captureId ? handleRestartCapture : undefined}
+                    onReadCaptureText={entry.task.workflow?.captureId ? handleReadCaptureText : undefined}
+                    onAdjust={handleAdjust}
+                  />
+                ),
+              )
             ) : isHeroLayout ? (
-              <div className="mx-auto my-auto flex w-full max-w-[700px] flex-col items-center pb-6 pt-3 sm:pb-[8vh] sm:pt-4">
+              <div className="mx-auto my-auto flex w-full max-w-[680px] flex-col items-center pb-8 pt-4 sm:pb-[10vh] sm:pt-6">
                 <div
                   aria-hidden
-                  className="mb-3 inline-flex size-9 items-center justify-center rounded-kb-surface bg-kb-tint text-kb-primary sm:mb-3.5"
+                  className="mb-3 inline-flex size-8 items-center justify-center rounded-full border border-kb-primary/15 bg-kb-tint text-kb-primary sm:mb-3.5"
                 >
-                  <Sparkles className="size-[18px]" />
+                  <Sparkles className="size-4" />
                 </div>
-                <h2 className="m-0 text-center font-kb-serif text-[26px] font-semibold tracking-[-0.02em] text-kb-fg sm:text-[32px]">
+                <h2 className="m-0 text-center font-kb-serif text-[28px] font-semibold tracking-[-0.02em] text-kb-fg sm:text-[32px]">
                   今天想完成什么？
                 </h2>
-                <p className="mb-0 mt-1.5 text-center text-[13px] leading-6 text-kb-fg-muted sm:mt-2 sm:text-[13.5px]">
+                <p className="mb-0 mt-1.5 text-center text-[13px] leading-6 text-kb-fg-muted sm:mt-2">
                   {currentCapture
                     ? `已挂载卡片「${currentCapture.title}」，可直接提问、检索或起草文章`
                     : currentDocument
@@ -813,41 +1014,24 @@ function AgentConversationContent({
                 {agent.owner && <div className="mt-5 w-full sm:mt-6">{renderComposer('hero')}</div>}
                 <div
                   aria-label="开始一个任务"
-                  className={cn(
-                    'mt-3.5 grid w-full grid-cols-1 gap-2 sm:mt-4 sm:gap-2.5',
-                    heroSuggestions.length === 2 || heroSuggestions.length === 4 ? 'sm:grid-cols-2' : 'sm:grid-cols-3',
-                  )}
+                  className="mt-3.5 flex w-full flex-wrap items-center justify-center gap-2 sm:mt-4"
                 >
-                  {heroSuggestions.map(({ text, title, description, Icon }) => (
+                  {heroSuggestions.map(({ text, title, Icon }) => (
                     <button
                       key={text}
                       type="button"
                       aria-label={text}
                       disabled={agent.busy}
                       onClick={() => suggest(text)}
-                      className="group flex cursor-pointer flex-row items-center gap-3 rounded-kb-card border border-kb-line bg-kb-surface p-3 text-left transition-colors duration-(--kb-dur-fast) hover:border-kb-line-strong hover:bg-kb-sidebar focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11 sm:flex-col sm:items-start sm:gap-2 sm:p-3.5"
+                      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-kb-line bg-kb-surface px-3.5 text-xs font-medium text-kb-fg-muted shadow-kb-card transition-colors duration-(--kb-dur-fast) hover:border-kb-line-strong hover:bg-kb-sidebar hover:text-kb-fg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11"
                     >
-                      <div className="flex shrink-0 items-center justify-between sm:w-full">
-                        <span
-                          aria-hidden
-                          className="inline-flex size-8 items-center justify-center rounded-kb-menu-item bg-kb-tint text-kb-primary sm:size-7"
-                        >
-                          <Icon className="size-3.5" />
-                        </span>
-                        <ArrowUpRight
-                          aria-hidden
-                          className="hidden size-3.5 text-kb-fg-faint opacity-0 transition-all duration-(--kb-dur-fast) group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100 motion-reduce:transition-none sm:inline-block"
-                        />
-                      </div>
-                      <div className="min-w-0 flex-1 space-y-0.5 sm:flex-initial">
-                        <div className="text-[13px] font-medium text-kb-fg">{title}</div>
-                        <div className="text-[11.5px] leading-relaxed text-kb-fg-muted">{description}</div>
-                      </div>
+                      <Icon aria-hidden className="size-3.5 shrink-0 text-kb-primary" />
+                      <span>{title}</span>
                     </button>
                   ))}
                 </div>
                 <p className="mb-0 mt-4 text-center text-[11.5px] text-kb-fg-faint sm:mt-5">
-                  支持粘贴截图、拖入本地文件，或通过左下角挂载页面与技能
+                  支持粘贴截图、拖入本地文件，或输入 @ 引用页面、/ 调用技能
                 </p>
               </div>
             ) : (
@@ -862,34 +1046,34 @@ function AgentConversationContent({
                 </p>
                 <div className="flex flex-wrap justify-center gap-2 px-1" aria-label="开始一个任务">
                   {heroSuggestions.map(({ text, title, Icon }) => (
-                    <Button
+                    <button
                       key={text}
-                      variant="secondary"
-                      size="sm"
+                      type="button"
                       disabled={agent.busy}
                       aria-label={currentCapture ? title : text}
                       onClick={() => suggest(text)}
+                      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-kb-line bg-kb-surface px-3 text-xs font-medium text-kb-fg-muted shadow-kb-card transition-colors duration-(--kb-dur-fast) hover:border-kb-line-strong hover:bg-kb-sidebar hover:text-kb-fg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11"
                     >
-                      <Icon aria-hidden className="size-3.5 text-kb-primary" />
-                      {currentCapture ? title : text}
-                    </Button>
+                      <Icon aria-hidden className="size-3.5 shrink-0 text-kb-primary" />
+                      <span>{currentCapture ? title : text}</span>
+                    </button>
                   ))}
                 </div>
               </div>
             )}
           </div>
         </div>
-        {!isHeroLayout && tasks.length > 0 && (
+        {!isHeroLayout && hasTimelineContent && (
           <div
             aria-hidden
             className={cn(
-              'pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t to-transparent',
+              'pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t to-transparent',
               layout === 'page' ? 'from-kb-paper via-kb-paper/80' : 'from-kb-panel via-kb-panel/80',
             )}
           />
         )}
         {away && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center px-4">
+          <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center px-4">
             <Button
               size="sm"
               variant="ghost"
@@ -937,6 +1121,15 @@ function AgentConversationContent({
         </p>
       )}
       {!isHeroLayout && agent.owner && renderComposer('docked')}
+      {openedMaterialRef && (
+        <MaterialViewer
+          key={`${openedMaterialRef.taskId}:${openedMaterialRef.materialId}`}
+          taskId={openedMaterialRef.taskId}
+          materialId={openedMaterialRef.materialId}
+          read={agent.material}
+          close={() => setOpenedMaterialRef(null)}
+        />
+      )}
     </div>
   );
 }

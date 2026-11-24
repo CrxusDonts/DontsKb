@@ -1,3 +1,4 @@
+import type { BackendComponents } from '@dontskb/api-client';
 import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { Textarea } from '@dontskb/ui/kit/textarea';
@@ -8,18 +9,9 @@ import type { AgentInsertMode } from '../../editor/selection/ask-agent-context';
 import type { PersonalAgentApi } from '../personal-agent-api';
 import { ProposalViewer } from '../proposals/proposal-controller';
 import type { ActionOutcome } from '../runtime/operation-outcome';
-import type { PersonalTask } from '../runtime/task-stream';
+import type { PersonalTask, WorkRef } from '../runtime/task-stream';
 import { MaterialViewer } from './material-viewer';
 import { TaskMessage } from './task-message';
-
-const taskKindLabels: Record<string, string> = {
-  agent: '助手',
-  answer: '回答',
-  research: '研究',
-  edit: '修改文章',
-  collect: '收集',
-  action: '调用服务',
-};
 
 const sandboxStatusLabels: Record<string, string> = {
   not_started: '尚未使用执行环境',
@@ -51,6 +43,8 @@ export const TaskRow = memo(function TaskRow({
   onOpenWorkspaceOutput,
   onOpenWorkspaceFiles,
   onOpenWorkspaceFile,
+  onOpenWorkRef,
+  onModifyOutput,
   activeWorkspaceOutputId,
   onInsertToDocument,
   onCreatePageFromAnswer,
@@ -61,6 +55,8 @@ export const TaskRow = memo(function TaskRow({
   onOpenWorkspaceOutput?: ((taskId: string, outputId: string) => void) | undefined;
   onOpenWorkspaceFiles?: ((taskId: string) => void) | undefined;
   onOpenWorkspaceFile?: ((taskId: string, filePath: string) => void) | undefined;
+  onOpenWorkRef?: ((ref: WorkRef) => void) | undefined;
+  onModifyOutput?: ((taskId: string, output: BackendComponents['schemas']['AgentWorkspaceOutput'], rework?: boolean) => void) | undefined;
   activeWorkspaceOutputId?: string | null | undefined;
   onInsertToDocument?: ((markdown: string, mode: AgentInsertMode) => void | Promise<void>) | undefined;
   onCreatePageFromAnswer?: ((markdown: string) => void | Promise<void>) | undefined;
@@ -87,7 +83,7 @@ export const TaskRow = memo(function TaskRow({
   const [providedText, setProvidedText] = useState('');
   const [recoveryBusy, setRecoveryBusy] = useState(false);
   const [recoveryError, setRecoveryError] = useState(false);
-  const blocker = task.outcome?.blocker ?? task.blocker;
+  const blocker = task.blocker;
   const captureId = task.workflow?.captureId;
   const canRestartCapture = Boolean(captureId && onRestartCapture);
   const captureRecovery =
@@ -123,6 +119,11 @@ export const TaskRow = memo(function TaskRow({
   const handleOpenWorkspaceFile = useCallback(
     (filePath: string) => onOpenWorkspaceFile?.(task.id, filePath),
     [onOpenWorkspaceFile, task.id],
+  );
+  const handleModifyOutput = useCallback(
+    (output: BackendComponents['schemas']['AgentWorkspaceOutput'], rework?: boolean) =>
+      onModifyOutput?.(task.id, output, rework),
+    [onModifyOutput, task.id],
   );
   const handleOpenWorkspaceFiles = useCallback(() => onOpenWorkspaceFiles?.(task.id), [onOpenWorkspaceFiles, task.id]);
   const handleSave = useCallback((goal: string) => action(task, 'edit', goal), [action, task]);
@@ -174,7 +175,6 @@ export const TaskRow = memo(function TaskRow({
       onBlur={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) delete event.currentTarget.dataset.locationFocus;
       }}
-      data-kind={task.kind}
       data-state={task.status}
     >
       <TaskMessage
@@ -183,6 +183,8 @@ export const TaskRow = memo(function TaskRow({
         approvalScope={approvalScope}
         onOpenWorkspaceOutput={onOpenWorkspaceOutput ? handleOpenWorkspaceOutput : undefined}
         onOpenWorkspaceFile={onOpenWorkspaceFile ? handleOpenWorkspaceFile : undefined}
+        onOpenWorkRef={onOpenWorkRef}
+        onModifyOutput={onModifyOutput ? handleModifyOutput : undefined}
         activeWorkspaceOutputId={activeWorkspaceOutputId}
         onInsertToDocument={onInsertToDocument}
         onCreatePageFromAnswer={onCreatePageFromAnswer}
@@ -377,8 +379,23 @@ export const TaskRow = memo(function TaskRow({
                 <h3>任务</h3>
                 <dl className="m-0 divide-y divide-kb-line rounded-kb-control border border-kb-line">
                   {[
-                    ['类型', taskKindLabels[task.kind]],
                     ['目标版本', `第 ${task.goalRevision} 版`],
+                    ...(task.sourceRef
+                      ? [
+                          [
+                            '来源版本',
+                            `《${task.sourceRef.title}》${task.sourceRef.versionLabel ? ` ${task.sourceRef.versionLabel}` : ''}`,
+                          ],
+                        ]
+                      : []),
+                    ...(task.deliveries?.length
+                      ? [
+                          [
+                            '交付进度',
+                            `${task.deliveries.filter(d => d.status === 'delivered').length}/${task.deliveries.length} 项已交付`,
+                          ],
+                        ]
+                      : []),
                     [
                       '对话上下文',
                       `${task.historyTurns} 轮${task.historyOmitted ? `，省略了 ${task.historyOmitted} 轮较早内容` : ''}`,

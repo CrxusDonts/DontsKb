@@ -3,10 +3,13 @@ package com.donts.backend.integration;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.sandbox.*;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.*;
 import com.donts.backend.agent.application.task.dto.*;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.asset.api.*;
 import com.donts.backend.asset.api.TemporaryAssetState;
@@ -31,6 +34,9 @@ import org.springframework.test.context.*;
     matches = "jdbc:postgresql://127\\.0\\.0\\.1:[0-9]+/agent_sandbox_test_[a-f0-9]+")
 class SandboxSafetyPersistenceTest {
   @Autowired TaskStore tasks;
+  @Autowired ConversationStore conversations;
+  @Autowired TaskFence fence;
+  @Autowired ExecutionHistoryStore history;
   @Autowired SandboxStore sandboxes;
   @Autowired SandboxCommands commands;
   @Autowired com.donts.backend.agent.application.sandbox.port.SandboxCommandStore commandStore;
@@ -53,7 +59,7 @@ class SandboxSafetyPersistenceTest {
       String owner,
       ExecutionIdentity.SessionReference session,
       TaskView task,
-      ExecutionLease lease,
+      RunLease lease,
       SandboxRun run) {}
 
   Execution execution() throws Exception {
@@ -65,8 +71,16 @@ class SandboxSafetyPersistenceTest {
             .id();
     var session = SandboxDatabase.liveSession(owner);
     SandboxDatabase.configureDefaultModel(modelProfiles, owner);
-    String conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
-    var task = tasks.enqueue(session, conversation, UUID.randomUUID().toString(), "检查点安全");
+    String conversation =
+        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+    var task =
+        tasks.enqueue(
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(conversation)
+                .operationId(UUID.randomUUID().toString())
+                .goal("检查点安全")
+                .build());
     sandboxes.activate(owner, task.id(), "fixed-template");
     var lease = tasks.claim().orElseThrow();
     var run =
@@ -194,7 +208,8 @@ class SandboxSafetyPersistenceTest {
         .expired();
     var cleanup =
         new WorkspaceCheckpoints(
-            tasks,
+            fence,
+            history,
             sandboxes,
             interleaved,
             SandboxDatabase.provider(AssetMaintenanceApi.class, temporary),
@@ -237,7 +252,8 @@ class SandboxSafetyPersistenceTest {
         mock(AssetMaintenanceApi.class, org.mockito.AdditionalAnswers.delegatesTo(temporary));
     var service =
         new WorkspaceCheckpoints(
-            tasks,
+            fence,
+            history,
             sandboxes,
             checkpointStore,
             SandboxDatabase.provider(AssetMaintenanceApi.class, traced),

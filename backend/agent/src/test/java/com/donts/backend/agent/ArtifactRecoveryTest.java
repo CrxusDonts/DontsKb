@@ -7,8 +7,8 @@ import com.donts.backend.agent.application.content.artifact.*;
 import com.donts.backend.agent.application.content.artifact.dto.*;
 import com.donts.backend.agent.application.content.artifact.port.*;
 import com.donts.backend.agent.application.content.port.DocumentCandidateStore;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.asset.api.*;
 import com.donts.backend.common.error.*;
 import com.donts.backend.knowledge.api.draft.DraftIssue;
@@ -18,13 +18,13 @@ import org.junit.jupiter.api.Test;
 
 class ArtifactRecoveryTest {
   final DocumentArtifactStore store = mock(DocumentArtifactStore.class);
-  final TaskStore tasks = mock(TaskStore.class);
+  final TaskFence tasks = mock(TaskFence.class);
   final ArtifactSources sources = mock(ArtifactSources.class);
   final ArtifactRenderer renderer = mock(ArtifactRenderer.class);
   final AssetUploadApi upload = mock(AssetUploadApi.class);
   final Map<String, DocumentArtifact> records = new HashMap<>();
-  final ExecutionLease lease =
-      ExecutionLease.builder()
+  final RunLease lease =
+      RunLease.builder()
           .ownerId("owner")
           .taskId("task")
           .runId("run")
@@ -71,33 +71,33 @@ class ArtifactRecoveryTest {
 
   @Test
   void unknownUploadReservationSurvivesAnEnvironmentFailureDuringRecovery() {
-    assertThat(artifacts.prepareV2(lease, "initial", command).state())
+    assertThat(artifacts.prepare(lease, "initial", command).state())
         .isEqualTo(ArtifactState.PREPARING);
     var pending = records.values().iterator().next();
     when(sources.validate(any(), any(), anyBoolean())).thenThrow(problem("RENDERER_UNAVAILABLE"));
     var retry = command.toBuilder().artifactId(pending.id()).expectedVersion(1).build();
-    var unavailable = artifacts.prepareV2(lease, "recover", retry);
+    var unavailable = artifacts.prepare(lease, "recover", retry);
     assertThat(unavailable.state()).isEqualTo(ArtifactState.UNAVAILABLE);
     assertThat(unavailable.reservedBytes()).isEqualTo(pending.reservedBytes());
-    artifacts.prepareV2(lease, "recover-again", retry);
-    verify(store, times(1)).reserveV2(any(), anyLong(), anyBoolean(), anyInt());
+    artifacts.prepare(lease, "recover-again", retry);
+    verify(store, times(1)).reserve(any(), anyLong(), anyBoolean(), anyInt());
     verify(store, never()).release(any(), longThat(bytes -> bytes > 0));
   }
 
   @Test
   void remoteCleanupFailureIsUnavailableAndDoesNotSpendContentCorrection() {
     when(sources.validate(any(), any(), anyBoolean())).thenThrow(problem("RENDER_CLEANUP_PENDING"));
-    var unavailable = artifacts.prepareV2(lease, "initial", command);
+    var unavailable = artifacts.prepare(lease, "initial", command);
     assertThat(unavailable.state()).isEqualTo(ArtifactState.UNAVAILABLE);
     var retry = command.toBuilder().artifactId(unavailable.id()).expectedVersion(1).build();
-    assertThat(artifacts.prepareV2(lease, "retry", retry).state())
+    assertThat(artifacts.prepare(lease, "retry", retry).state())
         .isEqualTo(ArtifactState.UNAVAILABLE);
   }
 
   @Test
   void noProgressStopsInvalidArtifactAtItsCurrentVersion() {
     when(sources.validate(any(), any(), anyBoolean())).thenThrow(problem("HTML_STRUCTURE_INVALID"));
-    var first = artifacts.prepareV2(lease, "stop-first", command);
+    var first = artifacts.prepare(lease, "stop-first", command);
     var stopped = artifacts.stopAfterNoProgress(lease, first.id(), first.version());
     assertThat(stopped.state()).isEqualTo(ArtifactState.STOPPED);
     assertThat(records.get(first.id()).state()).isEqualTo(ArtifactState.STOPPED);
@@ -107,44 +107,42 @@ class ArtifactRecoveryTest {
   @Test
   void v2UnchangedInvalidSourceRecordsCallWithoutNewVersion() {
     when(sources.validate(any(), any(), anyBoolean())).thenThrow(problem("HTML_STRUCTURE_INVALID"));
-    var first = artifacts.prepareV2(lease, "same-first", command);
+    var first = artifacts.prepare(lease, "same-first", command);
     var repeated =
-        artifacts.prepareV2(
+        artifacts.prepare(
             lease,
             "same-revise",
             command.toBuilder().artifactId(first.id()).expectedVersion(1).build());
     assertThat(repeated.version()).isEqualTo(1);
     verify(store).alias(eq(lease), eq(first.id()), eq(1), eq("same-revise"), anyString());
-    verify(store, times(1)).reserveV2(any(), anyLong(), anyBoolean(), anyInt());
+    verify(store, times(1)).reserve(any(), anyLong(), anyBoolean(), anyInt());
   }
 
   @Test
   void v2AllowsDistinctCorrectionsBeyondLegacyThreeVersions() {
-    var policy =
-        com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
-            .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
-            .build();
-    var scoped = lease.toBuilder().policy(policy).build();
+    var limits = com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults();
     when(sources.validate(any(), any(), anyBoolean())).thenThrow(problem("HTML_STRUCTURE_INVALID"));
-    var first = artifacts.prepareV2(scoped, "v2-first", command);
+    var first = artifacts.prepare(lease, "v2-first", command, limits);
     var second =
-        artifacts.prepareV2(
-            scoped,
+        artifacts.prepare(
+            lease,
             "v2-second",
             command.toBuilder()
                 .artifactId(first.id())
                 .expectedVersion(1)
                 .source("changed-1")
-                .build());
+                .build(),
+            limits);
     var third =
-        artifacts.prepareV2(
-            scoped,
+        artifacts.prepare(
+            lease,
             "v2-third",
             command.toBuilder()
                 .artifactId(first.id())
                 .expectedVersion(2)
                 .source("changed-2")
-                .build());
+                .build(),
+            limits);
     assertThat(second.state()).isEqualTo(ArtifactState.INVALID);
     assertThat(third.version()).isEqualTo(3);
     assertThat(third.state()).isEqualTo(ArtifactState.INVALID);
@@ -153,12 +151,12 @@ class ArtifactRecoveryTest {
   @Test
   void stoppedArtifactCannotStartAnotherContentRevision() {
     when(sources.validate(any(), any(), anyBoolean())).thenThrow(problem("HTML_STRUCTURE_INVALID"));
-    var invalid = artifacts.prepareV2(lease, "initial", command);
+    var invalid = artifacts.prepare(lease, "initial", command);
     var stopped = artifacts.stopAfterNoProgress(lease, invalid.id(), 1);
     assertThat(stopped.state()).isEqualTo(ArtifactState.STOPPED);
     assertThatThrownBy(
             () ->
-                artifacts.prepareV2(
+                artifacts.prepare(
                     lease,
                     "third",
                     command.toBuilder()
@@ -173,10 +171,10 @@ class ArtifactRecoveryTest {
   @Test
   void unavailableEnvironmentCannotBeSpentAsAContentCorrection() {
     when(sources.validate(any(), any(), anyBoolean())).thenThrow(problem("RENDERER_UNAVAILABLE"));
-    var unavailable = artifacts.prepareV2(lease, "initial", command);
+    var unavailable = artifacts.prepare(lease, "initial", command);
     assertThatThrownBy(
             () ->
-                artifacts.prepareV2(
+                artifacts.prepare(
                     lease,
                     "change",
                     command.toBuilder()

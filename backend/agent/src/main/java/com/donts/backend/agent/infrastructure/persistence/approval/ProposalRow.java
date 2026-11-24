@@ -95,6 +95,16 @@ public class ProposalRow {
    */
   private Instant expiresAt;
 
+  /**
+   * 可选绑定的交付项标识，用于回执与逐项交付关联核验。
+   */
+  private String deliveryId;
+
+  /**
+   * 转换为公开提案摘要视图。
+   *
+   * @return 提案摘要
+   */
   public ProposalSummary view() {
     return ProposalSummary.builder()
         .id(id)
@@ -108,6 +118,7 @@ public class ProposalRow {
         .status(status)
         .expiresAt(expiresAt)
         .receipt(receipt == null ? null : JsonUtils.fromJson(receipt, OperationReceipt.class))
+        .deliveryId(deliveryId)
         .build();
   }
 }

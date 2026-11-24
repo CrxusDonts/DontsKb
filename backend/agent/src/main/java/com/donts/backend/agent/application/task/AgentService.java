@@ -1,19 +1,21 @@
 package com.donts.backend.agent.application.task;
 
+import com.donts.backend.agent.application.conversation.ConversationReferences;
 import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.conversation.dto.ConversationView;
+import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.dto.DocumentCandidate;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialPage;
-import com.donts.backend.agent.application.sandbox.SandboxAdmissions;
-import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
-import com.donts.backend.agent.application.skill.AgentSkills;
-import com.donts.backend.agent.application.task.dto.DocumentWorkflowAdmission;
-import com.donts.backend.agent.application.task.dto.DocumentWorkflowInput;
+import com.donts.backend.agent.application.material.port.TaskMaterialStore;
+import com.donts.backend.agent.application.model.dto.ModelSelection;
+import com.donts.backend.agent.application.task.dto.StreamMessagePage;
 import com.donts.backend.agent.application.task.dto.TaskView;
-import com.donts.backend.agent.application.task.port.TaskManagementStore;
-import com.donts.backend.agent.domain.task.model.TaskSubmission;
+import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.TaskStreamStore;
+import com.donts.backend.agent.domain.task.model.WorkRefType;
 import com.donts.backend.agent.domain.task.service.TaskPolicy;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -23,11 +25,14 @@ import com.donts.backend.knowledge.api.KnowledgeSearchApi;
 import com.donts.backend.knowledge.api.KnowledgeSearchApi.Query;
 import com.donts.backend.knowledge.api.KnowledgeSearchApi.SearchHit;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+/**
+ * 会话基础读写、排队任务编辑/取消及材料与流分页的应用入口；
+ * 统一会话消息的创建、引导、恢复与状态查询已收口至 {@code ConversationMessageService}。
+ */
 @Service
 @RequiredArgsConstructor
 public class AgentService {
@@ -37,217 +42,115 @@ public class AgentService {
   private final ExecutionIdentity identity;
 
   /**
-   * 任务接纳、状态及会话读写端口。
+   * 会话生命周期、一致性快照与消息历史持久化端口。
    */
-  private final TaskManagementStore store;
+  private final ConversationStore conversations;
 
   /**
-   * 材料冻结、持久化与读取用例。
+   * 任务聚合控制（排队编辑、取消）与查询持久化端口。
+   */
+  private final TaskStore tasks;
+
+  /**
+   * 任务已闭合流消息分页读取持久化端口。
+   */
+  private final TaskStreamStore streams;
+
+  /**
+   * 任务冻结材料读取持久化端口。
+   */
+  private final TaskMaterialStore taskMaterials;
+
+  /**
+   * 材料分页校验与格式化服务。
    */
   private final KnowledgeMaterials materials;
+
+  /**
+   * 会话级工作对象引用检索服务。
+   */
+  private final ConversationReferences references;
 
   /**
    * 知识模块公开的搜索入口，不访问知识仓储内部实现。
    */
   private final KnowledgeSearchApi search;
 
-  /**
-   * 沙箱受理前的显式授权与输入检查。
-   */
-  private final SandboxAdmissions sandboxes;
-
   private static String operation(String id) {
     try {
       return UUID.fromString(id).toString();
-    } catch (RuntimeException _) {
+    } catch (RuntimeException error) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
   }
 
+  /**
+   * 幂等创建会话（不指定初始模型选择）。
+   *
+   * @param operationId 幂等操作标识
+   * @return 会话视图
+   */
   public ConversationView create(String operationId) {
     return create(operationId, null);
   }
 
-  public ConversationView create(
-      String operationId,
-      com.donts.backend.agent.application.model.dto.ModelSelection initialSelection) {
+  /**
+   * 幂等创建会话并可选原子绑定初始模型选择。
+   *
+   * @param operationId 幂等操作标识
+   * @param initialSelection 可选初始模型选择
+   * @return 会话视图
+   */
+  public ConversationView create(String operationId, ModelSelection initialSelection) {
     SessionReference session = identity.capture();
     String clientOperationId = operation(operationId);
-    return store.createConversation(session, clientOperationId, initialSelection);
+    return conversations.createConversation(session, clientOperationId, initialSelection);
   }
 
+  /**
+   * 列出当前账号最近活跃的会话列表。
+   *
+   * @return 会话列表
+   */
   public List<ConversationView> conversations() {
     String ownerId = identity.capture().ownerId();
-    return store.conversations(ownerId);
+    return conversations.conversations(ownerId);
   }
 
+  /**
+   * 读取当前账号指定会话的完整一致同步快照。
+   *
+   * @param id 会话标识
+   * @return 会话快照
+   */
   public ConversationSnapshot snapshot(String id) {
     String ownerId = identity.capture().ownerId();
-    return store.snapshot(ownerId, id);
+    return conversations.snapshot(ownerId, id);
   }
 
-  public TaskView submit(
-      String id, String operationId, String goal, List<String> contextDocumentIds) {
-    return submit(id, operationId, goal, contextDocumentIds, List.of());
+  /**
+   * 在当前会话范围内按可选关键词与对象类型检索工作对象引用摘要。
+   *
+   * @param conversationId 会话标识
+   * @param query 可选标题关键词
+   * @param type 可选对象类型编码
+   * @param limit 返回数量上限
+   * @return 匹配的工作对象引用摘要列表
+   */
+  public List<WorkRefSummary> references(
+      String conversationId, String query, String type, int limit) {
+    String ownerId = identity.capture().ownerId();
+    WorkRefType refType =
+        type == null || type.isBlank() ? null : WorkRefType.fromCode(type.strip());
+    return references.search(ownerId, conversationId, query, refType, limit);
   }
 
-  public TaskView submit(
-      String id,
-      String operationId,
-      String goal,
-      List<String> contextDocumentIds,
-      List<String> contextCaptureIds) {
-    return submit(
-        id, operationId, goal, contextDocumentIds, contextCaptureIds, ExecutionInputs.empty());
-  }
-
-  public TaskView submit(
-      String id,
-      String operationId,
-      String goal,
-      List<String> contextDocumentIds,
-      List<String> contextCaptureIds,
-      ExecutionInputs executionInputs) {
-    return submit(
-        id, operationId, goal, contextDocumentIds, contextCaptureIds, executionInputs, null);
-  }
-
-  public TaskView submit(
-      String id,
-      String operationId,
-      String goal,
-      List<String> contextDocumentIds,
-      List<String> contextCaptureIds,
-      ExecutionInputs executionInputs,
-      Long expectedSelectionRevision) {
-    return submit(
-        id,
-        operationId,
-        goal,
-        contextDocumentIds,
-        contextCaptureIds,
-        executionInputs,
-        expectedSelectionRevision,
-        null);
-  }
-
-  public TaskView submit(
-      String id,
-      String operationId,
-      String goal,
-      List<String> contextDocumentIds,
-      List<String> contextCaptureIds,
-      ExecutionInputs executionInputs,
-      Long expectedSelectionRevision,
-      DocumentWorkflowInput workflow) {
-    return submit(
-        id,
-        operationId,
-        goal,
-        contextDocumentIds,
-        contextCaptureIds,
-        executionInputs,
-        expectedSelectionRevision,
-        workflow,
-        List.of());
-  }
-
-  public TaskView submit(
-      String id,
-      String operationId,
-      String goal,
-      List<String> contextDocumentIds,
-      List<String> contextCaptureIds,
-      ExecutionInputs executionInputs,
-      Long expectedSelectionRevision,
-      DocumentWorkflowInput workflow,
-      List<String> skillIds) {
-    ExecutionInputs options = executionInputs == null ? ExecutionInputs.empty() : executionInputs;
-    List<String> normalizedSkillIds = AgentSkills.normalizeTaskSkillIds(skillIds);
-    // 1. 捕获可信身份并规范化完整输入，后续归属和幂等判断只使用此快照。
-    SessionReference session = identity.capture();
-    TaskSubmission submission =
-        TaskSubmission.normalize(operationId, goal, contextDocumentIds, contextCaptureIds);
-    if (workflow != null) {
-      if (!submission.contextIds().isEmpty()
-          || !options.equals(ExecutionInputs.empty())
-          || !normalizedSkillIds.isEmpty()) {
-        throw new BusinessException(ErrorCode.INVALID_INPUT);
-      }
-      return submitWorkflow(
-          session, id, submission, expectedSelectionRevision, workflow.normalized());
-    }
-
-    // 2. 优先回放已接纳的相同操作；重试不依赖当前模型可用性，也不重复读取外部材料。
-    Optional<TaskView> existing =
-        store.admitted(
-            session.ownerId(),
-            id,
-            submission.operationId(),
-            submission.goal(),
-            submission.kind(),
-            submission.contextIds(),
-            options,
-            expectedSelectionRevision,
-            null,
-            normalizedSkillIds);
-    if (existing.isPresent()) {
-      return existing.get();
-    }
-
-    sandboxes.validate(session.ownerId(), options);
-    // 3. 新任务才检查模型并冻结当前材料快照，最后由存储端口原子接纳任务。
-    List<MaterialContent> context =
-        submission.contextIds().stream()
-            .map(doc -> materials.freeze(session.ownerId(), doc))
-            .toList();
-    return store.enqueue(
-        session,
-        id,
-        submission.operationId(),
-        submission.goal(),
-        submission.kind(),
-        context,
-        options,
-        expectedSelectionRevision,
-        null,
-        normalizedSkillIds);
-  }
-
-  private TaskView submitWorkflow(
-      SessionReference session,
-      String conversation,
-      TaskSubmission submission,
-      Long expectedSelectionRevision,
-      DocumentWorkflowInput workflow) {
-    ExecutionInputs options = ExecutionInputs.empty();
-    Optional<TaskView> existing =
-        store.admitted(
-            session.ownerId(),
-            conversation,
-            submission.operationId(),
-            submission.goal(),
-            submission.kind(),
-            List.of(workflow.contextId()),
-            options,
-            expectedSelectionRevision,
-            workflow.digest());
-    if (existing.isPresent()) {
-      return existing.get();
-    }
-    DocumentWorkflowAdmission frozen = materials.freezeWorkflow(session.ownerId(), workflow);
-    return store.enqueue(
-        session,
-        conversation,
-        submission.operationId(),
-        submission.goal(),
-        submission.kind(),
-        List.of(frozen.material()),
-        options,
-        expectedSelectionRevision,
-        frozen.source());
-  }
-
+  /**
+   * 按可信账号检索可作为上下文引用的知识库文章候选。
+   *
+   * @param query 搜索关键词（1..200 字符）
+   * @return 有界文章候选列表
+   */
   public List<DocumentCandidate> contextDocuments(String query) {
     String owner = identity.capture().ownerId();
     // 查询只提供有界候选；知识模块仍按可信 owner 过滤文档。
@@ -269,40 +172,56 @@ public class AgentService {
         .toList();
   }
 
+  /**
+   * 分页读取当前账号任务中的冻结材料。
+   *
+   * @param task 任务标识
+   * @param material 材料标识
+   * @param offset UTF-16 字符起始偏移
+   * @return 材料分页结果
+   */
   public MaterialPage material(String task, String material, int offset) {
     String owner = identity.capture().ownerId();
-    MaterialContent content = store.readMaterial(owner, task, material);
+    MaterialContent content = taskMaterials.readMaterial(owner, task, material);
     return materials.page(owner, content, offset);
   }
 
-  public com.donts.backend.agent.application.task.dto.StreamMessagePage messages(
-      String task, String cursor) {
+  /**
+   * 按固定快照游标分页读取任务的已闭合流消息。
+   *
+   * @param task 任务标识
+   * @param cursor 分页游标
+   * @return 流消息分页结果
+   */
+  public StreamMessagePage messages(String task, String cursor) {
     String owner = identity.capture().ownerId();
-    return store.messagePage(owner, task, cursor);
+    return streams.messagePage(owner, task, cursor);
   }
 
-  public TaskView steer(String task, String operationId, long revision, String instruction) {
-    SessionReference session = identity.capture();
-    String clientOperationId = operation(operationId);
-    String normalizedInstruction = TaskPolicy.goal(instruction);
-    return store.steer(session, task, clientOperationId, revision, normalizedInstruction);
-  }
-
+  /**
+   * 修改尚未开始执行的排队任务目标并推进目标修订。
+   *
+   * @param task 任务标识
+   * @param operationId 幂等操作标识
+   * @param revision 预期目标修订号
+   * @param goal 新目标正文
+   * @return 更新后的任务快照
+   */
   public TaskView edit(String task, String operationId, long revision, String goal) {
     SessionReference session = identity.capture();
     String clientOperationId = operation(operationId);
     String normalizedGoal = TaskPolicy.goal(goal);
-    return store.edit(session, task, clientOperationId, revision, normalizedGoal);
+    return tasks.editQueued(session, task, clientOperationId, revision, normalizedGoal);
   }
 
-  public TaskView resume(String task, String operationId, long revision) {
-    SessionReference session = identity.capture();
-    String clientOperationId = operation(operationId);
-    return store.resume(session, task, clientOperationId, revision);
-  }
-
+  /**
+   * 取消指定任务（非运行态立即取消，运行态转入停止中）。
+   *
+   * @param id 任务标识
+   * @return 最新任务快照
+   */
   public TaskView cancel(String id) {
     String ownerId = identity.capture().ownerId();
-    return store.cancel(ownerId, id);
+    return tasks.cancel(ownerId, id);
   }
 }

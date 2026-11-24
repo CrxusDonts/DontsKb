@@ -3,13 +3,13 @@ package com.donts.backend.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.donts.backend.agent.application.model.dto.ModelView;
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
+import com.donts.backend.agent.application.task.dto.EnqueueTaskCommand;
 import com.donts.backend.agent.application.task.policy.port.ExecutionPolicyStore;
+import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.application.task.port.TaskStore;
-import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.identity.api.IdentityApi;
-import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +23,8 @@ import org.springframework.test.context.DynamicPropertySource;
     properties = {"backend.agent.worker-enabled=false", "backend.asset.enabled=false"})
 class AgentExecutionPolicyAcceptanceIT {
   @Autowired TaskStore tasks;
+  @Autowired ConversationStore conversations;
+  @Autowired TaskBudgetStore budgets;
   @Autowired com.donts.backend.agent.application.model.ModelProfiles modelProfiles;
   @Autowired ExecutionPolicyStore policies;
   @Autowired com.donts.backend.agent.application.task.CorrectionProgress progress;
@@ -62,17 +64,17 @@ class AgentExecutionPolicyAcceptanceIT {
             .id();
     PersonalModelFixture.select(modelProfiles, owner);
     var session = AgentPersistenceAcceptanceIT.activeSession(owner);
-    String conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
-    var model = new ModelView("contract", "contract", "contract-v1", true, "responses");
+    String conversation =
+        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
     var task =
         tasks.enqueue(
-            session,
-            conversation,
-            UUID.randomUUID().toString(),
-            "预算",
-            TaskKind.AGENT,
-            List.of(),
-            ExecutionInputs.empty());
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(conversation)
+                .operationId(UUID.randomUUID().toString())
+                .goal("预算")
+                .executionInputs(ExecutionInputs.empty())
+                .build());
     assertThat(policies.find(owner, task.id(), 1)).isPresent();
     assertThat(policies.find(UUID.randomUUID().toString(), task.id(), 1)).isEmpty();
     assertThat(
@@ -98,22 +100,22 @@ class AgentExecutionPolicyAcceptanceIT {
             .id();
     PersonalModelFixture.select(modelProfiles, owner);
     var session = AgentPersistenceAcceptanceIT.activeSession(owner);
-    String conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
-    var model = new ModelView("contract", "contract", "contract-v1", true, "responses");
+    String conversation =
+        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
     var task =
         tasks.enqueue(
-            session,
-            conversation,
-            UUID.randomUUID().toString(),
-            "计量",
-            TaskKind.AGENT,
-            List.of(),
-            ExecutionInputs.empty());
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(conversation)
+                .operationId(UUID.randomUUID().toString())
+                .goal("计量")
+                .executionInputs(ExecutionInputs.empty())
+                .build());
     var lease = tasks.claim().orElseThrow();
     String operation = UUID.randomUUID().toString();
-    tasks.reserveModel(lease, operation, 16_384);
-    tasks.reserveModel(lease, operation, 16_384);
-    var reserved = tasks.snapshot(owner, conversation).tasks().getFirst();
+    budgets.reserveModel(lease, operation, 16_384);
+    budgets.reserveModel(lease, operation, 16_384);
+    var reserved = conversations.snapshot(owner, conversation).tasks().getFirst();
     assertThat(reserved.executionPolicy().budgetEpoch()).isEqualTo(1);
     assertThat(reserved.executionUsage().outputTokensReserved()).isEqualTo(16_384);
     assertThat(reserved.executionUsage().outputUsageUnknownAttempts()).isEqualTo(1);
@@ -121,9 +123,9 @@ class AgentExecutionPolicyAcceptanceIT {
             jdbc.queryForObject(
                 "SELECT model_requests FROM agent_runs WHERE id=?", Integer.class, lease.runId()))
         .isEqualTo(1);
-    tasks.settleModel(lease, operation, 300, 250, 50);
+    budgets.settleModel(lease, operation, 300, 250, 50);
     assertThat(
-            tasks
+            conversations
                 .snapshot(owner, conversation)
                 .tasks()
                 .getFirst()
@@ -136,7 +138,7 @@ class AgentExecutionPolicyAcceptanceIT {
                 Integer.class,
                 operation))
         .isEqualTo(250);
-    tasks.settleModel(lease, operation, 300, 250, 50);
+    budgets.settleModel(lease, operation, 300, 250, 50);
     assertThat(
             jdbc.queryForObject(
                 "SELECT charged_output FROM agent_model_reservations WHERE operation_id=?",
@@ -157,25 +159,26 @@ class AgentExecutionPolicyAcceptanceIT {
             .id();
     PersonalModelFixture.select(modelProfiles, owner);
     var session = AgentPersistenceAcceptanceIT.activeSession(owner);
-    String conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
-    var model = new ModelView("contract", "contract", "contract-v1", true, "responses");
+    String conversation =
+        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
     var task =
         tasks.enqueue(
-            session,
-            conversation,
-            UUID.randomUUID().toString(),
-            "审批",
-            TaskKind.AGENT,
-            List.of(),
-            ExecutionInputs.empty());
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(conversation)
+                .operationId(UUID.randomUUID().toString())
+                .goal("审批")
+                .executionInputs(ExecutionInputs.empty())
+                .build());
     var lease = tasks.claim().orElseThrow();
-    tasks.reserveTool(lease, "apply_document_candidate", "call-1", "a".repeat(64), true, false);
+    budgets.reserveTool(lease, "apply_document_candidate", "call-1", "a".repeat(64), true, false);
     assertThatThrownBy(
-            () -> tasks.reserveTool(lease, "create_capture", "call-1", "a".repeat(64), true, false))
+            () ->
+                budgets.reserveTool(lease, "create_capture", "call-1", "a".repeat(64), true, false))
         .isInstanceOf(RuntimeException.class);
     assertThatThrownBy(
             () ->
-                tasks.reserveTool(
+                budgets.reserveTool(
                     lease, "apply_document_candidate", "call-1", "b".repeat(64), true, false))
         .isInstanceOf(RuntimeException.class);
     jdbc.update(
@@ -191,8 +194,8 @@ class AgentExecutionPolicyAcceptanceIT {
     jdbc.update("UPDATE agent_runs SET status='blocked' WHERE id=?", lease.runId());
     jdbc.update("UPDATE agent_tasks SET status='queued' WHERE id=?", task.id());
     var resumed = tasks.claim().orElseThrow();
-    tasks.reserveTool(resumed, "apply_document_candidate", "call-1", "a".repeat(64), true, true);
-    tasks.reserveTool(resumed, "apply_document_candidate", "call-1", "a".repeat(64), true, true);
+    budgets.reserveTool(resumed, "apply_document_candidate", "call-1", "a".repeat(64), true, true);
+    budgets.reserveTool(resumed, "apply_document_candidate", "call-1", "a".repeat(64), true, true);
     assertThat(
             jdbc.queryForObject(
                 "SELECT sum(tool_calls) FROM agent_runs WHERE task_id=?", Integer.class, task.id()))
@@ -203,9 +206,9 @@ class AgentExecutionPolicyAcceptanceIT {
                 Integer.class,
                 task.id()))
         .isEqualTo(3);
-    tasks.reserveTool(resumed, "apply_document_candidate", "call-1", "a".repeat(64), true, false);
-    tasks.reserveTool(resumed, "search_knowledge", "read-1", "c".repeat(64), false, false);
-    tasks.reserveTool(resumed, "search_knowledge", "read-1", "c".repeat(64), false, false);
+    budgets.reserveTool(resumed, "apply_document_candidate", "call-1", "a".repeat(64), true, false);
+    budgets.reserveTool(resumed, "search_knowledge", "read-1", "c".repeat(64), false, false);
+    budgets.reserveTool(resumed, "search_knowledge", "read-1", "c".repeat(64), false, false);
     assertThat(
             jdbc.queryForObject(
                 "SELECT sum(tool_calls) FROM agent_runs WHERE task_id=?", Integer.class, task.id()))
@@ -213,7 +216,7 @@ class AgentExecutionPolicyAcceptanceIT {
     tasks.cancel(owner, task.id());
     assertThatThrownBy(
             () ->
-                tasks.reserveTool(
+                budgets.reserveTool(
                     resumed, "search_knowledge", "read-2", "c".repeat(64), false, false))
         .isInstanceOf(RuntimeException.class);
     tasks.finish(resumed, null, "test");
@@ -229,17 +232,17 @@ class AgentExecutionPolicyAcceptanceIT {
             .id();
     PersonalModelFixture.select(modelProfiles, owner);
     var session = AgentPersistenceAcceptanceIT.activeSession(owner);
-    String conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
-    var model = new ModelView("contract", "contract", "contract-v1", true, "responses");
+    String conversation =
+        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
     var task =
         tasks.enqueue(
-            session,
-            conversation,
-            UUID.randomUUID().toString(),
-            "并发",
-            TaskKind.AGENT,
-            List.of(),
-            ExecutionInputs.empty());
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(conversation)
+                .operationId(UUID.randomUUID().toString())
+                .goal("并发")
+                .executionInputs(ExecutionInputs.empty())
+                .build());
     jdbc.update(
         "UPDATE agent_execution_policies SET snapshot=jsonb_set(snapshot,'{limits,outputTokens}','32768') WHERE task_id=?",
         task.id());
@@ -253,7 +256,7 @@ class AgentExecutionPolicyAcceptanceIT {
                       workers.submit(
                           () -> {
                             try {
-                              tasks.reserveModel(lease, UUID.randomUUID().toString(), 16_384);
+                              budgets.reserveModel(lease, UUID.randomUUID().toString(), 16_384);
                               return true;
                             } catch (com.donts.backend.common.error.BusinessException exhausted) {
                               return false;
@@ -285,7 +288,7 @@ class AgentExecutionPolicyAcceptanceIT {
                   task.id()))
           .isEqualTo(2);
       tasks.cancel(owner, task.id());
-      assertThatThrownBy(() -> tasks.reserveModel(lease, UUID.randomUUID().toString(), 16_384))
+      assertThatThrownBy(() -> budgets.reserveModel(lease, UUID.randomUUID().toString(), 16_384))
           .isInstanceOf(RuntimeException.class);
       tasks.finish(lease, null, "test");
     } finally {
@@ -303,17 +306,17 @@ class AgentExecutionPolicyAcceptanceIT {
             .id();
     PersonalModelFixture.select(modelProfiles, owner);
     var session = AgentPersistenceAcceptanceIT.activeSession(owner);
-    String conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
-    var model = new ModelView("contract", "contract", "contract-v1", true, "responses");
+    String conversation =
+        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
     var task =
         tasks.enqueue(
-            session,
-            conversation,
-            UUID.randomUUID().toString(),
-            "修正",
-            TaskKind.AGENT,
-            List.of(),
-            ExecutionInputs.empty());
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(conversation)
+                .operationId(UUID.randomUUID().toString())
+                .goal("修正")
+                .executionInputs(ExecutionInputs.empty())
+                .build());
     var first = tasks.claim().orElseThrow();
     assertThat(
             progress.observe(first, "document", "target", "a".repeat(64), "b".repeat(64), "call-1"))
@@ -365,20 +368,20 @@ class AgentExecutionPolicyAcceptanceIT {
             .id();
     PersonalModelFixture.select(modelProfiles, owner);
     var session = AgentPersistenceAcceptanceIT.activeSession(owner);
-    String conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
-    var model = new ModelView("contract", "contract", "contract-v1", true, "responses");
+    String conversation =
+        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
     var task =
         tasks.enqueue(
-            session,
-            conversation,
-            UUID.randomUUID().toString(),
-            "继续",
-            TaskKind.AGENT,
-            List.of(),
-            ExecutionInputs.empty());
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(conversation)
+                .operationId(UUID.randomUUID().toString())
+                .goal("继续")
+                .executionInputs(ExecutionInputs.empty())
+                .build());
     var lease = tasks.claim().orElseThrow();
-    assertThat(tasks.remaining(lease).modelRequests()).isEqualTo(128);
-    tasks.reserveModel(lease, UUID.randomUUID().toString(), 16_384);
+    assertThat(budgets.remaining(lease).modelRequests()).isEqualTo(128);
+    budgets.reserveModel(lease, UUID.randomUUID().toString(), 16_384);
     tasks.finish(lease, null, "test_blocked");
     var values =
         new com.donts.backend.agent.application.task.dto.ExecutionSettingsValues(
@@ -402,7 +405,7 @@ class AgentExecutionPolicyAcceptanceIT {
                 task.id()))
         .isEqualTo(16_384);
     var resumed = tasks.claim().orElseThrow();
-    assertThat(tasks.remaining(resumed).modelRequests()).isEqualTo(2);
+    assertThat(budgets.remaining(resumed).modelRequests()).isEqualTo(2);
     tasks.cancel(owner, task.id());
     tasks.finish(resumed, null, "test");
   }
@@ -417,20 +420,21 @@ class AgentExecutionPolicyAcceptanceIT {
             .id();
     PersonalModelFixture.select(modelProfiles, owner);
     var session = AgentPersistenceAcceptanceIT.activeSession(owner);
-    String conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
-    var model = new ModelView("contract", "contract", "contract-v1", true, "responses");
+    String conversation =
+        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
     var task =
         tasks.enqueue(
-            session,
-            conversation,
-            UUID.randomUUID().toString(),
-            "模型上限",
-            TaskKind.AGENT,
-            List.of(),
-            ExecutionInputs.empty());
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(conversation)
+                .operationId(UUID.randomUUID().toString())
+                .goal("模型上限")
+                .executionInputs(ExecutionInputs.empty())
+                .build());
     var lease = tasks.claim().orElseThrow();
     try {
-      for (int i = 0; i < 31; i++) tasks.reserveModel(lease, UUID.randomUUID().toString(), 16_384);
+      for (int i = 0; i < 31; i++)
+        budgets.reserveModel(lease, UUID.randomUUID().toString(), 16_384);
       assertThat(
               jdbc.queryForObject(
                   "SELECT model_requests FROM agent_runs WHERE id=?", Integer.class, lease.runId()))
@@ -451,21 +455,21 @@ class AgentExecutionPolicyAcceptanceIT {
             .id();
     PersonalModelFixture.select(modelProfiles, owner);
     var session = AgentPersistenceAcceptanceIT.activeSession(owner);
-    String conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
-    var model = new ModelView("contract", "contract", "contract-v1", true, "responses");
+    String conversation =
+        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
     var task =
         tasks.enqueue(
-            session,
-            conversation,
-            UUID.randomUUID().toString(),
-            "工具上限",
-            TaskKind.AGENT,
-            List.of(),
-            ExecutionInputs.empty());
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(conversation)
+                .operationId(UUID.randomUUID().toString())
+                .goal("工具上限")
+                .executionInputs(ExecutionInputs.empty())
+                .build());
     var lease = tasks.claim().orElseThrow();
     try {
       for (int i = 0; i < 81; i++)
-        tasks.reserveTool(lease, "search_knowledge", "call-" + i, "a".repeat(64), false, false);
+        budgets.reserveTool(lease, "search_knowledge", "call-" + i, "a".repeat(64), false, false);
       assertThat(
               jdbc.queryForObject(
                   "SELECT tool_calls FROM agent_runs WHERE id=?", Integer.class, lease.runId()))
@@ -486,18 +490,21 @@ class AgentExecutionPolicyAcceptanceIT {
             .id();
     PersonalModelFixture.select(modelProfiles, owner);
     var session = AgentPersistenceAcceptanceIT.activeSession(owner);
-    String conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
+    String conversation =
+        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
     var task =
         tasks.enqueue(
-            session,
-            conversation,
-            UUID.randomUUID().toString(),
-            "旧额度",
-            TaskKind.AGENT,
-            List.of(),
-            ExecutionInputs.empty());
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(conversation)
+                .operationId(UUID.randomUUID().toString())
+                .goal("旧额度")
+                .executionInputs(ExecutionInputs.empty())
+                .build());
     jdbc.update("DELETE FROM agent_execution_policies WHERE task_id=?", task.id());
-    assertThat(tasks.snapshot(owner, conversation).tasks()).extracting("id").contains(task.id());
+    assertThat(conversations.snapshot(owner, conversation).tasks())
+        .extracting("id")
+        .contains(task.id());
     assertThat(tasks.claim().map(value -> value.taskId()).filter(task.id()::equals)).isEmpty();
     tasks.cancel(owner, task.id());
   }

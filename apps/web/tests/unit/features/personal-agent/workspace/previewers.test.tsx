@@ -75,6 +75,13 @@ describe('workspace previewers', () => {
     fireEvent.click(screen.getByRole('radio', { name: '深色底' }));
     expect(document.querySelector('[data-image-backdrop="dark"]')).not.toBeNull();
 
+    // Inline zoom/fit controls
+    expect(document.querySelector('[data-image-zoom-label]')).toHaveTextContent('适应');
+    fireEvent.click(screen.getByRole('button', { name: '放大' }));
+    expect(document.querySelector('[data-image-zoom-label]')).toHaveTextContent('125%');
+    fireEvent.click(screen.getByRole('button', { name: '适应画布' }));
+    expect(document.querySelector('[data-image-zoom-label]')).toHaveTextContent('适应');
+
     fireEvent.click(screen.getByRole('radio', { name: '源码' }));
     expect(screen.getByLabelText('代码预览 diagram.svg')).toBeVisible();
 

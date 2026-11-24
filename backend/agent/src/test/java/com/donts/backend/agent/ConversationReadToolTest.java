@@ -6,8 +6,9 @@ import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.content.DocumentCandidates;
 import com.donts.backend.agent.application.conversation.ConversationDocumentReads;
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.conversation.port.ConversationWorkingSetStore;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentReadTools;
 import com.donts.backend.knowledge.api.KnowledgeApi;
@@ -46,12 +47,12 @@ class ConversationReadToolTest {
                                 "00000000-0000-4000-8000-000000000001", List.of())))))
             .build();
     when(api.readSnapshot("owner", "doc")).thenReturn(snapshot);
-    var facts = new ConversationDocumentReads(store, fence);
+    var facts = new ConversationDocumentReads(store, mock(ConversationStore.class), fence);
     var tools =
         new DocumentReadTools(
             mock(DocumentCandidates.class), api, fence, Schedulers.immediate(), facts);
     var lease =
-        ExecutionLease.builder()
+        RunLease.builder()
             .ownerId("owner")
             .conversationId("conv")
             .taskId("task")

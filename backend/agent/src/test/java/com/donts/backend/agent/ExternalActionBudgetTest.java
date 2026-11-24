@@ -5,15 +5,16 @@ import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.mcp.dto.ExternalActionLease;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.infrastructure.mcp.McpGateway;
 import com.donts.backend.agent.infrastructure.persistence.approval.ApprovalMapper;
 import com.donts.backend.agent.infrastructure.persistence.approval.ProposalRow;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
+import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMapper;
 import com.donts.backend.agent.infrastructure.persistence.mcp.ExternalActionMapper;
 import com.donts.backend.agent.infrastructure.persistence.mcp.McpMapper;
 import com.donts.backend.agent.infrastructure.persistence.mcp.MybatisExternalActionStore;
-import com.donts.backend.agent.infrastructure.persistence.task.AgentMapper;
+import com.donts.backend.agent.infrastructure.persistence.task.TaskMapper;
 import com.donts.backend.agent.infrastructure.persistence.task.TaskRow;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import java.util.List;
@@ -24,7 +25,8 @@ class ExternalActionBudgetTest {
   void exhaustedApprovedWriteWasNeverDispatchedAndMustNotBecomeUnknown() {
     var mapper = mock(ExternalActionMapper.class);
     var approvals = mock(ApprovalMapper.class);
-    var agents = mock(AgentMapper.class);
+    var taskMapper = mock(TaskMapper.class);
+    var conversations = mock(ConversationMapper.class);
     var lease =
         ExternalActionLease.builder()
             .proposalId("proposal")
@@ -60,16 +62,19 @@ class ExternalActionBudgetTest {
     when(mapper.claim("proposal")).thenReturn(1);
     when(mapper.rejectBeforeDispatch(eq(lease), anyString())).thenReturn(1);
     when(approvals.get("owner", "proposal")).thenReturn(row);
-    when(agents.task("owner", "task")).thenReturn(task);
+    when(taskMapper.task("owner", "task")).thenReturn(task);
     var store =
         new MybatisExternalActionStore(
             mapper,
             approvals,
-            agents,
+            taskMapper,
+            conversations,
             new ConversationEvents(
-                agents, new com.donts.backend.agent.infrastructure.events.EventSignal()),
+                conversations,
+                taskMapper,
+                new com.donts.backend.agent.infrastructure.events.EventSignal()),
             mock(McpMapper.class),
-            mock(TaskStore.class),
+            mock(TaskFence.class),
             mock(McpConnectionStore.class),
             mock(McpGateway.class),
             mock(ExecutionIdentity.class));
@@ -77,7 +82,7 @@ class ExternalActionBudgetTest {
     assertThat(store.claim()).isEmpty();
     verify(mapper).proposal("proposal", "rejected", null);
     verify(mapper, never()).proposal("proposal", "unknown", null);
-    verify(agents).finishTask("task", "blocked", null, "budget_exhausted_before_dispatch");
+    verify(taskMapper).forceTaskStatus("task", "blocked", null, "budget_exhausted_before_dispatch");
     verify(mapper, never()).reserveVerification(any());
     verify(mapper, never()).refundWriteReservation(anyString(), anyLong());
   }

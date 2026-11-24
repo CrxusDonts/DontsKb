@@ -4,12 +4,11 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.application.tavily.TavilyResearch;
 import com.donts.backend.agent.application.tavily.dto.*;
 import com.donts.backend.agent.application.tavily.port.*;
-import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.util.*;
@@ -19,12 +18,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class TavilyResearchTest {
-  final TaskStore tasks = mock(TaskStore.class);
+  final TaskFence tasks = mock(TaskFence.class);
   final TavilyGateway gateway = mock(TavilyGateway.class);
   final Map<String, TavilyResearchJob> data = new HashMap<>();
   final TavilyResearchStore store =
       new TavilyResearchStore() {
-        public Optional<TavilyResearchJob> find(ExecutionLease l) {
+        public Optional<TavilyResearchJob> find(RunLease l) {
           return Optional.ofNullable(
               data.get(l.ownerId() + ":" + l.taskId() + ":" + l.goalRevision()));
         }
@@ -61,14 +60,8 @@ class TavilyResearchTest {
         }
       };
   final TavilyResearch operations = new TavilyResearch(store, gateway, tasks);
-  final ExecutionLease lease =
-      ExecutionLease.builder()
-          .ownerId("owner")
-          .taskId("task")
-          .runId("run")
-          .goalRevision(1)
-          .kind(TaskKind.AGENT)
-          .build();
+  final RunLease lease =
+      RunLease.builder().ownerId("owner").taskId("task").runId("run").goalRevision(1).build();
   final TavilyRequest request =
       TavilyRequest.parse(TavilyOperation.RESEARCH, Map.of("input", "Scoped research"));
   final String remote = "00000000-0000-4000-8000-000000000001";
@@ -101,7 +94,7 @@ class TavilyResearchTest {
   @Test
   void ownerTaskAndGoalRevisionAreRequiredBeforeLookingUpAnExternalJob() {
     TavilyResearchJob job = operations.start(lease, request, () -> true);
-    for (ExecutionLease other :
+    for (RunLease other :
         List.of(
             lease.toBuilder().ownerId("other").build(),
             lease.toBuilder().taskId("other").build(),
@@ -162,7 +155,7 @@ class TavilyResearchTest {
   @Test
   void resumeQueriesOnlyTheOriginalBoundRequestAndDoesNotStartANewResearch() {
     TavilyResearchJob job = operations.start(lease, request, () -> true);
-    ExecutionLease resumed = lease.toBuilder().runId("new-run").fencing(2).build();
+    RunLease resumed = lease.toBuilder().runId("new-run").fencing(2).build();
     when(gateway.execute(
             any(), any(), argThat(r -> r.operation() == TavilyOperation.RESULT), any(), any()))
         .thenReturn(new TavilyResponse(remote, "completed", "report"));

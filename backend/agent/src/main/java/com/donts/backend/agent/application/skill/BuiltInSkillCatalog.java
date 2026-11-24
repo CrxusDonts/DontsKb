@@ -4,12 +4,14 @@ import com.donts.backend.agent.application.skill.dto.AgentSkillDetail;
 import com.donts.backend.agent.application.skill.dto.AgentSkillFileInput;
 import com.donts.backend.agent.application.skill.dto.AgentSkillSourceKind;
 import com.donts.backend.agent.application.skill.dto.ParsedSkillDocument;
+import com.donts.backend.agent.application.skill.port.SkillMarkdownParser;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import org.springframework.stereotype.Component;
 
@@ -37,12 +39,13 @@ public class BuiltInSkillCatalog {
   /** 按技能名称索引的内置技能映射。 */
   private final Map<String, AgentSkillDetail> byName;
 
-  public BuiltInSkillCatalog() {
+  public BuiltInSkillCatalog(SkillMarkdownParser parser) {
+    Objects.requireNonNull(parser, "SkillMarkdownParser is required");
     List<AgentSkillDetail> loaded = new ArrayList<>(MANIFEST.size());
     Map<String, AgentSkillDetail> idMap = new LinkedHashMap<>();
     Map<String, AgentSkillDetail> nameMap = new LinkedHashMap<>();
     for (BuiltInSpec spec : MANIFEST) {
-      AgentSkillDetail skill = loadSkill(spec);
+      AgentSkillDetail skill = loadSkill(spec, parser);
       loaded.add(skill);
       idMap.put(skill.id(), skill);
       nameMap.put(skill.name(), skill);
@@ -78,7 +81,7 @@ public class BuiltInSkillCatalog {
     return id != null && id.startsWith(ID_PREFIX);
   }
 
-  private static AgentSkillDetail loadSkill(BuiltInSpec spec) {
+  private static AgentSkillDetail loadSkill(BuiltInSpec spec, SkillMarkdownParser parser) {
     String base = "/agent-skills/" + spec.name() + "/";
     String skillMd = readResource(base + "SKILL.md");
     List<AgentSkillFileInput> fileInputs = new ArrayList<>(spec.filePaths().size());
@@ -86,7 +89,7 @@ public class BuiltInSkillCatalog {
       String content = readResource(base + relPath);
       fileInputs.add(new AgentSkillFileInput(relPath, content));
     }
-    ParsedSkillDocument parsed = SkillContentValidator.validate(skillMd, fileInputs);
+    ParsedSkillDocument parsed = SkillContentValidator.validate(skillMd, fileInputs, parser);
     if (!spec.name().equals(parsed.name())) {
       throw new IllegalStateException(
           "Built-in skill frontmatter name mismatch: expected "

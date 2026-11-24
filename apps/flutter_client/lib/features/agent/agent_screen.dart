@@ -7,6 +7,7 @@ import 'package:file_selector/file_selector.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mime/mime.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -50,6 +51,7 @@ class AgentScreen extends StatefulWidget {
     this.beforeDocumentWrite,
     this.onBusinessApplied,
     this.onClose,
+    this.onOpenFullPage,
     this.onOpenSettings,
     this.beforeSend,
     this.excerpt,
@@ -70,6 +72,7 @@ class AgentScreen extends StatefulWidget {
   final Future<bool> Function(String)? beforeDocumentWrite;
   final VoidCallback? onBusinessApplied;
   final VoidCallback? onClose;
+  final VoidCallback? onOpenFullPage;
   final Future<void> Function(String? conversationId)? onOpenSettings;
   final Future<bool> Function()? beforeSend;
   final AgentExcerpt? excerpt;
@@ -91,6 +94,7 @@ class AgentScreen extends StatefulWidget {
 }
 
 class _AgentScreenState extends State<AgentScreen> {
+  static const _topbarHeight = 44.0;
   static const _workspaceWidthKey = 'agent.workspacePaneWidth';
   static const _minWorkspaceWidth = 360.0;
   static const _maxWorkspaceWidth = 780.0;
@@ -103,6 +107,8 @@ class _AgentScreenState extends State<AgentScreen> {
       AgentMessageStreamController();
   final ShadPopoverController _modelPopover = ShadPopoverController();
   final ShadPopoverController _usagePopover = ShadPopoverController();
+  final ShadPopoverController _companionConversationPopover =
+      ShadPopoverController();
   final expandedGroups = <String>{'今天'};
   final collapsedSearchGroups = <String>{};
   final memoryDrafts =
@@ -116,6 +122,7 @@ class _AgentScreenState extends State<AgentScreen> {
           AgentExcerpt?,
           AgentWorkflow?,
           bool,
+          ({Map<String, dynamic> ref, String title, String? versionLabel})?,
         )
       >{};
   final input = TextEditingController();
@@ -131,6 +138,7 @@ class _AgentScreenState extends State<AgentScreen> {
   AgentExcerpt? _attachedExcerpt;
   AgentExcerpt? _pendingExcerpt;
   AgentWorkflow? _workflow;
+  ({Map<String, dynamic> ref, String title, String? versionLabel})? _targetRef;
   ({AgentWorkflow workflow, String? prompt, bool autoSend})? _pendingWorkflow;
   bool _loadingCaptureSource = false;
   final _taskExcerpts = <String, AgentExcerpt>{};
@@ -151,7 +159,7 @@ class _AgentScreenState extends State<AgentScreen> {
   bool _workspaceDocked = false;
   late final _workspacePreferences =
       widget.workspacePreferences ?? SharedPreferencesAsync();
-  final _workspaceResizeFocus = FocusNode(debugLabel: '任务工作台宽度');
+  final _workspaceResizeFocus = FocusNode(debugLabel: '预览面板宽度');
   bool _workspaceWidthChanged = false;
   double? _workspaceWidth;
   double? _workspaceDragWidth;
@@ -251,7 +259,8 @@ class _AgentScreenState extends State<AgentScreen> {
       selectedCaptures.isEmpty &&
       selectedSkills.isEmpty &&
       _attachedExcerpt == null &&
-      _pendingExcerpt == null;
+      _pendingExcerpt == null &&
+      _targetRef == null;
 
   void _selectWorkflow(
     AgentWorkflow workflow, {
@@ -426,6 +435,7 @@ class _AgentScreenState extends State<AgentScreen> {
     quick.dispose();
     _modelPopover.dispose();
     _usagePopover.dispose();
+    _companionConversationPopover.dispose();
     composerFocus.dispose();
     _workspaceResizeFocus.dispose();
     uploads.removeListener(_uploadsChanged);
@@ -450,7 +460,8 @@ class _AgentScreenState extends State<AgentScreen> {
 
   bool get _isStandaloneHeroEmpty =>
       widget.onClose == null &&
-      (vm.snapshot == null || vm.snapshot!.tasks.isEmpty);
+      (vm.snapshot == null ||
+          (vm.snapshot!.tasks.isEmpty && vm.snapshot!.messages.isEmpty));
 
   @override
   Widget build(BuildContext context) {
@@ -566,6 +577,8 @@ class _AgentScreenState extends State<AgentScreen> {
                         snapshot: vm.snapshot!,
                         controller: _streamController,
                         compact: widget.onClose != null,
+                        onOpenWorkRef: _openWorkRef,
+                        onSelectTargetRef: _selectTargetRef,
                         taskCardBuilder: (context, task) =>
                             _buildTaskCard(task),
                       ),
@@ -610,7 +623,7 @@ class _AgentScreenState extends State<AgentScreen> {
                 child: ModalBarrier(
                   color: kb.scrim,
                   onDismiss: () => _closeWorkspace(restoreComposer: true),
-                  semanticsLabel: '关闭工作台',
+                  semanticsLabel: '关闭预览',
                 ),
               ),
             if (taskId != null && docked)
@@ -676,6 +689,16 @@ class _AgentScreenState extends State<AgentScreen> {
                         onOpenDocument: widget.onOpenDocument,
                         allowArticleActions: _canUseWorkspaceOutput,
                         onClose: () => _closeWorkspace(restoreComposer: modal),
+                        onModifyOutput: (task, output) {
+                          if (!_matchesWorkspaceScope(
+                            _workspaceConversation,
+                            _workspaceAccount,
+                          )) {
+                            return;
+                          }
+                          _selectOutputAsTargetRef(task, output);
+                          if (modal) _closeWorkspace(restoreComposer: true);
+                        },
                         onArticleRequest: (request) {
                           if (!_matchesWorkspaceScope(
                             _workspaceConversation,
@@ -698,6 +721,258 @@ class _AgentScreenState extends State<AgentScreen> {
     );
   }
 
+  bool _canExpandToFullPage(BuildContext context) =>
+      widget.onOpenFullPage != null || GoRouter.maybeOf(context) != null;
+
+  void _expandToFullPage(BuildContext context) {
+    if (widget.onOpenFullPage case final open?) {
+      open();
+      return;
+    }
+    final router = GoRouter.maybeOf(context);
+    if (router == null) return;
+    final query = <String, String>{
+      if (widget.documentId != null) 'document': widget.documentId!,
+      if (widget.captureId != null) 'capture': widget.captureId!,
+    };
+    widget.onClose?.call();
+    router.go(
+      Uri(
+        path: '/agent',
+        queryParameters: query.isEmpty ? null : query,
+      ).toString(),
+    );
+  }
+
+  ({String label, String kindLabel, IconData icon, bool emphasize})?
+  _canvasToggleMeta(List<Map<String, dynamic>> tasks) {
+    var pendingReviews = 0;
+    var totalReviews = 0;
+    var deliverableCount = 0;
+    var fileCount = 0;
+    var hasSandbox = false;
+    for (final task in tasks) {
+      for (final proposal in agentList(task['proposals'])) {
+        if (proposal['kind'] == 'document_create' ||
+            proposal['kind'] == 'document_edit') {
+          totalReviews++;
+          if (proposal['status'] == 'pending') pendingReviews++;
+        }
+      }
+      deliverableCount += agentList(task['workspaceOutputs'])
+          .where(isWorkspaceDeliverable)
+          .length;
+      fileCount +=
+          agentList(task['inputAssets']).length +
+          agentList(task['sandboxCommands']).length;
+      final sandbox = agentMap(task['sandbox']);
+      if (sandbox.isNotEmpty && sandbox['status'] != 'not_started') {
+        hasSandbox = true;
+      }
+    }
+    if (pendingReviews > 0) {
+      return (
+        label: '审阅 · $pendingReviews',
+        kindLabel: '变更审阅',
+        icon: LucideIcons.fileDiff,
+        emphasize: true,
+      );
+    }
+    if (deliverableCount > 0) {
+      return (
+        label: '产物 · $deliverableCount',
+        kindLabel: '产物预览',
+        icon: LucideIcons.layers,
+        emphasize: false,
+      );
+    }
+    if (totalReviews > 0) {
+      return (
+        label: '审阅 · $totalReviews',
+        kindLabel: '变更审阅',
+        icon: LucideIcons.fileDiff,
+        emphasize: false,
+      );
+    }
+    if (fileCount > 0 || hasSandbox) {
+      return (
+        label: fileCount > 0 ? '文件 · $fileCount' : '文件',
+        kindLabel: '文件与终端',
+        icon: LucideIcons.folderOpen,
+        emphasize: false,
+      );
+    }
+    return null;
+  }
+
+  Widget _buildCompanionHeader(BuildContext context) {
+    final kb = context.kb;
+    final currentTitle = '${vm.snapshot?.conversation['title'] ?? 'Agent'}';
+    final conversations = List<Map<String, dynamic>>.of(vm.conversations)
+      ..sort(
+        (a, b) =>
+            '${b['updatedAt'] ?? ''}'.compareTo('${a['updatedAt'] ?? ''}'),
+      );
+    final canExpand = _canExpandToFullPage(context);
+
+    return Container(
+      height: _topbarHeight,
+      color: kb.surface,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: ShadPopover(
+              controller: _companionConversationPopover,
+              padding: const EdgeInsets.all(4),
+              decoration: ShadDecoration(
+                color: kb.surface,
+                shadows: kb.shadowOverlay,
+                border: ShadBorder.all(
+                  radius: kb.borderRadiusCard,
+                  color: kb.lineStrong,
+                  width: 1,
+                ),
+              ),
+              popover: (_) => ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minWidth: 210,
+                  maxWidth: 280,
+                  maxHeight: 280,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    if (conversations.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        child: Text(
+                          '暂无历史会话',
+                          style: kb.uiTextStyle(
+                            fontSize: 12,
+                            color: kb.fgFaint,
+                          ),
+                        ),
+                      )
+                    else
+                      Flexible(
+                        child: ListView(
+                          shrinkWrap: true,
+                          children: <Widget>[
+                            for (final conv in conversations.take(20))
+                              _ModelPickerOption(
+                                label: '${conv['title'] ?? '未命名会话'}',
+                                selected: conv['id'] == vm.id,
+                                onTap: () {
+                                  _companionConversationPopover.hide();
+                                  final id = conv['id'];
+                                  if (id is String) _selectConversation(id);
+                                },
+                              ),
+                          ],
+                        ),
+                      ),
+                    Divider(height: 8, thickness: 1, color: kb.line),
+                    _CompanionMenuAction(
+                      icon: LucideIcons.plus,
+                      label: '新对话',
+                      onTap: () {
+                        _companionConversationPopover.hide();
+                        unawaited(_createConversation());
+                      },
+                    ),
+                    _CompanionMenuAction(
+                      icon: LucideIcons.slidersHorizontal,
+                      label: 'Agent 设置',
+                      onTap: () {
+                        _companionConversationPopover.hide();
+                        unawaited(_openSettings());
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              child: Tooltip(
+                message: '切换会话',
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    key: const ValueKey('agent-companion-conversation-trigger'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _companionConversationPopover.toggle,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 6,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Icon(
+                            LucideIcons.sparkles,
+                            size: 13.5,
+                            color: kb.primary,
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              currentTitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: kb.uiTextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: kb.fg,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            LucideIcons.chevronDown,
+                            size: 13,
+                            color: kb.fgMuted,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          WorkspaceIconButton(
+            tooltip: '展开为完整页',
+            icon: LucideIcons.maximize2,
+            size: 26,
+            iconSize: 14,
+            onPressed: canExpand ? () => _expandToFullPage(context) : null,
+          ),
+          const SizedBox(width: 2),
+          WorkspaceIconButton(
+            tooltip: '新对话',
+            icon: LucideIcons.squarePen,
+            size: 26,
+            iconSize: 14,
+            onPressed: _createConversation,
+          ),
+          const SizedBox(width: 2),
+          WorkspaceIconButton(
+            tooltip: '关闭 Agent',
+            icon: LucideIcons.x,
+            size: 26,
+            iconSize: 15,
+            onPressed: widget.onClose,
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildTopBar(
     BuildContext context, {
     required bool sidebarVisible,
@@ -706,30 +981,33 @@ class _AgentScreenState extends State<AgentScreen> {
     required bool workspaceOpen,
   }) {
     final kb = context.kb;
-    final isPanel = widget.onClose != null;
+    if (widget.onClose != null) {
+      return _buildCompanionHeader(context);
+    }
     final tasks = vm.snapshot?.tasks ?? const <Map<String, dynamic>>[];
+    final canvasMeta = _canvasToggleMeta(tasks);
 
     return Container(
-      height: kMacTitlebarHeight,
-      color: isPanel ? kb.surface : kb.paper,
+      height: _topbarHeight,
+      color: kb.paper,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       child: Row(
         children: <Widget>[
           if (unifiedSidebar && widget.hideSidebar) ...<Widget>[
             const MacTrafficLightSpacer(),
             const SizedBox(width: 40),
-          ] else if (!widget.hideSidebar && !unifiedSidebar)
-            IconButton(
+          ] else if (!widget.hideSidebar && !unifiedSidebar) ...<Widget>[
+            WorkspaceIconButton(
               tooltip: sidebarVisible ? '隐藏会话' : '显示会话',
+              icon: sidebarVisible
+                  ? LucideIcons.panelLeftClose
+                  : LucideIcons.panelLeftOpen,
+              size: 28,
+              iconSize: 16,
               onPressed: () => setState(() => showHistory = !showHistory),
-              icon: Icon(
-                sidebarVisible
-                    ? LucideIcons.panelLeftClose
-                    : LucideIcons.panelLeftOpen,
-                size: 17,
-                color: kb.fgMuted,
-              ),
             ),
+            const SizedBox(width: 4),
+          ],
           Expanded(
             child: WindowDragArea(
               child: Align(
@@ -741,7 +1019,7 @@ class _AgentScreenState extends State<AgentScreen> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: kb.uiTextStyle(
-                      fontSize: 13,
+                      fontSize: 13.5,
                       fontWeight: FontWeight.w600,
                       color: heroEmpty ? kb.fgMuted : kb.fg,
                     ),
@@ -750,61 +1028,37 @@ class _AgentScreenState extends State<AgentScreen> {
               ),
             ),
           ),
-          if (!isPanel && tasks.isNotEmpty) _sessionUsageButton(context, tasks),
-          IconButton(
+          if (tasks.isNotEmpty) ...<Widget>[
+            _sessionUsageButton(context, tasks),
+            const SizedBox(width: 2),
+          ],
+          WorkspaceIconButton(
             tooltip: 'Agent 设置',
+            icon: LucideIcons.slidersHorizontal,
+            size: 28,
+            iconSize: 15,
             onPressed: _openSettings,
-            icon: Icon(
-              LucideIcons.slidersHorizontal,
-              size: 16,
-              color: kb.fgMuted,
-            ),
           ),
-          IconButton(
+          const SizedBox(width: 2),
+          WorkspaceIconButton(
             tooltip: '新对话',
+            icon: LucideIcons.squarePen,
+            size: 28,
+            iconSize: 15,
             onPressed: _createConversation,
-            icon: Icon(LucideIcons.squarePen, size: 16, color: kb.fgMuted),
           ),
-          if (!isPanel)
-            Padding(
-              padding: const EdgeInsets.only(left: 2),
-              child: IconButton(
-                tooltip: workspaceOpen ? '收起任务工作台' : '打开任务工作台',
-                style: IconButton.styleFrom(
-                  backgroundColor: workspaceOpen ? kb.tint : kb.surface,
-                  side: BorderSide(
-                    color: workspaceOpen
-                        ? kb.primary.withValues(alpha: 0.4)
-                        : kb.line,
-                  ),
-                  shape: const StadiumBorder(),
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  minimumSize: const Size(34, 30),
-                ),
-                onPressed: workspaceOpen
-                    ? _closeWorkspace
-                    : _currentWorkspaceSelection != null
-                    ? _reopenWorkspace
-                    : null,
-                icon: Icon(
-                  workspaceOpen
-                      ? LucideIcons.panelRightClose
-                      : LucideIcons.panelRightOpen,
-                  size: 15,
-                  color: workspaceOpen
-                      ? kb.primary
-                      : _currentWorkspaceSelection != null
-                      ? kb.fgMuted
-                      : kb.fgFaint,
-                ),
-              ),
+          if (canvasMeta != null) ...<Widget>[
+            const SizedBox(width: 6),
+            _TopbarCanvasTogglePill(
+              key: const ValueKey('agent-canvas-toggle'),
+              icon: canvasMeta.icon,
+              label: canvasMeta.label,
+              tooltip: workspaceOpen ? '收起预览' : '打开${canvasMeta.kindLabel}',
+              open: workspaceOpen,
+              emphasize: canvasMeta.emphasize,
+              onTap: workspaceOpen ? _closeWorkspace : _reopenWorkspace,
             ),
-          if (widget.onClose case final close?)
-            IconButton(
-              tooltip: '关闭 Agent',
-              onPressed: close,
-              icon: Icon(LucideIcons.x, size: 16, color: kb.fgMuted),
-            ),
+          ],
         ],
       ),
     );
@@ -978,13 +1232,15 @@ class _AgentScreenState extends State<AgentScreen> {
       sendLabel: _sendLabel,
       onSend: _send,
       activeRunningTask: running != null,
-      onStopRunningTask: running == null
-          ? null
-          : () => vm.taskAction(running, 'cancel'),
+      onStopRunningTask: running == null ? null : () => vm.cancelTask(running),
       onSteerModeChanged: (steer) {
         if (steer) quick.dismiss();
         setState(() => _steerMode = steer);
       },
+      targetRefLabel: _targetRef == null
+          ? null
+          : '修改《${_targetRef!.title}》${_targetRef!.versionLabel ?? ''}',
+      onRemoveTargetRef: () => setState(() => _targetRef = null),
       onRemoveWorkflow: () => setState(() => _workflow = null),
       onRemoveExcerpt: () => setState(() => _attachedExcerpt = null),
       onRemoveDocument: (id) => setState(() => selectedDocuments.remove(id)),
@@ -1170,15 +1426,49 @@ class _AgentScreenState extends State<AgentScreen> {
       orElse: () => tasks.last,
     );
     final id = task['id'];
-    return id is String
-        ? (
-            taskId: id,
-            tab: AgentWorkspaceTab.outputs,
-            outputId: null,
-            filePath: null,
-            proposalId: null,
-          )
-        : null;
+    if (id is! String) return null;
+    final deliverables = agentList(task['workspaceOutputs'])
+        .where(isWorkspaceDeliverable);
+    final docProposals = agentList(task['proposals'])
+        .where(
+          (item) =>
+              item['kind'] == 'document_create' ||
+              item['kind'] == 'document_edit',
+        )
+        .toList();
+    final hasInputsOrSandbox =
+        agentList(task['inputAssets']).isNotEmpty ||
+        (agentMap(task['sandbox']).isNotEmpty &&
+            agentMap(task['sandbox'])['status'] != 'not_started');
+    final hasCommands = agentList(task['sandboxCommands']).isNotEmpty;
+
+    final AgentWorkspaceTab defaultTab;
+    String? defaultProposalId;
+    if (deliverables.isNotEmpty || docProposals.isNotEmpty) {
+      defaultTab = AgentWorkspaceTab.outputs;
+      if (deliverables.isEmpty && docProposals.isNotEmpty) {
+        final preferred =
+            docProposals
+                .where((item) => item['status'] == 'pending')
+                .firstOrNull ??
+            docProposals.first;
+        defaultProposalId = preferred['id'] as String?;
+      }
+    } else if (hasInputsOrSandbox) {
+      defaultTab = AgentWorkspaceTab.files;
+    } else if (hasCommands) {
+      defaultTab = AgentWorkspaceTab.terminal;
+    } else {
+      defaultTab = AgentWorkspaceTab.outputs;
+    }
+
+    return (
+      taskId: id,
+      tab: defaultTab,
+      outputId: null,
+      filePath: null,
+      proposalId: defaultProposalId,
+    );
   }
 
   bool _hasWorkspaceContent(Map<String, dynamic> task) {
@@ -1292,7 +1582,7 @@ class _AgentScreenState extends State<AgentScreen> {
     void resize(double value) => unawaited(_saveWorkspaceWidth(clamp(value)));
 
     return Semantics(
-      label: '调整任务工作台宽度',
+      label: '调整预览面板宽度',
       value: '${width.round()} 像素',
       increasedValue: width < maxWidth
           ? '${clamp(width + 16).round()} 像素'
@@ -1437,7 +1727,8 @@ class _AgentScreenState extends State<AgentScreen> {
       selectedSkills.isNotEmpty ||
       uploads.entries.isNotEmpty ||
       _attachedExcerpt != null ||
-      _workflow != null;
+      _workflow != null ||
+      _targetRef != null;
 
   bool get _canChooseSendMode =>
       !_preparingSend &&
@@ -1554,6 +1845,7 @@ class _AgentScreenState extends State<AgentScreen> {
     final text = input.text.trim(),
         excerpt = _attachedExcerpt,
         workflow = _workflow,
+        targetRefEntry = _targetRef,
         docs = Map<String, String>.of(selectedDocuments),
         captures = Map<String, String>.of(selectedCaptures),
         skills = Map<String, String>.of(selectedSkills),
@@ -1591,6 +1883,7 @@ class _AgentScreenState extends State<AgentScreen> {
           documentId: workflow == null ? widget.documentId : null,
           captureId: workflow == null ? widget.captureId : null,
           workflow: workflow,
+          targetRef: workflow == null ? targetRefEntry?.ref : null,
           documentIds: docs.keys.toList(),
           captureIds: captures.keys.toList(),
           skillIds: skills.keys.toList(),
@@ -1611,6 +1904,7 @@ class _AgentScreenState extends State<AgentScreen> {
       setState(() {
         if (identical(_attachedExcerpt, excerpt)) _attachedExcerpt = null;
         if (identical(_workflow, workflow)) _workflow = null;
+        if (identical(_targetRef, targetRefEntry)) _targetRef = null;
         for (final e in docs.entries) {
           if (selectedDocuments[e.key] == e.value) {
             selectedDocuments.remove(e.key);
@@ -1658,6 +1952,7 @@ class _AgentScreenState extends State<AgentScreen> {
       _attachedExcerpt,
       _workflow,
       _steerMode,
+      _targetRef,
     );
   }
 
@@ -1687,6 +1982,7 @@ class _AgentScreenState extends State<AgentScreen> {
       ..addAll(draft?.$4 ?? {});
     _attachedExcerpt = draft?.$5;
     _workflow = draft?.$6;
+    _targetRef = draft?.$8;
     setState(() {});
   }
 
@@ -1894,8 +2190,10 @@ class _AgentScreenState extends State<AgentScreen> {
     return true;
   }
 
-  Object? _blocker(Map<String, dynamic> task) =>
-      agentMap(task['outcome'])['blocker'] ?? task['blocker'];
+  String? _blocker(Map<String, dynamic> task) =>
+      task['blocker'] is String && (task['blocker'] as String).trim().isNotEmpty
+      ? (task['blocker'] as String).trim()
+      : null;
 
   String? _workflowProgress(Map<String, dynamic> task) {
     if (!['queued', 'running'].contains(task['status'])) return null;
@@ -2203,6 +2501,12 @@ class _AgentScreenState extends State<AgentScreen> {
           ),
           onOpenDocument: widget.onOpenDocument,
           allowArticleActions: _canUseWorkspaceOutput,
+          onModifyOutput: (task, output) {
+            if (_matchesWorkspaceScope(conversationId, account)) {
+              Navigator.pop(context);
+              _selectOutputAsTargetRef(task, output);
+            }
+          },
         ),
       ),
     );
@@ -2277,20 +2581,159 @@ class _AgentScreenState extends State<AgentScreen> {
           _openTaskWorkspace(taskId, outputId: outputId),
       onLoadHistory: () => vm.loadHistory(task),
       onEditQueuedGoal: () => _editQueuedGoal(task),
-      onCancelTask: () => vm.taskAction(task, 'cancel'),
-      onResumeTask: () => vm.taskAction(task, 'resume'),
+      onCancelTask: () => vm.cancelTask(task),
+      onResumeTask: () => vm.resumeTask(task),
       onShowProposal: _showProposal,
       onShowMaterial: (material) => _showMaterial(taskId, material),
+      onOpenWorkRef: _openWorkRef,
+      onModifyOutput: _canUseWorkspaceOutput
+          ? (output) => _selectOutputAsTargetRef(task, output)
+          : null,
     );
   }
 
   String? _completedAnswer(Map<String, dynamic> task) {
-    if (task['status'] != 'completed') return null;
-    final outcome = agentMap(task['outcome']);
-    final answer = outcome['goalSatisfied'] == false
-        ? outcome['answer']
-        : outcome['answer'] ?? task['answer'];
+    final status = task['status'];
+    final deliveries = agentList(task['deliveries']);
+    final hasDeliveredAnswer = deliveries.any(
+      (item) => item['kind'] == 'answer' && item['status'] == 'delivered',
+    );
+    if (status != 'completed' && !hasDeliveredAnswer) return null;
+    final answer = task['answer'];
     return answer is String && answer.trim().isNotEmpty ? answer : null;
+  }
+
+  void _selectTargetRef(
+    Map<String, dynamic> ref,
+    String title,
+    String? versionLabel,
+  ) {
+    if (!_canUseWorkspaceOutput) {
+      _workflowNotice('请先完成当前输入或发送，再选择修改目标。');
+      return;
+    }
+    setState(() {
+      _steerMode = false;
+      _workflow = null;
+      _targetRef = (
+        ref: Map<String, dynamic>.from(ref),
+        title: title,
+        versionLabel: versionLabel,
+      );
+    });
+    composerFocus.requestFocus();
+  }
+
+  void _selectOutputAsTargetRef(
+    Map<String, dynamic> task,
+    Map<String, dynamic> output,
+  ) {
+    final taskId = task['id'];
+    final outputId = output['id'];
+    if (taskId is! String ||
+        taskId.isEmpty ||
+        outputId is! String ||
+        outputId.isEmpty) {
+      return;
+    }
+    final version = output['version'] is int && (output['version'] as int) >= 1
+        ? output['version'] as int
+        : 1;
+    final fileName = '${output['fileName'] ?? output['relativePath'] ?? '产物'}';
+    final ref = <String, dynamic>{
+      'refType': 'output',
+      'sourceTaskId': taskId,
+      'outputId': outputId,
+      'version': version,
+      if (output['sha256'] is String) 'sha256': output['sha256'],
+      if (output['relativePath'] is String)
+        'relativePath': output['relativePath'],
+    };
+    _selectTargetRef(ref, fileName, 'v$version');
+  }
+
+  void _openWorkRef(Map<String, dynamic> ref) {
+    final type = ref['refType'];
+    switch (type) {
+      case 'output':
+        final sourceTaskId = ref['sourceTaskId'];
+        final outputId = ref['outputId'];
+        if (sourceTaskId is String && sourceTaskId.isNotEmpty) {
+          unawaited(
+            _openTaskWorkspace(
+              sourceTaskId,
+              outputId: outputId is String ? outputId : null,
+              filePath: outputId == null && ref['relativePath'] is String
+                  ? ref['relativePath'] as String
+                  : null,
+            ),
+          );
+        }
+      case 'document':
+        final documentId = ref['documentId'];
+        if (documentId is String && documentId.isNotEmpty) {
+          widget.onOpenDocument?.call(documentId);
+        }
+      case 'material':
+        final sourceTaskId = ref['sourceTaskId'];
+        final materialId = ref['materialId'];
+        if (sourceTaskId is String &&
+            sourceTaskId.isNotEmpty &&
+            materialId is String &&
+            materialId.isNotEmpty) {
+          Map<String, dynamic>? matched;
+          for (final task
+              in vm.snapshot?.tasks ?? const <Map<String, dynamic>>[]) {
+            for (final item in agentList(task['materials'])) {
+              if (item['id'] == materialId) {
+                matched = item;
+                break;
+              }
+            }
+            if (matched != null) break;
+          }
+          unawaited(
+            _showMaterial(
+              sourceTaskId,
+              matched ?? {'id': materialId, 'title': '参考材料'},
+            ),
+          );
+        }
+      case 'proposal':
+        final proposalId = ref['proposalId'];
+        if (proposalId is String && proposalId.isNotEmpty) {
+          unawaited(_showProposal({'id': proposalId}));
+        }
+      case 'task':
+        final taskId = ref['taskId'];
+        if (taskId is String && taskId.isNotEmpty) {
+          _streamController.scrollToTask(taskId);
+        }
+      default:
+        break;
+    }
+  }
+
+  String _resolveMaterialSourceTaskId(
+    String fallbackTaskId,
+    Map<String, dynamic> material,
+  ) {
+    final direct = material['sourceTaskId'];
+    if (direct is String && direct.isNotEmpty) return direct;
+    final materialId = material['id'];
+    if (materialId is String) {
+      for (final summary
+          in vm.snapshot?.visibleRefs ?? const <Map<String, dynamic>>[]) {
+        final ref = agentMap(summary['ref']);
+        if (ref['refType'] == 'material' &&
+            ref['materialId'] == materialId &&
+            ref['sourceTaskId'] is String &&
+            (ref['sourceTaskId'] as String).isNotEmpty) {
+          return ref['sourceTaskId'] as String;
+        }
+      }
+    }
+    return fallbackTaskId;
   }
 
   Future<void> _editQueuedGoal(Map<String, dynamic> task) async {
@@ -2320,10 +2763,11 @@ class _AgentScreenState extends State<AgentScreen> {
   Future<void> _showMaterial(String taskId, Map<String, dynamic> material) {
     final conversation = vm.id;
     final account = widget.authenticatedScope?.call();
+    final sourceTaskId = _resolveMaterialSourceTaskId(taskId, material);
     return showAgentMaterial(
       context,
       repository: AgentWorkspaceRepository(widget.api),
-      taskId: taskId,
+      taskId: sourceTaskId,
       material: material,
       isScopeCurrent: () => _matchesWorkspaceScope(conversation, account),
       onOpenDocument: widget.onOpenDocument,
@@ -2837,6 +3281,155 @@ class _ModelPickerOptionState extends State<_ModelPickerOption> {
                         : FontWeight.w400,
                     color: widget.selected ? kb.tintFg : kb.fg,
                   ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TopbarCanvasTogglePill extends StatefulWidget {
+  const _TopbarCanvasTogglePill({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.tooltip,
+    required this.open,
+    required this.emphasize,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final String tooltip;
+  final bool open;
+  final bool emphasize;
+  final VoidCallback onTap;
+
+  @override
+  State<_TopbarCanvasTogglePill> createState() =>
+      _TopbarCanvasTogglePillState();
+}
+
+class _TopbarCanvasTogglePillState extends State<_TopbarCanvasTogglePill> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final active = widget.open || widget.emphasize;
+    final bg = widget.open
+        ? kb.tint
+        : widget.emphasize
+        ? kb.tint.withValues(alpha: _hovered ? 0.95 : 0.72)
+        : _hovered
+        ? kb.hover
+        : kb.surface;
+    final borderColor = active
+        ? kb.primary.withValues(alpha: widget.open ? 0.42 : 0.3)
+        : _hovered
+        ? kb.lineStrong
+        : kb.line;
+    final iconColor = active ? kb.primary : kb.fgMuted;
+    final textColor = active ? kb.tintFg : kb.fg;
+
+    return Tooltip(
+      message: widget.tooltip,
+      child: Semantics(
+        button: true,
+        selected: widget.open,
+        label: widget.tooltip,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            child: AnimatedContainer(
+              duration: KbMotion.fastOf(context),
+              curve: KbMotion.curve,
+              height: 28,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: bg,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: borderColor),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (widget.emphasize && !widget.open) ...<Widget>[
+                    KbBreathingDot(color: kb.primary, size: 6),
+                    const SizedBox(width: 6),
+                  ] else ...<Widget>[
+                    Icon(widget.icon, size: 13.5, color: iconColor),
+                    const SizedBox(width: 5),
+                  ],
+                  Text(
+                    widget.label,
+                    style: kb.uiTextStyle(
+                      fontSize: 12,
+                      fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                      color: textColor,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CompanionMenuAction extends StatefulWidget {
+  const _CompanionMenuAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  State<_CompanionMenuAction> createState() => _CompanionMenuActionState();
+}
+
+class _CompanionMenuActionState extends State<_CompanionMenuAction> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 30),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          decoration: BoxDecoration(
+            color: _hovered ? kb.hover : Colors.transparent,
+            borderRadius: kb.borderRadiusMenuItem,
+          ),
+          child: Row(
+            children: <Widget>[
+              Icon(widget.icon, size: 13.5, color: kb.fgMuted),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  widget.label,
+                  style: kb.uiTextStyle(fontSize: 12.5, color: kb.fg),
                 ),
               ),
             ],

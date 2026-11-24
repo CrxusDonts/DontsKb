@@ -70,7 +70,9 @@ it('freezes the explicit steering target revision across an unknown response', a
     onSend: send,
   };
   const mounted = render(<AgentComposer {...props} />);
-  fireEvent.click(within(screen.getByRole('group', { name: '发送方式' })).getByRole('button', { name: '引导' }));
+  expect(screen.getByText('发送后将在当前任务完成后执行')).toBeVisible();
+  fireEvent.click(within(screen.getByRole('group', { name: '发送方式' })).getByRole('button', { name: '插入引导' }));
+  expect(screen.getByText('发送后将调整当前任务方向')).toBeVisible();
   fireEvent.change(screen.getByRole('textbox'), { target: { value: '只分析风险' } });
   fireEvent.click(screen.getByRole('button', { name: '发送引导' }));
   await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
@@ -136,7 +138,7 @@ it('keeps steering an explicit send-mode choice without a task type control', as
   );
   expect(screen.queryByRole('combobox', { name: '任务类型' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '引导当前任务' })).not.toBeInTheDocument();
-  fireEvent.click(within(screen.getByRole('group', { name: '发送方式' })).getByRole('button', { name: '引导' }));
+  fireEvent.click(within(screen.getByRole('group', { name: '发送方式' })).getByRole('button', { name: '插入引导' }));
   fireEvent.change(screen.getByRole('textbox'), { target: { value: '聚焦当前目标的风险' } });
   fireEvent.click(screen.getByRole('button', { name: '发送引导' }));
   await waitFor(() => expect(send).toHaveBeenCalledTimes(1));

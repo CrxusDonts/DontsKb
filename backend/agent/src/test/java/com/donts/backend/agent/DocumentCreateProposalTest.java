@@ -4,20 +4,22 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.approval.ApprovalService;
+import com.donts.backend.agent.application.approval.ProposalDecisions;
 import com.donts.backend.agent.application.approval.dto.CreateProposalContent;
+import com.donts.backend.agent.application.approval.dto.DocumentCreateContent;
+import com.donts.backend.agent.application.approval.dto.PrepareProposalCommand;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.mcp.port.ExternalActionStore;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
-import com.donts.backend.agent.domain.task.model.TaskKind;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.asset.api.AssetUploadApi;
+import com.donts.backend.capture.api.CaptureAgentApi;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.KnowledgeApi;
-import com.donts.backend.knowledge.api.KnowledgeEditApi;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNodeType;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -56,28 +58,31 @@ class DocumentCreateProposalTest {
   @SuppressWarnings("unchecked")
   void validCreateProposalOffloadsFrozenBodyWithoutKnowledgeWrites() {
     var store = mock(ApprovalStore.class);
-    var edits = mock(KnowledgeEditApi.class);
     var knowledge = mock(KnowledgeApi.class);
-    var tasks = mock(TaskStore.class);
-    when(tasks.fenced(any(), any()))
+    var fence = mock(TaskFence.class);
+    when(fence.fenced(any(), any()))
         .thenAnswer(i -> ((java.util.function.Supplier<?>) i.getArgument(1)).get());
     var upload = mock(AssetUploadApi.class);
     var provider = mock(ObjectProvider.class);
     when(provider.getIfAvailable()).thenReturn(upload);
     var approvals =
         new ApprovalService(
-            store, mock(ExternalActionStore.class), edits, knowledge, tasks, provider);
-    var lease =
-        ExecutionLease.builder()
-            .kind(TaskKind.AGENT)
-            .ownerId("owner")
-            .taskId("task")
-            .goalRevision(1)
-            .build();
+            store,
+            mock(ProposalDecisions.class),
+            mock(ExternalActionStore.class),
+            knowledge,
+            mock(CaptureAgentApi.class),
+            fence,
+            provider);
+    var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     var proposal = ProposalSummary.builder().id("proposal").kind("document_create").build();
-    var content = ArgumentCaptor.forClass(CreateProposalContent.class);
-    when(store.prepareCreate(eq(lease), eq("call"), content.capture())).thenReturn(proposal);
-    when(store.body("owner", "proposal")).thenAnswer(i -> JsonUtils.toJson(content.getValue()));
+    var commandCaptor = ArgumentCaptor.forClass(PrepareProposalCommand.class);
+    when(store.prepare(commandCaptor.capture())).thenReturn(proposal);
+    when(store.body("owner", "proposal"))
+        .thenAnswer(
+            i ->
+                JsonUtils.toJson(
+                    ((DocumentCreateContent) commandCaptor.getValue().content()).payload()));
     var asset = AssetView.builder().id("asset").build();
     when(upload.uploadOnce(
             eq("owner"), eq("proposal"), eq("agent-proposal.json"), eq("application/json"), any()))
@@ -87,10 +92,14 @@ class DocumentCreateProposalTest {
     approvals.offloadCandidate(lease, first);
     var second = approvals.freezeCreate(lease, "call", draft);
     approvals.offloadCandidate(lease, second);
-    assertThat(content.getAllValues()).hasSize(2);
-    assertThat(content.getAllValues().get(0)).isEqualTo(content.getAllValues().get(1));
-    assertThat(UUID.fromString(content.getValue().operationId())).isNotNull();
-    assertThat(content.getValue().markdown()).isEqualTo("文".repeat(10000));
+    assertThat(commandCaptor.getAllValues()).hasSize(2);
+    CreateProposalContent firstContent =
+        ((DocumentCreateContent) commandCaptor.getAllValues().get(0).content()).payload();
+    CreateProposalContent secondContent =
+        ((DocumentCreateContent) commandCaptor.getAllValues().get(1).content()).payload();
+    assertThat(firstContent).isEqualTo(secondContent);
+    assertThat(UUID.fromString(firstContent.operationId())).isNotNull();
+    assertThat(firstContent.markdown()).isEqualTo("文".repeat(10000));
     var bytes = ArgumentCaptor.forClass(byte[].class);
     verify(upload, times(2))
         .uploadOnce(
@@ -100,9 +109,9 @@ class DocumentCreateProposalTest {
             eq("application/json"),
             bytes.capture());
     assertThat(new String(bytes.getValue(), StandardCharsets.UTF_8))
-        .isEqualTo(JsonUtils.toJson(content.getValue()));
+        .isEqualTo(JsonUtils.toJson(firstContent));
     verify(store, times(2)).offload(lease, "proposal", "asset");
-    verifyNoInteractions(edits, knowledge);
+    verifyNoInteractions(knowledge);
   }
 
   @Test

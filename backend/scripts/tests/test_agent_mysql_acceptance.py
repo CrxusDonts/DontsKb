@@ -85,9 +85,12 @@ class MysqlAcceptanceTest(unittest.TestCase):
     def test_failure_records_do_not_become_success_or_leak_secrets(self):
         module = self.module()
         task = {'id': 't', 'status': 'blocked', 'blocker': 'model_execution_failed',
+                'deliveries': [{'deliveryId': 'd1', 'status': 'incomplete'}],
                 'modelRequests': 3, 'toolCalls': 8, 'privateKey': 'never-report'}
         report = module.task_summary(task)
         self.assertEqual(report['status'], 'blocked')
+        self.assertEqual(report['deliveries'], [{'deliveryId': 'd1', 'status': 'incomplete'}])
+        self.assertNotIn('outcome', report)
         self.assertNotIn('privateKey', report)
         self.assertNotIn('never-report', str(report))
 

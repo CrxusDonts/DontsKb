@@ -7,15 +7,22 @@ import static org.mockito.Mockito.*;
 import com.donts.backend.agent.application.approval.ApprovalService;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.content.DocumentCandidates;
-import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
+import com.donts.backend.agent.application.execution.dto.EngineRunResult;
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
+import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.task.dto.*;
+import com.donts.backend.agent.application.task.port.StreamSink;
+import com.donts.backend.agent.application.task.port.TaskBudgetStore;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.TaskStreamStore;
 import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
+import com.donts.backend.agent.domain.task.model.DeliveryAssessment;
+import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
-import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.engine.approval.UserInputTools;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
@@ -37,6 +44,7 @@ import io.agentscope.core.message.*;
 import io.agentscope.core.middleware.ActingInput;
 import io.agentscope.core.model.*;
 import io.agentscope.core.state.InMemoryAgentStateStore;
+import io.agentscope.core.tool.SchemaOnlyTool;
 import io.agentscope.core.tool.Toolkit;
 import java.time.Duration;
 import java.util.*;
@@ -47,110 +55,9 @@ import reactor.core.publisher.Flux;
 import reactor.core.scheduler.Schedulers;
 
 class UnifiedHarnessTest {
-  @Test
-  void engineReadsFrozenCatalogAndNeverStartsUnadmittedSandbox() {
-    Set<String> frozen = new HashSet<>(EXPECTED);
-    frozen.removeAll(
-        Set.of(
-            "list_connection_tools",
-            "query_connection",
-            "list_connection_actions",
-            "prepare_connection_action",
-            "prepare_document_artifact",
-            "inspect_document_artifact"));
-    frozen.addAll(
-        Set.of("revise_document_candidate", "discard_document_candidate", "read_execution_result"));
-    var snapshot =
-        com.donts.backend.agent.application.task.dto.CapabilitySnapshot.builder()
-            .toolContractVersion(2)
-            .schemaVersion(1)
-            .taskId("task")
-            .admissionGoalRevision(1)
-            .kind(TaskKind.AGENT)
-            .toolNames(frozen)
-            .askToolNames(Set.of("apply_document_candidate", "create_capture_note"))
-            .artifactKinds(Set.of())
-            .mcpScopes(List.of())
-            .skills(List.of())
-            .sandboxEnabled(false)
-            .executionInputs(
-                com.donts.backend.agent.application.sandbox.dto.ExecutionInputs.empty())
-            .build();
-    var store = mock(com.donts.backend.agent.application.capability.port.CapabilityStore.class);
-    when(store.find("owner", "task")).thenReturn(Optional.of(snapshot));
-    var sandbox =
-        mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class);
-    var factory = mock(AgentModelFactory.class);
-    when(factory.createBound(any()))
-        .thenReturn(
-            model(
-                (messages, tools) -> {
-                  assertThat(tools)
-                      .extracting(ToolSchema::getName)
-                      .containsExactlyInAnyOrderElementsOf(frozen);
-                  assertThat(messages.getFirst().getTextContent()).doesNotContain("只有远端工作区");
-                  return text();
-                }));
-    var memory = mock(PersonalMemoryStore.class);
-    when(memory.context("owner")).thenReturn("");
-    when(tasks.snapshot("owner", "conversation"))
-        .thenReturn(
-            new ConversationSnapshot(
-                null, List.of(TaskView.builder().id("task").materials(List.of()).build()), 0));
-    doAnswer(invocation -> ((Supplier<?>) invocation.getArgument(1)).get())
-        .when(tasks)
-        .fenced(eq(lease), any());
-    var engine =
-        engine(factory, sandbox, store, memory, currentCandidateTools(), currentArtifactTools());
-    assertThat(engine.execute(lease, ignored -> {}, () -> true).answer()).isEqualTo("统一回答");
-    verifyNoInteractions(sandbox);
-    Toolkit newlyAvailable = new Toolkit();
-    newlyAvailable.registerTool(
-        new io.agentscope.core.tool.SchemaOnlyTool(
-            "tavily_search", "newly available", Map.of("type", "object")));
-    when(tavily.toolkit(any(), any())).thenReturn(newlyAvailable);
-    assertThat(engine.execute(lease, ignored -> {}, () -> true).answer()).isEqualTo("统一回答");
-    when(store.find("owner", "task")).thenReturn(Optional.empty());
-    assertThatThrownBy(() -> engine.execute(lease, ignored -> {}, () -> true))
-        .isInstanceOf(IllegalStateException.class)
-        .hasMessageContaining("Missing task capability");
-  }
-
-  @Test
-  void admittedCatalogCanOmitUnavailableMcpAndArtifactTools() {
-    Toolkit restricted = toolkit();
-    for (String name :
-        List.of(
-            "list_connection_tools",
-            "query_connection",
-            "list_connection_actions",
-            "prepare_connection_action",
-            "prepare_document_artifact",
-            "inspect_document_artifact",
-            "revise_document_artifact",
-            "discard_document_artifact")) {
-      restricted.removeTool(name);
-    }
-    var middleware =
-        new TaskExecutionMiddleware(
-            tasks, lease, () -> true, Schedulers.immediate(), mock(PersonalMemoryStore.class));
-    Set<String> expected = Set.copyOf(restricted.getToolNames());
-    try (var harness =
-        HarnessFactory.agent(
-            model((messages, tools) -> text()),
-            new InMemoryAgentStateStore(),
-            restricted,
-            middleware,
-            expected,
-            Set.of("apply_document_candidate", "create_capture_note"))) {
-      assertThat(harness.getToolkit().getToolNames())
-          .contains("search_knowledge")
-          .doesNotContain("query_connection", "prepare_document_artifact");
-    }
-  }
-
   static final Set<String> EXPECTED =
       Set.of(
+          "open_reference",
           "search_knowledge",
           "read_document",
           "read_document_blocks",
@@ -171,6 +78,11 @@ class UnifiedHarnessTest {
   static final Set<String> WRITES =
       Set.of("apply_document_candidate", "create_capture_note", "prepare_connection_action");
   final TaskStore tasks = mock(TaskStore.class);
+  final TaskFence fence = mock(TaskFence.class);
+  final TaskBudgetStore budgets = mock(TaskBudgetStore.class);
+  final TaskStreamStore streams = mock(TaskStreamStore.class);
+  final ExecutionHistoryStore history = mock(ExecutionHistoryStore.class);
+  final TaskMaterialStore materialStore = mock(TaskMaterialStore.class);
   final ApprovalService approvals = mock(ApprovalService.class);
   final KnowledgeMaterials materials = mock(KnowledgeMaterials.class);
   final McpConnectionStore connections = mock(McpConnectionStore.class);
@@ -181,49 +93,42 @@ class UnifiedHarnessTest {
   final DocumentCandidates documentCandidates = mock(DocumentCandidates.class);
   final DocumentReadTools readTools =
       new DocumentReadTools(
-          documentCandidates, mock(KnowledgeApi.class), tasks, Schedulers.immediate(), null);
+          documentCandidates, mock(KnowledgeApi.class), fence, Schedulers.immediate(), null);
   final CaptureTools capture =
       new CaptureTools(mock(CaptureAgentApi.class), materials, approvals, Schedulers.immediate());
-  final McpTools mcp = new McpTools(connections, gateway, tasks, materials, Schedulers.immediate());
+  final McpTools mcp =
+      new McpTools(connections, gateway, fence, materialStore, materials, Schedulers.immediate());
   final McpActionTools action =
-      new McpActionTools(connections, gateway, tasks, approvals, Schedulers.immediate());
-  final ExecutionLease lease =
-      ExecutionLease.builder()
+      new McpActionTools(connections, gateway, fence, approvals, Schedulers.immediate());
+  final RunLease lease =
+      RunLease.builder()
           .runId("run")
           .taskId("task")
           .conversationId("conversation")
           .ownerId("owner")
           .sessionDigest("digest")
           .fencing(1)
-          .goal("统一目标")
           .goalRevision(1)
+          .build();
+  final ExecutionPolicySnapshot policy =
+      ExecutionPolicySnapshot.builder()
+          .ownerId("owner")
+          .taskId("task")
+          .budgetEpoch(1)
+          .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
           .modelId("m")
           .modelVersion("v")
-          .history(HistoryWindow.freeze(List.of()))
-          .kind(TaskKind.AGENT)
-          .previousOutput("")
-          .policy(
-              com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
-                  .ownerId("owner")
-                  .taskId("task")
-                  .budgetEpoch(1)
-                  .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
-                  .modelId("m")
-                  .modelVersion("v")
-                  .initialOptions(
-                      com.donts.backend.agent.application.model.dto.ModelExecutionOptions
-                          .defaults())
-                  .build())
+          .initialOptions(
+              com.donts.backend.agent.application.model.dto.ModelExecutionOptions.defaults())
           .build();
 
   {
-    when(tasks.remaining(any()))
-        .thenReturn(
-            new com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining(600000, 128));
+    when(budgets.remaining(any())).thenReturn(new ExecutionBudgetRemaining(600000, 128));
     when(tavily.toolkit(any(), any())).thenAnswer(ignored -> new Toolkit());
-    when(documentCandidates.settlement(any()))
-        .thenReturn(
-            new com.donts.backend.agent.application.content.dto.CandidateSettlement("clear", null));
+    when(materialStore.materialViews(any())).thenReturn(List.of());
+    doAnswer(invocation -> ((Supplier<?>) invocation.getArgument(1)).get())
+        .when(fence)
+        .fenced(any(), any());
   }
 
   private Set<String> currentNames() {
@@ -239,32 +144,36 @@ class UnifiedHarnessTest {
     return names;
   }
 
-  private com.donts.backend.agent.application.capability.port.CapabilityStore
-      currentCapabilities() {
-    var store = mock(com.donts.backend.agent.application.capability.port.CapabilityStore.class);
-    var snapshot =
-        CapabilitySnapshot.builder()
-            .schemaVersion(1)
-            .toolContractVersion(2)
-            .taskId("task")
-            .admissionGoalRevision(1)
-            .kind(TaskKind.AGENT)
-            .toolNames(currentNames())
-            .askToolNames(WRITES)
-            .artifactKinds(
-                Set.copyOf(
-                    com.donts.backend.agent.application.content.artifact.dto.ArtifactKind.CODES))
-            .mcpScopes(
-                List.of(
-                    new com.donts.backend.agent.application.mcp.dto.McpScope(
-                        "c", "c", "t", "hash", "g")))
-            .skills(List.of())
-            .sandboxEnabled(false)
-            .executionInputs(
-                com.donts.backend.agent.application.sandbox.dto.ExecutionInputs.empty())
-            .build();
-    when(store.find("owner", "task")).thenReturn(Optional.of(snapshot));
-    return store;
+  CapabilitySnapshot currentSnapshot() {
+    return CapabilitySnapshot.builder()
+        .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)
+        .taskId("task")
+        .admissionGoalRevision(1)
+        .toolNames(currentNames())
+        .askToolNames(WRITES)
+        .artifactKinds(
+            Set.copyOf(com.donts.backend.agent.application.content.artifact.dto.ArtifactKind.CODES))
+        .mcpScopes(
+            List.of(
+                new com.donts.backend.agent.application.mcp.dto.McpScope(
+                    "c", "c", "t", "hash", "g")))
+        .skills(List.of())
+        .sandboxEnabled(false)
+        .executionInputs(com.donts.backend.agent.application.sandbox.dto.ExecutionInputs.empty())
+        .build();
+  }
+
+  RunInput runInput(CapabilitySnapshot snapshot) {
+    return RunInput.builder()
+        .lease(lease)
+        .goal("统一目标")
+        .modelId("m")
+        .modelVersion("v")
+        .history(HistoryWindow.freeze(List.of()))
+        .previousOutput("")
+        .policy(policy)
+        .capabilities(snapshot)
+        .build();
   }
 
   CandidateTools currentCandidateTools() {
@@ -274,12 +183,12 @@ class UnifiedHarnessTest {
   private CandidateTools currentCandidateTools(DocumentCandidates candidates) {
     var readTools =
         new DocumentReadTools(
-            candidates, mock(KnowledgeApi.class), tasks, Schedulers.immediate(), null);
+            candidates, mock(KnowledgeApi.class), fence, Schedulers.immediate(), null);
     return new CandidateTools(
         readTools,
         candidates,
         mock(com.donts.backend.agent.application.content.ModelReferences.class),
-        tasks,
+        fence,
         Schedulers.immediate(),
         mock(com.donts.backend.agent.application.content.artifact.ModelArtifactReferences.class),
         mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
@@ -290,16 +199,14 @@ class UnifiedHarnessTest {
     var sources = mock(com.donts.backend.agent.application.content.artifact.BlockSources.class);
     var artifacts =
         mock(com.donts.backend.agent.application.content.artifact.DocumentArtifacts.class);
-    when(artifacts.settlement(any()))
-        .thenReturn(
-            new com.donts.backend.agent.application.content.dto.CandidateSettlement("clear", null));
     return new ArtifactTools(
         new com.donts.backend.agent.infrastructure.engine.contentedit.BlockSourceTool(
-            sources, tasks, Schedulers.immediate()),
+            sources, fence, Schedulers.immediate()),
         artifacts,
         sources,
         mock(com.donts.backend.agent.application.material.MaterialContentReader.class),
-        tasks,
+        fence,
+        materialStore,
         Schedulers.immediate(),
         mock(com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactVisuals.class),
         mock(com.donts.backend.agent.application.content.ModelReferences.class),
@@ -310,7 +217,6 @@ class UnifiedHarnessTest {
   private AgentScopeEngine engine(
       AgentModelFactory factory,
       com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution sandbox,
-      com.donts.backend.agent.application.capability.port.CapabilityStore capabilityStore,
       PersonalMemoryStore memory,
       CandidateTools candidates,
       ArtifactTools artifacts) {
@@ -330,8 +236,14 @@ class UnifiedHarnessTest {
                     .remaining(new ExecutionBudgetRemaining(600000, 128))
                     .dispatchAllowed(true)
                     .build());
+    var openRef =
+        new com.donts.backend.agent.application.execution.tool.OpenReferenceToolHandler(
+            mock(com.donts.backend.agent.application.conversation.OpenReference.class));
+    var dispatcher = mock(com.donts.backend.agent.application.execution.tool.ToolDispatcher.class);
+    when(dispatcher.registeredNames()).thenReturn(Set.of(openRef.name()));
+    when(dispatcher.handlersFor(any())).thenReturn(List.of(openRef));
+    var bridge = new AgentScopeToolBridge(dispatcher, Schedulers.immediate());
     return new AgentScopeEngine(
-        new AgentModelProperties(),
         memory,
         knowledge,
         mcp,
@@ -340,14 +252,16 @@ class UnifiedHarnessTest {
         artifacts,
         capture,
         tavily,
-        new ApprovalResumption(
-            mock(com.donts.backend.agent.application.approval.port.ApprovalStore.class)),
+        new ApprovalResumption(mock(ApprovalStore.class)),
         new InMemoryAgentStateStore(),
-        tasks,
+        fence,
+        budgets,
+        streams,
+        history,
+        materialStore,
         Schedulers.immediate(),
         factory,
         sandbox,
-        capabilityStore,
         selections,
         new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate(),
         null,
@@ -356,11 +270,16 @@ class UnifiedHarnessTest {
             Schedulers.immediate()),
         null,
         new UserInputTools(
-            mock(ApprovalService.class), mock(ApprovalStore.class), Schedulers.immediate()));
+            mock(ApprovalService.class), mock(ApprovalStore.class), Schedulers.immediate()),
+        dispatcher,
+        bridge);
   }
 
   Toolkit toolkit() {
     Toolkit kit = knowledge.toolkit(lease);
+    kit.registerTool(
+        new SchemaOnlyTool(
+            "open_reference", "fixture", Map.of("type", "object", "properties", Map.of())));
     for (Toolkit source :
         List.of(
             currentCandidateTools().toolkit(lease, () -> true),
@@ -384,6 +303,34 @@ class UnifiedHarnessTest {
       source.getToolNames().forEach(name -> kit.registerAgentTool(source.getTool(name)));
     }
     return kit;
+  }
+
+  TaskExecutionMiddleware middleware(CapabilitySnapshot snapshot) {
+    return new TaskExecutionMiddleware(
+        budgets,
+        history,
+        lease,
+        policy,
+        snapshot,
+        () -> true,
+        Schedulers.immediate(),
+        mock(PersonalMemoryStore.class),
+        Set.of());
+  }
+
+  private static StreamSink textOnlySink(java.util.function.Consumer<String> onText) {
+    return new StreamSink() {
+      @Override
+      public void accept(String text) {
+        onText.accept(text);
+      }
+
+      @Override
+      public void thinking(String text) {}
+
+      @Override
+      public void boundary() {}
+    };
   }
 
   Model model(java.util.function.BiFunction<List<Msg>, List<ToolSchema>, ChatResponse> response) {
@@ -411,15 +358,130 @@ class UnifiedHarnessTest {
   }
 
   @Test
-  void fixedCatalogReservesEveryAllowedToolAndRejectsHostAndLegacyPlanTools() {
-    var middleware =
-        new TaskExecutionMiddleware(
-            tasks,
-            lease,
+  void engineReadsFrozenCatalogAndNeverStartsUnadmittedSandbox() {
+    Set<String> frozen = new HashSet<>(EXPECTED);
+    frozen.removeAll(
+        Set.of(
+            "list_connection_tools",
+            "query_connection",
+            "list_connection_actions",
+            "prepare_connection_action",
+            "prepare_document_artifact",
+            "inspect_document_artifact"));
+    frozen.addAll(
+        Set.of("revise_document_candidate", "discard_document_candidate", "read_execution_result"));
+    var snapshot =
+        CapabilitySnapshot.builder()
+            .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)
+            .taskId("task")
+            .admissionGoalRevision(1)
+            .toolNames(frozen)
+            .askToolNames(Set.of("apply_document_candidate", "create_capture_note"))
+            .artifactKinds(Set.of())
+            .mcpScopes(List.of())
+            .skills(List.of())
+            .sandboxEnabled(false)
+            .executionInputs(
+                com.donts.backend.agent.application.sandbox.dto.ExecutionInputs.empty())
+            .build();
+    var sandbox =
+        mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class);
+    var factory = mock(AgentModelFactory.class);
+    when(factory.createBound(any()))
+        .thenReturn(
+            model(
+                (messages, tools) -> {
+                  assertThat(tools)
+                      .extracting(ToolSchema::getName)
+                      .containsExactlyInAnyOrderElementsOf(frozen);
+                  assertThat(messages.getFirst().getTextContent()).doesNotContain("只有远端工作区");
+                  return text();
+                }));
+    var memory = mock(PersonalMemoryStore.class);
+    when(memory.context("owner")).thenReturn("");
+    var engine = engine(factory, sandbox, memory, currentCandidateTools(), currentArtifactTools());
+    RunInput input = runInput(snapshot);
+    EngineRunResult result =
+        engine.execute(
+            input,
+            textOnlySink(ignored -> {}),
             () -> true,
-            Schedulers.immediate(),
-            org.mockito.Mockito.mock(
-                com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
+            CurrentEngineFixtures.completeDelivery());
+    assertThat(result).isInstanceOf(EngineRunResult.Completed.class);
+    assertThat(((EngineRunResult.Completed) result).candidateAnswer()).isEqualTo("统一回答");
+    verifyNoInteractions(sandbox);
+
+    Toolkit newlyAvailable = new Toolkit();
+    newlyAvailable.registerTool(
+        new SchemaOnlyTool("tavily_search", "newly available", Map.of("type", "object")));
+    when(tavily.toolkit(any(), any())).thenReturn(newlyAvailable);
+    EngineRunResult second =
+        engine.execute(
+            input,
+            textOnlySink(ignored -> {}),
+            () -> true,
+            CurrentEngineFixtures.completeDelivery());
+    assertThat(((EngineRunResult.Completed) second).candidateAnswer()).isEqualTo("统一回答");
+
+    RunInput missingSnapshot = input.toBuilder().capabilities(null).build();
+    assertThatThrownBy(
+            () ->
+                engine.execute(
+                    missingSnapshot,
+                    textOnlySink(ignored -> {}),
+                    () -> true,
+                    CurrentEngineFixtures.completeDelivery()))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("Invalid task execution snapshot");
+  }
+
+  @Test
+  void admittedCatalogCanOmitUnavailableMcpAndArtifactTools() {
+    Toolkit restricted = toolkit();
+    for (String name :
+        List.of(
+            "list_connection_tools",
+            "query_connection",
+            "list_connection_actions",
+            "prepare_connection_action",
+            "prepare_document_artifact",
+            "inspect_document_artifact",
+            "revise_document_artifact",
+            "discard_document_artifact")) {
+      restricted.removeTool(name);
+    }
+    CapabilitySnapshot snapshot =
+        CapabilitySnapshot.builder()
+            .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)
+            .taskId("task")
+            .admissionGoalRevision(1)
+            .toolNames(Set.copyOf(restricted.getToolNames()))
+            .askToolNames(Set.of("apply_document_candidate", "create_capture_note"))
+            .artifactKinds(Set.of())
+            .mcpScopes(List.of())
+            .skills(List.of())
+            .sandboxEnabled(false)
+            .executionInputs(
+                com.donts.backend.agent.application.sandbox.dto.ExecutionInputs.empty())
+            .build();
+    var middleware = middleware(snapshot);
+    try (var harness =
+        HarnessFactory.agent(
+            model((messages, tools) -> text()),
+            new InMemoryAgentStateStore(),
+            restricted,
+            middleware,
+            snapshot)) {
+      assertThat(harness.getToolkit().getToolNames())
+          .contains("search_knowledge")
+          .doesNotContain("query_connection", "prepare_document_artifact");
+    }
+  }
+
+  @Test
+  void fixedCatalogReservesEveryAllowedToolAndRejectsHostAndLegacyPlanTools() {
+    CapabilitySnapshot snapshot = currentSnapshot();
+    var middleware = middleware(snapshot);
     var calls = new AtomicInteger();
     Set<String> allowed = new HashSet<>(currentNames());
     allowed.remove("read_execution_result");
@@ -435,11 +497,11 @@ class UnifiedHarnessTest {
                 return Flux.empty();
               })
           .blockLast();
-      verify(tasks)
+      verify(budgets)
           .reserveTool(eq(lease), eq(name), anyString(), anyString(), anyBoolean(), anyBoolean());
     }
     assertThat(calls).hasValue(allowed.size());
-    clearInvocations(tasks);
+    clearInvocations(budgets);
     for (String name : List.of("plan_enter", "plan_write", "shell", "unknown_tool")) {
       var input = new ActingInput(List.of(call(name)));
       assertThatThrownBy(
@@ -447,14 +509,22 @@ class UnifiedHarnessTest {
           .isInstanceOf(IllegalStateException.class)
           .hasMessage("Tool ACL denied");
     }
-    verifyNoInteractions(tasks);
+    verifyNoInteractions(budgets);
   }
 
   @Test
   void lostLeaseCancelsBeforeReservingOrExecutingAnyTool() {
     var middleware =
         new TaskExecutionMiddleware(
-            tasks, lease, () -> false, Schedulers.immediate(), mock(PersonalMemoryStore.class));
+            budgets,
+            history,
+            lease,
+            policy,
+            currentSnapshot(),
+            () -> false,
+            Schedulers.immediate(),
+            mock(PersonalMemoryStore.class),
+            Set.of());
     var dispatched = new java.util.concurrent.atomic.AtomicBoolean();
     var input = new ActingInput(List.of(call("search_knowledge")));
     var context = RuntimeContext.builder().userId("owner").sessionId("run").build();
@@ -472,35 +542,26 @@ class UnifiedHarnessTest {
                     .blockLast())
         .isInstanceOf(java.util.concurrent.CancellationException.class);
     assertThat(dispatched).isFalse();
-    verifyNoInteractions(tasks);
+    verifyNoInteractions(budgets);
   }
 
   @Test
   void harnessExposesExactCatalogAndVerbatimSystemPromptWithoutConnectionGrants() {
+    CapabilitySnapshot snapshot = currentSnapshot();
     var model =
         model(
             (messages, tools) -> {
               assertThat(messages.getFirst().getTextContent())
-                  .isEqualTo(
-                      com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt
-                          .PERSONAL_AGENT_V2
-                          .text());
+                  .contains(AgentPrompt.PERSONAL_AGENT_V2.text());
               assertThat(tools)
                   .extracting(ToolSchema::getName)
                   .containsExactlyInAnyOrderElementsOf(currentNames());
               return text();
             });
-    var middleware =
-        new TaskExecutionMiddleware(
-            tasks,
-            lease,
-            () -> true,
-            Schedulers.immediate(),
-            org.mockito.Mockito.mock(
-                com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
+    var middleware = middleware(snapshot);
     try (var harness =
         HarnessFactory.agent(
-            model, new InMemoryAgentStateStore(), toolkit(), middleware, currentNames(), WRITES)) {
+            model, new InMemoryAgentStateStore(), toolkit(), middleware, snapshot)) {
       assertThat(AgentToolCatalog.ALL_NAMES)
           .containsAll(currentNames())
           .containsAll(TavilyOperation.NAMES);
@@ -518,30 +579,20 @@ class UnifiedHarnessTest {
     assertThatThrownBy(
             () ->
                 HarnessFactory.agent(
-                    model,
-                    new InMemoryAgentStateStore(),
-                    missing,
-                    middleware,
-                    currentNames(),
-                    WRITES))
+                    model, new InMemoryAgentStateStore(), missing, middleware, snapshot))
         .isInstanceOf(IllegalStateException.class);
     Toolkit extra = toolkit();
-    extra.registerTool(
-        new io.agentscope.core.tool.SchemaOnlyTool("shell", "denied", Map.of("type", "object")));
+    extra.registerTool(new SchemaOnlyTool("shell", "denied", Map.of("type", "object")));
     assertThatThrownBy(
             () ->
                 HarnessFactory.agent(
-                    model,
-                    new InMemoryAgentStateStore(),
-                    extra,
-                    middleware,
-                    currentNames(),
-                    WRITES))
+                    model, new InMemoryAgentStateStore(), extra, middleware, snapshot))
         .isInstanceOf(IllegalStateException.class);
   }
 
   @Test
   void allWritesSuspendForProductApprovalBeforeAnyToolExecutes() {
+    CapabilitySnapshot snapshot = currentSnapshot();
     for (String name : WRITES) {
       Model model =
           model(
@@ -550,22 +601,10 @@ class UnifiedHarnessTest {
                       .content(List.of(call(name)))
                       .finishReason("tool_calls")
                       .build());
-      var middleware =
-          new TaskExecutionMiddleware(
-              tasks,
-              lease,
-              () -> true,
-              Schedulers.immediate(),
-              org.mockito.Mockito.mock(
-                  com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
+      var middleware = middleware(snapshot);
       try (var harness =
           HarnessFactory.agent(
-              model,
-              new InMemoryAgentStateStore(),
-              toolkit(),
-              middleware,
-              currentNames(),
-              WRITES)) {
+              model, new InMemoryAgentStateStore(), toolkit(), middleware, snapshot)) {
         var events =
             harness
                 .streamEvents(
@@ -580,6 +619,7 @@ class UnifiedHarnessTest {
 
   @Test
   void readToolsExecuteWithoutConfirmation() {
+    CapabilitySnapshot snapshot = currentSnapshot();
     var calls = new AtomicInteger();
     when(search.search(eq("owner"), any())).thenReturn(List.of());
     Model model =
@@ -598,17 +638,10 @@ class UnifiedHarnessTest {
                         .finishReason("tool_calls")
                         .build()
                     : text());
-    var middleware =
-        new TaskExecutionMiddleware(
-            tasks,
-            lease,
-            () -> true,
-            Schedulers.immediate(),
-            org.mockito.Mockito.mock(
-                com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
+    var middleware = middleware(snapshot);
     try (var harness =
         HarnessFactory.agent(
-            model, new InMemoryAgentStateStore(), toolkit(), middleware, currentNames(), WRITES)) {
+            model, new InMemoryAgentStateStore(), toolkit(), middleware, snapshot)) {
       var events =
           harness
               .streamEvents("目标", RuntimeContext.builder().userId("owner").sessionId("run").build())
@@ -622,25 +655,7 @@ class UnifiedHarnessTest {
   }
 
   @Test
-  void stoppedCandidateReturnsIncompleteOutcomeWithTheFinalExplanation() {
-    var properties = new AgentModelProperties();
-    var current = lease.toBuilder().modelVersion("fixture-version").build();
-    when(tasks.snapshot("owner", "conversation"))
-        .thenReturn(
-            new ConversationSnapshot(
-                null, List.of(TaskView.builder().id("task").materials(List.of()).build()), 0));
-    when(tasks.fenced(eq(current), any()))
-        .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(1)).get());
-    var docs = mock(DocumentCandidates.class);
-    when(docs.settlement(current))
-        .thenReturn(
-            new com.donts.backend.agent.application.content.dto.CandidateSettlement(
-                "incomplete", "候选已停止"));
-    var candidate = currentCandidateTools(docs);
-    var artifact = ArtifactFixtures.tools();
-    when(artifact.settlement(current))
-        .thenReturn(
-            new com.donts.backend.agent.application.content.dto.CandidateSettlement("clear", null));
+  void awaitingDecisionDeliveryCheckReturnsPausedForDecision() {
     var factory = mock(AgentModelFactory.class);
     when(factory.createBound(any())).thenReturn(model((messages, tools) -> text()));
     var memory = mock(PersonalMemoryStore.class);
@@ -649,54 +664,32 @@ class UnifiedHarnessTest {
         engine(
             factory,
             mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
-            currentCapabilities(),
             memory,
-            candidate,
-            artifact);
-    AgentExecutionOutcome outcome = engine.execute(current, ignored -> {}, () -> true);
-    assertThat(outcome.goalSatisfied()).isFalse();
-    assertThat(outcome.answer()).isEqualTo("统一回答");
-    assertThat(outcome.blocker()).isEqualTo("document_candidate_pending");
+            currentCandidateTools(),
+            ArtifactFixtures.tools());
+    EngineRunResult outcome =
+        engine.execute(
+            runInput(currentSnapshot()),
+            textOnlySink(ignored -> {}),
+            () -> true,
+            () ->
+                new DeliveryAssessment(
+                    DeliveryVerdict.AWAITING_DECISION, List.of(), "统一回答", null, null));
+    assertThat(outcome).isInstanceOf(EngineRunResult.PausedForDecision.class);
   }
 
-  @org.junit.jupiter.params.ParameterizedTest
-  @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
-  void readyCandidateGetsAtMostOneSystemCorrectionBeforeIncompleteOutcome(boolean artifactPending) {
-    var properties = new AgentModelProperties();
-    var current = lease.toBuilder().modelVersion("fixture-version").build();
-    when(tasks.snapshot("owner", "conversation"))
-        .thenReturn(
-            new ConversationSnapshot(
-                null, List.of(TaskView.builder().id("task").materials(List.of()).build()), 0));
-    when(tasks.fenced(eq(current), any()))
-        .thenAnswer(invocation -> ((Supplier<?>) invocation.getArgument(1)).get());
-    var docs = mock(DocumentCandidates.class);
-    var pending =
-        new com.donts.backend.agent.application.content.dto.CandidateSettlement(
-            "needs_approval", "仍需批准");
-    if (!artifactPending) {
-      when(docs.settlement(current)).thenReturn(pending);
-    } else {
-      when(docs.settlement(current))
-          .thenReturn(
-              new com.donts.backend.agent.application.content.dto.CandidateSettlement(
-                  "clear", null));
-    }
-    var candidate = currentCandidateTools(docs);
-    var artifact = ArtifactFixtures.tools();
-    if (artifactPending) {
-      when(artifact.settlement(current)).thenReturn(pending);
-    }
+  @Test
+  void needsWorkDeliveryCheckGetsAtMostOneSystemCorrectionBeforeReturningCandidateAnswer() {
     var requests = new AtomicInteger();
     var factory = mock(AgentModelFactory.class);
+    String retryHint = "请调用 apply_document_candidate 提交修改。";
     when(factory.createBound(any()))
         .thenReturn(
             model(
                 (messages, tools) -> {
                   if (requests.incrementAndGet() == 2) {
                     assertThat(messages.getLast().getRole()).isEqualTo(MsgRole.SYSTEM);
-                    assertThat(messages.getLast().getTextContent())
-                        .isEqualTo(AgentPrompt.SETTLEMENT_FEEDBACK.text());
+                    assertThat(messages.getLast().getTextContent()).isEqualTo(retryHint);
                   }
                   return text();
                 }));
@@ -706,27 +699,29 @@ class UnifiedHarnessTest {
         engine(
             factory,
             mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
-            currentCapabilities(),
             memory,
-            candidate,
-            artifact);
-    AgentExecutionOutcome outcome = engine.execute(current, ignored -> {}, () -> true);
+            currentCandidateTools(),
+            ArtifactFixtures.tools());
+    EngineRunResult outcome =
+        engine.execute(
+            runInput(currentSnapshot()),
+            textOnlySink(ignored -> {}),
+            () -> true,
+            () ->
+                new DeliveryAssessment(
+                    DeliveryVerdict.NEEDS_WORK,
+                    List.of(),
+                    "统一回答",
+                    retryHint,
+                    "document_candidate_pending"));
     assertThat(requests).hasValue(2);
-    verify(tasks, times(1)).retryAnswer(current);
-    assertThat(outcome.goalSatisfied()).isFalse();
-    assertThat(outcome.answer()).isEqualTo("统一回答");
+    verify(streams, times(1)).retryAnswer(lease);
+    assertThat(outcome).isInstanceOf(EngineRunResult.Completed.class);
+    assertThat(((EngineRunResult.Completed) outcome).candidateAnswer()).isEqualTo("统一回答");
   }
 
   @Test
   void directModelAnswerUsesOneRequest() {
-    var current = lease.toBuilder().modelVersion("fixture-version").build();
-    when(tasks.snapshot("owner", "conversation"))
-        .thenReturn(
-            new ConversationSnapshot(
-                null, List.of(TaskView.builder().id("task").materials(List.of()).build()), 0));
-    doAnswer(invocation -> ((Supplier<?>) invocation.getArgument(1)).get())
-        .when(tasks)
-        .fenced(eq(current), any());
     var count = new AtomicInteger();
     var factory = mock(AgentModelFactory.class);
     when(factory.createBound(any()))
@@ -745,14 +740,19 @@ class UnifiedHarnessTest {
         engine(
             factory,
             mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
-            currentCapabilities(),
             memory,
             currentCandidateTools(),
             currentArtifactTools());
-    assertThat(engine.execute(current, ignored -> {}, () -> true).answer()).isEqualTo("统一回答");
+    EngineRunResult result =
+        engine.execute(
+            runInput(currentSnapshot()),
+            textOnlySink(ignored -> {}),
+            () -> true,
+            CurrentEngineFixtures.completeDelivery());
+    assertThat(((EngineRunResult.Completed) result).candidateAnswer()).isEqualTo("统一回答");
     assertThat(count).hasValue(1);
     assertThat(
-            mockingDetails(tasks).getInvocations().stream()
+            mockingDetails(history).getInvocations().stream()
                 .filter(invocation -> invocation.getMethod().getName().equals("progress"))
                 .map(invocation -> invocation.getArgument(1, String.class)))
         .contains("model");
@@ -760,28 +760,19 @@ class UnifiedHarnessTest {
 
   @Test
   void nativeToolPreparationIsVisibleBeforeTheActingBudgetIsReserved() {
-    var properties = new AgentModelProperties();
-    var current = lease.toBuilder().modelVersion("fixture-version").build();
-    when(tasks.snapshot("owner", "conversation"))
-        .thenReturn(
-            new ConversationSnapshot(
-                null, List.of(TaskView.builder().id("task").materials(List.of()).build()), 0));
-    doAnswer(invocation -> ((Supplier<?>) invocation.getArgument(1)).get())
-        .when(tasks)
-        .fenced(eq(current), any());
     when(search.search(anyString(), any())).thenReturn(List.of());
     doAnswer(
             invocation -> {
               assertThat(
-                      mockingDetails(tasks).getInvocations().stream()
+                      mockingDetails(history).getInvocations().stream()
                           .filter(call -> call.getMethod().getName().equals("progress"))
                           .map(call -> call.getArgument(1, String.class)))
                   .contains("preparing:search_knowledge");
               return null;
             })
-        .when(tasks)
+        .when(budgets)
         .reserveTool(
-            eq(current),
+            eq(lease),
             eq("search_knowledge"),
             anyString(),
             anyString(),
@@ -812,14 +803,19 @@ class UnifiedHarnessTest {
         engine(
             factory,
             mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
-            currentCapabilities(),
             memory,
             currentCandidateTools(),
             currentArtifactTools());
-    assertThat(engine.execute(current, ignored -> {}, () -> true).answer()).isEqualTo("统一回答");
-    verify(tasks)
+    EngineRunResult result =
+        engine.execute(
+            runInput(currentSnapshot()),
+            textOnlySink(ignored -> {}),
+            () -> true,
+            CurrentEngineFixtures.completeDelivery());
+    assertThat(((EngineRunResult.Completed) result).candidateAnswer()).isEqualTo("统一回答");
+    verify(budgets)
         .reserveTool(
-            eq(current),
+            eq(lease),
             eq("search_knowledge"),
             anyString(),
             anyString(),
@@ -828,90 +824,8 @@ class UnifiedHarnessTest {
   }
 
   @Test
-  void thinkingDeltasPrecedeAnswerAndNeverReachAnswerCallback() {
-    var properties = new AgentModelProperties();
-    var current = lease.toBuilder().modelVersion("fixture-version").build();
-    when(tasks.snapshot("owner", "conversation"))
-        .thenReturn(
-            new ConversationSnapshot(
-                null, List.of(TaskView.builder().id("task").materials(List.of()).build()), 0));
-    doAnswer(invocation -> ((Supplier<?>) invocation.getArgument(1)).get())
-        .when(tasks)
-        .fenced(eq(current), any());
-    var observed = new ArrayList<String>();
-    doAnswer(
-            invocation -> {
-              observed.add("thinking_delta:" + invocation.getArgument(1));
-              return null;
-            })
-        .when(tasks)
-        .thinking(eq(current), anyString());
-    var factory = mock(AgentModelFactory.class);
-    Model scripted =
-        new Model() {
-          public String getModelName() {
-            return "deterministic";
-          }
-
-          public Flux<ChatResponse> stream(
-              List<Msg> messages, List<ToolSchema> tools, GenerateOptions options) {
-            return Flux.just(
-                ChatResponse.builder()
-                    .content(List.of(ThinkingBlock.builder().thinking("先思考").build()))
-                    .build(),
-                ChatResponse.builder()
-                    .content(List.of(ThinkingBlock.builder().thinking("再检查").build()))
-                    .build(),
-                text());
-          }
-        };
-    when(factory.createBound(any())).thenReturn(scripted);
-    var memory = mock(PersonalMemoryStore.class);
-    when(memory.context("owner")).thenReturn("");
-    var engine =
-        engine(
-            factory,
-            mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
-            currentCapabilities(),
-            memory,
-            currentCandidateTools(),
-            currentArtifactTools());
-    var answerDeltas = new StringBuilder();
-    String answer =
-        engine
-            .execute(
-                current,
-                text -> {
-                  observed.add("message_delta:" + text);
-                  answerDeltas.append(text);
-                },
-                () -> true)
-            .answer();
-    assertThat(observed)
-        .containsExactly("thinking_delta:先思考", "thinking_delta:再检查", "message_delta:统一回答");
-    assertThat(answer).isEqualTo("统一回答");
-    assertThat(answerDeltas.toString()).isEqualTo("统一回答");
-  }
-
-  @Test
   void nativeSdkLoopSendsThinkingAndTextThroughTheOrderedStreamSink() {
-    var properties = new AgentModelProperties();
-    var current = lease.toBuilder().modelVersion("fixture-version").build();
-    when(tasks.snapshot("owner", "conversation"))
-        .thenReturn(
-            new ConversationSnapshot(
-                null, List.of(TaskView.builder().id("task").materials(List.of()).build()), 0));
-    doAnswer(invocation -> ((Supplier<?>) invocation.getArgument(1)).get())
-        .when(tasks)
-        .fenced(eq(current), any());
     var observed = new ArrayList<String>();
-    doAnswer(
-            invocation -> {
-              observed.add("thinking_delta:" + invocation.getArgument(1));
-              return null;
-            })
-        .when(tasks)
-        .thinking(eq(current), anyString());
     var factory = mock(AgentModelFactory.class);
     Model scripted =
         new Model() {
@@ -938,36 +852,37 @@ class UnifiedHarnessTest {
         engine(
             factory,
             mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
-            currentCapabilities(),
             memory,
             currentCandidateTools(),
             currentArtifactTools());
     var answerDeltas = new StringBuilder();
-    String answer =
-        engine
-            .execute(
-                current,
-                new com.donts.backend.agent.application.task.port.StreamSink() {
-                  public void accept(String text) {
-                    observed.add("message_delta:" + text);
-                    answerDeltas.append(text);
-                  }
+    EngineRunResult result =
+        engine.execute(
+            runInput(currentSnapshot()),
+            new StreamSink() {
+              @Override
+              public void accept(String text) {
+                observed.add("message_delta:" + text);
+                answerDeltas.append(text);
+              }
 
-                  public void thinking(String text) {
-                    observed.add("thinking_delta:" + text);
-                  }
+              @Override
+              public void thinking(String text) {
+                observed.add("thinking_delta:" + text);
+              }
 
-                  public void boundary() {
-                    observed.add("boundary");
-                  }
-                },
-                () -> true)
-            .answer();
+              @Override
+              public void boundary() {
+                observed.add("boundary");
+              }
+            },
+            () -> true,
+            CurrentEngineFixtures.completeDelivery());
     assertThat(observed).contains("boundary");
     assertThat(observed.stream().filter(value -> !value.equals("boundary")).toList())
         .containsExactly("thinking_delta:先思考", "thinking_delta:再检查", "message_delta:统一回答");
-    verify(tasks, never()).thinking(eq(current), anyString());
-    assertThat(answer).isEqualTo("统一回答");
+    verify(streams, never()).thinking(eq(lease), anyString());
+    assertThat(((EngineRunResult.Completed) result).candidateAnswer()).isEqualTo("统一回答");
     assertThat(answerDeltas.toString()).isEqualTo("统一回答");
   }
 
@@ -979,15 +894,7 @@ class UnifiedHarnessTest {
 
   @Test
   void nativeReasoningSummaryBecomesAThinkingEvent() {
-    var properties = new AgentModelProperties();
-    var current = lease.toBuilder().modelVersion("fixture-version").build();
-    when(tasks.snapshot("owner", "conversation"))
-        .thenReturn(
-            new ConversationSnapshot(
-                null, List.of(TaskView.builder().id("task").materials(List.of()).build()), 0));
-    doAnswer(invocation -> ((Supplier<?>) invocation.getArgument(1)).get())
-        .when(tasks)
-        .fenced(eq(current), any());
+    var thinking = new ArrayList<String>();
     var factory = mock(AgentModelFactory.class);
     when(factory.createBound(any()))
         .thenReturn(
@@ -1006,11 +913,27 @@ class UnifiedHarnessTest {
         engine(
             factory,
             mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
-            currentCapabilities(),
             memory,
             currentCandidateTools(),
             currentArtifactTools());
-    assertThat(engine.execute(current, ignored -> {}, () -> true).answer()).isEqualTo("统一回答");
-    verify(tasks).thinking(current, "先看材料");
+    EngineRunResult result =
+        engine.execute(
+            runInput(currentSnapshot()),
+            new StreamSink() {
+              @Override
+              public void accept(String text) {}
+
+              @Override
+              public void thinking(String text) {
+                thinking.add(text);
+              }
+
+              @Override
+              public void boundary() {}
+            },
+            () -> true,
+            CurrentEngineFixtures.completeDelivery());
+    assertThat(((EngineRunResult.Completed) result).candidateAnswer()).isEqualTo("统一回答");
+    assertThat(thinking).containsExactly("先看材料");
   }
 }

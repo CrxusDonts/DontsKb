@@ -5,6 +5,7 @@ import type {
   WorkspaceFileEntry,
   WorkspaceInputAssetItem,
   WorkspaceOutputItem,
+  WorkspaceTab,
   WorkspaceTaskData,
 } from './workspace-types';
 
@@ -37,9 +38,19 @@ export function isPrimaryDeliverableOutput(item: {
 export function buildWorkspaceTaskData(task: PersonalTask, detail?: TaskWorkspaceApiData | null): WorkspaceTaskData {
   const materials = task.materials ?? [];
   const proposals = task.proposals ?? [];
+  const deliveries = task.deliveries ?? [];
   const outputMap = new Map<string, WorkspaceOutputItem>();
+  const deliveryStatusByOutput = new Map<string, BackendComponents['schemas']['AgentDeliveryItem']['status']>();
+  for (const item of deliveries) {
+    if (item.ref?.refType === 'output') {
+      deliveryStatusByOutput.set(item.ref.outputId, item.status);
+      if (item.ref.relativePath) deliveryStatusByOutput.set(`path:${item.ref.relativePath}`, item.status);
+    }
+  }
 
   const ingestOutput = (raw: BackendComponents['schemas']['AgentWorkspaceOutput']) => {
+    const deliveryStatus =
+      deliveryStatusByOutput.get(raw.id) ?? deliveryStatusByOutput.get(`path:${raw.relativePath}`);
     outputMap.set(raw.relativePath, {
       id: raw.id,
       taskId: task.id,
@@ -52,6 +63,9 @@ export function buildWorkspaceTaskData(task: PersonalTask, detail?: TaskWorkspac
       sha256: raw.sha256,
       assetId: raw.assetId,
       sourceKind: raw.sourceKind,
+      version: raw.version,
+      parentOutputId: raw.parentOutputId,
+      deliveryStatus,
       createdAt: raw.createdAt,
       updatedAt: raw.updatedAt,
     });
@@ -61,10 +75,15 @@ export function buildWorkspaceTaskData(task: PersonalTask, detail?: TaskWorkspac
   for (const item of detail?.outputs ?? []) ingestOutput(item);
 
   // All scanned/published workspace items stay in the file tree (for "文件与终端");
-  // only primary deliverables appear in the "产物" tab.
+  // primary deliverables appear in the "产物" tab with formal delivered outputs first and drafts clearly separated.
   const allOutputs = [...outputMap.values()];
   const outputs = allOutputs.filter(isPrimaryDeliverableOutput).sort((a, b) => {
-    const rank = (item: WorkspaceOutputItem) => (item.sourceKind === 'explicit' ? 0 : item.role === 'output' ? 1 : 2);
+    const rank = (item: WorkspaceOutputItem) => {
+      if (item.deliveryStatus === 'draft') return 3;
+      if (item.sourceKind === 'explicit') return 0;
+      if (item.role === 'output') return 1;
+      return 2;
+    };
     const diff = rank(a) - rank(b);
     if (diff !== 0) return diff;
     return a.relativePath.localeCompare(b.relativePath);
@@ -186,6 +205,8 @@ export function buildWorkspaceTaskData(task: PersonalTask, detail?: TaskWorkspac
         }
       : undefined,
     outputs,
+    deliveries,
+    sourceRef: task.sourceRef ?? null,
     inputAssets,
     materials: materials.map(material => ({
       id: material.id,
@@ -220,6 +241,67 @@ export function countWorkspaceItems(data: WorkspaceTaskData | null): number {
   if (!data) return 0;
   const docProposals = data.proposals.filter(item => item.kind === 'document_edit' || item.kind === 'document_create');
   return data.outputs.length + docProposals.length;
+}
+
+export interface CanvasToggleSummary {
+  kind: 'outputs' | 'review' | 'files';
+  label: '产物' | '审阅' | '文件';
+  paneTitle: '产物预览' | '变更审阅' | '文件与终端';
+  count: number;
+  defaultTab: WorkspaceTab;
+  defaultProposalId?: string | undefined;
+}
+
+export function resolveCanvasToggleSummary(
+  data: WorkspaceTaskData | null,
+  activeReviewProposalId: string | null,
+): CanvasToggleSummary | null {
+  const docProposals =
+    data?.proposals.filter(item => item.kind === 'document_edit' || item.kind === 'document_create') ?? [];
+  const outputsCount = data?.outputs.length ?? 0;
+  const filesCount = data?.files.length ?? 0;
+  const commandsCount = data?.commands.length ?? 0;
+
+  if (activeReviewProposalId) {
+    return {
+      kind: 'review',
+      label: '审阅',
+      paneTitle: '变更审阅',
+      count: Math.max(docProposals.length, 1),
+      defaultTab: 'outputs',
+      defaultProposalId: activeReviewProposalId,
+    };
+  }
+  if (!data || !taskHasWorkspaceContent(data)) return null;
+
+  if (outputsCount > 0) {
+    return {
+      kind: 'outputs',
+      label: '产物',
+      paneTitle: '产物预览',
+      count: outputsCount + docProposals.length,
+      defaultTab: 'outputs',
+    };
+  }
+  if (docProposals.length > 0) {
+    const preferred = docProposals.find(item => item.status === 'pending') ?? docProposals[0];
+    return {
+      kind: 'review',
+      label: '审阅',
+      paneTitle: '变更审阅',
+      count: docProposals.length,
+      defaultTab: 'outputs',
+      defaultProposalId: preferred?.id,
+    };
+  }
+
+  return {
+    kind: 'files',
+    label: '文件',
+    paneTitle: '文件与终端',
+    count: filesCount > 0 ? filesCount : commandsCount,
+    defaultTab: filesCount > 0 ? 'files' : commandsCount > 0 ? 'terminal' : 'files',
+  };
 }
 
 export function computeAutoOpenSignature(tasks: WorkspaceTaskData[]): string | null {

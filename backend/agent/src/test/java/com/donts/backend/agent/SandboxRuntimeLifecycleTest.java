@@ -7,7 +7,7 @@ import static org.mockito.Mockito.*;
 import com.donts.backend.agent.application.sandbox.*;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.SandboxStore;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.infrastructure.sandbox.*;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bExecutionSession;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bRuntime;
@@ -23,8 +23,7 @@ class SandboxRuntimeLifecycleTest {
     SandboxRuns runs = mock(SandboxRuns.class);
     E2bRuntime runtime = mock(E2bRuntime.class);
     SandboxStateVault vault = mock(SandboxStateVault.class);
-    ExecutionLease lease =
-        ExecutionLease.builder().ownerId("owner").taskId("task").runId("run").build();
+    RunLease lease = RunLease.builder().ownerId("owner").taskId("task").runId("run").build();
     SandboxRun previous =
         SandboxRun.builder()
             .credentialVersion("version")
@@ -52,8 +51,7 @@ class SandboxRuntimeLifecycleTest {
     SandboxRuns runs = mock(SandboxRuns.class);
     E2bRuntime runtime = mock(E2bRuntime.class);
     SandboxStateVault vault = mock(SandboxStateVault.class);
-    ExecutionLease lease =
-        ExecutionLease.builder().ownerId("owner").taskId("task").runId("run").build();
+    RunLease lease = RunLease.builder().ownerId("owner").taskId("task").runId("run").build();
     Instant deadline = Instant.now().plusSeconds(300);
     SandboxRun firstRun = creatingRun("run-1", "op-1", deadline);
     SandboxRun secondRun = creatingRun("run-2", "op-2", deadline);
@@ -96,8 +94,7 @@ class SandboxRuntimeLifecycleTest {
 
   @Test
   void postSendSocketExceptionRetriesOnlyWhenSettleAndCloseConfirmsClosed() throws Exception {
-    ExecutionLease lease =
-        ExecutionLease.builder().ownerId("owner").taskId("task").runId("run").build();
+    RunLease lease = RunLease.builder().ownerId("owner").taskId("task").runId("run").build();
     Instant deadline = Instant.now().plusSeconds(300);
 
     // Case 1: settleAndClose confirms closed -> retries and succeeds on second attempt
@@ -158,8 +155,7 @@ class SandboxRuntimeLifecycleTest {
     SandboxRuns runs = mock(SandboxRuns.class);
     E2bRuntime runtime = mock(E2bRuntime.class);
     SandboxStateVault vault = mock(SandboxStateVault.class);
-    ExecutionLease lease =
-        ExecutionLease.builder().ownerId("owner").taskId("task").runId("run").build();
+    RunLease lease = RunLease.builder().ownerId("owner").taskId("task").runId("run").build();
     Instant deadline = Instant.now().plusSeconds(300);
 
     SandboxRun handoffRun =

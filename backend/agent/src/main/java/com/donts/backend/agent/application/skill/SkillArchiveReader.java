@@ -4,6 +4,7 @@ import com.donts.backend.agent.application.skill.dto.AgentSkillFileInput;
 import com.donts.backend.agent.application.skill.dto.AgentSkillSourceKind;
 import com.donts.backend.agent.application.skill.dto.DiscoveredArchiveSkill;
 import com.donts.backend.agent.application.skill.dto.ParsedSkillDocument;
+import com.donts.backend.agent.application.skill.port.SkillMarkdownParser;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.io.ByteArrayOutputStream;
@@ -46,9 +47,10 @@ public final class SkillArchiveReader {
    *
    * @param filename 上传原始文件名
    * @param bytes 上传原始字节
+   * @param parser 技能 Markdown frontmatter 解析端口
    * @return 解析结果与来源类型
    */
-  public static ImportedSkill read(String filename, byte[] bytes) {
+  public static ImportedSkill read(String filename, byte[] bytes, SkillMarkdownParser parser) {
     if (bytes == null || bytes.length == 0) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
@@ -58,7 +60,7 @@ public final class SkillArchiveReader {
     String cleanName = sanitizeFilename(filename);
     String lower = cleanName.toLowerCase(Locale.ROOT);
     if (lower.endsWith(".zip")) {
-      List<DiscoveredArchiveSkill> discovered = discoverSkillsFromZip(bytes, null, true);
+      List<DiscoveredArchiveSkill> discovered = discoverSkillsFromZip(bytes, null, true, parser);
       if (discovered.size() != 1) {
         throw new BusinessException(ErrorCode.INVALID_INPUT);
       }
@@ -70,7 +72,7 @@ public final class SkillArchiveReader {
         throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
       }
       String content = SkillContentValidator.decodeUtf8Strict(bytes);
-      ParsedSkillDocument parsed = SkillContentValidator.validate(content, List.of());
+      ParsedSkillDocument parsed = SkillContentValidator.validate(content, List.of(), parser);
       return new ImportedSkill(AgentSkillSourceKind.UPLOAD_MD, cleanName, parsed);
     }
     throw new BusinessException(ErrorCode.INVALID_INPUT);
@@ -82,11 +84,15 @@ public final class SkillArchiveReader {
    * @param bytes ZIP 原始字节
    * @param subpathFilter 可选子目录过滤（例如 "skills/diagram-design"）；为空时扫描整个归档
    * @param skipUnsupportedFiles 为 true 时自动忽略技能目录内的二进制、隐藏或不支持扩展名文件
+   * @param parser 技能 Markdown frontmatter 解析端口
    * @return 校验通过的技能列表（按目录路径确定性排序）
    */
   public static List<DiscoveredArchiveSkill> discoverSkillsFromZip(
-      byte[] bytes, String subpathFilter, boolean skipUnsupportedFiles) {
-    return discoverSkillsFromZip(bytes, subpathFilter, skipUnsupportedFiles, false);
+      byte[] bytes,
+      String subpathFilter,
+      boolean skipUnsupportedFiles,
+      SkillMarkdownParser parser) {
+    return discoverSkillsFromZip(bytes, subpathFilter, skipUnsupportedFiles, false, parser);
   }
 
   /**
@@ -96,10 +102,15 @@ public final class SkillArchiveReader {
    * @param subpathFilter 可选子目录或精确技能目录路径
    * @param skipUnsupportedFiles 为 true 时自动忽略技能目录内的二进制、隐藏或不支持扩展名文件
    * @param exactRootMatch 为 true 时仅提取与 subpathFilter 精确相等的单一技能目录，不触发其他目录解压
+   * @param parser 技能 Markdown frontmatter 解析端口
    * @return 校验通过的技能列表（按目录路径确定性排序）
    */
   public static List<DiscoveredArchiveSkill> discoverSkillsFromZip(
-      byte[] bytes, String subpathFilter, boolean skipUnsupportedFiles, boolean exactRootMatch) {
+      byte[] bytes,
+      String subpathFilter,
+      boolean skipUnsupportedFiles,
+      boolean exactRootMatch,
+      SkillMarkdownParser parser) {
     if (bytes == null || bytes.length == 0) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
@@ -130,7 +141,7 @@ public final class SkillArchiveReader {
       }
       Map<String, List<EntryWithRelPath>> grouped = groupEntriesBySkillRoot(normalized, allRoots);
       return extractDiscoveredSkills(
-          zipFile, matchedRoots, grouped, normalizedFilter, skipUnsupportedFiles);
+          zipFile, matchedRoots, grouped, normalizedFilter, skipUnsupportedFiles, parser);
     } catch (BusinessException expected) {
       throw expected;
     } catch (IOException | IllegalArgumentException invalid) {
@@ -242,7 +253,8 @@ public final class SkillArchiveReader {
       List<String> matchedRoots,
       Map<String, List<EntryWithRelPath>> grouped,
       String normalizedFilter,
-      boolean skipUnsupportedFiles)
+      boolean skipUnsupportedFiles,
+      SkillMarkdownParser parser)
       throws IOException {
     List<DiscoveredArchiveSkill> results = new ArrayList<>();
     long[] archiveExtracted = new long[] {0L};
@@ -252,7 +264,8 @@ public final class SkillArchiveReader {
       List<EntryWithRelPath> entries = grouped.get(root);
       try {
         DiscoveredArchiveSkill skill =
-            extractSingleSkill(zipFile, root, entries, archiveExtracted, skipUnsupportedFiles);
+            extractSingleSkill(
+                zipFile, root, entries, archiveExtracted, skipUnsupportedFiles, parser);
         results.add(skill);
       } catch (BusinessException failure) {
         if (!allowSkippingBrokenFixture || failure.getCode() == ErrorCode.PAYLOAD_TOO_LARGE) {
@@ -272,7 +285,8 @@ public final class SkillArchiveReader {
       String root,
       List<EntryWithRelPath> entries,
       long[] archiveExtracted,
-      boolean skipUnsupportedFiles)
+      boolean skipUnsupportedFiles,
+      SkillMarkdownParser parser)
       throws IOException {
     String skillMd = null;
     List<AgentSkillFileInput> attached = new ArrayList<>();
@@ -313,7 +327,7 @@ public final class SkillArchiveReader {
     if (skillMd == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    ParsedSkillDocument validated = SkillContentValidator.validate(skillMd, attached);
+    ParsedSkillDocument validated = SkillContentValidator.validate(skillMd, attached, parser);
     long totalBytes = SkillContentValidator.totalBytes(validated);
     return new DiscoveredArchiveSkill(root, validated, skippedCount, totalBytes);
   }

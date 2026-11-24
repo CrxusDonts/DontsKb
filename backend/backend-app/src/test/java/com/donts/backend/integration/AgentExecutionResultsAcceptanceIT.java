@@ -2,11 +2,13 @@ package com.donts.backend.integration;
 
 import static org.assertj.core.api.Assertions.*;
 
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.material.ExecutionResults;
 import com.donts.backend.agent.application.model.dto.ModelView;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
+import com.donts.backend.agent.application.task.dto.EnqueueTaskCommand;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
-import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import com.donts.backend.identity.api.IdentityApi;
 import java.nio.charset.StandardCharsets;
@@ -23,6 +25,7 @@ import org.springframework.test.context.DynamicPropertySource;
     properties = {"backend.agent.worker-enabled=false", "backend.asset.enabled=true"})
 class AgentExecutionResultsAcceptanceIT {
   @Autowired TaskStore tasks;
+  @Autowired ConversationStore conversations;
   @Autowired com.donts.backend.agent.application.model.ModelProfiles modelProfiles;
   @Autowired IdentityApi identity;
   @Autowired ExecutionResults results;
@@ -78,16 +81,17 @@ class AgentExecutionResultsAcceptanceIT {
                 java.security.MessageDigest.getInstance("SHA-256")
                     .digest(token.getBytes(StandardCharsets.UTF_8)));
     var session = new SessionReference(owner, digest);
-    String conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
+    String conversation =
+        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
     var task =
         tasks.enqueue(
-            session,
-            conversation,
-            UUID.randomUUID().toString(),
-            "results",
-            TaskKind.AGENT,
-            List.of(),
-            ExecutionInputs.empty());
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(conversation)
+                .operationId(UUID.randomUUID().toString())
+                .goal("results")
+                .executionInputs(ExecutionInputs.empty())
+                .build());
     var lease = tasks.claim().orElseThrow();
     String small = "甲🙂\n".repeat(2000);
     String large = "结果🙂\n".repeat(14000);
@@ -158,8 +162,7 @@ class AgentExecutionResultsAcceptanceIT {
         .isInstanceOf(RuntimeException.class);
   }
 
-  private void realSdkProjectionAndReaderRecoverPersistedBytes(
-      com.donts.backend.agent.application.task.dto.ExecutionLease lease) throws Exception {
+  private void realSdkProjectionAndReaderRecoverPersistedBytes(RunLease lease) throws Exception {
     var captured = new java.util.concurrent.atomic.AtomicReference<String>();
     var server =
         com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
@@ -342,8 +345,7 @@ class AgentExecutionResultsAcceptanceIT {
     }
   }
 
-  private String readAll(
-      com.donts.backend.agent.application.task.dto.ExecutionLease lease, String ref) {
+  private String readAll(RunLease lease, String ref) {
     StringBuilder all = new StringBuilder();
     int offset = 0;
     while (true) {

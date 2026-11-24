@@ -2,7 +2,7 @@ package com.donts.backend.agent.application.sandbox;
 
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.SandboxCommandStore;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.common.error.*;
 import java.util.*;
@@ -29,12 +29,12 @@ public class SandboxCommands {
    * 快照准备在围栏事务外；已存在的调用直接走原账本，不以旧 before 快照覆盖当前字节。
    */
   public SandboxCommand begin(
-      ExecutionLease lease, String sandbox, String call, String hash, Runnable beforeDispatch) {
+      RunLease lease, String sandbox, String call, String hash, Runnable beforeDispatch) {
     return begin(lease, sandbox, call, hash, null, null, beforeDispatch);
   }
 
   public SandboxCommand begin(
-      ExecutionLease lease,
+      RunLease lease,
       String sandbox,
       String call,
       String hash,
@@ -50,12 +50,12 @@ public class SandboxCommands {
     return begin(lease, sandbox, call, hash, command, startedAt);
   }
 
-  public SandboxCommand begin(ExecutionLease lease, String sandbox, String call, String hash) {
+  public SandboxCommand begin(RunLease lease, String sandbox, String call, String hash) {
     return begin(lease, sandbox, call, hash, null, null);
   }
 
   public SandboxCommand begin(
-      ExecutionLease lease,
+      RunLease lease,
       String sandbox,
       String call,
       String hash,
@@ -92,7 +92,7 @@ public class SandboxCommands {
         });
   }
 
-  public void finish(ExecutionLease lease, String sandbox, SandboxCommand received) {
+  public void finish(RunLease lease, String sandbox, SandboxCommand received) {
     SandboxCommand original =
         store
             .find(lease.ownerId(), lease.taskId(), lease.goalRevision(), received.callId())

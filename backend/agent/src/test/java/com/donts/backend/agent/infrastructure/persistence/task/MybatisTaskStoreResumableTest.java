@@ -12,9 +12,12 @@ import static org.mockito.Mockito.when;
 import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.task.dto.StreamMessagePage;
-import com.donts.backend.agent.domain.task.model.TaskKind;
+import com.donts.backend.agent.application.task.dto.TaskAdmissionQuery;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
+import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMapper;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationRow;
+import com.donts.backend.agent.infrastructure.persistence.conversation.MybatisConversationStore;
 import com.donts.backend.asset.api.AssetMaintenanceApi;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -37,7 +40,6 @@ class MybatisTaskStoreResumableTest {
     row.setGoalRevision(1);
     row.setStatus("completed");
     row.setModelId("model");
-    row.setKind("agent");
     row.setPlan("");
     row.setSandboxJson(
         "{\"status\":\"closed\",\"outcome\":\"completed\",\"resumable\":false,\"executionStatus\":\"succeeded\"}");
@@ -62,7 +64,9 @@ class MybatisTaskStoreResumableTest {
   @SuppressWarnings("unchecked")
   @Test
   void snapshotBatchFiltersStoredTemporaryIdsAndMarksOnlyLiveCheckpointsResumable() {
-    AgentMapper mapper = mock(AgentMapper.class);
+    ConversationMapper conversations = mock(ConversationMapper.class);
+    TaskMapper tasks = mock(TaskMapper.class);
+    TaskStreamMapper streams = mock(TaskStreamMapper.class);
     ConversationEvents events = mock(ConversationEvents.class);
     AssetMaintenanceApi temporaryAssets = mock(AssetMaintenanceApi.class);
     ObjectProvider<AssetMaintenanceApi> provider = mock(ObjectProvider.class);
@@ -71,15 +75,13 @@ class MybatisTaskStoreResumableTest {
     TaskRow stored = sandboxTask("t1", "tmp-stored");
     TaskRow expired = sandboxTask("t2", "tmp-expired");
     TaskRow noCheckpoint = sandboxTask("t3", null);
-    when(mapper.conversation("owner-1", "conv-1")).thenReturn(conversationRow());
-    when(mapper.tasks("conv-1")).thenReturn(List.of(stored, expired, noCheckpoint));
+    when(conversations.conversation("owner-1", "conv-1")).thenReturn(conversationRow());
+    when(tasks.tasks("conv-1")).thenReturn(List.of(stored, expired, noCheckpoint));
     when(temporaryAssets.filterStoredTemporaryIds("owner-1", List.of("tmp-stored", "tmp-expired")))
         .thenReturn(Set.of("tmp-stored"));
 
-    MybatisTaskStore store =
-        new MybatisTaskStore(
-            mapper, events, null, null, null, null, null, null, null, null, null, null, provider,
-            null);
+    MybatisConversationStore store =
+        new MybatisConversationStore(conversations, tasks, streams, events, null, provider, null);
     ConversationSnapshot snapshot = store.snapshot("owner-1", "conv-1");
 
     assertThat(snapshot.tasks()).hasSize(3);
@@ -93,19 +95,19 @@ class MybatisTaskStoreResumableTest {
   @SuppressWarnings("unchecked")
   @Test
   void snapshotTreatsMissingAssetMaintenanceBeanAsNotResumable() {
-    AgentMapper mapper = mock(AgentMapper.class);
+    ConversationMapper conversations = mock(ConversationMapper.class);
+    TaskMapper tasks = mock(TaskMapper.class);
+    TaskStreamMapper streams = mock(TaskStreamMapper.class);
     ConversationEvents events = mock(ConversationEvents.class);
     ObjectProvider<AssetMaintenanceApi> provider = mock(ObjectProvider.class);
     when(provider.getIfAvailable()).thenReturn(null);
 
     TaskRow task = sandboxTask("t1", "tmp-stored");
-    when(mapper.conversation("owner-1", "conv-1")).thenReturn(conversationRow());
-    when(mapper.tasks("conv-1")).thenReturn(List.of(task));
+    when(conversations.conversation("owner-1", "conv-1")).thenReturn(conversationRow());
+    when(tasks.tasks("conv-1")).thenReturn(List.of(task));
 
-    MybatisTaskStore store =
-        new MybatisTaskStore(
-            mapper, events, null, null, null, null, null, null, null, null, null, null, provider,
-            null);
+    MybatisConversationStore store =
+        new MybatisConversationStore(conversations, tasks, streams, events, null, provider, null);
     ConversationSnapshot snapshot = store.snapshot("owner-1", "conv-1");
 
     assertThat(snapshot.tasks().getFirst().sandbox().resumable()).isFalse();
@@ -113,7 +115,9 @@ class MybatisTaskStoreResumableTest {
 
   @Test
   void snapshotBatchesStreamMessagesAndUsesProjectedCurrentMessageId() {
-    AgentMapper mapper = mock(AgentMapper.class);
+    ConversationMapper conversations = mock(ConversationMapper.class);
+    TaskMapper tasks = mock(TaskMapper.class);
+    TaskStreamMapper streams = mock(TaskStreamMapper.class);
     ConversationEvents events = mock(ConversationEvents.class);
 
     TaskRow first = sandboxTask("t1", null);
@@ -133,18 +137,17 @@ class MybatisTaskStoreResumableTest {
             .updatedAt(now)
             .attentionJson("[]")
             .build();
-    when(mapper.conversation("owner-1", "conv-1")).thenReturn(conv);
-    when(mapper.tasks("conv-1")).thenReturn(List.of(first, second));
+    when(conversations.conversation("owner-1", "conv-1")).thenReturn(conv);
+    when(tasks.tasks("conv-1")).thenReturn(List.of(first, second));
 
     List<TaskStreamMessageRow> batched = new ArrayList<>();
     for (long ordinal = 1; ordinal <= 9; ordinal++) {
       batched.add(new TaskStreamMessageRow("t1", "m-" + ordinal, ordinal, "text-" + ordinal));
     }
-    when(mapper.streamMessageFirstPages("owner-1", List.of("t1", "t2"), 12)).thenReturn(batched);
+    when(streams.streamMessageFirstPages("owner-1", List.of("t1", "t2"), 12)).thenReturn(batched);
 
-    MybatisTaskStore store =
-        new MybatisTaskStore(
-            mapper, events, null, null, null, null, null, null, null, null, null, null, null, null);
+    MybatisConversationStore store =
+        new MybatisConversationStore(conversations, tasks, streams, events, null, null, null);
     ConversationSnapshot snapshot = store.snapshot("owner-1", "conv-1");
 
     assertThat(snapshot.tasks()).hasSize(2);
@@ -166,52 +169,79 @@ class MybatisTaskStoreResumableTest {
     assertThat(secondPage.items()).isEmpty();
     assertThat(secondPage.nextCursor()).isNull();
 
-    verify(mapper).streamMessageFirstPages("owner-1", List.of("t1", "t2"), 12);
-    verify(mapper, never()).streamMessagePage(anyString(), anyString(), anyLong(), anyLong());
-    verify(mapper, never()).openStreamMessageForGoal(anyString(), anyString(), anyLong());
+    verify(streams).streamMessageFirstPages("owner-1", List.of("t1", "t2"), 12);
+    verify(streams, never()).streamMessagePage(anyString(), anyString(), anyLong(), anyLong());
+    verify(streams, never()).openStreamMessageForGoal(anyString(), anyString(), anyLong());
   }
 
   @Test
   void eventsFirstSequenceMessagePageAndAdmittedUseLightweightConversationSequence() {
-    AgentMapper mapper = mock(AgentMapper.class);
+    ConversationMapper conversations = mock(ConversationMapper.class);
+    TaskMapper tasks = mock(TaskMapper.class);
+    TaskStreamMapper streams = mock(TaskStreamMapper.class);
     ConversationEvents events = mock(ConversationEvents.class);
-    MybatisTaskStore store =
+    MybatisConversationStore conversationStore =
+        new MybatisConversationStore(conversations, tasks, streams, events, null, null, null);
+    MybatisTaskStreamStore streamStore =
+        new MybatisTaskStreamStore(
+            streams, conversations, tasks, mock(TaskFence.class), events, null, null);
+    MybatisTaskStore taskStore =
         new MybatisTaskStore(
-            mapper, events, null, null, null, null, null, null, null, null, null, null, null, null);
+            tasks,
+            conversations,
+            streams,
+            null,
+            events,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null);
 
-    when(mapper.conversationSequence("owner-1", "conv-1")).thenReturn(5L);
-    when(mapper.first("conv-1")).thenReturn(1L);
-    when(mapper.events("conv-1", 5L)).thenReturn(List.of());
-    when(mapper.duplicate("conv-1", "op-1")).thenReturn(null);
+    when(conversations.conversationSequence("owner-1", "conv-1")).thenReturn(5L);
+    when(conversations.firstSequence("conv-1")).thenReturn(1L);
+    when(conversations.events("conv-1", 5L)).thenReturn(List.of());
+    when(tasks.duplicate("conv-1", "op-1")).thenReturn(null);
 
     TaskRow task = sandboxTask("t1", null);
-    when(mapper.task("owner-1", "t1")).thenReturn(task);
+    when(tasks.task("owner-1", "t1")).thenReturn(task);
     String cursor =
         Base64.getUrlEncoder()
             .withoutPadding()
             .encodeToString("t1.1.5.1".getBytes(StandardCharsets.UTF_8));
-    when(mapper.streamMessagePage("owner-1", "t1", 5L, 1L)).thenReturn(List.of());
+    when(streams.streamMessagePage("owner-1", "t1", 5L, 1L)).thenReturn(List.of());
 
-    assertThat(store.events("owner-1", "conv-1", 5L)).isEmpty();
-    assertThat(store.firstSequence("owner-1", "conv-1")).isEqualTo(1L);
-    assertThat(store.messagePage("owner-1", "t1", cursor).items()).isEmpty();
+    assertThat(conversationStore.events("owner-1", "conv-1", 5L)).isEmpty();
+    assertThat(conversationStore.firstSequence("owner-1", "conv-1")).isEqualTo(1L);
+    assertThat(streamStore.messagePage("owner-1", "t1", cursor).items()).isEmpty();
     assertThat(
-            store.admitted(
-                "owner-1",
-                "conv-1",
-                "op-1",
-                "goal",
-                TaskKind.AGENT,
-                List.of(),
-                ExecutionInputs.empty()))
+            taskStore.admitted(
+                TaskAdmissionQuery.builder()
+                    .ownerId("owner-1")
+                    .conversationId("conv-1")
+                    .operationId("op-1")
+                    .goal("goal")
+                    .contextIds(List.of())
+                    .executionInputs(ExecutionInputs.empty())
+                    .build()))
         .isEmpty();
 
-    when(mapper.conversationSequence("owner-1", "missing")).thenReturn(null);
-    assertThatThrownBy(() -> store.firstSequence("owner-1", "missing"))
+    when(conversations.conversationSequence("owner-1", "missing")).thenReturn(null);
+    assertThatThrownBy(() -> conversationStore.firstSequence("owner-1", "missing"))
         .isInstanceOf(BusinessException.class)
         .extracting(ex -> ((BusinessException) ex).getCode())
         .isEqualTo(ErrorCode.NOT_FOUND);
 
-    verify(mapper, never()).conversation(anyString(), anyString());
+    verify(conversations, never()).conversation(anyString(), anyString());
   }
 }

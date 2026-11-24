@@ -1,5 +1,6 @@
 import { Segmented } from '@dontskb/ui/kit/segmented';
 import { type ReactNode, useMemo, useState } from 'react';
+import type { ArtifactViewMode } from '../workspace-types';
 import { truncatePreviewText } from './file-loader';
 
 const MAX_PARSE_CHARS = 512 * 1024;
@@ -106,12 +107,22 @@ export function CsvTablePreview({
   text,
   fileName,
   headerMeta,
+  viewMode,
+  onViewModeChange,
 }: {
   text: string;
   fileName: string;
   headerMeta?: ReactNode;
+  viewMode?: ArtifactViewMode | undefined;
+  onViewModeChange?: ((mode: ArtifactViewMode) => void) | undefined;
 }) {
-  const [mode, setMode] = useState<'table' | 'source'>('table');
+  const [internalMode, setInternalMode] = useState<'table' | 'source'>('table');
+  const isControlled = viewMode !== undefined;
+  const mode: 'table' | 'source' = isControlled ? (viewMode === 'source' ? 'source' : 'table') : internalMode;
+  const setMode = (next: 'table' | 'source') => {
+    if (!isControlled) setInternalMode(next);
+    onViewModeChange?.(next === 'source' ? 'source' : 'preview');
+  };
   const parsed = useMemo(() => parseDelimitedTable(text, fileName), [text, fileName]);
   const sourceView = useMemo(() => truncatePreviewText(text), [text]);
   const truncated = parsed.truncatedRows || parsed.truncatedCols || parsed.truncatedBytes;
@@ -126,27 +137,29 @@ export function CsvTablePreview({
             {truncated ? '（已截断预览）' : ''}
           </span>
         </div>
-        <div className="shrink-0">
-          <Segmented
-            aria-label="表格显示方式"
-            size="sm"
-            value={mode}
-            onValueChange={setMode}
-            options={[
-              { value: 'table', label: '表格' },
-              { value: 'source', label: '源码' },
-            ]}
-          />
-        </div>
+        {!isControlled && (
+          <div className="shrink-0">
+            <Segmented
+              aria-label="表格显示方式"
+              size="sm"
+              value={mode}
+              onValueChange={setMode}
+              options={[
+                { value: 'table', label: '表格' },
+                { value: 'source', label: '源码' },
+              ]}
+            />
+          </div>
+        )}
       </div>
 
       {mode === 'table' ? (
         parsed.headers.length === 0 ? (
-          <p className="rounded-kb-control border border-kb-line bg-kb-surface p-4 text-xs text-kb-fg-muted">
+          <p className="rounded-kb-surface border border-kb-line bg-kb-surface p-4 text-xs text-kb-fg-muted shadow-kb-surface">
             表格内容为空。
           </p>
         ) : (
-          <div className="min-h-0 min-w-0 flex-1 overflow-auto rounded-kb-control border border-kb-line bg-kb-surface">
+          <div className="min-h-0 min-w-0 flex-1 overflow-auto rounded-kb-surface border border-kb-line bg-kb-surface shadow-kb-surface">
             <table
               aria-label={`表格预览 ${fileName}`}
               className="w-full border-collapse text-left text-xs tabular-nums"
@@ -199,7 +212,7 @@ export function CsvTablePreview({
         <pre
           aria-label="表格源码"
           tabIndex={0}
-          className="m-0 min-h-40 flex-1 overflow-auto rounded-kb-control border border-kb-line bg-kb-surface p-3.5 font-mono text-xs leading-relaxed text-kb-fg"
+          className="m-0 min-h-40 flex-1 overflow-auto rounded-kb-surface border border-kb-line bg-kb-surface p-4 font-mono text-xs leading-relaxed text-kb-fg shadow-kb-surface"
         >
           <code>{sourceView.slice}</code>
         </pre>

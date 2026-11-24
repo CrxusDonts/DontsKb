@@ -3,7 +3,6 @@ package com.donts.backend.agent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.domain.task.model.TaskSubmission;
 import com.donts.backend.agent.domain.task.service.TaskPolicy;
 import com.donts.backend.common.error.BusinessException;
@@ -12,19 +11,17 @@ import org.junit.jupiter.api.Test;
 
 class TaskPolicyTest {
   @Test
-  void taskSubmissionKeepsStableKindsAndNormalizesContextBeforeAdmission() {
+  void taskSubmissionNormalizesContextBeforeAdmission() {
     String operation = "00000000-0000-0000-0000-000000000001";
     String first = "00000000-0000-0000-0000-000000000002";
     String second = "00000000-0000-0000-0000-000000000003";
     TaskSubmission simple = TaskSubmission.normalize(operation, "  提问  ", null, null);
-    assertThat(simple.kind().getCode()).isEqualTo("agent");
     assertThat(simple.goal()).isEqualTo("提问");
     assertThat(simple.contextIds()).isEmpty();
     TaskSubmission research =
         TaskSubmission.normalize(
             operation, "研究", List.of(second, first, second), List.of(first, first));
     assertThat(research.contextIds()).containsExactly(first, second, "capture:" + first);
-    assertThat(research.kind().getCode()).isEqualTo("agent");
   }
 
   @Test
@@ -34,8 +31,7 @@ class TaskPolicyTest {
         java.util.stream.IntStream.rangeClosed(2, 7)
             .mapToObj(n -> "00000000-0000-0000-0000-%012d".formatted(n))
             .toList();
-    assertThat(TaskSubmission.normalize(operation, "统一任务", null, null).kind().getCode())
-        .isEqualTo("agent");
+    assertThat(TaskSubmission.normalize(operation, "统一任务", null, null).goal()).isEqualTo("统一任务");
     assertThat(
             TaskSubmission.normalize(operation, "统一任务", ids.subList(0, 3), ids.subList(3, 5))
                 .contextIds())
@@ -43,20 +39,6 @@ class TaskPolicyTest {
     assertThatThrownBy(
             () -> TaskSubmission.normalize(operation, "统一任务", ids.subList(0, 3), ids.subList(3, 6)))
         .isInstanceOf(BusinessException.class);
-  }
-
-  @Test
-  void rejectsOldAndAutoSubmissionsAndOnlyReadsAgentKind() {
-    assertThat(TaskKind.fromCode("agent").getCode()).isEqualTo("agent");
-    for (String kind :
-        List.of("auto", "answer", "research", "edit", "collect", "action", "unknown", "")) {
-      assertThatThrownBy(() -> TaskKind.fromCode(kind))
-          .isInstanceOfSatisfying(
-              BusinessException.class,
-              error ->
-                  assertThat(error.getCode())
-                      .isEqualTo(com.donts.backend.common.error.ErrorCode.INVALID_INPUT));
-    }
   }
 
   @Test

@@ -25,7 +25,7 @@ function assetIcon(item: WorkspaceInputAssetItem) {
   return File;
 }
 
-function InlineMaterialPreview({
+export function InlineMaterialPreview({
   taskId,
   material,
   readMaterial,

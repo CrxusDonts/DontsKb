@@ -2,12 +2,15 @@ package com.donts.backend.integration;
 
 import static org.assertj.core.api.Assertions.*;
 
-import com.donts.backend.agent.application.model.dto.ModelView;
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
+import com.donts.backend.agent.application.model.ModelProfiles;
+import com.donts.backend.agent.application.task.dto.EnqueueTaskCommand;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.TaskStreamStore;
 import com.donts.backend.agent.infrastructure.events.EventSignal;
-import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import com.donts.backend.identity.api.IdentityApi;
 import java.time.Duration;
+import java.util.Base64;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,6 +40,9 @@ class AgentStreamingStoreIT {
       new GenericContainer<>("redis:7.4.2-alpine").withExposedPorts(6379);
 
   @Autowired TaskStore tasks;
+  @Autowired ConversationStore conversations;
+  @Autowired TaskStreamStore streams;
+  @Autowired ModelProfiles modelProfiles;
   @Autowired IdentityApi identity;
   @Autowired EventSignal signal;
   @Autowired PlatformTransactionManager transactionManager;
@@ -49,6 +55,9 @@ class AgentStreamingStoreIT {
     registry.add("spring.data.redis.host", REDIS::getHost);
     registry.add("spring.data.redis.port", () -> REDIS.getMappedPort(6379));
     registry.add("spring.data.redis.password", () -> "");
+    registry.add(
+        "backend.agent.model-settings.master-keys.v1",
+        () -> Base64.getEncoder().encodeToString(new byte[32]));
   }
 
   @Test
@@ -60,17 +69,24 @@ class AgentStreamingStoreIT {
                 "stream-" + UUID.randomUUID().toString().substring(0, 12),
                 "isolated-stream-password-2026")
             .id();
-    var session = new SessionReference(owner, "a".repeat(64));
-    String conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
-    var model = new ModelView("contract", "deterministic-only", "contract-v1", true, "responses");
-    tasks.enqueue(session, conversation, UUID.randomUUID().toString(), "思考事务");
+    PersonalModelFixture.select(modelProfiles, owner);
+    var session = AgentPersistenceAcceptanceIT.activeSession(owner);
+    String conversation =
+        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+    tasks.enqueue(
+        EnqueueTaskCommand.builder()
+            .session(session)
+            .conversationId(conversation)
+            .operationId(UUID.randomUUID().toString())
+            .goal("思考事务")
+            .build());
     var lease = tasks.claim().orElseThrow();
-    long baseline = tasks.snapshot(owner, conversation).sequence();
+    long baseline = conversations.snapshot(owner, conversation).sequence();
     var transaction = new TransactionTemplate(transactionManager);
     try (var observer = signal.register(conversation)) {
       transaction.executeWithoutResult(
           status -> {
-            tasks.thinking(lease, "x".repeat(65536));
+            streams.thinking(lease, "x".repeat(65536));
             try {
               assertThat(observer.await(Duration.ZERO)).isFalse();
             } catch (InterruptedException error) {
@@ -79,10 +95,10 @@ class AgentStreamingStoreIT {
             status.setRollbackOnly();
           });
       assertThat(observer.await(Duration.ZERO)).isFalse();
-      assertThat(tasks.events(owner, conversation, baseline)).isEmpty();
+      assertThat(conversations.events(owner, conversation, baseline)).isEmpty();
       transaction.executeWithoutResult(
           status -> {
-            tasks.thinking(lease, "提交后的思考");
+            streams.thinking(lease, "提交后的思考");
             try {
               assertThat(observer.await(Duration.ZERO)).isFalse();
             } catch (InterruptedException error) {
@@ -90,7 +106,7 @@ class AgentStreamingStoreIT {
             }
           });
       assertThat(observer.await(Duration.ZERO)).isTrue();
-      assertThat(tasks.events(owner, conversation, baseline))
+      assertThat(conversations.events(owner, conversation, baseline))
           .singleElement()
           .satisfies(
               event -> {
@@ -100,7 +116,7 @@ class AgentStreamingStoreIT {
               });
       tasks.cancel(owner, lease.taskId());
       observer.await(Duration.ZERO);
-      assertThatThrownBy(() -> tasks.thinking(lease, "迟到思考"))
+      assertThatThrownBy(() -> streams.thinking(lease, "迟到思考"))
           .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
       assertThat(observer.await(Duration.ZERO)).isFalse();
     }

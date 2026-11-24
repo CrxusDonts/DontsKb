@@ -32,7 +32,7 @@ await context.addInitScript(() => {
     if (
       url.origin === location.origin &&
       method === 'POST' &&
-      /^\/api\/v1\/agent\/conversations\/[^/]+\/tasks$/.test(url.pathname)
+      /^\/api\/v1\/agent\/conversations\/[^/]+\/messages$/.test(url.pathname)
     ) {
       const body =
         typeof init?.body === 'string' ? init.body : input instanceof Request ? await input.clone().text() : '';
@@ -45,7 +45,7 @@ const page = await context.newPage();
 const errors = [];
 page.on('pageerror', failure => errors.push(failure.name));
 const requestTask = response =>
-  /\/api\/v1\/agent\/conversations\/[^/]+\/tasks$/.test(new URL(response.url()).pathname) &&
+  /\/api\/v1\/agent\/conversations\/[^/]+\/messages$/.test(new URL(response.url()).pathname) &&
   response.request().method() === 'POST';
 
 async function showConversation(id) {
@@ -104,8 +104,8 @@ try {
       page.getByRole('button', { name: '发送', exact: true }).click(),
     ]);
   }
-  assert.equal(submitted.status(), 202);
-  const submittedTask = (await submitted.json()).data;
+  assert.equal(submitted.status(), 200);
+  const submittedTask = (await submitted.json()).data.task;
   report.taskId = submittedTask.id;
   report.conversationId = submittedTask.conversationId;
   report.submission = await page.evaluate(() => JSON.parse(sessionStorage.getItem('workflow-acceptance-submission')));

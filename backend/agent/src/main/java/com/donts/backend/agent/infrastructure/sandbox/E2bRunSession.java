@@ -48,7 +48,7 @@ public final class E2bRunSession implements AutoCloseable {
   }
 
   /** 即使模型请求长时间没有工具I/O，仍按原任务围栏检查实例期限。 */
-  void startRenewal(com.donts.backend.agent.application.task.dto.ExecutionLease lease) {
+  void startRenewal(com.donts.backend.agent.application.task.dto.RunLease lease) {
     if (run.taskDeadline() == null) {
       return;
     }
@@ -72,8 +72,7 @@ public final class E2bRunSession implements AutoCloseable {
 
   /** 若本次运行干净结束且符合热保持条件，释放本地网络句柄而不终止远端实例。 */
   public boolean detachForIdle(
-      com.donts.backend.agent.application.task.dto.ExecutionLease lease,
-      java.time.Duration idleTtl) {
+      com.donts.backend.agent.application.task.dto.RunLease lease, java.time.Duration idleTtl) {
     try {
       sandbox.throwIfFailed();
     } catch (RuntimeException failed) {

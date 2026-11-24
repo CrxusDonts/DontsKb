@@ -59,6 +59,8 @@ async function setupWorkspaceFixture(page: Page, baseURL: string) {
       sha256: htmlSha,
       assetId: htmlAssetId,
       sourceKind: 'explicit',
+      version: 2,
+      parentOutputId: 'out-html-0',
       createdAt: now,
       updatedAt: now,
     },
@@ -73,6 +75,8 @@ async function setupWorkspaceFixture(page: Page, baseURL: string) {
       sha256: csvSha,
       assetId: csvAssetId,
       sourceKind: 'auto_scan',
+      version: 1,
+      parentOutputId: null,
       createdAt: now,
       updatedAt: now,
     },
@@ -106,7 +110,6 @@ async function setupWorkspaceFixture(page: Page, baseURL: string) {
     goalRevision: 1,
     status: 'waiting_confirmation',
     modelId: 'fixture',
-    kind: 'agent',
     plan: '',
     answer: '已生成交互式 HTML 报告和汇总表，并准备好文章更新提案。',
     toolCalls: 2,
@@ -115,6 +118,7 @@ async function setupWorkspaceFixture(page: Page, baseURL: string) {
     authorization: 1,
     materials: [],
     proposals: [proposal],
+    deliveries: [],
     sandbox: {
       status: 'idle',
       outcome: null,
@@ -182,18 +186,20 @@ async function setupWorkspaceFixture(page: Page, baseURL: string) {
         },
       });
     if (path === '/api/v1/agent/conversations')
-      return json([{ id: convId, title: 'Q3 销售工作台', sequence: 0, attention: [], createdAt: now, updatedAt: now }]);
+      return json([{ id: convId, title: 'Q3 销售分析', sequence: 0, attention: [], createdAt: now, updatedAt: now }]);
     if (path === `/api/v1/agent/conversations/${convId}/snapshot`)
       return json({
         conversation: {
           id: convId,
-          title: 'Q3 销售工作台',
+          title: 'Q3 销售分析',
           sequence: 0,
           attention: [],
           createdAt: now,
           updatedAt: now,
         },
+        messages: [],
         tasks: [taskPayload],
+        references: [],
         sequence: 0,
       });
     if (path === `/api/v1/agent/conversations/${convId}/events`)
@@ -274,9 +280,29 @@ async function setupWorkspaceFixture(page: Page, baseURL: string) {
         createdAt: now,
       });
     }
-    if (path === `/api/v1/agent/conversations/${convId}/tasks` && req.method() === 'POST') {
-      submissions.push(req.postDataJSON());
-      return json(taskPayload);
+    if (path === `/api/v1/agent/conversations/${convId}/messages` && req.method() === 'POST') {
+      const body = req.postDataJSON() as Record<string, unknown>;
+      submissions.push(body);
+      return json({
+        resolution: 'task_created',
+        userMessage: {
+          id: 'msg-u-1',
+          conversationId: convId,
+          role: 'user',
+          kind: 'user_input',
+          content: String(body.content ?? ''),
+          action: body.action ?? 'auto',
+          linkedTaskId: taskPayload.id,
+          targetTaskId: null,
+          targetGoalRevision: null,
+          references: [],
+          usage: null,
+          createdAt: now,
+        },
+        assistantMessage: null,
+        task: taskPayload,
+        sequence: 1,
+      });
     }
     return route.abort();
   });
@@ -292,9 +318,11 @@ test('split workspace pane: HTML sandbox isolation, CSV table, terminal logs, pr
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/agent?c=${convId}`);
 
-  // Workspace pane auto-opens on desktop because the task has outputs + pending proposal
-  const pane = page.getByRole('region', { name: '任务工作台' });
+  // Artifact canvas auto-opens on desktop because the task has deliverables
+  const pane = page.getByRole('region', { name: '产物预览' });
   await expect(pane).toBeVisible();
+  await expect(pane.locator('[data-slot="badge"]', { hasText: /^v2$/ })).toBeVisible();
+  await expect(pane.getByRole('tab', { name: 'report.html v2' })).toBeVisible();
   await expect(pane.getByText('沙箱热保持')).toHaveCount(0);
   await expect(pane.getByText('离线')).toHaveCount(0);
 
@@ -304,30 +332,36 @@ test('split workspace pane: HTML sandbox isolation, CSV table, terminal logs, pr
   await expect(iframe).toHaveAttribute('sandbox', 'allow-scripts');
   await expect(iframe).toHaveAttribute('referrerpolicy', 'no-referrer');
 
-  // Switch to Source view and back
+  // Switch to Source view from primary 44px header
   await pane.getByRole('radio', { name: '源码' }).click();
   await expect(pane.getByLabel('代码预览 report.html')).toContainText('Q3 Revenue');
 
-  // Switch output pill to CSV table preview
+  // Switch output chip in slim 36px strip to CSV table preview
   await pane.getByRole('tab', { name: /summary\.csv/ }).click();
   await expect(pane.getByRole('table', { name: '表格预览 summary.csv' })).toBeVisible();
   await expect(pane.getByRole('cell', { name: 'North' })).toBeVisible();
 
-  // Switch to Inputs tab
-  await pane.getByRole('tab', { name: /输入/ }).click();
-  await expect(pane.getByRole('region', { name: '本地上传文件' })).toContainText('summary.csv');
+  // Switch to Files tab (inputs are folded into Files, no top-level 输入 tab)
+  await pane.getByRole('tab', { name: /^文件/ }).click();
+  const filesPane = page.getByRole('region', { name: '文件与终端' });
+  await expect(filesPane).toBeVisible();
+  await expect(filesPane.getByRole('combobox', { name: '选择文件' })).toContainText('inputs/files/summary.csv');
+  await expect(filesPane.getByRole('table', { name: '表格预览 summary.csv' })).toBeVisible();
 
-  // Switch to Files & Terminal tab
-  await pane.getByRole('tab', { name: '文件与终端' }).click();
-  await expect(pane.getByText('沙箱热保持')).toBeVisible();
-  await expect(pane.getByText('离线')).toBeVisible();
-  await expect(pane.getByText('$ python analyze.py')).toBeVisible();
-  await expect(pane.getByText('exit 0')).toBeVisible();
+  // Switch to dedicated Terminal tab
+  await filesPane.getByRole('tab', { name: /^终端/ }).click();
+  await expect(filesPane.getByText('沙箱热保持')).toBeVisible();
+  await expect(filesPane.getByText('离线')).toBeVisible();
+  await expect(filesPane.getByText('$ python analyze.py')).toBeVisible();
+  await expect(filesPane.getByText('exit 0')).toBeVisible();
 
-  // Clicking proposal review in conversation portals ReviewPanel into right WorkspacePane
-  const compareBtn = page.getByRole('region', { name: '文章修改提案' }).getByRole('button', { name: '查看并确认' });
+  // Clicking proposal review in conversation portals ReviewPanel into right canvas
+  const compareBtn = page
+    .getByRole('region', { name: '文章修改提案' })
+    .getByRole('button', { name: /查看并确认|查看差异/ });
   await compareBtn.click();
-  const review = pane.getByRole('region', { name: '审阅文章', exact: true });
+  const reviewPane = page.getByRole('region', { name: '变更审阅' });
+  const review = reviewPane.getByRole('region', { name: '审阅文章', exact: true });
   await expect(review).toBeVisible();
   await review.getByRole('tab', { name: '查看差异' }).click();
   await expect(review.getByLabel('提案文字差异')).toContainText('华北营收 1200');
@@ -349,7 +383,8 @@ test('split workspace pane: HTML sandbox isolation, CSV table, terminal logs, pr
   await input.press('Enter');
   await expect.poll(() => submissions.length).toBe(1);
   expect(submissions[0]).toMatchObject({
-    goal: '继续对比 Q4 数据',
+    content: '继续对比 Q4 数据',
+    action: 'auto',
     executionInputs: { inputAssetIds: [uploadedAssetId] },
   });
 
@@ -360,9 +395,9 @@ test('split workspace pane: HTML sandbox isolation, CSV table, terminal logs, pr
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
   await page.setViewportSize({ width: 375, height: 812 });
-  // Shrinking to mobile keeps conversation unobstructed; tapping top-bar button opens Workspace Sheet
+  // Shrinking to mobile keeps conversation unobstructed; tapping semantic topbar pill opens Sheet
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.getByRole('button', { name: '打开任务工作台' }).click();
-  await expect(page.getByRole('dialog').getByRole('region', { name: '任务工作台' })).toBeVisible();
+  await page.getByRole('button', { name: '打开产物预览' }).click();
+  await expect(page.getByRole('dialog').getByRole('region', { name: '产物预览' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

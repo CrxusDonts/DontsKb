@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.material.ExecutionResults;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.message.*;
 import java.nio.charset.StandardCharsets;
@@ -25,7 +25,7 @@ class ToolResultProjectionTest {
         new ExecutionResults(
             store, assets, Clock.fixed(Instant.parse("2026-11-15T00:00:00Z"), ZoneOffset.UTC));
     var lease =
-        ExecutionLease.builder()
+        RunLease.builder()
             .ownerId("owner")
             .taskId("task")
             .conversationId("conversation")
@@ -55,7 +55,7 @@ class ToolResultProjectionTest {
     var type =
         Class.forName("com.donts.backend.agent.infrastructure.engine.context.ToolResultProjection");
     var projection = type.getConstructor(ExecutionResults.class).newInstance(results);
-    var method = type.getMethod("project", ExecutionLease.class, List.class, boolean.class);
+    var method = type.getMethod("project", RunLease.class, List.class, boolean.class);
     List<Msg> projected = (List<Msg>) method.invoke(projection, lease, messages, true);
     assertThat(projected).hasSize(10);
     assertThat(projected.getFirst().getContentBlocks(ToolUseBlock.class).getFirst().getId())
@@ -86,7 +86,7 @@ class ToolResultProjectionTest {
     var results =
         new ExecutionResults(
             store, assets, Clock.fixed(Instant.parse("2026-11-15T00:00:00Z"), ZoneOffset.UTC));
-    var lease = ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
+    var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     String large = "x".repeat(9000);
     var output =
         ToolResultBlock.builder()
@@ -112,7 +112,7 @@ class ToolResultProjectionTest {
     var type =
         Class.forName("com.donts.backend.agent.infrastructure.engine.context.ToolResultProjection");
     var instance = type.getConstructor(ExecutionResults.class).newInstance(results);
-    var method = type.getMethod("project", ExecutionLease.class, List.class, boolean.class);
+    var method = type.getMethod("project", RunLease.class, List.class, boolean.class);
     assertThat((List<Msg>) method.invoke(instance, lease, messages, true)).isEqualTo(messages);
   }
 
@@ -124,7 +124,7 @@ class ToolResultProjectionTest {
         (ObjectProvider<com.donts.backend.asset.api.AssetMaintenanceApi>)
             mock(ObjectProvider.class);
     var results = new ExecutionResults(store, assets, Clock.systemUTC());
-    var lease = ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
+    var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     List<Msg> messages = new ArrayList<>();
     for (int i = 0; i < 20; i++) {
       String id = "small-" + i;
@@ -164,7 +164,7 @@ class ToolResultProjectionTest {
     var results =
         new ExecutionResults(
             new ExecutionResultReadTest.MemoryResultStore(), assets, Clock.systemUTC());
-    var lease = ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
+    var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     List<Msg> messages = new ArrayList<>();
     var call =
         ToolUseBlock.builder()

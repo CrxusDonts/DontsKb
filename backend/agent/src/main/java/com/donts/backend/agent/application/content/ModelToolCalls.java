@@ -2,7 +2,7 @@ package com.donts.backend.agent.application.content;
 
 import com.donts.backend.agent.application.content.dto.ModelToolCall;
 import com.donts.backend.agent.application.content.port.ModelToolCallStore;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.common.error.*;
 import com.donts.backend.common.json.JsonUtils;
@@ -22,7 +22,9 @@ public class ModelToolCalls {
   /** 当前任务与租约围栏。 */
   private final TaskFence fence;
 
-  public void claim(ExecutionLease lease, String call, String tool, Object input) {
+  /** 在围栏内登记工具调用的稳定输入指纹，防止重放篡改参数。 */
+  public void claim(RunLease lease, String call, String tool, Object input) {
+    // 1. 校验调用标识与序列化载荷上限，计算规范 JSON 的 SHA-256 指纹。
     if (call == null || call.isBlank() || call.length() > 200 || tool == null || tool.isBlank()) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
@@ -31,6 +33,7 @@ public class ModelToolCalls {
       throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
     }
     ModelToolCall expected = new ModelToolCall(tool, hash(canonical));
+    // 2. 在任务租约围栏内原子写入并回查，确保相同 callId 只能对应同一份工具名与入参指纹。
     fence.fenced(
         lease,
         () -> {

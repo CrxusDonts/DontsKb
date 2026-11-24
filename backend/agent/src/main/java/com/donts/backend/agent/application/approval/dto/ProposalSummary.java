@@ -6,19 +6,20 @@ import lombok.Builder;
 /**
  * 用户审批提案的公开摘要。
  *
- * @param id           审批提案稳定标识
- * @param taskId       所属任务标识
- * @param kind         业务类型的稳定字符串编码
- * @param targetId     目标资源标识；新建页面为创建操作UUID，收集创建为 new-inbox 占位目标
+ * @param id 审批提案稳定标识
+ * @param taskId 所属任务标识
+ * @param kind 业务类型的稳定字符串编码
+ * @param targetId 目标资源标识；新建页面为创建操作 UUID，收集创建为 new-inbox 占位目标
  * @param baseRevision 目标资源的基准修订号，用于并发检查
  * @param goalRevision 目标修订号，防止旧目标结果覆盖新目标
- * @param summary      可供用户审阅的提案摘要
- * @param digest       批准时必须匹配的提案内容摘要
- * @param status       当前处理状态的稳定字符串编码
- * @param expiresAt    授权或提案失效时刻，对外采用 ISO 8601 UTC 字符串
- * @param receipt      权威操作回执，尚未执行成功时为 null
+ * @param summary 可供用户审阅的提案摘要
+ * @param digest 批准时必须匹配的提案内容摘要
+ * @param status 当前处理状态的稳定字符串编码
+ * @param expiresAt 授权或提案失效时刻，对外采用 ISO 8601 UTC 字符串
+ * @param receipt 权威操作回执，尚未执行成功时为 null
+ * @param deliveryId 可选绑定的交付项标识，未绑定时为 null
  */
-@Builder
+@Builder(toBuilder = true)
 public record ProposalSummary(
     String id,
     String taskId,
@@ -30,4 +31,5 @@ public record ProposalSummary(
     String digest,
     String status,
     Instant expiresAt,
-    OperationReceipt receipt) {}
+    OperationReceipt receipt,
+    String deliveryId) {}

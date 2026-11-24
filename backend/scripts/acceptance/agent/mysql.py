@@ -70,7 +70,7 @@ def validate_final_answer(before, complete):
 
 
 def task_summary(task):
-    return {name: task.get(name) for name in ('id', 'status', 'blocker', 'answer', 'outcome',
+    return {name: task.get(name) for name in ('id', 'status', 'blocker', 'answer', 'deliveries',
         'goalRevision', 'modelRequests', 'toolCalls', 'executionUsage', 'executionPolicy', 'messageHistory')}
 
 

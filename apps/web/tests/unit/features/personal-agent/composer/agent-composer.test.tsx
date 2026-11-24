@@ -23,7 +23,7 @@ it('keeps selected text in a removable chip and quotes every line before the use
   await waitFor(() => expect(send).toHaveBeenCalledOnce());
   expect(send.mock.calls[0]?.slice(1)).toEqual([
     '> 第一行\n> \n> 第三行\n\n解释这段',
-    { contexts: [{ id: 'page', title: '当前页面' }] },
+    { contexts: [{ id: 'page', title: '当前页面', revision: 7 }] },
   ]);
   view.unmount();
   render(<AgentComposer {...props} />);
@@ -110,16 +110,15 @@ it('remembers steering mode after acknowledgement but binds each new instruction
     onStop: vi.fn(),
   };
   const view = render(<AgentComposer {...props} />);
-  fireEvent.click(within(screen.getByRole('group', { name: '发送方式' })).getByRole('button', { name: '引导' }));
+  fireEvent.click(within(screen.getByRole('group', { name: '发送方式' })).getByRole('button', { name: '插入引导' }));
   fireEvent.change(screen.getByRole('textbox'), { target: { value: '先处理第一章' } });
   fireEvent.click(screen.getByRole('button', { name: '发送引导' }));
   await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(''));
   view.unmount();
   render(<AgentComposer {...props} activeTask={{ id: 'task', goalRevision: 3 }} />);
-  expect(within(screen.getByRole('group', { name: '发送方式' })).getByRole('button', { name: '引导' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  expect(
+    within(screen.getByRole('group', { name: '发送方式' })).getByRole('button', { name: '插入引导' }),
+  ).toHaveAttribute('aria-pressed', 'true');
   fireEvent.change(screen.getByRole('textbox'), { target: { value: '再处理第二章' } });
   fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
   await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
@@ -233,14 +232,14 @@ it('does not silently discard newly attached materials when switching to steerin
       onSearch={vi.fn()}
     />,
   );
-  fireEvent.click(within(screen.getByRole('group', { name: '发送方式' })).getByRole('button', { name: '引导' }));
+  fireEvent.click(within(screen.getByRole('group', { name: '发送方式' })).getByRole('button', { name: '插入引导' }));
   expect(screen.getByRole('button', { name: '添加附件' })).toBeDisabled();
   expect(screen.getByRole('button', { name: '发送引导' })).toBeDisabled();
-  expect(screen.getByRole('status')).toHaveTextContent('请切换为排队发送');
+  expect(screen.getByRole('status')).toHaveTextContent('加入队列');
   fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
   expect(send).not.toHaveBeenCalled();
   expect(JSON.parse(localStorage.getItem(key)!).options.contexts).toEqual(contexts);
-  fireEvent.click(within(screen.getByRole('group', { name: '发送方式' })).getByRole('button', { name: '排队' }));
+  fireEvent.click(within(screen.getByRole('group', { name: '发送方式' })).getByRole('button', { name: '加入队列' }));
   fireEvent.click(screen.getByRole('button', { name: '排队发送' }));
   await waitFor(() => expect(send).toHaveBeenCalledOnce());
   expect(send.mock.calls[0]?.[2]).toMatchObject({ contexts });
@@ -314,7 +313,7 @@ it('auto-sends a selection starter with preset prompt without clobbering an exis
   await waitFor(() => expect(send).toHaveBeenCalledOnce());
   expect(send.mock.calls[0]?.slice(1)).toEqual([
     '> 原文片段\n\n请润色这段表达。',
-    { contexts: [{ id: 'page', title: '当前页面' }] },
+    { contexts: [{ id: 'page', title: '当前页面', revision: 7 }] },
   ]);
   expect(consumed).toHaveBeenCalledOnce();
   unmount();
@@ -437,4 +436,36 @@ it('handles Enter on a disabled quick-menu item at capacity without sending', as
   expect(onSend).not.toHaveBeenCalled();
   expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   expect(screen.getByRole('alert')).toHaveTextContent('最多挂载 5 个页面或收集卡片');
+});
+
+it('shows versioned targetRef chip, toggles rework mode, and forwards targetRef + rework on submit', async () => {
+  const send = vi.fn().mockResolvedValue(true);
+  const view = render(<AgentComposer {...defaults} onSend={send} />);
+  view.rerender(
+    <AgentComposer
+      {...defaults}
+      onSend={send}
+      starter={{
+        id: 'modify-v2',
+        text: '请补充对比表',
+        targetRef: { refType: 'output', sourceTaskId: 'task-1', outputId: 'out-2', version: 2 },
+        targetRefMeta: { title: '季度报告.md', versionLabel: 'v2' },
+        rework: false,
+      }}
+    />,
+  );
+
+  expect(screen.getByText(/正在修改《季度报告\.md》v2/)).toBeVisible();
+  expect(screen.getByRole('textbox')).toHaveValue('请补充对比表');
+
+  fireEvent.click(screen.getByRole('button', { name: '标记返工' }));
+  expect(screen.getByText(/返工《季度报告\.md》v2/)).toBeVisible();
+
+  fireEvent.click(screen.getByRole('button', { name: '发送' }));
+  await waitFor(() => expect(send).toHaveBeenCalledOnce());
+  expect(send.mock.calls[0]?.[1]).toBe('请补充对比表');
+  expect(send.mock.calls[0]?.[2]).toMatchObject({
+    targetRef: { refType: 'output', sourceTaskId: 'task-1', outputId: 'out-2', version: 2 },
+    rework: true,
+  });
 });

@@ -1,8 +1,8 @@
 package com.donts.backend.agent.infrastructure.engine.trace;
 
 import com.donts.backend.agent.application.execution.dto.*;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.ExecutionHistoryStore;
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import io.agentscope.core.event.*;
 import java.time.Instant;
 import java.util.*;
@@ -16,7 +16,7 @@ public final class ExecutionMessages {
   private final ExecutionHistoryStore tasks;
 
   /** 当前租约，不序列化到公开历史。 */
-  private final ExecutionLease lease;
+  private final RunLease lease;
 
   /** 每个框架响应对应一个显示片段。 */
   private final Map<String, StringBuilder> replies = new LinkedHashMap<>();
@@ -27,7 +27,7 @@ public final class ExecutionMessages {
   /** 当前响应是否调用工具。 */
   private boolean acting;
 
-  public ExecutionMessages(ExecutionHistoryStore tasks, ExecutionLease lease) {
+  public ExecutionMessages(ExecutionHistoryStore tasks, RunLease lease) {
     this.tasks = tasks;
     this.lease = lease;
   }

@@ -10,10 +10,16 @@ class AgentWorkspaceTable extends StatefulWidget {
     super.key,
     required this.source,
     required this.tsv,
+    this.showSource,
+    this.onShowSourceChanged,
+    this.framed = false,
   });
 
   final String source;
   final bool tsv;
+  final bool? showSource;
+  final ValueChanged<bool>? onShowSourceChanged;
+  final bool framed;
 
   @override
   State<AgentWorkspaceTable> createState() => _AgentWorkspaceTableState();
@@ -24,6 +30,16 @@ class _AgentWorkspaceTableState extends State<AgentWorkspaceTable> {
   static const double _cellWidth = 156;
   late WorkspaceDelimitedTable _table;
   bool _showSource = false;
+
+  bool get _isShowingSource => widget.showSource ?? _showSource;
+
+  void _setShowSource(bool value) {
+    if (widget.onShowSourceChanged case final callback?) {
+      callback(value);
+    } else {
+      setState(() => _showSource = value);
+    }
+  }
 
   @override
   void initState() {
@@ -41,6 +57,8 @@ class _AgentWorkspaceTableState extends State<AgentWorkspaceTable> {
 
   @override
   Widget build(BuildContext context) {
+    final kb = context.kb;
+    final controlled = widget.showSource != null;
     final format = _table.delimiter == '\t' ? 'TSV' : 'CSV';
     final summary =
         '${_table.rows.length} 行 · ${_table.headers.length} 列 · $format'
@@ -48,30 +66,58 @@ class _AgentWorkspaceTableState extends State<AgentWorkspaceTable> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 6,
-          children: [
-            AgentWorkspacePreviewMode(
-              label: '表格显示方式',
-              primary: '表格',
-              showSource: _showSource,
-              onChanged: (value) => setState(() => _showSource = value),
-            ),
-            Text(summary),
-          ],
+        Container(
+          padding: widget.framed
+              ? const EdgeInsets.symmetric(horizontal: 12, vertical: 7)
+              : const EdgeInsets.only(bottom: 8),
+          decoration: widget.framed
+              ? BoxDecoration(
+                  color: kb.panel,
+                  border: Border(bottom: BorderSide(color: kb.line)),
+                )
+              : null,
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            runSpacing: 6,
+            children: [
+              if (!controlled)
+                AgentWorkspacePreviewMode(
+                  label: '表格显示方式',
+                  primary: '预览',
+                  showSource: _isShowingSource,
+                  onChanged: _setShowSource,
+                ),
+              Text(
+                summary,
+                style: kb.monoTextStyle(fontSize: 11.5, color: kb.fgMuted),
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 8),
         Expanded(
-          child: _showSource
-              ? AgentWorkspaceSource(source: widget.source)
+          child: _isShowingSource
+              ? AgentWorkspaceSource(
+                  source: widget.source,
+                  framed: widget.framed,
+                )
               : _buildTable(),
         ),
-        if (_table.truncated && !_showSource)
-          const Padding(
-            padding: EdgeInsets.only(top: 8),
-            child: Text('最多预览前 200 行、50 列和约 52 万字符。请下载查看完整数据。'),
+        if (_table.truncated && !_isShowingSource)
+          Container(
+            padding: widget.framed
+                ? const EdgeInsets.symmetric(horizontal: 12, vertical: 7)
+                : const EdgeInsets.only(top: 8),
+            decoration: widget.framed
+                ? BoxDecoration(
+                    color: kb.panel,
+                    border: Border(top: BorderSide(color: kb.line)),
+                  )
+                : null,
+            child: Text(
+              '最多预览前 200 行、50 列和约 52 万字符。请下载查看完整数据。',
+              style: kb.uiTextStyle(fontSize: 11.5, color: kb.fgMuted),
+            ),
           ),
       ],
     );
@@ -80,6 +126,33 @@ class _AgentWorkspaceTableState extends State<AgentWorkspaceTable> {
   Widget _buildTable() {
     if (_table.headers.isEmpty) return const Center(child: Text('表格内容为空。'));
     final kb = context.kb;
+    final content = LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: SizedBox(
+          width: _indexWidth + _table.headers.length * _cellWidth,
+          height: constraints.maxHeight,
+          child: Column(
+            children: [
+              ColoredBox(
+                color: kb.subtle,
+                child: _row(_table.headers, index: '#', heading: true),
+              ),
+              Expanded(
+                child: ListView.builder(
+                  itemCount: _table.rows.length,
+                  itemBuilder: (_, index) =>
+                      _row(_table.rows[index], index: '${index + 1}'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (widget.framed) {
+      return ColoredBox(color: kb.surface, child: content);
+    }
     return Container(
       decoration: BoxDecoration(
         color: kb.surface,
@@ -87,30 +160,7 @@ class _AgentWorkspaceTableState extends State<AgentWorkspaceTable> {
         border: Border.all(color: kb.line),
       ),
       clipBehavior: Clip.antiAlias,
-      child: LayoutBuilder(
-        builder: (context, constraints) => SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: SizedBox(
-            width: _indexWidth + _table.headers.length * _cellWidth,
-            height: constraints.maxHeight,
-            child: Column(
-              children: [
-                ColoredBox(
-                  color: kb.subtle,
-                  child: _row(_table.headers, index: '#', heading: true),
-                ),
-                Expanded(
-                  child: ListView.builder(
-                    itemCount: _table.rows.length,
-                    itemBuilder: (_, index) =>
-                        _row(_table.rows[index], index: '${index + 1}'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+      child: content,
     );
   }
 

@@ -2,27 +2,22 @@ package com.donts.backend.agent.infrastructure.engine;
 
 import static com.donts.backend.agent.infrastructure.engine.AgentTool.*;
 
-import com.donts.backend.agent.domain.task.model.TaskKind;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * 通用 Agent 的固定工具目录；新工具须同时接入装配、权限与产品审批边界。
+ * 通用 Agent 的唯一工具目录；新工具须同时接入装配、能力快照与产品审批边界。
  */
 public final class AgentToolCatalog {
-  /**
-   * 框架在明确的远端文件系统上注册的七个工具。
-   */
+  /** 框架在明确的远端文件系统上注册的七个工具。 */
   public static final Set<String> SANDBOX_FILESYSTEM_NAMES =
       codes(
           EnumSet.of(
               READ_FILE, WRITE_FILE, EDIT_FILE, GREP_FILES, GLOB_FILES, LIST_FILES, EXECUTE));
 
-  /**
-   * 通用任务按需使用的受限远端目录。
-   */
+  /** 通用任务按需使用的受限远端沙箱工具目录。 */
   public static final Set<String> SANDBOX_NAMES =
       codes(
           EnumSet.of(
@@ -37,18 +32,15 @@ public final class AgentToolCatalog {
               SYNC_MATERIALS_TO_SANDBOX,
               INSPECT_SANDBOX_IMAGE));
 
-  /**
-   * 正式写入仍停在原有产品审批或收集授权边界。
-   */
+  /** 需产品审批或收集授权边界确认的正式写入工具。 */
   public static final Set<String> WRITES =
       codes(EnumSet.of(APPLY_DOCUMENT_CANDIDATE, CREATE_CAPTURE, PREPARE_CONNECTION_ACTION));
 
-  /**
-   * 通用任务必需能力，使用工具身份而非重复的字符串白名单。
-   */
+  /** 通用任务必需核心能力，使用工具枚举身份而非零散白名单。 */
   private static final Set<AgentTool> CORE =
       Collections.unmodifiableSet(
           EnumSet.of(
+              OPEN_REFERENCE,
               READ_BLOCK_SOURCE,
               PREPARE_DOCUMENT_ARTIFACT,
               INSPECT_DOCUMENT_ARTIFACT,
@@ -67,14 +59,10 @@ public final class AgentToolCatalog {
               INSPECT_DOCUMENT_CANDIDATE,
               APPLY_DOCUMENT_CANDIDATE));
 
-  /**
-   * 每个通用任务都必须装配的正式业务工具。
-   */
+  /** 每个通用任务的基础业务工具协议名集合。 */
   public static final Set<String> CORE_NAMES = codes(CORE);
 
-  /**
-   * 由服务端配置整体启用或缺省的Tavily能力。
-   */
+  /** 由服务端配置整体启用或缺省的 Tavily 联网能力。 */
   private static final Set<AgentTool> TAVILY =
       Collections.unmodifiableSet(
           EnumSet.of(
@@ -84,9 +72,7 @@ public final class AgentToolCatalog {
               TAVILY_RESEARCH,
               TAVILY_RESEARCH_RESULT));
 
-  /**
-   * 通用任务的最大已实现目录，不包含历史框架计划工具。
-   */
+  /** 通用任务的最大已实现非沙箱目录。 */
   private static final Set<AgentTool> UNIFIED =
       union(
           union(CORE, TAVILY),
@@ -99,20 +85,21 @@ public final class AgentToolCatalog {
               LOAD_SKILL,
               ASK_USER));
 
-  /**
-   * 固定最大目录；Tavily五工具按服务端配置整体启用或整体缺省。
-   */
+  /** 固定最大基础目录；Tavily 五工具按服务端配置整体启用或整体缺省。 */
   public static final Set<String> NAMES = codes(union(CORE, TAVILY));
 
-  /** 受版本快照约束的所有已实现模型工具。 */
+  /** 受能力快照约束的所有已实现非沙箱模型工具。 */
   public static final Set<String> ALL_NAMES = codes(UNIFIED);
 
   private AgentToolCatalog() {}
 
-  static boolean allows(TaskKind kind, String code) {
-    if (kind != TaskKind.AGENT) {
-      return false;
-    }
+  /**
+   * 校验指定工具名是否属于当前平台认可的通用任务或沙箱工具集合。
+   *
+   * @param code 工具协议名称
+   * @return 允许时返回 true
+   */
+  public static boolean allows(String code) {
     return AgentTool.find(code)
         .map(tool -> UNIFIED.contains(tool) || SANDBOX_NAMES.contains(code))
         .orElse(false);

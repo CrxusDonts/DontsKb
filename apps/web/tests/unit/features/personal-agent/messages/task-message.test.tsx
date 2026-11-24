@@ -29,13 +29,13 @@ const task: PersonalTask = {
   goal: '原目标',
   goalRevision: 1,
   status: 'completed',
-  kind: 'agent',
   modelId: 'm',
 
   answer:
     '[乙](dontskb-material:b) 与 [甲](dontskb-material:a)，再次[乙](dontskb-material:b)，[失效](dontskb-material:missing)',
   materials,
   proposals: [],
+  deliveries: [],
   modelRequests: 1,
   toolCalls: 2,
   activeMillis: 63000,
@@ -68,13 +68,18 @@ it('numbers references by first appearance, repeats numbers, maps cards without 
       .map(el => el.textContent),
   ).toEqual(['1', '2', '1']);
   expect(within(answer).getByText('失效（来源未核实）')).toBeVisible();
+  const sourcesToggle = screen.getByRole('button', { name: /2 份参考来源/ });
+  expect(sourcesToggle).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByRole('region', { name: '来源' })).not.toBeInTheDocument();
+  expect(localRead).not.toHaveBeenCalled();
+  fireEvent.click(sourcesToggle);
+  expect(sourcesToggle).toHaveAttribute('aria-expanded', 'true');
   const sources = screen.getByRole('region', { name: '来源' });
   expect(
     within(sources)
       .getAllByRole('button')
-      .map(el => el.textContent),
-  ).toEqual(['1文章乙', '2文章甲']);
-  expect(within(sources).getByRole('button', { name: '来源 1：文章乙 · 修订 v2' })).toBeVisible();
+      .map(el => el.getAttribute('aria-label')),
+  ).toEqual(['来源 1：文章乙 · 修订 v2', '来源 2：文章甲 · 修订 v2']);
   expect(localRead).not.toHaveBeenCalled();
   fireEvent.click(within(answer).getAllByRole('button')[0]!);
   expect(await screen.findByRole('dialog', { name: '文章乙' })).toBeVisible();
@@ -85,6 +90,7 @@ it('does not display sources without materials and copies Markdown verbatim', as
   const writeText = vi.fn(async () => {});
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
   render(<TaskMessage {...props} task={{ ...task, materials: [], answer: '**原文**' }} />);
+  expect(screen.queryByRole('button', { name: /份参考来源/ })).not.toBeInTheDocument();
   expect(screen.queryByRole('region', { name: '来源' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '复制回答' }));
   await waitFor(() => expect(writeText).toHaveBeenCalledWith('**原文**'));
@@ -97,7 +103,7 @@ it('keeps processing details collapsed until explicitly opened', () => {
   expect(trigger).toHaveAttribute('aria-expanded', 'true');
   view.rerender(<TaskMessage {...props} />);
   expect(
-    screen.getByText('已处理 · 2 个来源 · 2 步 · 1 分 3 秒', {
+    screen.getByText('已思考 1 分 3 秒 · 检索了 2 篇知识库 · 2 步', {
       selector: '[data-slot="chain-of-thought-trigger"] span',
     }),
   ).toBeVisible();
@@ -122,8 +128,11 @@ it('renders associated material chips and a motion-safe streaming cursor', () =>
   expect(screen.getByLabelText('消息关联材料')).toHaveTextContent('文章甲');
   expect(screen.getByLabelText('正在输出')).toHaveClass('motion-safe:animate-pulse');
 });
-it('shows materials even before the answer arrives', async () => {
+it('shows materials toggle even before the answer arrives', async () => {
   render(<TaskMessage {...props} task={{ ...task, answer: '', status: 'running' }} />);
+  const toggle = await screen.findByRole('button', { name: /2 份参考来源/ });
+  expect(toggle).toBeVisible();
+  fireEvent.click(toggle);
   expect(await screen.findByRole('region', { name: '来源' })).toBeVisible();
 });
 it('keeps the original unknown edit frozen when closing and reopening immediately', async () => {
@@ -171,6 +180,9 @@ it.each(['footnote', 'card'])(
   'returns focus to the actual %s trigger even when pointer activation does not focus it',
   async kind => {
     render(<TaskMessage {...props} />);
+    if (kind === 'card') {
+      fireEvent.click(screen.getByRole('button', { name: /2 份参考来源/ }));
+    }
     const trigger =
       kind === 'footnote'
         ? screen.getAllByRole('button', { name: '引用 1：文章乙' })[0]!
@@ -211,7 +223,7 @@ it.each(['真实回答', '```js\nconst a = 1\n```'])(
 
 it('keeps thinking available inside collapsed processing details', () => {
   const activityEvents = ['先读材料。', '再准备提案。'].map((text, index) => ({
-    schemaVersion: 1 as const,
+    schemaVersion: 2 as const,
     eventId: `think-${index}`,
     conversationId: 'c',
     taskId: 't',
@@ -220,7 +232,7 @@ it('keeps thinking available inside collapsed processing details', () => {
     kind: 'thinking_delta' as const,
     payload: { text },
   }));
-  const view = render(<TaskMessage {...props} task={{ ...task, kind: 'agent', status: 'running', activityEvents }} />);
+  const view = render(<TaskMessage {...props} task={{ ...task, status: 'running', activityEvents }} />);
   const outerTrigger = screen.getByText('正在回复', { selector: '[data-slot="chain-of-thought-trigger"] span' });
   expect(outerTrigger.closest('[data-slot="chain-of-thought-trigger"]')).toHaveAttribute('aria-expanded', 'false');
   fireEvent.click(outerTrigger);
@@ -251,11 +263,12 @@ it.each([
   ['tavily_crawl', '爬取站点'],
   ['tavily_research', '发起网络研究'],
   ['tavily_research_result', '查询研究结果'],
+  ['open_reference', '打开引用对象'],
 ])('shows the readable action for %s', (currentAction, label) => {
   render(
     <TaskMessage
       {...props}
-      task={{ ...task, kind: 'agent', status: 'running', currentAction, materials: [], answer: '' }}
+      task={{ ...task, status: 'running', currentAction, materials: [], answer: '' }}
     />,
   );
   fireEvent.click(within(screen.getByRole('group', { name: '执行步骤' })).getByText(label, { exact: true }));
@@ -273,7 +286,7 @@ it.each([
   render(
     <TaskMessage
       {...props}
-      task={{ ...task, kind: 'agent', status: 'running', answer: '', materials: [], currentAction }}
+      task={{ ...task, status: 'running', answer: '', materials: [], currentAction }}
     />,
   );
   fireEvent.click(within(screen.getByRole('group', { name: '执行步骤' })).getByText(label, { exact: true }));
@@ -283,7 +296,6 @@ it.each([
 it('shows thinking deltas immediately instead of still claiming it is waiting for the model', () => {
   const active: PersonalTask = {
     ...task,
-    kind: 'agent',
     status: 'running',
     answer: '',
 
@@ -294,7 +306,7 @@ it('shows thinking deltas immediately instead of still claiming it is waiting fo
   const view = render(<TaskMessage {...props} task={active} />);
   expect(screen.getByText('思考中')).toBeVisible();
   const first = {
-    schemaVersion: 1 as const,
+    schemaVersion: 2 as const,
     eventId: 'first',
     conversationId: 'c',
     taskId: 't',
@@ -304,8 +316,11 @@ it('shows thinking deltas immediately instead of still claiming it is waiting fo
     payload: { text: '第一段正在到达。' },
   };
   view.rerender(<TaskMessage {...props} task={{ ...active, activityEvents: [first] }} />);
-  fireEvent.click(screen.getByText('思考中'));
-  // Streaming thinking auto-previews inside ReasoningBlock with shimmer
+  // Streaming thinking renders an immediate faded preview clickable to expand full reasoning
+  const fadedPreview = document.querySelector('[data-slot="thinking-preview"]') as HTMLButtonElement;
+  expect(fadedPreview).toBeInTheDocument();
+  expect(fadedPreview).toHaveTextContent('第一段正在到达。');
+  fireEvent.click(fadedPreview);
   expect(screen.getByText('正在思考…')).toHaveClass('kb-text-shimmer');
   expect(screen.getByText('第一段正在到达。')).toBeVisible();
   expect(screen.queryByText('等待模型响应…')).not.toBeInTheDocument();
@@ -346,23 +361,124 @@ it('keeps current response separate from earlier execution commentary', () => {
   expect(screen.getByLabelText('Agent 回答')).toHaveTextContent('现在的正文。');
   expect(screen.getByLabelText('Agent 回答')).not.toHaveTextContent('旧执行说明');
 });
-it('preserves the authoritative explanation when the goal was not satisfied', () => {
+it('renders delivered outputs and draft badges BEFORE unfulfilled delivery gaps and replaces blunt failure copy', () => {
+  const resume = vi.fn();
+  const onOpenWorkspaceOutput = vi.fn();
+  const now = '2026-11-24T00:00:00Z';
   render(
     <TaskMessage
       {...props}
+      resume={resume}
+      onOpenWorkspaceOutput={onOpenWorkspaceOutput}
       task={{
         ...task,
-        status: 'completed',
-        answer: '旧回答',
-        outcome: { goalSatisfied: false, answer: '没有找到足够资料', blocker: 'no_progress' },
+        materials: [],
+        status: 'blocked',
+        blocker: 'partial_delivery',
+        answer: '已完成访谈摘要并导出分析报告，图表仍需补齐。',
+        workspaceOutputs: [
+          {
+            id: 'out-summary',
+            relativePath: 'outputs/summary.md',
+            workspacePath: '/home/user/workspace/outputs/summary.md',
+            fileName: 'summary.md',
+            role: 'output',
+            contentType: 'text/markdown',
+            size: 1024,
+            sha256: 'a'.repeat(64),
+            assetId: 'asset-summary',
+            sourceKind: 'explicit',
+            version: 2,
+            parentOutputId: 'out-summary-v1',
+            createdAt: now,
+            updatedAt: now,
+          },
+          {
+            id: 'out-draft',
+            relativePath: 'outputs/chart_draft.html',
+            workspacePath: '/home/user/workspace/outputs/chart_draft.html',
+            fileName: 'chart_draft.html',
+            role: 'output',
+            contentType: 'text/html',
+            size: 512,
+            sha256: 'b'.repeat(64),
+            assetId: 'asset-draft',
+            sourceKind: 'explicit',
+            version: 1,
+            parentOutputId: null,
+            createdAt: now,
+            updatedAt: now,
+          },
+        ],
+        deliveries: [
+          {
+            deliveryId: 'd-1',
+            kind: 'output',
+            label: 'summary.md',
+            required: true,
+            status: 'delivered',
+            ref: {
+              refType: 'output',
+              sourceTaskId: 't',
+              outputId: 'out-summary',
+              version: 2,
+              sha256: 'a'.repeat(64),
+              relativePath: 'outputs/summary.md',
+            },
+            reason: null,
+            nextAction: null,
+            receiptOperationId: null,
+          },
+          {
+            deliveryId: 'd-2',
+            kind: 'output',
+            label: 'chart_draft.html',
+            required: true,
+            status: 'draft',
+            ref: {
+              refType: 'output',
+              sourceTaskId: 't',
+              outputId: 'out-draft',
+              version: 1,
+              sha256: 'b'.repeat(64),
+              relativePath: 'outputs/chart_draft.html',
+            },
+            reason: '图表脚本运行中断',
+            nextAction: '点击继续任务以重新渲染图表',
+            receiptOperationId: null,
+          },
+        ],
       }}
     />,
   );
-  expect(screen.getByText('没有找到足够资料')).toBeVisible();
-  expect(screen.getByText('这次还没有完成目标。')).toBeVisible();
-  expect(screen.queryByText('旧回答')).not.toBeInTheDocument();
+  const answerNode = screen.getByLabelText('Agent 回答');
+  const artifactsSection = screen.getByRole('region', { name: '任务产物' });
+  const banner = document.querySelector('[data-slot="task-banner"]')!;
+
+  // Delivered prose & artifact entry cards appear BEFORE the gap banner in DOM order
+  expect(answerNode.compareDocumentPosition(artifactsSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(artifactsSection.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  const summaryCard = within(artifactsSection).getByRole('button', { name: /summary\.md/ });
+  expect(summaryCard).toHaveTextContent('v2');
+  expect(summaryCard).toHaveTextContent('已交付');
+
+  const draftCard = within(artifactsSection).getByRole('button', { name: /chart_draft\.html/ });
+  expect(draftCard).toHaveTextContent('v1');
+  expect(draftCard).toHaveTextContent('草稿');
+
+  expect(banner).toHaveTextContent('已完成部分交付成果，其余项目仍待继续处理。');
+  expect(banner).toHaveTextContent('图表脚本运行中断');
+  expect(banner).toHaveTextContent('下一步：点击继续任务以重新渲染图表');
+  expect(screen.queryByText('这次还没有完成目标。')).not.toBeInTheDocument();
+
+  fireEvent.click(summaryCard);
+  expect(onOpenWorkspaceOutput).toHaveBeenCalledWith('out-summary');
+  fireEvent.click(within(banner as HTMLElement).getByRole('button', { name: '继续任务' }));
+  expect(resume).toHaveBeenCalledOnce();
 });
-it('presents a blocked outcome without technical status language', () => {
+
+it('presents a blocked budget limit without technical status language while keeping available answer', () => {
   render(
     <TaskMessage
       {...props}
@@ -370,7 +486,8 @@ it('presents a blocked outcome without technical status language', () => {
         ...task,
         status: 'blocked',
         blocker: 'agent_budget_exhausted',
-        outcome: { goalSatisfied: false, answer: '已整理现有资料' },
+        answer: '已整理现有资料',
+        deliveries: [],
       }}
     />,
   );
@@ -378,34 +495,46 @@ it('presents a blocked outcome without technical status language', () => {
   expect(screen.getByText('本次处理已达到执行上限，当前结果已保留。')).toBeVisible();
   expect(screen.queryByText(/执行预算|受阻|框架/)).not.toBeInTheDocument();
 });
-it('keeps the concrete interruption reason and one recovery action when an unsatisfied outcome exists', () => {
-  const resume = vi.fn();
-  render(
+
+it('renders clickable versioned sourceRef badges for active modification and settled lineage', () => {
+  const onOpenWorkRef = vi.fn();
+  const sourceRef = {
+    ref: {
+      refType: 'output' as const,
+      sourceTaskId: 'task-prev',
+      outputId: 'out-v2',
+      version: 2,
+      sha256: 'c'.repeat(64),
+      relativePath: 'outputs/interview.md',
+    },
+    title: '访谈纪要',
+    versionLabel: 'v2',
+    status: 'output',
+    sourceTaskId: 'task-prev',
+    goalRevision: 1,
+    touchedAt: '2026-11-24T00:00:00Z',
+  };
+  const view = render(
     <TaskMessage
       {...props}
-      resume={resume}
-      task={{
-        ...task,
-        materials: [],
-        status: 'blocked',
-        answer: '旧的成功回答',
-        outcome: { goalSatisfied: false, answer: '已准备文章摘要。', blocker: 'model_output_incomplete' },
-      }}
+      onOpenWorkRef={onOpenWorkRef}
+      task={{ ...task, status: 'running', sourceRef, reworkOfTaskId: 'task-prev' }}
     />,
   );
-  expect(screen.getByText('模型未能完整返回，本次处理已暂停。')).toBeVisible();
-  expect(screen.getByText('已准备文章摘要。')).toBeVisible();
-  expect(screen.queryByText('旧的成功回答')).not.toBeInTheDocument();
-  expect(screen.getAllByRole('status').filter(node => node.textContent?.trim())).toHaveLength(1);
-  fireEvent.click(screen.getByRole('button', { name: '继续任务' }));
-  expect(resume).toHaveBeenCalledOnce();
-});
-it('does not present an old success answer when an unsatisfied outcome has no explanation', () => {
-  render(
-    <TaskMessage {...props} task={{ ...task, answer: '已经完成', outcome: { goalSatisfied: false, answer: null } }} />,
+  const activeBadge = screen.getByRole('button', { name: /正在修改《访谈纪要》v2/ });
+  expect(activeBadge).toHaveAttribute('data-slot', 'source-ref-badge');
+  expect(activeBadge).toHaveTextContent('返工');
+  fireEvent.click(activeBadge);
+  expect(onOpenWorkRef).toHaveBeenCalledWith(sourceRef.ref);
+
+  view.rerender(
+    <TaskMessage
+      {...props}
+      onOpenWorkRef={onOpenWorkRef}
+      task={{ ...task, status: 'completed', sourceRef, reworkOfTaskId: null }}
+    />,
   );
-  expect(screen.getByText('这次还没有完成目标。')).toBeVisible();
-  expect(screen.queryByText('已经完成')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '基于《访谈纪要》v2' })).toBeVisible();
 });
 
 it('does not repeat a closed message as the current response', () => {
@@ -559,16 +688,15 @@ it('renders all MaterialCardKind variants without N+1 reads and opens structured
     />,
   );
 
-  const sources = screen.getByRole('region', { name: '来源' });
   expect(cardRead).not.toHaveBeenCalled();
 
-  const toggle = within(sources).getByRole('button', { name: /6 个来源/ });
+  const toggle = screen.getByRole('button', { name: /6 份参考来源/ });
   expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  expect(toggle).toHaveTextContent('gist.github.com、架构文档 等');
-  expect(within(sources).queryByRole('button', { name: /Tavily 网络搜索/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: '来源' })).not.toBeInTheDocument();
 
   fireEvent.click(toggle);
   expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  const sources = screen.getByRole('region', { name: '来源' });
 
   const buttons = within(sources).getAllByRole('button', { name: /^来源 \d+：/ });
   expect(buttons.map(btn => btn.getAttribute('aria-label'))).toEqual([
@@ -639,8 +767,9 @@ it('falls back cleanly to frozen revision when legacy material.card is null with
     />,
   );
 
-  const sources = screen.getByRole('region', { name: '来源' });
   expect(legacyRead).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: /1 份参考来源/ }));
+  const sources = screen.getByRole('region', { name: '来源' });
   expect(within(sources).getByRole('button', { name: '来源 1：历史外部材料' })).toHaveTextContent('1历史外部材料');
   expect(sources.textContent).not.toContain('{"sources"');
 });
@@ -679,14 +808,13 @@ it('collapses many legacy Tavily sources into one compact disclosure and strips 
     />,
   );
 
-  const sources = screen.getByRole('region', { name: '来源' });
-  expect(within(sources).getAllByRole('button')).toHaveLength(1);
-  const toggle = within(sources).getByRole('button', { name: '12 个来源' });
+  const toggle = screen.getByRole('button', { name: /12 份参考来源/ });
   expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  expect(sources.textContent).not.toContain('Tavily');
+  expect(screen.queryByRole('region', { name: '来源' })).not.toBeInTheDocument();
 
   fireEvent.click(toggle);
   expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  const sources = screen.getByRole('region', { name: '来源' });
   const rows = within(sources).getAllByRole('button', { name: /^来源 \d+：/ });
   expect(rows).toHaveLength(12);
   expect(rows[0]).toHaveTextContent('网络搜索');
@@ -701,7 +829,7 @@ it('collapses many legacy Tavily sources into one compact disclosure and strips 
   await waitFor(() => expect(rows[0]).toHaveFocus());
 });
 
-it('renders a restrained user bubble, code block copy button, active output highlight and visible latest copy bar', async () => {
+it('renders a restrained user bubble, code block copy button, Claude-style Artifact entry card with active preview state, and visible latest copy bar', async () => {
   const writeText = vi.fn(async () => {});
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
   const now = '2026-11-20T00:00:00Z';
@@ -709,7 +837,7 @@ it('renders a restrained user bubble, code block copy button, active output high
     <TaskMessage
       {...props}
       isLatest
-      activeWorkspaceOutputId="out-png"
+      activeWorkspaceOutputId="out-svg"
       onOpenWorkspaceOutput={vi.fn()}
       task={{
         ...task,
@@ -717,15 +845,15 @@ it('renders a restrained user bubble, code block copy button, active output high
         answer: '示例代码：\n\n```python\nprint("hello")\n```',
         workspaceOutputs: [
           {
-            id: 'out-png',
-            relativePath: 'outputs/arch.png',
-            workspacePath: '/home/user/workspace/outputs/arch.png',
-            fileName: 'arch.png',
+            id: 'out-svg',
+            relativePath: 'outputs/arch.svg',
+            workspacePath: '/home/user/workspace/outputs/arch.svg',
+            fileName: 'arch.svg',
             role: 'output',
-            contentType: 'image/png',
-            size: 1024,
+            contentType: 'image/svg+xml',
+            size: 24576,
             sha256: 'a'.repeat(64),
-            assetId: 'asset-png',
+            assetId: 'asset-svg',
             sourceKind: 'explicit',
             createdAt: now,
             updatedAt: now,
@@ -745,9 +873,12 @@ it('renders a restrained user bubble, code block copy button, active output high
   await waitFor(() => expect(writeText).toHaveBeenCalledWith('print("hello")'));
   expect(within(answer).getByText('已复制')).toBeVisible();
 
-  const chip = within(screen.getByRole('region', { name: '任务产物' })).getByRole('button', { name: /arch\.png/ });
-  expect(chip).toHaveAttribute('aria-pressed', 'true');
-  expect(chip).toHaveClass('bg-kb-tint', 'text-kb-tint-fg');
+  const card = within(screen.getByRole('region', { name: '任务产物' })).getByRole('button', { name: /arch\.svg/ });
+  expect(card).toHaveAttribute('data-slot', 'artifact-entry-card');
+  expect(card).toHaveAttribute('aria-pressed', 'true');
+  expect(card).toHaveClass('rounded-xl', 'bg-kb-surface', 'border-kb-primary/40', 'ring-2');
+  expect(card).toHaveTextContent('SVG 矢量图');
+  expect(card).toHaveTextContent('正在右侧预览');
 
   const copyBar = screen.getByRole('button', { name: '复制回答' }).parentElement!;
   expect(copyBar).toHaveClass('opacity-60');

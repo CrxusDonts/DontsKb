@@ -320,6 +320,38 @@ class ArchitectureTest {
           .resideInAPackage("..infrastructure..");
 
   /**
+   * Agent 应用层禁止反向依赖本模块基础设施实现或直接依赖 AgentScope SDK。
+   */
+  @ArchTest
+  static final ArchRule agentApplicationMustNotDependOnInfrastructureOrAgentScope =
+      noClasses()
+          .that()
+          .resideInAPackage("com.donts.backend.agent.application..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAnyPackage("com.donts.backend.agent.infrastructure..", "io.agentscope..");
+
+  /**
+   * AgentScope SDK 类型仅允许停留在明确的基础设施适配包内，不向应用层、领域层、HTTP 或持久化核心泄漏。
+   */
+  @ArchTest
+  static final ArchRule agentScopeSdkMustStayInExplicitAdapters =
+      noClasses()
+          .that()
+          .resideInAPackage("com.donts.backend.agent..")
+          .and()
+          .resideOutsideOfPackages(
+              "com.donts.backend.agent.infrastructure.engine..",
+              "com.donts.backend.agent.infrastructure.skill..",
+              "com.donts.backend.agent.infrastructure.sandbox..",
+              "com.donts.backend.agent.infrastructure.mcp..",
+              "com.donts.backend.agent.infrastructure.content.render..",
+              "com.donts.backend.agent.infrastructure.persistence.checkpoint..")
+          .should()
+          .dependOnClassesThat()
+          .resideInAPackage("io.agentscope..");
+
+  /**
    * 业务模块的 MyBatis SQL 与静态 SQL 常量只能访问本模块物理表，彻底禁止跨模块 SQL 耦合。
    */
   @ArchTest

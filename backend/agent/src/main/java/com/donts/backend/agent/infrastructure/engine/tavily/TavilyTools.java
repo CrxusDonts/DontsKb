@@ -1,11 +1,13 @@
 package com.donts.backend.agent.infrastructure.engine.tavily;
 
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.dto.MaterialCard;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.FencedTaskMaterials;
-import com.donts.backend.agent.application.task.port.TaskExecutionContext;
+import com.donts.backend.agent.application.material.port.TaskMaterialStore;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskBudgetStore;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.application.tavily.TavilyResearch;
 import com.donts.backend.agent.application.tavily.dto.TavilyCallException;
 import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
@@ -77,9 +79,14 @@ public class TavilyTools {
   private final KnowledgeMaterials materials;
 
   /**
-   * 执行前后可信会话和租约校验。
+   * 执行前后可信会话和租约围栏校验。
    */
-  private final FencedTaskMaterials tasks;
+  private final TaskFence fence;
+
+  /**
+   * 任务冻结材料存储端口。
+   */
+  private final TaskMaterialStore materialStore;
 
   /**
    * 保持HTTP/JDBC工具调用离开Servlet与Reactor事件线程。
@@ -148,7 +155,7 @@ public class TavilyTools {
     return ToolSchemas.object(properties, required);
   }
 
-  public Toolkit toolkit(ExecutionLease lease, BooleanSupplier active) {
+  public Toolkit toolkit(RunLease lease, BooleanSupplier active) {
     Toolkit toolkit = new Toolkit();
     if (!gateway.available(lease.ownerId(), lease.taskId())) {
       return toolkit;
@@ -173,17 +180,21 @@ public class TavilyTools {
     return toolkit;
   }
 
-  public void requireSettled(ExecutionLease lease) {
+  public void requireSettled(RunLease lease) {
     research.requireSettled(lease);
   }
 
   /** 读取工作流已冻结的单个 URL；成功材料以稳定来源身份复用。 */
   public Optional<String> captureExtract(
-      ExecutionLease lease, String url, BooleanSupplier active, TaskExecutionContext execution) {
+      RunLease lease,
+      String url,
+      BooleanSupplier active,
+      TaskBudgetStore budgets,
+      ExecutionHistoryStore history) {
     Map<String, Object> input = Map.of(URLS, List.of(url));
     TavilyRequest request = TavilyRequest.parse(TavilyOperation.EXTRACT, input);
     String source = "tavily:extract:capture:" + hash(url);
-    Optional<MaterialContent> saved = tasks.material(lease, source);
+    Optional<MaterialContent> saved = materialStore.material(lease, source);
     if (saved.isPresent()) {
       authorize(lease, active);
       return Optional.of(materials.content(lease.ownerId(), saved.orElseThrow()));
@@ -194,9 +205,9 @@ public class TavilyTools {
     authorize(lease, active);
     String tool = TavilyOperation.EXTRACT.getCode();
     String call = UUID.randomUUID().toString();
-    execution.reserveTool(lease, tool, call, hash(url), false, false);
+    budgets.reserveTool(lease, tool, call, hash(url), false, false);
     ToolUseBlock toolUse = ToolUseBlock.builder().name(tool).id(call).input(input).build();
-    ToolExecutionTrace trace = new ToolExecutionTrace(execution, lease, List.of(toolUse));
+    ToolExecutionTrace trace = new ToolExecutionTrace(history, lease, List.of(toolUse));
     try {
       String result = storeCaptureExtract(lease, active, request, source);
       trace.finishDirect(call, result, null);
@@ -211,7 +222,7 @@ public class TavilyTools {
   }
 
   private String storeCaptureExtract(
-      ExecutionLease lease, BooleanSupplier active, TavilyRequest request, String source) {
+      RunLease lease, BooleanSupplier active, TavilyRequest request, String source) {
     TavilyResponse response =
         gateway.execute(
             lease.ownerId(),
@@ -245,7 +256,7 @@ public class TavilyTools {
   }
 
   private ToolResultBlock invoke(
-      ExecutionLease lease, TavilyOperation operation, ToolCallParam call, BooleanSupplier active) {
+      RunLease lease, TavilyOperation operation, ToolCallParam call, BooleanSupplier active) {
     try {
       TavilyRequest request = TavilyRequest.parse(operation, call.getInput());
       authorize(lease, active);
@@ -293,10 +304,10 @@ public class TavilyTools {
     }
   }
 
-  private Object researchResult(ExecutionLease lease, String id, BooleanSupplier active) {
+  private Object researchResult(RunLease lease, String id, BooleanSupplier active) {
     TavilyResearchJob job = research.bound(lease, id);
     String source = "tavily:research:" + job.id();
-    Optional<MaterialContent> stored = tasks.material(lease, source);
+    Optional<MaterialContent> stored = materialStore.material(lease, source);
     if (job.state() == TavilyResearchState.COMPLETED && stored.isPresent()) {
       MaterialContent material = stored.orElseThrow();
       return Map.of(
@@ -326,7 +337,7 @@ public class TavilyTools {
   }
 
   private Object freeze(
-      ExecutionLease lease,
+      RunLease lease,
       TavilyOperation operation,
       TavilyRequest request,
       String source,
@@ -350,10 +361,10 @@ public class TavilyTools {
         "dontskb-material:" + saved.metadata().id());
   }
 
-  private void authorize(ExecutionLease lease, BooleanSupplier active) {
+  private void authorize(RunLease lease, BooleanSupplier active) {
     if (!active.getAsBoolean()) {
       throw new CancellationException();
     }
-    tasks.fenced(lease, () -> true);
+    fence.fenced(lease, () -> true);
   }
 }

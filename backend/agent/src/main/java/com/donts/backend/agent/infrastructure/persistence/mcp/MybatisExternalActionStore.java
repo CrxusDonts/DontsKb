@@ -14,18 +14,18 @@ import com.donts.backend.agent.application.mcp.dto.McpConnectionData;
 import com.donts.backend.agent.application.mcp.dto.McpScope;
 import com.donts.backend.agent.application.mcp.port.ExternalActionStore;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.mcp.model.ExternalReceipt;
 import com.donts.backend.agent.domain.mcp.model.ExternalReceiptStatus;
 import com.donts.backend.agent.domain.mcp.service.McpActionPolicy;
-import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.domain.task.model.TaskStatus;
 import com.donts.backend.agent.infrastructure.mcp.McpGateway;
 import com.donts.backend.agent.infrastructure.persistence.approval.ApprovalMapper;
 import com.donts.backend.agent.infrastructure.persistence.approval.ProposalRow;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
-import com.donts.backend.agent.infrastructure.persistence.task.AgentMapper;
+import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMapper;
+import com.donts.backend.agent.infrastructure.persistence.task.TaskMapper;
 import com.donts.backend.agent.infrastructure.persistence.task.TaskRow;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -38,13 +38,16 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * 基于 MyBatis 的外部 MCP 操作排队、派发租约、回执提交与未知状态核实持久化适配器。
+ */
 @Repository
 @RequiredArgsConstructor
 public class MybatisExternalActionStore implements ExternalActionStore {
   /** 外部动作完成后通知本进程调度器。 */
   private com.donts.backend.agent.infrastructure.execution.task.TaskQueueSignal queueSignal;
 
-  @org.springframework.beans.factory.annotation.Autowired
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
   public void setTaskQueueSignal(
       com.donts.backend.agent.infrastructure.execution.task.TaskQueueSignal signal) {
     this.queueSignal = signal;
@@ -61,9 +64,14 @@ public class MybatisExternalActionStore implements ExternalActionStore {
   private final ApprovalMapper approvals;
 
   /**
-   * 读取任务和会话，用于校验归属、状态和锁。
+   * 任务状态读取、重新入队与受阻更新的专属 Mapper。
    */
-  private final AgentMapper agents;
+  private final TaskMapper taskMapper;
+
+  /**
+   * 会话行锁专属 Mapper。
+   */
+  private final ConversationMapper conversations;
 
   /**
    * 与业务修改共同提交的会话事件追加器。
@@ -101,11 +109,8 @@ public class MybatisExternalActionStore implements ExternalActionStore {
 
   @Override
   @Transactional
-  public ProposalSummary prepare(ExecutionLease l, String call, McpActionContent content) {
-    if (l.requireKind() != TaskKind.AGENT
-        || call == null
-        || call.isBlank()
-        || call.length() > 200) {
+  public ProposalSummary prepare(RunLease l, String call, McpActionContent content) {
+    if (l == null || call == null || call.isBlank() || call.length() > 200) {
       invalid();
     }
     // 在任务租约覆盖的事务内冻结受控写入定义，准备阶段不派发远程请求。
@@ -177,7 +182,7 @@ public class MybatisExternalActionStore implements ExternalActionStore {
         || !p.getExpiresAt().isAfter(Instant.now())) {
       invalid();
     }
-    TaskRow t = agents.task(s.ownerId(), p.getTaskId());
+    TaskRow t = taskMapper.task(s.ownerId(), p.getTaskId());
     if (!p.getExpiresAt().isAfter(Instant.now())
         || TaskStatus.fromCode(t.getStatus()) != TaskStatus.WAITING_CONFIRMATION
         || t.getGoalRevision() != p.getGoalRevision()
@@ -231,7 +236,8 @@ public class MybatisExternalActionStore implements ExternalActionStore {
         throw new BusinessException(ErrorCode.AGENT_BUDGET_EXHAUSTED);
       }
       external.proposal(id, ProposalStatus.EXECUTING.getCode(), null);
-      events.appendTask(agents.task(s.ownerId(), p.getTaskId()), ConversationEventKind.APPROVAL);
+      events.appendTask(
+          taskMapper.task(s.ownerId(), p.getTaskId()), ConversationEventKind.APPROVAL);
     } else if (!EnumSet.of(
             ProposalStatus.EXECUTING, ProposalStatus.APPLIED, ProposalStatus.REJECTED)
         .contains(status)) {
@@ -250,7 +256,7 @@ public class MybatisExternalActionStore implements ExternalActionStore {
     external.expiredProposals();
     for (ExternalActionLease expired : expiring) {
       events.appendTask(
-          agents.task(expired.ownerId(), expired.taskId()), ConversationEventKind.APPROVAL);
+          taskMapper.task(expired.ownerId(), expired.taskId()), ConversationEventKind.APPROVAL);
     }
     // 2. 领取持久操作并推进隔离令牌，随后预留实际写入或只读核实预算。
     ExternalActionLease candidate = external.candidate();
@@ -297,12 +303,12 @@ public class MybatisExternalActionStore implements ExternalActionStore {
       invalid();
     }
     // 先锁定会话，再核对操作租约、设备授权与连接当前状态。
-    TaskRow original = agents.task(l.ownerId(), l.taskId());
+    TaskRow original = taskMapper.task(l.ownerId(), l.taskId());
     if (original == null
-        || agents.lockConversation(l.ownerId(), original.getConversationId()) == null) {
+        || conversations.lockConversation(l.ownerId(), original.getConversationId()) == null) {
       invalid();
     }
-    TaskRow t = agents.task(l.ownerId(), l.taskId());
+    TaskRow t = taskMapper.task(l.ownerId(), l.taskId());
     ProposalRow p = approvals.get(l.ownerId(), l.proposalId());
     if (external.live(l) == null) {
       invalid();
@@ -358,9 +364,9 @@ public class MybatisExternalActionStore implements ExternalActionStore {
       unknown(l);
       return;
     }
-    TaskRow t = agents.task(l.ownerId(), p.getTaskId());
-    agents.lockConversation(l.ownerId(), t.getConversationId());
-    t = agents.task(l.ownerId(), p.getTaskId());
+    TaskRow t = taskMapper.task(l.ownerId(), p.getTaskId());
+    conversations.lockConversation(l.ownerId(), t.getConversationId());
+    t = taskMapper.task(l.ownerId(), p.getTaskId());
     // 2. 在会话锁内按外部操作隔离令牌提交回执，迟到执行不能覆盖新结果。
     boolean applied = receiptStatus == ExternalReceiptStatus.APPLIED;
     OperationReceipt operation =
@@ -390,10 +396,10 @@ public class MybatisExternalActionStore implements ExternalActionStore {
     if (TaskStatus.fromCode(t.getStatus()) == TaskStatus.WAITING_CONFIRMATION
         && t.getGoalRevision() == p.getGoalRevision()) {
       if (operation == null) {
-        agents.finishTask(
+        taskMapper.forceTaskStatus(
             t.getId(), TaskStatus.BLOCKED.getCode(), null, "external_action_rejected");
       } else if (!approvals.pending(t.getId(), t.getGoalRevision())) {
-        agents.requeue(t.getId());
+        taskMapper.requeue(t.getId());
         if (queueSignal != null) {
           queueSignal.afterCommitWake();
         }
@@ -405,11 +411,11 @@ public class MybatisExternalActionStore implements ExternalActionStore {
   @Override
   @Transactional
   public void unknown(ExternalActionLease l) {
-    TaskRow t = agents.task(l.ownerId(), l.taskId());
+    TaskRow t = taskMapper.task(l.ownerId(), l.taskId());
     if (t == null) {
       return;
     }
-    agents.lockConversation(l.ownerId(), t.getConversationId());
+    conversations.lockConversation(l.ownerId(), t.getConversationId());
     if (external.finish(l, ExternalOperationStatus.UNKNOWN.getCode(), null) == 1) {
       external.proposal(l.proposalId(), ProposalStatus.UNKNOWN.getCode(), null);
       events.appendTask(t, ConversationEventKind.APPROVAL);
@@ -424,12 +430,12 @@ public class MybatisExternalActionStore implements ExternalActionStore {
       unknown(l);
       return;
     }
-    TaskRow original = agents.task(l.ownerId(), l.taskId());
+    TaskRow original = taskMapper.task(l.ownerId(), l.taskId());
     if (original == null) {
       return;
     }
-    agents.lockConversation(l.ownerId(), original.getConversationId());
-    TaskRow task = agents.task(l.ownerId(), l.taskId());
+    conversations.lockConversation(l.ownerId(), original.getConversationId());
+    TaskRow task = taskMapper.task(l.ownerId(), l.taskId());
     ProposalRow proposal = approvals.get(l.ownerId(), l.proposalId());
     String reasonJson = JsonUtils.toJson(Map.of("reason", reason));
     if (external.rejectBeforeDispatch(l, reasonJson) != 1) {
@@ -439,7 +445,7 @@ public class MybatisExternalActionStore implements ExternalActionStore {
     external.proposal(l.proposalId(), ProposalStatus.REJECTED.getCode(), null);
     if (TaskStatus.fromCode(task.getStatus()) == TaskStatus.WAITING_CONFIRMATION
         && task.getGoalRevision() == proposal.getGoalRevision()) {
-      agents.finishTask(task.getId(), TaskStatus.BLOCKED.getCode(), null, reason);
+      taskMapper.forceTaskStatus(task.getId(), TaskStatus.BLOCKED.getCode(), null, reason);
     }
     events.appendTask(task, ConversationEventKind.APPROVAL);
   }
@@ -462,8 +468,8 @@ public class MybatisExternalActionStore implements ExternalActionStore {
     if (p == null) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
-    TaskRow t = agents.task(s.ownerId(), p.getTaskId());
-    agents.lockConversation(s.ownerId(), t.getConversationId());
+    TaskRow t = taskMapper.task(s.ownerId(), p.getTaskId());
+    conversations.lockConversation(s.ownerId(), t.getConversationId());
     p = approvals.get(s.ownerId(), id);
     if (ProposalKind.fromCode(p.getKind()) != ProposalKind.MCP_ACTION
         || !p.getDigest().equals(digest)) {

@@ -5,8 +5,8 @@ import com.donts.backend.agent.application.execution.dto.ExecutionItem;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemDetail;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemKind;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemStatus;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.ExecutionHistoryStore;
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -28,13 +28,12 @@ public final class ToolExecutionTrace {
   private final ExecutionHistoryStore tasks;
 
   /** 当前可信执行上下文。 */
-  private final ExecutionLease lease;
+  private final RunLease lease;
 
   /** 按框架调用 ID 索引的结果收集器，各自限制大小。 */
   private final Map<String, Call> calls = new LinkedHashMap<>();
 
-  public ToolExecutionTrace(
-      ExecutionHistoryStore tasks, ExecutionLease lease, List<ToolUseBlock> input) {
+  public ToolExecutionTrace(ExecutionHistoryStore tasks, RunLease lease, List<ToolUseBlock> input) {
     this.tasks = tasks;
     this.lease = lease;
     for (ToolUseBlock tool : input) {

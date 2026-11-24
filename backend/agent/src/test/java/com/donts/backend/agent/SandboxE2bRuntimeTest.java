@@ -7,8 +7,8 @@ import static org.mockito.Mockito.*;
 import com.donts.backend.agent.application.sandbox.*;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.SandboxStore;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.infrastructure.sandbox.*;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bControlClient;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bRuntime;
@@ -36,7 +36,7 @@ class SandboxE2bRuntimeTest {
     properties.setStateMasterKey(Base64.getEncoder().encodeToString(new byte[32]));
     assertThat(availability.available("owner")).isTrue();
     var store = mock(SandboxStore.class);
-    var tasks = mock(TaskStore.class);
+    var tasks = mock(TaskFence.class);
     var identity = mock(ExecutionIdentity.class);
     when(identity.isActive(any())).thenReturn(true);
     when(tasks.fenced(any(), any())).thenAnswer(c -> ((Supplier<?>) c.getArgument(1)).get());
@@ -82,7 +82,7 @@ class SandboxE2bRuntimeTest {
             new SandboxStateVault(properties),
             commandLedger);
     var lease =
-        ExecutionLease.builder()
+        RunLease.builder()
             .ownerId(UUID.randomUUID().toString())
             .taskId(UUID.randomUUID().toString())
             .runId(UUID.randomUUID().toString())
@@ -127,7 +127,10 @@ class SandboxE2bRuntimeTest {
               .sandbox()
               .exec(
                   null,
-                  "command -v python3; python3 -c 'import sys;print(sys.executable);print(sys.prefix)'; /opt/dontskb-python/bin/python3 -c 'import matplotlib;print(matplotlib.__version__)'",
+                  "command -v python3; python3 -c 'import"
+                      + " sys;print(sys.executable);print(sys.prefix)';"
+                      + " /opt/dontskb-python/bin/python3 -c 'import"
+                      + " matplotlib;print(matplotlib.__version__)'",
                   15);
       if (System.getenv("TEST_EVIDENCE_DIR") != null) {
         java.nio.file.Files.writeString(
@@ -139,7 +142,8 @@ class SandboxE2bRuntimeTest {
               .sandbox()
               .exec(
                   context,
-                  "python3 -c 'import matplotlib;matplotlib.use(\"Agg\");import matplotlib.pyplot as p;p.plot([1,3,2]);p.savefig(\"plot.png\");print(\"plot-ok\")'",
+                  "python3 -c 'import matplotlib;matplotlib.use(\"Agg\");import matplotlib.pyplot"
+                      + " as p;p.plot([1,3,2]);p.savefig(\"plot.png\");print(\"plot-ok\")'",
                   30);
       assertThat(result.ok()).isTrue();
       assertThat(result.stdout()).contains("plot-ok");
@@ -198,7 +202,18 @@ class SandboxE2bRuntimeTest {
               .sandbox()
               .exec(
                   null,
-                  "python3 -c 'import socket,ssl\ntry:\n raw=socket.create_connection((\"1.1.1.1\",443),3);raw.settimeout(3);tls=ssl.create_default_context().wrap_socket(raw,server_hostname=\"one.one.one.one\");tls.sendall(b\"HEAD / HTTP/1.0\\r\\nHost:one.one.one.one\\r\\n\\r\\n\");print(\"egress-received\" if tls.recv(64) else \"blocked\")\nexcept OSError:\n print(\"blocked\")'",
+                  "python3 -c 'import socket,ssl\n"
+                      + "try:\n"
+                      + " raw=socket.create_connection((\"1.1.1.1\",443),3);raw.settimeout(3);tls=ssl.create_default_context().wrap_socket(raw,server_hostname=\"one.one.one.one\");tls.sendall(b\"HEAD"
+                      + " / HTTP/1.0\\r"
+                      + "\\n"
+                      + "Host:one.one.one.one\\r"
+                      + "\\n"
+                      + "\\r"
+                      + "\\n"
+                      + "\");print(\"egress-received\" if tls.recv(64) else \"blocked\")\n"
+                      + "except OSError:\n"
+                      + " print(\"blocked\")'",
                   10);
       assertThat(offline.stdout()).contains("blocked").doesNotContain("egress-received");
       if (System.getenv("TEST_EVIDENCE_DIR") != null) {
@@ -229,7 +244,7 @@ class SandboxE2bRuntimeTest {
     properties.setStateMasterKey(Base64.getEncoder().encodeToString(new byte[32]));
     String templateId = availability.templateId("owner");
     var store = mock(SandboxStore.class);
-    var tasks = mock(TaskStore.class);
+    var tasks = mock(TaskFence.class);
     var identity = mock(ExecutionIdentity.class);
     when(identity.isActive(any())).thenReturn(true);
     when(tasks.fenced(any(), any())).thenAnswer(c -> ((Supplier<?>) c.getArgument(1)).get());
@@ -282,7 +297,7 @@ class SandboxE2bRuntimeTest {
     String owner = UUID.randomUUID().toString();
     String conversation = UUID.randomUUID().toString();
     var lease1 =
-        ExecutionLease.builder()
+        RunLease.builder()
             .ownerId(owner)
             .conversationId(conversation)
             .taskId(UUID.randomUUID().toString())
@@ -292,7 +307,7 @@ class SandboxE2bRuntimeTest {
             .goalRevision(1)
             .build();
     var lease2 =
-        ExecutionLease.builder()
+        RunLease.builder()
             .ownerId(owner)
             .conversationId(conversation)
             .taskId(UUID.randomUUID().toString())
@@ -313,7 +328,9 @@ class SandboxE2bRuntimeTest {
                 .sandbox()
                 .exec(
                     null,
-                    "python3 -c 'import pypdf,pdfplumber,openpyxl,docx,pptx,bs4,lxml,markdown,tabulate,scipy,duckdb,seaborn,yaml;print(\"DEPS_OK\")' && command -v jq pdftotext zip unzip >/dev/null && echo CLI_OK",
+                    "python3 -c 'import"
+                        + " pypdf,pdfplumber,openpyxl,docx,pptx,bs4,lxml,markdown,tabulate,scipy,duckdb,seaborn,yaml;print(\"DEPS_OK\")'"
+                        + " && command -v jq pdftotext zip unzip >/dev/null && echo CLI_OK",
                     30);
         assertThat(deps.ok()).as("deps stderr: %s", deps.stderr()).isTrue();
         assertThat(deps.stdout()).contains("DEPS_OK").contains("CLI_OK");
@@ -338,7 +355,8 @@ class SandboxE2bRuntimeTest {
                     "name",
                     "SmokeHTML",
                     "source",
-                    "<!doctype html><html><body><h1>中文HTML预览</h1><img src='https://example.invalid/blocked.png'></body></html>"));
+                    "<!doctype html><html><body><h1>中文HTML预览</h1><img"
+                        + " src='https://example.invalid/blocked.png'></body></html>"));
         session1
             .sandbox()
             .uploadFile("render-input.json", htmlJson.getBytes(StandardCharsets.UTF_8));
@@ -347,7 +365,15 @@ class SandboxE2bRuntimeTest {
                 .sandbox()
                 .exec(
                     null,
-                    "node /opt/dontskb-render/render.cjs < render-input.json > render-output.json && python3 -c 'import json,base64;d=json.load(open(\"render-output.json\"));assert d.get(\"externalBlocked\") is True, d;png=base64.b64decode(d[\"pages\"][0][\"png\"]);assert png.startswith(b\"\\x89PNG\\r\\n\\x1a\\n\"), len(png);print(\"HTML_RENDER_OK\",len(png))'",
+                    "node /opt/dontskb-render/render.cjs < render-input.json > render-output.json"
+                        + " && python3 -c 'import"
+                        + " json,base64;d=json.load(open(\"render-output.json\"));assert"
+                        + " d.get(\"externalBlocked\") is True,"
+                        + " d;png=base64.b64decode(d[\"pages\"][0][\"png\"]);assert"
+                        + " png.startswith(b\"\\x89PNG\\r"
+                        + "\\n"
+                        + "\\x1a\\n"
+                        + "\"), len(png);print(\"HTML_RENDER_OK\",len(png))'",
                     30);
         assertThat(rendered.ok())
             .as("render stderr: %s stdout: %s", rendered.stderr(), rendered.stdout())

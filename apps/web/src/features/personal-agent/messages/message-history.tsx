@@ -66,7 +66,7 @@ export function MessageHistory({ task, api }: { task: PersonalTask; api?: Execut
   }
 
   const history = mergeMessages(page?.items ?? incoming?.items ?? [], task.closedMessages ?? []);
-  const answer = task.outcome?.answer ?? task.answer;
+  const answer = task.answer;
   const visible = answer && history.at(-1)?.text === answer ? history.slice(0, -1) : history;
   if (!visible.length && !page?.nextCursor) return null;
   return (

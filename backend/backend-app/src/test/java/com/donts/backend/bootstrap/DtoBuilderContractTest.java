@@ -4,7 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.donts.backend.agent.domain.task.model.DeliveryKind;
+import com.donts.backend.agent.domain.task.model.DeliveryStatus;
+import com.donts.backend.agent.domain.task.model.DocumentRef;
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
+import com.donts.backend.agent.domain.task.model.WorkRef;
 import com.donts.backend.capture.domain.model.CaptureCreationInput;
 import com.donts.backend.capture.domain.model.ClientSnapshotDraft;
 import com.donts.backend.common.error.BusinessException;
@@ -46,14 +50,22 @@ class DtoBuilderContractTest {
         "com.donts.backend.application.search.dto.SearchItem",
         "com.donts.backend.agent.infrastructure.persistence.material.MaterialRow",
         "com.donts.backend.agent.infrastructure.persistence.conversation.EventRow",
+        "com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMessageRow",
+        "com.donts.backend.agent.infrastructure.persistence.conversation.ConversationReferenceRow",
+        "com.donts.backend.agent.infrastructure.persistence.task.TaskDeliveryRow",
         "com.donts.backend.agent.application.conversation.dto.AgentEventView",
+        "com.donts.backend.agent.application.conversation.dto.ConversationMessageView",
         "com.donts.backend.agent.application.conversation.dto.ConversationView",
+        "com.donts.backend.agent.application.conversation.dto.EventPayload",
+        "com.donts.backend.agent.application.conversation.dto.VisibleWorkRef",
+        "com.donts.backend.agent.application.conversation.dto.WorkRefSummary",
         "com.donts.backend.agent.application.approval.dto.OperationReceipt",
         "com.donts.backend.agent.application.approval.dto.ProposalSummary",
         "com.donts.backend.agent.application.approval.dto.ProposalDetail",
         "com.donts.backend.agent.application.material.dto.MaterialView",
-        "com.donts.backend.agent.application.task.dto.ExecutionLease",
+        "com.donts.backend.agent.application.task.dto.RunLease",
         "com.donts.backend.agent.application.task.dto.TaskView",
+        "com.donts.backend.agent.domain.task.model.DeliveryItem",
         "com.donts.backend.agent.application.mcp.dto.McpConnectionData",
         "com.donts.backend.agent.application.mcp.dto.ExternalActionLease",
         "com.donts.backend.agent.application.mcp.dto.McpGrantView",
@@ -189,6 +201,12 @@ class DtoBuilderContractTest {
           result[i] = "00000000-0000-4000-8000-000000000001";
         } else if ("sourceUrl".equals(field.getName()) || "coverImageUrl".equals(field.getName())) {
           result[i] = "https://example.com/" + field.getName();
+        } else if ("kind".equals(field.getName())
+            && "com.donts.backend.agent.domain.task.model.DeliveryItem".equals(type.getName())) {
+          result[i] = DeliveryKind.ANSWER.getCode();
+        } else if ("status".equals(field.getName())
+            && "com.donts.backend.agent.domain.task.model.DeliveryItem".equals(type.getName())) {
+          result[i] = DeliveryStatus.PENDING.getCode();
         } else {
           result[i] = field.getName() + "-value";
         }
@@ -200,6 +218,7 @@ class DtoBuilderContractTest {
       else if (valueType == List.class) result[i] = new ArrayList<>(List.of());
       else if (valueType == Map.class) result[i] = Map.of("input", "approved");
       else if (valueType == HistoryWindow.class) result[i] = HistoryWindow.freeze(List.of());
+      else if (valueType == WorkRef.class) result[i] = new DocumentRef("doc-1", 1L);
       else if (valueType == ClientSnapshotDraft.class) result[i] = null;
       else if (valueType.isEnum()) result[i] = valueType.getEnumConstants()[0];
       else result[i] = null;

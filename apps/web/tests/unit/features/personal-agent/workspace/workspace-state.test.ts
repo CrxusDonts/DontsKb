@@ -10,6 +10,7 @@ import {
   buildWorkspaceTaskData,
   computeAutoOpenSignature,
   countWorkspaceItems,
+  resolveCanvasToggleSummary,
   taskHasWorkspaceContent,
 } from '../../../../../src/features/personal-agent/workspace/workspace-state';
 
@@ -22,7 +23,6 @@ function makeTask(overrides: Partial<PersonalTask> = {}): PersonalTask {
     goalRevision: 1,
     status: 'completed',
     modelId: 'm1',
-    kind: 'agent',
     plan: '',
     toolCalls: 2,
     modelRequests: 1,
@@ -30,6 +30,7 @@ function makeTask(overrides: Partial<PersonalTask> = {}): PersonalTask {
     authorization: 1,
     materials: [],
     proposals: [],
+    deliveries: [],
     historyTurns: 0,
     historyOmitted: 0,
     createdAt: now,
@@ -50,7 +51,9 @@ describe('workspace-state and SSE workspace events', () => {
         createdAt: '2026-11-20T00:00:00Z',
         updatedAt: '2026-11-20T00:00:00Z',
       },
+      messages: [],
       tasks: [baseTask],
+      references: [],
       sequence: 1,
     };
 
@@ -65,12 +68,14 @@ describe('workspace-state and SSE workspace events', () => {
       sha256: 'a'.repeat(64),
       assetId: 'asset-html-1',
       sourceKind: 'explicit',
+      version: 2,
+      parentOutputId: 'out-0',
       createdAt: '2026-11-20T00:00:01Z',
       updatedAt: '2026-11-20T00:00:01Z',
     };
 
     const outputEvent: TaskEvent = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       eventId: 'ev-2',
       conversationId: 'conv-1',
       taskId: 'task-1',
@@ -106,7 +111,7 @@ describe('workspace-state and SSE workspace events', () => {
     };
 
     const cmdEvent: TaskEvent = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       eventId: 'ev-3',
       conversationId: 'conv-1',
       taskId: 'task-1',
@@ -291,14 +296,16 @@ describe('workspace-state and SSE workspace events', () => {
         createdAt: '2026-11-20T00:00:00Z',
         updatedAt: '2026-11-20T00:00:00Z',
       },
+      messages: [],
       tasks: [makeTask({ status: 'running', workspaceOutputs: [output], inputAssets: [inputAsset] })],
+      references: [],
       sequence: 1,
     };
     const updatePayload = makeTask({ status: 'completed' });
     delete updatePayload.workspaceOutputs;
     delete updatePayload.inputAssets;
     const next = applyTaskEvent(snapshot, {
-      schemaVersion: 1,
+      schemaVersion: 2,
       eventId: 'ev-2',
       conversationId: 'conv-1',
       taskId: 'task-1',
@@ -309,5 +316,64 @@ describe('workspace-state and SSE workspace events', () => {
     });
     expect(next.tasks[0]?.workspaceOutputs).toEqual([output]);
     expect(next.tasks[0]?.inputAssets).toEqual([inputAsset]);
+  });
+
+  it('resolves content-semantic topbar pill summaries and returns null for plain Q&A tasks', () => {
+    const plain = buildWorkspaceTaskData(makeTask());
+    expect(resolveCanvasToggleSummary(plain, null)).toBeNull();
+
+    const withProposal = buildWorkspaceTaskData(
+      makeTask({
+        proposals: [
+          {
+            id: 'prop-1',
+            taskId: 'task-1',
+            kind: 'document_edit',
+            targetId: 'doc-1',
+            baseRevision: 1,
+            goalRevision: 1,
+            summary: '修改文档',
+            digest: 'a'.repeat(64),
+            status: 'pending',
+            expiresAt: '2099-01-01T00:00:00Z',
+          },
+        ],
+      }),
+    );
+    expect(resolveCanvasToggleSummary(withProposal, null)).toMatchObject({
+      kind: 'review',
+      label: '审阅',
+      paneTitle: '变更审阅',
+      count: 1,
+      defaultProposalId: 'prop-1',
+    });
+
+    const filesOnly = buildWorkspaceTaskData(
+      makeTask({
+        workspaceOutputs: [
+          {
+            id: 'src-1',
+            relativePath: 'script.py',
+            workspacePath: '/home/user/workspace/script.py',
+            fileName: 'script.py',
+            role: 'source',
+            contentType: 'text/x-python',
+            size: 100,
+            sha256: '1'.repeat(64),
+            assetId: 'asset-py',
+            sourceKind: 'auto_scan',
+            createdAt: '2026-11-20T00:00:00Z',
+            updatedAt: '2026-11-20T00:00:00Z',
+          },
+        ],
+      }),
+    );
+    expect(resolveCanvasToggleSummary(filesOnly, null)).toMatchObject({
+      kind: 'files',
+      label: '文件',
+      paneTitle: '文件与终端',
+      count: 1,
+      defaultTab: 'files',
+    });
   });
 });

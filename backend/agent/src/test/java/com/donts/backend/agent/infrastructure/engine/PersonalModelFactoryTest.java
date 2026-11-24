@@ -5,7 +5,8 @@ import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.model.*;
 import com.donts.backend.agent.application.model.dto.*;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunInput;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.infrastructure.engine.model.*;
 import com.donts.backend.common.json.JsonUtils;
 import com.sun.net.httpserver.HttpServer;
@@ -147,13 +148,10 @@ class PersonalModelFactoryTest {
     when(settings.key(old)).thenReturn("old-synthetic-key");
     try {
       var factory = new AgentModelFactory(settings);
-      var lease =
-          ExecutionLease.builder()
-              .ownerId("owner")
-              .modelId(old.id())
-              .modelVersion(old.id())
-              .build();
-      ModelTestFactory.create(factory, lease).stream(
+      var lease = RunLease.builder().ownerId("owner").build();
+      var runInput =
+          RunInput.builder().lease(lease).modelId(old.id()).modelVersion(old.id()).build();
+      ModelTestFactory.create(factory, runInput).stream(
               List.of(Msg.builder().role(MsgRole.USER).textContent("hello").build()),
               List.of(),
               null)
@@ -162,7 +160,12 @@ class PersonalModelFactoryTest {
       assertThat(count).hasValue(1);
       assertThat(body.get()).contains("old-model").doesNotContain("old-synthetic-key");
       assertThatThrownBy(
-              () -> ModelTestFactory.create(factory, lease.toBuilder().ownerId("other").build()))
+              () ->
+                  ModelTestFactory.create(
+                      factory,
+                      runInput.toBuilder()
+                          .lease(lease.toBuilder().ownerId("other").build())
+                          .build()))
           .isInstanceOf(RuntimeException.class);
       assertThat(count).hasValue(1);
     } finally {
@@ -223,13 +226,13 @@ class PersonalModelFactoryTest {
                 .build();
         when(settings.pinned("owner", config.id())).thenReturn(Optional.of(config));
         when(settings.key(config)).thenReturn("synthetic-key");
-        var lease =
-            ExecutionLease.builder()
-                .ownerId("owner")
+        var runInput =
+            RunInput.builder()
+                .lease(RunLease.builder().ownerId("owner").build())
                 .modelId(config.id())
                 .modelVersion(config.id())
                 .build();
-        ModelTestFactory.create(factory, lease).stream(
+        ModelTestFactory.create(factory, runInput).stream(
                 List.of(Msg.builder().role(MsgRole.USER).textContent("hello").build()),
                 List.of(),
                 null)

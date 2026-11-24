@@ -6,6 +6,9 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
+/**
+ * 审批与用户交互提案及其决策幂等记录的 MyBatis Mapper。
+ */
 @Mapper
 public interface ApprovalMapper {
   @Select(
@@ -20,11 +23,11 @@ public interface ApprovalMapper {
   ProposalRow byCall(String task, long revision, String call);
 
   @Insert(
-      "INSERT INTO agent_proposals(id,task_id,owner_id,run_id,goal_revision,call_id,kind,target_id,base_revision,summary,digest,status,body) VALUES(#{id},#{taskId},#{ownerId},#{runId},#{goalRevision},#{callId},#{kind},#{targetId},#{baseRevision},#{summary},#{digest},'pending',#{body})")
+      "INSERT INTO agent_proposals(id,task_id,owner_id,run_id,goal_revision,call_id,kind,target_id,base_revision,summary,digest,status,body,delivery_id) VALUES(#{id},#{taskId},#{ownerId},#{runId},#{goalRevision},#{callId},#{kind},#{targetId},#{baseRevision},#{summary},#{digest},'pending',#{body},#{deliveryId})")
   void insert(ProposalRow row);
 
   @Insert(
-      "INSERT INTO agent_proposals(id,task_id,owner_id,run_id,goal_revision,call_id,kind,target_id,base_revision,summary,digest,status,body,expires_at) VALUES(#{id},#{taskId},#{ownerId},#{runId},#{goalRevision},#{callId},#{kind},#{targetId},#{baseRevision},#{summary},#{digest},'pending',#{body},now() + interval '24 hours')")
+      "INSERT INTO agent_proposals(id,task_id,owner_id,run_id,goal_revision,call_id,kind,target_id,base_revision,summary,digest,status,body,delivery_id,expires_at) VALUES(#{id},#{taskId},#{ownerId},#{runId},#{goalRevision},#{callId},#{kind},#{targetId},#{baseRevision},#{summary},#{digest},'pending',#{body},#{deliveryId},now() + interval '24 hours')")
   void insertUserInput(ProposalRow row);
 
   @Update("UPDATE agent_proposals SET grant_id=#{grant} WHERE id=#{id} AND status='applied'")

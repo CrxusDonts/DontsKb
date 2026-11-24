@@ -134,7 +134,8 @@ class ArticleDiagramWorkflow implements DocumentWorkflow {
 
   @Override
   public CandidateView prepare(
-      ExecutionLease lease, DocumentWorkflowSource source, BooleanSupplier active) {
+      RunInput input, DocumentWorkflowSource source, BooleanSupplier active) {
+    RunLease lease = input.lease();
     DocumentWorkflowView target = source.target();
     ArtifactKind kind =
         switch (source.sourceKind()) {
@@ -146,10 +147,10 @@ class ArticleDiagramWorkflow implements DocumentWorkflow {
     OriginalDiagram original = readSource(lease, target);
     DocumentArtifact previous = null;
     String feedback = "";
-    int limit = lease.policy() == null ? 3 : lease.policy().limits().candidateRepairs() + 1;
+    int limit = input.policy() == null ? 3 : input.policy().limits().candidateRepairs() + 1;
     for (int attempt = 0; attempt < limit; attempt++) {
-      Draft draft = draft(lease, source, original, feedback, attempt, active);
-      DocumentArtifact artifact = render(lease, kind, draft, previous, attempt);
+      Draft draft = draft(input, source, original, feedback, attempt, active);
+      DocumentArtifact artifact = render(input, kind, draft, previous, attempt);
       if (artifact.state() == ArtifactState.INVALID) {
         feedback = JsonUtils.toJson(artifact.issues());
         previous = artifact;
@@ -160,7 +161,7 @@ class ArticleDiagramWorkflow implements DocumentWorkflow {
           || artifact.sourceHash() == null) {
         throw new WorkflowBlocked(PREVIEW_FAILURE);
       }
-      String reviewFeedback = review(lease, original.source(), artifact, attempt, active);
+      String reviewFeedback = review(input, original.source(), artifact, attempt, active);
       if (reviewFeedback != null) {
         feedback = reviewFeedback;
         previous = artifact;
@@ -183,7 +184,12 @@ class ArticleDiagramWorkflow implements DocumentWorkflow {
                           artifact.id())))
               .build();
       progress.step(lease, "prepare_review");
-      CandidateView result = candidates.prepareV2(lease, "diagram_candidate", candidate);
+      CandidateView result =
+          candidates.prepare(
+              lease,
+              "diagram_candidate",
+              candidate,
+              input.policy() == null ? null : input.policy().limits());
       if (!"ready".equals(result.status())) {
         throw new WorkflowBlocked(PREVIEW_FAILURE);
       }
@@ -193,12 +199,13 @@ class ArticleDiagramWorkflow implements DocumentWorkflow {
   }
 
   private Draft draft(
-      ExecutionLease lease,
+      RunInput input,
       DocumentWorkflowSource source,
       OriginalDiagram original,
       String feedback,
       int attempt,
       BooleanSupplier active) {
+    RunLease lease = input.lease();
     String key = "diagram_draft_" + attempt;
     Draft draft = progress.get(lease, key, Draft.class);
     if (draft != null) {
@@ -209,7 +216,7 @@ class ArticleDiagramWorkflow implements DocumentWorkflow {
         "按用户要求重做完整 "
             + source.sourceKind()
             + " 图，保持原图信息。用户要求：\n"
-            + lease.goal()
+            + input.goal()
             + "\n文章上下文：\n"
             + original.articleContext()
             + "\n原图源码：\n"
@@ -230,11 +237,8 @@ class ArticleDiagramWorkflow implements DocumentWorkflow {
   }
 
   private DocumentArtifact render(
-      ExecutionLease lease,
-      ArtifactKind kind,
-      Draft draft,
-      DocumentArtifact previous,
-      int attempt) {
+      RunInput input, ArtifactKind kind, Draft draft, DocumentArtifact previous, int attempt) {
+    RunLease lease = input.lease();
     ArtifactCommand command =
         ArtifactCommand.builder()
             .kind(kind)
@@ -244,21 +248,24 @@ class ArticleDiagramWorkflow implements DocumentWorkflow {
             .build();
     progress.step(lease, "render");
     String call = "diagram_render_" + attempt;
-    DocumentArtifact result = artifacts.prepareV2(lease, call, command);
+    com.donts.backend.agent.domain.task.model.ExecutionLimits limits =
+        input.policy() == null ? null : input.policy().limits();
+    DocumentArtifact result = artifacts.prepare(lease, call, command, limits);
     if (result.state() == ArtifactState.UNAVAILABLE) {
       ArtifactCommand retry =
           command.toBuilder().artifactId(result.id()).expectedVersion(result.version()).build();
-      result = artifacts.prepareV2(lease, call + "_retry_" + lease.fencing(), retry);
+      result = artifacts.prepare(lease, call + "_retry_" + lease.fencing(), retry, limits);
     }
     return result;
   }
 
   private String review(
-      ExecutionLease lease,
+      RunInput input,
       String original,
       DocumentArtifact artifact,
       int attempt,
       BooleanSupplier active) {
+    RunLease lease = input.lease();
     for (int page = 1; page <= artifact.pages().size(); page += 4) {
       String key = "diagram_review_" + attempt + "_" + page;
       ReviewProof proof = progress.get(lease, key, ReviewProof.class);
@@ -266,7 +273,7 @@ class ArticleDiagramWorkflow implements DocumentWorkflow {
           || !artifact.id().equals(proof.artifactId())
           || artifact.version() != proof.version()
           || !artifact.sourceHash().equals(proof.digest())) {
-        proof = reviewPage(lease, original, artifact, page, active);
+        proof = reviewPage(input, original, artifact, page, active);
         progress.save(lease, REVIEW_STEP, key, proof);
       }
       if (!PASS.equals(proof.review().verdict())) {
@@ -277,18 +284,19 @@ class ArticleDiagramWorkflow implements DocumentWorkflow {
   }
 
   private ReviewProof reviewPage(
-      ExecutionLease lease,
+      RunInput input,
       String original,
       DocumentArtifact artifact,
       int page,
       BooleanSupplier active) {
+    RunLease lease = input.lease();
     progress.step(lease, REVIEW_STEP);
     List<ContentBlock> content = new ArrayList<>();
     TextBlock prompt =
         TextBlock.builder()
             .text(
                 "请对照用户要求和原图检查附图。只根据实际图片判断；文字、布局、连线或信息有问题必须返回 revise。\n要求："
-                    + lease.goal()
+                    + input.goal()
                     + "\n原图：\n"
                     + original)
             .build();
@@ -304,7 +312,7 @@ class ArticleDiagramWorkflow implements DocumentWorkflow {
     return new ReviewProof(artifact.id(), artifact.version(), artifact.sourceHash(), review);
   }
 
-  private OriginalDiagram readSource(ExecutionLease lease, DocumentWorkflowView target) {
+  private OriginalDiagram readSource(RunLease lease, DocumentWorkflowView target) {
     StringBuilder result = new StringBuilder();
     String cursor = null;
     String context = "";

@@ -4,9 +4,12 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.model.TaskModelSelections;
 import com.donts.backend.agent.application.model.dto.*;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.model.*;
@@ -16,22 +19,25 @@ import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Flux;
 
 class ModelSwitchingTest {
+  private static RunLease lease() {
+    return RunLease.builder().ownerId("owner").taskId("task").runId("run").goalRevision(1).build();
+  }
+
+  private static ExecutionPolicySnapshot defaultPolicy() {
+    return ExecutionPolicySnapshot.builder()
+        .ownerId("owner")
+        .taskId("task")
+        .budgetEpoch(1)
+        .initialOptions(ModelExecutionOptions.defaults())
+        .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
+        .build();
+  }
+
   @Test
   void consecutiveRequestsUseTheBindingChosenAtEachDispatch() throws Exception {
     var selections = mock(TaskModelSelections.class);
     var factory = mock(AgentModelFactory.class);
-    var lease =
-        ExecutionLease.builder()
-            .ownerId("owner")
-            .policy(
-                com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
-                    .budgetEpoch(1)
-                    .initialOptions(
-                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
-                            .defaults())
-                    .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
-                    .build())
-            .build();
+    var lease = lease();
     var a =
         currentBinding()
             .model(new ModelView("a", "A", "va", true, "responses"))
@@ -71,18 +77,7 @@ class ModelSwitchingTest {
   void stripsProviderPrivateReasoningAndPreviousResponseId() {
     var selections = mock(TaskModelSelections.class);
     var factory = mock(AgentModelFactory.class);
-    var lease =
-        ExecutionLease.builder()
-            .ownerId("owner")
-            .policy(
-                com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
-                    .budgetEpoch(1)
-                    .initialOptions(
-                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
-                            .defaults())
-                    .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
-                    .build())
-            .build();
+    var lease = lease();
     var binding =
         currentBinding()
             .model(new ModelView("b", "B", "vb", true, "responses"))
@@ -125,18 +120,7 @@ class ModelSwitchingTest {
   void provenSameSourceKeepsPrivateReasoningAndResponseId() {
     var selections = mock(TaskModelSelections.class);
     var factory = mock(AgentModelFactory.class);
-    var lease =
-        ExecutionLease.builder()
-            .ownerId("owner")
-            .policy(
-                com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
-                    .budgetEpoch(1)
-                    .initialOptions(
-                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
-                            .defaults())
-                    .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
-                    .build())
-            .build();
+    var lease = lease();
     var binding =
         currentBinding()
             .model(new ModelView("a", "A", "va", true, "responses"))
@@ -180,18 +164,7 @@ class ModelSwitchingTest {
   void nestedToolResultImageCannotBypassVisionAdmission() {
     var selections = mock(TaskModelSelections.class);
     var factory = mock(AgentModelFactory.class);
-    var lease =
-        ExecutionLease.builder()
-            .ownerId("owner")
-            .policy(
-                com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
-                    .budgetEpoch(1)
-                    .initialOptions(
-                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
-                            .defaults())
-                    .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
-                    .build())
-            .build();
+    var lease = lease();
     var binding =
         currentBinding()
             .model(new ModelView("b", "B", "vb", true, "responses"))
@@ -233,18 +206,7 @@ class ModelSwitchingTest {
   void dataBlockUsedAsImageRequiresVisionCapability() {
     var selections = mock(TaskModelSelections.class);
     var factory = mock(AgentModelFactory.class);
-    var lease =
-        ExecutionLease.builder()
-            .ownerId("owner")
-            .policy(
-                com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
-                    .budgetEpoch(1)
-                    .initialOptions(
-                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
-                            .defaults())
-                    .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
-                    .build())
-            .build();
+    var lease = lease();
     var binding =
         currentBinding()
             .model(new ModelView("b", "B", "vb", true, "responses"))
@@ -279,18 +241,7 @@ class ModelSwitchingTest {
   void summaryRemainsInStateButIsNotSentWithoutReplayableEncryption() {
     var selections = mock(TaskModelSelections.class);
     var factory = mock(AgentModelFactory.class);
-    var lease =
-        ExecutionLease.builder()
-            .ownerId("owner")
-            .policy(
-                com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
-                    .budgetEpoch(1)
-                    .initialOptions(
-                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
-                            .defaults())
-                    .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
-                    .build())
-            .build();
+    var lease = lease();
     var a =
         currentBinding()
             .model(new ModelView("a", "A", "va", true, "responses"))
@@ -349,22 +300,10 @@ class ModelSwitchingTest {
   void realHarnessUsesSelectedBindingWithoutDoubleReservation() {
     var selections = mock(TaskModelSelections.class);
     var factory = mock(AgentModelFactory.class);
-    var tasks = mock(com.donts.backend.agent.application.task.port.TaskExecutionContext.class);
+    var tasks = mock(TaskBudgetStore.class);
     var memory = mock(com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class);
     when(memory.context("owner")).thenReturn("");
-    var lease =
-        ExecutionLease.builder()
-            .ownerId("owner")
-            .policy(
-                com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
-                    .budgetEpoch(1)
-                    .initialOptions(
-                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
-                            .defaults())
-                    .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
-                    .build())
-            .runId("run")
-            .build();
+    var lease = lease();
     var binding =
         currentBinding()
             .model(new ModelView("b", "B", "vb", true, "responses"))
@@ -388,7 +327,15 @@ class ModelSwitchingTest {
     model.setModelGate(new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate());
     var middleware =
         new com.donts.backend.agent.infrastructure.engine.TaskExecutionMiddleware(
-            tasks, lease, () -> true, reactor.core.scheduler.Schedulers.immediate(), memory);
+            tasks,
+            mock(ExecutionHistoryStore.class),
+            lease,
+            defaultPolicy(),
+            CurrentEngineFixtures.snapshot(lease, false, false),
+            () -> true,
+            reactor.core.scheduler.Schedulers.immediate(),
+            memory,
+            java.util.Set.of());
     try (var harness =
         com.donts.backend.agent.infrastructure.engine.HarnessFactory.create(
             model, new io.agentscope.core.state.InMemoryAgentStateStore(), middleware)) {
@@ -424,20 +371,7 @@ class ModelSwitchingTest {
         new com.donts.backend.agent.infrastructure.engine.context.ToolResultProjection(results);
     var selections = mock(TaskModelSelections.class);
     var factory = mock(AgentModelFactory.class);
-    var lease =
-        ExecutionLease.builder()
-            .ownerId("owner")
-            .policy(
-                com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
-                    .budgetEpoch(1)
-                    .initialOptions(
-                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
-                            .defaults())
-                    .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
-                    .build())
-            .taskId("task")
-            .goalRevision(1)
-            .build();
+    var lease = lease();
     var binding =
         currentBinding()
             .model(new ModelView("b", "B", "vb", true, "responses"))
@@ -498,18 +432,7 @@ class ModelSwitchingTest {
   void knownWindowRejectsOversizedProtectedTextBeforeProviderDispatch() {
     var selections = mock(TaskModelSelections.class);
     var factory = mock(AgentModelFactory.class);
-    var lease =
-        ExecutionLease.builder()
-            .ownerId("owner")
-            .policy(
-                com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
-                    .budgetEpoch(1)
-                    .initialOptions(
-                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
-                            .defaults())
-                    .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
-                    .build())
-            .build();
+    var lease = lease();
     var binding =
         currentBinding()
             .model(new ModelView("a", "A", "va", true, "responses"))
@@ -543,18 +466,7 @@ class ModelSwitchingTest {
   void multimodalCapacityIsNotClaimedFromTextEstimate() {
     var selections = mock(TaskModelSelections.class);
     var factory = mock(AgentModelFactory.class);
-    var lease =
-        ExecutionLease.builder()
-            .ownerId("owner")
-            .policy(
-                com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
-                    .budgetEpoch(1)
-                    .initialOptions(
-                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
-                            .defaults())
-                    .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
-                    .build())
-            .build();
+    var lease = lease();
     var binding =
         currentBinding()
             .model(new ModelView("a", "A", "va", true, "responses"))
@@ -590,12 +502,7 @@ class ModelSwitchingTest {
   void selectedOfficialModelUsageRemainsUnknownButTrustedModelStillSettles() {
     var selections = mock(TaskModelSelections.class);
     var factory = mock(AgentModelFactory.class);
-    var lease =
-        ExecutionLease.builder()
-            .ownerId("owner")
-            .policy(
-                mock(com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.class))
-            .build();
+    var lease = lease();
     var binding =
         currentBinding()
             .requestId("request")
@@ -619,7 +526,7 @@ class ModelSwitchingTest {
     wrapper.stream(List.of(), List.of(), GenerateOptions.builder().build()).collectList().block();
     verify(selections, never()).settle(any(), anyString(), any());
     wrapper.stream(List.of(), List.of(), GenerateOptions.builder().build()).collectList().block();
-    verify(selections).settle(lease, "request", usage);
+    verify(selections).settle(lease, "request", new ModelTokenUsage(31, 17, 5));
   }
 
   private static ModelRequestBinding.ModelRequestBindingBuilder currentBinding() {

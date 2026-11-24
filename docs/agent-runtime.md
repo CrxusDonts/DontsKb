@@ -94,12 +94,11 @@ V21保存会话、任务、执行、事件、结果和非秘密模型绑定；V2
 | --- | --- |
 | GET `/models` | 非秘密绑定及配置可受理状态，不代表模型实测 |
 | GET/POST `/conversations` | 最近50个本人会话、幂等创建；返回本人具体任务/待确认提案的 attention 入口，不赋予会话完成状态 |
-| GET `/conversations/{id}/snapshot` | 一致快照、任务、计划、材料元数据、结果和sequence |
-| POST `/conversations/{id}/tasks` | 幂等受理。可提交显式文章/卡片、本地文件（`executionInputs.inputAssetIds`）、本次优先使用的技能（`skillIds`，最多 5 项），或提交固定单一目标的 `workflow`。Web 省略 `kind`，服务端缺省 `agent` |
+| GET `/conversations/{id}/snapshot` | 一致快照：会话元数据、`messages`、`references`（可见 `WorkRefSummary`）、`tasks`（含 `deliveries`、`sourceRef`、`triggerMessageId`/`parentTaskId`/`reworkOfTaskId`）、计划、材料元数据、结果和 `sequence` |
+| POST `/conversations/{id}/messages` | 统一幂等消息入口（`operationId`）：按 `action`（`auto`/`new_task`/`steer`/`resume`/`status_query`）统一承载新建任务、显式引导、续跑授权、状态查询与修改澄清；支持类型化 `contextRefs`、版本化 `targetRef` + `rework`、本地文件（`executionInputs.inputAssetIds`）、`skillIds`（最多 5 项）、固定 `workflow` 与 `expectedSelectionRevision` |
+| GET `/conversations/{id}/references` | 归属隔离的会话工作引用列表（文档/收集/材料/产物/提案/消息 `WorkRefSummary`），供定位引用版本与定向修改/返工 |
 | PATCH `/tasks/{id}` | 编辑排队目标；operationId、baseRevision、instruction |
-| POST `/tasks/{id}/steer` | 显式引导；同操作ID不能换输入 |
 | POST `/tasks/{id}/cancel` | 请求停止或撤销排队 |
-| POST `/tasks/{id}/resume` | 明确继续并授权新预算；不复活已取消任务 |
 | GET `/context-documents?q=…` | 本人活动文章候选 |
 | GET `/tasks/{id}/materials/{materialId}?offset=…` | 归属隔离的冻结材料分页 |
 | GET `/tasks/{id}/workspace` | 归属隔离的任务工作区只读聚合（输入资产、工作区产物、文件树与终端命令日志） |
@@ -113,15 +112,15 @@ V21保存会话、任务、执行、事件、结果和非秘密模型绑定；V2
 | POST `/proposals/{id}/reconcile` | digest与幂等操作UUID；仅核实原外部操作回执 |
 | POST `/proposals/{id}/reject` | 拒绝不可变提案 |
 | GET `/operations/{operationId}` | 按原确认操作核实权威结果 |
-| GET `/conversations/{id}/events?after=…` | authenticated fetch SSE，凭据只在头部 |
+| GET `/conversations/{id}/events?after=…` | authenticated fetch SSE（`schemaVersion: 2`，支持 `taskId` 可空的 `message` 事件与 `delivery` 交付状态更新），凭据只在头部 |
 
-SSE先读快照再按sequence续传；重复去重、缺口重同步。7天增量保留边界或未来游标返回409，最终结果不依赖增量。连接25秒且重新鉴权，最多64观察者。客户端提前断开触发 `AsyncRequestNotUsableException` 由 `ApiErrors` 单独在 DEBUG 级别忽略，已提交或 `text/event-stream` 响应不再尝试序列化 `{code,desc,data}` JSON 错误包。
+SSE先读快照再按同一单调 `sequence` 续传；重复去重、缺口重同步，拒绝非 `schemaVersion: 2` 事件。7天增量保留边界或未来游标返回409，最终结果不依赖增量。连接25秒且重新鉴权，最多64观察者。客户端提前断开触发 `AsyncRequestNotUsableException` 由 `ApiErrors` 单独在 DEBUG 级别忽略，已提交或 `text/event-stream` 响应不再尝试序列化 `{code,desc,data}` JSON 错误包。
 
 Web `features/personal-agent` 只消费 Java 生成协议。完整页 `/agent?c=<会话 id>` 的当前会话由 URL 决定；仅在没有 `c` 时，将旧的 origin/owner 会话选择缓存用于初始跳转。`WorkspaceShell.sidebarContext` 承载按今天、昨天、过去 7 天、更早分组的历史列表，保留标题搜索、最近活动排序；不按任务状态筛选会话。普通会话只显示标题，活跃任务和待你确认事项以可操作提示显示。主区顶栏高 46px，对话区最大宽 680px；用量弹层合计当前会话任务的模型请求数、工具调用数与执行毫秒数。
 
 除设置页外，外壳支持 ⌘J 开关 340px Agent 面板；窄屏沿用外壳 Sheet。原生壳报告的底部安全区与键盘重叠高度用于对话容器底部避让，不把浏览器模拟当成真机验收。面板与完整页使用同一 `AgentConversation`，展开携带相同 `c`，文章页展开仍经过离开保护。输入法组合期间忽略快捷键与 Escape。选区工具条通过 `AskAgentContext` 打开面板，将选区保存为芯片并绑定原页面；不自动发送、不覆盖已有草稿，结果未知时等待原操作核实后再插入。发送时每行选区加 `> `，空一行后接用户输入，所在页面作为上下文；页面与收集卡片合计最多 5 个。
 
-任务创建省略 `kind`，统一助手自行决定工具步骤；前端不推断类型，也不显示类型菜单或“已判断为…”提示。历史任务仍可读取回答、研究、修改文章、收集或调用服务类型。SSE `kind_resolved` 已退役，收到时要求重同步；`thinking_delta` 仅按事件顺序追加至该任务的活动记录，不覆盖回答或任务快照。处理记录中的“思考过程”可展开回放，默认保持收起；只展示实际收到的摘要事件，没有摘要则不展示摘要正文。
+统一助手消息经 `POST /conversations/{id}/messages` 受理，不再使用旧 `POST /conversations/{id}/tasks`、`POST /tasks/{id}/steer`、`POST /tasks/{id}/resume` 与 `task.kind` / `task.outcome`；前端不推断类型，也不显示类型菜单或“已判断为…”提示。`linkedTaskId = null` 的会话消息（如状态查询回复 `status_reply`、修改目标澄清 `clarification`）直接与任务按时间交错呈现，不挂载任务进度条或横幅；工具 `open_reference` 支持按精确 `WorkRef`（文章、收集卡片、跨任务材料、带版本号的产物、提案或消息）读取引用内容。SSE `kind_resolved` 已退役，收到时要求重同步；`thinking_delta` 仅按事件顺序追加至该任务的活动记录，不覆盖回答或任务快照。处理记录中的“思考过程”可展开回放，默认保持收起；只展示实际收到的摘要事件，没有摘要则不展示摘要正文。
 
 完整页与面板共用消息、四种内嵌提案卡片与任务横幅。文章修改提供最多 12 行的增删预览、基准版本、有效期和独立全文对比；新建页面复用文章差异卡片，显示“新建《标题》”，不显示基准版本，对比左侧为“（新页面）”；只有正式回执到达后才显示“已创建新页面”和指向回执 `targetId` 的“打开文章”，同时刷新文档与侧栏树。新建提案自身的 `targetId` 为创建操作号，不作为已有文章做草稿检查或加写入锁。服务操作展示连接与操作名、风险标签及全部参数，长值可展开；收集提案展示标题和正文前三行，并可展开完整正文后确认。当前公开提案接口不返回收集标签，服务风险由 `beforeMarkdown` 的风险行读取，完整参数来自 `afterMarkdown` 的 JSON；未知风险明确显示“风险未提供”，不从操作名称推断。
 
@@ -258,7 +257,7 @@ backend/ Java 后端新增执行项摘要与详情，Web 复用统一 opaque Bea
 
 真实推理模型曾将8192个输出 token 全部耗于推理而返回 `response.incomplete/max_output_tokens`。当前 Responses 策略改为16384输出 token、low 推理努力、总请求180秒（读写空闲90秒）；不完整终止仍拒绝执行残缺参数，不自动降级模型或 API，不自动重放工具。具体实测和人工介入见[反馈修复报告](superpowers/reports/2026-11-14-agent-visual-feedback-fixes.md)。
 
-会话首次读取期间展示加载状态；读取失败时保留已有消息，并在会话范围提供重新同步。切换账号或会话后，旧范围的快照与迟到操作提示不会覆盖当前视图。任务包含服务端 `outcome` 时，以其 `goalSatisfied` 和解释呈现目标是否达成；旧快照缺少该字段时继续沿用原有状态与回答，不推断新结果。
+会话首次读取期间展示加载状态；读取失败时保留已有消息，并在会话范围提供重新同步。切换账号或会话后，旧范围的快照与迟到操作提示不会覆盖当前视图。任务通过结构化 `deliveries[]` 表达逐项交付状态：前端先呈现已交付回答与可打开的结果/产物（结合 `deliveries[]` 区分正式交付与 `草稿`），随后在存在未完成项或阻塞时展示紧凑缺口横幅（列出未满足交付项、`reason`、`nextAction` 及继续任务入口）。若任务携带 `sourceRef`，对话与产物画布展示可点击的“正在修改/基于《标题》vN”引用徽标，并支持“修改这版”与“质量返工重写”（经 `targetRef` + `rework` 提交至 `/messages`）。
 
 文章提案在对话中先显示摘要，通过“查看并确认”进入同一审阅区域；情境侧栏在原面板内切换，完整页使用右侧审阅面板。新建查看正文，修改可在正文与差异间切换；确认结果未知时保留原操作号，附件无法读取时阻止确认。附件可达探测读取首个数据块，不代表已核验完整文件，正式写入仍由服务端校验。
 
@@ -287,14 +286,14 @@ E2B 分组另提供「允许沙箱访问公网」（`allowInternet`）开关，�
 
 回答由 Java Agent 的角色提示词约定：先说明用户目标的实际结果，内部引用、参数和回执字段留在执行详情；用户要求排查时提供相关证据。前端直接呈现模型回答。回收站从账户菜单进入，既有 `section=trash` 地址继续可用，设置分类列表不再重复提供入口。
 
-## 任务工作台与沙箱文章桥
+## 产物画布与沙箱文章桥
 
-完整页 `/agent` 在桌面视口（`≥1024px`）升级为左对话 + 右侧 `WorkspacePane` 左右分栏，支持指针拖拽与键盘调宽并按本地偏好持久化；无输入文件、产物或待审提案时保持安静居中单栏，任务产出文件、附带本地文件或点击提案审阅时自动展开，用户手动收起后同一任务内不再强行弹回，仅在顶栏按钮显示数量角标。窄屏（`<1024px`）切换为右侧 `Sheet`（视口缩至移动端时自动保护对话区不被模态遮挡）。文章页与收集箱的 ⌘J 340px 情境面板保持不变。
+完整页 `/agent` 在桌面视口（`≥1024px`）采用左对话 + 右侧 `WorkspacePane` 双栏画布，支持指针拖拽与键盘调宽并按本地偏好持久化；无输入文件、产物或待审提案时保持安静居中单栏，任务产出文件、附带本地文件或点击提案审阅时自动展开，用户手动收起后同一任务内不再强行弹回，顶栏按语义分组展示 `产物 · N` / `审阅 · N` / `文件 · N` 入口按钮。窄屏（`<1024px`）切换为右侧 `Sheet`（视口缩至移动端时自动保护对话区不被模态遮挡）。文章页与收集箱的 ⌘J 340px 情境面板保持不变。
 
 `WorkspacePane` 顶栏展示沙箱状态与离线/可联网徽标、多任务切换及三个视图：
-- **产物**：顶部横滑切换工作区产物与待审文章提案。支持 HTML 隔离预览/源码切换（复用 `HtmlPreview`：`sandbox="allow-scripts"`、`referrerPolicy="no-referrer"`，默认禁用外部资源）、PNG/JPEG/WebP/GIF 与通过 `<img>` 惰性渲染的 SVG 预览（不内联 DOM、支持缩放与浅/深/跟随主题底色及 SVG 源码）、Markdown 阅读/源码、CSV/TSV 有界表格（512 KiB / 200 行 / 50 列上限）与代码高亮（256 KiB 有界截断），超限或二进制文件提供下载原文件入口。底部操作条提供下载、复制与「写入文章」（回流正规提案审批，不绕过确认）。完整页的文章提案通过外部宿主内联审阅，保留原草稿保护、协调保存、外部写入锁与 `Escape` 焦点回归。
-- **输入**：按本地上传文件、关联文章与收集卡片分组展示，支持内联快速预览与下载。
-- **文件与终端**：展示 `/outputs`、`/inputs` 与工作区只读文件树（窄屏转为文件选择下拉），下方为可折叠终端命令日志，呈现命令摘要、耗时与退出码语义徽标。
+- **产物**：顶部横滑切换工作区产物与待审文章提案，结合 `deliveries[]` 优先排列正式交付产物并标注版本号（`vN`）与 `草稿` 徽标（调试脚本折叠至「文件」）。支持 HTML 隔离预览/源码切换（复用 `HtmlPreview`：`sandbox="allow-scripts"`、`referrerPolicy="no-referrer"`，默认禁用外部资源）、PNG/JPEG/WebP/GIF 与通过 `<img>` 惰性渲染的 SVG 预览（不内联 DOM、支持缩放与浅/深/跟随主题底色及 SVG 源码）、Markdown 阅读/源码、CSV/TSV 有界表格（512 KiB / 200 行 / 50 列上限）与代码高亮（256 KiB 有界截断），超限或二进制文件提供下载原文件入口。底部操作条提供下载、复制、「修改这版 / 质量返工重写」（绑定版本化 `targetRef` + `rework` 回填至输入框）与「写入文章」（回流正规提案审批，不绕过确认）。完整页的文章提案通过外部宿主内联审阅，保留原草稿保护、协调保存、外部写入锁与 `Escape` 焦点回归。
+- **文件**：折叠展示本地上传文件、关联文章、收集卡片以及 `/outputs`、`/inputs`、工作区脚本与只读文件树（窄屏转为文件选择下拉）。
+- **终端**：独立查看终端命令日志，呈现命令摘要、耗时与退出码语义徽标。
 
 Composer 支持 `+` 菜单与拖拽上传本地文件（单文件上限 6 MiB、每任务最多 5 个），直传私有资产并在草稿中保留待发送文件芯片，提交时写入 `executionInputs.inputAssetIds`；同时支持通过 `+` 菜单「使用技能」选择最多 5 个标准 Agent Skills 挂载至 `skillIds`（均受 `frozenInput`、引导与固定工作流保护）。服务端将本地文件按清洗后的可读文件名投影至只读 `inputs/files/`（保留安全扩展名、重名消歧，拦截路径穿越及 `.env`/`.ssh` 等敏感名），关联文章同步提取内嵌 `assetImage` 至 `_assets/`；任务中途新读取的文章或收集卡片支持增量同步，模型也可显式调用 `sync_materials_to_sandbox` 刷新 `inputs/manifest.json`。
 

@@ -25,9 +25,19 @@ class AgentGoalOperation {
   final AgentGoalTarget target;
   final String operationId, instruction;
 
+  /// Request body for `PATCH /api/v1/agent/tasks/{id}` (queued goal edit).
   Map<String, Object> toRequest() => {
     'operationId': operationId,
     'baseRevision': target.revision,
     'instruction': instruction,
+  };
+
+  /// Request body for `POST /api/v1/agent/conversations/{id}/messages` (`action: steer`).
+  Map<String, Object> toSteerMessageRequest() => {
+    'operationId': operationId,
+    'action': 'steer',
+    'content': instruction,
+    'targetTaskId': target.taskId,
+    'expectedGoalRevision': target.revision,
   };
 }

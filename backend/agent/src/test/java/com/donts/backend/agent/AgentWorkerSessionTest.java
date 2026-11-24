@@ -3,125 +3,198 @@ package com.donts.backend.agent;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.execution.LoopProgressGuard;
+import com.donts.backend.agent.application.execution.TaskDelivery;
+import com.donts.backend.agent.application.execution.TaskRunner;
+import com.donts.backend.agent.application.execution.dto.EngineRunResult;
+import com.donts.backend.agent.application.execution.port.DocumentWorkflowRunner;
+import com.donts.backend.agent.application.task.dto.RunInput;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.dto.StreamDeltaBatch;
 import com.donts.backend.agent.application.task.port.AgentEngine;
-import com.donts.backend.agent.application.task.port.TaskRunContext;
+import com.donts.backend.agent.application.task.port.StreamSink;
+import com.donts.backend.agent.application.task.port.TaskBudgetStore;
+import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.TaskStreamStore;
+import com.donts.backend.agent.domain.task.model.DeliveryAssessment;
+import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
 import com.donts.backend.agent.infrastructure.execution.task.AgentWorker;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.identity.api.ExecutionIdentity;
+import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 
 class AgentWorkerSessionTest {
+  private static AgentWorker worker(
+      TaskStore tasks,
+      TaskBudgetStore budgets,
+      TaskStreamStore streams,
+      TaskDelivery delivery,
+      AgentEngine engine,
+      ExecutionIdentity identity) {
+    @SuppressWarnings("unchecked")
+    ObjectProvider<DocumentWorkflowRunner> workflows = mock(ObjectProvider.class);
+    TaskRunner runner =
+        new TaskRunner(tasks, delivery, engine, workflows, identity, new LoopProgressGuard());
+    return new AgentWorker(tasks, budgets, streams, runner, identity);
+  }
+
+  private static RunLease lease() {
+    return RunLease.builder()
+        .runId("run-1")
+        .taskId("task-1")
+        .conversationId("conv-1")
+        .ownerId("owner")
+        .sessionDigest("digest")
+        .fencing(1)
+        .goalRevision(1)
+        .build();
+  }
+
+  private static RunInput runInput(RunLease lease) {
+    return RunInput.builder()
+        .lease(lease)
+        .goal("测试目标")
+        .policy(CurrentEngineFixtures.policy(lease))
+        .capabilities(CurrentEngineFixtures.snapshot(lease, false, false))
+        .build();
+  }
+
+  private static void invokeExecute(AgentWorker worker, RunLease lease) throws Exception {
+    var execute = AgentWorker.class.getDeclaredMethod("execute", RunLease.class);
+    execute.setAccessible(true);
+    execute.invoke(worker, lease);
+  }
+
   @Test
   void deviceRevokedAtRequestBoundaryKeepsSessionRevokedBlocker() throws Exception {
-    var tasks = mock(TaskRunContext.class);
+    var tasks = mock(TaskStore.class);
+    var budgets = mock(TaskBudgetStore.class);
+    var streams = mock(TaskStreamStore.class);
+    var delivery = mock(TaskDelivery.class);
     var engine = mock(AgentEngine.class);
     var identity = mock(ExecutionIdentity.class);
-    var lease = ExecutionLease.builder().ownerId("owner").sessionDigest("digest").build();
-    when(engine.execute(eq(lease), any(), any()))
+    var lease = lease();
+    when(tasks.loadRunInput(lease)).thenReturn(runInput(lease));
+    when(delivery.ensureRequirements(any())).thenReturn(List.of());
+    when(engine.execute(any(), any(), any(), any()))
         .thenThrow(new BusinessException(ErrorCode.UNAUTHENTICATED));
     when(identity.isActive(new ExecutionIdentity.SessionReference("owner", "digest")))
         .thenReturn(false);
-    var worker = new AgentWorker(tasks, engine, identity);
-    var execute = AgentWorker.class.getDeclaredMethod("execute", ExecutionLease.class);
-    execute.setAccessible(true);
-    execute.invoke(worker, lease);
-    verify(tasks).finish(lease, null, "session_revoked");
+    var worker = worker(tasks, budgets, streams, delivery, engine, identity);
+    invokeExecute(worker, lease);
+    verify(tasks).finish(eq(lease), any(), eq("session_revoked"));
   }
 
   @Test
   void activeDeviceKeepsOrdinaryModelFailureClassification() throws Exception {
-    var tasks = mock(TaskRunContext.class);
+    var tasks = mock(TaskStore.class);
+    var budgets = mock(TaskBudgetStore.class);
+    var streams = mock(TaskStreamStore.class);
+    var delivery = mock(TaskDelivery.class);
     var engine = mock(AgentEngine.class);
     var identity = mock(ExecutionIdentity.class);
-    var lease = ExecutionLease.builder().ownerId("owner").sessionDigest("digest").build();
-    when(engine.execute(eq(lease), any(), any())).thenThrow(new IllegalStateException("synthetic"));
+    var lease = lease();
+    when(tasks.loadRunInput(lease)).thenReturn(runInput(lease));
+    when(delivery.ensureRequirements(any())).thenReturn(List.of());
+    when(engine.execute(any(), any(), any(), any()))
+        .thenThrow(new IllegalStateException("synthetic"));
     when(identity.isActive(any())).thenReturn(true);
-    var worker = new AgentWorker(tasks, engine, identity);
-    var execute = AgentWorker.class.getDeclaredMethod("execute", ExecutionLease.class);
-    execute.setAccessible(true);
-    execute.invoke(worker, lease);
-    verify(tasks).finish(lease, null, "model_execution_failed");
+    var worker = worker(tasks, budgets, streams, delivery, engine, identity);
+    invokeExecute(worker, lease);
+    verify(tasks).finish(eq(lease), any(), eq("model_execution_failed"));
   }
 
   @Test
   void sessionLookupFailureDoesNotSuppressOriginalExecutionFailure() throws Exception {
-    var tasks = mock(TaskRunContext.class);
+    var tasks = mock(TaskStore.class);
+    var budgets = mock(TaskBudgetStore.class);
+    var streams = mock(TaskStreamStore.class);
+    var delivery = mock(TaskDelivery.class);
     var engine = mock(AgentEngine.class);
     var identity = mock(ExecutionIdentity.class);
-    var lease = ExecutionLease.builder().ownerId("owner").sessionDigest("digest").build();
-    when(engine.execute(eq(lease), any(), any())).thenThrow(new IllegalStateException("model"));
+    var lease = lease();
+    when(tasks.loadRunInput(lease)).thenReturn(runInput(lease));
+    when(delivery.ensureRequirements(any())).thenReturn(List.of());
+    when(engine.execute(any(), any(), any(), any())).thenThrow(new IllegalStateException("model"));
     when(identity.isActive(any())).thenThrow(new IllegalStateException("identity unavailable"));
-    var worker = new AgentWorker(tasks, engine, identity);
-    var execute = AgentWorker.class.getDeclaredMethod("execute", ExecutionLease.class);
-    execute.setAccessible(true);
-    execute.invoke(worker, lease);
-    verify(tasks).finish(lease, null, "model_execution_failed");
+    var worker = worker(tasks, budgets, streams, delivery, engine, identity);
+    invokeExecute(worker, lease);
+    verify(tasks).finish(eq(lease), any(), eq("model_execution_failed"));
   }
 
   @Test
   void commitsBatchedTailBeforeFinishing() throws Exception {
-    var tasks = mock(TaskRunContext.class);
+    var tasks = mock(TaskStore.class);
+    var budgets = mock(TaskBudgetStore.class);
+    var streams = mock(TaskStreamStore.class);
+    var delivery = mock(TaskDelivery.class);
     var engine = mock(AgentEngine.class);
     var identity = mock(ExecutionIdentity.class);
-    var lease = ExecutionLease.builder().ownerId("owner").sessionDigest("digest").build();
+    var lease = lease();
+    when(tasks.loadRunInput(lease)).thenReturn(runInput(lease));
+    when(delivery.ensureRequirements(any())).thenReturn(List.of());
+    when(delivery.assess(any(), any()))
+        .thenReturn(
+            new DeliveryAssessment(DeliveryVerdict.COMPLETE, List.of(), "done", null, null));
     when(identity.isActive(any())).thenReturn(true);
-    when(engine.execute(eq(lease), any(), any()))
+    when(engine.execute(any(), any(), any(), any()))
         .thenAnswer(
             call -> {
-              @SuppressWarnings("unchecked")
-              java.util.function.Consumer<String> sink = call.getArgument(1);
-              for (int i = 0; i < 100; i++) sink.accept("x");
-              return new com.donts.backend.agent.application.task.dto.AgentExecutionOutcome(
-                  "done", true, null);
+              StreamSink sink = call.getArgument(1);
+              for (int i = 0; i < 100; i++) {
+                sink.accept("x");
+              }
+              return new EngineRunResult.Completed("done", List.of());
             });
-    var worker = new AgentWorker(tasks, engine, identity);
-    var execute = AgentWorker.class.getDeclaredMethod("execute", ExecutionLease.class);
-    execute.setAccessible(true);
-    execute.invoke(worker, lease);
-    var order = inOrder(tasks);
-    order.verify(tasks).appendDeltas(eq(lease), any());
-    order
-        .verify(tasks)
-        .finish(
-            eq(lease),
-            any(com.donts.backend.agent.application.task.dto.AgentExecutionOutcome.class));
-    verify(tasks, never()).delta(any(), anyString());
+    var worker = worker(tasks, budgets, streams, delivery, engine, identity);
+    invokeExecute(worker, lease);
+    var order = inOrder(streams, tasks);
+    order.verify(streams).appendDeltas(eq(lease), any());
+    order.verify(tasks).finish(eq(lease), any(DeliveryAssessment.class), isNull());
+    verify(streams, never()).delta(any(), anyString());
   }
 
   @Test
   void failedBatchKeepsItsSpecificBlocker() throws Exception {
-    var tasks = mock(TaskRunContext.class);
+    var tasks = mock(TaskStore.class);
+    var budgets = mock(TaskBudgetStore.class);
+    var streams = mock(TaskStreamStore.class);
+    var delivery = mock(TaskDelivery.class);
     var engine = mock(AgentEngine.class);
     var identity = mock(ExecutionIdentity.class);
-    var lease = ExecutionLease.builder().ownerId("owner").sessionDigest("digest").build();
+    var lease = lease();
+    when(tasks.loadRunInput(lease)).thenReturn(runInput(lease));
+    when(delivery.ensureRequirements(any())).thenReturn(List.of());
     when(identity.isActive(any())).thenReturn(true);
     doThrow(new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE))
-        .when(tasks)
+        .when(streams)
         .appendDeltas(eq(lease), any());
-    when(engine.execute(eq(lease), any(), any()))
+    when(engine.execute(any(), any(), any(), any()))
         .thenAnswer(
             call -> {
-              @SuppressWarnings("unchecked")
-              java.util.function.Consumer<String> sink = call.getArgument(1);
+              StreamSink sink = call.getArgument(1);
               sink.accept("超过消息上限");
-              return new com.donts.backend.agent.application.task.dto.AgentExecutionOutcome(
-                  "done", true, null);
+              return new EngineRunResult.Completed("done", List.of());
             });
-    var worker = new AgentWorker(tasks, engine, identity);
-    var execute = AgentWorker.class.getDeclaredMethod("execute", ExecutionLease.class);
-    execute.setAccessible(true);
-    execute.invoke(worker, lease);
-    verify(tasks).finish(lease, null, "payload_too_large");
+    var worker = worker(tasks, budgets, streams, delivery, engine, identity);
+    invokeExecute(worker, lease);
+    verify(tasks).finish(eq(lease), any(), eq("payload_too_large"));
   }
 
   @Test
   void failureDiscardsOnlyTheUnsubmittedTail() throws Exception {
-    var tasks = mock(TaskRunContext.class);
+    var tasks = mock(TaskStore.class);
+    var budgets = mock(TaskBudgetStore.class);
+    var streams = mock(TaskStreamStore.class);
+    var delivery = mock(TaskDelivery.class);
     var engine = mock(AgentEngine.class);
     var identity = mock(ExecutionIdentity.class);
-    var lease = ExecutionLease.builder().ownerId("owner").sessionDigest("digest").build();
+    var lease = lease();
+    when(tasks.loadRunInput(lease)).thenReturn(runInput(lease));
+    when(delivery.ensureRequirements(any())).thenReturn(List.of());
     when(identity.isActive(any())).thenReturn(true);
     var firstBatchEntered = new java.util.concurrent.CountDownLatch(1);
     doAnswer(
@@ -129,13 +202,12 @@ class AgentWorkerSessionTest {
               firstBatchEntered.countDown();
               return null;
             })
-        .when(tasks)
+        .when(streams)
         .appendDeltas(eq(lease), any());
-    when(engine.execute(eq(lease), any(), any()))
+    when(engine.execute(any(), any(), any(), any()))
         .thenAnswer(
             call -> {
-              @SuppressWarnings("unchecked")
-              java.util.function.Consumer<String> sink = call.getArgument(1);
+              StreamSink sink = call.getArgument(1);
               sink.accept("a".repeat(4096));
               org.assertj.core.api.Assertions.assertThat(
                       firstBatchEntered.await(2, java.util.concurrent.TimeUnit.SECONDS))
@@ -143,16 +215,12 @@ class AgentWorkerSessionTest {
               sink.accept("unsent tail");
               throw new IllegalStateException("stopped");
             });
-    var worker = new AgentWorker(tasks, engine, identity);
-    var execute = AgentWorker.class.getDeclaredMethod("execute", ExecutionLease.class);
-    execute.setAccessible(true);
-    execute.invoke(worker, lease);
-    var capture =
-        org.mockito.ArgumentCaptor.forClass(
-            com.donts.backend.agent.application.task.dto.StreamDeltaBatch.class);
-    verify(tasks).appendDeltas(eq(lease), capture.capture());
+    var worker = worker(tasks, budgets, streams, delivery, engine, identity);
+    invokeExecute(worker, lease);
+    var capture = org.mockito.ArgumentCaptor.forClass(StreamDeltaBatch.class);
+    verify(streams).appendDeltas(eq(lease), capture.capture());
     org.assertj.core.api.Assertions.assertThat(capture.getValue().parts().getFirst().text())
         .isEqualTo("a".repeat(4096));
-    verify(tasks).finish(lease, null, "model_execution_failed");
+    verify(tasks).finish(eq(lease), any(), eq("model_execution_failed"));
   }
 }

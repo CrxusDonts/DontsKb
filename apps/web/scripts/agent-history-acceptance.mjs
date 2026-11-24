@@ -180,14 +180,22 @@ try {
   await expect(page).toHaveURL(url => !url.searchParams.has('proposal'));
   // 故意放慢输出，方便检查运行中和排队状态。
   await page.setViewportSize({ width: 1440, height: 1000 });
-  const slow = await call(`conversations/${fixture.ordinary}/tasks`, {
-    operationId: crypto.randomUUID(),
-    goal: 'SLOW HISTORY_CONTROLLED 历史定位运行任务',
-  });
-  const queued = await call(`conversations/${fixture.ordinary}/tasks`, {
-    operationId: crypto.randomUUID(),
-    goal: '排队中的历史定位任务',
-  });
+  const slow = (
+    await call(`conversations/${fixture.ordinary}/messages`, {
+      operationId: crypto.randomUUID(),
+      content: 'SLOW HISTORY_CONTROLLED 历史定位运行任务',
+      action: 'new_task',
+      rework: false,
+    })
+  ).task;
+  const queued = (
+    await call(`conversations/${fixture.ordinary}/messages`, {
+      operationId: crypto.randomUUID(),
+      content: '排队中的历史定位任务',
+      action: 'new_task',
+      rework: false,
+    })
+  ).task;
   await page.goto(origin + '/agent?c=' + fixture.conversation);
   const history = await openHistory();
   await history.getByRole('button', { name: '2 项处理中', exact: true }).click();

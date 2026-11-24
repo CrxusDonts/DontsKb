@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.material.port.TaskMaterialStore;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
 import com.donts.backend.knowledge.api.KnowledgeSearchApi;
 import io.agentscope.core.tool.ToolBase;
@@ -17,7 +19,7 @@ class ReadToolConcurrencyTest {
     KnowledgeTools tools =
         new KnowledgeTools(
             mock(KnowledgeSearchApi.class), mock(KnowledgeMaterials.class), Schedulers.immediate());
-    var toolkit = tools.toolkit(ExecutionLease.builder().ownerId("owner").build());
+    var toolkit = tools.toolkit(RunLease.builder().ownerId("owner").build());
     assertThat(((ToolBase) toolkit.getTool("search_knowledge")).isConcurrencySafe()).isTrue();
     assertThat(((ToolBase) toolkit.getTool("read_document")).isConcurrencySafe()).isFalse();
   }
@@ -39,7 +41,7 @@ class ReadToolConcurrencyTest {
       try {
         KnowledgeTools tools =
             new KnowledgeTools(search, mock(KnowledgeMaterials.class), scheduler);
-        var toolkit = tools.toolkit(ExecutionLease.builder().ownerId("owner").build());
+        var toolkit = tools.toolkit(RunLease.builder().ownerId("owner").build());
         var first =
             io.agentscope.core.message.ToolUseBlock.builder()
                 .id("one")
@@ -91,9 +93,10 @@ class ReadToolConcurrencyTest {
             gateway,
             mock(com.donts.backend.agent.application.tavily.TavilyResearch.class),
             mock(KnowledgeMaterials.class),
-            mock(com.donts.backend.agent.application.task.port.FencedTaskMaterials.class),
+            mock(TaskFence.class),
+            mock(TaskMaterialStore.class),
             Schedulers.immediate());
-    var toolkit = tools.toolkit(ExecutionLease.builder().ownerId("owner").build(), () -> true);
+    var toolkit = tools.toolkit(RunLease.builder().ownerId("owner").build(), () -> true);
     assertThat(((ToolBase) toolkit.getTool("tavily_search")).isConcurrencySafe()).isTrue();
     assertThat(((ToolBase) toolkit.getTool("tavily_extract")).isConcurrencySafe()).isFalse();
     assertThat(((ToolBase) toolkit.getTool("tavily_research")).isConcurrencySafe()).isFalse();
@@ -125,8 +128,8 @@ class ReadToolConcurrencyTest {
               return new com.donts.backend.agent.application.material.dto.MaterialContent(
                   view, "evidence", null);
             });
-    var tasks = mock(com.donts.backend.agent.application.task.port.FencedTaskMaterials.class);
-    when(tasks.fenced(any(), any())).thenReturn(true);
+    var fence = mock(TaskFence.class);
+    when(fence.fenced(any(), any())).thenReturn(true);
     try (BoundedAgentIo taskIo = new BoundedAgentIo()) {
       var scheduler = Schedulers.fromExecutorService(taskIo);
       try {
@@ -135,9 +138,10 @@ class ReadToolConcurrencyTest {
                 gateway,
                 mock(com.donts.backend.agent.application.tavily.TavilyResearch.class),
                 materials,
-                tasks,
+                fence,
+                mock(TaskMaterialStore.class),
                 scheduler);
-        var toolkit = tools.toolkit(ExecutionLease.builder().ownerId("owner").build(), () -> true);
+        var toolkit = tools.toolkit(RunLease.builder().ownerId("owner").build(), () -> true);
         var first =
             io.agentscope.core.message.ToolUseBlock.builder()
                 .id("one")
@@ -203,7 +207,7 @@ class ReadToolConcurrencyTest {
       try {
         var toolkit =
             new KnowledgeTools(mock(KnowledgeSearchApi.class), materials, scheduler)
-                .toolkit(ExecutionLease.builder().ownerId("owner").build());
+                .toolkit(RunLease.builder().ownerId("owner").build());
         var first =
             io.agentscope.core.message.ToolUseBlock.builder()
                 .id("one")
@@ -262,7 +266,7 @@ class ReadToolConcurrencyTest {
       try {
         var toolkit =
             new KnowledgeTools(search, mock(KnowledgeMaterials.class), scheduler)
-                .toolkit(ExecutionLease.builder().ownerId("owner").build());
+                .toolkit(RunLease.builder().ownerId("owner").build());
         var definition =
             ToolBase.builder()
                 .name("unsafe_write")

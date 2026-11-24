@@ -5,12 +5,14 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
-import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.sandbox.*;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.*;
-import com.donts.backend.agent.application.task.dto.TaskView;
+import com.donts.backend.agent.application.task.dto.RunInput;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.StreamSink;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
 import com.donts.backend.agent.infrastructure.engine.model.*;
@@ -111,13 +113,8 @@ class SandboxFatalToolTest {
             outputs,
             null,
             workspaceTools,
+            null,
             null);
-    when(fixture.tasks.fenced(any(), any()))
-        .thenAnswer(c -> ((Supplier<?>) c.getArgument(1)).get());
-    when(fixture.tasks.snapshot("owner", "conversation"))
-        .thenReturn(
-            new ConversationSnapshot(
-                null, List.of(TaskView.builder().id("task").materials(List.of()).build()), 0));
     var requests = new AtomicInteger();
     var arguments =
         shell
@@ -174,9 +171,10 @@ class SandboxFatalToolTest {
     when(knowledge.toolkit(fixture.lease)).thenReturn(currentCore);
     var capture = mock(com.donts.backend.agent.infrastructure.engine.capture.CaptureTools.class);
     when(capture.toolkit(fixture.lease)).thenReturn(new io.agentscope.core.tool.Toolkit());
+    var snapshot = CurrentEngineFixtures.snapshot(fixture.lease, true, false);
+    RunInput input = fixture.runInput(snapshot);
     var engine =
         new AgentScopeEngine(
-            new AgentModelProperties(),
             memory,
             knowledge,
             CurrentEngineFixtures.mcp(fixture.lease),
@@ -187,18 +185,37 @@ class SandboxFatalToolTest {
             fixture.tavily,
             new ApprovalResumption(mock(ApprovalStore.class)),
             state,
-            fixture.tasks,
+            fixture.fence,
+            fixture.budgets,
+            fixture.streams,
+            fixture.history,
+            fixture.materialStore,
             Schedulers.immediate(),
             factory,
             execution,
-            CurrentEngineFixtures.capabilities(fixture.lease, true, false),
             CurrentEngineFixtures.selections(fixture.lease),
             CurrentEngineFixtures.gate(),
             null,
             CurrentEngineFixtures.resultReader(),
-            null);
+            null,
+            null,
+            CurrentEngineFixtures.emptyDispatcher(),
+            CurrentEngineFixtures.emptyBridge());
+    StreamSink sink =
+        new StreamSink() {
+          @Override
+          public void accept(String text) {}
+
+          @Override
+          public void thinking(String text) {}
+
+          @Override
+          public void boundary() {}
+        };
     Throwable error =
-        catchThrowable(() -> engine.execute(fixture.lease, ignored -> {}, () -> true));
+        catchThrowable(
+            () ->
+                engine.execute(input, sink, () -> true, CurrentEngineFixtures.completeDelivery()));
     if (!shell) {
       assertThat(
               mockingDetails(outputs).getInvocations().stream()
@@ -226,10 +243,7 @@ class SandboxFatalToolTest {
   void preDispatchCancellationAndAnUnknownReplayAreAlsoLatched(boolean replay) throws Exception {
     var sdk = mock(Sandbox.class);
     var commands = mock(SandboxCommands.class);
-    var lease =
-        com.donts.backend.agent.application.task.dto.ExecutionLease.builder()
-            .ownerId("owner")
-            .build();
+    var lease = RunLease.builder().ownerId("owner").build();
     var run =
         SandboxRun.builder()
             .credentialVersion("version")
@@ -266,10 +280,10 @@ class SandboxFatalToolTest {
   @Test
   void unknownRunAuthorizationKeepsTheOriginalCommandOutcome() {
     var store = mock(SandboxStore.class);
-    var tasks = mock(com.donts.backend.agent.application.task.port.TaskStore.class);
+    var tasks = mock(TaskFence.class);
     when(tasks.fenced(any(), any())).thenAnswer(c -> ((Supplier<?>) c.getArgument(1)).get());
     var lease =
-        com.donts.backend.agent.application.task.dto.ExecutionLease.builder()
+        RunLease.builder()
             .ownerId("owner")
             .taskId("task")
             .runId("run")

@@ -1,9 +1,11 @@
 package com.donts.backend.agent.infrastructure.engine.sandbox;
 
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.sandbox.SandboxRunArchives;
 import com.donts.backend.agent.application.sandbox.SandboxRuns;
 import com.donts.backend.agent.application.sandbox.WorkspaceCheckpoints;
 import com.donts.backend.agent.application.sandbox.WorkspaceOutputs;
+import com.donts.backend.agent.application.sandbox.dto.ArchiveRestoreTarget;
 import com.donts.backend.agent.application.sandbox.dto.CheckpointView;
 import com.donts.backend.agent.application.sandbox.dto.SandboxCommand;
 import com.donts.backend.agent.application.sandbox.dto.SandboxCommandView;
@@ -16,13 +18,11 @@ import com.donts.backend.agent.application.sandbox.dto.WorkspaceFile;
 import com.donts.backend.agent.application.sandbox.port.WorkspaceArchives;
 import com.donts.backend.agent.application.skill.dto.FrozenSkill;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.FencedExecutionHistory;
-import com.donts.backend.agent.domain.task.model.TaskKind;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.infrastructure.engine.AgentTool;
 import com.donts.backend.agent.infrastructure.engine.HarnessFactory;
 import com.donts.backend.agent.infrastructure.engine.TaskExecutionMiddleware;
-import com.donts.backend.agent.infrastructure.sandbox.ArchiveRestoreTarget;
 import com.donts.backend.agent.infrastructure.sandbox.DemandSandbox;
 import com.donts.backend.agent.infrastructure.sandbox.E2bRunSession;
 import com.donts.backend.agent.infrastructure.sandbox.E2bSessionBridge;
@@ -81,8 +81,11 @@ public class SandboxExecution {
   /** 工作台与材料同步增强工具。 */
   private final WorkspaceSandboxTools workspaceTools;
 
+  /** 任务租约隔离围栏。 */
+  private final TaskFence fence;
+
   /** 命令执行事件推送。 */
-  private final FencedExecutionHistory history;
+  private final ExecutionHistoryStore history;
 
   @Autowired
   public SandboxExecution(
@@ -95,7 +98,8 @@ public class SandboxExecution {
       WorkspaceOutputs workspaceOutputs,
       WorkspaceArchives archives,
       WorkspaceSandboxTools workspaceTools,
-      FencedExecutionHistory history) {
+      TaskFence fence,
+      ExecutionHistoryStore history) {
     this.bridge = bridge;
     this.workspace = workspace;
     this.checkpoints = checkpoints;
@@ -105,6 +109,7 @@ public class SandboxExecution {
     this.workspaceOutputs = workspaceOutputs;
     this.archives = archives;
     this.workspaceTools = workspaceTools;
+    this.fence = fence;
     this.history = history;
   }
 
@@ -115,10 +120,21 @@ public class SandboxExecution {
       SandboxRuns runs,
       SandboxSkillProjector skillProjector,
       SandboxRunArchives runArchives) {
-    this(bridge, workspace, checkpoints, runs, skillProjector, runArchives, null, null, null, null);
+    this(
+        bridge,
+        workspace,
+        checkpoints,
+        runs,
+        skillProjector,
+        runArchives,
+        null,
+        null,
+        null,
+        null,
+        null);
   }
 
-  public DemandSandbox demand(ExecutionLease lease) {
+  public DemandSandbox demand(RunLease lease) {
     AtomicReference<DemandSandbox> ref = new AtomicReference<>();
     Set<String> mountedSkills = ConcurrentHashMap.newKeySet();
     DemandSandbox demand =
@@ -137,7 +153,7 @@ public class SandboxExecution {
     return demand;
   }
 
-  public DemandSandbox demand(ExecutionLease lease, CapabilitySnapshot snapshot) {
+  public DemandSandbox demand(RunLease lease, CapabilitySnapshot snapshot) {
     List<FrozenSkill> frozen = snapshot.skills();
     AtomicReference<DemandSandbox> ref = new AtomicReference<>();
     Set<String> mountedSkills = ConcurrentHashMap.newKeySet();
@@ -163,7 +179,7 @@ public class SandboxExecution {
   }
 
   private void mountActivatedSkill(
-      ExecutionLease lease,
+      RunLease lease,
       E2bRunSession activeSession,
       List<FrozenSkill> frozen,
       String skillName,
@@ -193,7 +209,7 @@ public class SandboxExecution {
     }
   }
 
-  private void recover(ExecutionLease lease, E2bRunSession session) {
+  private void recover(RunLease lease, E2bRunSession session) {
     try {
       session
           .sandbox()
@@ -212,19 +228,16 @@ public class SandboxExecution {
     }
   }
 
-  public E2bRunSession open(ExecutionLease lease) {
+  public E2bRunSession open(RunLease lease) {
     return open(lease, List.of(), null, Set.of(), null);
   }
 
   private E2bRunSession open(
-      ExecutionLease lease,
+      RunLease lease,
       List<FrozenSkill> frozen,
       Set<String> projectedMaterialIds,
       Set<String> activatedSkillNames,
       Set<String> mountedSkills) {
-    if (lease.kind() != TaskKind.AGENT) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
     if (checkpoints != null) {
       checkpoints.assertRecoverySafe(lease);
     }
@@ -301,7 +314,7 @@ public class SandboxExecution {
     return root.getClass().getSimpleName();
   }
 
-  private void bindOutputSync(ExecutionLease lease, E2bRunSession session) {
+  private void bindOutputSync(RunLease lease, E2bRunSession session) {
     if (workspaceOutputs == null && history == null) {
       return;
     }
@@ -314,8 +327,8 @@ public class SandboxExecution {
         };
     java.util.function.Consumer<SandboxCommand> onCommand =
         cmd -> {
-          if (history != null && cmd != null) {
-            history.fenced(
+          if (history != null && fence != null && cmd != null) {
+            fence.fenced(
                 lease,
                 () -> {
                   SandboxEventView event =
@@ -336,7 +349,7 @@ public class SandboxExecution {
       AgentStateStore state,
       Toolkit toolkit,
       TaskExecutionMiddleware execution,
-      ExecutionLease lease,
+      RunLease lease,
       DemandSandbox session,
       BooleanSupplier active,
       CapabilitySnapshot snapshot) {
@@ -348,7 +361,7 @@ public class SandboxExecution {
       AgentStateStore state,
       Toolkit toolkit,
       TaskExecutionMiddleware execution,
-      ExecutionLease lease,
+      RunLease lease,
       DemandSandbox session,
       BooleanSupplier active,
       CapabilitySnapshot snapshot,
@@ -392,16 +405,16 @@ public class SandboxExecution {
         model, state, toolkit, execution, session, beforeMutation, repositories, snapshot);
   }
 
-  public void authorize(ExecutionLease lease, DemandSandbox session) {
+  public void authorize(RunLease lease, DemandSandbox session) {
     session.throwIfFailed();
     session.current().ifPresent(current -> runs.authorize(lease, current.getRun().id()));
   }
 
-  public void finish(ExecutionLease lease, DemandSandbox session) {
+  public void finish(RunLease lease, DemandSandbox session) {
     session.current().ifPresent(current -> finishStarted(lease, current));
   }
 
-  private void finishStarted(ExecutionLease lease, E2bRunSession session) {
+  private void finishStarted(RunLease lease, E2bRunSession session) {
     try {
       runArchives.save(lease, session.getRun().id());
     } catch (RuntimeException unavailable) {
@@ -421,7 +434,7 @@ public class SandboxExecution {
   }
 
   private byte[] checkpoint(
-      ExecutionLease lease, E2bRunSession session, String operation, boolean required) {
+      RunLease lease, E2bRunSession session, String operation, boolean required) {
     try {
       WorkspaceSnapshotOutcome outcome = session.sandbox().checkpointIfChanged(false);
       if (outcome != null && outcome.archive() == null) {

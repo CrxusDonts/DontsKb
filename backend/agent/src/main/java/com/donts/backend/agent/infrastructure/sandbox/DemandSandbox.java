@@ -311,8 +311,7 @@ public final class DemandSandbox implements ManagedSandbox {
 
   /** 正常结束时将活跃沙箱转入会话热保持，跳过关闭时的远端终止。 */
   public boolean parkIdle(
-      com.donts.backend.agent.application.task.dto.ExecutionLease lease,
-      java.time.Duration idleTtl) {
+      com.donts.backend.agent.application.task.dto.RunLease lease, java.time.Duration idleTtl) {
     E2bRunSession target;
     synchronized (stateLock) {
       if (closed || session == null || failure.get() != null) {

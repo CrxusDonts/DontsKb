@@ -13,10 +13,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/data/session.dart';
 import 'package:dontskb_client/features/agent/agent_composer_card.dart';
+import 'package:dontskb_client/features/agent/agent_controller.dart';
 import 'package:dontskb_client/features/agent/agent_execution_detail_view.dart';
 import 'package:dontskb_client/features/agent/agent_excerpt.dart';
 import 'package:dontskb_client/features/agent/agent_message_stream.dart';
 import 'package:dontskb_client/features/agent/agent_proposal_artifact_report.dart';
+import 'package:dontskb_client/features/agent/agent_proposal_review.dart';
 import 'package:dontskb_client/features/agent/agent_screen.dart';
 import 'package:dontskb_client/features/agent/agent_task_card.dart';
 import 'package:dontskb_client/features/agent/agent_task_execution.dart';
@@ -46,9 +48,26 @@ class QuickApi extends ApiClient {
   }) async {
     postCount++;
     if (path.endsWith('/conversations')) return {'id': 'c'};
-    if (path.endsWith('/tasks')) {
+    if (path.endsWith('/messages')) {
       taskBodies.add(data);
-      return {'id': 'task-${taskBodies.length}'};
+      final body = data is Map ? Map<String, dynamic>.from(data) : const {};
+      final taskId = 'task-${taskBodies.length}';
+      return {
+        'resolution': 'task_created',
+        'userMessage': {
+          'id': 'u-${taskBodies.length}',
+          'conversationId': path.split('/')[5],
+          'role': 'user',
+          'kind': 'user_input',
+          'content': body['content'] ?? '',
+          'linkedTaskId': taskId,
+          'references': const [],
+          'createdAt': '2026-11-24T10:00:00Z',
+        },
+        'assistantMessage': null,
+        'task': {'id': taskId, 'goalRevision': 1},
+        'sequence': taskBodies.length,
+      };
     }
     if (path == '/api/v1/documents/markdown/preview') {
       return {
@@ -171,6 +190,9 @@ class QuickApi extends ApiClient {
 }
 
 class MaterialPageApi extends QuickApi {
+  MaterialPageApi({this.withSandbox = false});
+
+  final bool withSandbox;
   final offsets = <int>[];
   Completer<void>? firstReadGate;
   CancelToken? firstReadToken;
@@ -207,6 +229,7 @@ class MaterialPageApi extends QuickApi {
             'goal': '查找来源',
             'status': 'completed',
             'goalRevision': 1,
+            if (withSandbox) 'sandbox': {'status': 'ready'},
             'materials': [material],
           },
         ],
@@ -316,7 +339,9 @@ class _GoalActionApi extends QuickApi {
     Map<String, dynamic>? query,
     CancelToken? cancelToken,
   }) async {
-    if (path == '/api/v1/agent/tasks/a/steer') {
+    if (path.endsWith('/messages') &&
+        data is Map &&
+        data['action'] == 'steer') {
       return _write('POST', path, data);
     }
     return super.post(path, data: data, query: query, cancelToken: cancelToken);
@@ -353,9 +378,24 @@ class _GoalActionApi extends QuickApi {
       }
     }
     if (loseReply) throw const ApiException(message: '请求响应丢失');
+    if (method == 'PATCH') {
+      return {'id': 'q', 'goalRevision': queuedRevision};
+    }
     return {
-      'id': method == 'PATCH' ? 'q' : 'a',
-      'goalRevision': method == 'PATCH' ? queuedRevision : runningRevision,
+      'resolution': 'task_steered',
+      'userMessage': {
+        'id': 'u-steer-${writes.length}',
+        'conversationId': 'c',
+        'role': 'user',
+        'kind': 'user_input',
+        'content': body['content'] ?? '',
+        'linkedTaskId': 'a',
+        'references': const [],
+        'createdAt': '2026-11-24T10:00:00Z',
+      },
+      'assistantMessage': null,
+      'task': {'id': 'a', 'goalRevision': runningRevision},
+      'sequence': writes.length,
     };
   }
 }
@@ -465,7 +505,7 @@ class OutputActionApi extends QuickApi {
 
   void addEvent(int sequence, String kind, Map<String, Object> payload) {
     final data = jsonEncode({
-      'schemaVersion': 1,
+      'schemaVersion': 2,
       'sequence': sequence,
       'eventId': 'event-$sequence',
       'kind': kind,
@@ -804,7 +844,7 @@ void main() {
       );
       await tester.pump();
       await tapLabel(tester, '测试会话');
-      await tapLabel(tester, '引导');
+      await tapLabel(tester, '插入引导');
       final field = find.byWidgetPredicate(
         (widget) => widget is TextField && widget.focusNode != null,
       );
@@ -813,9 +853,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(api.taskBodies, isEmpty);
       final first = api.writes.single;
-      expect(first.path, '/api/v1/agent/tasks/a/steer');
-      expect(first.body, containsPair('baseRevision', 3));
-      expect(first.body, containsPair('instruction', '仅把当前任务改成提纲'));
+      expect(first.path, '/api/v1/agent/conversations/c/messages');
+      expect(first.body, containsPair('action', 'steer'));
+      expect(first.body, containsPair('targetTaskId', 'a'));
+      expect(first.body, containsPair('expectedGoalRevision', 3));
+      expect(first.body, containsPair('content', '仅把当前任务改成提纲'));
       expect(tester.widget<TextField>(field).readOnly, isTrue);
       expect(tester.widget<TextField>(field).controller!.text, '仅把当前任务改成提纲');
       api.loseReply = false;
@@ -823,7 +865,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(api.writes.last.body, first.body);
       expect(tester.widget<TextField>(field).controller!.text, isEmpty);
-      expect(find.text('引导'), findsNothing);
+      expect(find.text('插入引导'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
       await api.events.close();
     },
@@ -850,7 +892,7 @@ void main() {
       }
 
       await open('owner-a');
-      await tapLabel(tester, '引导');
+      await tapLabel(tester, '插入引导');
       await tester.enterText(field, '仅本账号可核实');
       await tester.tap(find.byTooltip('发送引导'));
       await tester.pumpAndSettle();
@@ -892,7 +934,7 @@ void main() {
       await tester.pumpAndSettle();
       await tapLabel(tester, '页面甲');
       await tester.enterText(field, '改用已有材料');
-      await tapLabel(tester, '引导');
+      await tapLabel(tester, '插入引导');
       final send = find.byTooltip('发送引导');
       final sendButton = find.byWidgetPredicate(
         (widget) => widget is IconButton && widget.tooltip == '发送引导',
@@ -900,11 +942,11 @@ void main() {
       expect(tester.widget<IconButton>(sendButton).onPressed, isNull);
       expect(find.text('页面甲'), findsOneWidget);
       expect(api.writes, isEmpty);
-      await tapLabel(tester, '排队');
+      await tapLabel(tester, '加入队列');
       expect(find.text('页面甲'), findsOneWidget);
       await tester.tap(find.byTooltip('移除页面：页面甲'));
       await tester.pumpAndSettle();
-      await tapLabel(tester, '引导');
+      await tapLabel(tester, '插入引导');
       await tester.enterText(field, 'x' * 18001);
       await tester.tap(send);
       await tester.pumpAndSettle();
@@ -928,8 +970,10 @@ void main() {
         api.writes.last.body['operationId'],
         isNot(first.body['operationId']),
       );
-      expect(api.writes.last.body['instruction'], '改为更简短的提纲');
-      expect(api.writes.last.body['baseRevision'], 4);
+      expect(api.writes.last.body['action'], 'steer');
+      expect(api.writes.last.body['targetTaskId'], 'a');
+      expect(api.writes.last.body['content'], '改为更简短的提纲');
+      expect(api.writes.last.body['expectedGoalRevision'], 4);
       expect(api.taskBodies, isEmpty);
       await tester.pumpWidget(const SizedBox.shrink());
       await api.events.close();
@@ -955,6 +999,8 @@ void main() {
       );
       await tester.pump();
       await tapLabel(tester, '测试会话');
+      expect(find.text('查询来源'), findsNothing);
+      await tapLabel(tester, '1 份参考来源');
       await tapLabel(tester, '查询来源');
 
       expect(api.offsets, [0]);
@@ -1009,6 +1055,7 @@ void main() {
     );
     await tester.pump();
     await tapLabel(tester, '测试会话');
+    await tapLabel(tester, '1 份参考来源');
     await tapLabel(tester, '查询来源');
 
     expect(find.text('无法加载这份材料'), findsOneWidget);
@@ -1078,6 +1125,7 @@ void main() {
     );
     await tester.pump();
     await tapLabel(tester, '测试会话');
+    await tapLabel(tester, '1 份参考来源');
     await tester.tap(find.text('查询来源'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
@@ -1112,7 +1160,7 @@ void main() {
   testWidgets(
     'workspace material drops document navigation after account change',
     (tester) async {
-      final api = MaterialPageApi();
+      final api = MaterialPageApi(withSandbox: true);
       api.material['documentId'] = 'old-document';
       var account = 'initial-account';
       final opened = <String>[];
@@ -1129,8 +1177,8 @@ void main() {
       );
       await tester.pump();
       await tapLabel(tester, '测试会话');
-      await tapLabel(tester, '工作台');
-      await tapLabel(tester, '输入');
+      await tester.tap(find.byKey(const ValueKey('agent-canvas-toggle')));
+      await tester.pumpAndSettle();
       final materials = find.descendant(
         of: find.byType(AgentWorkspace),
         matching: find.text('查询来源'),
@@ -1168,6 +1216,7 @@ void main() {
     );
     await tester.pump();
     await tapLabel(tester, '测试会话');
+    await tapLabel(tester, '1 份参考来源');
     await tester.tap(find.text('查询来源'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
@@ -1207,7 +1256,7 @@ void main() {
 
       void event(int sequence, String kind, Map<String, Object> payload) {
         final data = jsonEncode({
-          'schemaVersion': 1,
+          'schemaVersion': 2,
           'sequence': sequence,
           'eventId': 'event-$sequence',
           'kind': kind,
@@ -1227,7 +1276,13 @@ void main() {
         tester.element(find.byType(AgentTaskCard)),
         same(taskElementBefore),
       );
-      expect(find.text('工作台'), findsOneWidget);
+      expect(find.text('工作台'), findsNothing);
+      expect(find.text('已完成'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('agent-artifact-card-output')),
+        findsOneWidget,
+      );
+      expect(find.text('research.md'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
       unawaited(api.events.close());
@@ -1281,7 +1336,7 @@ void main() {
       await tester.pump();
       await tapLabel(tester, '测试会话');
       await tapLabel(tester, '更新研究结论');
-      final save = find.widgetWithText(ShadButton, '保存修改');
+      final save = find.widgetWithText(ShadButton, '确认写入文章');
       expect(tester.widget<ShadButton>(save).onPressed, isNull);
       await tapLabel(tester, '作品校验');
       expect(find.text('diagram：节点有重叠'), findsOneWidget);
@@ -1334,7 +1389,7 @@ void main() {
       await tester.pump();
       await tapLabel(tester, '测试会话');
       await tapLabel(tester, '更新研究结论');
-      expect(find.text('调整要求'), findsNothing);
+      expect(find.text('让助手调整…'), findsNothing);
       final finder = find.byType(EditorView);
       Map<String, dynamic> diagram() {
         final editor = tester.widget<EditorView>(finder);
@@ -1378,10 +1433,13 @@ void main() {
       await tapLabel(tester, '更新研究结论');
       await tapLabel(tester, '重新准备');
       expect(tester.widget<TextField>(input).controller!.text, original);
-      expect(find.text('任务工作台'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('agent-workspace-pane')),
+        findsOneWidget,
+      );
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('关闭工作台'));
+      await tester.tap(find.byTooltip('关闭预览'));
       await tester.pumpAndSettle();
 
       await tester.enterText(input, '保留本轮要求');
@@ -1394,7 +1452,7 @@ void main() {
         field.controller!.text.length,
       );
       expect(field.focusNode!.hasFocus, isTrue);
-      expect(find.text('任务工作台'), findsNothing);
+      expect(find.byKey(const ValueKey('agent-workspace-pane')), findsNothing);
       expect(api.decisions, isEmpty);
       expect(api.taskBodies, isEmpty);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -1427,23 +1485,24 @@ void main() {
       await tester.pump();
       await tapLabel(tester, '测试会话');
       await tapLabel(tester, '更新研究结论');
-      final pane = find.text('任务工作台');
+      final pane = find.byKey(const ValueKey('agent-workspace-pane'));
       expect(pane.hitTestable(), findsOneWidget);
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.text('新的研究结论'), findsOneWidget);
-      await tapLabel(tester, '查看差异');
+      await tapLabel(tester, '差异对比');
       expect(find.text('原始研究结论'), findsOneWidget);
-      await tapLabel(tester, '保存修改');
+      await tapLabel(tester, '确认写入文章');
       expect(checked, ['doc']);
       expect(api.decisions, isEmpty);
 
       writeAllowed = true;
-      await tapLabel(tester, '保存修改');
+      await tapLabel(tester, '确认写入文章');
       expect(api.decisions.single, containsPair('digest', 'review-digest'));
       expect(find.text('回执：document_edit · doc · 修订 5'), findsOneWidget);
-      expect(find.text('保存修改'), findsNothing);
-      await tapLabel(tester, '返回产物');
-      expect(pane.hitTestable(), findsOneWidget);
+      expect(find.text('确认写入文章'), findsNothing);
+      await tester.tap(find.byTooltip('关闭预览'));
+      await tester.pumpAndSettle();
+      expect(pane, findsNothing);
       expect(find.text('回执：document_edit · doc · 修订 5'), findsNothing);
 
       await tester.pumpWidget(const SizedBox.shrink());
@@ -1531,8 +1590,12 @@ void main() {
 
     await show('completed');
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('执行记录'));
-    await tapLabel(tester, '执行记录');
+    expect(find.text('已思考 · 6 步'), findsOneWidget);
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('agent-execution-toggle')),
+    );
+    await tester.tap(find.byKey(const ValueKey('agent-execution-toggle')));
+    await tester.pumpAndSettle();
     expect(find.text('work/step-1.txt'), findsOneWidget);
     expect(find.text('work/step-6.txt'), findsOneWidget);
     expect(find.text('展开更早的 2 步'), findsNothing);
@@ -1620,7 +1683,7 @@ void main() {
       expect(find.text('原内容'), findsOneWidget);
       expect(find.text('  修改内容'), findsOneWidget);
       expect(find.text('已保存'), findsOneWidget);
-      await tapLabel(tester, '在工作台打开');
+      await tapLabel(tester, '查看文件');
       expect(paths, ['work/example.txt']);
     },
   );
@@ -1825,13 +1888,15 @@ void main() {
       expect(find.text('work/old-version.txt'), findsNothing);
       expect(api.historyCursors, [null, 'earlier-page']);
 
-      await tapLabel(tester, '执行记录');
+      await tester.tap(find.byKey(const ValueKey('agent-execution-toggle')));
+      await tester.pumpAndSettle();
       api.addEvent(4, 'activity', {
         'executionItem': api.item('new', 1, 'work/new.txt', 'running'),
       });
       await tester.pumpAndSettle();
       expect(find.text('work/new.txt'), findsNothing);
-      await tapLabel(tester, '执行记录');
+      await tester.tap(find.byKey(const ValueKey('agent-execution-toggle')));
+      await tester.pumpAndSettle();
       expect(find.text('work/new.txt'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
@@ -1853,8 +1918,9 @@ void main() {
       );
       await tester.pump();
       await tapLabel(tester, '测试会话');
-      expect(find.text('执行记录'), findsOneWidget);
-      await tapLabel(tester, '执行记录');
+      expect(find.text('已思考 · 2 步'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('agent-execution-toggle')));
+      await tester.pumpAndSettle();
       await tapLabel(tester, 'workspace/source.txt');
       expect(find.text(OutputActionApi.sourceText), findsOneWidget);
       expect(api.assetReads.last, '/api/v1/assets/source-asset/content');
@@ -1881,16 +1947,16 @@ void main() {
       );
       await tester.pump();
       await tapLabel(tester, '测试会话');
-      final title = find.text('任务工作台');
-      expect(title, findsNothing);
+      final pane = find.byKey(const ValueKey('agent-workspace-pane'));
+      expect(pane, findsNothing);
 
       api.addEvent(1, 'workspace_output', {
         'sandbox': {'output': api.output},
       });
       await tester.pumpAndSettle();
-      expect(title, findsOneWidget);
+      expect(pane, findsOneWidget);
       expect(find.text('研究产物', findRichText: true), findsOneWidget);
-      await tester.tap(find.byTooltip('关闭工作台'));
+      await tester.tap(find.byTooltip('关闭预览'));
       await tester.pumpAndSettle();
 
       api.addEvent(2, 'message_delta', {'messageId': 'reply', 'text': '处理完成'});
@@ -1898,7 +1964,7 @@ void main() {
         'sandbox': {'output': api.output},
       });
       await tester.pumpAndSettle();
-      expect(title, findsNothing);
+      expect(pane, findsNothing);
 
       await tester.binding.setSurfaceSize(const Size(900, 880));
       await tester.pumpAndSettle();
@@ -1915,23 +1981,26 @@ void main() {
         },
       });
       await tester.pumpAndSettle();
-      expect(title, findsNothing);
+      expect(pane, findsNothing);
       await tester.binding.setSurfaceSize(const Size(1320, 880));
       await tester.pumpAndSettle();
-      expect(title, findsOneWidget);
-      await tapLabel(tester, '产物：another.md');
-      await tapLabel(tester, '输入');
-      await tester.tap(find.byTooltip('关闭工作台'));
+      expect(pane, findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey('agent-artifact-card-other-output')),
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('打开任务工作台'));
-      await tester.pumpAndSettle();
-      expect(find.text('暂无输入材料'), findsOneWidget);
-      await tapLabel(tester, '产物');
       expect(
-        tester
-            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'another.md'))
-            .selected,
-        isTrue,
+        find.byKey(const ValueKey('agent-canvas-output-other-output')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byTooltip('关闭预览'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('agent-canvas-toggle')));
+      await tester.pumpAndSettle();
+      expect(pane, findsOneWidget);
+      expect(
+        find.descendant(of: pane, matching: find.text('another.md')),
+        findsWidgets,
       );
 
       await tester.pumpWidget(const SizedBox.shrink());
@@ -1957,7 +2026,10 @@ void main() {
         );
         await tester.pump();
         await tapLabel(tester, '测试会话');
-        await tapLabel(tester, '工作台');
+        await tester.tap(
+          find.byKey(const ValueKey('agent-artifact-card-output')),
+        );
+        await tester.pumpAndSettle();
         return api;
       }
 
@@ -1967,7 +2039,7 @@ void main() {
         await tester.pump(const Duration(seconds: 31));
       }
 
-      final divider = find.bySemanticsLabel('调整任务工作台宽度');
+      final divider = find.bySemanticsLabel('调整预览面板宽度');
       final first = await open();
       final initialLeft = tester.getTopLeft(divider).dx;
       await tester.drag(divider, const Offset(-64, 0));
@@ -2013,13 +2085,15 @@ void main() {
             (widget.decoration?.hintText?.startsWith('向 Agent 提问') ?? false),
       );
       await tester.enterText(composer, '保留这段要求');
-      await tapLabel(tester, '工作台');
-      await tapLabel(tester, 'research.md');
-      final title = find.text('任务工作台');
-      expect(title.hitTestable(), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey('agent-artifact-card-output')),
+      );
+      await tester.pumpAndSettle();
+      final pane = find.byKey(const ValueKey('agent-workspace-pane'));
+      expect(pane.hitTestable(), findsOneWidget);
       expect(composer.hitTestable(), findsOneWidget);
       expect(
-        tester.getTopLeft(title).dx,
+        tester.getTopLeft(pane).dx,
         greaterThan(tester.getTopRight(composer).dx),
       );
       await tapLabel(tester, '写入文章');
@@ -2027,29 +2101,29 @@ void main() {
       expect(action, findsOneWidget);
       await tester.tap(action);
       await tester.pumpAndSettle();
-      expect(title.hitTestable(), findsOneWidget);
+      expect(pane.hitTestable(), findsOneWidget);
       final field = tester.widget<TextField>(composer);
       expect(field.controller!.text, startsWith('保留这段要求\n\n'));
       expect(field.focusNode!.hasFocus, isTrue);
       expect(api.taskBodies, isEmpty);
-      final paneDivider = find.bySemanticsLabel('调整任务工作台宽度');
-      final initialLeft = tester.getTopLeft(title).dx;
+      final paneDivider = find.bySemanticsLabel('调整预览面板宽度');
+      final initialLeft = tester.getTopLeft(pane).dx;
       await tester.drag(paneDivider, const Offset(-60, 0));
       await tester.pumpAndSettle();
-      expect(tester.getTopLeft(title).dx, lessThan(initialLeft));
+      expect(tester.getTopLeft(pane).dx, lessThan(initialLeft));
       expect(find.text('研究产物', findRichText: true), findsOneWidget);
       await tester.binding.setSurfaceSize(const Size(900, 880));
       await tester.pumpAndSettle();
       expect(paneDivider, findsNothing);
-      expect(title, findsNothing);
+      expect(pane, findsNothing);
       expect(composer.hitTestable(), findsOneWidget);
-      await tester.tap(find.byTooltip('打开任务工作台'));
+      await tester.tap(find.byKey(const ValueKey('agent-canvas-toggle')));
       await tester.pumpAndSettle();
       expect(composer.hitTestable(), findsNothing);
       expect(find.text('研究产物', findRichText: true), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
-      expect(title, findsNothing);
+      expect(pane, findsNothing);
       expect(field.focusNode!.hasFocus, isTrue);
       await tester.pumpWidget(const SizedBox.shrink());
       await api.events.close();
@@ -2079,11 +2153,16 @@ void main() {
       );
       await tester.enterText(input, '保留这段要求');
       for (final action in ['作为新文章草稿（进入审批）', '插入到已有文章（进入审批）']) {
-        await tapLabel(tester, '工作台');
-        await tapLabel(tester, 'research.md');
+        await tester.tap(
+          find.byKey(const ValueKey('agent-artifact-card-output')),
+        );
+        await tester.pumpAndSettle();
         await tapLabel(tester, '写入文章');
         await tapLabel(tester, action);
-        expect(find.text('任务工作台'), findsNothing);
+        expect(
+          find.byKey(const ValueKey('agent-workspace-pane')),
+          findsNothing,
+        );
         expect(api.taskBodies, isEmpty);
         expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
       }
@@ -2097,7 +2176,7 @@ void main() {
       expect(value.selection.extentOffset, value.text.length);
       await tester.tap(find.byTooltip('发送'));
       await tester.pumpAndSettle();
-      expect(api.taskBodies.single, containsPair('goal', value.text));
+      expect(api.taskBodies.single, containsPair('content', value.text));
 
       await tester.pumpWidget(const SizedBox.shrink());
       await api.events.close();
@@ -2132,23 +2211,28 @@ void main() {
       await tester.tap(find.text('测试会话'));
       await tester.pumpAndSettle();
 
-      await tapLabel(tester, '工作台');
-      await tapLabel(tester, 'research.md');
+      await tester.tap(
+        find.byKey(const ValueKey('agent-artifact-card-output')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('更多产物操作'));
       await tester.pumpAndSettle();
       await tapLabel(tester, '复制文本内容');
       expect(clipboard.single, '## 研究产物');
-      await tapLabel(tester, '输入');
-      await tapLabel(tester, 'input.md');
+      await tester.tap(find.byKey(const ValueKey('agent-canvas-tab-files')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('input.md').last);
+      await tester.pumpAndSettle();
       expect(find.text('写入文章'), findsNothing);
       expect(find.byTooltip('更多产物操作'), findsNothing);
-      await tapLabel(tester, '关闭');
-      await tester.tap(find.byTooltip('关闭工作台'));
+      await tester.tap(find.byTooltip('关闭预览'));
       await tester.pumpAndSettle();
 
       api.corruptOutput = true;
-      await tapLabel(tester, '工作台');
-      await tapLabel(tester, 'research.md');
+      await tester.tap(
+        find.byKey(const ValueKey('agent-artifact-card-output')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('更多产物操作'));
       await tester.pumpAndSettle();
       await tapLabel(tester, '复制工作区路径');
@@ -2173,15 +2257,21 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final api = UserInputApi()..loseReply = true;
     await openAskConversation(tester, api);
+    expect(find.text('第 1 / 2 题'), findsOneWidget);
     expect(find.text('推荐'), findsOneWidget);
+    expect(find.text('附件'), findsNothing);
+    await tapLabel(tester, '下一题 →');
+    expect(find.text('第 2 / 2 题'), findsOneWidget);
     await tapLabel(tester, '提交回复并继续');
+    expect(find.text('第 1 / 2 题'), findsOneWidget);
     expect(find.textContaining('请先完成第 1 题'), findsOneWidget);
     expect(api.decisions, isEmpty);
     await tapLabel(tester, '全部文章');
     await tapLabel(tester, '近期文章');
-    final input = find.widgetWithText(TextField, '补充说明');
+    final input = find.byKey(const ValueKey('scope'));
     await tester.ensureVisible(input);
     await tester.enterText(input, '  只看发布过的  ');
+    await tapLabel(tester, '下一题 →');
     await tapLabel(tester, '提交回复并继续');
     expect(
       tester
@@ -2217,6 +2307,8 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final api = UserInputApi()..loseFirstRequest = true;
     await openAskConversation(tester, api);
+    await tapLabel(tester, '展开全部');
+    expect(find.text('逐题作答'), findsOneWidget);
     await tapLabel(tester, '近期文章');
     await tapLabel(tester, '附件');
     await tapLabel(tester, '笔记');
@@ -2371,10 +2463,11 @@ void main() {
     expect(api.taskBodies, isEmpty);
     prepareSend.complete(true);
     await tester.pumpAndSettle();
-    expect((api.taskBodies.single as Map)['contextDocumentIds'], [
-      for (var i = 0; i < 5; i++) 'tree-$i',
+    expect((api.taskBodies.single as Map)['contextRefs'], [
+      for (var i = 0; i < 5; i++)
+        {'refType': 'document', 'documentId': 'tree-$i', 'revision': 0},
     ]);
-    expect((api.taskBodies.single as Map)['goal'], '发送时保留这段问题');
+    expect((api.taskBodies.single as Map)['content'], '发送时保留这段问题');
     await tester.pumpWidget(const SizedBox.shrink());
     await api.events.close();
     await tester.pump(const Duration(seconds: 31));
@@ -2435,11 +2528,11 @@ void main() {
         'sourceMode': 'auto',
       });
       expect(
-        (api.taskBodies.single as Map).containsKey('contextCaptureIds'),
+        (api.taskBodies.single as Map).containsKey('contextRefs'),
         isFalse,
       );
       final event = jsonEncode({
-        'schemaVersion': 1,
+        'schemaVersion': 2,
         'sequence': 1,
         'eventId': 'blocked',
         'kind': 'task',
@@ -2525,10 +2618,7 @@ void main() {
       'baseRevision': 9,
       'blockId': 'chart-1',
     });
-    expect(
-      (api.taskBodies.single as Map).containsKey('contextDocumentIds'),
-      isFalse,
-    );
+    expect((api.taskBodies.single as Map).containsKey('contextRefs'), isFalse);
     await tester.pumpWidget(const SizedBox.shrink());
     await api.events.close();
     await tester.pump(const Duration(seconds: 31));
@@ -2568,10 +2658,12 @@ void main() {
       expect(api.taskBodies, isEmpty);
       await tester.tap(find.byTooltip('发送'));
       await tester.pump();
-      expect(api.taskBodies.single, containsPair('goal', '请续写'));
+      expect(api.taskBodies.single, containsPair('content', '请续写'));
       expect(
         api.taskBodies.single,
-        containsPair('contextDocumentIds', ['article']),
+        containsPair('contextRefs', [
+          {'refType': 'document', 'documentId': 'article', 'revision': 0},
+        ]),
       );
       await tester.pumpWidget(const SizedBox.shrink());
       await api.events.close();
@@ -2628,11 +2720,13 @@ void main() {
     await tester.pump();
     expect(
       api.taskBodies.single,
-      containsPair('goal', '> 新选区\n> 第二行\n\n我正在输入'),
+      containsPair('content', '> 新选区\n> 第二行\n\n我正在输入'),
     );
     expect(
       api.taskBodies.single,
-      containsPair('contextDocumentIds', ['article']),
+      containsPair('contextRefs', [
+        {'refType': 'document', 'documentId': 'article', 'revision': 0},
+      ]),
     );
     expect(saveChecks, 1);
     expect(find.textContaining('选区 ·'), findsNothing);
@@ -2642,11 +2736,11 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(api.taskBodies.last, containsPair('goal', '> 第三段\n\n请总结'));
+    expect(api.taskBodies.last, containsPair('content', '> 第三段\n\n请总结'));
     expect(api.taskBodies.length, 2);
     expect(saveChecks, 2);
     final result = jsonEncode({
-      'schemaVersion': 1,
+      'schemaVersion': 2,
       'sequence': 1,
       'eventId': 'result-1',
       'kind': 'result',
@@ -2873,4 +2967,340 @@ void main() {
     await api.events.close();
     await tester.pump(const Duration(seconds: 31));
   });
+
+  testWidgets(
+    'ASK progressive step navigation, expand all, inline custom input, and keyboard shortcuts',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1200, 950));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final api = UserInputApi();
+      await openAskConversation(tester, api);
+
+      // Default progressive step mode for multi-question ASK.
+      expect(find.text('第 1 / 2 题'), findsOneWidget);
+      expect(find.text('展开全部'), findsOneWidget);
+      expect(find.text('下一题 →'), findsOneWidget);
+      expect(find.text('其他要求或补充说明…'), findsOneWidget);
+      expect(find.text('附件'), findsNothing);
+
+      // Type inline custom input on step 1, then toggle 展开全部 and back to 逐题作答.
+      await tester.enterText(find.byKey(const ValueKey('scope')), '保留草稿说明');
+      await tester.pump();
+      await tapLabel(tester, '展开全部');
+      expect(find.text('共 2 题'), findsOneWidget);
+      expect(find.text('逐题作答'), findsOneWidget);
+      expect(find.text('附件'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('scope')))
+            .controller!
+            .text,
+        '保留草稿说明',
+      );
+
+      // Toggle back to step mode and select option 1 via tap, then navigate with keyboard Enter.
+      await tapLabel(tester, '逐题作答');
+      expect(find.text('第 1 / 2 题'), findsOneWidget);
+      await tapLabel(tester, '近期文章');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.text('第 2 / 2 题'), findsOneWidget);
+      expect(find.text('上一题'), findsOneWidget);
+      expect(find.text('提交回复并继续'), findsOneWidget);
+
+      // Keyboard digit shortcut selects option 2 ('笔记') on step 2, then Enter submits.
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+
+      expect(api.decisions, hasLength(1));
+      expect(api.decisions.single.data['answers'], [
+        {
+          'questionId': 'scope',
+          'selectedOptionIds': ['recent'],
+          'customText': '保留草稿说明',
+        },
+        {
+          'questionId': 'extras',
+          'selectedOptionIds': ['notes'],
+        },
+      ]);
+      expect(find.text('近期文章 · 保留草稿说明'), findsOneWidget);
+      expect(find.text('笔记'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await api.events.close();
+      await tester.pump(const Duration(seconds: 31));
+    },
+  );
+
+  testWidgets(
+    'Artifact entry cards, +N -M proposal card, and collapsed timeline render without chrome noise',
+    (tester) async {
+      final api = LiveExecutionApi()..history.complete({'items': []});
+      final controller = AgentController(api);
+      addTearDown(controller.dispose);
+      String? openedOutput;
+      String? openedFile;
+      Map<String, dynamic>? shownProposal;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: AgentTaskCard(
+                api: api,
+                controller: controller,
+                task: {
+                  'id': 'output-task',
+                  'goal': '整理报告',
+                  'status': 'completed',
+                  'goalRevision': 1,
+                  'toolCalls': 2,
+                  'activeMillis': 4200,
+                  'sandboxCommands': [
+                    {
+                      'callId': 'cmd-1',
+                      'state': 'succeeded',
+                      'command': 'python render.py',
+                      'exitCode': 0,
+                    },
+                  ],
+                  'liveExecutionItems': [
+                    {
+                      'id': 'exec-1',
+                      'taskId': 'output-task',
+                      'callId': 'cmd-1',
+                      'kind': 'tool',
+                      'name': 'execute',
+                      'status': 'completed',
+                      'preview': r'$ python render.py',
+                      'startedAt': '2026-11-23T08:00:00Z',
+                    },
+                    {
+                      'id': 'file-1',
+                      'taskId': 'output-task',
+                      'callId': 'file-call',
+                      'kind': 'tool',
+                      'name': 'write_file',
+                      'status': 'completed',
+                      'preview': '写入 · /workspace/outputs/chart.svg',
+                      'startedAt': '2026-11-23T08:00:01Z',
+                    },
+                  ],
+                  'proposals': [
+                    {
+                      'id': 'prop-1',
+                      'taskId': 'output-task',
+                      'kind': 'document_edit',
+                      'baseRevision': 4,
+                      'summary': '更新章节总结',
+                      'status': 'pending',
+                      'preview': '+新增结论一\n+新增结论二\n-旧结论',
+                    },
+                  ],
+                  'workspaceOutputs': [
+                    {
+                      'id': 'art-1',
+                      'fileName': 'architecture.svg',
+                      'relativePath': 'outputs/architecture.svg',
+                      'role': 'output',
+                      'sourceKind': 'explicit',
+                      'contentType': 'image/svg+xml',
+                      'size': 24576,
+                    },
+                  ],
+                  'materials': [
+                    {'id': 'm-1', 'title': '设计文档'},
+                  ],
+                },
+                canEditQueuedGoal: false,
+                canChooseSendMode: false,
+                standaloneMode: true,
+                workflowProgress: null,
+                workflowRecovery: const <Widget>[],
+                completedAnswerActions: const Text('复制回答'),
+                onOpenWorkspace: () {},
+                onOpenWorkspaceFile: (path) => openedFile = path,
+                onOpenWorkspaceOutput: (id) => openedOutput = id,
+                onLoadHistory: () {},
+                onEditQueuedGoal: () {},
+                onCancelTask: () {},
+                onResumeTask: () {},
+                onShowProposal: (proposal) => shownProposal = proposal,
+                onShowMaterial: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Zero per-task chrome noise.
+      expect(find.text('已完成'), findsNothing);
+      expect(find.text('工作台'), findsNothing);
+
+      // Auto-collapsed single-line Thought & Action trigger.
+      expect(find.text('已思考 · 2 步 · 4s'), findsOneWidget);
+      expect(find.text('python render.py'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('agent-execution-toggle')));
+      await tester.pumpAndSettle();
+      expect(find.text('执行命令'), findsOneWidget);
+      expect(find.text(r'$ python render.py'), findsOneWidget);
+      expect(find.text('exit 0'), findsOneWidget);
+      expect(find.text('写入文件'), findsOneWidget);
+      expect(find.text('查看文件'), findsOneWidget);
+      await tapLabel(tester, '查看文件');
+      expect(openedFile, 'outputs/chart.svg');
+
+      // Compact +N -M document proposal summary card.
+      expect(find.text('更新章节总结'), findsOneWidget);
+      expect(find.text('v4'), findsOneWidget);
+      expect(find.text('+2'), findsOneWidget);
+      expect(find.text('-1'), findsOneWidget);
+      await tapLabel(tester, '查看差异');
+      expect(shownProposal?['id'], 'prop-1');
+
+      // Claude-style Artifact Entry Card.
+      expect(find.text('architecture.svg'), findsOneWidget);
+      expect(find.text('SVG 矢量图 · 24 KB'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('agent-artifact-card-art-1')));
+      await tester.pumpAndSettle();
+      expect(openedOutput, 'art-1');
+
+      // Quiet collapsible reference sources beside answer actions.
+      expect(find.text('设计文档'), findsNothing);
+      await tapLabel(tester, '1 份参考来源');
+      expect(find.text('设计文档'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await api.events.close();
+    },
+  );
+
+  testWidgets(
+    'AgentProposalReview shows split diff header, version pill, diff counts, and sticky actions',
+    (tester) async {
+      final api = WorkspaceReviewApi();
+      final controller = AgentController(api);
+      addTearDown(controller.dispose);
+      var adjusted = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AgentProposalReview(
+              controller: controller,
+              proposal: api.review,
+              isScopeCurrent: () => true,
+              beforeDocumentWrite: (_) async => true,
+              onClose: () {},
+              onAdjust: () => adjusted = true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('研究备忘'), findsOneWidget);
+      expect(find.text('v4'), findsOneWidget);
+      expect(find.text('+1'), findsOneWidget);
+      expect(find.text('-1'), findsOneWidget);
+      expect(find.text('差异对比'), findsOneWidget);
+      expect(find.text('全文预览'), findsOneWidget);
+      expect(find.text('让助手调整…'), findsOneWidget);
+      expect(find.text('放弃提案'), findsOneWidget);
+      expect(find.text('确认写入文章'), findsOneWidget);
+      expect(find.textContaining('工作台'), findsNothing);
+
+      await tapLabel(tester, '差异对比');
+      expect(find.text('原始研究结论'), findsOneWidget);
+      expect(find.text('新的研究结论'), findsOneWidget);
+
+      await tapLabel(tester, '让助手调整…');
+      expect(adjusted, isTrue);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await api.events.close();
+    },
+  );
+
+  testWidgets(
+    'companion side panel artifact cards remain clickable when standaloneMode is false',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(440, 820));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final api = OutputActionApi();
+      String? unitOpenedOutput;
+      final controller = AgentController(api);
+      addTearDown(controller.dispose);
+
+      // Direct unit check with standaloneMode: false.
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AgentTaskCard(
+              api: api,
+              controller: controller,
+              task: {
+                'id': 'output-task',
+                'goal': '生成研究材料',
+                'status': 'completed',
+                'goalRevision': 1,
+                'workspaceOutputs': [api.output],
+              },
+              canEditQueuedGoal: false,
+              canChooseSendMode: false,
+              standaloneMode: false,
+              workflowProgress: null,
+              workflowRecovery: const <Widget>[],
+              completedAnswerActions: null,
+              onOpenWorkspace: () {},
+              onOpenWorkspaceFile: (_) {},
+              onOpenWorkspaceOutput: (id) => unitOpenedOutput = id,
+              onLoadHistory: () {},
+              onEditQueuedGoal: () {},
+              onCancelTask: () {},
+              onResumeTask: () {},
+              onShowProposal: (_) {},
+              onShowMaterial: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('agent-artifact-card-output')),
+      );
+      await tester.pumpAndSettle();
+      expect(unitOpenedOutput, 'output');
+
+      // Integration check inside Companion Side Panel (AgentScreen with onClose).
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 390,
+              child: AgentScreen(api: api, onClose: () {}),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('agent-companion-conversation-trigger')),
+      );
+      await tester.pumpAndSettle();
+      await tapLabel(tester, '测试会话');
+      await tester.tap(
+        find.byKey(const ValueKey('agent-artifact-card-output')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsOneWidget);
+      expect(find.text('研究产物', findRichText: true), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await api.events.close();
+      await tester.pump(const Duration(seconds: 31));
+    },
+  );
 }

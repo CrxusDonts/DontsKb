@@ -6,8 +6,8 @@ import static org.mockito.Mockito.*;
 import com.donts.backend.agent.application.content.artifact.*;
 import com.donts.backend.agent.application.content.artifact.dto.*;
 import com.donts.backend.agent.application.content.artifact.port.*;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.infrastructure.content.source.NativeArtifactSources;
 import com.donts.backend.asset.api.*;
 import java.util.*;
@@ -18,7 +18,7 @@ class ArtifactPreparationTest {
   @Test
   void htmlPreparationUploadsStableSourceAndPublishesOnlyAfterFenceThenReplaysWithoutIo() {
     var store = mock(DocumentArtifactStore.class);
-    var tasks = mock(TaskStore.class);
+    var tasks = mock(TaskFence.class);
     var upload = mock(AssetUploadApi.class);
     var renderer = mock(ArtifactRenderer.class);
     when(tasks.fenced(any(), any())).thenAnswer(a -> ((Supplier<?>) a.getArgument(1)).get());
@@ -62,7 +62,7 @@ class ArtifactPreparationTest {
             ArtifactFixtures.uploads(upload),
             mock(com.donts.backend.agent.application.content.port.DocumentCandidateStore.class));
     var lease =
-        ExecutionLease.builder()
+        RunLease.builder()
             .ownerId("owner")
             .taskId("task")
             .runId("run")
@@ -74,25 +74,25 @@ class ArtifactPreparationTest {
             .kind(ArtifactKind.HTML)
             .source("<!doctype html><html><body><h1>作品</h1></body></html>")
             .build();
-    var ready = artifacts.prepareV2(lease, "call", command);
+    var ready = artifacts.prepare(lease, "call", command);
     assertThat(ready.state()).isEqualTo(ArtifactState.READY);
     assertThat(ready.sourceAssetId()).isNotNull();
     assertThat(ready.node()).containsKey("attrs");
     assertThat((Map<String, Object>) ready.node().get("attrs")).containsEntry("caption", null);
     assertThat(com.donts.backend.common.json.JsonUtils.toJson(ready.node()))
         .contains("\"caption\":null");
-    assertThat(artifacts.prepareV2(lease, "call", command)).isEqualTo(ready);
+    assertThat(artifacts.prepare(lease, "call", command)).isEqualTo(ready);
     verify(upload, times(1)).uploadOnce(any(), any(), any(), any(), any());
     verify(renderer, times(0)).render(any(), any(), any());
     assertThatThrownBy(
-            () -> artifacts.prepareV2(lease, "call", command.toBuilder().source("changed").build()))
+            () -> artifacts.prepare(lease, "call", command.toBuilder().source("changed").build()))
         .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
   }
 
   @Test
   void rendererFailureNeverUploadsOrProducesReadyNode() {
     var store = mock(DocumentArtifactStore.class);
-    var tasks = mock(TaskStore.class);
+    var tasks = mock(TaskFence.class);
     var upload = mock(AssetUploadApi.class);
     var renderer = mock(ArtifactRenderer.class);
     when(tasks.fenced(any(), any())).thenAnswer(a -> ((Supplier<?>) a.getArgument(1)).get());
@@ -111,15 +111,9 @@ class ArtifactPreparationTest {
             ArtifactFixtures.uploads(upload),
             mock(com.donts.backend.agent.application.content.port.DocumentCandidateStore.class));
     var lease =
-        ExecutionLease.builder()
-            .ownerId("o")
-            .taskId("t")
-            .runId("r")
-            .goalRevision(1)
-            .fencing(1)
-            .build();
+        RunLease.builder().ownerId("o").taskId("t").runId("r").goalRevision(1).fencing(1).build();
     var invalid =
-        artifacts.prepareV2(
+        artifacts.prepare(
             lease,
             "bad",
             ArtifactCommand.builder().kind(ArtifactKind.MERMAID).source("nonsense").build());
@@ -132,7 +126,7 @@ class ArtifactPreparationTest {
   @Test
   void unknownUploadRecoveryReusesSameArtifactVersionAndOriginalUploadKey() {
     var store = mock(DocumentArtifactStore.class);
-    var tasks = mock(TaskStore.class);
+    var tasks = mock(TaskFence.class);
     var upload = mock(AssetUploadApi.class);
     when(tasks.fenced(any(), any())).thenAnswer(a -> ((Supplier<?>) a.getArgument(1)).get());
     var records = new HashMap<String, DocumentArtifact>();
@@ -173,7 +167,7 @@ class ArtifactPreparationTest {
             ArtifactFixtures.uploads(upload),
             mock(com.donts.backend.agent.application.content.port.DocumentCandidateStore.class));
     var lease =
-        ExecutionLease.builder()
+        RunLease.builder()
             .ownerId("owner")
             .taskId("task")
             .runId("run")
@@ -185,12 +179,12 @@ class ArtifactPreparationTest {
             .kind(ArtifactKind.HTML)
             .source("<html><body>恢复</body></html>")
             .build();
-    assertThat(artifacts.prepareV2(lease, "original", command).state())
+    assertThat(artifacts.prepare(lease, "original", command).state())
         .isEqualTo(ArtifactState.PREPARING);
     var pending = records.values().iterator().next();
     assertThat(pending.state()).isEqualTo(ArtifactState.PREPARING);
     var recovered =
-        artifacts.prepareV2(
+        artifacts.prepare(
             lease.toBuilder().runId("next").fencing(2).build(),
             "recover",
             command.toBuilder().artifactId(pending.id()).expectedVersion(1).build());
@@ -199,13 +193,13 @@ class ArtifactPreparationTest {
     assertThat(recovered.version()).isEqualTo(1);
     assertThat(keys).hasSize(2);
     assertThat(keys.getFirst()).isEqualTo(keys.getLast());
-    verify(store, times(1)).reserveV2(any(), anyLong(), anyBoolean(), anyInt());
+    verify(store, times(1)).reserve(any(), anyLong(), anyBoolean(), anyInt());
   }
 
   @Test
   void unresolvedArtifactStopsNaturalLanguageCompletionAndRepeatedBadSourceStopsRepair() {
     var store = mock(DocumentArtifactStore.class);
-    var tasks = mock(TaskStore.class);
+    var tasks = mock(TaskFence.class);
     when(tasks.fenced(any(), any())).thenAnswer(a -> ((Supplier<?>) a.getArgument(1)).get());
     var records = new HashMap<String, DocumentArtifact>();
     when(store.find(any(), anyString()))
@@ -229,21 +223,15 @@ class ArtifactPreparationTest {
             ArtifactFixtures.uploads(mock(AssetUploadApi.class)),
             mock(com.donts.backend.agent.application.content.port.DocumentCandidateStore.class));
     var lease =
-        ExecutionLease.builder()
-            .ownerId("o")
-            .taskId("t")
-            .runId("r")
-            .fencing(1)
-            .goalRevision(1)
-            .build();
+        RunLease.builder().ownerId("o").taskId("t").runId("r").fencing(1).goalRevision(1).build();
     var command =
         ArtifactCommand.builder().kind(ArtifactKind.HTML).source("<h1>fragment</h1>").build();
-    var invalid = artifacts.prepareV2(lease, "bad", command);
+    var invalid = artifacts.prepare(lease, "bad", command);
     assertThatThrownBy(() -> artifacts.requireSettled(lease))
         .isInstanceOf(
             com.donts.backend.agent.application.content.dto.CandidatePendingException.class);
     var repeated =
-        artifacts.prepareV2(
+        artifacts.prepare(
             lease,
             "bad-again",
             command.toBuilder().artifactId(invalid.id()).expectedVersion(1).build());
@@ -265,7 +253,7 @@ class ArtifactPreparationTest {
   @Test
   void artifactCorrectionConsumesTheSameGoalRepairBudgetAsDocumentCandidates() {
     var store = mock(DocumentArtifactStore.class);
-    var tasks = mock(TaskStore.class);
+    var tasks = mock(TaskFence.class);
     when(tasks.fenced(any(), any())).thenAnswer(a -> ((Supplier<?>) a.getArgument(1)).get());
     var records = new HashMap<String, DocumentArtifact>();
     when(store.find(any(), anyString()))
@@ -296,21 +284,15 @@ class ArtifactPreparationTest {
             ArtifactFixtures.uploads(uploads),
             repairs);
     var lease =
-        ExecutionLease.builder()
-            .ownerId("o")
-            .taskId("t")
-            .runId("r")
-            .fencing(1)
-            .goalRevision(1)
-            .build();
+        RunLease.builder().ownerId("o").taskId("t").runId("r").fencing(1).goalRevision(1).build();
     var invalid =
-        artifacts.prepareV2(
+        artifacts.prepare(
             lease,
             "bad",
             ArtifactCommand.builder().kind(ArtifactKind.HTML).source("<h1>fragment</h1>").build());
     assertThatThrownBy(
             () ->
-                artifacts.prepareV2(
+                artifacts.prepare(
                     lease,
                     "fix",
                     ArtifactCommand.builder()

@@ -26,9 +26,6 @@ final class ArtifactFixtures {
     toolkit.registerTool(
         new SchemaOnlyTool(
             "discard_document_artifact", "放弃作品", Map.of("type", "object", "properties", Map.of())));
-    when(tools.settlement(any()))
-        .thenReturn(
-            new com.donts.backend.agent.application.content.dto.CandidateSettlement("clear", null));
     when(tools.toolkit(any(), any(), anySet())).thenReturn(toolkit);
     return tools;
   }

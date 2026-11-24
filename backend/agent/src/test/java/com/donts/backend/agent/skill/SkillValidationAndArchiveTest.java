@@ -8,6 +8,8 @@ import com.donts.backend.agent.application.skill.dto.AgentSkillFileInput;
 import com.donts.backend.agent.application.skill.dto.AgentSkillSourceKind;
 import com.donts.backend.agent.application.skill.dto.DiscoveredArchiveSkill;
 import com.donts.backend.agent.application.skill.dto.ParsedSkillDocument;
+import com.donts.backend.agent.application.skill.port.SkillMarkdownParser;
+import com.donts.backend.agent.infrastructure.skill.AgentScopeSkillMarkdownParser;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.io.ByteArrayOutputStream;
@@ -23,6 +25,8 @@ import org.assertj.core.api.ThrowableAssert;
 import org.junit.jupiter.api.Test;
 
 class SkillValidationAndArchiveTest {
+  private static final SkillMarkdownParser PARSER = new AgentScopeSkillMarkdownParser();
+
   private static final String VALID_SKILL_MD =
       """
       ---
@@ -42,7 +46,8 @@ class SkillValidationAndArchiveTest {
             VALID_SKILL_MD,
             List.of(
                 new AgentSkillFileInput("scripts/run.py", "print('ok')\n"),
-                new AgentSkillFileInput("references/template.md", "# Template\n")));
+                new AgentSkillFileInput("references/template.md", "# Template\n")),
+            PARSER);
 
     assertThat(parsed.name()).isEqualTo("custom-brief");
     assertThat(parsed.description()).isEqualTo("生成简洁会议纪要与行动项清单。");
@@ -55,22 +60,22 @@ class SkillValidationAndArchiveTest {
   @Test
   void rejectsInvalidFrontmatterNamesPathsExtensionsAndQuotas() {
     assertError(
-        () -> SkillContentValidator.validate("# No frontmatter", List.of()),
+        () -> SkillContentValidator.validate("# No frontmatter", List.of(), PARSER),
         ErrorCode.INVALID_INPUT);
     assertError(
         () ->
             SkillContentValidator.validate(
-                "---\nname: InvalidName\ndescription: desc\n---\nbody", List.of()),
+                "---\nname: InvalidName\ndescription: desc\n---\nbody", List.of(), PARSER),
         ErrorCode.INVALID_INPUT);
     assertError(
         () ->
             SkillContentValidator.validate(
-                "---\nname: -bad\ndescription: desc\n---\nbody", List.of()),
+                "---\nname: -bad\ndescription: desc\n---\nbody", List.of(), PARSER),
         ErrorCode.INVALID_INPUT);
     assertError(
         () ->
             SkillContentValidator.validate(
-                "---\nname: ok-name\ndescription: \n---\nbody", List.of()),
+                "---\nname: ok-name\ndescription: \n---\nbody", List.of(), PARSER),
         ErrorCode.INVALID_INPUT);
     assertError(
         () ->
@@ -78,10 +83,11 @@ class SkillValidationAndArchiveTest {
                 "---\nname: ok-name\ndescription: "
                     + "a".repeat(SkillContentValidator.MAX_DESCRIPTION_CHARS + 1)
                     + "\n---\nbody",
-                List.of()),
+                List.of(),
+                PARSER),
         ErrorCode.INVALID_INPUT);
     assertError(
-        () -> SkillContentValidator.validate(VALID_SKILL_MD + "\0", List.of()),
+        () -> SkillContentValidator.validate(VALID_SKILL_MD + "\0", List.of(), PARSER),
         ErrorCode.INVALID_INPUT);
 
     for (String badPath :
@@ -101,7 +107,7 @@ class SkillValidationAndArchiveTest {
       assertError(
           () ->
               SkillContentValidator.validate(
-                  VALID_SKILL_MD, List.of(new AgentSkillFileInput(badPath, "content"))),
+                  VALID_SKILL_MD, List.of(new AgentSkillFileInput(badPath, "content")), PARSER),
           ErrorCode.INVALID_INPUT);
     }
 
@@ -111,14 +117,17 @@ class SkillValidationAndArchiveTest {
                 VALID_SKILL_MD,
                 List.of(
                     new AgentSkillFileInput("references/a.md", "one"),
-                    new AgentSkillFileInput("references/a.md", "two"))),
+                    new AgentSkillFileInput("references/a.md", "two")),
+                PARSER),
         ErrorCode.INVALID_INPUT);
 
     String huge = "x".repeat(SkillContentValidator.MAX_SINGLE_FILE_BYTES + 1);
     assertError(
         () ->
             SkillContentValidator.validate(
-                VALID_SKILL_MD, List.of(new AgentSkillFileInput("references/huge.md", huge))),
+                VALID_SKILL_MD,
+                List.of(new AgentSkillFileInput("references/huge.md", huge)),
+                PARSER),
         ErrorCode.PAYLOAD_TOO_LARGE);
 
     List<AgentSkillFileInput> tooManyFiles = new ArrayList<>();
@@ -126,7 +135,7 @@ class SkillValidationAndArchiveTest {
       tooManyFiles.add(new AgentSkillFileInput("references/f" + i + ".md", "ok"));
     }
     assertError(
-        () -> SkillContentValidator.validate(VALID_SKILL_MD, tooManyFiles),
+        () -> SkillContentValidator.validate(VALID_SKILL_MD, tooManyFiles, PARSER),
         ErrorCode.PAYLOAD_TOO_LARGE);
 
     List<AgentSkillFileInput> tooLargeTotal = new ArrayList<>();
@@ -135,7 +144,7 @@ class SkillValidationAndArchiveTest {
       tooLargeTotal.add(new AgentSkillFileInput("references/chunk" + i + ".md", chunk));
     }
     assertError(
-        () -> SkillContentValidator.validate(VALID_SKILL_MD, tooLargeTotal),
+        () -> SkillContentValidator.validate(VALID_SKILL_MD, tooLargeTotal, PARSER),
         ErrorCode.PAYLOAD_TOO_LARGE);
   }
 
@@ -164,7 +173,8 @@ class SkillValidationAndArchiveTest {
             List.of(
                 new AgentSkillFileInput("assets/sample.html", "<svg></svg>"),
                 new AgentSkillFileInput("assets/icon.svg", "<svg/>"),
-                new AgentSkillFileInput("scripts/render.py", "print('ok')")));
+                new AgentSkillFileInput("scripts/render.py", "print('ok')")),
+            PARSER);
     assertThat(parsed.name()).isEqualTo("diagram-design");
     assertThat(parsed.description()).isEqualTo(longDesc);
     assertThat(parsed.files()).hasSize(3);
@@ -190,14 +200,14 @@ class SkillValidationAndArchiveTest {
 
     // 本地直接上传 GitHub Download ZIP 也能自动发现嵌套技能
     SkillArchiveReader.ImportedSkill uploadedRepoZip =
-        SkillArchiveReader.read("diagram-design-main.zip", singleSkillRepoBytes);
+        SkillArchiveReader.read("diagram-design-main.zip", singleSkillRepoBytes, PARSER);
     assertThat(uploadedRepoZip.document().name()).isEqualTo("diagram-design");
     assertThat(uploadedRepoZip.document().files())
         .extracting(file -> file.path())
         .containsExactly("assets/template.html", "references/style-guide.md");
 
     List<DiscoveredArchiveSkill> discoveredSingle =
-        SkillArchiveReader.discoverSkillsFromZip(singleSkillRepoBytes, null, true);
+        SkillArchiveReader.discoverSkillsFromZip(singleSkillRepoBytes, null, true, PARSER);
     assertThat(discoveredSingle).hasSize(1);
     assertThat(discoveredSingle.getFirst().skillPath()).isEqualTo("skills/diagram-design");
     assertThat(discoveredSingle.getFirst().skippedFileCount()).isEqualTo(1);
@@ -221,13 +231,13 @@ class SkillValidationAndArchiveTest {
     byte[] monoBytes = buildZip(monoZip);
 
     List<DiscoveredArchiveSkill> allMono =
-        SkillArchiveReader.discoverSkillsFromZip(monoBytes, null, true);
+        SkillArchiveReader.discoverSkillsFromZip(monoBytes, null, true, PARSER);
     assertThat(allMono)
         .extracting(DiscoveredArchiveSkill::skillPath)
         .containsExactly(".claude/skills/beta", "skills/alpha");
 
     List<DiscoveredArchiveSkill> filtered =
-        SkillArchiveReader.discoverSkillsFromZip(monoBytes, "skills/alpha", true);
+        SkillArchiveReader.discoverSkillsFromZip(monoBytes, "skills/alpha", true, PARSER);
     assertThat(filtered)
         .extracting(skill -> skill.document().name())
         .containsExactly("alpha-skill");
@@ -237,7 +247,7 @@ class SkillValidationAndArchiveTest {
   void readsMarkdownAndZipWithWrapperStrippingAndMacOsJunkIgnored() throws Exception {
     SkillArchiveReader.ImportedSkill md =
         SkillArchiveReader.read(
-            "folder/my-skill.md", VALID_SKILL_MD.getBytes(StandardCharsets.UTF_8));
+            "folder/my-skill.md", VALID_SKILL_MD.getBytes(StandardCharsets.UTF_8), PARSER);
     assertThat(md.sourceKind()).isEqualTo(AgentSkillSourceKind.UPLOAD_MD);
     assertThat(md.sourceRef()).isEqualTo("my-skill.md");
     assertThat(md.document().name()).isEqualTo("custom-brief");
@@ -250,7 +260,7 @@ class SkillValidationAndArchiveTest {
     zipEntries.put("custom-brief/.DS_Store", new byte[] {0, 1, 2});
     byte[] archive = buildZip(zipEntries);
 
-    SkillArchiveReader.ImportedSkill zip = SkillArchiveReader.read("bundle.zip", archive);
+    SkillArchiveReader.ImportedSkill zip = SkillArchiveReader.read("bundle.zip", archive, PARSER);
     assertThat(zip.sourceKind()).isEqualTo(AgentSkillSourceKind.UPLOAD_ZIP);
     assertThat(zip.document().name()).isEqualTo("custom-brief");
     assertThat(zip.document().files())
@@ -267,7 +277,7 @@ class SkillValidationAndArchiveTest {
                 VALID_SKILL_MD.getBytes(StandardCharsets.UTF_8),
                 "../evil.md",
                 "bad".getBytes(StandardCharsets.UTF_8)));
-    assertError(() -> SkillArchiveReader.read("slip.zip", slip), ErrorCode.INVALID_INPUT);
+    assertError(() -> SkillArchiveReader.read("slip.zip", slip, PARSER), ErrorCode.INVALID_INPUT);
 
     byte[] bomb =
         buildZip(
@@ -278,7 +288,8 @@ class SkillValidationAndArchiveTest {
                 "A"
                     .repeat(SkillContentValidator.MAX_SINGLE_FILE_BYTES + 1024)
                     .getBytes(StandardCharsets.UTF_8)));
-    assertError(() -> SkillArchiveReader.read("bomb.zip", bomb), ErrorCode.PAYLOAD_TOO_LARGE);
+    assertError(
+        () -> SkillArchiveReader.read("bomb.zip", bomb, PARSER), ErrorCode.PAYLOAD_TOO_LARGE);
 
     Map<String, byte[]> manyEntries = new LinkedHashMap<>();
     manyEntries.put("SKILL.md", VALID_SKILL_MD.getBytes(StandardCharsets.UTF_8));
@@ -286,15 +297,18 @@ class SkillValidationAndArchiveTest {
       manyEntries.put("references/f" + i + ".md", "x".getBytes(StandardCharsets.UTF_8));
     }
     byte[] many = buildZip(manyEntries);
-    assertError(() -> SkillArchiveReader.read("many.zip", many), ErrorCode.PAYLOAD_TOO_LARGE);
+    assertError(
+        () -> SkillArchiveReader.read("many.zip", many, PARSER), ErrorCode.PAYLOAD_TOO_LARGE);
 
     byte[] noSkillMd =
         buildZip(Map.of("references/only.md", "hi".getBytes(StandardCharsets.UTF_8)));
-    assertError(() -> SkillArchiveReader.read("missing.zip", noSkillMd), ErrorCode.INVALID_INPUT);
+    assertError(
+        () -> SkillArchiveReader.read("missing.zip", noSkillMd, PARSER), ErrorCode.INVALID_INPUT);
 
     byte[] oversizedUpload = new byte[SkillArchiveReader.MAX_UPLOAD_BYTES + 1];
     assertError(
-        () -> SkillArchiveReader.read("huge.zip", oversizedUpload), ErrorCode.PAYLOAD_TOO_LARGE);
+        () -> SkillArchiveReader.read("huge.zip", oversizedUpload, PARSER),
+        ErrorCode.PAYLOAD_TOO_LARGE);
   }
 
   private static byte[] buildZip(Map<String, byte[]> files) throws IOException {

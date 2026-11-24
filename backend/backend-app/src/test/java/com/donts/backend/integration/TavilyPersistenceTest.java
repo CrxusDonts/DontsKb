@@ -2,7 +2,7 @@ package com.donts.backend.integration;
 
 import static org.assertj.core.api.Assertions.*;
 
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.tavily.dto.*;
 import com.donts.backend.agent.infrastructure.persistence.tavily.*;
 import java.sql.*;
@@ -94,8 +94,8 @@ class TavilyPersistenceTest {
         .build();
   }
 
-  ExecutionLease scope(long revision) {
-    return ExecutionLease.builder().ownerId(OWNER).taskId(TASK).goalRevision(revision).build();
+  RunLease scope(long revision) {
+    return RunLease.builder().ownerId(OWNER).taskId(TASK).goalRevision(revision).build();
   }
 
   @Test

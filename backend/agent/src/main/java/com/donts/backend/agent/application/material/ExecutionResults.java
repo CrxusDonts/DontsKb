@@ -3,7 +3,7 @@ package com.donts.backend.agent.application.material;
 import com.donts.backend.agent.application.material.dto.ExecutionResultPage;
 import com.donts.backend.agent.application.material.dto.StoredExecutionResult;
 import com.donts.backend.agent.application.material.port.ExecutionResultStore;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.asset.api.AssetMaintenanceApi;
 import com.donts.backend.asset.api.placement.TaskFileArea;
 import com.donts.backend.asset.api.placement.TaskFilePlacement;
@@ -33,7 +33,7 @@ public class ExecutionResults {
   private final Clock clock;
 
   /** 保存原始字节后返回不透明引用；同调用异内容拒绝。 */
-  public String store(ExecutionLease lease, String callId, String content) {
+  public String store(RunLease lease, String callId, String content) {
     if (lease == null
         || callId == null
         || callId.isBlank()
@@ -134,7 +134,7 @@ public class ExecutionResults {
   }
 
   /** 基于不可变记录和实际字节分页；过期、越权或损坏一律拒绝。 */
-  public ExecutionResultPage read(ExecutionLease lease, String ref, int offset, int limitBytes) {
+  public ExecutionResultPage read(RunLease lease, String ref, int offset, int limitBytes) {
     StoredExecutionResult value =
         store.find(lease, ref).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     validate(lease, value);
@@ -168,11 +168,7 @@ public class ExecutionResults {
   }
 
   private ExecutionResultPage readChunks(
-      AssetMaintenanceApi api,
-      ExecutionLease lease,
-      StoredExecutionResult value,
-      int offset,
-      int limit) {
+      AssetMaintenanceApi api, RunLease lease, StoredExecutionResult value, int offset, int limit) {
     if (offset < 0 || offset > value.byteLength() || limit < 1 || limit > 16384) {
       throw new IllegalArgumentException("Invalid result page");
     }
@@ -201,7 +197,7 @@ public class ExecutionResults {
         page.content(), next, next == value.byteLength(), value.byteLength());
   }
 
-  private void validate(ExecutionLease lease, StoredExecutionResult value) {
+  private void validate(RunLease lease, StoredExecutionResult value) {
     if (!java.util.Objects.equals(value.ownerId(), lease.ownerId())
         || !java.util.Objects.equals(value.taskId(), lease.taskId())
         || value.goalRevision() != lease.goalRevision()) {

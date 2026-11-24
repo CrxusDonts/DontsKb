@@ -2,7 +2,7 @@ package com.donts.backend.agent.infrastructure.content.render;
 
 import com.donts.backend.agent.application.content.artifact.dto.*;
 import com.donts.backend.agent.application.content.artifact.port.ArtifactRenderer;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.infrastructure.sandbox.*;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bExecutionSession;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bRuntime;
@@ -205,7 +205,7 @@ public class E2bArtifactRenderer implements ArtifactRenderer {
   }
 
   @Override
-  public boolean supportsHtmlRender(ExecutionLease lease) {
+  public boolean supportsHtmlRender(RunLease lease) {
     try {
       String version = runtime.credentialVersion(lease.ownerId(), lease.taskId());
       return version != null && !version.isBlank();
@@ -215,8 +215,7 @@ public class E2bArtifactRenderer implements ArtifactRenderer {
   }
 
   @Override
-  public List<RenderedPage> render(
-      ExecutionLease lease, ArtifactKind kind, ValidatedSource source) {
+  public List<RenderedPage> render(RunLease lease, ArtifactKind kind, ValidatedSource source) {
     if (kind == ArtifactKind.IMAGE) {
       throw RenderLimits.failure(ArtifactIssueCode.RENDER_CONTENT_FAILED, "位图作品无需远端渲染。");
     }

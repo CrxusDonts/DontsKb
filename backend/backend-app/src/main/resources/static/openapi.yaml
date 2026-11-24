@@ -5000,36 +5000,90 @@ paths:
           required: true
           schema:
             type: string
-  /api/v1/agent/conversations/{id}/tasks:
+  /api/v1/agent/conversations/{id}/messages:
     post:
       tags:
         - Agent
-      operationId: createAgentTask
-      summary: 幂等受理有界文字问答；默认排队，不改变当前目标
-      responses:
-        '202':
-          description: 幂等受理有界文字问答；默认排队，不改变当前目标
-          headers:
-            Cache-Control:
-              $ref: '#/components/headers/NoStore'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AgentTaskResponse'
-        default:
-          $ref: '#/components/responses/Failure'
+      operationId: postAgentConversationMessage
+      summary: 统一会话消息入口：状态查询零副作用直接答复，或原子分派继续/引导/关联修改/新建任务
       parameters:
         - in: path
           name: id
           required: true
           schema:
             type: string
+            format: uuid
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AgentCreateTask'
+              $ref: '#/components/schemas/AgentPostMessageRequest'
+      responses:
+        '200':
+          description: 受理成功（返回分派结果、用户消息、可选即时助手答复/澄清及关联任务快照）
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMessageAcceptedResponse'
+        default:
+          $ref: '#/components/responses/Failure'
+  /api/v1/agent/conversations/{id}/references:
+    get:
+      tags:
+        - Agent
+      operationId: listAgentConversationReferences
+      summary: 在本人会话范围内按关键词与对象类型有界检索可引用的历史工作对象
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: q
+          required: false
+          schema:
+            type: string
+            maxLength: 200
+          description: 可选标题或对象键模糊关键词
+        - in: query
+          name: type
+          required: false
+          schema:
+            type: string
+            enum:
+              - material
+              - document
+              - capture
+              - output
+              - proposal
+              - task
+          description: 可选引用对象类型过滤
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: 匹配的工作对象引用摘要列表（按最近触达倒序）
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentWorkRefSummaryListResponse'
+        default:
+          $ref: '#/components/responses/Failure'
   /api/v1/agent/tasks/{id}/workspace:
     get:
       tags: [Agent]
@@ -5161,7 +5215,7 @@ paths:
         - Agent
       operationId: observeAgentEvents
       summary: authenticated fetch SSE；断开只停止观察
-      description: Authorization Bearer仅在请求头。先读snapshot，再从after续传。SSE id为sequence，data为AgentEvent JSON；heartbeat只有sequence。过期/未来游标返回409 agent_resync_required；流中错误要求重读快照。观察窗口24秒（传输超时25秒），积压发送完后等待进程内通知，空闲最多15秒发送心跳。增量保留至少7天；最终任务与结果随会话保留。
+      description: Authorization Bearer仅在请求头。先读snapshot，再从after续传。SSE id为sequence，data为schemaVersion=2的AgentEvent JSON（独立message事件taskId可为空）；heartbeat只有sequence。过期/未来游标返回409 agent_resync_required；流中错误要求重读快照。观察窗口24秒（传输超时25秒），积压发送完后等待进程内通知，空闲最多15秒发送心跳。增量保留至少7天；最终任务与结果随会话保留。
       parameters:
         - in: path
           name: id
@@ -5279,74 +5333,6 @@ paths:
           $ref: '#/components/responses/Failure'
         '409':
           $ref: '#/components/responses/Failure'
-  /api/v1/agent/tasks/{id}/steer:
-    post:
-      operationId: agentSteer
-      tags:
-        - agent
-      summary: agentSteer
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema:
-            type: string
-            format: uuid
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AgentTaskResponse'
-        '400':
-          $ref: '#/components/responses/Failure'
-        '401':
-          $ref: '#/components/responses/Failure'
-        '404':
-          $ref: '#/components/responses/Failure'
-        '409':
-          $ref: '#/components/responses/Failure'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AgentSteer'
-  /api/v1/agent/tasks/{id}/resume:
-    post:
-      operationId: agentResume
-      tags:
-        - agent
-      summary: agentResume
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema:
-            type: string
-            format: uuid
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AgentTaskResponse'
-        '400':
-          $ref: '#/components/responses/Failure'
-        '401':
-          $ref: '#/components/responses/Failure'
-        '404':
-          $ref: '#/components/responses/Failure'
-        '409':
-          $ref: '#/components/responses/Failure'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AgentResume'
   /api/v1/agent/tasks/{id}:
     patch:
       operationId: agentEditQueuedTask
@@ -5380,7 +5366,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AgentSteer'
+              $ref: '#/components/schemas/AgentEditQueuedTask'
   /api/v1/agent/proposals/{id}:
     get:
       operationId: agentProposal
@@ -11894,6 +11880,16 @@ components:
           enum:
           - auto_scan
           - explicit
+        version:
+          type: integer
+          minimum: 1
+          description: 产物修订版本号，从 1 起递增
+        parentOutputId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: 续改既有产物时的上游来源产物标识
         createdAt:
           type: string
           format: date-time
@@ -12146,6 +12142,203 @@ components:
         activeMillis: {type: [integer, 'null'], format: int64}
         inputTokens: {type: [integer, 'null'], format: int64}
         cachedTokens: {type: [integer, 'null'], format: int64}
+    AgentWorkRef:
+      description: 封闭工作对象强类型引用，按 refType 区分打开对象所需的精确身份与版本，不自带权限
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [refType, sourceTaskId, materialId]
+          properties:
+            refType: {type: string, const: material}
+            sourceTaskId: {type: string, format: uuid}
+            materialId: {type: string, format: uuid}
+            sha256: {type: [string, 'null']}
+        - type: object
+          additionalProperties: false
+          required: [refType, documentId, revision]
+          properties:
+            refType: {type: string, const: document}
+            documentId: {type: string, format: uuid}
+            revision: {type: integer, format: int64, minimum: 0}
+        - type: object
+          additionalProperties: false
+          required: [refType, captureId, revision]
+          properties:
+            refType: {type: string, const: capture}
+            captureId: {type: string, format: uuid}
+            revision: {type: integer, format: int64, minimum: 0}
+        - type: object
+          additionalProperties: false
+          required: [refType, sourceTaskId, outputId, version]
+          properties:
+            refType: {type: string, const: output}
+            sourceTaskId: {type: string, format: uuid}
+            outputId: {type: string, format: uuid}
+            version: {type: integer, minimum: 1}
+            sha256: {type: [string, 'null']}
+            relativePath: {type: [string, 'null']}
+        - type: object
+          additionalProperties: false
+          required: [refType, proposalId, proposalKind]
+          properties:
+            refType: {type: string, const: proposal}
+            proposalId: {type: string, format: uuid}
+            proposalKind: {type: string}
+            targetId: {type: [string, 'null']}
+        - type: object
+          additionalProperties: false
+          required: [refType, taskId, goalRevision]
+          properties:
+            refType: {type: string, const: task}
+            taskId: {type: string, format: uuid}
+            goalRevision: {type: integer, format: int64, minimum: 1}
+    AgentWorkRefSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - ref
+        - title
+        - goalRevision
+      properties:
+        ref:
+          $ref: '#/components/schemas/AgentWorkRef'
+        title:
+          type: string
+        versionLabel:
+          type: [string, 'null']
+        status:
+          type: [string, 'null']
+        sourceTaskId:
+          type: [string, 'null']
+          format: uuid
+        goalRevision:
+          type: integer
+          format: int64
+          minimum: 0
+        touchedAt:
+          type: [string, 'null']
+          format: date-time
+    AgentDeliveryItem:
+      type: object
+      additionalProperties: false
+      required:
+        - deliveryId
+        - kind
+        - label
+        - required
+        - status
+      properties:
+        deliveryId:
+          type: string
+        kind:
+          type: string
+          enum:
+            - answer
+            - output
+            - document_edit
+            - document_create
+            - capture_note
+            - mcp_action
+        label:
+          type: string
+        required:
+          type: boolean
+        status:
+          type: string
+          enum:
+            - pending
+            - delivered
+            - pending_approval
+            - draft
+            - incomplete
+            - failed
+            - unknown
+        ref:
+          anyOf:
+            - $ref: '#/components/schemas/AgentWorkRef'
+            - type: 'null'
+        reason:
+          type: [string, 'null']
+        nextAction:
+          type: [string, 'null']
+        receiptOperationId:
+          type: [string, 'null']
+    AgentMessageUsage:
+      type: object
+      additionalProperties: false
+      properties:
+        modelId:
+          type: [string, 'null']
+        inputTokens:
+          type: [integer, 'null']
+        outputTokens:
+          type: [integer, 'null']
+        cachedTokens:
+          type: [integer, 'null']
+        latencyMillis:
+          type: [integer, 'null']
+          format: int64
+    AgentConversationMessage:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - conversationId
+        - role
+        - kind
+        - content
+        - references
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        conversationId:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum:
+            - user
+            - assistant
+        kind:
+          type: string
+          enum:
+            - user_input
+            - status_reply
+            - clarification
+            - task_link
+        content:
+          type: string
+        action:
+          type: [string, 'null']
+          enum:
+            - auto
+            - new_task
+            - steer
+            - resume
+            - status_query
+            - null
+        linkedTaskId:
+          type: [string, 'null']
+          format: uuid
+        targetTaskId:
+          type: [string, 'null']
+          format: uuid
+        targetGoalRevision:
+          type: [integer, 'null']
+          format: int64
+        references:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentWorkRef'
+        usage:
+          anyOf:
+            - $ref: '#/components/schemas/AgentMessageUsage'
+            - type: 'null'
+        createdAt:
+          type: string
+          format: date-time
     AgentTask:
       type: object
       additionalProperties: false
@@ -12162,12 +12355,11 @@ components:
         - historyOmitted
         - createdAt
         - updatedAt
-        - kind
-        - plan
         - toolCalls
         - authorization
         - materials
         - proposals
+        - deliveries
       properties:
         workflow:
           allOf:
@@ -12204,15 +12396,6 @@ components:
           description: 当前打开消息的稳定标识；消息间及关闭后可为空
         messageHistory:
           $ref: '#/components/schemas/AgentStreamMessagePage'
-        outcome:
-          type: [object, 'null']
-          description: 本轮执行的权威达成状态；未达成时 answer 是解释，不代表成功回执
-          additionalProperties: false
-          required: [goalSatisfied]
-          properties:
-            answer: {type: [string, 'null']}
-            goalSatisfied: {type: boolean}
-            blocker: {type: [string, 'null']}
         blocker:
           type: string
         modelRequests:
@@ -12230,10 +12413,6 @@ components:
         updatedAt:
           type: string
           format: date-time
-        kind:
-          type: string
-          enum:
-            - agent
         plan:
           type: string
         currentAction:
@@ -12265,6 +12444,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AgentProposal'
+        deliveries:
+          type: array
+          description: 本轮目标修订的逐项交付核验清单，独立说明已交付项与仍待完成项
+          items:
+            $ref: '#/components/schemas/AgentDeliveryItem'
         sandbox:
           $ref: '#/components/schemas/AgentSandboxTask'
         inputAssets:
@@ -12277,20 +12461,47 @@ components:
           description: 沙箱自由执行自动同步或主动发布的工作区产物清单
           items:
             $ref: '#/components/schemas/AgentWorkspaceOutput'
+        triggerMessageId:
+          type: [string, 'null']
+          format: uuid
+          description: 触发创建本任务的会话消息标识
+        parentTaskId:
+          type: [string, 'null']
+          format: uuid
+          description: 关联修改既有成果时的父任务标识
+        sourceRef:
+          description: 正在修改的来源产物或文档引用摘要，驱动界面来源版本徽章
+          anyOf:
+            - $ref: '#/components/schemas/AgentWorkRefSummary'
+            - type: 'null'
+        reworkOfTaskId:
+          type: [string, 'null']
+          format: uuid
+          description: 用户明确要求质量返工时的原任务标识
     AgentSnapshot:
       type: object
       additionalProperties: false
       required:
         - conversation
+        - messages
         - tasks
+        - references
         - sequence
       properties:
         conversation:
           $ref: '#/components/schemas/AgentConversation'
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentConversationMessage'
         tasks:
           type: array
           items:
             $ref: '#/components/schemas/AgentTask'
+        references:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentWorkRefSummary'
         sequence:
           type: integer
           format: int64
@@ -12412,6 +12623,14 @@ components:
           type: string
         sandbox:
           $ref: '#/components/schemas/AgentSandboxEvent'
+        message:
+          $ref: '#/components/schemas/AgentConversationMessage'
+        deliveries:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentDeliveryItem'
+        reference:
+          $ref: '#/components/schemas/AgentWorkRefSummary'
     AgentEvent:
       type: object
       additionalProperties: false
@@ -12419,7 +12638,6 @@ components:
         - schemaVersion
         - eventId
         - conversationId
-        - taskId
         - sequence
         - occurredAt
         - kind
@@ -12427,13 +12645,14 @@ components:
       properties:
         schemaVersion:
           type: integer
-          const: 1
+          const: 2
         eventId:
           type: string
         conversationId:
           type: string
         taskId:
-          type: string
+          type: [string, 'null']
+          description: 关联任务标识；独立会话消息事件（如状态查询答复或澄清）为空
         sequence:
           type: integer
           format: int64
@@ -12443,6 +12662,8 @@ components:
         kind:
           type: string
           enum:
+            - message
+            - delivery
             - task
             - message_delta
             - message_closed
@@ -12503,36 +12724,51 @@ components:
         documentId: {type: string, format: uuid, nullable: true}
         baseRevision: {type: integer, nullable: true}
         blockId: {type: string, nullable: true}
-    AgentCreateTask:
+    AgentPostMessageRequest:
       type: object
       additionalProperties: false
       required:
         - operationId
-        - goal
       properties:
-        workflow:
-          $ref: '#/components/schemas/AgentDocumentWorkflowInput'
         operationId:
           type: string
           format: uuid
-        goal:
+        content:
           type: string
           minLength: 1
           maxLength: 18000
-        contextDocumentIds:
+          description: 用户消息正文；仅 action=resume 或 action=status_query 时可省略
+        action:
+          type: string
+          enum:
+            - auto
+            - new_task
+            - steer
+            - resume
+            - status_query
+          default: auto
+        targetTaskId:
+          type: string
+          format: uuid
+          description: 显式 steer 或 resume 必填；status_query 可选
+        expectedGoalRevision:
+          type: integer
+          format: int64
+          minimum: 1
+          description: 显式 steer 或 resume 必填，防并发修订冲突
+        targetRef:
+          $ref: '#/components/schemas/AgentWorkRef'
+          description: 对已完成产物或文档发起关联修改时指定的精确来源版本引用
+        rework:
+          type: boolean
+          default: false
+          description: 是否属于用户明确要求的质量返工（区分正常追加需求）
+        contextRefs:
           type: array
-          maxItems: 5
-          uniqueItems: true
+          maxItems: 10
           items:
-            type: string
-            format: uuid
-          description: 显式选择并在受理时冻结；agent 可选；页面与卡片去重合计最多5个
-        contextCaptureIds:
-          type: array
-          maxItems: 5
-          items:
-            type: string
-            format: uuid
+            $ref: '#/components/schemas/AgentWorkRef'
+          description: 本轮显式选中的工作对象引用列表，替代旧版 contextDocumentIds/contextCaptureIds
         executionInputs:
           $ref: '#/components/schemas/AgentExecutionInputs'
         skillIds:
@@ -12548,6 +12784,71 @@ components:
           type: integer
           minimum: 0
           description: 可选提交时确认的会话选择修订；过期时拒绝且不改变草稿
+        workflow:
+          $ref: '#/components/schemas/AgentDocumentWorkflowInput'
+    AgentMessageAccepted:
+      type: object
+      additionalProperties: false
+      required:
+        - resolution
+        - userMessage
+        - sequence
+      properties:
+        resolution:
+          type: string
+          enum:
+            - replied
+            - task_created
+            - task_steered
+            - task_resumed
+            - clarification_needed
+        userMessage:
+          $ref: '#/components/schemas/AgentConversationMessage'
+        assistantMessage:
+          anyOf:
+            - $ref: '#/components/schemas/AgentConversationMessage'
+            - type: 'null'
+        task:
+          anyOf:
+            - $ref: '#/components/schemas/AgentTask'
+            - type: 'null'
+        sequence:
+          type: integer
+          format: int64
+    AgentMessageAcceptedResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - desc
+        - data
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+          const: 成功
+        data:
+          $ref: '#/components/schemas/AgentMessageAccepted'
+    AgentWorkRefSummaryListResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - desc
+        - data
+      properties:
+        code:
+          type: string
+          const: success
+        desc:
+          type: string
+          const: 成功
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentWorkRefSummary'
     AgentConversationResponse:
       type: object
       additionalProperties: false
@@ -12767,7 +13068,7 @@ components:
           type: string
         snippet:
           type: string
-    AgentSteer:
+    AgentEditQueuedTask:
       type: object
       additionalProperties: false
       required:
@@ -12786,20 +13087,6 @@ components:
           type: string
           minLength: 1
           maxLength: 18000
-    AgentResume:
-      type: object
-      additionalProperties: false
-      required:
-        - operationId
-        - baseRevision
-      properties:
-        operationId:
-          type: string
-          format: uuid
-        baseRevision:
-          type: integer
-          format: int64
-          minimum: 1
     AgentMaterialPageResponse:
       type: object
       additionalProperties: false
@@ -12925,6 +13212,10 @@ components:
           format: date-time
         receipt:
           $ref: '#/components/schemas/AgentOperationReceipt'
+        deliveryId:
+          type: [string, 'null']
+          format: uuid
+          description: 可选绑定的逐项交付标识，用于回执归属核实
     AgentProposalDetail:
       type: object
       additionalProperties: false

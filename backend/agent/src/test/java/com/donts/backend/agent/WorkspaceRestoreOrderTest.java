@@ -4,14 +4,14 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.material.MaterialContentReader;
+import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.sandbox.*;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.*;
 import com.donts.backend.agent.application.task.dto.*;
-import com.donts.backend.agent.application.task.port.TaskStore;
-import com.donts.backend.agent.domain.task.model.TaskKind;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.infrastructure.engine.sandbox.*;
 import com.donts.backend.agent.infrastructure.sandbox.*;
@@ -27,12 +27,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 class WorkspaceRestoreOrderTest {
   @org.junit.jupiter.api.Test
   void missingSnapshotIsAnExplicitRestoreBlocker() {
-    var tasks = mock(TaskStore.class);
+    var tasks = mock(TaskFence.class);
     when(tasks.fenced(any(), any())).thenAnswer(c -> ((Supplier<?>) c.getArgument(1)).get());
     var store = mock(CheckpointStore.class);
     var options = mock(SandboxStore.class);
     var assets = mock(AssetMaintenanceApi.class);
-    var lease = ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
+    var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     var saved =
         CheckpointView.builder()
             .id("checkpoint")
@@ -52,6 +52,7 @@ class WorkspaceRestoreOrderTest {
     var checkpoints =
         new WorkspaceCheckpoints(
             tasks,
+            mock(ExecutionHistoryStore.class),
             options,
             store,
             SandboxFixtures.provider(AssetMaintenanceApi.class, assets),
@@ -67,27 +68,23 @@ class WorkspaceRestoreOrderTest {
   @ParameterizedTest
   @ValueSource(booleans = {false, true})
   void restoredWorkspaceOnlyUploadsSavedCheckpointFiles(boolean empty) throws Exception {
-    var tasks = mock(TaskStore.class);
+    var tasks = mock(TaskFence.class);
+    var materials = mock(TaskMaterialStore.class);
     var options = mock(SandboxStore.class);
     var assets = mock(AssetApi.class);
     var metadata = mock(CheckpointStore.class);
     var maintenance = mock(AssetMaintenanceApi.class);
     var archives = mock(WorkspaceArchives.class);
     var lease =
-        ExecutionLease.builder()
+        RunLease.builder()
             .ownerId("owner")
             .conversationId("conversation")
             .taskId("task")
             .runId("run")
             .goalRevision(1)
             .fencing(1)
-            .kind(TaskKind.AGENT)
             .build();
     when(tasks.fenced(any(), any())).thenAnswer(c -> ((Supplier<?>) c.getArgument(1)).get());
-    when(tasks.snapshot("owner", "conversation"))
-        .thenReturn(
-            new ConversationSnapshot(
-                null, List.of(TaskView.builder().id("task").materials(List.of()).build()), 0));
     when(options.options("owner", "task")).thenReturn(ExecutionInputs.empty());
     when(options.template("owner", "task")).thenReturn("fixed");
     byte[] tar = {1, 2, 3};
@@ -118,6 +115,7 @@ class WorkspaceRestoreOrderTest {
     var checkpoints =
         new WorkspaceCheckpoints(
             tasks,
+            mock(ExecutionHistoryStore.class),
             options,
             metadata,
             SandboxFixtures.provider(AssetMaintenanceApi.class, maintenance),
@@ -130,6 +128,7 @@ class WorkspaceRestoreOrderTest {
             SandboxFixtures.provider(AssetApi.class, assets),
             SandboxFixtures.provider(AssetUploadApi.class, mock(AssetUploadApi.class)),
             tasks,
+            materials,
             mock(MaterialContentReader.class));
     var remote = mock(FencedSandbox.class);
     Map<String, byte[]> actual = new HashMap<>();
@@ -167,7 +166,7 @@ class WorkspaceRestoreOrderTest {
         assertThat(actual.get("main.py")).containsExactly(7);
       }
       verifyNoInteractions(assets);
-      verify(tasks, never()).snapshot(any(), any());
+      verify(materials, never()).readMaterial(any(), any(), any());
     }
   }
 
@@ -175,21 +174,20 @@ class WorkspaceRestoreOrderTest {
   @ValueSource(booleans = {true, false})
   void internetSandboxPrefersPresignedArchiveRestoreAndFallsBackWhenPresignerUnavailable(
       boolean presignerAvailable) throws Exception {
-    var tasks = mock(TaskStore.class);
+    var tasks = mock(TaskFence.class);
     var options = mock(SandboxStore.class);
     var assets = mock(AssetApi.class);
     var metadata = mock(CheckpointStore.class);
     var maintenance = mock(AssetMaintenanceApi.class);
     var archives = mock(WorkspaceArchives.class);
     var lease =
-        ExecutionLease.builder()
+        RunLease.builder()
             .ownerId("owner")
             .conversationId("conversation")
             .taskId("task")
             .runId("run")
             .goalRevision(1)
             .fencing(1)
-            .kind(TaskKind.AGENT)
             .build();
     when(tasks.fenced(any(), any())).thenAnswer(c -> ((Supplier<?>) c.getArgument(1)).get());
     when(options.options("owner", "task")).thenReturn(ExecutionInputs.empty());
@@ -233,6 +231,7 @@ class WorkspaceRestoreOrderTest {
     var checkpoints =
         new WorkspaceCheckpoints(
             tasks,
+            mock(ExecutionHistoryStore.class),
             options,
             metadata,
             SandboxFixtures.provider(AssetMaintenanceApi.class, maintenance),
@@ -245,6 +244,7 @@ class WorkspaceRestoreOrderTest {
             SandboxFixtures.provider(AssetApi.class, assets),
             SandboxFixtures.provider(AssetUploadApi.class, mock(AssetUploadApi.class)),
             tasks,
+            mock(TaskMaterialStore.class),
             mock(MaterialContentReader.class));
     var remote = mock(FencedSandbox.class);
     when(remote.allowInternet()).thenReturn(true);
@@ -286,7 +286,7 @@ class WorkspaceRestoreOrderTest {
 
   @org.junit.jupiter.api.Test
   void openAbortsBeforeStartingRemoteSandboxWhenUnknownCommandExists() {
-    var tasks = mock(TaskStore.class);
+    var tasks = mock(TaskFence.class);
     when(tasks.fenced(any(), any())).thenAnswer(c -> ((Supplier<?>) c.getArgument(1)).get());
     var store = mock(CheckpointStore.class);
     var options = mock(SandboxStore.class);
@@ -294,14 +294,13 @@ class WorkspaceRestoreOrderTest {
     var commandStore =
         mock(com.donts.backend.agent.application.sandbox.port.SandboxCommandStore.class);
     var lease =
-        ExecutionLease.builder()
+        RunLease.builder()
             .ownerId("owner")
             .conversationId("conversation")
             .taskId("task")
             .runId("run")
             .goalRevision(1)
             .fencing(1)
-            .kind(TaskKind.AGENT)
             .build();
     when(store.latest("owner", "task", 1)).thenReturn(Optional.empty());
     when(commandStore.goal("owner", "task", 1, 0))
@@ -314,6 +313,7 @@ class WorkspaceRestoreOrderTest {
     var checkpoints =
         new WorkspaceCheckpoints(
             tasks,
+            mock(ExecutionHistoryStore.class),
             options,
             store,
             SandboxFixtures.provider(AssetMaintenanceApi.class, maintenance),

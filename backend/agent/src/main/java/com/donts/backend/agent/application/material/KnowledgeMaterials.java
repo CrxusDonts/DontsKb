@@ -1,17 +1,16 @@
 package com.donts.backend.agent.application.material;
 
-import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.material.dto.MaterialCard;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialPage;
 import com.donts.backend.agent.application.material.dto.MaterialView;
+import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowAdmission;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowInput;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowSource;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowView;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.dto.TaskView;
-import com.donts.backend.agent.application.task.port.TaskMaterialContext;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.domain.task.model.MaterialRef;
 import com.donts.backend.agent.domain.task.service.ResearchPolicy;
 import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.asset.api.AssetUploadApi;
@@ -37,6 +36,9 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 
+/**
+ * 知识文档、收集卡片与外部来源材料的冻结、附件卸载、分页读取与阅读证据回溯服务。
+ */
 @Service
 @RequiredArgsConstructor
 public class KnowledgeMaterials {
@@ -71,9 +73,9 @@ public class KnowledgeMaterials {
   private final MaterialContentReader reader;
 
   /**
-   * 具有持久化租约隔离的任务与材料存储端口。
+   * 具有持久化租约隔离的任务冻结材料与跨任务阅读溯源存储端口。
    */
-  private final TaskMaterialContext tasks;
+  private final TaskMaterialStore tasks;
 
   /**
    * 可选的幂等附件上传入口，用于卸载超过内联预算的正文。
@@ -345,7 +347,7 @@ public class KnowledgeMaterials {
     return new MaterialContent(metadata, body, null);
   }
 
-  public MaterialContent freeze(ExecutionLease lease, String document) {
+  public MaterialContent freeze(RunLease lease, String document) {
     // 1. 优先复用已冻结材料；新材料先取得持久身份，才允许进行外部上传。
     Optional<MaterialContent> existing = tasks.material(lease, document);
     MaterialContent material;
@@ -374,17 +376,12 @@ public class KnowledgeMaterials {
   }
 
   public MaterialContent external(
-      ExecutionLease lease, String id, String source, String title, String body) {
+      RunLease lease, String id, String source, String title, String body) {
     return external(lease, id, source, title, body, MaterialCards.text(null, body));
   }
 
   public MaterialContent external(
-      ExecutionLease lease,
-      String id,
-      String source,
-      String title,
-      String body,
-      MaterialCard card) {
+      RunLease lease, String id, String source, String title, String body, MaterialCard card) {
     ResearchPolicy.materialBytes(body);
     MaterialCard resolved = card != null ? card : MaterialCards.text(null, body);
     return saveExternal(lease, id, source, title, body, resolved);
@@ -392,19 +389,14 @@ public class KnowledgeMaterials {
 
   /** 只供受控网页提取使用，普通知识与连接材料仍为64KiB。 */
   public MaterialContent webpage(
-      ExecutionLease lease, String id, String source, String title, String body) {
+      RunLease lease, String id, String source, String title, String body) {
     return webpage(
         lease, id, source, title, body, MaterialCards.webPage(null, body, null, List.of()));
   }
 
   /** 只供受控网页提取使用，普通知识与连接材料仍为64KiB。 */
   public MaterialContent webpage(
-      ExecutionLease lease,
-      String id,
-      String source,
-      String title,
-      String body,
-      MaterialCard card) {
+      RunLease lease, String id, String source, String title, String body, MaterialCard card) {
     if (!source.startsWith("tavily:extract:") && !source.startsWith("tavily:crawl:")) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
@@ -415,12 +407,7 @@ public class KnowledgeMaterials {
   }
 
   private MaterialContent saveExternal(
-      ExecutionLease lease,
-      String id,
-      String source,
-      String title,
-      String body,
-      MaterialCard card) {
+      RunLease lease, String id, String source, String title, String body, MaterialCard card) {
     // 1. 先保存不可变材料身份，存储端统一检查全任务累计预算。
     try {
       byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
@@ -474,7 +461,7 @@ public class KnowledgeMaterials {
     return reader.page(owner, material, offset);
   }
 
-  public MaterialPage read(ExecutionLease lease, String document, int offset) {
+  public MaterialPage read(RunLease lease, String document, int offset) {
     // 返回经完整性检查的实际分页后，才把此次 UTF-16 区间计入已读证据。
     MaterialContent material = freeze(lease, document);
     MaterialPage page = page(lease.ownerId(), material, offset);
@@ -482,20 +469,28 @@ public class KnowledgeMaterials {
     return page;
   }
 
-  public List<MaterialPage> evidence(ExecutionLease lease) {
-    // 1. 选择当前任务材料，以已记录阅读长度复核证据预算。
-    ConversationSnapshot snapshot = tasks.snapshot(lease.ownerId(), lease.conversationId());
-    TaskView task =
-        snapshot.tasks().stream()
-            .filter(t -> t.id().equals(lease.taskId()))
-            .findFirst()
-            .orElseThrow();
-    if (task.materials().stream().mapToInt(MaterialView::readCharacters).sum() > 48000) {
+  /**
+   * 按强类型材料引用分页回读原始冻结版本，并在当前运行租约内记录跨任务或本任务阅读溯源。
+   *
+   * @param lease 当前运行租约
+   * @param ref 材料引用
+   * @param offset 起始 UTF-16 偏移
+   * @param limit 单页字符上限
+   * @return 材料分页结果
+   */
+  public MaterialPage readByRef(RunLease lease, MaterialRef ref, int offset, int limit) {
+    return reader.readByRef(lease, ref, offset, limit);
+  }
+
+  public List<MaterialPage> evidence(RunLease lease) {
+    // 1. 直接通过单职责材料端口读取当前任务已冻结材料，不再拉取整份会话快照。
+    List<MaterialView> views = tasks.materialViews(lease);
+    if (views.stream().mapToInt(MaterialView::readCharacters).sum() > 48000) {
       throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
     }
     // 2. 按已记录阅读终点选择页起点，沿用材料分页边界重读权威内容。
     ArrayList<MaterialPage> evidence = new ArrayList<MaterialPage>();
-    for (MaterialView metadata : task.materials()) {
+    for (MaterialView metadata : views) {
       MaterialContent material = tasks.readMaterial(lease.ownerId(), lease.taskId(), metadata.id());
       int offset = 0;
       while (offset < metadata.readCharacters()) {

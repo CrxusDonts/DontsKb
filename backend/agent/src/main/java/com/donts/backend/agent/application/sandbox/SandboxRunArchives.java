@@ -2,7 +2,7 @@ package com.donts.backend.agent.application.sandbox;
 
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.SandboxCommandStore;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.asset.api.AssetMaintenanceApi;
 import com.donts.backend.asset.api.placement.*;
 import com.donts.backend.common.json.JsonUtils;
@@ -29,7 +29,7 @@ public class SandboxRunArchives {
    */
   private final SandboxCommandStore commands;
 
-  public void save(ExecutionLease lease, String sandboxRun) {
+  public void save(RunLease lease, String sandboxRun) {
     AssetMaintenanceApi api = assets.getIfAvailable();
     if (api == null) {
       return;

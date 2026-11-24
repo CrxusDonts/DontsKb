@@ -9,7 +9,7 @@ import com.donts.backend.agent.application.model.TaskModelSelections;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.model.dto.ModelRequestBinding;
 import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
 import com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel;
 import com.donts.backend.agent.infrastructure.execution.task.AgentModelGate;
@@ -49,7 +49,7 @@ class SelectedTaskModelBoundaryTest {
     when(raw.stream(anyList(), any(), any()))
         .thenReturn(Mono.delay(Duration.ofMillis(200)).map(ignored -> expected).flux());
     when(factory.createBound(binding)).thenReturn(raw);
-    var model = new SelectedTaskModel(selections, factory, ExecutionLease.builder().build());
+    var model = new SelectedTaskModel(selections, factory, RunLease.builder().build());
     model.setModelGate(new AgentModelGate());
     assertThat(model.stream(List.of(), List.of(), null).collectList().block(Duration.ofSeconds(3)))
         .containsExactly(expected);
@@ -70,7 +70,7 @@ class SelectedTaskModelBoundaryTest {
     var raw = mock(Model.class);
     when(raw.stream(anyList(), any(), any())).thenReturn(Flux.empty());
     when(factory.createBound(binding)).thenReturn(raw);
-    var model = new SelectedTaskModel(selections, factory, ExecutionLease.builder().build());
+    var model = new SelectedTaskModel(selections, factory, RunLease.builder().build());
     assertThrows(
         IllegalStateException.class, () -> model.stream(List.of(), List.of(), null).blockLast());
     verifyNoInteractions(selections, factory);
@@ -92,7 +92,7 @@ class SelectedTaskModelBoundaryTest {
       var raw = mock(Model.class);
       when(raw.stream(anyList(), any(), any())).thenReturn(Flux.empty());
       when(factory.createBound(binding)).thenReturn(raw);
-      var model = new SelectedTaskModel(selections, factory, ExecutionLease.builder().build());
+      var model = new SelectedTaskModel(selections, factory, RunLease.builder().build());
       model.setModelGate(new AgentModelGate());
       assertThrows(
           IllegalStateException.class, () -> model.stream(List.of(), List.of(), null).blockLast());
@@ -127,8 +127,7 @@ class SelectedTaskModelBoundaryTest {
     when(factory.createBound(binding)).thenReturn(raw);
 
     var model =
-        new SelectedTaskModel(
-            selections, factory, ExecutionLease.builder().taskId("task-1").build());
+        new SelectedTaskModel(selections, factory, RunLease.builder().taskId("task-1").build());
     model.setModelGate(new AgentModelGate());
 
     List<Throwable> dropped = new CopyOnWriteArrayList<>();

@@ -6,7 +6,7 @@ import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.content.DocumentCandidates;
 import com.donts.backend.agent.application.content.ModelReferences;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentReadTools;
@@ -37,7 +37,7 @@ class CandidateV2ToolsTest {
                 com.donts.backend.agent.application.content.artifact.ModelArtifactReferences.class),
             mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
             ModelToolCallFixtures.memory());
-    var lease = ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
+    var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     var toolkit = tools.toolkit(lease, () -> true);
     var approvalSchema =
         toolkit.getToolSchemas().stream()
@@ -57,7 +57,7 @@ class CandidateV2ToolsTest {
             .callAsync(ToolCallParam.builder().toolUseBlock(use).input(input).build())
             .block();
     assertThat(result.getOutput().toString()).contains("unexpected_field", "/candidateId");
-    verify(candidates, never()).prepareV2(any(), any(), any());
+    verify(candidates, never()).prepare(any(), any(), any());
     verifyNoInteractions(references);
   }
 
@@ -80,7 +80,7 @@ class CandidateV2ToolsTest {
                 com.donts.backend.agent.application.content.artifact.ModelArtifactReferences.class),
             mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
             ModelToolCallFixtures.memory());
-    var lease = ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
+    var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     var toolkit = tools.toolkit(lease, () -> true);
     var cases =
         java.util.List.of(
@@ -120,7 +120,7 @@ class CandidateV2ToolsTest {
           assertThat(result.getOutput().toString()).contains("doc", "example");
       }
     }
-    verify(candidates, never()).prepareV2(any(), any(), any());
+    verify(candidates, never()).prepare(any(), any(), any());
     verify(candidates, never()).revise(any(), any(), any(), any());
   }
 
@@ -132,7 +132,7 @@ class CandidateV2ToolsTest {
     var references = mock(ModelReferences.class);
     var fence = mock(TaskFence.class);
     when(fence.fenced(any(), any())).thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
-    var lease = ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
+    var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     var view =
         com.donts.backend.agent.application.content.dto.CandidateView.builder()
             .status("ready")
@@ -142,7 +142,7 @@ class CandidateV2ToolsTest {
             .issues(java.util.List.of())
             .warnings(java.util.List.of())
             .build();
-    when(candidates.prepareV2(eq(lease), eq("call"), any())).thenReturn(view);
+    when(candidates.prepare(eq(lease), eq("call"), any())).thenReturn(view);
     when(candidates.verification(lease, "id", 1))
         .thenReturn(
             com.donts.backend.agent.application.content.CandidateVerifications.describe(null));
@@ -189,7 +189,7 @@ class CandidateV2ToolsTest {
     var candidates = mock(DocumentCandidates.class);
     var references = mock(ModelReferences.class);
     var fence = mock(TaskFence.class);
-    var lease = ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
+    var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     var ref =
         com.donts.backend.agent.application.content.dto.ModelReference.builder()
             .ref("opaque")
@@ -234,7 +234,7 @@ class CandidateV2ToolsTest {
     var references = mock(ModelReferences.class);
     var fence = mock(TaskFence.class);
     when(fence.fenced(any(), any())).thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
-    var lease = ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
+    var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     var ref =
         com.donts.backend.agent.application.content.dto.ModelReference.builder()
             .ref("opaque")
@@ -294,7 +294,7 @@ class CandidateV2ToolsTest {
     var compiler =
         mock(com.donts.backend.agent.application.content.artifact.ModelArtifactReferences.class);
     when(fence.fenced(any(), any())).thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
-    var lease = ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
+    var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     var body =
         Map.of(
             "type",
@@ -314,7 +314,7 @@ class CandidateV2ToolsTest {
             .issues(java.util.List.of())
             .warnings(java.util.List.of())
             .build();
-    when(candidates.prepareV2(eq(lease), eq("call"), any())).thenReturn(view);
+    when(candidates.prepare(eq(lease), eq("call"), any())).thenReturn(view);
     var tools =
         new CandidateTools(
             reads,
@@ -336,7 +336,7 @@ class CandidateV2ToolsTest {
     var argument =
         org.mockito.ArgumentCaptor.forClass(
             com.donts.backend.agent.application.content.dto.CandidateCommand.class);
-    verify(candidates).prepareV2(eq(lease), eq("call"), argument.capture());
+    verify(candidates).prepare(eq(lease), eq("call"), argument.capture());
     assertThat(argument.getValue().body()).isEqualTo(compiled);
   }
 
@@ -348,7 +348,7 @@ class CandidateV2ToolsTest {
     var references = mock(ModelReferences.class);
     var fence = mock(TaskFence.class);
     when(fence.fenced(any(), any())).thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
-    var lease = ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
+    var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     var ref =
         com.donts.backend.agent.application.content.dto.ModelReference.builder()
             .ref("opaque")
@@ -412,7 +412,7 @@ class CandidateV2ToolsTest {
     when(fence.fenced(any(), any())).thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
     var compiler =
         mock(com.donts.backend.agent.application.content.artifact.ModelArtifactReferences.class);
-    var lease = ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
+    var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     var ops =
         java.util.List.of(Map.of("type", "delete_blocks", "blockIds", java.util.List.of("block")));
     when(compiler.resolve(lease, ops)).thenReturn(ops);
@@ -422,7 +422,7 @@ class CandidateV2ToolsTest {
             .issues(java.util.List.of())
             .warnings(java.util.List.of())
             .build();
-    when(candidates.prepareV2(eq(lease), eq("edit"), any())).thenReturn(view);
+    when(candidates.prepare(eq(lease), eq("edit"), any())).thenReturn(view);
     var tools =
         new CandidateTools(
             reads,
@@ -444,7 +444,7 @@ class CandidateV2ToolsTest {
     var argument =
         org.mockito.ArgumentCaptor.forClass(
             com.donts.backend.agent.application.content.dto.CandidateCommand.class);
-    verify(candidates).prepareV2(eq(lease), eq("edit"), argument.capture());
+    verify(candidates).prepare(eq(lease), eq("edit"), argument.capture());
     assertThat(argument.getValue().baseRevision()).isEqualTo(3);
     assertThat(argument.getValue().operations()).isEqualTo(ops);
   }
@@ -460,7 +460,7 @@ class CandidateV2ToolsTest {
         mock(com.donts.backend.agent.application.content.artifact.ModelArtifactReferences.class);
     var progress = mock(com.donts.backend.agent.application.task.CorrectionProgress.class);
     when(fence.fenced(any(), any())).thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
-    var lease = ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
+    var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     var view =
         com.donts.backend.agent.application.content.dto.CandidateView.builder()
             .status("needs_correction")
@@ -482,7 +482,7 @@ class CandidateV2ToolsTest {
             .version(1)
             .digest(digest)
             .build();
-    when(candidates.prepareV2(eq(lease), eq("call"), any())).thenReturn(view);
+    when(candidates.prepare(eq(lease), eq("call"), any())).thenReturn(view);
     when(refs.issue(eq(lease), eq("candidate"), eq("id"), eq(1), eq(digest))).thenReturn(ref);
     when(refs.resolve(lease, "opaque", "candidate")).thenReturn(ref);
     var evidence =
@@ -532,7 +532,7 @@ class CandidateV2ToolsTest {
                 com.donts.backend.agent.application.content.artifact.ModelArtifactReferences.class),
             mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
             ModelToolCallFixtures.memory());
-    var lease = ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
+    var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     var schema =
         tools
             .toolkit(lease, () -> true)
@@ -561,7 +561,7 @@ class CandidateV2ToolsTest {
             mock(TaskFence.class),
             Schedulers.immediate(),
             null);
-    var lease = ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
+    var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     var tools =
         new CandidateTools(
             reads,
@@ -597,7 +597,7 @@ class CandidateV2ToolsTest {
         mock(com.donts.backend.agent.application.content.artifact.ModelArtifactReferences.class);
     var progress = mock(com.donts.backend.agent.application.task.CorrectionProgress.class);
     when(fence.fenced(any(), any())).thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
-    var lease = ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
+    var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     var body =
         Map.of(
             "type",
@@ -627,8 +627,8 @@ class CandidateV2ToolsTest {
             .issues(java.util.List.of())
             .warnings(java.util.List.of())
             .build();
-    when(candidates.prepareV2(eq(lease), eq("same-call"), any())).thenReturn(view);
-    when(candidates.recordedV2(lease, "same-call"))
+    when(candidates.prepare(eq(lease), eq("same-call"), any())).thenReturn(view);
+    when(candidates.recorded(lease, "same-call"))
         .thenReturn(java.util.Optional.empty(), java.util.Optional.of(view));
     var ref =
         com.donts.backend.agent.application.content.dto.ModelReference.builder()
@@ -691,7 +691,7 @@ class CandidateV2ToolsTest {
         mock(com.donts.backend.agent.application.content.artifact.ModelArtifactReferences.class);
     var progress = mock(com.donts.backend.agent.application.task.CorrectionProgress.class);
     when(fence.fenced(any(), any())).thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
-    var lease = ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
+    var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     var ops =
         java.util.List.of(
             Map.of("type", "replace_artifact", "blockId", "block", "artifactRef", "old"));
@@ -728,9 +728,9 @@ class CandidateV2ToolsTest {
             .build();
     when(refs.issue(eq(lease), eq("candidate"), eq("id"), eq(2), eq("digest"))).thenReturn(ref);
     when(refs.resolve(lease, "candidate", "candidate")).thenReturn(ref);
-    when(candidates.prepareV2(eq(lease), eq("same-call"), any())).thenReturn(view);
+    when(candidates.prepare(eq(lease), eq("same-call"), any())).thenReturn(view);
     when(candidates.revise(eq(lease), eq("same-call"), eq(ref), any())).thenReturn(view);
-    when(candidates.recordedV2(lease, "same-call"))
+    when(candidates.recorded(lease, "same-call"))
         .thenReturn(java.util.Optional.empty(), java.util.Optional.of(view));
     var tools =
         new CandidateTools(
@@ -778,8 +778,7 @@ class CandidateV2ToolsTest {
     ModelReferences refs = mock(ModelReferences.class);
     TaskFence fence = mock(TaskFence.class);
     when(fence.fenced(any(), any())).thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
-    ExecutionLease lease =
-        ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
+    RunLease lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     var ref =
         com.donts.backend.agent.application.content.dto.ModelReference.builder()
             .ref("opaque")

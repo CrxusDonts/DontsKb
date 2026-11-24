@@ -7,7 +7,7 @@ const state = vi.hoisted(() => ({
   backend: {},
   select: vi.fn(),
   create: vi.fn(),
-  submit: vi.fn(),
+  postMessage: vi.fn(),
   snapshot: vi.fn(),
   readModel: vi.fn(),
   getQueryData: vi.fn(),
@@ -22,7 +22,7 @@ vi.mock('../../../../../src/features/personal-agent/personal-agent-api', () => (
   createPersonalAgentApi: () => ({
     snapshot: state.snapshot,
     create: state.create,
-    submit: state.submit,
+    postMessage: state.postMessage,
     selectConversationModel: state.select,
     conversationModel: state.readModel,
     observe: async function* () {
@@ -76,9 +76,10 @@ beforeEach(() => {
   localStorage.clear();
   state.owner = 'owner-a';
   state.selectionCleared = false;
-  state.snapshot.mockResolvedValue({ conversation: { id: 'c' }, sequence: 1, tasks: [] });
+  state.snapshot.mockResolvedValue({ conversation: { id: 'c' }, messages: [], references: [], sequence: 1, tasks: [] });
   state.select.mockReset();
   state.create.mockReset();
+  state.postMessage.mockReset();
   state.setQueryData.mockReset();
 });
 it('preserves the original choice operation across a lost response and retries it', async () => {
@@ -351,7 +352,7 @@ it('uses the retained revision when confirming a personal model after its old ch
 it('keeps target-conversation error on null -> createdId transition and never leaks errors after switching away', async () => {
   let rejectFirst!: (reason: unknown) => void;
   state.create.mockResolvedValueOnce({ id: 'created-1' });
-  state.submit.mockImplementationOnce(
+  state.postMessage.mockImplementationOnce(
     () =>
       new Promise((_, reject) => {
         rejectFirst = reject;
@@ -379,7 +380,7 @@ it('keeps target-conversation error on null -> createdId transition and never le
 
   // If user switches to another conversation while a targeted send is in flight, its failure must not leak.
   let rejectSecond!: (reason: unknown) => void;
-  state.submit.mockImplementationOnce(
+  state.postMessage.mockImplementationOnce(
     () =>
       new Promise((_, reject) => {
         rejectSecond = reject;

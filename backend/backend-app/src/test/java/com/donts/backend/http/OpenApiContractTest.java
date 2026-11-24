@@ -3,9 +3,24 @@ package com.donts.backend.http;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.donts.backend.agent.application.conversation.dto.AgentEventView;
+import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
+import com.donts.backend.agent.application.conversation.dto.ConversationMessageView;
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
+import com.donts.backend.agent.application.conversation.dto.MessageAcceptedView;
+import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.task.dto.TaskView;
-import com.donts.backend.agent.interfaces.http.conversation.dto.CreateTaskRequest;
+import com.donts.backend.agent.domain.task.model.CaptureRef;
+import com.donts.backend.agent.domain.task.model.DeliveryItem;
+import com.donts.backend.agent.domain.task.model.DeliveryKind;
+import com.donts.backend.agent.domain.task.model.DeliveryStatus;
+import com.donts.backend.agent.domain.task.model.DocumentRef;
+import com.donts.backend.agent.domain.task.model.MaterialRef;
+import com.donts.backend.agent.domain.task.model.OutputRef;
+import com.donts.backend.agent.domain.task.model.ProposalRef;
+import com.donts.backend.agent.domain.task.model.TaskRef;
+import com.donts.backend.agent.domain.task.model.WorkRef;
+import com.donts.backend.agent.interfaces.http.conversation.dto.PostMessageRequest;
 import com.donts.backend.capture.application.dto.CaptureAssetView;
 import com.donts.backend.capture.application.dto.CaptureCardView;
 import com.donts.backend.capture.application.dto.CaptureCreateResult;
@@ -32,29 +47,95 @@ import org.yaml.snakeyaml.constructor.SafeConstructor;
 
 class OpenApiContractTest {
   @Test
-  void outcomeSchemaMatchesActualNonNullSerialization() throws Exception {
-    var success =
-        new com.donts.backend.agent.application.task.dto.AgentExecutionOutcome("完成", true, null);
-    var absent =
-        new com.donts.backend.agent.application.task.dto.AgentExecutionOutcome(null, false, null);
-    Map<?, ?> successJson = JsonUtils.fromJson(JsonUtils.toJson(success), Map.class);
-    Map<?, ?> absentJson = JsonUtils.fromJson(JsonUtils.toJson(absent), Map.class);
-    assertThat(successJson.get("goalSatisfied")).isEqualTo(true);
-    assertThat(successJson.containsKey("blocker")).isFalse();
-    assertThat(absentJson.keySet()).extracting(Object::toString).containsExactly("goalSatisfied");
+  void deliveryItemsAndTypedWorkRefsMatchActualSerialization() throws Exception {
+    Instant now = Instant.parse("2026-11-24T12:00:00Z");
+    List<WorkRef> refs =
+        List.of(
+            new MaterialRef(
+                "00000000-0000-4000-8000-000000000001",
+                "00000000-0000-4000-8000-000000000002",
+                "a".repeat(64)),
+            new DocumentRef("00000000-0000-4000-8000-000000000003", 4L),
+            new CaptureRef("00000000-0000-4000-8000-000000000004", 2L),
+            new OutputRef(
+                "00000000-0000-4000-8000-000000000001",
+                "00000000-0000-4000-8000-000000000005",
+                2,
+                "b".repeat(64),
+                "outputs/report.md"),
+            new ProposalRef(
+                "00000000-0000-4000-8000-000000000006",
+                "document_edit",
+                "00000000-0000-4000-8000-000000000003"),
+            new TaskRef("00000000-0000-4000-8000-000000000001", 3L));
+    for (WorkRef ref : refs) {
+      String encoded = JsonUtils.toJson(ref);
+      WorkRef decoded = JsonUtils.fromJson(encoded, WorkRef.class);
+      assertThat(decoded).isEqualTo(ref);
+      Map<?, ?> json = JsonUtils.fromJson(encoded, Map.class);
+      assertThat(json.get("refType")).isEqualTo(ref.refType());
+    }
+
+    DeliveryItem delivery =
+        DeliveryItem.builder()
+            .deliveryId("del-1")
+            .kind(DeliveryKind.OUTPUT.getCode())
+            .label("生成总结文档")
+            .required(true)
+            .status(DeliveryStatus.DELIVERED.getCode())
+            .ref(refs.get(3))
+            .build();
+    WorkRefSummary summary =
+        WorkRefSummary.builder()
+            .ref(refs.get(3))
+            .title("report.md")
+            .versionLabel("v2")
+            .status("output")
+            .sourceTaskId("00000000-0000-4000-8000-000000000001")
+            .goalRevision(1L)
+            .touchedAt(now)
+            .build();
+    ConversationMessageView userMsg =
+        ConversationMessageView.builder()
+            .id("00000000-0000-4000-8000-000000000010")
+            .conversationId("00000000-0000-4000-8000-000000000011")
+            .role("user")
+            .kind("user_input")
+            .content("到哪了")
+            .action("status_query")
+            .references(List.of(refs.get(3)))
+            .createdAt(now)
+            .build();
+    ConversationMessageView replyMsg =
+        ConversationMessageView.builder()
+            .id("00000000-0000-4000-8000-000000000012")
+            .conversationId("00000000-0000-4000-8000-000000000011")
+            .role("assistant")
+            .kind("status_reply")
+            .content("已完成第一份报告")
+            .references(List.of(refs.get(3)))
+            .createdAt(now)
+            .build();
+    MessageAcceptedView accepted = new MessageAcceptedView("replied", userMsg, replyMsg, null, 7L);
+
     try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {
       Map<?, ?> api = new Yaml(new SafeConstructor(new LoaderOptions())).load(source);
       Map<?, ?> schemas = (Map<?, ?>) ((Map<?, ?>) api.get("components")).get("schemas");
+      assertMatchesRequired(schemas, "AgentDeliveryItem", delivery);
+      assertMatchesRequired(schemas, "AgentWorkRefSummary", summary);
+      assertMatchesRequired(schemas, "AgentConversationMessage", userMsg);
+      assertMatchesRequired(schemas, "AgentMessageAccepted", accepted);
+
       Map<?, ?> task = (Map<?, ?>) schemas.get("AgentTask");
       assertThat((List<?>) task.get("required"))
           .extracting(Object::toString)
-          .doesNotContain("outcome");
-      Map<?, ?> outcome = (Map<?, ?>) ((Map<?, ?>) task.get("properties")).get("outcome");
-      assertThat((List<?>) outcome.get("required"))
+          .contains("deliveries")
+          .doesNotContain("outcome", "kind");
+      Map<?, ?> taskProps = (Map<?, ?>) task.get("properties");
+      assertThat(taskProps.keySet())
           .extracting(Object::toString)
-          .containsExactly("goalSatisfied");
-      assertThat(successJson.keySet().containsAll((List<?>) outcome.get("required"))).isTrue();
-      assertThat(absentJson.keySet().containsAll((List<?>) outcome.get("required"))).isTrue();
+          .contains("deliveries", "triggerMessageId", "parentTaskId", "sourceRef", "reworkOfTaskId")
+          .doesNotContain("outcome", "kind");
     }
   }
 
@@ -125,54 +206,86 @@ class OpenApiContractTest {
   }
 
   @Test
-  void unifiedTaskSubmissionAndHistoricalEventsMatchPublicJsonContract() throws Exception {
+  void unifiedConversationMessagesAndV2EventsMatchPublicJsonContract() throws Exception {
     try (InputStream source = getClass().getResourceAsStream("/static/openapi.yaml")) {
       Map<?, ?> api = new Yaml(new SafeConstructor(new LoaderOptions())).load(source);
+      Map<?, ?> paths = (Map<?, ?>) api.get("paths");
+      assertThat(paths.keySet())
+          .extracting(Object::toString)
+          .contains(
+              "/api/v1/agent/conversations/{id}/messages",
+              "/api/v1/agent/conversations/{id}/references",
+              "/api/v1/agent/tasks/{id}",
+              "/api/v1/agent/tasks/{id}/cancel")
+          .doesNotContain(
+              "/api/v1/agent/conversations/{id}/tasks",
+              "/api/v1/agent/tasks/{id}/steer",
+              "/api/v1/agent/tasks/{id}/resume");
+
       Map<?, ?> schemas = (Map<?, ?>) ((Map<?, ?>) api.get("components")).get("schemas");
-      assertThat(schemas.containsKey("AgentRubric")).isFalse();
-      Map<?, ?> createSchema = (Map<?, ?>) schemas.get("AgentCreateTask");
-      assertThat((List<?>) createSchema.get("required"))
+      assertThat(schemas.keySet())
           .extracting(Object::toString)
-          .doesNotContain("kind");
-      Map<?, ?> createProperties = (Map<?, ?>) createSchema.get("properties");
-      assertThat(createProperties.containsKey("kind")).isFalse();
+          .contains(
+              "AgentPostMessageRequest",
+              "AgentMessageAccepted",
+              "AgentConversationMessage",
+              "AgentWorkRef",
+              "AgentWorkRefSummary",
+              "AgentDeliveryItem")
+          .doesNotContain("AgentRubric", "AgentCreateTask", "AgentSteer", "AgentResume");
+
       assertThatThrownBy(
               () ->
                   JsonUtils.fromJson(
-                      "{\"operationId\":\"00000000-0000-4000-8000-000000000001\",\"goal\":\"任务\",\"kind\":\"agent\"}",
-                      CreateTaskRequest.class))
+                      "{\"operationId\":\"00000000-0000-4000-8000-000000000001\",\"content\":\"任务\",\"kind\":\"agent\"}",
+                      PostMessageRequest.class))
           .isInstanceOf(RuntimeException.class);
-      Map<?, ?> taskProperties =
-          (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentTask")).get("properties");
-      assertThat((List<?>) ((Map<?, ?>) taskProperties.get("kind")).get("enum"))
+
+      Map<?, ?> snapshotSchema = (Map<?, ?>) schemas.get("AgentSnapshot");
+      assertThat((List<?>) snapshotSchema.get("required"))
           .extracting(Object::toString)
-          .containsExactly("agent");
-      assertThat(taskProperties.keySet())
+          .containsExactlyInAnyOrder("conversation", "messages", "tasks", "references", "sequence");
+
+      TaskView task = TaskView.builder().id("t-1").conversationId("c-1").goal("目标").build();
+      Map<?, ?> taskJson = JsonUtils.fromJson(JsonUtils.toJson(task), Map.class);
+      assertThat(taskJson.containsKey("kind")).isFalse();
+      assertThat(taskJson.containsKey("outcome")).isFalse();
+      assertThat(taskJson.containsKey("deliveries")).isTrue();
+
+      Map<?, ?> eventSchema = (Map<?, ?>) schemas.get("AgentEvent");
+      assertThat((List<?>) eventSchema.get("required"))
           .extracting(Object::toString)
-          .doesNotContain("requestedKind", "rubric");
-      Map<?, ?> taskSchema = (Map<?, ?>) schemas.get("AgentTask");
-      assertThat((List<?>) taskSchema.get("required"))
-          .extracting(Object::toString)
-          .doesNotContain("requestedKind");
-      var task = TaskView.builder().kind("agent").build();
-      Map<?, ?> json = JsonUtils.fromJson(JsonUtils.toJson(task), Map.class);
-      assertThat(json.get("kind")).isEqualTo("agent");
-      assertThat(json.containsKey("requestedKind")).isFalse();
-      assertThat(JsonUtils.fromJson("{\"text\":\"旧事件\"}", EventPayload.class).text())
-          .isEqualTo("旧事件");
-      assertThatThrownBy(
-              () ->
-                  JsonUtils.fromJson(
-                      "{\"kind\":\"edit\",\"reason\":\"修改文章\",\"fallback\":false}",
-                      EventPayload.class))
-          .isInstanceOf(RuntimeException.class);
-      Map<?, ?> eventProperties =
-          (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentEvent")).get("properties");
+          .doesNotContain("taskId");
+      Map<?, ?> eventProperties = (Map<?, ?>) eventSchema.get("properties");
+      assertThat(((Map<?, ?>) eventProperties.get("schemaVersion")).get("const")).isEqualTo(2);
       assertThat((List<?>) ((Map<?, ?>) eventProperties.get("kind")).get("enum"))
           .extracting(Object::toString)
-          .contains("thinking_delta", "message_delta", "activity")
+          .contains("message", "delivery", "thinking_delta", "message_delta", "activity")
           .doesNotContain("kind_resolved", "code_artifact_ready", "code_artifact_failed");
-      var thinking = new EventPayload(null, "思考增量", null);
+
+      ConversationMessageView standalone =
+          ConversationMessageView.builder()
+              .id("00000000-0000-4000-8000-000000000021")
+              .conversationId("00000000-0000-4000-8000-000000000022")
+              .role("assistant")
+              .kind("status_reply")
+              .content("仍在运行中")
+              .createdAt(Instant.parse("2026-11-24T12:00:00Z"))
+              .build();
+      AgentEventView messageEvent =
+          AgentEventView.builder()
+              .schemaVersion(AgentEventView.CURRENT_SCHEMA_VERSION)
+              .eventId("evt-1")
+              .conversationId("00000000-0000-4000-8000-000000000022")
+              .taskId(null)
+              .sequence(5L)
+              .occurredAt(Instant.parse("2026-11-24T12:00:00Z"))
+              .kind(ConversationEventKind.MESSAGE.getCode())
+              .payload(EventPayload.builder().message(standalone).build())
+              .build();
+      assertMatchesRequired(schemas, "AgentEvent", messageEvent);
+
+      EventPayload thinking = new EventPayload(null, "思考增量", null);
       assertThat(JsonUtils.toJson(thinking)).isEqualTo("{\"text\":\"思考增量\"}");
       assertThat(JsonUtils.fromJson(JsonUtils.toJson(thinking), EventPayload.class))
           .isEqualTo(thinking);
@@ -180,6 +293,7 @@ class OpenApiContractTest {
           (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentEventPayload")).get("properties");
       assertThat(payloadProperties.keySet())
           .extracting(Object::toString)
+          .contains("message", "deliveries", "reference")
           .doesNotContain("kind", "reason", "fallback");
     }
   }

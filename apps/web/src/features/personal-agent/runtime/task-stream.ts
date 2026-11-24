@@ -1,5 +1,9 @@
 import type { BackendComponents } from '@dontskb/api-client';
 
+export type ConversationMessage = BackendComponents['schemas']['AgentConversationMessage'];
+export type DeliveryItem = BackendComponents['schemas']['AgentDeliveryItem'];
+export type WorkRef = BackendComponents['schemas']['AgentWorkRef'];
+export type WorkRefSummary = BackendComponents['schemas']['AgentWorkRefSummary'];
 export type TaskSnapshot = Omit<BackendComponents['schemas']['AgentSnapshot'], 'tasks'> & { tasks: PersonalTask[] };
 export type TaskEvent = BackendComponents['schemas']['AgentEvent'];
 export type PersonalTask = BackendComponents['schemas']['AgentTask'] & {
@@ -7,18 +11,53 @@ export type PersonalTask = BackendComponents['schemas']['AgentTask'] & {
   closedMessages?: BackendComponents['schemas']['AgentStreamMessage'][];
   sandboxCommands?: BackendComponents['schemas']['AgentSandboxCommand'][];
 };
+
 export class TaskResyncRequired extends Error {
   constructor() {
     super('任务状态需要重新同步。');
   }
 }
 
+export function workRefKey(ref: WorkRef): string {
+  switch (ref.refType) {
+    case 'material':
+      return `material:${ref.sourceTaskId}:${ref.materialId}`;
+    case 'document':
+      return `document:${ref.documentId}`;
+    case 'capture':
+      return `capture:${ref.captureId}`;
+    case 'output':
+      return `output:${ref.sourceTaskId}:${ref.outputId}:v${ref.version}`;
+    case 'proposal':
+      return `proposal:${ref.proposalId}`;
+    case 'task':
+      return `task:${ref.taskId}`;
+  }
+}
+
+const VALID_EVENT_KINDS = new Set([
+  'message',
+  'delivery',
+  'task',
+  'message_delta',
+  'message_closed',
+  'result',
+  'error',
+  'activity',
+  'approval',
+  'thinking_delta',
+  'sandbox_state',
+  'workspace_checkpointed',
+  'workspace_output',
+  'sandbox_command',
+]);
+
 function eventValue(value: unknown, conversationId: string): TaskEvent {
   if (
     typeof value !== 'object' ||
     value === null ||
     !('schemaVersion' in value) ||
-    value.schemaVersion !== 1 ||
+    value.schemaVersion !== 2 ||
     !('conversationId' in value) ||
     value.conversationId !== conversationId ||
     !('sequence' in value) ||
@@ -26,29 +65,28 @@ function eventValue(value: unknown, conversationId: string): TaskEvent {
     (value.sequence as number) < 1 ||
     !('eventId' in value) ||
     typeof value.eventId !== 'string' ||
-    !('taskId' in value) ||
-    typeof value.taskId !== 'string' ||
     !('kind' in value) ||
-    ![
-      'task',
-      'message_delta',
-      'message_closed',
-      'result',
-      'error',
-      'activity',
-      'approval',
-      'thinking_delta',
-      'sandbox_state',
-      'workspace_checkpointed',
-      'workspace_output',
-      'sandbox_command',
-    ].includes(String(value.kind)) ||
+    !VALID_EVENT_KINDS.has(String(value.kind)) ||
     !('payload' in value) ||
     typeof value.payload !== 'object' ||
     value.payload === null
   )
     throw new TaskResyncRequired();
+  if ('taskId' in value && value.taskId !== null && value.taskId !== undefined && typeof value.taskId !== 'string')
+    throw new TaskResyncRequired();
   const event = value as TaskEvent;
+  if (event.kind !== 'message' && (typeof event.taskId !== 'string' || !event.taskId)) throw new TaskResyncRequired();
+  if (event.kind === 'message') {
+    const message = event.payload.message;
+    if (
+      typeof message !== 'object' ||
+      message === null ||
+      typeof message.id !== 'string' ||
+      !message.id ||
+      message.conversationId !== conversationId
+    )
+      throw new TaskResyncRequired();
+  }
   requireMessageIdentity(event);
   return event;
 }
@@ -61,7 +99,7 @@ function requireMessageIdentity(event: TaskEvent) {
     throw new TaskResyncRequired();
 }
 
-/** Incremental UTF-8/SSE parser for the Java product protocol. */
+/** Incremental UTF-8/SSE parser for the Java product protocol (schemaVersion=2). */
 export async function* parseTaskEvents(
   chunks: AsyncIterable<Uint8Array>,
   conversationId: string,
@@ -106,15 +144,102 @@ export async function* parseTaskEvents(
   // An incomplete network frame is intentionally replayed from the last committed sequence.
 }
 
+function upsertMessage(messages: ConversationMessage[], incoming: ConversationMessage): ConversationMessage[] {
+  const index = messages.findIndex(item => item.id === incoming.id);
+  if (index >= 0) return messages.map((item, idx) => (idx === index ? incoming : item));
+  return [...messages, incoming];
+}
+
+function upsertReference(references: WorkRefSummary[], incoming: WorkRefSummary | undefined): WorkRefSummary[] {
+  if (!incoming) return references;
+  const key = workRefKey(incoming.ref);
+  const index = references.findIndex(item => workRefKey(item.ref) === key);
+  if (index >= 0) return references.map((item, idx) => (idx === index ? incoming : item));
+  return [incoming, ...references];
+}
+
+function mergeTaskUpdate(
+  current: PersonalTask | undefined,
+  update: BackendComponents['schemas']['AgentTask'],
+  event: TaskEvent,
+  deliveriesOverride?: DeliveryItem[],
+): PersonalTask {
+  if (
+    update.id !== event.taskId ||
+    update.conversationId !== event.conversationId ||
+    !Number.isSafeInteger(update.goalRevision)
+  )
+    throw new TaskResyncRequired();
+  if (current?.messageHistory && current.goalRevision !== update.goalRevision) throw new TaskResyncRequired();
+  const activityEvents = current?.activityEvents ?? [];
+  return {
+    ...update,
+    deliveries: deliveriesOverride ?? update.deliveries ?? current?.deliveries ?? [],
+    ...(current?.messageHistory && !update.messageHistory ? { messageHistory: current.messageHistory } : {}),
+    ...(current?.closedMessages ? { closedMessages: current.closedMessages } : {}),
+    ...(current?.sandboxCommands ? { sandboxCommands: current.sandboxCommands } : {}),
+    ...(current?.workspaceOutputs && update.workspaceOutputs === undefined
+      ? { workspaceOutputs: current.workspaceOutputs }
+      : {}),
+    ...(current?.inputAssets && update.inputAssets === undefined ? { inputAssets: current.inputAssets } : {}),
+    ...(current?.currentMessageId && !update.currentMessageId
+      ? { currentMessageId: current.currentMessageId, currentText: current.currentText }
+      : {}),
+    activityEvents: event.kind === 'activity' ? [...activityEvents, event] : activityEvents,
+  };
+}
+
 export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSnapshot {
   if (event.conversationId !== snapshot.conversation.id) throw new TaskResyncRequired();
   if (event.sequence <= snapshot.sequence) return snapshot;
   if (event.sequence !== snapshot.sequence + 1) throw new TaskResyncRequired();
   requireMessageIdentity(event);
-  const current = snapshot.tasks.find(task => task.id === event.taskId);
-  const update = event.payload.task;
+
+  let messages = snapshot.messages ?? [];
   let tasks = snapshot.tasks;
-  if (event.kind === 'thinking_delta' || (event.kind === 'activity' && event.payload.executionItem)) {
+  const references = upsertReference(snapshot.references ?? [], event.payload.reference);
+  const update = event.payload.task;
+
+  if (event.kind === 'message') {
+    const incoming = event.payload.message;
+    if (
+      typeof incoming !== 'object' ||
+      incoming === null ||
+      typeof incoming.id !== 'string' ||
+      !incoming.id ||
+      incoming.conversationId !== event.conversationId
+    )
+      throw new TaskResyncRequired();
+    messages = upsertMessage(messages, incoming);
+    if (update !== undefined) {
+      const current = tasks.find(task => task.id === update.id);
+      const next = mergeTaskUpdate(current, update, { ...event, taskId: update.id });
+      tasks = current ? tasks.map(task => (task.id === update.id ? next : task)) : [...tasks, next];
+    }
+    return {
+      ...snapshot,
+      conversation: { ...snapshot.conversation, sequence: event.sequence },
+      messages,
+      tasks,
+      references,
+      sequence: event.sequence,
+    };
+  }
+
+  if (typeof event.taskId !== 'string' || !event.taskId) throw new TaskResyncRequired();
+  const current = tasks.find(task => task.id === event.taskId);
+
+  if (event.kind === 'delivery') {
+    const incomingDeliveries = Array.isArray(event.payload.deliveries) ? event.payload.deliveries : undefined;
+    if (update !== undefined) {
+      const next = mergeTaskUpdate(current, update, event, incomingDeliveries);
+      tasks = current ? tasks.map(task => (task.id === update.id ? next : task)) : [...tasks, next];
+    } else if (current && incomingDeliveries) {
+      tasks = tasks.map(task => (task.id === current.id ? { ...task, deliveries: incomingDeliveries } : task));
+    } else {
+      throw new TaskResyncRequired();
+    }
+  } else if (event.kind === 'thinking_delta' || (event.kind === 'activity' && event.payload.executionItem)) {
     if (!current) throw new TaskResyncRequired();
     const item = event.payload.executionItem;
     if (item && (item.taskId !== current.id || !item.id || !Number.isSafeInteger(item.revision) || item.revision < 1))
@@ -149,28 +274,7 @@ export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSn
       };
     });
   } else if (update !== undefined) {
-    if (
-      update.id !== event.taskId ||
-      update.conversationId !== event.conversationId ||
-      !Number.isSafeInteger(update.goalRevision)
-    )
-      throw new TaskResyncRequired();
-    if (current?.messageHistory && current.goalRevision !== update.goalRevision) throw new TaskResyncRequired();
-    const activityEvents = current?.activityEvents ?? [];
-    const next: PersonalTask = {
-      ...update,
-      ...(current?.messageHistory && !update.messageHistory ? { messageHistory: current.messageHistory } : {}),
-      ...(current?.closedMessages ? { closedMessages: current.closedMessages } : {}),
-      ...(current?.sandboxCommands ? { sandboxCommands: current.sandboxCommands } : {}),
-      ...(current?.workspaceOutputs && update.workspaceOutputs === undefined
-        ? { workspaceOutputs: current.workspaceOutputs }
-        : {}),
-      ...(current?.inputAssets && update.inputAssets === undefined ? { inputAssets: current.inputAssets } : {}),
-      ...(current?.currentMessageId && !update.currentMessageId
-        ? { currentMessageId: current.currentMessageId, currentText: current.currentText }
-        : {}),
-      activityEvents: event.kind === 'activity' ? [...activityEvents, event] : activityEvents,
-    };
+    const next = mergeTaskUpdate(current, update, event);
     tasks = current ? tasks.map(task => (task.id === update.id ? next : task)) : [...tasks, next];
   } else if (event.kind === 'message_closed' && current && typeof event.payload.messageId === 'string') {
     const id = event.payload.messageId;
@@ -201,7 +305,9 @@ export function applyTaskEvent(snapshot: TaskSnapshot, event: TaskEvent): TaskSn
   return {
     ...snapshot,
     conversation: { ...snapshot.conversation, sequence: event.sequence },
+    messages,
     tasks,
+    references,
     sequence: event.sequence,
   };
 }

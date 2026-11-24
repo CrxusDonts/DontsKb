@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 export interface Attachment {
   id: string;
   title: string;
+  revision?: number | undefined;
 }
 export type SearchAttachments = (query: string) => Promise<(Attachment & { snippet: string })[]>;
 

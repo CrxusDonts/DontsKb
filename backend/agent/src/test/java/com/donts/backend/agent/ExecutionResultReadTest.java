@@ -36,7 +36,7 @@ class ExecutionResultReadTest {
     var service =
         new com.donts.backend.agent.application.material.ExecutionResults(store, assets, clock);
     var lease =
-        com.donts.backend.agent.application.task.dto.ExecutionLease.builder()
+        com.donts.backend.agent.application.task.dto.RunLease.builder()
             .ownerId("owner")
             .taskId("task")
             .conversationId("conversation")
@@ -116,7 +116,7 @@ class ExecutionResultReadTest {
         new com.donts.backend.agent.application.material.ExecutionResults(
             store, provider, java.time.Clock.systemUTC());
     var lease =
-        com.donts.backend.agent.application.task.dto.ExecutionLease.builder()
+        com.donts.backend.agent.application.task.dto.RunLease.builder()
             .ownerId("owner")
             .taskId("11111111-1111-1111-1111-111111111111")
             .conversationId("22222222-2222-2222-2222-222222222222")
@@ -187,7 +187,7 @@ class ExecutionResultReadTest {
         new com.donts.backend.agent.application.material.ExecutionResults(
             new MemoryResultStore(), provider, java.time.Clock.systemUTC());
     var lease =
-        com.donts.backend.agent.application.task.dto.ExecutionLease.builder()
+        com.donts.backend.agent.application.task.dto.RunLease.builder()
             .ownerId("owner")
             .taskId("11111111-1111-1111-1111-111111111111")
             .conversationId("22222222-2222-2222-2222-222222222222")
@@ -226,7 +226,7 @@ class ExecutionResultReadTest {
             .formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
     var store = new MemoryResultStore();
     var lease =
-        com.donts.backend.agent.application.task.dto.ExecutionLease.builder()
+        com.donts.backend.agent.application.task.dto.RunLease.builder()
             .ownerId("owner")
             .taskId("task")
             .goalRevision(1)
@@ -294,7 +294,7 @@ class ExecutionResultReadTest {
             new com.donts.backend.common.error.BusinessException(
                 com.donts.backend.common.error.ErrorCode.OPERATION_CONFLICT));
     var lease =
-        com.donts.backend.agent.application.task.dto.ExecutionLease.builder()
+        com.donts.backend.agent.application.task.dto.RunLease.builder()
             .ownerId("owner")
             .taskId("11111111-1111-1111-1111-111111111111")
             .conversationId("22222222-2222-2222-2222-222222222222")
@@ -320,7 +320,7 @@ class ExecutionResultReadTest {
 
     public java.util.Optional<
             com.donts.backend.agent.application.material.dto.StoredExecutionResult>
-        byCall(com.donts.backend.agent.application.task.dto.ExecutionLease lease, String callId) {
+        byCall(com.donts.backend.agent.application.task.dto.RunLease lease, String callId) {
       return values.values().stream()
           .filter(
               value ->
@@ -333,13 +333,13 @@ class ExecutionResultReadTest {
 
     public java.util.Optional<
             com.donts.backend.agent.application.material.dto.StoredExecutionResult>
-        find(com.donts.backend.agent.application.task.dto.ExecutionLease lease, String ref) {
+        find(com.donts.backend.agent.application.task.dto.RunLease lease, String ref) {
       return java.util.Optional.ofNullable(values.get(ref));
     }
 
     public com.donts.backend.agent.application.material.dto.StoredExecutionResult
         initializeChunkHashes(
-            com.donts.backend.agent.application.task.dto.ExecutionLease lease,
+            com.donts.backend.agent.application.task.dto.RunLease lease,
             com.donts.backend.agent.application.material.dto.StoredExecutionResult value,
             String hashes) {
       var updated = value.toBuilder().chunkHashes(hashes).build();
@@ -348,7 +348,7 @@ class ExecutionResultReadTest {
     }
 
     public com.donts.backend.agent.application.material.dto.StoredExecutionResult insert(
-        com.donts.backend.agent.application.task.dto.ExecutionLease lease,
+        com.donts.backend.agent.application.task.dto.RunLease lease,
         com.donts.backend.agent.application.material.dto.StoredExecutionResult value) {
       values.put(value.ref(), value);
       return value;

@@ -6,7 +6,7 @@ import com.donts.backend.agent.application.approval.dto.UserInputContent;
 import com.donts.backend.agent.application.approval.dto.UserInputProtocol;
 import com.donts.backend.agent.application.approval.dto.UserInputResponse;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentTool;
@@ -33,12 +33,12 @@ public class ApprovalResumption {
    */
   private final ApprovalStore approvals;
 
-  public List<Msg> input(ExecutionLease lease, AgentStateStore state, List<Msg> fallback) {
+  public List<Msg> input(RunLease lease, AgentStateStore state, List<Msg> fallback) {
     return input(lease, state, fallback, Map.of());
   }
 
   public List<Msg> input(
-      ExecutionLease lease,
+      RunLease lease,
       AgentStateStore state,
       List<Msg> fallback,
       Map<String, String> systemDecisions) {
@@ -102,9 +102,7 @@ public class ApprovalResumption {
   }
 
   private ArrayList<ContentBlock> externalResultBlocks(
-      ExecutionLease lease,
-      List<ToolUseBlock> pending,
-      Map<String, ProposalResolution> resolutions) {
+      RunLease lease, List<ToolUseBlock> pending, Map<String, ProposalResolution> resolutions) {
     ArrayList<ContentBlock> blocks = new ArrayList<ContentBlock>();
     for (ToolUseBlock call : pending) {
       if (!Set.of(
@@ -131,7 +129,7 @@ public class ApprovalResumption {
   }
 
   private ContentBlock userInputResultBlock(
-      ExecutionLease lease, ToolUseBlock call, ProposalResolution resolution) {
+      RunLease lease, ToolUseBlock call, ProposalResolution resolution) {
     if (resolution == null) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }

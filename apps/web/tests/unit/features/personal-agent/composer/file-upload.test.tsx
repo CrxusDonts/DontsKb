@@ -210,7 +210,7 @@ describe('AgentComposer local file upload', () => {
         assetApi={assetApi}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: '引导' }));
+    fireEvent.click(screen.getByRole('button', { name: '插入引导' }));
     const blockedFile = new File(['extra'], 'blocked.png', { type: 'image/png' });
     fireEvent.paste(textbox, {
       clipboardData: {

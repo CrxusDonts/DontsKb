@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import AgentPage from '../../../../src/features/personal-agent/agent-page';
 import { OutputActionBar } from '../../../../src/features/personal-agent/workspace/output-action-bar';
+
 const { navigate, hook, state, conversationProps } = vi.hoisted(() => ({
   navigate: vi.fn(),
   hook: vi.fn(),
@@ -13,7 +14,7 @@ const { navigate, hook, state, conversationProps } = vi.hoisted(() => ({
       tasks: [
         { id: 'task-1', modelRequests: 2, toolCalls: 3, activeMillis: 61000 },
         { id: 'task-2', modelRequests: 1, toolCalls: 2, activeMillis: 2000 },
-      ],
+      ] as Record<string, any>[],
     },
     list: { data: [], isPending: false },
     models: { data: [] },
@@ -44,7 +45,14 @@ vi.mock('../../../../src/features/workspace/workspace-shell', () => ({
     </>
   ),
 }));
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  state.snapshot.tasks = [
+    { id: 'task-1', modelRequests: 2, toolCalls: 3, activeMillis: 61000 },
+    { id: 'task-2', modelRequests: 1, toolCalls: 2, activeMillis: 2000 },
+  ];
+});
+
 it('uses c as the selected conversation and navigates history through the URL', () => {
   render(<AgentPage c="url-id" />);
   expect(hook).toHaveBeenCalledWith('url-id', expect.any(Function));
@@ -53,10 +61,12 @@ it('uses c as the selected conversation and navigates history through the URL', 
   expect(navigate).toHaveBeenCalledWith({ to: '/agent', search: { c: 'other' } });
   expect(screen.getByRole('heading', { name: '当前会话' })).toBeVisible();
 });
+
 it('redirects a legacy saved selection only when c is absent', () => {
   render(<AgentPage />);
   expect(navigate).toHaveBeenCalledWith({ to: '/agent', search: { c: 'url-id' }, replace: true });
 });
+
 it('sums real task usage in the information popover', () => {
   render(<AgentPage c="url-id" />);
   fireEvent.click(screen.getByRole('button', { name: '会话用量' }));
@@ -64,28 +74,115 @@ it('sums real task usage in the information popover', () => {
   expect(screen.getByText('工具调用 5 次')).toBeVisible();
   expect(screen.getByText('用时 01:03')).toBeVisible();
 });
-it('starts with workspace pane collapsed for plain tasks and toggles it from the top bar', () => {
+
+it('hides the right-pane toggle completely for pure Q&A tasks and never shows 工作台', () => {
   render(<AgentPage c="url-id" />);
-  const toggle = screen.getByRole('button', { name: '打开任务工作台' });
-  expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  expect(screen.queryByRole('region', { name: '任务工作台' })).not.toBeInTheDocument();
-
-  fireEvent.click(toggle);
-  expect(screen.getByRole('region', { name: '任务工作台' })).toBeVisible();
-  expect(screen.getByRole('button', { name: '收起任务工作台' })).toHaveAttribute('aria-expanded', 'true');
-
-  fireEvent.click(screen.getByRole('button', { name: '收起工作台' }));
-  expect(screen.queryByRole('region', { name: '任务工作台' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /工作台|产物预览|变更审阅|文件与终端/ })).not.toBeInTheDocument();
+  expect(screen.queryByText(/工作台/)).not.toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: /产物预览|变更审阅|文件与终端/ })).not.toBeInTheDocument();
 });
 
-it('opens the workspace pane on the files tab when onOpenWorkspaceFile is triggered for a script path', async () => {
+it('shows semantic 产物 · N pill when deliverables exist and toggles the right split canvas cleanly', () => {
+  state.snapshot.tasks = [
+    {
+      id: 'task-1',
+      modelRequests: 1,
+      toolCalls: 2,
+      activeMillis: 5000,
+      workspaceOutputs: [
+        {
+          id: 'out-1',
+          relativePath: 'outputs/chart.html',
+          workspacePath: '/home/user/workspace/outputs/chart.html',
+          fileName: 'chart.html',
+          role: 'output',
+          contentType: 'text/html',
+          size: 512,
+          sha256: 'a'.repeat(64),
+          assetId: 'asset-1',
+          sourceKind: 'explicit',
+        },
+      ],
+    },
+  ];
   render(<AgentPage c="url-id" />);
-  expect(screen.queryByRole('region', { name: '任务工作台' })).not.toBeInTheDocument();
+
+  // Auto-opens on desktop when deliverables exist
+  const expandedToggle = screen.getByRole('button', { name: '收起产物预览' });
+  expect(expandedToggle).toHaveAttribute('aria-expanded', 'true');
+  expect(expandedToggle).toHaveTextContent('产物 · 1');
+  expect(screen.getByRole('region', { name: '产物预览' })).toBeVisible();
+
+  // Close via canvas header close button
+  fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+  expect(screen.queryByRole('region', { name: '产物预览' })).not.toBeInTheDocument();
+  const collapsedToggle = screen.getByRole('button', { name: '打开产物预览' });
+  expect(collapsedToggle).toHaveAttribute('aria-expanded', 'false');
+  expect(collapsedToggle).toHaveTextContent('产物 · 1');
+
+  // Reopen via topbar pill
+  fireEvent.click(collapsedToggle);
+  expect(screen.getByRole('region', { name: '产物预览' })).toBeVisible();
+});
+
+it('shows semantic 审阅 · N pill when only document proposals exist and 文件 · N when only sandbox files exist', () => {
+  state.snapshot.tasks = [
+    {
+      id: 'task-proposal',
+      modelRequests: 1,
+      toolCalls: 1,
+      activeMillis: 2000,
+      proposals: [
+        {
+          id: 'prop-1',
+          taskId: 'task-proposal',
+          kind: 'document_edit',
+          status: 'pending',
+          summary: '更新架构说明',
+        },
+      ],
+    },
+  ];
+  const view = render(<AgentPage c="url-id" />);
+  const reviewToggle = screen.getByRole('button', { name: '打开变更审阅' });
+  expect(reviewToggle).toHaveTextContent('审阅 · 1');
+  expect(reviewToggle).toHaveAttribute('aria-expanded', 'false');
+  view.unmount();
+
+  state.snapshot.tasks = [
+    {
+      id: 'task-files',
+      modelRequests: 1,
+      toolCalls: 1,
+      activeMillis: 2000,
+      workspaceOutputs: [
+        {
+          id: 'src-1',
+          relativePath: 'draw_arch.py',
+          workspacePath: '/home/user/workspace/draw_arch.py',
+          fileName: 'draw_arch.py',
+          role: 'source',
+          contentType: 'text/x-python',
+          size: 128,
+          sha256: 'b'.repeat(64),
+          assetId: 'asset-py',
+          sourceKind: 'auto_scan',
+        },
+      ],
+    },
+  ];
+  render(<AgentPage c="url-id" />);
+  const filesToggle = screen.getByRole('button', { name: '打开文件与终端' });
+  expect(filesToggle).toHaveTextContent('文件 · 1');
+});
+
+it('opens the canvas on the files view when onOpenWorkspaceFile is triggered for a script path', async () => {
+  render(<AgentPage c="url-id" />);
+  expect(screen.queryByRole('region', { name: '文件与终端' })).not.toBeInTheDocument();
   await act(async () => {
     conversationProps.current?.onOpenWorkspaceFile?.('task-1', 'draw_arch.py');
   });
-  expect(screen.getByRole('region', { name: '任务工作台' })).toBeVisible();
-  expect(screen.getByRole('tab', { name: '文件与终端' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('region', { name: '文件与终端' })).toBeVisible();
 });
 
 it('resets OutputActionBar status when switching output and clears status after 2.5s', async () => {
@@ -107,8 +204,7 @@ it('resets OutputActionBar status when switching output and clears status after 
       sourceKind: 'explicit' as const,
     };
     const view = render(<OutputActionBar output={baseOutput} loaded={{ bytes: new Uint8Array(), text: 'hello' }} />);
-    fireEvent.pointerDown(screen.getByRole('button', { name: '更多产物操作' }), { button: 0, ctrlKey: false });
-    fireEvent.click(screen.getByRole('menuitem', { name: '复制文本内容' }));
+    fireEvent.click(screen.getByRole('button', { name: '复制' }));
     await act(async () => {
       await Promise.resolve();
     });
@@ -124,8 +220,7 @@ it('resets OutputActionBar status when switching output and clears status after 
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
 
     // Auto-clears after 2.5s
-    fireEvent.pointerDown(screen.getByRole('button', { name: '更多产物操作' }), { button: 0, ctrlKey: false });
-    fireEvent.click(screen.getByRole('menuitem', { name: '复制文本内容' }));
+    fireEvent.click(screen.getByRole('button', { name: '复制' }));
     await act(async () => {
       await Promise.resolve();
     });

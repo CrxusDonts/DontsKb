@@ -6,7 +6,7 @@ import 'package:dontskb_client/features/agent/agent_protocol.dart';
 void main() {
   test('SSE decodes split UTF-8 and ignores heartbeats', () async {
     final bytes = utf8.encode(
-      'event: heartbeat\ndata: {}\n\nevent: update\ndata: {"schemaVersion":1,"eventId":"e","conversationId":"c","taskId":"t","sequence":1,"kind":"message_delta","payload":{"messageId":"m","text":"你好"}}\n\n',
+      'event: heartbeat\ndata: {}\n\nevent: update\ndata: {"schemaVersion":2,"eventId":"e","conversationId":"c","taskId":"t","sequence":1,"kind":"message_delta","payload":{"messageId":"m","text":"你好"}}\n\n',
     );
     final events = await parseAgentEvents(
       Stream.fromIterable([
@@ -20,7 +20,7 @@ void main() {
   test('Java SSE heartbeat without whitespace does not force resync', () async {
     const frames =
         'event:heartbeat\ndata:{"sequence":0}\n\n'
-        'id:6\nevent:message_delta\ndata:{"schemaVersion":1,"eventId":"e6cb4948-c452-4b2e-b370-b70e52a55356","conversationId":"1d5e63c2-165f-43e3-85d9-0a93d94ca385","taskId":"9427f71e-9a88-4c31-95c6-f52c0e81b2e3","sequence":6,"occurredAt":"2026-11-23T06:03:59.656325Z","kind":"message_delta","payload":{"text":"合约回答：解释任务快照","messageId":"c647d999-34b3-4e44-b567-5445ffb1f0bf"}}\n\n';
+        'id:6\nevent:message_delta\ndata:{"schemaVersion":2,"eventId":"e6cb4948-c452-4b2e-b370-b70e52a55356","conversationId":"1d5e63c2-165f-43e3-85d9-0a93d94ca385","taskId":"9427f71e-9a88-4c31-95c6-f52c0e81b2e3","sequence":6,"occurredAt":"2026-11-23T06:03:59.656325Z","kind":"message_delta","payload":{"text":"合约回答：解释任务快照","messageId":"c647d999-34b3-4e44-b567-5445ffb1f0bf"}}\n\n';
     final events = await parseAgentEvents(
       Stream.value(utf8.encode(frames)),
       '1d5e63c2-165f-43e3-85d9-0a93d94ca385',
@@ -28,6 +28,191 @@ void main() {
     expect(events.single.sequence, 6);
     expect(events.single.payload['text'], '合约回答：解释任务快照');
   });
+  test('rejects legacy schemaVersion 1 events cleanly', () {
+    expect(
+      () => AgentEvent.fromJson({
+        'schemaVersion': 1,
+        'eventId': 'e1',
+        'conversationId': 'c',
+        'taskId': 't',
+        'sequence': 1,
+        'kind': 'task',
+        'payload': {},
+      }, 'c'),
+      throwsA(isA<ResyncRequired>()),
+    );
+  });
+  test('applies standalone message events with null taskId, delivery updates, and visibleRefs monotonically', () {
+    final initial = AgentSnapshot.fromJson({
+      'conversation': {'id': 'c'},
+      'messages': const [],
+      'tasks': [
+        {
+          'id': 't1',
+          'conversationId': 'c',
+          'goalRevision': 1,
+          'status': 'running',
+          'deliveries': const [],
+        },
+      ],
+      'references': const [],
+      'sequence': 1,
+    });
+
+    final userMsgEvent = AgentEvent.fromJson({
+      'schemaVersion': 2,
+      'eventId': 'e2',
+      'conversationId': 'c',
+      'taskId': null,
+      'sequence': 2,
+      'kind': 'message',
+      'payload': {
+        'message': {
+          'id': 'm-user',
+          'conversationId': 'c',
+          'role': 'user',
+          'kind': 'user_input',
+          'content': '到哪了？',
+          'linkedTaskId': null,
+          'references': const [],
+          'createdAt': '2026-11-24T10:00:00Z',
+        },
+      },
+    }, 'c');
+    final replyEvent = AgentEvent.fromJson({
+      'schemaVersion': 2,
+      'eventId': 'e3',
+      'conversationId': 'c',
+      'taskId': null,
+      'sequence': 3,
+      'kind': 'message',
+      'payload': {
+        'message': {
+          'id': 'm-reply',
+          'conversationId': 'c',
+          'role': 'assistant',
+          'kind': 'status_reply',
+          'content': '当前任务仍在执行，已产出 1 份草稿。',
+          'linkedTaskId': null,
+          'references': [
+            {
+              'refType': 'output',
+              'sourceTaskId': 't1',
+              'outputId': 'o1',
+              'version': 1,
+            },
+          ],
+          'createdAt': '2026-11-24T10:00:00Z',
+        },
+        'reference': {
+          'ref': {
+            'refType': 'output',
+            'sourceTaskId': 't1',
+            'outputId': 'o1',
+            'version': 1,
+          },
+          'title': '访谈整理.md',
+          'versionLabel': 'v1',
+          'status': 'output',
+          'sourceTaskId': 't1',
+          'goalRevision': 1,
+        },
+      },
+    }, 'c');
+    final deliveryEvent = AgentEvent.fromJson({
+      'schemaVersion': 2,
+      'eventId': 'e4',
+      'conversationId': 'c',
+      'taskId': 't1',
+      'sequence': 4,
+      'kind': 'delivery',
+      'payload': {
+        'deliveries': [
+          {
+            'deliveryId': 'd1',
+            'kind': 'output',
+            'label': '访谈整理.md',
+            'required': true,
+            'status': 'delivered',
+            'ref': {
+              'refType': 'output',
+              'sourceTaskId': 't1',
+              'outputId': 'o1',
+              'version': 1,
+            },
+          },
+        ],
+      },
+    }, 'c');
+
+    final afterUser = applyAgentEvent(initial, userMsgEvent);
+    final afterReply = applyAgentEvent(afterUser, replyEvent);
+    final afterDelivery = applyAgentEvent(afterReply, deliveryEvent);
+
+    expect(afterDelivery.sequence, 4);
+    expect(afterDelivery.messages, hasLength(2));
+    expect(afterDelivery.messages.last['kind'], 'status_reply');
+    expect(afterDelivery.visibleRefs, hasLength(1));
+    expect(afterDelivery.visibleRefs.single['title'], '访谈整理.md');
+    expect(
+      agentList(afterDelivery.tasks.single['deliveries']).single['status'],
+      'delivered',
+    );
+  });
+  test(
+    'task event with triggerMessageId links previously received user message',
+    () {
+      final initial = AgentSnapshot.fromJson({
+        'conversation': {'id': 'c'},
+        'messages': const [],
+        'tasks': const [],
+        'references': const [],
+        'sequence': 0,
+      });
+      final afterMsg = initial.apply(
+        AgentEvent.fromJson({
+          'schemaVersion': 2,
+          'eventId': 'e1',
+          'conversationId': 'c',
+          'taskId': null,
+          'sequence': 1,
+          'kind': 'message',
+          'payload': {
+            'message': {
+              'id': 'm1',
+              'conversationId': 'c',
+              'role': 'user',
+              'kind': 'user_input',
+              'content': '写一篇文章',
+              'linkedTaskId': null,
+              'references': const [],
+              'createdAt': '2026-11-24T10:00:00Z',
+            },
+          },
+        }, 'c'),
+      );
+      final afterTask = afterMsg.apply(
+        AgentEvent.fromJson({
+          'schemaVersion': 2,
+          'eventId': 'e2',
+          'conversationId': 'c',
+          'taskId': 't1',
+          'sequence': 2,
+          'kind': 'task',
+          'payload': {
+            'task': {
+              'id': 't1',
+              'conversationId': 'c',
+              'goalRevision': 1,
+              'goal': '写一篇文章',
+              'triggerMessageId': 'm1',
+            },
+          },
+        }, 'c'),
+      );
+      expect(afterTask.messages.single['linkedTaskId'], 't1');
+    },
+  );
   test('execution summaries stay with their task and goal through snapshot recovery', () {
     Map<String, Object> task(int goalRevision, String id) => {
       'id': id,
@@ -130,7 +315,7 @@ void main() {
     });
     AgentEvent event(int n, String kind, Map<String, dynamic> sandbox) =>
         AgentEvent.fromJson({
-          'schemaVersion': 1,
+          'schemaVersion': 2,
           'eventId': 'e$n',
           'conversationId': 'c',
           'taskId': 't',
@@ -173,7 +358,7 @@ void main() {
         ],
       });
       final event = AgentEvent.fromJson({
-        'schemaVersion': 1,
+        'schemaVersion': 2,
         'eventId': 'e',
         'conversationId': 'c',
         'taskId': 't',
@@ -198,7 +383,7 @@ void main() {
       ],
     });
     AgentEvent event(int n) => AgentEvent.fromJson({
-      'schemaVersion': 1,
+      'schemaVersion': 2,
       'eventId': 'e',
       'conversationId': 'c',
       'taskId': 't',

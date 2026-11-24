@@ -3,11 +3,11 @@ package com.donts.backend.integration;
 import static org.assertj.core.api.Assertions.*;
 
 import com.donts.backend.agent.application.capability.port.CapabilityStore;
-import com.donts.backend.agent.application.model.dto.ModelView;
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
+import com.donts.backend.agent.application.task.dto.EnqueueTaskCommand;
 import com.donts.backend.agent.application.task.port.TaskStore;
-import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import com.donts.backend.identity.api.IdentityApi;
@@ -42,6 +42,7 @@ class AgentCapabilityStoreIT {
       new GenericContainer<>("redis:7.4.2-alpine").withExposedPorts(6379);
 
   @Autowired TaskStore tasks;
+  @Autowired ConversationStore conversations;
   @Autowired com.donts.backend.agent.application.model.ModelProfiles modelProfiles;
   @Autowired CapabilityStore capabilities;
   @Autowired IdentityApi identity;
@@ -69,23 +70,22 @@ class AgentCapabilityStoreIT {
                 "isolated-capability-password-2026")
             .id();
     PersonalModelFixture.select(modelProfiles, owner);
-    SessionReference session = new SessionReference(owner, "a".repeat(64));
-    String conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
-    ModelView model =
-        new ModelView("contract", "deterministic-only", "contract-v1", true, "responses");
+    SessionReference session = AgentPersistenceAcceptanceIT.activeSession(owner);
+    String conversation =
+        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
     String operation = UUID.randomUUID().toString();
-    var task =
-        tasks.enqueue(
-            session,
-            conversation,
-            operation,
-            "能力",
-            TaskKind.AGENT,
-            List.of(),
-            ExecutionInputs.empty());
+    EnqueueTaskCommand command =
+        EnqueueTaskCommand.builder()
+            .session(session)
+            .conversationId(conversation)
+            .operationId(operation)
+            .goal("能力")
+            .executionInputs(ExecutionInputs.empty())
+            .build();
+    var task = tasks.enqueue(command);
     CapabilitySnapshot snapshot = capabilities.find(owner, task.id()).orElseThrow();
     assertThat(snapshot.toolNames())
-        .contains("search_knowledge", "apply_document_candidate")
+        .contains("open_reference", "search_knowledge", "apply_document_candidate")
         .doesNotContain(
             "execute",
             "write_file",
@@ -96,51 +96,38 @@ class AgentCapabilityStoreIT {
     assertThat(capabilities.find(UUID.randomUUID().toString(), task.id())).isEmpty();
     assertThatCode(() -> capabilities.insert(owner, snapshot)).doesNotThrowAnyException();
     CapabilitySnapshot changed =
-        new CapabilitySnapshot(
-            1,
-            task.id(),
-            1,
-            TaskKind.AGENT,
-            Set.of("execute"),
-            Set.of(),
-            Set.of(),
-            List.of(),
-            List.of(),
-            false,
-            ExecutionInputs.empty(),
-            2);
+        CapabilitySnapshot.builder()
+            .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)
+            .taskId(task.id())
+            .admissionGoalRevision(1)
+            .toolNames(Set.of("execute"))
+            .askToolNames(Set.of())
+            .artifactKinds(Set.of())
+            .mcpScopes(List.of())
+            .skills(List.of())
+            .sandboxEnabled(false)
+            .executionInputs(ExecutionInputs.empty())
+            .build();
     assertThatThrownBy(() -> capabilities.insert(owner, changed))
         .isInstanceOf(BusinessException.class);
     assertThat(capabilities.find(owner, task.id())).contains(snapshot);
-    assertThat(
-            tasks
-                .enqueue(
-                    session,
-                    conversation,
-                    operation,
-                    "能力",
-                    TaskKind.AGENT,
-                    List.of(),
-                    ExecutionInputs.empty())
-                .id())
-        .isEqualTo(task.id());
+    assertThat(tasks.enqueue(command).id()).isEqualTo(task.id());
 
-    String otherConversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
+    String otherConversation =
+        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
     String[] rolledBack = new String[1];
     new TransactionTemplate(transactionManager)
         .executeWithoutResult(
             status -> {
-              rolledBack[0] =
-                  tasks
-                      .enqueue(
-                          session,
-                          otherConversation,
-                          UUID.randomUUID().toString(),
-                          "回滚",
-                          TaskKind.AGENT,
-                          List.of(),
-                          ExecutionInputs.empty())
-                      .id();
+              EnqueueTaskCommand rollbackCommand =
+                  EnqueueTaskCommand.builder()
+                      .session(session)
+                      .conversationId(otherConversation)
+                      .operationId(UUID.randomUUID().toString())
+                      .goal("回滚")
+                      .executionInputs(ExecutionInputs.empty())
+                      .build();
+              rolledBack[0] = tasks.enqueue(rollbackCommand).id();
               status.setRollbackOnly();
             });
     assertThat(capabilities.find(owner, rolledBack[0])).isEmpty();

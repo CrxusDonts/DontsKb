@@ -2,6 +2,7 @@ package com.donts.backend.integration;
 
 import static org.assertj.core.api.Assertions.*;
 
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.IdentityApi;
@@ -26,6 +27,7 @@ import org.springframework.test.context.DynamicPropertySource;
 class AgentModelHttpAcceptanceIT {
   @Autowired IdentityApi identity;
   @Autowired TaskStore tasks;
+  @Autowired ConversationStore conversations;
   @Autowired com.donts.backend.agent.application.model.TaskModelSelections selections;
   @LocalServerPort int port;
   final HttpClient http = HttpClient.newHttpClient();
@@ -67,18 +69,19 @@ class AgentModelHttpAcceptanceIT {
     assertThat(data.get("defaultSource")).isNull();
     assertThat(data.containsKey("deployment")).isFalse();
     assertThat((List<?>) data.get("items")).isEmpty();
-    String conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
+    String conversation =
+        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
     var refused =
         request(
             "POST",
-            "/api/v1/agent/conversations/" + conversation + "/tasks",
+            "/api/v1/agent/conversations/" + conversation + "/messages",
             token,
             JsonUtils.toJson(
-                Map.of("operationId", UUID.randomUUID().toString(), "goal", "没有模型不能执行")));
+                Map.of("operationId", UUID.randomUUID().toString(), "content", "没有模型不能执行")));
     assertThat(refused.statusCode()).isEqualTo(503);
     assertThat(JsonUtils.fromJson(refused.body(), Map.class).get("code"))
         .isEqualTo("agent_model_unavailable");
-    assertThat(tasks.snapshot(owner, conversation).tasks()).isEmpty();
+    assertThat(conversations.snapshot(owner, conversation).tasks()).isEmpty();
   }
 
   @Test
@@ -129,7 +132,8 @@ class AgentModelHttpAcceptanceIT {
     assertThat(catalog.headers().firstValue("Cache-Control")).contains("no-store");
     Map<?, ?> page =
         (Map<?, ?>) ((Map<?, ?>) JsonUtils.fromJson(catalog.body(), Map.class)).get("data");
-    String conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
+    String conversation =
+        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
     var selection =
         Map.of(
             "source",
@@ -161,14 +165,15 @@ class AgentModelHttpAcceptanceIT {
         .isEqualTo(409);
     assertThat(request("GET", endpoint, otherToken, null).statusCode()).isEqualTo(404);
     assertThat(request("GET", endpoint, null, null).statusCode()).isEqualTo(401);
-    var taskBody = Map.of("operationId", UUID.randomUUID().toString(), "goal", "HTTP projection");
+    var taskBody =
+        Map.of("operationId", UUID.randomUUID().toString(), "content", "HTTP projection");
     var enqueued =
         request(
             "POST",
-            "/api/v1/agent/conversations/" + conversation + "/tasks",
+            "/api/v1/agent/conversations/" + conversation + "/messages",
             token,
             JsonUtils.toJson(taskBody));
-    assertThat(enqueued.statusCode()).isEqualTo(202);
+    assertThat(enqueued.statusCode()).isEqualTo(200);
     var lease = tasks.claim().orElseThrow();
     String requestId = UUID.randomUUID().toString();
     selections.beginRequest(lease, requestId);
@@ -313,14 +318,14 @@ class AgentModelHttpAcceptanceIT {
         Map.of(
             "operationId",
             UUID.randomUUID().toString(),
-            "goal",
+            "content",
             "stale selection",
             "expectedSelectionRevision",
             1);
     assertThat(
             request(
                     "POST",
-                    "/api/v1/agent/conversations/" + newId + "/tasks",
+                    "/api/v1/agent/conversations/" + newId + "/messages",
                     token,
                     JsonUtils.toJson(staleTask))
                 .statusCode())
@@ -330,13 +335,14 @@ class AgentModelHttpAcceptanceIT {
     var acceptedTask =
         request(
             "POST",
-            "/api/v1/agent/conversations/" + newId + "/tasks",
+            "/api/v1/agent/conversations/" + newId + "/messages",
             token,
             JsonUtils.toJson(currentTask));
-    assertThat(acceptedTask.statusCode()).isEqualTo(202);
+    assertThat(acceptedTask.statusCode()).isEqualTo(200);
     Map<?, ?> acceptedData =
         (Map<?, ?>) ((Map<?, ?>) JsonUtils.fromJson(acceptedTask.body(), Map.class)).get("data");
-    tasks.cancel(owner, String.valueOf(acceptedData.get("id")));
+    Map<?, ?> acceptedTaskView = (Map<?, ?>) acceptedData.get("task");
+    tasks.cancel(owner, String.valueOf(acceptedTaskView.get("id")));
   }
 
   private HttpResponse<String> request(String method, String path, String token, String body)

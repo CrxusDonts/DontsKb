@@ -11,23 +11,30 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Bounded closed-message reads tied to a conversation snapshot. */
-final class StreamMessagePages {
+/**
+ * 绑定到固定会话快照序号的有界已闭合流消息分页读取器。
+ */
+public final class StreamMessagePages {
   /** 单页最大消息数。 */
   private static final int LIMIT = 8;
 
-  /** 有界消息读取。 */
-  private final AgentMapper mapper;
+  /** 有界流消息查询 Mapper。 */
+  private final TaskStreamMapper mapper;
 
-  StreamMessagePages(AgentMapper mapper) {
+  public StreamMessagePages(TaskStreamMapper mapper) {
     this.mapper = mapper;
   }
 
-  StreamMessagePage first(String owner, String task, long goal, long sequence) {
-    return page(owner, task, goal, sequence, 0);
-  }
-
-  Map<String, StreamMessagePage> firstPages(String owner, List<TaskRow> tasks, long sequence) {
+  /**
+   * 批量读取会话快照内所有任务的首页已闭合流消息。
+   *
+   * @param owner 可信账号标识
+   * @param tasks 任务行列表
+   * @param sequence 快照覆盖的最新会话事件序号
+   * @return 按任务标识索引的流消息首页映射
+   */
+  public Map<String, StreamMessagePage> firstPages(
+      String owner, List<TaskRow> tasks, long sequence) {
     if (tasks.isEmpty()) {
       return Map.of();
     }
@@ -49,7 +56,17 @@ final class StreamMessagePages {
     return pages;
   }
 
-  StreamMessagePage next(
+  /**
+   * 依据不透明分页游标读取指定任务的下一页已闭合流消息。
+   *
+   * @param owner 可信账号标识
+   * @param task 任务标识
+   * @param goal 当前目标修订号
+   * @param currentSequence 会话当前最新事件序号
+   * @param cursor 上一页返回的游标
+   * @return 下一页流消息视图
+   */
+  public StreamMessagePage next(
       String owner, String task, long goal, long currentSequence, String cursor) {
     try {
       String raw = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8);

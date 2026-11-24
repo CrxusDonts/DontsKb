@@ -1,29 +1,29 @@
 package com.donts.backend.agent.infrastructure.persistence.task;
 
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.policy.port.CorrectionProgressStore;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
+/**
+ * 同目标修订下对象纠错进度计数适配器。
+ */
 @Repository
 @RequiredArgsConstructor
 public class MybatisCorrectionProgressStore implements CorrectionProgressStore {
-  /** mapper 的可信配置或持久化入口。 */
+  /** 纠错观察持久化 Mapper。 */
   private final CorrectionProgressMapper mapper;
 
+  @Override
   public int observe(
-      ExecutionLease lease,
-      String kind,
-      String id,
-      String source,
-      String diagnostics,
-      String attempt) {
+      RunLease lease, String kind, String id, String source, String diagnostics, String attempt) {
     CorrectionObservationRow previous = mapper.find(lease, kind, id, attempt);
     if (previous != null) {
       if (!previous.sourceHash().equals(source)
           || !previous.diagnosticsHash().equals(diagnostics)) {
-        throw new com.donts.backend.common.error.BusinessException(
-            com.donts.backend.common.error.ErrorCode.OPERATION_CONFLICT);
+        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
       }
       return previous.consecutive();
     }

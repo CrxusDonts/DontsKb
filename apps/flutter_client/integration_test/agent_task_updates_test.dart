@@ -86,17 +86,19 @@ void main() {
         ),
       );
       conversationId = conversation['id'] as String;
-      Future<Map<String, dynamic>> enqueue(String goal) async => agentMap(
-        await session.api.post(
-          '$_agent/conversations/$conversationId/tasks',
-          data: {
-            'operationId': _uuid.v4(),
-            'goal': goal,
-            'contextDocumentIds': [],
-            'contextCaptureIds': [],
-          },
-        ),
-      );
+      Future<Map<String, dynamic>> enqueue(String goal) async {
+        final accepted = agentMap(
+          await session.api.post(
+            '$_agent/conversations/$conversationId/messages',
+            data: {
+              'operationId': _uuid.v4(),
+              'action': 'new_task',
+              'content': goal,
+            },
+          ),
+        );
+        return agentMap(accepted['task']);
+      }
 
       firstId = (await enqueue(_firstGoal))['id'] as String;
       final deadline = DateTime.now().add(const Duration(seconds: 15));
@@ -125,7 +127,9 @@ void main() {
       matching: find.byWidgetPredicate((widget) {
         if (widget is! TextField) return false;
         final hint = widget.decoration?.hintText ?? '';
-        return hint.startsWith('向 Agent 提问') || hint.startsWith('补充当前任务');
+        return hint.startsWith('向 Agent 提问') ||
+            hint.startsWith('输入引导说明') ||
+            hint.startsWith('补充当前任务');
       }),
     );
 
@@ -137,7 +141,7 @@ void main() {
     await _wait(tester, () => queuedGoal.evaluate().isNotEmpty, '原目标已预填');
     expect(tester.widget<TextField>(queuedGoal).controller!.text, _secondGoal);
     await tester.enterText(queuedGoal, _editedGoal);
-    await _tap(tester, find.widgetWithText(FilledButton, '保存'));
+    await _tap(tester, find.widgetWithText(ShadButton, '保存'));
     await _wait(tester, () => queuedGoal.evaluate().isEmpty, '服务端确认排队目标修改');
     await tester.runAsync(() async {
       final tasks = await readTasks();
@@ -153,7 +157,7 @@ void main() {
     await _tap(tester, find.text('关闭'));
     await _wait(tester, () => queuedGoal.evaluate().isEmpty, '返回任务会话');
 
-    await _tap(tester, find.text('引导'));
+    await _tap(tester, find.text('插入引导'));
     await _wait(tester, () => composer.evaluate().length == 1, '引导输入框已打开');
     await tester.enterText(composer, _instruction);
     await _tap(tester, find.byTooltip('发送引导'));

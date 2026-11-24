@@ -9,7 +9,7 @@ import com.donts.backend.agent.application.approval.dto.UserInputOption;
 import com.donts.backend.agent.application.approval.dto.UserInputProtocol;
 import com.donts.backend.agent.application.approval.dto.UserInputQuestion;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.ToolSchemas;
 import com.donts.backend.common.error.BusinessException;
@@ -100,7 +100,7 @@ public class UserInputTools {
    * @param lease 当前任务执行租约
    * @return 注册好外部确认工具的 Toolkit
    */
-  public Toolkit toolkit(ExecutionLease lease) {
+  public Toolkit toolkit(RunLease lease) {
     Toolkit kit = new Toolkit();
     Map<String, Object> optionSchema =
         ToolSchemas.object(
@@ -162,6 +162,11 @@ public class UserInputTools {
     return kit;
   }
 
+  /** 按调用标识查找本目标修订下已准备的用户澄清提案摘要。 */
+  public java.util.Optional<ProposalSummary> findProposal(RunLease lease, String callId) {
+    return approvalStore.byCall(lease.ownerId(), lease.taskId(), lease.goalRevision(), callId);
+  }
+
   /**
    * 校验当前挂起的 ask_user 调用是否仍需等待用户回复。
    *
@@ -169,7 +174,7 @@ public class UserInputTools {
    * @param call  挂起的工具调用
    * @return 若仍处于未解决状态返回 true
    */
-  public boolean needsUserResponse(ExecutionLease lease, ToolUseBlock call) {
+  public boolean needsUserResponse(RunLease lease, ToolUseBlock call) {
     ProposalSummary summary =
         approvalStore
             .byCall(lease.ownerId(), lease.taskId(), lease.goalRevision(), call.getId())
@@ -179,7 +184,7 @@ public class UserInputTools {
         .orElse(false);
   }
 
-  private Mono<ToolResultBlock> invoke(ExecutionLease lease, ToolUseBlock call) {
+  private Mono<ToolResultBlock> invoke(RunLease lease, ToolUseBlock call) {
     UserInputContent normalized;
     try {
       normalized = parseAndNormalize(call.getInput());

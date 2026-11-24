@@ -6,10 +6,14 @@ import static org.mockito.Mockito.*;
 import com.donts.backend.agent.application.content.artifact.*;
 import com.donts.backend.agent.application.content.artifact.dto.*;
 import com.donts.backend.agent.application.content.artifact.port.*;
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.material.*;
+import com.donts.backend.agent.application.material.port.TaskMaterialStore;
+import com.donts.backend.agent.application.mcp.dto.McpScope;
+import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
+import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.task.dto.*;
 import com.donts.backend.agent.application.task.port.*;
-import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.content.source.*;
 import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.engine.contentedit.*;
@@ -28,10 +32,53 @@ import reactor.core.publisher.Flux;
 import reactor.core.scheduler.Schedulers;
 
 class ArtifactHarnessTest {
+  private static CapabilitySnapshot artifactSnapshot(Toolkit toolkit) {
+    for (String name :
+        Set.of(
+            "revise_document_candidate", "discard_document_candidate", "read_execution_result")) {
+      if (!toolkit.getToolNames().contains(name)) {
+        toolkit.registerTool(
+            new SchemaOnlyTool(
+                name, "unrelated", Map.of("type", "object", "properties", Map.of())));
+      }
+    }
+    Set<String> names = Set.copyOf(toolkit.getToolNames());
+    Set<String> asks = new HashSet<>(names);
+    asks.retainAll(AgentToolCatalog.WRITES);
+    return CapabilitySnapshot.builder()
+        .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)
+        .taskId("task")
+        .admissionGoalRevision(1)
+        .toolNames(names)
+        .askToolNames(asks)
+        .artifactKinds(Set.of("html", "mermaid", "drawio"))
+        .mcpScopes(List.of(new McpScope("c", "c", "t", "hash", "g")))
+        .skills(List.of())
+        .sandboxEnabled(false)
+        .executionInputs(ExecutionInputs.empty())
+        .build();
+  }
+
+  private static ExecutionPolicySnapshot policy() {
+    return ExecutionPolicySnapshot.builder()
+        .ownerId("owner")
+        .taskId("task")
+        .budgetEpoch(1)
+        .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
+        .modelId("m")
+        .modelVersion("v")
+        .initialOptions(
+            com.donts.backend.agent.application.model.dto.ModelExecutionOptions.defaults())
+        .build();
+  }
+
   @Test
   void actualFrameworkReceivesInvalidSourceThenCorrectsSameArtifactBeforeAnyDocumentApproval() {
-    var tasks = mock(TaskStore.class);
-    when(tasks.fenced(any(), any())).thenAnswer(a -> ((Supplier<?>) a.getArgument(1)).get());
+    var fence = mock(TaskFence.class);
+    var budgets = mock(TaskBudgetStore.class);
+    var history = mock(ExecutionHistoryStore.class);
+    var materialStore = mock(TaskMaterialStore.class);
+    when(fence.fenced(any(), any())).thenAnswer(a -> ((Supplier<?>) a.getArgument(1)).get());
     var store = mock(DocumentArtifactStore.class);
     var records = new HashMap<String, DocumentArtifact>();
     when(store.find(any(), anyString()))
@@ -58,46 +105,35 @@ class ArtifactHarnessTest {
     var artifacts =
         new DocumentArtifacts(
             store,
-            tasks,
+            fence,
             new NativeArtifactSources(),
             mock(ArtifactRenderer.class),
             ArtifactFixtures.uploads(uploads),
             mock(com.donts.backend.agent.application.content.port.DocumentCandidateStore.class));
     var sources = mock(BlockSources.class);
     var visuals = mock(ArtifactVisuals.class);
-    var refs = references(tasks);
+    var refs = references(fence);
     var tools =
         new ArtifactTools(
-            new BlockSourceTool(sources, tasks, Schedulers.immediate()),
+            new BlockSourceTool(sources, fence, Schedulers.immediate()),
             artifacts,
             sources,
             mock(MaterialContentReader.class),
-            tasks,
+            fence,
+            materialStore,
             Schedulers.immediate(),
             visuals,
             refs,
             mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
             ModelToolCallFixtures.memory());
     var lease =
-        ExecutionLease.builder()
+        RunLease.builder()
             .ownerId("owner")
             .taskId("task")
+            .conversationId("conv")
             .runId("run")
             .fencing(1)
             .goalRevision(1)
-            .kind(TaskKind.AGENT)
-            .policy(
-                com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
-                    .ownerId("owner")
-                    .taskId("task")
-                    .budgetEpoch(1)
-                    .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
-                    .modelId("m")
-                    .modelVersion("v")
-                    .initialOptions(
-                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
-                            .defaults())
-                    .build())
             .build();
     var toolkit = tools.toolkit(lease, () -> true, Set.of("html", "mermaid", "drawio"));
     for (String name : AgentToolCatalog.CORE_NAMES) {
@@ -106,6 +142,7 @@ class ArtifactHarnessTest {
             new SchemaOnlyTool(
                 name, "unrelated", Map.of("type", "object", "properties", Map.of())));
     }
+    var snapshot = artifactSnapshot(toolkit);
     var rounds = new AtomicInteger();
     Model model =
         new Model() {
@@ -162,23 +199,20 @@ class ArtifactHarnessTest {
                     .build());
           }
         };
-    when(tasks.remaining(lease)).thenReturn(new ExecutionBudgetRemaining(600000, 128));
+    when(budgets.remaining(lease)).thenReturn(new ExecutionBudgetRemaining(600000, 128));
     var execution =
         new TaskExecutionMiddleware(
-            tasks,
+            budgets,
+            history,
             lease,
+            policy(),
+            snapshot,
             () -> true,
             Schedulers.immediate(),
-            org.mockito.Mockito.mock(
-                com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
+            mock(PersonalMemoryStore.class),
+            Set.of());
     try (var harness =
-        HarnessFactory.agent(
-            model,
-            new InMemoryAgentStateStore(),
-            toolkit,
-            execution,
-            Set.copyOf(toolkit.getToolNames()),
-            AgentToolCatalog.WRITES)) {
+        HarnessFactory.agent(model, new InMemoryAgentStateStore(), toolkit, execution, snapshot)) {
       var events =
           harness
               .streamEvents(
@@ -201,8 +235,11 @@ class ArtifactHarnessTest {
 
   @Test
   void actualHarnessRecoversUnknownUploadUsingReturnedArtifactIdentityAndSameVersion() {
-    var tasks = mock(TaskStore.class);
-    when(tasks.fenced(any(), any())).thenAnswer(a -> ((Supplier<?>) a.getArgument(1)).get());
+    var fence = mock(TaskFence.class);
+    var budgets = mock(TaskBudgetStore.class);
+    var history = mock(ExecutionHistoryStore.class);
+    var materialStore = mock(TaskMaterialStore.class);
+    when(fence.fenced(any(), any())).thenAnswer(a -> ((Supplier<?>) a.getArgument(1)).get());
     var store = mock(DocumentArtifactStore.class);
     var records = new HashMap<String, DocumentArtifact>();
     when(store.find(any(), anyString()))
@@ -229,46 +266,35 @@ class ArtifactHarnessTest {
     var artifacts =
         new DocumentArtifacts(
             store,
-            tasks,
+            fence,
             new NativeArtifactSources(),
             mock(ArtifactRenderer.class),
             ArtifactFixtures.uploads(uploads),
             mock(com.donts.backend.agent.application.content.port.DocumentCandidateStore.class));
     var sources = mock(BlockSources.class);
     var visuals = mock(ArtifactVisuals.class);
-    var refs = references(tasks);
+    var refs = references(fence);
     var tools =
         new ArtifactTools(
-            new BlockSourceTool(sources, tasks, Schedulers.immediate()),
+            new BlockSourceTool(sources, fence, Schedulers.immediate()),
             artifacts,
             sources,
             mock(MaterialContentReader.class),
-            tasks,
+            fence,
+            materialStore,
             Schedulers.immediate(),
             visuals,
             refs,
             mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
             ModelToolCallFixtures.memory());
     var lease =
-        ExecutionLease.builder()
+        RunLease.builder()
             .ownerId("owner")
             .taskId("task")
+            .conversationId("conv")
             .runId("run")
             .fencing(1)
             .goalRevision(1)
-            .kind(TaskKind.AGENT)
-            .policy(
-                com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
-                    .ownerId("owner")
-                    .taskId("task")
-                    .budgetEpoch(1)
-                    .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
-                    .modelId("m")
-                    .modelVersion("v")
-                    .initialOptions(
-                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
-                            .defaults())
-                    .build())
             .build();
     var toolkit = tools.toolkit(lease, () -> true, Set.of("html", "mermaid", "drawio"));
     for (String name : AgentToolCatalog.CORE_NAMES) {
@@ -277,6 +303,7 @@ class ArtifactHarnessTest {
             new SchemaOnlyTool(
                 name, "unrelated", Map.of("type", "object", "properties", Map.of())));
     }
+    var snapshot = artifactSnapshot(toolkit);
 
     var keys = new ArrayList<String>();
     var attempts = new AtomicInteger();
@@ -340,23 +367,20 @@ class ArtifactHarnessTest {
                     .build());
           }
         };
-    when(tasks.remaining(lease)).thenReturn(new ExecutionBudgetRemaining(600000, 128));
+    when(budgets.remaining(lease)).thenReturn(new ExecutionBudgetRemaining(600000, 128));
     var execution =
         new TaskExecutionMiddleware(
-            tasks,
+            budgets,
+            history,
             lease,
+            policy(),
+            snapshot,
             () -> true,
             Schedulers.immediate(),
-            org.mockito.Mockito.mock(
-                com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
+            mock(PersonalMemoryStore.class),
+            Set.of());
     try (var harness =
-        HarnessFactory.agent(
-            model,
-            new InMemoryAgentStateStore(),
-            toolkit,
-            execution,
-            Set.copyOf(toolkit.getToolNames()),
-            AgentToolCatalog.WRITES)) {
+        HarnessFactory.agent(model, new InMemoryAgentStateStore(), toolkit, execution, snapshot)) {
       harness
           .streamEvents(
               List.of(Msg.builder().role(MsgRole.USER).textContent("准备作品").build()),
@@ -368,14 +392,14 @@ class ArtifactHarnessTest {
     assertThat(keys).hasSize(2);
     assertThat(keys.getFirst()).isEqualTo(keys.getLast());
     assertThat(records).hasSize(1);
-    verify(store, times(1)).reserveV2(any(), anyLong(), anyBoolean(), anyInt());
+    verify(store, times(1)).reserve(any(), anyLong(), anyBoolean(), anyInt());
     assertThat(records.values())
         .singleElement()
         .satisfies(value -> assertThat(value.version()).isEqualTo(1));
   }
 
   private static com.donts.backend.agent.application.content.ModelReferences references(
-      TaskStore tasks) {
+      TaskFence fence) {
     var rows =
         new java.util.HashMap<
             String, com.donts.backend.agent.application.content.dto.ModelReference>();
@@ -392,6 +416,6 @@ class ArtifactHarnessTest {
             return java.util.Optional.ofNullable(rows.get(ref));
           }
         };
-    return new com.donts.backend.agent.application.content.ModelReferences(store, tasks);
+    return new com.donts.backend.agent.application.content.ModelReferences(store, fence);
   }
 }

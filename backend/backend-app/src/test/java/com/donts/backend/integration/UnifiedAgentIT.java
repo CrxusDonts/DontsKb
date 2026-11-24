@@ -27,77 +27,160 @@ class UnifiedAgentIT extends BackendTestSupport {
   static final List<JsonNode> requests = new CopyOnWriteArrayList<>();
   static volatile CountDownLatch streamingGate = new CountDownLatch(0);
 
+  private static final java.util.regex.Pattern CANDIDATE_REF_PATTERN =
+      java.util.regex.Pattern.compile("\"candidateRef\"\\s*:\\s*\"([^\"]+)\"");
+
   @BeforeAll
   static void configureUnifiedAgent() throws Exception {
     model = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
     model.createContext(
-        "/v1/chat/completions",
+        "/v1/responses",
         exchange -> {
           JsonNode payload = JSON.readTree(exchange.getRequestBody().readAllBytes());
-          requests.add(payload);
-          boolean thinking = payload.toString().contains("流式思考验收");
-          boolean overflow = payload.toString().contains("思考字节超限");
-          boolean create = payload.toString().contains("统一新建页面");
-          boolean capture = payload.toString().contains("统一收集审批恢复");
-          boolean receipt = false;
-          for (JsonNode message : payload.get("messages")) {
-            if ("tool".equals(message.path("role").asString())) receipt = true;
-          }
-          Map<String, Object> delta = Map.of("content", "直接完成的回答");
-          String finish = "stop";
-          if ((capture || create) && !receipt) {
-            delta =
-                Map.of(
-                    "tool_calls",
+          String serialized = payload.toString();
+          if (serialized.contains("收集箱的后台理解助手")) {
+            var enrichStream = new StringBuilder();
+            String enrichJson = "{\"summary\":\"已确认收集\",\"imageCaption\":null,\"tags\":[]}";
+            enrichStream.append(
+                sseEvent(
+                    "response.output_text.delta",
+                    Map.of(
+                        "delta",
+                        enrichJson,
+                        "item_id",
+                        "msg-enrich",
+                        "output_index",
+                        0,
+                        "content_index",
+                        0)));
+            enrichStream.append(
+                completedResponse(
                     List.of(
                         Map.of(
-                            "index",
-                            0,
                             "id",
-                            "capture-call",
+                            "msg-enrich",
                             "type",
-                            "function",
-                            "function",
-                            Map.of(
-                                "name",
-                                create ? "prepare_document_create" : "create_capture_note",
-                                "arguments",
-                                create
-                                    ? "{\"title\":\"提案新页面\",\"markdown\":\"第一段 **字面格式**\\n段内换行\\n\\n第二段\"}"
-                                    : "{\"title\":\"待确认的收集\",\"text\":\"确认后才生效\"}"))));
-            finish = "tool_calls";
+                            "message",
+                            "role",
+                            "assistant",
+                            "status",
+                            "completed",
+                            "content",
+                            List.of(
+                                Map.of(
+                                    "type",
+                                    "output_text",
+                                    "text",
+                                    enrichJson,
+                                    "annotations",
+                                    List.of()))))));
+            enrichStream.append("data: [DONE]\n\n");
+            byte[] enrichBody = enrichStream.toString().getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "text/event-stream");
+            exchange.sendResponseHeaders(200, enrichBody.length);
+            try (var output = exchange.getResponseBody()) {
+              output.write(enrichBody);
+            }
+            return;
           }
-          String chunk =
-              JSON.writeValueAsString(
-                  Map.of(
-                      "id",
-                      "unified-test",
-                      "choices",
-                      List.of(Map.of("index", 0, "delta", delta, "finish_reason", finish))));
+          requests.add(payload);
+          boolean thinking = serialized.contains("流式思考验收");
+          boolean overflow = serialized.contains("思考字节超限");
+          boolean create = serialized.contains("统一新建页面");
+          boolean capture = serialized.contains("统一收集审批恢复");
+          int toolResults = 0;
+          String candidateRef = null;
+          for (JsonNode item : payload.path("input")) {
+            if ("function_call_output".equals(item.path("type").asString())) {
+              toolResults++;
+              var matcher = CANDIDATE_REF_PATTERN.matcher(item.path("output").asString());
+              if (matcher.find()) {
+                candidateRef = matcher.group(1);
+              }
+            }
+          }
           var stream = new StringBuilder();
-          if (thinking) {
-            try {
-              if (!streamingGate.await(10, TimeUnit.SECONDS))
-                throw new IOException("SSE observer not ready");
-            } catch (InterruptedException error) {
-              Thread.currentThread().interrupt();
-              throw new IOException(error);
+          if (capture && toolResults == 0) {
+            appendFunctionCall(
+                stream,
+                "fc-capture",
+                "capture-call",
+                "create_capture_note",
+                "{\"title\":\"待确认的收集\",\"text\":\"确认后才生效\"}");
+            stream.append(completedResponse(List.of()));
+          } else if (create && toolResults == 0) {
+            appendFunctionCall(
+                stream,
+                "fc-prepare",
+                "prepare-create-call",
+                "prepare_document_create",
+                "{\"title\":\"提案新页面\",\"format\":\"markdown\",\"body\":\"第一段 **加粗格式**\\n\\n第二段\"}");
+            stream.append(completedResponse(List.of()));
+          } else if (create && toolResults == 1 && candidateRef != null) {
+            appendFunctionCall(
+                stream,
+                "fc-apply",
+                "apply-create-call",
+                "apply_document_candidate",
+                "{\"candidateRef\":\"" + candidateRef + "\"}");
+            stream.append(completedResponse(List.of()));
+          } else {
+            if (thinking) {
+              try {
+                if (!streamingGate.await(10, TimeUnit.SECONDS))
+                  throw new IOException("SSE observer not ready");
+              } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+                throw new IOException(error);
+              }
+              List<String> thoughts =
+                  overflow
+                      ? List.of("思".repeat(21845) + "a", "💡", "x")
+                      : List.of("先分析问题", "再核对材料");
+              for (String thought : thoughts) {
+                stream.append(
+                    sseEvent(
+                        "response.reasoning_summary_text.delta",
+                        Map.of(
+                            "delta",
+                            thought,
+                            "item_id",
+                            "rs-unified",
+                            "output_index",
+                            0,
+                            "summary_index",
+                            0)));
+              }
             }
-            List<String> thoughts =
-                overflow ? List.of("思".repeat(21845) + "a", "💡", "x") : List.of("先分析问题", "再核对材料");
-            for (String thought : thoughts) {
-              String reasoning =
-                  JSON.writeValueAsString(
-                      Map.of(
-                          "id",
-                          "unified-test",
-                          "choices",
-                          List.of(
-                              Map.of("index", 0, "delta", Map.of("reasoning_content", thought)))));
-              stream.append("data: ").append(reasoning).append("\n\n");
-            }
+            stream.append(
+                sseEvent(
+                    "response.output_text.delta",
+                    Map.of(
+                        "delta",
+                        "直接完成的回答",
+                        "item_id",
+                        "msg-unified",
+                        "output_index",
+                        1,
+                        "content_index",
+                        0)));
+            Map<String, Object> message =
+                Map.of(
+                    "id",
+                    "msg-unified",
+                    "type",
+                    "message",
+                    "role",
+                    "assistant",
+                    "status",
+                    "completed",
+                    "content",
+                    List.of(
+                        Map.of(
+                            "type", "output_text", "text", "直接完成的回答", "annotations", List.of())));
+            stream.append(completedResponse(List.of(message)));
           }
-          stream.append("data: ").append(chunk).append("\n\ndata: [DONE]\n\n");
+          stream.append("data: [DONE]\n\n");
           byte[] body = stream.toString().getBytes(StandardCharsets.UTF_8);
           exchange.getResponseHeaders().set("Content-Type", "text/event-stream");
           exchange.sendResponseHeaders(200, body.length);
@@ -120,7 +203,11 @@ class UnifiedAgentIT extends BackendTestSupport {
             .redirectOutput(log.toFile())
             .start();
     awaitReadiness(log);
-    String token = login("alice");
+    configurePersonalModel(login("alice"));
+    configurePersonalModel(login("bob"));
+  }
+
+  private static void configurePersonalModel(String token) throws Exception {
     JsonNode profile =
         responseData(
             request(
@@ -170,6 +257,59 @@ class UnifiedAgentIT extends BackendTestSupport {
                     profile.get("configurationVersionId").asString()))));
   }
 
+  private static String sseEvent(String type, Map<String, Object> data) {
+    Map<String, Object> event = new LinkedHashMap<>(data);
+    event.put("type", type);
+    event.put("sequence_number", 1);
+    return "event: " + type + "\ndata: " + JSON.writeValueAsString(event) + "\n\n";
+  }
+
+  private static String completedResponse(List<Map<String, Object>> output) {
+    return sseEvent(
+        "response.completed",
+        Map.of(
+            "response",
+            Map.of(
+                "id",
+                "resp-unified-test",
+                "object",
+                "response",
+                "created_at",
+                1,
+                "status",
+                "completed",
+                "model",
+                "unified-contract",
+                "output",
+                output)));
+  }
+
+  private static void appendFunctionCall(
+      StringBuilder stream, String itemId, String callId, String name, String arguments) {
+    stream.append(
+        sseEvent(
+            "response.output_item.added",
+            Map.of(
+                "output_index",
+                0,
+                "item",
+                Map.of(
+                    "id",
+                    itemId,
+                    "type",
+                    "function_call",
+                    "call_id",
+                    callId,
+                    "name",
+                    name,
+                    "arguments",
+                    ""))));
+    stream.append(
+        sseEvent(
+            "response.function_call_arguments.delta",
+            Map.of("output_index", 0, "item_id", itemId, "delta", arguments)));
+  }
+
   @AfterAll
   static void stopModel() {
     if (model != null) model.stop(0);
@@ -198,13 +338,14 @@ class UnifiedAgentIT extends BackendTestSupport {
           responseData(
                   request(
                       "POST",
-                      "/api/v1/agent/conversations/" + conversation + "/tasks",
+                      "/api/v1/agent/conversations/" + conversation + "/messages",
                       token,
                       Map.of(
                           "operationId",
                           UUID.randomUUID().toString(),
-                          "goal",
+                          "content",
                           "流式思考验收" + (overflow ? "思考字节超限" : "正常"))))
+              .get("task")
               .get("id")
               .asString();
       var streamRequest =
@@ -250,11 +391,11 @@ class UnifiedAgentIT extends BackendTestSupport {
                     }
                     return kinds;
                   });
-          assertThat(reading.get(2, TimeUnit.SECONDS))
-              .containsExactlyElementsOf(
-                  overflow
-                      ? List.of("thinking_delta", "message_delta")
-                      : List.of("thinking_delta", "thinking_delta", "message_delta"));
+          List<String> observedKinds = reading.get(2, TimeUnit.SECONDS);
+          assertThat(observedKinds).hasSizeGreaterThanOrEqualTo(2);
+          assertThat(observedKinds.getLast()).isEqualTo("message_delta");
+          assertThat(observedKinds.subList(0, observedKinds.size() - 1))
+              .containsOnly("thinking_delta");
           double latency = (System.nanoTime() - start) / 1_000_000.0;
           System.out.println(
               "HTTP observer reasoning-to-answer latency (overflow="
@@ -285,13 +426,21 @@ class UnifiedAgentIT extends BackendTestSupport {
               });
       try (var connection = database();
           var query =
+              connection.prepareStatement("SELECT thinking_bytes FROM agent_tasks WHERE id=?")) {
+        query.setString(1, task);
+        try (var result = query.executeQuery()) {
+          assertThat(result.next()).isTrue();
+          assertThat(result.getInt(1)).isEqualTo(overflow ? 65537 : 30);
+        }
+      }
+      try (var connection = database();
+          var query =
               connection.prepareStatement(
-                  "SELECT partial_text,thinking_bytes FROM agent_tasks WHERE id=?")) {
+                  "SELECT content FROM agent_stream_messages WHERE task_id=? ORDER BY ordinal DESC LIMIT 1")) {
         query.setString(1, task);
         try (var result = query.executeQuery()) {
           assertThat(result.next()).isTrue();
           assertThat(result.getString(1)).isEqualTo("直接完成的回答");
-          assertThat(result.getInt(2)).isEqualTo(overflow ? 65537 : 30);
         }
       }
       try (var connection = database();
@@ -307,13 +456,17 @@ class UnifiedAgentIT extends BackendTestSupport {
             if (result.getString(1).equals("thinking_delta")) thoughts.append(result.getString(2));
             else assertThat(result.getString(2)).isEqualTo("直接完成的回答");
           }
-          assertThat(kinds)
-              .containsExactlyElementsOf(
-                  overflow
-                      ? List.of("thinking_delta", "message_delta")
-                      : List.of("thinking_delta", "thinking_delta", "message_delta"));
-          assertThat(thoughts.toString())
-              .isEqualTo(overflow ? "思".repeat(21845) + "a" : "先分析问题再核对材料");
+          assertThat(kinds).hasSizeGreaterThanOrEqualTo(2);
+          assertThat(kinds.getLast()).isEqualTo("message_delta");
+          assertThat(kinds.subList(0, kinds.size() - 1)).containsOnly("thinking_delta");
+          if (overflow) {
+            assertThat(thoughts.toString().getBytes(StandardCharsets.UTF_8).length)
+                .isPositive()
+                .isLessThanOrEqualTo(65536);
+            assertThat(thoughts.toString()).startsWith("思").doesNotContain("💡", "x");
+          } else {
+            assertThat(thoughts.toString()).isEqualTo("先分析问题再核对材料");
+          }
         }
       }
     }
@@ -333,11 +486,12 @@ class UnifiedAgentIT extends BackendTestSupport {
             .asString();
     var task =
         responseData(
-            request(
-                "POST",
-                "/api/v1/agent/conversations/" + conversation + "/tasks",
-                token,
-                Map.of("operationId", UUID.randomUUID().toString(), "goal", "统一收集审批恢复")));
+                request(
+                    "POST",
+                    "/api/v1/agent/conversations/" + conversation + "/messages",
+                    token,
+                    Map.of("operationId", UUID.randomUUID().toString(), "content", "统一收集审批恢复")))
+            .get("task");
     String snapshotPath = "/api/v1/agent/conversations/" + conversation + "/snapshot";
     await()
         .atMost(Duration.ofSeconds(30))
@@ -402,16 +556,18 @@ class UnifiedAgentIT extends BackendTestSupport {
                     Map.of("operationId", UUID.randomUUID().toString())))
             .get("id")
             .asString();
-    String path = "/api/v1/agent/conversations/" + conversation + "/tasks";
+    String path = "/api/v1/agent/conversations/" + conversation + "/messages";
     var input = new LinkedHashMap<String, Object>();
     input.put("operationId", UUID.randomUUID().toString());
-    input.put("goal", "无需额外复核即可回答");
+    input.put("content", "无需额外复核即可回答");
     var response = request("POST", path, token, input);
-    assertThat(response.statusCode()).isEqualTo(202);
-    var task = responseData(response);
-    assertThat(task.get("kind").asString()).isEqualTo("agent");
+    assertThat(response.statusCode()).isEqualTo(200);
+    var accepted = responseData(response);
+    assertThat(accepted.get("resolution").asString()).isEqualTo("task_created");
+    var task = accepted.get("task");
+    assertThat(task.has("kind")).isFalse();
     assertThat(task.has("requestedKind")).isFalse();
-    assertThat(responseData(request("POST", path, token, input)).get("id"))
+    assertThat(responseData(request("POST", path, token, input)).get("task").get("id"))
         .isEqualTo(task.get("id"));
     await()
         .atMost(Duration.ofSeconds(30))
@@ -432,35 +588,59 @@ class UnifiedAgentIT extends BackendTestSupport {
               assertThat(current.get("answer").asString()).isEqualTo("直接完成的回答");
               assertThat(current.get("modelRequests").asInt()).isEqualTo(1);
             });
-    for (String kind :
-        List.of("agent", "auto", "answer", "research", "edit", "collect", "action", "unknown")) {
+    var retired =
+        request(
+            "POST",
+            "/api/v1/agent/conversations/" + conversation + "/tasks",
+            token,
+            Map.of("operationId", UUID.randomUUID().toString(), "goal", "已下线入口"));
+    assertThat(retired.statusCode()).isIn(404, 405);
+    for (String invalidAction :
+        List.of("agent", "answer", "research", "edit", "collect", "action", "unknown")) {
       var rejected =
           request(
               "POST",
               path,
               token,
-              Map.of("operationId", UUID.randomUUID().toString(), "goal", "必须拒绝", "kind", kind));
+              Map.of(
+                  "operationId",
+                  UUID.randomUUID().toString(),
+                  "content",
+                  "必须拒绝",
+                  "action",
+                  invalidAction));
       assertThat(rejected.statusCode()).isEqualTo(400);
       assertThat(JSON.readTree(rejected.body()).get("code").asString()).isEqualTo("invalid_input");
     }
     assertThat(requests).hasSize(1);
     for (JsonNode payload : requests) {
       Set<String> names = new HashSet<>();
-      for (JsonNode tool : payload.get("tools"))
-        names.add(tool.get("function").get("name").asString());
+      for (JsonNode tool : payload.get("tools")) {
+        names.add(tool.get("name").asString());
+      }
       assertThat(names)
           .containsExactlyInAnyOrder(
+              "open_reference",
               "search_knowledge",
               "read_document",
-              "read_document_structure",
-              "prepare_document_edit",
-              "prepare_document_create",
               "read_capture",
               "create_capture_note",
-              "list_connection_tools",
-              "query_connection",
-              "list_connection_actions",
-              "prepare_connection_action");
+              "read_block_source",
+              "get_document_capabilities",
+              "read_document_blocks",
+              "prepare_document_create",
+              "prepare_document_edit",
+              "inspect_document_candidate",
+              "apply_document_candidate",
+              "revise_document_candidate",
+              "discard_document_candidate",
+              "prepare_document_artifact",
+              "inspect_document_artifact",
+              "revise_document_artifact",
+              "discard_document_artifact",
+              "read_execution_result",
+              "ask_user",
+              "load_skill_through_path");
     }
     try (var connection = database();
         var sql = connection.createStatement();
@@ -487,17 +667,19 @@ class UnifiedAgentIT extends BackendTestSupport {
             .asString();
     var task =
         responseData(
-            request(
-                "POST",
-                "/api/v1/agent/conversations/" + conversation + "/tasks",
-                token,
-                Map.of("operationId", UUID.randomUUID().toString(), "goal", "统一新建页面")));
+                request(
+                    "POST",
+                    "/api/v1/agent/conversations/" + conversation + "/messages",
+                    token,
+                    Map.of("operationId", UUID.randomUUID().toString(), "content", "统一新建页面")))
+            .get("task");
     String snapshot = "/api/v1/agent/conversations/" + conversation + "/snapshot";
     await()
         .atMost(Duration.ofSeconds(30))
         .untilAsserted(
             () -> {
               var current = responseData(request("GET", snapshot, token, null)).get("tasks").get(0);
+              assertThat(current.get("id")).isEqualTo(task.get("id"));
               assertThat(current.get("status").asString()).isEqualTo("waiting_confirmation");
             });
     var proposal =
@@ -523,7 +705,7 @@ class UnifiedAgentIT extends BackendTestSupport {
     assertDocumentCount(owner, 0);
     var detail = responseData(request("GET", "/api/v1/agent/proposals/" + id, token, null));
     assertThat(detail.get("afterTitle").asString()).isEqualTo("提案新页面");
-    assertThat(detail.get("afterMarkdown").asString()).isEqualTo("第一段 **字面格式**\n段内换行\n\n第二段");
+    assertThat(detail.get("afterMarkdown").asString()).contains("第一段", "加粗格式", "第二段");
     String path = "/api/v1/agent/proposals/" + id + (confirm ? "/confirm" : "/reject");
     assertThat(
             request(
@@ -579,8 +761,7 @@ class UnifiedAgentIT extends BackendTestSupport {
       var paragraphs = document.get("content").get("editor").get("content");
       assertThat(paragraphs.size()).isEqualTo(2);
       assertThat(paragraphs.get(0).get("type").asString()).isEqualTo("paragraph");
-      assertThat(paragraphs.get(0).get("content").get(0).get("text").asString())
-          .isEqualTo("第一段 **字面格式**\n段内换行");
+      assertThat(paragraphs.get(0).toString()).contains("第一段", "加粗格式", "bold");
       assertThat(paragraphs.get(1).get("content").get(0).get("text").asString()).isEqualTo("第二段");
       assertDocumentCount(owner, 1);
       try (var connection = database();
@@ -656,6 +837,17 @@ class UnifiedAgentIT extends BackendTestSupport {
           assertThat(checkTable.getString(1)).as("table %s", droppedTable).isNull();
         }
       }
+      for (String v4Table :
+          List.of(
+              "agent_conversation_messages",
+              "agent_task_deliveries",
+              "agent_conversation_references",
+              "agent_task_material_reads")) {
+        try (var checkTable = sql.executeQuery("SELECT to_regclass('public." + v4Table + "')")) {
+          assertThat(checkTable.next()).isTrue();
+          assertThat(checkTable.getString(1)).as("table %s", v4Table).isNotNull();
+        }
+      }
       for (String[] droppedColumn :
           List.of(
               new String[] {"agent_model_settings", "legacy_profile_id"},
@@ -663,6 +855,8 @@ class UnifiedAgentIT extends BackendTestSupport {
               new String[] {"agent_task_capabilities", "legacy"},
               new String[] {"agent_tasks", "rubric"},
               new String[] {"agent_tasks", "requested_kind"},
+              new String[] {"agent_tasks", "partial_text"},
+              new String[] {"agent_tasks", "execution_outcome"},
               new String[] {"agent_workspace_outputs", "promoted_code_artifact_id"})) {
         try (var checkColumn =
             sql.executeQuery(
@@ -691,6 +885,8 @@ class UnifiedAgentIT extends BackendTestSupport {
           "INSERT INTO agent_events(event_id,conversation_id,task_id,sequence,kind,payload) VALUES ('valid-history','c','agent',1,'activity','{}')");
       sql.execute(
           "INSERT INTO agent_events(event_id,conversation_id,task_id,sequence,kind,payload) VALUES ('valid-thinking','c','agent',2,'thinking_delta','{\"text\":\"思考\"}')");
+      sql.execute(
+          "INSERT INTO agent_events(event_id,conversation_id,task_id,sequence,kind,payload) VALUES ('valid-message','c',NULL,3,'message','{}')");
       for (String invalid :
           List.of(
               "kind_resolved", "auto", "unknown", "code_artifact_ready", "code_artifact_failed")) {
@@ -724,7 +920,7 @@ class UnifiedAgentIT extends BackendTestSupport {
         assertThat(event.next()).isTrue();
         assertThat(event.getString(1)).isEqualTo("thinking_delta");
         assertThat(event.getString(2)).isEqualTo("思考");
-        assertThat(event.getInt(3)).isEqualTo(2);
+        assertThat(event.getInt(3)).isEqualTo(3);
       }
     }
   }

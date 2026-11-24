@@ -38,7 +38,7 @@ it('refreshes expanded execution history when the same inactive task receives it
     proposals: [{ id: 'p', status: 'pending' }],
   } as unknown as PersonalTask;
   const view = render(<TaskProgress task={pending} hasText api={api} />);
-  fireEvent.click(getTrigger('已处理 · 30 步 · 7 分 18 秒'));
+  fireEvent.click(getTrigger('已思考 7 分 18 秒 · 30 步'));
   expect(await screen.findByText('待确认', { exact: true })).toBeVisible();
   applied = true;
   view.rerender(
@@ -108,7 +108,7 @@ it('does not call earlier history empty when a continuation has no new attempts 
     executionUsage: { toolCharges: 0, toolAttempts: 0 },
   } as PersonalTask;
   render(<TaskProgress task={continued} hasText />);
-  fireEvent.click(getTrigger('本次处理 · 7 分 18 秒'));
+  fireEvent.click(getTrigger('本次处理 7 分 18 秒'));
   expect(screen.getByText('详细调用记录暂未同步。')).toBeVisible();
   expect(screen.queryByText('尚无工具调用记录。')).not.toBeInTheDocument();
 });
@@ -134,14 +134,16 @@ it('shows tool preparation before dispatch without adding it to executed attempt
   expect(screen.queryByText('prepare_document_artifact', { exact: true })).not.toBeInTheDocument();
 });
 
-it('uses a single animated status with shimmer and keeps counters out of its trigger', () => {
+it('uses a single terracotta breathing dot with shimmer and keeps counters out of its trigger', () => {
   render(<TaskProgress task={task} hasText={false} />);
   const trigger = getTrigger('思考中');
   expect(trigger).toHaveAttribute('aria-expanded', 'false');
   expect(trigger).not.toHaveTextContent('30');
   expect(screen.getByText('思考中')).toHaveClass('kb-text-shimmer');
   expect(screen.queryByText('等待模型响应…')).not.toBeInTheDocument();
-  expect(screen.getByTestId('agent-activity-indicator')).toHaveClass('motion-safe:animate-spin');
+  const indicator = screen.getByTestId('agent-activity-indicator');
+  expect(indicator).toHaveClass('bg-kb-primary', 'motion-safe:animate-pulse');
+  expect(indicator).not.toHaveClass('motion-safe:animate-spin');
   fireEvent.click(trigger);
   expect(trigger).toHaveAttribute('aria-expanded', 'true');
   expect(screen.queryByText(/0 个来源/)).not.toBeInTheDocument();
@@ -156,7 +158,7 @@ it('groups consecutive attempts on the stepper rail, keeps raw names collapsed a
     }),
   );
   render(<TaskProgress task={{ ...task, status: 'blocked', activityEvents: events } as PersonalTask} hasText />);
-  fireEvent.click(getTrigger('已处理 · 30 步 · 7 分 18 秒'));
+  fireEvent.click(getTrigger('已思考 7 分 18 秒 · 30 步'));
   expect(screen.getAllByText('生成图表作品')).toHaveLength(1);
   expect(screen.getByText('× 2')).toBeVisible();
   expect(screen.getByText('工具操作')).toBeVisible();
@@ -178,14 +180,14 @@ it('stops activity animation and shimmer when text streams or a task is blocked'
 it('keeps process records quiet and omits internal implementation explanations', () => {
   const activityEvents = [{ eventId: '1', kind: 'activity', payload: { task: { currentAction: 'search_knowledge' } } }];
   render(<TaskProgress task={{ ...task, status: 'completed', activityEvents } as PersonalTask} hasText />);
-  fireEvent.click(getTrigger('已处理 · 30 步 · 7 分 18 秒'));
+  fireEvent.click(getTrigger('已思考 7 分 18 秒 · 30 步'));
   expect(screen.queryByText(/调用记录不代表执行成功/)).not.toBeInTheDocument();
   expect(screen.queryByText('已调用', { exact: true })).not.toBeInTheDocument();
 });
 
 it('uses elapsed time as the collapsed summary instead of a log heading', () => {
   render(<TaskProgress task={{ ...task, status: 'completed' }} hasText />);
-  const trigger = getTrigger('已处理 · 30 步 · 7 分 18 秒');
+  const trigger = getTrigger('已思考 7 分 18 秒 · 30 步');
   expect(trigger).toHaveAttribute('aria-expanded', 'false');
   expect(screen.queryByText('处理记录')).not.toBeInTheDocument();
   expect(trigger).not.toHaveTextContent('工具');
@@ -308,7 +310,7 @@ it('separates first history failure from empty state and retries with a kit butt
     },
   };
   render(<TaskProgress task={{ ...task, status: 'completed' }} hasText={false} api={api} />);
-  fireEvent.click(getTrigger('已处理 · 30 步 · 7 分 18 秒'));
+  fireEvent.click(getTrigger('已思考 7 分 18 秒 · 30 步'));
   expect(await screen.findByRole('alert')).toHaveTextContent('暂时无法加载执行步骤');
   expect(screen.queryByText('详细调用记录暂未同步。')).not.toBeInTheDocument();
   const retry = screen.getByRole('button', { name: '重试' });
@@ -338,6 +340,7 @@ it('keeps loaded history after earlier page fails and retries that page', async 
   expect(await screen.findByRole('alert')).toHaveTextContent('其余步骤未能加载');
   expect(screen.getByText('已有步骤')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '重试' }));
+  fireEvent.click(await screen.findByText('读取了 2 篇知识库文档'));
   expect(await screen.findByText('更早步骤')).toBeVisible();
   expect(screen.getByText('已有步骤')).toBeVisible();
 });
@@ -381,7 +384,7 @@ it('ignores earlier history resolved after the steps are closed', async () => {
     },
   };
   render(<TaskProgress task={{ ...task, status: 'completed' }} hasText api={api} />);
-  const trigger = getTrigger('已处理 · 30 步 · 7 分 18 秒');
+  const trigger = getTrigger('已思考 7 分 18 秒 · 30 步');
   fireEvent.click(trigger);
   fireEvent.click(await screen.findByRole('button', { name: '加载更早的步骤' }));
   fireEvent.click(trigger);
@@ -445,7 +448,7 @@ it.each(['success', 'failure'] as const)(
       },
     };
     render(<TaskProgress task={{ ...task, status: 'completed' }} hasText api={api} />);
-    const trigger = getTrigger('已处理 · 30 步 · 7 分 18 秒');
+    const trigger = getTrigger('已思考 7 分 18 秒 · 30 步');
     fireEvent.click(trigger);
     fireEvent.click(await screen.findByText('已有步骤'));
     expect(await screen.findByText('正在读取详情…')).toBeVisible();
@@ -473,7 +476,7 @@ it('shows saved message history and loads the next bounded page', async () => {
     messageHistory: { snapshotSequence: 7, items: [{ id: 'm1', text: '第一段历史' }], nextCursor: 'next' },
   } as PersonalTask;
   render(<TaskProgress task={withHistory} hasText api={api} />);
-  fireEvent.click(getTrigger('已处理 · 30 步 · 7 分 18 秒'));
+  fireEvent.click(getTrigger('已思考 7 分 18 秒 · 30 步'));
   expect(await screen.findByText('第一段历史')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '加载更多消息' }));
   expect(await screen.findByText('第二段历史')).toBeVisible();
@@ -498,7 +501,7 @@ it('ignores an old page after the same task changes goal', async () => {
     messageHistory: { snapshotSequence: 7, items: [{ id: 'old', text: '旧目标' }], nextCursor: 'old-cursor' },
   } as PersonalTask;
   const view = render(<TaskProgress task={oldTask} hasText api={api} scope="owner" />);
-  fireEvent.click(getTrigger('已处理 · 30 步 · 7 分 18 秒'));
+  fireEvent.click(getTrigger('已思考 7 分 18 秒 · 30 步'));
   fireEvent.click(await screen.findByRole('button', { name: '加载更多消息' }));
   view.rerender(
     <TaskProgress
@@ -532,7 +535,7 @@ it('keeps loaded messages across a newer snapshot of the same task', async () =>
     messageHistory: { snapshotSequence: 7, items: [{ id: 'm1', text: '首页' }], nextCursor: 'next' },
   } as PersonalTask;
   const view = render(<TaskProgress task={prior} hasText api={api} scope="owner" />);
-  fireEvent.click(getTrigger('已处理 · 30 步 · 7 分 18 秒'));
+  fireEvent.click(getTrigger('已思考 7 分 18 秒 · 30 步'));
   fireEvent.click(await screen.findByRole('button', { name: '加载更多消息' }));
   expect(await screen.findByText('已载入旧页')).toBeVisible();
   view.rerender(
@@ -568,7 +571,7 @@ it('rejects a delayed page from an earlier A scope after A to B to A', async () 
     messageHistory: { snapshotSequence: 7, items: [{ id: 'stable', text: '当前页' }], nextCursor: 'next' },
   } as PersonalTask;
   const view = render(<TaskProgress task={pageTask} hasText api={api} scope="A" />);
-  fireEvent.click(getTrigger('已处理 · 30 步 · 7 分 18 秒'));
+  fireEvent.click(getTrigger('已思考 7 分 18 秒 · 30 步'));
   fireEvent.click(await screen.findByRole('button', { name: '加载更多消息' }));
   view.rerender(<TaskProgress task={pageTask} hasText api={api} scope="B" />);
   view.rerender(<TaskProgress task={pageTask} hasText api={api} scope="A" />);
@@ -638,7 +641,7 @@ it('places actions on the outer trigger header without duplicating stats or Mess
   );
   // Actions sit cleanly on the outer header row even before expanding
   expect(screen.getByRole('button', { name: '查看文件与终端' })).toBeVisible();
-  fireEvent.click(getTrigger('已处理 · 1 个来源 · 25 步 · 7 分 18 秒'));
+  fireEvent.click(getTrigger('已思考 7 分 18 秒 · 参考了 1 份资料 · 25 步'));
   expect(await screen.findByText('draw_arch.py')).toBeVisible();
   expect(screen.getAllByText('先编写绘图脚本，再检查渲染效果。')).toHaveLength(1);
   expect(screen.queryByRole('region', { name: '消息历史' })).not.toBeInTheDocument();
@@ -651,11 +654,11 @@ it('places actions on the outer trigger header without duplicating stats or Mess
   expect(text.indexOf('查看文件与终端')).toBeLessThan(text.indexOf('先编写绘图脚本，再检查渲染效果。'));
   expect(text.indexOf('先编写绘图脚本，再检查渲染效果。')).toBeLessThan(text.indexOf('编写代码文件'));
 
-  fireEvent.click(screen.getByRole('button', { name: '在工作台打开 draw_arch.py' }));
+  fireEvent.click(screen.getByRole('button', { name: '查看文件 draw_arch.py' }));
   expect(onOpenWorkspaceFile).toHaveBeenCalledWith('draw_arch.py');
 });
 
-it('auto-previews ReasoningBlock with shimmer while thinking streams and silently collapses once streaming ends', () => {
+it('shows a bottom-faded streaming thinking preview immediately, expands full reasoning on click, and collapses once streaming ends', () => {
   const streamingTask = {
     ...task,
     status: 'running',
@@ -670,11 +673,17 @@ it('auto-previews ReasoningBlock with shimmer while thinking streams and silentl
   } as unknown as PersonalTask;
 
   const view = render(<TaskProgress task={streamingTask} hasText={false} />);
-  fireEvent.click(getTrigger('思考中'));
+  const preview = document.querySelector('[data-slot="thinking-preview"]') as HTMLButtonElement;
+  expect(preview).toBeInTheDocument();
+  expect(preview).toHaveTextContent('先对比两种架构方案的扩展性。');
+
+  // Clicking the faded preview expands full reasoning inside ReasoningBlock
+  fireEvent.click(preview);
   const reasoningTrigger = document.querySelector('[data-slot="reasoning-trigger"]') as HTMLButtonElement;
   expect(reasoningTrigger).toHaveAttribute('aria-expanded', 'true');
   expect(screen.getByText('正在思考…')).toHaveClass('kb-text-shimmer');
   expect(screen.getByText('先对比两种架构方案的扩展性。')).toBeVisible();
+  expect(document.querySelector('[data-slot="thinking-preview"]')).not.toBeInTheDocument();
 
   // Streaming thinking finishes when answer begins
   view.rerender(<TaskProgress task={streamingTask} hasText />);
@@ -705,7 +714,7 @@ it('hides fallback MessageHistory while executionItems are loading and shows it 
   } as PersonalTask;
 
   render(<TaskProgress task={legacy} hasText api={api} />);
-  fireEvent.click(getTrigger('已处理 · 30 步 · 7 分 18 秒'));
+  fireEvent.click(getTrigger('已思考 7 分 18 秒 · 30 步'));
   expect(screen.getByText('正在读取执行详情…')).toBeVisible();
   expect(screen.queryByText('旧历史任务说明')).not.toBeInTheDocument();
 
@@ -747,30 +756,31 @@ it('omits fallback MessageHistory when live executionItems already exist on an a
   expect(screen.queryByRole('region', { name: '消息历史' })).not.toBeInTheDocument();
 });
 
-it('formats sub-minute durations without 0 分 and omits zero-value segments in collapsed summary', () => {
+it('formats sub-minute durations without 0 分 and summarizes knowledge base docs cleanly', () => {
   render(
     <TaskProgress
       task={
         {
           ...task,
           status: 'completed',
-          activeMillis: 12000,
-          toolCalls: 5,
+          activeMillis: 6000,
+          toolCalls: 4,
           materials: [
-            { id: 'm1', readCharacters: 100 },
-            { id: 'm2', readCharacters: 80 },
+            { id: 'm1', documentId: 'd1', captureId: null, externalSource: null, readCharacters: 100 },
+            { id: 'm2', documentId: 'd2', captureId: null, externalSource: null, readCharacters: 80 },
+            { id: 'm3', documentId: 'd3', captureId: null, externalSource: null, readCharacters: 60 },
           ],
         } as unknown as PersonalTask
       }
       hasText
     />,
   );
-  const trigger = getTrigger('已处理 · 2 个来源 · 5 步 · 12 秒');
+  const trigger = getTrigger('已思考 6 秒 · 检索了 3 篇知识库 · 4 步');
   expect(trigger).toBeVisible();
   expect(trigger.textContent).not.toContain('0 分');
 });
 
-it('auto-collapses steps when answering starts or task completes, and reveals full trace on click', () => {
+it('groups consecutive homogeneous read steps cleanly, auto-collapses on completion, and reveals individual reads on click', () => {
   const makeStep = (index: number, status: 'completed' | 'running' = 'completed') => ({
     eventId: `ev-${index}`,
     sequence: index,
@@ -791,12 +801,12 @@ it('auto-collapses steps when answering starts or task completes, and reveals fu
       },
     },
   });
-  const activityEvents = [makeStep(1), makeStep(2), makeStep(3), makeStep(4), makeStep(5, 'running')];
+  const activityEvents = [makeStep(1), makeStep(2), makeStep(3), makeStep(4, 'running')];
   const runningTask = {
     ...task,
     status: 'running',
     currentAction: 'read_document',
-    toolCalls: 5,
+    toolCalls: 4,
     activeMillis: 4000,
     activityEvents,
   } as unknown as PersonalTask;
@@ -804,28 +814,35 @@ it('auto-collapses steps when answering starts or task completes, and reveals fu
   const view = render(<TaskProgress task={runningTask} hasText={false} />);
   const runningTrigger = getTrigger('读取材料');
   expect(runningTrigger).toHaveAttribute('aria-expanded', 'true');
-  // Shows latest 4 active steps with toggle for earlier steps
-  expect(screen.getByText('步骤 5')).toBeVisible();
-  expect(screen.getByRole('button', { name: '展开更早的 1 步' })).toBeVisible();
+  // 3 consecutive completed reads are grouped; the running 4th step stays visible individually
+  expect(screen.getByText('读取了 3 篇知识库文档')).toBeVisible();
+  expect(screen.getByText('步骤 4')).toBeVisible();
 
   // Auto-collapses once model begins replying so final answer gets visual focus
   view.rerender(<TaskProgress task={{ ...runningTask, currentAction: 'model' } as PersonalTask} hasText />);
   expect(getTrigger('正在回复')).toHaveAttribute('aria-expanded', 'false');
 
-  // Completed state renders compact collapsed summary; clicking expands full trace
+  // Completed state renders compact single-line collapsed summary; clicking expands grouped trace
+  const completedEvents = [makeStep(1), makeStep(2), makeStep(3), makeStep(4, 'completed')];
   view.rerender(
-    <TaskProgress task={{ ...runningTask, status: 'completed', currentAction: 'model' } as PersonalTask} hasText />,
+    <TaskProgress
+      task={{ ...runningTask, status: 'completed', currentAction: 'model', activityEvents: completedEvents } as PersonalTask}
+      hasText
+    />,
   );
   const group = screen.getByRole('group', { name: '执行步骤' });
   expect(group).toHaveAttribute('data-completed-collapsed', 'true');
-  const completedTrigger = getTrigger('已处理 · 5 步 · 4 秒');
+  const completedTrigger = getTrigger('已思考 4 秒 · 4 步');
   expect(completedTrigger).toHaveAttribute('aria-expanded', 'false');
 
   fireEvent.click(completedTrigger);
   expect(completedTrigger).toHaveAttribute('aria-expanded', 'true');
   expect(group).not.toHaveAttribute('data-completed-collapsed');
+  const readGroupTrigger = screen.getByText('读取了 4 篇知识库文档');
+  expect(readGroupTrigger).toBeVisible();
+  fireEvent.click(readGroupTrigger);
   expect(screen.getByText('步骤 1')).toBeVisible();
-  expect(screen.getByText('步骤 5')).toBeVisible();
+  expect(screen.getByText('步骤 4')).toBeVisible();
 });
 
 it('prefers current-epoch executionUsage.activeMillis over cumulative task.activeMillis when provided', () => {
@@ -854,6 +871,6 @@ it('prefers current-epoch executionUsage.activeMillis over cumulative task.activ
   } as unknown as PersonalTask;
 
   render(<TaskProgress task={epochTask} hasText />);
-  expect(getTrigger('本次处理 · 21 步 · 10 分 36 秒')).toBeInTheDocument();
+  expect(getTrigger('本次处理 10 分 36 秒 · 21 步')).toBeInTheDocument();
   expect(screen.queryByText(/26 分 6 秒/)).not.toBeInTheDocument();
 });

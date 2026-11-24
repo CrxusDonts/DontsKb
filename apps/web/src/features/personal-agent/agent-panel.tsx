@@ -9,7 +9,7 @@ import {
 import { Sheet, SheetContent, SheetTitle } from '@dontskb/ui/kit/sheet';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useNavigate } from '@tanstack/react-router';
-import { ChevronDown, Maximize2, Plus, X } from 'lucide-react';
+import { Check, ChevronDown, Maximize2, Plus, X } from 'lucide-react';
 import { lazy, type ReactNode, Suspense } from 'react';
 import { isImeComposing } from '../../ui/ime';
 import type { AgentConversationProps } from './conversation/agent-conversation';
@@ -54,18 +54,18 @@ export function AgentPanel({
         data-agent-panel
         className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-kb-panel text-kb-fg"
       >
-        <header className="flex h-[44px] shrink-0 items-center gap-1 border-b border-kb-line bg-kb-panel px-2.5">
+        <header className="flex h-[44px] shrink-0 items-center gap-0.5 border-b border-kb-line bg-kb-panel px-2.5">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
-                className="h-7 min-w-0 flex-1 justify-start rounded-kb-menu-item px-2 text-[13px] font-medium text-kb-fg hover:bg-kb-hover"
+                className="h-7 min-w-0 flex-1 justify-start gap-1 rounded-kb-menu-item px-2 text-[13px] font-medium text-kb-fg hover:bg-kb-hover"
               >
                 <span className="truncate">{agent.snapshot?.conversation.title ?? 'Agent'}</span>
-                <ChevronDown className="size-3.5 text-kb-fg-muted" aria-hidden />
+                <ChevronDown className="size-3.5 shrink-0 text-kb-fg-muted" aria-hidden />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start">
+            <DropdownMenuContent align="start" className="max-w-64">
               <DropdownMenuItem onSelect={() => agent.select(null)}>
                 <Plus aria-hidden />
                 新对话
@@ -73,14 +73,25 @@ export function AgentPanel({
               {(agent.list.data?.length ?? 0) > 0 && <DropdownMenuSeparator />}
               {agent.list.data?.slice(0, 10).map(c => (
                 <DropdownMenuItem key={c.id} onSelect={() => agent.select(c.id)}>
-                  {c.title}
+                  <span className="min-w-0 flex-1 truncate">{c.title}</span>
+                  {c.id === agent.conversationId && <Check aria-hidden className="ml-2 size-3.5 text-kb-primary" />}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
           {headerAccessory}
+          <Tooltip content="新对话">
+            <IconButton
+              size="sm"
+              label="新对话"
+              icon={<Plus aria-hidden />}
+              disabled={agent.busy}
+              onClick={() => agent.select(null)}
+            />
+          </Tooltip>
           <Tooltip content="展开为完整页">
             <IconButton
+              size="sm"
               label="展开为完整页"
               icon={<Maximize2 aria-hidden />}
               onClick={() => {
@@ -97,7 +108,7 @@ export function AgentPanel({
             />
           </Tooltip>
           <Tooltip content="关闭 Agent" shortcut="⌘J">
-            <IconButton label="关闭 Agent" icon={<X aria-hidden />} onClick={onClose} />
+            <IconButton size="sm" label="关闭 Agent" icon={<X aria-hidden />} onClick={onClose} />
           </Tooltip>
         </header>
         <Suspense fallback={<AgentRouteLoading />}>

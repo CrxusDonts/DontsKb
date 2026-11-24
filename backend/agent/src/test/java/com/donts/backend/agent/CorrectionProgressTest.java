@@ -3,7 +3,7 @@ package com.donts.backend.agent;
 import static org.assertj.core.api.Assertions.*;
 
 import com.donts.backend.agent.application.task.CorrectionProgress;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.policy.port.CorrectionProgressStore;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import java.util.*;
@@ -18,8 +18,9 @@ class CorrectionProgressTest {
       Map<String, Integer> counts = new HashMap<>();
       Map<String, Integer> attempts = new HashMap<>();
 
+      @Override
       public int observe(
-          ExecutionLease lease,
+          RunLease lease,
           String kind,
           String id,
           String source,
@@ -36,12 +37,16 @@ class CorrectionProgressTest {
     }
     TaskFence fence =
         new TaskFence() {
-          public <T> T fenced(ExecutionLease lease, Supplier<T> work) {
+          @Override
+          public <T> T fenced(RunLease lease, Supplier<T> work) {
             return work.get();
           }
+
+          @Override
+          public void assertActive(RunLease lease) {}
         };
     var progress = new CorrectionProgress(new Store(), fence);
-    var lease = ExecutionLease.builder().taskId("task").goalRevision(1).runId("one").build();
+    var lease = RunLease.builder().taskId("task").goalRevision(1).runId("one").build();
     assertThat(
             progress.observe(
                 lease, "document", "candidate", "a".repeat(64), "b".repeat(64), "version-1"))

@@ -1,13 +1,39 @@
+import { Badge } from '@dontskb/ui/kit/badge';
 import { IconButton } from '@dontskb/ui/kit/button';
+import { cn } from '@dontskb/ui/kit/cn';
+import { Segmented } from '@dontskb/ui/kit/segmented';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dontskb/ui/kit/tabs';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
-import { LoaderCircle, LocateFixed, PanelRightClose } from 'lucide-react';
+import {
+  Code2,
+  File,
+  FileCode2,
+  FilePenLine,
+  FileSpreadsheet,
+  FileText,
+  Globe,
+  Image as ImageIcon,
+  Layers,
+  LocateFixed,
+  Terminal,
+  X,
+} from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { formatAssetSize } from '../../../ui/format-bytes';
 import type { PersonalAgentApi } from '../personal-agent-api';
-import { FilesTerminalTab } from './files-terminal-tab';
-import { InputsTab } from './inputs-tab';
+import { FilesTab, matchWorkspaceFile, TerminalTab } from './files-terminal-tab';
+import { OutputActionBar } from './output-action-bar';
 import { OutputsTab } from './outputs-tab';
-import type { WorkspaceOutputItem, WorkspaceSelection, WorkspaceTab, WorkspaceTaskData } from './workspace-types';
+import { detectPreviewKind, supportsPreviewSourceToggle } from './previewers/file-loader';
+import type { PreviewLoadedPayload } from './previewers/preview-router';
+import type {
+  ArtifactViewMode,
+  WorkspaceOutputItem,
+  WorkspaceSelection,
+  WorkspaceTab,
+  WorkspaceTaskData,
+} from './workspace-types';
 
 const sandboxPillLabels: Record<string, string> = {
   creating: '启动沙箱中',
@@ -17,6 +43,27 @@ const sandboxPillLabels: Record<string, string> = {
   failed: '沙箱失败',
   unknown: '状态待核实',
 };
+
+const proposalStatusLabels: Record<string, string> = {
+  pending: '待确认',
+  applied: '已应用',
+  rejected: '已拒绝',
+  expired: '已过期',
+  conflicted: '冲突',
+  executing: '执行中',
+  unknown: '待核实',
+  cancelled: '已拒绝',
+};
+
+function itemIconForFile(fileName: string, contentType?: string | null) {
+  const kind = detectPreviewKind(fileName, contentType);
+  if (kind === 'html') return Globe;
+  if (kind === 'image' || kind === 'svg') return ImageIcon;
+  if (kind === 'csv') return FileSpreadsheet;
+  if (kind === 'markdown') return FileText;
+  if (kind === 'code') return FileCode2;
+  return Code2;
+}
 
 export interface WorkspacePaneProps {
   tasks: WorkspaceTaskData[];
@@ -35,6 +82,7 @@ export interface WorkspacePaneProps {
   internetEnabled?: boolean | undefined;
   readMaterial?: PersonalAgentApi['material'] | undefined;
   onArticleAction?: ((mode: 'create' | 'insert', output: WorkspaceOutputItem) => void) | undefined;
+  onModifyOutput?: ((output: WorkspaceOutputItem, rework?: boolean) => void) | undefined;
 }
 
 export function WorkspacePane({
@@ -54,96 +102,411 @@ export function WorkspacePane({
   internetEnabled,
   readMaterial,
   onArticleAction,
+  onModifyOutput,
 }: WorkspacePaneProps) {
+  const [viewMode, setViewMode] = useState<ArtifactViewMode>('preview');
+  const [loadedOutput, setLoadedOutput] = useState<{ id: string; payload: PreviewLoadedPayload | null }>({
+    id: '',
+    payload: null,
+  });
+  const [loadedFile, setLoadedFile] = useState<{ key: string; payload: PreviewLoadedPayload | null }>({
+    key: '',
+    payload: null,
+  });
+
   const current =
     (selectedTaskId ? tasks.find(task => task.taskId === selectedTaskId) : undefined) ?? tasks.at(-1) ?? null;
 
-  const docProposalCount =
-    current?.proposals.filter(item => item.kind === 'document_edit' || item.kind === 'document_create').length ?? 0;
-  const outputCount = (current?.outputs.length ?? 0) + docProposalCount;
-  const inputCount = (current?.inputAssets.length ?? 0) + (current?.materials.length ?? 0);
-  const workspaceFileCount = current?.files.length ?? 0;
-  const sourceFileCount = current?.files.filter(file => file.role === 'source').length ?? 0;
+  const outputs = current?.outputs ?? [];
+  const docProposals = useMemo(
+    () =>
+      (current?.proposals ?? []).filter(item => item.kind === 'document_edit' || item.kind === 'document_create'),
+    [current?.proposals],
+  );
+  const files = current?.files ?? [];
+  const materials = current?.materials ?? [];
+  const commands = current?.commands ?? [];
+
+  const outputCount = outputs.length + docProposals.length;
+  const fileItemCount = files.length + materials.length;
+  const commandCount = commands.length;
+  const workspaceFileCount = files.length;
+  const sourceFileCount = files.filter(file => file.role === 'source').length;
   const running = current?.status === 'running' || current?.status === 'stopping';
   const sandboxStatus = current?.sandbox?.status;
   const sandboxLabel = sandboxStatus ? sandboxPillLabels[sandboxStatus] : undefined;
   const networkAllowed = current?.sandbox?.allowInternet ?? internetEnabled;
 
+  const showingReview = !!activeReviewProposalId;
+
+  const visibleTabs = useMemo(() => {
+    const list: { value: WorkspaceTab; label: string }[] = [];
+    const hasOutputsSection = outputCount > 0 || showingReview;
+    const hasFilesSection = fileItemCount > 0 || activeTab === 'files';
+    const hasTerminalSection =
+      commandCount > 0 ||
+      activeTab === 'terminal' ||
+      (sandboxStatus !== undefined && sandboxStatus !== 'not_started' && !hasOutputsSection && !hasFilesSection);
+
+    if (hasOutputsSection || (!hasFilesSection && !hasTerminalSection)) {
+      const label =
+        outputs.length === 0 && docProposals.length > 0
+          ? `审阅 (${docProposals.length})`
+          : `产物${outputCount > 0 ? ` (${outputCount})` : ''}`;
+      list.push({ value: 'outputs', label });
+    }
+    if (hasFilesSection) {
+      list.push({ value: 'files', label: `文件${fileItemCount > 0 ? ` (${fileItemCount})` : ''}` });
+    }
+    if (hasTerminalSection) {
+      list.push({ value: 'terminal', label: `终端${commandCount > 0 ? ` (${commandCount})` : ''}` });
+    }
+    return list;
+  }, [
+    outputCount,
+    showingReview,
+    fileItemCount,
+    commandCount,
+    activeTab,
+    sandboxStatus,
+    outputs.length,
+    docProposals.length,
+  ]);
+
+  const effectiveTab: WorkspaceTab = visibleTabs.some(tab => tab.value === activeTab)
+    ? activeTab
+    : (visibleTabs[0]?.value ?? 'outputs');
+
+  const selectedOutput =
+    selection?.kind === 'output'
+      ? (outputs.find(item => item.id === selection.id) ?? outputs[0] ?? null)
+      : !showingReview
+        ? (outputs[0] ?? null)
+        : null;
+
+  const activeProposal = activeReviewProposalId
+    ? docProposals.find(item => item.id === activeReviewProposalId) ?? null
+    : null;
+
+  const selectedMaterial =
+    effectiveTab === 'files'
+      ? selection?.kind === 'material'
+        ? (materials.find(item => item.id === selection.id) ?? null)
+        : files.length === 0
+          ? (materials[0] ?? null)
+          : null
+      : null;
+
+  const selectedFile =
+    effectiveTab === 'files' && !selectedMaterial
+      ? (matchWorkspaceFile(files, selection?.kind === 'file' ? selection.path : undefined) ?? files[0] ?? null)
+      : null;
+
+  const activeItemKey = showingReview
+    ? `review:${activeReviewProposalId}`
+    : effectiveTab === 'outputs'
+      ? `output:${selectedOutput?.id ?? ''}`
+      : effectiveTab === 'files'
+        ? selectedMaterial
+          ? `material:${selectedMaterial.id}`
+          : `file:${selectedFile?.path ?? ''}`
+        : 'terminal';
+
+  useEffect(() => {
+    setViewMode('preview');
+  }, [activeItemKey]);
+
+  const canToggleMode = showingReview
+    ? false
+    : effectiveTab === 'outputs' && selectedOutput
+      ? supportsPreviewSourceToggle(selectedOutput.fileName, selectedOutput.contentType)
+      : effectiveTab === 'files' && selectedFile?.assetId
+        ? supportsPreviewSourceToggle(selectedFile.fileName, selectedFile.contentType)
+        : false;
+
+  const sectionAriaLabel = showingReview
+    ? '变更审阅'
+    : effectiveTab === 'outputs'
+      ? '产物预览'
+      : '文件与终端';
+
+  const HeaderIcon = showingReview
+    ? FilePenLine
+    : effectiveTab === 'outputs'
+      ? selectedOutput
+        ? itemIconForFile(selectedOutput.fileName, selectedOutput.contentType)
+        : Layers
+      : effectiveTab === 'files'
+        ? selectedFile
+          ? itemIconForFile(selectedFile.fileName, selectedFile.contentType)
+          : File
+        : Terminal;
+
+  const headerTitle = showingReview
+    ? activeProposal?.summary || '变更审阅'
+    : effectiveTab === 'outputs'
+      ? selectedOutput?.title || selectedOutput?.fileName || (docProposals.length > 0 ? '变更审阅' : '产物预览')
+      : effectiveTab === 'files'
+        ? selectedMaterial?.title || selectedFile?.fileName || '文件'
+        : '终端输出';
+
+  const headerTitleTooltip = showingReview
+    ? headerTitle
+    : effectiveTab === 'outputs'
+      ? selectedOutput?.workspacePath || headerTitle
+      : effectiveTab === 'files'
+        ? selectedFile?.path || headerTitle
+        : headerTitle;
+
+  const headerSize =
+    !showingReview && effectiveTab === 'outputs' && selectedOutput
+      ? formatAssetSize(selectedOutput.size)
+      : !showingReview && effectiveTab === 'files' && selectedFile
+        ? formatAssetSize(selectedFile.size)
+        : null;
+
+  const showOutputSwitcher = effectiveTab === 'outputs' && outputCount > 1;
+  const showTabsRow = visibleTabs.length > 1;
+  const showTaskSwitcher = tasks.length >= 2 && !!current?.taskId;
+  const showContextStrip = showTabsRow || showOutputSwitcher || showTaskSwitcher;
+
+  const downloadableFile =
+    !showingReview && effectiveTab === 'files' && selectedFile?.assetId
+      ? {
+          id: `file:${selectedFile.path}`,
+          assetId: selectedFile.assetId,
+          fileName: selectedFile.fileName,
+          contentType: selectedFile.contentType || 'application/octet-stream',
+          size: selectedFile.size,
+          sha256: selectedFile.sha256,
+          workspacePath: selectedFile.path,
+        }
+      : null;
+
   return (
     <TooltipProvider>
       <section
-        aria-label="任务工作台"
+        aria-label={sectionAriaLabel}
         data-agent-workspace-pane
-        className="flex h-full min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden bg-kb-panel text-kb-fg"
+        className="@container flex h-full min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden bg-kb-panel text-kb-fg"
       >
         <Tabs
-          value={activeTab}
+          value={effectiveTab}
           onValueChange={value => onTabChange(value as WorkspaceTab)}
           className="flex min-h-0 min-w-0 w-full flex-1 flex-col gap-0"
         >
-          <header className="shrink-0 border-b border-kb-line bg-kb-panel">
-            <div className="flex min-h-[44px] min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-3">
-              <TabsList aria-label="工作台视图" variant="underline" className="h-[44px] shrink-0 border-b-0">
-                <TabsTrigger value="outputs" className="h-full px-2.5 text-xs">
-                  产物{outputCount > 0 ? ` (${outputCount})` : ''}
-                </TabsTrigger>
-                <TabsTrigger value="inputs" className="h-full px-2.5 text-xs">
-                  输入{inputCount > 0 ? ` (${inputCount})` : ''}
-                </TabsTrigger>
-                <TabsTrigger value="files" className="h-full px-2.5 text-xs">
-                  文件与终端
-                </TabsTrigger>
-              </TabsList>
+          {/* Level 1: Primary 44px object header */}
+          <header className="flex h-[44px] min-w-0 shrink-0 items-center justify-between gap-2 border-b border-kb-line bg-kb-panel px-3">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <span
+                aria-hidden
+                className={cn(
+                  'inline-flex size-6 shrink-0 items-center justify-center rounded-kb-menu-item',
+                  showingReview ? 'bg-kb-tint text-kb-primary' : 'bg-kb-sidebar text-kb-fg-muted',
+                )}
+              >
+                <HeaderIcon className="size-3.5" />
+              </span>
+              <span className="min-w-0 truncate text-[13px] font-medium text-kb-fg" title={headerTitleTooltip}>
+                {headerTitle}
+              </span>
+              {!showingReview && effectiveTab === 'outputs' && selectedOutput && typeof selectedOutput.version === 'number' && selectedOutput.version >= 1 && (
+                <Badge className="shrink-0 tabular-nums" tone="neutral">
+                  v{selectedOutput.version}
+                </Badge>
+              )}
+              {!showingReview && effectiveTab === 'outputs' && selectedOutput?.deliveryStatus === 'draft' && (
+                <Badge className="shrink-0" tone="warning">
+                  草稿
+                </Badge>
+              )}
+              {showingReview && activeProposal && (
+                <Badge
+                  className="shrink-0"
+                  tone={
+                    activeProposal.status === 'pending'
+                      ? 'warning'
+                      : activeProposal.status === 'applied'
+                        ? 'success'
+                        : 'neutral'
+                  }
+                >
+                  {proposalStatusLabels[activeProposal.status] ?? activeProposal.status}
+                </Badge>
+              )}
+              {headerSize && (
+                <span className="hidden shrink-0 text-[11.5px] tabular-nums text-kb-fg-faint @[460px]:inline">
+                  {headerSize}
+                </span>
+              )}
+              {running && (
+                <span
+                  role="status"
+                  aria-label="执行中"
+                  className="inline-flex shrink-0 items-center gap-1 text-[11.5px] text-kb-primary"
+                >
+                  <span aria-hidden className="size-1.5 rounded-full bg-kb-primary motion-safe:animate-pulse" />
+                  <span className="hidden @[560px]:inline">执行中</span>
+                </span>
+              )}
+            </div>
 
-              <div className="ml-auto flex min-w-0 shrink-0 items-center gap-1.5 py-1.5">
-                {running && (
-                  <span role="status" className="inline-flex shrink-0 items-center gap-1.5 text-xs text-kb-primary">
-                    <span aria-hidden className="size-1.5 rounded-full bg-kb-primary motion-safe:animate-pulse" />
-                    <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />
-                    <span className="hidden xl:inline">执行中</span>
-                  </span>
-                )}
-                {tasks.length >= 2 && current && current.taskId && (
-                  <>
-                    <Select value={current.taskId} onValueChange={onSelectTask}>
-                      <SelectTrigger
-                        aria-label="切换任务"
-                        size="sm"
-                        className="h-7 min-w-0 max-w-44 gap-1.5 rounded-kb-menu-item bg-kb-surface px-2.5 text-xs [&>[data-slot=select-value]]:block [&>[data-slot=select-value]]:min-w-0 [&>[data-slot=select-value]]:truncate"
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent align="end" className="max-w-80">
-                        {tasks
-                          .filter(task => !!task.taskId)
-                          .map((task, idx) => {
-                            const summary = (task.goal ?? '').trim();
-                            return (
-                              <SelectItem key={task.taskId} value={task.taskId} title={summary}>
-                                #{idx + 1} {summary.length > 44 ? `${summary.slice(0, 44)}…` : summary || '未命名任务'}
-                              </SelectItem>
-                            );
-                          })}
-                      </SelectContent>
-                    </Select>
-                    {onLocateTask && (
-                      <Tooltip content="定位到对话">
-                        <IconButton
-                          size="sm"
-                          label="定位到对话"
-                          icon={<LocateFixed aria-hidden />}
-                          onClick={() => onLocateTask(current.taskId)}
-                        />
-                      </Tooltip>
-                    )}
-                  </>
-                )}
-                <Tooltip content="收起工作台">
-                  <IconButton size="sm" label="收起工作台" icon={<PanelRightClose aria-hidden />} onClick={onClose} />
-                </Tooltip>
+            {canToggleMode && (
+              <div className="shrink-0">
+                <Segmented
+                  aria-label="预览模式"
+                  size="sm"
+                  value={viewMode}
+                  onValueChange={setViewMode}
+                  options={[
+                    { value: 'preview', label: '预览' },
+                    { value: 'source', label: '源码' },
+                  ]}
+                />
               </div>
+            )}
+
+            <div className="flex shrink-0 items-center gap-1">
+              {!showingReview && effectiveTab === 'outputs' && selectedOutput && (
+                <OutputActionBar
+                  output={selectedOutput}
+                  loaded={loadedOutput.id === selectedOutput.id ? loadedOutput.payload : null}
+                  onArticleAction={onArticleAction}
+                  onModifyOutput={onModifyOutput}
+                />
+              )}
+              {downloadableFile && (
+                <OutputActionBar
+                  output={downloadableFile}
+                  loaded={loadedFile.key === selectedFile?.path ? loadedFile.payload : null}
+                />
+              )}
+              <Tooltip content="关闭">
+                <IconButton size="sm" label="关闭" icon={<X aria-hidden />} onClick={onClose} />
+              </Tooltip>
             </div>
           </header>
+
+          {/* Level 2: Slim 36px secondary context strip (ONLY rendered when needed) */}
+          {showContextStrip && (
+            <div
+              data-canvas-context-strip
+              className="flex min-h-[36px] min-w-0 shrink-0 items-center gap-2 border-b border-kb-line bg-kb-sidebar/60 px-3"
+            >
+              {showTabsRow && (
+                <TabsList aria-label="右侧视图" variant="underline" className="h-[36px] shrink-0 border-b-0">
+                  {visibleTabs.map(tab => (
+                    <TabsTrigger key={tab.value} value={tab.value} className="h-full px-2 text-xs">
+                      {tab.label}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              )}
+
+              {showOutputSwitcher && (
+                <div
+                  role="tablist"
+                  aria-label="产物列表"
+                  className={cn(
+                    'flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-1',
+                    showTabsRow && 'justify-end',
+                  )}
+                >
+                  {docProposals.map(proposal => {
+                    const active =
+                      activeReviewProposalId === proposal.id ||
+                      (selection?.kind === 'proposal' && selection.id === proposal.id);
+                    return (
+                      <button
+                        key={`proposal:${proposal.id}`}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => {
+                          onSelectItem({ kind: 'proposal', id: proposal.id });
+                          onOpenProposalReview?.(proposal.id);
+                        }}
+                        className={cn(
+                          'inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-kb-menu-item border px-2 text-[11.5px] transition-colors pointer-coarse:min-h-10',
+                          active
+                            ? 'border-kb-primary/30 bg-kb-tint font-medium text-kb-tint-fg'
+                            : 'border-kb-line bg-kb-surface text-kb-fg-muted hover:border-kb-line-strong hover:text-kb-fg',
+                        )}
+                      >
+                        <FilePenLine aria-hidden className="size-3 shrink-0" />
+                        <span className="max-w-36 truncate">{proposal.summary || '文章提案'}</span>
+                      </button>
+                    );
+                  })}
+                  {outputs.map(output => {
+                    const Icon = itemIconForFile(output.fileName, output.contentType);
+                    const active = !showingReview && selectedOutput?.id === output.id;
+                    return (
+                      <button
+                        key={`output:${output.id}`}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => onSelectItem({ kind: 'output', id: output.id })}
+                        className={cn(
+                          'inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-kb-menu-item border px-2 text-[11.5px] transition-colors pointer-coarse:min-h-10',
+                          active
+                            ? 'border-kb-primary/30 bg-kb-tint font-medium text-kb-tint-fg'
+                            : 'border-kb-line bg-kb-surface text-kb-fg-muted hover:border-kb-line-strong hover:text-kb-fg',
+                        )}
+                      >
+                        <Icon aria-hidden className="size-3 shrink-0" />
+                        <span className="max-w-36 truncate">{output.title || output.fileName}</span>
+                        {typeof output.version === 'number' && output.version > 1 && (
+                          <span className="shrink-0 text-[10.5px] tabular-nums opacity-75">v{output.version}</span>
+                        )}
+                        {output.deliveryStatus === 'draft' && (
+                          <span className="shrink-0 text-[10.5px] text-kb-warning">草稿</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {showTaskSwitcher && current && (
+                <div className="ml-auto flex shrink-0 items-center gap-1 py-1">
+                  <Select value={current.taskId} onValueChange={onSelectTask}>
+                    <SelectTrigger
+                      aria-label="切换任务"
+                      size="sm"
+                      className="h-6 min-w-0 max-w-36 gap-1 rounded-kb-menu-item bg-kb-surface px-2 text-[11.5px] [&>[data-slot=select-value]]:block [&>[data-slot=select-value]]:min-w-0 [&>[data-slot=select-value]]:truncate"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent align="end" className="max-w-80">
+                      {tasks
+                        .filter(task => !!task.taskId)
+                        .map((task, idx) => {
+                          const summary = (task.goal ?? '').trim();
+                          return (
+                            <SelectItem key={task.taskId} value={task.taskId} title={summary}>
+                              #{idx + 1} {summary.length > 44 ? `${summary.slice(0, 44)}…` : summary || '未命名任务'}
+                            </SelectItem>
+                          );
+                        })}
+                    </SelectContent>
+                  </Select>
+                  {onLocateTask && (
+                    <Tooltip content="定位到对话">
+                      <IconButton
+                        size="sm"
+                        className="size-6 [&_svg]:size-3.5"
+                        label="定位到对话"
+                        icon={<LocateFixed aria-hidden />}
+                        onClick={() => onLocateTask(current.taskId)}
+                      />
+                    </Tooltip>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           <TabsContent
             value="outputs"
@@ -151,29 +514,17 @@ export function WorkspacePane({
             className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden data-[state=inactive]:hidden"
           >
             <OutputsTab
-              outputs={current?.outputs ?? []}
-              proposals={current?.proposals ?? []}
-              selection={selection}
-              activeReviewProposalId={activeReviewProposalId}
+              selectedOutput={selectedOutput}
+              docProposals={docProposals}
+              showingReview={showingReview}
               reviewPortalRef={reviewPortalRef}
-              onSelect={onSelectItem}
+              viewMode={viewMode}
+              onViewModeChange={setViewMode}
+              onLoaded={(id, payload) => setLoadedOutput({ id, payload })}
               onOpenProposalReview={onOpenProposalReview}
               onOpenFilesTab={() => onTabChange('files')}
               workspaceFileCount={workspaceFileCount}
               sourceFileCount={sourceFileCount}
-              onArticleAction={onArticleAction}
-            />
-          </TabsContent>
-
-          <TabsContent
-            value="inputs"
-            className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden data-[state=inactive]:hidden"
-          >
-            <InputsTab
-              taskId={current?.taskId ?? ''}
-              inputAssets={current?.inputAssets ?? []}
-              materials={current?.materials ?? []}
-              readMaterial={readMaterial}
             />
           </TabsContent>
 
@@ -181,15 +532,32 @@ export function WorkspacePane({
             value="files"
             className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden data-[state=inactive]:hidden"
           >
-            <FilesTerminalTab
-              files={current?.files ?? []}
-              commands={current?.commands ?? []}
+            <FilesTab
+              taskId={current?.taskId ?? ''}
+              files={files}
+              materials={materials}
+              loading={loadingWorkspace}
+              selectedFilePath={selection?.kind === 'file' ? selection.path : undefined}
+              selectedMaterialId={selection?.kind === 'material' ? selection.id : undefined}
+              onSelectFile={path => onSelectItem({ kind: 'file', path })}
+              onSelectMaterial={id => onSelectItem({ kind: 'material', id })}
+              readMaterial={readMaterial}
+              viewMode={viewMode}
+              onViewModeChange={setViewMode}
+              onLoaded={(key, payload) => setLoadedFile({ key, payload })}
+            />
+          </TabsContent>
+
+          <TabsContent
+            value="terminal"
+            className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden data-[state=inactive]:hidden"
+          >
+            <TerminalTab
+              commands={commands}
               loading={loadingWorkspace}
               sandboxStatus={sandboxStatus}
               sandboxLabel={sandboxLabel}
               networkAllowed={networkAllowed}
-              selectedFilePath={selection?.kind === 'file' ? selection.path : undefined}
-              onSelectFile={path => onSelectItem({ kind: 'file', path })}
             />
           </TabsContent>
         </Tabs>

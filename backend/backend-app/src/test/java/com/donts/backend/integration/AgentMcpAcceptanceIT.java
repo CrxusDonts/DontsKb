@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
+import com.donts.backend.agent.application.task.dto.EnqueueTaskCommand;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
-import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.json.JsonUtils;
@@ -23,7 +25,6 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.HexFormat;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -41,6 +42,7 @@ import reactor.core.publisher.Mono;
     properties = {"backend.agent.worker-enabled=false", "backend.asset.enabled=false"})
 class AgentMcpAcceptanceIT {
   @Autowired TaskStore tasks;
+  @Autowired ConversationStore conversations;
   @Autowired com.donts.backend.agent.application.model.ModelProfiles modelProfiles;
   @Autowired McpConnectionStore connections;
   @Autowired McpTools tools;
@@ -204,9 +206,15 @@ class AgentMcpAcceptanceIT {
     }
   }
 
-  private com.donts.backend.agent.application.task.dto.ExecutionLease lease() {
-    String c = tasks.createConversation(owner, op()).id();
-    tasks.enqueue(session, c, op(), "MCP test", TaskKind.AGENT, List.of());
+  private RunLease lease() {
+    String c = conversations.createConversation(owner, op()).id();
+    tasks.enqueue(
+        EnqueueTaskCommand.builder()
+            .session(session)
+            .conversationId(c)
+            .operationId(op())
+            .goal("MCP test")
+            .build());
     return tasks.claim().orElseThrow();
   }
 }

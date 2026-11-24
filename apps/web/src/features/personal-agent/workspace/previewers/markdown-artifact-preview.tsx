@@ -3,6 +3,7 @@ import { type ComponentProps, type ReactNode, useState } from 'react';
 import Markdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { readableParagraphs } from '../../../../ui/readable-paragraphs';
+import type { ArtifactViewMode } from '../workspace-types';
 import { CodeTextPreview } from './code-text-preview';
 import { truncatePreviewText } from './file-loader';
 
@@ -22,39 +23,54 @@ export function MarkdownArtifactPreview({
   text,
   fileName,
   headerMeta,
+  viewMode,
+  onViewModeChange,
 }: {
   text: string;
   fileName: string;
   headerMeta?: ReactNode;
+  viewMode?: ArtifactViewMode | undefined;
+  onViewModeChange?: ((mode: ArtifactViewMode) => void) | undefined;
 }) {
-  const [mode, setMode] = useState<'rendered' | 'source'>('rendered');
+  const [internalMode, setInternalMode] = useState<'rendered' | 'source'>('rendered');
+  const isControlled = viewMode !== undefined;
+  const mode: 'rendered' | 'source' = isControlled ? (viewMode === 'source' ? 'source' : 'rendered') : internalMode;
+  const setMode = (next: 'rendered' | 'source') => {
+    if (!isControlled) setInternalMode(next);
+    onViewModeChange?.(next === 'source' ? 'source' : 'preview');
+  };
   const { slice, truncated } = truncatePreviewText(text);
+  const showTopBar = !isControlled || !!headerMeta || truncated;
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2.5">
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-        <div className="flex min-w-0 flex-1 items-center gap-2 text-xs text-kb-fg-muted">
-          {headerMeta}
-          {truncated && <span className="shrink-0 text-kb-fg-faint">内容较长，仅预览前半部分</span>}
+      {showTopBar && (
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2 text-xs text-kb-fg-muted">
+            {headerMeta}
+            {truncated && <span className="shrink-0 text-kb-fg-faint">内容较长，仅预览前半部分</span>}
+          </div>
+          {!isControlled && (
+            <div className="shrink-0">
+              <Segmented
+                aria-label="Markdown 显示方式"
+                size="sm"
+                value={mode}
+                onValueChange={setMode}
+                options={[
+                  { value: 'rendered', label: '阅读' },
+                  { value: 'source', label: '源码' },
+                ]}
+              />
+            </div>
+          )}
         </div>
-        <div className="shrink-0">
-          <Segmented
-            aria-label="Markdown 显示方式"
-            size="sm"
-            value={mode}
-            onValueChange={setMode}
-            options={[
-              { value: 'rendered', label: '阅读' },
-              { value: 'source', label: '源码' },
-            ]}
-          />
-        </div>
-      </div>
+      )}
 
       {mode === 'rendered' ? (
         <div
           aria-label={`Markdown 预览 ${fileName}`}
-          className="min-h-0 min-w-0 flex-1 overflow-auto rounded-kb-control border border-kb-line bg-kb-surface px-5 py-4 text-[14px] leading-7 text-kb-fg [&_p]:my-3 [&_h1]:mb-3 [&_h1]:mt-1 [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:mt-5 [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:mt-4 [&_h3]:text-base [&_h3]:font-semibold [&_ul]:my-3 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5 [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:space-y-1 [&_ol]:pl-5 [&_blockquote]:border-l-2 [&_blockquote]:border-kb-line [&_blockquote]:pl-3.5 [&_blockquote]:text-kb-fg-muted [&_pre]:overflow-x-auto [&_pre]:rounded-kb-control [&_pre]:bg-kb-code-bg [&_pre]:p-3.5 [&_pre]:text-xs [&_pre]:text-kb-code-fg [&_code]:rounded [&_code]:bg-kb-subtle [&_code]:px-1 [&_code]:font-mono [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_table]:block [&_table]:overflow-x-auto [&_td]:border [&_td]:border-kb-line [&_td]:px-2.5 [&_td]:py-1.5 [&_th]:border [&_th]:border-kb-line [&_th]:bg-kb-sidebar [&_th]:px-2.5 [&_th]:py-1.5 [&_a]:text-kb-primary [&_a]:underline"
+          className="min-h-0 min-w-0 flex-1 overflow-auto rounded-kb-surface border border-kb-line bg-kb-surface px-6 py-5 text-[14.5px] leading-7 text-kb-fg shadow-kb-surface [&_p]:my-3 [&_h1]:mb-3 [&_h1]:mt-1 [&_h1]:font-kb-serif [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:mt-5 [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:mt-4 [&_h3]:text-base [&_h3]:font-semibold [&_ul]:my-3 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5 [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:space-y-1 [&_ol]:pl-5 [&_blockquote]:border-l-2 [&_blockquote]:border-kb-line-strong [&_blockquote]:pl-3.5 [&_blockquote]:text-kb-fg-muted [&_pre]:overflow-x-auto [&_pre]:rounded-kb-control [&_pre]:bg-kb-code-bg [&_pre]:p-3.5 [&_pre]:text-xs [&_pre]:text-kb-code-fg [&_code]:rounded [&_code]:bg-kb-subtle [&_code]:px-1 [&_code]:font-mono [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_table]:block [&_table]:overflow-x-auto [&_td]:border [&_td]:border-kb-line [&_td]:px-2.5 [&_td]:py-1.5 [&_th]:border [&_th]:border-kb-line [&_th]:bg-kb-sidebar [&_th]:px-2.5 [&_th]:py-1.5 [&_a]:text-kb-primary [&_a]:underline"
         >
           <Markdown
             skipHtml

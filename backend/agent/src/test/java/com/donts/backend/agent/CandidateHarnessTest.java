@@ -8,9 +8,15 @@ import com.donts.backend.agent.application.approval.ApprovalService;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.content.*;
 import com.donts.backend.agent.application.content.dto.*;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
-import com.donts.backend.agent.domain.task.model.TaskKind;
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
+import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
+import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
+import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
+import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
+import com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskBudgetStore;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentReadTools;
@@ -63,11 +69,10 @@ class CandidateHarnessTest {
 
   @Test
   void modelReceivesPreciseErrorCorrectsThenInspectsBeforeItsFirstApprovalRequest() {
-    TaskStore tasks = mock(TaskStore.class);
-    when(tasks.fenced(any(), any())).thenAnswer(i -> ((Supplier<?>) i.getArgument(1)).get());
-    when(tasks.remaining(any()))
-        .thenReturn(
-            new com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining(600000, 128));
+    TaskFence fence = mock(TaskFence.class);
+    TaskBudgetStore budgets = mock(TaskBudgetStore.class);
+    when(fence.fenced(any(), any())).thenAnswer(i -> ((Supplier<?>) i.getArgument(1)).get());
+    when(budgets.remaining(any())).thenReturn(new ExecutionBudgetRemaining(600000, 128));
     KnowledgeApi knowledge = mock(KnowledgeApi.class);
     when(knowledge.renderMarkdown(any()))
         .thenReturn(new KnowledgeApi.MarkdownText("两栏", List.of()));
@@ -90,28 +95,28 @@ class CandidateHarnessTest {
             mock(KnowledgeEditApi.class),
             approvals,
             mock(com.donts.backend.agent.application.content.artifact.DocumentArtifacts.class),
-            tasks);
+            fence);
     DocumentReadTools readTools =
-        new DocumentReadTools(candidates, knowledge, tasks, Schedulers.immediate(), null);
-    ExecutionLease lease =
-        ExecutionLease.builder()
+        new DocumentReadTools(candidates, knowledge, fence, Schedulers.immediate(), null);
+    RunLease lease =
+        RunLease.builder()
             .ownerId("owner")
             .taskId("task")
+            .conversationId("conv")
             .runId("run")
+            .fencing(1)
             .goalRevision(1)
-            .kind(TaskKind.AGENT)
-            .policy(
-                com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
-                    .ownerId("owner")
-                    .taskId("task")
-                    .budgetEpoch(1)
-                    .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
-                    .modelId("m")
-                    .modelVersion("v")
-                    .initialOptions(
-                        com.donts.backend.agent.application.model.dto.ModelExecutionOptions
-                            .defaults())
-                    .build())
+            .build();
+    ExecutionPolicySnapshot policy =
+        ExecutionPolicySnapshot.builder()
+            .ownerId("owner")
+            .taskId("task")
+            .budgetEpoch(1)
+            .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
+            .modelId("m")
+            .modelVersion("v")
+            .initialOptions(
+                com.donts.backend.agent.application.model.dto.ModelExecutionOptions.defaults())
             .build();
     var rows = new HashMap<String, ModelReference>();
     var refStore =
@@ -125,13 +130,13 @@ class CandidateHarnessTest {
             return Optional.ofNullable(rows.get(ref));
           }
         };
-    var references = new ModelReferences(refStore, tasks);
+    var references = new ModelReferences(refStore, fence);
     var currentTools =
         new CandidateTools(
             readTools,
             candidates,
             references,
-            tasks,
+            fence,
             Schedulers.immediate(),
             new com.donts.backend.agent.application.content.artifact.ModelArtifactReferences(
                 references,
@@ -139,11 +144,38 @@ class CandidateHarnessTest {
             mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
             ModelToolCallFixtures.memory());
     Toolkit toolkit = currentTools.toolkit(lease, () -> true);
-    for (String name : AgentToolCatalog.CORE_NAMES)
-      if (!toolkit.getToolNames().contains(name))
+    Set<String> extra = new HashSet<>(AgentToolCatalog.CORE_NAMES);
+    extra.removeAll(
+        Set.of(
+            "prepare_document_artifact",
+            "inspect_document_artifact",
+            "list_connection_tools",
+            "query_connection",
+            "list_connection_actions",
+            "prepare_connection_action"));
+    extra.add("read_execution_result");
+    for (String name : extra) {
+      if (!toolkit.getToolNames().contains(name)) {
         toolkit.registerTool(
             new SchemaOnlyTool(
                 name, "unrelated", Map.of("type", "object", "properties", Map.of())));
+      }
+    }
+    var asks = new HashSet<>(toolkit.getToolNames());
+    asks.retainAll(AgentToolCatalog.WRITES);
+    CapabilitySnapshot snapshot =
+        CapabilitySnapshot.builder()
+            .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)
+            .taskId("task")
+            .admissionGoalRevision(1)
+            .toolNames(Set.copyOf(toolkit.getToolNames()))
+            .askToolNames(asks)
+            .artifactKinds(Set.of())
+            .mcpScopes(List.of())
+            .skills(List.of())
+            .sandboxEnabled(false)
+            .executionInputs(ExecutionInputs.empty())
+            .build();
     Map<String, Object> unknown =
         Map.of("title", "x", "format", "markdown", "body", "正文", "unexpected", true);
     for (int i = 0; i < 2; i++) {
@@ -213,22 +245,17 @@ class CandidateHarnessTest {
         };
     var execution =
         new TaskExecutionMiddleware(
-            tasks,
+            budgets,
+            mock(ExecutionHistoryStore.class),
             lease,
+            policy,
+            snapshot,
             () -> true,
             Schedulers.immediate(),
-            org.mockito.Mockito.mock(
-                com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
-    var asks = new HashSet<>(toolkit.getToolNames());
-    asks.retainAll(AgentToolCatalog.WRITES);
+            mock(PersonalMemoryStore.class),
+            Set.of());
     try (var harness =
-        HarnessFactory.agent(
-            model,
-            new InMemoryAgentStateStore(),
-            toolkit,
-            execution,
-            Set.copyOf(toolkit.getToolNames()),
-            asks)) {
+        HarnessFactory.agent(model, new InMemoryAgentStateStore(), toolkit, execution, snapshot)) {
       var events =
           harness
               .streamEvents(

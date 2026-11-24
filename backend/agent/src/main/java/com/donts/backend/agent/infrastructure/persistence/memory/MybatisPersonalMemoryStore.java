@@ -4,7 +4,7 @@ import com.donts.backend.agent.application.memory.dto.MemorySettings;
 import com.donts.backend.agent.application.memory.dto.PersonalMemory;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.domain.memory.service.PersonalMemoryPolicy;
-import com.donts.backend.agent.infrastructure.persistence.task.AgentMapper;
+import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMapper;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
@@ -21,6 +21,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * 基于 MyBatis 的个人长期记忆与开关设置持久化适配器。
+ */
 @Repository
 @RequiredArgsConstructor
 public class MybatisPersonalMemoryStore implements PersonalMemoryStore {
@@ -35,9 +38,9 @@ public class MybatisPersonalMemoryStore implements PersonalMemoryStore {
   private final PersonalMemoryMapper mapper;
 
   /**
-   * 读取任务和会话，用于校验归属、状态和锁。
+   * 校验来源会话归属的会话 Mapper。
    */
-  private final AgentMapper agents;
+  private final ConversationMapper conversations;
 
   /**
    * 账号存在性与事务级咨询锁契约。
@@ -81,7 +84,7 @@ public class MybatisPersonalMemoryStore implements PersonalMemoryStore {
     if (previous != null) {
       return previous;
     }
-    if (source != null && agents.conversation(owner, source) == null) {
+    if (source != null && conversations.conversation(owner, source) == null) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
     // 2. 新增受数量限制；更正使用修订 CAS，记忆与操作回执一起提交。

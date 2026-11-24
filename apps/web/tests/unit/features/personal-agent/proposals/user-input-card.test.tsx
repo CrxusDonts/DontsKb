@@ -125,26 +125,44 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-it('validates required questions, supports single/multiple choice + custom input, and shows resolved summary', async () => {
+it('defaults multi-question ASK cards to focused step view, validates required questions, navigates steps with inline custom input, and shows resolved summary', async () => {
   const user = userEvent.setup();
   const { api, refresh } = mountViewer();
 
   await screen.findByText('你希望产出什么形式？');
+  expect(screen.getByText('第 1 / 2 题')).toBeVisible();
   expect(screen.getByText('推荐')).toBeInTheDocument();
+  expect(screen.queryByText('重点关注哪些方面？')).not.toBeInTheDocument();
 
-  // Submitting before answering the required question shows validation alert
-  await user.click(screen.getByRole('button', { name: '提交回复并继续' }));
+  // Advancing before answering required Q1 shows validation alert
+  await user.click(screen.getByRole('button', { name: /下一题/ }));
   expect(screen.getByRole('alert')).toHaveTextContent('第 1 题');
   expect(api.respond).not.toHaveBeenCalled();
 
-  // Single-select choice + multi-select choices + custom input
+  // Single-select choice + sleek inline last-row custom input
   await user.click(screen.getByRole('radio', { name: /完整文档/ }));
+  const customRow = document.querySelector('[data-slot="ask-custom-input-row"]');
+  expect(customRow).toBeInTheDocument();
+  const customInput = screen.getByLabelText('你希望产出什么形式？ 补充说明');
+  expect(customInput).toHaveAttribute('rows', '1');
+  fireEvent.focus(customInput);
+  fireEvent.change(customInput, { target: { value: '加上部署拓扑\n并附成本分析' } });
+  expect(customInput).toHaveAttribute('rows', '2');
+
+  // Move to Q2
+  await user.click(screen.getByRole('button', { name: /下一题/ }));
+  expect(screen.getByText('第 2 / 2 题')).toBeVisible();
+  expect(screen.getByRole('group', { name: '重点关注哪些方面？' })).toBeVisible();
+  expect(screen.queryByRole('radiogroup', { name: '你希望产出什么形式？' })).not.toBeInTheDocument();
+
+  // Can step back with 上一题 and return via step dot
+  await user.click(screen.getByRole('button', { name: /上一题/ }));
+  expect(screen.getByText('第 1 / 2 题')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: '第 2 题' }));
+  expect(screen.getByText('第 2 / 2 题')).toBeVisible();
+
   await user.click(screen.getByRole('checkbox', { name: /系统架构/ }));
   await user.click(screen.getByRole('checkbox', { name: /性能优化/ }));
-  fireEvent.change(screen.getByLabelText('你希望产出什么形式？ 补充说明'), {
-    target: { value: '加上部署拓扑' },
-  });
-
   await user.click(screen.getByRole('button', { name: '提交回复并继续' }));
 
   await waitFor(() => expect(api.respond).toHaveBeenCalledTimes(1));
@@ -154,7 +172,7 @@ it('validates required questions, supports single/multiple choice + custom input
     baseProposal.digest,
     false,
     [
-      { questionId: 'q1', selectedOptionIds: ['doc'], customText: '加上部署拓扑' },
+      { questionId: 'q1', selectedOptionIds: ['doc'], customText: '加上部署拓扑\n并附成本分析' },
       { questionId: 'q2', selectedOptionIds: ['arch', 'perf'], customText: null },
     ],
   );
@@ -162,6 +180,68 @@ it('validates required questions, supports single/multiple choice + custom input
   expect(screen.getByText('已回复')).toBeInTheDocument();
   expect(screen.getByText(/完整文档/)).toBeInTheDocument();
   expect(screen.getByText(/加上部署拓扑/)).toBeInTheDocument();
+});
+
+it('toggles between 展开全部 and 逐题作答 cleanly', async () => {
+  const user = userEvent.setup();
+  mountViewer();
+
+  await screen.findByText('你希望产出什么形式？');
+  expect(screen.queryByRole('group', { name: '重点关注哪些方面？' })).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole('button', { name: '展开全部' }));
+  expect(screen.getByRole('radiogroup', { name: '你希望产出什么形式？' })).toBeVisible();
+  expect(screen.getByRole('group', { name: '重点关注哪些方面？' })).toBeVisible();
+  expect(screen.queryByText('第 1 / 2 题')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '提交回复并继续' })).toBeVisible();
+
+  await user.click(screen.getByRole('button', { name: '逐题作答' }));
+  expect(screen.getByText('第 1 / 2 题')).toBeVisible();
+  expect(screen.queryByRole('group', { name: '重点关注哪些方面？' })).not.toBeInTheDocument();
+});
+
+it('supports 1-9 option toggle and Enter next/submit inside the card while ignoring text inputs and IME composition', async () => {
+  const { api } = mountViewer();
+  await screen.findByText('你希望产出什么形式？');
+
+  const card = document.querySelector('[data-slot="ask-card"]') as HTMLElement;
+  card.focus();
+
+  // Composing keydown must be ignored
+  fireEvent.keyDown(card, { key: '1', isComposing: true, keyCode: 229 });
+  expect(screen.getByRole('radio', { name: /完整文档/ })).toHaveAttribute('aria-checked', 'false');
+
+  // Typing inside inline custom input must NOT toggle option 1 or submit on Enter
+  const customInput = screen.getByLabelText('你希望产出什么形式？ 补充说明');
+  customInput.focus();
+  fireEvent.keyDown(customInput, { key: '1' });
+  fireEvent.keyDown(customInput, { key: 'Enter' });
+  expect(screen.getByRole('radio', { name: /完整文档/ })).toHaveAttribute('aria-checked', 'false');
+  expect(screen.getByText('第 1 / 2 题')).toBeVisible();
+
+  // Focus back inside card: press '1' to select option 1, then 'Enter' to advance to Q2
+  card.focus();
+  fireEvent.keyDown(card, { key: '1' });
+  expect(screen.getByRole('radio', { name: /完整文档/ })).toHaveAttribute('aria-checked', 'true');
+  fireEvent.keyDown(card, { key: 'Enter' });
+  expect(screen.getByText('第 2 / 2 题')).toBeVisible();
+
+  // On Q2, press '2' to check 性能优化, then 'Enter' to submit
+  fireEvent.keyDown(card, { key: '2' });
+  expect(screen.getByRole('checkbox', { name: /性能优化/ })).toHaveAttribute('aria-checked', 'true');
+  fireEvent.keyDown(card, { key: 'Enter' });
+
+  await waitFor(() => expect(api.respond).toHaveBeenCalledTimes(1));
+  expect(api.respond).toHaveBeenCalledWith(
+    'p-ask-1',
+    expect.stringMatching(/^[0-9a-f-]{36}$/i),
+    baseProposal.digest,
+    false,
+    [
+      { questionId: 'q1', selectedOptionIds: ['doc'], customText: null },
+      { questionId: 'q2', selectedOptionIds: ['perf'], customText: null },
+    ],
+  );
 });
 
 it('allows skipping even when required questions exist and supports rejecting', async () => {
@@ -202,6 +282,7 @@ it('reuses the same operationId across retries with identical answers and reject
   const first = mountViewer({ respondImpl: respondMock });
 
   await screen.findByText('你希望产出什么形式？');
+  await user.click(screen.getByRole('button', { name: '展开全部' }));
   await user.click(screen.getByRole('radio', { name: /完整文档/ }));
   await user.click(screen.getByRole('button', { name: '提交回复并继续' }));
 

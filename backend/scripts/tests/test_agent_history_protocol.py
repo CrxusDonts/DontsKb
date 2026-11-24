@@ -23,9 +23,9 @@ class HistoryProtocolTest(unittest.TestCase):
         payload = {'messages': [
             {'role': 'user', 'content': '以下是本会话冻结的业务事实数据：' + json.dumps({
                 'contextKind': 'working_set',
-                'data': {'entries': [
-                    {'kind': 'document', 'objectId': 'doc-1', 'revision': 7},
-                    {'kind': 'proposal', 'objectId': 'proposal-1', 'targetId': 'doc-1', 'status': 'rejected'}]},
+                'data': [
+                    {'handle': 'd1', 'ref': {'refType': 'document', 'documentId': 'doc-1', 'revision': 7}, 'title': '工作集真实文章', 'goalRevision': 1},
+                    {'handle': 'p2', 'ref': {'refType': 'proposal', 'proposalId': 'proposal-1', 'proposalKind': 'document_edit', 'targetId': 'doc-1'}, 'title': '删除第三段', 'status': 'rejected', 'goalRevision': 1}],
             }, ensure_ascii=False)},
             {'role': 'user', 'content': 'WORKSET_FOLLOWUP 精简刚才那篇'}]}
         _, arguments = history.model(handler, payload)
@@ -39,7 +39,7 @@ class HistoryProtocolTest(unittest.TestCase):
         self.assertIn('重新读取', args[0])
         bad_payload = {'messages': [
             {'role': 'user', 'content': '以下是本会话冻结的业务事实数据：' + json.dumps({
-                'contextKind': 'materials', 'data': {'entries': []}}, ensure_ascii=False)},
+                'contextKind': 'materials', 'data': []}, ensure_ascii=False)},
             {'role': 'user', 'content': 'WORKSET_FOLLOWUP 精简刚才那篇'}]}
         with self.assertRaises(AssertionError):
             history.model(handler, bad_payload)

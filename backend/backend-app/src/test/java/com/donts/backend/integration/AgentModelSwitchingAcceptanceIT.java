@@ -2,11 +2,12 @@ package com.donts.backend.integration;
 
 import static org.assertj.core.api.Assertions.*;
 
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.model.*;
 import com.donts.backend.agent.application.model.dto.*;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
+import com.donts.backend.agent.application.task.dto.EnqueueTaskCommand;
 import com.donts.backend.agent.application.task.port.TaskStore;
-import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import com.donts.backend.identity.api.IdentityApi;
 import java.util.*;
@@ -26,6 +27,7 @@ import org.springframework.test.context.DynamicPropertySource;
     })
 class AgentModelSwitchingAcceptanceIT {
   @Autowired TaskStore tasks;
+  @Autowired ConversationStore conversations;
   @Autowired ModelProfiles profiles;
   @Autowired TaskModelSelections selections;
   @Autowired IdentityApi identity;
@@ -72,34 +74,29 @@ class AgentModelSwitchingAcceptanceIT {
         new ModelSelection("personal", a.id(), a.configurationVersionId(), a.revision(), revision);
     var selectionB =
         new ModelSelection("personal", b.id(), b.configurationVersionId(), b.revision(), revision);
-    String conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
+    String conversation =
+        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
     selections.change(
         owner,
         conversation,
         new ModelSelectionCommand(UUID.randomUUID().toString(), 0L, selectionA));
     var task =
         tasks.enqueue(
-            liveSession(owner),
-            conversation,
-            UUID.randomUUID().toString(),
-            "switch",
-            TaskKind.AGENT,
-            List.of(),
-            ExecutionInputs.empty());
+            EnqueueTaskCommand.builder()
+                .session(liveSession(owner))
+                .conversationId(conversation)
+                .operationId(UUID.randomUUID().toString())
+                .goal("switch")
+                .executionInputs(ExecutionInputs.empty())
+                .build());
     assertThat(task.executionPolicy().modelVersion()).isEqualTo(a.configurationVersionId());
     assertThat(task.executionPolicy().initialOptions().reasoningEffort()).isNull();
     var lease = tasks.claim().orElseThrow();
     String requestA = UUID.randomUUID().toString();
     var first = selections.beginRequest(lease, requestA);
     assertThat(first.model().version()).isEqualTo(a.configurationVersionId());
-    var projectionMethod =
-        tasks
-            .snapshot(owner, conversation)
-            .tasks()
-            .getFirst()
-            .getClass()
-            .getMethod("inFlightModelRequest");
-    assertThat(projectionMethod.invoke(tasks.snapshot(owner, conversation).tasks().getFirst()))
+    assertThat(
+            conversations.snapshot(owner, conversation).tasks().getFirst().inFlightModelRequest())
         .isNotNull();
     selections.rememberPrivateContext(lease, first, "reasoning", "opaque-a");
     assertThat(selections.allowsPrivateContext(lease, first, "reasoning", "opaque-a")).isTrue();
@@ -116,21 +113,21 @@ class AgentModelSwitchingAcceptanceIT {
     assertThat(selections.allowsPrivateContext(lease, first, "reasoning", "opaque-b")).isFalse();
     assertThat(first.model().version()).isEqualTo(a.configurationVersionId());
     assertThat(selections.beginRequest(lease, requestA).dispatchAllowed()).isFalse();
-    var end =
-        selections
-            .getClass()
-            .getMethod(
-                "endRequest",
-                com.donts.backend.agent.application.task.dto.ExecutionLease.class,
-                String.class);
-    end.invoke(selections, lease, requestA);
-    var current = projectionMethod.invoke(tasks.snapshot(owner, conversation).tasks().getFirst());
-    assertThat(current.getClass().getMethod("requestId").invoke(current)).isEqualTo(requestB);
-    end.invoke(selections, lease, requestB);
-    assertThat(projectionMethod.invoke(tasks.snapshot(owner, conversation).tasks().getFirst()))
+    selections.endRequest(lease, requestA);
+    var current =
+        conversations.snapshot(owner, conversation).tasks().getFirst().inFlightModelRequest();
+    assertThat(current.requestId()).isEqualTo(requestB);
+    selections.endRequest(lease, requestB);
+    assertThat(
+            conversations.snapshot(owner, conversation).tasks().getFirst().inFlightModelRequest())
         .isNull();
     assertThat(
-            tasks.snapshot(owner, conversation).tasks().getFirst().executionUsage().modelCharges())
+            conversations
+                .snapshot(owner, conversation)
+                .tasks()
+                .getFirst()
+                .executionUsage()
+                .modelCharges())
         .isEqualTo(2);
     tasks.cancel(owner, task.id());
   }
@@ -150,18 +147,19 @@ class AgentModelSwitchingAcceptanceIT {
         new ModelSelection("personal", a.id(), a.configurationVersionId(), a.revision(), catalog);
     var choiceB =
         new ModelSelection("personal", b.id(), b.configurationVersionId(), b.revision(), catalog);
-    String conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
+    String conversation =
+        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
     selections.change(
         owner, conversation, new ModelSelectionCommand(UUID.randomUUID().toString(), 0L, choiceA));
     var task =
         tasks.enqueue(
-            liveSession(owner),
-            conversation,
-            UUID.randomUUID().toString(),
-            "race",
-            TaskKind.AGENT,
-            List.of(),
-            ExecutionInputs.empty());
+            EnqueueTaskCommand.builder()
+                .session(liveSession(owner))
+                .conversationId(conversation)
+                .operationId(UUID.randomUUID().toString())
+                .goal("race")
+                .executionInputs(ExecutionInputs.empty())
+                .build());
     var lease = tasks.claim().orElseThrow();
     var start = new java.util.concurrent.CountDownLatch(1);
     var ready = new java.util.concurrent.CountDownLatch(2);
@@ -210,17 +208,18 @@ class AgentModelSwitchingAcceptanceIT {
                 "missing-" + UUID.randomUUID().toString().substring(0, 12),
                 "isolated-missing-password-2026")
             .id();
-    String conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
+    String conversation =
+        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
     assertThatThrownBy(
             () ->
                 tasks.enqueue(
-                    liveSession(owner),
-                    conversation,
-                    UUID.randomUUID().toString(),
-                    "must fail",
-                    TaskKind.AGENT,
-                    List.of(),
-                    ExecutionInputs.empty()))
+                    EnqueueTaskCommand.builder()
+                        .session(liveSession(owner))
+                        .conversationId(conversation)
+                        .operationId(UUID.randomUUID().toString())
+                        .goal("must fail")
+                        .executionInputs(ExecutionInputs.empty())
+                        .build()))
         .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
   }
 
@@ -239,20 +238,21 @@ class AgentModelSwitchingAcceptanceIT {
         new ModelSelection("personal", a.id(), a.configurationVersionId(), a.revision(), catalog);
     var choiceB =
         new ModelSelection("personal", b.id(), b.configurationVersionId(), b.revision(), catalog);
-    String conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
+    String conversation =
+        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
     selections.change(
         owner, conversation, new ModelSelectionCommand(UUID.randomUUID().toString(), 0L, choiceA));
     String runToken = cn.dev33.satoken.stp.StpUtil.getStpLogic().createLoginSession(owner);
     SessionReference runSession = session(owner, runToken);
     var task =
         tasks.enqueue(
-            runSession,
-            conversation,
-            UUID.randomUUID().toString(),
-            "revoke",
-            TaskKind.AGENT,
-            List.of(),
-            ExecutionInputs.empty());
+            EnqueueTaskCommand.builder()
+                .session(runSession)
+                .conversationId(conversation)
+                .operationId(UUID.randomUUID().toString())
+                .goal("revoke")
+                .executionInputs(ExecutionInputs.empty())
+                .build());
     var lease = tasks.claim().orElseThrow();
     String changeToken = cn.dev33.satoken.stp.StpUtil.getStpLogic().createLoginSession(owner);
     SessionReference changeSession = session(owner, changeToken);
@@ -311,7 +311,7 @@ class AgentModelSwitchingAcceptanceIT {
                         .isEqualTo(com.donts.backend.common.error.ErrorCode.UNAUTHENTICATED));
       }
       assertThat(
-              tasks
+              conversations
                   .snapshot(owner, conversation)
                   .tasks()
                   .getFirst()
@@ -373,16 +373,12 @@ class AgentModelSwitchingAcceptanceIT {
     var choiceB =
         new ModelSelection("personal", b.id(), b.configurationVersionId(), b.revision(), catalog);
     String createOp = UUID.randomUUID().toString();
-    var create =
-        tasks
-            .getClass()
-            .getMethod(
-                "createConversation", SessionReference.class, String.class, ModelSelection.class);
     String invalidOperation = UUID.randomUUID().toString();
     var staleChoice =
         new ModelSelection("personal", b.id(), "stale-version", b.revision(), catalog);
-    assertThatThrownBy(() -> create.invoke(tasks, session, invalidOperation, staleChoice))
-        .hasCauseInstanceOf(com.donts.backend.common.error.BusinessException.class);
+    assertThatThrownBy(
+            () -> conversations.createConversation(session, invalidOperation, staleChoice))
+        .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
     assertThat(
             jdbc.queryForObject(
                 "SELECT count(*) FROM agent_conversations WHERE owner_id=? AND operation_id=?",
@@ -390,31 +386,31 @@ class AgentModelSwitchingAcceptanceIT {
                 owner,
                 invalidOperation))
         .isZero();
-    var conversation =
-        (com.donts.backend.agent.application.conversation.dto.ConversationView)
-            create.invoke(tasks, session, createOp, choiceB);
+    var conversation = conversations.createConversation(session, createOp, choiceB);
     assertThat(selections.get(owner, conversation.id()).selection()).isEqualTo(choiceB);
-    assertThat(create.invoke(tasks, session, createOp, choiceB)).isEqualTo(conversation);
-    assertThatThrownBy(() -> create.invoke(tasks, session, createOp, choiceA))
-        .hasCauseInstanceOf(com.donts.backend.common.error.BusinessException.class);
+    assertThat(conversations.createConversation(session, createOp, choiceB))
+        .isEqualTo(conversation);
+    assertThatThrownBy(() -> conversations.createConversation(session, createOp, choiceA))
+        .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
     selections.change(
         owner,
         conversation.id(),
         new ModelSelectionCommand(UUID.randomUUID().toString(), 1L, choiceA));
-    assertThat(create.invoke(tasks, session, createOp, choiceB)).isEqualTo(conversation);
+    assertThat(conversations.createConversation(session, createOp, choiceB))
+        .isEqualTo(conversation);
     assertThat(selections.get(owner, conversation.id()).selection()).isEqualTo(choiceA);
     String taskOp = UUID.randomUUID().toString();
     assertThatThrownBy(
             () ->
                 tasks.enqueue(
-                    session,
-                    conversation.id(),
-                    taskOp,
-                    "goal",
-                    TaskKind.AGENT,
-                    List.of(),
-                    ExecutionInputs.empty(),
-                    1L))
+                    EnqueueTaskCommand.builder()
+                        .session(session)
+                        .conversationId(conversation.id())
+                        .operationId(taskOp)
+                        .goal("goal")
+                        .executionInputs(ExecutionInputs.empty())
+                        .expectedSelectionRevision(1L)
+                        .build()))
         .isInstanceOfSatisfying(
             com.donts.backend.common.error.BusinessException.class,
             error ->
@@ -422,39 +418,39 @@ class AgentModelSwitchingAcceptanceIT {
                     .isEqualTo(com.donts.backend.common.error.ErrorCode.REVISION_CONFLICT));
     var accepted =
         tasks.enqueue(
-            session,
-            conversation.id(),
-            taskOp,
-            "goal",
-            TaskKind.AGENT,
-            List.of(),
-            ExecutionInputs.empty(),
-            2L);
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(conversation.id())
+                .operationId(taskOp)
+                .goal("goal")
+                .executionInputs(ExecutionInputs.empty())
+                .expectedSelectionRevision(2L)
+                .build());
     assertThat(accepted.executionPolicy().modelVersion()).isEqualTo(a.configurationVersionId());
     assertThat(
             tasks
                 .enqueue(
-                    session,
-                    conversation.id(),
-                    taskOp,
-                    "goal",
-                    TaskKind.AGENT,
-                    List.of(),
-                    ExecutionInputs.empty(),
-                    2L)
+                    EnqueueTaskCommand.builder()
+                        .session(session)
+                        .conversationId(conversation.id())
+                        .operationId(taskOp)
+                        .goal("goal")
+                        .executionInputs(ExecutionInputs.empty())
+                        .expectedSelectionRevision(2L)
+                        .build())
                 .id())
         .isEqualTo(accepted.id());
     assertThatThrownBy(
             () ->
                 tasks.enqueue(
-                    session,
-                    conversation.id(),
-                    taskOp,
-                    "goal",
-                    TaskKind.AGENT,
-                    List.of(),
-                    ExecutionInputs.empty(),
-                    1L))
+                    EnqueueTaskCommand.builder()
+                        .session(session)
+                        .conversationId(conversation.id())
+                        .operationId(taskOp)
+                        .goal("goal")
+                        .executionInputs(ExecutionInputs.empty())
+                        .expectedSelectionRevision(1L)
+                        .build()))
         .isInstanceOfSatisfying(
             com.donts.backend.common.error.BusinessException.class,
             error ->
@@ -546,18 +542,19 @@ class AgentModelSwitchingAcceptanceIT {
         new ModelSelection("personal", a.id(), a.configurationVersionId(), a.revision(), catalog);
     var choiceB =
         new ModelSelection("personal", b.id(), b.configurationVersionId(), b.revision(), catalog);
-    String conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
+    String conversation =
+        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
     selections.change(
         owner, conversation, new ModelSelectionCommand(UUID.randomUUID().toString(), 0L, choiceA));
     var original =
         tasks.enqueue(
-            session,
-            conversation,
-            UUID.randomUUID().toString(),
-            "old task",
-            TaskKind.AGENT,
-            List.of(),
-            ExecutionInputs.empty());
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(conversation)
+                .operationId(UUID.randomUUID().toString())
+                .goal("old task")
+                .executionInputs(ExecutionInputs.empty())
+                .build());
     tasks.cancel(owner, original.id());
     jdbc.update(
         "DELETE FROM agent_conversation_model_selections WHERE owner_id=? AND conversation_id=?",
@@ -567,16 +564,16 @@ class AgentModelSwitchingAcceptanceIT {
         owner, new ModelDefaultCommand(UUID.randomUUID().toString(), catalog, choiceB));
     var next =
         tasks.enqueue(
-            session,
-            conversation,
-            UUID.randomUUID().toString(),
-            "new task",
-            TaskKind.AGENT,
-            List.of(),
-            ExecutionInputs.empty());
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(conversation)
+                .operationId(UUID.randomUUID().toString())
+                .goal("new task")
+                .executionInputs(ExecutionInputs.empty())
+                .build());
     assertThat(next.executionPolicy().modelVersion()).isEqualTo(b.configurationVersionId());
     assertThat(selections.get(owner, conversation).selection().profileId()).isEqualTo(b.id());
-    assertThat(tasks.snapshot(owner, conversation).tasks())
+    assertThat(conversations.snapshot(owner, conversation).tasks())
         .filteredOn(history -> history.id().equals(original.id()))
         .singleElement()
         .satisfies(
@@ -596,13 +593,13 @@ class AgentModelSwitchingAcceptanceIT {
     profiles.update(owner, a.id(), update);
     var afterUpdate =
         tasks.enqueue(
-            session,
-            conversation,
-            UUID.randomUUID().toString(),
-            "still default",
-            TaskKind.AGENT,
-            List.of(),
-            ExecutionInputs.empty());
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(conversation)
+                .operationId(UUID.randomUUID().toString())
+                .goal("still default")
+                .executionInputs(ExecutionInputs.empty())
+                .build());
     assertThat(afterUpdate.executionPolicy().modelVersion()).isEqualTo(b.configurationVersionId());
     assertThat(selections.get(owner, conversation).selection().profileId()).isEqualTo(b.id());
     tasks.cancel(owner, afterUpdate.id());
@@ -647,20 +644,21 @@ class AgentModelSwitchingAcceptanceIT {
           new ModelSelection("personal", a.id(), a.configurationVersionId(), a.revision(), catalog);
       var choiceB =
           new ModelSelection("personal", b.id(), b.configurationVersionId(), b.revision(), catalog);
-      String conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
+      String conversation =
+          conversations.createConversation(owner, UUID.randomUUID().toString()).id();
       selections.change(
           owner,
           conversation,
           new ModelSelectionCommand(UUID.randomUUID().toString(), 0L, choiceA));
       var task =
           tasks.enqueue(
-              session,
-              conversation,
-              UUID.randomUUID().toString(),
-              "provenance",
-              TaskKind.AGENT,
-              List.of(),
-              ExecutionInputs.empty());
+              EnqueueTaskCommand.builder()
+                  .session(session)
+                  .conversationId(conversation)
+                  .operationId(UUID.randomUUID().toString())
+                  .goal("provenance")
+                  .executionInputs(ExecutionInputs.empty())
+                  .build());
       var lease = tasks.claim().orElseThrow();
       var model =
           new com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel(

@@ -89,10 +89,10 @@ try {
     .fill('生成Mermaid、完整多页draw.io及HTML，错误自动修正，批准后才保存。ARTIFACT_CONTENT:');
   const sent = page.waitForResponse(
     response =>
-      response.request().method() === 'POST' && /\/conversations\/[^/]+\/tasks$/.test(new URL(response.url()).pathname),
+      response.request().method() === 'POST' && /\/conversations\/[^/]+\/messages$/.test(new URL(response.url()).pathname),
   );
   await page.getByRole('button', { name: '发送', exact: true }).click();
-  const task = (await (await sent).json()).data;
+  const task = (await (await sent).json()).data.task;
   const row = page.getByRole('log').locator(`[data-row-key="${task.id}"]`);
   await expect(row).toHaveAttribute('data-state', 'waiting_confirmation', { timeout: 100000 });
   const reports = row.getByRole('region', { name: '作品校验与完整预览' });
@@ -197,10 +197,10 @@ try {
     .fill('整体替换三类作品，保持块身份和标题。ARTIFACT_CONTENT: ARTIFACT_REPLACE:' + document.id);
   const replaceSent = page.waitForResponse(
     response =>
-      response.request().method() === 'POST' && /\/conversations\/[^/]+\/tasks$/.test(new URL(response.url()).pathname),
+      response.request().method() === 'POST' && /\/conversations\/[^/]+\/messages$/.test(new URL(response.url()).pathname),
   );
   await page.getByRole('button', { name: '发送', exact: true }).click();
-  const replacement = (await (await replaceSent).json()).data;
+  const replacement = (await (await replaceSent).json()).data.task;
   const replacementRow = page.getByRole('log').locator(`[data-row-key="${replacement.id}"]`);
   await expect(replacementRow).toHaveAttribute('data-state', 'waiting_confirmation', { timeout: 100000 });
   await expect(replacementRow.getByRole('button', { name: '应用到页面', exact: true })).toBeEnabled();

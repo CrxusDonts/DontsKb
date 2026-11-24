@@ -19,12 +19,12 @@ const task = {
   goalRevision: 1,
   status: 'running' as const,
   modelId: 'm',
-  kind: 'agent' as const,
   plan: '',
   toolCalls: 0,
   authorization: 1,
   materials: [],
   proposals: [],
+  deliveries: [],
   modelRequests: 1,
   activeMillis: 1,
   historyTurns: 0,
@@ -32,7 +32,7 @@ const task = {
   createdAt: '2026-11-07T00:00:00Z',
   updatedAt: '2026-11-07T00:00:00Z',
 };
-const snapshot = {
+const snapshot: TaskSnapshot = {
   conversation: {
     id: 'c',
     title: '对话',
@@ -41,11 +41,13 @@ const snapshot = {
     createdAt: task.createdAt,
     updatedAt: task.updatedAt,
   },
+  messages: [],
   tasks: [task],
+  references: [],
   sequence: 2,
 };
 const event = {
-  schemaVersion: 1 as const,
+  schemaVersion: 2 as const,
   eventId: 'event',
   conversationId: 'c',
   taskId: 't',
@@ -140,10 +142,12 @@ it('retains real activity events across task replacements without duplicating re
   const base = {
     conversation: { id: 'c' },
     sequence: 0,
-    tasks: [{ id: 't', conversationId: 'c', goalRevision: 1 }],
-  } as TaskSnapshot;
+    messages: [],
+    references: [],
+    tasks: [{ id: 't', conversationId: 'c', goalRevision: 1, deliveries: [] }],
+  } as unknown as TaskSnapshot;
   const event = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     eventId: 'a',
     conversationId: 'c',
     taskId: 't',
@@ -407,4 +411,96 @@ it('keeps newer closedMessages when multiple message_closed events arrive', () =
     { id: 'm1', text: '第一条' },
     { id: 'm2', text: '第二条' },
   ]);
+});
+
+it('accepts schemaVersion=2 standalone conversation message events with null taskId and delivery updates', async () => {
+  const statusReplyMessage = {
+    id: 'msg-status-1',
+    conversationId: 'c',
+    role: 'assistant' as const,
+    kind: 'status_reply' as const,
+    content: '当前任务执行中，已读取 2 份访谈材料。',
+    action: null,
+    linkedTaskId: null,
+    targetTaskId: 't',
+    targetGoalRevision: 1,
+    references: [{ refType: 'task' as const, taskId: 't', goalRevision: 1 }],
+    usage: null,
+    createdAt: '2026-11-24T00:00:01Z',
+  };
+  const messageEvent: TaskEvent = {
+    schemaVersion: 2,
+    eventId: 'ev-msg-3',
+    conversationId: 'c',
+    taskId: null,
+    sequence: 3,
+    occurredAt: '2026-11-24T00:00:01Z',
+    kind: 'message',
+    payload: { message: statusReplyMessage },
+  };
+  const parsed: TaskEvent[] = [];
+  for await (const item of parseTaskEvents(frames(`event: message\ndata: ${JSON.stringify(messageEvent)}\n\n`), 'c')) {
+    parsed.push(item);
+  }
+  expect(parsed).toEqual([messageEvent]);
+
+  const afterMessage = applyTaskEvent(snapshot, messageEvent);
+  expect(afterMessage.sequence).toBe(3);
+  expect(afterMessage.messages).toEqual([statusReplyMessage]);
+  expect(afterMessage.tasks).toBe(snapshot.tasks);
+
+  const deliveryItem = {
+    deliveryId: 'del-1',
+    kind: 'output' as const,
+    label: 'report.md',
+    required: true,
+    status: 'delivered' as const,
+    ref: {
+      refType: 'output' as const,
+      sourceTaskId: 't',
+      outputId: 'out-1',
+      version: 1,
+      sha256: 'a'.repeat(64),
+      relativePath: 'outputs/report.md',
+    },
+    reason: null,
+    nextAction: null,
+    receiptOperationId: null,
+  };
+  const deliveryEvent: TaskEvent = {
+    schemaVersion: 2,
+    eventId: 'ev-del-4',
+    conversationId: 'c',
+    taskId: 't',
+    sequence: 4,
+    occurredAt: '2026-11-24T00:00:02Z',
+    kind: 'delivery',
+    payload: {
+      deliveries: [deliveryItem],
+      reference: {
+        ref: deliveryItem.ref,
+        title: 'report.md',
+        versionLabel: 'v1',
+        status: 'delivered',
+        sourceTaskId: 't',
+        goalRevision: 1,
+        touchedAt: '2026-11-24T00:00:02Z',
+      },
+    },
+  };
+  const afterDelivery = applyTaskEvent(afterMessage, deliveryEvent);
+  expect(afterDelivery.sequence).toBe(4);
+  expect(afterDelivery.tasks[0]?.deliveries).toEqual([deliveryItem]);
+  expect(afterDelivery.references).toHaveLength(1);
+  expect(afterDelivery.references[0]?.title).toBe('report.md');
+
+  // Legacy schemaVersion=1 frames must be rejected for resync
+  await expect(async () => {
+    for await (const _ of parseTaskEvents(
+      frames(`event: message_delta\ndata: ${JSON.stringify({ ...event, schemaVersion: 1 })}\n\n`),
+      'c',
+    )) {
+      /* consume */
+    }
+  }).rejects.toThrow(TaskResyncRequired);
 });

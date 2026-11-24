@@ -2,11 +2,14 @@ package com.donts.backend.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.donts.backend.agent.application.model.dto.ModelView;
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
+import com.donts.backend.agent.application.model.ModelProfiles;
 import com.donts.backend.agent.application.task.dto.DeltaPart;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.EnqueueTaskCommand;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.dto.StreamDeltaBatch;
 import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.TaskStreamStore;
 import com.donts.backend.agent.infrastructure.engine.stream.StreamDeltaBuffer;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import com.donts.backend.identity.api.IdentityApi;
@@ -19,6 +22,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -26,11 +30,18 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 /** Deterministic stream load, runnable only with the disposable acceptance database. */
+@EnabledIfEnvironmentVariable(
+    named = "TEST_DATABASE_URL",
+    matches = "jdbc:postgresql://127[.]0[.]0[.]1:[0-9]+/agent_test_[a-f0-9]+")
+@EnabledIfEnvironmentVariable(named = "AGENT_PERFORMANCE_OUTPUT", matches = ".+")
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.NONE,
     properties = {"backend.agent.worker-enabled=false", "backend.asset.enabled=false"})
 class AgentStreamPerformanceIT {
   @Autowired TaskStore tasks;
+  @Autowired ConversationStore conversations;
+  @Autowired TaskStreamStore streams;
+  @Autowired ModelProfiles modelProfiles;
   @Autowired IdentityApi identity;
   @Autowired JdbcTemplate jdbc;
 
@@ -47,16 +58,22 @@ class AgentStreamPerformanceIT {
                 "perf-" + UUID.randomUUID().toString().substring(0, 12),
                 "isolated-contract-password-2026")
             .id();
+    PersonalModelFixture.select(modelProfiles, owner);
     SessionReference session = AgentPersistenceAcceptanceIT.activeSession(owner);
-    ModelView model =
-        new ModelView("contract-model", "deterministic-only", "contract-v1", true, "responses");
-    String[] conversations = new String[2];
+    String[] conversationIds = new String[2];
     for (int i = 0; i < 2; i++) {
-      conversations[i] = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
-      tasks.enqueue(session, conversations[i], UUID.randomUUID().toString(), "performance");
+      conversationIds[i] =
+          conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+      tasks.enqueue(
+          EnqueueTaskCommand.builder()
+              .session(session)
+              .conversationId(conversationIds[i])
+              .operationId(UUID.randomUUID().toString())
+              .goal("performance")
+              .build());
     }
-    ExecutionLease first = tasks.claim().orElseThrow();
-    ExecutionLease second = tasks.claim().orElseThrow();
+    RunLease first = tasks.claim().orElseThrow();
+    RunLease second = tasks.claim().orElseThrow();
     CountDownLatch ready = new CountDownLatch(2);
     CountDownLatch start = new CountDownLatch(1);
     String mode = System.getenv().getOrDefault("AGENT_PERFORMANCE_MODE", "legacy");
@@ -95,7 +112,7 @@ class AgentStreamPerformanceIT {
     } else {
       assertThat(batches).isZero();
     }
-    for (ExecutionLease lease : List.of(first, second)) {
+    for (RunLease lease : List.of(first, second)) {
       assertThat(
               jdbc.queryForObject(
                   "SELECT content FROM agent_stream_messages WHERE owner_id=? AND task_id=? AND goal_revision=?",
@@ -120,8 +137,7 @@ class AgentStreamPerformanceIT {
     Files.writeString(Path.of(System.getenv("AGENT_PERFORMANCE_OUTPUT")), result);
   }
 
-  private Emission emit(
-      ExecutionLease lease, CountDownLatch ready, CountDownLatch start, String mode) {
+  private Emission emit(RunLease lease, CountDownLatch ready, CountDownLatch start, String mode) {
     try {
       ready.countDown();
       start.await();
@@ -136,7 +152,7 @@ class AgentStreamPerformanceIT {
                         UUID.randomUUID().toString(),
                         batches.incrementAndGet(),
                         List.of(new DeltaPart(kind, text)));
-                tasks.appendDeltas(lease, batch);
+                streams.appendDeltas(lease, batch);
                 first.compareAndSet(0, System.nanoTime() - begin);
               })) {
         for (int i = 0; i < 2000; i++) {
@@ -146,7 +162,7 @@ class AgentStreamPerformanceIT {
           if ("batched".equals(mode)) {
             buffer.append("text", "0123456789abcdef");
           } else {
-            tasks.delta(lease, "0123456789abcdef");
+            streams.delta(lease, "0123456789abcdef");
             first.compareAndSet(0, System.nanoTime() - begin);
           }
         }

@@ -4,12 +4,12 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.Mockito.*;
 
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.sandbox.*;
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.*;
 import com.donts.backend.agent.application.task.dto.*;
 import com.donts.backend.agent.application.task.port.*;
-import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution;
 import com.donts.backend.agent.infrastructure.sandbox.*;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.*;
@@ -31,6 +31,7 @@ import org.springframework.test.context.*;
 @EnabledIfEnvironmentVariable(named = "TEST_REAL_E2B", matches = "true")
 class SandboxRecoveryE2bTest {
   @Autowired TaskStore tasks;
+  @Autowired ConversationStore conversations;
   @Autowired com.donts.backend.agent.application.model.ModelProfiles profiles;
   @Autowired com.donts.backend.agent.application.serviceconfig.ToolServiceSettings serviceSettings;
   @Autowired TaskFence fence;
@@ -73,8 +74,16 @@ class SandboxRecoveryE2bTest {
             .templateId(Objects.requireNonNull(System.getenv("TEST_E2B_TEMPLATE_ID")))
             .build();
     serviceSettings.save(session, "e2b", service);
-    String conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
-    var task = tasks.enqueue(session, conversation, UUID.randomUUID().toString(), "恢复沙箱");
+    String conversation =
+        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
+    var task =
+        tasks.enqueue(
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(conversation)
+                .operationId(UUID.randomUUID().toString())
+                .goal("恢复沙箱")
+                .build());
     var lease = tasks.claim().orElseThrow();
     SandboxControl control = mock(SandboxControl.class, delegatesTo(realControl));
     doThrow(new SandboxFailure(SandboxFailureCode.SANDBOX_VERIFICATION_UNAVAILABLE))
@@ -86,10 +95,9 @@ class SandboxRecoveryE2bTest {
         new SandboxExecution(bridge, files, checkpoints, runs, skillProjector, archives);
     var snapshot =
         CapabilitySnapshot.builder()
-            .schemaVersion(1)
+            .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)
             .taskId(task.id())
             .admissionGoalRevision(1)
-            .kind(TaskKind.AGENT)
             .toolNames(Set.of())
             .askToolNames(Set.of())
             .artifactKinds(Set.of())

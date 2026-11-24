@@ -1,0 +1,167 @@
+package com.donts.backend.agent.application.conversation.port;
+
+import com.donts.backend.agent.application.conversation.dto.AgentEventView;
+import com.donts.backend.agent.application.conversation.dto.ConversationMessageCommand;
+import com.donts.backend.agent.application.conversation.dto.ConversationMessageView;
+import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
+import com.donts.backend.agent.application.conversation.dto.ConversationView;
+import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
+import com.donts.backend.agent.application.model.dto.ModelSelection;
+import com.donts.backend.agent.domain.task.model.WorkRefType;
+import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * 会话生命周期、会话消息、可重复读快照、增量事件与会话级工作引用索引的单一职责持久化端口。
+ */
+public interface ConversationStore {
+  /**
+   * 幂等创建会话（不指定初始模型选择）。
+   *
+   * @param ownerId 可信账号标识
+   * @param operationId 幂等操作标识
+   * @return 创建或重放命中的会话视图
+   */
+  ConversationView createConversation(String ownerId, String operationId);
+
+  /**
+   * 幂等创建会话并在同一事务内初始化会话模型选择。
+   *
+   * @param session 可信设备会话引用
+   * @param operationId 幂等操作标识
+   * @param initialSelection 可选初始模型选择
+   * @return 创建或重放命中的会话视图
+   */
+  ConversationView createConversation(
+      SessionReference session, String operationId, ModelSelection initialSelection);
+
+  /**
+   * 列出当前账号最近活跃的会话列表。
+   *
+   * @param ownerId 可信账号标识
+   * @return 会话视图列表
+   */
+  List<ConversationView> conversations(String ownerId);
+
+  /**
+   * 在同一 REPEATABLE READ 事务内读取完整一致的会话快照（会话、消息、任务、工作引用及事件序号）。
+   *
+   * @param ownerId 可信账号标识
+   * @param conversationId 会话标识
+   * @return 一致性会话快照
+   */
+  ConversationSnapshot snapshot(String ownerId, String conversationId);
+
+  /**
+   * 按游标顺序读取指定序号之后的增量会话事件；游标过期时抛出 AGENT_RESYNC_REQUIRED。
+   *
+   * @param ownerId 可信账号标识
+   * @param conversationId 会话标识
+   * @param afterSequence 客户端已同步的最新序号
+   * @return 按序排列的 V2 增量事件列表
+   */
+  List<AgentEventView> events(String ownerId, String conversationId, long afterSequence);
+
+  /**
+   * 查询当前会话仍保留的最早可用事件序号。
+   *
+   * @param ownerId 可信账号标识
+   * @param conversationId 会话标识
+   * @return 最早保留序号
+   */
+  long firstSequence(String ownerId, String conversationId);
+
+  /**
+   * 按幂等操作标识查找会话内已提交的用户消息。
+   *
+   * @param ownerId 可信账号标识
+   * @param conversationId 会话标识
+   * @param operationId 幂等操作标识
+   * @return 已存在的消息视图及指纹匹配结果，不存在时返回空
+   */
+  Optional<ConversationMessageView> findMessageByOperation(
+      String ownerId, String conversationId, String operationId);
+
+  /**
+   * 核对指定幂等操作标识对应的请求指纹；未命中时返回空，命中且指纹一致返回原消息，不一致抛出 OPERATION_CONFLICT。
+   *
+   * @param ownerId 可信账号标识
+   * @param conversationId 会话标识
+   * @param operationId 幂等操作标识
+   * @param requestFingerprint 规范化请求指纹
+   * @return 重放命中的原消息视图
+   */
+  Optional<ConversationMessageView> findMessageByOperationWithFingerprint(
+      String ownerId, String conversationId, String operationId, String requestFingerprint);
+
+  /**
+   * 按时间顺序读取指定会话的全部消息历史。
+   *
+   * @param ownerId 可信账号标识
+   * @param conversationId 会话标识
+   * @return 会话消息列表
+   */
+  List<ConversationMessageView> messages(String ownerId, String conversationId);
+
+  /**
+   * 持久化一条会话消息并在同一事务内追加独立 message 会话事件。
+   *
+   * @param command 消息写入命令
+   * @return 持久化后的消息视图
+   */
+  ConversationMessageView appendMessage(ConversationMessageCommand command);
+
+  /**
+   * 为已受理的用户消息幂等绑定关联任务标识（同一消息重复关联同一任务幂等，冲突抛 OPERATION_CONFLICT）。
+   *
+   * @param ownerId 可信账号标识
+   * @param conversationId 会话标识
+   * @param messageId 消息标识
+   * @param taskId 关联任务标识
+   */
+  void linkMessageTask(String ownerId, String conversationId, String messageId, String taskId);
+
+  /**
+   * 读取会话当前已提交的最新事件序号。
+   *
+   * @param ownerId 可信账号标识
+   * @param conversationId 会话标识
+   * @return 最新会话事件序号
+   */
+  long currentSequence(String ownerId, String conversationId);
+
+  /**
+   * 在会话内登记或刷新一个可引用工作对象摘要，支持长会话搜索与跨轮次打开。
+   *
+   * @param ownerId 可信账号标识
+   * @param conversationId 会话标识
+   * @param summary 工作对象引用摘要
+   */
+  void upsertReference(String ownerId, String conversationId, WorkRefSummary summary);
+
+  /**
+   * 按可选标题关键词与类型过滤查询会话内的工作对象引用摘要（按最近触达倒序）。
+   *
+   * @param ownerId 可信账号标识
+   * @param conversationId 会话标识
+   * @param query 可选标题模糊匹配关键词
+   * @param type 可选引用类型过滤
+   * @param limit 返回条目上限
+   * @return 匹配的工作引用摘要列表
+   */
+  List<WorkRefSummary> listReferences(
+      String ownerId, String conversationId, String query, WorkRefType type, int limit);
+
+  /**
+   * 按精确类型与对象键查找会话内已登记的工作对象引用摘要。
+   *
+   * @param ownerId 可信账号标识
+   * @param conversationId 会话标识
+   * @param type 引用类型
+   * @param objectKey 稳定对象键
+   * @return 匹配的工作引用摘要，未登记时返回空
+   */
+  Optional<WorkRefSummary> findReference(
+      String ownerId, String conversationId, WorkRefType type, String objectKey);
+}

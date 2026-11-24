@@ -5,7 +5,7 @@ import java.time.Instant;
 import lombok.Builder;
 
 /**
- * 任务工作区自动采集或主动发布的不可变产物视图。
+ * 任务工作区自动采集或主动发布的版本化不可变产物视图。
  *
  * @param id 产物记录标识
  * @param relativePath 相对工作区路径
@@ -17,6 +17,8 @@ import lombok.Builder;
  * @param sha256 SHA-256 摘要
  * @param assetId 持久化私有资产标识
  * @param sourceKind 采集来源：auto_scan 或 explicit
+ * @param version 产物修订版本号（从 1 起递增）
+ * @param parentOutputId 续改既有产物时的上游来源产物标识，可为空
  * @param createdAt 首次同步时间
  * @param updatedAt 最近更新时间
  */
@@ -33,5 +35,13 @@ public record WorkspaceOutputView(
     String sha256,
     String assetId,
     String sourceKind,
+    int version,
+    String parentOutputId,
     Instant createdAt,
-    Instant updatedAt) {}
+    Instant updatedAt) {
+  public WorkspaceOutputView {
+    if (version <= 0) {
+      version = 1;
+    }
+  }
+}

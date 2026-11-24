@@ -81,19 +81,30 @@ class SandboxPersistenceTest {
         new Configuration(new Environment("sandbox", new JdbcTransactionFactory(), source));
     config.setMapUnderscoreToCamelCase(true);
     config.setArgNameBasedConstructorAutoMapping(true);
-    config.addMapper(com.donts.backend.agent.infrastructure.persistence.task.AgentMapper.class);
+    config.addMapper(com.donts.backend.agent.infrastructure.persistence.task.TaskMapper.class);
+    config.addMapper(
+        com.donts.backend.agent.infrastructure.persistence.task.TaskBudgetMapper.class);
+    config.addMapper(
+        com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMapper.class);
     config.addMapper(SandboxMapper.class);
     var sessions = new SqlSessionFactoryBuilder().build(config);
     try (var session = sessions.openSession(true)) {
+      var taskMapper =
+          session.getMapper(
+              com.donts.backend.agent.infrastructure.persistence.task.TaskMapper.class);
+      var conversationMapper =
+          session.getMapper(
+              com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMapper
+                  .class);
       var sandboxes =
           new MybatisSandboxStore(
               session.getMapper(SandboxMapper.class),
-              session.getMapper(
-                  com.donts.backend.agent.infrastructure.persistence.task.AgentMapper.class),
+              taskMapper,
+              conversationMapper,
               new com.donts.backend.agent.infrastructure.persistence.conversation
                   .ConversationEvents(
-                  session.getMapper(
-                      com.donts.backend.agent.infrastructure.persistence.task.AgentMapper.class),
+                  conversationMapper,
+                  taskMapper,
                   new com.donts.backend.agent.infrastructure.events.EventSignal()));
       sandboxes.admit(owner, task, ExecutionInputs.empty(), "fixed-template");
       assertThat(sandboxes.options(owner, task)).isEqualTo(ExecutionInputs.empty());
@@ -198,26 +209,26 @@ class SandboxPersistenceTest {
       org.mockito.Mockito.verify(remote).kill(owner, "version", "owned-remote");
       var budget =
           session.getMapper(
-              com.donts.backend.agent.infrastructure.persistence.task.AgentMapper.class);
+              com.donts.backend.agent.infrastructure.persistence.task.TaskBudgetMapper.class);
       for (int i = 0; i < 12; i++) {
-        assertThat(budget.reserve(run)).isEqualTo(1);
+        assertThat(budget.reserveModelRun(run)).isEqualTo(1);
       }
-      assertThat(budget.reserve(run)).isZero();
+      assertThat(budget.reserveModelRun(run)).isZero();
       for (int i = 0; i < 32; i++) {
-        assertThat(budget.reserveTool(run)).isEqualTo(1);
+        assertThat(budget.reserveToolRun(run)).isEqualTo(1);
       }
-      assertThat(budget.reserveTool(run)).isZero();
+      assertThat(budget.reserveToolRun(run)).isZero();
       assertThatThrownBy(() -> sandboxes.activate(other, task, "other-template"))
           .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
       sandboxes.activate(owner, task, "fixed-template");
       for (int i = 12; i < 30; i++) {
-        assertThat(budget.reserve(run)).isEqualTo(1);
+        assertThat(budget.reserveModelRun(run)).isEqualTo(1);
       }
-      assertThat(budget.reserve(run)).isZero();
+      assertThat(budget.reserveModelRun(run)).isZero();
       for (int i = 32; i < 80; i++) {
-        assertThat(budget.reserveTool(run)).isEqualTo(1);
+        assertThat(budget.reserveToolRun(run)).isEqualTo(1);
       }
-      assertThat(budget.reserveTool(run)).isZero();
+      assertThat(budget.reserveToolRun(run)).isZero();
       String ordinary = UUID.randomUUID().toString(), ordinaryRun = UUID.randomUUID().toString();
       try (var c = source.getConnection();
           var s = c.createStatement()) {
@@ -239,13 +250,13 @@ class SandboxPersistenceTest {
                 + "',1,'running',now()+interval '30 seconds')");
       }
       for (int i = 0; i < 12; i++) {
-        assertThat(budget.reserve(ordinaryRun)).isEqualTo(1);
+        assertThat(budget.reserveModelRun(ordinaryRun)).isEqualTo(1);
       }
-      assertThat(budget.reserve(ordinaryRun)).isZero();
+      assertThat(budget.reserveModelRun(ordinaryRun)).isZero();
       for (int i = 0; i < 32; i++) {
-        assertThat(budget.reserveTool(ordinaryRun)).isEqualTo(1);
+        assertThat(budget.reserveToolRun(ordinaryRun)).isEqualTo(1);
       }
-      assertThat(budget.reserveTool(ordinaryRun)).isZero();
+      assertThat(budget.reserveToolRun(ordinaryRun)).isZero();
       try (var c = source.getConnection();
           var s = c.createStatement();
           var limits =
@@ -261,17 +272,22 @@ class SandboxPersistenceTest {
       }
     }
     try (var reopened = sessions.openSession(true)) {
+      var reopenedTasks =
+          reopened.getMapper(
+              com.donts.backend.agent.infrastructure.persistence.task.TaskMapper.class);
+      var reopenedConversations =
+          reopened.getMapper(
+              com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMapper
+                  .class);
       assertThat(
               new MybatisSandboxStore(
                       reopened.getMapper(SandboxMapper.class),
-                      reopened.getMapper(
-                          com.donts.backend.agent.infrastructure.persistence.task.AgentMapper
-                              .class),
+                      reopenedTasks,
+                      reopenedConversations,
                       new com.donts.backend.agent.infrastructure.persistence.conversation
                           .ConversationEvents(
-                          reopened.getMapper(
-                              com.donts.backend.agent.infrastructure.persistence.task.AgentMapper
-                                  .class),
+                          reopenedConversations,
+                          reopenedTasks,
                           new com.donts.backend.agent.infrastructure.events.EventSignal()))
                   .activeOwner(owner))
           .isEmpty();
@@ -361,7 +377,9 @@ class SandboxPersistenceTest {
         new Configuration(new Environment("sandbox-v6", new JdbcTransactionFactory(), source));
     config.setMapUnderscoreToCamelCase(true);
     config.setArgNameBasedConstructorAutoMapping(true);
-    config.addMapper(com.donts.backend.agent.infrastructure.persistence.task.AgentMapper.class);
+    config.addMapper(com.donts.backend.agent.infrastructure.persistence.task.TaskMapper.class);
+    config.addMapper(
+        com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMapper.class);
     config.addMapper(SandboxMapper.class);
     config.addMapper(WorkspaceOutputMapper.class);
     config.addMapper(
@@ -408,14 +426,21 @@ class SandboxPersistenceTest {
       assertThatThrownBy(() -> serviceMapper.insert(badTavily))
           .isInstanceOf(RuntimeException.class);
 
-      var agentMapper =
+      var taskMapper =
           session.getMapper(
-              com.donts.backend.agent.infrastructure.persistence.task.AgentMapper.class);
+              com.donts.backend.agent.infrastructure.persistence.task.TaskMapper.class);
+      var conversationMapper =
+          session.getMapper(
+              com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMapper
+                  .class);
       var events =
           new com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents(
-              agentMapper, new com.donts.backend.agent.infrastructure.events.EventSignal());
+              conversationMapper,
+              taskMapper,
+              new com.donts.backend.agent.infrastructure.events.EventSignal());
       var sandboxes =
-          new MybatisSandboxStore(session.getMapper(SandboxMapper.class), agentMapper, events);
+          new MybatisSandboxStore(
+              session.getMapper(SandboxMapper.class), taskMapper, conversationMapper, events);
       Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
       var sandbox =
           SandboxRun.builder()
@@ -522,7 +547,7 @@ class SandboxPersistenceTest {
       assertThat(outputs.list(other, task, 1)).isEmpty();
       assertThat(outputs.findByPath(owner, task, 1, "outputs/chart.png")).isPresent();
 
-      var taskRow = agentMapper.task(owner, task);
+      var taskRow = taskMapper.task(owner, task);
       var outputEvent =
           SandboxEventView.builder()
               .kind(SandboxEventKind.WORKSPACE_OUTPUT)

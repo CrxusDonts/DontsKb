@@ -3,21 +3,43 @@ import { expect, it, vi } from 'vitest';
 import { createPersonalAgentApi } from '../../../../src/features/personal-agent/personal-agent-api';
 import { TaskResyncRequired } from '../../../../src/features/personal-agent/runtime/task-stream';
 
-it('submits attached identities without a task kind', async () => {
+it('posts unified conversation messages with typed WorkRefs and queries conversation references', async () => {
   const POST = vi.fn().mockResolvedValue({ response: { ok: true }, data: { code: 'success', desc: '', data: {} } });
+  const GET = vi.fn().mockResolvedValue({ response: { ok: true }, data: { code: 'success', desc: '', data: [] } });
   const api = createPersonalAgentApi(
-    { POST } as unknown as ReturnType<typeof createBackendClient>,
+    { POST, GET } as unknown as ReturnType<typeof createBackendClient>,
     fetch,
     'http://local',
   );
-  await api.submit('c', 'operation', '修改文章', ['doc'], ['capture']);
-  expect(POST).toHaveBeenCalledWith('/api/v1/agent/conversations/{id}/tasks', {
+  await api.postMessage('c', {
+    operationId: 'operation',
+    content: '修改文章',
+    action: 'auto',
+    rework: false,
+    contextRefs: [
+      { refType: 'document', documentId: 'doc', revision: 2 },
+      { refType: 'capture', captureId: 'capture', revision: 1 },
+    ],
+  });
+  expect(POST).toHaveBeenCalledWith('/api/v1/agent/conversations/{id}/messages', {
     params: { path: { id: 'c' } },
     body: {
       operationId: 'operation',
-      goal: '修改文章',
-      contextDocumentIds: ['doc'],
-      contextCaptureIds: ['capture'],
+      content: '修改文章',
+      action: 'auto',
+      rework: false,
+      contextRefs: [
+        { refType: 'document', documentId: 'doc', revision: 2 },
+        { refType: 'capture', captureId: 'capture', revision: 1 },
+      ],
+    },
+  });
+
+  await api.listReferences('c', { q: '访谈', type: 'material', limit: 20 });
+  expect(GET).toHaveBeenCalledWith('/api/v1/agent/conversations/{id}/references', {
+    params: {
+      path: { id: 'c' },
+      query: { q: '访谈', type: 'material', limit: 20 },
     },
   });
 });

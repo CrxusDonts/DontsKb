@@ -6,9 +6,12 @@ import static org.mockito.Mockito.*;
 import com.donts.backend.agent.application.approval.dto.OperationReceipt;
 import com.donts.backend.agent.application.approval.dto.ProposalResolution;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
-import com.donts.backend.agent.domain.task.model.TaskKind;
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
+import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
+import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
+import com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.infrastructure.engine.TaskExecutionMiddleware;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalRequiredException;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
@@ -40,24 +43,25 @@ import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
 class ApprovalResumptionAuditTest {
-  private final ExecutionLease lease =
-      ExecutionLease.builder()
+  private final RunLease lease =
+      RunLease.builder()
           .ownerId("owner")
+          .taskId("task")
+          .conversationId("conv")
           .runId("budget-run")
+          .fencing(1)
           .goalRevision(1)
-          .kind(TaskKind.AGENT)
-          .policy(
-              com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
-                  .ownerId("owner")
-                  .taskId("task")
-                  .budgetEpoch(1)
-                  .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
-                  .modelId("m")
-                  .modelVersion("v")
-                  .initialOptions(
-                      com.donts.backend.agent.application.model.dto.ModelExecutionOptions
-                          .defaults())
-                  .build())
+          .build();
+  private final ExecutionPolicySnapshot policy =
+      ExecutionPolicySnapshot.builder()
+          .ownerId("owner")
+          .taskId("task")
+          .budgetEpoch(1)
+          .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
+          .modelId("m")
+          .modelVersion("v")
+          .initialOptions(
+              com.donts.backend.agent.application.model.dto.ModelExecutionOptions.defaults())
           .build();
   private final RuntimeContext context =
       RuntimeContext.builder().userId("owner").sessionId("budget-run").build();
@@ -69,10 +73,8 @@ class ApprovalResumptionAuditTest {
   void actualBudgetFailurePersistsUndispatchedPendingAndResumesReadExactlyOnce() {
     var store = new InMemoryAgentStateStore();
     var executions = new AtomicInteger();
-    var tasks = mock(TaskStore.class);
-    when(tasks.remaining(lease))
-        .thenReturn(
-            new com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining(600000, 128));
+    var tasks = mock(TaskBudgetStore.class);
+    when(tasks.remaining(lease)).thenReturn(new ExecutionBudgetRemaining(600000, 128));
     doThrow(new BusinessException(ErrorCode.AGENT_BUDGET_EXHAUSTED))
         .doNothing()
         .when(tasks)
@@ -107,11 +109,14 @@ class ApprovalResumptionAuditTest {
     var middleware =
         new TaskExecutionMiddleware(
             tasks,
+            mock(ExecutionHistoryStore.class),
             lease,
+            policy,
+            CurrentEngineFixtures.snapshot(lease, false, false),
             () -> true,
             Schedulers.immediate(),
-            org.mockito.Mockito.mock(
-                com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
+            mock(PersonalMemoryStore.class),
+            java.util.Set.of());
     try (var agent =
         ReActAgent.builder()
             .name("DontsKb")

@@ -6,8 +6,8 @@ import com.donts.backend.agent.application.material.MaterialCards;
 import com.donts.backend.agent.application.material.dto.MaterialCard;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialView;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskMaterialStore;
+import com.donts.backend.agent.application.material.port.TaskMaterialStore;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetUploadApi;
 import com.donts.backend.common.error.*;
@@ -126,17 +126,17 @@ public class BlockSources {
   }
 
   public Map<String, Object> read(
-      ExecutionLease lease, String document, String block, long revision, String cursor) {
+      RunLease lease, String document, String block, long revision, String cursor) {
     return read(lease, document, block, revision, cursor, false);
   }
 
   public Map<String, Object> readForWorkflow(
-      ExecutionLease lease, String document, String block, long revision, String cursor) {
+      RunLease lease, String document, String block, long revision, String cursor) {
     return read(lease, document, block, revision, cursor, true);
   }
 
   private Map<String, Object> read(
-      ExecutionLease lease,
+      RunLease lease,
       String document,
       String block,
       long revision,
@@ -233,7 +233,7 @@ public class BlockSources {
   }
 
   private String freeze(
-      ExecutionLease lease,
+      RunLease lease,
       String document,
       String documentTitle,
       String block,
@@ -291,8 +291,7 @@ public class BlockSources {
     return saved.metadata().id();
   }
 
-  public Map<String, Object> artifact(
-      ExecutionLease lease, DocumentArtifact artifact, String cursor) {
+  public Map<String, Object> artifact(RunLease lease, DocumentArtifact artifact, String cursor) {
     if (artifact.sourceAssetId() == null) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }

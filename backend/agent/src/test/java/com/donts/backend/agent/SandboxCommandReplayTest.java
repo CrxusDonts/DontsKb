@@ -7,8 +7,8 @@ import static org.mockito.Mockito.*;
 import com.donts.backend.agent.application.sandbox.SandboxCommands;
 import com.donts.backend.agent.application.sandbox.dto.SandboxCommand;
 import com.donts.backend.agent.application.sandbox.port.SandboxCommandStore;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.common.error.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 class SandboxCommandReplayTest {
   @Test
   void unknownDispatchIsNeverRepeatedAndKnownResponseReplaysExactOriginalResult() {
-    var tasks = mock(TaskStore.class);
+    var tasks = mock(TaskFence.class);
     var store = mock(SandboxCommandStore.class);
     when(tasks.fenced(any(), any())).thenAnswer(c -> ((Supplier<?>) c.getArgument(1)).get());
     var current = new AtomicReference<SandboxCommand>();
@@ -38,7 +38,7 @@ class SandboxCommandReplayTest {
             })
         .when(store)
         .save(any(), any(), any());
-    var lease = ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
+    var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     var commands = new SandboxCommands(tasks, store);
     assertThat(commands.begin(lease, "sandbox", "call", "hash").state()).isEqualTo("dispatched");
     assertThatThrownBy(() -> commands.begin(lease, "sandbox", "call", "hash"))
@@ -63,12 +63,11 @@ class SandboxCommandReplayTest {
 
   @Test
   void fenceFailureBeforeDispatchDoesNotCreateUnknownOperation() {
-    var tasks = mock(TaskStore.class);
+    var tasks = mock(TaskFence.class);
     var store = mock(SandboxCommandStore.class);
     when(tasks.fenced(any(), any())).thenThrow(new BusinessException(ErrorCode.AGENT_LEASE_LOST));
     var commands = new SandboxCommands(tasks, store);
-    assertThatThrownBy(
-            () -> commands.begin(ExecutionLease.builder().build(), "sandbox", "call", "hash"))
+    assertThatThrownBy(() -> commands.begin(RunLease.builder().build(), "sandbox", "call", "hash"))
         .isInstanceOf(BusinessException.class);
     verifyNoInteractions(store);
   }

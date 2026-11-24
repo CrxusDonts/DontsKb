@@ -3,9 +3,11 @@ package com.donts.backend.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
+import com.donts.backend.agent.application.material.port.TaskMaterialStore;
+import com.donts.backend.agent.application.task.dto.EnqueueTaskCommand;
 import com.donts.backend.agent.application.task.port.TaskStore;
-import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.asset.api.AssetUploadApi;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.identity.api.IdentityApi;
@@ -25,6 +27,8 @@ import org.springframework.test.context.DynamicPropertySource;
     properties = {"backend.agent.worker-enabled=false", "backend.asset.enabled=true"})
 class AgentMaterialStorageAcceptanceIT {
   @Autowired TaskStore tasks;
+  @Autowired ConversationStore conversations;
+  @Autowired TaskMaterialStore taskMaterials;
   @Autowired com.donts.backend.agent.application.model.ModelProfiles modelProfiles;
   @Autowired KnowledgeMaterials materials;
   @Autowired KnowledgeApi knowledge;
@@ -59,9 +63,15 @@ class AgentMaterialStorageAcceptanceIT {
             .id();
     PersonalModelFixture.select(modelProfiles, owner);
     var session = AgentPersistenceAcceptanceIT.activeSession(owner);
-    String conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
+    String conversation =
+        conversations.createConversation(owner, UUID.randomUUID().toString()).id();
     tasks.enqueue(
-        session, conversation, UUID.randomUUID().toString(), "网页全文持久化", TaskKind.AGENT, List.of());
+        EnqueueTaskCommand.builder()
+            .session(session)
+            .conversationId(conversation)
+            .operationId(UUID.randomUUID().toString())
+            .goal("网页全文持久化")
+            .build());
     var lease = tasks.claim().orElseThrow();
     String body = "网页开头\n" + "中文😀与引号\"\n".repeat(8000) + "\n网页最后一段-END";
     var saved =
@@ -74,7 +84,7 @@ class AgentMaterialStorageAcceptanceIT {
     assertThat(saved.metadata().byteSize()).isGreaterThan(65536);
     assertThat(saved.body()).isNull();
     assertThat(saved.assetId()).isNotBlank();
-    var reloaded = tasks.readMaterial(owner, lease.taskId(), saved.metadata().id());
+    var reloaded = taskMaterials.readMaterial(owner, lease.taskId(), saved.metadata().id());
     assertThat(materials.content(owner, reloaded)).isEqualTo(body);
     StringBuilder joined = new StringBuilder();
     int offset = 0;
@@ -99,7 +109,7 @@ class AgentMaterialStorageAcceptanceIT {
         .isInstanceOf(BusinessException.class);
     assertThatThrownBy(
             () ->
-                tasks.readMaterial(
+                taskMaterials.readMaterial(
                     UUID.randomUUID().toString(), lease.taskId(), saved.metadata().id()))
         .isInstanceOf(BusinessException.class);
     tasks.finish(lease, null, "acceptance_finished");
@@ -125,15 +135,16 @@ class AgentMaterialStorageAcceptanceIT {
             null,
             null);
     var frozen = materials.freeze(owner, doc.id());
-    var conversation = tasks.createConversation(owner, UUID.randomUUID().toString()).id();
+    var conversation = conversations.createConversation(owner, UUID.randomUUID().toString()).id();
     var task =
         tasks.enqueue(
-            session,
-            conversation,
-            UUID.randomUUID().toString(),
-            "恢复材料",
-            TaskKind.AGENT,
-            List.of(frozen));
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(conversation)
+                .operationId(UUID.randomUUID().toString())
+                .goal("恢复材料")
+                .contextMaterials(List.of(frozen))
+                .build());
     var lease = tasks.claim().orElseThrow();
     var uploaded =
         uploads.uploadOnce(
@@ -146,7 +157,7 @@ class AgentMaterialStorageAcceptanceIT {
         "UPDATE agent_runs SET lease_until=now()-interval '1 second' WHERE id=?", lease.runId());
     String documentId = doc.id();
     String uploadedAssetId = uploaded.id();
-    assertThatThrownBy(() -> tasks.materialBlob(lease, documentId, uploadedAssetId))
+    assertThatThrownBy(() -> taskMaterials.materialBlob(lease, documentId, uploadedAssetId))
         .isInstanceOf(BusinessException.class);
     tasks.recoverExpired();
     tasks.resume(session, task.id(), UUID.randomUUID().toString(), 1);

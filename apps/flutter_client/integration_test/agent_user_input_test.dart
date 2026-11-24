@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dontskb_client/app/dontskb_app.dart';
+import 'package:dontskb_client/app/workspace_shell.dart';
 import 'package:dontskb_client/data/asset_service.dart';
 import 'package:dontskb_client/data/session.dart';
 import 'package:dontskb_client/features/agent/agent_controller.dart';
@@ -131,7 +132,7 @@ void main() {
 
         if (scenario == '回答') {
           await _tap(tester, find.text('近期材料'));
-          final supplement = find.widgetWithText(TextField, '补充说明');
+          final supplement = find.byKey(const ValueKey('scope'));
           await tester.ensureVisible(supplement);
           await tester.enterText(supplement, '限制在上周');
         }
@@ -139,13 +140,16 @@ void main() {
         if (scenario == '取消') {
           await _tap(
             tester,
-            find.descendant(of: trace, matching: find.text('执行记录')),
+            find.descendant(
+              of: trace,
+              matching: find.byKey(const ValueKey('agent-execution-toggle')),
+            ),
           );
           final waiting = find.descendant(
             of: trace,
             matching: find.text('待确认'),
           );
-          await _wait(tester, () => waiting.evaluate().isNotEmpty, '执行记录显示待确认');
+          await _wait(tester, () => waiting.evaluate().isNotEmpty, '执行轨迹显示待确认');
           await _tap(
             tester,
             find.descendant(of: trace, matching: find.text('思考过程')),
@@ -159,17 +163,29 @@ void main() {
                 )
                 .evaluate()
                 .isNotEmpty,
-            '在执行记录查看服务端思考摘要',
+            '在执行轨迹查看服务端思考摘要',
           );
         }
         await _tap(tester, find.text(action));
 
-        final terminal = message == null ? '已取消任务' : '已完成';
-        await _wait(
-          tester,
-          () => find.text(terminal).evaluate().isNotEmpty,
-          terminal,
-        );
+        if (message == null) {
+          await _wait(
+            tester,
+            () => find.text('已取消任务').evaluate().isNotEmpty,
+            '已取消任务',
+          );
+        } else {
+          await _wait(
+            tester,
+            () =>
+                find
+                    .textContaining(message, findRichText: true)
+                    .evaluate()
+                    .isNotEmpty &&
+                find.text('复制回答').evaluate().isNotEmpty,
+            '$scenario：收到回复并完成',
+          );
+        }
         if (scenario == '取消') {
           final rejected = find.descendant(
             of: trace,
@@ -178,7 +194,7 @@ void main() {
           await _wait(
             tester,
             () => rejected.evaluate().isNotEmpty,
-            '执行记录跟随取消更新为已拒绝',
+            '执行轨迹跟随取消更新为已拒绝',
           );
         }
         await tester.runAsync(() async {
@@ -191,10 +207,7 @@ void main() {
             return;
           }
           expect(task['status'], 'completed');
-          expect(
-            agentMap(task['outcome'])['answer'] ?? task['answer'],
-            message,
-          );
+          expect(task['answer'], message);
           expect(agentMap(proposal['receipt'])['action'], 'user_input');
           final detail = agentMap(
             await session.api.get('$_agentPath/proposals/${proposal['id']}'),
@@ -222,10 +235,7 @@ void main() {
           await _exerciseMemorySettings(tester, session, id);
           await tester.runAsync(() async {
             final task = await _readTask(session, id, goal);
-            expect(
-              agentMap(task['outcome'])['answer'] ?? task['answer'],
-              message,
-            );
+            expect(task['answer'], message);
           });
         }
         if (scenario != '取消') {
@@ -317,18 +327,26 @@ Future<void> _exerciseWorkspaceReview(
       matching: find.widgetWithText(InkWell, conversationTitle),
     ),
   );
-  await _tap(tester, find.text('工作台'));
-  await _tap(tester, find.widgetWithText(ChoiceChip, summary));
+  final pane = find.byKey(const ValueKey('agent-workspace-pane'));
+  await _wait(
+    tester,
+    () =>
+        pane.evaluate().isNotEmpty || find.text(summary).evaluate().isNotEmpty,
+    '加载待审阅文章提案',
+  );
+  if (pane.evaluate().isEmpty) {
+    await _tap(tester, find.text(summary));
+  }
 
   final review = find.byType(AgentProposalReview);
   final create = find.descendant(
     of: review,
-    matching: find.widgetWithText(FilledButton, '创建文章'),
+    matching: find.widgetWithText(ShadButton, '确认写入文章'),
   );
   await _wait(tester, () {
     final button = create.evaluate().singleOrNull?.widget;
-    return button is FilledButton && button.onPressed != null;
-  }, '工作台候选正文加载后可确认');
+    return button is ShadButton && button.onPressed != null;
+  }, '候选正文加载后可确认');
   expect(
     find.ancestor(of: review, matching: find.byType(AlertDialog)),
     findsNothing,
@@ -336,7 +354,18 @@ Future<void> _exerciseWorkspaceReview(
   await _tap(tester, create);
   await _wait(
     tester,
-    () => find.text('状态：applied').evaluate().isNotEmpty,
+    () =>
+        find
+            .descendant(of: review, matching: find.text('已应用'))
+            .evaluate()
+            .isNotEmpty &&
+        find
+            .descendant(
+              of: review,
+              matching: find.textContaining('回执：document_create'),
+            )
+            .evaluate()
+            .isNotEmpty,
     '同一面板显示创建回执',
   );
   await tester.runAsync(() async {
@@ -351,7 +380,7 @@ Future<void> _exerciseWorkspaceReview(
     expect(jsonEncode(article['content']), contains('补充后的隔离卡片原文'));
   });
   await _tap(tester, find.text('返回产物'));
-  expect(find.text('任务工作台'), findsOneWidget);
+  await _wait(tester, () => pane.evaluate().isEmpty, '返回关闭无产物时的审阅面板');
 }
 
 Future<void> _exerciseWorkspaceOutput(
@@ -406,8 +435,13 @@ Future<void> _exerciseWorkspaceOutput(
   await _wait(tester, () => composer.evaluate().isNotEmpty, '产物会话输入框');
   await tester.enterText(composer, goal);
   await _tap(tester, find.byTooltip('发送'));
-  final terminal = find.text('已完成');
-  await _wait(tester, () => terminal.evaluate().isNotEmpty, '研究产物任务已完成');
+  await _wait(
+    tester,
+    () =>
+        find.text('复制回答').evaluate().isNotEmpty &&
+        find.text(svgName).evaluate().isNotEmpty,
+    '研究产物任务已完成',
+  );
 
   late String conversationId;
   await tester.runAsync(() async {
@@ -438,14 +472,21 @@ Future<void> _exerciseWorkspaceOutput(
     }
   });
 
-  await _tap(tester, find.text('工作台'));
-  await _tap(tester, find.text(svgName));
+  final pane = find.byKey(const ValueKey('agent-workspace-pane'));
+  if (pane.evaluate().isEmpty) {
+    await _tap(tester, find.byKey(const ValueKey('agent-canvas-toggle')));
+  }
+  await _wait(tester, () => pane.evaluate().isNotEmpty, '打开右侧产物预览面板');
+  await _tap(
+    tester,
+    find.descendant(of: pane, matching: find.text(svgName)).last,
+  );
   await _wait(
     tester,
     () => find
         .byWidgetPredicate(
           (widget) =>
-              widget is IconButton &&
+              widget is WorkspaceIconButton &&
               widget.tooltip == '放大' &&
               widget.onPressed != null,
         )
@@ -456,7 +497,10 @@ Future<void> _exerciseWorkspaceOutput(
   await _tap(tester, find.text('源码'));
   expect(find.text(svg, findRichText: true), findsOneWidget);
 
-  await _tap(tester, find.text(htmlName));
+  await _tap(
+    tester,
+    find.descendant(of: pane, matching: find.text(htmlName)).last,
+  );
   await _wait(
     tester,
     () => find.text('已拦截 1 个外部资源源').evaluate().isNotEmpty,
@@ -476,7 +520,10 @@ Future<void> _exerciseWorkspaceOutput(
   await _tap(tester, find.text('恢复离线隔离'));
   expect(find.text('已拦截 1 个外部资源源'), findsOneWidget);
 
-  await _tap(tester, find.text(tableName));
+  await _tap(
+    tester,
+    find.descendant(of: pane, matching: find.text(tableName)).last,
+  );
   await _wait(
     tester,
     () => find.text('200 行 · 50 列 · TSV（已截断预览）').evaluate().isNotEmpty,
@@ -485,8 +532,8 @@ Future<void> _exerciseWorkspaceOutput(
   expect(find.text('字段 0'), findsOneWidget);
   await _tap(tester, find.text('源码'));
   expect(find.text(table), findsOneWidget);
-  await _tap(tester, find.byTooltip('关闭工作台'));
-  await _tap(tester, find.text('执行记录'));
+  await _tap(tester, find.byTooltip('关闭预览'));
+  await _tap(tester, find.byKey(const ValueKey('agent-execution-toggle')));
   final sourcePath = find.text('workspace/$sourceName');
   final sourceExecution = find.ancestor(
     of: sourcePath,
@@ -512,9 +559,9 @@ Future<void> _exerciseWorkspaceOutput(
   await _wait(
     tester,
     () => find.text(source).evaluate().isNotEmpty,
-    '从执行记录打开私有源文件',
+    '从执行轨迹打开私有源文件',
   );
-  await _tap(tester, find.byTooltip('关闭工作台'));
+  await _tap(tester, find.byTooltip('关闭预览'));
   await _tap(tester, find.text('outputs/$codeName'));
   final coloredCode = find.byWidgetPredicate(
     (widget) =>
@@ -531,7 +578,7 @@ Future<void> _exerciseWorkspaceOutput(
     'TypeScript 关键字高亮，源码字节解码后保持原样',
   );
   expect(find.text('TypeScript'), findsOneWidget);
-  await _tap(tester, find.byTooltip('关闭工作台'));
+  await _tap(tester, find.byTooltip('关闭预览'));
 
   for (final (action, prompt, extra, completed) in [
     (
@@ -560,7 +607,10 @@ Future<void> _exerciseWorkspaceOutput(
       () => tester.widget<TextField>(composer).controller?.text == '请保留原始标题',
       '$action：写入产物操作前的现有输入',
     );
-    final sourceOutput = find.text('产物：$name');
+    final sourceOutput = find.descendant(
+      of: find.byType(AgentMessageStream),
+      matching: find.text(name),
+    );
     final transcript = find
         .descendant(
           of: find.byType(AgentMessageStream),
@@ -595,9 +645,9 @@ Future<void> _exerciseWorkspaceOutput(
           composer.hitTestable().evaluate().isNotEmpty,
       '把产物指令填入会话输入框',
     );
-    if (find.text('任务工作台').evaluate().isNotEmpty) {
+    if (pane.evaluate().isNotEmpty) {
       expect(preview, findsOneWidget);
-      await _tap(tester, find.byTooltip('关闭工作台'));
+      await _tap(tester, find.byTooltip('关闭预览'));
     }
     await tester.runAsync(() async {
       final snapshot = agentMap(

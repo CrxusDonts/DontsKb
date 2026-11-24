@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import '../../app/workspace_shell.dart';
 import '../../app/workspace_theme.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_workspace_text.dart';
@@ -19,11 +20,17 @@ class AgentWorkspaceImage extends StatefulWidget {
     required this.bytes,
     required this.fileName,
     this.svgSource,
+    this.showSource,
+    this.onShowSourceChanged,
+    this.framed = false,
   });
 
   final Uint8List bytes;
   final String fileName;
   final String? svgSource;
+  final bool? showSource;
+  final ValueChanged<bool>? onShowSourceChanged;
+  final bool framed;
 
   @override
   State<AgentWorkspaceImage> createState() => _AgentWorkspaceImageState();
@@ -33,9 +40,12 @@ class _AgentWorkspaceImageState extends State<AgentWorkspaceImage> {
   final _transformation = TransformationController();
   _Backdrop _backdrop = _Backdrop.theme;
   bool _showSource = false;
+  int _zoomPercent = 100;
   MethodChannel? _svg;
   bool? _svgReady;
   Key _svgViewKey = UniqueKey();
+
+  bool get _isShowingSource => _isSvg && (widget.showSource ?? _showSource);
 
   Color get _background => switch (_backdrop) {
     _Backdrop.theme => context.kb.surface,
@@ -47,6 +57,22 @@ class _AgentWorkspaceImageState extends State<AgentWorkspaceImage> {
   bool get _isSvg => widget.svgSource != null;
 
   @override
+  void initState() {
+    super.initState();
+    _transformation.addListener(_syncZoomPercent);
+  }
+
+  @override
+  void didUpdateWidget(covariant AgentWorkspaceImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_isSvg &&
+        (oldWidget.showSource != widget.showSource ||
+            oldWidget.svgSource != widget.svgSource)) {
+      _restartSvg();
+    }
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_svgReady == true && _backdrop == _Backdrop.theme) {
@@ -56,8 +82,27 @@ class _AgentWorkspaceImageState extends State<AgentWorkspaceImage> {
 
   @override
   void dispose() {
+    _transformation.removeListener(_syncZoomPercent);
     _transformation.dispose();
     super.dispose();
+  }
+
+  void _syncZoomPercent() {
+    final next = (_transformation.value.getMaxScaleOnAxis() * 100).round();
+    if (mounted && next != _zoomPercent) {
+      setState(() => _zoomPercent = next);
+    }
+  }
+
+  void _setShowSource(bool value) {
+    if (widget.onShowSourceChanged case final callback?) {
+      callback(value);
+    } else {
+      setState(() {
+        _showSource = value;
+        _restartSvg();
+      });
+    }
   }
 
   void _restartSvg() {
@@ -123,106 +168,150 @@ class _AgentWorkspaceImageState extends State<AgentWorkspaceImage> {
 
   @override
   Widget build(BuildContext context) {
+    final kb = context.kb;
     final canZoom = !_isSvg || _svgReady == true;
+    final controlled = widget.showSource != null;
+    final showTopBar = !_isShowingSource || (_isSvg && !controlled);
+
     return ensureKbShadTheme(
       context,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            spacing: 12,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              if (_isSvg)
-                AgentWorkspacePreviewMode(
-                  label: 'SVG 显示方式',
-                  primary: '预览',
-                  showSource: _showSource,
-                  onChanged: (value) => setState(() {
-                    _showSource = value;
-                    _restartSvg();
-                  }),
-                ),
-              if (!_showSource) ...[
-                Container(
-                  padding: const EdgeInsets.all(2),
-                  decoration: BoxDecoration(
-                    color: context.kb.sidebar,
-                    borderRadius: context.kb.borderRadiusControl,
-                    border: Border.all(color: context.kb.line),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      for (final option in const [
-                        (_Backdrop.theme, '跟随主题'),
-                        (_Backdrop.light, '浅色底'),
-                        (_Backdrop.dark, '深色底'),
-                      ])
-                        GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => _selectBackdrop(option.$1),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: _backdrop == option.$1
-                                  ? context.kb.surface
-                                  : Colors.transparent,
-                              borderRadius: context.kb.borderRadiusMenuItem,
-                              boxShadow: _backdrop == option.$1
-                                  ? context.kb.shadowCard
-                                  : null,
-                            ),
-                            child: Text(
-                              option.$2,
-                              style: context.kb.uiTextStyle(
-                                fontSize: 12,
-                                fontWeight: _backdrop == option.$1
-                                    ? FontWeight.w600
-                                    : FontWeight.w400,
-                                color: _backdrop == option.$1
-                                    ? context.kb.fg
-                                    : context.kb.fgMuted,
-                              ),
-                            ),
+          if (showTopBar)
+            Container(
+              padding: widget.framed
+                  ? const EdgeInsets.symmetric(horizontal: 10, vertical: 6)
+                  : const EdgeInsets.only(bottom: 8),
+              decoration: widget.framed
+                  ? BoxDecoration(
+                      color: kb.panel,
+                      border: Border(bottom: BorderSide(color: kb.line)),
+                    )
+                  : null,
+              child: Wrap(
+                spacing: 10,
+                runSpacing: 6,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (_isSvg && !controlled)
+                        AgentWorkspacePreviewMode(
+                          label: 'SVG 显示方式',
+                          primary: '预览',
+                          showSource: _isShowingSource,
+                          compact: true,
+                          onChanged: _setShowSource,
+                        ),
+                      if (!_isShowingSource)
+                        Container(
+                          padding: const EdgeInsets.all(2),
+                          decoration: BoxDecoration(
+                            color: kb.sidebar,
+                            borderRadius: kb.borderRadiusControl,
+                            border: Border.all(color: kb.line),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              for (final option in const [
+                                (_Backdrop.theme, '跟随主题'),
+                                (_Backdrop.light, '浅色底'),
+                                (_Backdrop.dark, '深色底'),
+                              ])
+                                MouseRegion(
+                                  cursor: SystemMouseCursors.click,
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () => _selectBackdrop(option.$1),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 3,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: _backdrop == option.$1
+                                            ? kb.surface
+                                            : Colors.transparent,
+                                        borderRadius: kb.borderRadiusMenuItem,
+                                        boxShadow: _backdrop == option.$1
+                                            ? kb.shadowCard
+                                            : null,
+                                      ),
+                                      child: Text(
+                                        option.$2,
+                                        style: kb.uiTextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: _backdrop == option.$1
+                                              ? FontWeight.w600
+                                              : FontWeight.w400,
+                                          color: _backdrop == option.$1
+                                              ? kb.fg
+                                              : kb.fgMuted,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
                     ],
                   ),
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      tooltip: '缩小',
-                      onPressed: canZoom ? () => _zoom(_Zoom.smaller) : null,
-                      icon: const Icon(LucideIcons.zoomOut, size: 15),
+                  if (!_isShowingSource)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        WorkspaceIconButton(
+                          tooltip: '缩小',
+                          icon: LucideIcons.zoomOut,
+                          size: 26,
+                          iconSize: 14,
+                          onPressed: canZoom
+                              ? () => _zoom(_Zoom.smaller)
+                              : null,
+                        ),
+                        if (!_isSvg)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: Text(
+                              '$_zoomPercent%',
+                              style: kb.monoTextStyle(
+                                fontSize: 11,
+                                color: kb.fgMuted,
+                              ),
+                            ),
+                          ),
+                        WorkspaceIconButton(
+                          tooltip: '适应窗口',
+                          icon: LucideIcons.maximize2,
+                          size: 26,
+                          iconSize: 13.5,
+                          onPressed: canZoom ? () => _zoom(_Zoom.fit) : null,
+                        ),
+                        WorkspaceIconButton(
+                          tooltip: '放大',
+                          icon: LucideIcons.zoomIn,
+                          size: 26,
+                          iconSize: 14,
+                          onPressed: canZoom ? () => _zoom(_Zoom.larger) : null,
+                        ),
+                      ],
                     ),
-                    IconButton(
-                      tooltip: '适应窗口',
-                      onPressed: canZoom ? () => _zoom(_Zoom.fit) : null,
-                      icon: const Icon(LucideIcons.maximize2, size: 14),
-                    ),
-                    IconButton(
-                      tooltip: '放大',
-                      onPressed: canZoom ? () => _zoom(_Zoom.larger) : null,
-                      icon: const Icon(LucideIcons.zoomIn, size: 15),
-                    ),
-                  ],
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 8),
+                ],
+              ),
+            ),
           Expanded(
-            child: _showSource
+            child: _isShowingSource
                 ? AgentWorkspaceSource(
                     source: widget.svgSource!,
                     languageHint: 'xml',
+                    framed: widget.framed,
                   )
                 : ColoredBox(
                     color: _background,

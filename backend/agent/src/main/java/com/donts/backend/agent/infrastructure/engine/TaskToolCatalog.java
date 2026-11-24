@@ -3,48 +3,36 @@ package com.donts.backend.agent.infrastructure.engine;
 import com.donts.backend.agent.application.content.artifact.dto.ArtifactKind;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
+import com.donts.backend.agent.infrastructure.engine.context.ResultReadTool;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 
-/** 校验受理快照的完整工具集合和审批角色，不从当前配置补充权限。 */
+/** 校验任务准入冻结的能力快照与审批角色，实行单一目录强约束，不兼容旧版宽松沙箱缺口。 */
 public final class TaskToolCatalog {
-  /** 可选连接查询组。 */
+  /** 可选连接只读查询组。 */
   private static final Set<String> READ = Set.of(McpTools.LIST, McpTools.QUERY);
 
-  /** 可选外部操作组。 */
+  /** 可选外部连接操作组。 */
   private static final Set<String> ACTION = Set.of(McpActionTools.LIST, McpActionTools.PREPARE);
 
-  /** 可选作品准备组。 */
+  /** 可选文档作品准备组。 */
   private static final Set<String> ARTIFACT =
-      Set.of("prepare_document_artifact", "inspect_document_artifact");
-
-  /** 框架个人技能加载器。 */
-  private static final String LOAD_SKILL = "load_skill_through_path";
-
-  /** v2 候选修正工具名。 */
-  private static final String REVISE_CANDIDATE = "revise_document_candidate";
-
-  /** v2 作品修正工具名。 */
-  private static final String REVISE_ARTIFACT = "revise_document_artifact";
-
-  /** 新任务可显式放弃候选或作品。 */
-  private static final String DISCARD_CANDIDATE = "discard_document_candidate";
-
-  /** 放弃作品需要作品能力。 */
-  private static final String DISCARD_ARTIFACT = "discard_document_artifact";
-
-  /** 增量引入的工作台、材料同步与图片自检沙箱工具（旧快照可不含）。 */
-  private static final Set<String> OPTIONAL_SANDBOX =
-      Set.of(
-          AgentTool.PUBLISH_WORKSPACE_OUTPUT.getCode(),
-          AgentTool.SYNC_MATERIALS_TO_SANDBOX.getCode(),
-          AgentTool.INSPECT_SANDBOX_IMAGE.getCode());
+      Set.of(AgentToolNames.PREPARE_DOCUMENT_ARTIFACT, AgentToolNames.INSPECT_DOCUMENT_ARTIFACT);
 
   private TaskToolCatalog() {}
 
+  /**
+   * 校验冻结能力快照中的工具名集合、审批集合与分组完整性。
+   *
+   * @param snapshot 准入时冻结的能力快照
+   * @return 校验通过的工具名集合
+   */
   public static Set<String> expected(CapabilitySnapshot snapshot) {
+    // 1. 计算基础必选工具集与最大允许工具集（含 open_reference 与当前全部增强工具）。
     Set<String> names = snapshot.toolNames();
     Set<String> mandatory = new HashSet<>(AgentToolCatalog.CORE_NAMES);
     mandatory.removeAll(READ);
@@ -53,13 +41,16 @@ public final class TaskToolCatalog {
     Set<String> allowed = new HashSet<>(AgentToolCatalog.ALL_NAMES);
     applyCurrentCatalog(snapshot, mandatory, allowed);
     allowed.addAll(AgentToolCatalog.SANDBOX_NAMES);
+
+    // 2. 校验审批角色集合与各能力分组必须成组出现或成组缺席；启用沙箱时必须精确匹配完整沙箱目录。
     Set<String> asks = new HashSet<>(names);
     asks.retainAll(AgentToolCatalog.WRITES);
-    Set<String> sandbox = new HashSet<>(AgentToolCatalog.SANDBOX_NAMES);
-    Set<String> sandboxRequired = new HashSet<>(sandbox);
-    sandboxRequired.removeAll(OPTIONAL_SANDBOX);
     Set<String> sandboxActual = new HashSet<>(names);
     sandboxActual.retainAll(AgentToolCatalog.SANDBOX_NAMES);
+    boolean sandboxMatch =
+        snapshot.sandboxEnabled()
+            ? sandboxActual.equals(AgentToolCatalog.SANDBOX_NAMES)
+            : sandboxActual.isEmpty();
     if (!allowed.containsAll(names)
         || !names.containsAll(mandatory)
         || !asks.equals(snapshot.askToolNames())
@@ -71,9 +62,7 @@ public final class TaskToolCatalog {
         || (snapshot.artifactKinds().isEmpty()
             ? !disjoint(names, ARTIFACT)
             : !names.containsAll(ARTIFACT))
-        || (snapshot.sandboxEnabled()
-            ? (!sandbox.containsAll(sandboxActual) || !sandboxActual.containsAll(sandboxRequired))
-            : !sandboxActual.isEmpty())) {
+        || !sandboxMatch) {
       throw new IllegalStateException("Invalid task tool catalog");
     }
     return names;
@@ -81,20 +70,21 @@ public final class TaskToolCatalog {
 
   private static void applyCurrentCatalog(
       CapabilitySnapshot snapshot, Set<String> mandatory, Set<String> allowed) {
-    mandatory.add(REVISE_CANDIDATE);
-    mandatory.add(DISCARD_CANDIDATE);
-    mandatory.add(com.donts.backend.agent.infrastructure.engine.context.ResultReadTool.NAME);
+    mandatory.add(AgentToolNames.OPEN_REFERENCE);
+    mandatory.add(AgentToolNames.REVISE_DOCUMENT_CANDIDATE);
+    mandatory.add(AgentToolNames.DISCARD_DOCUMENT_CANDIDATE);
+    mandatory.add(ResultReadTool.NAME);
     if (snapshot.artifactKinds().isEmpty()) {
-      allowed.remove(REVISE_ARTIFACT);
-      allowed.remove(DISCARD_ARTIFACT);
+      allowed.remove(AgentToolNames.REVISE_DOCUMENT_ARTIFACT);
+      allowed.remove(AgentToolNames.DISCARD_DOCUMENT_ARTIFACT);
     } else {
-      mandatory.add(REVISE_ARTIFACT);
-      mandatory.add(DISCARD_ARTIFACT);
+      mandatory.add(AgentToolNames.REVISE_DOCUMENT_ARTIFACT);
+      mandatory.add(AgentToolNames.DISCARD_DOCUMENT_ARTIFACT);
     }
     if (snapshot.skills().isEmpty()) {
-      allowed.remove(LOAD_SKILL);
+      allowed.remove(AgentToolNames.LOAD_SKILL_THROUGH_PATH);
     } else {
-      mandatory.add(LOAD_SKILL);
+      mandatory.add(AgentToolNames.LOAD_SKILL_THROUGH_PATH);
     }
   }
 
@@ -103,6 +93,6 @@ public final class TaskToolCatalog {
   }
 
   private static boolean disjoint(Set<String> names, Set<String> group) {
-    return java.util.Collections.disjoint(names, group);
+    return Collections.disjoint(names, group);
   }
 }

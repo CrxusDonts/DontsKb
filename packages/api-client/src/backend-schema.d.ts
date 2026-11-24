@@ -1958,7 +1958,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/agent/conversations/{id}/tasks": {
+    "/api/v1/agent/conversations/{id}/messages": {
         parameters: {
             query?: never;
             header?: never;
@@ -1967,8 +1967,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 幂等受理有界文字问答；默认排队，不改变当前目标 */
-        post: operations["createAgentTask"];
+        /** 统一会话消息入口：状态查询零副作用直接答复，或原子分派继续/引导/关联修改/新建任务 */
+        post: operations["postAgentConversationMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/conversations/{id}/references": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 在本人会话范围内按关键词与对象类型有界检索可引用的历史工作对象 */
+        get: operations["listAgentConversationReferences"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2052,7 +2069,7 @@ export interface paths {
         };
         /**
          * authenticated fetch SSE；断开只停止观察
-         * @description Authorization Bearer仅在请求头。先读snapshot，再从after续传。SSE id为sequence，data为AgentEvent JSON；heartbeat只有sequence。过期/未来游标返回409 agent_resync_required；流中错误要求重读快照。观察窗口24秒（传输超时25秒），积压发送完后等待进程内通知，空闲最多15秒发送心跳。增量保留至少7天；最终任务与结果随会话保留。
+         * @description Authorization Bearer仅在请求头。先读snapshot，再从after续传。SSE id为sequence，data为schemaVersion=2的AgentEvent JSON（独立message事件taskId可为空）；heartbeat只有sequence。过期/未来游标返回409 agent_resync_required；流中错误要求重读快照。观察窗口24秒（传输超时25秒），积压发送完后等待进程内通知，空闲最多15秒发送心跳。增量保留至少7天；最终任务与结果随会话保留。
          */
         get: operations["observeAgentEvents"];
         put?: never;
@@ -2108,40 +2125,6 @@ export interface paths {
         get: operations["agentMaterial"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/agent/tasks/{id}/steer": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** agentSteer */
-        post: operations["agentSteer"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/agent/tasks/{id}/resume": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** agentResume */
-        post: operations["agentResume"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4570,6 +4553,13 @@ export interface components {
             assetId: string;
             /** @enum {string} */
             sourceKind: "auto_scan" | "explicit";
+            /** @description 产物修订版本号，从 1 起递增 */
+            version?: number;
+            /**
+             * Format: uuid
+             * @description 续改既有产物时的上游来源产物标识
+             */
+            parentOutputId?: string | null;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -4682,6 +4672,110 @@ export interface components {
             /** Format: int64 */
             cachedTokens?: number | null;
         };
+        /** @description 封闭工作对象强类型引用，按 refType 区分打开对象所需的精确身份与版本，不自带权限 */
+        AgentWorkRef: {
+            /** @constant */
+            refType: "material";
+            /** Format: uuid */
+            sourceTaskId: string;
+            /** Format: uuid */
+            materialId: string;
+            sha256?: string | null;
+        } | {
+            /** @constant */
+            refType: "document";
+            /** Format: uuid */
+            documentId: string;
+            /** Format: int64 */
+            revision: number;
+        } | {
+            /** @constant */
+            refType: "capture";
+            /** Format: uuid */
+            captureId: string;
+            /** Format: int64 */
+            revision: number;
+        } | {
+            /** @constant */
+            refType: "output";
+            /** Format: uuid */
+            sourceTaskId: string;
+            /** Format: uuid */
+            outputId: string;
+            version: number;
+            sha256?: string | null;
+            relativePath?: string | null;
+        } | {
+            /** @constant */
+            refType: "proposal";
+            /** Format: uuid */
+            proposalId: string;
+            proposalKind: string;
+            targetId?: string | null;
+        } | {
+            /** @constant */
+            refType: "task";
+            /** Format: uuid */
+            taskId: string;
+            /** Format: int64 */
+            goalRevision: number;
+        };
+        AgentWorkRefSummary: {
+            ref: components["schemas"]["AgentWorkRef"];
+            title: string;
+            versionLabel?: string | null;
+            status?: string | null;
+            /** Format: uuid */
+            sourceTaskId?: string | null;
+            /** Format: int64 */
+            goalRevision: number;
+            /** Format: date-time */
+            touchedAt?: string | null;
+        };
+        AgentDeliveryItem: {
+            deliveryId: string;
+            /** @enum {string} */
+            kind: "answer" | "output" | "document_edit" | "document_create" | "capture_note" | "mcp_action";
+            label: string;
+            required: boolean;
+            /** @enum {string} */
+            status: "pending" | "delivered" | "pending_approval" | "draft" | "incomplete" | "failed" | "unknown";
+            ref?: components["schemas"]["AgentWorkRef"] | null;
+            reason?: string | null;
+            nextAction?: string | null;
+            receiptOperationId?: string | null;
+        };
+        AgentMessageUsage: {
+            modelId?: string | null;
+            inputTokens?: number | null;
+            outputTokens?: number | null;
+            cachedTokens?: number | null;
+            /** Format: int64 */
+            latencyMillis?: number | null;
+        };
+        AgentConversationMessage: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            conversationId: string;
+            /** @enum {string} */
+            role: "user" | "assistant";
+            /** @enum {string} */
+            kind: "user_input" | "status_reply" | "clarification" | "task_link";
+            content: string;
+            /** @enum {string|null} */
+            action?: "auto" | "new_task" | "steer" | "resume" | "status_query" | null;
+            /** Format: uuid */
+            linkedTaskId?: string | null;
+            /** Format: uuid */
+            targetTaskId?: string | null;
+            /** Format: int64 */
+            targetGoalRevision?: number | null;
+            references: components["schemas"]["AgentWorkRef"][];
+            usage?: components["schemas"]["AgentMessageUsage"] | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
         AgentTask: {
             workflow?: components["schemas"]["AgentDocumentWorkflowView"] | null;
             id: string;
@@ -4698,12 +4792,6 @@ export interface components {
             /** @description 当前打开消息的稳定标识；消息间及关闭后可为空 */
             currentMessageId?: string;
             messageHistory?: components["schemas"]["AgentStreamMessagePage"];
-            /** @description 本轮执行的权威达成状态；未达成时 answer 是解释，不代表成功回执 */
-            outcome?: {
-                answer?: string | null;
-                goalSatisfied: boolean;
-                blocker?: string | null;
-            } | null;
             blocker?: string;
             modelRequests: number;
             /** Format: int64 */
@@ -4714,9 +4802,7 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
-            /** @enum {string} */
-            kind: "agent";
-            plan: string;
+            plan?: string;
             /** @description 当前展示阶段；model为模型请求，preparing:工具名为生成调用参数（尚未执行），其他工具名为已预留的执行尝试；不代表成功 */
             currentAction?: string;
             /** @description 所有预算轮次工具额度扣减与额外核实请求的累计数；实际尝试见 executionUsage.toolAttempts */
@@ -4730,15 +4816,36 @@ export interface components {
             executionUsage?: components["schemas"]["AgentExecutionUsage"] | null;
             materials: components["schemas"]["AgentMaterial"][];
             proposals: components["schemas"]["AgentProposal"][];
+            /** @description 本轮目标修订的逐项交付核验清单，独立说明已交付项与仍待完成项 */
+            deliveries: components["schemas"]["AgentDeliveryItem"][];
             sandbox?: components["schemas"]["AgentSandboxTask"];
             /** @description 任务挂载的本地上传资产元数据，供历史刷新后工作台「输入」视图展示 */
             inputAssets?: components["schemas"]["AgentWorkspaceInputAsset"][];
             /** @description 沙箱自由执行自动同步或主动发布的工作区产物清单 */
             workspaceOutputs?: components["schemas"]["AgentWorkspaceOutput"][];
+            /**
+             * Format: uuid
+             * @description 触发创建本任务的会话消息标识
+             */
+            triggerMessageId?: string | null;
+            /**
+             * Format: uuid
+             * @description 关联修改既有成果时的父任务标识
+             */
+            parentTaskId?: string | null;
+            /** @description 正在修改的来源产物或文档引用摘要，驱动界面来源版本徽章 */
+            sourceRef?: components["schemas"]["AgentWorkRefSummary"] | null;
+            /**
+             * Format: uuid
+             * @description 用户明确要求质量返工时的原任务标识
+             */
+            reworkOfTaskId?: string | null;
         };
         AgentSnapshot: {
             conversation: components["schemas"]["AgentConversation"];
+            messages: components["schemas"]["AgentConversationMessage"][];
             tasks: components["schemas"]["AgentTask"][];
+            references: components["schemas"]["AgentWorkRefSummary"][];
             /** Format: int64 */
             sequence: number;
         };
@@ -4805,19 +4912,23 @@ export interface components {
             text?: string;
             code?: string;
             sandbox?: components["schemas"]["AgentSandboxEvent"];
+            message?: components["schemas"]["AgentConversationMessage"];
+            deliveries?: components["schemas"]["AgentDeliveryItem"][];
+            reference?: components["schemas"]["AgentWorkRefSummary"];
         };
         AgentEvent: {
             /** @constant */
-            schemaVersion: 1;
+            schemaVersion: 2;
             eventId: string;
             conversationId: string;
-            taskId: string;
+            /** @description 关联任务标识；独立会话消息事件（如状态查询答复或澄清）为空 */
+            taskId?: string | null;
             /** Format: int64 */
             sequence: number;
             /** Format: date-time */
             occurredAt: string;
             /** @enum {string} */
-            kind: "task" | "message_delta" | "message_closed" | "result" | "error" | "activity" | "approval" | "thinking_delta" | "sandbox_state" | "workspace_checkpointed" | "workspace_output" | "sandbox_command";
+            kind: "message" | "delivery" | "task" | "message_delta" | "message_closed" | "result" | "error" | "activity" | "approval" | "thinking_delta" | "sandbox_state" | "workspace_checkpointed" | "workspace_output" | "sandbox_command";
             payload: components["schemas"]["AgentEventPayload"];
         };
         AgentCreateConversation: {
@@ -4860,19 +4971,64 @@ export interface components {
             baseRevision?: number | null;
             blockId?: string | null;
         };
-        AgentCreateTask: {
-            workflow?: components["schemas"]["AgentDocumentWorkflowInput"];
+        AgentPostMessageRequest: {
             /** Format: uuid */
             operationId: string;
-            goal: string;
-            /** @description 显式选择并在受理时冻结；agent 可选；页面与卡片去重合计最多5个 */
-            contextDocumentIds?: string[];
-            contextCaptureIds?: string[];
+            /** @description 用户消息正文；仅 action=resume 或 action=status_query 时可省略 */
+            content?: string;
+            /**
+             * @default auto
+             * @enum {string}
+             */
+            action: "auto" | "new_task" | "steer" | "resume" | "status_query";
+            /**
+             * Format: uuid
+             * @description 显式 steer 或 resume 必填；status_query 可选
+             */
+            targetTaskId?: string;
+            /**
+             * Format: int64
+             * @description 显式 steer 或 resume 必填，防并发修订冲突
+             */
+            expectedGoalRevision?: number;
+            /** @description 对已完成产物或文档发起关联修改时指定的精确来源版本引用 */
+            targetRef?: components["schemas"]["AgentWorkRef"];
+            /**
+             * @description 是否属于用户明确要求的质量返工（区分正常追加需求）
+             * @default false
+             */
+            rework: boolean;
+            /** @description 本轮显式选中的工作对象引用列表，替代旧版 contextDocumentIds/contextCaptureIds */
+            contextRefs?: components["schemas"]["AgentWorkRef"][];
             executionInputs?: components["schemas"]["AgentExecutionInputs"];
             /** @description 显式指定本次任务优先使用的技能 ID（builtin:<name> 或本人自定义技能 UUID），最多 5 项 */
             skillIds?: string[];
             /** @description 可选提交时确认的会话选择修订；过期时拒绝且不改变草稿 */
             expectedSelectionRevision?: number;
+            workflow?: components["schemas"]["AgentDocumentWorkflowInput"];
+        };
+        AgentMessageAccepted: {
+            /** @enum {string} */
+            resolution: "replied" | "task_created" | "task_steered" | "task_resumed" | "clarification_needed";
+            userMessage: components["schemas"]["AgentConversationMessage"];
+            assistantMessage?: components["schemas"]["AgentConversationMessage"] | null;
+            task?: components["schemas"]["AgentTask"] | null;
+            /** Format: int64 */
+            sequence: number;
+        };
+        AgentMessageAcceptedResponse: {
+            /** @constant */
+            code: "success";
+            /** @constant */
+            desc: "成功";
+            data: components["schemas"]["AgentMessageAccepted"];
+        };
+        AgentWorkRefSummaryListResponse: {
+            /** @constant */
+            code: "success";
+            /** @constant */
+            desc: "成功";
+            data: components["schemas"]["AgentWorkRefSummary"][];
         };
         AgentConversationResponse: {
             /** @constant */
@@ -4955,18 +5111,12 @@ export interface components {
             title: string;
             snippet: string;
         };
-        AgentSteer: {
+        AgentEditQueuedTask: {
             /** Format: uuid */
             operationId: string;
             /** Format: int64 */
             baseRevision: number;
             instruction: string;
-        };
-        AgentResume: {
-            /** Format: uuid */
-            operationId: string;
-            /** Format: int64 */
-            baseRevision: number;
         };
         AgentMaterialPageResponse: {
             /** @constant */
@@ -5010,6 +5160,11 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
             receipt?: components["schemas"]["AgentOperationReceipt"];
+            /**
+             * Format: uuid
+             * @description 可选绑定的逐项交付标识，用于回执归属核实
+             */
+            deliveryId?: string | null;
         };
         AgentProposalDetail: {
             proposal: components["schemas"]["AgentProposal"];
@@ -10333,7 +10488,7 @@ export interface operations {
             default: components["responses"]["Failure"];
         };
     };
-    createAgentTask: {
+    postAgentConversationMessage: {
         parameters: {
             query?: never;
             header?: never;
@@ -10344,18 +10499,48 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AgentCreateTask"];
+                "application/json": components["schemas"]["AgentPostMessageRequest"];
             };
         };
         responses: {
-            /** @description 幂等受理有界文字问答；默认排队，不改变当前目标 */
-            202: {
+            /** @description 受理成功（返回分派结果、用户消息、可选即时助手答复/澄清及关联任务快照） */
+            200: {
                 headers: {
                     "Cache-Control": components["headers"]["NoStore"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AgentTaskResponse"];
+                    "application/json": components["schemas"]["AgentMessageAcceptedResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    listAgentConversationReferences: {
+        parameters: {
+            query?: {
+                /** @description 可选标题或对象键模糊关键词 */
+                q?: string;
+                /** @description 可选引用对象类型过滤 */
+                type?: "material" | "document" | "capture" | "output" | "proposal" | "task";
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 匹配的工作对象引用摘要列表（按最近触达倒序） */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentWorkRefSummaryListResponse"];
                 };
             };
             default: components["responses"]["Failure"];
@@ -10580,66 +10765,6 @@ export interface operations {
             409: components["responses"]["Failure"];
         };
     };
-    agentSteer: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AgentSteer"];
-            };
-        };
-        responses: {
-            /** @description 成功 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AgentTaskResponse"];
-                };
-            };
-            400: components["responses"]["Failure"];
-            401: components["responses"]["Failure"];
-            404: components["responses"]["Failure"];
-            409: components["responses"]["Failure"];
-        };
-    };
-    agentResume: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AgentResume"];
-            };
-        };
-        responses: {
-            /** @description 成功 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AgentTaskResponse"];
-                };
-            };
-            400: components["responses"]["Failure"];
-            401: components["responses"]["Failure"];
-            404: components["responses"]["Failure"];
-            409: components["responses"]["Failure"];
-        };
-    };
     agentEditQueuedTask: {
         parameters: {
             query?: never;
@@ -10651,7 +10776,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AgentSteer"];
+                "application/json": components["schemas"]["AgentEditQueuedTask"];
             };
         };
         responses: {

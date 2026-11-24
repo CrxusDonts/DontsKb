@@ -6,7 +6,7 @@ import static org.mockito.Mockito.*;
 import com.donts.backend.agent.application.serviceconfig.dto.ToolServiceProvider;
 import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnection;
 import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import java.util.Optional;
 
 /** 显式测试连接；应用部署配置不提供供应商凭据。 */
@@ -48,7 +48,7 @@ public final class ToolServiceFixtures {
     return new ToolServiceConnection(owner, provider, version, key, template);
   }
 
-  public static ExecutionLease lease() {
-    return ExecutionLease.builder().ownerId("owner").taskId("task").build();
+  public static RunLease lease() {
+    return RunLease.builder().ownerId("owner").taskId("task").build();
   }
 }

@@ -5,8 +5,9 @@ import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.content.artifact.*;
 import com.donts.backend.agent.application.material.MaterialContentReader;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.material.port.TaskMaterialStore;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactVisuals;
 import com.donts.backend.agent.infrastructure.engine.contentedit.BlockSourceTool;
@@ -19,7 +20,7 @@ import org.junit.jupiter.api.Test;
 import reactor.core.scheduler.Schedulers;
 
 class ArtifactToolRecoveryTest {
-  final TaskStore tasks = mock(TaskStore.class);
+  final TaskFence tasks = mock(TaskFence.class);
   final DocumentArtifacts artifacts = mock(DocumentArtifacts.class);
   final BlockSources sources = mock(BlockSources.class);
   final com.donts.backend.agent.application.content.ModelReferences refs = references(tasks);
@@ -30,13 +31,14 @@ class ArtifactToolRecoveryTest {
           sources,
           mock(MaterialContentReader.class),
           tasks,
+          mock(TaskMaterialStore.class),
           Schedulers.immediate(),
           mock(ArtifactVisuals.class),
           refs,
           mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
           ModelToolCallFixtures.memory());
-  final ExecutionLease lease =
-      ExecutionLease.builder()
+  final RunLease lease =
+      RunLease.builder()
           .ownerId("owner")
           .taskId("task")
           .runId("run")
@@ -94,7 +96,7 @@ class ArtifactToolRecoveryTest {
   }
 
   private static com.donts.backend.agent.application.content.ModelReferences references(
-      TaskStore tasks) {
+      TaskFence tasks) {
     var rows =
         new java.util.HashMap<
             String, com.donts.backend.agent.application.content.dto.ModelReference>();

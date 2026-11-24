@@ -120,7 +120,14 @@ class AgentController extends ChangeNotifier {
         ).timeout(const Duration(seconds: 30))) {
           if (_disposed || generation != _generation) return;
           snapshot = snapshot!.apply(event);
-          if (['task', 'result', 'approval', 'error'].contains(event.kind)) {
+          if ([
+            'task',
+            'result',
+            'approval',
+            'error',
+            'message',
+            'delivery',
+          ].contains(event.kind)) {
             _listRefreshTimer?.cancel();
             _listRefreshTimer = Timer(const Duration(milliseconds: 500), () {
               if (!_disposed) loadList();
@@ -160,31 +167,54 @@ class AgentController extends ChangeNotifier {
   }
 
   Future<bool> submit(
-    String goal, {
+    String content, {
+    String action = 'auto',
     String? documentId,
     String? captureId,
     List<String> documentIds = const [],
     List<String> captureIds = const [],
+    List<Map<String, dynamic>> contextRefs = const [],
+    Map<String, dynamic>? targetRef,
+    bool rework = false,
     List<String> skillIds = const [],
     List<String> inputAssetIds = const [],
     AgentWorkflow? workflow,
     ValueChanged<String>? onAcceptedTask,
   }) async {
     final conversationId = id;
-    if (conversationId == null || goal.trim().isEmpty || busy) return false;
+    final trimmed = content.trim();
+    if (conversationId == null || trimmed.isEmpty || busy) return false;
     if (pendingSteer != null) return false;
-    if (goal.trim().length > 18000) {
+    if (trimmed.length > 18000) {
       error = '发送内容最多 18000 个字符（含选区）。请缩短问题或移除选区。';
       _notify();
       return false;
     }
     final docs = <String>{?documentId, ...documentIds}.toList();
     final captures = <String>{?captureId, ...captureIds}.toList();
+    final refs = <Map<String, dynamic>>[];
+    final seenRefKeys = <String>{};
+    void addRef(Map<String, dynamic> ref) {
+      final key = agentWorkRefKey(ref);
+      if (key == null || seenRefKeys.add(key)) {
+        refs.add(ref);
+      }
+    }
+
+    for (final ref in contextRefs) {
+      addRef(Map<String, dynamic>.from(ref));
+    }
+    for (final docId in docs) {
+      addRef({'refType': 'document', 'documentId': docId, 'revision': 0});
+    }
+    for (final capId in captures) {
+      addRef({'refType': 'capture', 'captureId': capId, 'revision': 0});
+    }
     final skills = skillIds.toSet().toList();
     final assets = inputAssetIds.toSet().toList();
     if (workflow != null &&
-        (docs.isNotEmpty ||
-            captures.isNotEmpty ||
+        (refs.isNotEmpty ||
+            targetRef != null ||
             skills.isNotEmpty ||
             assets.isNotEmpty)) {
       error = '专用流程仅使用选定的卡片或图表。请先移除其他上下文、技能和附件。';
@@ -193,6 +223,7 @@ class AgentController extends ChangeNotifier {
     }
     final workflowPayload = workflow?.toJson();
     if (docs.length + captures.length > 5 ||
+        refs.length > 10 ||
         skills.length > 5 ||
         assets.length > 5) {
       error = '最多添加 5 个页面或收集，以及 5 个技能。';
@@ -201,9 +232,11 @@ class AgentController extends ChangeNotifier {
     }
     final fingerprint = jsonEncode([
       conversationId,
-      goal.trim(),
-      docs,
-      captures,
+      action,
+      trimmed,
+      refs,
+      targetRef,
+      rework,
       skills,
       assets,
       workflowPayload,
@@ -218,14 +251,17 @@ class AgentController extends ChangeNotifier {
       fingerprint,
       () => {
         'operationId': _uuid.v4(),
-        'goal': goal.trim(),
+        'content': trimmed,
+        'action': action,
         if (modelLoaded)
           'expectedSelectionRevision': conversationModel?['revision'] ?? 0,
-        if (workflowPayload == null) ...{
-          'contextDocumentIds': docs,
-          'contextCaptureIds': captures,
-        } else
-          'workflow': workflowPayload,
+        if (workflowPayload != null)
+          'workflow': workflowPayload
+        else ...{
+          if (refs.isNotEmpty) 'contextRefs': refs,
+          'targetRef': ?targetRef,
+          if (rework) 'rework': true,
+        },
         if (skills.isNotEmpty) 'skillIds': skills,
         if (assets.isNotEmpty) 'executionInputs': {'inputAssetIds': assets},
       },
@@ -233,16 +269,26 @@ class AgentController extends ChangeNotifier {
     busy = true;
     _notify();
     try {
-      final accepted = await api.post(
-        '/api/v1/agent/conversations/$conversationId/tasks',
-        data: body,
+      final accepted = agentMap(
+        await api.post(
+          '/api/v1/agent/conversations/${Uri.encodeComponent(conversationId)}/messages',
+          data: body,
+        ),
       );
       _pendingSubmissions.remove(fingerprint);
       _pendingSubmissionKey = null;
       error = null;
-      final taskId = agentMap(accepted)['id'];
-      if (taskId is String) onAcceptedTask?.call(taskId);
-      if (!_disposed && id == conversationId && conversationModel == null) {
+      if (!_disposed && id == conversationId && snapshot != null) {
+        snapshot = snapshot!.withAcceptedMessages(accepted);
+      }
+      final acceptedTask = agentMap(accepted['task']);
+      final taskId = acceptedTask['id'];
+      if (taskId is String && taskId.isNotEmpty) onAcceptedTask?.call(taskId);
+      if (!_disposed &&
+          id == conversationId &&
+          conversationModel == null &&
+          taskId is String &&
+          taskId.isNotEmpty) {
         // The first accepted task can bind the default at revision one.
         modelLoaded = false;
         await loadModels();
@@ -272,6 +318,26 @@ class AgentController extends ChangeNotifier {
       busy = false;
       _notify();
     }
+  }
+
+  Future<List<Map<String, dynamic>>> searchReferences({
+    String? query,
+    String? type,
+    int limit = 50,
+  }) async {
+    final conversationId = id;
+    if (conversationId == null) return const [];
+    final trimmed = query?.trim();
+    return agentList(
+      await api.get(
+        '/api/v1/agent/conversations/${Uri.encodeComponent(conversationId)}/references',
+        query: {
+          if (trimmed != null && trimmed.isNotEmpty) 'q': trimmed,
+          if (type != null && type.isNotEmpty) 'type': type,
+          'limit': limit.clamp(1, 100),
+        },
+      ),
+    );
   }
 
   _GoalScope? _goalScope(String conversationId) {
@@ -410,15 +476,26 @@ class AgentController extends ChangeNotifier {
     try {
       if (!current()) return AgentGoalOutcome.unknown;
       var result = AgentGoalOutcome.acknowledged;
-      final path = '/api/v1/agent/tasks/${Uri.encodeComponent(target.taskId)}';
       try {
-        final reply = agentMap(
-          await (kind == AgentGoalKind.steer
-              ? api.post('$path/steer', data: operation.toRequest())
-              : api.patch(path, data: operation.toRequest())),
-        );
-        final revision = reply['goalRevision'];
-        if (reply['id'] != target.taskId ||
+        final Map<String, dynamic> taskReply;
+        if (kind == AgentGoalKind.steer) {
+          final accepted = agentMap(
+            await api.post(
+              '/api/v1/agent/conversations/${Uri.encodeComponent(conversation)}/messages',
+              data: operation.toSteerMessageRequest(),
+            ),
+          );
+          taskReply = agentMap(accepted['task']);
+        } else {
+          taskReply = agentMap(
+            await api.patch(
+              '/api/v1/agent/tasks/${Uri.encodeComponent(target.taskId)}',
+              data: operation.toRequest(),
+            ),
+          );
+        }
+        final revision = taskReply['goalRevision'];
+        if (taskReply['id'] != target.taskId ||
             revision is! int ||
             revision <= target.revision) {
           throw const FormatException('任务操作缺少确认回执');
@@ -633,12 +710,40 @@ class AgentController extends ChangeNotifier {
     return detail;
   }
 
-  Future<void> taskAction(Map<String, dynamic> task, String action) async {
+  Future<void> cancelTask(Map<String, dynamic> task) async {
+    final taskId = task['id'];
+    if (taskId is! String || taskId.isEmpty) return;
     try {
-      final body = action == 'cancel'
-          ? null
-          : {'operationId': _uuid.v4(), 'baseRevision': task['goalRevision']};
-      await api.post('/api/v1/agent/tasks/${task['id']}/$action', data: body);
+      await api.post(
+        '/api/v1/agent/tasks/${Uri.encodeComponent(taskId)}/cancel',
+      );
+    } catch (e) {
+      error = '$e';
+      _notify();
+    }
+  }
+
+  Future<void> resumeTask(Map<String, dynamic> task) async {
+    final conversationId = id;
+    final target = agentGoalTarget(task);
+    if (conversationId == null || target == null) return;
+    try {
+      final accepted = agentMap(
+        await api.post(
+          '/api/v1/agent/conversations/${Uri.encodeComponent(conversationId)}/messages',
+          data: {
+            'operationId': _uuid.v4(),
+            'action': 'resume',
+            'targetTaskId': target.taskId,
+            'expectedGoalRevision': target.revision,
+          },
+        ),
+      );
+      if (!_disposed && id == conversationId && snapshot != null) {
+        snapshot = snapshot!.withAcceptedMessages(accepted);
+        error = null;
+        _notify();
+      }
     } catch (e) {
       error = '$e';
       _notify();
@@ -735,7 +840,13 @@ class AgentController extends ChangeNotifier {
           },
         };
       }).toList();
-      snapshot = AgentSnapshot(current.conversation, tasks, current.sequence);
+      snapshot = AgentSnapshot(
+        current.conversation,
+        tasks,
+        current.sequence,
+        messages: current.messages,
+        visibleRefs: current.visibleRefs,
+      );
       _notify();
     } catch (e) {
       error = '加载历史失败：$e';

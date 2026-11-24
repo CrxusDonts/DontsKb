@@ -147,8 +147,9 @@ it('opens workspace file directly when clicking the filename micro-pill without 
       onOpenWorkspaceFile={onOpenWorkspaceFile}
     />,
   );
-  const pillButton = screen.getByRole('button', { name: '在工作台打开 draw_arch.py' });
+  const pillButton = screen.getByRole('button', { name: '查看文件 draw_arch.py' });
   expect(pillButton).toHaveTextContent('draw_arch.py');
+  expect(pillButton.getAttribute('title')).not.toContain('工作台');
   fireEvent.click(pillButton);
   expect(onOpenWorkspaceFile).toHaveBeenCalledWith('draw_arch.py');
   expect(executionItem).not.toHaveBeenCalled();
@@ -198,7 +199,7 @@ it('hides legacy raw JSON previews in the summary row and shows semantic detail 
   expect(screen.getByText(/"message": "missing"/)).toBeVisible();
 });
 
-it('renders execute steps with inline $ command and a mini terminal detail view without raw JSON wall', async () => {
+it('renders execute steps with dark charcoal command pill, moss-green exit 0 badge, and a mini terminal detail view without raw JSON wall', async () => {
   const item: ExecutionItem = {
     id: 'exec-1',
     taskId: 't',
@@ -222,17 +223,35 @@ it('renders execute steps with inline $ command and a mini terminal detail view 
       outputTruncated: false,
     }),
   };
-  render(<ExecutionItemView item={item} label="运行代码" api={api} />);
-  expect(screen.getByText('$ python3 draw_arch.py')).toBeVisible();
+  const { rerender } = render(<ExecutionItemView item={item} label="运行代码" api={api} />);
+  const commandPill = document.querySelector('[data-slot="command-pill"]') as HTMLElement;
+  expect(commandPill).toBeInTheDocument();
+  expect(commandPill).toHaveTextContent('$ python3 draw_arch.py');
+  expect(commandPill).toHaveClass('bg-kb-code-bg', 'text-kb-code-fg');
+  const exitBadge = document.querySelector('[data-slot="command-exit-badge"]') as HTMLElement;
+  expect(exitBadge).toBeInTheDocument();
+  expect(exitBadge).toHaveTextContent('exit 0');
+  expect(exitBadge).toHaveClass('bg-kb-success-tint', 'text-kb-success');
   expect(screen.getByText('1.4s')).toBeVisible();
 
   fireEvent.click(screen.getByText('运行代码'));
-  const terminal = await screen.findByText('exit 0');
-  expect(terminal).toBeVisible();
-  const block = document.querySelector('[data-detail-view="terminal"]') as HTMLElement;
-  expect(within(block).getByText('$ python3 draw_arch.py')).toBeVisible();
-  expect(block.textContent).toContain('Rendered outputs/piagent_architecture.svg\nOK');
-  expect(block.textContent).not.toContain('{"command"');
+  const block = await screen.findByText(/Rendered outputs\/piagent_architecture\.svg/);
+  const terminalBlock = block.closest('[data-detail-view="terminal"]') as HTMLElement;
+  expect(within(terminalBlock).getByText('exit 0')).toBeVisible();
+  expect(within(terminalBlock).getByText('$ python3 draw_arch.py')).toBeVisible();
+  expect(terminalBlock.textContent).toContain('Rendered outputs/piagent_architecture.svg\nOK');
+  expect(terminalBlock.textContent).not.toContain('{"command"');
+
+  rerender(
+    <ExecutionItemView
+      item={{ ...item, id: 'exec-fail', status: 'failed', outputPreview: 'exit code: 1' }}
+      label="运行代码"
+      sandboxExitCode={1}
+    />,
+  );
+  const failedBadge = document.querySelector('[data-slot="command-exit-badge"]') as HTMLElement;
+  expect(failedBadge).toHaveTextContent('exit 1');
+  expect(failedBadge).toHaveClass('bg-kb-danger-tint', 'text-kb-danger');
 });
 
 it('renders edit_file before/after multiline code and search/extract readable views', async () => {
@@ -259,9 +278,13 @@ it('renders edit_file before/after multiline code and search/extract readable vi
       outputTruncated: false,
     }),
   };
-  const view = render(<ExecutionItemView item={editItem} label="修改代码文件" api={editApi} />);
+  const view = render(
+    <ExecutionItemView item={editItem} label="修改代码文件" api={editApi} onOpenWorkspaceFile={vi.fn()} />,
+  );
   fireEvent.click(screen.getByText('修改代码文件'));
   expect(await screen.findByText('替换前')).toBeVisible();
+  expect(screen.getByRole('button', { name: '查看文件' })).toBeVisible();
+  expect(screen.queryByText(/工作台/)).not.toBeInTheDocument();
   expect(screen.getByText('替换后')).toBeVisible();
   expect(screen.getByText('dpi = 72')).toBeVisible();
   expect(document.querySelector('[data-detail-view="file"]')?.textContent).toContain('dpi = 150\nfont = "Inter"');

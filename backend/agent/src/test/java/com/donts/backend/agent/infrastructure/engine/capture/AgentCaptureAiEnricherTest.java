@@ -18,10 +18,13 @@ import com.donts.backend.agent.application.model.port.ModelProfileStore;
 import com.donts.backend.agent.application.serviceconfig.dto.ToolServiceProvider;
 import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnection;
 import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections;
+import com.donts.backend.agent.application.tavily.dto.TavilyCallException;
 import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
 import com.donts.backend.agent.application.tavily.dto.TavilyRequest;
 import com.donts.backend.agent.application.tavily.dto.TavilyResponse;
 import com.donts.backend.agent.application.tavily.port.TavilyGateway;
+import com.donts.backend.agent.infrastructure.engine.capture.CaptureModelRunner.ModelResolution;
+import com.donts.backend.agent.infrastructure.engine.capture.CaptureWebLookup.ActiveLookup;
 import com.donts.backend.capture.api.CaptureAiEnricher.EnrichmentOutcome;
 import com.donts.backend.capture.api.CaptureAiEnricher.EnrichmentRequest;
 import com.donts.backend.capture.api.CaptureAiEnricher.EnrichmentResult;
@@ -30,6 +33,10 @@ import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import com.sun.net.httpserver.HttpServer;
+import io.agentscope.core.message.ToolResultBlock;
+import io.agentscope.core.message.ToolUseBlock;
+import io.agentscope.core.tool.ToolCallParam;
+import io.agentscope.core.tool.Toolkit;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -1158,5 +1165,93 @@ class AgentCaptureAiEnricherTest {
     exchange.sendResponseHeaders(200, bytes.length);
     exchange.getResponseBody().write(bytes);
     exchange.close();
+  }
+
+  @Test
+  void redactsApiKeyInResolvedModelToStringAndMapsRateLimitFailure() throws Exception {
+    ModelResolution.Ready ready =
+        new ModelResolution.Ready(
+            profile(true, false, "https://example.invalid/v1", true),
+            config("https://example.invalid/v1", true),
+            API_KEY,
+            true);
+    assertThat(ready.toString()).doesNotContain(API_KEY).contains("[REDACTED]");
+
+    HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext(
+        "/v1/responses",
+        exchange -> {
+          exchange.getRequestBody().readAllBytes();
+          byte[] body =
+              ("{\"error\":{\"message\":\"rate limited with " + API_KEY + "\"}}")
+                  .getBytes(StandardCharsets.UTF_8);
+          exchange.getResponseHeaders().set("Content-Type", "application/json");
+          exchange.sendResponseHeaders(429, body.length);
+          exchange.getResponseBody().write(body);
+          exchange.close();
+        });
+    server.start();
+    try {
+      String endpoint = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+      AgentCaptureAiEnricher enricher = enricherFor(endpoint, false);
+      EnrichmentRequest request =
+          EnrichmentRequest.builder()
+              .ownerId(OWNER)
+              .captureId("cap-rate-limit")
+              .kind("note")
+              .rawText("速率限制测试")
+              .build();
+      EnrichmentResult result = enricher.enrich(request);
+      assertThat(result.outcome()).isEqualTo(EnrichmentOutcome.FAILED);
+      assertThat(result.errorCode()).isEqualTo("model_rate_limited");
+      assertThat(result.toString()).doesNotContain(API_KEY);
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  @Test
+  void captureWebLookupMapsInvalidInputAndTavilyFailuresWithoutLeakingDetails() {
+    ToolServiceConnections toolServices = mock(ToolServiceConnections.class);
+    when(toolServices.current(OWNER, ToolServiceProvider.TAVILY))
+        .thenReturn(
+            Optional.of(
+                new ToolServiceConnection(
+                    OWNER, ToolServiceProvider.TAVILY, "tvly-ver-2", "tvly-secret", null)));
+    TavilyGateway tavilyGateway = mock(TavilyGateway.class);
+
+    CaptureWebLookup webLookup =
+        new CaptureWebLookup(providerOf(toolServices), providerOf(tavilyGateway));
+    ActiveLookup active = webLookup.resolve(OWNER).orElseThrow();
+    Toolkit toolkit = webLookup.buildToolkit(active);
+
+    // 1. 私网地址必须被 TavilyRequest 拒绝并映射为 invalid_input，不触发网关调用。
+    Map<String, Object> privateInput = Map.of("urls", List.of("http://127.0.0.1/internal"));
+    ToolResultBlock privateResult = invokeToolkitTool(toolkit, "tavily_extract", privateInput);
+    assertThat(privateResult.getOutput().toString()).contains("invalid_input");
+    verifyNoInteractions(tavilyGateway);
+
+    // 2. TavilyCallException 映射为受控 tavily_<reason> 错误码。
+    when(tavilyGateway.execute(eq(OWNER), eq("tvly-ver-2"), any(), any(), any()))
+        .thenThrow(new TavilyCallException("rate_limited", false));
+    Map<String, Object> searchInput = Map.of("query", "Java 25", "maxResults", 2);
+    ToolResultBlock rateLimited = invokeToolkitTool(toolkit, "tavily_search", searchInput);
+    assertThat(rateLimited.getOutput().toString()).contains("tavily_rate_limited");
+
+    // 3. 未知运行时异常降级为 tavily_unavailable，不泄露原始异常敏感信息。
+    when(tavilyGateway.execute(eq(OWNER), eq("tvly-ver-2"), any(), any(), any()))
+        .thenThrow(new IllegalStateException("upstream leaked " + API_KEY));
+    ToolResultBlock unavailable = invokeToolkitTool(toolkit, "tavily_search", searchInput);
+    assertThat(unavailable.getOutput().toString())
+        .contains("tavily_unavailable")
+        .doesNotContain(API_KEY);
+  }
+
+  private static ToolResultBlock invokeToolkitTool(
+      Toolkit toolkit, String toolName, Map<String, Object> input) {
+    ToolUseBlock use =
+        ToolUseBlock.builder().id("call-" + toolName).name(toolName).input(input).build();
+    ToolCallParam param = ToolCallParam.builder().toolUseBlock(use).input(input).build();
+    return toolkit.getTool(toolName).callAsync(param).block();
   }
 }

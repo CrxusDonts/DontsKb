@@ -138,7 +138,7 @@ describe('AgentComposer with Agent Skills', () => {
     fireEvent.click(await within(dialog).findByText('weekly-report'));
     fireEvent.click(within(dialog).getByRole('button', { name: '完成' }));
 
-    fireEvent.click(screen.getByRole('button', { name: '引导' }));
+    fireEvent.click(screen.getByRole('button', { name: '插入引导' }));
     expect(screen.getByText(/引导当前任务不能新增材料/)).toBeVisible();
 
     fireEvent.click(screen.getByRole('button', { name: '移除技能 weekly-report' }));

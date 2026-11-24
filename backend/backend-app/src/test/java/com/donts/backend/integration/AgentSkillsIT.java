@@ -499,12 +499,12 @@ class AgentSkillsIT extends BackendTestSupport {
     assertThat(
             request(
                     "POST",
-                    "/api/v1/agent/conversations/" + bobConv + "/tasks",
+                    "/api/v1/agent/conversations/" + bobConv + "/messages",
                     bobToken,
                     Map.of(
                         "operationId",
                         UUID.randomUUID().toString(),
-                        "goal",
+                        "content",
                         "尝试越权挂载",
                         "skillIds",
                         List.of(skillId)))
@@ -517,33 +517,33 @@ class AgentSkillsIT extends BackendTestSupport {
         Map.of(
             "operationId",
             opId,
-            "goal",
+            "content",
             "整理本周复盘",
             "skillIds",
             List.of("builtin:technical-writing", skillId));
     HttpResponse<String> taskResp =
         request(
-            "POST", "/api/v1/agent/conversations/" + aliceConv + "/tasks", aliceToken, taskBody);
-    assertThat(taskResp.statusCode()).isEqualTo(202);
-    String taskId = responseData(taskResp).get("id").asString();
+            "POST", "/api/v1/agent/conversations/" + aliceConv + "/messages", aliceToken, taskBody);
+    assertThat(taskResp.statusCode()).isEqualTo(200);
+    String taskId = responseData(taskResp).get("task").get("id").asString();
 
     // 幂等重放相同 operationId + skillIds 返回同任务
     HttpResponse<String> replayResp =
         request(
-            "POST", "/api/v1/agent/conversations/" + aliceConv + "/tasks", aliceToken, taskBody);
-    assertThat(replayResp.statusCode()).isEqualTo(202);
-    assertThat(responseData(replayResp).get("id").asString()).isEqualTo(taskId);
+            "POST", "/api/v1/agent/conversations/" + aliceConv + "/messages", aliceToken, taskBody);
+    assertThat(replayResp.statusCode()).isEqualTo(200);
+    assertThat(responseData(replayResp).get("task").get("id").asString()).isEqualTo(taskId);
 
     // 相同 operationId 但不同 skillIds 返回 409
     assertThat(
             request(
                     "POST",
-                    "/api/v1/agent/conversations/" + aliceConv + "/tasks",
+                    "/api/v1/agent/conversations/" + aliceConv + "/messages",
                     aliceToken,
                     Map.of(
                         "operationId",
                         opId,
-                        "goal",
+                        "content",
                         "整理本周复盘",
                         "skillIds",
                         List.of("builtin:knowledge-synthesis")))

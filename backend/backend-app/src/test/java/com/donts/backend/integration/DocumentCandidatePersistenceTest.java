@@ -3,7 +3,7 @@ package com.donts.backend.integration;
 import static org.assertj.core.api.Assertions.*;
 
 import com.donts.backend.agent.application.content.dto.*;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.infrastructure.persistence.content.*;
 import java.sql.*;
 import java.util.*;
@@ -87,8 +87,8 @@ class DocumentCandidatePersistenceTest {
     sessions = new SqlSessionFactoryBuilder().build(mybatis);
   }
 
-  ExecutionLease scope(long revision) {
-    return ExecutionLease.builder().ownerId(OWNER).taskId(TASK).goalRevision(revision).build();
+  RunLease scope(long revision) {
+    return RunLease.builder().ownerId(OWNER).taskId(TASK).goalRevision(revision).build();
   }
 
   DocumentCandidate candidate(String id, int version) {
@@ -147,9 +147,13 @@ class DocumentCandidatePersistenceTest {
     var lease = scope(17).toBuilder().runId("first").build();
     var fence =
         new com.donts.backend.agent.application.task.port.TaskFence() {
-          public <T> T fenced(ExecutionLease scoped, java.util.function.Supplier<T> action) {
+          @Override
+          public <T> T fenced(RunLease scoped, java.util.function.Supplier<T> action) {
             return action.get();
           }
+
+          @Override
+          public void assertActive(RunLease scoped) {}
         };
     String ref;
     try (SqlSession session = sessions.openSession(true)) {
@@ -183,9 +187,13 @@ class DocumentCandidatePersistenceTest {
   void rawToolCallFingerprintSurvivesSessionsAndRejectsChangedInput() {
     var fence =
         new com.donts.backend.agent.application.task.port.TaskFence() {
-          public <T> T fenced(ExecutionLease scoped, java.util.function.Supplier<T> action) {
+          @Override
+          public <T> T fenced(RunLease scoped, java.util.function.Supplier<T> action) {
             return action.get();
           }
+
+          @Override
+          public void assertActive(RunLease scoped) {}
         };
     var lease = scope(21);
     try (SqlSession session = sessions.openSession(true)) {
@@ -329,8 +337,8 @@ class DocumentCandidatePersistenceTest {
           .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
       var artifacts =
           new MybatisDocumentArtifactStore(session.getMapper(DocumentArtifactMapper.class));
-      for (int i = 0; i < 8; i++) artifacts.reserveV2(lease, 0, true, 8);
-      assertThatThrownBy(() -> artifacts.reserveV2(lease, 0, true, 8))
+      for (int i = 0; i < 8; i++) artifacts.reserve(lease, 0, true, 8);
+      assertThatThrownBy(() -> artifacts.reserve(lease, 0, true, 8))
           .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
       var invalid =
           com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact.builder()
@@ -412,7 +420,7 @@ class DocumentCandidatePersistenceTest {
     try (SqlSession session = sessions.openSession(true)) {
       var store = new MybatisDocumentArtifactStore(session.getMapper(DocumentArtifactMapper.class));
       var lease = scope(9).toBuilder().runId("run").fencing(1).build();
-      store.reserveV2(lease, 1024, false, 6);
+      store.reserve(lease, 1024, false, 6);
       String id = UUID.randomUUID().toString();
       var first =
           com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact.builder()
@@ -442,7 +450,7 @@ class DocumentCandidatePersistenceTest {
       assertThat(store.find(lease, id)).contains(ready);
       assertThatThrownBy(() -> store.save(first))
           .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
-      assertThatThrownBy(() -> store.reserveV2(lease, 50L * 1024 * 1024, false, 6))
+      assertThatThrownBy(() -> store.reserve(lease, 50L * 1024 * 1024, false, 6))
           .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
     }
   }

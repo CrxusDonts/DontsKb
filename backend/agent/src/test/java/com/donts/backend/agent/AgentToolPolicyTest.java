@@ -3,9 +3,13 @@ package com.donts.backend.agent;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
-import com.donts.backend.agent.domain.task.model.TaskKind;
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
+import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
+import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
+import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
+import com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.infrastructure.engine.*;
 import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.middleware.ActingInput;
@@ -21,6 +25,7 @@ class AgentToolPolicyTest {
    */
   static final Set<String> CORE =
       Set.of(
+          "open_reference",
           "search_knowledge",
           "read_document",
           "read_capture",
@@ -117,36 +122,56 @@ class AgentToolPolicyTest {
             "discard_document_candidate",
             "discard_document_artifact",
             "ask_user"));
+    Set<String> asks = new HashSet<>(allowed);
+    asks.retainAll(AgentToolCatalog.WRITES);
+    CapabilitySnapshot snapshot =
+        CapabilitySnapshot.builder()
+            .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)
+            .taskId("task")
+            .admissionGoalRevision(1)
+            .toolNames(allowed)
+            .askToolNames(asks)
+            .artifactKinds(Set.of())
+            .mcpScopes(List.of())
+            .skills(List.of())
+            .sandboxEnabled(true)
+            .executionInputs(
+                com.donts.backend.agent.application.sandbox.dto.ExecutionInputs.empty())
+            .build();
+    ExecutionPolicySnapshot policy =
+        ExecutionPolicySnapshot.builder()
+            .ownerId("owner")
+            .taskId("task")
+            .budgetEpoch(1)
+            .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
+            .modelId("model")
+            .modelVersion("v1")
+            .initialOptions(
+                com.donts.backend.agent.application.model.dto.ModelExecutionOptions.defaults())
+            .build();
     for (String code : all) {
-      TaskStore store = mock(TaskStore.class);
-      when(store.remaining(any()))
-          .thenReturn(
-              new com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining(
-                  600_000, 128));
-      ExecutionLease lease =
-          ExecutionLease.builder()
-              .kind(TaskKind.AGENT)
-              .policy(
-                  com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot.builder()
-                      .ownerId("owner")
-                      .taskId("task")
-                      .budgetEpoch(1)
-                      .limits(com.donts.backend.agent.domain.task.model.ExecutionLimits.defaults())
-                      .modelId("model")
-                      .modelVersion("v1")
-                      .initialOptions(
-                          com.donts.backend.agent.application.model.dto.ModelExecutionOptions
-                              .defaults())
-                      .build())
+      TaskBudgetStore store = mock(TaskBudgetStore.class);
+      when(store.remaining(any())).thenReturn(new ExecutionBudgetRemaining(600_000, 128));
+      RunLease lease =
+          RunLease.builder()
+              .runId("run")
+              .taskId("task")
+              .conversationId("conv")
+              .ownerId("owner")
+              .fencing(1)
+              .goalRevision(1)
               .build();
       var middleware =
           new TaskExecutionMiddleware(
               store,
+              mock(ExecutionHistoryStore.class),
               lease,
+              policy,
+              snapshot,
               () -> true,
               Schedulers.immediate(),
-              org.mockito.Mockito.mock(
-                  com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class));
+              mock(PersonalMemoryStore.class),
+              Set.of());
       ToolUseBlock call = ToolUseBlock.builder().id("call").name(code).input(Map.of()).build();
       var input = new ActingInput(List.of(call));
       AtomicInteger dispatches = new AtomicInteger();

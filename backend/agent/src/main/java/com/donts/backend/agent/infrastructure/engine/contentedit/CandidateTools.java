@@ -9,14 +9,13 @@ import com.donts.backend.agent.application.content.dto.CandidateCommand;
 import com.donts.backend.agent.application.content.dto.CandidateDecision;
 import com.donts.backend.agent.application.content.dto.CandidateInspection;
 import com.donts.backend.agent.application.content.dto.CandidateMode;
-import com.donts.backend.agent.application.content.dto.CandidateSettlement;
 import com.donts.backend.agent.application.content.dto.CandidateView;
 import com.donts.backend.agent.application.content.dto.CorrectionEvidence;
 import com.donts.backend.agent.application.content.dto.ModelReference;
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailureCode;
 import com.donts.backend.agent.application.task.CorrectionProgress;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.ToolSchemas;
@@ -211,12 +210,12 @@ public class CandidateTools {
   private final ModelToolCalls calls;
 
   /** 装配完整文档读写与候选流转工具箱。 */
-  public Toolkit toolkit(ExecutionLease lease, BooleanSupplier active) {
+  public Toolkit toolkit(RunLease lease, BooleanSupplier active) {
     return toolkit(lease, active, null);
   }
 
   /** 装配支持从沙箱直接读取 Markdown 文件的完整文档工具箱。 */
-  public Toolkit toolkit(ExecutionLease lease, BooleanSupplier active, ManagedSandbox sandbox) {
+  public Toolkit toolkit(RunLease lease, BooleanSupplier active, ManagedSandbox sandbox) {
     Toolkit toolkit = documentReadTools.toolkit(lease, active);
     toolkit.registerTool(
         new SchemaOnlyTool(
@@ -233,22 +232,17 @@ public class CandidateTools {
   }
 
   /** 返回本任务内由系统校验否决的审批调用决策。 */
-  public Map<String, String> systemDecisions(ExecutionLease lease) {
+  public Map<String, String> systemDecisions(RunLease lease) {
     return candidates.systemDecisions(lease);
   }
 
-  /** 查询当前任务下的文章候选结算状态。 */
-  public CandidateSettlement settlement(ExecutionLease lease) {
-    return candidates.settlement(lease);
-  }
-
   /** 校验当前任务下全部文档候选已结算完毕。 */
-  public void requireSettled(ExecutionLease lease) {
+  public void requireSettled(RunLease lease) {
     candidates.requireSettled(lease);
   }
 
   /** 校验并接收 `apply_document_candidate` 正式审批请求。 */
-  public CandidateDecision request(ExecutionLease lease, ToolUseBlock call) {
+  public CandidateDecision request(RunLease lease, ToolUseBlock call) {
     Map<String, Object> input = call.getInput();
     if (input == null
         || !input.keySet().equals(Set.of(FIELD_CANDIDATE_REF))
@@ -257,7 +251,7 @@ public class CandidateTools {
       DraftIssue issue =
           new DraftIssue(
               INVALID_ARGUMENT, CANDIDATE_REF_PATH, "只传有效的 candidateRef。", null, Map.of());
-      return candidates.rejectRequestV2(lease, call.getId(), input, issue);
+      return candidates.rejectRequest(lease, call.getId(), input, issue);
     }
     try {
       ModelReference reference = references.resolve(lease, ref, CANDIDATE_KIND);
@@ -270,12 +264,12 @@ public class CandidateTools {
       DraftIssue issue =
           new DraftIssue(
               INVALID_REFERENCE, CANDIDATE_REF_PATH, "引用不存在或不属于当前目标，请重新准备。", null, Map.of());
-      return candidates.rejectRequestV2(lease, call.getId(), input, issue);
+      return candidates.rejectRequest(lease, call.getId(), input, issue);
     }
   }
 
   private void registerCreateTool(
-      Toolkit toolkit, ExecutionLease lease, BooleanSupplier active, ManagedSandbox sandbox) {
+      Toolkit toolkit, RunLease lease, BooleanSupplier active, ManagedSandbox sandbox) {
     Map<String, Object> properties = new LinkedHashMap<>();
     properties.put(FIELD_TITLE, ToolSchemas.string());
     properties.put(FIELD_FORMAT, ToolSchemas.stringEnum(FORMAT_ENUM));
@@ -307,7 +301,7 @@ public class CandidateTools {
   }
 
   private void registerReviseTool(
-      Toolkit toolkit, ExecutionLease lease, BooleanSupplier active, ManagedSandbox sandbox) {
+      Toolkit toolkit, RunLease lease, BooleanSupplier active, ManagedSandbox sandbox) {
     Map<String, Object> revise = new LinkedHashMap<>();
     revise.put(FIELD_CANDIDATE_REF, ToolSchemas.string());
     revise.put(FIELD_TITLE, ToolSchemas.string());
@@ -335,7 +329,7 @@ public class CandidateTools {
         });
   }
 
-  private void registerInspectTool(Toolkit toolkit, ExecutionLease lease, BooleanSupplier active) {
+  private void registerInspectTool(Toolkit toolkit, RunLease lease, BooleanSupplier active) {
     ToolBase.Builder definition =
         ToolBase.builder()
             .name(AgentToolNames.INSPECT_DOCUMENT_CANDIDATE)
@@ -361,7 +355,7 @@ public class CandidateTools {
   }
 
   private void registerEditTool(
-      Toolkit toolkit, ExecutionLease lease, BooleanSupplier active, ManagedSandbox sandbox) {
+      Toolkit toolkit, RunLease lease, BooleanSupplier active, ManagedSandbox sandbox) {
     Map<String, Object> edit = new LinkedHashMap<>();
     edit.put(FIELD_DOCUMENT_ID, ToolSchemas.string());
     edit.put(FIELD_BASE_REVISION, ToolSchemas.integerMin(1));
@@ -387,7 +381,7 @@ public class CandidateTools {
         });
   }
 
-  private void registerDiscardTool(Toolkit toolkit, ExecutionLease lease, BooleanSupplier active) {
+  private void registerDiscardTool(Toolkit toolkit, RunLease lease, BooleanSupplier active) {
     ToolBase.Builder definition =
         ToolBase.builder()
             .name(AgentToolNames.DISCARD_DOCUMENT_CANDIDATE)
@@ -412,8 +406,7 @@ public class CandidateTools {
         });
   }
 
-  private ToolResultBlock discard(
-      ExecutionLease lease, BooleanSupplier active, ToolCallParam call) {
+  private ToolResultBlock discard(RunLease lease, BooleanSupplier active, ToolCallParam call) {
     authorizeActive(active);
     return fence.fenced(
         lease,
@@ -510,7 +503,7 @@ public class CandidateTools {
   }
 
   private ToolResultBlock edit(
-      ExecutionLease lease,
+      RunLease lease,
       BooleanSupplier active,
       ManagedSandbox sandbox,
       ToolCallParam call,
@@ -545,8 +538,7 @@ public class CandidateTools {
                     .title((String) input.get(FIELD_TITLE))
                     .operations(artifactReferences.resolve(lease, expandedOps))
                     .build();
-            CandidateView view =
-                candidates.prepareV2(lease, call.getToolUseBlock().getId(), command);
+            CandidateView view = candidates.prepare(lease, call.getToolUseBlock().getId(), command);
             return output(lease, call, view);
           } catch (ArtifactSourceException failure) {
             return fromArtifactIssue(call, failure);
@@ -577,8 +569,7 @@ public class CandidateTools {
         && validTitle;
   }
 
-  private ToolResultBlock inspect(
-      ExecutionLease lease, BooleanSupplier active, ToolCallParam call) {
+  private ToolResultBlock inspect(RunLease lease, BooleanSupplier active, ToolCallParam call) {
     authorizeActive(active);
     return fence.fenced(
         lease,
@@ -628,7 +619,7 @@ public class CandidateTools {
   }
 
   private ToolResultBlock revise(
-      ExecutionLease lease,
+      RunLease lease,
       BooleanSupplier active,
       ManagedSandbox sandbox,
       ToolCallParam call,
@@ -686,7 +677,7 @@ public class CandidateTools {
   }
 
   private ToolResultBlock executeRevise(
-      ExecutionLease lease,
+      RunLease lease,
       ToolCallParam call,
       Map<String, Object> input,
       String ref,
@@ -719,7 +710,7 @@ public class CandidateTools {
   }
 
   private ToolResultBlock create(
-      ExecutionLease lease, BooleanSupplier active, ManagedSandbox sandbox, ToolCallParam call) {
+      RunLease lease, BooleanSupplier active, ManagedSandbox sandbox, ToolCallParam call) {
     authorizeActive(active);
     ToolResultBlock replay = fence.fenced(lease, () -> replay(lease, call));
     if (replay != null) {
@@ -749,8 +740,7 @@ public class CandidateTools {
                     .format(resolvedBody.format())
                     .body(artifactReferences.resolve(lease, resolvedBody.body()))
                     .build();
-            CandidateView view =
-                candidates.prepareV2(lease, call.getToolUseBlock().getId(), command);
+            CandidateView view = candidates.prepare(lease, call.getToolUseBlock().getId(), command);
             return output(lease, call, view);
           } catch (ArtifactSourceException failure) {
             return fromArtifactIssue(call, failure);
@@ -1031,7 +1021,7 @@ public class CandidateTools {
     return body instanceof Number ? "number" : "unknown";
   }
 
-  private ToolResultBlock replay(ExecutionLease lease, ToolCallParam call) {
+  private ToolResultBlock replay(RunLease lease, ToolCallParam call) {
     try {
       calls.claim(
           lease, call.getToolUseBlock().getId(), call.getToolUseBlock().getName(), call.getInput());
@@ -1042,12 +1032,12 @@ public class CandidateTools {
       return error(call, "call_conflict", POINTER_ROOT, "同一调用标识已用于不同输入。");
     }
     return candidates
-        .recordedV2(lease, call.getToolUseBlock().getId())
+        .recorded(lease, call.getToolUseBlock().getId())
         .map(view -> output(lease, call, view))
         .orElse(null);
   }
 
-  private ToolResultBlock output(ExecutionLease lease, ToolCallParam call, CandidateView view) {
+  private ToolResultBlock output(RunLease lease, ToolCallParam call, CandidateView view) {
     Map<String, Object> result = new LinkedHashMap<>();
     result.put(FIELD_STATUS, view.status());
     result.put(FIELD_ISSUES, view.issues());
@@ -1073,7 +1063,7 @@ public class CandidateTools {
     return output.withIdAndName(call.getToolUseBlock().getId(), call.getToolUseBlock().getName());
   }
 
-  private ToolResultBlock track(ExecutionLease lease, ToolCallParam call, ToolResultBlock block) {
+  private ToolResultBlock track(RunLease lease, ToolCallParam call, ToolResultBlock block) {
     if (block.getOutput().size() != 1
         || !(block.getOutput().getFirst() instanceof TextBlock text)) {
       return block;

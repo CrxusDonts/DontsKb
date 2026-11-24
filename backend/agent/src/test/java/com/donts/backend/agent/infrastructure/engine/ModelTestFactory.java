@@ -4,7 +4,7 @@ import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.model.ModelVersions;
 import com.donts.backend.agent.application.model.dto.*;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunInput;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
 import io.agentscope.core.model.Model;
 import java.util.Optional;
@@ -39,13 +39,14 @@ final class ModelTestFactory {
     return create(factory, null);
   }
 
-  static Model create(AgentModelFactory factory, ExecutionLease lease) {
-    String owner = lease == null ? "owner" : lease.ownerId();
-    String version = lease == null ? "fixture-version" : lease.modelVersion();
+  static Model create(AgentModelFactory factory, RunInput input) {
+    String owner = input == null || input.lease() == null ? "owner" : input.lease().ownerId();
+    String version =
+        input == null || input.modelVersion() == null ? "fixture-version" : input.modelVersion();
     ModelExecutionOptions options =
-        lease == null || lease.policy() == null
+        input == null || input.policy() == null
             ? ModelExecutionOptions.defaults()
-            : lease.policy().initialOptions();
+            : input.policy().initialOptions();
     return factory.createBound(
         ModelRequestBinding.builder()
             .ownerId(owner)

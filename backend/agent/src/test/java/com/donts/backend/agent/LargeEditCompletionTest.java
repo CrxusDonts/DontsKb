@@ -5,17 +5,16 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.donts.backend.agent.application.approval.ApprovalService;
+import com.donts.backend.agent.application.approval.ProposalDecisions;
+import com.donts.backend.agent.application.approval.dto.DocumentEditContent;
 import com.donts.backend.agent.application.approval.dto.EditProposalContent;
 import com.donts.backend.agent.application.approval.dto.OperationReceipt;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
-import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.mcp.port.ExternalActionStore;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.TaskStore;
-import com.donts.backend.agent.domain.task.model.HistoryWindow;
-import com.donts.backend.agent.domain.task.model.TaskKind;
-import com.donts.backend.agent.infrastructure.persistence.task.TaskRow;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskFence;
+import com.donts.backend.capture.api.CaptureAgentApi;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.KnowledgeApi;
 import com.donts.backend.knowledge.api.KnowledgeEditApi;
@@ -31,8 +30,8 @@ import org.springframework.beans.factory.ObjectProvider;
 
 class LargeEditCompletionTest {
   @Test
+  @SuppressWarnings("unchecked")
   void approvedLargeEditSuppliesBoundedEvidenceWithoutLosingItsAuthoritativeReceipt() {
-    var tasks = mock(TaskStore.class);
     var store = mock(ApprovalStore.class);
     String block = UUID.randomUUID().toString();
     String text = "a".repeat(60000);
@@ -93,36 +92,29 @@ class LargeEditCompletionTest {
             .expiresAt(Instant.now())
             .receipt(receipt)
             .build();
-    var row = new TaskRow();
-    row.setId("task");
-    row.setProposalsJson(JsonUtils.toJson(List.of(proposal)));
-    when(tasks.snapshot("owner", "conversation"))
-        .thenReturn(new ConversationSnapshot(null, List.of(row.view()), 1));
-    when(store.body("owner", "proposal"))
-        .thenReturn(JsonUtils.toJson(new EditProposalContent(plan, prepared)));
+    var editContent = new EditProposalContent(plan, prepared);
+    when(store.listForTask("owner", "task")).thenReturn(List.of(proposal));
+    when(store.readContent("owner", "proposal"))
+        .thenReturn(new DocumentEditContent("document", editContent));
+    when(store.body("owner", "proposal")).thenReturn(JsonUtils.toJson(editContent));
     var service =
         new ApprovalService(
             store,
+            mock(ProposalDecisions.class),
             mock(ExternalActionStore.class),
-            mock(KnowledgeEditApi.class),
             mock(KnowledgeApi.class),
-            tasks,
+            mock(CaptureAgentApi.class),
+            mock(TaskFence.class),
             mock(ObjectProvider.class));
     var lease =
-        ExecutionLease.builder()
+        RunLease.builder()
             .runId("run")
             .taskId("task")
             .conversationId("conversation")
             .ownerId("owner")
             .sessionDigest("session")
             .fencing(1)
-            .goal("修改正文")
             .goalRevision(1)
-            .modelId("model")
-            .modelVersion("v1")
-            .history(HistoryWindow.freeze(List.of()))
-            .kind(TaskKind.AGENT)
-            .previousOutput("")
             .build();
     assertThat(JsonUtils.toJson(prepared).length()).isGreaterThan(48000);
 
@@ -131,14 +123,6 @@ class LargeEditCompletionTest {
     assertThat(JsonUtils.toJson(evidence))
         .hasSizeLessThan(48001)
         .contains(block, "limitations", "proposal");
-    assertThat(
-            tasks
-                .snapshot("owner", "conversation")
-                .tasks()
-                .getFirst()
-                .proposals()
-                .getFirst()
-                .receipt())
-        .isEqualTo(receipt);
+    assertThat(store.listForTask("owner", "task").getFirst().receipt()).isEqualTo(receipt);
   }
 }

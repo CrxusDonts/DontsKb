@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.material.MaterialContentReader;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialView;
+import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.sandbox.SandboxRuns;
 import com.donts.backend.agent.application.sandbox.WorkspaceOutputs;
 import com.donts.backend.agent.application.sandbox.dto.*;
@@ -14,11 +16,9 @@ import com.donts.backend.agent.application.sandbox.port.*;
 import com.donts.backend.agent.application.serviceconfig.ToolServiceSettings;
 import com.donts.backend.agent.application.serviceconfig.dto.*;
 import com.donts.backend.agent.application.serviceconfig.port.*;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.dto.TaskView;
-import com.donts.backend.agent.application.task.port.FencedExecutionHistory;
-import com.donts.backend.agent.application.task.port.FencedTaskMaterials;
-import com.donts.backend.agent.application.task.port.TaskStore;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.infrastructure.sandbox.E2bRunSession;
 import com.donts.backend.agent.infrastructure.sandbox.E2bSessionBridge;
@@ -149,7 +149,7 @@ class SandboxWorkspaceEvolutionTest {
   @Test
   void sandboxRunsReusesSameConversationIdleRunAndEvictsOnIncompatibleSettingsOrExpiry() {
     var store = mock(SandboxStore.class);
-    var tasks = mock(TaskStore.class);
+    var tasks = mock(TaskFence.class);
     var identity = mock(ExecutionIdentity.class);
     var availability = mock(SandboxAvailability.class);
     var control = mock(SandboxControl.class);
@@ -193,7 +193,7 @@ class SandboxWorkspaceEvolutionTest {
         new SandboxRuns(
             tasks, store, identity, availability, control, Clock.fixed(base, ZoneOffset.UTC));
     var lease1 =
-        ExecutionLease.builder()
+        RunLease.builder()
             .ownerId(OWNER)
             .conversationId(CONV)
             .taskId(TASK_1)
@@ -217,7 +217,7 @@ class SandboxWorkspaceEvolutionTest {
 
     // 2. Same conversation + compatible settings reuses remoteId without killing!
     var lease2 =
-        ExecutionLease.builder()
+        RunLease.builder()
             .ownerId(OWNER)
             .conversationId(CONV)
             .taskId(TASK_2)
@@ -281,12 +281,12 @@ class SandboxWorkspaceEvolutionTest {
     assertThat(secret).startsWith("inputs/files/").doesNotContain("..").doesNotContain(".env");
 
     var sandboxes = mock(SandboxStore.class);
-    var taskMaterials = mock(FencedTaskMaterials.class);
+    var fence = mock(TaskFence.class);
+    var taskMaterials = mock(TaskMaterialStore.class);
     var materialReader = mock(MaterialContentReader.class);
     var assets = mock(AssetApi.class);
     var knowledge = mock(KnowledgeApi.class);
-    when(taskMaterials.fenced(any(), any()))
-        .thenAnswer(c -> ((Supplier<?>) c.getArgument(1)).get());
+    when(fence.fenced(any(), any())).thenAnswer(c -> ((Supplier<?>) c.getArgument(1)).get());
     String assetCsvId = "11111111-1111-4111-8111-111111111111";
     String imgId = "22222222-2222-4222-8222-222222222222";
     when(sandboxes.options(OWNER, TASK_1)).thenReturn(new ExecutionInputs(List.of(assetCsvId)));
@@ -352,6 +352,7 @@ class SandboxWorkspaceEvolutionTest {
             sandboxes,
             beanFactory.getBeanProvider(AssetApi.class),
             beanFactory.getBeanProvider(AssetUploadApi.class),
+            fence,
             taskMaterials,
             materialReader,
             beanFactory.getBeanProvider(KnowledgeApi.class));
@@ -377,7 +378,7 @@ class SandboxWorkspaceEvolutionTest {
         .projectReadOnlyBatch(anyList());
 
     var lease =
-        ExecutionLease.builder()
+        RunLease.builder()
             .ownerId(OWNER)
             .conversationId(CONV)
             .taskId(TASK_1)
@@ -459,11 +460,12 @@ class SandboxWorkspaceEvolutionTest {
     var outputStore = mock(WorkspaceOutputStore.class);
     var sandboxes = mock(SandboxStore.class);
     var commandStore = mock(SandboxCommandStore.class);
-    var history = mock(FencedExecutionHistory.class);
+    var fence = mock(TaskFence.class);
+    var history = mock(ExecutionHistoryStore.class);
     var assetApi = mock(AssetApi.class);
     var uploadApi = mock(AssetUploadApi.class);
 
-    when(history.fenced(any(), any())).thenAnswer(c -> ((Supplier<?>) c.getArgument(1)).get());
+    when(fence.fenced(any(), any())).thenAnswer(c -> ((Supplier<?>) c.getArgument(1)).get());
     var stored = new LinkedHashMap<String, WorkspaceOutputView>();
     when(outputStore.list(OWNER, TASK_1, 1L)).thenAnswer(c -> List.copyOf(stored.values()));
     when(outputStore.findByPath(eq(OWNER), eq(TASK_1), eq(1L), anyString()))
@@ -500,13 +502,14 @@ class SandboxWorkspaceEvolutionTest {
             outputStore,
             sandboxes,
             commandStore,
+            fence,
             history,
             beanFactory.getBeanProvider(AssetApi.class),
             beanFactory.getBeanProvider(AssetUploadApi.class),
             Clock.fixed(now, ZoneOffset.UTC));
 
     var lease =
-        ExecutionLease.builder()
+        RunLease.builder()
             .ownerId(OWNER)
             .conversationId(CONV)
             .taskId(TASK_1)
@@ -551,7 +554,8 @@ class SandboxWorkspaceEvolutionTest {
     var outputStore = mock(WorkspaceOutputStore.class);
     var sandboxes = mock(SandboxStore.class);
     var commandStore = mock(SandboxCommandStore.class);
-    var history = mock(FencedExecutionHistory.class);
+    var fence = mock(TaskFence.class);
+    var history = mock(ExecutionHistoryStore.class);
     var beanFactory = new StaticListableBeanFactory();
     Instant now = Instant.parse("2026-11-20T01:00:00Z");
     var outputs =
@@ -559,6 +563,7 @@ class SandboxWorkspaceEvolutionTest {
             outputStore,
             sandboxes,
             commandStore,
+            fence,
             history,
             beanFactory.getBeanProvider(AssetApi.class),
             beanFactory.getBeanProvider(AssetUploadApi.class),
@@ -727,7 +732,7 @@ class SandboxWorkspaceEvolutionTest {
 
     var bridge = new E2bSessionBridge(runtime, runs, store, vault, commands);
     var lease =
-        ExecutionLease.builder()
+        RunLease.builder()
             .ownerId(OWNER)
             .conversationId(CONV)
             .taskId(TASK_2)

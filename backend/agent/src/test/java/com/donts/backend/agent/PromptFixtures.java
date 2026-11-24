@@ -5,7 +5,6 @@ import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.skill.dto.FrozenSkill;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
-import com.donts.backend.agent.domain.task.model.TaskKind;
 import com.donts.backend.agent.infrastructure.engine.AgentToolCatalog;
 import io.agentscope.core.tool.Toolkit;
 import java.util.*;
@@ -53,10 +52,9 @@ public final class PromptFixtures {
             .pinned(false)
             .build();
     return CapabilitySnapshot.builder()
-        .schemaVersion(1)
+        .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)
         .taskId("task")
         .admissionGoalRevision(1)
-        .kind(TaskKind.AGENT)
         .toolNames(names)
         .askToolNames(asks)
         .artifactKinds(kinds)
@@ -64,7 +62,6 @@ public final class PromptFixtures {
         .skills(skills ? List.of(skill) : List.of())
         .sandboxEnabled(sandbox)
         .executionInputs(ExecutionInputs.empty())
-        .toolContractVersion(2)
         .build();
   }
 

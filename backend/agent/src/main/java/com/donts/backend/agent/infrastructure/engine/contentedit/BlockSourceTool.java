@@ -5,8 +5,8 @@ import com.donts.backend.agent.application.content.artifact.dto.ArtifactIssueCod
 import com.donts.backend.agent.application.content.artifact.dto.ArtifactSourceException;
 import com.donts.backend.agent.application.content.artifact.dto.ArtifactState;
 import com.donts.backend.agent.application.content.dto.CandidateIssueCode;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.FencedTaskMaterials;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.infrastructure.engine.ToolSchemas;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -66,13 +66,13 @@ public class BlockSourceTool {
   private final BlockSources sources;
 
   /** 校验任务归属与执行租约。 */
-  private final FencedTaskMaterials tasks;
+  private final TaskFence tasks;
 
   /** 隔离阻塞数据库读取离开事件/Servlet 线程。 */
   private final Scheduler agentBlockingScheduler;
 
   /** 创建挂入工具箱的只读块源码工具。 */
-  public AgentTool tool(ExecutionLease lease, BooleanSupplier active) {
+  public AgentTool tool(RunLease lease, BooleanSupplier active) {
     Map<String, Object> properties =
         Map.of(
             FIELD_DOCUMENT_ID,
@@ -100,8 +100,7 @@ public class BlockSourceTool {
     };
   }
 
-  private ToolResultBlock execute(
-      ExecutionLease lease, BooleanSupplier active, ToolCallParam call) {
+  private ToolResultBlock execute(RunLease lease, BooleanSupplier active, ToolCallParam call) {
     authorize(lease, active);
     Object result;
     boolean invalid = false;
@@ -190,7 +189,7 @@ public class BlockSourceTool {
         new DraftIssue(code.getCode(), path, message, null, Map.of()));
   }
 
-  private void authorize(ExecutionLease lease, BooleanSupplier active) {
+  private void authorize(RunLease lease, BooleanSupplier active) {
     if (!active.getAsBoolean()) {
       throw new CancellationException();
     }

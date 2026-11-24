@@ -4,7 +4,7 @@ import com.donts.backend.agent.application.conversation.dto.AgentEventView;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
 import com.donts.backend.agent.application.conversation.port.ConversationEventObserver;
 import com.donts.backend.agent.application.conversation.port.ConversationEventObserver.Subscription;
-import com.donts.backend.agent.application.task.port.ConversationStore;
+import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;

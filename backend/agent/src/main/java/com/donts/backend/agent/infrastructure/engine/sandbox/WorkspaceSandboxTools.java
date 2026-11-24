@@ -5,7 +5,7 @@ import com.donts.backend.agent.application.sandbox.WorkspaceOutputs;
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailureCode;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceOutputView;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.infrastructure.engine.AgentTool;
 import com.donts.backend.agent.infrastructure.engine.ToolSchemas;
 import com.donts.backend.agent.infrastructure.sandbox.DemandSandbox;
@@ -111,7 +111,7 @@ public class WorkspaceSandboxTools {
   /** 按快照授权向工具箱注册工作台增强工具。 */
   public void attach(
       Toolkit toolkit,
-      ExecutionLease lease,
+      RunLease lease,
       DemandSandbox sandbox,
       BooleanSupplier active,
       Set<String> allowedTools) {
@@ -127,7 +127,7 @@ public class WorkspaceSandboxTools {
   }
 
   private void registerPublish(
-      Toolkit toolkit, ExecutionLease lease, DemandSandbox sandbox, BooleanSupplier active) {
+      Toolkit toolkit, RunLease lease, DemandSandbox sandbox, BooleanSupplier active) {
     ToolBase.Builder definition =
         ToolBase.builder()
             .name(AgentTool.PUBLISH_WORKSPACE_OUTPUT.getCode())
@@ -150,7 +150,7 @@ public class WorkspaceSandboxTools {
   }
 
   private void registerSyncMaterials(
-      Toolkit toolkit, ExecutionLease lease, DemandSandbox sandbox, BooleanSupplier active) {
+      Toolkit toolkit, RunLease lease, DemandSandbox sandbox, BooleanSupplier active) {
     ToolBase.Builder definition =
         ToolBase.builder()
             .name(AgentTool.SYNC_MATERIALS_TO_SANDBOX.getCode())
@@ -174,7 +174,7 @@ public class WorkspaceSandboxTools {
   }
 
   private ToolResultBlock publish(
-      ExecutionLease lease, DemandSandbox sandbox, BooleanSupplier active, ToolCallParam call)
+      RunLease lease, DemandSandbox sandbox, BooleanSupplier active, ToolCallParam call)
       throws Exception {
     if (!active.getAsBoolean()) {
       throw new CancellationException();
@@ -210,7 +210,7 @@ public class WorkspaceSandboxTools {
   }
 
   private ToolResultBlock syncMaterials(
-      ExecutionLease lease, DemandSandbox sandbox, BooleanSupplier active, ToolCallParam call)
+      RunLease lease, DemandSandbox sandbox, BooleanSupplier active, ToolCallParam call)
       throws Exception {
     if (!active.getAsBoolean()) {
       throw new CancellationException();
@@ -255,7 +255,7 @@ public class WorkspaceSandboxTools {
   }
 
   private void registerInspectImage(
-      Toolkit toolkit, ExecutionLease lease, DemandSandbox sandbox, BooleanSupplier active) {
+      Toolkit toolkit, RunLease lease, DemandSandbox sandbox, BooleanSupplier active) {
     ToolBase.Builder definition =
         ToolBase.builder()
             .name(AgentTool.INSPECT_SANDBOX_IMAGE.getCode())
@@ -278,7 +278,7 @@ public class WorkspaceSandboxTools {
   }
 
   private ToolResultBlock inspectImage(
-      ExecutionLease lease, DemandSandbox sandbox, BooleanSupplier active, ToolCallParam call)
+      RunLease lease, DemandSandbox sandbox, BooleanSupplier active, ToolCallParam call)
       throws Exception {
     if (!active.getAsBoolean()) {
       throw new CancellationException();

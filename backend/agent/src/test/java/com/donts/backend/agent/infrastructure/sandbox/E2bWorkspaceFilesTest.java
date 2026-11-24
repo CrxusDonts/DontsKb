@@ -5,11 +5,13 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.sandbox.SandboxRuns;
+import com.donts.backend.agent.application.sandbox.dto.ArchiveRestoreTarget;
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailureCode;
 import com.donts.backend.agent.application.sandbox.dto.SandboxRun;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceFile;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.skill.dto.SkillMountTarget;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bFiles;
 import com.donts.backend.common.json.JsonUtils;
@@ -277,7 +279,7 @@ class E2bWorkspaceFilesTest {
     Sandbox sdk = mock(Sandbox.class);
     SandboxRuns runs = mock(SandboxRuns.class);
     WorkspaceFileChannel channel = mock(WorkspaceFileChannel.class);
-    ExecutionLease lease = ExecutionLease.builder().ownerId("owner").taskId("task").build();
+    RunLease lease = RunLease.builder().ownerId("owner").taskId("task").build();
     SandboxRun onlineRun =
         SandboxRun.builder()
             .id("run-1")

@@ -3,7 +3,8 @@ package com.donts.backend.agent.infrastructure.engine.model;
 import com.donts.backend.agent.application.model.TaskModelSelections;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.model.dto.ModelRequestBinding;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.model.dto.ModelTokenUsage;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import io.agentscope.core.message.ContentBlock;
@@ -35,7 +36,7 @@ public class SelectedTaskModel implements Model {
   private final AgentModelFactory factory;
 
   /** 当前运行租约。 */
-  private final ExecutionLease lease;
+  private final RunLease lease;
 
   /** 只投影允许恢复的旧只读结果。 */
   private final com.donts.backend.agent.infrastructure.engine.context.ToolResultProjection
@@ -53,7 +54,7 @@ public class SelectedTaskModel implements Model {
   }
 
   public SelectedTaskModel(
-      TaskModelSelections selections, AgentModelFactory factory, ExecutionLease lease) {
+      TaskModelSelections selections, AgentModelFactory factory, RunLease lease) {
     this(selections, factory, lease, null, false);
   }
 
@@ -315,10 +316,9 @@ public class SelectedTaskModel implements Model {
       java.util.Set<String> responseIds,
       java.util.Set<Object> reasoningItems,
       Model model) {
-    if (lease.policy() != null
-        && !(model
-            instanceof io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel)) {
-      selections.settle(lease, binding.requestId(), part.getUsage());
+    if (!(model
+        instanceof io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel)) {
+      selections.settle(lease, binding.requestId(), toModelUsage(part.getUsage()));
     }
     if (part.getFinishReason() == null) {
       return;
@@ -337,6 +337,15 @@ public class SelectedTaskModel implements Model {
         }
       }
     }
+  }
+
+  /** 将 AgentScope 框架用量对象翻译为应用层与框架解耦的 ModelTokenUsage。 */
+  private static ModelTokenUsage toModelUsage(ChatUsage usage) {
+    if (usage == null) {
+      return null;
+    }
+    return new ModelTokenUsage(
+        usage.getInputTokens(), usage.getOutputTokens(), usage.getCachedTokens());
   }
 
   @Override

@@ -1,6 +1,6 @@
 package com.donts.backend.agent.application.tavily;
 
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.application.tavily.dto.*;
 import com.donts.backend.agent.application.tavily.port.*;
@@ -51,8 +51,7 @@ public class TavilyResearch {
     }
   }
 
-  public TavilyResearchJob start(
-      ExecutionLease lease, TavilyRequest request, BooleanSupplier active) {
+  public TavilyResearchJob start(RunLease lease, TavilyRequest request, BooleanSupplier active) {
     if (!gateway.available(lease.ownerId(), lease.taskId())) {
       throw new TavilyCallException("not_configured", false);
     }
@@ -110,7 +109,7 @@ public class TavilyResearch {
     }
   }
 
-  public TavilyResponse result(ExecutionLease lease, String id, BooleanSupplier active) {
+  public TavilyResponse result(RunLease lease, String id, BooleanSupplier active) {
     TavilyResearchJob job = bound(lease, id);
     if (job.requestId() == null || job.state() == TavilyResearchState.FAILED) {
       return new TavilyResponse(null, job.state().getCode(), null);
@@ -135,7 +134,7 @@ public class TavilyResearch {
     return response;
   }
 
-  public TavilyResearchJob bound(ExecutionLease lease, String id) {
+  public TavilyResearchJob bound(RunLease lease, String id) {
     return tasks.fenced(
         lease,
         () -> {
@@ -148,7 +147,7 @@ public class TavilyResearch {
         });
   }
 
-  public void completed(ExecutionLease lease, String id) {
+  public void completed(RunLease lease, String id) {
     tasks.fenced(
         lease,
         () -> {
@@ -158,7 +157,12 @@ public class TavilyResearch {
         });
   }
 
-  public void requireSettled(ExecutionLease lease) {
+  /** 在围栏内读取当前目标修订的研究任务权威记录，供交付评估检查状态。 */
+  public Optional<TavilyResearchJob> findForGoal(RunLease lease) {
+    return tasks.fenced(lease, () -> store.find(lease));
+  }
+
+  public void requireSettled(RunLease lease) {
     tasks.fenced(
         lease,
         () -> {
@@ -173,7 +177,7 @@ public class TavilyResearch {
         });
   }
 
-  private void authorize(ExecutionLease lease, BooleanSupplier active) {
+  private void authorize(RunLease lease, BooleanSupplier active) {
     if (!active.getAsBoolean()) {
       throw new CancellationException();
     }

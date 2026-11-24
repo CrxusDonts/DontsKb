@@ -1,12 +1,15 @@
 package com.donts.backend.agent.infrastructure.engine;
 
 import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTool;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentTool;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
 import com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import java.util.Optional;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -161,6 +164,10 @@ public enum AgentTool {
    */
   INSPECT_SANDBOX_IMAGE("inspect_sandbox_image", "视觉检查沙箱图片"),
   /**
+   * 按服务端签发的短句柄统一只读打开或检索本会话中的工作对象。
+   */
+  OPEN_REFERENCE(AgentToolNames.OPEN_REFERENCE, "打开或检索本会话引用"),
+  /**
    * 向用户发起结构化确认或补充信息请求。
    */
   ASK_USER("ask_user", "向用户确认");
@@ -174,6 +181,16 @@ public enum AgentTool {
    * 固定身份的中文含义；详细工具描述仍由所属能力维护。
    */
   private final String desc;
+
+  /**
+   * 按稳定协议编码解析工具枚举，未匹配时按非法输入拒绝。
+   *
+   * @param code 工具协议编码
+   * @return 对应工具枚举
+   */
+  public static AgentTool fromCode(String code) {
+    return find(code).orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT));
+  }
 
   /**
    * 边界查找；未知或空名称由任务ACL明确拒绝，绝不回退默认工具。

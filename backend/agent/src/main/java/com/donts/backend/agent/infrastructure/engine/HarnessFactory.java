@@ -1,6 +1,8 @@
 package com.donts.backend.agent.infrastructure.engine;
 
+import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
+import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPromptComposer;
 import com.donts.backend.agent.infrastructure.engine.sandbox.AdmissionSandboxFilesystem;
@@ -26,27 +28,34 @@ import io.agentscope.harness.agent.middleware.HarnessSkillMiddleware;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+/**
+ * 唯一的 HarnessAgent 装配工厂；正式运行路径强制以准入时冻结的 CapabilitySnapshot 为准，
+ * 杜绝无快照的历史扩权重载，并在构建前后双重校验无隐式工具逃逸。
+ */
 public final class HarnessFactory {
-  /**
-   * 框架隐式异步等待工具名，本适配层显式移除该能力。
-   */
+  /** 框架隐式异步等待工具名，本适配层显式移除该能力。 */
   private static final String WAIT_ASYNC = "wait_async_results";
 
-  /**
-   * 出现未授权隐式工具时的拒绝原因。
-   */
+  /** 出现未授权隐式工具或快照失配时的拒绝原因。 */
   private static final String UNEXPECTED = "Unexpected implicit tools";
 
   private HarnessFactory() {}
 
+  /**
+   * 构造无任何业务工具的最小基线 Harness（仅用于隔离验证与健康检查）。
+   *
+   * @param model 受控模型实例
+   * @param state 租约隔离的状态存储
+   * @return 零工具基线 HarnessAgent
+   */
   public static HarnessAgent create(Model model, AgentStateStore state) {
-    // 2. 在禁用宿主能力的基础配置上装配任务工具，再校验最终目录没有隐式扩权。
-    HarnessAgent agent = base(model, state, new Toolkit()).build();
+    HarnessAgent agent = base(model, state, new Toolkit(), false, null).build();
     agent.getToolkit().removeTool(WAIT_ASYNC);
     if (!agent.getToolkit().getToolNames().isEmpty()) {
       agent.close();
@@ -55,9 +64,18 @@ public final class HarnessFactory {
     return agent;
   }
 
+  /**
+   * 构造带任务执行中间件的零工具最小基线 Harness。
+   *
+   * @param model 受控模型实例
+   * @param state 租约隔离的状态存储
+   * @param execution 预算与记忆中间件
+   * @return 零工具基线 HarnessAgent
+   */
   public static HarnessAgent create(
       Model model, AgentStateStore state, TaskExecutionMiddleware execution) {
-    HarnessAgent agent = base(model, state, new Toolkit(), execution).middleware(execution).build();
+    HarnessAgent agent =
+        base(model, state, new Toolkit(), false, execution).middleware(execution).build();
     agent.getToolkit().removeTool(WAIT_ASYNC);
     if (!agent.getToolkit().getToolNames().isEmpty()) {
       agent.close();
@@ -66,46 +84,16 @@ public final class HarnessFactory {
     return agent;
   }
 
-  public static HarnessAgent agent(
-      Model model, AgentStateStore state, Toolkit toolkit, TaskExecutionMiddleware execution) {
-    Set<String> expected = Set.copyOf(toolkit.getToolNames());
-    if (!(expected.equals(AgentToolCatalog.CORE_NAMES)
-        || expected.equals(AgentToolCatalog.NAMES))) {
-      throw new IllegalStateException(UNEXPECTED);
-    }
-    return agent(model, state, toolkit, execution, List.of(), expected, AgentToolCatalog.WRITES);
-  }
-
-  public static HarnessAgent agent(
-      Model model,
-      AgentStateStore state,
-      Toolkit toolkit,
-      TaskExecutionMiddleware execution,
-      Set<String> expected,
-      Set<String> asks) {
-    return agent(model, state, toolkit, execution, List.of(), expected, asks);
-  }
-
-  public static HarnessAgent agent(
-      Model model,
-      AgentStateStore state,
-      Toolkit toolkit,
-      TaskExecutionMiddleware execution,
-      List<AgentSkillRepository> repositories,
-      Set<String> expected,
-      Set<String> asks) {
-    return agent(
-        model,
-        state,
-        toolkit,
-        execution,
-        repositories,
-        expected,
-        asks,
-        AgentPrompt.PERSONAL_AGENT_V2.text());
-  }
-
-  /** 正式任务只使用受理时冻结的能力，不从当前服务配置补充规则。 */
+  /**
+   * 正式非沙箱任务装配入口：严格按准入冻结的 CapabilitySnapshot 装配工具、技能与系统提示词。
+   *
+   * @param model 受控模型实例
+   * @param state 租约隔离的状态存储
+   * @param toolkit 已按快照过滤的业务工具箱
+   * @param execution 预算、ACL 与轨迹中间件
+   * @param snapshot 准入时冻结的能力快照
+   * @return 已通过工具完整性校验的 HarnessAgent
+   */
   public static HarnessAgent agent(
       Model model,
       AgentStateStore state,
@@ -115,7 +103,17 @@ public final class HarnessFactory {
     return agent(model, state, toolkit, execution, List.of(), snapshot);
   }
 
-  /** 正式非沙箱任务装配：支持通过 HarnessSkillMiddleware 暴露标准 Agent Skills。 */
+  /**
+   * 正式非沙箱任务装配入口（支持标准 Agent Skills）。
+   *
+   * @param model 受控模型实例
+   * @param state 租约隔离的状态存储
+   * @param toolkit 已按快照过滤的业务工具箱
+   * @param execution 预算、ACL 与轨迹中间件
+   * @param repositories 冻结技能只读仓储列表
+   * @param snapshot 准入时冻结的能力快照
+   * @return 已通过工具完整性校验的 HarnessAgent
+   */
   public static HarnessAgent agent(
       Model model,
       AgentStateStore state,
@@ -123,27 +121,11 @@ public final class HarnessFactory {
       TaskExecutionMiddleware execution,
       List<AgentSkillRepository> repositories,
       CapabilitySnapshot snapshot) {
+    Objects.requireNonNull(snapshot, "CapabilitySnapshot is required");
+    // 1. 校验能力快照目录合法性并组合对应系统提示词。
+    Set<String> expected = TaskToolCatalog.expected(snapshot);
+    Set<String> asks = snapshot.askToolNames();
     String prompt = AgentPromptComposer.compose(snapshot);
-    return agent(
-        model,
-        state,
-        toolkit,
-        execution,
-        repositories,
-        snapshot.toolNames(),
-        snapshot.askToolNames(),
-        prompt);
-  }
-
-  private static HarnessAgent agent(
-      Model model,
-      AgentStateStore state,
-      Toolkit toolkit,
-      TaskExecutionMiddleware execution,
-      List<AgentSkillRepository> repositories,
-      Set<String> expected,
-      Set<String> asks,
-      String prompt) {
     HarnessSkillMiddleware skills =
         repositories == null || repositories.isEmpty()
             ? null
@@ -155,6 +137,7 @@ public final class HarnessFactory {
         || !requiredAsks.equals(asks)) {
       throw new IllegalStateException(UNEXPECTED);
     }
+    // 2. 逐项构建权限上下文（正式写入走 ASK，其余受控工具走 ALLOW），构建后移除隐式工具并二次核验。
     Builder permissions = PermissionContextState.builder().mode(PermissionMode.DONT_ASK);
     for (String tool : expected) {
       if (asks.contains(tool)) {
@@ -168,7 +151,7 @@ public final class HarnessFactory {
             new PermissionRule(tool, null, PermissionBehavior.ALLOW, "server-owner-tools-v2"));
       }
     }
-    HarnessAgent.Builder agentBuilder = base(model, state, toolkit, execution);
+    HarnessAgent.Builder agentBuilder = base(model, state, toolkit, false, execution);
     if (skills != null) {
       agentBuilder.skillsEnabled(true).middleware(skills);
     }
@@ -187,74 +170,19 @@ public final class HarnessFactory {
     return agent;
   }
 
-  public static HarnessAgent sandboxAgent(
-      Model model,
-      AgentStateStore state,
-      Toolkit toolkit,
-      TaskExecutionMiddleware execution,
-      ManagedSandbox sandbox) {
-    return sandboxAgent(model, state, toolkit, execution, sandbox, ignored -> {});
-  }
-
-  public static HarnessAgent sandboxAgent(
-      Model model,
-      AgentStateStore state,
-      Toolkit toolkit,
-      TaskExecutionMiddleware execution,
-      ManagedSandbox sandbox,
-      Consumer<ToolCallParam> beforeMutation) {
-    return sandboxAgent(model, state, toolkit, execution, sandbox, beforeMutation, List.of());
-  }
-
-  public static HarnessAgent sandboxAgent(
-      Model model,
-      AgentStateStore state,
-      Toolkit toolkit,
-      TaskExecutionMiddleware execution,
-      ManagedSandbox sandbox,
-      Consumer<ToolCallParam> beforeMutation,
-      List<AgentSkillRepository> repositories) {
-    HarnessSkillMiddleware skills =
-        repositories.isEmpty() ? null : new HarnessSkillMiddleware(repositories, toolkit);
-    HashSet<String> expected = new HashSet<>(toolkit.getToolNames());
-    expected.addAll(AgentToolCatalog.SANDBOX_FILESYSTEM_NAMES);
-    Set<String> allowed =
-        Stream.concat(AgentToolCatalog.ALL_NAMES.stream(), AgentToolCatalog.SANDBOX_NAMES.stream())
-            .collect(Collectors.toSet());
-    if (!expected.containsAll(AgentToolCatalog.CORE_NAMES) || !allowed.containsAll(expected)) {
-      throw new IllegalStateException(UNEXPECTED);
-    }
-    Set<String> asks = new HashSet<>(expected);
-    asks.retainAll(AgentToolCatalog.WRITES);
-    String prompt = AgentPrompt.PERSONAL_AGENT_V2.text() + "\n\n" + AgentPrompt.SANDBOX.text();
-    return buildSandboxAgent(
-        model, state, toolkit, execution, sandbox, beforeMutation, skills, expected, asks, prompt);
-  }
-
-  public static HarnessAgent sandboxAgent(
-      Model model,
-      AgentStateStore state,
-      Toolkit toolkit,
-      TaskExecutionMiddleware execution,
-      ManagedSandbox sandbox,
-      Consumer<ToolCallParam> beforeMutation,
-      List<AgentSkillRepository> repositories,
-      Set<String> expected,
-      Set<String> asks) {
-    String prompt = AgentPrompt.PERSONAL_AGENT_V2.text() + "\n\n" + AgentPrompt.SANDBOX.text();
-    return sandboxAgent(
-        model,
-        state,
-        toolkit,
-        execution,
-        sandbox,
-        beforeMutation,
-        repositories,
-        expected,
-        asks,
-        prompt);
-  }
-
+  /**
+   * 正式沙箱任务装配入口：严格按准入冻结的 CapabilitySnapshot 挂载远端文件系统与受控工作区工具。
+   *
+   * @param model 受控模型实例
+   * @param state 租约隔离的状态存储
+   * @param toolkit 已按快照过滤的业务与工作区增强工具箱（不含 7 个文件系统工具）
+   * @param execution 预算、ACL 与轨迹中间件
+   * @param sandbox 按需创建的受围栏沙箱门面
+   * @param beforeMutation 沙箱变更前材料同步与检查点回调
+   * @param repositories 冻结技能只读仓储列表
+   * @param snapshot 准入时冻结的能力快照
+   * @return 已通过工具完整性校验与致命错误绑定的 HarnessAgent
+   */
   public static HarnessAgent sandboxAgent(
       Model model,
       AgentStateStore state,
@@ -264,50 +192,15 @@ public final class HarnessFactory {
       Consumer<ToolCallParam> beforeMutation,
       List<AgentSkillRepository> repositories,
       CapabilitySnapshot snapshot) {
+    Objects.requireNonNull(snapshot, "CapabilitySnapshot is required");
+    // 1. 校验能力快照并确认预装业务工具集与 7 个远端文件系统工具严格互补，无多余或缺失。
+    Set<String> expected = TaskToolCatalog.expected(snapshot);
+    Set<String> asks = snapshot.askToolNames();
     String prompt = AgentPromptComposer.compose(snapshot);
-    return sandboxAgent(
-        model,
-        state,
-        toolkit,
-        execution,
-        sandbox,
-        beforeMutation,
-        repositories,
-        snapshot.toolNames(),
-        snapshot.askToolNames(),
-        prompt);
-  }
-
-  private static HarnessAgent sandboxAgent(
-      Model model,
-      AgentStateStore state,
-      Toolkit toolkit,
-      TaskExecutionMiddleware execution,
-      ManagedSandbox sandbox,
-      Consumer<ToolCallParam> beforeMutation,
-      List<AgentSkillRepository> repositories,
-      Set<String> expected,
-      Set<String> asks,
-      String prompt) {
     HarnessSkillMiddleware skills =
         repositories == null || repositories.isEmpty()
             ? null
             : new HarnessSkillMiddleware(repositories, toolkit);
-    return buildSandboxAgent(
-        model, state, toolkit, execution, sandbox, beforeMutation, skills, expected, asks, prompt);
-  }
-
-  private static HarnessAgent buildSandboxAgent(
-      Model model,
-      AgentStateStore state,
-      Toolkit toolkit,
-      TaskExecutionMiddleware execution,
-      ManagedSandbox sandbox,
-      Consumer<ToolCallParam> beforeMutation,
-      HarnessSkillMiddleware skills,
-      Set<String> expected,
-      Set<String> asks,
-      String prompt) {
     Set<String> allowed =
         Stream.concat(AgentToolCatalog.ALL_NAMES.stream(), AgentToolCatalog.SANDBOX_NAMES.stream())
             .collect(Collectors.toSet());
@@ -320,6 +213,7 @@ public final class HarnessFactory {
         || !beforeBuild.equals(toolkit.getToolNames())) {
       throw new IllegalStateException(UNEXPECTED);
     }
+    // 2. 构建沙箱权限规则与远端文件系统适配，禁用一切宿主和隐式工具。
     Builder permissions = PermissionContextState.builder().mode(PermissionMode.DONT_ASK);
     for (String name : expected) {
       PermissionRule rule =
@@ -353,18 +247,10 @@ public final class HarnessFactory {
       agent.close();
       throw new IllegalStateException(UNEXPECTED);
     }
+    // 3. 将沙箱变更检查点与致命故障锁存绑定至文件系统工具调用链。
     SandboxToolBindings.bind(
         agent.getToolkit(), beforeMutation, sandbox::recordFatal, sandbox::throwIfFailed);
     return agent;
-  }
-
-  private static HarnessAgent.Builder base(Model model, AgentStateStore state, Toolkit toolkit) {
-    return base(model, state, toolkit, false, null);
-  }
-
-  private static HarnessAgent.Builder base(
-      Model model, AgentStateStore state, Toolkit toolkit, TaskExecutionMiddleware execution) {
-    return base(model, state, toolkit, false, execution);
   }
 
   private static HarnessAgent.Builder base(
@@ -373,10 +259,8 @@ public final class HarnessFactory {
       Toolkit toolkit,
       boolean sandbox,
       TaskExecutionMiddleware execution) {
-    com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining remaining =
-        execution == null ? null : execution.budget();
-    com.donts.backend.agent.application.model.dto.ModelExecutionOptions options =
-        execution == null ? null : execution.modelOptions();
+    ExecutionBudgetRemaining remaining = execution == null ? null : execution.budget();
+    ModelExecutionOptions options = execution == null ? null : execution.modelOptions();
     HarnessAgent.Builder builder =
         HarnessAgent.builder()
             .name("DontsKb")

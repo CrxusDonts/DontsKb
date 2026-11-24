@@ -119,7 +119,7 @@ class SelectedModelTransportTest {
               .build();
       var selections = mock(TaskModelSelections.class);
       when(selections.beginRequest(any(), anyString(), eq(true))).thenReturn(a, b);
-      var lease = ExecutionLease.builder().ownerId("owner").build();
+      var lease = RunLease.builder().ownerId("owner").build();
       when(selections.allowsPrivateContext(eq(lease), eq(a), eq("reasoning"), eq("cipher-a")))
           .thenReturn(true);
       when(selections.allowsPrivateContext(eq(lease), eq(a), eq("response"), eq("old-a")))
@@ -250,7 +250,7 @@ class SelectedModelTransportTest {
           .thenReturn("123e4567-e89b-12d3-a456-426614174000");
       var projection =
           new com.donts.backend.agent.infrastructure.engine.context.ToolResultProjection(results);
-      var lease = ExecutionLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
+      var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
       var model =
           new SelectedTaskModel(
               selections, new AgentModelFactory(settings), lease, projection, true);
@@ -370,7 +370,7 @@ class SelectedModelTransportTest {
           new SelectedTaskModel(
               selections,
               new AgentModelFactory(settings),
-              ExecutionLease.builder().ownerId("owner").build());
+              RunLease.builder().ownerId("owner").build());
       model.setModelGate(
           new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate());
       var msg =
@@ -467,7 +467,7 @@ class SelectedModelTransportTest {
       when(settings.pinned("owner", "va")).thenReturn(Optional.of(config));
       when(settings.key(config)).thenReturn("synthetic");
       var selections = mock(TaskModelSelections.class);
-      var lease = ExecutionLease.builder().ownerId("owner").build();
+      var lease = RunLease.builder().ownerId("owner").build();
       var binding =
           currentBinding()
               .ownerId("owner")
@@ -556,7 +556,7 @@ class SelectedModelTransportTest {
           new SelectedTaskModel(
               selections,
               new AgentModelFactory(settings),
-              ExecutionLease.builder().ownerId("owner").build());
+              RunLease.builder().ownerId("owner").build());
       model.setModelGate(
           new com.donts.backend.agent.infrastructure.execution.task.AgentModelGate());
       var thought =
@@ -637,13 +637,7 @@ class SelectedModelTransportTest {
               .build();
       var stateStore = new io.agentscope.core.state.InMemoryAgentStateStore();
       stateStore.save("owner", "run", "agent_state", state);
-      var lease =
-          ExecutionLease.builder()
-              .ownerId("owner")
-              .runId("run")
-              .goalRevision(1)
-              .kind(com.donts.backend.agent.domain.task.model.TaskKind.AGENT)
-              .build();
+      var lease = RunLease.builder().ownerId("owner").runId("run").goalRevision(1).build();
       var receipt =
           com.donts.backend.agent.application.approval.dto.OperationReceipt.builder()
               .action("document_create")

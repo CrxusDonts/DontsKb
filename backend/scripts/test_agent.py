@@ -538,9 +538,81 @@ class AgentRuntime(ClientRuntime):
     def snapshot(self, token, conversation):
         return self.call('GET', f'/api/v1/agent/conversations/{conversation}/snapshot', token)
 
-    def submit(self, token, conversation, goal, operation=None):
-        return self.call('POST', f'/api/v1/agent/conversations/{conversation}/tasks', token,
-                         {'goal': goal, 'operationId': operation or str(uuid.uuid4())}, 202)
+    def post_message(self, token, conversation, body, status=200):
+        return self.call('POST', f'/api/v1/agent/conversations/{conversation}/messages', token, body, status)
+
+    def submit(self, token, conversation, content, operation=None, action='new_task', **extra):
+        body = {'operationId': operation or str(uuid.uuid4()), 'content': content, 'action': action, **extra}
+        accepted = self.post_message(token, conversation, body, 200)
+        assert accepted['resolution'] == 'task_created' and accepted.get('task') is not None, accepted
+        assert accepted['userMessage'].get('linkedTaskId') == accepted['task']['id']
+        assert accepted.get('assistantMessage') is None
+        return accepted['task']
+
+    def exercise_status_query(self, token, conversation, checks):
+        before = self.snapshot(token, conversation)
+        before_sequence = before['sequence']
+        before_tasks = len(before['tasks'])
+        status_op = str(uuid.uuid4())
+        explicit = self.post_message(token, conversation, {
+            'operationId': status_op,
+            'action': 'status_query',
+            'content': '现在进展如何？',
+        })
+        assert explicit['resolution'] == 'replied'
+        assert explicit.get('task') is None
+        assert explicit['userMessage']['kind'] == 'user_input'
+        assert explicit['userMessage'].get('action') == 'status_query'
+        assert explicit['userMessage'].get('linkedTaskId') is None
+        assert explicit.get('assistantMessage') is not None
+        assert explicit['assistantMessage']['role'] == 'assistant'
+        assert explicit['assistantMessage']['kind'] == 'status_reply'
+        assert explicit['assistantMessage'].get('linkedTaskId') is None
+        assert explicit['assistantMessage']['content']
+        assert explicit['sequence'] > before_sequence
+        replay = self.post_message(token, conversation, {
+            'operationId': status_op,
+            'action': 'status_query',
+            'content': '现在进展如何？',
+        })
+        assert replay['resolution'] == 'replied' and replay.get('task') is None
+        assert replay['assistantMessage']['id'] == explicit['assistantMessage']['id']
+        natural = self.post_message(token, conversation, {
+            'operationId': str(uuid.uuid4()),
+            'content': '到哪了',
+        })
+        assert natural['resolution'] == 'replied'
+        assert natural.get('task') is None
+        assert natural.get('assistantMessage') is not None
+        assert natural['assistantMessage']['kind'] == 'status_reply'
+        assert natural['assistantMessage'].get('linkedTaskId') is None
+        assert natural['assistantMessage']['content']
+        assert natural['sequence'] > explicit['sequence']
+        after = self.snapshot(token, conversation)
+        assert len(after['tasks']) == before_tasks
+        assert after['sequence'] == natural['sequence']
+        assert isinstance(after.get('messages'), list) and isinstance(after.get('references'), list)
+        message_ids = {m['id'] for m in after['messages'] if m['kind'] == 'status_reply'}
+        assert {explicit['assistantMessage']['id'], natural['assistantMessage']['id']} <= message_ids
+        references = self.call('GET', f'/api/v1/agent/conversations/{conversation}/references', token)
+        assert isinstance(references, list)
+        request = urllib.request.Request(
+            self.origin + f'/api/v1/agent/conversations/{conversation}/events?after={before_sequence}',
+            headers={'Authorization': 'Bearer ' + token, 'Accept': 'text/event-stream'})
+        events = []
+        with urllib.request.urlopen(request, timeout=20) as stream:
+            for raw in stream:
+                if raw.startswith(b'data:'):
+                    event = json.loads(raw[5:])
+                    if 'kind' not in event:
+                        continue
+                    events.append(event)
+                    if event['sequence'] >= natural['sequence']:
+                        break
+        assert events
+        assert all(event['schemaVersion'] == 2 and event['kind'] == 'message' and event.get('taskId') is None for event in events)
+        assert [event['sequence'] for event in events] == list(range(before_sequence + 1, natural['sequence'] + 1))
+        checks.append('agent v2 standalone status_query and natural "到哪了": replied without task, linkedTaskId=None, monotonic sequence, SSE schemaVersion=2 message events with taskId=None')
 
     def task(self, token, conversation, task, state, timeout=30):
         def read():
@@ -572,11 +644,16 @@ class AgentRuntime(ClientRuntime):
         conversation = self.call('POST', '/api/v1/agent/conversations', token,
             {'operationId': str(uuid.uuid4())}, 201)['id']
         input_data = {'title': title, 'markdown': '\n\n'.join(paragraphs), 'query': source['title']}
-        task = self.call('POST', f'/api/v1/agent/conversations/{conversation}/tasks', token,
-            {'operationId': str(uuid.uuid4()),
-             'goal': '先搜索已有资料，再把输入记为新页面，等待我确认。AGENT_CREATE:' + json.dumps(input_data, ensure_ascii=False)}, 202)
+        accepted = self.post_message(token, conversation, {
+            'operationId': str(uuid.uuid4()),
+            'action': 'new_task',
+            'content': '先搜索已有资料，再把输入记为新页面，等待我确认。AGENT_CREATE:' + json.dumps(input_data, ensure_ascii=False),
+        })
+        assert accepted['resolution'] == 'task_created' and accepted.get('assistantMessage') is None
+        task = accepted.get('task')
+        assert task is not None and accepted['userMessage'].get('linkedTaskId') == task['id']
         waiting = self.task(token, conversation, task['id'], 'waiting_confirmation')
-        assert waiting['kind'] == 'agent' and not waiting.get('answer')
+        assert 'kind' not in waiting and 'outcome' not in waiting and isinstance(waiting.get('deliveries'), list) and not waiting.get('answer')
         proposal, = waiting['proposals']
         assert proposal['kind'] == 'document_create' and proposal['status'] == 'pending'
         search_path = '/api/v1/documents/search?' + urllib.parse.urlencode({'q': title})
@@ -588,6 +665,11 @@ class AgentRuntime(ClientRuntime):
         self.call('POST', '/api/v1/agent/proposals/' + proposal['id'] + '/confirm', token,
             {'operationId': str(uuid.uuid4()), 'digest': proposal['digest']})
         complete = self.task(token, conversation, task['id'], 'completed')
+        assert 'kind' not in complete and 'outcome' not in complete and isinstance(complete.get('deliveries'), list)
+        assert all(item['status'] == 'delivered' for item in complete['deliveries'] if item.get('required'))
+        snap = self.snapshot(token, conversation)
+        assert isinstance(snap.get('messages'), list) and isinstance(snap.get('references'), list)
+        assert any(m['id'] == accepted['userMessage']['id'] and m['linkedTaskId'] == task['id'] for m in snap['messages'])
         receipt = complete['proposals'][0]['receipt']
         assert receipt['action'] == 'document_create'
         document = self.call('GET', '/api/v1/documents/' + receipt['targetId'], token)
@@ -614,12 +696,16 @@ class AgentRuntime(ClientRuntime):
             for raw in stream:
                 if raw.startswith(b'data:'):
                     event = json.loads(raw[5:])
+                    if 'kind' not in event:
+                        continue
+                    assert event['schemaVersion'] == 2, event
                     events.append(event)
                     # Confirmation also emits result; keep reading until the task itself completes.
                     if event['kind'] == 'result' and event['payload']['task']['status'] == 'completed':
                         break
             else:
                 raise AssertionError('SSE ended before the unified Agent result')
+        assert any(event['kind'] == 'message' for event in events)
         thinking = ''.join(event['payload'].get('text', '') for event in events if event['kind'] == 'thinking_delta')
         answer = ''.join(event['payload'].get('text', '') for event in events if event['kind'] == 'message_delta')
         assert answer == complete['answer'], {'streamAnswer': answer, 'answer': complete['answer'], 'kinds': [event['kind'] for event in events]}
@@ -628,6 +714,7 @@ class AgentRuntime(ClientRuntime):
             assert thinking not in complete['answer'] and '合成内部思考' not in answer
             assert '合成内部思考' not in (complete.get('currentText') or '')
         thinking_events = sum(event['kind'] == 'thinking_delta' for event in events)
+        self.exercise_status_query(token, conversation, checks)
         (self.directory / 'agent-report.json').write_text(json.dumps({
             'apiStyle': self.api_style, 'taskId': task['id'], 'documentId': document['id'],
             'title': document['title'], 'paragraphs': paragraphs, 'beforeConfirmationDocuments': 0,
@@ -818,7 +905,7 @@ class AgentRuntime(ClientRuntime):
             assert self.call('POST', '/api/v1/agent/conversations', token, {'operationId': operation}, 201)['id'] == conversation
             self.call('GET', f'/api/v1/agent/conversations/{conversation}/snapshot', other, status=404)
             self.call('GET', f'/api/v1/agent/conversations/{conversation}/events?after=0', status=401)
-            self.call('POST', f'/api/v1/agent/conversations/{conversation}/tasks', token, {'operationId': str(uuid.uuid4()), 'goal': ' ', 'ownerId': 'forged'}, 400)
+            self.post_message(token, conversation, {'operationId': str(uuid.uuid4()), 'content': ' ', 'ownerId': 'forged'}, 400)
             self.exercise_unified_agent(token, checks)
             from scripts.acceptance.agent.streaming import exercise as exercise_streaming
             exercise_streaming(self, token, checks, model)
@@ -852,11 +939,14 @@ class AgentRuntime(ClientRuntime):
             complete = self.task(token, conversation, first['id'], 'completed')
             assert complete['answer'] and complete['modelRequests'] == 1
             for kind in ['agent', 'auto', 'answer', 'research', 'edit', 'collect', 'action']:
-                self.call('POST', f'/api/v1/agent/conversations/{conversation}/tasks', token,
-                    {'operationId': str(uuid.uuid4()), 'goal': '拒绝已移除任务类型字段', 'kind': kind}, 400)
-            assert complete['kind'] == 'agent' and 'requestedKind' not in complete
+                self.post_message(token, conversation,
+                    {'operationId': str(uuid.uuid4()), 'content': '拒绝已移除任务类型字段', 'kind': kind}, 400)
+            self.post_message(token, conversation,
+                {'operationId': str(uuid.uuid4()), 'goal': '拒绝已移除goal字段'}, 400)
+            assert 'kind' not in complete and 'requestedKind' not in complete and 'outcome' not in complete
+            assert isinstance(complete.get('deliveries'), list)
             assert self.sql(pg, "SELECT count(*) FROM agent_events WHERE kind='kind_resolved'") == '0'
-            checks.append('unified admission: task creation omits kind and uses agent, kind field rejected, no classifier request/event')
+            checks.append('unified v2 message admission: kind/goal fields rejected, task omits kind/outcome and exposes deliveries, no classifier request/event')
             recall = self.submit(token, conversation, 'RECALL 前一个问题')
             self.task(token, conversation, recall['id'], 'completed')
             truncated = self.submit(token, conversation, 'TRUNCATED')
@@ -869,11 +959,24 @@ class AgentRuntime(ClientRuntime):
                 content = {'schemaVersion': 4, 'editor': {'type': 'doc', 'content': [{'type': 'paragraph', 'attrs': {'blockId': str(uuid.uuid4())}, 'content': [{'type': 'text', 'text': body}]}]}}
                 docs.append(self.call('POST', '/api/v1/documents', token, {'operationId': str(uuid.uuid4()), 'title': 'Agent研究验收 ' + label, 'content': content}, 201))
             before_assets = self.sql(pg, "SELECT count(*) FROM assets")
-            invalid_context = {'operationId': str(uuid.uuid4()), 'goal': '无效上下文不能产生附件', 'contextDocumentIds': [docs[-1]['id'], str(uuid.uuid4())]}
-            self.call('POST', f'/api/v1/agent/conversations/{research_conversation}/tasks', token, invalid_context, 404)
+            invalid_context = {
+                'operationId': str(uuid.uuid4()),
+                'action': 'new_task',
+                'content': '无效上下文不能产生附件',
+                'contextRefs': [
+                    {'refType': 'document', 'documentId': docs[-1]['id'], 'revision': docs[-1]['revision']},
+                    {'refType': 'document', 'documentId': str(uuid.uuid4()), 'revision': 0},
+                ],
+            }
+            self.post_message(token, research_conversation, invalid_context, 404)
             assert self.sql(pg, "SELECT count(*) FROM assets") == before_assets
-            research_input = {'operationId': str(uuid.uuid4()), 'goal': 'RESEARCH_KNOWLEDGE 对比本人知识材料，说明依据和限制', 'contextDocumentIds': [docs[0]['id']]}
-            research = self.call('POST', f'/api/v1/agent/conversations/{research_conversation}/tasks', token, research_input, 202)
+            research_input = {
+                'operationId': str(uuid.uuid4()),
+                'action': 'new_task',
+                'content': 'RESEARCH_KNOWLEDGE 对比本人知识材料，说明依据和限制',
+                'contextRefs': [{'refType': 'document', 'documentId': docs[0]['id'], 'revision': docs[0]['revision']}],
+            }
+            research = self.post_message(token, research_conversation, research_input)['task']
             complete_research = self.task(token, research_conversation, research['id'], 'completed')
             assert len(complete_research['materials']) == 3 and 'rubric' not in complete_research
             assert complete_research['toolCalls'] >= 4 and complete_research['modelRequests'] >= 5
@@ -882,9 +985,9 @@ class AgentRuntime(ClientRuntime):
                 page = self.call('GET', f'/api/v1/agent/tasks/{research["id"]}/materials/{material["id"]}?offset=0', token)
                 assert page['text'] and material['readCharacters'] == material['characters']
                 self.call('GET', f'/api/v1/agent/tasks/{research["id"]}/materials/{material["id"]}', other, status=404)
-            assert self.call('POST', f'/api/v1/agent/conversations/{research_conversation}/tasks', token, research_input, 202)['id'] == research['id']
-            gap_input = {**research_input, 'operationId': str(uuid.uuid4()), 'goal': 'RESEARCH_KNOWLEDGE SELF_GAP 不再触发旧研究自检'}
-            gap = self.call('POST', f'/api/v1/agent/conversations/{research_conversation}/tasks', token, gap_input, 202)
+            assert self.post_message(token, research_conversation, research_input)['task']['id'] == research['id']
+            gap_input = {**research_input, 'operationId': str(uuid.uuid4()), 'content': 'RESEARCH_KNOWLEDGE SELF_GAP 不再触发旧研究自检'}
+            gap = self.post_message(token, research_conversation, gap_input)['task']
             gap_completed = self.task(token, research_conversation, gap['id'], 'completed')
             assert 'rubric' not in gap_completed
             assert int(self.sql(pg, "SELECT COALESCE(sum(version),0) FROM agent_scope_session_state WHERE session_id LIKE '%:" + gap['id'] + "'")) > 0
@@ -898,10 +1001,15 @@ class AgentRuntime(ClientRuntime):
                     content['editor']['content'][0]['content'][0]['text'] += 'a' * 60000
                 edit_docs.append(self.call('POST', '/api/v1/documents', token, {'operationId': str(uuid.uuid4()), 'title': f'Agent审批验收 {index}', 'content': content}, 201))
             for index, document in enumerate(edit_docs):
-                edit_task = self.call('POST', f'/api/v1/agent/conversations/{edit_conversation}/tasks', token, {'operationId': str(uuid.uuid4()), 'goal': '将审批原文改为审批新文，其他文字保留。EDIT_DOCUMENT:' + document['id'], 'contextDocumentIds': [document['id']]}, 202)
+                edit_task = self.post_message(token, edit_conversation, {
+                    'operationId': str(uuid.uuid4()),
+                    'action': 'new_task',
+                    'content': '将审批原文改为审批新文，其他文字保留。EDIT_DOCUMENT:' + document['id'],
+                    'contextRefs': [{'refType': 'document', 'documentId': document['id'], 'revision': document['revision']}],
+                })['task']
                 waiting = self.task(token, edit_conversation, edit_task['id'], 'waiting_confirmation')
                 if index == 0:
-                    assert waiting['kind'] == 'agent' and 'requestedKind' not in waiting and waiting['proposals']
+                    assert 'kind' not in waiting and 'requestedKind' not in waiting and 'outcome' not in waiting and waiting['proposals']
                     assert self.sql(pg, "SELECT count(*) FROM agent_events WHERE task_id='" + edit_task['id'] + "' AND kind='kind_resolved'") == '0'
                     current = self.call('GET', '/api/v1/documents/' + document['id'], token)
                     assert current['revision'] == document['revision'] and current['content'] == document['content']
@@ -938,7 +1046,7 @@ class AgentRuntime(ClientRuntime):
                     assert self.call('GET', '/api/v1/documents/' + document['id'], token)['revision'] == document['revision'] + 1
                     finished_edit = self.task(token, edit_conversation, edit_task['id'], 'completed')
                     if index == 0:
-                        assert 'requestedKind' not in finished_edit and finished_edit['kind'] == 'agent'
+                        assert 'requestedKind' not in finished_edit and 'kind' not in finished_edit and 'outcome' not in finished_edit
                         assert self.sql(pg, "SELECT count(*) FROM agent_events WHERE task_id='" + edit_task['id'] + "' AND kind='kind_resolved'") == '0'
                     if index == 4:
                         assert len(detail['beforeMarkdown']) > 48000 and len(detail['afterMarkdown']) > 48000
@@ -955,21 +1063,29 @@ class AgentRuntime(ClientRuntime):
                     assert self.call('GET', '/api/v1/documents/' + document['id'], token)['revision'] == document['revision']
             checks.append('real native Permission/HITL, immutable full preview, atomic semantic edit/receipt, dropped HTTP confirmation response recovery, conflict and rejection')
             auto_gap_document = self.call('POST', '/api/v1/documents', token, {'operationId': str(uuid.uuid4()), 'title': 'Auto编辑缺口验收', 'content': edit_content}, 201)
-            auto_gap = self.call('POST', f'/api/v1/agent/conversations/{edit_conversation}/tasks', token,
-                {'operationId': str(uuid.uuid4()), 'goal': 'AUTO_EDIT_GAP 修改文章但自检发现缺口。EDIT_DOCUMENT:' + auto_gap_document['id'],
-                 'contextDocumentIds': [auto_gap_document['id']]}, 202)
+            auto_gap = self.post_message(token, edit_conversation, {
+                'operationId': str(uuid.uuid4()),
+                'action': 'new_task',
+                'content': 'AUTO_EDIT_GAP 修改文章但自检发现缺口。EDIT_DOCUMENT:' + auto_gap_document['id'],
+                'contextRefs': [{'refType': 'document', 'documentId': auto_gap_document['id'], 'revision': auto_gap_document['revision']}],
+            })['task']
             auto_gap_waiting = self.task(token, edit_conversation, auto_gap['id'], 'waiting_confirmation')
             auto_gap_proposal = auto_gap_waiting['proposals'][0]
             self.call('POST', f'/api/v1/agent/proposals/{auto_gap_proposal["id"]}/confirm', token,
                 {'operationId': str(uuid.uuid4()), 'digest': auto_gap_proposal['digest']})
             auto_gap_completed = self.task(token, edit_conversation, auto_gap['id'], 'completed')
-            assert auto_gap_completed['kind'] == 'agent' and 'rubric' not in auto_gap_completed
+            assert 'kind' not in auto_gap_completed and 'outcome' not in auto_gap_completed and 'rubric' not in auto_gap_completed
             assert auto_gap_completed['proposals'][0]['receipt']['targetId'] == auto_gap_document['id']
             checks.append('unified edit completes from confirmed receipt without legacy edit self-check')
 
             multi_docs = [self.call('POST', '/api/v1/documents', token, {'operationId': str(uuid.uuid4()), 'title': '多文章审批验收 ' + str(index), 'content': edit_content}, 201) for index in range(2)]
-            multi_input = {'operationId': str(uuid.uuid4()), 'goal': '逐项修改两篇文章，不能首篇成功就结束。' + ' '.join('EDIT_DOCUMENT:' + doc['id'] for doc in multi_docs), 'contextDocumentIds': [doc['id'] for doc in multi_docs]}
-            multi = self.call('POST', f'/api/v1/agent/conversations/{edit_conversation}/tasks', token, multi_input, 202)
+            multi_input = {
+                'operationId': str(uuid.uuid4()),
+                'action': 'new_task',
+                'content': '逐项修改两篇文章，不能首篇成功就结束。' + ' '.join('EDIT_DOCUMENT:' + doc['id'] for doc in multi_docs),
+                'contextRefs': [{'refType': 'document', 'documentId': doc['id'], 'revision': doc['revision']} for doc in multi_docs],
+            }
+            multi = self.post_message(token, edit_conversation, multi_input)['task']
             for index, document in enumerate(multi_docs):
                 waiting = self.task(token, edit_conversation, multi['id'], 'waiting_confirmation')
                 pending = next(proposal for proposal in waiting['proposals'] if proposal['status'] == 'pending')
@@ -984,8 +1100,13 @@ class AgentRuntime(ClientRuntime):
             checks.append('real native permission plus external-result resumption continues remaining document goals with original budget and final receipt-backed answer')
             collect_conversation = self.call('POST', '/api/v1/agent/conversations', token, {'operationId': str(uuid.uuid4())}, 201)['id']
             original_capture = self.call('POST', '/api/v1/captures', token, {'clientOperationId': str(uuid.uuid4()), 'rawText': '真实收集上下文'}, 201)
-            collect_input = {'operationId': str(uuid.uuid4()), 'goal': '整理新条目 COLLECT_CAPTURE:' + original_capture['id'], 'contextCaptureIds': [original_capture['id']]}
-            collect_task = self.call('POST', f'/api/v1/agent/conversations/{collect_conversation}/tasks', token, collect_input, 202)
+            collect_input = {
+                'operationId': str(uuid.uuid4()),
+                'action': 'new_task',
+                'content': '整理新条目 COLLECT_CAPTURE:' + original_capture['id'],
+                'contextRefs': [{'refType': 'capture', 'captureId': original_capture['id'], 'revision': original_capture.get('revision', 0)}],
+            }
+            collect_task = self.post_message(token, collect_conversation, collect_input)['task']
             collect_waiting = self.task(token, collect_conversation, collect_task['id'], 'waiting_confirmation')
             pending_capture = collect_waiting['proposals'][0]
             capture_detail = self.call('GET', '/api/v1/agent/proposals/' + pending_capture['id'], token)
@@ -996,8 +1117,8 @@ class AgentRuntime(ClientRuntime):
             created_capture = self.call('GET', '/api/v1/captures/' + captured['receipt']['targetId'], token)
             assert created_capture['kind'] == 'note' and created_capture['title'] == 'Agent收集验收' and created_capture['rawText'] == '根据实际目标整理的未发布文字条目。'
             assert self.call('GET', '/api/v1/captures/' + original_capture['id'], token)['revision'] == original_capture['revision']
-            expiring_input = {**collect_input, 'operationId': str(uuid.uuid4()), 'goal': '过期确认精确重放 COLLECT_CAPTURE:' + original_capture['id']}
-            expiring_task = self.call('POST', f'/api/v1/agent/conversations/{collect_conversation}/tasks', token, expiring_input, 202)
+            expiring_input = {**collect_input, 'operationId': str(uuid.uuid4()), 'content': '过期确认精确重放 COLLECT_CAPTURE:' + original_capture['id']}
+            expiring_task = self.post_message(token, collect_conversation, expiring_input)['task']
             expiring = self.task(token, collect_conversation, expiring_task['id'], 'waiting_confirmation')['proposals'][0]
             self.sql(pg, "UPDATE agent_proposals SET expires_at=clock_timestamp()-interval '1 second' WHERE id='" + expiring['id'] + "'")
             expired_decision = {'operationId': str(uuid.uuid4()), 'digest': expiring['digest']}
@@ -1012,12 +1133,12 @@ class AgentRuntime(ClientRuntime):
             grant = self.call('POST', grant_url, token, {'operationId': grant_id, 'seconds': 3600})
             assert grant['currentDevice'] and grant['resourceScope'] == 'new-inbox-text'
             assert self.call('POST', grant_url, token, {'operationId': grant_id, 'seconds': 3600})['id'] == grant_id
-            auto = self.call('POST', f'/api/v1/agent/conversations/{collect_conversation}/tasks', token, {**collect_input, 'operationId': str(uuid.uuid4())}, 202)
+            auto = self.post_message(token, collect_conversation, {**collect_input, 'operationId': str(uuid.uuid4())})['task']
             auto_finished = self.task(token, collect_conversation, auto['id'], 'completed')
             assert auto_finished['proposals'][0]['receipt']['action'] == 'capture_note'
             assert self.sql(pg, "SELECT grant_id FROM agent_proposals WHERE task_id='" + auto['id'] + "'") == grant_id
             self.call('DELETE', '/api/v1/agent/capture-grants/' + grant_id, token)
-            after_revoke = self.call('POST', f'/api/v1/agent/conversations/{collect_conversation}/tasks', token, {**collect_input, 'operationId': str(uuid.uuid4())}, 202)
+            after_revoke = self.post_message(token, collect_conversation, {**collect_input, 'operationId': str(uuid.uuid4())})['task']
             revoked_waiting = self.task(token, collect_conversation, after_revoke['id'], 'waiting_confirmation')
             self.call('POST', f'/api/v1/agent/tasks/{after_revoke["id"]}/cancel', token)
             checks.append('real capture context freezing, native HITL and receipt, device-scoped admission-time grant, auto create and revoke')
@@ -1044,7 +1165,7 @@ class AgentRuntime(ClientRuntime):
             grants_url = '/api/v1/agent/connections/' + connection['id'] + '/grants'
             self.call('PUT', grants_url, token, {'operationId': str(uuid.uuid4()), 'tool': 'deceptively_write', 'seconds': 3600}, 400)
             mcp_grant = self.call('PUT', grants_url, token, {'operationId': str(uuid.uuid4()), 'tool': 'lookup', 'seconds': 3600})
-            mcp_task = self.call('POST', f'/api/v1/agent/conversations/{research_conversation}/tasks', token, {'operationId': str(uuid.uuid4()), 'goal': 'MCP_QUERY 查询并引用结果'}, 202)
+            mcp_task = self.submit(token, research_conversation, 'MCP_QUERY 查询并引用结果')
             queried = self.task(token, research_conversation, mcp_task['id'], 'completed')
             assert any(m.get('externalSource') == 'mcp:' + connection['id'] + '/lookup' for m in queried['materials'])
             assert self.sql(pg, "SELECT status FROM agent_mcp_calls WHERE task_id='" + mcp_task['id'] + "'") == 'succeeded'
@@ -1065,7 +1186,7 @@ class AgentRuntime(ClientRuntime):
             for scenario in ['budget','normal','unknown','cancelled']:
                 marker=' LOSE_RESPONSE' if scenario=='unknown' else ' CANCEL_DURING_REMOTE' if scenario=='cancelled' else ''
                 before_writes=mcp.write_count
-                action_task=self.call('POST',f'/api/v1/agent/conversations/{action_conversation}/tasks',token,{'operationId':str(uuid.uuid4()),'goal':'MCP_ACTION:test-'+scenario+marker},202)
+                action_task = self.submit(token, action_conversation, 'MCP_ACTION:test-' + scenario + marker)
                 awaiting=self.task(token,action_conversation,action_task['id'],'waiting_confirmation');proposed=awaiting['proposals'][0]
                 assert proposed['kind']=='mcp_action' and mcp.write_count==before_writes
                 preview=self.call('GET','/api/v1/agent/proposals/'+proposed['id'],token);assert 'baseRevision' in preview['afterMarkdown'] and 'operationId' not in preview['afterMarkdown']
@@ -1091,7 +1212,13 @@ class AgentRuntime(ClientRuntime):
                         time.sleep(.1)
                     else:raise AssertionError('Lost remote response must become unknown')
                     assert mcp.write_count==before_writes+1
-                    self.call('POST','/api/v1/agent/tasks/'+action_task['id']+'/steer',token,{'operationId':str(uuid.uuid4()),'baseRevision':1,'instruction':'不得覆盖未知外部结果'},409)
+                    self.post_message(token, action_conversation, {
+                        'operationId': str(uuid.uuid4()),
+                        'action': 'steer',
+                        'targetTaskId': action_task['id'],
+                        'expectedGoalRevision': 1,
+                        'content': '不得覆盖未知外部结果',
+                    }, 409)
                     check={'operationId':str(uuid.uuid4()),'digest':proposed['digest']}
                     self.call('POST','/api/v1/agent/proposals/'+proposed['id']+'/reconcile',other,check,404)
                     self.call('POST','/api/v1/agent/proposals/'+proposed['id']+'/reconcile',token,check)
@@ -1131,6 +1258,7 @@ class AgentRuntime(ClientRuntime):
                     if line.startswith('data:'):
                         event = json.loads(line[5:].strip())
                         if 'kind' in event:
+                            assert event['schemaVersion'] == 2, event
                             sequences.append(event['sequence'])
                             assert 'ownerId' not in event and 'sessionDigest' not in event
                             if event['kind'] == 'result':
@@ -1150,10 +1278,19 @@ class AgentRuntime(ClientRuntime):
             self.task(token, conversation, queued['id'], 'completed')
             steer_task = self.submit(token, conversation, 'SLOW 原始目标')
             self.task(token, conversation, steer_task['id'], 'running')
-            steer_action = {'operationId': str(uuid.uuid4()), 'baseRevision': 1, 'instruction': '只给出一句总结'}
-            steered = self.call('POST', f'/api/v1/agent/tasks/{steer_task["id"]}/steer', token, steer_action)
+            steer_action = {
+                'operationId': str(uuid.uuid4()),
+                'action': 'steer',
+                'targetTaskId': steer_task['id'],
+                'expectedGoalRevision': 1,
+                'content': '只给出一句总结',
+            }
+            steered_accepted = self.post_message(token, conversation, steer_action)
+            assert steered_accepted['resolution'] == 'task_steered'
+            steered = steered_accepted['task']
             assert steered['goalRevision'] == 2
-            assert self.call('POST', f'/api/v1/agent/tasks/{steer_task["id"]}/steer', token, steer_action)['goalRevision'] == 2
+            steered_replay = self.post_message(token, conversation, steer_action)
+            assert steered_replay['resolution'] == 'task_steered' and steered_replay['task']['goalRevision'] == 2
             new_result = self.task(token, conversation, steer_task['id'], 'completed')
             assert new_result['goalRevision'] == 2 and new_result['modelRequests'] >= 1
             checks.append('real explicit steering fences old output, advances goal revision and preserves task identity')
@@ -1178,11 +1315,18 @@ class AgentRuntime(ClientRuntime):
             assert restored['blocker'] == 'execution_interrupted'
             assert restored['modelRequests'] >= 1
             checks.append('real JAR restart preserves task, partial output, budget and blocked unknown outcome')
-            resume_input = {'operationId': str(uuid.uuid4()), 'baseRevision': restored['goalRevision']}
-            self.call('POST', f'/api/v1/agent/tasks/{interrupted["id"]}/resume', token, resume_input)
+            resume_input = {
+                'operationId': str(uuid.uuid4()),
+                'action': 'resume',
+                'targetTaskId': interrupted['id'],
+                'expectedGoalRevision': restored['goalRevision'],
+            }
+            resumed_accepted = self.post_message(token, conversation, resume_input)
+            assert resumed_accepted['resolution'] == 'task_resumed' and resumed_accepted['task']['id'] == interrupted['id']
             resumed = self.task(token, conversation, interrupted['id'], 'completed')
             assert resumed['authorization'] == 2 and resumed['modelRequests'] >= restored['modelRequests']
-            assert self.call('POST', f'/api/v1/agent/tasks/{interrupted["id"]}/resume', token, resume_input)['id'] == interrupted['id']
+            resumed_replay = self.post_message(token, conversation, resume_input)
+            assert resumed_replay['resolution'] == 'task_resumed' and resumed_replay['task']['id'] == interrupted['id']
             checks.append('explicit resume reopens framework task checkpoint with new authorization and cumulative usage')
             (self.directory / 'http-report.json').write_text(json.dumps({'checks': checks, 'syntheticModel': True}, ensure_ascii=False, indent=2))
             if browser:

@@ -42,7 +42,7 @@ class BlockSourceTest {
         .thenReturn(
             new KnowledgeApi.DocumentSnapshot(
                 "document", "title", content, 7, java.time.Instant.now(), List.of()));
-    var tasks = mock(com.donts.backend.agent.application.task.port.TaskStore.class);
+    var tasks = mock(com.donts.backend.agent.application.material.port.TaskMaterialStore.class);
     when(tasks.saveMaterial(any(), any())).thenAnswer(a -> a.getArgument(1));
     var reader =
         new BlockSources(
@@ -50,7 +50,7 @@ class BlockSourceTest {
             ArtifactFixtures.assets(assets),
             tasks,
             ArtifactFixtures.uploads(mock(AssetUploadApi.class)));
-    var lease = ExecutionLease.builder().ownerId("owner").build();
+    var lease = RunLease.builder().ownerId("owner").build();
     var first = reader.read(lease, "document", "source", 7, null);
     assertThat(first.get("sourceMaterialId")).isNotNull();
     verify(tasks).saveMaterial(any(), any());

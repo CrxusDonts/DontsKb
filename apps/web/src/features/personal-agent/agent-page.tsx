@@ -1,12 +1,11 @@
 import type { BackendComponents } from '@dontskb/api-client';
-import { Badge } from '@dontskb/ui/kit/badge';
 import { IconButton } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover';
 import { Sheet, SheetContent, SheetTitle } from '@dontskb/ui/kit/sheet';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useNavigate } from '@tanstack/react-router';
-import { Clock, Cpu, Info, PanelRight, Wrench } from 'lucide-react';
+import { Clock, Cpu, FilePenLine, FolderOpen, Info, Layers, Wrench } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { isImeComposing } from '../../ui/ime';
@@ -15,6 +14,7 @@ import { createCaptureApi } from '../captures/capture-api';
 import { createDocumentApi } from '../documents/use-document';
 import { WorkspaceShell } from '../workspace/workspace-shell';
 import type { ExternalReviewHost } from './approval/review-host';
+import type { ExternalStarterPayload } from './conversation/agent-conversation';
 import { AgentHistory } from './conversation/agent-history';
 import { AgentRouteLoading } from './conversation/agent-route-loading';
 import { type ConversationAttention, conversationAttention } from './conversation/conversation-attention';
@@ -25,8 +25,8 @@ import { WorkspacePane } from './workspace/workspace-pane';
 import {
   buildWorkspaceTaskData,
   computeAutoOpenSignature,
-  countWorkspaceItems,
   isPrimaryDeliverableOutput,
+  resolveCanvasToggleSummary,
   taskHasWorkspaceContent,
 } from './workspace/workspace-state';
 import type { WorkspaceOutputItem, WorkspaceSelection, WorkspaceTab } from './workspace/workspace-types';
@@ -111,6 +111,7 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
   }, [backend, c, docId]);
 
   const tasks = agent.snapshot?.tasks ?? [];
+  const messages = agent.snapshot?.messages ?? [];
   const usage = tasks.reduce(
     (sum, item) => ({
       models: sum.models + item.modelRequests,
@@ -134,7 +135,7 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
     id: null,
     seq: 0,
   });
-  const [externalStarter, setExternalStarter] = useState<{ id: string; text: string; append?: boolean } | undefined>();
+  const [externalStarter, setExternalStarter] = useState<ExternalStarterPayload | undefined>();
   const [scrollToTaskReq, setScrollToTaskReq] = useState<{ taskId: string; seq: number } | null>(null);
   const focusComposerAfterCloseRef = useRef(false);
   const [workspaceDetails, setWorkspaceDetails] = useState<
@@ -224,7 +225,21 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
 
   const resize = useWorkspacePaneResize(splitViewport && workspaceOpen);
 
-  const badgeCount = countWorkspaceItems(currentWorkspaceTask);
+  const canvasSummary = useMemo(
+    () => resolveCanvasToggleSummary(currentWorkspaceTask, activeReviewProposalId),
+    [currentWorkspaceTask, activeReviewProposalId],
+  );
+  const topbarToggleSummary =
+    canvasSummary ??
+    (workspaceOpen
+      ? {
+          kind: 'files' as const,
+          label: '文件' as const,
+          paneTitle: '文件与终端' as const,
+          count: 0,
+          defaultTab: 'files' as const,
+        }
+      : null);
   const activeWorkspaceOutputId = useMemo(() => {
     if (!workspaceOpen || activeTab !== 'outputs' || activeReviewProposalId || !currentWorkspaceTask) return null;
     if (selection?.kind === 'output') {
@@ -350,6 +365,40 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
     [splitViewport, closeWorkspace],
   );
 
+  const handleModifyWorkspaceOutput = useCallback(
+    (output: WorkspaceOutputItem, rework = false) => {
+      const version = typeof output.version === 'number' && output.version >= 1 ? output.version : 1;
+      setExternalStarter({
+        id: crypto.randomUUID(),
+        text: '',
+        targetRef: {
+          refType: 'output',
+          sourceTaskId: output.taskId,
+          outputId: output.id,
+          version,
+          sha256: output.sha256,
+          relativePath: output.relativePath,
+        },
+        targetRefMeta: {
+          title: output.fileName,
+          versionLabel: `v${version}`,
+        },
+        rework,
+      });
+      if (!splitViewport) {
+        focusComposerAfterCloseRef.current = true;
+        closeWorkspace();
+      } else {
+        notify({
+          topic: 'agent-workspace-modify-output',
+          message: rework ? `已标记返工《${output.fileName}》v${version}` : `已选定修改《${output.fileName}》v${version}`,
+          tone: 'success',
+        });
+      }
+    },
+    [splitViewport, closeWorkspace],
+  );
+
   const handleLocateTask = useCallback(
     (taskId: string) => {
       setScrollToTaskReq(prev => ({ taskId, seq: (prev?.seq ?? 0) + 1 }));
@@ -394,6 +443,7 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
       loadingWorkspace={loadingWorkspaceTaskId !== null && loadingWorkspaceTaskId === currentWorkspaceTask?.taskId}
       readMaterial={agent.material}
       onArticleAction={handleArticleAction}
+      onModifyOutput={handleModifyWorkspaceOutput}
     />
   );
 
@@ -428,7 +478,7 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
     />
   );
 
-  const isEmptyConversation = tasks.length === 0 && (!agent.conversationId || !!agent.snapshot);
+  const isEmptyConversation = tasks.length === 0 && messages.length === 0 && (!agent.conversationId || !!agent.snapshot);
 
   return (
     <WorkspaceShell
@@ -452,27 +502,48 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
                 (c ? agent.list.data?.find(item => item.id === c)?.title : undefined) ??
                 'Agent'}
             </h1>
-            <Tooltip content={workspaceOpen ? '收起任务工作台' : '展开任务工作台'}>
-              <button
-                type="button"
-                aria-label={workspaceOpen ? '收起任务工作台' : '打开任务工作台'}
-                aria-expanded={workspaceOpen}
-                onClick={() => {
-                  if (workspaceOpen) closeWorkspace();
-                  else setWorkspaceOpen(true);
-                }}
-                className={cn(
-                  'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-kb-menu-item border-0 px-2.5 text-xs transition-colors duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11',
-                  workspaceOpen
-                    ? 'bg-kb-tint font-medium text-kb-tint-fg'
-                    : 'bg-transparent text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg',
-                )}
-              >
-                <PanelRight aria-hidden className="size-3.5 shrink-0" />
-                <span className="hidden sm:inline">工作台</span>
-                {!workspaceOpen && badgeCount > 0 && <Badge tone="primary">{badgeCount}</Badge>}
-              </button>
-            </Tooltip>
+            {topbarToggleSummary && (() => {
+              const ToggleIcon =
+                topbarToggleSummary.kind === 'review'
+                  ? FilePenLine
+                  : topbarToggleSummary.kind === 'files'
+                    ? FolderOpen
+                    : Layers;
+              const actionLabel = workspaceOpen
+                ? `收起${topbarToggleSummary.paneTitle}`
+                : `打开${topbarToggleSummary.paneTitle}`;
+              return (
+                <Tooltip content={actionLabel}>
+                  <button
+                    type="button"
+                    aria-label={actionLabel}
+                    aria-expanded={workspaceOpen}
+                    onClick={() => {
+                      if (workspaceOpen) {
+                        closeWorkspace();
+                      } else if (topbarToggleSummary.kind === 'review' && topbarToggleSummary.defaultProposalId) {
+                        handleOpenProposalFromWorkspace(topbarToggleSummary.defaultProposalId);
+                      } else {
+                        setActiveTab(topbarToggleSummary.defaultTab);
+                        setWorkspaceOpen(true);
+                      }
+                    }}
+                    className={cn(
+                      'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11',
+                      workspaceOpen
+                        ? 'border-kb-primary/30 bg-kb-tint font-medium text-kb-tint-fg'
+                        : 'border-kb-line bg-kb-surface text-kb-fg-muted hover:border-kb-line-strong hover:bg-kb-hover hover:text-kb-fg',
+                    )}
+                  >
+                    <ToggleIcon aria-hidden className="size-3.5 shrink-0" />
+                    <span className="tabular-nums">
+                      {topbarToggleSummary.label}
+                      {topbarToggleSummary.count > 0 ? ` · ${topbarToggleSummary.count}` : ''}
+                    </span>
+                  </button>
+                </Tooltip>
+              );
+            })()}
             <Popover>
               <Tooltip content="会话用量">
                 <PopoverTrigger asChild>
@@ -522,6 +593,7 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
                   onOpenWorkspaceOutput={openWorkspaceOutput}
                   onOpenWorkspaceFiles={openWorkspaceFiles}
                   onOpenWorkspaceFile={openWorkspaceFile}
+                  onOpenProposalReview={handleOpenProposalFromWorkspace}
                   activeWorkspaceOutputId={activeWorkspaceOutputId}
                   scrollToTaskRequest={scrollToTaskReq}
                   externalStarter={externalStarter}
@@ -594,7 +666,7 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
                   }
                 }}
               >
-                <SheetTitle className="sr-only">任务工作台</SheetTitle>
+                <SheetTitle className="sr-only">{topbarToggleSummary?.paneTitle ?? '产物预览'}</SheetTitle>
                 {paneElement}
               </SheetContent>
             </Sheet>

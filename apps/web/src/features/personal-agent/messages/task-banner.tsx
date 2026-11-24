@@ -4,9 +4,9 @@ import { Textarea } from '@dontskb/ui/kit/textarea';
 import { CirclePause, Clock, Square, TriangleExclamationPoint } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { ActionOutcome } from '../runtime/operation-outcome';
-import type { PersonalTask } from '../runtime/task-stream';
+import type { DeliveryItem, PersonalTask } from '../runtime/task-stream';
 
-const reasons: Record<string, string> = {
+export const blockerReasons: Record<string, string> = {
   agent_sandbox_unavailable: '执行环境暂不可用，请检查执行服务配置。',
   sandbox_unavailable: '执行环境暂不可用，请稍后重试。',
   sandbox_owner_busy: '另一个任务正在使用执行环境，请等待或停止该任务。',
@@ -31,6 +31,10 @@ const reasons: Record<string, string> = {
   edit_check_failed: '尚未完整覆盖修改目标，正式回执已保留。',
   research_check_failed: '研究结果未通过完成自检。',
   completion_check_failed: '回答未通过完整性检查。',
+  no_progress_stopped: '多次尝试未取得新进展，已自动停止，当前结果已保留。',
+  external_outcome_unknown: '外部操作结果尚未核实，请先核对原操作后再继续。',
+  partial_delivery: '已完成部分交付成果，其余项目仍待继续处理。',
+  approval_required: '需要你确认后继续执行。',
   revision_conflict: '文章已更新，原提案未应用。',
   proposal_expired: '提案已过期。',
   proposal_rejected: '提案已拒绝。',
@@ -40,9 +44,25 @@ const reasons: Record<string, string> = {
   diagram_visual_review_failed: '这张图还需要调整。',
   execution_stopped: '本次执行已停止。',
 };
+
+const deliveryStatusLabels: Record<DeliveryItem['status'], string> = {
+  pending: '待处理',
+  delivered: '已交付',
+  pending_approval: '待确认',
+  draft: '草稿',
+  incomplete: '未完成',
+  failed: '失败',
+  unknown: '待核实',
+};
+
+function formatDeliveryReason(reason: string): string {
+  return blockerReasons[reason] ?? reason;
+}
+
 export function TaskBanner({
   status,
   blocker,
+  deliveries,
   busy,
   onEdit,
   cancel,
@@ -53,6 +73,7 @@ export function TaskBanner({
 }: {
   status: PersonalTask['status'];
   blocker?: string | undefined;
+  deliveries?: DeliveryItem[] | undefined;
   busy: boolean;
   onEdit: () => void;
   cancel: () => void;
@@ -61,12 +82,17 @@ export function TaskBanner({
   recovery?: ReactNode;
   compact?: boolean | undefined;
 }) {
-  const queued = status === 'queued',
-    blocked = status === 'blocked';
-  if (!queued && !blocked && status !== 'cancelled') return null;
+  const unfulfilled = (deliveries ?? []).filter(
+    item => item.required && item.status !== 'delivered' && item.status !== 'pending_approval',
+  );
+  const queued = status === 'queued';
+  const blocked = status === 'blocked';
+  const hasDeliveryGap = !queued && status !== 'running' && status !== 'stopping' && status !== 'waiting_confirmation' && unfulfilled.length > 0;
+  if (!queued && !blocked && status !== 'cancelled' && !hasDeliveryGap) return null;
+
   const limit = blocked && (blocker === 'agent_budget_exhausted' || blocker === 'payload_too_large');
   const stopped = blocked && blocker === 'execution_stopped';
-  const Icon = queued ? Clock : limit ? TriangleExclamationPoint : blocked ? CirclePause : Square;
+  const Icon = queued ? Clock : limit ? TriangleExclamationPoint : blocked || hasDeliveryGap ? CirclePause : Square;
   const resumeLabel = !workflow
     ? '继续任务'
     : blocker === 'proposal_expired'
@@ -78,58 +104,83 @@ export function TaskBanner({
           visual_review: '重新检查图',
           prepare_review: '重试准备审阅',
         }[workflow.step];
-  const warning = limit || (blocked && !stopped);
+  const warning = limit || ((blocked || hasDeliveryGap) && !stopped);
+  const headline = queued
+    ? '已排队 · 当前任务完成后开始'
+    : limit
+      ? blocker === 'payload_too_large'
+        ? '生成内容已达到本次长度上限，当前结果已保留。'
+        : '本次处理已达到执行上限，当前结果已保留。'
+      : stopped
+        ? '已停止 · 已生成的内容保留'
+        : blocked
+          ? workflow?.step === 'visual_review' && blocker === 'agent_model_unavailable'
+            ? '选择支持图像的模型后，可以重新检查这张图。'
+            : (blocker && blockerReasons[blocker]) ||
+              (hasDeliveryGap ? '已完成部分成果，以下项目仍待继续处理。' : '处理已暂停，请稍后继续。')
+          : hasDeliveryGap
+            ? (blocker && blockerReasons[blocker]) || '已完成部分成果，以下项目仍待继续处理。'
+            : '已停止 · 已生成的内容保留';
+
   return (
     <div
       role="status"
-      className={`my-2 flex flex-wrap items-center gap-2 rounded-kb-control border px-3 text-xs ${compact ? 'py-1.5' : 'py-2'} ${warning ? 'border-kb-warning/30 bg-kb-warning-tint text-kb-warning' : 'border-kb-line bg-kb-sidebar text-kb-fg-muted'}`}
+      data-slot="task-banner"
+      className={`my-2 rounded-kb-control border px-3 text-xs ${compact ? 'py-1.5' : 'py-2'} ${warning ? 'border-kb-warning/30 bg-kb-warning-tint text-kb-warning' : 'border-kb-line bg-kb-sidebar text-kb-fg-muted'}`}
     >
-      <Icon aria-hidden className="size-4 shrink-0" />
-      <span className="min-w-0 flex-1">
-        {queued
-          ? '已排队 · 当前任务完成后开始'
-          : limit
-            ? blocker === 'payload_too_large'
-              ? '生成内容已达到本次长度上限，当前结果已保留。'
-              : '本次处理已达到执行上限，当前结果已保留。'
-            : stopped
-              ? '已停止 · 已生成的内容保留'
-              : blocked
-                ? workflow?.step === 'visual_review' && blocker === 'agent_model_unavailable'
-                  ? '选择支持图像的模型后，可以重新检查这张图。'
-                  : (blocker && reasons[blocker]) || '处理已暂停，请稍后继续。'
-                : '已停止 · 已生成的内容保留'}
-      </span>
-      {queued && (
-        <>
-          {!workflow && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="border border-kb-line bg-kb-surface text-kb-fg hover:bg-kb-subtle"
-              disabled={busy}
-              onClick={onEdit}
-            >
-              编辑
+      <div className="flex flex-wrap items-center gap-2">
+        <Icon aria-hidden className="size-4 shrink-0" />
+        <span className="min-w-0 flex-1">{headline}</span>
+        {queued && (
+          <>
+            {!workflow && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="border border-kb-line bg-kb-surface text-kb-fg hover:bg-kb-subtle"
+                disabled={busy}
+                onClick={onEdit}
+              >
+                编辑
+              </Button>
+            )}
+            <Button variant="ghost" size="sm" disabled={busy} onClick={cancel}>
+              撤销
             </Button>
-          )}
-          <Button variant="ghost" size="sm" disabled={busy} onClick={cancel}>
-            撤销
+          </>
+        )}
+        {(blocked || hasDeliveryGap) && resume && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="border border-kb-line bg-kb-surface text-kb-fg hover:bg-kb-subtle"
+            disabled={busy}
+            onClick={resume}
+          >
+            {resumeLabel}
           </Button>
-        </>
+        )}
+        {recovery}
+      </div>
+
+      {unfulfilled.length > 0 && (
+        <ul aria-label="未完成交付项" className="m-0 mt-2 list-none space-y-1 border-t border-current/15 pt-2 pl-6">
+          {unfulfilled.map(item => (
+            <li key={item.deliveryId} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 leading-5">
+              <span className="font-medium text-kb-fg">{item.label}</span>
+              <span className="rounded px-1.5 py-0.5 text-[10.5px] font-medium bg-kb-surface/80 text-kb-fg-muted border border-kb-line/70">
+                {deliveryStatusLabels[item.status] ?? item.status}
+              </span>
+              {item.reason && (
+                <span className="text-kb-fg-muted">{formatDeliveryReason(item.reason)}</span>
+              )}
+              {item.nextAction && (
+                <span className="text-kb-fg-faint">下一步：{item.nextAction}</span>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
-      {blocked && resume && (
-        <Button
-          size="sm"
-          variant="ghost"
-          className="border border-kb-line bg-kb-surface text-kb-fg hover:bg-kb-subtle"
-          disabled={busy}
-          onClick={resume}
-        >
-          {resumeLabel}
-        </Button>
-      )}
-      {recovery}
     </div>
   );
 }

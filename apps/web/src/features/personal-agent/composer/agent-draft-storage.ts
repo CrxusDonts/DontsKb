@@ -5,6 +5,13 @@ import type { Attachment } from './attachment-picker';
 import type { ComposerInputAsset } from './file-upload-bar';
 
 type ExecutionInputs = BackendComponents['schemas']['AgentExecutionInputs'];
+type PostMessageAction = BackendComponents['schemas']['AgentPostMessageRequest']['action'];
+type WorkRef = BackendComponents['schemas']['AgentWorkRef'];
+
+export interface TargetRefMeta {
+  title: string;
+  versionLabel?: string | null | undefined;
+}
 
 export interface SendOptions {
   workflow?: AgentDocumentWorkflow | undefined;
@@ -14,6 +21,10 @@ export interface SendOptions {
   captures?: Attachment[] | undefined;
   contexts?: Attachment[] | undefined;
   steer?: { id: string; goalRevision: number } | undefined;
+  action?: PostMessageAction | undefined;
+  targetRef?: WorkRef | undefined;
+  targetRefMeta?: TargetRefMeta | undefined;
+  rework?: boolean | undefined;
 }
 
 export interface AgentDraftSelection {

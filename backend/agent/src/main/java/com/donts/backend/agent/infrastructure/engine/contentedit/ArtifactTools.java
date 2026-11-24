@@ -12,16 +12,16 @@ import com.donts.backend.agent.application.content.artifact.dto.ArtifactSourceEx
 import com.donts.backend.agent.application.content.artifact.dto.ArtifactState;
 import com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact;
 import com.donts.backend.agent.application.content.dto.CandidateIssueCode;
-import com.donts.backend.agent.application.content.dto.CandidateSettlement;
 import com.donts.backend.agent.application.content.dto.InspectionView;
 import com.donts.backend.agent.application.content.dto.ModelReference;
 import com.donts.backend.agent.application.material.MaterialContentReader;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
+import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailureCode;
 import com.donts.backend.agent.application.task.CorrectionProgress;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
-import com.donts.backend.agent.application.task.port.FencedTaskMaterials;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.ToolSchemas;
 import com.donts.backend.agent.infrastructure.sandbox.ManagedSandbox;
@@ -171,8 +171,11 @@ public class ArtifactTools {
   /** 校验并读取冻结材料。 */
   private final MaterialContentReader materials;
 
-  /** 校验任务归属、预算和租约。 */
-  private final FencedTaskMaterials tasks;
+  /** 校验任务归属与租约围栏。 */
+  private final TaskFence fence;
+
+  /** 读取当前任务已冻结的材料内容。 */
+  private final TaskMaterialStore materialStore;
 
   /** 将数据库和渲染调用调度到后台，避免阻塞 Servlet 线程。 */
   private final Scheduler agentBlockingScheduler;
@@ -190,13 +193,13 @@ public class ArtifactTools {
   private final ModelToolCalls calls;
 
   /** 装配作品准备、修正、检查、放弃及源码读取工具箱。 */
-  public Toolkit toolkit(ExecutionLease lease, BooleanSupplier active, Set<String> kinds) {
+  public Toolkit toolkit(RunLease lease, BooleanSupplier active, Set<String> kinds) {
     return toolkit(lease, active, kinds, null);
   }
 
   /** 装配支持从当前沙箱工作区直接读取图片/HTML/图源的作品工具箱。 */
   public Toolkit toolkit(
-      ExecutionLease lease, BooleanSupplier active, Set<String> kinds, ManagedSandbox sandbox) {
+      RunLease lease, BooleanSupplier active, Set<String> kinds, ManagedSandbox sandbox) {
     Toolkit toolkit = new Toolkit();
     toolkit.registerAgentTool(blockSourceTool.tool(lease, active));
     Map<String, Object> create = createSchemaFields(kinds, sandbox != null);
@@ -235,13 +238,8 @@ public class ArtifactTools {
     return toolkit;
   }
 
-  /** 查询当前任务下的作品结算状态。 */
-  public CandidateSettlement settlement(ExecutionLease lease) {
-    return artifacts.settlement(lease);
-  }
-
   /** 校验当前任务下全部作品均已妥善结算。 */
-  public void requireSettled(ExecutionLease lease) {
+  public void requireSettled(RunLease lease) {
     artifacts.requireSettled(lease);
   }
 
@@ -271,7 +269,7 @@ public class ArtifactTools {
 
   private void registerRefTool(
       Toolkit toolkit,
-      ExecutionLease lease,
+      RunLease lease,
       BooleanSupplier active,
       Set<String> kinds,
       ManagedSandbox sandbox,
@@ -304,7 +302,7 @@ public class ArtifactTools {
         });
   }
 
-  private void registerDiscardTool(Toolkit toolkit, ExecutionLease lease, BooleanSupplier active) {
+  private void registerDiscardTool(Toolkit toolkit, RunLease lease, BooleanSupplier active) {
     ToolBase.Builder discard =
         ToolBase.builder()
             .name(AgentToolNames.DISCARD_DOCUMENT_ARTIFACT)
@@ -330,7 +328,7 @@ public class ArtifactTools {
   }
 
   private ToolResultBlock runRefTool(
-      ExecutionLease lease,
+      RunLease lease,
       BooleanSupplier active,
       Set<String> kinds,
       ManagedSandbox sandbox,
@@ -362,7 +360,7 @@ public class ArtifactTools {
     return translate(lease, call, raw);
   }
 
-  private ToolResultBlock claimIfMutation(ExecutionLease lease, String name, ToolCallParam call) {
+  private ToolResultBlock claimIfMutation(RunLease lease, String name, ToolCallParam call) {
     if (AgentToolNames.INSPECT_DOCUMENT_ARTIFACT.equals(name)) {
       return null;
     }
@@ -391,7 +389,7 @@ public class ArtifactTools {
   }
 
   private ToolResultBlock resolveArtifactReference(
-      ExecutionLease lease, String name, ToolCallParam call, Map<String, Object> translated) {
+      RunLease lease, String name, ToolCallParam call, Map<String, Object> translated) {
     if (!(translated.remove(FIELD_ARTIFACT_REF) instanceof String ref) || ref.isBlank()) {
       return error(call, INVALID_ARGUMENT, ARTIFACT_REF_PATH);
     }
@@ -401,7 +399,7 @@ public class ArtifactTools {
       String digest = current.sourceHash() == null ? current.inputHash() : current.sourceHash();
       Optional<DocumentArtifact> replay =
           AgentToolNames.REVISE_DOCUMENT_ARTIFACT.equals(name)
-              ? artifacts.recordedV2(lease, call.getToolUseBlock().getId())
+              ? artifacts.recorded(lease, call.getToolUseBlock().getId())
               : Optional.empty();
       if (replay.isPresent() && !replay.get().id().equals(resolved.objectId())) {
         return error(call, CALL_CONFLICT, ARTIFACT_REF_PATH);
@@ -426,7 +424,7 @@ public class ArtifactTools {
   }
 
   private ToolResultBlock executeAction(
-      ExecutionLease lease,
+      RunLease lease,
       BooleanSupplier active,
       ManagedSandbox sandbox,
       ArtifactTool tool,
@@ -479,7 +477,7 @@ public class ArtifactTools {
     }
   }
 
-  private Object inspectArtifact(ExecutionLease lease, Map<String, Object> input) {
+  private Object inspectArtifact(RunLease lease, Map<String, Object> input) {
     DocumentArtifact artifact = artifacts.inspect(lease, text(input, FIELD_ARTIFACT_ID, true));
     String rawView = text(input, FIELD_VIEW, false);
     InspectionView requestedView = parseInspectView(rawView);
@@ -518,7 +516,7 @@ public class ArtifactTools {
   }
 
   private List<ContentBlock> visualOutput(
-      ExecutionLease lease, ArtifactTool tool, Map<String, Object> input, ArtifactReport report) {
+      RunLease lease, ArtifactTool tool, Map<String, Object> input, ArtifactReport report) {
     if (tool != ArtifactTool.PREPARE && !VIEW_PREVIEW.equals(input.get(FIELD_VIEW))) {
       return List.of();
     }
@@ -530,7 +528,7 @@ public class ArtifactTools {
   }
 
   private ArtifactReport prepareArtifact(
-      ExecutionLease lease, ManagedSandbox sandbox, ToolCallParam call, Map<String, Object> input) {
+      RunLease lease, ManagedSandbox sandbox, ToolCallParam call, Map<String, Object> input) {
     String kind = text(input, FIELD_KIND, true);
     ArtifactKind format =
         ArtifactKind.findByCode(kind)
@@ -577,11 +575,11 @@ public class ArtifactTools {
       builder.source(source);
     }
     ArtifactCommand command = builder.build();
-    return ArtifactReport.of(artifacts.prepareV2(lease, call.getToolUseBlock().getId(), command));
+    return ArtifactReport.of(artifacts.prepare(lease, call.getToolUseBlock().getId(), command));
   }
 
   private String resolveArtifactSource(
-      ExecutionLease lease, ManagedSandbox sandbox, Map<String, Object> input) {
+      RunLease lease, ManagedSandbox sandbox, Map<String, Object> input) {
     String source = text(input, FIELD_SOURCE, false);
     String material = text(input, FIELD_SOURCE_MATERIAL_ID, false);
     String sandboxPath = text(input, FIELD_SANDBOX_PATH, false);
@@ -600,7 +598,7 @@ public class ArtifactTools {
       byte[] bytes = readSandboxFile(sandbox, sandboxPath, 5 * 1024 * 1024);
       return new String(bytes, StandardCharsets.UTF_8);
     }
-    MaterialContent frozen = tasks.readMaterial(lease.ownerId(), lease.taskId(), material);
+    MaterialContent frozen = materialStore.readMaterial(lease.ownerId(), lease.taskId(), material);
     if (frozen.metadata().byteSize() > 5 * 1024 * 1024) {
       throw problem(
           ArtifactIssueCode.SOURCE_BUDGET_EXCEEDED,
@@ -658,8 +656,7 @@ public class ArtifactTools {
     return title;
   }
 
-  private ToolResultBlock discard(
-      ExecutionLease lease, BooleanSupplier active, ToolCallParam call) {
+  private ToolResultBlock discard(RunLease lease, BooleanSupplier active, ToolCallParam call) {
     authorizeActive(active);
     Map<String, Object> input = call.getInput();
     if (!isValidDiscardInput(input)) {
@@ -702,8 +699,7 @@ public class ArtifactTools {
         && !reason.isBlank();
   }
 
-  private ToolResultBlock translate(
-      ExecutionLease lease, ToolCallParam call, ToolResultBlock output) {
+  private ToolResultBlock translate(RunLease lease, ToolCallParam call, ToolResultBlock output) {
     List<ContentBlock> blocks = new ArrayList<>();
     boolean stopped = false;
     for (ContentBlock block : output.getOutput()) {
@@ -736,7 +732,7 @@ public class ArtifactTools {
   }
 
   private boolean translateArtifactPayload(
-      ExecutionLease lease, ToolCallParam call, Map<String, Object> data) {
+      RunLease lease, ToolCallParam call, Map<String, Object> data) {
     if (!(data.get(FIELD_ARTIFACT_ID) instanceof String id)
         || !(data.get(FIELD_ARTIFACT_VERSION) instanceof Number version)) {
       return false;
@@ -754,7 +750,7 @@ public class ArtifactTools {
   }
 
   private void issueArtifactReference(
-      ExecutionLease lease, String id, int version, Map<String, Object> data) {
+      RunLease lease, String id, int version, Map<String, Object> data) {
     String digest = (String) data.get(FIELD_SOURCE_HASH);
     if (digest == null) {
       digest = artifacts.inspect(lease, id).inputHash();
@@ -766,7 +762,7 @@ public class ArtifactTools {
   }
 
   private boolean stopIfNoProgress(
-      ExecutionLease lease, ToolCallParam call, String id, int version, Map<String, Object> data) {
+      RunLease lease, ToolCallParam call, String id, int version, Map<String, Object> data) {
     DocumentArtifact current = artifacts.inspect(lease, id);
     if (current.requestHash() == null
         || current.issues().isEmpty()
@@ -855,9 +851,9 @@ public class ArtifactTools {
     return text;
   }
 
-  private static int version(ExecutionLease lease, Map<String, Object> input) {
+  private static int version(RunLease lease, Map<String, Object> input) {
     long value = number(input, FIELD_EXPECTED_VERSION);
-    int maximum = lease.policy() != null ? lease.policy().limits().candidateRepairs() + 1 : 3;
+    int maximum = 3;
     if (value > maximum) {
       throw problem(
           CandidateIssueCode.INVALID_ARGUMENT, pointer(FIELD_EXPECTED_VERSION), "作品版本超出当前修正限额。");
@@ -889,8 +885,8 @@ public class ArtifactTools {
     }
   }
 
-  private void authorize(ExecutionLease lease, BooleanSupplier active) {
+  private void authorize(RunLease lease, BooleanSupplier active) {
     authorizeActive(active);
-    tasks.fenced(lease, () -> true);
+    fence.fenced(lease, () -> true);
   }
 }

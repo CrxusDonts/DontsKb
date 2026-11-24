@@ -15,6 +15,7 @@ class MigrationBaselineContractTest {
         .containsExactlyInAnyOrder(
             "V1__initial_schema.sql",
             "V2__agent_skill_r2_bundle.sql",
-            "V3__agent_user_input_proposal.sql");
+            "V3__agent_user_input_proposal.sql",
+            "V4__agent_conversation_execution_v2.sql");
   }
 }

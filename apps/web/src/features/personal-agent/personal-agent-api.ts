@@ -92,30 +92,42 @@ export function createPersonalAgentApi(
         }),
       );
     },
-    async submit(
+    async postMessage(
       id: string,
-      operationId: string,
-      goal: string,
-      contextDocumentIds: string[] = [],
-      contextCaptureIds: string[] = [],
-      executionInputs?: BackendComponents['schemas']['AgentExecutionInputs'],
-      expectedSelectionRevision?: number,
-      workflow?: BackendComponents['schemas']['AgentDocumentWorkflowInput'],
-      skillIds?: string[],
+      body: BackendComponents['schemas']['AgentPostMessageRequest'],
+      signal?: AbortSignal,
     ) {
       return backendData(
-        await client.POST('/api/v1/agent/conversations/{id}/tasks', {
+        await client.POST('/api/v1/agent/conversations/{id}/messages', {
           params: { path: { id } },
-          body: {
-            operationId,
-            goal,
-            contextDocumentIds,
-            contextCaptureIds,
-            ...(executionInputs ? { executionInputs } : {}),
-            ...(skillIds?.length ? { skillIds } : {}),
-            ...(expectedSelectionRevision !== undefined ? { expectedSelectionRevision } : {}),
-            ...(workflow ? { workflow } : {}),
+          body,
+          ...(signal ? { signal } : {}),
+        }),
+      );
+    },
+    async listReferences(
+      id: string,
+      query?: {
+        q?: string | undefined;
+        type?: 'material' | 'document' | 'capture' | 'output' | 'proposal' | 'task' | undefined;
+        limit?: number | undefined;
+      },
+      signal?: AbortSignal,
+    ) {
+      const cleanQuery = query
+        ? {
+            ...(query.q !== undefined ? { q: query.q } : {}),
+            ...(query.type !== undefined ? { type: query.type } : {}),
+            ...(query.limit !== undefined ? { limit: query.limit } : {}),
+          }
+        : undefined;
+      return backendData(
+        await client.GET('/api/v1/agent/conversations/{id}/references', {
+          params: {
+            path: { id },
+            ...(cleanQuery && Object.keys(cleanQuery).length > 0 ? { query: cleanQuery } : {}),
           },
+          ...(signal ? { signal } : {}),
         }),
       );
     },
@@ -218,22 +230,6 @@ export function createPersonalAgentApi(
         await client.GET('/api/v1/agent/tasks/{id}/materials/{materialId}', {
           params: { path: { id, materialId }, query: { offset } },
           ...(signal ? { signal } : {}),
-        }),
-      );
-    },
-    async steer(id: string, operationId: string, baseRevision: number, instruction: string) {
-      return backendData(
-        await client.POST('/api/v1/agent/tasks/{id}/steer', {
-          params: { path: { id } },
-          body: { operationId, baseRevision, instruction },
-        }),
-      );
-    },
-    async resume(id: string, operationId: string, baseRevision: number) {
-      return backendData(
-        await client.POST('/api/v1/agent/tasks/{id}/resume', {
-          params: { path: { id } },
-          body: { operationId, baseRevision },
         }),
       );
     },

@@ -5,7 +5,7 @@ import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.dto.MaterialPage;
 import com.donts.backend.agent.application.material.dto.MaterialView;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.infrastructure.engine.ToolSchemas;
 import com.donts.backend.capture.api.CaptureAgentApi;
 import com.donts.backend.common.error.BusinessException;
@@ -84,7 +84,7 @@ public class CaptureTools {
     return (String) input.get(key);
   }
 
-  public Toolkit toolkit(ExecutionLease lease) {
+  public Toolkit toolkit(RunLease lease) {
     Toolkit toolkit = new Toolkit();
     ToolBase.Builder readDefinition =
         ToolBase.builder()
@@ -128,8 +128,8 @@ public class CaptureTools {
     return toolkit;
   }
 
-  public boolean prepare(ExecutionLease l, ToolUseBlock call) {
-    // 1. 校验模型请求，只允许创建未发布的纯文字条目。
+  /** 准备收集提案并尝试命中当前设备会话授权自动应用；需要人工审批时返回待批提案摘要。 */
+  public java.util.Optional<ProposalSummary> prepareForDecision(RunLease l, ToolUseBlock call) {
     if (!CREATE.equals(call.getName())) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
@@ -137,10 +137,15 @@ public class CaptureTools {
     if (title != null && !(title instanceof String)) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    // 2. 先准备不可变提案，再由产品检查受理前的当前设备授权；工具本身不授予权限。
     ProposalSummary p =
         approvals.prepareCapture(
             l, call.getId(), captures.validateNote((String) title, text(call.getInput(), TEXT)));
-    return approvals.tryAutoCapture(l, p.id());
+    return approvals.tryAutoCapture(l, p.id())
+        ? java.util.Optional.empty()
+        : java.util.Optional.of(p);
+  }
+
+  public boolean prepare(RunLease l, ToolUseBlock call) {
+    return prepareForDecision(l, call).isEmpty();
   }
 }

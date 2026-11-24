@@ -72,7 +72,7 @@ it('does not let an old pending detail override an authoritative terminal propos
   const view = setup(api);
   await screen.findByRole('heading', { name: '修改《文章》' });
   view.rerender(view.node('A', { ...p, status: 'rejected' }));
-  expect(screen.queryByRole('button', { name: '查看并确认' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '查看差异' })).not.toBeInTheDocument();
   expect(screen.getByText('提案已拒绝')).toBeVisible();
 });
 it('does not dispatch a confirm when the editor guard resolves after A to B to A', async () => {
@@ -86,8 +86,8 @@ it('does not dispatch a confirm when the editor guard resolves after A to B to A
   );
   const api = { proposal: vi.fn().mockResolvedValue(detail('文章')), decide: vi.fn() } as unknown as PersonalAgentApi;
   const view = setup(api, guard);
-  fireEvent.click(await screen.findByRole('button', { name: '查看并确认' }));
-  const save = await screen.findByRole('button', { name: '保存修改' });
+  fireEvent.click(await screen.findByRole('button', { name: '查看差异' }));
+  const save = await screen.findByRole('button', { name: '确认保存' });
   await waitFor(() => expect(save).toBeEnabled());
   fireEvent.click(save);
   await waitFor(() => expect(guard).toHaveBeenCalled());
@@ -110,8 +110,8 @@ it('does not dispatch a confirm when a terminal proposal arrives during the edit
   );
   const api = { proposal: vi.fn().mockResolvedValue(detail('文章')), decide: vi.fn() } as unknown as PersonalAgentApi;
   const view = setup(api, guard);
-  fireEvent.click(await screen.findByRole('button', { name: '查看并确认' }));
-  const save = await screen.findByRole('button', { name: '保存修改' });
+  fireEvent.click(await screen.findByRole('button', { name: '查看差异' }));
+  const save = await screen.findByRole('button', { name: '确认保存' });
   await waitFor(() => expect(save).toBeEnabled());
   fireEvent.click(save);
   await waitFor(() => expect(guard).toHaveBeenCalled());
@@ -166,7 +166,7 @@ it('retains a terminal SSE status when the subsequent detail request returns sta
     resolve(detail('旧详情'));
   });
   expect(screen.getByText('提案已拒绝')).toBeVisible();
-  expect(screen.queryByRole('button', { name: '查看并确认' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '查看差异' })).not.toBeInTheDocument();
 });
 it('does not dispatch after the review owner unmounts during the editor guard', async () => {
   localStorage.clear();
@@ -179,8 +179,8 @@ it('does not dispatch after the review owner unmounts during the editor guard', 
   );
   const api = { proposal: vi.fn().mockResolvedValue(detail('文章')), decide: vi.fn() } as unknown as PersonalAgentApi;
   const view = setup(api, guard);
-  fireEvent.click(await screen.findByRole('button', { name: '查看并确认' }));
-  const save = await screen.findByRole('button', { name: '保存修改' });
+  fireEvent.click(await screen.findByRole('button', { name: '查看差异' }));
+  const save = await screen.findByRole('button', { name: '确认保存' });
   await waitFor(() => expect(save).toBeEnabled());
   fireEvent.click(save);
   await waitFor(() => expect(guard).toHaveBeenCalled());
@@ -231,8 +231,8 @@ it.each(['applied', 'rejected'] as const)(
       </QueryClientProvider>
     );
     const view = render(node(create));
-    fireEvent.click(await screen.findByRole('button', { name: '查看并确认' }));
-    const save = await screen.findByRole('button', { name: '创建文章' });
+    fireEvent.click(await screen.findByRole('button', { name: '查看差异' }));
+    const save = await screen.findByRole('button', { name: '确认保存' });
     await waitFor(() => expect(save).toBeEnabled());
     fireEvent.click(save);
     await screen.findByText(/审批结果尚未确认/);
@@ -279,8 +279,8 @@ it('keeps an unknown intent when SSE says applied without a receipt and checks w
     </QueryClientProvider>
   );
   const view = render(node(create));
-  fireEvent.click(await screen.findByRole('button', { name: '查看并确认' }));
-  const save = await screen.findByRole('button', { name: '创建文章' });
+  fireEvent.click(await screen.findByRole('button', { name: '查看差异' }));
+  const save = await screen.findByRole('button', { name: '确认保存' });
   await waitFor(() => expect(save).toBeEnabled());
   fireEvent.click(save);
   await screen.findByText(/审批结果尚未确认/);
@@ -311,8 +311,8 @@ it('keeps the original operation while the server reports executing and checks w
       />
     </QueryClientProvider>,
   );
-  fireEvent.click(await screen.findByRole('button', { name: '查看并确认' }));
-  const save = await screen.findByRole('button', { name: '创建文章' });
+  fireEvent.click(await screen.findByRole('button', { name: '查看差异' }));
+  const save = await screen.findByRole('button', { name: '确认保存' });
   await waitFor(() => expect(save).toBeEnabled());
   fireEvent.click(save);
   const verify = await screen.findByRole('button', { name: '核实结果' });

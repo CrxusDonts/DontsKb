@@ -8,18 +8,25 @@ import {
   ReasoningBlock,
 } from '@dontskb/ui/kit/chain-of-thought';
 import { cn } from '@dontskb/ui/kit/cn';
-import { CheckCircle2, FilePenLine, LoaderCircle, Sparkles } from 'lucide-react';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Check, FilePenLine, LoaderCircle, Sparkles } from 'lucide-react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { PersonalTask } from '../runtime/task-stream';
 import { type ExecutionApi, type ExecutionItem, ExecutionItemView } from './execution-item';
-import { resolveToolIcon } from './execution-semantics';
+import {
+  type HomogeneousReadGroupMeta,
+  resolveHomogeneousReadGroup,
+  resolveToolIcon,
+} from './execution-semantics';
 import { MessageHistory } from './message-history';
 
 const tools: Record<string, string> = {
   prepare_document_artifact: '生成图表作品',
   revise_document_artifact: '修订图表作品',
   inspect_document_artifact: '检查图表作品',
+  discard_document_artifact: '放弃图表作品',
   read_block_source: '读取图表源码',
+  open_reference: '打开引用对象',
+  read_execution_result: '读取执行结果',
   execute: '运行代码',
   read_file: '读取代码文件',
   write_file: '编写代码文件',
@@ -37,11 +44,11 @@ const tools: Record<string, string> = {
   tavily_research_result: '查询研究结果',
   search_knowledge: '搜索知识库',
   read_document: '读取材料',
-  read_document_structure: '读取文章结构',
   read_document_blocks: '读取文章结构',
   get_document_capabilities: '了解文章格式',
   inspect_document_candidate: '检查文章候选',
   revise_document_candidate: '修订文章候选',
+  discard_document_candidate: '放弃文章候选',
   apply_document_candidate: '保存文章',
   prepare_document_edit: '生成修改候选',
   prepare_document_create: '生成文章候选',
@@ -60,6 +67,49 @@ const tools: Record<string, string> = {
 function label(action: string) {
   if (action.startsWith('preparing:')) return `正在准备：${tools[action.slice('preparing:'.length)] ?? '工具操作'}`;
   return tools[action] ?? '工具操作';
+}
+
+type TimelineNode =
+  | { kind: 'single'; key: string; item: ExecutionItem }
+  | { kind: 'read_group'; key: string; meta: HomogeneousReadGroupMeta; items: ExecutionItem[] };
+
+function groupTimelineItems(items: ExecutionItem[]): TimelineNode[] {
+  const nodes: TimelineNode[] = [];
+  let index = 0;
+  while (index < items.length) {
+    const current = items[index]!;
+    const groupMeta =
+      current.kind === 'tool' && current.status === 'completed' ? resolveHomogeneousReadGroup(current.name) : null;
+    if (!groupMeta) {
+      nodes.push({ kind: 'single', key: current.id, item: current });
+      index++;
+      continue;
+    }
+    const batch: ExecutionItem[] = [current];
+    let next = index + 1;
+    while (next < items.length) {
+      const candidate = items[next]!;
+      const candidateGroup =
+        candidate.kind === 'tool' && candidate.status === 'completed'
+          ? resolveHomogeneousReadGroup(candidate.name)
+          : null;
+      if (candidateGroup?.key !== groupMeta.key) break;
+      batch.push(candidate);
+      next++;
+    }
+    if (batch.length >= 2) {
+      nodes.push({
+        kind: 'read_group',
+        key: `group:${groupMeta.key}:${batch.map(entry => entry.id).join(',')}`,
+        meta: groupMeta,
+        items: batch,
+      });
+    } else {
+      nodes.push({ kind: 'single', key: current.id, item: current });
+    }
+    index = next;
+  }
+  return nodes;
 }
 
 export function TaskProgress({
@@ -85,6 +135,7 @@ export function TaskProgress({
     event.payload.executionItem ? [event.payload.executionItem] : [],
   );
   const [expanded, setExpanded] = useState(active && live.length > 0);
+  const [expandedThinkingFull, setExpandedThinkingFull] = useState(false);
   const [saved, setSaved] = useState<ExecutionItem[]>([]);
   const [cursor, setCursor] = useState<string>();
   const [historyError, setHistoryError] = useState<'initial' | 'more' | null>(null);
@@ -105,6 +156,7 @@ export function TaskProgress({
     manuallyOpened.current = false;
     manuallyClosed.current = false;
     autoOpened.current = false;
+    setExpandedThinkingFull(false);
   }, [task.id]);
 
   useEffect(() => {
@@ -211,14 +263,23 @@ export function TaskProgress({
   const seconds = Math.floor(activeMillis / 1000);
   const formattedDuration = seconds >= 60 ? `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒` : `${seconds} 秒`;
   const toolAttempts = task.executionUsage?.toolAttempts ?? task.toolCalls;
-  const attemptScope = task.executionUsage && (task.executionPolicy?.budgetEpoch ?? 1) > 1 ? '本次处理' : '';
+  const isContinuationEpoch = Boolean(task.executionUsage && (task.executionPolicy?.budgetEpoch ?? 1) > 1);
   const read = task.materials.filter(item => item.readCharacters > 0);
+  const allReadDocs = read.length > 0 && read.every(item => item.documentId && !item.captureId && !item.externalSource);
   const summaryParts: string[] = [];
-  if (read.length > 0) summaryParts.push(`${read.length} 个来源`);
+  if (isContinuationEpoch) {
+    if (seconds > 0) summaryParts.push(`本次处理 ${formattedDuration}`);
+    else if (read.length > 0 || toolAttempts > 0) summaryParts.push('本次处理');
+  } else if (seconds > 0) {
+    summaryParts.push(`已思考 ${formattedDuration}`);
+  } else if (read.length > 0 || toolAttempts > 0) {
+    summaryParts.push('已处理');
+  }
+  if (read.length > 0) {
+    summaryParts.push(allReadDocs ? `检索了 ${read.length} 篇知识库` : `参考了 ${read.length} 份资料`);
+  }
   if (toolAttempts > 0) summaryParts.push(`${toolAttempts} 步`);
-  if (seconds > 0) summaryParts.push(formattedDuration);
-  const collapsedTitle =
-    summaryParts.length > 0 ? `${attemptScope || '已处理'} · ${summaryParts.join(' · ')}` : '查看步骤';
+  const collapsedTitle = summaryParts.length > 0 ? summaryParts.join(' · ') : '查看步骤';
   const title =
     task.status === 'stopping'
       ? '正在停止'
@@ -261,11 +322,29 @@ export function TaskProgress({
     !hasText &&
     (!task.currentAction || task.currentAction === 'model') &&
     (!hasItems || lastEvent?.kind === 'thinking_delta');
+  const showCollapsedThinkingPreview = isThinkingStreaming && !expanded && !manuallyClosed.current;
 
+  const sandboxExitByCallId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const command of task.sandboxCommands ?? []) {
+      if (command.callId && typeof command.exitCode === 'number') {
+        map.set(command.callId, command.exitCode);
+      }
+    }
+    return map;
+  }, [task.sandboxCommands]);
+
+  const timelineNodes = useMemo(() => groupTimelineItems(visibleItems), [visibleItems]);
   const showMessageHistoryFallback = !hasItems && !loading && (!api?.executionItems || resolvedTask === task.id);
   const activeStepWindow = 4;
-  const renderedItems = active && !showAll ? visibleItems.slice(-activeStepWindow) : visibleItems;
-  const hiddenActiveSteps = Math.max(0, visibleItems.length - activeStepWindow);
+  const renderedNodes = active && !showAll ? timelineNodes.slice(-activeStepWindow) : timelineNodes;
+  const hiddenActiveSteps = Math.max(
+    0,
+    timelineNodes.slice(0, Math.max(0, timelineNodes.length - activeStepWindow)).reduce(
+      (sum, node) => sum + (node.kind === 'read_group' ? node.items.length : 1),
+      0,
+    ),
+  );
   const renderedGroups = showAll ? groups : groups.slice(-4);
   const completedCollapsed = !active && !expanded;
 
@@ -276,26 +355,23 @@ export function TaskProgress({
       data-completed-collapsed={completedCollapsed ? 'true' : undefined}
       className={cn(
         'min-w-0 text-[13px] text-kb-fg-muted transition-opacity duration-(--kb-dur-fast)',
-        completedCollapsed ? 'my-1.5 opacity-75 hover:opacity-100 focus-within:opacity-100' : 'my-2.5',
+        completedCollapsed ? 'my-1.5 opacity-70 hover:opacity-100 focus-within:opacity-100' : 'my-2.5',
       )}
     >
       <ChainOfThought open={expanded} onOpenChange={handleOpenChange}>
         <ChainOfThoughtTrigger
           active={Boolean(moving)}
           statusRole={Boolean(moving)}
-          className={completedCollapsed ? 'text-xs font-normal text-kb-fg-muted/90 hover:text-kb-fg' : undefined}
+          className={completedCollapsed ? 'text-xs font-normal text-kb-fg-muted hover:text-kb-fg' : undefined}
           icon={
             moving ? (
-              <span className="inline-flex items-center gap-1.5">
-                <span aria-hidden className="size-1.5 rounded-full bg-kb-primary motion-safe:animate-pulse" />
-                <LoaderCircle
-                  data-testid="agent-activity-indicator"
-                  aria-hidden
-                  className="text-kb-primary motion-safe:animate-spin motion-safe:[animation-duration:1.4s]"
-                />
-              </span>
+              <span
+                data-testid="agent-activity-indicator"
+                aria-hidden
+                className="inline-block size-1.5 rounded-full bg-kb-primary motion-safe:animate-pulse"
+              />
             ) : task.status === 'completed' ? (
-              <CheckCircle2 aria-hidden className="text-kb-success" />
+              <Check aria-hidden className="text-kb-fg-faint" />
             ) : (
               <Sparkles aria-hidden className="text-kb-fg-faint" />
             )
@@ -305,10 +381,29 @@ export function TaskProgress({
           {title}
         </ChainOfThoughtTrigger>
 
+        {showCollapsedThinkingPreview && (
+          <button
+            type="button"
+            data-slot="thinking-preview"
+            aria-label="展开完整思考过程"
+            onClick={() => {
+              setExpandedThinkingFull(true);
+              handleOpenChange(true);
+            }}
+            className="mt-1 ml-2.5 block max-h-[4.6em] max-w-[70ch] cursor-pointer overflow-hidden border-0 border-l border-kb-line bg-transparent py-0.5 pl-3 text-left text-xs leading-relaxed text-kb-fg-muted/90 whitespace-pre-wrap break-words [mask-image:linear-gradient(to_bottom,black_48%,transparent_100%)] transition-colors hover:text-kb-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
+          >
+            {thinking}
+          </button>
+        )}
+
         <ChainOfThoughtContent keepMounted>
-          <div className="min-w-0 space-y-2.5">
-            {thinking && (
-              <ReasoningBlock isStreaming={isThinkingStreaming} title={isThinkingStreaming ? '正在思考…' : '思考过程'}>
+          <div className="min-w-0 space-y-2.5 pl-1">
+            {thinking && !showCollapsedThinkingPreview && (
+              <ReasoningBlock
+                isStreaming={isThinkingStreaming}
+                defaultExpandedFull={expandedThinkingFull}
+                title={isThinkingStreaming ? '正在思考…' : '思考过程'}
+              >
                 {thinking}
               </ReasoningBlock>
             )}
@@ -320,21 +415,62 @@ export function TaskProgress({
             {hasItems ? (
               <div className="min-w-0">
                 <ChainOfThoughtSteps>
-                  {renderedItems.map(item => (
-                    <ExecutionItemView
-                      key={item.id}
-                      item={item}
-                      api={api}
-                      label={label(item.name)}
-                      visible={expanded}
-                      onOpenWorkspaceFile={onOpenWorkspaceFile}
-                    />
-                  ))}
+                  {renderedNodes.map((node, nodeIndex) => {
+                    const isLastNode = nodeIndex === renderedNodes.length - 1;
+                    if (node.kind === 'read_group') {
+                      const { category, Icon } = resolveToolIcon(node.meta.iconTool);
+                      const totalMillis = node.items.reduce((sum, entry) => sum + Math.max(0, entry.durationMillis), 0);
+                      return (
+                        <ChainOfThoughtStep
+                          key={node.key}
+                          icon={<Icon aria-hidden data-tool-icon={category} />}
+                          status="complete"
+                          isLast={isLastNode}
+                          label={node.meta.formatLabel(node.items.length)}
+                          meta={
+                            totalMillis > 0 ? (
+                              <span className="text-[11px] tabular-nums text-kb-fg-faint">
+                                {(totalMillis / 1000).toFixed(1)}s
+                              </span>
+                            ) : undefined
+                          }
+                        >
+                          <ChainOfThoughtSteps className="pt-0.5">
+                            {node.items.map((child, childIndex) => (
+                              <ExecutionItemView
+                                key={child.id}
+                                item={child}
+                                api={api}
+                                label={label(child.name)}
+                                visible={expanded}
+                                isLast={childIndex === node.items.length - 1}
+                                sandboxExitCode={child.callId ? sandboxExitByCallId.get(child.callId) : undefined}
+                                onOpenWorkspaceFile={onOpenWorkspaceFile}
+                              />
+                            ))}
+                          </ChainOfThoughtSteps>
+                        </ChainOfThoughtStep>
+                      );
+                    }
+                    const item = node.item;
+                    return (
+                      <ExecutionItemView
+                        key={item.id}
+                        item={item}
+                        api={api}
+                        label={label(item.name)}
+                        visible={expanded}
+                        isLast={isLastNode}
+                        sandboxExitCode={item.callId ? sandboxExitByCallId.get(item.callId) : undefined}
+                        onOpenWorkspaceFile={onOpenWorkspaceFile}
+                      />
+                    );
+                  })}
                 </ChainOfThoughtSteps>
                 {active && hiddenActiveSteps > 0 && (
                   <button
                     type="button"
-                    className="mt-1 min-h-8 cursor-pointer border-0 bg-transparent pl-7 text-xs text-kb-fg-muted hover:text-kb-fg"
+                    className="mt-1 min-h-8 cursor-pointer border-0 bg-transparent pl-6 text-xs text-kb-fg-muted hover:text-kb-fg"
                     onClick={() => setShowAll(!showAll)}
                   >
                     {showAll ? '收起更早的步骤' : `展开更早的 ${hiddenActiveSteps} 步`}
@@ -369,7 +505,7 @@ export function TaskProgress({
                 {groups.length > 4 && (
                   <button
                     type="button"
-                    className="mt-1 min-h-8 cursor-pointer border-0 bg-transparent pl-7 text-left text-xs font-normal text-kb-fg-muted underline-offset-4 hover:text-kb-fg hover:underline pointer-coarse:min-h-11"
+                    className="mt-1 min-h-8 cursor-pointer border-0 bg-transparent pl-6 text-left text-xs font-normal text-kb-fg-muted underline-offset-4 hover:text-kb-fg hover:underline pointer-coarse:min-h-11"
                     onClick={() => setShowAll(!showAll)}
                   >
                     {showAll ? '收起更早的步骤' : '展开更早的步骤'}

@@ -2,7 +2,7 @@ package com.donts.backend.agent.application.sandbox;
 
 import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.*;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.common.error.*;
 import com.donts.backend.identity.api.ExecutionIdentity;
@@ -59,7 +59,7 @@ public class SandboxRuns {
    */
   private final Clock clock;
 
-  public SandboxRun begin(ExecutionLease lease) {
+  public SandboxRun begin(RunLease lease) {
     active(lease);
     if (!availability.available(lease.ownerId())) {
       throw new SandboxFailure(SandboxFailureCode.SANDBOX_UNAVAILABLE);
@@ -68,7 +68,7 @@ public class SandboxRuns {
     return tasks.fenced(lease, () -> beginLocked(lease));
   }
 
-  private void evictIncompatibleIdle(ExecutionLease lease) {
+  private void evictIncompatibleIdle(RunLease lease) {
     Optional<SandboxRun> occupied = store.activeOwner(lease.ownerId());
     if (occupied.isEmpty() || !SandboxRunStatus.IDLE.getCode().equals(occupied.get().status())) {
       return;
@@ -85,11 +85,7 @@ public class SandboxRuns {
   }
 
   private boolean canReuseIdle(
-      SandboxRun idle,
-      ExecutionLease lease,
-      String template,
-      String credVersion,
-      boolean allowInternet) {
+      SandboxRun idle, RunLease lease, String template, String credVersion, boolean allowInternet) {
     Instant minAlive = clock.instant().plusSeconds(30);
     return SandboxRunStatus.IDLE.getCode().equals(idle.status())
         && Objects.equals(idle.conversationId(), lease.conversationId())
@@ -104,7 +100,7 @@ public class SandboxRuns {
         && idle.deadline().isAfter(minAlive);
   }
 
-  private SandboxRun beginLocked(ExecutionLease lease) {
+  private SandboxRun beginLocked(RunLease lease) {
     String template = availability.taskTemplate(lease.ownerId(), lease.taskId());
     String credVersion = availability.credentialVersion(lease.ownerId(), lease.taskId());
     boolean allowInternet = availability.taskAllowInternet(lease.ownerId(), lease.taskId());
@@ -158,11 +154,7 @@ public class SandboxRuns {
   }
 
   private SandboxRun handoffIdleLocked(
-      ExecutionLease lease,
-      SandboxRun idle,
-      String template,
-      String credVersion,
-      boolean allowInternet) {
+      RunLease lease, SandboxRun idle, String template, String credVersion, boolean allowInternet) {
     store.activate(lease.ownerId(), lease.taskId(), template);
     long remaining = store.remainingMillis(lease.ownerId(), lease.taskId());
     if (remaining < 1000) {
@@ -206,7 +198,7 @@ public class SandboxRuns {
   }
 
   /** 将干净收尾的活跃实例转为会话热保持态，不跨 DB 事务调用远端续期。 */
-  public boolean parkIdle(ExecutionLease lease, String id, Duration idleTtl) {
+  public boolean parkIdle(RunLease lease, String id, Duration idleTtl) {
     if (idleTtl == null || idleTtl.isNegative() || idleTtl.isZero()) {
       return false;
     }
@@ -267,7 +259,7 @@ public class SandboxRuns {
     }
   }
 
-  public boolean dispatching(ExecutionLease lease, String id) {
+  public boolean dispatching(RunLease lease, String id) {
     active(lease);
     return tasks.fenced(
         lease,
@@ -303,7 +295,7 @@ public class SandboxRuns {
 
   /** 在会话锁内确认连接仍属于原实例，并同步已验证的实例期限。 */
   public SandboxRun confirmedConnection(
-      ExecutionLease lease, String id, String remote, String sealed, Instant verifiedEnd) {
+      RunLease lease, String id, String remote, String sealed, Instant verifiedEnd) {
     active(lease);
     return tasks.fenced(
         lease,
@@ -340,7 +332,7 @@ public class SandboxRuns {
         });
   }
 
-  public void running(ExecutionLease lease, String id) {
+  public void running(RunLease lease, String id) {
     active(lease);
     tasks.fenced(
         lease,
@@ -359,7 +351,7 @@ public class SandboxRuns {
         });
   }
 
-  public void authorize(ExecutionLease lease, String id) {
+  public void authorize(RunLease lease, String id) {
     active(lease);
     tasks.fenced(
         lease,
@@ -377,7 +369,7 @@ public class SandboxRuns {
   }
 
   /** 在任务仍有额度时核验并续期原实例；网络请求不跨持久事务。 */
-  public SandboxRun renewIfNeeded(ExecutionLease lease, String id) {
+  public SandboxRun renewIfNeeded(RunLease lease, String id) {
     active(lease);
     SandboxRun current =
         tasks.fenced(
@@ -444,7 +436,7 @@ public class SandboxRuns {
         });
   }
 
-  public void execution(ExecutionLease lease, String id, String outcome) {
+  public void execution(RunLease lease, String id, String outcome) {
     active(lease);
     tasks.fenced(
         lease,
@@ -475,7 +467,7 @@ public class SandboxRuns {
     return store.find(owner, id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
   }
 
-  public SandboxTaskView state(ExecutionLease lease) {
+  public SandboxTaskView state(RunLease lease) {
     SandboxRun run = store.latest(lease.ownerId(), lease.taskId()).orElse(null);
     return SandboxTaskView.builder()
         .status(run == null ? SandboxRunStatus.NOT_STARTED.getCode() : run.status())
@@ -637,21 +629,21 @@ public class SandboxRuns {
     }
   }
 
-  private void active(ExecutionLease lease) {
+  private void active(RunLease lease) {
     if (!identity.isActive(
         new ExecutionIdentity.SessionReference(lease.ownerId(), lease.sessionDigest()))) {
       throw new BusinessException(ErrorCode.UNAUTHENTICATED);
     }
   }
 
-  private void bound(ExecutionLease lease, SandboxRun run) {
+  private void bound(RunLease lease, SandboxRun run) {
     boundIdentity(lease, run);
     if (!clock.instant().isBefore(run.deadline())) {
       throw new SandboxFailure(SandboxFailureCode.SANDBOX_DEADLINE);
     }
   }
 
-  private void boundIdentity(ExecutionLease lease, SandboxRun run) {
+  private void boundIdentity(RunLease lease, SandboxRun run) {
     if (!run.taskId().equals(lease.taskId())
         || !run.agentRunId().equals(lease.runId())
         || run.fencing() != lease.fencing()

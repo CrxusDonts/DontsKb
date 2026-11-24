@@ -1,0 +1,223 @@
+package com.donts.backend.agent.infrastructure.persistence.task;
+
+import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
+import com.donts.backend.agent.application.conversation.dto.EventPayload;
+import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
+import com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot;
+import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.dto.TaskView;
+import com.donts.backend.agent.application.task.policy.port.ExecutionPolicyAccess;
+import com.donts.backend.agent.application.task.port.TaskBudgetStore;
+import com.donts.backend.agent.application.task.port.TaskFence;
+import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationEvents;
+import com.donts.backend.asset.api.AssetApi;
+import com.donts.backend.asset.api.AssetMaintenanceApi;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
+import java.util.Objects;
+import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 任务执行预算（活跃时间、模型请求、输出 token、工具调用）的 1-to-1 MyBatis 持久化适配器。
+ */
+@Repository
+public class MybatisTaskBudgetStore implements TaskBudgetStore {
+  /** 模型调用活动标签。 */
+  private static final String MODEL_ACTIVITY = "model";
+
+  /** SHA-256 十六进制输入摘要格式。 */
+  private static final String SHA256_REGEX = "[0-9a-f]{64}";
+
+  /** 预算扣减与结算专属 Mapper。 */
+  private final TaskBudgetMapper budgets;
+
+  /** 任务行查询 Mapper。 */
+  private final TaskMapper tasks;
+
+  /** 模型请求边界闭合未完成流消息所需 Mapper。 */
+  private final TaskStreamMapper streams;
+
+  /** 权威预算策略快照查询入口。 */
+  private final ExecutionPolicyAccess executionPolicies;
+
+  /** 会话锁与运行租约围栏端口。 */
+  private final TaskFence fence;
+
+  /** 同事务会话事件追加器。 */
+  private final ConversationEvents events;
+
+  /** 可选注入的临时对象维护边界。 */
+  private final ObjectProvider<AssetMaintenanceApi> temporaryAssets;
+
+  /** 可选注入的私有资产查询边界。 */
+  private final ObjectProvider<AssetApi> ownedAssets;
+
+  @Autowired
+  public MybatisTaskBudgetStore(
+      TaskBudgetMapper budgets,
+      TaskMapper tasks,
+      TaskStreamMapper streams,
+      ExecutionPolicyAccess executionPolicies,
+      TaskFence fence,
+      ConversationEvents events,
+      ObjectProvider<AssetMaintenanceApi> temporaryAssets,
+      ObjectProvider<AssetApi> ownedAssets) {
+    this.budgets = budgets;
+    this.tasks = tasks;
+    this.streams = streams;
+    this.executionPolicies = executionPolicies;
+    this.fence = fence;
+    this.events = events;
+    this.temporaryAssets = temporaryAssets;
+    this.ownedAssets = ownedAssets;
+  }
+
+  @Override
+  @Transactional
+  public ExecutionBudgetRemaining remaining(RunLease lease) {
+    fence.assertActive(lease);
+    return budgets.remaining(lease.ownerId(), lease.taskId());
+  }
+
+  @Override
+  @Transactional
+  public void reserveModel(RunLease lease, String operationId, int maxOutput) {
+    // 1. 锁定会话并校验租约，验证幂等操作键与正整数输出预留上限。
+    fence.assertActive(lease);
+    validateUuid(operationId);
+    if (maxOutput < 1) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    // 2. 幂等重放检查：同一操作键且参数一致时直接返回，否则报 OPERATION_CONFLICT。
+    ModelReservationRow existing = budgets.modelReservation(operationId);
+    if (existing != null) {
+      if (!existing.ownerId().equals(lease.ownerId())
+          || !existing.taskId().equals(lease.taskId())
+          || !existing.runId().equals(lease.runId())
+          || existing.reservedOutput() != maxOutput) {
+        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+      }
+      return;
+    }
+    // 3. 从权威持久化策略核对当前预算周期的输出 token 上限与请求次数限额。
+    TaskRow task = requireTask(lease.ownerId(), lease.taskId());
+    ExecutionPolicySnapshot policy =
+        executionPolicies
+            .find(lease.ownerId(), lease.taskId(), task.getBudgetEpoch())
+            .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_INPUT));
+    int epoch = policy.budgetEpoch();
+    if (budgets.outputUsed(lease.taskId(), epoch) + maxOutput > policy.limits().outputTokens()) {
+      throw new BusinessException(ErrorCode.AGENT_BUDGET_EXHAUSTED);
+    }
+    if (budgets.reserveModelRun(lease.runId()) != 1) {
+      throw new BusinessException(ErrorCode.AGENT_BUDGET_EXHAUSTED);
+    }
+    // 4. 闭合先前模型流消息、登记模型活动与预留记录，并同事务追加 activity 事件。
+    StreamMessageSupport streamSupport = new StreamMessageSupport(streams, events);
+    streamSupport.close(lease);
+    budgets.setActivity(lease.taskId(), MODEL_ACTIVITY);
+    budgets.insertModelReservation(lease, operationId, epoch, maxOutput);
+    TaskRow saved = requireTask(lease.ownerId(), lease.taskId());
+    TaskView view = TaskRow.resolveView(saved, temporaryAssets, ownedAssets);
+    EventPayload payload = new EventPayload(view, null, null);
+    events.append(saved, ConversationEventKind.ACTIVITY, payload);
+  }
+
+  @Override
+  @Transactional
+  public void settleModel(
+      RunLease lease, String operationId, int inputTokens, int outputTokens, int cachedTokens) {
+    // 1. 校验租约与用量非负约束，原子结算未结算的预留记录。
+    fence.assertActive(lease);
+    if (inputTokens < 0 || outputTokens < 0 || cachedTokens < 0 || cachedTokens > inputTokens) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    if (budgets.settleModel(lease, operationId, inputTokens, outputTokens, cachedTokens) == 1) {
+      return;
+    }
+    // 2. 已结算记录仅在重放完全一致时幂等通过，防止篡改历史用量。
+    ModelReservationRow row = budgets.modelReservation(operationId);
+    if (row == null
+        || !row.ownerId().equals(lease.ownerId())
+        || !row.taskId().equals(lease.taskId())
+        || !row.runId().equals(lease.runId())
+        || !row.settled()
+        || row.chargedOutput() != outputTokens
+        || !Objects.equals(row.inputTokens(), inputTokens)
+        || !Objects.equals(row.cachedTokens(), cachedTokens)) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+  }
+
+  @Override
+  @Transactional
+  public void reserveTool(
+      RunLease lease,
+      String toolName,
+      String callId,
+      String inputHash,
+      boolean ask,
+      boolean trustedRecovery) {
+    // 1. 锁定会话与租约围栏，校验工具名、调用标识与输入 SHA-256 摘要。
+    fence.assertActive(lease);
+    if (toolName == null
+        || toolName.isBlank()
+        || toolName.length() > 200
+        || callId == null
+        || callId.isBlank()
+        || callId.length() > 200
+        || inputHash == null
+        || !inputHash.matches(SHA256_REGEX)) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    // 2. 核对同调用标识是否已登记过审批提问；受信任恢复且已产出回执时免重复扣费。
+    boolean charge = true;
+    ToolAskRow previous = budgets.toolAsk(lease, callId);
+    if (previous != null
+        && (!previous.ownerId().equals(lease.ownerId())
+            || !previous.toolName().equals(toolName)
+            || !previous.inputHash().equals(inputHash))) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+    if (ask) {
+      if (previous == null) {
+        budgets.insertToolAsk(lease, callId, toolName, inputHash);
+      } else {
+        charge = !(trustedRecovery && budgets.resolvedAsk(lease, callId));
+      }
+    }
+    // 3. 扣减工具额度（如需）并记录本次工具尝试审计行。
+    if (charge) {
+      if (budgets.reserveToolRun(lease.runId()) != 1) {
+        throw new BusinessException(ErrorCode.AGENT_BUDGET_EXHAUSTED);
+      }
+      budgets.setActivity(lease.taskId(), toolName);
+      TaskRow saved = requireTask(lease.ownerId(), lease.taskId());
+      TaskView view = TaskRow.resolveView(saved, temporaryAssets, ownedAssets);
+      EventPayload payload = new EventPayload(view, null, null);
+      events.append(saved, ConversationEventKind.ACTIVITY, payload);
+    }
+    budgets.insertToolAttempt(
+        lease, UUID.randomUUID().toString(), callId, toolName, inputHash, charge);
+  }
+
+  private TaskRow requireTask(String ownerId, String taskId) {
+    TaskRow row = tasks.task(ownerId, taskId);
+    if (row == null) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    return row;
+  }
+
+  private static void validateUuid(String value) {
+    try {
+      UUID.fromString(value);
+    } catch (RuntimeException invalid) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+  }
+}

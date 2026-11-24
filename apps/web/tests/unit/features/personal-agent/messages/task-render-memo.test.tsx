@@ -36,13 +36,13 @@ function createTask(overrides: Partial<PersonalTask>): PersonalTask {
     goal: '问题',
     goalRevision: 1,
     status: 'completed',
-    kind: 'agent',
     modelId: 'm1',
     plan: '',
     toolCalls: 0,
     authorization: 1,
     materials: [],
     proposals: [],
+    deliveries: [],
     modelRequests: 1,
     activeMillis: 100,
     historyTurns: 0,
@@ -81,7 +81,9 @@ describe('TaskRow and TaskMessage streaming memoization', () => {
         createdAt: '2026-11-21T00:00:00Z',
         updatedAt: '2026-11-21T00:00:00Z',
       },
+      messages: [],
       tasks: [historyTask, streamingTask],
+      references: [],
       sequence: 1,
     };
 
@@ -147,7 +149,7 @@ describe('TaskRow and TaskMessage streaming memoization', () => {
     // Simulate two streaming token updates AND fresh parent workspace callback closures.
     const next1 = retainActivity(
       applyTaskEvent(initialSnapshot, {
-        schemaVersion: 1,
+        schemaVersion: 2,
         eventId: 'ev-2',
         conversationId: 'conv-1',
         taskId: 'task-live',
@@ -169,7 +171,7 @@ describe('TaskRow and TaskMessage streaming memoization', () => {
 
     const next2 = retainActivity(
       applyTaskEvent(next1, {
-        schemaVersion: 1,
+        schemaVersion: 2,
         eventId: 'ev-3',
         conversationId: 'conv-1',
         taskId: 'task-live',

@@ -2,7 +2,7 @@ package com.donts.backend.agent.infrastructure.engine.context;
 
 import com.donts.backend.agent.application.material.ExecutionResults;
 import com.donts.backend.agent.application.material.dto.ExecutionResultPage;
-import com.donts.backend.agent.application.task.dto.ExecutionLease;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.infrastructure.engine.ToolSchemas;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -37,7 +37,7 @@ public class ResultReadTool {
   private final Scheduler agentBlockingScheduler;
 
   /** 为当前租约构造只读分页工具。 */
-  public Toolkit toolkit(ExecutionLease lease) {
+  public Toolkit toolkit(RunLease lease) {
     Toolkit toolkit = new Toolkit();
     ToolBase.Builder definition =
         ToolBase.builder()
