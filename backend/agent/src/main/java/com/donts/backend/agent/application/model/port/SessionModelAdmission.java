@@ -16,6 +16,10 @@ public interface SessionModelAdmission {
 
   ModelView admitForSession(SessionReference session, String conversation);
 
+  /** 重新校验已受理首轮的模型版本，不依赖当前会话选择。 */
+  ModelView boundModelForSession(
+      SessionReference session, String conversation, ModelSelection selection);
+
   ModelView existingBindingForSession(SessionReference session, String conversation);
 
   ModelExecutionOptions initialOptions(String owner, String conversation);

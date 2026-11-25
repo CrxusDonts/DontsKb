@@ -1,5 +1,6 @@
 package com.donts.backend.agent.interfaces.http.conversation;
 
+import com.donts.backend.agent.application.conversation.AsyncConversationTurns;
 import com.donts.backend.agent.application.conversation.ConversationMessageService;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageAction;
 import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
@@ -16,28 +17,28 @@ import com.donts.backend.agent.interfaces.http.conversation.dto.CreateConversati
 import com.donts.backend.agent.interfaces.http.conversation.dto.PostMessageRequest;
 import com.donts.backend.agent.interfaces.http.conversation.dto.TaskActionRequest;
 import com.donts.backend.common.dto.ApiResponse;
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 /**
- * 会话、统一消息路由、引用检索、排队任务编辑与取消的公开 HTTP 入口；
- * 统一以 {@code POST /conversations/{id}/messages} 承载状态问答、继续、引导与新建任务。
+ * 会话、统一消息路由、引用检索、排队任务编辑与取消的公开 HTTP 入口； 统一以 {@code POST /conversations/{id}/messages}
+ * 承载状态问答、继续、引导与新建任务。
  */
 @RestController
 @RequestMapping("/api/v1/agent")
 @RequiredArgsConstructor
 public class AgentController {
-  /**
-   * 可信身份下的会话基础读写、排队任务控制与材料查询用例入口。
-   */
+  /** 可信身份下的会话基础读写、排队任务控制与材料查询用例入口。 */
   private final AgentService agent;
 
-  /**
-   * 统一会话消息受理、幂等重放与意图路由编排服务。
-   */
+  /** 统一会话消息受理、幂等重放与意图路由编排服务。 */
   private final ConversationMessageService messages;
+
+  /** 持久化异步首轮受理入口。 */
+  private final AsyncConversationTurns asyncTurns;
 
   /**
    * 幂等创建会话并可选初始化会话模型选择。
@@ -85,7 +86,10 @@ public class AgentController {
    */
   @PostMapping("/conversations/{id}/messages")
   public ApiResponse<MessageAcceptedView> postMessage(
-      @PathVariable String id, @RequestBody PostMessageRequest request) {
+      @PathVariable String id,
+      @RequestBody PostMessageRequest request,
+      @RequestHeader(value = "Prefer", required = false) String prefer,
+      HttpServletResponse response) {
     // 1. 解析显式动作编码（未指定时默认 auto），组装不可变应用层受理命令。
     ConversationMessageAction action =
         request.action() == null || request.action().isBlank()
@@ -108,6 +112,18 @@ public class AgentController {
             .workflow(request.workflow())
             .build();
     // 2. 交由会话消息服务执行幂等核对、无副作用状态答复或原子任务关联。
+    if (prefer != null
+        && java.util.Arrays.stream(prefer.split(","))
+            .anyMatch(value -> "respond-async".equalsIgnoreCase(value.strip()))) {
+      java.util.Optional<MessageAcceptedView> accepted = asyncTurns.accept(command);
+      if (accepted.isPresent()) {
+        response.setHeader("Preference-Applied", "respond-async");
+        if ("queued".equals(accepted.get().resolution())) {
+          response.setStatus(HttpStatus.ACCEPTED.value());
+        }
+        return ApiResponse.success(accepted.get());
+      }
+    }
     MessageAcceptedView accepted = messages.postMessage(command);
     return ApiResponse.success(accepted);
   }

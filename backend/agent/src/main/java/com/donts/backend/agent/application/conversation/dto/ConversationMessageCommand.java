@@ -11,6 +11,7 @@ import lombok.Builder;
  * @param conversationId 所属会话标识
  * @param ownerId 可信账号标识
  * @param operationId 幂等操作标识（用户消息必填，助手衍生消息可为空）
+ * @param turnStatus 异步首轮状态
  * @param role 发送角色枚举
  * @param kind 消息分类枚举
  * @param content 消息正文（UTF-8 不超过 65536 字节）
@@ -28,6 +29,7 @@ public record ConversationMessageCommand(
     String conversationId,
     String ownerId,
     String operationId,
+    String turnStatus,
     ConversationMessageRole role,
     ConversationMessageKind kind,
     String content,

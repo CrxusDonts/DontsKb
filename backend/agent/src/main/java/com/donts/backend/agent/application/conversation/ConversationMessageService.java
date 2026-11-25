@@ -7,11 +7,13 @@ import com.donts.backend.agent.application.conversation.dto.ConversationMessageC
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageKind;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageRole;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageView;
+import com.donts.backend.agent.application.conversation.dto.ConversationTurnJob;
 import com.donts.backend.agent.application.conversation.dto.MessageAcceptedView;
 import com.donts.backend.agent.application.conversation.dto.PostMessageCommand;
 import com.donts.backend.agent.application.conversation.dto.PostMessageResolution;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
+import com.donts.backend.agent.application.conversation.port.ConversationTurnQueue;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialView;
@@ -43,13 +45,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 统一会话消息受理与路由编排服务（POST /api/v1/agent/conversations/{id}/messages）。
- * 严格遵循“先幂等校验 -> 准备无锁外部事实 -> 单事务原子提交消息、关联任务与事件”的处理顺序：
+ * 统一会话消息受理与路由编排服务（POST /api/v1/agent/conversations/{id}/messages）。 严格遵循“先幂等校验 -> 准备无锁外部事实 ->
+ * 单事务原子提交消息、关联任务与事件”的处理顺序：
+ *
  * <ul>
- *   <li>状态问答（status_query 或自然进度追问）：零沙箱、零新任务、零预算扣减直接返回权威答复；</li>
- *   <li>继续执行（resume）：定位受阻任务与预期修订，核对无未知外部操作后恢复（已运行则平稳答复）；</li>
- *   <li>引导或修改（steer / targetRef / 改旧版）：运行中推进目标修订，已完成成果建立关联任务并保留来源版本，目标歧义时先问一句澄清；</li>
- *   <li>新要求（new_task / 独立 auto）：原子写入用户消息并经单一 EnqueueTaskCommand 入队。</li>
+ *   <li>状态问答（status_query 或自然进度追问）：零沙箱、零新任务、零预算扣减直接返回权威答复；
+ *   <li>继续执行（resume）：定位受阻任务与预期修订，核对无未知外部操作后恢复（已运行则平稳答复）；
+ *   <li>引导或修改（steer / targetRef / 改旧版）：运行中推进目标修订，已完成成果建立关联任务并保留来源版本，目标歧义时先问一句澄清；
+ *   <li>新要求（new_task / 独立 auto）：原子写入用户消息并经单一 EnqueueTaskCommand 入队。
  * </ul>
  */
 @Service
@@ -84,6 +87,9 @@ public class ConversationMessageService {
 
   /** 将显式动作或首轮答复转换为已校验的提交计划。 */
   private final ConversationMessageRouter router;
+
+  /** 持久异步轮次状态，用于与同步入口保持幂等和顺序。 */
+  private final ConversationTurnQueue turnQueue;
 
   /** 合并本实例同时收到的同一消息重试；数据库会话锁校验跨实例最终写入。 */
   private final ConcurrentHashMap<MessageOperation, PendingMessage> operations =
@@ -153,11 +159,24 @@ public class ConversationMessageService {
         conversations.findMessageByOperationWithFingerprint(
             session.ownerId(), req.conversationId(), req.operationId(), req.fingerprint());
     if (existing.isPresent()) {
+      Optional<ConversationTurnJob> job =
+          turnQueue.find(session.ownerId(), req.conversationId(), req.operationId());
+      if (job.isPresent()
+          && ("queued".equals(job.get().status()) || "running".equals(job.get().status()))) {
+        return queued(session.ownerId(), req.conversationId(), existing.get());
+      }
       return replayAccepted(session.ownerId(), req.conversationId(), existing.get());
+    }
+    if (turnQueue.hasPending(session.ownerId(), req.conversationId())) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
 
     // 3. 事务外确定本次消息关系和操作，提交时继续核对幂等与资源归属。
     ConversationMessageRoute route = router.route(session, req);
+    return commitRoute(session, route);
+  }
+
+  MessageAcceptedView commitRoute(SessionReference session, ConversationMessageRoute route) {
     ConversationMessageRequest routed = route.request();
     String owner = session.ownerId();
     return switch (route.plan()) {
@@ -187,8 +206,19 @@ public class ConversationMessageService {
   private Optional<ConversationMessageView> lockedReplay(
       String owner, ConversationMessageRequest req) {
     conversations.lockForMessage(owner, req.conversationId());
-    return conversations.findMessageByOperationWithFingerprint(
-        owner, req.conversationId(), req.operationId(), req.fingerprint());
+    Optional<ConversationMessageView> existing =
+        conversations.findMessageByOperationWithFingerprint(
+            owner, req.conversationId(), req.operationId(), req.fingerprint());
+    if (req.pendingMessageId() != null) {
+      if (existing.isEmpty() || !req.pendingMessageId().equals(existing.get().id())) {
+        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+      }
+      return Optional.empty();
+    }
+    if (existing.isEmpty() && turnQueue.hasPending(owner, req.conversationId())) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+    return existing;
   }
 
   private StatusReply requestedStatus(String owner, ConversationMessageRequest req) {
@@ -449,9 +479,11 @@ public class ConversationMessageService {
                   .contextMaterials(prepared.materials())
                   .executionInputs(req.executionInputs())
                   .expectedSelectionRevision(
-                      req.turn() == null
-                          ? req.expectedSelectionRevision()
-                          : Long.valueOf(req.turn().selectionRevision()))
+                      req.pendingMessageId() != null
+                          ? null
+                          : req.turn() == null
+                              ? req.expectedSelectionRevision()
+                              : Long.valueOf(req.turn().selectionRevision()))
                   .workflow(prepared.workflowSource())
                   .skillIds(req.skillIds())
                   .triggerMessageId(userMsg.id())
@@ -551,6 +583,7 @@ public class ConversationMessageService {
             .conversationId(req.conversationId())
             .ownerId(ownerId)
             .operationId(req.operationId())
+            .turnStatus(req.pendingMessageId() == null ? null : "completed")
             .role(ConversationMessageRole.USER)
             .kind(ConversationMessageKind.USER_INPUT)
             .content(req.content())
@@ -562,7 +595,42 @@ public class ConversationMessageService {
             .usage(req.turn() == null ? null : req.turn().usage())
             .requestFingerprint(req.fingerprint())
             .build();
-    return conversations.appendMessage(command);
+    return req.pendingMessageId() == null
+        ? conversations.appendMessage(command)
+        : conversations.finalizeUserMessage(req.pendingMessageId(), command);
+  }
+
+  MessageAcceptedView queued(String owner, String conversation, ConversationMessageView user) {
+    return new MessageAcceptedView(
+        PostMessageResolution.QUEUED.getCode(),
+        user,
+        null,
+        null,
+        conversations.currentSequence(owner, conversation));
+  }
+
+  MessageAcceptedView replay(String owner, String conversation, ConversationMessageView user) {
+    return replayAccepted(owner, conversation, user);
+  }
+
+  void failQueued(ConversationTurnJob job, String reason) {
+    ConversationMessageCommand update =
+        ConversationMessageCommand.builder()
+            .ownerId(job.ownerId())
+            .conversationId(job.conversationId())
+            .turnStatus("failed")
+            .action(ConversationMessageAction.AUTO)
+            .build();
+    conversations.finalizeUserMessage(job.messageId(), update);
+    appendAssistantReply(
+        job.ownerId(),
+        job.conversationId(),
+        replyIdFor(job.messageId()),
+        ConversationMessageKind.ANSWER,
+        reason,
+        null,
+        null,
+        List.of());
   }
 
   private ConversationMessageView appendAssistantReply(

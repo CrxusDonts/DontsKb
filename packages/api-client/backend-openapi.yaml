@@ -5070,6 +5070,12 @@ paths:
           schema:
             type: string
             format: uuid
+        - in: header
+          name: Prefer
+          required: false
+          description: 自然 auto 消息可指定 respond-async 持久排队；显式动作仍同步处理。
+          schema:
+            type: string
       requestBody:
         required: true
         content:
@@ -5082,6 +5088,17 @@ paths:
           headers:
             Cache-Control:
               $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMessageAcceptedResponse'
+        '202':
+          description: 消息已持久受理，等待异步首轮处理
+          headers:
+            Preference-Applied:
+              schema:
+                type: string
+              description: respond-async
           content:
             application/json:
               schema:
@@ -12398,6 +12415,14 @@ components:
         conversationId:
           type: string
           format: uuid
+        operationId:
+          type: [string, 'null']
+          format: uuid
+          description: 用户消息的幂等操作标识；助手消息为空。
+        turnStatus:
+          type: [string, 'null']
+          enum: [queued, completed, failed, null]
+          description: 异步首轮处理状态；其他消息为空。
         role:
           type: string
           enum:
@@ -12901,6 +12926,7 @@ components:
           type: string
           enum:
             - replied
+            - queued
             - task_created
             - task_steered
             - task_resumed

@@ -2,6 +2,7 @@ package com.donts.backend.agent.infrastructure.engine.model;
 
 import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.conversation.dto.ConversationTurn;
+import com.donts.backend.agent.application.conversation.dto.ConversationTurnBinding;
 import com.donts.backend.agent.application.conversation.dto.MessageUsageView;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.conversation.port.ConversationTurnModel;
@@ -125,6 +126,35 @@ public class AgentScopeConversationTurn implements ConversationTurnModel {
               return new Selection(
                   selected, selections.initialOptions(session.ownerId(), id), effective.revision());
             });
+    return respondWithBinding(session, content, snapshot, sources, binding);
+  }
+
+  @Override
+  public ConversationTurn respondBound(
+      SessionReference session,
+      String content,
+      ConversationSnapshot snapshot,
+      List<WorkRefSummary> sources,
+      ConversationTurnBinding binding) {
+    if (binding == null || binding.selection() == null || binding.options() == null) {
+      throw unavailable();
+    }
+    ModelView selected =
+        selections.boundModelForSession(session, snapshot.conversation().id(), binding.selection());
+    return respondWithBinding(
+        session,
+        content,
+        snapshot,
+        sources,
+        new Selection(selected, binding.options(), binding.revision()));
+  }
+
+  private ConversationTurn respondWithBinding(
+      SessionReference session,
+      String content,
+      ConversationSnapshot snapshot,
+      List<WorkRefSummary> sources,
+      Selection binding) {
     ModelView selected = binding.model();
     ModelExecutionOptions configured = binding.options();
     ModelExecutionOptions options =

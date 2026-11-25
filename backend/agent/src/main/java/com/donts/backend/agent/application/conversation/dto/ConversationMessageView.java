@@ -10,6 +10,8 @@ import lombok.Builder;
  *
  * @param id 消息稳定标识
  * @param conversationId 所属会话标识
+ * @param operationId 用户消息的幂等操作标识，助手消息为 null
+ * @param turnStatus 异步首轮状态，非异步消息为 null
  * @param role 发送角色编码（user | assistant）
  * @param kind 消息分类编码（user_input | status_reply | clarification | task_link）
  * @param content 消息正文
@@ -25,6 +27,8 @@ import lombok.Builder;
 public record ConversationMessageView(
     String id,
     String conversationId,
+    String operationId,
+    String turnStatus,
     String role,
     String kind,
     String content,

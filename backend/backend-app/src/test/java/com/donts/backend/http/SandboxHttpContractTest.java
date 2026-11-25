@@ -49,7 +49,12 @@ class SandboxHttpContractTest {
                     factory.getBeanProvider(AssetUploadApi.class),
                     factory.getBeanProvider(AssetMaintenanceApi.class),
                     executionPolicies),
-                new AgentController(agent, messages))
+                new AgentController(
+                    agent,
+                    messages,
+                    mock(
+                        com.donts.backend.agent.application.conversation.AsyncConversationTurns
+                            .class)))
             .setMessageConverters(new JacksonJsonHttpMessageConverter(JsonUtils.sharedMapper()))
             .setControllerAdvice(new ApiErrors(), new RequestBodyLimit())
             .build();

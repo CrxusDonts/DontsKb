@@ -15,6 +15,7 @@ import lombok.Builder;
  * @param conversationId 所属会话标识
  * @param ownerId 可信账号标识
  * @param operationId 幂等操作标识，助手消息可为空
+ * @param turnStatus 异步首轮状态
  * @param role 发送角色编码
  * @param kind 消息分类编码
  * @param content 消息正文
@@ -37,6 +38,7 @@ public record ConversationMessageRow(
     String conversationId,
     String ownerId,
     String operationId,
+    String turnStatus,
     String role,
     String kind,
     String content,
@@ -73,6 +75,8 @@ public record ConversationMessageRow(
     return ConversationMessageView.builder()
         .id(id)
         .conversationId(conversationId)
+        .operationId(operationId)
+        .turnStatus(turnStatus)
         .role(role)
         .kind(kind)
         .content(content)

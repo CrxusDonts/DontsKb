@@ -19,6 +19,7 @@ class MigrationBaselineContractTest {
             "V4__agent_conversation_execution_v2.sql",
             "V5__agent_reference_history.sql",
             "V6__agent_conversation_turn.sql",
-            "V7__agent_model_providers.sql");
+            "V7__agent_model_providers.sql",
+            "V8__agent_async_conversation_turn.sql");
   }
 }

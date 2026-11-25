@@ -191,7 +191,9 @@ class ConversationMessageRoutingTest {
             materials,
             sandboxes,
             immediateTransactions(),
-            router);
+            router,
+            mock(
+                com.donts.backend.agent.application.conversation.port.ConversationTurnQueue.class));
   }
 
   private void modelTurn(Action action, String text, String target, Long revision, Integer source) {

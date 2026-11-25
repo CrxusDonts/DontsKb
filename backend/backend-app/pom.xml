@@ -202,6 +202,8 @@
                 <include>**/AgentExecutionPolicyAcceptanceIT.java</include>
                 <include>**/AgentModelSwitchingAcceptanceIT.java</include>
                 <include>**/AgentModelHttpAcceptanceIT.java</include>
+                <include>**/AgentAsyncConversationAcceptanceIT.java</include>
+                <include>**/AgentAsyncNativeModelAcceptanceIT.java</include>
                 <include>**/AgentExecutionResultsAcceptanceIT.java</include>
                 <include>**/AgentQueueSignalIT.java</include>
                 <include>**/AgentMcpAcceptanceIT.java</include>

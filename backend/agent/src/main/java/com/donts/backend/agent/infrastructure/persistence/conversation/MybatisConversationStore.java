@@ -41,9 +41,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * 会话生命周期、会话消息、一致性快照、增量事件与会话级工作引用索引的 1-to-1 MyBatis 持久化适配器。
- */
+/** 会话生命周期、会话消息、一致性快照、增量事件与会话级工作引用索引的 1-to-1 MyBatis 持久化适配器。 */
 @Repository
 public class MybatisConversationStore implements ConversationStore {
   /** 会话消息正文 UTF-8 字节上限（与数据库约束一致）。 */
@@ -134,12 +132,24 @@ public class MybatisConversationStore implements ConversationStore {
   @Override
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public ConversationSnapshot snapshot(String ownerId, String conversationId) {
-    // 在同一可重复读事务内读取会话元数据、消息流、任务投影与引用索引，保证与 sequence 严格对齐。
+    return snapshotData(ownerId, conversationId, null);
+  }
+
+  @Override
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  public ConversationSnapshot snapshotForTurn(
+      String ownerId, String conversationId, long sequence) {
+    return snapshotData(ownerId, conversationId, sequence);
+  }
+
+  private ConversationSnapshot snapshotData(String ownerId, String conversationId, Long sequence) {
     ConversationView conversation = requireConversation(ownerId, conversationId);
+    List<ConversationMessageRow> messageRows =
+        sequence == null
+            ? conversations.listMessages(ownerId, conversationId)
+            : conversations.listMessagesForTurn(ownerId, conversationId, sequence);
     List<ConversationMessageView> messages =
-        conversations.listMessages(ownerId, conversationId).stream()
-            .map(ConversationMessageRow::view)
-            .toList();
+        messageRows.stream().map(ConversationMessageRow::view).toList();
     List<TaskRow> rows = tasks.tasks(conversationId);
     List<TaskView> resolved = TaskRow.resolveViews(ownerId, rows, temporaryAssets, ownedAssets);
     StreamMessagePages pages = new StreamMessagePages(streams);
@@ -279,6 +289,7 @@ public class MybatisConversationStore implements ConversationStore {
             .conversationId(command.conversationId())
             .ownerId(command.ownerId())
             .operationId(command.operationId())
+            .turnStatus(command.turnStatus())
             .role(command.role().getCode())
             .kind(command.kind().getCode())
             .content(command.content())
@@ -300,6 +311,43 @@ public class MybatisConversationStore implements ConversationStore {
     }
     ConversationMessageView saved =
         conversations.findMessageById(command.ownerId(), command.conversationId(), id).view();
+    EventPayload payload = EventPayload.builder().message(saved).build();
+    events.append(
+        saved.linkedTaskId(), command.conversationId(), ConversationEventKind.MESSAGE, payload);
+    return saved;
+  }
+
+  @Override
+  @Transactional
+  public ConversationMessageView finalizeUserMessage(
+      String messageId, ConversationMessageCommand command) {
+    if (conversations.lockConversation(command.ownerId(), command.conversationId()) == null) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    MessageUsageView usage = command.usage();
+    ConversationMessageRow row =
+        ConversationMessageRow.builder()
+            .id(messageId)
+            .ownerId(command.ownerId())
+            .conversationId(command.conversationId())
+            .turnStatus(command.turnStatus())
+            .action(command.action() == null ? null : command.action().getCode())
+            .targetTaskId(command.targetTaskId())
+            .targetGoalRevision(command.targetGoalRevision())
+            .linkedTaskId(command.linkedTaskId())
+            .modelId(usage == null ? null : usage.modelId())
+            .inputTokens(usage == null ? null : usage.inputTokens())
+            .outputTokens(usage == null ? null : usage.outputTokens())
+            .cachedTokens(usage == null ? null : usage.cachedTokens())
+            .latencyMillis(usage == null ? null : usage.latencyMillis())
+            .build();
+    if (conversations.finalizeUserMessage(row) != 1) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+    ConversationMessageView saved =
+        conversations
+            .findMessageById(command.ownerId(), command.conversationId(), messageId)
+            .view();
     EventPayload payload = EventPayload.builder().message(saved).build();
     events.append(
         saved.linkedTaskId(), command.conversationId(), ConversationEventKind.MESSAGE, payload);

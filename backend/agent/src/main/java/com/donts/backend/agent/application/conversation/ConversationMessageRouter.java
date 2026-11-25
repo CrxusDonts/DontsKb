@@ -51,7 +51,10 @@ public class ConversationMessageRouter {
 
   ConversationMessageRoute route(SessionReference session, ConversationMessageRequest request) {
     ConversationSnapshot snapshot =
-        conversations.snapshot(session.ownerId(), request.conversationId());
+        request.pendingSequence() == null
+            ? conversations.snapshot(session.ownerId(), request.conversationId())
+            : conversations.snapshotForTurn(
+                session.ownerId(), request.conversationId(), request.pendingSequence());
     if (!requiresConversationTurn(request)) {
       Plan explicit =
           switch (request.action()) {
@@ -67,8 +70,11 @@ public class ConversationMessageRouter {
     List<WorkRefSummary> sources =
         collectCompletedDeliverableTargets(snapshot).stream().limit(20).toList();
     ConversationTurn turn =
-        turnModel.respond(
-            session, request.content(), snapshot, sources, request.expectedSelectionRevision());
+        request.turnBinding() == null
+            ? turnModel.respond(
+                session, request.content(), snapshot, sources, request.expectedSelectionRevision())
+            : turnModel.respondBound(
+                session, request.content(), snapshot, sources, request.turnBinding());
     if (!identity.isActive(session)) {
       throw new BusinessException(ErrorCode.UNAUTHENTICATED);
     }
@@ -80,7 +86,7 @@ public class ConversationMessageRouter {
     return new ConversationMessageRoute(request.withTurn(turn), planned);
   }
 
-  private static boolean requiresConversationTurn(ConversationMessageRequest req) {
+  static boolean requiresConversationTurn(ConversationMessageRequest req) {
     return req.action() == ConversationMessageAction.AUTO
         && req.workflow() == null
         && req.targetRef() == null

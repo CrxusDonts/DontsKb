@@ -4862,6 +4862,16 @@ export interface components {
             id: string;
             /** Format: uuid */
             conversationId: string;
+            /**
+             * Format: uuid
+             * @description 用户消息的幂等操作标识；助手消息为空。
+             */
+            operationId?: string | null;
+            /**
+             * @description 异步首轮处理状态；其他消息为空。
+             * @enum {string|null}
+             */
+            turnStatus?: "queued" | "completed" | "failed" | null;
             /** @enum {string} */
             role: "user" | "assistant";
             /** @enum {string} */
@@ -5113,7 +5123,7 @@ export interface components {
         };
         AgentMessageAccepted: {
             /** @enum {string} */
-            resolution: "replied" | "task_created" | "task_steered" | "task_resumed" | "clarification_needed";
+            resolution: "replied" | "queued" | "task_created" | "task_steered" | "task_resumed" | "clarification_needed";
             userMessage: components["schemas"]["AgentConversationMessage"];
             assistantMessage?: components["schemas"]["AgentConversationMessage"] | null;
             task?: components["schemas"]["AgentTask"] | null;
@@ -10699,7 +10709,10 @@ export interface operations {
     postAgentConversationMessage: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 自然 auto 消息可指定 respond-async 持久排队；显式动作仍同步处理。 */
+                Prefer?: string;
+            };
             path: {
                 id: string;
             };
@@ -10715,6 +10728,17 @@ export interface operations {
             200: {
                 headers: {
                     "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentMessageAcceptedResponse"];
+                };
+            };
+            /** @description 消息已持久受理，等待异步首轮处理 */
+            202: {
+                headers: {
+                    /** @description respond-async */
+                    "Preference-Applied"?: string;
                     [name: string]: unknown;
                 };
                 content: {

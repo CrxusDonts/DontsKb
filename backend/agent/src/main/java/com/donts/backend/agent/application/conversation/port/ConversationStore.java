@@ -13,9 +13,7 @@ import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * 会话生命周期、会话消息、可重复读快照、增量事件与会话级工作引用索引的单一职责持久化端口。
- */
+/** 会话生命周期、会话消息、可重复读快照、增量事件与会话级工作引用索引的单一职责持久化端口。 */
 public interface ConversationStore {
   /** 在受理事务内序列化同会话的幂等检查、控制动作与最终消息。 */
   void lockForMessage(String ownerId, String conversationId);
@@ -56,6 +54,9 @@ public interface ConversationStore {
    * @return 一致性会话快照
    */
   ConversationSnapshot snapshot(String ownerId, String conversationId);
+
+  /** 排除当前及后续异步用户消息后读取首轮历史。 */
+  ConversationSnapshot snapshotForTurn(String ownerId, String conversationId, long sequence);
 
   /**
    * 按游标顺序读取指定序号之后的增量会话事件；游标过期时抛出 AGENT_RESYNC_REQUIRED。
@@ -115,6 +116,9 @@ public interface ConversationStore {
    * @return 持久化后的消息视图
    */
   ConversationMessageView appendMessage(ConversationMessageCommand command);
+
+  /** 完成已持久受理的用户消息，并发出更新事件。 */
+  ConversationMessageView finalizeUserMessage(String messageId, ConversationMessageCommand command);
 
   /**
    * 为已受理的用户消息幂等绑定关联任务标识（同一消息重复关联同一任务幂等，冲突抛 OPERATION_CONFLICT）。
