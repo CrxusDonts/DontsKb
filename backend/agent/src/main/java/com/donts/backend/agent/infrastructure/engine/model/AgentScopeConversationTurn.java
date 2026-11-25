@@ -22,6 +22,7 @@ import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.model.ChatUsage;
 import io.agentscope.core.model.GenerateOptions;
 import io.agentscope.core.model.Model;
+import io.agentscope.core.model.ModelHttpException;
 import io.agentscope.core.model.ToolChoice;
 import io.agentscope.core.model.ToolSchema;
 import java.time.Duration;
@@ -156,7 +157,12 @@ public class AgentScopeConversationTurn implements ConversationTurnModel {
     } catch (BusinessException e) {
       throw e;
     } catch (RuntimeException e) {
-      log.warn("会话首轮模型请求失败：error={}", e.getClass().getSimpleName());
+      Integer httpStatus = e instanceof ModelHttpException http ? http.getStatusCode() : null;
+      log.warn(
+          "会话首轮模型请求失败：error={}, providerHttpStatus={}, cause={}",
+          e.getClass().getSimpleName(),
+          httpStatus,
+          e.getCause() == null ? null : e.getCause().getClass().getSimpleName());
       throw unavailable();
     }
   }
