@@ -72,8 +72,22 @@ test('configures a Gemini provider and associates a model with it', async ({ pag
 test('the conversation picker distinguishes models with the same name', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/agent-model.html');
   await page.getByRole('button', { name: '选择会话模型' }).click();
-  await expect(page.getByRole('menuitem', { name: /同名模型 · fixture-2 · 测试服务商/ })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: /同名模型 · fixture-3 · 另一服务商/ })).toBeVisible();
-  await page.getByRole('menuitem', { name: /同名模型 · fixture-3 · 另一服务商/ }).click();
+  const menu = page.getByRole('menu');
+  const first = menu.getByRole('group', { name: '测试服务商' });
+  const second = menu.getByRole('group', { name: '另一服务商' });
+  await expect(first.getByRole('menuitem', { name: /同名模型.*fixture-2/ })).toBeVisible();
+  await expect(first.getByRole('menuitem', { name: /同名模型.*fixture-4/ })).toBeVisible();
+  await expect(second.getByRole('menuitem', { name: '同名模型', exact: true })).toBeVisible();
+  await expect(menu).not.toContainText('https://');
+  await expect(menu).not.toContainText('fixture-3');
+  await second.getByRole('menuitem', { name: '同名模型', exact: true }).click();
   await expect(page.getByLabel('切换请求次数')).toHaveText('1');
+  await expect(page.getByRole('button', { name: '选择会话模型' })).toHaveText('同名模型');
+  await page.getByRole('button', { name: '选择会话模型' }).click();
+  await expect(second.getByRole('menuitem').getByLabel('当前模型')).toBeVisible();
+  await expect(second.getByRole('menuitem')).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(menu.getByRole('menuitem').first()).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(menu.getByRole('menuitem').nth(1)).toBeFocused();
 });

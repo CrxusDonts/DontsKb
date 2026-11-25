@@ -26,6 +26,7 @@ import {
   settleMigratedAgentDraft,
   type TargetRefMeta,
 } from '../composer/agent-draft-storage';
+import { groupModelChoices } from '../composer/agent-model-control';
 import { MaterialViewer } from '../messages/material-viewer';
 import { StandaloneMessageRow } from '../messages/standalone-message';
 import { TaskRow } from '../messages/task-row';
@@ -225,20 +226,10 @@ function AgentConversationContent({
   const choice = agent.conversationModel?.data;
   const selectedId = choice?.selection?.profileId ?? (choice === null ? catalog?.defaultProfileId : undefined);
   const selectedProfile = catalog?.items.find(item => item.id === selectedId);
-  const displayModel = (model: { name: string; modelName: string; providerId: string }) => {
-    const provider = catalog?.providers?.find(item => item.id === model.providerId);
-    return `${model.name} · ${model.modelName} · ${provider ? `${provider.name} (${provider.baseUrl})` : '未知服务商'}`;
-  };
-  const modelLabel =
-    (selectedProfile ? displayModel(selectedProfile) : undefined) ??
-    (choice === undefined ? '正在读取模型…' : '选择模型');
+  const modelLabel = selectedProfile?.name ?? (choice === undefined ? '正在读取模型…' : '选择模型');
   const changingModel = agent.modelBusy || (!!agent.pendingModel && !agent.modelError);
   const pendingProfile = catalog?.items.find(item => item.id === agent.pendingModel?.selection.profileId);
-  const modelChoices = catalog
-    ? catalog.items
-        .filter(item => item.enabled && !item.archived)
-        .map(item => ({ id: item.id, name: displayModel(item) }))
-    : [];
+  const modelGroups = useMemo(() => groupModelChoices(catalog?.items ?? [], catalog?.providers ?? []), [catalog]);
   const running = tasks.some(task => ['running', 'stopping', 'queued', 'waiting_confirmation'].includes(task.status));
   const initialScope = JSON.stringify([agent.origin, agent.owner]);
   const [initialChoice, setInitialChoice] = useState({ scope: initialScope, value: '' });
@@ -772,9 +763,9 @@ function AgentConversationContent({
   const composerModelChoice = catalog
     ? agent.conversationId
       ? {
-          label: changingModel && pendingProfile ? displayModel(pendingProfile) : modelLabel,
+          label: changingModel && pendingProfile ? pendingProfile.name : modelLabel,
           selectedId: selectedId ?? undefined,
-          choices: modelChoices,
+          groups: modelGroups,
           onChoose: agent.chooseModel,
           pending: changingModel || agent.conversationModel?.data === undefined,
           error: agent.modelError,
@@ -782,9 +773,9 @@ function AgentConversationContent({
           onRetry: agent.retryModel,
         }
       : {
-          label: selectedInitialProfile ? displayModel(selectedInitialProfile) : '选择模型',
+          label: selectedInitialProfile?.name ?? '选择模型',
           selectedId: selectedInitialProfile?.id,
-          choices: modelChoices,
+          groups: modelGroups,
           onChoose: async (id: string) => {
             setInitialModel(id);
           },

@@ -21,7 +21,7 @@ storage.set(
     user: { id: 'agent-model-fixture', username: 'fixture' },
   }),
 );
-const profiles = ['Deepseek-flash', '测试模型 B', '同名模型', '同名模型'].map((name, index) => ({
+const profiles = ['Deepseek-flash', '测试模型 B', '同名模型', '同名模型', '同名模型'].map((name, index) => ({
   id: `model-${index}`,
   revision: 1,
   configurationVersionId: `version-${index}`,

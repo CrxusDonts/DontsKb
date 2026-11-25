@@ -23,12 +23,17 @@ class AgentModelCatalog {
   final List<Map<String, dynamic>> providers;
 
   Map<String, dynamic> forPicker() {
-    final names = {for (final p in providers) p['id']: p['name']};
+    final byId = {for (final p in providers) p['id']: p};
     return {
       'revision': revision,
       'defaultProfileId': defaultProfileId,
       'items': [
-        for (final p in items) {...p, 'providerName': names[p['providerId']]},
+        for (final p in items)
+          {
+            ...p,
+            'providerName': byId[p['providerId']]?['name'],
+            'providerBaseUrl': byId[p['providerId']]?['baseUrl'],
+          },
       ],
     };
   }

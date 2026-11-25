@@ -1269,6 +1269,89 @@ class _AgentScreenState extends State<AgentScreen> {
     final choices = agentList(catalog?['items'])
         .where((p) => p['enabled'] == true && p['archived'] != true)
         .toList();
+    final groups = <Object?, List<Map<String, dynamic>>>{};
+    for (final choice in choices) {
+      groups.putIfAbsent(choice['providerId'], () => []).add(choice);
+    }
+    for (final group in groups.values) {
+      group.sort((a, b) {
+        final name = '${a['name'] ?? ''}'.compareTo('${b['name'] ?? ''}');
+        if (name != 0) return name;
+        final model = '${a['modelName'] ?? ''}'.compareTo(
+          '${b['modelName'] ?? ''}',
+        );
+        return model != 0
+            ? model
+            : '${a['id'] ?? ''}'.compareTo('${b['id'] ?? ''}');
+      });
+    }
+    final orderedGroups = groups.values.toList()
+      ..sort((a, b) {
+        final name = '${a.first['providerName'] ?? ''}'.compareTo(
+          '${b.first['providerName'] ?? ''}',
+        );
+        if (name != 0) return name;
+        final endpoint = '${a.first['providerBaseUrl'] ?? ''}'.compareTo(
+          '${b.first['providerBaseUrl'] ?? ''}',
+        );
+        return endpoint != 0
+            ? endpoint
+            : '${a.first['providerId'] ?? ''}'.compareTo(
+                '${b.first['providerId'] ?? ''}',
+              );
+      });
+    String shortId(
+      Map<String, dynamic> profile,
+      Iterable<Map<String, dynamic>> matches,
+    ) {
+      final id = '${profile['id']}';
+      var length = id.length < 6 ? id.length : 6;
+      while (length < id.length &&
+          matches.any(
+            (other) =>
+                other['id'] != profile['id'] &&
+                '${other['id']}'.startsWith(id.substring(0, length)),
+          )) {
+        length++;
+      }
+      return id.substring(0, length);
+    }
+
+    String groupLabel(List<Map<String, dynamic>> group) {
+      final name = (group.first['providerName'] as String?) ?? '未知服务商';
+      final repeated =
+          orderedGroups
+              .where(
+                (other) =>
+                    other.first['providerName'] == group.first['providerName'],
+              )
+              .length >
+          1;
+      final endpoint = group.first['providerBaseUrl'];
+      return repeated && endpoint is String && endpoint.isNotEmpty
+          ? '$name · $endpoint'
+          : name;
+    }
+
+    String optionLabel(
+      Map<String, dynamic> profile,
+      List<Map<String, dynamic>> group,
+    ) {
+      final name = '${profile['name'] ?? ''}';
+      final sameName = group.where((other) => other['name'] == profile['name']);
+      if (sameName.length == 1) return name;
+      final modelId = profile['modelName'];
+      if (modelId is! String || modelId.isEmpty) {
+        return '$name · ${profile['id']}';
+      }
+      final sameModel = sameName.where(
+        (other) => other['modelName'] == modelId,
+      );
+      return sameModel.length == 1
+          ? '$name · $modelId'
+          : '$name · $modelId · ${shortId(profile, sameModel)}';
+    }
+
     final selectedId = isPreConversation
         ? (_heroModelProfileId ?? catalog?['defaultProfileId'])
         : agentMap(vm.conversationModel?['selection'])['profileId'];
@@ -1315,23 +1398,33 @@ class _AgentScreenState extends State<AgentScreen> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
-                      for (final p in choices)
-                        _ModelPickerOption(
-                          label: [
-                            p['providerName'],
-                            p['name'],
-                          ].whereType<String>().join(' · '),
-                          selected: p['id'] == selectedId,
-                          onTap: () {
-                            _modelPopover.hide();
-                            final value = p['id'] as String;
-                            if (isPreConversation) {
-                              setState(() => _heroModelProfileId = value);
-                            } else {
-                              vm.chooseModel(value);
-                            }
-                          },
+                      for (final group in orderedGroups) ...<Widget>[
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+                          child: Text(
+                            groupLabel(group),
+                            style: kb.uiTextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: kb.fgMuted,
+                            ),
+                          ),
                         ),
+                        for (final p in group)
+                          _ModelPickerOption(
+                            label: optionLabel(p, group),
+                            selected: p['id'] == selectedId,
+                            onTap: () {
+                              _modelPopover.hide();
+                              final value = p['id'] as String;
+                              if (isPreConversation) {
+                                setState(() => _heroModelProfileId = value);
+                              } else {
+                                vm.chooseModel(value);
+                              }
+                            },
+                          ),
+                      ],
                     ],
                   ),
                 ),

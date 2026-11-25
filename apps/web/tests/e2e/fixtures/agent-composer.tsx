@@ -17,9 +17,15 @@ function Fixture() {
         currentDocument={{ id: 'doc', title: '示例文章', revision: 3 }}
         modelChoice={{
           label: model,
-          choices: [
-            { id: 'a', name: '模型 A' },
-            { id: 'b', name: '模型 B' },
+          groups: [
+            {
+              id: 'p',
+              name: '测试服务商',
+              models: [
+                { id: 'a', name: '模型 A' },
+                { id: 'b', name: '模型 B' },
+              ],
+            },
           ],
           pending: false,
           onChoose: async id => {

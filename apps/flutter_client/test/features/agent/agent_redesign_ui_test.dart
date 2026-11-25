@@ -26,16 +26,21 @@ class _HeroRedesignApi extends ApiClient {
     this.tasks = const [],
     this.messages = const [],
     this.references = const [],
+    this.modelProviders,
+    this.modelProfiles,
   }) : super(origin: Uri.parse('http://localhost'));
 
   final List<Map<String, dynamic>> conversations;
   final List<Map<String, dynamic>> tasks;
   final List<Map<String, dynamic>> messages;
   final List<Map<String, dynamic>> references;
+  final List<Map<String, dynamic>>? modelProviders;
+  final List<Map<String, dynamic>>? modelProfiles;
   final StreamController<List<int>> events =
       StreamController<List<int>>.broadcast();
   int createCount = 0;
   Completer<void>? createGate;
+  Completer<void>? modelGate;
   final List<Map<String, dynamic>> modelPuts = <Map<String, dynamic>>[];
   final List<Map<String, dynamic>> submittedMessages = <Map<String, dynamic>>[];
   String? selectedProfileId = 'p1';
@@ -50,11 +55,14 @@ class _HeroRedesignApi extends ApiClient {
       return conversations;
     }
     if (path.endsWith('/model-providers')) {
+      if (modelGate case final gate?) await gate.future;
       return {
         'revision': 5,
-        'items': [
-          {'id': 'service', 'name': '示例服务商'},
-        ],
+        'items':
+            modelProviders ??
+            [
+              {'id': 'service', 'name': '示例服务商'},
+            ],
       };
     }
     if (path == '/api/v1/agent/model-profiles') {
@@ -62,26 +70,28 @@ class _HeroRedesignApi extends ApiClient {
         'revision': 5,
         'defaultSource': 'personal',
         'defaultProfileId': 'p1',
-        'items': [
-          {
-            'id': 'p1',
-            'name': '默认模型 A',
-            'providerId': 'service',
-            'enabled': true,
-            'archived': false,
-            'configurationVersionId': 'v1',
-            'revision': 1,
-          },
-          {
-            'id': 'p2',
-            'name': '深度推理模型 B',
-            'providerId': 'service',
-            'enabled': true,
-            'archived': false,
-            'configurationVersionId': 'v2',
-            'revision': 2,
-          },
-        ],
+        'items':
+            modelProfiles ??
+            [
+              {
+                'id': 'p1',
+                'name': '默认模型 A',
+                'providerId': 'service',
+                'enabled': true,
+                'archived': false,
+                'configurationVersionId': 'v1',
+                'revision': 1,
+              },
+              {
+                'id': 'p2',
+                'name': '深度推理模型 B',
+                'providerId': 'service',
+                'enabled': true,
+                'archived': false,
+                'configurationVersionId': 'v2',
+                'revision': 2,
+              },
+            ],
       };
     }
     if (path.endsWith('/model')) {
@@ -234,7 +244,7 @@ void main() {
       // Choose another model right from Hero composer.
       await tester.tap(find.byKey(const ValueKey('agent-model-picker')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('示例服务商 · 深度推理模型 B').last);
+      await tester.tap(find.text('深度推理模型 B').last);
       await tester.pumpAndSettle();
 
       // Send auto-creates conversation, applies selected model, and submits message.
@@ -252,6 +262,140 @@ void main() {
       await tester.pump(const Duration(seconds: 31));
     },
   );
+
+  testWidgets(
+    'model picker groups providers and disambiguates only duplicate names',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1200, 860));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      Map<String, dynamic> model(
+        String id,
+        String name,
+        String provider,
+        String modelName,
+      ) => {
+        'id': id,
+        'name': name,
+        'providerId': provider,
+        'modelName': modelName,
+        'enabled': true,
+        'archived': false,
+        'configurationVersionId': 'v-$id',
+        'revision': 1,
+      };
+      final api = _HeroRedesignApi(
+        modelProviders: [
+          {'id': 'one', 'name': '服务甲', 'baseUrl': 'https://private.example/v1'},
+          {'id': 'two', 'name': '服务甲', 'baseUrl': 'https://other.example/v1'},
+        ],
+        modelProfiles: [
+          model('p1', '当前模型', 'one', 'current-technical'),
+          model('p4', '重复', 'one', 'id-b'),
+          model('p3', '重复', 'one', 'id-a'),
+          model('p2', '同名', 'two', 'unique-technical'),
+          model('p5', '同名', 'one', 'one-technical'),
+          model(
+            'abcdef11-0000-0000-0000-000000000001',
+            '完全相同',
+            'two',
+            'same-id',
+          ),
+          model(
+            'abcdef22-0000-0000-0000-000000000002',
+            '完全相同',
+            'two',
+            'same-id',
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        buildWorkspaceShadApp(
+          themeMode: ThemeMode.light,
+          appBuilder: (context) => MaterialApp(
+            theme: workspaceTheme(Brightness.light),
+            home: Scaffold(body: AgentScreen(api: api)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('agent-model-picker')),
+          matching: find.text('当前模型'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('agent-model-picker')));
+      await tester.pumpAndSettle();
+      expect(find.text('服务甲 · https://private.example/v1'), findsOneWidget);
+      expect(find.text('服务甲 · https://other.example/v1'), findsOneWidget);
+      expect(find.text('完全相同 · same-id · abcdef1'), findsOneWidget);
+      expect(find.text('完全相同 · same-id · abcdef2'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('服务甲 · https://other.example/v1')).dy,
+        lessThan(
+          tester.getTopLeft(find.text('服务甲 · https://private.example/v1')).dy,
+        ),
+      );
+      expect(find.text('重复 · id-a'), findsOneWidget);
+      expect(find.text('重复 · id-b'), findsOneWidget);
+      expect(find.text('同名'), findsNWidgets(2));
+      expect(find.textContaining('unique-technical'), findsNothing);
+      expect(find.textContaining('current-technical'), findsNothing);
+      expect(
+        tester.getTopLeft(find.text('重复 · id-a')).dy,
+        lessThan(tester.getTopLeft(find.text('重复 · id-b')).dy),
+      );
+      await tester.tap(find.text('重复 · id-a'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('agent-model-picker')),
+          matching: find.text('重复'),
+        ),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await api.events.close();
+      await tester.pump(const Duration(seconds: 31));
+    },
+  );
+
+  testWidgets('model picker handles a loading and empty catalog', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 860));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _HeroRedesignApi(modelProviders: [], modelProfiles: []);
+    final gate = Completer<void>();
+    api.modelGate = gate;
+    await tester.pumpWidget(
+      buildWorkspaceShadApp(
+        themeMode: ThemeMode.light,
+        appBuilder: (context) => MaterialApp(
+          theme: workspaceTheme(Brightness.light),
+          home: Scaffold(body: AgentScreen(api: api)),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('agent-model-picker')),
+        matching: find.text('默认模型'),
+      ),
+      findsOneWidget,
+    );
+    gate.complete();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('agent-model-picker')));
+    await tester.pumpAndSettle();
+    expect(find.text('默认模型'), findsOneWidget);
+    expect(find.text('未知服务商'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await api.events.close();
+    await tester.pump(const Duration(seconds: 31));
+  });
 
   testWidgets(
     'AgentScreen adopts WorkspaceSidebarFrame with sidebarHeader and restores sidebar when hideSidebar flips back to false',

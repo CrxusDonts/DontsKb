@@ -231,9 +231,15 @@ it('shows the confirmed conversation model and changes it independently of sendi
   const choose = vi.fn().mockResolvedValue(true);
   const modelChoice = {
     label: '模型 A',
-    choices: [
-      { id: 'a', name: '模型 A' },
-      { id: 'b', name: '模型 B' },
+    groups: [
+      {
+        id: 'p',
+        name: '测试服务商',
+        models: [
+          { id: 'a', name: '模型 A' },
+          { id: 'b', name: '模型 B' },
+        ],
+      },
     ],
     onChoose: choose,
     pending: false,
