@@ -428,3 +428,42 @@ it('syncs scopeGeneration when selectionContext changes while conversationId sta
   expect(view.result.current.error).toBeNull();
   expect(view.result.current.busy).toBe(false);
 });
+
+it('keeps the exact request across an uncertain retry even if the model selection revision changes', async () => {
+  state.snapshot.mockResolvedValue({ conversation: { id: 'c' }, sequence: 1, messages: [], tasks: [], references: [] });
+  state.postMessage = vi.fn().mockRejectedValueOnce(new TypeError('offline')).mockResolvedValueOnce({});
+  const view = renderHook(() => usePersonalAgent('c'));
+  await waitFor(() => expect(view.result.current.snapshot).not.toBeNull());
+  await act(async () => {
+    expect(await view.result.current.send('same-op', 'same', { expectedSelectionRevision: 2 })).toBe(false);
+  });
+  await act(async () => {
+    expect(await view.result.current.send('same-op', 'same', { expectedSelectionRevision: 3 })).toBe(true);
+  });
+  expect(state.postMessage.mock.calls[1]![1]).toEqual(state.postMessage.mock.calls[0]![1]);
+  expect(state.postMessage.mock.calls[1]![1]).toMatchObject({ expectedSelectionRevision: 2 });
+});
+
+it('merges an acknowledged user message without reconnecting or advancing the stream cursor', async () => {
+  state.snapshot.mockResolvedValue({ conversation: { id: 'c' }, sequence: 1, messages: [], tasks: [], references: [] });
+  const message = {
+    id: 'message',
+    operationId: 'op',
+    conversationId: 'c',
+    role: 'user',
+    kind: 'user_input',
+    content: 'hello',
+    references: [],
+    createdAt: '2026-01-01T00:00:00Z',
+  };
+  state.postMessage = vi.fn().mockResolvedValue({ resolution: 'queued', sequence: 2, userMessage: message });
+  const view = renderHook(() => usePersonalAgent('c'));
+  await waitFor(() => expect(view.result.current.connected).toBe(true));
+  const snapshotReads = state.snapshot.mock.calls.length;
+  await act(async () => {
+    expect(await view.result.current.send('op', 'hello')).toBe(true);
+  });
+  expect(view.result.current.snapshot?.messages).toEqual([message]);
+  expect(view.result.current.snapshot?.sequence).toBe(1);
+  expect(state.snapshot).toHaveBeenCalledTimes(snapshotReads);
+});

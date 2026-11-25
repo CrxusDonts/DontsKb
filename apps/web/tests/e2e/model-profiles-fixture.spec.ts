@@ -91,3 +91,48 @@ test('the conversation picker distinguishes models with the same name', async ({
   await page.keyboard.press('ArrowDown');
   await expect(menu.getByRole('menuitem').nth(1)).toBeFocused();
 });
+
+test('can send and compose the next draft before the model switch is acknowledged', async ({ page }) => {
+  await page.goto('/tests/e2e/fixtures/agent-model.html');
+  await page.getByLabel('模拟网络状态').selectOption('pending');
+  const model = page.getByRole('button', { name: '选择会话模型' });
+  await model.click();
+  await page.getByRole('menuitem', { name: '测试模型 B' }).click();
+  await expect(model).toHaveText('测试模型 B');
+  const input = page.getByRole('textbox', { name: '给 Agent 发送消息' });
+  await input.fill('切模型时发送的问题');
+  await page.getByRole('button', { name: '发送', exact: true }).click();
+  const echo = page.getByText('切模型时发送的问题', { exact: true });
+  await expect(echo).toHaveCount(1);
+  await input.fill('下一条草稿');
+  await expect(page.getByLabel('消息请求次数')).toHaveText('0');
+  await page.getByRole('button', { name: '完成延迟响应' }).click();
+  await expect(page.getByLabel('消息请求次数')).toHaveText('1');
+  await expect(page.getByLabel('消息绑定的模型修订')).toHaveText('1');
+  await expect(echo).toHaveCount(1);
+  await expect(input).toHaveValue('下一条草稿');
+});
+
+test('the skill toolbar and slash menu share one catalog on a narrow screen', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/tests/e2e/fixtures/agent-model.html?holdSkills');
+  await expect(page.getByLabel('技能请求次数')).toHaveText('1');
+  const skills = page.getByRole('button', { name: '选择技能' });
+  await skills.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: '完成' }).click();
+  const input = page.getByRole('textbox', { name: '给 Agent 发送消息' });
+  await input.fill('/weekly');
+  await page.getByRole('button', { name: '完成技能目录读取' }).click();
+  await input.focus();
+  await expect(page.getByText('weekly-report', { exact: true })).toBeVisible();
+  await page.getByText('weekly-report', { exact: true }).click();
+  await expect(page.getByRole('button', { name: '移除技能 weekly-report' })).toBeVisible();
+  await skills.click();
+  await expect(dialog.getByText('已选 1 / 5 个技能')).toBeVisible();
+  await dialog.getByText('weekly-report').click();
+  await dialog.getByRole('button', { name: '完成' }).click();
+  await expect(page.getByRole('button', { name: '移除技能 weekly-report' })).toHaveCount(0);
+  await expect(page.getByLabel('技能请求次数')).toHaveText('1');
+});

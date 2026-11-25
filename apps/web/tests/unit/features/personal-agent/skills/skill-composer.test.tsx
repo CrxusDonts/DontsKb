@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentComposer } from '../../../../../src/features/personal-agent/composer/agent-composer';
 import type {
@@ -109,6 +109,48 @@ describe('AgentComposer with Agent Skills', () => {
       skillIds: ['builtin:knowledge-synthesis', 'user-skill-1'],
     });
     await waitFor(() => expect(screen.queryByLabelText('已附加上下文')).not.toBeInTheDocument());
+  });
+
+  it('shares an in-flight catalog between the toolbar and slash menu and isolates the next account', async () => {
+    let finish!: (items: AgentSkillSummary[]) => void;
+    const list = vi.fn(
+      () =>
+        new Promise<AgentSkillSummary[]>(resolve => {
+          finish = resolve;
+        }),
+    );
+    const component = (owner: string) => (
+      <AgentComposer
+        scope={owner}
+        skillsScope={owner}
+        available
+        running={false}
+        busy={false}
+        onSend={vi.fn()}
+        skillsApi={{ list } as unknown as AgentSkillsApi}
+      />
+    );
+    const view = render(component('owner-a'));
+    expect(list).toHaveBeenCalledTimes(1);
+    const open = () => fireEvent.click(screen.getByRole('button', { name: '选择技能' }));
+    open();
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: '完成' }));
+    const input = screen.getByRole('textbox', { name: '给 Agent 发送消息' });
+    fireEvent.change(input, { target: { value: '/weekly' } });
+    expect(list).toHaveBeenCalledTimes(1);
+    await act(async () => finish(sampleSkills));
+    expect(await screen.findByText('weekly-report')).toBeVisible();
+    fireEvent.change(input, { target: { value: '' } });
+    open();
+    fireEvent.click(await within(screen.getByRole('dialog')).findByText('weekly-report'));
+    expect(list).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: '完成' }));
+    view.rerender(component('owner-b'));
+    open();
+    expect(within(screen.getByRole('dialog')).queryByText('weekly-report')).toBeNull();
+    expect(list).toHaveBeenCalledTimes(2);
+    await act(async () => finish([]));
   });
 
   it('blocks steering when skills are attached and removes skill chip cleanly', async () => {

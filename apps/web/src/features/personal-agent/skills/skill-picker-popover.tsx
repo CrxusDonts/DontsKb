@@ -9,9 +9,9 @@ import {
   CommandList,
 } from '@dontskb/ui/kit/command';
 import { Check, Sparkles } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { isImeComposing } from '../../../ui/ime';
-import type { AgentSkillSummary, AgentSkillsApi } from './agent-skills-api';
+import type { AgentSkillSummary } from './agent-skills-api';
 import { MAX_SELECTED_SKILLS } from './skill-frontmatter';
 
 export interface SelectedSkill {
@@ -21,14 +21,20 @@ export interface SelectedSkill {
 }
 
 export function SkillPickerPopover({
-  api,
+  items,
+  loading,
+  failed,
+  onRetry,
   selected,
   onChange,
   onClose,
   onRestoreFocus,
   maxSkills = MAX_SELECTED_SKILLS,
 }: {
-  api: AgentSkillsApi;
+  items: AgentSkillSummary[];
+  loading: boolean;
+  failed: boolean;
+  onRetry: () => void;
   selected: readonly SelectedSkill[];
   onChange: (next: SelectedSkill[]) => void;
   onClose: () => void;
@@ -36,30 +42,7 @@ export function SkillPickerPopover({
   maxSkills?: number | undefined;
 }) {
   const [query, setQuery] = useState('');
-  const [items, setItems] = useState<AgentSkillSummary[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
-  const [reload, setReload] = useState(0);
   const composing = useRef(false);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    setLoading(true);
-    setFailed(false);
-    void api
-      .list(undefined, controller.signal)
-      .then(result => {
-        if (!controller.signal.aborted) setItems(result);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setFailed(true);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, [api, reload]);
-
   const selectedIds = useMemo(() => new Set(selected.map(item => item.id)), [selected]);
   const limitReached = selected.length >= maxSkills;
 
@@ -169,7 +152,7 @@ export function SkillPickerPopover({
         {failed ? (
           <div role="alert" className="flex items-center justify-between gap-2 p-4 text-xs text-kb-danger">
             <span>未能读取技能列表，请重试。</span>
-            <Button size="sm" variant="secondary" onClick={() => setReload(v => v + 1)}>
+            <Button size="sm" variant="secondary" onClick={onRetry}>
               重试
             </Button>
           </div>

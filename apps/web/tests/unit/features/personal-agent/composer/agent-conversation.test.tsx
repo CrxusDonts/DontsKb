@@ -4,7 +4,9 @@ import { AgentConversation } from '../../../../../src/features/personal-agent/co
 import type { usePersonalAgent } from '../../../../../src/features/personal-agent/runtime/use-personal-agent';
 
 vi.mock('../../../../../src/app/providers', () => ({ useBackendClient: () => ({}) }));
-vi.mock('../../../../../src/features/personal-agent/messages/task-row', () => ({ TaskRow: () => null }));
+vi.mock('../../../../../src/features/personal-agent/messages/task-row', () => ({
+  TaskRow: ({ task }: { task: { goal: string } }) => <div>{task.goal}</div>,
+}));
 beforeEach(() => localStorage.clear());
 
 it('shows the effective account default on a new unbound conversation', () => {
@@ -45,7 +47,7 @@ it('shows the effective account default on a new unbound conversation', () => {
   );
   expect(screen.getByRole('button', { name: '选择会话模型' })).toHaveTextContent('选择模型');
 });
-it('shows switching inside the model control and pauses sending until the result is confirmed', () => {
+it('shows switching inside the model control while allowing a message to be queued', () => {
   const agent = {
     owner: 'owner',
     origin: 'http://localhost:5174',
@@ -74,9 +76,8 @@ it('shows switching inside the model control and pauses sending until the result
   const control = screen.getByRole('button', { name: '选择会话模型' });
   expect(control).toHaveTextContent('新模型');
   expect(control).toHaveAttribute('aria-busy', 'true');
-  expect(control).toBeDisabled();
   fireEvent.change(screen.getByRole('textbox', { name: '给 Agent 发送消息' }), { target: { value: '保留这条输入' } });
-  expect(screen.getByRole('button', { name: '发送' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '发送' })).toBeEnabled();
   expect(screen.queryByText(/尚未确认|核实模型切换/)).not.toBeInTheDocument();
 });
 
@@ -308,27 +309,21 @@ it('preserves frozen draft and operationId across conversation switch when first
 
   await waitFor(() => expect(send).toHaveBeenCalledOnce());
   const firstOperationId = send.mock.calls[0]?.[0];
-  // While first send is still in flight on the newly mounted conversation composer, draft is migrated and frozen.
-  await waitFor(() =>
-    expect(screen.getByRole('textbox', { name: '给 Agent 发送消息' })).toHaveValue('首条网络中断消息'),
-  );
-  expect(screen.getByRole('textbox', { name: '给 Agent 发送消息' })).toHaveAttribute('readonly');
-  expect(screen.getByRole('button', { name: '核实并重试' })).toBeDisabled();
-
+  const nextDraft = screen.getByRole('textbox', { name: '给 Agent 发送消息' });
+  expect(screen.getByText('首条网络中断消息')).toBeVisible();
+  expect(nextDraft).toHaveValue('');
+  expect(nextDraft).not.toHaveAttribute('readonly');
+  fireEvent.change(nextDraft, { target: { value: '下一条草稿' } });
   await act(async () => {
     resolveSend(false);
   });
-
-  // After unknown network failure, the new conversation keeps the exact draft and enables idempotent replay.
   await waitFor(() => expect(screen.getByRole('button', { name: '核实并重试' })).toBeEnabled());
-  expect(screen.getByRole('textbox', { name: '给 Agent 发送消息' })).toHaveValue('首条网络中断消息');
-  expect(screen.getByRole('textbox', { name: '给 Agent 发送消息' })).toHaveAttribute('readonly');
-
+  expect(nextDraft).toHaveValue('下一条草稿');
   send.mockResolvedValueOnce(true);
   fireEvent.click(screen.getByRole('button', { name: '核实并重试' }));
   await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
   expect(send.mock.calls[1]?.[0]).toBe(firstOperationId);
-  await waitFor(() => expect(screen.getByRole('textbox', { name: '给 Agent 发送消息' })).toHaveValue(''));
+  expect(nextDraft).toHaveValue('下一条草稿');
 });
 
 it('keeps draft text and unlocks editing on the new conversation when first send is explicitly rejected', async () => {
@@ -385,11 +380,11 @@ it('keeps draft text and unlocks editing on the new conversation when first send
   fireEvent.click(screen.getByRole('button', { name: '发送' }));
 
   await waitFor(() => expect(send).toHaveBeenCalledOnce());
-  await waitFor(() => expect(screen.getByRole('button', { name: '发送' })).toBeEnabled());
+  await waitFor(() => expect(screen.getByRole('button', { name: '编辑并重发' })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: '编辑并重发' }));
   const textbox = screen.getByRole('textbox', { name: '给 Agent 发送消息' });
   expect(textbox).toHaveValue('需要修改后重发');
   expect(textbox).not.toHaveAttribute('readonly');
-  expect(screen.queryByRole('button', { name: '核实并重试' })).not.toBeInTheDocument();
 });
 
 it('unfreezes draft and keeps model control enabled when create() is explicitly rejected', async () => {
@@ -428,10 +423,10 @@ it('unfreezes draft and keeps model control enabled when create() is explicitly 
 
   await waitFor(() => expect(create).toHaveBeenCalledOnce());
   expect(send).not.toHaveBeenCalled();
-  await waitFor(() => expect(textbox).not.toHaveAttribute('readonly'));
-  expect(textbox).toHaveValue('模型已变更的请求');
+  await waitFor(() => expect(screen.getByRole('button', { name: '编辑并重发' })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: '编辑并重发' }));
+  expect(screen.getByRole('textbox', { name: '给 Agent 发送消息' })).toHaveValue('模型已变更的请求');
   expect(screen.getByRole('button', { name: '选择会话模型' })).toBeEnabled();
-  expect(screen.getByRole('button', { name: '发送' })).toBeEnabled();
 });
 
 it('keeps pendingCreate selection and replays the same operationId when create() fails with unknown network error', async () => {
@@ -490,14 +485,13 @@ it('keeps pendingCreate selection and replays the same operationId when create()
   view.rerender(<AgentConversation layout="page" agent={makeAgent()} />);
 
   await waitFor(() => expect(screen.getByRole('button', { name: '核实并重试' })).toBeEnabled());
-  expect(textbox).toHaveAttribute('readonly');
+  expect(screen.getByRole('textbox', { name: '给 Agent 发送消息' })).not.toHaveAttribute('readonly');
   expect(screen.getByRole('button', { name: '选择会话模型' })).toHaveTextContent('深度思考模型');
-  expect(screen.getByRole('button', { name: '选择会话模型' })).toBeDisabled();
 
-  const savedRaw = localStorage.getItem(
-    `dontskb:personal-agent-draft:v2:${JSON.stringify(['http://localhost:5174', 'owner', '__new__'])}`,
+  const pendingKey = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index)).find(key =>
+    key?.startsWith('dontskb:personal-agent-pending-message:v1:'),
   );
-  const firstOpId = (JSON.parse(savedRaw!) as { operationId: string }).operationId;
+  const firstOpId = (JSON.parse(localStorage.getItem(pendingKey!)!) as { operationId: string }).operationId;
 
   fireEvent.click(screen.getByRole('button', { name: '核实并重试' }));
   await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
@@ -585,4 +579,225 @@ it('uses generous bottom clearance and >140px threshold before showing the jump-
   log.scrollTop = 500;
   fireEvent.scroll(log);
   expect(screen.getByRole('button', { name: '回到最新' })).toBeVisible();
+});
+
+it('shows one bubble through a slow send, message event and task event without merging equal operations', async () => {
+  let finish!: (value: boolean) => void;
+  const send = vi.fn(
+    (_operationId: string, ..._args: unknown[]) =>
+      new Promise<boolean>(resolve => {
+        finish = resolve;
+      }),
+  );
+  const base = {
+    owner: 'owner',
+    origin: 'https://fixture.test',
+    conversationId: 'c',
+    busy: false,
+    snapshot: { conversation: { id: 'c' }, tasks: [], messages: [] },
+    catalog: {
+      data: {
+        revision: 1,
+        defaultSource: 'personal',
+        defaultProfileId: 'm',
+        items: [{ id: 'm', name: 'M', enabled: true, archived: false }],
+      },
+    },
+    conversationModel: { data: null },
+    send,
+    chooseModel: vi.fn(),
+  };
+  const view = render(<AgentConversation agent={base as unknown as ReturnType<typeof usePersonalAgent>} />);
+  fireEvent.change(screen.getByRole('textbox', { name: '给 Agent 发送消息' }), { target: { value: '相同的文字' } });
+  fireEvent.click(screen.getByRole('button', { name: '发送' }));
+  expect(screen.getAllByText('相同的文字')).toHaveLength(1);
+  fireEvent.change(screen.getByRole('textbox', { name: '给 Agent 发送消息' }), { target: { value: '下一条草稿' } });
+  const operationId = send.mock.calls[0]![0] as string;
+  const message = {
+    id: 'message-1',
+    operationId,
+    conversationId: 'c',
+    role: 'user',
+    kind: 'user_input',
+    content: '相同的文字',
+    references: [],
+    createdAt: new Date().toISOString(),
+  };
+  const snapshot = { conversation: { id: 'c' }, tasks: [], messages: [message] };
+  view.rerender(<AgentConversation agent={{ ...base, snapshot } as unknown as ReturnType<typeof usePersonalAgent>} />);
+  expect(screen.getAllByText('相同的文字')).toHaveLength(1);
+  view.rerender(
+    <AgentConversation
+      agent={
+        {
+          ...base,
+          snapshot: { ...snapshot, messages: [{ ...message, linkedTaskId: 'task-1' }] },
+        } as unknown as ReturnType<typeof usePersonalAgent>
+      }
+    />,
+  );
+  expect(screen.getAllByText('相同的文字')).toHaveLength(1);
+  const task = {
+    id: 'task-1',
+    triggerMessageId: 'message-1',
+    goal: '相同的文字',
+    status: 'queued',
+    createdAt: new Date().toISOString(),
+  };
+  view.rerender(
+    <AgentConversation
+      agent={{ ...base, snapshot: { ...snapshot, tasks: [task] } } as unknown as ReturnType<typeof usePersonalAgent>}
+    />,
+  );
+  expect(screen.getAllByText('相同的文字')).toHaveLength(1);
+  expect(screen.getByRole('textbox', { name: '给 Agent 发送消息' })).toHaveValue('下一条草稿');
+  const second = { ...message, id: 'message-2', operationId: 'different-operation' };
+  view.rerender(
+    <AgentConversation
+      agent={
+        { ...base, snapshot: { ...snapshot, tasks: [task], messages: [message, second] } } as unknown as ReturnType<
+          typeof usePersonalAgent
+        >
+      }
+    />,
+  );
+  expect(screen.getAllByText('相同的文字')).toHaveLength(2);
+  await act(async () => finish(true));
+});
+
+it('recovers an uncertain send only in its own account and retries its original operation', async () => {
+  const send = vi.fn((_operationId: string, ..._args: unknown[]) => Promise.resolve(false));
+  const base = {
+    owner: 'account-a',
+    origin: 'https://fixture.test',
+    conversationId: 'scope-c',
+    busy: false,
+    snapshot: { conversation: { id: 'scope-c' }, tasks: [], messages: [] },
+    catalog: {
+      data: {
+        revision: 1,
+        defaultSource: 'personal',
+        defaultProfileId: 'm',
+        items: [{ id: 'm', name: 'M', enabled: true, archived: false }],
+      },
+    },
+    conversationModel: { data: null },
+    send,
+    chooseModel: vi.fn(),
+  };
+  const view = render(<AgentConversation agent={base as unknown as ReturnType<typeof usePersonalAgent>} />);
+  fireEvent.change(screen.getByRole('textbox', { name: '给 Agent 发送消息' }), { target: { value: '需要核实' } });
+  fireEvent.click(screen.getByRole('button', { name: '发送' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: '核实并重试' })).toBeVisible());
+  const operationId = send.mock.calls[0]![0];
+  view.rerender(
+    <AgentConversation agent={{ ...base, owner: 'account-b' } as unknown as ReturnType<typeof usePersonalAgent>} />,
+  );
+  expect(screen.queryByText('需要核实')).not.toBeInTheDocument();
+  view.unmount();
+  render(<AgentConversation agent={base as unknown as ReturnType<typeof usePersonalAgent>} />);
+  expect(screen.getByText('需要核实')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '核实并重试' }));
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  expect(send.mock.calls[1]![0]).toBe(operationId);
+});
+
+it('stages two separate operations while the first HTTP request is delayed', async () => {
+  const replies: ((value: boolean) => void)[] = [];
+  const send = vi.fn(
+    (_operationId: string, ..._args: unknown[]) =>
+      new Promise<boolean>(resolve => {
+        replies.push(resolve);
+      }),
+  );
+  const agent = {
+    owner: 'owner',
+    origin: 'https://fixture.test',
+    conversationId: 'c',
+    busy: true,
+    snapshot: { conversation: { id: 'c' }, tasks: [], messages: [] },
+    catalog: {
+      data: {
+        revision: 1,
+        defaultSource: 'personal',
+        defaultProfileId: 'm',
+        items: [{ id: 'm', name: 'M', enabled: true, archived: false }],
+      },
+    },
+    conversationModel: { data: null },
+    send,
+    chooseModel: vi.fn(),
+  };
+  const view = render(
+    <AgentConversation agent={{ ...agent, busy: false } as unknown as ReturnType<typeof usePersonalAgent>} />,
+  );
+  const input = screen.getByRole('textbox', { name: '给 Agent 发送消息' });
+  fireEvent.change(input, { target: { value: '第一条' } });
+  fireEvent.click(screen.getByRole('button', { name: '发送' }));
+  view.rerender(<AgentConversation agent={agent as unknown as ReturnType<typeof usePersonalAgent>} />);
+  fireEvent.change(screen.getByRole('textbox', { name: '给 Agent 发送消息' }), { target: { value: '第二条' } });
+  fireEvent.click(screen.getByRole('button', { name: '发送' }));
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send.mock.calls[0]![0]).not.toBe(send.mock.calls[1]![0]);
+  expect(screen.getByText('第一条')).toBeVisible();
+  expect(screen.getByText('第二条')).toBeVisible();
+  await act(async () => {
+    replies.forEach(resolve => resolve(true));
+  });
+});
+
+it('lazily reads each outbox scope and reloads inactive scopes changed in another tab', () => {
+  const agent = {
+    owner: 'owner',
+    origin: 'https://fixture.test',
+    conversationId: 'a',
+    busy: false,
+    snapshot: { conversation: { id: 'a' }, tasks: [], messages: [] },
+    catalog: {
+      data: {
+        revision: 1,
+        defaultSource: 'personal',
+        defaultProfileId: 'm',
+        items: [{ id: 'm', name: 'M', enabled: true, archived: false }],
+      },
+    },
+    conversationModel: { data: null },
+    send: vi.fn(),
+    chooseModel: vi.fn(),
+  };
+  const keySpy = vi.spyOn(Storage.prototype, 'key');
+  const view = render(<AgentConversation agent={agent as unknown as ReturnType<typeof usePersonalAgent>} />);
+  keySpy.mockClear();
+  view.rerender(
+    <AgentConversation
+      agent={{ ...agent, snapshot: { ...agent.snapshot } } as unknown as ReturnType<typeof usePersonalAgent>}
+    />,
+  );
+  expect(keySpy).not.toHaveBeenCalled();
+  view.rerender(
+    <AgentConversation
+      agent={
+        {
+          ...agent,
+          conversationId: 'b',
+          snapshot: { ...agent.snapshot, conversation: { id: 'b' } },
+        } as unknown as ReturnType<typeof usePersonalAgent>
+      }
+    />,
+  );
+  const scope = JSON.stringify([agent.origin, agent.owner, 'a']);
+  const key = 'dontskb:personal-agent-pending-message:v1:' + JSON.stringify([scope, 'another-tab']);
+  localStorage.setItem(
+    key,
+    JSON.stringify({
+      operationId: 'another-tab',
+      content: '另一个标签的消息',
+      status: 'unconfirmed',
+      createdAt: '2026-01-01T00:00:00Z',
+    }),
+  );
+  act(() => window.dispatchEvent(new StorageEvent('storage', { key, storageArea: localStorage })));
+  view.rerender(<AgentConversation agent={agent as unknown as ReturnType<typeof usePersonalAgent>} />);
+  expect(screen.getByText('另一个标签的消息')).toBeVisible();
+  keySpy.mockRestore();
 });

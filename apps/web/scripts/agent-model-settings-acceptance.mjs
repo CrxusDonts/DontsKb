@@ -215,39 +215,92 @@ try {
     .getByRole('button', { name: '新对话', exact: true })
     .first()
     .click();
-  await page.getByRole('textbox', { name: '给 Agent 发送消息' }).fill('MODEL_SETTINGS_UI: 请简短回答。');
+  const messageText = 'MODEL_SETTINGS_UI: 请简短回答。';
+  let releaseCreate;
+  let createSeen;
+  const createStarted = new Promise(resolve => {
+    createSeen = resolve;
+  });
+  const createGate = new Promise(resolve => {
+    releaseCreate = resolve;
+  });
+  await page.route('**/api/v1/agent/conversations', async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    createSeen();
+    await createGate;
+    await route.continue();
+  });
+  let releaseReply;
+  let replySeen;
+  const replyStarted = new Promise(resolve => {
+    replySeen = resolve;
+  });
+  const replyGate = new Promise(resolve => {
+    releaseReply = resolve;
+  });
+  const sentOperations = [];
+  await page.route('**/api/v1/agent/conversations/*/messages', async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const operationId = route.request().postDataJSON().operationId;
+    sentOperations.push(operationId);
+    const response = await route.fetch();
+    replySeen(operationId);
+    await replyGate;
+    await route.fulfill({ response });
+  });
+  await page.getByRole('textbox', { name: '给 Agent 发送消息' }).fill(messageText);
   const sent = page.waitForResponse(
     response =>
       response.request().method() === 'POST' &&
       /\/conversations\/[^/]+\/messages$/.test(new URL(response.url()).pathname),
   );
-  await page.getByRole('button', { name: '发送', exact: true }).click();
+  await page.getByRole('textbox', { name: '给 Agent 发送消息' }).press('Enter');
+  await createStarted;
+  const log = page.getByRole('log', { name: 'Agent 对话' });
+  await expect(log.getByText(messageText, { exact: true })).toHaveCount(1);
+  await expect(page.getByRole('textbox', { name: '给 Agent 发送消息' })).toBeFocused();
+  await page.keyboard.type('next draft');
+  releaseCreate();
+  const firstOperation = await replyStarted;
+  await expect(log.locator(`[data-row-key="${firstOperation}"]`)).toHaveCount(0);
+  await expect(log.getByText(messageText, { exact: true })).toHaveCount(1);
+  await expect(page.getByRole('textbox', { name: '给 Agent 发送消息' })).toHaveValue('next draft');
+  await expect(page.getByRole('textbox', { name: '给 Agent 发送消息' })).toBeFocused();
+  await page.keyboard.type(' plus');
+  await page.keyboard.press('Enter');
+  await expect(log.getByText('next draft plus', { exact: true })).toHaveCount(1);
+  await page.keyboard.type('third draft');
+  releaseReply();
   const accepted = (await (await sent).json()).data;
+  assert.ok(accepted.userMessage?.id);
+  await expect.poll(() => sentOperations.length).toBe(2);
+  assert.notEqual(sentOperations[0], sentOperations[1]);
   await expect.poll(() => new URL(page.url()).searchParams.get('c')).toBeTruthy();
   const conversation = new URL(page.url()).searchParams.get('c');
-  if (accepted.task) {
-    assert.equal(accepted.task.modelId, editedProfileId);
-    await expect(page.getByRole('log').locator(`[data-row-key="${accepted.task.id}"]`)).toHaveAttribute(
-      'data-state',
-      'completed',
+  await expect(log.getByText(messageText, { exact: true })).toHaveCount(1);
+  await expect(page.getByRole('textbox', { name: '给 Agent 发送消息' })).toHaveValue('third draft');
+  let snapshot;
+  await expect
+    .poll(
+      async () => {
+        snapshot = await call(page, `conversations/${conversation}/snapshot`);
+        return (
+          snapshot.tasks.some(
+            task =>
+              task.triggerMessageId === accepted.userMessage.id &&
+              task.modelId === editedProfileId &&
+              task.status === 'completed',
+          ) ||
+          snapshot.messages.some(message => message.role === 'assistant' && message.usage?.modelId === editedProfileId)
+        );
+      },
       { timeout: 45000 },
-    );
-  } else {
-    assert.ok(accepted.assistantMessage, 'Expected a direct assistant response');
-    assert.equal(accepted.assistantMessage.usage?.modelId, editedProfileId);
-  }
-  const snapshot = await call(page, `conversations/${conversation}/snapshot`);
-  if (accepted.task) {
-    assert.equal(snapshot.tasks.find(task => task.id === accepted.task.id)?.modelId, editedProfileId);
-  } else {
-    assert.equal(
-      snapshot.messages.find(message => message.id === accepted.assistantMessage.id)?.usage?.modelId,
-      editedProfileId,
-    );
-  }
+    )
+    .toBe(true);
+  await expect(log.getByText(messageText, { exact: true })).toHaveCount(1);
   assert.ok(!JSON.stringify(snapshot).includes('synthetic-ui-key'));
   checks.push(
-    'provider and model save; lost-response replay preserves operation ID; key absent from local storage and task snapshot; light/dark narrow screen; concurrent update and offline reload preserve model draft until successful reload; next synthetic Responses task uses selected model',
+    'provider and model save; lost-response replay preserves operation ID; key absent from local storage and task snapshot; light/dark narrow screen; concurrent update and offline reload preserve model draft until successful reload; slow new conversation and SSE before HTTP receipt show one message and preserve next draft; next synthetic Responses task uses selected model',
   );
   assert.deepEqual(errors, []);
   await writeFile(

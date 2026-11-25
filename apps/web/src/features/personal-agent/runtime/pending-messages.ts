@@ -1,0 +1,76 @@
+import type { AgentDraft, SendOptions } from '../composer/agent-draft-storage';
+
+export interface PendingMessage {
+  operationId: string;
+  content: string;
+  options?: SendOptions | undefined;
+  draft?: AgentDraft | undefined;
+  status: 'sending' | 'unconfirmed' | 'rejected' | 'accepted';
+  createdAt: string;
+}
+
+const prefix = 'dontskb:personal-agent-pending-message:v1:';
+function key(scope: string, operationId: string) {
+  return prefix + JSON.stringify([scope, operationId]);
+}
+export function readPendingMessages(scope: string): PendingMessage[] {
+  const entries: PendingMessage[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const name = localStorage.key(i);
+      if (!name?.startsWith(prefix)) continue;
+      try {
+        const parsed = JSON.parse(name.slice(prefix.length)) as unknown;
+        if (!Array.isArray(parsed) || parsed[0] !== scope || typeof parsed[1] !== 'string') continue;
+        const item: unknown = JSON.parse(localStorage.getItem(name) ?? 'null');
+        if (
+          typeof item !== 'object' ||
+          item === null ||
+          !('operationId' in item) ||
+          item.operationId !== parsed[1] ||
+          !('content' in item) ||
+          typeof item.content !== 'string' ||
+          !('createdAt' in item) ||
+          typeof item.createdAt !== 'string' ||
+          !('status' in item) ||
+          !['sending', 'unconfirmed', 'rejected', 'accepted'].includes(String(item.status))
+        )
+          continue;
+        const pending = item as PendingMessage;
+        entries.push({ ...pending, status: pending.status === 'sending' ? 'unconfirmed' : pending.status });
+      } catch {
+        /* A damaged record must not hide other pending messages. */
+      }
+    }
+  } catch {
+    /* Preserve unreadable records instead of removing them. */
+  }
+  return entries.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+export function writePendingMessage(scope: string, entry: PendingMessage): void {
+  localStorage.setItem(key(scope, entry.operationId), JSON.stringify(entry));
+}
+export function removePendingMessage(scope: string, operationId: string): void {
+  localStorage.removeItem(key(scope, operationId));
+}
+export function pendingStorageScope(name: string): string | null {
+  if (!name.startsWith(prefix)) return null;
+  try {
+    const value: unknown = JSON.parse(name.slice(prefix.length));
+    return Array.isArray(value) && typeof value[0] === 'string' ? value[0] : null;
+  } catch {
+    return null;
+  }
+}
+
+const requestPrefix = 'dontskb:personal-agent-frozen-request:v1:';
+export function readFrozenRequest(scope: string, operationId: string): unknown {
+  const raw = localStorage.getItem(requestPrefix + JSON.stringify([scope, operationId]));
+  return raw === null ? null : JSON.parse(raw);
+}
+export function writeFrozenRequest(scope: string, operationId: string, body: unknown): void {
+  localStorage.setItem(requestPrefix + JSON.stringify([scope, operationId]), JSON.stringify(body));
+}
+export function clearFrozenRequest(scope: string, operationId: string): void {
+  localStorage.removeItem(requestPrefix + JSON.stringify([scope, operationId]));
+}

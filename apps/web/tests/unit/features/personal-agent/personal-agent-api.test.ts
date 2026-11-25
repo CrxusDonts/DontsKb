@@ -23,6 +23,7 @@ it('posts unified conversation messages with typed WorkRefs and queries conversa
   });
   expect(POST).toHaveBeenCalledWith('/api/v1/agent/conversations/{id}/messages', {
     params: { path: { id: 'c' } },
+    headers: { Prefer: 'respond-async' },
     body: {
       operationId: 'operation',
       content: '修改文章',

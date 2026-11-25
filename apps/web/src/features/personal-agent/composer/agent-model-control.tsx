@@ -60,6 +60,7 @@ export interface AgentModelChoice {
   selectedId?: string | undefined;
   onChoose: (id: string) => Promise<unknown>;
   pending: boolean;
+  loading?: boolean | undefined;
   error?: string | null | undefined;
   unresolved?: boolean | undefined;
   onRetry?: (() => Promise<unknown>) | undefined;
@@ -87,7 +88,7 @@ export function AgentModelControl({
           title={choice.label}
           aria-busy={choice.pending || undefined}
           aria-describedby={choice.error && !choice.pending ? `${labelId} ${errorId}` : labelId}
-          disabled={choice.pending || disabled}
+          disabled={choice.loading || disabled}
           className="h-7 min-w-0 max-w-full shrink gap-1.5 rounded-kb-menu-item border border-kb-line bg-kb-sidebar px-2.5 text-xs font-normal text-kb-fg-muted hover:border-kb-line-strong hover:bg-kb-hover hover:text-kb-fg"
         >
           {choice.pending && <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />}

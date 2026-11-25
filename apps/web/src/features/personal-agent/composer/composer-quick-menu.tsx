@@ -1,22 +1,9 @@
 import { cn } from '@dontskb/ui/kit/cn';
-import { QueryClientContext } from '@tanstack/react-query';
 import { Check, FileText, Inbox, LoaderCircle, Sparkles } from 'lucide-react';
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { type AgentSkillSummary, type AgentSkillsApi, agentSkillsQueryKey } from '../skills/agent-skills-api';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { AgentSkillSummary } from '../skills/agent-skills-api';
 import { MAX_SELECTED_SKILLS } from '../skills/skill-frontmatter';
 import type { SearchAttachments } from './attachment-picker';
-
-const skillsApiIds = new WeakMap<AgentSkillsApi, number>();
-let nextSkillsApiId = 1;
-
-function getSkillsApiId(api: AgentSkillsApi): number {
-  let id = skillsApiIds.get(api);
-  if (!id) {
-    id = nextSkillsApiId++;
-    skillsApiIds.set(api, id);
-  }
-  return id;
-}
 
 export interface QuickMenuTrigger {
   mode: 'mention' | 'skill';
@@ -115,7 +102,9 @@ export function useComposerQuickMenu({
   trigger,
   onSearch,
   onSearchCaptures,
-  skillsApi,
+  skills,
+  skillsLoading,
+  skillsError,
   attachedPageIds,
   attachedCaptureIds,
   attachedSkillIds,
@@ -123,7 +112,9 @@ export function useComposerQuickMenu({
   trigger: QuickMenuTrigger | null;
   onSearch?: SearchAttachments | undefined;
   onSearchCaptures?: SearchAttachments | undefined;
-  skillsApi?: AgentSkillsApi | undefined;
+  skills: AgentSkillSummary[] | undefined;
+  skillsLoading: boolean;
+  skillsError: boolean;
   attachedPageIds: ReadonlySet<string>;
   attachedCaptureIds: ReadonlySet<string>;
   attachedSkillIds: ReadonlySet<string>;
@@ -136,28 +127,8 @@ export function useComposerQuickMenu({
   const [mentionLoading, setMentionLoading] = useState(false);
   const [mentionError, setMentionError] = useState(false);
 
-  const queryClient = useContext(QueryClientContext);
-  const [skillsCache, setSkillsCache] = useState<{ api: AgentSkillsApi; items: AgentSkillSummary[] } | null>(null);
-  const [skillsLoading, setSkillsLoading] = useState(false);
-  const [skillsError, setSkillsError] = useState(false);
-  const [skillsCacheRevision, setSkillsCacheRevision] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
   const prevOpenMode = useRef<QuickMenuTrigger['mode'] | null>(null);
-
-  useEffect(() => {
-    if (!queryClient) return;
-    return queryClient.getQueryCache().subscribe(event => {
-      const key = event.query.queryKey;
-      if (key[0] !== agentSkillsQueryKey[0] || key[1] !== agentSkillsQueryKey[1]) return;
-      if (
-        event.type === 'removed' ||
-        (event.type === 'updated' && (event.action.type === 'invalidate' || event.query.state.isInvalidated))
-      ) {
-        setSkillsCache(null);
-        setSkillsCacheRevision(value => value + 1);
-      }
-    });
-  }, [queryClient]);
 
   const mode = trigger?.mode ?? null;
   const query = trigger?.query ?? '';
@@ -199,67 +170,6 @@ export function useComposerQuickMenu({
   }, [mode, query, onSearch, onSearchCaptures]);
 
   useEffect(() => {
-    if (mode !== 'skill' || !skillsApi) {
-      setSkillsLoading(false);
-      setSkillsError(false);
-      return;
-    }
-    const queryKey = [...agentSkillsQueryKey, getSkillsApiId(skillsApi)] as const;
-    if (queryClient) {
-      const cached = queryClient.getQueryData<AgentSkillSummary[]>(queryKey);
-      const state = queryClient.getQueryState(queryKey);
-      if (cached && state && !state.isInvalidated && Date.now() - state.dataUpdatedAt < 30_000) {
-        setSkillsCache({ api: skillsApi, items: cached });
-        setSkillsLoading(false);
-        setSkillsError(false);
-        return;
-      }
-      const controller = new AbortController();
-      setSkillsLoading(true);
-      setSkillsError(false);
-      void skillsApi
-        .list(undefined, controller.signal)
-        .then(items => {
-          if (!controller.signal.aborted) {
-            queryClient.setQueryData(queryKey, items);
-            setSkillsCache({ api: skillsApi, items });
-          }
-        })
-        .catch(() => {
-          if (!controller.signal.aborted) setSkillsError(true);
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) setSkillsLoading(false);
-        });
-      return () => {
-        controller.abort();
-      };
-    }
-    if (skillsCache?.api === skillsApi) {
-      setSkillsLoading(false);
-      setSkillsError(false);
-      return;
-    }
-    const controller = new AbortController();
-    setSkillsLoading(true);
-    setSkillsError(false);
-    void skillsApi
-      .list(undefined, controller.signal)
-      .then(items => {
-        if (!controller.signal.aborted) {
-          setSkillsCache({ api: skillsApi, items });
-        }
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setSkillsError(true);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setSkillsLoading(false);
-      });
-    return () => controller.abort();
-  }, [mode, skillsApi, skillsCache, queryClient, skillsCacheRevision]);
-
-  useEffect(() => {
     prevOpenMode.current = mode;
   }, [mode]);
 
@@ -284,8 +194,7 @@ export function useComposerQuickMenu({
       ];
     }
     if (mode === 'skill') {
-      const list = skillsCache && skillsCache.api === skillsApi ? skillsCache.items : [];
-      return list
+      return (skills ?? [])
         .map((skill, index) => ({ skill, score: scoreSkillMatch(skill, query), index }))
         .filter(entry => entry.score > 0)
         .sort((a, b) => b.score - a.score || a.index - b.index)
@@ -299,7 +208,7 @@ export function useComposerQuickMenu({
         }));
     }
     return [];
-  }, [mode, mentionResult, skillsCache, skillsApi, query, attachedPageIds, attachedCaptureIds, attachedSkillIds]);
+  }, [mode, mentionResult, skills, query, attachedPageIds, attachedCaptureIds, attachedSkillIds]);
 
   useEffect(() => {
     setActiveIndex(0);

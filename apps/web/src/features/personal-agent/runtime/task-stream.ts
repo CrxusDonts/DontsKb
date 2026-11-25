@@ -382,3 +382,25 @@ export function retainActivity(fresh: TaskSnapshot, previous: TaskSnapshot | nul
   });
   return changed ? { ...fresh, tasks } : fresh;
 }
+
+/** Overlay acknowledged writes without advancing the event cursor or replacing newer stream state. */
+export function mergeMessageReceipt(
+  snapshot: TaskSnapshot,
+  receipt: BackendComponents['schemas']['AgentMessageAccepted'],
+): TaskSnapshot {
+  if (receipt.userMessage.conversationId !== snapshot.conversation.id) return snapshot;
+  let messages = snapshot.messages ?? [];
+  for (const incoming of [receipt.userMessage, receipt.assistantMessage]) {
+    if (!incoming) continue;
+    const current = messages.find(message => message.id === incoming.id);
+    if (!current) messages = [...messages, incoming];
+    else if (!current.linkedTaskId && incoming.linkedTaskId) {
+      const linkedTaskId = incoming.linkedTaskId;
+      messages = messages.map(message => (message.id === incoming.id ? { ...message, linkedTaskId } : message));
+    }
+  }
+  const task = receipt.task;
+  const tasks =
+    task && !snapshot.tasks.some(current => current.id === task.id) ? [...snapshot.tasks, task] : snapshot.tasks;
+  return messages === snapshot.messages && tasks === snapshot.tasks ? snapshot : { ...snapshot, messages, tasks };
+}

@@ -167,15 +167,17 @@ E2E_BASE_URL=http://localhost:5174 corepack pnpm exec playwright test tests/e2e/
 
 旧 Nest/Pi 执行与迁移已从当前源码退役；历史记录仅通过 Git 查看，不是启动或恢复入口。见 [客户端与后端边界](client-backend-boundary.md)。
 
+普通对话发送后立即显示自己的消息。客户端用操作 ID 将本地回显、HTTP 回执与服务端事件合并；连续发送相同文本仍是两条独立消息。自然语言请求可用 `Prefer: respond-async` 在用户消息入库后取得 HTTP 202，后台生成的结果可通过事件流或刷新会话查看。
+
 ## 模型服务设置
 
 在「设置 → 模型服务」添加服务商，可选 OpenAI Responses 或 Google Gemini。每个服务商保存一份基础地址和密钥，其下的模型分别设置标识、显示名、图片能力和输出限额。可以添加多个相同协议的服务商。同一模型名在不同服务商下可独立选择。默认模型用于新会话，归档默认模型时须选择替代模型。更换服务商的端点或协议需要重新填写密钥。
 
-账号默认只用于新会话。已有会话通过输入区显式选择模型，服务端以选择revision确认；已经派发的请求保留原绑定，后续未派发请求、排队任务、审批后生成和继续处理使用最新已确认选择。切换不修改目标revision、原提案、业务回执或本轮用量。页面根据实际在途绑定表达待下次生效，不把浏览器本地选择当作保存成功。
+账号默认只用于新会话。已有会话通过输入区显式选择模型，服务端以选择revision确认；普通消息受理时固定本轮回复所用的模型，即使紧接着切换模型，这条消息仍用发送时的选择。已有任务按各次请求派发时确认的选择执行，审批后生成和继续任务也遵循此规则。切换不修改目标revision、原提案、业务回执或本轮用量。页面根据实际在途绑定表达待下次生效，不把浏览器本地选择当作保存成功。
 
 会话输入框显示当前模型的名称。展开菜单后按服务商分组，同一服务商下的同名模型会显示区分信息。
 
-未初始化选择的空会话显示账号默认模型；显式清除的选择不回退默认。读取与切换在选择器内显示 spinner，切换期间保留输入并暂停新消息提交。网络失败或回执缺失只沿原操作和参数自动核实一次，恢复页面的未决操作同样核实；仍失败时在选择器内标出“切换失败”，通过菜单重试原操作。当前项带勾选标记，普通 pending 不生成独立警告横幅。连续点击不会并发提交模型切换，迟到读取仍不能覆盖更高修订。
+未初始化选择的空会话显示账号默认模型；显式清除的选择不回退默认。选择后立即显示目标模型。保存期间可以继续选模型、发送消息和编写下一条草稿。客户端按用户操作的顺序提交切换和消息，消息携带对应的模型选择修订。网络失败或回执缺失只沿原操作和参数自动核实一次，恢复页面的未决操作同样核实；仍失败时在选择器内标出“切换失败”，通过菜单重试原操作。当前项带勾选标记，普通 pending 不生成独立警告横幅。连续点击不会并发提交模型切换，迟到读取仍不能覆盖更高修订。
 
 配置写入采用操作UUID与配置/目录revision，未知结果保留原操作和参数；不同操作分别保存不含Key的恢复记录。刷新后需重新输入原Key才可核实带Key的未决保存。明确冲突保留输入，明确不可用的初选允许重新选择，未知结果及operation_conflict不会丢掉原操作。新会话可原子提交initialModelSelection，任务提交携带expectedSelectionRevision；过期配置拒绝后保留草稿。保存配置不代表已验证提供方连接。
 
@@ -196,6 +198,8 @@ E2E_BASE_URL=http://localhost:5174 corepack pnpm exec playwright test tests/e2e/
 ## 标准 Agent Skills 与按需 E2B 代码沙箱
 
 旧的「代码作品 / 个人代码技能（CodeArtifact / CodeSkill）」全链路已彻底退役；系统统一采用标准 **Agent Skills（`SKILL.md` + 附带 `references/*` / `scripts/*`）** 体系，由 `HarnessSkillMiddleware` 与 `load_skill_through_path` 驱动，**普通对话与 E2B 沙箱任务均可直接装配使用**：
+
+输入区预取当前账号的技能目录，技能按钮和 `/` 菜单共享结果。搜索、勾选和移除在本地立即生效。
 
 - **内置只读技能**：由 `BuiltInSkillCatalog` 显式清单加载（`builtin:knowledge-synthesis`、`builtin:data-analysis-chart`、`builtin:technical-writing`），支持按账号开关启用偏好（`agent_skill_preferences`），不可编辑或删除，用户技能不可与其重名。
 - **我的技能管理**（「设置 → Agent → 技能」）：支持表单模式 / 原始 `SKILL.md` 模式切换与附带文件筛选管理；支持直接粘贴 GitHub 仓库链接（仓库根地址、`owner/repo` 简写、`/tree/` 与 `/blob/` 路径）经 `POST /api/v1/agent/skills/inspect-url` 扫描预览后再一键/批量安装完整技能目录（通过 `codeload.github.com` 归档抓取，自动发现 `skills/*`、`.claude/skills/*`、`.agents/skills/*` 等目录并保留全部附带文本与脚本，自动忽略二进制/非文本文件；复用 `McpEndpointPolicy` 防 SSRF，禁止私网、重定向与代理）；也支持本地 `.md`（≤ 512 KiB）/ `.zip`（≤ 6 MiB，兼容 GitHub Download ZIP）上传。单账号最多 50 个自定义技能、简介 ≤ 2048 字符、单技能最多 500 个附带文件、单文件 ≤ 512 KiB、总计 ≤ 10 MiB（远程归档抓取上限 32 MiB），更新采用 `baseRevision` 乐观锁。存储结构经 [V2 增量迁移](../backend/backend-app/src/main/resources/db/migration/V2__agent_skill_r2_bundle.sql) 由旧内联 `files_json` 拆分为轻量 `file_manifest`（≤ 256 KiB）与私有 R2/S3 `bundle.zip` 资产（`bundle_asset_id`/`bundle_sha256`/`bundle_size`，≤ 6 MiB；`AssetSkillBundleStore` 附带 32 MiB / 64 条目有界进程内 LRU 缓存），列表、任务冻结与读取 `SKILL.md`/`list()` 不触发对象存储读取。

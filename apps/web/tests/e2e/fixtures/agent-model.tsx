@@ -35,6 +35,9 @@ let choice: Schemas['AgentConversationModel'] | null = null;
 let mode: Mode = 'normal';
 let release: (() => void) | undefined;
 let notify = () => {};
+const messages: Schemas['AgentPostMessageRequest'][] = [];
+let skillRequests = 0;
+let releaseSkills: (() => void) | undefined;
 const requests: Schemas['AgentConversationModelMutation'][] = [];
 const receipts = new Map<string, Schemas['AgentConversationModel']>();
 function response(data: unknown, status = 200, code = 'success') {
@@ -81,6 +84,49 @@ const transport: typeof fetch = async (input, init) => {
       nextCursor: null,
     });
   if (path === '/api/v1/agent/conversations') return response([]);
+  if (path.endsWith('/skills')) {
+    skillRequests += 1;
+    notify();
+    if (new URLSearchParams(location.search).has('holdSkills')) {
+      await new Promise<void>(resolve => {
+        releaseSkills = resolve;
+      });
+    }
+    return response([
+      {
+        id: 'skill-a',
+        name: 'weekly-report',
+        description: '周报',
+        enabled: true,
+        builtin: false,
+        sourceKind: 'manual',
+        revision: 1,
+        fileCount: 0,
+        files: [],
+      },
+    ]);
+  }
+  if (path.endsWith('/messages') && request.method === 'POST') {
+    const body = (await request.json()) as Schemas['AgentPostMessageRequest'];
+    messages.push(body);
+    notify();
+    return response(
+      {
+        sequence: 2,
+        resolution: 'queued',
+        userMessage: {
+          id: 'message-1',
+          operationId: body.operationId,
+          role: 'user',
+          content: body.content,
+          conversationId: 'fixture-conversation',
+          turnStatus: 'queued',
+          createdAt: new Date().toISOString(),
+        },
+      },
+      202,
+    );
+  }
   if (path.endsWith('/model')) {
     if (request.method === 'GET') return response(choice);
     const body = (await request.json()) as Schemas['AgentConversationModelMutation'];
@@ -106,6 +152,8 @@ const transport: typeof fetch = async (input, init) => {
     return response({
       conversation: { id: path.split('/conversations/')[1]?.split('/')[0], title: '新对话' },
       sequence: 1,
+      messages: [],
+      references: [],
       tasks: [],
     });
   if (path.endsWith('/events'))
@@ -169,6 +217,12 @@ function Fixture() {
         <button type="button" onClick={() => release?.()}>
           完成延迟响应
         </button>
+        <button type="button" onClick={() => releaseSkills?.()}>
+          完成技能目录读取
+        </button>
+        <output aria-label="技能请求次数">{skillRequests}</output>
+        <output aria-label="消息请求次数">{messages.length}</output>
+        <output aria-label="消息绑定的模型修订">{messages.at(-1)?.expectedSelectionRevision}</output>
         <output aria-label="切换请求次数">{requests.length}</output>
         <output aria-label="末两次请求相同">{same ? '相同' : '不同'}</output>
         <span>无真实模型或业务写入</span>

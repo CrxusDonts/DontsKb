@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyTaskEvent,
+  mergeMessageReceipt,
   parseTaskEvents,
   retainActivity,
   type TaskEvent,
@@ -537,4 +538,32 @@ it('accepts schemaVersion=2 standalone conversation message events with null tas
       /* consume */
     }
   }).rejects.toThrow(TaskResyncRequired);
+});
+
+it.each(['completed', 'failed'] as const)('does not overwrite %s user state with a late queued receipt', status => {
+  const message = {
+    id: 'm',
+    conversationId: 'c',
+    role: 'user' as const,
+    kind: 'user_input' as const,
+    content: '消息',
+    references: [],
+    createdAt: '2026-01-01T00:00:00Z',
+    operationId: 'op',
+    turnStatus: status,
+  };
+  const snapshot = {
+    conversation: { id: 'c' },
+    sequence: 4,
+    messages: [message],
+    tasks: [],
+  } as unknown as TaskSnapshot;
+  const receipt = {
+    resolution: 'queued',
+    sequence: 2,
+    userMessage: { ...message, turnStatus: 'queued' },
+  } as unknown as Parameters<typeof mergeMessageReceipt>[1];
+  const merged = mergeMessageReceipt(snapshot, receipt);
+  expect((merged.messages?.[0] as typeof message).turnStatus).toBe(status);
+  expect(merged.sequence).toBe(4);
 });

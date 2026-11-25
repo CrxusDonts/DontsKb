@@ -13,7 +13,8 @@ import type { SendOptions } from '../composer/agent-composer';
 import { createPersonalAgentApi } from '../personal-agent-api';
 import { createAgentSkillsApi } from '../skills/agent-skills-api';
 import { type ActionOutcome, definitelyRejected } from './operation-outcome';
-import { applyTaskEvent, retainActivity, type TaskSnapshot, type WorkRef } from './task-stream';
+import { applyTaskEvent, mergeMessageReceipt, retainActivity, type TaskSnapshot, type WorkRef } from './task-stream';
+import { clearFrozenRequest, readFrozenRequest, writeFrozenRequest } from './pending-messages';
 
 const activeTaskStatuses = new Set(['queued', 'running', 'stopping', 'waiting_confirmation']);
 
@@ -53,6 +54,22 @@ export function usePersonalAgent(
   const [savedConversationId, select] = useState<string | null>(null);
   const conversationId = routeConversationId ?? (restoredSelectionKey === selectionKey ? savedConversationId : null);
   const [snapshot, setSnapshot] = useState<TaskSnapshot | null>(null);
+  const receiptOverlays = useRef(new Map<string, Map<string, BackendComponents['schemas']['AgentMessageAccepted']>>());
+  function applyReceiptOverlays(scope: string, fresh: TaskSnapshot): TaskSnapshot {
+    const receipts = receiptOverlays.current.get(scope);
+    if (!receipts) return fresh;
+    let merged = fresh;
+    for (const [operation, receipt] of receipts) {
+      const userSeen = fresh.messages?.some(message => message.id === receipt.userMessage.id);
+      const assistantSeen =
+        !receipt.assistantMessage || fresh.messages?.some(message => message.id === receipt.assistantMessage?.id);
+      const taskSeen = !receipt.task || fresh.tasks.some(task => task.id === receipt.task?.id);
+      if (userSeen && assistantSeen && taskSeen) receipts.delete(operation);
+      else merged = mergeMessageReceipt(merged, receipt);
+    }
+    if (receipts.size === 0) receiptOverlays.current.delete(scope);
+    return merged;
+  }
   const [snapshotScope, setSnapshotScope] = useState<string | null>(null);
   const hasActiveSnapshotTask = Boolean(
     snapshotScope === selectionKey &&
@@ -72,6 +89,7 @@ export function usePersonalAgent(
   const catalog = useQuery({
     queryKey: queryKeys.personalAgent.modelCatalog(origin, owner),
     queryFn: ({ signal }) => readAllModelCatalog(profileApi, signal),
+    staleTime: 30_000,
     enabled: !!owner,
   });
 
@@ -91,20 +109,40 @@ export function usePersonalAgent(
   });
   const [modelBusy, setModelBusy] = useState(false);
   const [modelError, setModelError] = useState<string | null>(null);
-  const modelFlight = useRef<{ generation: number } | null>(null);
+  type SelectionMutation = BackendComponents['schemas']['AgentConversationModelMutation'];
+  const modelFlight = useRef<{
+    generation: number;
+    input: SelectionMutation;
+    done: Promise<boolean>;
+  } | null>(null);
+  const writes = useRef(new Map<string, Promise<unknown>>());
+  function inOrder<T>(key: string, action: () => Promise<T>): Promise<T> {
+    const previous = writes.current.get(key);
+    const next = previous ? previous.then(action, action) : action();
+    writes.current.set(key, next);
+    const finish = () => {
+      if (writes.current.get(key) === next) writes.current.delete(key);
+    };
+    void next.then(finish, finish);
+    return next;
+  }
+  const [intentRevision, updateIntents] = useState(0);
   const lastModelRecovery = useRef<string | null>(null);
   const modelIntentKey = JSON.stringify(['dontskb:conversation-model-intent:v1', origin, owner, conversationId]);
-  type SelectionMutation = BackendComponents['schemas']['AgentConversationModelMutation'];
-  const pendingModel = listModelIntents(modelIntentKey).find(
-    (item): item is { body: SelectionMutation } =>
-      !!item &&
-      typeof item === 'object' &&
-      'body' in item &&
-      !!item.body &&
-      typeof item.body === 'object' &&
-      'operationId' in item.body &&
-      'selection' in item.body,
-  )?.body;
+  const pendingModel = useMemo(
+    () =>
+      listModelIntents(modelIntentKey).find(
+        (item): item is { body: SelectionMutation } =>
+          !!item &&
+          typeof item === 'object' &&
+          'body' in item &&
+          !!item.body &&
+          typeof item.body === 'object' &&
+          'operationId' in item.body &&
+          'selection' in item.body,
+      )?.body,
+    [modelIntentKey, intentRevision],
+  );
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -192,7 +230,7 @@ export function usePersonalAgent(
           setSnapshot(previous =>
             previous && previous.conversation.id === conversationId && previous.sequence > fresh.sequence
               ? previous
-              : retainActivity(fresh, previous),
+              : retainActivity(applyReceiptOverlays(JSON.stringify([selectionKey, conversationId]), fresh), previous),
           );
           setConnected(true);
           setError(null);
@@ -205,7 +243,7 @@ export function usePersonalAgent(
             setSnapshot(previous =>
               previous && previous.conversation.id === conversationId && previous.sequence > next.sequence
                 ? previous
-                : retainActivity(next, previous),
+                : retainActivity(applyReceiptOverlays(JSON.stringify([selectionKey, conversationId]), next), previous),
             );
           }
         } catch {
@@ -267,7 +305,7 @@ export function usePersonalAgent(
         ? await api.create(intent.operationId, intent.initialModelSelection)
         : await api.create(intent.operationId);
       if (localStorage.getItem(key) === encoded) localStorage.removeItem(key);
-      await cache.invalidateQueries({ queryKey: conversationsQueryKey });
+      void cache.invalidateQueries({ queryKey: conversationsQueryKey });
       if (!isCurrentAction()) return;
       selectConversation(conversation.id);
       return conversation.id;
@@ -302,6 +340,7 @@ export function usePersonalAgent(
     scopedErrorOwner.current = null;
     setBusy(true);
     setError(null);
+    const requestScope = JSON.stringify([origin, owner, id]);
     try {
       const targetRef = options?.targetRef;
       const contextRefs: WorkRef[] = [
@@ -343,8 +382,51 @@ export function usePersonalAgent(
               : {}),
             ...(options?.workflow ? { workflow: options.workflow } : {}),
           };
-      await api.postMessage(id, body);
-      if (isOwned() && selection.current === id) setReconnect(value => value + 1);
+      const switching = modelFlight.current;
+      const dependency = id === conversationId && switching?.generation === scopeGeneration ? switching : null;
+      if (dependency && !options?.steer && body.expectedSelectionRevision === undefined) {
+        body.expectedSelectionRevision = dependency.input.baseSelectionRevision + 1;
+      }
+      const accepted = await inOrder(JSON.stringify([selectionKey, id]), async () => {
+        if (dependency && !(await dependency.done)) {
+          throw new BackendApiError(409, 'revision_conflict', '所选模型尚未确认。');
+        }
+        if (
+          selection.current !== id ||
+          (!targetConversationId && currentScope.current.generation !== scopeGeneration)
+        ) {
+          throw new BackendApiError(409, 'revision_conflict', '会话已切换。');
+        }
+        const saved = readFrozenRequest(requestScope, operationId) as typeof body | null;
+        if (saved) {
+          const { expectedSelectionRevision: _savedRevision, ...savedInput } = saved;
+          const { expectedSelectionRevision: _currentRevision, ...currentInput } = body;
+          if (JSON.stringify(savedInput) !== JSON.stringify(currentInput)) {
+            throw new BackendApiError(409, 'operation_conflict', '该操作的输入已变化。');
+          }
+        }
+        const frozen = saved ?? body;
+        if (!saved) writeFrozenRequest(requestScope, operationId, frozen);
+        return api.postMessage(id, frozen);
+      });
+      try {
+        clearFrozenRequest(requestScope, operationId);
+      } catch {
+        /* A later retry is still safe. */
+      }
+      if (
+        accepted?.userMessage &&
+        selection.current === id &&
+        currentScope.current.key === JSON.stringify([selectionKey, id])
+      ) {
+        const overlayScope = JSON.stringify([selectionKey, id]);
+        const receipts = receiptOverlays.current.get(overlayScope) ?? new Map();
+        receipts.set(operationId, accepted);
+        receiptOverlays.current.set(overlayScope, receipts);
+        setSnapshot(previous =>
+          previous?.conversation.id === id ? mergeMessageReceipt(previous, accepted) : previous,
+        );
+      }
       void cache.invalidateQueries({ queryKey: conversationsQueryKey });
       return true;
     } catch (error) {
@@ -371,76 +453,106 @@ export function usePersonalAgent(
     }
   }
   async function chooseModel(id: string) {
-    if (!owner || !conversationId || !catalog.data || conversationModel.data === undefined || modelBusy) return false;
-    if (modelFlight.current?.generation === scopeGeneration) return false;
-    const profile = catalog.data.items.find(item => item.id === id && item.enabled && !item.archived);
-    if (id !== '__retry' && pendingModel) {
+    if (!owner || !conversationId || !catalog.data || conversationModel.data === undefined) return false;
+    const previous = modelFlight.current?.generation === scopeGeneration ? modelFlight.current : null;
+    if (previous && (id === '__retry' || id === previous.input.selection?.profileId)) return false;
+    const retry = id === '__retry';
+    if (retry && !pendingModel) return false;
+    if (!retry && !previous && pendingModel) {
       setModelError('未能完成切换，请重试。');
       return false;
     }
-    if (id === '__retry' && !pendingModel) return false;
-    if (id !== '__retry' && !profile) return false;
-    const choice: BackendComponents['schemas']['AgentModelSelection'] | undefined = profile
-      ? {
-          source: 'personal',
-          profileId: profile.id,
-          expectedRevision: profile.revision,
-          expectedModelVersion: profile.configurationVersionId,
-          catalogRevision: catalog.data.revision,
-        }
-      : undefined;
-    const input = pendingModel ?? {
-      operationId: crypto.randomUUID(),
-      baseSelectionRevision: conversationModel.data?.revision ?? 0,
-      selection: choice!,
-    };
-    const currentGeneration = scopeGeneration;
-    const flight = { generation: currentGeneration };
-    modelFlight.current = flight;
-    try {
-      writeModelIntent(modelIntentKey, input.operationId, { body: input });
-      lastModelRecovery.current = `${scopeGeneration}:${modelIntentKey}:${input.operationId}`;
-      setModelBusy(true);
-      setModelError(null);
-      const request = async () => {
-        const result = await api.selectConversationModel(conversationId, input);
-        if (!result) throw new Error('Missing selection receipt');
-        return result;
-      };
-      let result;
-      try {
-        result = await request();
-      } catch (failure) {
-        if (
-          currentScope.current.generation !== currentGeneration ||
-          definitelyRejected(failure) ||
-          (failure instanceof BackendApiError && failure.status < 500 && ![408, 429].includes(failure.status))
-        )
-          throw failure;
-        result = await request();
-      }
-      clearModelIntent(modelIntentKey, input.operationId);
-      if (currentScope.current.generation !== currentGeneration) return true;
-      cache.setQueryData(modelQueryKey, (old: typeof result | null | undefined) =>
-        !old || old.revision <= result.revision ? result : old,
-      );
-      void cache.invalidateQueries({ queryKey: modelQueryKey });
+    const profile = catalog.data.items.find(item => item.id === id && item.enabled && !item.archived);
+    if (!retry && !profile) return false;
+    const cached = cache.getQueryData<typeof conversationModel.data>(modelQueryKey);
+    const current =
+      cached && cached.revision > (conversationModel.data?.revision ?? 0) ? cached : conversationModel.data;
+    if (
+      !previous &&
+      profile &&
+      current?.selection?.profileId === id &&
+      current.selection.expectedRevision === profile.revision &&
+      current.selection.expectedModelVersion === profile.configurationVersionId
+    )
       return true;
-    } catch (failure) {
-      if (currentScope.current.generation !== currentGeneration) return false;
-      if (
-        definitelyRejected(failure) &&
-        !(failure instanceof BackendApiError && failure.code === 'operation_conflict')
-      ) {
+    const input: SelectionMutation = retry
+      ? pendingModel!
+      : {
+          operationId: crypto.randomUUID(),
+          baseSelectionRevision: previous ? previous.input.baseSelectionRevision + 1 : (current?.revision ?? 0),
+          selection: {
+            source: 'personal',
+            profileId: profile!.id,
+            expectedRevision: profile!.revision,
+            expectedModelVersion: profile!.configurationVersionId,
+            catalogRevision: catalog.data.revision,
+          },
+        };
+    const currentGeneration = scopeGeneration;
+    setModelBusy(true);
+    setModelError(null);
+    const currentView = () => currentScope.current.generation === currentGeneration;
+    const persist = async () => {
+      if (previous && !(await previous.done)) return false;
+      if (!currentView()) return false;
+      try {
+        writeModelIntent(modelIntentKey, input.operationId, { body: input });
+        updateIntents(n => n + 1);
+        lastModelRecovery.current = `${currentGeneration}:${modelIntentKey}:${input.operationId}`;
+        const request = async () => {
+          const result = await api.selectConversationModel(conversationId, input);
+          if (
+            !result ||
+            result.revision !== input.baseSelectionRevision + 1 ||
+            result.selection?.profileId !== input.selection?.profileId
+          )
+            throw new Error('Missing selection receipt');
+          return result;
+        };
+        let result;
+        try {
+          result = await request();
+        } catch (failure) {
+          if (
+            !currentView() ||
+            definitelyRejected(failure) ||
+            (failure instanceof BackendApiError && failure.status < 500 && ![408, 429].includes(failure.status))
+          )
+            throw failure;
+          result = await request();
+        }
         clearModelIntent(modelIntentKey, input.operationId);
-        setModelError('未能切换，请重新选择模型。');
-        void catalog.refetch();
-        void conversationModel.refetch();
-      } else setModelError('未能完成切换，请重试。');
-      return false;
+        updateIntents(n => n + 1);
+        if (currentView())
+          cache.setQueryData(modelQueryKey, (old: typeof result | null | undefined) =>
+            !old || old.revision <= result.revision ? result : old,
+          );
+        return true;
+      } catch (failure) {
+        if (!currentView()) return false;
+        if (
+          definitelyRejected(failure) &&
+          !(failure instanceof BackendApiError && failure.code === 'operation_conflict')
+        ) {
+          clearModelIntent(modelIntentKey, input.operationId);
+          updateIntents(n => n + 1);
+          setModelError('未能切换，请重新选择模型。');
+          void catalog.refetch();
+          void conversationModel.refetch();
+        } else setModelError('未能完成切换，请重试。');
+        return false;
+      }
+    };
+    const flight = { generation: currentGeneration, input, done: inOrder(scopeKey, persist) };
+    modelFlight.current = flight;
+    updateIntents(n => n + 1);
+    try {
+      return await flight.done;
     } finally {
-      if (modelFlight.current === flight) modelFlight.current = null;
-      if (currentScope.current.generation === currentGeneration) setModelBusy(false);
+      if (modelFlight.current === flight) {
+        modelFlight.current = null;
+        if (currentView()) setModelBusy(false);
+      }
     }
   }
   useEffect(() => {
@@ -559,6 +671,7 @@ export function usePersonalAgent(
     modelBusy: stateGeneration === scopeGeneration && modelBusy,
     modelError: stateGeneration === scopeGeneration ? modelError : null,
     pendingModel,
+    switchingModel: modelFlight.current?.generation === scopeGeneration ? modelFlight.current.input : undefined,
     retryModel: () => chooseModel('__retry'),
     skillsApi,
     workspaceApi: api.workspace,

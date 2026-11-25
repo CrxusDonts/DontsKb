@@ -92,14 +92,11 @@ export function createPersonalAgentApi(
         }),
       );
     },
-    async postMessage(
-      id: string,
-      body: BackendComponents['schemas']['AgentPostMessageRequest'],
-      signal?: AbortSignal,
-    ) {
+    async postMessage(id: string, body: BackendComponents['schemas']['AgentPostMessageRequest'], signal?: AbortSignal) {
       return backendData(
         await client.POST('/api/v1/agent/conversations/{id}/messages', {
           params: { path: { id } },
+          headers: { Prefer: 'respond-async' },
           body,
           ...(signal ? { signal } : {}),
         }),

@@ -9,13 +9,26 @@ import {
 } from '@dontskb/ui/kit/dropdown-menu';
 import { Textarea } from '@dontskb/ui/kit/textarea';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
-import { ArrowUp, FileText, Inbox, Layers, Paperclip, Plus, RotateCcw, Sparkles, Square, TextQuote, X } from 'lucide-react';
-import { type ClipboardEvent, type DragEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { QueryClient, QueryClientContext, skipToken, useQuery } from '@tanstack/react-query';
+import {
+  ArrowUp,
+  FileText,
+  Inbox,
+  Layers,
+  Paperclip,
+  Plus,
+  RotateCcw,
+  Sparkles,
+  Square,
+  TextQuote,
+  X,
+} from 'lucide-react';
+import { type ClipboardEvent, type DragEvent, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { isImeComposing } from '../../../ui/ime';
 import type { AssetApi } from '../../assets/asset-api';
 import { AssetUploadController, type AssetUploadSnapshot } from '../../assets/asset-upload-controller';
 import type { AgentDocumentWorkflow } from '../conversation/agent-selection';
-import type { AgentSkillsApi } from '../skills/agent-skills-api';
+import { type AgentSkillsApi, agentSkillsQueryKey } from '../skills/agent-skills-api';
 import { MAX_SELECTED_SKILLS } from '../skills/skill-frontmatter';
 import { type SelectedSkill, SkillPickerPopover } from '../skills/skill-picker-popover';
 import {
@@ -90,6 +103,10 @@ export function AgentComposer({
   available,
   busy,
   onSend,
+  onStage,
+  concurrentSend = false,
+  restoreFocus = false,
+  onFocusRestored,
   activeTask,
   onSearch,
   onSearchCaptures,
@@ -104,6 +121,7 @@ export function AgentComposer({
   onStarterConsumed,
   onSelectionTaskSubmitted,
   skillsApi,
+  skillsScope = scope,
   assetApi,
   maxInputAssets = 5,
   maxFileBytes = 6 * 1024 * 1024,
@@ -112,6 +130,7 @@ export function AgentComposer({
   draftSyncSeq?: number | undefined;
   externalSending?: boolean | undefined;
   skillsApi?: AgentSkillsApi | undefined;
+  skillsScope?: string | undefined;
   assetApi?: AssetApi | undefined;
   maxInputAssets?: number | undefined;
   maxFileBytes?: number | undefined;
@@ -120,6 +139,16 @@ export function AgentComposer({
   available: boolean;
   busy: boolean;
   onSend: (operationId: string, goal: string, options?: SendOptions) => Promise<boolean | 'rejected'>;
+  onStage?: (
+    operationId: string,
+    goal: string,
+    options?: SendOptions,
+    draft?: AgentDraft,
+    hadFocus?: boolean,
+  ) => boolean;
+  concurrentSend?: boolean;
+  restoreFocus?: boolean;
+  onFocusRestored?: () => void;
   activeTask?: { id: string; goalRevision: number } | undefined;
   onSearch?: SearchAttachments | undefined;
   onSearchCaptures?: SearchAttachments | undefined;
@@ -162,10 +191,19 @@ export function AgentComposer({
   const [storageError, setStorageError] = useState(false);
   const [selectionError, setSelectionError] = useState(false);
   const [sending, setSending] = useState(false);
-  const sendingNow = useRef(false);
+  const sendingNow = useRef(0);
   const composing = useRef(false);
   const [isComposingState, setIsComposingState] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (!restoreFocus) return;
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement === document.body || document.activeElement === null)
+        input.current?.focus({ preventScroll: true });
+      onFocusRestored?.();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [restoreFocus, onFocusRestored]);
   const quickMenuId = useId();
   const [caret, setCaret] = useState(() => draft.text.length);
   const [dismissedTrigger, setDismissedTrigger] = useState<string | null>(null);
@@ -197,7 +235,7 @@ export function AgentComposer({
       uploadController.dispose();
     };
   }, [uploadController]);
-  const frozenInput = !!draft.operationId || sending || externalSending;
+  const frozenInput = !!draft.operationId || (!onStage && (sending || externalSending));
   const contexts = draft.options?.contexts ?? [];
   const captures = draft.options?.captures ?? [];
   const inputAssets = draft.inputAssets ?? [];
@@ -478,7 +516,11 @@ export function AgentComposer({
       if (
         !persist(prev => ({
           ...prev,
-          text: starter.text ? (starter.append && prev.text ? `${prev.text}\n\n${starter.text}` : prev.text || starter.text) : prev.text,
+          text: starter.text
+            ? starter.append && prev.text
+              ? `${prev.text}\n\n${starter.text}`
+              : prev.text || starter.text
+            : prev.text,
           sendMode: 'queue',
           options: {
             ...prev.options,
@@ -521,7 +563,14 @@ export function AgentComposer({
               ...prev.options,
               contexts: prevAttached
                 ? prevContexts
-                : [...prevContexts, { id: source.id, title: source.title, ...(source.revision !== undefined ? { revision: source.revision } : {}) }],
+                : [
+                    ...prevContexts,
+                    {
+                      id: source.id,
+                      title: source.title,
+                      ...(source.revision !== undefined ? { revision: source.revision } : {}),
+                    },
+                  ],
               ...(shouldAutoSend && steering ? { steer: undefined } : {}),
             },
           };
@@ -603,8 +652,8 @@ export function AgentComposer({
   async function send() {
     const currentDraft = draftRef.current;
     if (
-      sendingNow.current ||
-      busy ||
+      (sendingNow.current > 0 && !concurrentSend) ||
+      (busy && !concurrentSend) ||
       !available ||
       !currentDraft.text.trim() ||
       incompatibleAttachments ||
@@ -625,7 +674,7 @@ export function AgentComposer({
       operationId: currentDraft.operationId ?? crypto.randomUUID(),
     };
     if (!persist(frozen)) return;
-    sendingNow.current = true;
+    sendingNow.current += 1;
     setSending(true);
     if (frozen.selection && frozen.operationId) {
       onSelectionTaskSubmitted?.(frozen.operationId, frozen.selection.documentId);
@@ -638,6 +687,16 @@ export function AgentComposer({
           .join('\n')}\n\n${frozen.text}`
       : frozen.text;
     try {
+      if (onStage) {
+        if (!onStage(frozen.operationId!, goal, frozen.options, frozen, document.activeElement === input.current))
+          return;
+        if (
+          !persist({ text: '', sendMode, inputAssets: [], selectedSkills: [], options: { contexts: [], captures: [] } })
+        )
+          return;
+        await onSend(frozen.operationId!, goal, frozen.options);
+        return;
+      }
       const outcome = frozen.options
         ? await onSend(frozen.operationId!, goal, frozen.options)
         : await onSend(frozen.operationId!, goal);
@@ -656,15 +715,15 @@ export function AgentComposer({
     } catch {
       /* Unknown result keeps the exact operation and frozen input for replay. */
     } finally {
-      sendingNow.current = false;
-      setSending(false);
+      sendingNow.current -= 1;
+      setSending(sendingNow.current > 0);
     }
   }
   const sendLabel = draft.operationId ? '核实并重试' : steering ? '发送引导' : running ? '排队发送' : '发送';
   const sendDisabled =
-    sending ||
-    externalSending ||
-    busy ||
+    (sending && !concurrentSend) ||
+    (externalSending && !concurrentSend) ||
+    (busy && !concurrentSend) ||
     !available ||
     !draft.text.trim() ||
     storageError ||
@@ -722,11 +781,24 @@ export function AgentComposer({
       setDismissedTrigger(null);
     }
   }, [dismissedTrigger, rawTriggerKey]);
+  const appQueryClient = useContext(QueryClientContext);
+  const [queryClient] = useState(() => appQueryClient ?? new QueryClient());
+  const skillCatalog = useQuery(
+    {
+      queryKey: [...agentSkillsQueryKey, skillsScope],
+      queryFn: skillsApi ? ({ signal }) => skillsApi.list(undefined, signal) : skipToken,
+      staleTime: 60_000,
+      retry: false,
+    },
+    queryClient,
+  );
   const quickMenu = useComposerQuickMenu({
     trigger: quickTrigger,
     onSearch,
     onSearchCaptures,
-    skillsApi,
+    skills: skillCatalog.data,
+    skillsLoading: skillCatalog.isLoading,
+    skillsError: skillCatalog.isError && !skillCatalog.data,
     attachedPageIds,
     attachedCaptureIds,
     attachedSkillIds,
@@ -1297,7 +1369,10 @@ export function AgentComposer({
         )}
         {skillPicker && skillsApi && (
           <SkillPickerPopover
-            api={skillsApi}
+            items={skillCatalog.data ?? []}
+            loading={skillCatalog.isLoading}
+            failed={skillCatalog.isError && !skillCatalog.data}
+            onRetry={() => void skillCatalog.refetch()}
             selected={selectedSkills}
             onChange={updateSelectedSkills}
             onClose={() => setSkillPicker(false)}

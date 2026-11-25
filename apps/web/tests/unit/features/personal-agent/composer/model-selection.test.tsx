@@ -42,6 +42,7 @@ vi.mock('@tanstack/react-query', () => ({
           data: {
             revision: 5,
             items: [
+              { id: 'a', name: '模型 A', enabled: true, archived: false, revision: 2, configurationVersionId: 'va' },
               { id: 'b', name: '模型 B', enabled: true, archived: false, revision: 2, configurationVersionId: 'vb' },
             ],
           },
@@ -55,8 +56,8 @@ vi.mock('@tanstack/react-query', () => ({
                 ? null
                 : {
                     source: 'personal',
-                    profileId: 'b',
-                    expectedModelVersion: 'vb',
+                    profileId: 'a',
+                    expectedModelVersion: 'va',
                     expectedRevision: 2,
                     catalogRevision: 5,
                   },
@@ -81,6 +82,7 @@ beforeEach(() => {
   state.create.mockReset();
   state.postMessage.mockReset();
   state.setQueryData.mockReset();
+  state.getQueryData.mockReset();
 });
 it('preserves the original choice operation across a lost response and retries it', async () => {
   state.select
@@ -174,6 +176,48 @@ it('does not send overlapping model selections in the same event tick', async ()
     await first;
   });
 });
+it('orders rapid model switches around a message and pins its selection revision', async () => {
+  const received: string[] = [];
+  let confirmSwitch!: () => void;
+  let acknowledgeMessage!: () => void;
+  state.select.mockImplementation(async (_id, body) => {
+    received.push(body.selection.profileId);
+    if (body.selection.profileId === 'b')
+      await new Promise<void>(resolve => {
+        confirmSwitch = resolve;
+      });
+    return { revision: body.baseSelectionRevision + 1, selection: body.selection };
+  });
+  state.postMessage.mockImplementation(async (_id, body) => {
+    received.push('message:' + body.expectedSelectionRevision);
+    await new Promise<void>(resolve => {
+      acknowledgeMessage = resolve;
+    });
+  });
+  const view = renderHook(() => usePersonalAgent('c'));
+  let first!: Promise<unknown>;
+  let send!: Promise<unknown>;
+  let last!: Promise<unknown>;
+  act(() => {
+    first = view.result.current.chooseModel('b');
+    send = view.result.current.send('op', '问题');
+    last = view.result.current.chooseModel('a');
+  });
+  expect(view.result.current.switchingModel?.selection?.profileId).toBe('a');
+  expect(received).toEqual(['b']);
+  await act(async () => {
+    confirmSwitch();
+    await first;
+  });
+  expect(received).toEqual(['b', 'message:4']);
+  await act(async () => {
+    acknowledgeMessage();
+    await Promise.all([send, last]);
+  });
+  expect(received).toEqual(['b', 'message:4', 'a']);
+  expect(state.select.mock.calls[1]?.[1].baseSelectionRevision).toBe(4);
+});
+
 it('does not apply a late choice response after changing owners', async () => {
   let finish!: (value: unknown) => void;
   state.select.mockImplementation(
