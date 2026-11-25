@@ -2,7 +2,7 @@ package com.donts.backend.agent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.donts.backend.agent.infrastructure.engine.trace.ToolTracePreview;
+import com.donts.backend.agent.application.execution.ToolTracePreview;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;

@@ -23,15 +23,15 @@ export function workRefKey(ref: WorkRef): string {
     case 'material':
       return `material:${ref.sourceTaskId}:${ref.materialId}`;
     case 'document':
-      return `document:${ref.documentId}`;
+      return `document:${ref.documentId}:r${ref.revision}`;
     case 'capture':
-      return `capture:${ref.captureId}`;
+      return `capture:${ref.captureId}:r${ref.revision}`;
     case 'output':
       return `output:${ref.sourceTaskId}:${ref.outputId}:v${ref.version}`;
     case 'proposal':
       return `proposal:${ref.proposalId}`;
     case 'task':
-      return `task:${ref.taskId}`;
+      return `task:${ref.taskId}:r${ref.goalRevision}`;
   }
 }
 

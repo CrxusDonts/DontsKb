@@ -5,12 +5,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { readableParagraphs } from '../../../ui/readable-paragraphs';
-import {
-  type ConversationMessage,
-  type WorkRef,
-  type WorkRefSummary,
-  workRefKey,
-} from '../runtime/task-stream';
+import { type ConversationMessage, type WorkRef, type WorkRefSummary, workRefKey } from '../runtime/task-stream';
 
 function CopyButton({ text, label }: { text: string; label: string }) {
   const [state, setState] = useState<'idle' | 'copied' | 'error'>('idle');
@@ -71,17 +66,12 @@ function refIcon(ref: WorkRef) {
   }
 }
 
-function defaultRefLabel(ref: WorkRef, summary?: WorkRefSummary): string {
-  if (summary?.title) {
-    return summary.versionLabel ? `${summary.title} ${summary.versionLabel}` : summary.title;
-  }
+function fallbackRefTitle(ref: WorkRef): string {
   switch (ref.refType) {
-    case 'output': {
-      const name = ref.relativePath?.split('/').pop() || '产物';
-      return `${name} v${ref.version}`;
-    }
+    case 'output':
+      return ref.relativePath?.split('/').pop() || '产物';
     case 'document':
-      return ref.revision > 0 ? `文章 r${ref.revision}` : '文章';
+      return '文章';
     case 'capture':
       return '收集卡片';
     case 'material':
@@ -89,7 +79,21 @@ function defaultRefLabel(ref: WorkRef, summary?: WorkRefSummary): string {
     case 'proposal':
       return '变更提案';
     case 'task':
-      return `关联任务 r${ref.goalRevision}`;
+      return '关联任务';
+  }
+}
+
+function fallbackVersionLabel(ref: WorkRef): string | null {
+  switch (ref.refType) {
+    case 'output':
+      return `v${ref.version}`;
+    case 'document':
+    case 'capture':
+      return ref.revision > 0 ? `r${ref.revision}` : null;
+    case 'task':
+      return `r${ref.goalRevision}`;
+    default:
+      return null;
   }
 }
 
@@ -136,11 +140,7 @@ export const StandaloneMessageRow = memo(function StandaloneMessageRow({
   const clickableRefs = message.references.filter(ref => ref.refType !== 'task' || message.references.length === 1);
 
   return (
-    <article
-      data-standalone-message={message.id}
-      data-message-kind={message.kind}
-      className="group mb-8 min-w-0"
-    >
+    <article data-standalone-message={message.id} data-message-kind={message.kind} className="group mb-8 min-w-0">
       <div
         aria-label={isClarification ? 'Agent 澄清提问' : 'Agent 回答'}
         className="min-w-0 max-w-[70ch] break-words text-[15px] leading-[1.78] sm:text-[15.5px] [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-4 [&_h1]:mb-4 [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:mt-6 [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:mt-5 [&_h3]:font-semibold [&_ul]:my-4 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5 [&_ol]:my-4 [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_blockquote]:border-l-2 [&_blockquote]:border-kb-line [&_blockquote]:pl-4 [&_blockquote]:text-kb-fg-muted [&_:not(pre)>code]:rounded [&_:not(pre)>code]:border [&_:not(pre)>code]:border-kb-line/60 [&_:not(pre)>code]:bg-kb-subtle [&_:not(pre)>code]:px-1.5 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[0.88em] [&_a]:text-kb-primary"
@@ -154,8 +154,13 @@ export const StandaloneMessageRow = memo(function StandaloneMessageRow({
             const key = workRefKey(ref);
             const summary = referencesByKey?.get(key);
             const Icon = refIcon(ref);
-            const label = defaultRefLabel(ref, summary);
-            const canSelect = isClarification && onSelectTargetRef && (ref.refType === 'output' || ref.refType === 'document');
+            const title = summary?.title || fallbackRefTitle(ref);
+            const versionLabel = summary?.versionLabel ?? fallbackVersionLabel(ref);
+            const canSelect =
+              isClarification && onSelectTargetRef && (ref.refType === 'output' || ref.refType === 'document');
+            const label = canSelect
+              ? `修改《${title}》${versionLabel ?? ''}`
+              : [title, versionLabel].filter(Boolean).join(' ');
             return (
               <button
                 key={key}
@@ -163,10 +168,7 @@ export const StandaloneMessageRow = memo(function StandaloneMessageRow({
                 data-slot="message-ref-chip"
                 onClick={() => {
                   if (canSelect) {
-                    onSelectTargetRef(ref, {
-                      title: summary?.title || label,
-                      versionLabel: summary?.versionLabel ?? (ref.refType === 'output' ? `v${ref.version}` : null),
-                    });
+                    onSelectTargetRef(ref, { title, versionLabel });
                   } else {
                     onOpenWorkRef?.(ref);
                   }
@@ -174,7 +176,7 @@ export const StandaloneMessageRow = memo(function StandaloneMessageRow({
                 className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-kb-menu-item border border-kb-primary/20 bg-kb-tint px-2.5 py-1 text-xs font-medium text-kb-tint-fg transition-colors hover:border-kb-primary/40 hover:bg-kb-tint/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring pointer-coarse:min-h-10"
               >
                 <Icon aria-hidden className="size-3.5 shrink-0" />
-                <span className="truncate">{canSelect ? `修改《${summary?.title || label}》${summary?.versionLabel ?? ''}` : label}</span>
+                <span className="truncate">{label}</span>
               </button>
             );
           })}

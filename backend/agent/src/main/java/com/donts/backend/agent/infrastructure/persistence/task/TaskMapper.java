@@ -35,7 +35,7 @@ public interface TaskMapper {
           + "t.current_action,t.budget_epoch,t.expected_selection_revision,"
           + "t.in_flight_model_request::text AS in_flight_model_request,"
           + "t.workflow_input::text AS workflow_input,t.workflow_checkpoint::text AS workflow_checkpoint,"
-          + "t.trigger_message_id,t.parent_task_id,t.source_ref_json::text AS source_ref_json,"
+          + "t.initial_approach,t.trigger_message_id,t.parent_task_id,t.source_ref_json::text AS source_ref_json,"
           + "t.rework_of_task_id,t.created_at,t.updated_at,"
           + " ep.snapshot::text AS execution_policy_json,"
           + " (CASE WHEN ep.task_id IS NOT NULL THEN jsonb_build_object("
@@ -108,12 +108,12 @@ public interface TaskMapper {
       "INSERT INTO agent_tasks("
           + "id,conversation_id,owner_id,operation_id,session_digest,goal,original_goal,context_ids,"
           + "status,model_id,model_version,workflow_input,trigger_message_id,parent_task_id,"
-          + "source_ref_json,rework_of_task_id"
+          + "source_ref_json,rework_of_task_id,initial_approach"
           + ") VALUES("
           + "#{id},#{conversationId},#{ownerId},#{operationId},#{sessionDigest},#{goal},#{goal},"
           + "CAST(#{contextIds} AS jsonb),'queued',#{modelId},#{modelVersion},"
           + "CAST(#{workflowInput} AS jsonb),#{triggerMessageId},#{parentTaskId},"
-          + "CAST(#{sourceRefJson} AS jsonb),#{reworkOfTaskId})")
+          + "CAST(#{sourceRefJson} AS jsonb),#{reworkOfTaskId},#{initialApproach})")
   void insertTask(TaskRow row);
 
   @Update(

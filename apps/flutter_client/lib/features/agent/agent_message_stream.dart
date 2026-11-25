@@ -507,24 +507,34 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
   ({String title, String? versionLabel}) _describeWorkRef(
     Map<String, dynamic> ref,
   ) {
+    final type = ref['refType'];
+    final version = switch (type) {
+      'output' when ref['version'] is int => 'v${ref['version']}',
+      'document' || 'capture'
+          when ref['revision'] is int && (ref['revision'] as int) > 0 =>
+        'r${ref['revision']}',
+      _ => null,
+    };
     final key = agentWorkRefKey(ref);
     if (key != null) {
       for (final summary in widget.snapshot.visibleRefs) {
         if (agentWorkRefKey(agentMap(summary['ref'])) == key) {
           final title = '${summary['title'] ?? ''}'.trim();
-          final version = summary['versionLabel'] as String?;
           if (title.isNotEmpty) {
-            return (title: title, versionLabel: version);
+            return (
+              title: title,
+              versionLabel: (summary['versionLabel'] as String?) ?? version,
+            );
           }
         }
       }
     }
-    final type = ref['refType'];
     if (type == 'output') {
-      final version = ref['version'] is int ? 'v${ref['version']}' : null;
       for (final task in widget.snapshot.tasks) {
+        if (task['id'] != ref['sourceTaskId']) continue;
         for (final output in agentList(task['workspaceOutputs'])) {
-          if (output['id'] == ref['outputId']) {
+          if (output['id'] == ref['outputId'] &&
+              (output['version'] ?? 1) == ref['version']) {
             final name = '${output['fileName'] ?? ''}'.trim();
             if (name.isNotEmpty) return (title: name, versionLabel: version);
           }
@@ -566,13 +576,10 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
       return (title: '待确认提案', versionLabel: null);
     }
     if (type == 'document') {
-      final rev = ref['revision'] is int && (ref['revision'] as int) > 0
-          ? 'r${ref['revision']}'
-          : null;
-      return (title: '知识库文章', versionLabel: rev);
+      return (title: '知识库文章', versionLabel: version);
     }
     if (type == 'capture') {
-      return (title: '收集卡片', versionLabel: null);
+      return (title: '收集卡片', versionLabel: version);
     }
     if (type == 'task') {
       for (final task in widget.snapshot.tasks) {

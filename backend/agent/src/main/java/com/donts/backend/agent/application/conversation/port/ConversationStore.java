@@ -5,6 +5,7 @@ import com.donts.backend.agent.application.conversation.dto.ConversationMessageC
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageView;
 import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.conversation.dto.ConversationView;
+import com.donts.backend.agent.application.conversation.dto.IndexedWorkRef;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.model.dto.ModelSelection;
 import com.donts.backend.agent.domain.task.model.WorkRefType;
@@ -16,6 +17,9 @@ import java.util.Optional;
  * 会话生命周期、会话消息、可重复读快照、增量事件与会话级工作引用索引的单一职责持久化端口。
  */
 public interface ConversationStore {
+  /** 在受理事务内序列化同会话的幂等检查、控制动作与最终消息。 */
+  void lockForMessage(String ownerId, String conversationId);
+
   /**
    * 幂等创建会话（不指定初始模型选择）。
    *
@@ -153,15 +157,10 @@ public interface ConversationStore {
   List<WorkRefSummary> listReferences(
       String ownerId, String conversationId, String query, WorkRefType type, int limit);
 
-  /**
-   * 按精确类型与对象键查找会话内已登记的工作对象引用摘要。
-   *
-   * @param ownerId 可信账号标识
-   * @param conversationId 会话标识
-   * @param type 引用类型
-   * @param objectKey 稳定对象键
-   * @return 匹配的工作引用摘要，未登记时返回空
-   */
-  Optional<WorkRefSummary> findReference(
-      String ownerId, String conversationId, WorkRefType type, String objectKey);
+  /** 检索会话内已登记的引用，同时返回签发历史句柄所需的持久化行标识。 */
+  List<IndexedWorkRef> listIndexedReferences(
+      String ownerId, String conversationId, String query, WorkRefType type, int limit);
+
+  /** 按账号、会话及索引行标识精确查找引用。 */
+  Optional<WorkRefSummary> findIndexedReference(String ownerId, String conversationId, String id);
 }

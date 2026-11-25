@@ -24,7 +24,7 @@ public record CaptureRef(String captureId, long revision) implements WorkRef {
 
   @Override
   public String objectKey() {
-    return captureId;
+    return captureId + ":r" + revision;
   }
 
   @Override

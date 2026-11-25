@@ -1,10 +1,10 @@
 package com.donts.backend.agent.infrastructure.mcp;
 
+import com.donts.backend.agent.application.execution.tool.ToolSchemas;
 import com.donts.backend.agent.application.mcp.dto.McpConnectionData;
 import com.donts.backend.agent.application.mcp.dto.McpToolRisk;
 import com.donts.backend.agent.application.mcp.dto.McpToolView;
 import com.donts.backend.agent.domain.mcp.service.McpActionPolicy;
-import com.donts.backend.agent.infrastructure.engine.ToolSchemas;
 import com.donts.backend.agent.infrastructure.mcp.McpProperties.Profile;
 import com.donts.backend.agent.infrastructure.mcp.McpProperties.WriteTool;
 import com.donts.backend.common.error.BusinessException;

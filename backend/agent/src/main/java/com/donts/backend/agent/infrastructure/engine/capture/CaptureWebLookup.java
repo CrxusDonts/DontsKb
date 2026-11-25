@@ -1,6 +1,7 @@
 package com.donts.backend.agent.infrastructure.engine.capture;
 
 import com.donts.backend.agent.application.capture.CaptureEnrichmentParser;
+import com.donts.backend.agent.application.execution.tool.ToolSchemas;
 import com.donts.backend.agent.application.serviceconfig.dto.ToolServiceProvider;
 import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnection;
 import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections;
@@ -9,7 +10,6 @@ import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
 import com.donts.backend.agent.application.tavily.dto.TavilyRequest;
 import com.donts.backend.agent.application.tavily.dto.TavilyResponse;
 import com.donts.backend.agent.application.tavily.port.TavilyGateway;
-import com.donts.backend.agent.infrastructure.engine.ToolSchemas;
 import io.agentscope.core.message.ToolResultBlock;
 import io.agentscope.core.permission.PermissionBehavior;
 import io.agentscope.core.permission.PermissionContextState;

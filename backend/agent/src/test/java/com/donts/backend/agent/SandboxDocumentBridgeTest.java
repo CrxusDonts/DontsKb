@@ -25,7 +25,6 @@ import com.donts.backend.agent.infrastructure.content.source.NativeArtifactSourc
 import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactVisuals;
 import com.donts.backend.agent.infrastructure.engine.contentedit.BlockSourceTool;
-import com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentReadTools;
 import com.donts.backend.agent.infrastructure.sandbox.ManagedSandbox;
 import com.donts.backend.asset.api.AssetApi;
@@ -288,7 +287,7 @@ class SandboxDocumentBridgeTest {
         .thenReturn("新增段落\n\n![看板](dontskb-artifact:art-html-1)".getBytes(StandardCharsets.UTF_8));
 
     var candidateTools =
-        new CandidateTools(
+        new CandidateToolFixtures(
             readTools,
             candidates,
             refs,

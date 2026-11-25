@@ -4,7 +4,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
-import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.execution.port.RunControl;
+import com.donts.backend.agent.application.task.dto.RunInput;
 import com.donts.backend.agent.application.task.port.StreamSink;
 import com.donts.backend.agent.infrastructure.engine.AgentScopeEngine;
 import io.agentscope.core.event.AgentResultEvent;
@@ -32,12 +33,14 @@ class NativeTaskResultTest {
                     engine,
                     "consume",
                     event,
-                    RunLease.builder().build(),
+                    mock(RunInput.class),
+                    mock(RunControl.class),
                     mock(StreamSink.class),
                     output,
                     new AtomicReference<EngineRunResult.PausedForDecision>(),
                     new AtomicBoolean()))
-        .isInstanceOf(IllegalStateException.class);
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage("Provider result is not completed");
     assertThat(output.get()).isNull();
   }
 
@@ -55,7 +58,8 @@ class NativeTaskResultTest {
         engine,
         "consume",
         event,
-        RunLease.builder().build(),
+        mock(RunInput.class),
+        mock(RunControl.class),
         mock(StreamSink.class),
         output,
         new AtomicReference<EngineRunResult.PausedForDecision>(),

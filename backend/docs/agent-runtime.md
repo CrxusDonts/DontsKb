@@ -31,9 +31,11 @@ McpGateway保留原公开签名，目录和部署契约由CatalogProbes处理，
 ## 统一任务入口
 
 任务模型统一使用 `TaskKind.AGENT`（`kind = "agent"`）；历史停用的 `agent_completion_checks_history` 表、旧 `requested_kind` / `rubric` 列以及创建任务请求里的 `kind` 字段已随 2026-11-22 V1 基线归并与 OpenAPI 清理一并移除。创建任务接口不再接受 `kind`（显式传入未知字段由 Jackson 严格校验返回 400）。
-显式页面与收集卡片可选，去重合计最多5个。受理后直接进入统一 `PERSONAL_AGENT_V2` harness，不再调用分类模型、不再产生 `kind_resolved` 事件，也不保留旧阶段分支或双轨工具。
+会话收到普通 `auto` 文本时，由当前会话模型结合最近消息、任务修订和可修改的交付物完成首轮。纯进度问题读取指定任务的实时状态；普通问题可以直接写入独立 `answer`。运行控制动作校验目标和修订。需要新任务时，执行器收到用户原文和首轮形成的工作建议。混合请求可以同时返回进度答复和关联任务。会话首轮的模型与耗时记入用户消息的 `usage`，原任务的执行预算独立计算。显式 `status_query` 直接读取快照。选中材料或明确的新建操作直接进入任务执行路径。
 
-权威工具目录由 `DocumentReadTools`（`read_document`）、`BlockSourceTool`（`read_block_source`）、`ArtifactTools`（`prepare_document_artifact`、`inspect_document_artifact`）、`CandidateTools`（`get_document_capabilities`、`read_document_blocks`、`prepare_document_create`、`prepare_document_edit`、`inspect_document_candidate`、`apply_document_candidate`）、`McpTools`（`list_connection_tools`、`query_connection`）、`McpActionTools`（`list_connection_actions`、`prepare_connection_action`）及知识搜索/收集/沙箱/联网等固定目录构成：
+首轮模型只提交结构化建议。`ConversationMessageRouter` 核实任务归属、修订和可选交付物，形成类型化路由计划。`ConversationMessageService` 消费计划，在同一事务写入消息和任务变更。
+
+权威工具目录包括 `DocumentReadTools` 提供的 `get_document_capabilities` 和 `read_document_blocks`、独立的块源码与作品工具、由 `ToolDispatcher` 注册的六个文档候选工具，以及固定的知识搜索、收集、服务连接、沙箱和联网工具。
 `search_knowledge`、`read_document`、`read_document_blocks`、`read_block_source`、
 `prepare_document_artifact`、`inspect_document_artifact`、`get_document_capabilities`、`prepare_document_create`、
 `prepare_document_edit`、`inspect_document_candidate`、`apply_document_candidate`、`read_capture`、`create_capture_note`、
@@ -314,7 +316,7 @@ Responses采用流式输出和完整本地上下文。个人模型的推理强�
 
 Responses 固定 `store=false`，不发送 `previous_response_id`，不依赖服务端保存历史。
 统一入口提供固定目录的应用函数工具，历史任务仍按原类型装配；不启用 web_search、code_interpreter、image_generation、tool_search 等托管工具。
-每次实际请求预留一次模型预算，每次 acting 尝试预留一次；ASK 暂停前与确认恢复后各计一次，原生生成参数的展示进度不计费；历史任务的完成审查仍走原有计量链路。
+每次实际请求预留一次模型预算。工具派发记录实际尝试，原生 ASK 的确认恢复另外记录一次尝试，并沿用原调用已扣减的工具额度。模型生成工具参数时的展示进度不计费。
 
 OpenRouter 等 Responses 兼容提供方在页面填写基础地址、模型名及 Key，按实际支持范围设置推理强度；保存不自动调用供应商。
 
@@ -344,7 +346,9 @@ V35 将历史 `kind_resolved` 转为 `activity`，保留原序号与载荷。
 
 ## 原生文章候选与模型纠错
 
-统一agent任务现使用六个文章工具：`get_document_capabilities`、`read_document_blocks`、`prepare_document_create`、`prepare_document_edit`、`inspect_document_candidate`、`apply_document_candidate`。prepare执行实际Markdown/原生校验，返回可定位的结构化诊断；只有request触发AgentScope原生ASK。旧类型历史任务仍沿原装配处理。
+文档候选工具集中在 `application.content.tool`。`CandidateToolHandlers` 注册工具，`CandidateToolProtocol` 定义参数和诊断，`CandidateContentSources` 读取正文与沙箱来源，`CandidateToolOperations` 处理候选的准备、修改和审批。
+
+`ToolDispatcher` 调度 `prepare_document_create`、`prepare_document_edit`、`inspect_document_candidate`、`revise_document_candidate`、`discard_document_candidate` 和 `apply_document_candidate`。准备与修订执行真实 Markdown 或原生正文校验，返回候选引用、状态和可定位的诊断。`apply_document_candidate` 通过 AgentScope 原生 ASK 触发提案准备，首次发起时扣减一次工具额度。确认后的恢复记录同一调用的一次尝试，并按框架断点回注正式回执。
 
 新建正文复用正式CommonMark解析器；native和结构化operations保留原生节点、marks、blockId及baseRevision。候选与调用结果通过V37保存，按owner/task/goalRevision隔离；同call精确重放，版本CAS、旧轮次初次加最多两次修正和目标累计六次修正跨恢复有效；新策略轮次由冻结额度决定单候选16次及目标累计64次修正。错误修正不创建正式审批；模型结束时仍有未提交/无效候选会阻塞。只读参数错误不消耗内容修复预算。
 
@@ -359,6 +363,8 @@ request只冻结当前READY版本和digest；旧版本、错抄或不属于当�
 ## E2B 代码任务与源码复用
 
 通用Agent按需使用同模块的 DemandSandbox / SandboxExecution / E2bSessionBridge / WorkspaceOutputs / AgentSkills。首次实际执行工具才创建实例，普通回答零实例；任务只提交executionInputs材料，没有逐任务enabled授权开关。工作区产物与附件通过不可变私有资产归档，沙箱按原 ID 实际销毁；TaskView / SSE 返回产品回执而非框架内部状态。配置、目录、预算、撤销与恢复边界见[代码沙箱专题](features/agent-sandbox.md)，实际证据见[验证报告](verification/2026-11-14-agent-sandbox.md)。
+
+用户要求下载文件时，任务在准入和目标修订时登记逐项交付要求。要求可约束相对路径、文件名、格式或文件数量。通用执行器收到这份清单，并通过 `publish_workspace_output` 发布文件。交付核验读取同一账号、任务及目标修订的工作区发布记录，每个文件只满足一个要求。仅自动归档的文件仍是草稿。必选文件缺失时，系统提示执行器补齐。最终仍有缺项时，任务保留已发布文件和缺项状态。
 
 评审修复后的执行边界：致命工具故障在本次 Sandbox 中锁存，FencedAgentStateStore 提交与下一模型请求均重验；write/edit/load 成功后保存检查点，execute 前保存；已有检查点（含合法空目录）时不重装载 reuse。WorkspaceFiles 与模型初始输入只读取当前任务的有界材料元数据，任务投影通过一次 LATERAL 取得最新沙箱。个人代码技能的同名查询包含撤销修订，发布、冲突重载和未知精确重试见[沙箱专题](features/agent-sandbox.md)。V46/V47 与本次验证见[评审修复报告](verification/2026-11-14-agent-sandbox-review.md)。
 
@@ -417,6 +423,12 @@ GET /api/v1/agent/tasks/{id}/execution-items 提供每页20条 owner/task 隔离
 结果以 owner、任务和目标轮次限制读取，原文 UTF-8 不可变，单页至多 16 KiB 且不拆码点；大结果经临时对象存储，每个 16 KiB 块独立 SHA 校验，首次保存另固定全局 SHA，旧记录首次完整校验后有围栏地补齐摘要。回执已保存时跨运行恢复原临时对象；若旧上传仅预留尚未写入且目录冲突，则本次保留原文而不折叠。结果过期后 reader 返回明确过期状态。
 
 128 KiB 是投影目标，不是模型上下文窗口。正式模型接口返回正窗口且消息完全为文本时，服务端使用 SDK 的字符近似和工具 schema 估算检测明显超额，报 `scope_required` 并提示缩小读取范围；图片、其他多模态及未知窗口不声称经过准确容量判断。供应方通过正式 SDK 返回结构化 `context_length_exceeded` 或 HTTP 413 时也映射为同一诊断，其他未识别错误保持原分类。默认框架 compaction 仍关闭。
+
+## 会话引用与修订
+
+通过 `targetRef` 或 `contextRefs` 选择文章修订时，任务冻结该修订的标题和正文。`open_reference` 从文章的不可变历史读取同一修订，读取时校验活动文章的归属。文章正式写入仍校验当前修订。收集卡片只能读取当前快照，提交已变化的卡片修订返回 `revision_conflict`，打开历史句柄时会报告原修订不可用。
+
+`open_reference` 的搜索在当前账号与会话下检索已登记引用，包含冻结材料和工作区产物。当前运行已冻结的对象沿用 `m1`、`d1` 等短句柄。打开搜索返回的其他句柄时，服务端按账号、会话及引用行标识直接定位对应对象。产物读取校验来源任务、版本和摘要。
 
 ## 审批恢复与作品收口（2026-11-15）
 

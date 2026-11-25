@@ -16,6 +16,8 @@ class MigrationBaselineContractTest {
             "V1__initial_schema.sql",
             "V2__agent_skill_r2_bundle.sql",
             "V3__agent_user_input_proposal.sql",
-            "V4__agent_conversation_execution_v2.sql");
+            "V4__agent_conversation_execution_v2.sql",
+            "V5__agent_reference_history.sql",
+            "V6__agent_conversation_turn.sql");
   }
 }

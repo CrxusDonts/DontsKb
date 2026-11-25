@@ -82,7 +82,7 @@ class CandidateReadTest {
             },
             tasks);
     var current =
-        new com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools(
+        new CandidateToolFixtures(
             readTools,
             candidates,
             references,

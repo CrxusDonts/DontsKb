@@ -3,6 +3,7 @@ package com.donts.backend.agent.infrastructure.engine.workflow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.donts.backend.agent.infrastructure.engine.model.StructuredModelOutput;
 import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.model.ChatResponse;
 import java.util.List;
@@ -11,7 +12,9 @@ import org.junit.jupiter.api.Test;
 class WorkflowModelOutputTest {
   @Test
   void acceptsSplitArgumentsFromOneCompletedCall() {
-    var output = new WorkflowModel.Output("draft_capture_article");
+    var output =
+        new StructuredModelOutput(
+            "draft_capture_article", () -> new WorkflowBlocked("model_output_incomplete"));
     output.accept(fragment("{\"title\":\"会议\",", null));
     output.accept(fragment("\"markdown\":\"周五核对记录。\"}", "completed"));
     assertEquals(
@@ -21,7 +24,9 @@ class WorkflowModelOutputTest {
 
   @Test
   void rejectsAnIncompleteResponseEvenIfArgumentsAlreadyParse() {
-    var output = new WorkflowModel.Output("draft_capture_article");
+    var output =
+        new StructuredModelOutput(
+            "draft_capture_article", () -> new WorkflowBlocked("model_output_incomplete"));
     output.accept(fragment("{\"title\":\"会议\",\"markdown\":\"周五核对记录。\"}", "incomplete"));
     var error =
         assertThrows(WorkflowBlocked.class, () -> output.value(CaptureArticleWorkflow.Draft.class));

@@ -34,6 +34,7 @@ import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
 import com.donts.backend.agent.domain.task.model.DocumentRef;
 import com.donts.backend.agent.domain.task.model.EditRequirement;
 import com.donts.backend.agent.domain.task.model.OutputRef;
+import com.donts.backend.agent.domain.task.model.RequestedOutput;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.FencedAgentStateStore;
 import com.donts.backend.capture.api.CaptureAgentApi;
 import com.donts.backend.common.error.BusinessException;
@@ -580,7 +581,7 @@ class AgentPersistenceAcceptanceIT {
     assertThat(second.nextCursor()).isNull();
     assertThatThrownBy(() -> streams.messagePage("other-owner", task.id(), first.nextCursor()))
         .isInstanceOf(BusinessException.class);
-    tasks.steer(session, task.id(), UUID.randomUUID().toString(), 1, "调整目标");
+    tasks.steer(session, task.id(), UUID.randomUUID().toString(), 1, "调整目标", List.of());
     assertThatThrownBy(() -> streams.messagePage(owner, task.id(), first.nextCursor()))
         .isInstanceOf(BusinessException.class);
     var newer =
@@ -699,7 +700,7 @@ class AgentPersistenceAcceptanceIT {
             1,
             java.util.List.of(
                 new com.donts.backend.agent.application.task.dto.DeltaPart("text", "旧目标已提交"))));
-    tasks.steer(session, task.id(), UUID.randomUUID().toString(), 1, "新目标");
+    tasks.steer(session, task.id(), UUID.randomUUID().toString(), 1, "新目标", List.of());
     var steered =
         conversations.snapshot(owner, conversation).tasks().stream()
             .filter(item -> item.id().equals(task.id()))
@@ -798,7 +799,7 @@ class AgentPersistenceAcceptanceIT {
             1,
             java.util.List.of(
                 new com.donts.backend.agent.application.task.dto.DeltaPart("text", "旧目标内容"))));
-    tasks.steer(session, task.id(), UUID.randomUUID().toString(), 1, "新目标");
+    tasks.steer(session, task.id(), UUID.randomUUID().toString(), 1, "新目标", List.of());
     tasks.finish(old, null, "execution_interrupted");
     var revised = tasks.claim().orElseThrow();
     tasks.finish(revised, null, "execution_interrupted");
@@ -1372,9 +1373,9 @@ class AgentPersistenceAcceptanceIT {
     var lease = tasks.claim().orElseThrow();
     budgets.reserveModel(lease, java.util.UUID.randomUUID().toString(), 1);
     String operation = UUID.randomUUID().toString();
-    var steered = tasks.steer(session, original.id(), operation, 1, "只分析风险");
+    var steered = tasks.steer(session, original.id(), operation, 1, "只分析风险", List.of());
     assertThat(steered.goalRevision()).isEqualTo(2);
-    assertThat(tasks.steer(session, original.id(), operation, 1, "只分析风险").goalRevision())
+    assertThat(tasks.steer(session, original.id(), operation, 1, "只分析风险", List.of()).goalRevision())
         .isEqualTo(2);
     assertThatThrownBy(() -> streams.delta(lease, "旧目标输出")).isInstanceOf(BusinessException.class);
     finishAssessed(lease, "旧目标结果");
@@ -1391,8 +1392,49 @@ class AgentPersistenceAcceptanceIT {
     String completedTaskId = original.id();
     String lateSteeringOperation = UUID.randomUUID().toString();
     assertThatThrownBy(
-            () -> tasks.steer(session, completedTaskId, lateSteeringOperation, 2, "迟到引导"))
+            () ->
+                tasks.steer(session, completedTaskId, lateSteeringOperation, 2, "迟到引导", List.of()))
         .isInstanceOf(BusinessException.class);
+  }
+
+  @Test
+  void fileRequirementsPersistAcrossSteeringAndBlockAnswerOnlyCompletion() {
+    String c = conversation();
+    var original =
+        tasks.enqueue(
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(c)
+                .operationId(UUID.randomUUID().toString())
+                .goal("把周报整理成我能带走的版本")
+                .requestedOutputs(List.of(new RequestedOutput("reports/weekly.custom", null)))
+                .build());
+    assertThat(original.deliveries())
+        .extracting(DeliveryItem::label)
+        .contains("reports/weekly.custom");
+    var lease = tasks.claim().orElseThrow();
+    var steered =
+        tasks.steer(
+            session,
+            original.id(),
+            UUID.randomUUID().toString(),
+            1,
+            "也把统计明细给我",
+            List.of(new RequestedOutput("sales.csv", null)));
+    assertThat(steered.deliveries())
+        .extracting(DeliveryItem::label)
+        .contains("reports/weekly.custom", "sales.csv");
+    finishAssessed(lease, "旧目标的回答");
+    var next = tasks.claim().orElseThrow();
+    assertThat(next.goalRevision()).isEqualTo(2L);
+    finishAssessed(next, "已处理");
+
+    TaskView saved = tasks.findView(owner, original.id()).orElseThrow();
+    assertThat(saved.status()).isEqualTo("blocked");
+    assertThat(saved.blocker()).isEqualTo("output_missing");
+    assertThat(saved.deliveries().stream().filter(item -> "output".equals(item.kind())))
+        .hasSize(2)
+        .allMatch(item -> item.statusEnum() == DeliveryStatus.INCOMPLETE);
   }
 
   @Test
@@ -1778,7 +1820,7 @@ class AgentPersistenceAcceptanceIT {
     budgets.reserveModel(old, java.util.UUID.randomUUID().toString(), 1);
     var oldStore = new FencedAgentStateStore(framework, fence, old);
     oldStore.save(owner, old.runId(), "intent", new TextState("过时的编辑工具调用"));
-    tasks.steer(session, task.id(), UUID.randomUUID().toString(), 1, "新的明确修改要求");
+    tasks.steer(session, task.id(), UUID.randomUUID().toString(), 1, "新的明确修改要求", List.of());
     tasks.finish(old, null, "execution_stopped");
     var next = tasks.claim().orElseThrow();
     assertThat(next.goalRevision()).isEqualTo(2);
@@ -1941,7 +1983,7 @@ class AgentPersistenceAcceptanceIT {
     String c = conversation();
     var task = submit(c, UUID.randomUUID().toString(), "并发围栏初始目标");
     var staleLease = tasks.claim().orElseThrow();
-    tasks.steer(session, task.id(), UUID.randomUUID().toString(), 1, "并发围栏新版目标");
+    tasks.steer(session, task.id(), UUID.randomUUID().toString(), 1, "并发围栏新版目标", List.of());
     // 1. steer 推进 goalRevision 后旧租约写入即被围栏拒绝；旧运行收尾应丢弃旧答复并重新入队。
     assertThatThrownBy(() -> fence.fenced(staleLease, () -> true))
         .isInstanceOfSatisfying(

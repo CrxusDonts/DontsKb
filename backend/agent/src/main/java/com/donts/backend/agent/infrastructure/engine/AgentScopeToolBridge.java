@@ -5,12 +5,14 @@ import com.donts.backend.agent.application.execution.dto.ToolOutcome;
 import com.donts.backend.agent.application.execution.port.RunControl;
 import com.donts.backend.agent.application.execution.tool.ToolDispatcher;
 import com.donts.backend.agent.application.execution.tool.ToolHandler;
+import com.donts.backend.agent.application.sandbox.port.SandboxFiles;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.message.ToolResultBlock;
 import io.agentscope.core.message.ToolResultState;
 import io.agentscope.core.message.ToolUseBlock;
+import io.agentscope.core.tool.SchemaOnlyTool;
 import io.agentscope.core.tool.ToolBase;
 import io.agentscope.core.tool.ToolCallParam;
 import io.agentscope.core.tool.ToolSuspendException;
@@ -50,6 +52,7 @@ public class AgentScopeToolBridge {
    * @param lease 本次运行可信租约
    * @param snapshot 准入时冻结的能力快照
    * @param control 运行取消与截止时刻控制句柄
+   * @param sandboxFiles 本次运行的沙箱文件访问入口，可为空
    * @param pendingDecision 若工具触发等待审批/澄清时记录该结果
    * @param unknownOutcome 若工具触发外部结果未知时记录该结果
    */
@@ -58,18 +61,24 @@ public class AgentScopeToolBridge {
       RunLease lease,
       CapabilitySnapshot snapshot,
       RunControl control,
+      SandboxFiles sandboxFiles,
       AtomicReference<ToolOutcome.AwaitingDecision<?>> pendingDecision,
       AtomicReference<ToolOutcome.OutcomeUnknown<?>> unknownOutcome) {
     List<ToolHandler<?, ?>> handlers = dispatcher.handlersFor(snapshot);
     for (ToolHandler<?, ?> handler : handlers) {
+      Map<String, Object> schema = handler.schema(snapshot.sandboxEnabled()).jsonSchema();
+      if (snapshot.askToolNames().contains(handler.name())) {
+        toolkit.registerTool(new SchemaOnlyTool(handler.name(), handler.description(), schema));
+        continue;
+      }
       boolean readOnly = handler.accessMode() == ToolAccessMode.READ_ONLY;
       ToolBase.Builder definition =
           ToolBase.builder()
               .name(handler.name())
               .description(handler.description())
               .readOnly(readOnly)
-              .concurrencySafe(readOnly)
-              .inputSchema(handler.schema().jsonSchema());
+              .concurrencySafe(handler.concurrencySafe())
+              .inputSchema(schema);
       ToolBase bridged =
           new ToolBase(definition) {
             @Override
@@ -77,10 +86,11 @@ public class AgentScopeToolBridge {
               return Mono.fromCallable(
                       () ->
                           invoke(
-                              handler.name(),
+                              handler,
                               lease,
                               snapshot,
                               control,
+                              sandboxFiles,
                               param,
                               pendingDecision,
                               unknownOutcome))
@@ -92,10 +102,11 @@ public class AgentScopeToolBridge {
   }
 
   private ToolResultBlock invoke(
-      String toolName,
+      ToolHandler<?, ?> handler,
       RunLease lease,
       CapabilitySnapshot snapshot,
       RunControl control,
+      SandboxFiles sandboxFiles,
       ToolCallParam param,
       AtomicReference<ToolOutcome.AwaitingDecision<?>> pendingDecision,
       AtomicReference<ToolOutcome.OutcomeUnknown<?>> unknownOutcome) {
@@ -108,17 +119,29 @@ public class AgentScopeToolBridge {
     boolean trustedRecovery = trusted != null && trusted.consume(call);
     ToolOutcome<?> outcome =
         dispatcher.dispatch(
-            lease, snapshot, call.getId(), toolName, param.getInput(), control, trustedRecovery);
+            lease,
+            snapshot,
+            call.getId(),
+            handler.name(),
+            param.getInput(),
+            control,
+            trustedRecovery,
+            sandboxFiles);
     // 2. 将封闭的 ToolOutcome 转换为框架可消费的 ToolResultBlock 或原生挂起异常。
-    return toResultBlock(call, outcome, pendingDecision, unknownOutcome);
+    return toResultBlock(call, outcome, handler.unwrappedResult(), pendingDecision, unknownOutcome);
   }
 
   private static ToolResultBlock toResultBlock(
       ToolUseBlock call,
       ToolOutcome<?> outcome,
+      boolean unwrappedResult,
       AtomicReference<ToolOutcome.AwaitingDecision<?>> pendingDecision,
       AtomicReference<ToolOutcome.OutcomeUnknown<?>> unknownOutcome) {
     if (outcome instanceof ToolOutcome.Succeeded<?> ok) {
+      if (unwrappedResult) {
+        return ToolResultBlock.text(JsonUtils.toJson(ok.value()))
+            .withIdAndName(call.getId(), call.getName());
+      }
       Map<String, Object> body = new LinkedHashMap<>();
       body.put(FIELD_STATUS, "ok");
       if (ok.summary() != null) {
@@ -129,6 +152,11 @@ public class AgentScopeToolBridge {
         body.put("metadata", ok.metadata());
       }
       return ToolResultBlock.text(JsonUtils.toJson(body))
+          .withIdAndName(call.getId(), call.getName());
+    }
+    if (outcome instanceof ToolOutcome.NeedsCorrection<?> correction) {
+      return ToolResultBlock.text(JsonUtils.toJson(correction.diagnostic()))
+          .withState(ToolResultState.ERROR)
           .withIdAndName(call.getId(), call.getName());
     }
     if (outcome instanceof ToolOutcome.AwaitingDecision<?> awaiting) {

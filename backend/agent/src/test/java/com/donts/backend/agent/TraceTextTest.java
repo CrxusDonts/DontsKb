@@ -2,7 +2,7 @@ package com.donts.backend.agent;
 
 import static org.assertj.core.api.Assertions.*;
 
-import com.donts.backend.agent.infrastructure.engine.trace.TraceText;
+import com.donts.backend.agent.application.execution.TraceText;
 import org.junit.jupiter.api.Test;
 
 class TraceTextTest {

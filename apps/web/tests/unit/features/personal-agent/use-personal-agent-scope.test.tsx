@@ -48,6 +48,30 @@ beforeEach(() => {
   state.queryOptions.length = 0;
   localStorage.clear();
 });
+
+it('omits the duplicate attached page when the selected target names an older revision', async () => {
+  state.snapshot.mockResolvedValue({ conversation: { id: 'c' }, sequence: 1, messages: [], tasks: [], references: [] });
+  state.postMessage = vi.fn().mockResolvedValue({});
+  const view = renderHook(() => usePersonalAgent('c'));
+  await waitFor(() => expect(view.result.current.snapshot).not.toBeNull());
+  const targetRef = { refType: 'document' as const, documentId: 'doc', revision: 1 };
+  await act(async () => {
+    await view.result.current.send('op', '改第一版', {
+      targetRef,
+      contexts: [
+        { id: 'doc', title: '当前页', revision: 2 },
+        { id: 'other', title: '另一篇', revision: 3 },
+      ],
+    });
+  });
+  expect(state.postMessage).toHaveBeenCalledWith(
+    'c',
+    expect.objectContaining({
+      targetRef,
+      contextRefs: [{ refType: 'document', documentId: 'other', revision: 3 }],
+    }),
+  );
+});
 it('explains an initial read failure without claiming a previously running connection', async () => {
   state.snapshot.mockRejectedValue(Error('offline'));
   const view = renderHook(() => usePersonalAgent('c'));
@@ -176,7 +200,13 @@ it('masks connection, error and busy on the first render of another scope', asyn
   });
 });
 it('masks an existing error on the first render after a conversation switch', async () => {
-  state.snapshot.mockImplementation(async (id: string) => ({ conversation: { id }, sequence: 1, messages: [], tasks: [], references: [] }));
+  state.snapshot.mockImplementation(async (id: string) => ({
+    conversation: { id },
+    sequence: 1,
+    messages: [],
+    tasks: [],
+    references: [],
+  }));
   state.postMessage = vi.fn().mockRejectedValueOnce(Error('offline'));
   const renders: Array<{ id: string | null; error: string | null; connected: boolean }> = [];
   const view = renderHook(

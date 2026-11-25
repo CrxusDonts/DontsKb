@@ -273,7 +273,7 @@ class ReadToolConcurrencyTest {
                 .description("test write")
                 .concurrencySafe(false)
                 .inputSchema(
-                    com.donts.backend.agent.infrastructure.engine.ToolSchemas.object(
+                    com.donts.backend.agent.application.execution.tool.ToolSchemas.object(
                         java.util.Map.of(), java.util.List.of()));
         toolkit.registerTool(
             new ToolBase(definition) {

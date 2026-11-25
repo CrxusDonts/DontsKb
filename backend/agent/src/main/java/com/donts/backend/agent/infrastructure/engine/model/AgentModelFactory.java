@@ -26,13 +26,17 @@ public class AgentModelFactory {
 
   /** 根据已提交的不可变请求绑定创建本次模型。 */
   public Model createBound(ModelRequestBinding binding) {
-    ModelExecutionOptions selected = binding.options();
+    return create(binding.ownerId(), binding.model().version(), binding.options());
+  }
+
+  /** 按会话或任务已确认的模型版本及输出限额构造无状态模型。 */
+  public Model create(String ownerId, String version, ModelExecutionOptions selected) {
     if (selected == null) {
       throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
     }
     ModelConfiguration config =
         modelSettings
-            .pinned(binding.ownerId(), binding.model().version())
+            .pinned(ownerId, version)
             .orElseThrow(() -> new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE));
     if (!config.enabled()) {
       throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);

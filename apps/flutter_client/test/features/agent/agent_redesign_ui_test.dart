@@ -859,6 +859,103 @@ void main() {
   );
 
   testWidgets(
+    'clarification shows each article and file version and submits the selected version',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1180, 820));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      const revisions = [
+        {
+          'ref': {'refType': 'document', 'documentId': 'doc', 'revision': 1},
+          'title': '文章初稿',
+        },
+        {
+          'ref': {'refType': 'document', 'documentId': 'doc', 'revision': 2},
+          'title': '文章修订稿',
+          'versionLabel': 'r2',
+        },
+        {
+          'ref': {
+            'refType': 'output',
+            'sourceTaskId': 't',
+            'outputId': 'report',
+            'version': 1,
+          },
+          'title': '旧报告.md',
+          'versionLabel': 'v1',
+        },
+        {
+          'ref': {
+            'refType': 'output',
+            'sourceTaskId': 't',
+            'outputId': 'report',
+            'version': 2,
+          },
+          'title': '新报告.md',
+          'versionLabel': 'v2',
+        },
+      ];
+      final api = _HeroRedesignApi(
+        conversations: [
+          {
+            'id': 'c-history',
+            'title': '选择历史版本',
+            'updatedAt': DateTime.now().toUtc().toIso8601String(),
+          },
+        ],
+        references: revisions,
+        messages: [
+          {
+            'id': 'clarification',
+            'conversationId': 'c-history',
+            'role': 'assistant',
+            'kind': 'clarification',
+            'content': '你想修改哪个版本？',
+            'references': revisions.map((entry) => entry['ref']).toList(),
+            'createdAt': '2026-11-24T10:00:00Z',
+          },
+        ],
+      );
+      await tester.pumpWidget(
+        buildWorkspaceShadApp(
+          themeMode: ThemeMode.light,
+          appBuilder: (_) => MaterialApp(
+            theme: workspaceTheme(Brightness.light),
+            home: Scaffold(body: AgentScreen(api: api)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('选择历史版本'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('修改《文章修订稿》r2'), findsOneWidget);
+      expect(find.text('修改《新报告.md》v2'), findsOneWidget);
+      for (final (index, name) in [(0, '修改《文章初稿》r1'), (2, '修改《旧报告.md》v1')]) {
+        await tester.tap(find.text(name).first);
+        await tester.pumpAndSettle();
+        final composer = find.byWidgetPredicate(
+          (widget) =>
+              widget is TextField &&
+              widget.decoration?.hintText == '描述你想如何修改这份内容…',
+        );
+        await tester.enterText(composer, '补充第二段');
+        await tester.tap(find.byTooltip('发送'));
+        await tester.pumpAndSettle();
+        expect(
+          api.submittedMessages.last['targetRef'],
+          revisions[index]['ref'],
+        );
+      }
+      expect(api.submittedMessages, hasLength(2));
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await api.events.close();
+      await tester.pump(const Duration(seconds: 31));
+    },
+  );
+
+  testWidgets(
     'partial delivery renders openable versioned artifacts before Chinese gap banner with resume CTA',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(1220, 860));

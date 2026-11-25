@@ -119,7 +119,7 @@ class ArtifactReferenceRecoveryTest {
         new com.donts.backend.agent.application.content.ModelReferences(
             referenceStore, fixture.tasks);
     var currentTools =
-        new com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools(
+        new CandidateToolFixtures(
             readTools,
             fixture.candidates,
             references,

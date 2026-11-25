@@ -2,6 +2,7 @@ package com.donts.backend.agent.infrastructure.sandbox.shared;
 
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailureCode;
+import com.donts.backend.agent.application.sandbox.port.SandboxFiles;
 import com.donts.backend.asset.api.placement.PlacementPaths;
 import java.util.*;
 
@@ -12,7 +13,7 @@ public final class WorkspacePaths {
   /**
    * 模板预先创建的无宿主挂载目录。
    */
-  public static final String ROOT = "/home/user/workspace";
+  public static final String ROOT = SandboxFiles.WORKSPACE_ROOT;
 
   private WorkspacePaths() {}
 

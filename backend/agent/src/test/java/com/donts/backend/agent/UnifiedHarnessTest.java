@@ -28,7 +28,6 @@ import com.donts.backend.agent.infrastructure.engine.approval.UserInputTools;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.*;
 import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools;
-import com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentReadTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.*;
 import com.donts.backend.agent.infrastructure.engine.model.*;
@@ -176,15 +175,15 @@ class UnifiedHarnessTest {
         .build();
   }
 
-  CandidateTools currentCandidateTools() {
+  CandidateToolFixtures currentCandidateTools() {
     return currentCandidateTools(documentCandidates);
   }
 
-  private CandidateTools currentCandidateTools(DocumentCandidates candidates) {
+  private CandidateToolFixtures currentCandidateTools(DocumentCandidates candidates) {
     var readTools =
         new DocumentReadTools(
             candidates, mock(KnowledgeApi.class), fence, Schedulers.immediate(), null);
-    return new CandidateTools(
+    return new CandidateToolFixtures(
         readTools,
         candidates,
         mock(com.donts.backend.agent.application.content.ModelReferences.class),
@@ -218,7 +217,7 @@ class UnifiedHarnessTest {
       AgentModelFactory factory,
       com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution sandbox,
       PersonalMemoryStore memory,
-      CandidateTools candidates,
+      CandidateToolFixtures candidates,
       ArtifactTools artifacts) {
     var selections = mock(com.donts.backend.agent.application.model.TaskModelSelections.class);
     when(selections.beginRequest(any(), anyString(), anyBoolean()))
@@ -239,20 +238,20 @@ class UnifiedHarnessTest {
     var openRef =
         new com.donts.backend.agent.application.execution.tool.OpenReferenceToolHandler(
             mock(com.donts.backend.agent.application.conversation.OpenReference.class));
-    var dispatcher = mock(com.donts.backend.agent.application.execution.tool.ToolDispatcher.class);
-    when(dispatcher.registeredNames()).thenReturn(Set.of(openRef.name()));
-    when(dispatcher.handlersFor(any())).thenReturn(List.of(openRef));
+    var approvals = mock(ApprovalStore.class);
+    var dispatcher = candidates.dispatcher(budgets, history, approvals, openRef);
     var bridge = new AgentScopeToolBridge(dispatcher, Schedulers.immediate());
     return new AgentScopeEngine(
         memory,
         knowledge,
         mcp,
         action,
-        candidates,
+        candidates.reads(),
+        candidates.candidates(),
         artifacts,
         capture,
         tavily,
-        new ApprovalResumption(mock(ApprovalStore.class)),
+        new ApprovalResumption(approvals),
         new InMemoryAgentStateStore(),
         fence,
         budgets,

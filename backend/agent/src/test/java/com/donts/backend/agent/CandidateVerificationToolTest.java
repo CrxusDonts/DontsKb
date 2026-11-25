@@ -9,7 +9,6 @@ import com.donts.backend.agent.application.content.DocumentCandidates;
 import com.donts.backend.agent.application.content.ModelReferences;
 import com.donts.backend.agent.application.content.dto.CandidatePayload;
 import com.donts.backend.agent.application.content.dto.ModelReference;
-import com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.KnowledgeApi;
 import com.donts.backend.knowledge.api.KnowledgeEditApi;
@@ -87,7 +86,7 @@ class CandidateVerificationToolTest {
         mock(com.donts.backend.agent.infrastructure.engine.contentedit.DocumentReadTools.class);
     when(reads.toolkit(any(), any())).thenReturn(new Toolkit());
     var tools =
-        new CandidateTools(
+        new CandidateToolFixtures(
             reads,
             fixture.candidates,
             refs,

@@ -1,4 +1,4 @@
-package com.donts.backend.agent.infrastructure.engine.trace;
+package com.donts.backend.agent.application.execution;
 
 import com.donts.backend.common.json.JsonUtils;
 import java.util.*;
@@ -50,7 +50,7 @@ public final class TraceText {
     return scrub(JsonUtils.toJson(clean(value, 0)));
   }
 
-  static Object clean(Object value) {
+  public static Object clean(Object value) {
     return clean(value, 0);
   }
 

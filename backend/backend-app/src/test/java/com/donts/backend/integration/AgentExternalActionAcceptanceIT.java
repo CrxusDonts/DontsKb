@@ -319,7 +319,7 @@ class AgentExternalActionAcceptanceIT {
     assertThat(proposals.inspect(session.ownerId(), proposal.id()).status()).isEqualTo("unknown");
     String taskId = task.taskId();
     String steeringOperation = op();
-    assertThatThrownBy(() -> tasks.steer(session, taskId, steeringOperation, 1, "换一个操作"))
+    assertThatThrownBy(() -> tasks.steer(session, taskId, steeringOperation, 1, "换一个操作", List.of()))
         .isInstanceOf(BusinessException.class);
     String check = op();
     external.reconcile(session, proposal.id(), check, proposal.digest());

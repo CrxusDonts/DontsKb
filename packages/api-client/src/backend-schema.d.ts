@@ -1967,7 +1967,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 统一会话消息入口：状态查询零副作用直接答复，或原子分派继续/引导/关联修改/新建任务 */
+        /**
+         * 接收会话消息，直接回答、查询任务状态或受理任务操作
+         * @description 普通 auto 消息通过会话模型处理，可同时收到状态答复和新任务。显式 status_query 直接读取任务状态。首轮模型暂不可用或结果无效时返回 HTTP 503，可用相同的 operationId 重试。
+         */
         post: operations["postAgentConversationMessage"];
         delete?: never;
         options?: never;
@@ -2656,7 +2659,7 @@ export interface components {
              * @description 稳定错误编码；客户端据此分支
              * @enum {string}
              */
-            code: "authorization_pending" | "slow_down" | "device_authorization_denied" | "device_authorization_expired" | "device_authorization_consumed" | "device_authorization_decided" | "tag_exists" | "method_not_allowed" | "unsupported_media_type" | "invalid_input" | "unauthenticated" | "invalid_credentials" | "not_found" | "revision_conflict" | "operation_conflict" | "account_exists" | "rate_limited" | "payload_too_large" | "dependency_unavailable" | "internal_error" | "preview_mismatch" | "agent_model_unavailable" | "agent_sandbox_unavailable" | "agent_budget_exhausted" | "agent_lease_lost" | "scope_required" | "agent_result_expired" | "agent_resync_required";
+            code: "authorization_pending" | "slow_down" | "device_authorization_denied" | "device_authorization_expired" | "device_authorization_consumed" | "device_authorization_decided" | "tag_exists" | "method_not_allowed" | "unsupported_media_type" | "invalid_input" | "unauthenticated" | "invalid_credentials" | "not_found" | "revision_conflict" | "operation_conflict" | "account_exists" | "rate_limited" | "payload_too_large" | "dependency_unavailable" | "internal_error" | "preview_mismatch" | "agent_turn_unavailable" | "agent_model_unavailable" | "agent_sandbox_unavailable" | "agent_budget_exhausted" | "agent_lease_lost" | "scope_required" | "agent_result_expired" | "agent_resync_required";
             /** @description 中文错误含义，不用作客户端分支判断 */
             desc: string;
             /** @description 所有错误显式为 null，不省略 */
@@ -4761,7 +4764,7 @@ export interface components {
             /** @enum {string} */
             role: "user" | "assistant";
             /** @enum {string} */
-            kind: "user_input" | "status_reply" | "clarification" | "task_link";
+            kind: "user_input" | "status_reply" | "answer" | "clarification" | "task_link";
             content: string;
             /** @enum {string|null} */
             action?: "auto" | "new_task" | "steer" | "resume" | "status_query" | null;

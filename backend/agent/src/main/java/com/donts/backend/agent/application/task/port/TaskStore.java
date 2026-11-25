@@ -9,6 +9,7 @@ import com.donts.backend.agent.domain.task.model.AgentTask;
 import com.donts.backend.agent.domain.task.model.DeliveryAssessment;
 import com.donts.backend.agent.domain.task.model.DeliveryItem;
 import com.donts.backend.agent.domain.task.model.DeliveryRequirement;
+import com.donts.backend.agent.domain.task.model.RequestedOutput;
 import com.donts.backend.agent.domain.task.model.TaskTransition;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.util.List;
@@ -79,6 +80,7 @@ public interface TaskStore {
    * @param operationId 幂等操作标识
    * @param expectedRevision 预期目标修订号
    * @param instruction 用户引导正文
+   * @param requestedOutputs 会话首轮从这次引导识别的文件交付要求
    * @return 更新后的任务公开快照
    */
   TaskView steer(
@@ -86,7 +88,8 @@ public interface TaskStore {
       String taskId,
       String operationId,
       long expectedRevision,
-      String instruction);
+      String instruction,
+      List<RequestedOutput> requestedOutputs);
 
   /**
    * 修改排队中任务的目标并递增目标修订（按 operationId 幂等）。

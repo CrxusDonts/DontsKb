@@ -10,6 +10,7 @@ import lombok.Builder;
  * 一次运行的不可变输入快照，将模型执行上下文与租约隔离状态解耦；仅 TaskRunner 与 AgentEngine 持有。
  *
  * @param lease 本次运行的可信租约围栏
+ * @param initialApproach 首轮会话已形成的执行建议，可为空
  * @param goal 当前目标修订对应的完整执行目标
  * @param modelId 准入时冻结的模型标识
  * @param modelVersion 准入时冻结的模型部署版本
@@ -25,6 +26,7 @@ import lombok.Builder;
 public record RunInput(
     RunLease lease,
     String goal,
+    String initialApproach,
     String modelId,
     String modelVersion,
     HistoryWindow history,

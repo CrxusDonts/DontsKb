@@ -11,6 +11,15 @@ import com.donts.backend.agent.application.execution.dto.ToolOutcome;
  * @param <O> 成功分支携带的业务返回值类型
  */
 public interface ToolHandler<I, O> {
+  default boolean concurrencySafe() {
+    return accessMode() == ToolAccessMode.READ_ONLY;
+  }
+
+  /** 成功值已经包含向模型提供的完整工具结果时，直接传递该值。 */
+  default boolean unwrappedResult() {
+    return false;
+  }
+
   /**
    * 返回全局唯一的稳定工具协议名称（必须与 AgentToolNames 常量保持一致）。
    *
@@ -30,7 +39,7 @@ public interface ToolHandler<I, O> {
    *
    * @return 参数模式定义
    */
-  ToolInputSchema<I> schema();
+  ToolInputSchema<I> schema(boolean sandboxEnabled);
 
   /**
    * 返回当前工具的副作用与权限边界类别，用于指导调度器的审批重放、预算和恢复策略。

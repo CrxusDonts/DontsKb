@@ -7,6 +7,7 @@ import com.donts.backend.agent.application.approval.dto.ProposalStatus;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.conversation.dto.ConversationContextSnapshot;
 import com.donts.backend.agent.application.conversation.dto.FrozenConversationContext;
+import com.donts.backend.agent.application.conversation.dto.IndexedWorkRef;
 import com.donts.backend.agent.application.conversation.dto.OpenReferenceResult;
 import com.donts.backend.agent.application.conversation.dto.VisibleWorkRef;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
@@ -32,19 +33,15 @@ import com.donts.backend.agent.domain.task.model.ProposalRef;
 import com.donts.backend.agent.domain.task.model.TaskRef;
 import com.donts.backend.agent.domain.task.model.WorkRef;
 import com.donts.backend.agent.domain.task.model.WorkRefType;
-import com.donts.backend.capture.api.CaptureAgentApi;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.knowledge.api.KnowledgeApi;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -64,9 +61,6 @@ public class OpenReference {
   /** 会话历史引用搜索最大条目上限。 */
   private static final int MAX_SEARCH_LIMIT = 20;
 
-  /** 会话全量引用扫描上限，用于解析长会话中通过 search 签发的历史句柄。 */
-  private static final int HISTORICAL_SCAN_LIMIT = 200;
-
   /** 修订号前缀。 */
   private static final String REVISION_PREFIX = "r";
 
@@ -76,8 +70,12 @@ public class OpenReference {
   /** 对象已删除或不可访问时的状态编码。 */
   private static final String STATUS_UNAVAILABLE = "unavailable";
 
-  /** 历史短句柄中间标识字符。 */
-  private static final String HISTORICAL_HANDLE_MARKER = "h";
+  /** 历史句柄带有与冻结窗口短句柄区分的前缀。 */
+  private static final String HISTORICAL_HANDLE_PREFIX = "h-";
+
+  /** 历史句柄携带持久化会话引用行的 UUID。 */
+  private static final Pattern HISTORICAL_HANDLE =
+      Pattern.compile(HISTORICAL_HANDLE_PREFIX + "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}");
 
   /** 冻结工作集上下文读取端口。 */
   private final ConversationWorkingSetStore workingSets;
@@ -96,9 +94,6 @@ public class OpenReference {
 
   /** 知识库公开读取与渲染入口。 */
   private final KnowledgeApi knowledge;
-
-  /** 收集模块公开读取入口。 */
-  private final CaptureAgentApi captures;
 
   /** 工作区产物精确版本读取服务。 */
   private final WorkspaceOutputs workspaceOutputs;
@@ -162,18 +157,19 @@ public class OpenReference {
     for (VisibleWorkRef visible : loadFrozenRefs(lease)) {
       frozenByKey.put(refIdentityKey(visible.ref()), visible);
     }
-    // 2. 查询本会话持久化引用索引；热窗口外对象分配无状态会话绑定历史句柄。
-    List<WorkRefSummary> matches =
-        conversations.listReferences(
+    List<IndexedWorkRef> matches =
+        conversations.listIndexedReferences(
             lease.ownerId(), lease.conversationId(), query, refType, bounded);
     List<VisibleWorkRef> results = new ArrayList<>(matches.size());
-    for (WorkRefSummary summary : matches) {
+    for (IndexedWorkRef match : matches) {
+      WorkRefSummary summary = match.summary();
       String key = refIdentityKey(summary.ref());
       VisibleWorkRef existing = frozenByKey.get(key);
       if (existing != null) {
         results.add(existing);
       } else {
-        VisibleWorkRef historical = toHistoricalVisible(lease.conversationId(), summary);
+        String handle = HISTORICAL_HANDLE_PREFIX + match.id();
+        VisibleWorkRef historical = toHistoricalVisible(handle, summary);
         results.add(historical);
       }
     }
@@ -207,64 +203,54 @@ public class OpenReference {
   private OpenReferenceResult openDocument(
       RunLease lease, VisibleWorkRef visible, DocumentRef ref, int offset, int limit) {
     try {
-      // 通过知识模块公开 API 实时读取文章并检查修订是否落后；读取成功后登记文档阅读事实。
-      KnowledgeApi.DocumentSnapshot snapshot =
-          knowledge.readSnapshot(lease.ownerId(), ref.documentId());
+      KnowledgeApi.DocumentRevisionSnapshot snapshot =
+          knowledge.readRevision(lease.ownerId(), ref.documentId(), ref.revision());
       String markdown = knowledge.renderMarkdown(snapshot.content()).markdown();
       documentReads.record(lease, snapshot.id(), snapshot.title(), snapshot.revision());
-      boolean stale = ref.revision() > 0 && snapshot.revision() != ref.revision();
       TextSlice slice = sliceUtf16(markdown, offset, limit);
-      String diagnostic =
-          stale
-              ? "文章已更新至第 " + snapshot.revision() + " 版（原引用为第 " + ref.revision() + " 版），若需编辑请基于当前修订。"
-              : null;
       DocumentRef currentRef = new DocumentRef(snapshot.id(), snapshot.revision());
       return OpenReferenceResult.builder()
           .handle(visible.handle())
           .ref(currentRef)
           .title(snapshot.title())
           .versionLabel(REVISION_PREFIX + snapshot.revision())
-          .status(stale ? "updated" : "current")
+          .status(ref.revision() > 0 ? "frozen" : "current")
           .content(slice.text())
           .offset(offset)
           .nextOffset(slice.nextOffset())
           .hasMore(slice.hasMore())
-          .stale(stale)
-          .diagnostic(diagnostic)
+          .stale(false)
           .build();
     } catch (BusinessException failure) {
-      return unavailableResult(visible, offset, "知识文档已删除或当前账号无权访问。");
+      return unavailableResult(visible, offset, "知识文档的指定修订不存在或当前账号无权访问。");
     }
   }
 
   private OpenReferenceResult openCapture(
       RunLease lease, VisibleWorkRef visible, CaptureRef ref, int offset, int limit) {
     try {
-      // 实时核验收集卡片归属与修订，并复用统一格式化正文进行分页读取。
-      CaptureAgentApi.Snapshot snapshot = captures.read(lease.ownerId(), ref.captureId());
-      MaterialContent formatted =
-          knowledgeMaterials.freeze(lease.ownerId(), MaterialView.CAPTURE_PREFIX + ref.captureId());
-      String body = formatted.body() == null ? "" : formatted.body();
-      boolean stale = ref.revision() > 0 && snapshot.revision() != ref.revision();
-      TextSlice slice = sliceUtf16(body, offset, limit);
-      String diagnostic =
-          stale ? "收集卡片已更新至第 " + snapshot.revision() + " 版（原引用为第 " + ref.revision() + " 版）。" : null;
-      CaptureRef currentRef = new CaptureRef(snapshot.id(), snapshot.revision());
+      MaterialContent formatted = knowledgeMaterials.freezeReference(lease.ownerId(), ref);
+      MaterialView snapshot = formatted.metadata();
+      TextSlice slice = sliceUtf16(formatted.body(), offset, limit);
+      CaptureRef currentRef = new CaptureRef(snapshot.captureId(), snapshot.revision());
       return OpenReferenceResult.builder()
           .handle(visible.handle())
           .ref(currentRef)
           .title(snapshot.title())
           .versionLabel(REVISION_PREFIX + snapshot.revision())
-          .status(stale ? "updated" : "current")
+          .status("current")
           .content(slice.text())
           .offset(offset)
           .nextOffset(slice.nextOffset())
           .hasMore(slice.hasMore())
-          .stale(stale)
-          .diagnostic(diagnostic)
+          .stale(false)
           .build();
     } catch (BusinessException failure) {
-      return unavailableResult(visible, offset, "收集卡片已删除或当前账号无权访问。");
+      String diagnostic =
+          failure.getCode() == ErrorCode.REVISION_CONFLICT
+              ? "收集卡片已更新，无法读取原引用修订。"
+              : "收集卡片已删除或当前账号无权访问。";
+      return unavailableResult(visible, offset, diagnostic);
     }
   }
 
@@ -355,17 +341,13 @@ public class OpenReference {
         return Optional.of(ref);
       }
     }
-    // 2. 再在当前会话已登记的历史引用中匹配由 search() 签发的确定性历史句柄。
-    List<WorkRefSummary> historical =
-        conversations.listReferences(
-            lease.ownerId(), lease.conversationId(), null, null, HISTORICAL_SCAN_LIMIT);
-    for (WorkRefSummary summary : historical) {
-      String expected = historicalHandle(lease.conversationId(), summary.ref());
-      if (handle.equals(expected)) {
-        return Optional.of(toHistoricalVisible(lease.conversationId(), summary));
-      }
+    if (!HISTORICAL_HANDLE.matcher(handle).matches()) {
+      return Optional.empty();
     }
-    return Optional.empty();
+    String id = handle.substring(HISTORICAL_HANDLE_PREFIX.length());
+    return conversations
+        .findIndexedReference(lease.ownerId(), lease.conversationId(), id)
+        .map(summary -> toHistoricalVisible(handle, summary));
   }
 
   private List<VisibleWorkRef> loadFrozenRefs(RunLease lease) {
@@ -376,9 +358,9 @@ public class OpenReference {
         .orElse(List.of());
   }
 
-  private static VisibleWorkRef toHistoricalVisible(String conversationId, WorkRefSummary summary) {
+  private static VisibleWorkRef toHistoricalVisible(String handle, WorkRefSummary summary) {
     return VisibleWorkRef.builder()
-        .handle(historicalHandle(conversationId, summary.ref()))
+        .handle(handle)
         .ref(summary.ref())
         .title(summary.title())
         .versionLabel(summary.versionLabel())
@@ -389,24 +371,8 @@ public class OpenReference {
         .build();
   }
 
-  private static String historicalHandle(String conversationId, WorkRef ref) {
-    String seed = conversationId + "|" + ref.refType() + "|" + ref.objectKey();
-    String digest = sha256Hex(seed).substring(0, 8);
-    return ref.type().getHandlePrefix() + HISTORICAL_HANDLE_MARKER + digest;
-  }
-
   private static String refIdentityKey(WorkRef ref) {
     return ref.refType() + "|" + ref.objectKey();
-  }
-
-  private static String sha256Hex(String text) {
-    try {
-      byte[] hash =
-          MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
-      return HexFormat.of().formatHex(hash);
-    } catch (NoSuchAlgorithmException error) {
-      throw new IllegalStateException(error);
-    }
   }
 
   private static OpenReferenceResult unavailableResult(

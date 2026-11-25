@@ -251,7 +251,8 @@ public class WorkspaceOutputs {
     }
     return store
         .findById(ownerId, ref.sourceTaskId(), ref.outputId())
-        .or(() -> store.findById(ownerId, ref.outputId()));
+        .filter(output -> output.version() == ref.version())
+        .filter(output -> ref.sha256() == null || ref.sha256().equalsIgnoreCase(output.sha256()));
   }
 
   /**
@@ -259,27 +260,11 @@ public class WorkspaceOutputs {
    */
   public WorkspaceOutputPage readContent(
       String ownerId, OutputRef ref, Integer offset, Integer limit) {
-    // 1. 校验账号归属与产物存在性，并核对请求版本/摘要是否已更新。
     WorkspaceOutputView output =
         findByRef(ownerId, ref).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-    StringBuilder diagnostic = new StringBuilder();
-    if (output.version() != ref.version()) {
-      diagnostic
-          .append("当前产物已更新至 v")
-          .append(output.version())
-          .append("（引用指向 v")
-          .append(ref.version())
-          .append("）。");
-    } else if (ref.sha256() != null && !ref.sha256().equalsIgnoreCase(output.sha256())) {
-      diagnostic.append("产物摘要与引用记录不一致，已返回最新持久化版本。");
-    }
-    // 2. 读取私有资产字节并核对大小上限。
     byte[] bytes = readOwnedAssetBytes(ownerId, output);
     if (!isTextOutput(output, bytes)) {
-      String binaryNote =
-          diagnostic.isEmpty()
-              ? "该产物为二进制文件（" + output.contentType() + "），请结合路径或在沙箱中检查。"
-              : diagnostic + "该产物为二进制文件（" + output.contentType() + "）。";
+      String binaryNote = "该产物为二进制文件（" + output.contentType() + "），请结合路径或在沙箱中检查。";
       return WorkspaceOutputPage.builder()
           .output(output)
           .content("")
@@ -290,7 +275,7 @@ public class WorkspaceOutputs {
           .diagnostic(binaryNote)
           .build();
     }
-    // 3. 安全解码 UTF-8 并按字符范围分页切片，避免截断代理对。
+    // 按字符范围分页，避免截断代理对。
     String text = new String(bytes, StandardCharsets.UTF_8);
     int safeOffset = offset == null ? 0 : Math.max(0, Math.min(offset, text.length()));
     int safeLimit =
@@ -303,7 +288,6 @@ public class WorkspaceOutputs {
     }
     String slice = text.substring(safeOffset, end);
     boolean hasMore = end < text.length();
-    String note = diagnostic.isEmpty() ? null : diagnostic.toString();
     return WorkspaceOutputPage.builder()
         .output(output)
         .content(slice)
@@ -311,7 +295,6 @@ public class WorkspaceOutputs {
         .nextOffset(end)
         .hasMore(hasMore)
         .binary(false)
-        .diagnostic(note)
         .build();
   }
 

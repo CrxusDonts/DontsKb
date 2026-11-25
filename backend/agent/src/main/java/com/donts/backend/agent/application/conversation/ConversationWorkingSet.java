@@ -122,12 +122,23 @@ public class ConversationWorkingSet implements TaskContextFreezer {
             WorkRefSummary::touchedAt, Comparator.nullsFirst(Comparator.naturalOrder())));
     Map<String, WorkRefSummary> latest = new LinkedHashMap<>();
     for (WorkRefSummary summary : summaries) {
-      String key = summary.ref().refType() + ":" + summary.ref().objectKey();
+      String key = currentObjectKey(summary.ref());
       latest.remove(key);
       latest.put(key, summary);
     }
     // 3. 在条目数和序列化字节预算内截选最近对象并分配确定性短句柄。
     return boundAndIssueHandles(new ArrayList<>(latest.values()));
+  }
+
+  // 最近工作集为每篇文章和卡片保留最后触达的一版；历史搜索仍可打开每个登记的修订。
+  private static String currentObjectKey(WorkRef ref) {
+    String object =
+        switch (ref) {
+          case DocumentRef doc -> doc.documentId();
+          case CaptureRef capture -> capture.captureId();
+          default -> ref.objectKey();
+        };
+    return ref.refType() + ":" + object;
   }
 
   @Override

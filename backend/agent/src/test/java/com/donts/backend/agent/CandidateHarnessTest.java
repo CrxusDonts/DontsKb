@@ -18,7 +18,6 @@ import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.infrastructure.engine.*;
-import com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentReadTools;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.*;
@@ -132,7 +131,7 @@ class CandidateHarnessTest {
         };
     var references = new ModelReferences(refStore, fence);
     var currentTools =
-        new CandidateTools(
+        new CandidateToolFixtures(
             readTools,
             candidates,
             references,
@@ -276,8 +275,10 @@ class CandidateHarnessTest {
       assertThat(store.data).hasSize(1);
       assertThat(store.data.values().iterator().next().version()).isEqualTo(2);
       verifyNoInteractions(approvals);
-      assertThat(currentTools.request(lease, asking.getFirst()).proposal().id())
-          .isEqualTo("pending-proposal");
+      assertThat(currentTools.dispatch(lease, asking.getFirst()))
+          .isInstanceOfSatisfying(
+              com.donts.backend.agent.application.execution.dto.ToolOutcome.AwaitingDecision.class,
+              decision -> assertThat(decision.proposalId()).isEqualTo("pending-proposal"));
     }
   }
 }

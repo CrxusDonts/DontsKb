@@ -1,8 +1,9 @@
 package com.donts.backend.agent.infrastructure.engine;
 
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
-import com.donts.backend.agent.application.content.dto.CandidateDecision;
+import com.donts.backend.agent.application.content.DocumentCandidates;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
+import com.donts.backend.agent.application.execution.dto.ToolFailureCategory;
 import com.donts.backend.agent.application.execution.dto.ToolOutcome;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.execution.port.RunControl;
@@ -24,14 +25,16 @@ import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.application.task.port.TaskStreamStore;
 import com.donts.backend.agent.domain.task.model.ConversationExchange;
 import com.donts.backend.agent.domain.task.model.DeliveryAssessment;
+import com.donts.backend.agent.domain.task.model.DeliveryRequirement;
 import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
+import com.donts.backend.agent.domain.task.model.OutputRequirement;
 import com.donts.backend.agent.infrastructure.engine.approval.UserInputTools;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalRequiredException;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.FencedAgentStateStore;
 import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools;
-import com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools;
+import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentReadTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentTool;
 import com.donts.backend.agent.infrastructure.engine.context.ResultReadTool;
 import com.donts.backend.agent.infrastructure.engine.context.ToolResultProjection;
@@ -48,6 +51,8 @@ import com.donts.backend.agent.infrastructure.engine.skill.UserSkillRepository;
 import com.donts.backend.agent.infrastructure.engine.tavily.TavilyTools;
 import com.donts.backend.agent.infrastructure.execution.task.AgentModelGate;
 import com.donts.backend.agent.infrastructure.sandbox.DemandSandbox;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.AgentEvent;
@@ -111,8 +116,11 @@ public class AgentScopeEngine implements AgentEngine {
   /** 只能生成远程操作提案的工具适配。 */
   private final McpActionTools actionTools;
 
-  /** 可修正候选、真实检查与唯一文章批准入口。 */
-  private final CandidateTools candidateTools;
+  /** 文档正文读取和能力查询。 */
+  private final DocumentReadTools documentReads;
+
+  /** 提供用于恢复 ASK 断点的系统校验决定。 */
+  private final DocumentCandidates documentCandidates;
 
   /** 受控作品与源码工具。 */
   private final ArtifactTools artifactTools;
@@ -301,7 +309,7 @@ public class AgentScopeEngine implements AgentEngine {
           external.set(false);
           List<Msg> nextInput;
           try {
-            Map<String, String> systemDecisions = candidateTools.systemDecisions(lease);
+            Map<String, String> systemDecisions = documentCandidates.systemDecisions(lease);
             List<Msg> resumeInput = messages;
             nextInput =
                 fence.fenced(
@@ -330,7 +338,9 @@ public class AgentScopeEngine implements AgentEngine {
               .doOnNext(
                   guardedEvents(
                       session,
-                      event -> consume(event, lease, stream, answerRef, pausedRef, external)))
+                      event ->
+                          consume(
+                              event, runInput, control, stream, answerRef, pausedRef, external)))
               .contextWrite(Context.of("reactor.onErrorDropped.local", droppedErrorHandler))
               .blockLast(phaseDeadline(lease));
         } while (external.get());
@@ -483,9 +493,33 @@ public class AgentScopeEngine implements AgentEngine {
               .build();
       input.add(pinned);
     }
+    addRequestedFiles(input, runInput.deliveryRequirements());
+    if (runInput.initialApproach() != null) {
+      Msg approach =
+          Msg.builder().role(MsgRole.ASSISTANT).textContent(runInput.initialApproach()).build();
+      input.add(approach);
+    }
     Msg goal = Msg.builder().role(MsgRole.USER).textContent(runInput.goal()).build();
     input.add(goal);
     return input;
+  }
+
+  private static void addRequestedFiles(List<Msg> input, List<DeliveryRequirement> requirements) {
+    List<String> requestedFiles =
+        requirements.stream()
+            .filter(OutputRequirement.class::isInstance)
+            .map(OutputRequirement.class::cast)
+            .filter(DeliveryRequirement::required)
+            .map(output -> output.expectedPath() == null ? output.label() : output.expectedPath())
+            .toList();
+    if (!requestedFiles.isEmpty()) {
+      Msg requestedOutputs =
+          Msg.builder()
+              .role(MsgRole.USER)
+              .textContent(PromptContextData.render(AgentPrompt.REQUESTED_OUTPUTS, requestedFiles))
+              .build();
+      input.add(requestedOutputs);
+    }
   }
 
   private HarnessAgent harness(
@@ -559,13 +593,6 @@ public class AgentScopeEngine implements AgentEngine {
       AtomicReference<ToolOutcome.OutcomeUnknown<?>> bridgedUnknown) {
     BooleanSupplier active = control::keepRunning;
     Toolkit toolkit = knowledgeTools.toolkit(lease);
-    Toolkit candidates =
-        session == null
-            ? candidateTools.toolkit(lease, active)
-            : candidateTools.toolkit(lease, active, session);
-    if (candidates == null && session != null) {
-      candidates = candidateTools.toolkit(lease, active);
-    }
     Toolkit artifacts =
         session == null
             ? artifactTools.toolkit(lease, active, snapshot.artifactKinds())
@@ -575,7 +602,7 @@ public class AgentScopeEngine implements AgentEngine {
     }
     List<Toolkit> sources =
         List.of(
-            candidates,
+            documentReads.toolkit(lease, active),
             artifacts,
             captureTools.toolkit(lease),
             mcpTools.toolkit(lease),
@@ -602,7 +629,7 @@ public class AgentScopeEngine implements AgentEngine {
     }
     // 将统一应用层 ToolDispatcher 管理的全部工具（如 open_reference）桥接注册到工具箱。
     if (toolBridge != null) {
-      toolBridge.attach(toolkit, lease, snapshot, control, bridgedPending, bridgedUnknown);
+      toolBridge.attach(toolkit, lease, snapshot, control, session, bridgedPending, bridgedUnknown);
     }
     for (String name : Set.copyOf(toolkit.getToolNames())) {
       if (!snapshot.toolNames().contains(name)) {
@@ -614,11 +641,13 @@ public class AgentScopeEngine implements AgentEngine {
 
   private void consume(
       AgentEvent event,
-      RunLease lease,
+      RunInput runInput,
+      RunControl control,
       StreamSink stream,
       AtomicReference<String> result,
       AtomicReference<EngineRunResult.PausedForDecision> paused,
       AtomicBoolean external) {
+    RunLease lease = runInput.lease();
     // 1. 非增量控制事件前先刷新流式输出边界，保证事件时序严格有序。
     if (!(event instanceof TextBlockDeltaEvent) && !(event instanceof ThinkingBlockDeltaEvent)) {
       stream.boundary();
@@ -639,7 +668,7 @@ public class AgentScopeEngine implements AgentEngine {
       }
       result.set(answer.getResult().getTextContent());
     } else if (event instanceof RequireUserConfirmEvent pending) {
-      prepareApproval(pending, lease, paused, external);
+      prepareApproval(pending, runInput, control, paused, external);
     } else if (event instanceof RequireExternalExecutionEvent pending) {
       handleExternalExecution(pending, lease, paused, external);
     } else if (event instanceof AllToolsDeniedEvent denied
@@ -657,7 +686,7 @@ public class AgentScopeEngine implements AgentEngine {
     if (event.getDeniedToolCalls().isEmpty()) {
       return false;
     }
-    Map<String, String> decisions = candidateTools.systemDecisions(lease);
+    Map<String, String> decisions = documentCandidates.systemDecisions(lease);
     return event.getDeniedToolCalls().stream()
         .allMatch(
             call ->
@@ -667,9 +696,11 @@ public class AgentScopeEngine implements AgentEngine {
 
   private void prepareApproval(
       RequireUserConfirmEvent pending,
-      RunLease lease,
+      RunInput runInput,
+      RunControl control,
       AtomicReference<EngineRunResult.PausedForDecision> paused,
       AtomicBoolean external) {
+    RunLease lease = runInput.lease();
     for (ToolUseBlock call : pending.getToolCalls()) {
       if (call.getName().equals(McpActionTools.PREPARE)) {
         ProposalSummary proposal = actionTools.prepare(lease, call);
@@ -689,19 +720,39 @@ public class AgentScopeEngine implements AgentEngine {
                   proposal.id(), proposal.kind(), proposal.summary()));
         }
       } else if (DocumentTool.REQUEST.getCode().equals(call.getName())) {
-        CandidateDecision decision = candidateTools.request(lease, call);
-        if (decision.proposal() != null) {
-          ProposalSummary proposal = decision.proposal();
-          paused.compareAndSet(
-              null,
-              new EngineRunResult.PausedForDecision(
-                  proposal.id(), proposal.kind(), proposal.summary()));
-        } else {
-          external.set(true);
-        }
+        prepareCandidateApproval(runInput, control, call, paused, external);
       } else {
         throw new IllegalStateException("Tool ACL denied");
       }
+    }
+  }
+
+  private void prepareCandidateApproval(
+      RunInput runInput,
+      RunControl control,
+      ToolUseBlock call,
+      AtomicReference<EngineRunResult.PausedForDecision> paused,
+      AtomicBoolean external) {
+    ToolOutcome<?> outcome =
+        toolDispatcher.dispatch(
+            runInput.lease(),
+            runInput.capabilities(),
+            call.getId(),
+            call.getName(),
+            call.getInput(),
+            control,
+            false);
+    switch (outcome) {
+      case ToolOutcome.AwaitingDecision<?> waiting ->
+          paused.compareAndSet(
+              null,
+              new EngineRunResult.PausedForDecision(
+                  waiting.proposalId(), waiting.proposalKind(), waiting.summary()));
+      case ToolOutcome.NeedsCorrection<?> correction -> external.set(true);
+      case ToolOutcome.Failed<?> failure
+          when failure.category() == ToolFailureCategory.BUDGET_EXHAUSTED ->
+          throw new BusinessException(ErrorCode.AGENT_BUDGET_EXHAUSTED);
+      default -> throw new IllegalStateException("Unexpected document approval tool outcome");
     }
   }
 

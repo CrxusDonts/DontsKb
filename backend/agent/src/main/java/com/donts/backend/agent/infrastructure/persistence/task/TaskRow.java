@@ -169,6 +169,9 @@ public class TaskRow {
   /** 触发本任务的会话消息标识。 */
   private String triggerMessageId;
 
+  /** 原消息首轮给出的执行建议，仅归属原目标修订。 */
+  private String initialApproach;
+
   /** 续改既有任务时的父任务标识。 */
   private String parentTaskId;
 

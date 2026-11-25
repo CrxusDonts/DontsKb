@@ -5005,7 +5005,8 @@ paths:
       tags:
         - Agent
       operationId: postAgentConversationMessage
-      summary: 统一会话消息入口：状态查询零副作用直接答复，或原子分派继续/引导/关联修改/新建任务
+      summary: 接收会话消息，直接回答、查询任务状态或受理任务操作
+      description: 普通 auto 消息通过会话模型处理，可同时收到状态答复和新任务。显式 status_query 直接读取任务状态。首轮模型暂不可用或结果无效时返回 HTTP 503，可用相同的 operationId 重试。
       parameters:
         - in: path
           name: id
@@ -6548,6 +6549,7 @@ components:
             - dependency_unavailable
             - internal_error
             - preview_mismatch
+            - agent_turn_unavailable
             - agent_model_unavailable
             - agent_sandbox_unavailable
             - agent_budget_exhausted
@@ -12306,6 +12308,7 @@ components:
           enum:
             - user_input
             - status_reply
+            - answer
             - clarification
             - task_link
         content:

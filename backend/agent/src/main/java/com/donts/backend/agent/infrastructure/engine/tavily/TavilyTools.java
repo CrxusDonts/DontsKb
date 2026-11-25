@@ -1,6 +1,7 @@
 package com.donts.backend.agent.infrastructure.engine.tavily;
 
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
+import com.donts.backend.agent.application.execution.tool.ToolSchemas;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.dto.MaterialCard;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
@@ -17,7 +18,6 @@ import com.donts.backend.agent.application.tavily.dto.TavilyResearchState;
 import com.donts.backend.agent.application.tavily.dto.TavilyResponse;
 import com.donts.backend.agent.application.tavily.dto.TavilyTimeRange;
 import com.donts.backend.agent.application.tavily.port.TavilyGateway;
-import com.donts.backend.agent.infrastructure.engine.ToolSchemas;
 import com.donts.backend.agent.infrastructure.engine.trace.ToolExecutionTrace;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.message.ToolResultBlock;

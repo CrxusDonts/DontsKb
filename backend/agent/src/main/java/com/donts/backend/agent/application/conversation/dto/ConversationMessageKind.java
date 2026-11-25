@@ -21,6 +21,9 @@ public enum ConversationMessageKind {
    */
   STATUS_REPLY("status_reply", "状态答复"),
 
+  /** 首轮即可完成的普通会话答复。 */
+  ANSWER("answer", "答复"),
+
   /**
    * 存在多个同等合理候选对象时，助手向用户发出的精确定位澄清问题。
    */

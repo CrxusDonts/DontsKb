@@ -492,6 +492,28 @@ void main() {
       vm.dispose();
     },
   );
+  test('historical target replaces its implicit page context', () async {
+    final api = FakeApi();
+    final vm = AgentController(api);
+    await vm.select('c');
+    const targetRef = {
+      'refType': 'document',
+      'documentId': 'doc',
+      'revision': 1,
+    };
+    await vm.submit(
+      '改第一版',
+      targetRef: targetRef,
+      documentId: 'doc',
+      documentIds: ['other'],
+    );
+    final body = api.lastBody as Map;
+    expect(body['targetRef'], targetRef);
+    expect(body['contextRefs'], [
+      {'refType': 'document', 'documentId': 'other', 'revision': 0},
+    ]);
+    vm.dispose();
+  });
   test(
     'attachment IDs and original request are retained after unknown outcome',
     () async {

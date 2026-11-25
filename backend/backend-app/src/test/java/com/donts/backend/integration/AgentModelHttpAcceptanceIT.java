@@ -166,7 +166,13 @@ class AgentModelHttpAcceptanceIT {
     assertThat(request("GET", endpoint, otherToken, null).statusCode()).isEqualTo(404);
     assertThat(request("GET", endpoint, null, null).statusCode()).isEqualTo(401);
     var taskBody =
-        Map.of("operationId", UUID.randomUUID().toString(), "content", "HTTP projection");
+        Map.of(
+            "operationId",
+            UUID.randomUUID().toString(),
+            "content",
+            "HTTP projection",
+            "action",
+            "new_task");
     var enqueued =
         request(
             "POST",
@@ -320,6 +326,8 @@ class AgentModelHttpAcceptanceIT {
             UUID.randomUUID().toString(),
             "content",
             "stale selection",
+            "action",
+            "new_task",
             "expectedSelectionRevision",
             1);
     assertThat(

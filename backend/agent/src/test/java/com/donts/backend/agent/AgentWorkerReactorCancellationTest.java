@@ -150,10 +150,6 @@ class AgentWorkerReactorCancellationTest {
         var knowledge =
             mock(com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools.class);
         when(knowledge.toolkit(lease)).thenReturn(core);
-        var candidateTools =
-            mock(com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools.class);
-        when(candidateTools.toolkit(eq(lease), any()))
-            .thenReturn(new io.agentscope.core.tool.Toolkit());
         var artifactTools =
             mock(com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools.class);
         when(artifactTools.toolkit(eq(lease), any(), any()))
@@ -194,7 +190,8 @@ class AgentWorkerReactorCancellationTest {
                 knowledge,
                 mcp,
                 action,
-                candidateTools,
+                CurrentEngineFixtures.documentReads(lease),
+                CurrentEngineFixtures.documentCandidates(),
                 artifactTools,
                 capture,
                 fixture.tavily,

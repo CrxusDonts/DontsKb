@@ -190,8 +190,8 @@ class AgentController extends ChangeNotifier {
       _notify();
       return false;
     }
-    final docs = <String>{?documentId, ...documentIds}.toList();
-    final captures = <String>{?captureId, ...captureIds}.toList();
+    final docs = <String>{?documentId, ...documentIds};
+    final captures = <String>{?captureId, ...captureIds};
     final refs = <Map<String, dynamic>>[];
     final seenRefKeys = <String>{};
     void addRef(Map<String, dynamic> ref) {
@@ -203,6 +203,14 @@ class AgentController extends ChangeNotifier {
 
     for (final ref in contextRefs) {
       addRef(Map<String, dynamic>.from(ref));
+    }
+    for (final ref in [...refs, ?targetRef]) {
+      switch (ref['refType']) {
+        case 'document':
+          docs.remove(ref['documentId']);
+        case 'capture':
+          captures.remove(ref['captureId']);
+      }
     }
     for (final docId in docs) {
       addRef({'refType': 'document', 'documentId': docId, 'revision': 0});

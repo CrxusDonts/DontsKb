@@ -461,6 +461,42 @@ class ToolDispatcherAndLoopGuardTest {
   }
 
   @Test
+  void draftExecutionHistoryRedactsInputAndOutputWithoutChangingTheResult() {
+    String token = "session-credential-canary";
+    Map<String, Object> arguments = Map.of("title", "草稿", "body", "Authorization: Bearer " + token);
+    Map<String, Object> result = Map.of("status", "ready", "credential", token);
+    ToolHandler<Map<String, Object>, Map<String, Object>> handler =
+        stubHandler(
+            WRITE_TOOL,
+            ToolAccessMode.DRAFT_MUTATION,
+            raw -> raw,
+            (input, call) -> new ToolOutcome.Succeeded<>(result, null, List.of(), Map.of()));
+    ToolDispatcher dispatcher = dispatcher(List.of(handler));
+
+    ToolOutcome<?> outcome =
+        dispatcher.dispatch(
+            lease,
+            snapshot(Set.of(WRITE_TOOL), Set.of()),
+            CALL_ID,
+            WRITE_TOOL,
+            arguments,
+            activeControl,
+            false);
+
+    assertThat(outcome)
+        .isInstanceOfSatisfying(
+            ToolOutcome.Succeeded.class, success -> assertThat(success.value()).isEqualTo(result));
+    var detail = ArgumentCaptor.forClass(ExecutionItemDetail.class);
+    verify(history, times(2)).toolExecution(eq(lease), detail.capture());
+    assertThat(detail.getAllValues())
+        .allSatisfy(
+            item -> {
+              assertThat(item.toString()).doesNotContain(token);
+              assertThat(item.item().preview()).isEqualTo("草稿");
+            });
+  }
+
+  @Test
   void dispatchReturnsBudgetExhaustedWithoutInvokingHandler() {
     AtomicInteger invokeCount = new AtomicInteger();
     ToolHandler<String, String> handler =
@@ -618,7 +654,7 @@ class ToolDispatcherAndLoopGuardTest {
       }
 
       @Override
-      public ToolInputSchema<I> schema() {
+      public ToolInputSchema<I> schema(boolean sandboxEnabled) {
         return schema;
       }
 

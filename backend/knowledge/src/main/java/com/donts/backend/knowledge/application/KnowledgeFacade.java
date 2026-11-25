@@ -13,9 +13,11 @@ import com.donts.backend.knowledge.application.exchange.dto.MarkdownExportResult
 import com.donts.backend.knowledge.application.exchange.dto.MarkdownImportPlan;
 import com.donts.backend.knowledge.application.exchange.dto.MarkdownImportResult;
 import com.donts.backend.knowledge.application.exchange.port.MarkdownCodec;
+import com.donts.backend.knowledge.application.history.HistoryService;
 import com.donts.backend.knowledge.application.tag.TagService;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import com.donts.backend.knowledge.domain.document.model.Document;
+import com.donts.backend.knowledge.domain.history.model.DocumentVersion;
 import com.donts.backend.knowledge.domain.tag.model.Tag;
 import com.donts.backend.knowledge.infrastructure.persistence.reference.KnowledgeReferences;
 import java.util.ArrayList;
@@ -65,6 +67,8 @@ public class KnowledgeFacade implements KnowledgeApi {
    * 单事务批量新建及原生投影。
    */
   private final KnowledgeImportService imports;
+
+  private final HistoryService history;
 
   @Override
   public MarkdownConversion parseMarkdown(String input, List<AssetView> metadata) {
@@ -132,6 +136,19 @@ public class KnowledgeFacade implements KnowledgeApi {
   public DocumentSnapshot readSnapshot(String ownerId, String documentId) {
     Document document = documents.get(ownerId, documentId);
     return snapshot(ownerId, document);
+  }
+
+  @Override
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  public DocumentRevisionSnapshot readRevision(String ownerId, String documentId, long revision) {
+    if (revision == 0) {
+      Document document = documents.get(ownerId, documentId);
+      return new DocumentRevisionSnapshot(
+          document.id(), document.title(), document.content(), document.revision());
+    }
+    DocumentVersion version = history.get(ownerId, documentId, revision);
+    return new DocumentRevisionSnapshot(
+        version.documentId(), version.title(), version.content(), version.revision());
   }
 
   @Override

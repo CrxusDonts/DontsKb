@@ -3,9 +3,9 @@ package com.donts.backend.agent;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.execution.tool.OpenReferenceToolHandler;
-import com.donts.backend.agent.application.execution.tool.ToolDispatcher;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.sandbox.*;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
@@ -53,26 +53,26 @@ class SandboxEngineAdmissionTest {
       PersonalMemoryStore memory,
       AgentModelFactory models,
       SandboxExecution sandbox,
-      com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools candidateTools,
+      CandidateToolFixtures candidateTools,
       com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools artifactTools) {
     var openRef =
         new OpenReferenceToolHandler(
             mock(com.donts.backend.agent.application.conversation.OpenReference.class));
-    var dispatcher = mock(ToolDispatcher.class);
-    when(dispatcher.registeredNames()).thenReturn(Set.of(openRef.name()));
-    when(dispatcher.handlersFor(any())).thenReturn(List.of(openRef));
+    var approvals = mock(ApprovalStore.class);
+    var dispatcher =
+        candidateTools.dispatcher(fixture.budgets, fixture.history, approvals, openRef);
     var bridge = new AgentScopeToolBridge(dispatcher, Schedulers.immediate());
     return new AgentScopeEngine(
         memory,
         fixture.knowledge,
         fixture.mcp,
         fixture.action,
-        candidateTools,
+        candidateTools.reads(),
+        candidateTools.candidates(),
         artifactTools,
         fixture.capture,
         fixture.tavily,
-        new ApprovalResumption(
-            mock(com.donts.backend.agent.application.approval.port.ApprovalStore.class)),
+        new ApprovalResumption(approvals),
         new InMemoryAgentStateStore(),
         fixture.fence,
         fixture.budgets,
@@ -197,7 +197,7 @@ class SandboxEngineAdmissionTest {
     var progress = mock(com.donts.backend.agent.application.task.CorrectionProgress.class);
     var calls = ModelToolCallFixtures.memory();
     var candidateTools =
-        new com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools(
+        new CandidateToolFixtures(
             fixture.readTools,
             fixture.documentCandidates,
             references,
@@ -288,7 +288,7 @@ class SandboxEngineAdmissionTest {
     var progress = mock(com.donts.backend.agent.application.task.CorrectionProgress.class);
     var calls = ModelToolCallFixtures.memory();
     var candidateTools =
-        new com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools(
+        new CandidateToolFixtures(
             fixture.readTools,
             fixture.documentCandidates,
             references,

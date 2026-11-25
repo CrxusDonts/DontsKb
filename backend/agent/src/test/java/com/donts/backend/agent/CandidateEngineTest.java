@@ -39,6 +39,7 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
 import reactor.core.publisher.Flux;
 import reactor.core.scheduler.Schedulers;
@@ -133,7 +134,7 @@ class CandidateEngineTest {
             references,
             mock(com.donts.backend.agent.application.content.artifact.DocumentArtifacts.class));
     var candidateTools =
-        new CandidateTools(
+        new CandidateToolFixtures(
             readTools,
             candidates,
             references,
@@ -193,6 +194,8 @@ class CandidateEngineTest {
                           .reduce((a, b) -> b)
                           .orElseThrow();
                   if (round == 4 && "receipt".equals(invalidMode)) {
+                    assertThat(JsonUtils.fromJson(result, Map.class).get("status"))
+                        .isEqualTo("applied");
                     assertThat(result)
                         .contains("document-receipt", "operation-receipt", "hash-receipt");
                     return Flux.just(
@@ -333,13 +336,15 @@ class CandidateEngineTest {
                     .remaining(new ExecutionBudgetRemaining(600000, 128))
                     .dispatchAllowed(true)
                     .build());
+    var dispatcher = candidateTools.dispatcher(budgets, history, approvalStore);
     var engine =
         new AgentScopeEngine(
             memory,
             reads,
             mcp,
             actions,
-            candidateTools,
+            readTools,
+            candidates,
             artifactTools,
             captures,
             tavily,
@@ -361,8 +366,8 @@ class CandidateEngineTest {
                 Schedulers.immediate()),
             null,
             null,
-            CurrentEngineFixtures.emptyDispatcher(),
-            CurrentEngineFixtures.emptyBridge());
+            dispatcher,
+            new AgentScopeToolBridge(dispatcher, Schedulers.immediate()));
     if ("cancel".equals(invalidMode)) {
       assertThatThrownBy(
               () ->
@@ -402,6 +407,23 @@ class CandidateEngineTest {
     }
     verify(approvals, times(1)).freezeCreate(any(), any(), any());
     verify(approvals, never()).confirm(any(), any(), any(), any());
+    var inputHash = ArgumentCaptor.forClass(String.class);
+    verify(budgets)
+        .reserveTool(
+            eq(lease),
+            eq("apply_document_candidate"),
+            eq("ask-v2"),
+            inputHash.capture(),
+            eq(true),
+            eq(false));
+    verify(budgets, times("receipt".equals(invalidMode) ? 1 : 0))
+        .reserveTool(
+            eq(lease),
+            eq("apply_document_candidate"),
+            eq("ask-v2"),
+            eq(inputHash.getValue()),
+            eq(true),
+            eq(true));
     verify(mcp, times("receipt".equals(invalidMode) ? 2 : 1)).toolkit(lease);
     verify(actions, times("receipt".equals(invalidMode) ? 2 : 1)).toolkit(lease);
     assertThat(store.data.values())

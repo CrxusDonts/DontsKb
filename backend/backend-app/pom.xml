@@ -198,6 +198,7 @@
               <failIfNoTests>true</failIfNoTests>
               <includes>
                 <include>**/AgentPersistenceAcceptanceIT.java</include>
+                <include>**/AgentReferenceAcceptanceIT.java</include>
                 <include>**/AgentExecutionPolicyAcceptanceIT.java</include>
                 <include>**/AgentModelSwitchingAcceptanceIT.java</include>
                 <include>**/AgentModelHttpAcceptanceIT.java</include>

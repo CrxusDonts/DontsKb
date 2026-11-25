@@ -3,6 +3,8 @@ package com.donts.backend.agent.domain.task.model;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import java.util.List;
+import java.util.Locale;
+import lombok.Builder;
 
 /**
  * 工作区文件产物交付要求；仅正式发布记录可判定已交付，未发布草稿严格保留为草稿态。
@@ -10,16 +12,26 @@ import java.util.List;
  * @param deliveryId 稳定交付项标识
  * @param goalRevision 所属目标修订号
  * @param label 交付项名称
- * @param expectedPath 期望产物相对路径，可为空表示接受任意正式发布产物
+ * @param expectedPath 期望产物相对路径或文件名
  * @param required 是否为本轮必选交付项
+ * @param expectedExtension 仅指定格式时使用的文件扩展名
  */
+@Builder
 public record OutputRequirement(
-    String deliveryId, long goalRevision, String label, String expectedPath, boolean required)
+    String deliveryId,
+    long goalRevision,
+    String label,
+    String expectedPath,
+    boolean required,
+    String expectedExtension)
     implements DeliveryRequirement {
   /**
    * 缺失正式发布产物时的稳定原因编码。
    */
   private static final String OUTPUT_MISSING = "output_missing";
+
+  /** 逐项交付的展示名称上限，不改变路径匹配条件。 */
+  private static final int MAX_LABEL_LENGTH = 200;
 
   public OutputRequirement {
     if (deliveryId == null
@@ -30,8 +42,17 @@ public record OutputRequirement(
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     deliveryId = deliveryId.strip();
-    label = label.strip();
+    label = displayLabel(label);
     expectedPath = expectedPath == null || expectedPath.isBlank() ? null : expectedPath.strip();
+    expectedExtension =
+        expectedExtension == null || expectedExtension.isBlank()
+            ? null
+            : expectedExtension.strip().toLowerCase(Locale.ROOT);
+  }
+
+  public OutputRequirement(
+      String deliveryId, long goalRevision, String label, String expectedPath, boolean required) {
+    this(deliveryId, goalRevision, label, expectedPath, required, null);
   }
 
   @Override
@@ -60,7 +81,9 @@ public record OutputRequirement(
           .deliveryId(deliveryId)
           .kind(DeliveryKind.OUTPUT.getCode())
           .label(
-              published.label() != null && !published.label().isBlank() ? published.label() : label)
+              published.label() != null && !published.label().isBlank()
+                  ? displayLabel(published.label())
+                  : label)
           .required(required)
           .status(DeliveryStatus.DELIVERED.getCode())
           .ref(published.ref())
@@ -94,19 +117,36 @@ public record OutputRequirement(
     if (candidate.deliveryId() != null && !deliveryId.equals(candidate.deliveryId())) {
       return false;
     }
-    if (expectedPath == null) {
-      return true;
-    }
-    return expectedPath.equals(candidate.ref().relativePath());
+    return matchesPath(candidate.ref().relativePath());
   }
 
   private boolean matchesDraft(DraftOutputEvidence candidate) {
     if (candidate.deliveryId() != null && !deliveryId.equals(candidate.deliveryId())) {
       return false;
     }
-    if (expectedPath == null || candidate.ref() == null) {
-      return true;
+    return candidate.ref() == null
+        ? expectedPath == null && expectedExtension == null
+        : matchesPath(candidate.ref().relativePath());
+  }
+
+  /**
+   * 匹配完整相对路径、仅文件名，或未指定文件名时的格式。
+   * @param path 已持久化产物相对路径
+   * @return 产物是否满足目标文件条件
+   */
+  public boolean matchesPath(String path) {
+    if (expectedPath != null) {
+      return expectedPath.equals(path)
+          || (!expectedPath.contains("/") && path != null && path.endsWith("/" + expectedPath));
     }
-    return expectedPath.equals(candidate.ref().relativePath());
+    return expectedExtension == null
+        || (path != null && path.toLowerCase(Locale.ROOT).endsWith("." + expectedExtension));
+  }
+
+  private static String displayLabel(String raw) {
+    String label = raw.strip();
+    return label.codePointCount(0, label.length()) <= MAX_LABEL_LENGTH
+        ? label
+        : label.substring(0, label.offsetByCodePoints(0, MAX_LABEL_LENGTH - 1)) + "…";
   }
 }

@@ -22,6 +22,7 @@ import com.donts.backend.agent.application.conversation.ConversationDocumentRead
 import com.donts.backend.agent.application.conversation.OpenReference;
 import com.donts.backend.agent.application.conversation.dto.ConversationContextSnapshot;
 import com.donts.backend.agent.application.conversation.dto.FrozenConversationContext;
+import com.donts.backend.agent.application.conversation.dto.IndexedWorkRef;
 import com.donts.backend.agent.application.conversation.dto.OpenReferenceResult;
 import com.donts.backend.agent.application.conversation.dto.VisibleWorkRef;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
@@ -187,7 +188,6 @@ class OpenReferenceTest {
     workingSets = mock(ConversationWorkingSetStore.class);
     conversations = mock(ConversationStore.class);
     taskMaterials = mock(TaskMaterialStore.class);
-    knowledgeMaterials = mock(KnowledgeMaterials.class);
     documentReads = mock(ConversationDocumentReads.class);
     knowledge = mock(KnowledgeApi.class);
     captures = mock(CaptureAgentApi.class);
@@ -200,6 +200,8 @@ class OpenReferenceTest {
     when(materialStoreProvider.getIfAvailable()).thenReturn(taskMaterials);
     MaterialContentReader materialReader =
         new MaterialContentReader(assetProvider, materialStoreProvider);
+    knowledgeMaterials =
+        new KnowledgeMaterials(knowledge, captures, materialReader, taskMaterials, null);
 
     openReference =
         new OpenReference(
@@ -209,7 +211,6 @@ class OpenReferenceTest {
             knowledgeMaterials,
             documentReads,
             knowledge,
-            captures,
             workspaceOutputs,
             approvals,
             tasks);
@@ -269,29 +270,21 @@ class OpenReferenceTest {
   }
 
   @Test
-  void openDocumentRefRecordsReadAndSetsStaleFlagWhenRevisionDrifted() {
-    DocumentRef freshRef = new DocumentRef(DOC_UUID, 3L);
-    DocumentRef staleRef = new DocumentRef(DOC_UUID, 2L);
+  void openDocumentRefReadsAndRecordsTheSelectedRevision() {
+    DocumentRef currentRef = new DocumentRef(DOC_UUID, 0L);
+    DocumentRef historicalRef = new DocumentRef(DOC_UUID, 2L);
     stubFrozenRefs(
         List.of(
-            visible(HANDLE_D1, freshRef, DOC_TITLE, REV_THREE),
-            visible("d2", staleRef, "旧版架构笔记", REV_TWO)));
+            visible(HANDLE_D1, currentRef, DOC_TITLE, REV_THREE),
+            visible("d2", historicalRef, "旧版架构笔记", REV_TWO)));
 
     DocumentContent docContent =
         new DocumentContent(
             4,
             new DocNode(
                 List.of(new ParagraphNode(HANDLE_P1, List.of(new TextNode("文档正文", null))))));
-    KnowledgeApi.DocumentSnapshot snapshot =
-        KnowledgeApi.DocumentSnapshot.builder()
-            .id(DOC_UUID)
-            .title(DOC_TITLE)
-            .content(docContent)
-            .revision(3L)
-            .updatedAt(Instant.EPOCH)
-            .tags(List.of())
-            .build();
-    when(knowledge.readSnapshot(OWNER_ID, DOC_UUID)).thenReturn(snapshot);
+    var snapshot = new KnowledgeApi.DocumentRevisionSnapshot(DOC_UUID, DOC_TITLE, docContent, 3L);
+    when(knowledge.readRevision(OWNER_ID, DOC_UUID, 0L)).thenReturn(snapshot);
     when(knowledge.renderMarkdown(docContent))
         .thenReturn(new KnowledgeApi.MarkdownText("# 架构笔记\n\n最新内容", List.of()));
 
@@ -303,18 +296,24 @@ class OpenReferenceTest {
     assertThat(current.content()).contains("最新内容");
     verify(documentReads).record(lease, DOC_UUID, DOC_TITLE, 3L);
 
-    OpenReferenceResult stale = openReference.open(lease, "d2", 0, 500);
-    assertThat(stale.stale()).isTrue();
-    assertThat(stale.status()).isEqualTo("updated");
-    assertThat(stale.versionLabel()).isEqualTo(REV_THREE);
-    assertThat(stale.ref()).isEqualTo(new DocumentRef(DOC_UUID, 3L));
-    assertThat(stale.diagnostic()).contains("第 3 版").contains("第 2 版");
+    var historical = new KnowledgeApi.DocumentRevisionSnapshot(DOC_UUID, "旧版架构笔记", docContent, 2L);
+    when(knowledge.readRevision(OWNER_ID, DOC_UUID, 2L)).thenReturn(historical);
+    OpenReferenceResult opened = openReference.open(lease, "d2", 0, 500);
+    assertThat(opened.stale()).isFalse();
+    assertThat(opened.status()).isEqualTo("frozen");
+    assertThat(opened.versionLabel()).isEqualTo(REV_TWO);
+    assertThat(opened.ref()).isEqualTo(historicalRef);
+    verify(documentReads).record(lease, DOC_UUID, "旧版架构笔记", 2L);
   }
 
   @Test
   void openCaptureRefDispatchesAndDetectsRevisionUpdate() {
     CaptureRef ref = new CaptureRef(CAPTURE_UUID, 1L);
-    stubFrozenRefs(List.of(visible("c1", ref, CAPTURE_TITLE, REV_ONE)));
+    var currentRef = new CaptureRef(CAPTURE_UUID, 4L);
+    stubFrozenRefs(
+        List.of(
+            visible("c1", ref, CAPTURE_TITLE, REV_ONE),
+            visible("c2", currentRef, CAPTURE_TITLE, "r4")));
 
     CaptureAgentApi.Snapshot latest =
         CaptureAgentApi.Snapshot.builder()
@@ -326,19 +325,21 @@ class OpenReferenceTest {
             .tags(List.of())
             .entries(List.of())
             .build();
-    MaterialView meta =
-        new MaterialView(CAPTURE_UUID, null, CAPTURE_TITLE, 4L, "sha", 6, 0, 18, CAPTURE_UUID);
     when(captures.read(OWNER_ID, CAPTURE_UUID)).thenReturn(latest);
-    when(knowledgeMaterials.freeze(OWNER_ID, MaterialView.CAPTURE_PREFIX + CAPTURE_UUID))
-        .thenReturn(new MaterialContent(meta, "格式化收集正文", null));
 
     OpenReferenceResult result = openReference.open(lease, "c1", 0, 100);
-    assertThat(result.ref()).isEqualTo(new CaptureRef(CAPTURE_UUID, 4L));
-    assertThat(result.versionLabel()).isEqualTo("r4");
-    assertThat(result.status()).isEqualTo("updated");
+    assertThat(result.ref()).isEqualTo(ref);
+    assertThat(result.versionLabel()).isEqualTo(REV_ONE);
+    assertThat(result.status()).isEqualTo("unavailable");
     assertThat(result.stale()).isTrue();
-    assertThat(result.content()).isEqualTo("格式化收集正文");
-    assertThat(result.diagnostic()).contains("第 4 版").contains("第 1 版");
+    assertThat(result.content()).isEmpty();
+    assertThat(result.diagnostic()).contains("已更新");
+    verify(captures).read(OWNER_ID, CAPTURE_UUID);
+
+    OpenReferenceResult opened = openReference.open(lease, "c2", 0, 100);
+    assertThat(opened.ref()).isEqualTo(currentRef);
+    assertThat(opened.versionLabel()).isEqualTo("r4");
+    assertThat(opened.content()).isEqualTo("正文");
   }
 
   @Test
@@ -497,8 +498,6 @@ class OpenReferenceTest {
   void openRejectsRawUuidBypassAndEnforcesOwnerIsolation() {
     DocumentRef docRef = new DocumentRef(DOC_UUID, 1L);
     stubFrozenRefs(List.of(visible(HANDLE_D1, docRef, "机密文档", REV_ONE)));
-    when(conversations.listReferences(OWNER_ID, CONVERSATION_ID, null, null, 200))
-        .thenReturn(List.of());
 
     // 传入真实的原始 UUID 字符串不能绕过句柄映射。
     assertThatThrownBy(() -> openReference.open(lease, DOC_UUID, 0, 500))
@@ -510,8 +509,6 @@ class OpenReferenceTest {
     // 其他账号尝试访问同会话句柄时在冻结集与会话引用层被拒绝。
     RunLease foreignLease = lease.toBuilder().ownerId(FOREIGN_OWNER_ID).build();
     when(workingSets.frozen(FOREIGN_OWNER_ID, CURRENT_TASK_ID, 1L)).thenReturn(Optional.empty());
-    when(conversations.listReferences(FOREIGN_OWNER_ID, CONVERSATION_ID, null, null, 200))
-        .thenThrow(new BusinessException(ErrorCode.NOT_FOUND));
     assertThatThrownBy(() -> openReference.open(foreignLease, HANDLE_D1, 0, 500))
         .isInstanceOfSatisfying(
             BusinessException.class,
@@ -526,7 +523,7 @@ class OpenReferenceTest {
                     ConversationContextSnapshot.builder()
                         .refs(List.of(visible(HANDLE_D1, docRef, "机密文档", REV_ONE)))
                         .build())));
-    when(knowledge.readSnapshot(FOREIGN_OWNER_ID, DOC_UUID))
+    when(knowledge.readRevision(FOREIGN_OWNER_ID, DOC_UUID, 1L))
         .thenThrow(new BusinessException(ErrorCode.NOT_FOUND));
 
     OpenReferenceResult denied = openReference.open(foreignLease, HANDLE_D1, 0, 500);
@@ -543,15 +540,20 @@ class OpenReferenceTest {
 
     WorkRefSummary frozenSummary = summary(frozenOutput, "季度报告A", VER_ONE);
     WorkRefSummary olderSummary = summary(olderOutput, "年度旧报告", VER_ONE);
-    when(conversations.listReferences(OWNER_ID, CONVERSATION_ID, "报告", WorkRefType.OUTPUT, 5))
-        .thenReturn(List.of(frozenSummary, olderSummary));
-    when(conversations.listReferences(OWNER_ID, CONVERSATION_ID, null, null, 200))
-        .thenReturn(List.of(frozenSummary, olderSummary));
+    String olderIndexId = "30000000-0000-0000-0000-000000000004";
+    when(conversations.listIndexedReferences(
+            OWNER_ID, CONVERSATION_ID, "报告", WorkRefType.OUTPUT, 5))
+        .thenReturn(
+            List.of(
+                new IndexedWorkRef("unused-frozen-id", frozenSummary),
+                new IndexedWorkRef(olderIndexId, olderSummary)));
+    when(conversations.findIndexedReference(OWNER_ID, CONVERSATION_ID, olderIndexId))
+        .thenReturn(Optional.of(olderSummary));
 
     List<VisibleWorkRef> results = openReference.search(lease, "报告", WorkRefType.OUTPUT, 5);
     assertThat(results).hasSize(2);
     assertThat(results.get(0).handle()).isEqualTo(HANDLE_O1);
-    assertThat(results.get(1).handle()).startsWith("oh").hasSize(10);
+    assertThat(results.get(1).handle()).isNotBlank();
 
     WorkspaceOutputView oldView =
         WorkspaceOutputView.builder()
@@ -586,16 +588,16 @@ class OpenReferenceTest {
     assertThat(openedHistorical.ref()).isEqualTo(olderOutput);
 
     // 校验 search 上下界收敛：limit<=0 回退 10，limit>20 截断为 20。
-    when(conversations.listReferences(OWNER_ID, CONVERSATION_ID, null, null, 10))
+    when(conversations.listIndexedReferences(OWNER_ID, CONVERSATION_ID, null, null, 10))
         .thenReturn(List.of());
-    when(conversations.listReferences(OWNER_ID, CONVERSATION_ID, null, null, 20))
+    when(conversations.listIndexedReferences(OWNER_ID, CONVERSATION_ID, null, null, 20))
         .thenReturn(List.of());
     openReference.search(lease, null, null, 0);
     openReference.search(lease, null, null, 99);
     verify(conversations)
-        .listReferences(eq(OWNER_ID), eq(CONVERSATION_ID), eq(null), eq(null), eq(10));
+        .listIndexedReferences(eq(OWNER_ID), eq(CONVERSATION_ID), eq(null), eq(null), eq(10));
     verify(conversations)
-        .listReferences(eq(OWNER_ID), eq(CONVERSATION_ID), eq(null), eq(null), eq(20));
+        .listIndexedReferences(eq(OWNER_ID), eq(CONVERSATION_ID), eq(null), eq(null), eq(20));
   }
 
   private void stubFrozenRefs(List<VisibleWorkRef> refs) {

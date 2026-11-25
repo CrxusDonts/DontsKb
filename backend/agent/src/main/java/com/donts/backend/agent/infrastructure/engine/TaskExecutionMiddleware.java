@@ -228,7 +228,7 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
       Function<ActingInput, Flux<AgentEvent>> next) {
     return Flux.defer(
             () -> {
-              // 1. 逐项核对运行活跃状态、冻结能力快照 ACL，仅为非 ToolDispatcher 托管的原生工具预留预算与追踪。
+              // 信任恢复断点中的原审批调用；调度器负责首次派发及其执行轨迹。
               List<ToolUseBlock> tracedCalls = new ArrayList<>();
               for (ToolUseBlock call : input.toolCalls()) {
                 if (!active.getAsBoolean()) {
@@ -241,21 +241,20 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
                 if (policy == null) {
                   return Flux.error(new IllegalStateException("Missing current execution policy"));
                 }
-                // 已由 ToolDispatcher 接管的工具在桥接层自行完成预算预留与轨迹记录，此处跳过避免重复扣费。
-                if (dispatchedToolNames.contains(call.getName())) {
+                boolean dispatched = dispatchedToolNames.contains(call.getName());
+                boolean ask = AgentToolCatalog.WRITES.contains(call.getName());
+                if (dispatched && !ask) {
                   continue;
                 }
-                String hash = TrustedAskResumption.hash(call);
                 TrustedAskResumption trusted = ctx.get(TrustedAskResumption.class);
                 boolean isRecovery = trusted != null && trusted.consume(call);
-                budgets.reserveTool(
-                    lease,
-                    call.getName(),
-                    call.getId(),
-                    hash,
-                    AgentToolCatalog.WRITES.contains(call.getName()),
-                    isRecovery);
-                tracedCalls.add(call);
+                if (!dispatched || isRecovery) {
+                  String hash = TrustedAskResumption.hash(call);
+                  budgets.reserveTool(lease, call.getName(), call.getId(), hash, ask, isRecovery);
+                }
+                if (!dispatched) {
+                  tracedCalls.add(call);
+                }
               }
               // 2. 预通知按需技能挂载，并为原生工具绑定执行轨迹观察者。
               notifyPreDispatchSkillAccess(input.toolCalls());

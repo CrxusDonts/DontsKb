@@ -4,6 +4,52 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dontskb_client/features/agent/agent_protocol.dart';
 
 void main() {
+  for (final (first, second) in [
+    (
+      {'refType': 'document', 'documentId': 'doc', 'revision': 1},
+      {'refType': 'document', 'documentId': 'doc', 'revision': 2},
+    ),
+    (
+      {'refType': 'capture', 'captureId': 'card', 'revision': 1},
+      {'refType': 'capture', 'captureId': 'card', 'revision': 2},
+    ),
+    (
+      {
+        'refType': 'output',
+        'sourceTaskId': 'task',
+        'outputId': 'out',
+        'version': 1,
+      },
+      {
+        'refType': 'output',
+        'sourceTaskId': 'task',
+        'outputId': 'out',
+        'version': 2,
+      },
+    ),
+  ]) {
+    test('SSE keeps distinct versions for ${first['refType']}', () {
+      final old = {'ref': first, 'title': '旧版标题'};
+      final latest = {'ref': second, 'title': '新版标题'};
+      final refreshed = {'ref': first, 'title': '更新后的旧版标题'};
+      final initial = AgentSnapshot({'id': 'c'}, [], 1, visibleRefs: [old]);
+      final updated = initial
+          .apply(
+            AgentEvent('c', null, 2, 'message', {
+              'message': {'id': 'm', 'conversationId': 'c'},
+              'reference': latest,
+            }),
+          )
+          .apply(
+            AgentEvent('c', null, 3, 'message', {
+              'message': {'id': 'm', 'conversationId': 'c'},
+              'reference': refreshed,
+            }),
+          );
+      expect(updated.visibleRefs, unorderedEquals([latest, refreshed]));
+    });
+  }
+
   test('SSE decodes split UTF-8 and ignores heartbeats', () async {
     final bytes = utf8.encode(
       'event: heartbeat\ndata: {}\n\nevent: update\ndata: {"schemaVersion":2,"eventId":"e","conversationId":"c","taskId":"t","sequence":1,"kind":"message_delta","payload":{"messageId":"m","text":"你好"}}\n\n',

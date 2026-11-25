@@ -1,5 +1,6 @@
 package com.donts.backend.agent.infrastructure.engine.trace;
 
+import com.donts.backend.agent.application.execution.TraceText;
 import com.donts.backend.agent.application.execution.dto.*;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.task.dto.RunLease;

@@ -14,6 +14,7 @@ import com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact
 import com.donts.backend.agent.application.content.dto.CandidateIssueCode;
 import com.donts.backend.agent.application.content.dto.InspectionView;
 import com.donts.backend.agent.application.content.dto.ModelReference;
+import com.donts.backend.agent.application.execution.tool.ToolSchemas;
 import com.donts.backend.agent.application.material.MaterialContentReader;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
@@ -23,7 +24,6 @@ import com.donts.backend.agent.application.task.CorrectionProgress;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
-import com.donts.backend.agent.infrastructure.engine.ToolSchemas;
 import com.donts.backend.agent.infrastructure.sandbox.ManagedSandbox;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;

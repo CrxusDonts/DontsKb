@@ -29,14 +29,19 @@ String? agentWorkRefKey(Map<String, dynamic> ref) {
     'material'
         when ref['sourceTaskId'] is String && ref['materialId'] is String =>
       'material:${ref['sourceTaskId']}:${ref['materialId']}',
-    'document' when ref['documentId'] is String =>
-      'document:${ref['documentId']}',
-    'capture' when ref['captureId'] is String => 'capture:${ref['captureId']}',
-    'output' when ref['sourceTaskId'] is String && ref['outputId'] is String =>
-      'output:${ref['sourceTaskId']}:${ref['outputId']}',
+    'document' when ref['documentId'] is String && ref['revision'] is int =>
+      'document:${ref['documentId']}:r${ref['revision']}',
+    'capture' when ref['captureId'] is String && ref['revision'] is int =>
+      'capture:${ref['captureId']}:r${ref['revision']}',
+    'output'
+        when ref['sourceTaskId'] is String &&
+            ref['outputId'] is String &&
+            ref['version'] is int =>
+      'output:${ref['sourceTaskId']}:${ref['outputId']}:v${ref['version']}',
     'proposal' when ref['proposalId'] is String =>
       'proposal:${ref['proposalId']}',
-    'task' when ref['taskId'] is String => 'task:${ref['taskId']}',
+    'task' when ref['taskId'] is String && ref['goalRevision'] is int =>
+      'task:${ref['taskId']}:r${ref['goalRevision']}',
     _ => null,
   };
 }

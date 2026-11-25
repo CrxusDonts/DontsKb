@@ -88,7 +88,7 @@ public class OpenReferenceToolHandler
   }
 
   @Override
-  public ToolInputSchema<Input> schema() {
+  public ToolInputSchema<Input> schema(boolean sandboxEnabled) {
     return inputSchema;
   }
 

@@ -8,7 +8,6 @@ import com.donts.backend.agent.application.content.DocumentCandidates;
 import com.donts.backend.agent.application.content.ModelReferences;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
-import com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentReadTools;
 import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.tool.*;
@@ -27,7 +26,7 @@ class CandidateV2ToolsTest {
     var fence = mock(TaskFence.class);
     when(fence.fenced(any(), any())).thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
     var tools =
-        new CandidateTools(
+        new CandidateToolFixtures(
             reads,
             candidates,
             references,
@@ -70,7 +69,7 @@ class CandidateV2ToolsTest {
     var fence = mock(TaskFence.class);
     when(fence.fenced(any(), any())).thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
     var tools =
-        new CandidateTools(
+        new CandidateToolFixtures(
             reads,
             candidates,
             references,
@@ -160,7 +159,7 @@ class CandidateV2ToolsTest {
     when(references.issue(eq(lease), eq("candidate"), eq("id"), eq(1), anyString()))
         .thenReturn(ref);
     var tools =
-        new CandidateTools(
+        new CandidateToolFixtures(
             reads,
             candidates,
             references,
@@ -202,11 +201,15 @@ class CandidateV2ToolsTest {
             .digest("digest")
             .build();
     when(references.resolve(lease, "opaque", "candidate")).thenReturn(ref);
+    var proposal =
+        com.donts.backend.agent.application.approval.dto.ProposalSummary.builder()
+            .id("proposal")
+            .build();
     var expected =
-        new com.donts.backend.agent.application.content.dto.CandidateDecision(null, null);
+        new com.donts.backend.agent.application.content.dto.CandidateDecision(proposal, null);
     when(candidates.request(lease, "ask", "id", 2, "digest")).thenReturn(expected);
     var tools =
-        new CandidateTools(
+        new CandidateToolFixtures(
             reads,
             candidates,
             references,
@@ -222,7 +225,10 @@ class CandidateV2ToolsTest {
             .name("apply_document_candidate")
             .input(Map.of("candidateRef", "opaque"))
             .build();
-    assertThat(tools.request(lease, call)).isSameAs(expected);
+    assertThat(tools.dispatch(lease, call))
+        .isInstanceOfSatisfying(
+            com.donts.backend.agent.application.execution.dto.ToolOutcome.AwaitingDecision.class,
+            decision -> assertThat(decision.proposalId()).isEqualTo("proposal"));
     verify(candidates).request(lease, "ask", "id", 2, "digest");
   }
 
@@ -264,7 +270,7 @@ class CandidateV2ToolsTest {
     var call =
         ToolUseBlock.builder().id("revise").name("revise_document_candidate").input(input).build();
     var tools =
-        new CandidateTools(
+        new CandidateToolFixtures(
             reads,
             candidates,
             references,
@@ -316,7 +322,7 @@ class CandidateV2ToolsTest {
             .build();
     when(candidates.prepare(eq(lease), eq("call"), any())).thenReturn(view);
     var tools =
-        new CandidateTools(
+        new CandidateToolFixtures(
             reads,
             candidates,
             references,
@@ -375,7 +381,7 @@ class CandidateV2ToolsTest {
     when(references.resolve(lease, "opaque", "candidate")).thenReturn(ref);
     when(candidates.inspect(lease, "id", 1)).thenReturn(inspection);
     var tools =
-        new CandidateTools(
+        new CandidateToolFixtures(
             reads,
             candidates,
             references,
@@ -424,7 +430,7 @@ class CandidateV2ToolsTest {
             .build();
     when(candidates.prepare(eq(lease), eq("edit"), any())).thenReturn(view);
     var tools =
-        new CandidateTools(
+        new CandidateToolFixtures(
             reads,
             candidates,
             refs,
@@ -495,7 +501,7 @@ class CandidateV2ToolsTest {
     var stopped = view.toBuilder().status("repair_stopped").build();
     when(candidates.stopAfterNoProgress(lease, "id", 1)).thenReturn(stopped);
     var tools =
-        new CandidateTools(
+        new CandidateToolFixtures(
             reads,
             candidates,
             refs,
@@ -522,7 +528,7 @@ class CandidateV2ToolsTest {
     var reads = mock(DocumentReadTools.class);
     when(reads.toolkit(any(), any())).thenReturn(new Toolkit());
     var tools =
-        new CandidateTools(
+        new CandidateToolFixtures(
             reads,
             mock(DocumentCandidates.class),
             mock(ModelReferences.class),
@@ -563,7 +569,7 @@ class CandidateV2ToolsTest {
             null);
     var lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
     var tools =
-        new CandidateTools(
+        new CandidateToolFixtures(
             reads,
             candidates,
             mock(ModelReferences.class),
@@ -643,7 +649,7 @@ class CandidateV2ToolsTest {
             .build();
     when(refs.issue(eq(lease), eq("candidate"), eq("id"), eq(1), eq("digest"))).thenReturn(ref);
     var tools =
-        new CandidateTools(
+        new CandidateToolFixtures(
             reads,
             candidates,
             refs,
@@ -733,7 +739,7 @@ class CandidateV2ToolsTest {
     when(candidates.recorded(lease, "same-call"))
         .thenReturn(java.util.Optional.empty(), java.util.Optional.of(view));
     var tools =
-        new CandidateTools(
+        new CandidateToolFixtures(
             reads,
             candidates,
             refs,
@@ -799,7 +805,7 @@ class CandidateV2ToolsTest {
             .build();
     when(candidates.discard(lease, "discard-call", ref, "cannot use")).thenReturn(abandoned);
     var tools =
-        new CandidateTools(
+        new CandidateToolFixtures(
             reads,
             candidates,
             refs,

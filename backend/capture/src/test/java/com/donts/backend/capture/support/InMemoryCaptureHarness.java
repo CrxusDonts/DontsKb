@@ -295,6 +295,11 @@ public final class InMemoryCaptureHarness {
     }
 
     @Override
+    public DocumentRevisionSnapshot readRevision(String ownerId, String documentId, long revision) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
     public DocumentSnapshot createDocument(
         String ownerId,
         String operationId,

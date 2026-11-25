@@ -37,8 +37,8 @@ class SchemaBaselineAcceptanceIT {
   @Test
   void freshBaselineIsIdempotentAndAcceptsTheNextIncrement() throws Exception {
     var baseline = flyway("classpath:db/migration").load();
-    assertThat(baseline.migrate().migrationsExecuted).isEqualTo(4);
-    assertThat(baseline.info().current().getVersion().getVersion()).isEqualTo("4");
+    assertThat(baseline.migrate().migrationsExecuted).isEqualTo(6);
+    assertThat(baseline.info().current().getVersion().getVersion()).isEqualTo("6");
     baseline.validate();
     assertThat(baseline.migrate().migrationsExecuted).isZero();
     try (var connection =
@@ -50,11 +50,11 @@ class SchemaBaselineAcceptanceIT {
       assertThat(rows.getLong(1)).isZero();
     }
     Files.writeString(
-        increments.resolve("V5__acceptance_increment.sql"),
+        increments.resolve("V7__acceptance_increment.sql"),
         "CREATE TABLE baseline_increment_probe(id integer PRIMARY KEY);\n");
     var upgraded = flyway("classpath:db/migration", "filesystem:" + increments).load();
     assertThat(upgraded.migrate().migrationsExecuted).isEqualTo(1);
-    assertThat(upgraded.info().current().getVersion().getVersion()).isEqualTo("5");
+    assertThat(upgraded.info().current().getVersion().getVersion()).isEqualTo("7");
     upgraded.validate();
     assertThat(upgraded.migrate().migrationsExecuted).isZero();
   }

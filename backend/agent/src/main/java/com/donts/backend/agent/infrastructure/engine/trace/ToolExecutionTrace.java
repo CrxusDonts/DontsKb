@@ -1,5 +1,7 @@
 package com.donts.backend.agent.infrastructure.engine.trace;
 
+import com.donts.backend.agent.application.execution.ToolTracePreview;
+import com.donts.backend.agent.application.execution.TraceText;
 import com.donts.backend.agent.application.execution.dto.ExecutionErrorCode;
 import com.donts.backend.agent.application.execution.dto.ExecutionItem;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemDetail;
@@ -18,9 +20,6 @@ import java.util.*;
 
 /** 观察每次工具执行，不修改模型看到的输入、输出或错误。 */
 public final class ToolExecutionTrace {
-  /** 工具返回非文本数据时，在有限长度的记录中追加此标记。 */
-  static final String NON_TEXT_RESULT = "\n[非文本结果]\n";
-
   /** 用于识别修正状态的结构化工具响应字段。 */
   private static final String STATUS_FIELD = "status";
 
@@ -55,7 +54,7 @@ public final class ToolExecutionTrace {
       Call call = calls.get(data.getToolCallId());
       if (call != null && call.output.length() < 16300) {
         // 图片及其他数据块可能包含 Base64 或私有 URL，不写入记录。
-        call.output.append(NON_TEXT_RESULT);
+        call.output.append(ToolTracePreview.NON_TEXT_RESULT);
       }
     } else if (event instanceof ToolResultEndEvent end) {
       Call call = calls.get(end.getToolCallId());

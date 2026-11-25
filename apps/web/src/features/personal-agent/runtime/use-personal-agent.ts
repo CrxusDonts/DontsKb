@@ -312,17 +312,22 @@ export function usePersonalAgent(
     setBusy(true);
     setError(null);
     try {
+      const targetRef = options?.targetRef;
       const contextRefs: WorkRef[] = [
-        ...(options?.contexts ?? []).map(item => ({
-          refType: 'document' as const,
-          documentId: item.id,
-          revision: item.revision ?? 0,
-        })),
-        ...(options?.captures ?? []).map(item => ({
-          refType: 'capture' as const,
-          captureId: item.id,
-          revision: item.revision ?? 0,
-        })),
+        ...(options?.contexts ?? [])
+          .filter(item => targetRef?.refType !== 'document' || item.id !== targetRef.documentId)
+          .map(item => ({
+            refType: 'document' as const,
+            documentId: item.id,
+            revision: item.revision ?? 0,
+          })),
+        ...(options?.captures ?? [])
+          .filter(item => targetRef?.refType !== 'capture' || item.id !== targetRef.captureId)
+          .map(item => ({
+            refType: 'capture' as const,
+            captureId: item.id,
+            revision: item.revision ?? 0,
+          })),
       ];
       const body: BackendComponents['schemas']['AgentPostMessageRequest'] = options?.steer
         ? {
@@ -338,7 +343,7 @@ export function usePersonalAgent(
             content: goal,
             action: options?.action ?? 'auto',
             rework: Boolean(options?.rework),
-            ...(options?.targetRef ? { targetRef: options.targetRef } : {}),
+            ...(targetRef ? { targetRef } : {}),
             ...(contextRefs.length ? { contextRefs } : {}),
             ...(options?.executionInputs ? { executionInputs: options.executionInputs } : {}),
             ...(options?.skillIds?.length ? { skillIds: options.skillIds } : {}),

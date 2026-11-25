@@ -26,6 +26,11 @@ public interface KnowledgeApi {
   DocumentSnapshot readSnapshot(String ownerId, String documentId);
 
   /**
+   * 读取活动文档的指定不可变修订。修订为 0 时读取当前正文。
+   */
+  DocumentRevisionSnapshot readRevision(String ownerId, String documentId, long revision);
+
+  /**
    * 其他业务确认转换时复用幂等创建、导航、资源校验及不可变历史事务。
    */
   DocumentSnapshot createDocument(
@@ -162,6 +167,10 @@ public interface KnowledgeApi {
       tags = List.copyOf(tags);
     }
   }
+
+  /** 活动文档在一次保存时的标题、正文和修订。 */
+  record DocumentRevisionSnapshot(
+      String id, String title, DocumentContent content, long revision) {}
 
   /**
    * 关联业务使用的标签快照。

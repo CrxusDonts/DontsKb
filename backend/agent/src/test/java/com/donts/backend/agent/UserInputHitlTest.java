@@ -33,7 +33,7 @@ import com.donts.backend.agent.application.execution.dto.ExecutionItemDetail;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemKind;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemStatus;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
-import com.donts.backend.agent.application.execution.tool.ToolDispatcher;
+import com.donts.backend.agent.application.execution.tool.OpenReferenceToolHandler;
 import com.donts.backend.agent.application.material.ExecutionResults;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.MaterialContentReader;
@@ -61,7 +61,6 @@ import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumpti
 import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactVisuals;
 import com.donts.backend.agent.infrastructure.engine.contentedit.BlockSourceTool;
-import com.donts.backend.agent.infrastructure.engine.contentedit.CandidateTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentReadTools;
 import com.donts.backend.agent.infrastructure.engine.context.ResultReadTool;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
@@ -100,7 +99,6 @@ import io.agentscope.core.model.GenerateOptions;
 import io.agentscope.core.model.Model;
 import io.agentscope.core.model.ToolSchema;
 import io.agentscope.core.state.InMemoryAgentStateStore;
-import io.agentscope.core.tool.SchemaOnlyTool;
 import io.agentscope.core.tool.Toolkit;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -423,8 +421,8 @@ class UserInputHitlTest {
                     .dispatchAllowed(true)
                     .build());
 
-    CandidateTools candidates =
-        new CandidateTools(
+    CandidateToolFixtures candidates =
+        new CandidateToolFixtures(
             new DocumentReadTools(
                 docCandidates, mock(KnowledgeApi.class), fence, Schedulers.immediate(), null),
             docCandidates,
@@ -450,21 +448,11 @@ class UserInputHitlTest {
             mock(CorrectionProgress.class),
             ModelToolCallFixtures.memory());
 
-    ToolDispatcher dispatcher = mock(ToolDispatcher.class);
-    when(dispatcher.registeredNames()).thenReturn(Set.of());
-    AgentScopeToolBridge bridge = mock(AgentScopeToolBridge.class);
-    doAnswer(
-            inv -> {
-              Toolkit tk = inv.getArgument(0);
-              tk.registerTool(
-                  new SchemaOnlyTool(
-                      "open_reference",
-                      "fixture",
-                      Map.of("type", "object", "properties", Map.of())));
-              return null;
-            })
-        .when(bridge)
-        .attach(any(), any(), any(), any(), any(), any());
+    var openRef =
+        new OpenReferenceToolHandler(
+            mock(com.donts.backend.agent.application.conversation.OpenReference.class));
+    var dispatcher = candidates.dispatcher(budgets, history, approvalStore, openRef);
+    var bridge = new AgentScopeToolBridge(dispatcher, Schedulers.immediate());
 
     AgentScopeEngine engine =
         new AgentScopeEngine(
@@ -483,7 +471,8 @@ class UserInputHitlTest {
                 fence,
                 approvalService,
                 Schedulers.immediate()),
-            candidates,
+            candidates.reads(),
+            candidates.candidates(),
             artifacts,
             new CaptureTools(
                 mock(CaptureAgentApi.class), materials, approvalService, Schedulers.immediate()),

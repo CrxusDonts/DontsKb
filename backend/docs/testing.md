@@ -213,8 +213,10 @@ python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb --scenario
 
 入口在随机端口启动本次专用 PostgreSQL、Redis、S3、真实 JAR 和脚本模型，不连接本机 8080、不读取模型密钥。
 默认先执行 `agent-integration` 构建与真实持久层验收；仅对已验证构建重复 HTTP 场景时才使用 `--skip-jdbc`。
-`--api-style responses` 可切换合成 Responses 协议，默认 `chat`。`--scenario agent` 只执行后端 HTTP/SSE 场景；
+当前合成模型使用无状态 Responses 协议。`--scenario agent` 只执行后端 HTTP/SSE 场景；
 完整后端回归使用默认 `--scenario all --skip-browser`，浏览器验收另需当前客户端。
+
+`python3 scripts/test_agent.py --scenario conversation --skip-browser` 运行统一审批流程和会话 HTTP 回归，覆盖普通回答、自然进度追问、并发重放、同时查询和开工、执行器承接首轮计划、文件交付及选择文章旧版本。自由文本通过脚本模型返回结构化结果，断言使用实际消息、任务、材料及交付记录。省略 `--skip-browser` 会继续用 Chromium 从输入框发送追问，并检查刷新后仍能看到独立答复。
 
 模型按请求工具名识别统一入口，依次调用 `search_knowledge`、`prepare_document_create`，确认恢复后检查正式回执再返回文本。
 断言确认前搜索不到新页面，确认后标题、段落、段内换行和纯文本格式符与输入一致；检查实际 SSE 中思考增量与回答隔离。
@@ -235,7 +237,7 @@ Tavily联网工具另有不需要密钥的`Tavily*Test`，覆盖实际回环HTTP
 
 快速测试 `./mvnw -pl agent -am test` 不需要模型密钥。`python3 scripts/test_agent.py --client-root <DontsKb绝对路径>`
 自建随机专用PG/Redis，显式设置 `TEST_DATABASE_URL` / `TEST_DATABASE_USER` / `TEST_DATABASE_PASSWORD` / `TEST_REDIS_PORT`
-，调用 `agent-integration` profile；此profile未设置专用配置必须失败，不回退日常连接。四个 `Agent*AcceptanceIT` 不进入默认快速测试，普通 `integration` 也显式排除；仅由 `agent-integration` 选择，不同时启用两个集成profile。
+，调用 `agent-integration` profile；此profile未设置专用配置必须失败，不回退日常连接。专用 `Agent*AcceptanceIT` 不进入默认快速测试，普通 `integration` 也显式排除；仅由 `agent-integration` 选择，不同时启用两个集成profile。
 
 AgentPersistenceAcceptanceIT验证真实迁移、并发幂等、owner隔离、预算预留、fenced框架写入、取消、顺序上下文冻结、结果事务回滚与事件过期。随后真实JAR+当前Web验证authenticated
 SSE、设备会话撤销、停止/排队、JVM重启、桌面/窄屏与浅深色。provider是合成HTTP/SSE协议服务，不冒充真实模型或MCP。证据与限制见[本次验证](verification/2026-11-07-agent-stage-one.md)。

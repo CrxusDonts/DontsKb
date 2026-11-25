@@ -21,6 +21,9 @@ public enum ToolAccessMode {
    */
   SANDBOX_MUTATION("sandbox_mutation", "工作区写入"),
 
+  /** 准备、修订或放弃本任务的草稿。 */
+  DRAFT_MUTATION("draft_mutation", "候选写入"),
+
   /**
    * 作用于知识库、收集箱或外部连接的正式写入，须命中授权或生成审批提案。
    */

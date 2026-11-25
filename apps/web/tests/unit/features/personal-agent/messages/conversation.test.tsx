@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { AgentConversation } from '../../../../../src/features/personal-agent/conversation/agent-conversation';
+import type { WorkRefSummary } from '../../../../../src/features/personal-agent/runtime/task-stream';
 
 vi.mock('../../../../../src/app/providers', () => ({ useBackendClient: () => ({}) }));
 vi.mock('../../../../../src/features/personal-agent/messages/task-row', () => ({ TaskRow: () => <p>消息</p> }));
@@ -139,4 +140,77 @@ it('renders standalone status replies without mounting TaskRow or hero empty sta
   expect(screen.getByText('当前已完成 2 份访谈读取，正在整理大纲。')).toBeVisible();
   expect(screen.queryByText('今天想完成什么？')).not.toBeInTheDocument();
   expect(screen.queryByText('消息')).not.toBeInTheDocument();
+});
+
+it('shows each historical article and file version and sends the selected reference unchanged', async () => {
+  const references: WorkRefSummary[] = [
+    { ref: { refType: 'document', documentId: 'doc', revision: 1 }, title: '文章初稿', goalRevision: 0 },
+    {
+      ref: { refType: 'document', documentId: 'doc', revision: 2 },
+      title: '文章修订稿',
+      versionLabel: 'r2',
+      goalRevision: 0,
+    },
+    {
+      ref: { refType: 'output', sourceTaskId: 't', outputId: 'report', version: 1, sha256: 'a'.repeat(64) },
+      title: '旧报告.md',
+      versionLabel: 'v1',
+      goalRevision: 1,
+    },
+    {
+      ref: { refType: 'output', sourceTaskId: 't', outputId: 'report', version: 2, sha256: 'b'.repeat(64) },
+      title: '新报告.md',
+      versionLabel: 'v2',
+      goalRevision: 1,
+    },
+  ];
+  const send = vi.fn().mockResolvedValue(true);
+  render(
+    <AgentConversation
+      agent={
+        {
+          ...agent,
+          owner: 'versioned-reference-owner',
+          send,
+          catalog: {
+            data: { defaultProfileId: 'm', items: [{ id: 'm', name: '模型', enabled: true, archived: false }] },
+          },
+          conversationModel: { data: null },
+          snapshot: {
+            tasks: [],
+            references,
+            messages: [
+              {
+                id: 'clarification',
+                conversationId: 'c',
+                role: 'assistant',
+                kind: 'clarification',
+                content: '你想修改哪个版本？',
+                references: references.map(summary => summary.ref),
+                createdAt: '2026-11-24T00:00:00Z',
+              },
+            ],
+          },
+        } as any
+      }
+    />,
+  );
+
+  expect(screen.getByRole('button', { name: '修改《文章修订稿》r2' })).toBeVisible();
+  expect(screen.getByRole('button', { name: '修改《新报告.md》v2' })).toBeVisible();
+  for (const [index, name] of [
+    [0, '修改《文章初稿》r1'],
+    [2, '修改《旧报告.md》v1'],
+  ] as const) {
+    fireEvent.click(screen.getByRole('button', { name }));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '补充第二段' } });
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+    await waitFor(() =>
+      expect(send).toHaveBeenLastCalledWith(
+        expect.any(String),
+        '补充第二段',
+        expect.objectContaining({ targetRef: references[index]?.ref }),
+      ),
+    );
+  }
 });

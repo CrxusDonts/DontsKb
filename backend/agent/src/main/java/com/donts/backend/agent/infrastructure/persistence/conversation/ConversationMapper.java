@@ -170,11 +170,9 @@ public interface ConversationMapper {
       @Param("limit") int limit);
 
   @Select(
-      REFERENCE_SELECT
-          + "WHERE owner_id=#{owner} AND conversation_id=#{conversation} AND ref_type=#{refType} AND object_key=#{objectKey}")
-  ConversationReferenceRow findReference(
+      REFERENCE_SELECT + "WHERE owner_id=#{owner} AND conversation_id=#{conversation} AND id=#{id}")
+  ConversationReferenceRow findIndexedReference(
       @Param("owner") String owner,
       @Param("conversation") String conversation,
-      @Param("refType") String refType,
-      @Param("objectKey") String objectKey);
+      @Param("id") String id);
 }

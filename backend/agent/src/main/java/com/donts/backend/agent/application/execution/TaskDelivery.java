@@ -41,6 +41,7 @@ import com.donts.backend.agent.domain.task.model.DeliveryRequirement;
 import com.donts.backend.agent.domain.task.model.DeliveryStatus;
 import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
 import com.donts.backend.agent.domain.task.model.DocumentRef;
+import com.donts.backend.agent.domain.task.model.DraftOutputEvidence;
 import com.donts.backend.agent.domain.task.model.EditRequirement;
 import com.donts.backend.agent.domain.task.model.ExecutedActionEvidence;
 import com.donts.backend.agent.domain.task.model.OutputRef;
@@ -55,8 +56,10 @@ import com.donts.backend.agent.domain.task.model.SavedCaptureEvidence;
 import com.donts.backend.agent.domain.task.model.SavedEditEvidence;
 import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
 import com.donts.backend.agent.domain.task.model.UnknownActionEvidence;
+import com.donts.backend.agent.domain.task.service.RequestedOutputs;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -123,9 +126,25 @@ public class TaskDelivery {
    * @return 当前生效的交付要求列表
    */
   public List<DeliveryRequirement> ensureRequirements(RunInput input) {
-    if (input.deliveryRequirements() != null && !input.deliveryRequirements().isEmpty()) {
-      return input.deliveryRequirements();
+    List<DeliveryRequirement> requirements = requirementsFor(input);
+    if (!requirements.equals(input.deliveryRequirements())) {
+      RunLease lease = input.lease();
+      tasks.saveInitialDeliveries(
+          lease.ownerId(), lease.taskId(), lease.goalRevision(), requirements);
     }
+    return requirements;
+  }
+
+  private static List<DeliveryRequirement> requirementsFor(RunInput input) {
+    RunLease lease = input.lease();
+    List<DeliveryRequirement> initial = input.deliveryRequirements();
+    if (initial.isEmpty()) {
+      initial = defaultRequirements(input);
+    }
+    return RequestedOutputs.declare(lease.taskId(), lease.goalRevision(), input.goal(), initial);
+  }
+
+  private static List<DeliveryRequirement> defaultRequirements(RunInput input) {
     RunLease lease = input.lease();
     List<DeliveryRequirement> derived = new ArrayList<>();
     // 1. 显式文档工作流按目标类型生成对应的正式新建或定点编辑交付要求。
@@ -158,9 +177,7 @@ public class TaskDelivery {
           new AnswerRequirement(
               deterministicId(lease, "answer"), lease.goalRevision(), "回复用户请求", true));
     }
-    List<DeliveryRequirement> immutable = List.copyOf(derived);
-    tasks.saveInitialDeliveries(lease.ownerId(), lease.taskId(), lease.goalRevision(), immutable);
-    return immutable;
+    return List.copyOf(derived);
   }
 
   /**
@@ -203,7 +220,10 @@ public class TaskDelivery {
           && item.kindEnum() != DeliveryKind.ANSWER
           && !item.isDelivered()
           && !item.isPendingApproval()) {
-        missingLabels.add(item.label());
+        missingLabels.add(
+            item.kindEnum() == DeliveryKind.OUTPUT
+                ? item.label() + "（调用 " + AgentToolNames.PUBLISH_WORKSPACE_OUTPUT + " 发布）"
+                : item.label());
       }
     }
     if (!missingLabels.isEmpty()) {
@@ -350,13 +370,13 @@ public class TaskDelivery {
       String candidateAnswer,
       List<DeliveryEvidence> extraEvidence) {
     RunLease lease = input.lease();
-    List<DeliveryRequirement> requirements = new ArrayList<>(input.deliveryRequirements());
-    if (requirements.isEmpty()) {
-      requirements.add(
-          new AnswerRequirement(
-              deterministicId(lease, "answer"), lease.goalRevision(), "回复用户请求", true));
+    List<DeliveryRequirement> requirements = new ArrayList<>(requirementsFor(input));
+    List<DeliveryEvidence> evidence = new ArrayList<>();
+    for (DeliveryEvidence item : extraEvidence) {
+      if (!(item instanceof PublishedOutputEvidence) && !(item instanceof DraftOutputEvidence)) {
+        evidence.add(item);
+      }
     }
-    List<DeliveryEvidence> evidence = new ArrayList<>(extraEvidence);
 
     // 1. 归集所有已正式发布的工作区产物；确保已发布产物独立呈现为 DELIVERED，不受后续步骤成败影响。
     collectOutputEvidence(lease, facts.outputs(), requirements, evidence);
@@ -375,45 +395,86 @@ public class TaskDelivery {
     return new RequirementBundle(List.copyOf(requirements), List.copyOf(evidence));
   }
 
-  private void collectOutputEvidence(
+  private static void collectOutputEvidence(
       RunLease lease,
       List<WorkspaceOutputView> outputs,
       List<DeliveryRequirement> requirements,
       List<DeliveryEvidence> evidence) {
-    Set<String> declaredOutputPaths = new LinkedHashSet<>();
-    boolean hasWildcardOutputReq = false;
-    for (DeliveryRequirement req : requirements) {
-      if (req instanceof OutputRequirement outReq) {
-        if (outReq.expectedPath() == null) {
-          hasWildcardOutputReq = true;
-        } else {
-          declaredOutputPaths.add(outReq.expectedPath());
-        }
-      }
-    }
-    for (WorkspaceOutputView out : outputs) {
-      if (!WorkspaceOutputs.ROLE_OUTPUT.equals(out.role())
-          && !WorkspaceOutputs.SOURCE_EXPLICIT.equals(out.sourceKind())) {
+    List<OutputRequirement> expected =
+        requirements.stream()
+            .filter(OutputRequirement.class::isInstance)
+            .map(OutputRequirement.class::cast)
+            .sorted(
+                Comparator.comparing(OutputRequirement::required)
+                    .reversed()
+                    .thenComparingInt(TaskDelivery::outputMatchOrder))
+            .toList();
+    Set<String> assigned = new LinkedHashSet<>();
+    for (OutputRequirement requirement : expected) {
+      Optional<WorkspaceOutputView> published =
+          outputs.stream()
+              .filter(TaskDelivery::isPublished)
+              .filter(
+                  out ->
+                      !assigned.contains(out.id()) && requirement.matchesPath(out.relativePath()))
+              .min(
+                  Comparator.comparing(
+                      out -> !out.relativePath().equals(requirement.expectedPath())));
+      if (published.isPresent()) {
+        WorkspaceOutputView out = published.get();
+        assigned.add(out.id());
+        evidence.add(
+            new PublishedOutputEvidence(
+                requirement.deliveryId(), outputRef(lease, out), out.fileName()));
         continue;
       }
-      OutputRef ref =
-          new OutputRef(
-              lease.taskId(),
-              out.id(),
-              Math.max(1, out.version()),
-              out.sha256(),
-              out.relativePath());
-      if (!declaredOutputPaths.contains(out.relativePath()) && !hasWildcardOutputReq) {
-        String deliveryId = deterministicId(lease, "output:" + out.relativePath());
-        requirements.add(
-            new OutputRequirement(
-                deliveryId, lease.goalRevision(), out.fileName(), out.relativePath(), true));
-        declaredOutputPaths.add(out.relativePath());
-        evidence.add(new PublishedOutputEvidence(deliveryId, ref, out.fileName()));
-      } else {
-        evidence.add(new PublishedOutputEvidence(null, ref, out.fileName()));
-      }
+      outputs.stream()
+          .filter(out -> !isPublished(out) && !assigned.contains(out.id()))
+          .filter(
+              out ->
+                  (requirement.expectedPath() != null
+                          || requirement.expectedExtension() != null
+                          || WorkspaceOutputs.ROLE_OUTPUT.equals(out.role()))
+                      && requirement.matchesPath(out.relativePath()))
+          .findFirst()
+          .ifPresent(
+              out -> {
+                assigned.add(out.id());
+                evidence.add(
+                    new DraftOutputEvidence(
+                        requirement.deliveryId(), outputRef(lease, out), "尚未正式发布"));
+              });
     }
+    for (WorkspaceOutputView out : outputs) {
+      if (!isPublished(out) || assigned.contains(out.id())) {
+        continue;
+      }
+      String deliveryId = deterministicId(lease, "output:" + out.relativePath());
+      requirements.add(
+          new OutputRequirement(
+              deliveryId, lease.goalRevision(), out.fileName(), out.relativePath(), true));
+      evidence.add(new PublishedOutputEvidence(deliveryId, outputRef(lease, out), out.fileName()));
+    }
+  }
+
+  private static int outputMatchOrder(OutputRequirement requirement) {
+    if (requirement.expectedPath() != null) {
+      return requirement.expectedPath().contains("/") ? 0 : 1;
+    }
+    return requirement.expectedExtension() != null ? 2 : 3;
+  }
+
+  private static boolean isPublished(WorkspaceOutputView output) {
+    return WorkspaceOutputs.SOURCE_EXPLICIT.equals(output.sourceKind());
+  }
+
+  private static OutputRef outputRef(RunLease lease, WorkspaceOutputView output) {
+    return new OutputRef(
+        lease.taskId(),
+        output.id(),
+        Math.max(1, output.version()),
+        output.sha256(),
+        output.relativePath());
   }
 
   private void collectProposalEvidence(

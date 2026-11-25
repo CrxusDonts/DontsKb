@@ -47,12 +47,14 @@ import com.donts.backend.agent.domain.task.model.HistoryWindow;
 import com.donts.backend.agent.domain.task.model.OutputRef;
 import com.donts.backend.agent.domain.task.model.OutputRequirement;
 import com.donts.backend.agent.domain.task.model.ProposalRef;
+import com.donts.backend.agent.domain.task.model.RequestedOutput;
 import com.donts.backend.agent.domain.task.model.TaskActionKind;
 import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
 import com.donts.backend.agent.domain.task.model.TaskEventIntent;
 import com.donts.backend.agent.domain.task.model.TaskRef;
 import com.donts.backend.agent.domain.task.model.TaskStatus;
 import com.donts.backend.agent.domain.task.model.TaskTransition;
+import com.donts.backend.agent.domain.task.service.RequestedOutputs;
 import com.donts.backend.agent.domain.task.service.ResearchPolicy;
 import com.donts.backend.agent.infrastructure.execution.task.TaskQueueSignal;
 import com.donts.backend.agent.infrastructure.persistence.approval.ApprovalMapper;
@@ -68,6 +70,7 @@ import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -75,7 +78,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
@@ -301,8 +306,13 @@ public class MybatisTaskStore implements TaskStore {
         session.ownerId(), row.getId(), command.expectedSelectionRevision());
     freezeTaskDependencies(command, row.getId(), model, selections);
     persistInitialMaterials(session.ownerId(), row.getId(), command.contextMaterials());
-    persistInitialDeliveriesInternal(
-        session.ownerId(), row.getId(), 1L, command.initialDeliveries());
+    declareInitialDeliveries(
+        session.ownerId(),
+        row.getId(),
+        1L,
+        command.goal(),
+        command.initialDeliveries(),
+        command.requestedOutputs());
     // 4. 关联触发消息、登记会话任务引用、更新标题并同事务追加 TASK 事件后唤醒队列。
     if (command.triggerMessageId() != null && !command.triggerMessageId().isBlank()) {
       int linked =
@@ -350,6 +360,11 @@ public class MybatisTaskStore implements TaskStore {
   @Override
   @Transactional
   public TaskView applyTransition(AgentTask previous, TaskTransition transition) {
+    return applyTransition(previous, transition, List.of());
+  }
+
+  private TaskView applyTransition(
+      AgentTask previous, TaskTransition transition, List<RequestedOutput> requestedOutputs) {
     // 1. 先按归属锁会话，再按原修订和原 fencing 执行条件 CAS 更新。
     lockConversation(previous.ownerId(), previous.conversationId());
     AgentTask next = transition.next();
@@ -393,8 +408,13 @@ public class MybatisTaskStore implements TaskStore {
       streamSupport.close(previous.ownerId(), previous.id(), previous.conversationId());
     }
     if (next.goalRevision() > previous.goalRevision()) {
-      persistInitialDeliveriesInternal(
-          previous.ownerId(), previous.id(), next.goalRevision(), List.of());
+      declareInitialDeliveries(
+          previous.ownerId(),
+          previous.id(),
+          next.goalRevision(),
+          next.goal(),
+          List.of(),
+          requestedOutputs);
     }
     upsertTaskReference(
         previous.ownerId(),
@@ -420,9 +440,16 @@ public class MybatisTaskStore implements TaskStore {
       String taskId,
       String operationId,
       long expectedRevision,
-      String instruction) {
+      String instruction,
+      List<RequestedOutput> requestedOutputs) {
     return executeControlAction(
-        session, taskId, operationId, expectedRevision, TaskActionKind.STEER, instruction);
+        session,
+        taskId,
+        operationId,
+        expectedRevision,
+        TaskActionKind.STEER,
+        instruction,
+        requestedOutputs);
   }
 
   @Override
@@ -434,7 +461,7 @@ public class MybatisTaskStore implements TaskStore {
       long expectedRevision,
       String newGoal) {
     return executeControlAction(
-        session, taskId, operationId, expectedRevision, TaskActionKind.EDIT, newGoal);
+        session, taskId, operationId, expectedRevision, TaskActionKind.EDIT, newGoal, List.of());
   }
 
   @Override
@@ -442,7 +469,7 @@ public class MybatisTaskStore implements TaskStore {
   public TaskView resume(
       SessionReference session, String taskId, String operationId, long expectedRevision) {
     return executeControlAction(
-        session, taskId, operationId, expectedRevision, TaskActionKind.RESUME, null);
+        session, taskId, operationId, expectedRevision, TaskActionKind.RESUME, null, List.of());
   }
 
   @Override
@@ -550,6 +577,7 @@ public class MybatisTaskStore implements TaskStore {
     return RunInput.builder()
         .lease(lease)
         .goal(row.getGoal())
+        .initialApproach(lease.goalRevision() == 1 ? row.getInitialApproach() : null)
         .modelId(row.getModelId())
         .modelVersion(row.getModelVersion())
         .history(history)
@@ -745,7 +773,8 @@ public class MybatisTaskStore implements TaskStore {
       String ownerId, String taskId, long goalRevision, List<DeliveryRequirement> requirements) {
     TaskRow row = requireTask(ownerId, taskId);
     lockConversation(ownerId, row.getConversationId());
-    persistInitialDeliveriesInternal(ownerId, taskId, goalRevision, requirements);
+    List<TaskDeliveryRow> existing = tasks.listDeliveries(ownerId, taskId, goalRevision);
+    persistInitialDeliveriesInternal(ownerId, taskId, goalRevision, requirements, existing);
   }
 
   private TaskView executeControlAction(
@@ -754,7 +783,8 @@ public class MybatisTaskStore implements TaskStore {
       String operationId,
       long expectedRevision,
       TaskActionKind kind,
-      String instruction) {
+      String instruction,
+      List<RequestedOutput> requestedOutputs) {
     // 1. 锁定所属会话后先检查 agent_task_actions 幂等记录，重复提交直接返回当前视图。
     TaskRow original = requireTask(session.ownerId(), taskId);
     lockConversation(session.ownerId(), original.getConversationId());
@@ -786,7 +816,15 @@ public class MybatisTaskStore implements TaskStore {
           session.ownerId(), taskId, transition.next().budgetEpoch(), binding, initialOptions);
     }
     tasks.insertAction(taskId, operationId, kind.getCode(), expectedRevision, instruction);
-    return applyTransition(aggregate, transition);
+    List<RequestedOutput> revisionOutputs = requestedOutputs;
+    if (kind == TaskActionKind.STEER) {
+      List<DeliveryRequirement> previous =
+          deliveryRequirements(session.ownerId(), taskId, expectedRevision);
+      revisionOutputs =
+          new ArrayList<>(RequestedOutputs.carryForward(taskId, expectedRevision, previous));
+      revisionOutputs.addAll(requestedOutputs);
+    }
+    return applyTransition(aggregate, transition, revisionOutputs);
   }
 
   private TaskRow buildNewTaskRow(
@@ -805,6 +843,7 @@ public class MybatisTaskStore implements TaskStore {
       row.setWorkflowInput(JsonUtils.toJson(command.workflow()));
     }
     row.setTriggerMessageId(command.triggerMessageId());
+    row.setInitialApproach(command.initialApproach());
     row.setParentTaskId(command.parentTaskId());
     if (command.sourceRef() != null) {
       row.setSourceRefJson(JsonUtils.toJson(command.sourceRef()));
@@ -843,19 +882,37 @@ public class MybatisTaskStore implements TaskStore {
     }
   }
 
-  private void persistInitialDeliveriesInternal(
+  private void declareInitialDeliveries(
       String ownerId,
       String taskId,
       long goalRevision,
-      List<DeliveryRequirement> initialDeliveries) {
-    List<DeliveryRequirement> requirements =
-        initialDeliveries == null || initialDeliveries.isEmpty()
+      String goal,
+      List<DeliveryRequirement> initialDeliveries,
+      List<RequestedOutput> requestedOutputs) {
+    List<DeliveryRequirement> initial =
+        initialDeliveries.isEmpty()
             ? List.of(
                 new AnswerRequirement(
                     UUID.randomUUID().toString(), goalRevision, DEFAULT_ANSWER_LABEL, true))
             : initialDeliveries;
-    for (int i = 0; i < requirements.size(); i++) {
-      DeliveryRequirement requirement = requirements.get(i);
+    List<DeliveryRequirement> requirements =
+        RequestedOutputs.declare(taskId, goalRevision, goal, initial, requestedOutputs);
+    persistInitialDeliveriesInternal(ownerId, taskId, goalRevision, requirements, List.of());
+  }
+
+  private void persistInitialDeliveriesInternal(
+      String ownerId,
+      String taskId,
+      long goalRevision,
+      List<DeliveryRequirement> requirements,
+      List<TaskDeliveryRow> existing) {
+    Set<String> existingIds =
+        existing.stream().map(TaskDeliveryRow::id).collect(Collectors.toSet());
+    int ordinal = existing.stream().mapToInt(TaskDeliveryRow::ordinal).max().orElse(-1) + 1;
+    for (DeliveryRequirement requirement : requirements) {
+      if (existingIds.contains(requirement.deliveryId())) {
+        continue;
+      }
       DeliveryItem pendingItem =
           DeliveryItem.builder()
               .deliveryId(requirement.deliveryId())
@@ -865,8 +922,9 @@ public class MybatisTaskStore implements TaskStore {
               .status(DeliveryStatus.PENDING.getCode())
               .build();
       TaskDeliveryRow row =
-          toDeliveryRow(ownerId, taskId, goalRevision, i, requirement, pendingItem);
+          toDeliveryRow(ownerId, taskId, goalRevision, ordinal, requirement, pendingItem);
       tasks.upsertDelivery(row);
+      ordinal++;
     }
   }
 

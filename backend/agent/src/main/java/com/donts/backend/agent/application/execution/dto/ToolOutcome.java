@@ -12,6 +12,7 @@ import java.util.Map;
 public sealed interface ToolOutcome<O>
     permits ToolOutcome.Succeeded,
         ToolOutcome.Failed,
+        ToolOutcome.NeedsCorrection,
         ToolOutcome.AwaitingDecision,
         ToolOutcome.OutcomeUnknown {
   /**
@@ -30,6 +31,15 @@ public sealed interface ToolOutcome<O>
       metadata = metadata == null ? Map.of() : Map.copyOf(metadata);
     }
   }
+
+  /**
+   * 可由模型按协议中的路径、当前版本及修正次数修复的业务结果。
+   *
+   * @param code 稳定诊断码
+   * @param diagnostic 可直接提供给模型的结构化诊断
+   * @param <O> 成功时的业务返回值类型
+   */
+  record NeedsCorrection<O>(String code, Object diagnostic) implements ToolOutcome<O> {}
 
   /**
    * 工具调用已确认失败；显式携带错误分类、是否可重试及下一步恢复建议。

@@ -4,6 +4,7 @@ import com.donts.backend.agent.application.approval.ApprovalService;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
+import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.sandbox.WorkspaceOutputs;
@@ -64,8 +65,8 @@ public class ConversationReferences {
   /** 知识库公开快照读取入口。 */
   private final KnowledgeApi knowledge;
 
-  /** 收集模块公开快照读取入口。 */
-  private final CaptureAgentApi captures;
+  /** 收集卡片精确修订读取入口。 */
+  private final KnowledgeMaterials knowledgeMaterials;
 
   /**
    * 在本人会话范围内按可选关键词与类型有界检索可引用对象摘要。
@@ -141,26 +142,25 @@ public class ConversationReferences {
   }
 
   private WorkRefSummary summarizeDocument(String ownerId, DocumentRef ref) {
-    KnowledgeApi.DocumentSnapshot snapshot = knowledge.readSnapshot(ownerId, ref.documentId());
-    long effectiveRevision = ref.revision() > 0 ? ref.revision() : snapshot.revision();
-    DocumentRef canonical = new DocumentRef(snapshot.id(), effectiveRevision);
+    KnowledgeApi.DocumentRevisionSnapshot snapshot =
+        knowledge.readRevision(ownerId, ref.documentId(), ref.revision());
+    DocumentRef canonical = new DocumentRef(snapshot.id(), snapshot.revision());
     return WorkRefSummary.builder()
         .ref(canonical)
         .title(fallbackTitle(snapshot.title(), snapshot.id()))
-        .versionLabel(REVISION_PREFIX + effectiveRevision)
+        .versionLabel(REVISION_PREFIX + snapshot.revision())
         .goalRevision(0L)
         .touchedAt(Instant.now())
         .build();
   }
 
   private WorkRefSummary summarizeCapture(String ownerId, CaptureRef ref) {
-    CaptureAgentApi.Snapshot snapshot = captures.read(ownerId, ref.captureId());
-    long effectiveRevision = ref.revision() > 0 ? ref.revision() : snapshot.revision();
-    CaptureRef canonical = new CaptureRef(snapshot.id(), effectiveRevision);
+    CaptureAgentApi.Snapshot snapshot = knowledgeMaterials.captureSnapshot(ownerId, ref);
+    CaptureRef canonical = new CaptureRef(snapshot.id(), snapshot.revision());
     return WorkRefSummary.builder()
         .ref(canonical)
         .title(fallbackTitle(snapshot.title(), snapshot.id()))
-        .versionLabel(REVISION_PREFIX + effectiveRevision)
+        .versionLabel(REVISION_PREFIX + snapshot.revision())
         .goalRevision(0L)
         .touchedAt(Instant.now())
         .build();

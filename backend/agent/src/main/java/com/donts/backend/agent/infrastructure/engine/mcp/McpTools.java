@@ -1,5 +1,6 @@
 package com.donts.backend.agent.infrastructure.engine.mcp;
 
+import com.donts.backend.agent.application.execution.tool.ToolSchemas;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.MaterialCards;
 import com.donts.backend.agent.application.material.dto.MaterialCard;
@@ -15,7 +16,6 @@ import com.donts.backend.agent.application.mcp.dto.McpToolView;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
-import com.donts.backend.agent.infrastructure.engine.ToolSchemas;
 import com.donts.backend.agent.infrastructure.mcp.McpGateway;
 import com.donts.backend.agent.infrastructure.persistence.mcp.MybatisMcpConnectionStore;
 import com.donts.backend.common.error.BusinessException;

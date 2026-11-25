@@ -4,6 +4,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.capability.port.CapabilityStore;
+import com.donts.backend.agent.application.content.DocumentCandidates;
 import com.donts.backend.agent.application.execution.tool.ToolDispatcher;
 import com.donts.backend.agent.application.task.dto.*;
 import com.donts.backend.agent.domain.task.model.DeliveryAssessment;
@@ -140,11 +141,14 @@ final class CurrentEngineFixtures {
     return toolkit;
   }
 
-  static CandidateTools candidate(RunLease lease) {
-    var candidate = mock(CandidateTools.class);
-    when(candidate.toolkit(eq(lease), any())).thenReturn(new Toolkit());
-    when(candidate.toolkit(eq(lease), any(), any())).thenReturn(new Toolkit());
-    return candidate;
+  static DocumentReadTools documentReads(RunLease lease) {
+    var reads = mock(DocumentReadTools.class);
+    when(reads.toolkit(eq(lease), any())).thenReturn(new Toolkit());
+    return reads;
+  }
+
+  static DocumentCandidates documentCandidates() {
+    return mock(DocumentCandidates.class);
   }
 
   static ArtifactTools artifact(RunLease lease) {

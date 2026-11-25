@@ -24,7 +24,7 @@ public record DocumentRef(String documentId, long revision) implements WorkRef {
 
   @Override
   public String objectKey() {
-    return documentId;
+    return documentId + ":r" + revision;
   }
 
   @Override

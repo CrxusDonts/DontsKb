@@ -7,6 +7,7 @@ import com.donts.backend.agent.application.conversation.dto.ConversationMessageV
 import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.conversation.dto.ConversationView;
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
+import com.donts.backend.agent.application.conversation.dto.IndexedWorkRef;
 import com.donts.backend.agent.application.conversation.dto.MessageUsageView;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
@@ -198,6 +199,13 @@ public class MybatisConversationStore implements ConversationStore {
   }
 
   @Override
+  public void lockForMessage(String ownerId, String conversationId) {
+    if (conversations.lockConversation(ownerId, conversationId) == null) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+  }
+
+  @Override
   public Optional<ConversationMessageView> findMessageByOperation(
       String ownerId, String conversationId, String operationId) {
     requireConversationSequence(ownerId, conversationId);
@@ -347,6 +355,14 @@ public class MybatisConversationStore implements ConversationStore {
   @Override
   public List<WorkRefSummary> listReferences(
       String ownerId, String conversationId, String query, WorkRefType type, int limit) {
+    return listIndexedReferences(ownerId, conversationId, query, type, limit).stream()
+        .map(IndexedWorkRef::summary)
+        .toList();
+  }
+
+  @Override
+  public List<IndexedWorkRef> listIndexedReferences(
+      String ownerId, String conversationId, String query, WorkRefType type, int limit) {
     requireConversationSequence(ownerId, conversationId);
     int bounded = limit <= 0 ? 50 : Math.min(limit, SNAPSHOT_REFERENCE_LIMIT);
     String normalizedQuery = query == null || query.isBlank() ? null : query.strip();
@@ -354,19 +370,14 @@ public class MybatisConversationStore implements ConversationStore {
     return conversations
         .listReferences(ownerId, conversationId, normalizedQuery, typeCode, bounded)
         .stream()
-        .map(ConversationReferenceRow::summary)
+        .map(row -> new IndexedWorkRef(row.id(), row.summary()))
         .toList();
   }
 
   @Override
-  public Optional<WorkRefSummary> findReference(
-      String ownerId, String conversationId, WorkRefType type, String objectKey) {
-    requireConversationSequence(ownerId, conversationId);
-    if (type == null || objectKey == null || objectKey.isBlank()) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    ConversationReferenceRow row =
-        conversations.findReference(ownerId, conversationId, type.getCode(), objectKey.strip());
+  public Optional<WorkRefSummary> findIndexedReference(
+      String ownerId, String conversationId, String id) {
+    ConversationReferenceRow row = conversations.findIndexedReference(ownerId, conversationId, id);
     return Optional.ofNullable(row).map(ConversationReferenceRow::summary);
   }
 

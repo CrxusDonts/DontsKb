@@ -5,6 +5,8 @@ import com.donts.backend.agent.application.approval.dto.ProposalStatus;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.execution.LoopProgressGuard;
+import com.donts.backend.agent.application.execution.ToolTracePreview;
+import com.donts.backend.agent.application.execution.TraceText;
 import com.donts.backend.agent.application.execution.dto.ExecutionItem;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemDetail;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemStatus;
@@ -14,6 +16,8 @@ import com.donts.backend.agent.application.execution.dto.ToolFailureCategory;
 import com.donts.backend.agent.application.execution.dto.ToolOutcome;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.execution.port.RunControl;
+import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
+import com.donts.backend.agent.application.sandbox.port.SandboxFiles;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
@@ -51,11 +55,11 @@ public class ToolDispatcher {
   /** 执行记录条目类型：工具调用。 */
   private static final String ITEM_KIND_TOOL = "tool";
 
-  /** 输入输出摘要最大预览字符数。 */
-  private static final int PREVIEW_LIMIT = 400;
+  /** 执行轨迹的输入详情字符上限。 */
+  private static final int INPUT_DETAIL_LIMIT = 4096;
 
-  /** 执行轨迹输入输出详情最大落库字符数。 */
-  private static final int DETAIL_LIMIT = 8000;
+  /** 执行轨迹的输出详情字符上限。 */
+  private static final int OUTPUT_DETAIL_LIMIT = 16384;
 
   /** 工具诊断前缀文本。 */
   private static final String TOOL_PREFIX = "工具 ";
@@ -182,6 +186,19 @@ public class ToolDispatcher {
       Map<String, Object> rawArguments,
       RunControl control,
       boolean trustedRecovery) {
+    return dispatch(
+        lease, snapshot, callId, toolName, rawArguments, control, trustedRecovery, null);
+  }
+
+  public ToolOutcome<?> dispatch(
+      RunLease lease,
+      CapabilitySnapshot snapshot,
+      String callId,
+      String toolName,
+      Map<String, Object> rawArguments,
+      RunControl control,
+      boolean trustedRecovery,
+      SandboxFiles sandboxFiles) {
     // 1. 先检查实时会话有效性与运行取消控制，防止撤销会话或已取消运行继续派发工具。
     SessionReference session = new SessionReference(lease.ownerId(), lease.sessionDigest());
     if (!identity.isActive(session)) {
@@ -211,7 +228,7 @@ public class ToolDispatcher {
         callId == null || callId.isBlank() ? UUID.randomUUID().toString() : callId.strip();
 
     // 3. 需审批或用户交互类工具在恢复时先检查已存在的提案回执：已应用则直接重放，未知则阻断重发。
-    if (requiresApprovalReplay(handler.accessMode())) {
+    if (trustedRecovery && requiresApprovalReplay(handler.accessMode())) {
       Optional<ToolOutcome<?>> replayed = checkApprovalReplay(lease, normalizedCallId);
       if (replayed.isPresent()) {
         return replayed.get();
@@ -221,11 +238,16 @@ public class ToolDispatcher {
     // 4. 在预算预留和执行之前落库 RUNNING 轨迹，并按 Schema 一次性解码强类型参数。
     Instant startedAt = clock.instant();
     String itemId = deterministicItemId(lease, normalizedCallId);
-    recordRunning(lease, itemId, normalizedCallId, toolName, canonicalInput, startedAt);
+    Object cleanedArgs = TraceText.clean(safeArgs);
+    TraceInput historyInput =
+        new TraceInput(
+            TraceText.scrub(JsonUtils.toJson(cleanedArgs)),
+            ToolTracePreview.inputPreview(toolName, cleanedArgs));
+    recordRunning(lease, itemId, normalizedCallId, toolName, historyInput, startedAt);
 
     Object decoded;
     try {
-      decoded = handler.schema().decode(safeArgs);
+      decoded = handler.schema(snapshot.sandboxEnabled()).decode(safeArgs);
     } catch (BusinessException | IllegalArgumentException invalid) {
       ToolOutcome<?> failed =
           new ToolOutcome.Failed<>(
@@ -236,7 +258,7 @@ public class ToolDispatcher {
               "请核对工具 JSON Schema 修正参数后重试。");
       ToolOutcome<?> guarded =
           applyLoopGuard(lease, toolName, extractTargetKey(safeArgs), inputHash, failed);
-      recordTerminal(lease, itemId, normalizedCallId, toolName, canonicalInput, startedAt, guarded);
+      recordTerminal(lease, itemId, normalizedCallId, toolName, historyInput, startedAt, guarded);
       return guarded;
     }
 
@@ -254,7 +276,7 @@ public class ToolDispatcher {
                 false,
                 "请基于已有权威事实收敛并向用户汇报当前成果与缺口。");
         recordTerminal(
-            lease, itemId, normalizedCallId, toolName, canonicalInput, startedAt, exhausted);
+            lease, itemId, normalizedCallId, toolName, historyInput, startedAt, exhausted);
         return exhausted;
       }
       throw failure;
@@ -267,6 +289,7 @@ public class ToolDispatcher {
             .callId(normalizedCallId)
             .toolName(toolName)
             .inputHash(inputHash)
+            .sandboxFiles(snapshot.sandboxEnabled() ? sandboxFiles : null)
             .deadline(control == null ? null : control.deadline())
             .active(() -> control == null || control.keepRunning())
             .build();
@@ -274,7 +297,7 @@ public class ToolDispatcher {
     ToolOutcome<?> finalOutcome =
         applyLoopGuard(lease, toolName, extractTargetKey(safeArgs), inputHash, rawOutcome);
     recordTerminal(
-        lease, itemId, normalizedCallId, toolName, canonicalInput, startedAt, finalOutcome);
+        lease, itemId, normalizedCallId, toolName, historyInput, startedAt, finalOutcome);
     return finalOutcome;
   }
 
@@ -318,7 +341,7 @@ public class ToolDispatcher {
       ToolHandler<I, O> handler, Object decodedInput, ToolCall call) {
     try {
       return handler.invoke((I) decodedInput, call);
-    } catch (CancellationException cancelled) {
+    } catch (CancellationException | SandboxFailure cancelled) {
       throw cancelled;
     } catch (BusinessException failure) {
       if (failure.getCode() == ErrorCode.UNAUTHENTICATED
@@ -363,9 +386,9 @@ public class ToolDispatcher {
       String itemId,
       String callId,
       String toolName,
-      String canonicalInput,
+      TraceInput historyInput,
       Instant startedAt) {
-    TextClip inputClip = clip(canonicalInput, DETAIL_LIMIT);
+    TextClip inputClip = clip(historyInput.text(), INPUT_DETAIL_LIMIT);
     ExecutionItem item =
         ExecutionItem.builder()
             .id(itemId)
@@ -374,7 +397,7 @@ public class ToolDispatcher {
             .kind(ITEM_KIND_TOOL)
             .name(toolName)
             .status(ExecutionItemStatus.RUNNING.getCode())
-            .preview(clip(canonicalInput, PREVIEW_LIMIT).text())
+            .preview(historyInput.preview())
             .outputPreview(null)
             .errorCode(null)
             .durationMillis(0L)
@@ -393,7 +416,7 @@ public class ToolDispatcher {
       String itemId,
       String callId,
       String toolName,
-      String canonicalInput,
+      TraceInput historyInput,
       Instant startedAt,
       ToolOutcome<?> outcome) {
     Instant finishedAt = clock.instant();
@@ -407,6 +430,10 @@ public class ToolDispatcher {
           ok.summary() != null && !ok.summary().isBlank()
               ? ok.summary()
               : JsonUtils.toJson(ok.value());
+    } else if (outcome instanceof ToolOutcome.NeedsCorrection<?> correction) {
+      status = ExecutionItemStatus.NEEDS_CORRECTION.getCode();
+      errorCode = correction.code();
+      rawOutput = JsonUtils.toJson(correction.diagnostic());
     } else if (outcome instanceof ToolOutcome.AwaitingDecision<?> pending) {
       status = ExecutionItemStatus.WAITING_CONFIRMATION.getCode();
       rawOutput = pending.summary() != null ? pending.summary() : pending.proposalId();
@@ -423,8 +450,9 @@ public class ToolDispatcher {
       errorCode = failed.code();
       rawOutput = failed.diagnostic();
     }
-    TextClip inputClip = clip(canonicalInput, DETAIL_LIMIT);
-    TextClip outputClip = clip(rawOutput == null ? "" : rawOutput, DETAIL_LIMIT);
+    String historyOutput = TraceText.output(rawOutput);
+    TextClip inputClip = clip(historyInput.text(), INPUT_DETAIL_LIMIT);
+    TextClip outputClip = clip(historyOutput, OUTPUT_DETAIL_LIMIT);
     ExecutionItem item =
         ExecutionItem.builder()
             .id(itemId)
@@ -433,8 +461,8 @@ public class ToolDispatcher {
             .kind(ITEM_KIND_TOOL)
             .name(toolName)
             .status(status)
-            .preview(clip(canonicalInput, PREVIEW_LIMIT).text())
-            .outputPreview(clip(rawOutput == null ? "" : rawOutput, PREVIEW_LIMIT).text())
+            .preview(historyInput.preview())
+            .outputPreview(ToolTracePreview.outputPreview(historyOutput))
             .errorCode(errorCode)
             .durationMillis(durationMillis)
             .startedAt(startedAt)
@@ -484,7 +512,8 @@ public class ToolDispatcher {
   }
 
   private static String extractTargetKey(Map<String, Object> args) {
-    for (String key : List.of("handle", "documentId", "path", "targetId", "candidateId", "query")) {
+    for (String key :
+        List.of("handle", "documentId", "path", "targetId", "candidateRef", "query")) {
       Object value = args.get(key);
       if (value instanceof String text && !text.isBlank()) {
         return text.strip();
@@ -527,6 +556,12 @@ public class ToolDispatcher {
     }
     return new TextClip(safe.substring(0, end), true);
   }
+
+  /**
+   * @param text 脱敏后的执行详情输入
+   * @param preview 时间线上的简短摘要
+   */
+  private record TraceInput(String text, String preview) {}
 
   /**
    * 截断后的文本与截断标记。

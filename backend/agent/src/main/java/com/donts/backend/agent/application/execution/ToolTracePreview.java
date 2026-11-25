@@ -1,7 +1,7 @@
-package com.donts.backend.agent.infrastructure.engine.trace;
+package com.donts.backend.agent.application.execution;
 
+import com.donts.backend.agent.application.sandbox.port.SandboxFiles;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
-import com.donts.backend.agent.infrastructure.sandbox.shared.WorkspacePaths;
 import com.donts.backend.common.json.JsonUtils;
 import java.util.Collection;
 import java.util.List;
@@ -11,11 +11,14 @@ import java.util.regex.Pattern;
 
 /** 从结构化工具入参与输出中提取单行、有界、脱敏的人类可读摘要，避免向执行时间线吐出截断 JSON。 */
 public final class ToolTracePreview {
+  /** 执行详情省略非文本工具输出时附加的标记。 */
+  public static final String NON_TEXT_RESULT = "\n[非文本结果]\n";
+
   /** 时间线单行摘要的最大字符长度。 */
   static final int PREVIEW_LIMIT = 180;
 
   /** 沙箱工作区路径前缀。 */
-  private static final String WORKSPACE_PREFIX = WorkspacePaths.ROOT + "/";
+  private static final String WORKSPACE_PREFIX = SandboxFiles.WORKSPACE_ROOT + "/";
 
   /** 组合两段简洁摘要时的分隔符。 */
   private static final String SEPARATOR = " · ";
@@ -317,7 +320,7 @@ public final class ToolTracePreview {
 
   private static Object parseStructuredOutput(String trimmed) {
     String candidate = trimmed;
-    int nonTextIndex = candidate.indexOf(ToolExecutionTrace.NON_TEXT_RESULT);
+    int nonTextIndex = candidate.indexOf(NON_TEXT_RESULT);
     if (nonTextIndex > 0) {
       String beforeMarker = candidate.substring(0, nonTextIndex).strip();
       if (beforeMarker.startsWith("{") || beforeMarker.startsWith("[")) {
@@ -402,7 +405,7 @@ public final class ToolTracePreview {
       return "";
     }
     String trimmed = raw.strip();
-    if (trimmed.equals(WorkspacePaths.ROOT) || trimmed.equals(WORKSPACE_PREFIX)) {
+    if (trimmed.equals(SandboxFiles.WORKSPACE_ROOT) || trimmed.equals(WORKSPACE_PREFIX)) {
       return ".";
     }
     if (trimmed.startsWith(WORKSPACE_PREFIX)) {

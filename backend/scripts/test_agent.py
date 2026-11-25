@@ -394,6 +394,9 @@ class SyntheticModel(BaseHTTPRequestHandler):
             self.server.model_settings_request(self.headers.get('Authorization'), payload)
         self.sequence = 0
         payload = self.task_payload(payload)
+        from scripts.acceptance.agent.conversation_turn import respond as conversation_response
+        if conversation_response(self, payload):
+            return
         from scripts.acceptance.agent.streaming import model as streaming_model
         if streaming_model(self, payload):
             return
@@ -907,6 +910,16 @@ class AgentRuntime(ClientRuntime):
             self.call('GET', f'/api/v1/agent/conversations/{conversation}/events?after=0', status=401)
             self.post_message(token, conversation, {'operationId': str(uuid.uuid4()), 'content': ' ', 'ownerId': 'forged'}, 400)
             self.exercise_unified_agent(token, checks)
+            if self.scenario in ('all', 'conversation'):
+                from scripts.acceptance.agent.conversation_turn import exercise as exercise_conversation
+                conversation_fixture = exercise_conversation(self, token)
+                checks.append('public API: semantic status, standalone answer, idempotent replay, mixed action, worker handoff, required files, selected article revision')
+            if self.scenario == 'conversation':
+                if browser:
+                    self.rich_browser(web_origin, web_port, conversation_fixture)
+                    checks.append('real Chromium: send a follow-up, render standalone answer and restore it after reload')
+                (self.directory / 'report.json').write_text(json.dumps({'checks': checks, 'syntheticModel': True}, ensure_ascii=False, indent=2))
+                return
             from scripts.acceptance.agent.streaming import exercise as exercise_streaming
             exercise_streaming(self, token, checks, model)
             from scripts.acceptance.agent.rich_content import exercise as exercise_rich
@@ -1371,7 +1384,7 @@ class AgentRuntime(ClientRuntime):
             mcp.shutdown()
             mcp.server_close()
 
-    def rich_browser(self, web_origin, web_port):
+    def rich_browser(self, web_origin, web_port, conversation=None):
         client_env = {**self.environment, 'DONTS_BACKEND_ORIGIN': self.origin}
         vite_config = self.directory / 'vite-agent.config.mjs'
         vite_config.write_text('import config from ' + json.dumps((self.client / 'apps/web/vite.config.ts').as_uri())
@@ -1379,15 +1392,24 @@ class AgentRuntime(ClientRuntime):
         web = self.launch(['corepack', 'pnpm', '--filter', '@dontskb/web', 'exec', 'vite', '--host', '127.0.0.1',
                            '--port', str(web_port), '--strictPort', '--config', str(vite_config), '--configLoader', 'runner'], client_env, self.client, 'web')
         self.wait_http(web_origin, web)
-        self.run(['corepack', 'pnpm', '--filter', '@dontskb/web', 'exec', 'node', 'scripts/agent-service-settings-acceptance.mjs' if self.scenario == 'service-settings' else 'scripts/agent-history-acceptance.mjs' if self.scenario == 'history' else 'scripts/agent-model-settings-acceptance.mjs' if self.scenario == 'model-settings' else 'scripts/agent-artifact-acceptance.mjs' if self.scenario == 'artifacts' else 'scripts/agent-rich-content-acceptance.mjs'],
+        script = {
+            'conversation': 'agent-conversation-acceptance.mjs',
+            'service-settings': 'agent-service-settings-acceptance.mjs',
+            'history': 'agent-history-acceptance.mjs',
+            'model-settings': 'agent-model-settings-acceptance.mjs',
+            'artifacts': 'agent-artifact-acceptance.mjs',
+        }.get(self.scenario, 'agent-rich-content-acceptance.mjs')
+        self.run(['corepack', 'pnpm', '--filter', '@dontskb/web', 'exec', 'node', 'scripts/' + script],
             {**client_env, 'DONTS_TEST_ORIGIN': web_origin, 'DONTS_TEST_USERNAME': 'agent-test',
-             'DONTS_TEST_PASSWORD': self.password, 'DONTS_TEST_EVIDENCE': str(self.directory), 'DONTS_TEST_HISTORY': json.dumps(getattr(self, 'history_fixture', {}))}, self.client, 'rich-browser', 180)
+             'DONTS_TEST_PASSWORD': self.password, 'DONTS_TEST_EVIDENCE': str(self.directory),
+             'DONTS_TEST_CONVERSATION': conversation or '',
+             'DONTS_TEST_HISTORY': json.dumps(getattr(self, 'history_fixture', {}))}, self.client, 'rich-browser', 180)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--client-root', type=Path, default=ROOT.parent)
-    parser.add_argument('--scenario', choices=['all', 'history', 'agent', 'rich-content', 'artifacts', 'model-settings', 'service-settings', 'performance', 'experience'], default='all', help='Select an HTTP scenario, full functional matrix, or isolated performance workload')
+    parser.add_argument('--scenario', choices=['all', 'history', 'agent', 'conversation', 'rich-content', 'artifacts', 'model-settings', 'service-settings', 'performance', 'experience'], default='all', help='Select an HTTP scenario, full functional matrix, or isolated performance workload')
     parser.add_argument('--api-style', choices=['responses'], default='responses')
     parser.add_argument('--reasoning-fixture', choices=['summary-only', 'encrypted'], default='summary-only',
                         help='Explicit synthetic reasoning replay mode; summary-only exercises safe outgoing reasoning projection')

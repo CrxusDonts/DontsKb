@@ -10,7 +10,10 @@ import com.donts.backend.agent.application.task.dto.DocumentWorkflowInput;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowSource;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowView;
 import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.domain.task.model.CaptureRef;
+import com.donts.backend.agent.domain.task.model.DocumentRef;
 import com.donts.backend.agent.domain.task.model.MaterialRef;
+import com.donts.backend.agent.domain.task.model.WorkRef;
 import com.donts.backend.agent.domain.task.service.ResearchPolicy;
 import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.asset.api.AssetUploadApi;
@@ -23,6 +26,7 @@ import com.donts.backend.knowledge.api.KnowledgeApi.DocumentSnapshot;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorNode;
 import com.donts.backend.knowledge.domain.content.editor.model.media.DiagramNode;
 import com.donts.backend.knowledge.domain.content.editor.model.text.CodeBlockNode;
+import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -90,14 +94,39 @@ public class KnowledgeMaterials {
     }
     // 2. 文档渲染为交换正文，校验单份材料预算并冻结版本、字节数与摘要。
     DocumentSnapshot doc = knowledge.readSnapshot(owner, documentId);
-    String markdown = knowledge.renderMarkdown(doc.content()).markdown();
+    return documentMaterial(doc.id(), doc.title(), doc.revision(), doc.content());
+  }
+
+  /** 冻结已核验的文章或收集引用，保留其精确修订。 */
+  public MaterialContent freezeReference(String owner, WorkRef ref) {
+    return switch (ref) {
+      case DocumentRef document -> {
+        KnowledgeApi.DocumentRevisionSnapshot snapshot =
+            knowledge.readRevision(owner, document.documentId(), document.revision());
+        yield documentMaterial(
+            snapshot.id(), snapshot.title(), snapshot.revision(), snapshot.content());
+      }
+      case CaptureRef capture -> {
+        Snapshot snapshot = captureSnapshot(owner, capture);
+        yield captureMaterial(snapshot, snapshot.text());
+      }
+      default -> throw new BusinessException(ErrorCode.INVALID_INPUT);
+    };
+  }
+
+  public Snapshot captureSnapshot(String owner, CaptureRef ref) {
+    Snapshot snapshot = captures.read(owner, ref.captureId());
+    if (ref.revision() > 0) {
+      checkRevision(ref.revision(), snapshot.revision());
+    }
+    return snapshot;
+  }
+
+  private MaterialContent documentMaterial(
+      String id, String title, long revision, DocumentContent content) {
+    String markdown = knowledge.renderMarkdown(content).markdown();
     return frozenMaterial(
-        doc.id(),
-        null,
-        doc.title(),
-        doc.revision(),
-        markdown,
-        MaterialCards.document(doc.revision(), markdown));
+        id, null, title, revision, markdown, MaterialCards.document(revision, markdown));
   }
 
   public DocumentWorkflowAdmission freezeWorkflow(String owner, DocumentWorkflowInput input) {

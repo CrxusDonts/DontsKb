@@ -1,4 +1,4 @@
-package com.donts.backend.agent.infrastructure.engine;
+package com.donts.backend.agent.application.execution.tool;
 
 import java.util.List;
 import java.util.Map;
@@ -6,7 +6,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * AgentScope 工具 JSON Schema 构造器，统一基础类型与约束字段，避免各工具重复散落协议字面量。
+ * 工具 JSON Schema 构造器，统一基础类型与约束字段，避免各工具重复散落协议字面量。
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ToolSchemas {

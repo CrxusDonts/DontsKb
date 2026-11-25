@@ -6,6 +6,7 @@ import {
   type TaskEvent,
   TaskResyncRequired,
   type TaskSnapshot,
+  type WorkRef,
 } from '../../../../src/features/personal-agent/runtime/task-stream';
 
 async function* frames(text: string) {
@@ -56,6 +57,39 @@ const event = {
   kind: 'message_delta' as const,
   payload: { messageId: 'live', text: '中文' },
 };
+
+it.each<[WorkRef, WorkRef]>([
+  [
+    { refType: 'document', documentId: 'doc', revision: 1 },
+    { refType: 'document', documentId: 'doc', revision: 2 },
+  ],
+  [
+    { refType: 'capture', captureId: 'card', revision: 1 },
+    { refType: 'capture', captureId: 'card', revision: 2 },
+  ],
+  [
+    { refType: 'output', sourceTaskId: 't', outputId: 'out', version: 1 },
+    { refType: 'output', sourceTaskId: 't', outputId: 'out', version: 2 },
+  ],
+])('keeps distinct versions when a later reference arrives for %j', (first, second) => {
+  const initial = { ref: first, title: '第一次登记的标题', goalRevision: 1 };
+  const incoming = { ref: second, title: '新版标题', goalRevision: 1 };
+  const refreshed = { ...initial, title: '旧版标题' };
+  const next = applyTaskEvent(
+    { ...snapshot, references: [initial] },
+    {
+      ...event,
+      payload: { ...event.payload, reference: incoming },
+    },
+  );
+  const updated = applyTaskEvent(next, {
+    ...event,
+    sequence: event.sequence + 1,
+    payload: { ...event.payload, reference: refreshed },
+  });
+  expect(updated.references).toEqual(expect.arrayContaining([incoming, refreshed]));
+  expect(updated.references).toHaveLength(2);
+});
 describe('personal Agent event protocol', () => {
   it('decodes split UTF8 and CRLF, ignores heartbeat, and keeps complete frames', async () => {
     const values = [];
