@@ -136,6 +136,10 @@ public class AsyncConversationTurns {
   public void process(ConversationTurnJob job) {
     SessionReference session = new SessionReference(job.ownerId(), job.sessionDigest());
     try {
+      Boolean leaseActive = transactions.execute(status -> queue.lockValid(job));
+      if (!Boolean.TRUE.equals(leaseActive)) {
+        return;
+      }
       if (!identity.isActive(session)) {
         throw new BusinessException(ErrorCode.UNAUTHENTICATED);
       }

@@ -172,14 +172,14 @@ class AgentAsyncConversationAcceptanceIT {
                 .turnStatus())
         .isEqualTo("completed");
     assertThat(bindings)
-        .hasSize(3)
+        .hasSize(2)
         .allSatisfy(
             binding ->
                 assertThat(binding.selection().expectedModelVersion())
                     .isEqualTo(original.configurationVersionId()));
-    assertThat(seen.get(1).messages()).isEmpty();
+    assertThat(seen.get(0).messages()).isEmpty();
     assertThat(
-            seen.get(2).messages().stream()
+            seen.get(1).messages().stream()
                 .map(m -> m.operationId())
                 .filter(java.util.Objects::nonNull))
         .containsExactly(firstOp);
