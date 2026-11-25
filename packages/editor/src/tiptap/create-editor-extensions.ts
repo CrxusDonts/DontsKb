@@ -1,4 +1,4 @@
-import { Extension, type Extensions, InputRule, wrappingInputRule } from '@tiptap/core';
+import { Extension, type Extensions, findChildren, InputRule, wrappingInputRule } from '@tiptap/core';
 import CharacterCount from '@tiptap/extension-character-count';
 import FindAndReplace from '@tiptap/extension-find-and-replace';
 import UniqueID from '@tiptap/extension-unique-id';
@@ -10,6 +10,7 @@ import { BlockRangeSelection } from './block-range-selection';
 import { CompositionCommit } from './composition-commit';
 import { type ContentExtensionOptions, createContentExtensions } from './create-content-extensions';
 import { CurrentBlockPlaceholder } from './current-block-placeholder';
+import { EditingTrailingNode } from './editing-trailing-node';
 import { ProgressiveSelectAll } from './progressive-select-all';
 
 interface EditorExtensionOptions extends ContentExtensionOptions {
@@ -195,7 +196,9 @@ export function createEditorExtensions(options: EditorExtensionOptions = {}): Ex
       code: false,
       underline: false,
       link: false,
+      trailingNode: false,
     }).extend({ name: 'editorBehaviors' }),
+    EditingTrailingNode,
     CurrentBlockPlaceholder.configure({
       placeholder: ({ node }) => (node.type.name === 'detailsSummary' ? '折叠块标题' : '输入 /打开命令菜单…'),
       showOnlyCurrent: true,
@@ -210,7 +213,28 @@ export function createEditorExtensions(options: EditorExtensionOptions = {}): Ex
     BlockRangeSelection,
     WritingCraft,
     // 属性由共享内容契约定义；此处只负责生成 ID。
-    UniqueID.extend({ addGlobalAttributes: () => [] }).configure({
+    UniqueID.extend({
+      addGlobalAttributes: () => [],
+      onCreate() {
+        if (!this.options.updateDocument) return;
+        const { view, state } = this.editor;
+        const { tr, doc } = state;
+        const { attributeName, generateID, types } = this.options;
+        const targetTypes = Array.isArray(types) ? types : [...BLOCK_ID_NODE_TYPES];
+        findChildren(doc, node => targetTypes.includes(node.type.name) && node.attrs[attributeName] == null).forEach(
+          ({ node, pos }) => {
+            tr.setNodeMarkup(pos, undefined, {
+              ...node.attrs,
+              [attributeName]: generateID({ node, pos }),
+            });
+          },
+        );
+        if (!tr.steps.length) return;
+        tr.setMeta('__uniqueIDTransaction', true);
+        tr.setMeta('addToHistory', false);
+        view.dispatch(tr);
+      },
+    }).configure({
       attributeName: 'blockId',
       types: [...BLOCK_ID_NODE_TYPES],
       generateID: () => (options.createId ?? createBlockId)(),

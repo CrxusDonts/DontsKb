@@ -1,13 +1,16 @@
 import {
   BlockTarget,
   type BlockTargetStorage,
+  ContentValidationError,
   CURRENT_CONTENT_SCHEMA_VERSION,
   createBlockId,
   createEditorExtensions,
+  type EditorDocument,
   parseEditorDocument,
   repairMissingBlockIds,
 } from '@dontskb/editor';
 import { Editor } from '@tiptap/core';
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { Selection } from '@tiptap/pm/state';
 import { filterSlashItems, type SlashItem } from '../../web/src/features/editor/menus/slash-items';
 import { revealDetails } from '../../web/src/features/editor/reveal-details';
@@ -88,11 +91,11 @@ let agentEnabled = false;
 let blockLinksEnabled = false;
 let referencePreviewEnabled = false;
 let blockHighlight: ReturnType<typeof setTimeout> | undefined;
-let openStabilizeTimer: ReturnType<typeof setTimeout> | undefined;
-let openStabilizeFrame: number | undefined;
 let pendingUpdate: ReturnType<typeof setTimeout> | undefined;
-let suppressUpdates = false;
-let lastPublishedContentJson = '';
+let baselineDoc: ProseMirrorNode | undefined;
+let baselineTitle = '';
+let lastPublishedDoc: ProseMirrorNode | undefined;
+let hasPublishedEdit = false;
 let lastEmittedTitle = '';
 let assetRequest = 0;
 const TITLE_LINE_BREAKS = /[\r\n]+/g;
@@ -155,29 +158,47 @@ function askAgent(text: string, from: number, to: number, prompt?: string, allow
   emit('askAgent', { text, excerptId, prompt, autoSend: hasText && prompt !== undefined });
 }
 
+function parseOpenDocument(raw: unknown): EditorDocument {
+  try {
+    return parseEditorDocument(raw);
+  } catch (error) {
+    if (
+      error instanceof ContentValidationError &&
+      error.issues.length > 0 &&
+      error.issues.every(issue => issue.code === 'missing_block_id')
+    ) {
+      return parseEditorDocument(repairMissingBlockIds(raw as EditorDocument));
+    }
+    throw error;
+  }
+}
+
+function isDocumentDirty(): boolean {
+  return Boolean(editor && baselineDoc && !editor.state.doc.eq(baselineDoc));
+}
+
+function isDirty(): boolean {
+  return isDocumentDirty() || titleInput.value !== baselineTitle;
+}
+
 function publishDocument(): void {
-  if (!editor || isComposing || suppressUpdates) return;
+  if (!editor || isComposing) return;
   clearTimeout(pendingUpdate);
   pendingUpdate = undefined;
+  const currentDoc = editor.state.doc;
+  if (lastPublishedDoc && currentDoc.eq(lastPublishedDoc)) return;
+  if (!hasPublishedEdit && baselineDoc && currentDoc.eq(baselineDoc)) return;
+  lastPublishedDoc = currentDoc;
+  hasPublishedEdit = true;
   const content = editor.getJSON();
-  const nextJson = JSON.stringify(content);
-  if (nextJson === lastPublishedContentJson) return;
-  lastPublishedContentJson = nextJson;
   emit('changed', { content, sequence: ++sequence });
 }
 
-function clearOpenStabilizers(): void {
-  clearTimeout(openStabilizeTimer);
-  openStabilizeTimer = undefined;
-  if (openStabilizeFrame !== undefined && typeof cancelAnimationFrame === 'function') {
-    cancelAnimationFrame(openStabilizeFrame);
-  }
-  openStabilizeFrame = undefined;
-}
-
 function scheduleDocument(): void {
-  if (!editor || suppressUpdates || isComposing) return;
-  if (JSON.stringify(editor.getJSON()) === lastPublishedContentJson) return;
+  if (!editor || isComposing) return;
+  const currentDoc = editor.state.doc;
+  if (lastPublishedDoc && currentDoc.eq(lastPublishedDoc)) return;
+  if (!hasPublishedEdit && baselineDoc && currentDoc.eq(baselineDoc)) return;
   clearTimeout(pendingUpdate);
   pendingUpdate = setTimeout(publishDocument, 45);
 }
@@ -701,11 +722,15 @@ function assetImage(dom: HTMLElement, assetId: string, mime: string, alt: string
         return;
       }
       const image = document.createElement('img');
-      image.addEventListener('load', () => {
-        if (!active || !dom.isConnected) return;
-        image.alt = typeof alt === 'function' ? alt() : alt;
-        dom.replaceChildren(image);
-      }, { once: true });
+      image.addEventListener(
+        'load',
+        () => {
+          if (!active || !dom.isConnected) return;
+          image.alt = typeof alt === 'function' ? alt() : alt;
+          dom.replaceChildren(image);
+        },
+        { once: true },
+      );
       image.addEventListener('error', () => showFailure('图片无法解码。'), { once: true });
       image.src = `data:${mime};base64,${bytes}`;
     });
@@ -804,10 +829,9 @@ window.dontskbReceive = message => {
   }
   if (message.type === 'open') {
     try {
-      const content = repairMissingBlockIds(parseEditorDocument(message.content));
+      const content = parseOpenDocument(message.content);
       clearTimeout(pendingUpdate);
       pendingUpdate = undefined;
-      clearOpenStabilizers();
       clearTimeout(blockHighlight);
       findReplace.close();
       blockToolbar.close();
@@ -817,6 +841,7 @@ window.dontskbReceive = message => {
       diagramBridge.reset();
       htmlBridge.reset();
       editor?.destroy();
+      editor = undefined;
       imagePaste.reset();
       agentAnswer.reset();
       closeMenu();
@@ -825,8 +850,9 @@ window.dontskbReceive = message => {
       session = openedSession;
       imagePaste.setScope(message.workspaceId, message.origin);
       sequence = 0;
-      suppressUpdates = true;
-      lastPublishedContentJson = '';
+      baselineDoc = undefined;
+      lastPublishedDoc = undefined;
+      hasPublishedEdit = false;
       bodyComposing = false;
       titleComposing = false;
       isComposing = false;
@@ -834,6 +860,7 @@ window.dontskbReceive = message => {
       const showTitle = typeof message.showTitle === 'boolean' ? message.showTitle : !readOnly;
       const initialTitle = typeof message.title === 'string' ? normalizeTitleValue(message.title) : '';
       titleInput.value = initialTitle;
+      baselineTitle = initialTitle;
       lastEmittedTitle = initialTitle;
       titleInput.hidden = !showTitle;
       agentEnabled = message.agentEnabled === true && !readOnly;
@@ -849,8 +876,8 @@ window.dontskbReceive = message => {
               : extension.name === 'attachment'
                 ? nativeAssets.attachment
                 : extension.name === 'htmlEmbed'
-                ? NativeHtml
-                : extension,
+                  ? NativeHtml
+                  : extension,
           ),
           tableToolbar.extension,
           BlockTarget,
@@ -859,8 +886,9 @@ window.dontskbReceive = message => {
           htmlBridge.dropExtension(),
         ],
         editable: !readOnly,
-        onUpdate: ({ transaction }) => {
-          if (!suppressUpdates && transaction.docChanged) scheduleDocument();
+        onUpdate: ({ transaction, appendedTransactions }) => {
+          const docChanged = transaction.docChanged || appendedTransactions.some(tr => tr.docChanged);
+          if (docChanged) scheduleDocument();
           updateMenu();
         },
         onSelectionUpdate: updateMenu,
@@ -874,6 +902,8 @@ window.dontskbReceive = message => {
           referencePreview.refresh();
         },
       });
+      baselineDoc = editor.state.doc;
+      lastPublishedDoc = editor.state.doc;
       syncTitleEditability();
       resizeTitle();
       if (format) format.hidden = readOnly;
@@ -881,27 +911,29 @@ window.dontskbReceive = message => {
       const finishOpen = () => {
         if (finished || session !== openedSession || !editor) return;
         finished = true;
-        clearOpenStabilizers();
-        lastPublishedContentJson = JSON.stringify(editor.getJSON());
-        suppressUpdates = false;
-        emit('opened');
-      };
-      const afterCreate = () => {
-        if (finished || session !== openedSession || !editor) return;
-        clearOpenStabilizers();
-        if (typeof requestAnimationFrame === 'function') {
-          openStabilizeFrame = requestAnimationFrame(finishOpen);
-        }
-        openStabilizeTimer = setTimeout(finishOpen, 48);
+        baselineDoc = editor.state.doc;
+        lastPublishedDoc = editor.state.doc;
+        baselineTitle = titleInput.value;
+        lastEmittedTitle = titleInput.value;
+        hasPublishedEdit = false;
+        emit('opened', {
+          content: editor.getJSON(),
+          title: titleInput.value,
+        });
       };
       if (editor.isInitialized) {
-        afterCreate();
+        finishOpen();
       } else {
-        editor.on('create', afterCreate);
+        editor.on('create', finishOpen);
       }
     } catch {
-      clearOpenStabilizers();
-      suppressUpdates = false;
+      clearTimeout(pendingUpdate);
+      pendingUpdate = undefined;
+      editor?.destroy();
+      editor = undefined;
+      baselineDoc = undefined;
+      lastPublishedDoc = undefined;
+      hasPublishedEdit = false;
       session = message.session;
       titleInput.hidden = true;
       emit('error', { message: '无法加载这篇文章的正文。' });
@@ -928,6 +960,7 @@ window.dontskbReceive = message => {
       }
       resizeTitle();
     }
+    baselineTitle = next;
     lastEmittedTitle = next;
     return true;
   }
@@ -1061,6 +1094,7 @@ window.dontskbReceive = message => {
       requestId: message.requestId,
       content: isComposing ? null : editor.getJSON(),
       title: isComposing ? null : titleInput.value,
+      dirty: isComposing ? null : isDirty(),
     });
   }
   if (message.type === 'resume' && !readOnly && !editor.isEditable) {

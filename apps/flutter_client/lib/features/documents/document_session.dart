@@ -10,101 +10,6 @@ import '../../platform/editor_view.dart';
 Map<String, dynamic> _copy(Map<String, dynamic> value) =>
     Map<String, dynamic>.from(jsonDecode(jsonEncode(value)) as Map);
 
-bool _dropNodeAttrDefault(String nodeType, String key, Object? value) {
-  if (value == null) return true;
-  return switch (nodeType) {
-    'tableCell' ||
-    'tableHeader' => (key == 'colspan' || key == 'rowspan') && value == 1,
-    'codeBlock' || 'assetImage' || 'diagram' || 'htmlEmbed' =>
-      (key == 'widthPercent' && value == 100) ||
-          (key == 'alignment' && value == 'left'),
-    'orderedList' => key == 'start' && value == 1,
-    _ => false,
-  };
-}
-
-Object? _canonicalizeEditorValue(Object? value) {
-  if (value is List) {
-    return [for (final item in value) _canonicalizeEditorValue(item)];
-  }
-  if (value is! Map) return value;
-  final nodeType = value['type'];
-  if (nodeType is! String) {
-    return {
-      for (final entry in value.entries)
-        '${entry.key}': _canonicalizeEditorValue(entry.value),
-    };
-  }
-
-  final out = <String, Object?>{};
-  for (final entry in value.entries) {
-    final key = '${entry.key}';
-    final raw = entry.value;
-    if (key == 'attrs') {
-      if (raw is Map) {
-        final attrs = <String, Object?>{};
-        for (final attr in raw.entries) {
-          final attrKey = '${attr.key}';
-          if (_dropNodeAttrDefault(nodeType, attrKey, attr.value)) continue;
-          attrs[attrKey] = _canonicalizeEditorValue(attr.value);
-        }
-        if (attrs.isNotEmpty) out['attrs'] = attrs;
-      }
-    } else if (key == 'marks') {
-      if (raw is List) {
-        final marks = <Object?>[];
-        for (final rawMark in raw) {
-          if (rawMark is Map) {
-            final mark = <String, Object?>{};
-            for (final markEntry in rawMark.entries) {
-              final markKey = '${markEntry.key}';
-              final markVal = markEntry.value;
-              if (markKey == 'attrs') {
-                if (markVal is Map) {
-                  final attrs = <String, Object?>{
-                    for (final attr in markVal.entries)
-                      if (attr.value != null)
-                        '${attr.key}': _canonicalizeEditorValue(attr.value),
-                  };
-                  if (attrs.isNotEmpty) mark['attrs'] = attrs;
-                }
-              } else {
-                mark[markKey] = _canonicalizeEditorValue(markVal);
-              }
-            }
-            marks.add(mark);
-          } else {
-            marks.add(_canonicalizeEditorValue(rawMark));
-          }
-        }
-        if (marks.isNotEmpty) out['marks'] = marks;
-      }
-    } else if (key == 'content') {
-      if (raw is List) {
-        final children = [
-          for (final child in raw) _canonicalizeEditorValue(child),
-        ];
-        if (nodeType == 'doc' || children.isNotEmpty) {
-          out['content'] = children;
-        }
-      }
-    } else {
-      out[key] = _canonicalizeEditorValue(raw);
-    }
-  }
-  return out;
-}
-
-Map<String, Object?> _canonicalizeContent(Map<String, dynamic> content) {
-  final out = <String, Object?>{};
-  for (final entry in content.entries) {
-    out[entry.key] = entry.key == 'editor'
-        ? _canonicalizeEditorValue(entry.value)
-        : entry.value;
-  }
-  return out;
-}
-
 bool _equal(Object? a, Object? b) {
   if (a is Map && b is Map) {
     return a.length == b.length &&
@@ -123,11 +28,7 @@ class DocumentSnapshot {
   final String title;
   final Map<String, dynamic> content;
   bool same(DocumentSnapshot other) =>
-      title == other.title &&
-      _equal(
-        _canonicalizeContent(content),
-        _canonicalizeContent(other.content),
-      );
+      title == other.title && _equal(content, other.content);
 }
 
 enum SaveStatus { saved, dirty, saving, conflict, unknown, error }
@@ -151,6 +52,7 @@ class DocumentSession extends ChangeNotifier {
   int revision;
   DocumentSnapshot current;
   late DocumentSnapshot confirmed;
+  DocumentSnapshot? _openedBaseline;
   SaveStatus status = SaveStatus.saved;
   DocumentSnapshot? serverVersion;
   ({String operationId, DocumentSnapshot snapshot})? _conflictCopy;
@@ -163,14 +65,37 @@ class DocumentSession extends ChangeNotifier {
   Future<EditorSnapshot?> Function()? requestDocumentSnapshot;
   bool composing = false;
   bool _disposed = false;
+  bool _isConfirmed(DocumentSnapshot snapshot) =>
+      snapshot.same(confirmed) ||
+      (_openedBaseline != null && snapshot.same(_openedBaseline!));
   bool get dirty =>
-      !current.same(confirmed) ||
+      !_isConfirmed(current) ||
       _uncertain != null ||
       status == SaveStatus.conflict ||
       status == SaveStatus.saving;
   bool get hasPendingConflictCopy => _conflictCopy != null;
   void _notify() {
     if (!_disposed) notifyListeners();
+  }
+
+  /// Anchors the editor's initial serialized form while the document is still clean.
+  void syncEditorBaseline({
+    String? title,
+    required Map<String, dynamic> editor,
+  }) {
+    if (_disposed ||
+        dirty ||
+        status != SaveStatus.saved ||
+        _uncertain != null ||
+        _saving != null) {
+      return;
+    }
+    final content = _copy(confirmed.content);
+    content['editor'] = _copy(editor);
+    _openedBaseline = DocumentSnapshot(
+      title: title ?? confirmed.title,
+      content: content,
+    );
   }
 
   void change({String? title, Map<String, dynamic>? editor}) {
@@ -180,7 +105,7 @@ class DocumentSession extends ChangeNotifier {
       title: title ?? current.title,
       content: content,
     );
-    if (next.same(current) && !dirty) return;
+    if ((next.same(current) || _isConfirmed(next)) && !dirty) return;
     current = next;
     if (status != SaveStatus.conflict &&
         status != SaveStatus.unknown &&
@@ -237,7 +162,7 @@ class DocumentSession extends ChangeNotifier {
   }
 
   Future<void> _saveLoop() async {
-    final alreadyDirty = _uncertain != null || !current.same(confirmed);
+    final alreadyDirty = _uncertain != null || !_isConfirmed(current);
     if (alreadyDirty) {
       status = SaveStatus.saving;
       _notify();
@@ -276,7 +201,7 @@ class DocumentSession extends ChangeNotifier {
       content['editor'] = _copy(editor);
       current = DocumentSnapshot(title: current.title, content: content);
     }
-    if (_uncertain == null && current.same(confirmed)) {
+    if (_uncertain == null && _isConfirmed(current)) {
       if (status != SaveStatus.conflict && status != SaveStatus.unknown) {
         status = SaveStatus.saved;
         _notify();
@@ -288,7 +213,7 @@ class DocumentSession extends ChangeNotifier {
       _notify();
     }
     if (_uncertain != null && !await _reconcile()) return;
-    while (!current.same(confirmed) && !composing) {
+    while (!_isConfirmed(current) && !composing) {
       final sent = current;
       final base = revision;
       status = SaveStatus.saving;
@@ -306,6 +231,7 @@ class DocumentSession extends ChangeNotifier {
         );
         revision = response['revision'] as int;
         confirmed = sent;
+        _openedBaseline = null;
       } on ApiException catch (e) {
         if (e.statusCode == 409) {
           status = SaveStatus.conflict;
@@ -334,7 +260,7 @@ class DocumentSession extends ChangeNotifier {
         if (_uncertain != null) return;
       }
     }
-    status = current.same(confirmed) ? SaveStatus.saved : SaveStatus.dirty;
+    status = _isConfirmed(current) ? SaveStatus.saved : SaveStatus.dirty;
     _notify();
   }
 
@@ -353,6 +279,7 @@ class DocumentSession extends ChangeNotifier {
       if (rev == base + 1 && remote.same(sent)) {
         revision = rev;
         confirmed = sent;
+        _openedBaseline = null;
         _uncertain = null;
         _uncertainBase = null;
         return true;

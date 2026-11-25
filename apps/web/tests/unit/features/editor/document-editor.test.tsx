@@ -1119,3 +1119,123 @@ it('exposes /问 AI 写作 only inside AskAgentContext and triggers askAgent aft
   });
   expect(editor.textContent).toBe('待提炼段落');
 });
+
+it.each<readonly [string, EditorDocument, string, string]>([
+  [
+    'orderedList with link mark omitted defaults',
+    {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          attrs: { blockId: 'lead-p' },
+          content: [
+            { type: 'text', text: '参考' },
+            { type: 'text', text: '官网', marks: [{ type: 'link', attrs: { href: 'https://dontskb.test' } }] },
+          ],
+        },
+        {
+          type: 'orderedList',
+          attrs: { blockId: 'ol-tail', start: 1 },
+          content: [
+            {
+              type: 'listItem',
+              attrs: { blockId: 'li-tail' },
+              content: [
+                { type: 'paragraph', attrs: { blockId: 'p-tail' }, content: [{ type: 'text', text: '末尾条目' }] },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+    'orderedList',
+    'ol-tail',
+  ],
+  [
+    'codeBlock',
+    {
+      type: 'doc',
+      content: [
+        {
+          type: 'codeBlock',
+          attrs: { blockId: 'cb-tail', language: 'ts' },
+          content: [{ type: 'text', text: 'const ok = true;' }],
+        },
+      ],
+    },
+    'codeBlock',
+    'cb-tail',
+  ],
+  [
+    'table',
+    {
+      type: 'doc',
+      content: [
+        {
+          type: 'table',
+          attrs: { blockId: 'tbl-tail' },
+          content: [
+            {
+              type: 'tableRow',
+              attrs: { blockId: 'tr-tail' },
+              content: [
+                {
+                  type: 'tableCell',
+                  attrs: { blockId: 'tc-tail' },
+                  content: [
+                    { type: 'paragraph', attrs: { blockId: 'p-cell' }, content: [{ type: 'text', text: '格' }] },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+    'table',
+    'tbl-tail',
+  ],
+  [
+    'callout',
+    {
+      type: 'doc',
+      content: [
+        {
+          type: 'callout',
+          attrs: { blockId: 'co-tail', kind: 'note' },
+          content: [{ type: 'paragraph', attrs: { blockId: 'p-co' }, content: [{ type: 'text', text: '提示' }] }],
+        },
+      ],
+    },
+    'callout',
+    'co-tail',
+  ],
+  [
+    'diagram',
+    {
+      type: 'doc',
+      content: [{ type: 'diagram', attrs: { blockId: 'dg-tail' } }],
+    },
+    'diagram',
+    'dg-tail',
+  ],
+])(
+  'does not emit onChange when opening and unlocking a document ending with %s',
+  async (_label, content, expectedTailType, expectedTailBlockId) => {
+    const onChange = vi.fn();
+    const { rerender } = render(<DocumentEditor content={content} onChange={onChange} editable={false} />);
+    const editor = screen.getByRole('textbox', { name: '正文编辑器' });
+    const dom = editor as HTMLElement & { editor?: Editor };
+    expect(dom.editor?.state.doc.childCount).toBe(content.content?.length ?? 0);
+
+    rerender(<DocumentEditor content={content} onChange={onChange} editable />);
+    await new Promise(resolve => setTimeout(resolve, 60));
+
+    expect(onChange).not.toHaveBeenCalled();
+    const blocks = dom.editor?.getJSON().content ?? [];
+    expect(blocks).toHaveLength(content.content?.length ?? 0);
+    expect(blocks.at(-1)?.type).toBe(expectedTailType);
+    expect(blocks.at(-1)?.attrs?.blockId).toBe(expectedTailBlockId);
+  },
+);

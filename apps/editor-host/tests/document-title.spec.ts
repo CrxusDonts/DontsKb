@@ -75,21 +75,21 @@ test('integrated title wraps across multiple lines, matches editor width, and fo
   expect(Math.abs(titleBox.x - bodyBox.x)).toBeLessThanOrEqual(1);
   expect(Math.round(titleBox.width)).toBe(680);
 
-  await title.fill('这是一段足够长到会自动换行成多行展示的编辑部温润纸感文档标题，用来验证高度自适应增长和无缝滚动容器排版');
+  await title.fill(
+    '这是一段足够长到会自动换行成多行展示的编辑部温润纸感文档标题，用来验证高度自适应增长和无缝滚动容器排版',
+  );
   const wrappedHeight = (await title.boundingBox())!.height;
   expect(wrappedHeight).toBeGreaterThan(singleHeight * 1.6);
 
-  await page.evaluate(() =>
-    window.dontskbReceive({ type: 'appearance', theme: 'dark', serif: true, wide: true }),
-  );
+  await page.evaluate(() => window.dontskbReceive({ type: 'appearance', theme: 'dark', serif: true, wide: true }));
   const wideTitleBox = (await title.boundingBox())!.width;
   const wideBodyBox = (await body.boundingBox())!.width;
   expect(Math.round(wideTitleBox)).toBe(900);
   expect(Math.abs(wideTitleBox - wideBodyBox)).toBeLessThanOrEqual(1);
   expect(await title.evaluate(el => getComputedStyle(el).fontFamily)).toMatch(/Songti|STSong|Serif|Georgia/i);
-  expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--kb-paper').trim())).toBe(
-    '#191715',
-  );
+  expect(
+    await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--kb-paper').trim()),
+  ).toBe('#191715');
 });
 
 test('pasting newlines into title normalizes them to spaces while preserving selection', async ({ page }) => {
@@ -109,10 +109,12 @@ test('pasting newlines into title normalizes them to spaces while preserving sel
     return { start: input.selectionStart, end: input.selectionEnd };
   });
   expect(selection).toEqual({ start: 14, end: 14 });
-  await expect.poll(() => byType('titleChanged').at(-1)).toMatchObject({
-    session: 'title-test',
-    title: '前缀 第一行 第二行 第三行 后缀',
-  });
+  await expect
+    .poll(() => byType('titleChanged').at(-1))
+    .toMatchObject({
+      session: 'title-test',
+      title: '前缀 第一行 第二行 第三行 后缀',
+    });
 });
 
 test('Enter and ArrowDown from title focus body start, and ArrowUp from body start focuses title end', async ({
@@ -174,11 +176,13 @@ test('title IME composition merges composing state, defers Enter/titleChanged, a
   await page.evaluate(() =>
     window.dontskbReceive({ type: 'snapshot', session: 'title-test', requestId: 11, freeze: true }),
   );
-  await expect.poll(() => byType('snapshot').at(-1)).toMatchObject({
-    requestId: 11,
-    content: null,
-    title: null,
-  });
+  await expect
+    .poll(() => byType('snapshot').at(-1))
+    .toMatchObject({
+      requestId: 11,
+      content: null,
+      title: null,
+    });
   await expect(title).not.toHaveAttribute('readonly', '');
 
   await title.evaluate(el => {
@@ -200,9 +204,9 @@ test('freeze, resume, readOnly, showTitle, focusTitle and setTitle obey session 
   const title = page.locator('#doc-title');
 
   // focusTitle respects session matching
-  expect(
-    await page.evaluate(() => window.dontskbReceive({ type: 'focusTitle', session: 'wrong-session' })),
-  ).not.toBe(true);
+  expect(await page.evaluate(() => window.dontskbReceive({ type: 'focusTitle', session: 'wrong-session' }))).not.toBe(
+    true,
+  );
   expect(await page.evaluate(() => window.dontskbReceive({ type: 'focusTitle', session: 'title-test' }))).toBe(true);
   await expect(title).toBeFocused();
 
@@ -219,11 +223,13 @@ test('freeze, resume, readOnly, showTitle, focusTitle and setTitle obey session 
   await page.evaluate(() =>
     window.dontskbReceive({ type: 'snapshot', session: 'title-test', requestId: 22, freeze: true }),
   );
-  await expect.poll(() => byType('snapshot').at(-1)).toMatchObject({
-    requestId: 22,
-    title: '外部 同步标题',
-    content: expect.objectContaining({ type: 'doc' }),
-  });
+  await expect
+    .poll(() => byType('snapshot').at(-1))
+    .toMatchObject({
+      requestId: 22,
+      title: '外部 同步标题',
+      content: expect.objectContaining({ type: 'doc' }),
+    });
   expect(await title.evaluate(el => (el as HTMLTextAreaElement).readOnly)).toBe(true);
   expect(await page.evaluate(() => window.dontskbReceive({ type: 'focusTitle', session: 'title-test' }))).toBe(false);
 
@@ -239,7 +245,10 @@ test('freeze, resume, readOnly, showTitle, focusTitle and setTitle obey session 
       session: 'preview-session',
       readOnly: true,
       title: '预览标题',
-      content: { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'p0' }, content: [{ type: 'text', text: '只读预览' }] }] },
+      content: {
+        type: 'doc',
+        content: [{ type: 'paragraph', attrs: { blockId: 'p0' }, content: [{ type: 'text', text: '只读预览' }] }],
+      },
     }),
   );
   await expect(title).toBeHidden();
@@ -252,7 +261,10 @@ test('freeze, resume, readOnly, showTitle, focusTitle and setTitle obey session 
       readOnly: true,
       showTitle: true,
       title: '回收站文档',
-      content: { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'p0' }, content: [{ type: 'text', text: '只读正文' }] }] },
+      content: {
+        type: 'doc',
+        content: [{ type: 'paragraph', attrs: { blockId: 'p0' }, content: [{ type: 'text', text: '只读正文' }] }],
+      },
     }),
   );
   await expect(title).toBeVisible();
@@ -268,7 +280,10 @@ test('freeze, resume, readOnly, showTitle, focusTitle and setTitle obey session 
       readOnly: false,
       showTitle: false,
       title: '隐藏标题',
-      content: { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'p0' }, content: [{ type: 'text', text: '无标题编辑' }] }] },
+      content: {
+        type: 'doc',
+        content: [{ type: 'paragraph', attrs: { blockId: 'p0' }, content: [{ type: 'text', text: '无标题编辑' }] }],
+      },
     }),
   );
   await expect(title).toBeHidden();
@@ -292,7 +307,9 @@ test('selection toolbar uses Warm Editorial kb-glass and tint active styling', a
   expect(await bold.evaluate(el => getComputedStyle(el).borderRadius)).toBe('7px');
 });
 
-test('opening a document with missing blockIds does not emit spurious changed events', async ({ page }) => {
+test('opening a document with missing blockIds repairs IDs and emits opened without spurious changed events', async ({
+  page,
+}) => {
   const { byType } = await openFixture(page, { title: '占位标题', paragraphs: ['第一段'] });
   await page.evaluate(() =>
     window.dontskbReceive({
@@ -303,9 +320,16 @@ test('opening a document with missing blockIds does not emit spurious changed ev
       content: { type: 'doc', content: [{ type: 'paragraph' }] },
     }),
   );
+  await expect.poll(() => byType('opened').filter(event => event.session === 'open-clean-check').length).toBe(1);
+  expect(byType('error').filter(event => event.session === 'open-clean-check')).toHaveLength(0);
   await page.waitForTimeout(160);
   const cleanChanges = byType('changed').filter(event => event.session === 'open-clean-check');
   expect(cleanChanges).toHaveLength(0);
+
+  const opened = byType('opened').find(event => event.session === 'open-clean-check') as {
+    content?: { content?: Array<{ attrs?: { blockId?: string } }> };
+  };
+  expect(typeof opened.content?.content?.[0]?.attrs?.blockId).toBe('string');
 
   const body = page.locator('.tiptap');
   await body.click();
@@ -315,7 +339,7 @@ test('opening a document with missing blockIds does not emit spurious changed ev
     .toBeGreaterThan(0);
 });
 
-test('opening a rich schema v4 document with server-omitted defaults emits opened cleanly without changed', async ({
+test('opening a rich schema v4 document ending with non-paragraph blocks emits opened cleanly without changed and tracks snapshot dirty accurately', async ({
   page,
 }) => {
   const { byType } = await openFixture(page, { title: '前置标题', paragraphs: ['前置正文'] });
@@ -336,31 +360,20 @@ test('opening a rich schema v4 document with server-omitted defaults emits opene
             content: [
               { type: 'text', text: '包含 ' },
               { type: 'text', text: 'inline code', marks: [{ type: 'code', attrs: {} }] },
+              { type: 'text', text: ' 与 ' },
+              { type: 'text', text: '外链', marks: [{ type: 'link', attrs: { href: 'https://dontskb.test' } }] },
             ],
           },
           {
-            type: 'bulletList',
-            attrs: { blockId: 'bl1' },
-            content: [
-              {
-                type: 'listItem',
-                attrs: { blockId: 'li1' },
-                content: [{ type: 'paragraph', attrs: { blockId: 'p2' }, content: [{ type: 'text', text: '项目' }] }],
-              },
-            ],
+            type: 'callout',
+            attrs: { blockId: 'co1', kind: 'note' },
+            content: [{ type: 'paragraph', attrs: { blockId: 'p2' }, content: [{ type: 'text', text: '提示' }] }],
           },
           {
-            type: 'orderedList',
-            attrs: { blockId: 'ol1' },
-            content: [
-              {
-                type: 'listItem',
-                attrs: { blockId: 'li2' },
-                content: [{ type: 'paragraph', attrs: { blockId: 'p3' }, content: [{ type: 'text', text: '序号' }] }],
-              },
-            ],
+            type: 'codeBlock',
+            attrs: { blockId: 'cb1', language: 'ts' },
+            content: [{ type: 'text', text: 'const x = 1;' }],
           },
-          { type: 'codeBlock', attrs: { blockId: 'cb1', language: 'ts' }, content: [{ type: 'text', text: 'const x = 1;' }] },
           {
             type: 'table',
             attrs: { blockId: 't1' },
@@ -378,6 +391,19 @@ test('opening a rich schema v4 document with server-omitted defaults emits opene
               },
             ],
           },
+          {
+            type: 'orderedList',
+            attrs: { blockId: 'ol1' },
+            content: [
+              {
+                type: 'listItem',
+                attrs: { blockId: 'li2' },
+                content: [
+                  { type: 'paragraph', attrs: { blockId: 'p3' }, content: [{ type: 'text', text: '结尾列表项' }] },
+                ],
+              },
+            ],
+          },
         ],
       },
     });
@@ -386,11 +412,55 @@ test('opening a rich schema v4 document with server-omitted defaults emits opene
 
   await expect.poll(() => byType('opened').filter(event => event.session === 'open-rich-clean').length).toBe(1);
   await page.locator('.tiptap').click();
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(250);
   expect(byType('changed').filter(event => event.session === 'open-rich-clean')).toHaveLength(0);
 
-  await page.keyboard.type('新输入');
+  await page.evaluate(() =>
+    window.dontskbReceive({ type: 'snapshot', session: 'open-rich-clean', requestId: 501, freeze: false }),
+  );
+  await expect
+    .poll(() => byType('snapshot').find(event => event.requestId === 501))
+    .toMatchObject({
+      dirty: false,
+      title: '富文本架构页',
+    });
+  const cleanSnapshot = byType('snapshot').find(event => event.requestId === 501) as {
+    content: { content: Array<{ type: string }> };
+  };
+  expect(cleanSnapshot.content.content).toHaveLength(6);
+  expect(cleanSnapshot.content.content.at(-1)?.type).toBe('orderedList');
+
+  // Typing immediately marks snapshot dirty even before debounce emits changed.
+  await page.locator('h1').click();
+  await page.keyboard.type('A');
+  await page.evaluate(() =>
+    window.dontskbReceive({ type: 'snapshot', session: 'open-rich-clean', requestId: 502, freeze: false }),
+  );
+  await expect.poll(() => byType('snapshot').find(event => event.requestId === 502)).toMatchObject({ dirty: true });
   await expect
     .poll(() => byType('changed').filter(event => event.session === 'open-rich-clean').length)
     .toBeGreaterThan(0);
+
+  // Undoing back to the baseline emits revert and clears dirty.
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.evaluate(() =>
+    window.dontskbReceive({ type: 'snapshot', session: 'open-rich-clean', requestId: 503, freeze: false }),
+  );
+  await expect.poll(() => byType('snapshot').find(event => event.requestId === 503)).toMatchObject({ dirty: false });
+});
+
+test('opening an invalid document destroys the previous editor and emits error', async ({ page }) => {
+  const { byType } = await openFixture(page, { title: '前置标题', paragraphs: ['前置正文'] });
+  await page.evaluate(() =>
+    window.dontskbReceive({
+      type: 'open',
+      session: 'invalid-doc',
+      readOnly: false,
+      title: '坏文档',
+      content: { type: 'doc', content: [{ type: 'unknownWidget', attrs: { blockId: 'u1' } }] },
+    }),
+  );
+  await expect.poll(() => byType('error').filter(event => event.session === 'invalid-doc').length).toBe(1);
+  expect(byType('opened').filter(event => event.session === 'invalid-doc')).toHaveLength(0);
+  await expect(page.locator('#editor-body .tiptap')).toHaveCount(0);
 });

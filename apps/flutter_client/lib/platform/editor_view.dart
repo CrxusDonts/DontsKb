@@ -43,10 +43,11 @@ class EditorAppearance extends InheritedWidget {
 }
 
 class EditorSnapshot {
-  const EditorSnapshot({required this.content, this.title});
+  const EditorSnapshot({required this.content, this.title, this.dirty});
 
   final Map<String, dynamic> content;
   final String? title;
+  final bool? dirty;
 }
 
 class EditorController {
@@ -98,6 +99,7 @@ class EditorView extends StatefulWidget {
     this.showTitle,
     this.onTitleChanged,
     this.onComposingChanged,
+    this.onOpenedBaseline,
     this.onAvailabilityChanged,
     this.onOpenLink,
     this.onSave,
@@ -135,6 +137,7 @@ class EditorView extends StatefulWidget {
   final bool? showTitle;
   final ValueChanged<String>? onTitleChanged;
   final ValueChanged<bool>? onComposingChanged;
+  final ValueChanged<EditorSnapshot>? onOpenedBaseline;
   final ValueChanged<bool>? onAvailabilityChanged;
   final ValueChanged<Uri>? onOpenLink;
   final VoidCallback? onSave;
@@ -484,6 +487,19 @@ class _EditorViewState extends State<EditorView> {
         _opened = true;
         widget.controller?.isOpen = true;
         _opening = false;
+        final openedContent = decoded['content'];
+        final rawOpenedTitle = decoded['title'];
+        if (openedContent is Map<String, dynamic>) {
+          widget.onOpenedBaseline?.call(
+            EditorSnapshot(
+              content: openedContent,
+              title: _effectiveShowTitle && rawOpenedTitle is String
+                  ? rawOpenedTitle
+                  : null,
+              dirty: false,
+            ),
+          );
+        }
         widget.onAvailabilityChanged?.call(true);
         if (widget.initialBlockId case final id?) {
           unawaited(
@@ -526,6 +542,7 @@ class _EditorViewState extends State<EditorView> {
         final id = decoded['requestId'];
         final content = decoded['content'];
         final rawTitle = decoded['title'];
+        final dirty = decoded['dirty'];
         if (id is int) {
           final snapshotTitle = _effectiveShowTitle && rawTitle is String
               ? rawTitle
@@ -534,7 +551,11 @@ class _EditorViewState extends State<EditorView> {
             _lastKnownTitle = snapshotTitle;
           }
           final snapshot = content is Map<String, dynamic>
-              ? EditorSnapshot(content: content, title: snapshotTitle)
+              ? EditorSnapshot(
+                  content: content,
+                  title: snapshotTitle,
+                  dirty: dirty is bool ? dirty : null,
+                )
               : null;
           _requests.remove(id)?.complete(snapshot);
         }

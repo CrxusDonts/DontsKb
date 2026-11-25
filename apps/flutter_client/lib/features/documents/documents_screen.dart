@@ -1493,7 +1493,9 @@ class DocumentsScreenState extends State<DocumentsScreen> {
         freeze: true,
       );
       if (snapshot != null) {
-        s.change(title: snapshot.title, editor: snapshot.content);
+        if (snapshot.dirty != false || s.dirty) {
+          s.change(title: snapshot.title, editor: snapshot.content);
+        }
       } else if (editorController.isOpen ||
           editorController.operationInProgress ||
           s.composing) {
@@ -2374,6 +2376,10 @@ class DocumentsScreenState extends State<DocumentsScreen> {
                       onTitleChanged: (value) => s.change(title: value),
                       onChanged: (value) => s.change(editor: value),
                       onComposingChanged: _editorCompositionChanged,
+                      onOpenedBaseline: (baseline) => s.syncEditorBaseline(
+                        title: baseline.title,
+                        editor: baseline.content,
+                      ),
                       onAvailabilityChanged: (available) {
                         if (available &&
                             session == s &&

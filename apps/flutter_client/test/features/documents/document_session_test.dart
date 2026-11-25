@@ -257,201 +257,6 @@ void main() {
     s.dispose();
   });
 
-  test('tiptap schema defaults and empty mark attrs compare equal without triggering save', () async {
-    final api = FakeApi();
-    final serverDoc = <String, dynamic>{
-      'revision': 4,
-      'title': '架构文档',
-      'content': {
-        'schemaVersion': 4,
-        'editor': {
-          'type': 'doc',
-          'content': [
-            {
-              'type': 'heading',
-              'attrs': {'blockId': 'h1', 'level': 1},
-              'content': [
-                {'type': 'text', 'text': '标题'},
-              ],
-            },
-            {
-              'type': 'paragraph',
-              'attrs': {'blockId': 'p1'},
-              'content': [
-                {'type': 'text', 'text': '正文 '},
-                {
-                  'type': 'text',
-                  'text': 'code',
-                  'marks': [
-                    {'type': 'code', 'attrs': <String, Object?>{}},
-                  ],
-                },
-              ],
-            },
-            {
-              'type': 'orderedList',
-              'attrs': {'blockId': 'ol1'},
-              'content': [
-                {
-                  'type': 'listItem',
-                  'attrs': {'blockId': 'li1'},
-                  'content': [
-                    {
-                      'type': 'paragraph',
-                      'attrs': {'blockId': 'p2'},
-                      'content': [
-                        {'type': 'text', 'text': '条目'},
-                      ],
-                    },
-                  ],
-                },
-              ],
-            },
-            {
-              'type': 'codeBlock',
-              'attrs': {'blockId': 'cb1', 'language': 'ts'},
-              'content': [
-                {'type': 'text', 'text': 'const a = 1;'},
-              ],
-            },
-            {
-              'type': 'table',
-              'attrs': {'blockId': 't1'},
-              'content': [
-                {
-                  'type': 'tableRow',
-                  'attrs': {'blockId': 'tr1'},
-                  'content': [
-                    {
-                      'type': 'tableCell',
-                      'attrs': {'blockId': 'td1'},
-                      'content': [
-                        {
-                          'type': 'paragraph',
-                          'attrs': {'blockId': 'p3'},
-                          'content': [
-                            {'type': 'text', 'text': '值'},
-                          ],
-                        },
-                      ],
-                    },
-                  ],
-                },
-              ],
-            },
-          ],
-        },
-      },
-    };
-
-    final tiptapSnapshotEditor = <String, dynamic>{
-      'type': 'doc',
-      'content': [
-        {
-          'type': 'heading',
-          'attrs': {'blockId': 'h1', 'textAlign': null, 'level': 1},
-          'content': [
-            {'type': 'text', 'text': '标题'},
-          ],
-        },
-        {
-          'type': 'paragraph',
-          'attrs': {'blockId': 'p1', 'textAlign': null},
-          'content': [
-            {'type': 'text', 'text': '正文 '},
-            {
-              'type': 'text',
-              'text': 'code',
-              'marks': [
-                {'type': 'code'},
-              ],
-            },
-          ],
-        },
-        {
-          'type': 'orderedList',
-          'attrs': {'blockId': 'ol1', 'start': 1},
-          'content': [
-            {
-              'type': 'listItem',
-              'attrs': {'blockId': 'li1'},
-              'content': [
-                {
-                  'type': 'paragraph',
-                  'attrs': {'blockId': 'p2', 'textAlign': null},
-                  'content': [
-                    {'type': 'text', 'text': '条目'},
-                  ],
-                },
-              ],
-            },
-          ],
-        },
-        {
-          'type': 'codeBlock',
-          'attrs': {
-            'blockId': 'cb1',
-            'widthPercent': 100,
-            'alignment': 'left',
-            'blockHeight': null,
-            'language': 'ts',
-          },
-          'content': [
-            {'type': 'text', 'text': 'const a = 1;'},
-          ],
-        },
-        {
-          'type': 'table',
-          'attrs': {'blockId': 't1'},
-          'content': [
-            {
-              'type': 'tableRow',
-              'attrs': {'blockId': 'tr1'},
-              'content': [
-                {
-                  'type': 'tableCell',
-                  'attrs': {
-                    'blockId': 'td1',
-                    'colspan': 1,
-                    'rowspan': 1,
-                    'colwidth': null,
-                    'align': null,
-                  },
-                  'content': [
-                    {
-                      'type': 'paragraph',
-                      'attrs': {'blockId': 'p3', 'textAlign': null},
-                      'content': [
-                        {'type': 'text', 'text': '值'},
-                      ],
-                    },
-                  ],
-                },
-              ],
-            },
-          ],
-        },
-      ],
-    };
-
-    final s = DocumentSession(api, 'id', serverDoc);
-    s.requestDocumentSnapshot = () async =>
-        EditorSnapshot(title: '架构文档', content: tiptapSnapshotEditor);
-    var notifications = 0;
-    s.addListener(() => notifications++);
-
-    s.change(editor: tiptapSnapshotEditor);
-    expect(s.dirty, isFalse);
-    expect(s.status, SaveStatus.saved);
-    expect(notifications, 0);
-
-    await s.save();
-    expect(api.writes, isEmpty);
-    expect(s.dirty, isFalse);
-    expect(s.status, SaveStatus.saved);
-    s.dispose();
-  });
-
   test(
     'real non-default attr resets and text edits mark dirty and trigger PUT',
     () async {
@@ -554,6 +359,265 @@ void main() {
       s.dispose();
     },
   );
+
+  test('syncEditorBaseline anchors Tiptap defaults as clean and reconciles uncertain writes', () async {
+    final api = FakeApi();
+    final serverEditor = {
+      'type': 'doc',
+      'content': [
+        {
+          'type': 'heading',
+          'attrs': {'blockId': 'h1'},
+          'content': [
+            {'type': 'text', 'text': '标题'},
+          ],
+        },
+        {
+          'type': 'paragraph',
+          'attrs': {'blockId': 'p1'},
+          'content': [
+            {
+              'type': 'text',
+              'text': '链接',
+              'marks': [
+                {
+                  'type': 'link',
+                  'attrs': {'href': 'https://dontskb.test'},
+                },
+              ],
+            },
+          ],
+        },
+        {
+          'type': 'taskList',
+          'attrs': {'blockId': 'tl1'},
+          'content': [
+            {
+              'type': 'taskItem',
+              'attrs': {'blockId': 'ti1'},
+              'content': [
+                {
+                  'type': 'paragraph',
+                  'attrs': {'blockId': 'tp1'},
+                  'content': [
+                    {'type': 'text', 'text': '待办'},
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+        {
+          'type': 'callout',
+          'attrs': {'blockId': 'co1'},
+          'content': [
+            {
+              'type': 'paragraph',
+              'attrs': {'blockId': 'cp1'},
+              'content': [
+                {'type': 'text', 'text': '说明'},
+              ],
+            },
+          ],
+        },
+        {
+          'type': 'columns',
+          'attrs': {'blockId': 'cols1'},
+          'content': [
+            {
+              'type': 'column',
+              'attrs': {'blockId': 'c1'},
+              'content': [
+                {
+                  'type': 'paragraph',
+                  'attrs': {'blockId': 'p-l'},
+                },
+              ],
+            },
+            {
+              'type': 'column',
+              'attrs': {'blockId': 'c2'},
+              'content': [
+                {
+                  'type': 'paragraph',
+                  'attrs': {'blockId': 'p-r'},
+                },
+              ],
+            },
+          ],
+        },
+        {
+          'type': 'diagram',
+          'attrs': {'blockId': 'dg1'},
+        },
+        {
+          'type': 'htmlEmbed',
+          'attrs': {'blockId': 'hm1', 'assetId': 'a1'},
+        },
+      ],
+    };
+    final serverDoc = {
+      'revision': 1,
+      'title': '架构文档',
+      'content': {'schemaVersion': 4, 'editor': serverEditor},
+    };
+
+    final tiptapExpanded = {
+      'type': 'doc',
+      'content': [
+        {
+          'type': 'heading',
+          'attrs': {'blockId': 'h1', 'level': 1, 'textAlign': null},
+          'content': [
+            {'type': 'text', 'text': '标题'},
+          ],
+        },
+        {
+          'type': 'paragraph',
+          'attrs': {'blockId': 'p1', 'textAlign': null},
+          'content': [
+            {
+              'type': 'text',
+              'text': '链接',
+              'marks': [
+                {
+                  'type': 'link',
+                  'attrs': {
+                    'href': 'https://dontskb.test',
+                    'target': '_blank',
+                    'rel': 'noopener noreferrer nofollow',
+                    'class': null,
+                  },
+                },
+              ],
+            },
+          ],
+        },
+        {
+          'type': 'taskList',
+          'attrs': {'blockId': 'tl1'},
+          'content': [
+            {
+              'type': 'taskItem',
+              'attrs': {'blockId': 'ti1', 'checked': false},
+              'content': [
+                {
+                  'type': 'paragraph',
+                  'attrs': {'blockId': 'tp1', 'textAlign': null},
+                  'content': [
+                    {'type': 'text', 'text': '待办'},
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+        {
+          'type': 'callout',
+          'attrs': {'blockId': 'co1', 'kind': 'note'},
+          'content': [
+            {
+              'type': 'paragraph',
+              'attrs': {'blockId': 'cp1', 'textAlign': null},
+              'content': [
+                {'type': 'text', 'text': '说明'},
+              ],
+            },
+          ],
+        },
+        {
+          'type': 'columns',
+          'attrs': {
+            'blockId': 'cols1',
+            'ratios': [50, 50],
+          },
+          'content': [
+            {
+              'type': 'column',
+              'attrs': {'blockId': 'c1'},
+              'content': [
+                {
+                  'type': 'paragraph',
+                  'attrs': {'blockId': 'p-l', 'textAlign': null},
+                },
+              ],
+            },
+            {
+              'type': 'column',
+              'attrs': {'blockId': 'c2'},
+              'content': [
+                {
+                  'type': 'paragraph',
+                  'attrs': {'blockId': 'p-r', 'textAlign': null},
+                },
+              ],
+            },
+          ],
+        },
+        {
+          'type': 'diagram',
+          'attrs': {
+            'blockId': 'dg1',
+            'title': '图表',
+            'sourceAssetId': null,
+            'previewAssetId': null,
+            'widthPercent': 100,
+            'alignment': 'left',
+            'blockHeight': null,
+          },
+        },
+        {
+          'type': 'htmlEmbed',
+          'attrs': {
+            'blockId': 'hm1',
+            'assetId': 'a1',
+            'mimeType': 'text/html',
+            'height': 420,
+            'externalResources': true,
+            'widthPercent': 100,
+            'alignment': 'left',
+          },
+        },
+      ],
+    };
+
+    final s = DocumentSession(api, 'id', serverDoc);
+    addTearDown(s.dispose);
+
+    // Opening baseline anchors Tiptap-expanded defaults as clean without client whitelists.
+    s.syncEditorBaseline(title: '架构文档', editor: tiptapExpanded);
+    s.change(title: '架构文档', editor: tiptapExpanded);
+    expect(s.dirty, isFalse);
+    expect(s.status, SaveStatus.saved);
+    await s.save();
+    expect(api.writes, isEmpty);
+
+    // Real edit triggers dirty, undo back to baseline returns cleanly to saved.
+    final edited = _copyEditor(tiptapExpanded);
+    ((((edited['content'] as List)[0] as Map)['content'] as List)[0]
+            as Map)['text'] =
+        '修改后标题';
+    s.change(editor: edited);
+    expect(s.dirty, isTrue);
+    expect(s.status, SaveStatus.dirty);
+
+    s.change(editor: tiptapExpanded);
+    expect(s.dirty, isFalse);
+    expect(s.status, SaveStatus.saved);
+
+    // Uncertain write reconciles against the exact JSON returned by PUT without duplicate writes.
+    s.change(editor: edited);
+    api.write = (_) async => throw const ApiException(message: 'timeout');
+    api.read = () async => {
+      'revision': 2,
+      'title': '架构文档',
+      'content': {'schemaVersion': 4, 'editor': edited},
+    };
+    await s.save();
+    expect(s.status, SaveStatus.saved);
+    expect(s.revision, 2);
+    expect(api.writes, hasLength(1));
+  });
 }
 
 Map<String, dynamic> _copyEditor(Map<String, dynamic> value) =>

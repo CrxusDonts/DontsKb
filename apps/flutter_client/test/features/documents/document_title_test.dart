@@ -27,6 +27,8 @@ class _FakeEditorHostApi extends EditorPlatformApi {
   bool composing = false;
   bool frozen = false;
   bool showTitle = false;
+  bool nextSnapshotDirty = false;
+  Map<String, dynamic>? openedContentOverride;
 
   @override
   Future<void> send(int viewId, String json) async {
@@ -38,7 +40,9 @@ class _FakeEditorHostApi extends EditorPlatformApi {
       case 'open':
         currentSession = msg['session'] as String;
         title = (msg['title'] as String?) ?? '';
-        body = Map<String, dynamic>.from(msg['content'] as Map);
+        body = Map<String, dynamic>.from(
+          openedContentOverride ?? msg['content'] as Map,
+        );
         showTitle = msg['showTitle'] == true;
         composing = false;
         frozen = false;
@@ -46,6 +50,8 @@ class _FakeEditorHostApi extends EditorPlatformApi {
           'version': 1,
           'type': 'opened',
           'session': currentSession,
+          'content': body,
+          'title': title,
         });
       case 'snapshot':
         if (msg['freeze'] == true && !composing) frozen = true;
@@ -56,6 +62,7 @@ class _FakeEditorHostApi extends EditorPlatformApi {
           'requestId': msg['requestId'],
           'content': composing ? null : body,
           'title': composing ? null : title,
+          'dirty': composing ? null : nextSnapshotDirty,
         });
       case 'resume':
         frozen = false;
@@ -439,6 +446,160 @@ void main() {
         find.byKey(const ValueKey('document-breadcrumb-title')),
         findsOneWidget,
       );
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'canLeave leaves cleanly without PUT on opened baseline and captures debounced edits when dirty is true',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 820));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final api = DocumentTitleApi();
+      api.docs['rich'] = {
+        'id': 'rich',
+        'title': '非段落结尾',
+        'revision': 1,
+        'content': {
+          'schemaVersion': 4,
+          'editor': {
+            'type': 'doc',
+            'content': [
+              {
+                'type': 'paragraph',
+                'attrs': {'blockId': 'p1'},
+                'content': [
+                  {
+                    'type': 'text',
+                    'text': '外链',
+                    'marks': [
+                      {
+                        'type': 'link',
+                        'attrs': {'href': 'https://dontskb.test'},
+                      },
+                    ],
+                  },
+                ],
+              },
+              {
+                'type': 'orderedList',
+                'attrs': {'blockId': 'ol1'},
+                'content': [
+                  {
+                    'type': 'listItem',
+                    'attrs': {'blockId': 'li1'},
+                    'content': [
+                      {
+                        'type': 'paragraph',
+                        'attrs': {'blockId': 'p2'},
+                        'content': [
+                          {'type': 'text', 'text': '条目'},
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      };
+
+      // Simulate Tiptap-normalized attributes on opened without changing content.
+      host.openedContentOverride = {
+        'type': 'doc',
+        'content': [
+          {
+            'type': 'paragraph',
+            'attrs': {'blockId': 'p1', 'textAlign': null},
+            'content': [
+              {
+                'type': 'text',
+                'text': '外链',
+                'marks': [
+                  {
+                    'type': 'link',
+                    'attrs': {
+                      'href': 'https://dontskb.test',
+                      'target': '_blank',
+                      'rel': 'noopener noreferrer nofollow',
+                      'class': null,
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+          {
+            'type': 'orderedList',
+            'attrs': {'blockId': 'ol1', 'start': 1},
+            'content': [
+              {
+                'type': 'listItem',
+                'attrs': {'blockId': 'li1'},
+                'content': [
+                  {
+                    'type': 'paragraph',
+                    'attrs': {'blockId': 'p2', 'textAlign': null},
+                    'content': [
+                      {'type': 'text', 'text': '条目'},
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      };
+
+      await tester.pumpWidget(
+        _wrap(
+          DocumentsScreen(
+            api: api,
+            documentId: 'rich',
+            onOpenDocument: (_) {},
+            onOpenAgent: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final screen = tester.state<DocumentsScreenState>(
+        find.byType(DocumentsScreen),
+      );
+      expect(screen.session!.dirty, isFalse);
+      expect(screen.session!.status, SaveStatus.saved);
+      expect(api.writes, isEmpty);
+
+      // Clean snapshot leaves immediately with zero PUT requests and no dialog.
+      expect(await screen.canLeave(), isTrue);
+      await tester.pumpAndSettle();
+      expect(find.text('文档尚未保存'), findsNothing);
+      expect(api.writes, isEmpty);
+      expect(screen.session!.status, SaveStatus.saved);
+
+      // Edit made within debounce window (dirty: true) is captured by canLeave().
+      host.nextSnapshotDirty = true;
+      host.body = {
+        'type': 'doc',
+        'content': [
+          {
+            'type': 'paragraph',
+            'attrs': {'blockId': 'p1', 'textAlign': null},
+            'content': [
+              {'type': 'text', 'text': '未消抖的新文字'},
+            ],
+          },
+        ],
+      };
+      final leaveFuture = screen.canLeave();
+      await tester.pumpAndSettle();
+      expect(find.text('文档尚未保存'), findsOneWidget);
+      await tester.tap(find.text('放弃修改'));
+      await tester.pumpAndSettle();
+      expect(await leaveFuture, isTrue);
+
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
