@@ -29,7 +29,7 @@ class AgentWorkspaceHtml extends StatefulWidget {
 
 class _AgentWorkspaceHtmlState extends State<AgentWorkspaceHtml> {
   bool _showSource = false;
-  bool _allowExternal = false;
+  bool _allowExternal = true;
   bool _loadingOrigins = true;
   bool _originsVerified = false;
   int _externalOriginCount = 0;
@@ -52,10 +52,7 @@ class _AgentWorkspaceHtmlState extends State<AgentWorkspaceHtml> {
   }
 
   Future<void> _loadOrigins() async {
-    setState(() {
-      _loadingOrigins = true;
-      _allowExternal = false;
-    });
+    setState(() => _loadingOrigins = true);
     try {
       final web = await widget.api.readWebOrigin();
       if (!mounted) return;
@@ -105,36 +102,17 @@ class _AgentWorkspaceHtmlState extends State<AgentWorkspaceHtml> {
                     onChanged: _setShowSource,
                   ),
                 if (showExternalBar)
-                  if (_originsVerified) ...[
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          _allowExternal
-                              ? LucideIcons.globe
-                              : LucideIcons.shield,
-                          size: 13,
-                          color: _allowExternal ? kb.warning : kb.fgMuted,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          _allowExternal
-                              ? '已允许外部静态资源'
-                              : '已拦截 $_externalOriginCount 个外部资源源',
-                          style: kb.uiTextStyle(
-                            fontSize: 12,
-                            color: kb.fgMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                    ShadButton.outline(
-                      size: ShadButtonSize.sm,
-                      onPressed: () =>
-                          setState(() => _allowExternal = !_allowExternal),
-                      child: Text(_allowExternal ? '恢复离线隔离' : '允许外部资源'),
-                    ),
-                  ] else ...[
+                  if (_originsVerified)
+                    Tooltip(
+                      message: '此文件引用了 $_externalOriginCount 个外部来源',
+                      child: ShadSwitch(
+                        value: _allowExternal,
+                        label: const Text('加载外部资源'),
+                        onChanged: (value) =>
+                            setState(() => _allowExternal = value),
+                      ),
+                    )
+                  else ...[
                     Text(
                       '无法确认应用地址，当前保持离线隔离。',
                       style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
@@ -164,11 +142,10 @@ class _AgentWorkspaceHtmlState extends State<AgentWorkspaceHtml> {
                 )
               : HtmlRuntimePreview(
                   html: widget.source,
-                  externalResources: _allowExternal,
+                  externalResources: _originsVerified && _allowExternal,
                   excludedOrigins: _excluded,
                   onExternalOriginCount: (count) => setState(() {
                     _externalOriginCount = count;
-                    if (count == 0) _allowExternal = false;
                   }),
                 ),
         ),

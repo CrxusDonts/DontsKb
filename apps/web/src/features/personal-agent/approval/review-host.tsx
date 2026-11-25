@@ -12,7 +12,7 @@ export interface ExternalReviewHost {
 
 interface ReviewContextValue {
   selected: string | null;
-  open: (id: string) => void;
+  open: (id: string, opener?: HTMLElement) => void;
   close: (restoreFocus?: boolean) => void;
   target: HTMLElement | null;
   session: number;
@@ -43,8 +43,8 @@ export function ReviewHost({
   const usesExternal = externalHost !== undefined;
   const target = usesExternal ? externalHost.target : internalTarget;
 
-  const open = (id: string) => {
-    trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const open = (id: string, opener?: HTMLElement) => {
+    trigger.current = opener ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     const next = active.current.session + 1;
     active.current = { id, session: next };
     setSession(next);

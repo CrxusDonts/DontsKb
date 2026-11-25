@@ -1,8 +1,8 @@
 import { Badge } from '@dontskb/ui/kit/badge';
-import { Button } from '@dontskb/ui/kit/button';
 import { Segmented } from '@dontskb/ui/kit/segmented';
+import { Switch } from '@dontskb/ui/kit/switch';
 import { ShieldCheck } from 'lucide-react';
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useId, useMemo, useState } from 'react';
 import { getPlatform } from '../../../../platform/runtime';
 import { HtmlPreview } from '../../../html/html-preview';
 import { buildHtmlRuntime } from '../../../html/html-runtime';
@@ -25,7 +25,8 @@ export function HtmlArtifactPreview({
   onViewModeChange?: ((mode: ArtifactViewMode) => void) | undefined;
 }) {
   const [internalMode, setInternalMode] = useState<ArtifactViewMode>('preview');
-  const [allowExternal, setAllowExternal] = useState(false);
+  const [allowExternal, setAllowExternal] = useState(true);
+  const resourceSwitchId = useId();
 
   const isControlled = viewMode !== undefined;
   const mode = isControlled ? viewMode : internalMode;
@@ -65,10 +66,10 @@ export function HtmlArtifactPreview({
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             {mode === 'preview' && detectedOrigins.length > 0 && (
               <div className="flex items-center gap-1.5 text-xs text-kb-fg-muted">
-                <span>{allowExternal ? '已允许外部静态资源' : `已拦截 ${detectedOrigins.length} 个外部资源源`}</span>
-                <Button size="sm" variant="ghost" onClick={() => setAllowExternal(current => !current)}>
-                  {allowExternal ? '恢复离线隔离' : '允许外部资源'}
-                </Button>
+                <label htmlFor={resourceSwitchId} title={`此文件引用了 ${detectedOrigins.length} 个外部来源`}>
+                  加载外部资源
+                </label>
+                <Switch id={resourceSwitchId} checked={allowExternal} onCheckedChange={setAllowExternal} />
               </div>
             )}
             {!isControlled && (

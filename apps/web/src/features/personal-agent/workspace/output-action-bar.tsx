@@ -104,9 +104,9 @@ export function OutputActionBar({
         {canModifyOutput && onModifyOutput && 'taskId' in output && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button size="sm" variant="secondary" className="h-7 gap-1.5 rounded-kb-menu-item px-2.5 text-xs">
+              <Button title="修改这版" size="sm" variant="secondary" className="h-7 gap-1.5 rounded-kb-menu-item px-2.5 text-xs">
                 <FilePenLine aria-hidden className="size-3.5" />
-                <span>修改这版</span>
+                <span className="sr-only @[440px]:not-sr-only">修改这版</span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -125,9 +125,9 @@ export function OutputActionBar({
         {canWriteArticle && onArticleAction && 'taskId' in output && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button size="sm" variant="primary" className="h-7 gap-1.5 rounded-kb-menu-item px-2.5 text-xs">
+              <Button title="写入文章" size="sm" variant="primary" className="h-7 gap-1.5 rounded-kb-menu-item px-2.5 text-xs">
                 <FilePlus2 aria-hidden className="size-3.5" />
-                <span>写入文章</span>
+                <span className="sr-only @[440px]:not-sr-only">写入文章</span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">

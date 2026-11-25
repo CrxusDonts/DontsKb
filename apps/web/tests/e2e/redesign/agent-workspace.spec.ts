@@ -10,7 +10,7 @@ const taskId = '11200000-0000-4000-8000-000000000020';
 const proposalId = '11200000-0000-4000-8000-000000000030';
 
 const htmlBytes = new TextEncoder().encode(
-  '<!doctype html><html><body><h1>Q3 Revenue</h1><p>Interactive summary</p></body></html>',
+  '<!doctype html><html><head><link rel="stylesheet" href="https://static.example.test/report.css"></head><body><h1>Q3 Revenue</h1><p>Interactive summary</p></body></html>',
 );
 const csvBytes = new TextEncoder().encode('region,revenue,growth\nNorth,1200,12%\nSouth,980,8%\n');
 
@@ -329,6 +329,11 @@ test('split workspace pane: HTML sandbox isolation, CSV table, terminal logs, pr
   page,
   baseURL,
 }) => {
+  let resourceLoads = 0;
+  await page.route('https://static.example.test/report.css', route => {
+    resourceLoads++;
+    return route.fulfill({ contentType: 'text/css', headers: { 'Access-Control-Allow-Origin': '*' }, body: 'h1 { color: rgb(12, 34, 56) }' });
+  });
   const { submissions } = await setupWorkspaceFixture(page, baseURL!);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/agent?c=${convId}`);
@@ -336,7 +341,7 @@ test('split workspace pane: HTML sandbox isolation, CSV table, terminal logs, pr
   // Artifact canvas auto-opens on desktop because the task has deliverables
   const pane = page.getByRole('region', { name: '产物预览' });
   await expect(pane).toBeVisible();
-  await expect(pane.locator('[data-slot="badge"]', { hasText: /^v2$/ })).toBeVisible();
+  await expect(pane.locator('[data-slot="badge"]', { hasText: '第 2 版' })).toBeVisible();
   await expect(pane.getByRole('tab', { name: 'report.html v2' })).toBeVisible();
   await expect(pane.getByText('沙箱热保持')).toHaveCount(0);
   await expect(pane.getByText('离线')).toHaveCount(0);
@@ -347,7 +352,28 @@ test('split workspace pane: HTML sandbox isolation, CSV table, terminal logs, pr
   await expect(iframe).toHaveAttribute('sandbox', 'allow-scripts');
   await expect(iframe).toHaveAttribute('referrerpolicy', 'no-referrer');
 
-  // Switch to Source view from primary 44px header
+  const heading = pane.frameLocator('iframe').frameLocator('iframe').getByRole('heading', { name: 'Q3 Revenue' });
+  const resources = pane.getByRole('switch', { name: '加载外部资源' });
+  await expect(resources).toBeChecked();
+  await expect(heading).toHaveCSS('color', 'rgb(12, 34, 56)');
+  expect(resourceLoads).toBe(1);
+  await resources.click();
+  await expect(resources).not.toBeChecked();
+  await expect(heading).toBeVisible();
+  await expect(heading).not.toHaveCSS('color', 'rgb(12, 34, 56)');
+  expect(resourceLoads).toBe(1);
+
+  // Keep the filename and version readable where the full toolbar needs two lines.
+  const header = pane.locator('header').first();
+  const title = header.getByText('report.html', { exact: true });
+  const version = header.getByText('第 2 版', { exact: true });
+  const preview = header.getByRole('radio', { name: '预览' });
+  const [nameBox, versionBox, modeBox] = await Promise.all([title.boundingBox(), version.boundingBox(), preview.boundingBox()]);
+  expect(nameBox!.width).toBeGreaterThan(40);
+  expect(nameBox!.x + nameBox!.width).toBeLessThanOrEqual(versionBox!.x);
+  expect(versionBox!.x + versionBox!.width <= modeBox!.x || versionBox!.y + versionBox!.height <= modeBox!.y).toBe(true);
+
+  // Switch to Source view
   await pane.getByRole('radio', { name: '源码' }).click();
   await expect(pane.getByLabel('代码预览 report.html')).toContainText('Q3 Revenue');
 

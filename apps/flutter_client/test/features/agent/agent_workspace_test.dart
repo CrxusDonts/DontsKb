@@ -223,7 +223,7 @@ class LargePreviewApi extends WorkspaceApi {
 void main() {
   testWorkspaceCodePreview();
   testWidgets(
-    'workspace HTML is offline until explicitly allowed and preserves source',
+    'workspace HTML loads external resources after verifying origins and preserves the offline choice',
     (tester) async {
       const source = '<img src="https://cdn.example.test/image.png"><p>报告</p>';
       final api = WorkspaceApi()
@@ -264,25 +264,25 @@ void main() {
         ),
       );
       final vm = await openWorkspaceOutput(tester, api);
-      expect(views.single['externalResources'], isFalse);
+      expect(views.single['externalResources'], isTrue);
       expect(views.single['excludedOrigins'], [
         'http://localhost',
         'https://web.example.test',
       ]);
-      expect(find.text('已拦截 1 个外部资源源'), findsOneWidget);
+      expect(find.text('加载外部资源'), findsOneWidget);
+      await tester.tap(find.text('加载外部资源'));
+      await tester.pumpAndSettle();
+      expect(views.last['externalResources'], isFalse);
       await tester.tap(find.text('源码'));
       await tester.pumpAndSettle();
       expect(find.text(source), findsOneWidget);
-      expect(find.text('允许外部资源'), findsNothing);
+      expect(find.text('加载外部资源'), findsNothing);
       await tester.tap(find.text('预览'));
       await tester.pumpAndSettle();
       expect(views.last['externalResources'], isFalse);
-      await tester.tap(find.text('允许外部资源'));
+      await tester.tap(find.text('加载外部资源'));
       await tester.pumpAndSettle();
       expect(views.last['externalResources'], isTrue);
-      await tester.tap(find.text('恢复离线隔离'));
-      await tester.pumpAndSettle();
-      expect(views.last['externalResources'], isFalse);
       expect(
         api.requested.where((p) => p == '/api/v1/assets/a/content'),
         hasLength(1),
@@ -304,13 +304,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(views.last['externalResources'], isFalse);
       expect(views.last['excludedOrigins'], ['http://localhost']);
-      expect(find.text('允许外部资源'), findsNothing);
+      expect(find.text('加载外部资源'), findsNothing);
       expect(find.text('无法确认应用地址，当前保持离线隔离。'), findsOneWidget);
       api.webOrigin = 'https://web.example.test';
       await tester.tap(find.text('重试读取地址'));
       await tester.pumpAndSettle();
-      expect(views.last['externalResources'], isFalse);
-      expect(find.text('允许外部资源'), findsOneWidget);
+      expect(views.last['externalResources'], isTrue);
+      expect(find.text('加载外部资源'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       vm.dispose();
     },

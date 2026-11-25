@@ -503,22 +503,18 @@ Future<void> _exerciseWorkspaceOutput(
   );
   await _wait(
     tester,
-    () => find.text('已拦截 1 个外部资源源').evaluate().isNotEmpty,
-    'HTML 完成离线预览并报告外部来源',
+    () => find.text('加载外部资源').evaluate().isNotEmpty,
+    'HTML 完成预览并显示外部资源开关',
   );
+  final resources = find.widgetWithText(ShadSwitch, '加载外部资源');
+  expect(tester.widget<ShadSwitch>(resources).value, isTrue);
   await _tap(tester, find.text('源码'));
   expect(find.text(html, findRichText: true), findsOneWidget);
   await _tap(tester, find.text('预览'));
-  await _tap(tester, find.text('允许外部资源'));
-  await _wait(
-    tester,
-    () =>
-        find.text('已允许外部静态资源').evaluate().isNotEmpty &&
-        find.text('正在加载预览…').evaluate().isEmpty,
-    'HTML 切换外部资源',
-  );
-  await _tap(tester, find.text('恢复离线隔离'));
-  expect(find.text('已拦截 1 个外部资源源'), findsOneWidget);
+  await _tap(tester, find.text('加载外部资源'));
+  expect(tester.widget<ShadSwitch>(resources).value, isFalse);
+  await _tap(tester, find.text('加载外部资源'));
+  expect(tester.widget<ShadSwitch>(resources).value, isTrue);
 
   await _tap(
     tester,

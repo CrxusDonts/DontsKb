@@ -505,7 +505,7 @@ describe('WorkspacePane v2 canvas and external ReviewHost', () => {
       />,
     );
 
-    expect(screen.getByText('v2')).toBeVisible();
+    expect(screen.getByText('第 2 版')).toBeVisible();
     expect(screen.getByText('草稿')).toBeVisible();
 
     const trigger = screen.getByRole('button', { name: '修改这版' });

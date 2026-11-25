@@ -295,11 +295,11 @@ export function WorkspacePane({
           onValueChange={value => onTabChange(value as WorkspaceTab)}
           className="flex min-h-0 min-w-0 w-full flex-1 flex-col gap-0"
         >
-          {/* Level 1: Primary 44px object header */}
-          <header className="flex h-[44px] min-w-0 shrink-0 items-center justify-between gap-2 border-b border-kb-line bg-kb-panel px-3">
-            <div className="flex min-w-0 flex-1 items-center gap-2">
+          <header className="flex min-h-11 min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-kb-line bg-kb-panel px-3 py-1.5 @[680px]:flex-nowrap">
+            <div className="flex min-w-0 basis-full items-center gap-2 @[680px]:flex-1">
               <span
                 aria-hidden
+                title={HeaderIcon === Globe ? 'HTML 网页' : undefined}
                 className={cn(
                   'inline-flex size-6 shrink-0 items-center justify-center rounded-kb-menu-item',
                   showingReview ? 'bg-kb-tint text-kb-primary' : 'bg-kb-sidebar text-kb-fg-muted',
@@ -312,7 +312,7 @@ export function WorkspacePane({
               </span>
               {!showingReview && effectiveTab === 'outputs' && selectedOutput && typeof selectedOutput.version === 'number' && selectedOutput.version >= 1 && (
                 <Badge className="shrink-0 tabular-nums" tone="neutral">
-                  v{selectedOutput.version}
+                  第 {selectedOutput.version} 版
                 </Badge>
               )}
               {!showingReview && effectiveTab === 'outputs' && selectedOutput?.deliveryStatus === 'draft' && (
@@ -366,7 +366,7 @@ export function WorkspacePane({
               </div>
             )}
 
-            <div className="flex shrink-0 items-center gap-1">
+            <div className="ml-auto flex shrink-0 items-center gap-1">
               {!showingReview && effectiveTab === 'outputs' && selectedOutput && (
                 <OutputActionBar
                   output={selectedOutput}

@@ -49,7 +49,10 @@ describe('workspace previewers', () => {
     render(<HtmlArtifactPreview source={html} title="Chart" fileName="chart.html" />);
 
     expect(screen.getByText('隔离预览')).toBeVisible();
-    expect(screen.getByText(/已拦截 1 个外部资源源/)).toBeVisible();
+    const resources = screen.getByRole('switch', { name: '加载外部资源' });
+    expect(resources).toBeChecked();
+    fireEvent.click(resources);
+    expect(resources).not.toBeChecked();
     const iframe = document.querySelector('iframe');
     expect(iframe).not.toBeNull();
     expect(iframe?.getAttribute('sandbox')).toBe('allow-scripts');
@@ -57,6 +60,8 @@ describe('workspace previewers', () => {
 
     fireEvent.click(screen.getByRole('radio', { name: '源码' }));
     expect(screen.getByLabelText('代码预览 chart.html')).toBeVisible();
+    fireEvent.click(screen.getByRole('radio', { name: '预览' }));
+    expect(screen.getByRole('switch', { name: '加载外部资源' })).not.toBeChecked();
   });
 
   it('renders SVG strictly via <img> (never inline SVG DOM) and supports backdrop + source toggles', () => {

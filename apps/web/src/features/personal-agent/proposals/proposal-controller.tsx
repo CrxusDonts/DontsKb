@@ -533,7 +533,7 @@ function ProposalViewerInstance({
                     variant={open ? 'secondary' : status === 'pending' && requiresSplitVerification ? 'primary' : 'secondary'}
                     aria-pressed={open}
                     className={cn(open && 'border-kb-primary/40 bg-kb-tint text-kb-tint-fg hover:bg-kb-tint')}
-                    onClick={() => (reviewHost ? reviewHost.open(proposal.id) : setLocalReview(true))}
+                    onClick={event => (reviewHost ? reviewHost.open(proposal.id, event.currentTarget) : setLocalReview(true))}
                   >
                     {open ? (
                       <>

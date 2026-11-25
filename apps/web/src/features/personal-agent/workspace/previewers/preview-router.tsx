@@ -124,6 +124,7 @@ export function PreviewRouter({
   if (kind === 'html' && text !== null) {
     return (
       <HtmlArtifactPreview
+        key={asset.assetId}
         source={text}
         title={title || asset.fileName}
         fileName={asset.fileName}
