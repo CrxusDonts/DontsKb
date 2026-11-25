@@ -181,8 +181,7 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
           enable:
               widget.workflow == null &&
               !widget.steerMode &&
-              !widget.busy &&
-              !widget.hasUnresolvedSubmission &&
+              widget.canAttachContext &&
               !widget.selectingFiles,
           onDragEntered: (_) => setState(() => _draggingFiles = true),
           onDragExited: (_) => setState(() => _draggingFiles = false),
@@ -256,12 +255,13 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                 if (widget.quickMenu.trigger != null &&
                     widget.workflow == null &&
                     !widget.steerMode &&
-                    !widget.busy &&
-                    !widget.hasUnresolvedSubmission)
+                    widget.canAttachContext)
                   _buildQuickMenu(context),
                 TextField(
                   focusNode: widget.focusNode,
-                  readOnly: widget.busy || widget.hasUnresolvedSubmission,
+                  readOnly:
+                      widget.hasPendingSteer ||
+                      (widget.busy && widget.steerMode),
                   controller: widget.inputController,
                   minLines: isHero ? 3 : 2,
                   maxLines: 8,
@@ -441,7 +441,9 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
   Widget _buildChipTray(BuildContext context) {
     final kb = context.kb;
     final disableDelete =
-        widget.preparingSend || widget.busy || widget.hasUnresolvedSubmission;
+        widget.preparingSend ||
+        (widget.busy && !widget.canSend) ||
+        (widget.hasUnresolvedSubmission && !widget.canSend);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
@@ -886,7 +888,15 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                   shape: const CircleBorder(),
                 ),
                 onPressed: widget.canSend ? widget.onSend : null,
-                icon: const Icon(LucideIcons.arrowUp, size: 16),
+                icon: widget.preparingSend || (widget.busy && !widget.canSend)
+                    ? SizedBox(
+                        width: 15,
+                        height: 15,
+                        child: KbMotion.shouldAnimateAmbient(context)
+                            ? const CircularProgressIndicator(strokeWidth: 2)
+                            : KbBreathingDot(color: kb.primary, size: 7),
+                      )
+                    : const Icon(LucideIcons.arrowUp, size: 16),
               ),
             ],
           ),

@@ -102,14 +102,69 @@ class QuickItem {
   final String kind, id, title, description;
 }
 
+class AgentSkillCache {
+  AgentSkillCache(this.api, {this.owner});
+  final ApiClient api;
+  final Object? Function()? owner;
+  Object? _scope;
+  bool _hasScope = false;
+  List<Map<String, dynamic>>? _items;
+  DateTime? _expires;
+  Future<List<Map<String, dynamic>>>? _pending;
+  int _generation = 0;
+
+  void invalidate() {
+    _generation++;
+    _items = null;
+    _expires = null;
+    _pending = null;
+  }
+
+  Future<List<Map<String, dynamic>>> list() async {
+    final scope = owner?.call();
+    if (owner != null && scope == null) throw StateError('用户会话不可用');
+    if (!_hasScope || _scope != scope) {
+      invalidate();
+      _scope = scope;
+      _hasScope = true;
+    }
+    if (_items != null && DateTime.now().isBefore(_expires!)) return _items!;
+    if (_pending != null) return _pending!;
+    final generation = _generation;
+    final future = () async {
+      final result = agentList(
+        await api.get('/api/v1/agent/skills', query: {'enabled': true}),
+      );
+      if (generation != _generation || (owner != null && owner!() != scope)) {
+        throw StateError('用户会话已变化');
+      }
+      _items = result;
+      _expires = DateTime.now().add(const Duration(seconds: 60));
+      return result;
+    }();
+    _pending = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_pending, future)) _pending = null;
+    }
+  }
+}
+
 class AgentQuickMenu extends ChangeNotifier {
-  AgentQuickMenu(this.api, this.input, {this.canTrigger}) {
+  AgentQuickMenu(
+    this.api,
+    this.input, {
+    this.canTrigger,
+    AgentSkillCache? skillCache,
+  }) : skillCache = skillCache ?? AgentSkillCache(api) {
     input.addListener(_changed);
     _changed();
   }
   final ApiClient api;
   final TextEditingController input;
   final bool Function()? canTrigger;
+  final AgentSkillCache skillCache;
   QuickTrigger? trigger;
   List<QuickItem> items = [];
   int active = 0;
@@ -161,9 +216,7 @@ class AgentQuickMenu extends ChangeNotifier {
     try {
       final List<QuickItem> found;
       if (request.mode == QuickMode.skill) {
-        final all = agentList(
-          await api.get('/api/v1/agent/skills', query: {'enabled': true}),
-        );
+        final all = await skillCache.list();
         final q = request.query.toLowerCase();
         int score(Map<String, dynamic> item) {
           final name = '${item['name'] ?? ''}'.toLowerCase(),

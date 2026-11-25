@@ -1,11 +1,18 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/features/agent/agent_controller.dart';
+import 'package:dontskb_client/features/agent/agent_submission_store.dart';
 import 'package:dontskb_client/features/agent/agent_goal_operation.dart';
 import 'package:dontskb_client/features/agent/agent_workflow.dart';
 
 class FakeApi extends ApiClient {
+  @override
+  Future<Object?> postAgentMessage(String path, {required Object? data}) =>
+      post(path, data: data);
+
   FakeApi() : super(origin: Uri.parse('http://localhost'));
   final calls = <String>[];
   final queries = <Map<String, dynamic>?>[];
@@ -323,7 +330,280 @@ class UnifiedMessageApi extends FakeApi {
   }
 }
 
+class DelayedMessageApi extends FakeApi {
+  final gate = Completer<Object?>();
+  @override
+  Future<Object?> postAgentMessage(String path, {required Object? data}) {
+    lastBody = data;
+    return gate.future;
+  }
+}
+
+class OrderedMessageApi extends FakeApi {
+  final sent = <Map<String, dynamic>>[];
+  final gates = <Completer<Object?>>[];
+  @override
+  Future<Object?> postAgentMessage(String path, {required Object? data}) {
+    sent.add(Map<String, dynamic>.from(data as Map));
+    final gate = Completer<Object?>();
+    gates.add(gate);
+    return gate.future;
+  }
+
+  void accept(int index) {
+    final body = sent[index];
+    gates[index].complete({
+      'resolution': 'queued',
+      'userMessage': {
+        'id': 'server-$index',
+        'operationId': body['operationId'],
+        'conversationId': 'c',
+        'role': 'user',
+        'kind': 'user_input',
+        'content': body['content'],
+        'turnStatus': 'queued',
+      },
+    });
+  }
+}
+
+class MemorySubmissionStore implements AgentSubmissionStore {
+  final records = <String, Map<String, dynamic>>{};
+  String key(
+    String origin,
+    String owner,
+    String conversation,
+    String operation,
+  ) => '$origin|$owner|$conversation|$operation';
+  @override
+  Future<void> write(
+    String origin,
+    String owner,
+    String conversation,
+    Map<String, dynamic> body,
+  ) async {
+    records[key(origin, owner, conversation, body['operationId'] as String)] =
+        Map.of(body);
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> list(
+    String origin,
+    String owner,
+    String conversation,
+  ) async {
+    final prefix = '$origin|$owner|$conversation|';
+    return records.entries
+        .where((e) => e.key.startsWith(prefix))
+        .map((e) => Map<String, dynamic>.of(e.value))
+        .toList();
+  }
+
+  @override
+  Future<void> remove(
+    String origin,
+    String owner,
+    String conversation,
+    String operationId,
+  ) async {
+    records.remove(key(origin, owner, conversation, operationId));
+  }
+}
+
+class FailingSubmissionStore extends MemorySubmissionStore {
+  @override
+  Future<void> write(
+    String origin,
+    String owner,
+    String conversation,
+    Map<String, dynamic> body,
+  ) async {
+    throw StateError('unavailable');
+  }
+}
+
 void main() {
+  test('rejected old account response retains its saved intent after account switch', () async {
+    final store = MemorySubmissionStore();
+    final api = DelayedMessageApi();
+    var owner = 'owner-a';
+    final vm = AgentController(
+      api,
+      goalOwner: () => owner,
+      submissionStore: store,
+    );
+    await vm.select('c');
+    final sending = vm.submit('旧账号草稿');
+    await Future<void>.delayed(Duration.zero);
+    expect(store.records, hasLength(1));
+    owner = 'owner-b';
+    api.gate.completeError(
+      const ApiException(
+        message: 'rejected',
+        statusCode: 409,
+        code: 'revision_conflict',
+      ),
+    );
+    expect(await sending, isFalse);
+    expect(store.records, hasLength(1));
+    vm.dispose();
+  });
+
+  test('storage failure does not clear or send a draft', () async {
+    final api = OrderedMessageApi();
+    final vm = AgentController(
+      api,
+      goalOwner: () => 'owner',
+      submissionStore: FailingSubmissionStore(),
+    );
+    await vm.select('c');
+    var cleared = false;
+    expect(await vm.submit('保留草稿', onQueued: (_) => cleared = true), isFalse);
+    expect(cleared, isFalse);
+    expect(api.sent, isEmpty);
+    expect(vm.error, contains('保留在输入框'));
+    vm.dispose();
+  });
+
+  test(
+    'unsent queue survives controller restart and stays scoped to owner',
+    () async {
+      final store = MemorySubmissionStore();
+      final api = OrderedMessageApi();
+      final first = AgentController(
+        api,
+        goalOwner: () => 'owner-a',
+        submissionStore: store,
+      );
+      await first.select('c');
+      final sending = first.submit('第一条');
+      await Future<void>.delayed(Duration.zero);
+      unawaited(first.submit('第二条', skillIds: ['s'], inputAssetIds: ['asset']));
+      await Future<void>.delayed(Duration.zero);
+      expect(store.records, hasLength(2));
+      final operation = api.sent.single['operationId'];
+      first.dispose();
+      api.gates.first.completeError(const ApiException(message: 'offline'));
+      await sending;
+      final other = AgentController(
+        api,
+        goalOwner: () => 'owner-b',
+        submissionStore: store,
+      );
+      await other.select('c');
+      expect(other.hasPendingTaskSubmission, isFalse);
+      other.dispose();
+      final restored = AgentController(
+        api,
+        goalOwner: () => 'owner-a',
+        submissionStore: store,
+      );
+      await restored.select('c');
+      expect(restored.snapshot!.messages.map((m) => m['content']), [
+        '第一条',
+        '第二条',
+      ]);
+      expect(restored.hasPendingTaskSubmission, isTrue);
+      final retry = restored.retryPendingSubmission();
+      expect(api.sent.last['operationId'], operation);
+      api.accept(1);
+      expect(await retry, isTrue);
+      await Future<void>.delayed(Duration.zero);
+      expect(api.sent.last['content'], '第二条');
+      expect(api.sent.last['skillIds'], ['s']);
+      expect(api.sent.last['executionInputs'], {
+        'inputAssetIds': ['asset'],
+      });
+      api.accept(2);
+      await Future<void>.delayed(Duration.zero);
+      expect(store.records, isEmpty);
+      restored.dispose();
+    },
+  );
+
+  test(
+    'queued message waits for an unknown first response to be retried',
+    () async {
+      final api = OrderedMessageApi();
+      final vm = AgentController(api);
+      await vm.select('c');
+      final first = vm.submit('第一条');
+      final second = vm.submit('第二条');
+      api.gates[0].completeError(const ApiException(message: 'offline'));
+      expect(await first, isFalse);
+      expect(api.sent, hasLength(1));
+      expect(vm.hasPendingTaskSubmission, isTrue);
+      final retry = vm.retryPendingSubmission();
+      expect(api.sent, hasLength(2));
+      expect(api.sent[1]['operationId'], api.sent[0]['operationId']);
+      api.accept(1);
+      expect(await retry, isTrue);
+      await Future<void>.delayed(Duration.zero);
+      expect(api.sent, hasLength(3));
+      expect(api.sent[2]['content'], '第二条');
+      api.accept(2);
+      expect(await second, isTrue);
+      vm.dispose();
+    },
+  );
+
+  test(
+    'multiple messages enter the timeline immediately and send in order',
+    () async {
+      final api = OrderedMessageApi();
+      final vm = AgentController(api);
+      await vm.select('c');
+      final first = vm.submit('第一条', skillIds: ['skill-a']);
+      final second = vm.submit(
+        '第二条',
+        skillIds: ['skill-b'],
+        inputAssetIds: ['asset-b'],
+      );
+      expect(api.sent, hasLength(1));
+      expect(vm.snapshot!.messages.map((m) => m['content']), ['第一条', '第二条']);
+      api.accept(0);
+      expect(await first, isTrue);
+      await Future<void>.delayed(Duration.zero);
+      expect(api.sent, hasLength(2));
+      expect(api.sent[1]['content'], '第二条');
+      expect(api.sent[1]['skillIds'], ['skill-b']);
+      expect(api.sent[1]['executionInputs'], {
+        'inputAssetIds': ['asset-b'],
+      });
+      api.accept(1);
+      expect(await second, isTrue);
+      expect(vm.snapshot!.messages, hasLength(2));
+      vm.dispose();
+    },
+  );
+
+  test('submission shows one local message before receipt and reconciles operation id', () async {
+    final api = DelayedMessageApi();
+    final vm = AgentController(api);
+    await vm.select('c');
+    final pending = vm.submit('立刻看到');
+    final body = Map<String, dynamic>.from(api.lastBody as Map);
+    expect(vm.snapshot!.messages.single['content'], '立刻看到');
+    expect(vm.snapshot!.messages.single['operationId'], body['operationId']);
+    api.gate.complete({
+      'resolution': 'queued',
+      'userMessage': {
+        'id': 'server-id',
+        'operationId': body['operationId'],
+        'conversationId': 'c',
+        'role': 'user',
+        'kind': 'user_input',
+        'content': '立刻看到',
+        'references': [],
+        'createdAt': '2026-11-26T01:00:00Z',
+      },
+    });
+    expect(await pending, isTrue);
+    expect(vm.snapshot!.messages, hasLength(1));
+    expect(vm.snapshot!.messages.single['id'], 'server-id');
+    vm.dispose();
+  });
+
   test(
     'first task refreshes the Java-assigned default model revision',
     () async {

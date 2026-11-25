@@ -186,6 +186,14 @@ class AgentSnapshot {
   AgentSnapshot retainingActivityFrom(AgentSnapshot previous) {
     if (previous.conversation['id'] != conversation['id']) return this;
     final oldTasks = {for (final task in previous.tasks) task['id']: task};
+    final reconciled = messages
+        .map((m) => Map<String, dynamic>.from(m))
+        .toList();
+    for (final message in previous.messages.where(
+      (m) => m['_localPending'] == true,
+    )) {
+      _upsertMessage(reconciled, message);
+    }
     return AgentSnapshot(
       conversation,
       [
@@ -201,7 +209,36 @@ class AgentSnapshot {
             task,
       ],
       sequence,
-      messages: messages,
+      messages: reconciled,
+      visibleRefs: visibleRefs,
+    );
+  }
+
+  AgentSnapshot withPendingMessage(Map<String, dynamic> message) {
+    final next = messages.map((m) => Map<String, dynamic>.from(m)).toList();
+    _upsertMessage(next, message);
+    return AgentSnapshot(
+      conversation,
+      tasks,
+      sequence,
+      messages: next,
+      visibleRefs: visibleRefs,
+    );
+  }
+
+  AgentSnapshot markMessageFailed(String operationId) {
+    final next = messages
+        .map(
+          (m) => m['operationId'] == operationId && m['_localPending'] == true
+              ? {...m, '_localFailed': true}
+              : m,
+        )
+        .toList();
+    return AgentSnapshot(
+      conversation,
+      tasks,
+      sequence,
+      messages: next,
       visibleRefs: visibleRefs,
     );
   }
@@ -220,7 +257,17 @@ class AgentSnapshot {
     final nextMessages = messages
         .map((m) => Map<String, dynamic>.from(m))
         .toList();
-    if (hasUser) _upsertMessage(nextMessages, userMsg);
+    if (hasUser) {
+      final previous = nextMessages
+          .where((m) => m['id'] == userMsg['id'])
+          .firstOrNull;
+      if (userMsg['turnStatus'] == 'queued' &&
+          (previous?['turnStatus'] == 'completed' ||
+              previous?['turnStatus'] == 'failed')) {
+        userMsg['turnStatus'] = previous!['turnStatus'];
+      }
+      _upsertMessage(nextMessages, userMsg);
+    }
     if (hasAssistant) _upsertMessage(nextMessages, assistantMsg);
     return AgentSnapshot(
       conversation,
@@ -468,12 +515,25 @@ void _upsertMessage(
 ) {
   final id = incoming['id'];
   if (id is! String || id.isEmpty) return;
-  final existing = messages.indexWhere((m) => m['id'] == id);
+  var existing = messages.indexWhere((m) => m['id'] == id);
+  final operationId = incoming['operationId'];
+  if (existing < 0 && operationId is String && operationId.isNotEmpty) {
+    existing = messages.indexWhere(
+      (m) =>
+          m['operationId'] == operationId &&
+          (m['_localPending'] == true || incoming['_localPending'] == true),
+    );
+  }
   if (existing < 0) {
     messages.add(incoming);
   } else {
+    if (incoming['_localPending'] == true &&
+        messages[existing]['_localPending'] != true) {
+      return;
+    }
     final merged = Map<String, dynamic>.from(messages[existing])
       ..addAll(incoming);
+    if (incoming['_localPending'] != true) merged.remove('_localPending');
     if (incoming['linkedTaskId'] == null &&
         messages[existing]['linkedTaskId'] != null) {
       merged['linkedTaskId'] = messages[existing]['linkedTaskId'];

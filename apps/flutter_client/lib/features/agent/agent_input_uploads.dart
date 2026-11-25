@@ -81,6 +81,17 @@ class AgentInputUploads extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
+  void restoreCompleted(List<AgentInputUpload> entries) {
+    for (final entry in entries) {
+      if (_entries.length >= 5 ||
+          _entries.any((existing) => existing.id == entry.id)) {
+        break;
+      }
+      if (entry.status == AgentUploadStatus.complete) _entries.add(entry);
+    }
+    if (!_disposed) notifyListeners();
+  }
+
   void clear() {
     _entries.clear();
     if (!_disposed) notifyListeners();

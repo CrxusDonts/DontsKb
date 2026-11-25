@@ -21,6 +21,10 @@ import 'package:dontskb_client/features/agent/agent_task_card.dart';
 import 'package:dontskb_client/ui/core/ui_core.dart';
 
 class _HeroRedesignApi extends ApiClient {
+  @override
+  Future<Object?> postAgentMessage(String path, {required Object? data}) =>
+      post(path, data: data);
+
   _HeroRedesignApi({
     this.conversations = const [],
     this.tasks = const [],
@@ -39,8 +43,11 @@ class _HeroRedesignApi extends ApiClient {
   final StreamController<List<int>> events =
       StreamController<List<int>>.broadcast();
   int createCount = 0;
+  Map<String, dynamic>? createBody;
+  Completer<void>? messageGate;
   Completer<void>? createGate;
   Completer<void>? modelGate;
+  Completer<void>? modelPutGate;
   final List<Map<String, dynamic>> modelPuts = <Map<String, dynamic>>[];
   final List<Map<String, dynamic>> submittedMessages = <Map<String, dynamic>>[];
   String? selectedProfileId = 'p1';
@@ -141,6 +148,12 @@ class _HeroRedesignApi extends ApiClient {
   }) async {
     if (path == '/api/v1/agent/conversations') {
       createCount++;
+      createBody = Map<String, dynamic>.from(data as Map);
+      if (createBody?['initialModelSelection'] is Map) {
+        selectedProfileId =
+            (createBody!['initialModelSelection'] as Map)['profileId']
+                as String?;
+      }
       if (createGate case final gate?) {
         await gate.future;
       }
@@ -149,6 +162,7 @@ class _HeroRedesignApi extends ApiClient {
     if (path.endsWith('/messages')) {
       final body = Map<String, dynamic>.from(data as Map);
       submittedMessages.add(body);
+      if (messageGate case final gate?) await gate.future;
       final taskId = 'task-${submittedMessages.length}';
       return {
         'resolution': body['action'] == 'resume'
@@ -182,6 +196,7 @@ class _HeroRedesignApi extends ApiClient {
     if (path.endsWith('/model')) {
       final body = Map<String, dynamic>.from(data as Map);
       modelPuts.add(body);
+      if (modelPutGate case final gate?) await gate.future;
       final selection = Map<String, dynamic>.from(body['selection'] as Map);
       selectedProfileId = selection['profileId'] as String?;
       return {'revision': 2, 'selection': selection};
@@ -251,8 +266,11 @@ void main() {
       await tester.tap(find.byTooltip('发送'));
       await tester.pumpAndSettle();
       expect(api.createCount, 1);
-      expect(api.modelPuts, hasLength(1));
-      expect((api.modelPuts.single['selection'] as Map)['profileId'], 'p2');
+      expect(api.modelPuts, isEmpty);
+      expect(
+        (api.createBody!['initialModelSelection'] as Map)['profileId'],
+        'p2',
+      );
       expect(api.submittedMessages, hasLength(1));
       expect(api.submittedMessages.single['content'], contains('主题笔记大纲'));
       expect(api.submittedMessages.single['action'], 'auto');
@@ -262,6 +280,143 @@ void main() {
       await tester.pump(const Duration(seconds: 31));
     },
   );
+
+  testWidgets('pending send shows message and allows writing the next draft', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 860));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _HeroRedesignApi();
+    final gate = Completer<void>();
+    api.messageGate = gate;
+    await tester.pumpWidget(
+      buildWorkspaceShadApp(
+        themeMode: ThemeMode.light,
+        appBuilder: (context) => MaterialApp(
+          theme: workspaceTheme(Brightness.light),
+          home: Scaffold(body: AgentScreen(api: api)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final composer = find.byWidgetPredicate(
+      (w) =>
+          w is TextField &&
+          (w.decoration?.hintText?.startsWith('向 Agent 提问') ?? false),
+    );
+    await tester.enterText(composer, '先发这一条');
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+    expect(find.text('先发这一条'), findsOneWidget);
+    expect(tester.widget<TextField>(composer).controller!.text, isEmpty);
+    expect(tester.widget<TextField>(composer).readOnly, isFalse);
+    await tester.enterText(composer, '继续写草稿');
+    await tester.tap(find.byTooltip('排队发送'));
+    await tester.pump();
+    expect(find.text('继续写草稿'), findsOneWidget);
+    expect(find.text('等待发送'), findsOneWidget);
+    expect(api.submittedMessages, hasLength(1));
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(api.submittedMessages, hasLength(2));
+    expect(api.submittedMessages.map((item) => item['content']), [
+      '先发这一条',
+      '继续写草稿',
+    ]);
+    expect(tester.widget<TextField>(composer).controller!.text, isEmpty);
+    expect(find.text('先发这一条'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await api.events.close();
+    await tester.pump(const Duration(seconds: 31));
+  });
+
+  testWidgets(
+    'editing during pre-send coordination does not change the submitted message',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1200, 860));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final api = _HeroRedesignApi();
+      final gate = Completer<bool>();
+      await tester.pumpWidget(
+        buildWorkspaceShadApp(
+          themeMode: ThemeMode.light,
+          appBuilder: (context) => MaterialApp(
+            theme: workspaceTheme(Brightness.light),
+            home: Scaffold(
+              body: AgentScreen(api: api, beforeSend: () => gate.future),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final composer = find.byWidgetPredicate(
+        (w) =>
+            w is TextField &&
+            (w.decoration?.hintText?.startsWith('向 Agent 提问') ?? false),
+      );
+      await tester.enterText(composer, '原来的消息');
+      await tester.tap(find.byTooltip('发送'));
+      await tester.pump();
+      await tester.enterText(composer, '新草稿');
+      gate.complete(true);
+      await tester.pumpAndSettle();
+      expect(api.submittedMessages.single['content'], '原来的消息');
+      expect(tester.widget<TextField>(composer).controller!.text, '新草稿');
+      await tester.pumpWidget(const SizedBox.shrink());
+      await api.events.close();
+      await tester.pump(const Duration(seconds: 31));
+    },
+  );
+
+  testWidgets('sending while model change is pending waits for its receipt', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 860));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _HeroRedesignApi(
+      conversations: [
+        {
+          'id': 'c',
+          'title': '已有会话',
+          'updatedAt': DateTime.now().toUtc().toIso8601String(),
+        },
+      ],
+    );
+    final gate = Completer<void>();
+    api.modelPutGate = gate;
+    await tester.pumpWidget(
+      buildWorkspaceShadApp(
+        themeMode: ThemeMode.light,
+        appBuilder: (context) => MaterialApp(
+          theme: workspaceTheme(Brightness.light),
+          home: Scaffold(body: AgentScreen(api: api)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('已有会话'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('agent-model-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('深度推理模型 B').last);
+    await tester.pump();
+    final composer = find.byWidgetPredicate(
+      (w) =>
+          w is TextField &&
+          (w.decoration?.hintText?.startsWith('向 Agent 提问') ?? false),
+    );
+    await tester.enterText(composer, '使用新模型');
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pump();
+    expect(api.submittedMessages, isEmpty);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(api.submittedMessages, hasLength(1));
+    expect(api.submittedMessages.single['expectedSelectionRevision'], 2);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await api.events.close();
+    await tester.pump(const Duration(seconds: 31));
+  });
 
   testWidgets(
     'model picker groups providers and disambiguates only duplicate names',
@@ -960,6 +1115,26 @@ void main() {
             'createdAt': '2026-11-24T10:00:00Z',
           },
           {
+            'id': 'm-queued',
+            'conversationId': 'c-status',
+            'role': 'user',
+            'kind': 'user_input',
+            'content': '排队的问题',
+            'turnStatus': 'queued',
+            'references': const [],
+            'createdAt': '2026-11-24T10:00:00Z',
+          },
+          {
+            'id': 'm-failed',
+            'conversationId': 'c-status',
+            'role': 'user',
+            'kind': 'user_input',
+            'content': '失败的问题',
+            'turnStatus': 'failed',
+            'references': const [],
+            'createdAt': '2026-11-24T10:00:00Z',
+          },
+          {
             'id': 'm-a1',
             'conversationId': 'c-status',
             'role': 'assistant',
@@ -992,6 +1167,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('状态问答会话'));
       await tester.pumpAndSettle();
+      expect(find.text('正在处理'), findsOneWidget);
+      expect(find.text('处理失败'), findsOneWidget);
 
       expect(find.byType(AgentHeroEmptyState), findsNothing);
       expect(find.byType(AgentMessageStream), findsOneWidget);

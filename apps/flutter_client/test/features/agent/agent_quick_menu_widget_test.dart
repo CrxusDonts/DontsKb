@@ -12,6 +12,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/data/session.dart';
+import 'package:dontskb_client/features/agent/agent_submission_store.dart';
 import 'package:dontskb_client/features/agent/agent_composer_card.dart';
 import 'package:dontskb_client/features/agent/agent_controller.dart';
 import 'package:dontskb_client/features/agent/agent_execution_detail_view.dart';
@@ -28,7 +29,50 @@ import 'package:dontskb_client/features/documents/documents_screen.dart';
 import 'package:dontskb_client/platform/editor_view.dart';
 import 'package:dontskb_client/ui/core/ui_core.dart';
 
+class _TestSubmissionStore implements AgentSubmissionStore {
+  final records = <String, Map<String, dynamic>>{};
+  String key(
+    String origin,
+    String owner,
+    String conversation,
+    String operation,
+  ) => '$origin|$owner|$conversation|$operation';
+  @override
+  Future<void> write(
+    String origin,
+    String owner,
+    String conversation,
+    Map<String, dynamic> body,
+  ) async {
+    records[key(origin, owner, conversation, body['operationId'] as String)] =
+        Map.of(body);
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> list(
+    String origin,
+    String owner,
+    String conversation,
+  ) async => records.entries
+      .where((entry) => entry.key.startsWith('$origin|$owner|$conversation|'))
+      .map((entry) => Map<String, dynamic>.of(entry.value))
+      .toList();
+  @override
+  Future<void> remove(
+    String origin,
+    String owner,
+    String conversation,
+    String operationId,
+  ) async {
+    records.remove(key(origin, owner, conversation, operationId));
+  }
+}
+
 class QuickApi extends ApiClient {
+  @override
+  Future<Object?> postAgentMessage(String path, {required Object? data}) =>
+      post(path, data: data);
+
   QuickApi({this.two = false, this.modelName})
     : super(origin: Uri.parse('http://localhost'));
   final bool two;
@@ -886,7 +930,11 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             home: Scaffold(
-              body: AgentScreen(api: api, authenticatedScope: () => owner),
+              body: AgentScreen(
+                api: api,
+                authenticatedScope: () => owner,
+                submissionStore: _TestSubmissionStore(),
+              ),
             ),
           ),
         );
@@ -2381,6 +2429,7 @@ void main() {
                   api: api,
                   onClose: () {},
                   authenticatedScope: () => account,
+                  submissionStore: _TestSubmissionStore(),
                   beforeSend: () => prepareSend.future,
                 ),
               ),

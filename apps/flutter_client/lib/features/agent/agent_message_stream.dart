@@ -44,7 +44,17 @@ class _GoalEntry extends _StreamEntry {
     this.taskId,
     this.sourceRef,
     this.isActiveTask = false,
+    this.pending = false,
+    this.failed = false,
+    this.queued = false,
+    this.waiting = false,
+    this.failedDuringTurn = false,
   });
+  final bool pending;
+  final bool failed;
+  final bool queued;
+  final bool waiting;
+  final bool failedDuringTurn;
   final String text;
   final String? taskId;
   final Map<String, dynamic>? sourceRef;
@@ -304,7 +314,10 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
       final linkedTaskId = message['linkedTaskId'];
       final id = message['id'];
       final isLinked =
-          (linkedTaskId is String && linkedTaskId.isNotEmpty) ||
+          (linkedTaskId is String &&
+              widget.snapshot.tasks.any(
+                (task) => task['id'] == linkedTaskId,
+              )) ||
           (id is String && linkedTriggerIds.contains(id));
       if (isLinked) continue;
       timeline.add((
@@ -330,7 +343,24 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
         final msgId = '${message['id'] ?? item.index}';
         final content = '${message['content'] ?? ''}';
         if (message['role'] == 'user') {
-          entries.add(_GoalEntry('cmsg:$msgId', content));
+          entries.add(
+            _GoalEntry(
+              'cmsg:$msgId',
+              content,
+              pending:
+                  message['_localPending'] == true ||
+                  message['turnStatus'] == 'queued' ||
+                  message['turnStatus'] == 'failed',
+              failed:
+                  message['_localFailed'] == true ||
+                  message['turnStatus'] == 'failed',
+              waiting: message['_localQueued'] == true,
+              failedDuringTurn: message['turnStatus'] == 'failed',
+              queued:
+                  message['turnStatus'] == 'queued' &&
+                  message['_localPending'] != true,
+            ),
+          );
         } else {
           entries.add(
             _AssistantEntry(
@@ -613,6 +643,11 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
         :final taskId,
         :final sourceRef,
         :final isActiveTask,
+        :final pending,
+        :final failed,
+        :final queued,
+        :final waiting,
+        :final failedDuringTurn,
       ) =>
         Padding(
           padding: const EdgeInsets.only(top: 12, bottom: 12),
@@ -626,6 +661,23 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
+                  if (pending)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(
+                        failed
+                            ? (failedDuringTurn ? '处理失败' : '发送失败')
+                            : waiting
+                            ? '等待发送'
+                            : queued
+                            ? '正在处理'
+                            : '正在发送',
+                        style: kb.uiTextStyle(
+                          fontSize: 11,
+                          color: failed ? kb.danger : kb.fgMuted,
+                        ),
+                      ),
+                    ),
                   if (sourceRef != null &&
                       agentMap(sourceRef['ref']).isNotEmpty) ...<Widget>[
                     _SourceRefBadgePill(

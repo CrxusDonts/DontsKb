@@ -25,6 +25,22 @@ class SearchApi extends ApiClient {
   }
 }
 
+class SkillApi extends ApiClient {
+  SkillApi() : super(origin: Uri.parse('https://kb.invalid'));
+  int calls = 0;
+  @override
+  Future<Object?> get(
+    String path, {
+    Map<String, dynamic>? query,
+    CancelToken? cancelToken,
+  }) async {
+    calls++;
+    return [
+      {'id': 's', 'name': '写作', 'description': '写笔记'},
+    ];
+  }
+}
+
 void main() {
   testWidgets('out-of-order searches cannot replace current candidates', (
     tester,
@@ -51,6 +67,34 @@ void main() {
     ]);
     await tester.pump();
     expect(menu.items.single.id, 'new');
+    menu.dispose();
+    text.dispose();
+  });
+  testWidgets('skill cache reuses results and separates owners', (
+    tester,
+  ) async {
+    final api = SkillApi();
+    var owner = 'a';
+    final cache = AgentSkillCache(api, owner: () => owner);
+    final text = TextEditingController();
+    final menu = AgentQuickMenu(api, text, skillCache: cache);
+    text.value = const TextEditingValue(
+      text: '/写',
+      selection: TextSelection.collapsed(offset: 2),
+    );
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump();
+    expect(menu.items.single.title, '写作');
+    text.value = const TextEditingValue(
+      text: '/写作',
+      selection: TextSelection.collapsed(offset: 3),
+    );
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump();
+    expect(api.calls, 1);
+    owner = 'b';
+    expect((await cache.list()).single['name'], '写作');
+    expect(api.calls, 2);
     menu.dispose();
     text.dispose();
   });

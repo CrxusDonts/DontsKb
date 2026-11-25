@@ -50,6 +50,39 @@ void main() {
     });
   }
 
+  test('operation id joins optimistic echo, SSE and late acknowledgement without regressing status', () {
+    final pending = AgentSnapshot({'id': 'c'}, [], 0).withPendingMessage({
+      'id': 'pending:op',
+      'operationId': 'op',
+      'role': 'user',
+      'content': '问题',
+      '_localPending': true,
+    });
+    final event = pending.apply(
+      AgentEvent('c', null, 1, 'message', {
+        'message': {
+          'id': 'm',
+          'operationId': 'op',
+          'role': 'user',
+          'content': '问题',
+          'turnStatus': 'completed',
+        },
+      }),
+    );
+    final ack = event.withAcceptedMessages({
+      'userMessage': {
+        'id': 'm',
+        'operationId': 'op',
+        'role': 'user',
+        'content': '问题',
+        'turnStatus': 'queued',
+      },
+    });
+    expect(ack.messages, hasLength(1));
+    expect(ack.messages.single['turnStatus'], 'completed');
+    expect(ack.messages.single.containsKey('_localPending'), isFalse);
+  });
+
   test('SSE decodes split UTF-8 and ignores heartbeats', () async {
     final bytes = utf8.encode(
       'event: heartbeat\ndata: {}\n\nevent: update\ndata: {"schemaVersion":2,"eventId":"e","conversationId":"c","taskId":"t","sequence":1,"kind":"message_delta","payload":{"messageId":"m","text":"你好"}}\n\n',

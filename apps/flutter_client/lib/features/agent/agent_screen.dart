@@ -33,6 +33,7 @@ import 'agent_protocol.dart';
 import 'agent_model_profiles.dart';
 import 'agent_queued_goal_editor.dart';
 import 'agent_quick_menu.dart';
+import 'agent_submission_store.dart';
 import 'agent_settings.dart';
 import 'agent_task_card.dart';
 import 'agent_ui_kit.dart';
@@ -59,6 +60,7 @@ class AgentScreen extends StatefulWidget {
     this.workflow,
     this.onInsertAnswer,
     this.authenticatedScope,
+    this.submissionStore,
     this.workspacePreferences,
     this.hideSidebar = false,
     this.sidebarHeader,
@@ -79,6 +81,7 @@ class AgentScreen extends StatefulWidget {
   final AgentExcerpt? excerpt;
   final AgentWorkflow? workflow;
   final Object? Function()? authenticatedScope;
+  final AgentSubmissionStore? submissionStore;
   final SharedPreferencesAsync? workspacePreferences;
   final bool hideSidebar;
   final Widget? sidebarHeader;
@@ -103,6 +106,7 @@ class _AgentScreenState extends State<AgentScreen> {
   late AgentController vm;
   late AgentInputUploads uploads;
   late AgentQuickMenu quick;
+  late AgentSkillCache skillCache;
   late final FocusNode composerFocus = FocusNode(onKeyEvent: _composerKey);
   final AgentMessageStreamController _streamController =
       AgentMessageStreamController();
@@ -143,6 +147,11 @@ class _AgentScreenState extends State<AgentScreen> {
   ({AgentWorkflow workflow, String? prompt, bool autoSend})? _pendingWorkflow;
   bool _loadingCaptureSource = false;
   final _taskExcerpts = <String, AgentExcerpt>{};
+  final _operationExcerpts =
+      <
+        ({String conversation, Object? owner, String operation}),
+        AgentExcerpt
+      >{};
   final _pendingAnswerPages = <String, Map<String, dynamic>>{};
   final _createdAnswerPages = <String, String>{};
   bool _insertingAnswer = false;
@@ -172,6 +181,11 @@ class _AgentScreenState extends State<AgentScreen> {
     if (widget.onClose == null) unawaited(_restoreWorkspaceWidth());
     vm = AgentController(
       widget.api,
+      submissionStore:
+          widget.submissionStore ??
+          (widget.authenticatedScope == null
+              ? null
+              : const KeychainAgentSubmissionStore()),
       goalOwner: widget.authenticatedScope == null
           ? null
           : () => widget.authenticatedScope?.call(),
@@ -192,10 +206,18 @@ class _AgentScreenState extends State<AgentScreen> {
             operationId: operationId,
           ),
     )..addListener(_uploadsChanged);
+    skillCache = AgentSkillCache(
+      widget.api,
+      owner: widget.authenticatedScope == null
+          ? null
+          : () => widget.authenticatedScope?.call(),
+    );
     quick = AgentQuickMenu(
       widget.api,
       input,
-      canTrigger: () => !_steerMode && !vm.hasUnresolvedSubmission,
+      canTrigger: () =>
+          !_steerMode && (!vm.hasUnresolvedSubmission || vm.canQueueSubmission),
+      skillCache: skillCache,
     )..addListener(_quickChanged);
     vm.loadList();
     if (widget.onClose == null) {
@@ -405,6 +427,32 @@ class _AgentScreenState extends State<AgentScreen> {
 
   void _changed() {
     if (!mounted) return;
+    final snapshot = vm.snapshot;
+    final conversation = vm.id;
+    if (snapshot != null &&
+        conversation != null &&
+        _operationExcerpts.isNotEmpty) {
+      for (final task in snapshot.tasks) {
+        final trigger = task['triggerMessageId'];
+        if (trigger is! String || task['id'] is! String) continue;
+        final message = snapshot.messages
+            .where((m) => m['id'] == trigger)
+            .firstOrNull;
+        final operation = message?['operationId'];
+        if (operation is! String) continue;
+        final excerpt = _operationExcerpts.remove((
+          conversation: conversation,
+          owner: widget.authenticatedScope?.call(),
+          operation: operation,
+        ));
+        if (excerpt != null) {
+          if (_taskExcerpts.length >= 32) {
+            _taskExcerpts.remove(_taskExcerpts.keys.first);
+          }
+          _taskExcerpts[task['id'] as String] = excerpt;
+        }
+      }
+    }
     if (_workspaceConversation != vm.id) {
       _workspaceConversation = vm.id;
       _workspaceOpen = false;
@@ -1149,6 +1197,7 @@ class _AgentScreenState extends State<AgentScreen> {
         builder: (_) => AgentSettings(api: widget.api, conversationId: vm.id),
       );
     }
+    skillCache.invalidate();
     if (mounted && vm.id != null) vm.loadModels();
   }
 
@@ -1188,10 +1237,10 @@ class _AgentScreenState extends State<AgentScreen> {
     final running = _activeRunningTask;
     final canSend =
         !_preparingSend &&
-        !vm.busy &&
+        !vm.recoveringSubmissions &&
+        (!vm.busy || vm.canQueueSubmission) &&
         !selectingFiles &&
         !uploads.hasUnfinished &&
-        !vm.modelBusy &&
         (!_steerMode || _canSendSteer);
 
     return AgentComposerCard(
@@ -1796,8 +1845,8 @@ class _AgentScreenState extends State<AgentScreen> {
       (vm.snapshot != null || widget.onClose == null) &&
       _workflow == null &&
       !_preparingSend &&
-      !vm.busy &&
-      !vm.hasUnresolvedSubmission &&
+      (!vm.busy || vm.canQueueSubmission) &&
+      (!vm.hasUnresolvedSubmission || vm.canQueueSubmission) &&
       !selectingFiles;
 
   bool get _canAttachContext => !_steerMode && _canRemoveContext;
@@ -1835,7 +1884,11 @@ class _AgentScreenState extends State<AgentScreen> {
       vm.pendingSteer != null ||
       (vm.steerableGoal != null && !_hasSteerAttachments);
 
-  String get _sendLabel => vm.pendingSteer != null
+  String get _sendLabel => vm.canQueueSubmission
+      ? '排队发送'
+      : vm.hasPendingTaskSubmission && !vm.busy
+      ? '核实并重试'
+      : vm.pendingSteer != null
       ? '核实并重试'
       : _steerMode
       ? '发送引导'
@@ -1851,7 +1904,9 @@ class _AgentScreenState extends State<AgentScreen> {
     if (composing.isValid && !composing.isCollapsed) {
       return KeyEventResult.ignored;
     }
-    if (vm.busy || selectingFiles) return KeyEventResult.ignored;
+    if ((vm.busy && !vm.canQueueSubmission) || selectingFiles) {
+      return KeyEventResult.ignored;
+    }
     if (vm.hasUnresolvedSubmission) {
       if (event.logicalKey == LogicalKeyboardKey.enter &&
           !HardwareKeyboard.instance.isShiftPressed) {
@@ -1899,11 +1954,15 @@ class _AgentScreenState extends State<AgentScreen> {
   Future<void> _send() async {
     final composing = input.value.composing;
     if (_preparingSend ||
-        vm.busy ||
+        (vm.busy && !vm.canQueueSubmission) ||
         selectingFiles ||
         uploads.hasUnfinished ||
-        input.text.trim().isEmpty ||
+        (input.text.trim().isEmpty && !vm.hasPendingTaskSubmission) ||
         (composing.isValid && !composing.isCollapsed)) {
+      return;
+    }
+    if (vm.hasPendingTaskSubmission && !vm.canQueueSubmission) {
+      await vm.retryPendingSubmission();
       return;
     }
     if (_steerMode || vm.pendingSteer != null) {
@@ -1925,6 +1984,19 @@ class _AgentScreenState extends State<AgentScreen> {
       }
       return;
     }
+    final originalInput = input.text;
+    final originalConversation = vm.id;
+    final originalOwner = widget.authenticatedScope?.call();
+    final text = originalInput.trim(),
+        excerpt = _attachedExcerpt,
+        workflow = _workflow,
+        targetRefEntry = _targetRef,
+        docs = Map<String, String>.of(selectedDocuments),
+        captures = Map<String, String>.of(selectedCaptures),
+        skills = Map<String, String>.of(selectedSkills),
+        assetIds = List<String>.of(uploads.assetIds),
+        sentUploads = List<AgentInputUpload>.of(uploads.entries);
+    if (text.isEmpty) return;
     if (widget.beforeSend case final beforeSend?) {
       setState(() => _preparingSend = true);
       try {
@@ -1933,86 +2005,132 @@ class _AgentScreenState extends State<AgentScreen> {
         if (mounted) setState(() => _preparingSend = false);
       }
     }
-    if (!mounted) return;
-    final currentComposition = input.value.composing;
-    if (currentComposition.isValid && !currentComposition.isCollapsed) return;
-
-    final text = input.text.trim(),
-        excerpt = _attachedExcerpt,
-        workflow = _workflow,
-        targetRefEntry = _targetRef,
-        docs = Map<String, String>.of(selectedDocuments),
-        captures = Map<String, String>.of(selectedCaptures),
-        skills = Map<String, String>.of(selectedSkills),
-        assetIds = List<String>.of(uploads.assetIds);
-    if (text.isEmpty) return;
+    if (!mounted ||
+        vm.id != originalConversation ||
+        (widget.authenticatedScope != null &&
+            widget.authenticatedScope?.call() != originalOwner)) {
+      return;
+    }
+    if (vm.hasPendingModel && !vm.modelBusy) return;
+    if (vm.modelBusy) {
+      final conversation = vm.id;
+      final owner = widget.authenticatedScope?.call();
+      setState(() => _preparingSend = true);
+      try {
+        if (!await vm.waitForModel() ||
+            !_matchesWorkspaceScope(conversation, owner)) {
+          return;
+        }
+      } finally {
+        if (mounted) setState(() => _preparingSend = false);
+      }
+    }
 
     // Hero empty state: auto-create conversation on first send without losing draft!
     if (vm.id == null) {
       final preferredModel = _heroModelProfileId;
       setState(() => _preparingSend = true);
       try {
-        await vm.create();
+        Map<String, Object?>? initialSelection;
+        if (preferredModel != null && preferredModel.isNotEmpty) {
+          final profile = agentList(_heroCatalog?['items'])
+              .where(
+                (p) =>
+                    p['id'] == preferredModel &&
+                    p['enabled'] == true &&
+                    p['archived'] != true,
+              )
+              .firstOrNull;
+          if (profile == null || _heroCatalog?['revision'] == null) return;
+          initialSelection = {
+            'source': 'personal',
+            'profileId': profile['id'],
+            'expectedModelVersion': profile['configurationVersionId'],
+            'expectedRevision': profile['revision'],
+            'catalogRevision': _heroCatalog!['revision'],
+          };
+        }
+        await vm.create(initialModelSelection: initialSelection);
         if (!mounted || vm.id == null) return;
         _draftOwner = widget.authenticatedScope?.call();
-        if (preferredModel != null && preferredModel.isNotEmpty) {
-          if (!vm.modelLoaded) {
-            await vm.loadModels();
-          }
-          if (!mounted || vm.id == null) return;
-          final currentSelection = agentMap(
-            vm.conversationModel?['selection'],
-          )['profileId'];
-          if (vm.modelLoaded && currentSelection != preferredModel) {
-            await vm.chooseModel(preferredModel);
-          }
-        }
       } finally {
         if (mounted) setState(() => _preparingSend = false);
       }
       if (!mounted || vm.id == null) return;
     }
 
-    if (await vm.submit(
-          excerpt?.quoteWith(text) ?? text,
-          documentId: workflow == null ? widget.documentId : null,
-          captureId: workflow == null ? widget.captureId : null,
-          workflow: workflow,
-          targetRef: workflow == null ? targetRefEntry?.ref : null,
-          documentIds: docs.keys.toList(),
-          captureIds: captures.keys.toList(),
-          skillIds: skills.keys.toList(),
-          inputAssetIds: assetIds,
-          onAcceptedTask: excerpt?.id == null
-              ? null
-              : (id) {
-                  if (_taskExcerpts.length >= 32) {
-                    _taskExcerpts.remove(_taskExcerpts.keys.first);
-                  }
-                  _taskExcerpts[id] = excerpt!;
-                },
-        ) &&
+    final conversation = vm.id;
+    final owner = widget.authenticatedScope?.call();
+    var queued = false;
+    setState(() => _preparingSend = true);
+    final accepted = await vm.submit(
+      excerpt?.quoteWith(text) ?? text,
+      documentId: workflow == null ? widget.documentId : null,
+      captureId: workflow == null ? widget.captureId : null,
+      workflow: workflow,
+      targetRef: workflow == null ? targetRefEntry?.ref : null,
+      documentIds: docs.keys.toList(),
+      captureIds: captures.keys.toList(),
+      skillIds: skills.keys.toList(),
+      inputAssetIds: assetIds,
+      onQueued: (operation) {
+        queued = true;
+        if (excerpt != null && conversation != null) {
+          _operationExcerpts[(
+                conversation: conversation,
+                owner: owner,
+                operation: operation,
+              )] =
+              excerpt;
+        }
+        if (mounted) setState(() => _preparingSend = false);
+        if (!mounted || !_matchesWorkspaceScope(conversation, owner)) return;
+        if (input.text == originalInput) input.clear();
+        uploads.clear();
+        setState(() {
+          if (identical(_attachedExcerpt, excerpt)) _attachedExcerpt = null;
+          if (identical(_workflow, workflow)) _workflow = null;
+          if (identical(_targetRef, targetRefEntry)) _targetRef = null;
+          for (final e in docs.entries) {
+            if (selectedDocuments[e.key] == e.value) {
+              selectedDocuments.remove(e.key);
+            }
+          }
+          for (final e in captures.entries) {
+            if (selectedCaptures[e.key] == e.value) {
+              selectedCaptures.remove(e.key);
+            }
+          }
+          for (final e in skills.entries) {
+            if (selectedSkills[e.key] == e.value) selectedSkills.remove(e.key);
+          }
+        });
+        composerFocus.requestFocus();
+      },
+      onAcceptedTask: excerpt?.id == null
+          ? null
+          : (id) {
+              if (_taskExcerpts.length >= 32) {
+                _taskExcerpts.remove(_taskExcerpts.keys.first);
+              }
+              _taskExcerpts[id] = excerpt!;
+            },
+    );
+    if (mounted && !queued) setState(() => _preparingSend = false);
+    if (queued &&
+        !accepted &&
+        !vm.hasPendingTaskSubmission &&
         mounted &&
-        input.text.trim() == text) {
-      input.clear();
-      uploads.clear();
+        _matchesWorkspaceScope(conversation, owner)) {
+      if (input.text.isEmpty) input.text = text;
+      uploads.restoreCompleted(sentUploads);
       setState(() {
-        if (identical(_attachedExcerpt, excerpt)) _attachedExcerpt = null;
-        if (identical(_workflow, workflow)) _workflow = null;
-        if (identical(_targetRef, targetRefEntry)) _targetRef = null;
-        for (final e in docs.entries) {
-          if (selectedDocuments[e.key] == e.value) {
-            selectedDocuments.remove(e.key);
-          }
-        }
-        for (final e in captures.entries) {
-          if (selectedCaptures[e.key] == e.value) {
-            selectedCaptures.remove(e.key);
-          }
-        }
-        for (final e in skills.entries) {
-          if (selectedSkills[e.key] == e.value) selectedSkills.remove(e.key);
-        }
+        selectedDocuments.addAll(docs);
+        selectedCaptures.addAll(captures);
+        selectedSkills.addAll(skills);
+        _attachedExcerpt ??= excerpt;
+        _workflow ??= workflow;
+        _targetRef ??= targetRefEntry;
       });
     }
   }
@@ -2159,8 +2277,8 @@ class _AgentScreenState extends State<AgentScreen> {
   Future<void> _readFiles(List<XFile> files, String? conversationId) async {
     for (final file in files) {
       if (!mounted ||
-          vm.busy ||
-          vm.hasUnresolvedSubmission ||
+          (vm.busy && !vm.canQueueSubmission) ||
+          (vm.hasUnresolvedSubmission && !vm.canQueueSubmission) ||
           vm.id != conversationId) {
         return;
       }
@@ -2247,7 +2365,8 @@ class _AgentScreenState extends State<AgentScreen> {
   Future<void> _pickContext(String type) async {
     final chosen = await showDialog<Map<String, dynamic>>(
       context: context,
-      builder: (_) => _ContextPicker(api: widget.api, type: type),
+      builder: (_) =>
+          _ContextPicker(api: widget.api, type: type, skillCache: skillCache),
     );
     if (!mounted || chosen == null) return;
     _addContext(type, chosen);
@@ -3061,9 +3180,14 @@ class _CaptureSourceDialogState extends State<_CaptureSourceDialog> {
 }
 
 class _ContextPicker extends StatefulWidget {
-  const _ContextPicker({required this.api, required this.type});
+  const _ContextPicker({
+    required this.api,
+    required this.type,
+    required this.skillCache,
+  });
   final ApiClient api;
   final String type;
+  final AgentSkillCache skillCache;
 
   @override
   State<_ContextPicker> createState() => _ContextPickerState();
@@ -3118,10 +3242,12 @@ class _ContextPickerState extends State<_ContextPicker> {
             if (more && cursor != null) 'cursor': cursor,
           },
         ),
-        _ => await widget.api.get(
-          '/api/v1/agent/skills',
-          query: {'enabled': true, if (value.isNotEmpty) 'q': value},
-        ),
+        _ => (await widget.skillCache.list()).where((item) {
+          final q = value.toLowerCase();
+          return q.isEmpty ||
+              '${item['name'] ?? ''}'.toLowerCase().contains(q) ||
+              '${item['description'] ?? ''}'.toLowerCase().contains(q);
+        }).toList(),
       };
       if (!mounted || request != generation) return;
       final page = agentMap(result);
