@@ -18,6 +18,7 @@ class MigrationBaselineContractTest {
             "V3__agent_user_input_proposal.sql",
             "V4__agent_conversation_execution_v2.sql",
             "V5__agent_reference_history.sql",
-            "V6__agent_conversation_turn.sql");
+            "V6__agent_conversation_turn.sql",
+            "V7__agent_model_providers.sql");
   }
 }

@@ -10,8 +10,14 @@ import 'agent_model_profiles.dart';
 import 'agent_ui_kit.dart';
 
 class AgentModelEditor extends StatefulWidget {
-  const AgentModelEditor({super.key, required this.api, this.profile});
+  const AgentModelEditor({
+    super.key,
+    required this.api,
+    required this.provider,
+    this.profile,
+  });
   final ApiClient api;
+  final Map<String, dynamic> provider;
   final Map<String, dynamic>? profile;
 
   @override
@@ -32,9 +38,7 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
   final _fields = {
     for (final field in [
       'name',
-      'baseUrl',
       'modelName',
-      'apiKey',
       'supportedEfforts',
       'reasoningEffort',
       'maxOutputTokens',
@@ -46,7 +50,7 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
   late Map<String, Object?> _initial;
   Map<String, Object?>? _pending;
   String? _error;
-  bool _busy = false, _conflict = false, _showKey = false, _closing = false;
+  bool _busy = false, _conflict = false, _closing = false;
   bool _enabled = true, _summary = false;
   _Vision _vision = _Vision.unknown;
 
@@ -71,7 +75,6 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
     _vision = _Vision.values.singleWhere(
       (vision) => vision.value == _initial['supportsVision'],
     );
-    _showKey = false;
   }
 
   @override
@@ -127,12 +130,7 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
 
   Map<String, Object?>? _draft() {
     final name = _text('name');
-    final url = _text('baseUrl');
     final model = _text('modelName');
-    final uri = Uri.tryParse(url);
-    final loopback =
-        uri?.scheme == 'http' &&
-        const {'127.0.0.1', 'localhost', '::1'}.contains(uri?.host);
     final output = int.tryParse(_text('maxOutputTokens'));
     final timeout = int.tryParse(_text('requestTimeoutSeconds'));
     final effort = _text('reasoningEffort');
@@ -142,22 +140,14 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
         .where((word) => word.isNotEmpty)
         .toSet()
         .toList();
-    final key = _fields['apiKey']!.text;
 
     String? problem;
     if (name.isEmpty || model.isEmpty) {
       problem = '请填写配置名称和模型标识。';
-    } else if (uri == null ||
-        (uri.scheme != 'https' && !loopback) ||
-        uri.host.isEmpty ||
-        uri.userInfo.isNotEmpty ||
-        uri.hasQuery ||
-        uri.hasFragment ||
-        uri.path.replaceFirst(RegExp(r'/+$'), '').endsWith('/responses')) {
-      problem = '请输入有效的 API 基础地址，不包含末尾的 /responses。';
-    } else if ((key.isEmpty && _profile?['hasApiKey'] != true) ||
-        RegExp(r'[\s\x00-\x1f\x7f]').hasMatch(key)) {
-      problem = '请填写有效的 API Key。';
+    } else if (widget.provider['apiStyle'] == 'gemini' &&
+        (!RegExp(r'^[A-Za-z0-9_-][A-Za-z0-9._-]*$').hasMatch(model) ||
+            model.contains('..'))) {
+      problem = '请填写模型标识，例如 gemini-flash-latest。';
     } else if (effort.isNotEmpty && !supported.contains(effort)) {
       problem = '推理强度须列在已支持的推理强度中。';
     } else if (output == null ||
@@ -176,9 +166,8 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
       'operationId': const Uuid().v4(),
       'baseRevision': _initial['baseRevision'],
       'name': name,
-      'baseUrl': url,
+      'providerId': widget.provider['id'],
       'modelName': model,
-      'apiKey': key.isEmpty ? null : key,
       'enabled': _enabled,
       'reasoningSummary': _summary,
       'reasoningEffort': effort.isEmpty ? null : effort,
@@ -207,7 +196,6 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
       }
       if (mounted) {
         _pending = null;
-        _fields['apiKey']!.clear();
         Navigator.pop(context, true);
       }
     } on ApiException catch (failure) {
@@ -256,8 +244,6 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
   }
 
   Widget _field(String field, String label, {int? limit, String? hint}) {
-    final kb = context.kb;
-    final secret = field == 'apiKey';
     final numeric =
         field == 'requestTimeoutSeconds' || field == 'maxOutputTokens';
     return Padding(
@@ -265,28 +251,14 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
       child: TextField(
         controller: _fields[field],
         enabled: !_locked,
-        autocorrect: !secret && field == 'name',
-        enableSuggestions: !secret && field == 'name',
-        obscureText: secret && !_showKey,
+        autocorrect: field == 'name',
+        enableSuggestions: field == 'name',
         keyboardType: numeric ? TextInputType.number : TextInputType.text,
         maxLength: limit,
         decoration: InputDecoration(
           labelText: label,
           helperText: hint,
           counterText: '',
-          suffixIcon: secret
-              ? IconButton(
-                  tooltip: _showKey ? '隐藏 API Key' : '显示 API Key',
-                  onPressed: _locked
-                      ? null
-                      : () => setState(() => _showKey = !_showKey),
-                  icon: Icon(
-                    _showKey ? LucideIcons.eyeOff : LucideIcons.eye,
-                    size: 16,
-                    color: kb.fgMuted,
-                  ),
-                )
-              : null,
         ),
       ),
     );
@@ -310,32 +282,10 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
+                  Text('服务商 · ${widget.provider['name']}'),
                   _field('name', '名称', limit: 80),
-                  _field(
-                    'baseUrl',
-                    'API 基础地址',
-                    limit: 2048,
-                    hint: '填写基础地址，不包含末尾的 /responses。',
-                  ),
                   _field('modelName', '模型标识', limit: 200),
-                  _field(
-                    'apiKey',
-                    'API Key',
-                    limit: 4096,
-                    hint: _profile?['hasApiKey'] == true ? '留空保留现有 Key。' : null,
-                  ),
                   const SizedBox(height: 12),
-                  const SettingsGroup(
-                    margin: EdgeInsets.only(bottom: 8),
-                    children: <Widget>[
-                      SettingsRow(
-                        title: 'API 协议',
-                        trailing: ShadBadge.secondary(
-                          child: Text('Responses API'),
-                        ),
-                      ),
-                    ],
-                  ),
                   ShadAccordion<String>(
                     children: <Widget>[
                       ShadAccordionItem<String>(
@@ -356,23 +306,26 @@ class _AgentModelEditorState extends State<AgentModelEditor> {
                                         setState(() => _enabled = value),
                                   ),
                                 ),
-                                SettingsRow(
-                                  title: '显示推理摘要',
-                                  trailing: ShadSwitch(
-                                    value: _summary,
-                                    enabled: !_locked,
-                                    onChanged: (value) =>
-                                        setState(() => _summary = value),
+                                if (widget.provider['apiStyle'] == 'responses')
+                                  SettingsRow(
+                                    title: '显示推理摘要',
+                                    trailing: ShadSwitch(
+                                      value: _summary,
+                                      enabled: !_locked,
+                                      onChanged: (value) =>
+                                          setState(() => _summary = value),
+                                    ),
                                   ),
-                                ),
                               ],
                             ),
-                            _field(
-                              'supportedEfforts',
-                              '已支持的推理强度',
-                              hint: '多个值用逗号分隔。',
-                            ),
-                            _field('reasoningEffort', '推理强度'),
+                            if (widget.provider['apiStyle'] == 'responses') ...[
+                              _field(
+                                'supportedEfforts',
+                                '已支持的推理强度',
+                                hint: '多个值用逗号分隔。',
+                              ),
+                              _field('reasoningEffort', '推理强度'),
+                            ],
                             const SizedBox(height: 10),
                             DropdownButtonFormField<_Vision>(
                               key: ValueKey(_initial['baseRevision']),

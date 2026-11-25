@@ -3,15 +3,15 @@ import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
 import { Switch } from '@dontskb/ui/kit/switch';
-import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
+import { TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useBlocker } from '@tanstack/react-router';
-import { ArrowLeft, ChevronRight, Eye, EyeOff } from 'lucide-react';
+import { ArrowLeft, ChevronRight } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { confirmAction } from '../../ui/confirm-action';
 import { isImeComposing } from '../../ui/ime';
 import { clearModelIntent, writeModelIntent } from './model-intent-storage';
 import { type ProfileSaveIntent, profileIntentKey, readProfileIntents } from './model-profile-intent';
-import type { ModelProfile, ModelProfileMutation, ModelProfilesApi } from './model-profiles-api';
+import type { AgentModelProvider, ModelProfile, ModelProfileMutation, ModelProfilesApi } from './model-profiles-api';
 import { SettingsGroup, SettingsRow } from './settings-layout';
 
 export function ModelProfileEditor({
@@ -21,8 +21,12 @@ export function ModelProfileEditor({
   onSaved,
   scope,
   recoveryIntent,
+  providers,
+  initialProviderId,
 }: {
   api: ModelProfilesApi;
+  providers: AgentModelProvider[];
+  initialProviderId?: string | undefined;
   profile: ModelProfile | null;
   onClose: () => void;
   onSaved: () => void;
@@ -42,9 +46,11 @@ export function ModelProfileEditor({
   });
   const savedBody = recovered?.body;
   const [name, setName] = useState(savedBody?.name ?? profile?.name ?? '');
-  const [baseUrl, setBaseUrl] = useState(savedBody?.baseUrl ?? profile?.baseUrl ?? '');
+  const [providerId, setProviderId] = useState(
+    savedBody?.providerId ?? profile?.providerId ?? initialProviderId ?? providers[0]?.id ?? '',
+  );
+  const isGemini = providers.find(item => item.id === providerId)?.apiStyle === 'gemini';
   const [modelName, setModelName] = useState(savedBody?.modelName ?? profile?.modelName ?? '');
-  const [key, setKey] = useState('');
   const [enabled, setEnabled] = useState(savedBody?.enabled ?? profile?.enabled ?? true);
   const [summary, setSummary] = useState(savedBody?.reasoningSummary ?? profile?.reasoningSummary ?? false);
   const [effort, setEffort] = useState(savedBody?.reasoningEffort ?? profile?.options.reasoningEffort ?? '');
@@ -63,11 +69,10 @@ export function ModelProfileEditor({
     savedBody?.requestTimeoutSeconds ?? profile?.options.requestTimeoutSeconds ?? 180,
   );
   const [busy, setBusy] = useState(false);
-  const [showKey, setShowKey] = useState(false);
   const [error, setError] = useState<'unknown' | 'conflict' | 'invalid' | 'storage' | null>(
     recovered ? 'unknown' : null,
   );
-  const pending = useRef<ModelProfileMutation | null>(savedBody ? { ...savedBody, apiKey: null } : null);
+  const pending = useRef<ModelProfileMutation | null>(savedBody ?? null);
   const composing = useRef(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -79,9 +84,8 @@ export function ModelProfileEditor({
   const id = useId();
   const dirty =
     name !== (profile?.name ?? '') ||
-    baseUrl !== (profile?.baseUrl ?? '') ||
+    providerId !== (profile?.providerId ?? initialProviderId ?? providers[0]?.id ?? '') ||
     modelName !== (profile?.modelName ?? '') ||
-    !!key ||
     enabled !== (profile?.enabled ?? true) ||
     summary !== (profile?.reasoningSummary ?? false) ||
     effort !== (profile?.options.reasoningEffort ?? '') ||
@@ -96,7 +100,7 @@ export function ModelProfileEditor({
     shouldBlockFn: async () => {
       if (busy) return true;
       if (error === 'unknown') {
-        return !(await confirmAction('操作尚未确认，离开后可恢复并重新输入 Key。', {
+        return !(await confirmAction('操作尚未确认，离开后可恢复。', {
           title: '未确认的模型保存',
           confirmLabel: '仍然离开',
           cancelLabel: '继续等待',
@@ -118,37 +122,37 @@ export function ModelProfileEditor({
   async function save() {
     if (busy || composing.current || error === 'conflict') return;
     const input = pending.current
-      ? { ...pending.current, apiKey: recovered?.requiresKey ? key : (pending.current.apiKey ?? null) }
+      ? pending.current
       : {
           operationId: crypto.randomUUID(),
           baseRevision: profile?.revision ?? 0,
           name,
-          baseUrl,
+          providerId,
           modelName,
-          apiKey: key || null,
           enabled,
-          reasoningSummary: summary,
-          reasoningEffort: effort || null,
+          reasoningSummary: isGemini ? false : summary,
+          reasoningEffort: isGemini ? null : effort || null,
           maxOutputTokens: maxTokens,
           requestTimeoutSeconds: timeout,
-          supportedEfforts: [
-            ...new Set(
-              supportedEfforts
-                .split(',')
-                .map(value => value.trim())
-                .filter(Boolean),
-            ),
-          ],
+          supportedEfforts: isGemini
+            ? []
+            : [
+                ...new Set(
+                  supportedEfforts
+                    .split(',')
+                    .map(value => value.trim())
+                    .filter(Boolean),
+                ),
+              ],
           supportsVision: vision === 'unknown' ? null : vision === 'supported',
         };
-    if (recovered?.requiresKey && !input.apiKey) return;
-    const { apiKey, ...safeBody } = input;
+    const safeBody = input;
     try {
       if (!recovered && readProfileIntents(scope).some(item => item.body.operationId !== input.operationId)) {
         setError('storage');
         return;
       }
-      writeModelIntent(profileIntentKey(scope), input.operationId, { profile, body: safeBody, requiresKey: !!apiKey });
+      writeModelIntent(profileIntentKey(scope), input.operationId, { profile, body: safeBody, requiresKey: false });
     } catch {
       setError('storage');
       return;
@@ -162,7 +166,6 @@ export function ModelProfileEditor({
       if (!mounted.current) return;
       clearModelIntent(profileIntentKey(scope), input.operationId);
       pending.current = null;
-      setKey('');
       onSaved();
     } catch (failure) {
       if (!mounted.current) return;
@@ -208,9 +211,8 @@ export function ModelProfileEditor({
       if (!current || current.archived) throw new Error('profile unavailable');
       setProfile(current);
       setName(current.name);
-      setBaseUrl(current.baseUrl);
+      setProviderId(current.providerId);
       setModelName(current.modelName);
-      setKey('');
       setEnabled(current.enabled);
       setSummary(current.reasoningSummary ?? false);
       setEffort(current.options.reasoningEffort ?? '');
@@ -293,26 +295,33 @@ export function ModelProfileEditor({
               }}
             />
           </SettingsRow>
-          <SettingsRow label="API 基础地址" htmlFor={`${id}-url`} description="填写基础地址，不包含末尾的 /responses。">
-            <Input
-              id={`${id}-url`}
-              type="url"
-              autoCorrect="off"
-              autoCapitalize="none"
-              spellCheck={false}
+          <SettingsRow label="服务商" htmlFor={`${id}-provider`}>
+            <select
+              id={`${id}-provider`}
               required
-              maxLength={2048}
-              value={baseUrl}
-              disabled={inputDisabled}
+              value={providerId}
+              disabled={inputDisabled || !!profile}
               onChange={e => {
                 edit();
-                setBaseUrl(e.target.value);
+                setProviderId(e.target.value);
               }}
-            />
+            >
+              <option value="">选择服务商</option>
+              {providers.map(provider => (
+                <option key={provider.id} value={provider.id}>
+                  {provider.name} · {provider.baseUrl}
+                </option>
+              ))}
+            </select>
           </SettingsRow>
-          <SettingsRow label="模型标识" htmlFor={`${id}-model`}>
+          <SettingsRow
+            label="模型标识"
+            htmlFor={`${id}-model`}
+            {...(isGemini ? { description: '仅允许字母、数字、点、下划线和连字符，不能包含连续的点。' } : {})}
+          >
             <Input
               id={`${id}-model`}
+              pattern={isGemini ? '(?!.*\\.\\.)[A-Za-z0-9._\\-]+' : undefined}
               autoCorrect="off"
               autoCapitalize="none"
               spellCheck={false}
@@ -326,57 +335,6 @@ export function ModelProfileEditor({
               }}
             />
           </SettingsRow>
-          <SettingsRow
-            label="API Key"
-            htmlFor={`${id}-key`}
-            description={
-              recovered?.requiresKey
-                ? '请重新输入原操作使用的 Key，不会保存在本机。'
-                : profile?.hasApiKey
-                  ? '留空保留此配置的 Key。'
-                  : '请填写此配置自己的 Key。'
-            }
-          >
-            <div className="relative flex max-w-[420px] items-center">
-              <Input
-                id={`${id}-key`}
-                type={showKey ? 'text' : 'password'}
-                autoComplete="new-password"
-                autoCorrect="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                className="pr-10"
-                required={!!recovered?.requiresKey || !profile?.hasApiKey}
-                maxLength={4096}
-                value={key}
-                disabled={busy || (inputDisabled && !recovered?.requiresKey)}
-                onChange={e => {
-                  if (!recovered) edit();
-                  setKey(e.target.value);
-                }}
-              />
-              <Tooltip content={showKey ? '隐藏 API Key' : '显示 API Key'}>
-                <button
-                  type="button"
-                  aria-pressed={showKey}
-                  aria-label={showKey ? '隐藏 API Key' : '显示 API Key'}
-                  disabled={busy || (inputDisabled && !recovered?.requiresKey)}
-                  onClick={() => setShowKey(current => !current)}
-                  className="absolute right-1.5 inline-flex size-7 cursor-pointer items-center justify-center rounded-kb-menu-item border-0 bg-transparent text-kb-fg-muted transition-colors hover:bg-kb-hover hover:text-kb-fg focus-visible:ring-[3px] focus-visible:ring-kb-ring focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50"
-                >
-                  {showKey ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
-                </button>
-              </Tooltip>
-            </div>
-          </SettingsRow>
-          <SettingsRow
-            label="API 协议"
-            control={
-              <code className="rounded-kb-menu-item border border-solid border-kb-line bg-kb-sidebar px-2 py-0.5 font-kb-mono text-[11.5px] text-kb-fg">
-                Responses API
-              </code>
-            }
-          />
         </SettingsGroup>
         <details className="group mb-4 rounded-kb-surface border border-solid border-kb-line bg-kb-surface p-3.5">
           <summary className="flex cursor-pointer list-none items-center gap-1.5 text-[13px] font-medium text-kb-fg select-none [&::-webkit-details-marker]:hidden">
@@ -403,35 +361,39 @@ export function ModelProfileEditor({
                   />
                 }
               />
-              <SettingsRow
-                label="显示推理摘要"
-                control={
-                  <Switch
-                    aria-label="显示推理摘要"
-                    checked={summary}
-                    disabled={inputDisabled}
-                    onCheckedChange={value => {
-                      edit();
-                      setSummary(value);
-                    }}
+              {!isGemini && (
+                <>
+                  <SettingsRow
+                    label="显示推理摘要"
+                    control={
+                      <Switch
+                        aria-label="显示推理摘要"
+                        checked={summary}
+                        disabled={inputDisabled}
+                        onCheckedChange={value => {
+                          edit();
+                          setSummary(value);
+                        }}
+                      />
+                    }
                   />
-                }
-              />
-              <SettingsRow
-                label="已支持的推理强度"
-                htmlFor={`${id}-supported`}
-                description="由你依据提供方能力声明，多个值用逗号分隔。"
-              >
-                <Input
-                  id={`${id}-supported`}
-                  value={supportedEfforts}
-                  disabled={inputDisabled}
-                  onChange={e => {
-                    edit();
-                    setSupportedEfforts(e.target.value);
-                  }}
-                />
-              </SettingsRow>
+                  <SettingsRow
+                    label="已支持的推理强度"
+                    htmlFor={`${id}-supported`}
+                    description="由你依据提供方能力声明，多个值用逗号分隔。"
+                  >
+                    <Input
+                      id={`${id}-supported`}
+                      value={supportedEfforts}
+                      disabled={inputDisabled}
+                      onChange={e => {
+                        edit();
+                        setSupportedEfforts(e.target.value);
+                      }}
+                    />
+                  </SettingsRow>
+                </>
+              )}
               <SettingsRow label="图片输入能力" htmlFor={`${id}-vision`} description="未声明时带图请求会等待确认能力。">
                 <Select
                   value={vision}
@@ -472,17 +434,21 @@ export function ModelProfileEditor({
                   </SelectContent>
                 </Select>
               </SettingsRow>
-              <SettingsRow label="推理强度" htmlFor={`${id}-effort`} description="支持状态由服务端验证。">
-                <Input
-                  id={`${id}-effort`}
-                  value={effort}
-                  disabled={inputDisabled}
-                  onChange={e => {
-                    edit();
-                    setEffort(e.target.value);
-                  }}
-                />
-              </SettingsRow>
+              {!isGemini && (
+                <>
+                  <SettingsRow label="推理强度" htmlFor={`${id}-effort`} description="支持状态由服务端验证。">
+                    <Input
+                      id={`${id}-effort`}
+                      value={effort}
+                      disabled={inputDisabled}
+                      onChange={e => {
+                        edit();
+                        setEffort(e.target.value);
+                      }}
+                    />
+                  </SettingsRow>
+                </>
+              )}
               <SettingsRow label="最大输出 token" htmlFor={`${id}-tokens`}>
                 <Input
                   id={`${id}-tokens`}
@@ -535,11 +501,7 @@ export function ModelProfileEditor({
             </Button>
           </div>
         )}
-        <Button
-          type="submit"
-          variant="primary"
-          disabled={busy || error === 'conflict' || (!!recovered?.requiresKey && !key)}
-        >
+        <Button type="submit" variant="primary" disabled={busy || error === 'conflict'}>
           {busy ? '正在保存…' : error === 'unknown' ? '核实并重试' : '保存配置'}
         </Button>
       </form>

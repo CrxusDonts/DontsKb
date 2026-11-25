@@ -122,6 +122,22 @@ async function fixture(page: Page, running = false) {
     const path = new URL(request.url()).pathname;
     const json = (data: unknown) => route.fulfill({ json: { code: 'success', desc: '', data } });
     if (path.endsWith('/execution-items')) return json({ items: [] });
+    if (path.endsWith('/model-providers'))
+      return json({
+        revision: 1,
+        items: [
+          {
+            id: 'provider-a',
+            name: '测试服务商',
+            apiStyle: 'responses',
+            baseUrl: 'https://example.test/v1',
+            hasApiKey: true,
+            revision: 1,
+            useProxy: false,
+            archived: false,
+          },
+        ],
+      });
     if (path.endsWith('/model-profiles'))
       return json({
         revision: 1,
@@ -133,11 +149,10 @@ async function fixture(page: Page, running = false) {
             name: '测试绑定模型',
             revision: 1,
             configurationVersionId: '1',
-            baseUrl: 'https://example.test/v1',
+            providerId: 'provider-a',
             modelName: 'fixture',
             enabled: true,
             archived: false,
-            hasApiKey: true,
             reasoningSummary: false,
             options: { maxOutputTokens: 16384, requestTimeoutSeconds: 180 },
             supportedEfforts: [],
@@ -690,7 +705,13 @@ test('05-04 empty suggestions only fill drafts on the full page and current-docu
       json: {
         code: 'success',
         desc: '',
-        data: { conversation: { id: firstId, title: '05-04 新对话' }, sequence: 0, messages: [], tasks: [], references: [] },
+        data: {
+          conversation: { id: firstId, title: '05-04 新对话' },
+          sequence: 0,
+          messages: [],
+          tasks: [],
+          references: [],
+        },
       },
     }),
   );
@@ -874,7 +895,9 @@ test('05-05 proposal cards: comparison focus, draft adjustment, original approva
   await expect
     .poll(async () => {
       const buttons = await Promise.all(
-        ['确认保存', '让助手调整…', '放弃提案'].map(name => review.getByRole('button', { name, exact: true }).boundingBox()),
+        ['确认保存', '让助手调整…', '放弃提案'].map(name =>
+          review.getByRole('button', { name, exact: true }).boundingBox(),
+        ),
       );
       return Math.max(...buttons.map(box => box!.y)) - Math.min(...buttons.map(box => box!.y));
     })
@@ -926,7 +949,9 @@ test('05-05 proposal cards: comparison focus, draft adjustment, original approva
   await expect
     .poll(async () => {
       const boxes = await Promise.all(
-        ['确认保存', '让助手调整…', '放弃提案'].map(name => review.getByRole('button', { name, exact: true }).boundingBox()),
+        ['确认保存', '让助手调整…', '放弃提案'].map(name =>
+          review.getByRole('button', { name, exact: true }).boundingBox(),
+        ),
       );
       return Math.max(...boxes.map(box => box!.y)) - Math.min(...boxes.map(box => box!.y));
     })

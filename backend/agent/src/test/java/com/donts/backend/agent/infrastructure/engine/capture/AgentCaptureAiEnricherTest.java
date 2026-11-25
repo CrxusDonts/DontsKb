@@ -495,11 +495,9 @@ class AgentCaptureAiEnricherTest {
         .revision(1L)
         .configurationVersionId(VERSION_ID)
         .name("默认模型")
-        .baseUrl(baseUrl)
         .modelName("synthetic-model")
         .enabled(enabled)
         .archived(archived)
-        .hasApiKey(true)
         .reasoningSummary(false)
         .options(ModelExecutionOptions.defaults())
         .supportedEfforts(Set.of())
@@ -509,6 +507,7 @@ class AgentCaptureAiEnricherTest {
 
   private static ModelConfiguration config(String baseUrl, boolean enabled) {
     return ModelConfiguration.builder()
+        .apiStyle("responses")
         .id(VERSION_ID)
         .ownerId(OWNER)
         .revision(1L)
@@ -516,6 +515,7 @@ class AgentCaptureAiEnricherTest {
         .modelName("synthetic-model")
         .enabled(enabled)
         .credential("cipher-text")
+        .credentialBinding(VERSION_ID)
         .reasoningSummary(false)
         .build();
   }

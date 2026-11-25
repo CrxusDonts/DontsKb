@@ -8,7 +8,12 @@ import java.util.UUID;
 final class PersonalModelFixture {
   private PersonalModelFixture() {}
 
-  static void select(ModelProfiles profiles, String owner) {
+  static void select(
+      com.donts.backend.agent.application.model.ModelProviders providers,
+      ModelProfiles profiles,
+      String owner) {
+    var provider =
+        createProvider(providers, owner, "https://provider.example/v1", "synthetic-test-only");
     var profile =
         profiles.create(
             owner,
@@ -16,9 +21,8 @@ final class PersonalModelFixture {
                 .operationId(UUID.randomUUID().toString())
                 .baseRevision(0L)
                 .name("隔离模型")
-                .baseUrl("https://provider.example/v1")
+                .providerId(provider.id())
                 .modelName("synthetic")
-                .apiKey("synthetic-test-only")
                 .enabled(true)
                 .build());
     long revision = profiles.list(owner, null, 1).revision();
@@ -33,5 +37,27 @@ final class PersonalModelFixture {
                 profile.configurationVersionId(),
                 profile.revision(),
                 revision)));
+  }
+
+  static ModelProviderView createProvider(
+      com.donts.backend.agent.application.model.ModelProviders providers,
+      String owner,
+      String url,
+      String key) {
+    try {
+      return providers.create(
+          SandboxDatabase.liveSession(owner),
+          ModelProviderCommand.builder()
+              .operationId(UUID.randomUUID().toString())
+              .baseRevision(0L)
+              .name("测试服务商")
+              .apiStyle("responses")
+              .baseUrl(url)
+              .apiKey(key)
+              .useProxy(false)
+              .build());
+    } catch (Exception failure) {
+      throw new IllegalStateException(failure);
+    }
   }
 }

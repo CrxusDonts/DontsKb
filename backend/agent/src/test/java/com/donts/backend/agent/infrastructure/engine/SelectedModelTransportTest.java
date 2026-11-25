@@ -77,6 +77,7 @@ class SelectedModelTransportTest {
       String endpoint = "http://127.0.0.1:" + server.getAddress().getPort();
       var ca =
           ModelConfiguration.builder()
+              .apiStyle("responses")
               .id("va")
               .ownerId("owner")
               .modelName("model-a")
@@ -86,6 +87,7 @@ class SelectedModelTransportTest {
               .build();
       var cb =
           ModelConfiguration.builder()
+              .apiStyle("responses")
               .id("vb")
               .ownerId("owner")
               .modelName("model-b")
@@ -225,6 +227,7 @@ class SelectedModelTransportTest {
       var settings = mock(ModelVersions.class);
       var config =
           ModelConfiguration.builder()
+              .apiStyle("responses")
               .id("version")
               .ownerId("owner")
               .modelName("model-test")
@@ -346,6 +349,7 @@ class SelectedModelTransportTest {
       var settings = mock(ModelVersions.class);
       var config =
           ModelConfiguration.builder()
+              .apiStyle("responses")
               .id("version")
               .ownerId("owner")
               .modelName("custom-unknown-model")
@@ -457,6 +461,7 @@ class SelectedModelTransportTest {
       var settings = mock(ModelVersions.class);
       var config =
           ModelConfiguration.builder()
+              .apiStyle("responses")
               .id("va")
               .ownerId("owner")
               .modelName("model-a")
@@ -532,6 +537,7 @@ class SelectedModelTransportTest {
       var settings = mock(ModelVersions.class);
       var config =
           ModelConfiguration.builder()
+              .apiStyle("responses")
               .id("v")
               .ownerId("owner")
               .modelName("fixture")
@@ -659,6 +665,7 @@ class SelectedModelTransportTest {
       var settings = mock(ModelVersions.class);
       var config =
           ModelConfiguration.builder()
+              .apiStyle("responses")
               .id("v")
               .ownerId("owner")
               .modelName("model-a")

@@ -4,15 +4,18 @@ import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useQueryClient } from '@tanstack/react-query';
-import { Cpu, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { queryKeys } from '../../app/query-keys';
 import { isImeComposing } from '../../ui/ime';
 import { SettingsListSkeleton } from '../../ui/settings-list-skeleton';
 import { clearModelIntent, listModelIntents, writeModelIntent } from './model-intent-storage';
 import { ModelProfileEditor } from './model-profile-editor';
+import { ModelProviderEditor, readProviderIntents, type ProviderIntent } from './model-provider-editor';
+import { readAllModelCatalog } from './model-catalog-snapshot';
 import { type ProfileSaveIntent, readProfileIntents } from './model-profile-intent';
 import type {
+  AgentModelProvider,
   ModelArchiveMutation,
   ModelCatalog,
   ModelDefaultMutation,
@@ -23,17 +26,10 @@ import type {
 } from './model-profiles-api';
 import { SettingsGroup, SettingsRow } from './settings-layout';
 
-function safeHost(baseUrl: string): string {
-  try {
-    return new URL(baseUrl).host || baseUrl;
-  } catch {
-    return baseUrl;
-  }
-}
-
 type Intent =
   | { kind: 'default'; body: ModelDefaultMutation }
   | { kind: 'archive'; id: string; body: ModelArchiveMutation }
+  | { kind: 'provider-archive'; id: string; body: ModelArchiveMutation }
   | { kind: 'update'; id: string; body: ModelProfileMutation };
 export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfilesApi; scope?: string }) {
   const intentKey = `dontskb:model-profiles-intent:v1:${scope}`;
@@ -42,17 +38,21 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
       const value = listModelIntents(intentKey)[0] as Intent | null;
       if (
         !value ||
-        !['default', 'archive', 'update'].includes(value.kind) ||
+        !['default', 'archive', 'provider-archive', 'update'].includes(value.kind) ||
         !/^[0-9a-f-]{36}$/i.test(value.body.operationId)
       )
         return null;
-      if (value.kind === 'update' && value.body.apiKey != null) return null;
       return value;
     } catch {
       return null;
     }
   };
   const cache = useQueryClient();
+  const [providers, setProviders] = useState<AgentModelProvider[]>([]);
+  const [providerRecovery, setProviderRecovery] = useState<ProviderIntent | null>(null);
+  const providerRecoveries = readProviderIntents(scope);
+  const [providerEditor, setProviderEditor] = useState<AgentModelProvider | 'new' | null>(null);
+  const [providerForModel, setProviderForModel] = useState<string>();
   const [catalog, setCatalog] = useState<ModelCatalog | null>(null);
   const [editor, setEditor] = useState<ModelProfile | 'new' | null>(null);
   const [, setRecoveryVersion] = useState(0);
@@ -93,33 +93,21 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
     window.addEventListener('storage', changed);
     return () => window.removeEventListener('storage', changed);
   }, [scope, busy]);
-  const load = useCallback(
-    async (cursor?: string) => {
-      const current = ++request.current;
-      setBusy(true);
-      if (!pending) setError(null);
-      try {
-        const page = await api.list(cursor);
-        if (!mounted.current || current !== request.current) return;
-        if (
-          cursor &&
-          catalog &&
-          (page.revision !== catalog.revision ||
-            page.defaultSource !== catalog.defaultSource ||
-            page.defaultProfileId !== catalog.defaultProfileId)
-        ) {
-          setError('模型目录已变化，请重新读取。');
-          return;
-        }
-        setCatalog(cursor && catalog ? { ...page, items: [...catalog.items, ...page.items] } : page);
-      } catch {
-        if (mounted.current && current === request.current) setError('无法读取模型目录，请重试。');
-      } finally {
-        if (mounted.current && current === request.current) setBusy(false);
-      }
-    },
-    [api, catalog, pending],
-  );
+  const load = useCallback(async () => {
+    const current = ++request.current;
+    setBusy(true);
+    if (!pending) setError(null);
+    try {
+      const { providers: freshProviders, ...page } = await readAllModelCatalog(api);
+      if (!mounted.current || current !== request.current) return;
+      setProviders(freshProviders.filter(item => !item.archived));
+      setCatalog(page);
+    } catch {
+      if (mounted.current && current === request.current) setError('无法读取模型目录，请重试。');
+    } finally {
+      if (mounted.current && current === request.current) setBusy(false);
+    }
+  }, [api, pending]);
   useEffect(() => {
     void load();
   }, [api]);
@@ -156,6 +144,7 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
     try {
       if (intent.kind === 'default') await api.selectDefault(intent.body);
       else if (intent.kind === 'archive') await api.archive(intent.id, intent.body);
+      else if (intent.kind === 'provider-archive') await api.archiveProvider(intent.id, intent.body);
       else await api.update(intent.id, intent.body);
       if (!mounted.current) return;
       clearModelIntent(intentKey, intent.body.operationId);
@@ -181,17 +170,40 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
       } else if (failure instanceof BackendApiError && failure.status >= 400 && failure.status < 500) {
         clearModelIntent(intentKey, intent.body.operationId);
         setPending(readIntent());
-        setError('操作未保存，请检查模型状态。');
+        setError(
+          intent.kind === 'provider-archive' ? '无法移除服务商，请先移除其所有模型。' : '操作未保存，请检查模型状态。',
+        );
       } else setError('操作结果尚未确认，重试将沿用同一操作。');
     } finally {
       if (mounted.current) setBusy(false);
     }
   }
+  if (providerEditor)
+    return (
+      <ModelProviderEditor
+        api={api}
+        scope={scope}
+        recovery={providerRecovery}
+        provider={providerEditor === 'new' ? null : providerEditor}
+        onClose={() => {
+          setProviderEditor(null);
+          setProviderRecovery(null);
+        }}
+        onSaved={() => {
+          setProviderEditor(null);
+          setProviderRecovery(null);
+          void load();
+          void cache.invalidateQueries({ queryKey: queryKeys.personalAgent.root });
+        }}
+      />
+    );
   if (editor)
     return (
       <ModelProfileEditor
         key={editor === 'new' ? 'new' : editor.id}
         api={api}
+        providers={providers}
+        initialProviderId={providerForModel}
         profile={editor === 'new' ? null : editor}
         scope={scope}
         recoveryIntent={selectedRecovery}
@@ -256,18 +268,24 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
             </Button>
           </div>
         ))}
+        {providerRecoveries.map(item => (
+          <div key={item.body.operationId} role="status" className="mb-4 flex items-center gap-2 text-sm">
+            有未确认的服务商保存：{item.body.name}。
+            <Button
+              size="sm"
+              onClick={() => {
+                setProviderRecovery(item);
+                setProviderEditor(item.provider ?? 'new');
+              }}
+            >
+              恢复服务商保存
+            </Button>
+          </div>
+        ))}
         <SettingsGroup
           title="默认模型"
           icon={<Sparkles size={15} />}
           description="只影响新会话；已有会话保留自己的选择。"
-          actions={
-            catalog.items.length > 0 ? (
-              <Button variant="primary" size="sm" disabled={busy || !!pending} onClick={() => setEditor('new')}>
-                <Plus size={15} aria-hidden="true" />
-                添加模型
-              </Button>
-            ) : undefined
-          }
         >
           <SettingsRow
             label={currentDefault}
@@ -281,125 +299,171 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
             control={defaultProfile ? <Badge tone="primary">默认</Badge> : undefined}
           />
         </SettingsGroup>
-        <SettingsGroup
-          title="已保存模型"
-          icon={<Cpu size={15} />}
-          description="保存配置与选择默认模型分别进行，可按任务随时切换或暂停。"
-          badge={catalog.items.length > 0 ? <Badge tone="neutral">{catalog.items.length} 个配置</Badge> : undefined}
-        >
-          {catalog.items.length ? (
-            catalog.items.map(profile => {
-              const hasProfileRecovery = recoveries.some(item => item.profile?.id === profile.id);
-              const rowDisabled = busy || !!pending || hasProfileRecovery;
-              const isDefault = catalog.defaultProfileId === profile.id && catalog.defaultSource === 'personal';
-              return (
-                <SettingsRow
-                  key={profile.id}
-                  label={profile.name}
-                  description={`${profile.modelName} · ${safeHost(profile.baseUrl)}${profile.enabled ? '' : ' · 已暂停'}${isDefault ? ' · 默认' : ''}`}
-                  control={
-                    <div className="flex flex-wrap items-center gap-1">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={rowDisabled}
-                        onClick={() =>
-                          void execute({
-                            kind: 'update',
-                            id: profile.id,
-                            body: {
-                              operationId: crypto.randomUUID(),
-                              baseRevision: profile.revision,
-                              name: profile.name,
-                              baseUrl: profile.baseUrl,
-                              modelName: profile.modelName,
-                              apiKey: null,
-                              enabled: !profile.enabled,
-                              reasoningSummary: profile.reasoningSummary,
-                              reasoningEffort: profile.options.reasoningEffort ?? null,
-                              maxOutputTokens: profile.options.maxOutputTokens,
-                              requestTimeoutSeconds: profile.options.requestTimeoutSeconds,
-                              supportedEfforts: profile.supportedEfforts,
-                              supportsVision: profile.supportsVision ?? null,
-                            },
-                          })
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <div>
+            <h2 className="m-0 text-sm font-semibold">服务商</h2>
+            <p className="mt-1 mb-0 text-xs text-kb-fg-muted">每个服务商共用连接信息，可添加多个模型。</p>
+          </div>
+          <Button size="sm" variant="primary" onClick={() => setProviderEditor('new')}>
+            添加服务商
+          </Button>
+        </div>
+        {providers.length ? (
+          providers.map(provider => {
+            const models = catalog.items.filter(profile => profile.providerId === provider.id);
+            return (
+              <SettingsGroup
+                key={provider.id}
+                title={`${provider.name} · ${provider.baseUrl}`}
+                description={`${provider.apiStyle === 'gemini' ? 'Gemini' : 'Responses'}${provider.useProxy ? ' · 出站代理' : ''}`}
+                badge={<Badge tone="neutral">{models.length} 个模型</Badge>}
+                actions={
+                  <>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={busy || !!pending}
+                      onClick={() => {
+                        setProviderForModel(provider.id);
+                        setEditor('new');
+                      }}
+                    >
+                      <Plus size={15} aria-hidden="true" />
+                      添加模型
+                    </Button>
+                    <IconButton
+                      label={`编辑服务商 ${provider.name}`}
+                      size="sm"
+                      icon={<Pencil aria-hidden="true" />}
+                      onClick={() => setProviderEditor(provider)}
+                    />
+                    <IconButton
+                      label={`移除服务商 ${provider.name}`}
+                      size="sm"
+                      icon={<Trash2 aria-hidden="true" />}
+                      disabled={busy || !!pending}
+                      onClick={() => {
+                        if (!window.confirm(`归档服务商“${provider.name}”？请先移除其所有模型。`)) return;
+                        void execute({
+                          kind: 'provider-archive',
+                          id: provider.id,
+                          body: {
+                            operationId: crypto.randomUUID(),
+                            baseRevision: provider.revision,
+                            catalogRevision: catalog.revision,
+                            replacement: null,
+                          },
+                        });
+                      }}
+                    />
+                  </>
+                }
+              >
+                {models.length ? (
+                  models.map(profile => {
+                    const hasProfileRecovery = recoveries.some(item => item.profile?.id === profile.id);
+                    const rowDisabled = busy || !!pending || hasProfileRecovery;
+                    const isDefault = catalog.defaultProfileId === profile.id && catalog.defaultSource === 'personal';
+                    return (
+                      <SettingsRow
+                        key={profile.id}
+                        label={profile.name}
+                        description={`${profile.modelName} · ${provider.name}${profile.enabled ? '' : ' · 已暂停'}${isDefault ? ' · 默认' : ''}`}
+                        control={
+                          <div className="flex flex-wrap items-center gap-1">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              disabled={rowDisabled}
+                              onClick={() =>
+                                void execute({
+                                  kind: 'update',
+                                  id: profile.id,
+                                  body: {
+                                    operationId: crypto.randomUUID(),
+                                    baseRevision: profile.revision,
+                                    name: profile.name,
+                                    providerId: profile.providerId,
+                                    modelName: profile.modelName,
+                                    enabled: !profile.enabled,
+                                    reasoningSummary: provider.apiStyle === 'gemini' ? false : profile.reasoningSummary,
+                                    reasoningEffort:
+                                      provider.apiStyle === 'gemini' ? null : (profile.options.reasoningEffort ?? null),
+                                    maxOutputTokens: profile.options.maxOutputTokens,
+                                    requestTimeoutSeconds: profile.options.requestTimeoutSeconds,
+                                    supportedEfforts: provider.apiStyle === 'gemini' ? [] : profile.supportedEfforts,
+                                    supportsVision: profile.supportsVision ?? null,
+                                  },
+                                })
+                              }
+                            >
+                              {profile.enabled ? '暂停新任务' : '恢复新任务'}
+                            </Button>
+                            {profile.enabled && !isDefault && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={rowDisabled}
+                                onClick={() =>
+                                  void execute({
+                                    kind: 'default',
+                                    body: {
+                                      operationId: crypto.randomUUID(),
+                                      catalogRevision: catalog.revision,
+                                      selection: selection(profile),
+                                    },
+                                  })
+                                }
+                              >
+                                设为默认
+                              </Button>
+                            )}
+                            <Tooltip content="编辑">
+                              <IconButton
+                                label="编辑"
+                                size="sm"
+                                icon={<Pencil aria-hidden="true" />}
+                                disabled={rowDisabled}
+                                onClick={() => setEditor(profile)}
+                              />
+                            </Tooltip>
+                            <Tooltip content="移除">
+                              <IconButton
+                                label="移除"
+                                size="sm"
+                                className="text-kb-danger hover:bg-kb-danger-tint hover:text-kb-danger"
+                                icon={<Trash2 aria-hidden="true" />}
+                                disabled={rowDisabled}
+                                onClick={() => {
+                                  setArchive(profile);
+                                  setReplacement('');
+                                }}
+                              />
+                            </Tooltip>
+                          </div>
                         }
                       >
-                        {profile.enabled ? '暂停新任务' : '恢复新任务'}
-                      </Button>
-                      {profile.enabled && !isDefault && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          disabled={rowDisabled}
-                          onClick={() =>
-                            void execute({
-                              kind: 'default',
-                              body: {
-                                operationId: crypto.randomUUID(),
-                                catalogRevision: catalog.revision,
-                                selection: selection(profile),
-                              },
-                            })
-                          }
-                        >
-                          设为默认
-                        </Button>
-                      )}
-                      <Tooltip content="编辑">
-                        <IconButton
-                          label="编辑"
-                          size="sm"
-                          icon={<Pencil aria-hidden="true" />}
-                          disabled={rowDisabled}
-                          onClick={() => setEditor(profile)}
-                        />
-                      </Tooltip>
-                      <Tooltip content="移除">
-                        <IconButton
-                          label="移除"
-                          size="sm"
-                          className="text-kb-danger hover:bg-kb-danger-tint hover:text-kb-danger"
-                          icon={<Trash2 aria-hidden="true" />}
-                          disabled={rowDisabled}
-                          onClick={() => {
-                            setArchive(profile);
-                            setReplacement('');
-                          }}
-                        />
-                      </Tooltip>
-                    </div>
-                  }
-                >
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Badge tone={isDefault ? 'primary' : profile.enabled ? 'success' : 'warning'}>
-                      {isDefault ? '默认' : profile.enabled ? '已启用' : '已暂停'}
-                    </Badge>
-                    {profile.supportsVision === true && <Badge tone="neutral">支持图片</Badge>}
-                    {profile.reasoningSummary && <Badge tone="neutral">推理摘要</Badge>}
-                    {profile.options.reasoningEffort && (
-                      <Badge tone="neutral">推理 {profile.options.reasoningEffort}</Badge>
-                    )}
-                  </div>
-                </SettingsRow>
-              );
-            })
-          ) : (
-            <SettingsRow
-              label="还没有保存的模型"
-              description="添加模型后可选择用于新会话。"
-              control={
-                <Button variant="primary" size="sm" disabled={busy || !!pending} onClick={() => setEditor('new')}>
-                  添加模型
-                </Button>
-              }
-            />
-          )}
-        </SettingsGroup>
-        {catalog.nextCursor && (
-          <Button size="sm" disabled={busy || !!pending} onClick={() => void load(catalog.nextCursor ?? undefined)}>
-            加载更多
-          </Button>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge tone={isDefault ? 'primary' : profile.enabled ? 'success' : 'warning'}>
+                            {isDefault ? '默认' : profile.enabled ? '已启用' : '已暂停'}
+                          </Badge>
+                          {profile.supportsVision === true && <Badge tone="neutral">支持图片</Badge>}
+                          {profile.reasoningSummary && <Badge tone="neutral">推理摘要</Badge>}
+                          {profile.options.reasoningEffort && (
+                            <Badge tone="neutral">推理 {profile.options.reasoningEffort}</Badge>
+                          )}
+                        </div>
+                      </SettingsRow>
+                    );
+                  })
+                ) : (
+                  <SettingsRow label="还没有保存的模型" description="添加模型后可选择用于新会话。" />
+                )}
+              </SettingsGroup>
+            );
+          })
+        ) : (
+          <p className="text-sm text-kb-fg-muted">还没有服务商，请先添加服务商。</p>
         )}
         {archive && (
           <section
@@ -440,7 +504,8 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
                   >
                     {options.map(item => (
                       <SelectItem value={item.id} key={item.id}>
-                        {item.name}
+                        {item.name} · {item.modelName} ·{' '}
+                        {providers.find(provider => provider.id === item.providerId)?.name ?? '未知服务商'}
                       </SelectItem>
                     ))}
                   </SelectContent>

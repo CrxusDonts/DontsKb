@@ -90,6 +90,7 @@ class ResponsesNativeStreamingTest {
     server.start();
     var configuration =
         com.donts.backend.agent.application.model.dto.ModelConfiguration.builder()
+            .apiStyle("responses")
             .id("fixture-version")
             .ownerId("owner")
             .revision(1)

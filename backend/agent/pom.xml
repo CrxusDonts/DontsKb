@@ -10,6 +10,14 @@
   <artifactId>agent</artifactId>
   <dependencies>
     <dependency>
+      <groupId>io.agentscope</groupId>
+      <artifactId>agentscope-extensions-model-gemini</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.google.genai</groupId>
+      <artifactId>google-genai</artifactId>
+    </dependency>
+    <dependency>
       <groupId>org.commonmark</groupId>
       <artifactId>commonmark</artifactId>
     </dependency>

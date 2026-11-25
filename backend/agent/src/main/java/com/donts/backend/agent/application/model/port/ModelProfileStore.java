@@ -7,6 +7,27 @@ import java.util.Optional;
 public interface ModelProfileStore {
   long lock(String owner);
 
+  Optional<ModelProviderRecord> provider(String owner, String id);
+
+  List<ModelProviderRecord> providers(String owner);
+
+  List<ModelProfileView> providerProfiles(String owner, String provider);
+
+  void insertProvider(ModelProviderRecord provider);
+
+  void updateProvider(ModelProviderRecord provider);
+
+  void updateProviderHead(ModelProviderRecord provider);
+
+  void advance(String owner, long revision);
+
+  Optional<String> providerOperationHash(String owner, String operation);
+
+  Optional<ModelProviderView> providerOperationReceipt(String owner, String operation);
+
+  void recordProviderOperation(
+      String owner, String operation, String hash, ModelProviderView receipt);
+
   int activeCount(String owner);
 
   ModelCatalogHead head(String owner);

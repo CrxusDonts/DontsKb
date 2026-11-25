@@ -55,6 +55,7 @@ class WorkspaceSettingsApi extends FakeSettingsApi {
   }) async {
     requests.add(path);
     return switch (path) {
+      '/api/v1/agent/model-providers' => {'revision': 1, 'items': []},
       '/api/v1/agent/model-profiles' => {
         'revision': 1,
         'defaultSource': null,
@@ -264,7 +265,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('settings-nav-models')));
     await tester.pumpAndSettle();
-    expect(find.text('添加模型'), findsOneWidget);
+    expect(find.text('添加服务商'), findsOneWidget);
     expect(find.byType(Dialog), findsNothing);
     await tester.tap(find.byKey(const ValueKey('settings-nav-agent')));
     await tester.pumpAndSettle();
@@ -421,7 +422,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('模型服务').last);
       await tester.pumpAndSettle();
-      expect(find.text('添加模型'), findsOneWidget);
+      expect(find.text('添加服务商'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

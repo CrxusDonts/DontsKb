@@ -30,6 +30,9 @@ import org.springframework.test.context.*;
     properties = {"backend.agent.worker-enabled=false", "backend.asset.enabled=true"})
 @EnabledIfEnvironmentVariable(named = "TEST_REAL_E2B", matches = "true")
 class SandboxRecoveryE2bTest {
+  @org.springframework.beans.factory.annotation.Autowired
+  com.donts.backend.agent.application.model.ModelProviders modelProviders;
+
   @Autowired TaskStore tasks;
   @Autowired ConversationStore conversations;
   @Autowired com.donts.backend.agent.application.model.ModelProfiles profiles;
@@ -63,7 +66,7 @@ class SandboxRecoveryE2bTest {
                 "sandbox-recovery-" + UUID.randomUUID().toString().substring(0, 8),
                 "isolated-sandbox-password")
             .id();
-    PersonalModelFixture.select(profiles, owner);
+    PersonalModelFixture.select(modelProviders, profiles, owner);
     var session = SandboxDatabase.liveSession(owner);
     var service =
         com.donts.backend.agent.application.serviceconfig.dto.ToolServiceSettingsCommand.builder()

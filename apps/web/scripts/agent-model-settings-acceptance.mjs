@@ -96,13 +96,18 @@ try {
     await readFile(join(evidence, 'model-settings-report.json'), 'utf8'),
   ).syntheticProviderOrigin;
   assert.equal(new URL(provider).hostname, '127.0.0.1');
-  const add = page.getByRole('button', { name: '添加模型', exact: true });
+  await page.getByRole('button', { name: '添加服务商', exact: true }).click();
+  await page.getByLabel('名称', { exact: true }).fill('ui-provider');
+  await page.getByLabel('API 基础地址', { exact: true }).fill(provider);
+  await page.getByLabel('API Key', { exact: true }).fill('synthetic-ui-key');
+  await page.getByRole('button', { name: '保存服务商', exact: true }).click();
+  const savedModels = page.getByRole('group', { name: `ui-provider · ${provider}`, exact: true });
+  await expect(savedModels).toBeVisible();
+  const add = savedModels.getByRole('button', { name: '添加模型', exact: true });
   await expect(add).toBeEnabled();
   const fillProfile = async name => {
     await page.getByLabel('名称', { exact: true }).fill(name);
-    await page.getByLabel('API 基础地址', { exact: true }).fill(provider);
     await page.getByLabel('模型标识', { exact: true }).fill(name);
-    await page.getByLabel('API Key', { exact: true }).fill('synthetic-ui-key');
   };
   await add.click();
   await fillProfile('ui-profile-a');
@@ -127,15 +132,12 @@ try {
   await page.reload();
   await page.getByRole('button', { name: '恢复未确认保存' }).click();
   await expect(page.getByLabel('名称', { exact: true })).toHaveValue('ui-profile-b');
-  await expect(page.getByRole('button', { name: '核实并重试', exact: true })).toBeDisabled();
-  await page.getByLabel('API Key', { exact: true }).fill('synthetic-ui-key');
   await page.getByRole('button', { name: '核实并重试', exact: true }).click();
   await expect(add).toBeEnabled();
   writes.push(...(await page.evaluate(() => window.__profileWrites)));
   const bWrites = writes.filter(write => write.name === 'ui-profile-b');
   assert.equal(bWrites.length, 2);
   assert.equal(bWrites[0].operationId, bWrites[1].operationId);
-  const savedModels = page.getByRole('group', { name: '已保存模型', exact: true });
   const bRow = savedModels.getByText('ui-profile-b', { exact: true }).locator('..').locator('..');
   await bRow.getByRole('button', { name: '设为默认', exact: true }).click();
   await expect(bRow.getByText(/· 默认/)).toBeVisible();
@@ -154,18 +156,17 @@ try {
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
   await bRow.getByRole('button', { name: '编辑', exact: true }).click();
-  await expect(page.getByLabel('API Key', { exact: true })).toHaveValue('');
   const saved = page.waitForRequest(
     request => request.method() === 'PUT' && /\/model-profiles\/[^/]+$/.test(new URL(request.url()).pathname),
   );
   await page.getByLabel('名称', { exact: true }).fill('ui-profile-b-edited');
   await page.getByRole('button', { name: '保存配置', exact: true }).click();
-  assert.equal((await saved).postDataJSON().apiKey, null);
+  assert.equal('apiKey' in (await saved).postDataJSON(), false);
   await expect(add).toBeEnabled();
   const editedRow = savedModels.getByText('ui-profile-b-edited', { exact: true }).locator('..').locator('..');
   await editedRow.getByRole('button', { name: '编辑', exact: true }).click();
   await page.getByLabel('模型标识', { exact: true }).fill('local-unsaved-model');
-  await page.getByLabel('API Key', { exact: true }).fill('ui-unsaved-private-key');
+  let editedProfileId;
   const secondContext = await browser.newContext();
   try {
     const secondPage = await secondContext.newPage();
@@ -173,6 +174,7 @@ try {
     const catalog = await call(secondPage, 'model-profiles');
     const profile = catalog.items.find(item => item.name === 'ui-profile-b-edited');
     assert.ok(profile && !('apiKey' in profile) && !('credential' in profile));
+    editedProfileId = profile.id;
     await call(
       secondPage,
       `model-profiles/${profile.id}`,
@@ -180,9 +182,8 @@ try {
         operationId: crypto.randomUUID(),
         baseRevision: profile.revision,
         name: profile.name,
-        baseUrl: profile.baseUrl,
+        providerId: profile.providerId,
         modelName: 'ui-remote',
-        apiKey: null,
         enabled: profile.enabled,
         reasoningSummary: profile.reasoningSummary,
         reasoningEffort: profile.options.reasoningEffort,
@@ -204,12 +205,10 @@ try {
   await page.getByRole('button', { name: '重新加载当前配置', exact: true }).click();
   await expect(page.getByRole('alert').filter({ hasText: '读取失败' })).toBeVisible();
   await expect(page.getByLabel('模型标识', { exact: true })).toHaveValue('local-unsaved-model');
-  await expect(page.getByLabel('API Key', { exact: true })).toHaveValue('ui-unsaved-private-key');
   await page.screenshot({ path: join(screenshots, 'model-settings-reload-offline.png'), animations: 'disabled' });
   await context.setOffline(false);
   await page.getByRole('button', { name: '重新加载当前配置', exact: true }).click();
   await expect(page.getByLabel('模型标识', { exact: true })).toHaveValue('ui-remote');
-  await expect(page.getByLabel('API Key', { exact: true })).toHaveValue('');
   await page.goto(origin + '/agent');
   await page
     .getByRole('navigation', { name: 'Agent 会话' })
@@ -219,25 +218,36 @@ try {
   await page.getByRole('textbox', { name: '给 Agent 发送消息' }).fill('MODEL_SETTINGS_UI: 请简短回答。');
   const sent = page.waitForResponse(
     response =>
-      response.request().method() === 'POST' && /\/conversations\/[^/]+\/messages$/.test(new URL(response.url()).pathname),
+      response.request().method() === 'POST' &&
+      /\/conversations\/[^/]+\/messages$/.test(new URL(response.url()).pathname),
   );
   await page.getByRole('button', { name: '发送', exact: true }).click();
-  const task = (await (await sent).json()).data.task;
-  await expect(page.getByRole('log').locator(`[data-row-key="${task.id}"]`)).toHaveAttribute(
-    'data-state',
-    'completed',
-    { timeout: 45000 },
-  );
-  const catalog = await call(page, 'model-profiles');
-  const model = catalog.items.find(item => item.modelName === 'ui-remote');
-  assert.ok(model);
-  assert.equal(task.modelId, model.id);
+  const accepted = (await (await sent).json()).data;
   await expect.poll(() => new URL(page.url()).searchParams.get('c')).toBeTruthy();
   const conversation = new URL(page.url()).searchParams.get('c');
+  if (accepted.task) {
+    assert.equal(accepted.task.modelId, editedProfileId);
+    await expect(page.getByRole('log').locator(`[data-row-key="${accepted.task.id}"]`)).toHaveAttribute(
+      'data-state',
+      'completed',
+      { timeout: 45000 },
+    );
+  } else {
+    assert.ok(accepted.assistantMessage, 'Expected a direct assistant response');
+    assert.equal(accepted.assistantMessage.usage?.modelId, editedProfileId);
+  }
   const snapshot = await call(page, `conversations/${conversation}/snapshot`);
+  if (accepted.task) {
+    assert.equal(snapshot.tasks.find(task => task.id === accepted.task.id)?.modelId, editedProfileId);
+  } else {
+    assert.equal(
+      snapshot.messages.find(message => message.id === accepted.assistantMessage.id)?.usage?.modelId,
+      editedProfileId,
+    );
+  }
   assert.ok(!JSON.stringify(snapshot).includes('synthetic-ui-key'));
   checks.push(
-    'real settings save clears password and has no secret response; light/dark narrow screen; concurrent CAS and failed offline reload retain draft/key until a successful explicit reload; next actual Responses task uses saved owner model',
+    'provider and model save; lost-response replay preserves operation ID; key absent from local storage and task snapshot; light/dark narrow screen; concurrent update and offline reload preserve model draft until successful reload; next synthetic Responses task uses selected model',
   );
   assert.deepEqual(errors, []);
   await writeFile(

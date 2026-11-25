@@ -4,7 +4,6 @@ import com.donts.backend.agent.application.model.dto.*;
 import com.donts.backend.agent.application.model.port.*;
 import com.donts.backend.common.error.*;
 import com.donts.backend.common.json.JsonUtils;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.util.*;
@@ -97,6 +96,9 @@ public class ModelProfiles {
     }
     String hash = hash(owner + ":" + operation + ":" + JsonUtils.toCanonicalJson(command));
     long catalogRevision = store.lock(owner);
+    if (store.providerOperationHash(owner, operation).isPresent()) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
     Optional<ModelProfileReceipt> previous = store.operation(owner, operation);
     if (previous.isPresent()) {
       if (!previous.get().requestHash().equals(hash)) {
@@ -105,7 +107,7 @@ public class ModelProfiles {
       return previous.get().result();
     }
     validate(command);
-    if (command.baseRevision() != 0 || command.apiKey() == null) {
+    if (command.baseRevision() != 0) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     if (store.activeCount(owner) >= 50) {
@@ -114,6 +116,8 @@ public class ModelProfiles {
     if (!credentials.available()) {
       throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
     }
+    ModelProviderRecord provider = requireProvider(owner, command.providerId());
+    validateProviderOptions(provider, command);
     String profileId = UUID.randomUUID().toString();
     String versionId = UUID.randomUUID().toString();
     long revision = store.nextConfigurationRevision(owner);
@@ -123,11 +127,13 @@ public class ModelProfiles {
             .id(versionId)
             .ownerId(owner)
             .revision(revision)
-            .baseUrl(command.baseUrl().strip().replaceAll("/+$", ""))
+            .baseUrl(provider.baseUrl())
             .modelName(command.modelName().strip())
             .enabled(command.enabled())
             .reasoningSummary(Boolean.TRUE.equals(command.reasoningSummary()))
-            .credential(credentials.encrypt(owner, versionId, command.apiKey()))
+            .providerVersionId(provider.currentVersionId())
+            .apiStyle(provider.apiStyle())
+            .useProxy(provider.useProxy())
             .build();
     ModelProfileView profile =
         ModelProfileView.builder()
@@ -135,11 +141,10 @@ public class ModelProfiles {
             .revision(1)
             .configurationVersionId(versionId)
             .name(command.name().strip())
-            .baseUrl(configuration.baseUrl())
+            .providerId(provider.id())
             .modelName(configuration.modelName())
             .enabled(configuration.enabled())
             .archived(false)
-            .hasApiKey(true)
             .reasoningSummary(configuration.reasoningSummary())
             .options(options)
             .supportedEfforts(command.supportedEfforts())
@@ -212,6 +217,9 @@ public class ModelProfiles {
                 + ":"
                 + JsonUtils.toCanonicalJson(command));
     long catalogRevision = store.lock(owner);
+    if (store.providerOperationHash(owner, operation).isPresent()) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
     Optional<ModelProfileReceipt> replay = store.operation(owner, operation);
     if (replay.isPresent()) {
       if (!replay.get().requestHash().equals(fingerprint)) {
@@ -228,25 +236,24 @@ public class ModelProfiles {
     if (!credentials.available()) {
       throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
     }
-    String key = command.apiKey();
-    if (key == null) {
-      ModelConfiguration old =
-          store
-              .configuration(owner, previous.configurationVersionId())
-              .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-      key = credentials.decrypt(owner, old.id(), old.credential());
+    if (!Objects.equals(command.providerId(), previous.providerId())) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
+    ModelProviderRecord provider = requireProvider(owner, previous.providerId());
+    validateProviderOptions(provider, command);
     String versionId = UUID.randomUUID().toString();
     ModelConfiguration configuration =
         ModelConfiguration.builder()
             .id(versionId)
             .ownerId(owner)
             .revision(store.nextConfigurationRevision(owner))
-            .baseUrl(command.baseUrl().strip().replaceAll("/+$", ""))
+            .baseUrl(provider.baseUrl())
             .modelName(command.modelName().strip())
             .enabled(command.enabled())
             .reasoningSummary(Boolean.TRUE.equals(command.reasoningSummary()))
-            .credential(credentials.encrypt(owner, versionId, key))
+            .providerVersionId(provider.currentVersionId())
+            .apiStyle(provider.apiStyle())
+            .useProxy(provider.useProxy())
             .build();
     ModelProfileView result =
         ModelProfileView.builder()
@@ -254,11 +261,10 @@ public class ModelProfiles {
             .revision(previous.revision() + 1)
             .configurationVersionId(versionId)
             .name(command.name().strip())
-            .baseUrl(configuration.baseUrl())
+            .providerId(provider.id())
             .modelName(configuration.modelName())
             .enabled(configuration.enabled())
             .archived(false)
-            .hasApiKey(true)
             .reasoningSummary(configuration.reasoningSummary())
             .options(options(command))
             .supportedEfforts(command.supportedEfforts())
@@ -276,6 +282,9 @@ public class ModelProfiles {
     String fingerprint =
         hash(owner + ":default:" + operation + ":" + JsonUtils.toCanonicalJson(command));
     long revision = store.lock(owner);
+    if (store.providerOperationHash(owner, operation).isPresent()) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
     Optional<ModelProfileReceipt> replay = store.operation(owner, operation);
     if (replay.isPresent()) {
       if (!replay.get().requestHash().equals(fingerprint)) {
@@ -302,6 +311,9 @@ public class ModelProfiles {
     String fingerprint =
         hash(owner + ":archive:" + id + ":" + operation + ":" + JsonUtils.toCanonicalJson(command));
     long revision = store.lock(owner);
+    if (store.providerOperationHash(owner, operation).isPresent()) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
     Optional<ModelProfileReceipt> replay = store.operation(owner, operation);
     if (replay.isPresent()) {
       if (!replay.get().requestHash().equals(fingerprint)) {
@@ -402,7 +414,10 @@ public class ModelProfiles {
         profile.name(),
         profile.configurationVersionId(),
         true,
-        ModelConfiguration.API_STYLE_RESPONSES);
+        store
+            .configuration(owner, profile.configurationVersionId())
+            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND))
+            .apiStyle());
   }
 
   private void validateSelection(String owner, long catalogRevision, ModelSelection selection) {
@@ -449,8 +464,7 @@ public class ModelProfiles {
 
   private void validate(ModelProfileCommand command) {
     validateIdentity(command);
-    validateEndpoint(command.baseUrl());
-    validateCredentials(command);
+    validateReasoningEffort(command);
   }
 
   private void validateIdentity(ModelProfileCommand command) {
@@ -462,8 +476,6 @@ public class ModelProfiles {
         || command.modelName() == null
         || command.modelName().isBlank()
         || command.modelName().length() > 200
-        || command.baseUrl() == null
-        || command.baseUrl().length() > 2048
         || command.enabled() == null
         || command.name().codePoints().anyMatch(Character::isISOControl)
         || command.modelName().codePoints().anyMatch(Character::isISOControl)) {
@@ -471,37 +483,31 @@ public class ModelProfiles {
     }
   }
 
-  private void validateEndpoint(String baseUrl) {
-    try {
-      URI uri = URI.create(baseUrl);
-      boolean local =
-          defaults.allowsLoopbackHttp()
-              && "http".equals(uri.getScheme())
-              && Set.of("127.0.0.1", "localhost", "[::1]").contains(uri.getHost());
-      if (!("https".equals(uri.getScheme()) || local)
-          || uri.getHost() == null
-          || uri.getRawUserInfo() != null
-          || uri.getRawQuery() != null
-          || uri.getRawFragment() != null
-          || uri.getPort() > 65535
-          || uri.getPath().replaceAll("/+$", "").endsWith("/responses")) {
-        throw new IllegalArgumentException();
-      }
-    } catch (RuntimeException invalid) {
+  private void validateProviderOptions(ModelProviderRecord provider, ModelProfileCommand command) {
+    if ("gemini".equals(provider.apiStyle())
+        && (!validGeminiModelName(command.modelName())
+            || Boolean.TRUE.equals(command.reasoningSummary())
+            || command.reasoningEffort() != null
+            || command.supportedEfforts() != null && !command.supportedEfforts().isEmpty())) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
   }
 
-  private void validateCredentials(ModelProfileCommand command) {
-    if (command.apiKey() != null
-        && (command.apiKey().isBlank()
-            || command.apiKey().length() > 4096
-            || command
-                .apiKey()
-                .codePoints()
-                .anyMatch(c -> Character.isWhitespace(c) || Character.isISOControl(c)))) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
+  static boolean validGeminiModelName(String name) {
+    return name != null && name.matches("[A-Za-z0-9_-][A-Za-z0-9._-]*") && !name.contains("..");
+  }
+
+  private ModelProviderRecord requireProvider(String owner, String id) {
+    operationId(id);
+    ModelProviderRecord provider =
+        store.provider(owner, id).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    if (provider.archived()) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
     }
+    return provider;
+  }
+
+  private void validateReasoningEffort(ModelProfileCommand command) {
     if (command.reasoningEffort() != null
         && (command.supportedEfforts() == null
             || !command.supportedEfforts().contains(command.reasoningEffort()))) {

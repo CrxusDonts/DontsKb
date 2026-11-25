@@ -22,6 +22,6 @@ public class ModelVersions {
   }
 
   public String key(ModelConfiguration value) {
-    return credentials.decrypt(value.ownerId(), value.id(), value.credential());
+    return credentials.decrypt(value.ownerId(), value.credentialBinding(), value.credential());
   }
 }

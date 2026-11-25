@@ -41,6 +41,9 @@ import reactor.core.publisher.Mono;
     webEnvironment = SpringBootTest.WebEnvironment.NONE,
     properties = {"backend.agent.worker-enabled=false", "backend.asset.enabled=false"})
 class AgentMcpAcceptanceIT {
+  @org.springframework.beans.factory.annotation.Autowired
+  com.donts.backend.agent.application.model.ModelProviders modelProviders;
+
   @Autowired TaskStore tasks;
   @Autowired ConversationStore conversations;
   @Autowired com.donts.backend.agent.application.model.ModelProfiles modelProfiles;
@@ -96,7 +99,7 @@ class AgentMcpAcceptanceIT {
                 "mcp-" + UUID.randomUUID().toString().substring(0, 12),
                 "isolated-contract-password-2026")
             .id();
-    PersonalModelFixture.select(modelProfiles, owner);
+    PersonalModelFixture.select(modelProviders, modelProfiles, owner);
     String token = cn.dev33.satoken.stp.StpUtil.getStpLogic().createLoginSession(owner);
     session =
         new SessionReference(

@@ -43,6 +43,7 @@ class FakeApi extends ApiClient {
         },
       ];
     }
+    if (path.endsWith('/model-providers')) return {'revision': 4, 'items': <Object>[]};
     if (path.endsWith('/model-profiles')) {
       return {
         'revision': 4,
@@ -416,12 +417,13 @@ void main() {
       'providedText': '用户补充的正文',
     });
     expect(submitted.containsKey('contextRefs'), isFalse);
-    final callCount = api.calls.length;
+    final submissions = api.calls.where((path) => path == api.lastPath);
+    final callCount = submissions.length;
     expect(
       await vm.submit('整理', workflow: const OrganizeCapture('capture', 8)),
       isFalse,
     );
-    expect(api.calls.length, callCount);
+    expect(submissions.length, callCount);
     expect(await vm.submit('整理', workflow: source), isFalse);
     expect(api.lastBody, submitted);
     vm.dispose();

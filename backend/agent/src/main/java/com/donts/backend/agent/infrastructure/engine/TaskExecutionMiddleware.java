@@ -40,8 +40,8 @@ import reactor.core.publisher.Flux;
 import reactor.core.scheduler.Scheduler;
 
 /**
- * AgentScope 执行中间件；负责模型请求记忆注入、原生工具 ACL 与预算预留及执行轨迹落库。
- * 对已接入应用层 ToolDispatcher 的工具跳过重复预算扣减与重复记账，保持单一权威计费点。
+ * AgentScope 执行中间件；负责模型请求记忆注入、原生工具 ACL 与预算预留及执行轨迹落库。 对已接入应用层 ToolDispatcher
+ * 的工具跳过重复预算扣减与重复记账，保持单一权威计费点。
  */
 public class TaskExecutionMiddleware implements MiddlewareBase {
   /** 任务预算查询、预留与结算端口。 */
@@ -178,7 +178,9 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
                       ? input
                       : new ModelCallInput(messages, input.tools(), options, input.model());
               Flux<AgentEvent> events = next.apply(request).publishOn(blocking, 1);
-              if (!(input.model() instanceof OpenAIResponsesChatModel)) {
+              if (!(input.model() instanceof OpenAIResponsesChatModel)
+                  && !(input.model()
+                      instanceof io.agentscope.extensions.model.gemini.GeminiChatModel)) {
                 events =
                     events.doOnNext(
                         event -> {

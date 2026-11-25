@@ -169,13 +169,13 @@ E2E_BASE_URL=http://localhost:5174 corepack pnpm exec playwright test tests/e2e/
 
 ## 模型服务设置
 
-统一「设置 → 模型服务」（`/settings?section=models`）管理多个独立配置，包含名称、API基础地址、模型名和API Key；保存、选择默认、暂停及归档分别执行。只使用 Responses。Key不回显、不存浏览器，由服务端独立主密钥以AES-GCM保存；编辑时留空只保留同一配置已有Key，不能借用另一配置或部署Key。归档默认模型须同时选择可用替代，不能静默回退。
+在「设置 → 模型服务」添加服务商，可选 OpenAI Responses 或 Google Gemini。每个服务商保存一份基础地址和密钥，其下的模型分别设置标识、显示名、图片能力和输出限额。可以添加多个相同协议的服务商。同一模型名在不同服务商下可独立选择。默认模型用于新会话，归档默认模型时须选择替代模型。更换服务商的端点或协议需要重新填写密钥。
 
 账号默认只用于新会话。已有会话通过输入区显式选择模型，服务端以选择revision确认；已经派发的请求保留原绑定，后续未派发请求、排队任务、审批后生成和继续处理使用最新已确认选择。切换不修改目标revision、原提案、业务回执或本轮用量。页面根据实际在途绑定表达待下次生效，不把浏览器本地选择当作保存成功。
 
 未初始化选择的空会话显示账号默认模型；显式清除的选择不回退默认。读取与切换在选择器内显示 spinner，切换期间保留输入并暂停新消息提交。网络失败或回执缺失只沿原操作和参数自动核实一次，恢复页面的未决操作同样核实；仍失败时在选择器内标出“切换失败”，通过菜单重试原操作。当前项带勾选标记，普通 pending 不生成独立警告横幅。连续点击不会并发提交模型切换，迟到读取仍不能覆盖更高修订。
 
-配置写入采用操作UUID与配置/目录revision，未知结果保留原操作和参数；不同操作分别保存不含Key的恢复记录。刷新后需重新输入原Key才可核实带Key的未决保存。明确冲突保留输入，明确不可用的初选允许重新选择，未知结果及operation_conflict不会丢掉原操作。新会话可原子提交initialModelSelection，任务提交携带expectedSelectionRevision；过期配置拒绝后保留草稿。保存配置不代表已验证提供方连接。生产Agent开关不因此开放，真实模型质量、真机和物理输入法仍需独立验收。
+配置写入采用操作UUID与配置/目录revision，未知结果保留原操作和参数；不同操作分别保存不含Key的恢复记录。刷新后需重新输入原Key才可核实带Key的未决保存。明确冲突保留输入，明确不可用的初选允许重新选择，未知结果及operation_conflict不会丢掉原操作。新会话可原子提交initialModelSelection，任务提交携带expectedSelectionRevision；过期配置拒绝后保留草稿。保存配置不代表已验证提供方连接。
 
 ## 当前执行、上下文与恢复切片
 
@@ -275,7 +275,7 @@ backend/ Java 后端新增执行项摘要与详情，Web 复用统一 opaque Bea
 
 E2B 分组另提供「允许沙箱访问公网」（`allowInternet`）开关，默认关闭（离线隔离），Tavily 禁止开启。开启后在行内显示风险提示，服务端仅放开沙箱出网（如安装依赖或拉取公开数据），仍强制禁止公网入站（`allowPublicTraffic: false`）、启用 `secure: true`、不传递业务凭据，且 `E2bArtifactRenderer` 的图表与 HTML 视觉渲染始终强制离线。`GET /api/v1/agent/sandbox/capabilities` 返回 `internetEnabled` 反映当前生效状态；清除 E2B Key 时联动重置该开关。
 
-「出站代理」（`outbound_proxy`）统一按账号控制非模型外部出站请求是否经由自托管 Cloudflare Worker（[ops/cf-proxy](../ops/cf-proxy/src/index.ts)）中继转发：开启且配置有效 HTTPS 地址与访问密钥后，技能导入（`/fetch`）与收集网页快照/封面图（`https://` via `/fetch`）、以及 E2B 运行面/控制面、Tavily 搜索/研究与非回环 `https://` MCP 远端调用（via `/proxy`，使用独立 `X-Proxy-Authorization` 代理头避免与上游 `Authorization` 冲突，并钉住代理域名 DNS 且不跟随代理跳转）均通过该出站代理转发；关闭则退回服务端直连。大模型推理请求（`AgentModelFactory`）与 Cloudflare R2/S3 对象存储读写保持直连不走代理。
+「出站代理」（`outbound_proxy`）统一按账号控制非模型外部出站请求是否经由自托管 Cloudflare Worker（[ops/cf-proxy](../ops/cf-proxy/src/index.ts)）中继转发：开启且配置有效 HTTPS 地址与访问密钥后，技能导入（`/fetch`）与收集网页快照/封面图（`https://` via `/fetch`）、以及 E2B 运行面/控制面、Tavily 搜索/研究与非回环 `https://` MCP 远端调用（via `/proxy`，使用独立 `X-Proxy-Authorization` 代理头避免与上游 `Authorization` 冲突，并钉住代理域名 DNS 且不跟随代理跳转）均通过该出站代理转发；关闭则退回服务端直连。Gemini 服务商可以单独启用此代理。启用后，模型推理通过 Worker 的 `/proxy` 转发，代理故障时请求失败。Responses 模型与 R2/S3 读写走直连。
 
 
 ## Agent 结果与会话入口

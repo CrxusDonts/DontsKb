@@ -7,18 +7,33 @@ import io.agentscope.core.model.ChatResponse;
 import io.agentscope.core.model.ChatUsage;
 import java.util.function.Supplier;
 import lombok.Getter;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-/** 累积一次 Responses 流的结构化调用；只接受完整结束的同一调用。 */
+/** 累积一次模型流的结构化调用；只接受完整结束的同一调用。 */
 @Slf4j
-@RequiredArgsConstructor
 public final class StructuredModelOutput {
+  /** 只由本地工厂派发路径设置，不来自用户输入。 */
+  public static final String MODEL_API_STYLE = "dontskb.model.api_style";
+
   /** 该步骤唯一可接受的结果名称。 */
   private final String name;
 
   /** 调用方的公开失败语义。 */
   private final Supplier<? extends RuntimeException> invalid;
+
+  /** 首轮直接模型的协议；工作流使用请求级可信标记。 */
+  private final boolean gemini;
+
+  public StructuredModelOutput(String name, Supplier<? extends RuntimeException> invalid) {
+    this(name, invalid, false);
+  }
+
+  public StructuredModelOutput(
+      String name, Supplier<? extends RuntimeException> invalid, boolean gemini) {
+    this.name = name;
+    this.invalid = invalid;
+    this.gemini = gemini;
+  }
 
   /** 最后一次提供方用量回报。 */
   @Getter private ChatUsage usage;
@@ -31,6 +46,23 @@ public final class StructuredModelOutput {
 
   /** 提供方最终响应状态。 */
   private String status;
+
+  /** 最终响应的可信模型协议标记。 */
+  private boolean terminalGemini;
+
+  public static ChatResponse geminiResponse(ChatResponse response) {
+    String finish = response.getFinishReason();
+    if (finish != null && !"STOP".equals(finish)) {
+      throw new IllegalStateException("Gemini response did not complete");
+    }
+    java.util.Map<String, Object> metadata =
+        response.getMetadata() == null
+            ? new java.util.HashMap<>()
+            : new java.util.HashMap<>(response.getMetadata());
+    metadata.put(MODEL_API_STYLE, "gemini");
+    return new ChatResponse(
+        response.getId(), response.getContent(), response.getUsage(), metadata, finish);
+  }
 
   public void accept(ChatResponse response) {
     if (response.getUsage() != null) {
@@ -58,15 +90,20 @@ public final class StructuredModelOutput {
     }
     if (response.getFinishReason() != null) {
       status = response.getFinishReason();
+      terminalGemini =
+          gemini
+              || (response.getMetadata() != null
+                  && "gemini".equals(response.getMetadata().get(MODEL_API_STYLE)));
     }
   }
 
   public <T> T value(Class<T> type) {
-    if (!"completed".equals(status) || callId == null || arguments.isEmpty()) {
+    boolean completed = terminalGemini ? "STOP".equals(status) : "completed".equals(status);
+    if (!completed || callId == null || arguments.isEmpty()) {
       log.warn(
           "结构化模型回合未完整结束：tool={}, completed={}, hasCall={}, argsLength={}",
           name,
-          "completed".equals(status),
+          completed,
           callId != null,
           arguments.length());
       throw invalid.get();

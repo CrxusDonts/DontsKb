@@ -27,6 +27,9 @@ import org.springframework.test.context.*;
       "backend.agent.model-settings.master-keys.v1=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
     })
 class AgentToolServiceSettingsAcceptanceIT {
+  @org.springframework.beans.factory.annotation.Autowired
+  com.donts.backend.agent.application.model.ModelProviders modelProviders;
+
   @Autowired IdentityApi identity;
   @Autowired ModelProfiles profiles;
   @Autowired ToolServiceSettings settings;
@@ -94,7 +97,7 @@ class AgentToolServiceSettingsAcceptanceIT {
             owner);
     assertThat(ciphertext).startsWith("v1:").doesNotContain("synthetic-private-service-key");
     assertThat(data(request("GET", path, otherToken, null)).get("revision")).isEqualTo(0);
-    PersonalModelFixture.select(profiles, owner);
+    PersonalModelFixture.select(modelProviders, profiles, owner);
     String conversation =
         conversations.createConversation(owner, UUID.randomUUID().toString()).id();
     var admitted =

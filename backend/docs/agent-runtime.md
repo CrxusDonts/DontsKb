@@ -6,7 +6,7 @@
 
 设计依据为产品根文档中已确认的2026-11-07方案A。
 
-当前实现位于 `agent`，采用 AgentScope Java **2.0.5**、Java 25、Spring MVC，模型只使用无状态 Responses。2026-11-15经用户明确授权从2.0.4升级；下文注明2.0.4的接入记录保留当时API边界，当前正式包和跨版本恢复另行验收。
+当前实现位于 `agent`，采用 AgentScope Java **2.0.5**、Java 25、Spring MVC，模型接入无状态 Responses 和原生 Gemini。2026-11-15经用户明确授权从2.0.4升级；下文注明2.0.4的接入记录保留当时API边界，当前正式包和跨版本恢复另行验收。
 已有问答、知识研究、文章/收集审批、受控 MCP、个人记忆和按需 E2B 工具链路；历史 Chat 实测记录不表示当前仍保留该协议。
 旧 Nest/Pi 请求链路已退役，不双写、不自动回退。用户已要求仅保留当前逻辑，旧工具协议、旧轮次回退、单模型设置 API 和阶段门禁已退役；真实模型、外部服务与原生设备的验收范围按对应报告区分。
 
@@ -299,12 +299,14 @@ V25新增设备会话授权与独立卡片材料来源；V26新增个人记忆/�
 
 四项评审修复的红绿、真实隔离结果与边界见[本轮验证](verification/2026-11-08-agent-review-fixes.md)。
 
-## 无状态 Responses 单协议
+## 模型协议与运行约束
 
 可选联网能力见 [Tavily工具](features/tavily.md)：受控Search/Extract/Crawl和持久化异步Research，配置后才装配，沿用任务预算、材料与恢复边界。它们是应用函数工具，下文仍禁止模型供应商托管web_search。
 
-只保留官方Responses运行路径，已删除Chat Completions分支与直接模型扩展依赖。旧`api-style=chat`显式配置会启动失败；历史Chat任务保留审计并按模型不可用受阻，不重放或自动转换。
+账号按服务商配置模型端点、协议、密钥与 Gemini 代理选项。会话分流、任务执行及收集模型从绑定版本选择官方 Responses 或 Gemini 模型。Gemini 支持流式工具调用；相同模型版本可重放工具返回所需的签名。[模型服务设置](features/model-settings.md)
 Responses采用流式输出和完整本地上下文。个人模型的推理强度在页面配置并随请求绑定冻结；单次默认最多16384输出token、总期限180秒。未来新模型绑定未配置推理强度时不发送该字段；缺少策略快照的旧轮次也保留原low。请求总期限取配置和剩余主动时间的较小值；不足30秒不再派发。模型事件空闲默认90秒且不超过总期限；这不是字节级socket空闲检测。官方客户端的部署上界为600秒，每次请求实际期限另行收紧。历史任务完成复核仍为8192；统一任务不额外复核。
+官方 AgentScope 2.0.5 Gemini 格式器将缺失的用量字段默认为零，且未暴露 `totalTokenCount`，应用无法核实思考 token 等字段完整；任务运行时不对其流式累计用量结算，保留整笔输出预留。多次分块不会对同一请求重复结算，失败或截断也保留预留。
+
 官方 AgentScope 2.0.5 Responses 将供应方的 long 用量转换为 int，无法从转换结果证明原值未溢出，因此当前不将该路径的 input、cached 或 output 数值用于可信结算。每次请求保留原输出预留，公开用量标记为未知；即使供应方实际消耗较少，也不会退还预留。按默认总输出额度 1048576 和单次上限 16384 计算，纯默认配置最多可预留 64 次，实际可用次数还受其他请求与期限约束。
 
 推理模型的 token 上限包含内部思考，不能只按最终JSON长度估算。此前分类探测的预算已随分类路径删除；旧的1024完成复核已实测在思考阶段以 `length` 截断，因此历史复核保持8192上限。每轮预算按受理时冻结的策略执行；单次输出额度不增加总额度，超时/截断仍受阻，不隐式重试。`ThinkingBlock` 不拼入完成复核JSON。
@@ -321,7 +323,7 @@ Responses 固定 `store=false`，不发送 `previous_response_id`，不依赖服
 OpenRouter 等 Responses 兼容提供方在页面填写基础地址、模型名及 Key，按实际支持范围设置推理强度；保存不自动调用供应商。
 
 默认只允许 HTTPS；测试才显式允许字面量 `127.0.0.1` / `[::1]` 的 HTTP。
-地址禁止 userinfo、query、fragment；模型连接、重定向、代理、日志及网络取消沿官方模型/SDK默认行为，应用不再维护共享HTTP或Call登记。框架单请求仍配置maxAttempts=1和180秒时限；停止沿框架订阅取消，不提供额外响应头前Call取消保证。
+地址禁止 userinfo、query、fragment；Responses 的连接、重定向、代理、日志及网络取消沿官方模型/SDK默认行为，应用不再维护共享HTTP或Call登记。框架单请求仍配置maxAttempts=1和180秒时限；停止沿框架订阅取消，不提供额外响应头前Call取消保证。
 公开Builder替代同包桥接的决定见 [ADR 0014](decisions/0014-responses-controlled-client.md)。
 
 合成协议验收支持 `python3 scripts/test_agent.py --client-root /absolute/path/to/client --api-style responses`；

@@ -11,6 +11,7 @@ import '../../data/api_client.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_model_editor.dart';
 import 'agent_model_profiles.dart';
+import 'agent_model_provider_editor.dart';
 import 'agent_policy.dart';
 import 'agent_protocol.dart';
 import 'agent_skill_document.dart';
@@ -516,9 +517,9 @@ class _AgentSettingsState extends State<AgentSettings> {
         actions: <Widget>[
           ShadButton(
             size: ShadButtonSize.sm,
-            onPressed: locked ? null : () => _editModel(null),
+            onPressed: locked ? null : () => _editProvider(null),
             leading: const Icon(LucideIcons.plus, size: 14),
-            child: const Text('添加模型'),
+            child: const Text('添加服务商'),
           ),
         ],
       ),
@@ -547,25 +548,101 @@ class _AgentSettingsState extends State<AgentSettings> {
                   ? '尚未指定默认模型'
                   : '${defaultProfile['name']}',
               description: defaultProfile == null
-                  ? '新会话将使用服务端默认配置。'
+                  ? '请在服务商下选择一个已启用的模型。'
                   : '${defaultProfile['modelName']}',
             ),
           ],
         ),
-        SettingsGroup(
-          title: '已保存模型',
-          children: <Widget>[
-            if (profiles.isEmpty && !loading)
-              const SettingsRow(title: '暂无模型', description: '点击右上角添加模型配置。'),
-            for (final profile in profiles) _modelRow(catalog, profile, locked),
-          ],
-        ),
+        if (catalog.providers.isEmpty)
+          const SettingsGroup(
+            children: [
+              SettingsRow(title: '暂无服务商', description: '添加服务商后即可配置模型。'),
+            ],
+          ),
+        for (final provider in catalog.providers)
+          _providerGroup(catalog, provider, locked),
       ],
     ];
   }
 
+  Widget _providerGroup(
+    AgentModelCatalog catalog,
+    Map<String, dynamic> provider,
+    bool locked,
+  ) {
+    final models = catalog.items.where(
+      (p) => p['providerId'] == provider['id'],
+    );
+    final name = provider['name'] as String;
+    return SettingsGroup(
+      children: [
+        SettingsRow(
+          title: name,
+          description: [
+            provider['apiStyle'] == 'gemini'
+                ? 'Google Gemini'
+                : 'OpenAI Responses',
+            provider['baseUrl'],
+            if (provider['useProxy'] == true) '通过代理',
+          ].join(' · '),
+          trailing: Wrap(
+            children: [
+              ShadButton.outline(
+                size: ShadButtonSize.sm,
+                onPressed: locked ? null : () => _editModel(provider, null),
+                child: const Text('添加模型'),
+              ),
+              IconButton(
+                tooltip: '编辑服务商 $name',
+                icon: const Icon(LucideIcons.pencil, size: 15),
+                onPressed: locked ? null : () => _editProvider(provider),
+              ),
+              if (models.isEmpty)
+                IconButton(
+                  tooltip: '归档服务商 $name',
+                  icon: const Icon(LucideIcons.archive, size: 15),
+                  onPressed: locked
+                      ? null
+                      : () async {
+                          final confirmed = await showKbDialog<bool>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: Text('归档服务商「$name」？'),
+                              actions: [
+                                ShadButton.ghost(
+                                  onPressed: () => Navigator.pop(ctx, false),
+                                  child: const Text('取消'),
+                                ),
+                                ShadButton(
+                                  onPressed: () => Navigator.pop(ctx, true),
+                                  child: const Text('归档'),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (confirmed == true && mounted) {
+                            await _startModelMutation(
+                              'POST',
+                              '${agentModelProviderPath(provider['id'] as String)}/archive',
+                              {
+                                'baseRevision': provider['revision'],
+                                'catalogRevision': catalog.revision,
+                              },
+                            );
+                          }
+                        },
+                ),
+            ],
+          ),
+        ),
+        for (final model in models) _modelRow(catalog, provider, model, locked),
+      ],
+    );
+  }
+
   Widget _modelRow(
     AgentModelCatalog catalog,
+    Map<String, dynamic> provider,
     Map<String, dynamic> profile,
     bool locked,
   ) {
@@ -574,11 +651,9 @@ class _AgentSettingsState extends State<AgentSettings> {
     final enabled = profile['enabled'] == true;
     final isDefault = id == catalog.defaultProfileId;
     final name = profile['name'] as String;
-    final host = Uri.tryParse('${profile['baseUrl']}')?.host;
     final effort = agentMap(profile['options'])['reasoningEffort'];
     final subtitle = <String>[
       '${profile['modelName']}',
-      if (host != null && host.isNotEmpty) host,
       enabled ? '已启用' : '已暂停',
       if (isDefault) '默认',
       if (profile['supportsVision'] == true) '支持图片',
@@ -589,7 +664,7 @@ class _AgentSettingsState extends State<AgentSettings> {
     return SettingsRow(
       title: name,
       description: subtitle,
-      onTap: locked ? null : () => _editModel(profile),
+      onTap: locked ? null : () => _editModel(provider, profile),
       trailing: Wrap(
         spacing: 4,
         crossAxisAlignment: WrapCrossAlignment.center,
@@ -622,7 +697,7 @@ class _AgentSettingsState extends State<AgentSettings> {
             ),
           IconButton(
             tooltip: '编辑 $name',
-            onPressed: locked ? null : () => _editModel(profile),
+            onPressed: locked ? null : () => _editModel(provider, profile),
             icon: Icon(LucideIcons.pencil, size: 15, color: kb.fgMuted),
           ),
           IconButton(
@@ -1549,11 +1624,28 @@ class _AgentSettingsState extends State<AgentSettings> {
     return result;
   }
 
-  Future<void> _editModel(Map<String, dynamic>? profile) async {
+  Future<void> _editProvider(Map<String, dynamic>? provider) async {
     await showKbDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => AgentModelEditor(api: widget.api, profile: profile),
+      builder: (_) =>
+          AgentModelProviderEditor(api: widget.api, provider: provider),
+    );
+    if (mounted) await _load();
+  }
+
+  Future<void> _editModel(
+    Map<String, dynamic> provider,
+    Map<String, dynamic>? profile,
+  ) async {
+    await showKbDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AgentModelEditor(
+        api: widget.api,
+        provider: provider,
+        profile: profile,
+      ),
     );
     if (mounted) await _load();
   }

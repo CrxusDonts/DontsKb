@@ -16,6 +16,7 @@ final class ModelTestFactory {
   static AgentModelFactory factory(String endpoint) {
     return factory(
         ModelConfiguration.builder()
+            .apiStyle("responses")
             .id("fixture-version")
             .ownerId("owner")
             .revision(1)

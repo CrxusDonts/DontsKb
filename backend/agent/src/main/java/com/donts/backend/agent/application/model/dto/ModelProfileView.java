@@ -6,12 +6,11 @@ import lombok.Builder;
 /**
  * 公开模型目录中不含凭据的不可变版本。
  * @param archived archived 的值
- * @param baseUrl baseUrl 的值
  * @param configurationVersionId configurationVersionId 的值
  * @param enabled enabled 的值
- * @param hasApiKey hasApiKey 的值
  * @param id id 的值
  * @param modelName modelName 的值
+ * @param providerId 所属服务商
  * @param name name 的值
  * @param options options 的值
  * @param reasoningSummary reasoningSummary 的值
@@ -25,11 +24,10 @@ public record ModelProfileView(
     long revision,
     String configurationVersionId,
     String name,
-    String baseUrl,
+    String providerId,
     String modelName,
     boolean enabled,
     boolean archived,
-    boolean hasApiKey,
     boolean reasoningSummary,
     ModelExecutionOptions options,
     Set<String> supportedEfforts,

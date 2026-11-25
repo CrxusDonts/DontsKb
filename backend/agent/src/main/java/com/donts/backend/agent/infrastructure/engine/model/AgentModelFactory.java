@@ -6,23 +6,54 @@ import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.model.dto.ModelRequestBinding;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.common.net.OutboundProxyConfig;
+import com.donts.backend.common.net.OutboundProxyResolver;
+import com.google.genai.types.ClientOptions;
+import com.google.genai.types.HttpOptions;
+import com.google.genai.types.HttpRetryOptions;
 import io.agentscope.core.model.*;
+import io.agentscope.extensions.model.gemini.GeminiChatModel;
 import io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel;
+import java.net.Proxy;
 import java.time.Duration;
 import java.util.Map;
-import lombok.RequiredArgsConstructor;
+import java.util.Optional;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
- * 只使用官方Responses公开Builder；预算和临时记忆由原生模型钩子接入。
+ * 按配置装配官方模型；预算和临时记忆由原生模型钩子接入。
  */
 @Component
-@RequiredArgsConstructor
 public class AgentModelFactory {
+  /** 多次模型调用共享连接池，凭据和代理拦截器只绑定各自模型实例。 */
+  private static final OkHttpClient GEMINI_HTTP =
+      new OkHttpClient.Builder()
+          .proxy(Proxy.NO_PROXY)
+          .followRedirects(false)
+          .followSslRedirects(false)
+          .retryOnConnectionFailure(false)
+          .build();
+
   /**
    * 账号当前配置与任务冻结版本的权威入口。
    */
   private final ModelVersions modelSettings;
+
+  /** 按可信账号解析出站代理。 */
+  private final OutboundProxyResolver proxyResolver;
+
+  @Autowired
+  public AgentModelFactory(ModelVersions modelSettings, OutboundProxyResolver proxyResolver) {
+    this.modelSettings = modelSettings;
+    this.proxyResolver = proxyResolver;
+  }
+
+  public AgentModelFactory(ModelVersions modelSettings) {
+    this(modelSettings, owner -> Optional.empty());
+  }
 
   /** 根据已提交的不可变请求绑定创建本次模型。 */
   public Model createBound(ModelRequestBinding binding) {
@@ -41,15 +72,104 @@ public class AgentModelFactory {
     if (!config.enabled()) {
       throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
     }
-    return buildResponsesModel(
-        config.baseUrl(),
-        config.modelName(),
+    return buildModel(
+        config,
         modelSettings.key(config),
-        config.reasoningSummary(),
         selected.maxOutputTokens(),
         selected.reasoningEffort(),
         null,
-        Duration.ofSeconds(600));
+        Duration.ofSeconds(selected.requestTimeoutSeconds()),
+        proxyResolver);
+  }
+
+  public static Model buildModel(
+      ModelConfiguration config,
+      String apiKey,
+      int maxOutputTokens,
+      String reasoningEffort,
+      Double temperature,
+      Duration timeout,
+      OutboundProxyResolver proxyResolver) {
+    if ("responses".equals(config.apiStyle())) {
+      if (config.useProxy()) {
+        throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
+      }
+      return buildResponsesModel(
+          config.baseUrl(),
+          config.modelName(),
+          apiKey,
+          config.reasoningSummary(),
+          maxOutputTokens,
+          reasoningEffort,
+          temperature,
+          timeout);
+    }
+    if (!"gemini".equals(config.apiStyle())) {
+      throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
+    }
+    if (config.reasoningSummary() || reasoningEffort != null) {
+      throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
+    }
+    return buildGeminiModel(config, apiKey, maxOutputTokens, temperature, timeout, proxyResolver);
+  }
+
+  private static Model buildGeminiModel(
+      ModelConfiguration config,
+      String apiKey,
+      int maxOutputTokens,
+      Double temperature,
+      Duration timeout,
+      OutboundProxyResolver proxyResolver) {
+    OutboundProxyConfig proxy =
+        config.useProxy()
+            ? proxyResolver
+                .resolve(config.ownerId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE))
+            : null;
+    OkHttpClient.Builder http =
+        GEMINI_HTTP
+            .newBuilder()
+            .callTimeout(timeout)
+            .connectTimeout(timeout)
+            .readTimeout(timeout)
+            .writeTimeout(timeout);
+    if (proxy != null) {
+      http.addInterceptor(
+          chain -> {
+            Request request = chain.request();
+            if (!request.url().isHttps()) {
+              throw new java.io.IOException("Model proxy requires HTTPS target");
+            }
+            Request relayed =
+                request
+                    .newBuilder()
+                    .url(proxy.proxyUri(request.url().toString()).toString())
+                    .header(OutboundProxyConfig.PROXY_AUTH_HEADER, proxy.bearerHeaderValue())
+                    .build();
+            return chain.proceed(relayed);
+          });
+    }
+    OkHttpClient transport = http.build();
+    ClientOptions clientOptions = ClientOptions.builder().customHttpClient(transport).build();
+    HttpRetryOptions retry = HttpRetryOptions.builder().attempts(1).build();
+    HttpOptions httpOptions =
+        HttpOptions.builder().timeout((int) timeout.toMillis()).retryOptions(retry).build();
+    ExecutionConfig execution = ExecutionConfig.builder().maxAttempts(1).timeout(timeout).build();
+    GenerateOptions.Builder options =
+        GenerateOptions.builder().maxTokens(maxOutputTokens).executionConfig(execution);
+    if (temperature != null) {
+      options.temperature(temperature);
+    }
+    GenerateOptions configuredOptions = options.build();
+    return GeminiChatModel.builder()
+        .apiKey(apiKey)
+        .baseUrl(config.baseUrl())
+        .modelName(config.modelName())
+        .streamEnabled(true)
+        .httpOptions(httpOptions)
+        .clientOptions(clientOptions)
+        .defaultOptions(configuredOptions)
+        .build();
   }
 
   /**

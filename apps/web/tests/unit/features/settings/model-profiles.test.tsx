@@ -18,11 +18,10 @@ const a: Profile = {
   revision: 1,
   configurationVersionId: 'version-a',
   name: '模型A',
-  baseUrl: 'https://a.test/v1',
+  providerId: 'p',
   modelName: 'model-a',
   enabled: true,
   archived: false,
-  hasApiKey: true,
   reasoningSummary: false,
   options: { maxOutputTokens: 16384, requestTimeoutSeconds: 180 },
   supportedEfforts: [],
@@ -32,8 +31,18 @@ const b: Profile = {
   id: 'b',
   configurationVersionId: 'version-b',
   name: '模型B',
-  baseUrl: 'https://b.test/v1',
+  providerId: 'p',
   modelName: 'model-b',
+};
+const provider = {
+  id: 'p',
+  name: '服务商',
+  apiStyle: 'responses' as const,
+  baseUrl: 'https://a.test/v1',
+  hasApiKey: true,
+  revision: 1,
+  useProxy: false,
+  archived: false,
 };
 const catalog = {
   revision: 5,
@@ -45,6 +54,10 @@ const catalog = {
 function setup(overrides: Partial<ModelProfilesApi> = {}) {
   const api = {
     list: vi.fn().mockResolvedValue(catalog),
+    listProviders: vi.fn().mockResolvedValue({ revision: 5, items: [provider] }),
+    createProvider: vi.fn(),
+    updateProvider: vi.fn(),
+    archiveProvider: vi.fn(),
     create: vi.fn(),
     update: vi.fn().mockResolvedValue(b),
     selectDefault: vi.fn().mockResolvedValue({ source: 'personal', profileId: 'b' }),
@@ -67,7 +80,7 @@ beforeEach(() => {
 });
 it('lists independent models and editing B does not silently change default A', async () => {
   const { api } = setup();
-  const saved = await screen.findByRole('group', { name: '已保存模型' });
+  const saved = await screen.findByRole('group', { name: '服务商 · https://a.test/v1' });
   expect(within(saved).getByText('模型A')).toBeVisible();
   expect(screen.getByText('模型B')).toBeVisible();
   expect(screen.queryByRole('switch', { name: '启用个人模型' })).not.toBeInTheDocument();
@@ -79,7 +92,7 @@ it('lists independent models and editing B does not silently change default A', 
   await waitFor(() =>
     expect(api.update).toHaveBeenCalledWith(
       'b',
-      expect.objectContaining({ baseRevision: 1, modelName: 'updated-b', apiKey: null }),
+      expect.objectContaining({ baseRevision: 1, modelName: 'updated-b', providerId: 'p' }),
     ),
   );
   expect(api.selectDefault).not.toHaveBeenCalled();
@@ -90,9 +103,7 @@ it('preserves the original operation and keeps key out of persistent storage on 
   setup({ create });
   fireEvent.click(await screen.findByRole('button', { name: '添加模型' }));
   fireEvent.change(screen.getByLabelText('名称'), { target: { value: '新模型' } });
-  fireEvent.change(screen.getByLabelText('API 基础地址'), { target: { value: 'https://new.test/v1' } });
   fireEvent.change(screen.getByLabelText('模型标识'), { target: { value: 'new-model' } });
-  fireEvent.change(screen.getByLabelText('API Key'), { target: { value: 'test-secret' } });
   fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
   await screen.findByText(/保存结果尚未确认/);
   expect(JSON.stringify(localStorage)).not.toContain('test-secret');
@@ -115,7 +126,7 @@ it('retains editor input on revision conflict and does not claim connection succ
 });
 it('requires a replacement when archiving the default and submits it atomically', async () => {
   const { api } = setup();
-  const saved = await screen.findByRole('group', { name: '已保存模型' });
+  const saved = await screen.findByRole('group', { name: '服务商 · https://a.test/v1' });
   fireEvent.click(
     within(within(saved).getByText('模型A').closest('div.border-b') as HTMLElement).getByRole('button', {
       name: '移除',
@@ -123,7 +134,7 @@ it('requires a replacement when archiving the default and submits it atomically'
   );
   expect(screen.getByRole('button', { name: '确认移除' })).toBeDisabled();
   fireEvent.click(screen.getByLabelText('选择替代默认模型'));
-  fireEvent.click(await screen.findByRole('option', { name: '模型B' }));
+  fireEvent.click(await screen.findByRole('option', { name: '模型B · model-b · 服务商' }));
   fireEvent.click(screen.getByRole('button', { name: '确认移除' }));
   await waitFor(() =>
     expect(api.archive).toHaveBeenCalledWith(
@@ -136,15 +147,19 @@ it('requires a replacement when archiving the default and submits it atomically'
     ),
   );
 });
-it('refuses to append pages from a different catalog revision', async () => {
+it('restarts pagination when the catalog changes', async () => {
   const list = vi
     .fn()
     .mockResolvedValueOnce({ ...catalog, items: [a], nextCursor: 'cursor' })
-    .mockResolvedValueOnce({ ...catalog, revision: 6, items: [b] });
-  setup({ list });
-  fireEvent.click(await screen.findByRole('button', { name: '加载更多' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('模型目录已变化');
-  expect(screen.queryByText('模型B')).not.toBeInTheDocument();
+    .mockResolvedValue({ ...catalog, revision: 6, items: [b] });
+  const listProviders = vi
+    .fn()
+    .mockResolvedValueOnce({ revision: 5, items: [provider] })
+    .mockResolvedValue({ revision: 6, items: [provider] });
+  setup({ list, listProviders });
+  expect(await screen.findByText('模型B')).toBeVisible();
+  expect(screen.queryByText('模型A')).not.toBeInTheDocument();
+  expect(list).toHaveBeenLastCalledWith(undefined, undefined);
 });
 
 it('ignores a late directory from an unmounted owner', async () => {
@@ -171,7 +186,7 @@ it('pauses one profile without changing another profile or the default', async (
   await waitFor(() =>
     expect(api.update).toHaveBeenCalledWith(
       'b',
-      expect.objectContaining({ enabled: false, baseRevision: 1, apiKey: null, modelName: 'model-b' }),
+      expect.objectContaining({ enabled: false, baseRevision: 1, providerId: 'p', modelName: 'model-b' }),
     ),
   );
   expect(api.selectDefault).not.toHaveBeenCalled();
@@ -180,9 +195,7 @@ it('declares image capability and supported reasoning choices without guessing f
   const { api } = setup();
   fireEvent.click(await screen.findByRole('button', { name: '添加模型' }));
   fireEvent.change(screen.getByLabelText('名称'), { target: { value: '模型C' } });
-  fireEvent.change(screen.getByLabelText('API 基础地址'), { target: { value: 'https://c.test/v1' } });
   fireEvent.change(screen.getByLabelText('模型标识'), { target: { value: 'model-c' } });
-  fireEvent.change(screen.getByLabelText('API Key'), { target: { value: 'secret-c' } });
   fireEvent.click(screen.getByText('高级设置'));
   fireEvent.change(screen.getByLabelText('已支持的推理强度'), { target: { value: 'low,high' } });
   fireEvent.change(screen.getByLabelText('推理强度'), { target: { value: 'high' } });
@@ -218,9 +231,7 @@ it('recovers a lost create response after reopening without persisting the key',
   const first = setup({ create });
   fireEvent.click(await screen.findByRole('button', { name: '添加模型' }));
   fireEvent.change(screen.getByLabelText('名称'), { target: { value: '恢复模型' } });
-  fireEvent.change(screen.getByLabelText('API 基础地址'), { target: { value: 'https://restore.test/v1' } });
   fireEvent.change(screen.getByLabelText('模型标识'), { target: { value: 'restore-model' } });
-  fireEvent.change(screen.getByLabelText('API Key'), { target: { value: 'secret-recovery' } });
   fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
   await screen.findByText(/保存结果尚未确认/);
   const original = create.mock.calls[0]![0];
@@ -230,8 +241,6 @@ it('recovers a lost create response after reopening without persisting the key',
   await screen.findByRole('button', { name: '恢复未确认保存' });
   expect(screen.getAllByRole('button', { name: '编辑' })[0]).toBeEnabled();
   fireEvent.click(await screen.findByRole('button', { name: '恢复未确认保存' }));
-  expect(screen.getByLabelText('API Key')).toHaveValue('');
-  fireEvent.change(screen.getByLabelText('API Key'), { target: { value: 'secret-recovery' } });
   fireEvent.click(screen.getByRole('button', { name: '核实并重试' }));
   await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
   expect(create.mock.calls[1]![0]).toEqual(original);
@@ -296,7 +305,14 @@ it('two mounted editors retain a later operation when the first response arrives
     archive: vi.fn(),
   } as unknown as ModelProfilesApi;
   const editor = () => (
-    <ModelProfileEditor api={api} profile={null} scope="editors" onClose={() => {}} onSaved={() => {}} />
+    <ModelProfileEditor
+      api={api}
+      providers={[provider]}
+      profile={null}
+      scope="editors"
+      onClose={() => {}}
+      onSaved={() => {}}
+    />
   );
   render(
     <>
@@ -307,9 +323,7 @@ it('two mounted editors retain a later operation when the first response arrives
   const forms = screen.getAllByRole('form', { name: '添加模型' });
   for (const form of forms) {
     fireEvent.change(within(form).getByLabelText('名称'), { target: { value: '模型' } });
-    fireEvent.change(within(form).getByLabelText('API 基础地址'), { target: { value: 'https://example.test/v1' } });
     fireEvent.change(within(form).getByLabelText('模型标识'), { target: { value: 'model' } });
-    fireEvent.change(within(form).getByLabelText('API Key'), { target: { value: 'synthetic-secret' } });
   }
   fireEvent.click(within(forms[0]!).getByRole('button', { name: '保存配置' }));
   await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
@@ -335,12 +349,12 @@ it('recovers multiple distinct saved editor operations one at a time', async () 
       `${key}:${operationId}`,
       JSON.stringify({
         profile: null,
-        requiresKey: true,
+        requiresKey: false,
         body: {
           operationId,
           baseRevision: 0,
           name,
-          baseUrl: 'https://example.test/v1',
+          providerId: 'p',
           modelName: 'model',
           enabled: true,
         },
@@ -353,7 +367,6 @@ it('recovers multiple distinct saved editor operations one at a time', async () 
   expect(recoveries).toHaveLength(2);
   fireEvent.click(recoveries[1]!);
   expect(screen.getByLabelText('名称')).toHaveValue('待核实 B');
-  fireEvent.change(screen.getByLabelText('API Key'), { target: { value: 'original-key' } });
   fireEvent.click(screen.getByRole('button', { name: '核实并重试' }));
   await waitFor(() =>
     expect(create).toHaveBeenCalledWith(
@@ -437,12 +450,12 @@ it('replays the original recovered create operation under React StrictMode', asy
     `dontskb:model-profile-save:v1:strict:${operationId}`,
     JSON.stringify({
       profile: null,
-      requiresKey: true,
+      requiresKey: false,
       body: {
         operationId,
         baseRevision: 0,
         name: '恢复 B',
-        baseUrl: 'https://b.test/v1',
+        providerId: 'p',
         modelName: 'b',
         enabled: true,
       },
@@ -458,10 +471,16 @@ it('replays the original recovered create operation under React StrictMode', asy
   } as unknown as ModelProfilesApi;
   render(
     <StrictMode>
-      <ModelProfileEditor api={api} profile={null} scope="strict" onClose={() => {}} onSaved={() => {}} />
+      <ModelProfileEditor
+        api={api}
+        providers={[provider]}
+        profile={null}
+        scope="strict"
+        onClose={() => {}}
+        onSaved={() => {}}
+      />
     </StrictMode>,
   );
-  fireEvent.change(screen.getByLabelText('API Key'), { target: { value: 'synthetic-key' } });
   fireEvent.click(screen.getByRole('button', { name: '核实并重试' }));
   await waitFor(() => expect(create).toHaveBeenCalled());
   expect(create.mock.calls[0]![0].operationId).toBe(operationId);
@@ -484,20 +503,17 @@ it('reloads a conflicting profile only after an explicit successful read', async
     }),
   );
   fireEvent.change(screen.getByLabelText('名称'), { target: { value: '本地草稿' } });
-  fireEvent.change(screen.getByLabelText('API Key'), { target: { value: 'local-secret' } });
   fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
   await screen.findByText(/输入已保留/);
   fireEvent.click(screen.getByRole('button', { name: '重新加载当前配置' }));
   await screen.findByText(/读取失败/);
   expect(screen.getByLabelText('名称')).toHaveValue('本地草稿');
-  expect(screen.getByLabelText('API Key')).toHaveValue('local-secret');
   fireEvent.click(screen.getByRole('button', { name: '重新加载当前配置' }));
   await waitFor(() => expect(screen.getByLabelText('名称')).toHaveValue('远端配置'));
-  expect(screen.getByLabelText('API Key')).toHaveValue('');
   fireEvent.change(screen.getByLabelText('名称'), { target: { value: '重新编辑' } });
   fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
   await waitFor(() =>
-    expect(update).toHaveBeenLastCalledWith('b', expect.objectContaining({ baseRevision: 2, apiKey: null })),
+    expect(update).toHaveBeenLastCalledWith('b', expect.objectContaining({ baseRevision: 2, providerId: 'p' })),
   );
 });
 
@@ -519,10 +535,125 @@ it('renders empty-state CTA and handles malformed baseUrl safely without crashin
   emptyView.unmount();
 
   setup({
-    list: vi.fn().mockResolvedValue({
-      ...catalog,
-      items: [{ ...a, baseUrl: 'not-a-valid-url' }],
-    }),
+    list: vi.fn().mockResolvedValue(catalog),
+    listProviders: vi.fn().mockResolvedValue({ revision: 5, items: [{ ...provider, baseUrl: 'not-a-valid-url' }] }),
   });
   expect(await screen.findByText(/not-a-valid-url/)).toBeVisible();
+});
+
+it('shows providers separately from their models', async () => {
+  setup({
+    listProviders: vi.fn().mockResolvedValue({
+      revision: 5,
+      items: [
+        {
+          id: 'p',
+          name: 'Google',
+          apiStyle: 'gemini',
+          baseUrl: 'https://generativelanguage.googleapis.com',
+          hasApiKey: true,
+          revision: 1,
+          useProxy: false,
+          archived: false,
+        },
+      ],
+    }),
+  } as Partial<ModelProfilesApi>);
+  expect(
+    await screen.findByRole('group', { name: 'Google · https://generativelanguage.googleapis.com' }),
+  ).toBeVisible();
+  expect(screen.getByRole('button', { name: '添加服务商' })).toBeVisible();
+});
+
+it('creates a Gemini provider using its native endpoint and explicit proxy choice', async () => {
+  const createProvider = vi.fn().mockResolvedValue(provider);
+  setup({ createProvider });
+  fireEvent.click(await screen.findByRole('button', { name: '添加服务商' }));
+  fireEvent.change(screen.getByLabelText('名称'), { target: { value: 'Google' } });
+  fireEvent.change(screen.getByLabelText('响应协议'), { target: { value: 'gemini' } });
+  expect(screen.getByLabelText('API 基础地址')).toHaveValue('https://generativelanguage.googleapis.com');
+  expect(screen.getByText(/模型密钥和对话内容会发送给自托管代理/)).toBeVisible();
+  fireEvent.click(screen.getByRole('switch', { name: '使用出站代理' }));
+  fireEvent.change(screen.getByLabelText('API Key'), { target: { value: 'synthetic-secret' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存服务商' }));
+  await waitFor(() =>
+    expect(createProvider).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Google', apiStyle: 'gemini', useProxy: true, apiKey: 'synthetic-secret' }),
+    ),
+  );
+  expect(JSON.stringify(localStorage)).not.toContain('synthetic-secret');
+});
+
+it('restores an unconfirmed provider save without storing its key', async () => {
+  const createProvider = vi.fn().mockRejectedValueOnce(Error('offline')).mockResolvedValueOnce(provider);
+  const first = setup({ createProvider });
+  fireEvent.click(await screen.findByRole('button', { name: '添加服务商' }));
+  fireEvent.change(screen.getByLabelText('名称'), { target: { value: 'New' } });
+  fireEvent.change(screen.getByLabelText('API 基础地址'), { target: { value: 'https://example.test/v1' } });
+  fireEvent.change(screen.getByLabelText('API Key'), { target: { value: 'synthetic-secret' } });
+  fireEvent.click(screen.getByRole('button', { name: '保存服务商' }));
+  await screen.findByText(/保存未确认/);
+  const original = createProvider.mock.calls[0]![0];
+  expect(JSON.stringify(localStorage)).not.toContain('synthetic-secret');
+  first.unmount();
+  setup({ createProvider });
+  fireEvent.click(await screen.findByRole('button', { name: '恢复服务商保存' }));
+  expect(screen.getByRole('button', { name: '核实并重试' })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('API Key'), { target: { value: 'synthetic-secret' } });
+  fireEvent.click(screen.getByRole('button', { name: '核实并重试' }));
+  await waitFor(() => expect(createProvider).toHaveBeenCalledTimes(2));
+  expect(createProvider.mock.calls[1]![0]).toEqual(original);
+});
+
+it('requires a new key after changing a provider endpoint', async () => {
+  setup();
+  fireEvent.click(await screen.findByRole('button', { name: '编辑服务商 服务商' }));
+  expect(screen.getByLabelText('API Key')).not.toBeRequired();
+  expect(screen.queryByRole('switch', { name: '使用出站代理' })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('API 基础地址'), { target: { value: 'https://different.test/v1' } });
+  expect(screen.getByLabelText('API Key')).toBeRequired();
+});
+
+it('hides reasoning controls for Gemini and saves neutral reasoning options', async () => {
+  const create = vi.fn().mockResolvedValue(a);
+  setup({
+    create,
+    listProviders: vi.fn().mockResolvedValue({ revision: 5, items: [{ ...provider, apiStyle: 'gemini' }] }),
+  });
+  fireEvent.click(await screen.findByRole('button', { name: '添加模型' }));
+  fireEvent.change(screen.getByLabelText('名称'), { target: { value: 'Gemini' } });
+  fireEvent.change(screen.getByLabelText('模型标识'), { target: { value: 'gemini-model' } });
+  fireEvent.click(screen.getByText('高级设置'));
+  expect(screen.queryByLabelText('推理强度')).not.toBeInTheDocument();
+  expect(screen.queryByLabelText('显示推理摘要')).not.toBeInTheDocument();
+  expect(screen.getByLabelText('图片输入能力')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '保存配置' }));
+  await waitFor(() =>
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        providerId: 'p',
+        reasoningSummary: false,
+        reasoningEffort: null,
+        supportedEfforts: [],
+      }),
+    ),
+  );
+});
+
+it('groups every model under its provider, including empty providers', async () => {
+  const other = { ...provider, id: 'q', name: '第二服务商', baseUrl: 'https://b.test/v1' };
+  const empty = { ...provider, id: 'r', name: '空服务商', baseUrl: 'https://c.test/v1' };
+  setup({
+    list: vi.fn().mockResolvedValue({ ...catalog, items: [a, { ...b, providerId: 'q' }] }),
+    listProviders: vi.fn().mockResolvedValue({ revision: 5, items: [provider, other, empty] }),
+  });
+  const first = await screen.findByRole('group', { name: '服务商 · https://a.test/v1' });
+  const second = screen.getByRole('group', { name: '第二服务商 · https://b.test/v1' });
+  const third = screen.getByRole('group', { name: '空服务商 · https://c.test/v1' });
+  expect(within(first).getByText('模型A')).toBeVisible();
+  expect(within(first).queryByText('模型B')).not.toBeInTheDocument();
+  expect(within(second).getByText('模型B')).toBeVisible();
+  expect(within(third).getByText('还没有保存的模型')).toBeVisible();
+  fireEvent.click(within(second).getByRole('button', { name: '添加模型' }));
+  expect(screen.getByLabelText('服务商')).toHaveValue('q');
 });

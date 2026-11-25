@@ -6,7 +6,6 @@ import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.model.ModelProfiles;
 import com.donts.backend.agent.application.model.dto.ModelConfiguration;
-import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.model.dto.ModelProfileCommand;
 import com.donts.backend.agent.application.model.dto.ModelProfileView;
 import com.donts.backend.agent.application.model.port.ModelCredentials;
@@ -18,93 +17,34 @@ import org.junit.jupiter.api.Test;
 
 class ModelProfilesTest {
   @Test
-  void creatingAProfileRequiresItsOwnKeyAndDoesNotSelectItAsDefault() {
+  void profileUsesItsOwnersProviderAndDoesNotSelectItAsDefault() {
     var store = mock(ModelProfileStore.class);
     var credentials = mock(ModelCredentials.class);
-    var defaults = mock(ModelDefaults.class);
     when(credentials.available()).thenReturn(true);
-    when(credentials.encrypt(eq("owner"), anyString(), eq("synthetic-key")))
-        .thenReturn("encrypted");
-    when(store.operation(anyString(), anyString())).thenReturn(Optional.empty());
-    when(store.activeCount("owner")).thenReturn(0);
-    var service = new ModelProfiles(store, credentials, defaults);
+    String id = "00000000-0000-4000-8000-000000000002";
+    var provider =
+        com.donts.backend.agent.application.model.dto.ModelProviderRecord.builder()
+            .id(id)
+            .ownerId("owner")
+            .apiStyle("responses")
+            .baseUrl("https://provider.example/v1")
+            .currentVersionId("version")
+            .build();
+    when(store.provider("owner", id)).thenReturn(Optional.of(provider));
+    var service = new ModelProfiles(store, credentials, mock(ModelDefaults.class));
     var command =
         ModelProfileCommand.builder()
             .operationId(UUID.randomUUID().toString())
             .baseRevision(0L)
             .name("A")
-            .baseUrl("https://provider.example/v1")
+            .providerId(id)
             .modelName("model-a")
-            .apiKey("synthetic-key")
             .enabled(true)
             .build();
     var created = service.create("owner", command);
-    assertThat(created.name()).isEqualTo("A");
-    assertThat(created.hasApiKey()).isTrue();
-    assertThat(created.toString()).doesNotContain("synthetic-key", "encrypted");
+    assertThat(created.providerId()).isEqualTo(id);
     verify(store, never()).selectDefault(anyString(), any(), anyLong());
-    assertThatThrownBy(
-            () ->
-                service.create(
-                    "owner",
-                    command.toBuilder()
-                        .operationId(UUID.randomUUID().toString())
-                        .apiKey(null)
-                        .build()))
-        .isInstanceOf(RuntimeException.class);
-  }
-
-  @Test
-  void updatingOneProfileReusesOnlyItsOwnKeyAndPreservesOtherProfiles() {
-    var store = mock(ModelProfileStore.class);
-    var credentials = mock(ModelCredentials.class);
-    var defaults = mock(ModelDefaults.class);
-    when(credentials.available()).thenReturn(true);
-    var old =
-        ModelProfileView.builder()
-            .id("00000000-0000-4000-8000-000000000002")
-            .revision(1)
-            .configurationVersionId("old-b")
-            .name("B")
-            .baseUrl("https://b.example/v1")
-            .modelName("model-b")
-            .enabled(true)
-            .hasApiKey(true)
-            .options(ModelExecutionOptions.defaults())
-            .build();
-    var config =
-        ModelConfiguration.builder()
-            .id("old-b")
-            .ownerId("owner")
-            .revision(4)
-            .baseUrl(old.baseUrl())
-            .modelName(old.modelName())
-            .enabled(true)
-            .credential("cipher-b")
-            .build();
-    when(store.find("owner", "00000000-0000-4000-8000-000000000002")).thenReturn(Optional.of(old));
-    when(store.configuration("owner", "old-b")).thenReturn(Optional.of(config));
-    when(credentials.decrypt("owner", "old-b", "cipher-b")).thenReturn("b-key");
-    when(credentials.encrypt(eq("owner"), anyString(), eq("b-key"))).thenReturn("new-cipher");
-    when(store.nextConfigurationRevision("owner")).thenReturn(8L);
-    var command =
-        ModelProfileCommand.builder()
-            .operationId(UUID.randomUUID().toString())
-            .baseRevision(1L)
-            .name("B2")
-            .baseUrl("https://b.example/v1")
-            .modelName("model-b")
-            .enabled(true)
-            .build();
-    var updated =
-        new ModelProfiles(store, credentials, defaults)
-            .update("owner", "00000000-0000-4000-8000-000000000002", command);
-    assertThat(updated.id()).isEqualTo("00000000-0000-4000-8000-000000000002");
-    assertThat(updated.revision()).isEqualTo(2);
-    assertThat(updated.configurationVersionId()).isNotEqualTo("old-b");
-    verify(credentials).decrypt("owner", "old-b", "cipher-b");
-    verify(store, never()).selectDefault(anyString(), any(), anyLong());
-    verify(store, never()).find(eq("owner"), eq("a"));
+    assertThatThrownBy(() -> service.create("other", command)).isInstanceOf(RuntimeException.class);
   }
 
   @Test
@@ -224,6 +164,8 @@ class ModelProfilesTest {
             .enabled(true)
             .build();
     when(store.find("owner", "profile")).thenReturn(Optional.of(profile));
+    when(store.configuration("owner", "version-a"))
+        .thenReturn(Optional.of(ModelConfiguration.builder().apiStyle("responses").build()));
     var selection =
         new com.donts.backend.agent.application.model.dto.ModelSelection(
             "personal", "profile", "version-a", 1L, 4);
@@ -253,44 +195,6 @@ class ModelProfilesTest {
         new ModelProfiles(store, mock(ModelCredentials.class), mock(ModelDefaults.class));
     assertThat(profiles.defaultSelection("owner")).isEmpty();
     verify(store, never()).find(anyString(), anyString());
-  }
-
-  @Test
-  void profileEndpointsRespectDeploymentNetworkPolicy() {
-    var credentials = mock(ModelCredentials.class);
-    when(credentials.available()).thenReturn(true);
-    when(credentials.encrypt(anyString(), anyString(), anyString())).thenReturn("cipher");
-    var network = mock(ModelDefaults.class);
-    var profiles = new ModelProfiles(mock(ModelProfileStore.class), credentials, network);
-    var command =
-        ModelProfileCommand.builder()
-            .operationId(UUID.randomUUID().toString())
-            .baseRevision(0L)
-            .name("Local")
-            .modelName("model")
-            .apiKey("synthetic")
-            .enabled(true)
-            .build();
-    for (String endpoint :
-        java.util.List.of(
-            "http://models.example/v1",
-            "http://localhost/v1",
-            "http://127.0.0.1/v1",
-            "https://user:password@models.example/v1",
-            "https://models.example/v1?q=1",
-            "https://models.example/v1#fragment")) {
-      assertThatThrownBy(
-              () -> profiles.create("owner", command.toBuilder().baseUrl(endpoint).build()))
-          .as(endpoint)
-          .isInstanceOf(RuntimeException.class);
-    }
-    when(network.allowsLoopbackHttp()).thenReturn(true);
-    for (String endpoint :
-        java.util.List.of("https://models.example/v1", "http://127.0.0.1/v1", "http://[::1]/v1")) {
-      assertThat(
-              profiles.create("owner", command.toBuilder().baseUrl(endpoint).build()).hasApiKey())
-          .isTrue();
-    }
   }
 
   @Test

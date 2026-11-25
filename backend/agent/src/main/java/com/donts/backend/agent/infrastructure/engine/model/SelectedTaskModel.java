@@ -13,6 +13,7 @@ import io.agentscope.core.message.ImageBlock;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.ThinkingBlock;
 import io.agentscope.core.message.ToolResultBlock;
+import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.model.*;
 import java.time.Duration;
 import java.util.HashMap;
@@ -29,6 +30,9 @@ import reactor.core.publisher.Mono;
 @Slf4j
 @RequiredArgsConstructor
 public class SelectedTaskModel implements Model {
+  /** 私有推理状态在会话账本中的类别。 */
+  private static final String PRIVATE_REASONING = "reasoning";
+
   /** 请求选择和预算事务。 */
   private final TaskModelSelections selections;
 
@@ -108,7 +112,8 @@ public class SelectedTaskModel implements Model {
         throw lost;
       }
       log.debug(
-          "Skipped model request cleanup after lease or session loss: taskId={}, requestId={}, errorCode={}",
+          "Skipped model request cleanup after lease or session loss: taskId={}, requestId={},"
+              + " errorCode={}",
           lease.taskId(),
           requestId,
           lost.getCode().getCode());
@@ -160,6 +165,11 @@ public class SelectedTaskModel implements Model {
     effective = GenerateOptions.mergeOptions(perRequest, effective);
     Flux<ChatResponse> response =
         model.stream(safeHistory, tools, effective)
+            .map(
+                part ->
+                    model instanceof io.agentscope.extensions.model.gemini.GeminiChatModel
+                        ? StructuredModelOutput.geminiResponse(part)
+                        : part)
             .map(part -> tagReasoningSource(binding, part))
             .doOnNext(part -> observe(binding, part, responseIds, reasoningItems, model));
     Mono<Object> end =
@@ -195,27 +205,40 @@ public class SelectedTaskModel implements Model {
 
   private List<Msg> safeHistory(List<Msg> messages, ModelRequestBinding binding) {
     return messages.stream()
-        .map(
-            message -> {
-              List<ContentBlock> content =
-                  message.getContent().stream()
-                      .filter(
-                          block ->
-                              !(block instanceof ThinkingBlock thinking)
-                                  || (replayableReasoning(thinking)
-                                      && (sameSource(binding, thinking)
-                                          || selections.allowsPrivateContext(
-                                              lease,
-                                              binding,
-                                              "reasoning",
-                                              privateReasoning(thinking)))))
-                      .toList();
-              return content.size() == message.getContent().size()
-                  ? message
-                  : message.withContent(content);
-            })
+        .map(message -> safeMessage(message, binding))
         .filter(message -> !message.getContent().isEmpty())
         .toList();
+  }
+
+  private Msg safeMessage(Msg message, ModelRequestBinding binding) {
+    List<ContentBlock> content = new java.util.ArrayList<>();
+    boolean changed = false;
+    for (ContentBlock block : message.getContent()) {
+      if (block instanceof ThinkingBlock thinking
+          && !(replayableReasoning(thinking)
+              && (sameSource(binding, thinking)
+                  || selections.allowsPrivateContext(
+                      lease, binding, PRIVATE_REASONING, privateReasoning(thinking))))) {
+        changed = true;
+        continue;
+      }
+      ContentBlock safe = safeToolCall(binding, block);
+      changed |= safe != block;
+      content.add(safe);
+    }
+    return changed ? message.withContent(content) : message;
+  }
+
+  private ContentBlock safeToolCall(ModelRequestBinding binding, ContentBlock block) {
+    if (!(block instanceof ToolUseBlock tool) || !GeminiToolSignature.present(tool)) {
+      return block;
+    }
+    Map<String, String> signature = GeminiToolSignature.identity(tool);
+    if (signature != null
+        && selections.allowsPrivateContext(lease, binding, PRIVATE_REASONING, signature)) {
+      return tool;
+    }
+    return GeminiToolSignature.strip(tool);
   }
 
   private boolean containsImage(ContentBlock block) {
@@ -316,9 +339,19 @@ public class SelectedTaskModel implements Model {
       java.util.Set<String> responseIds,
       java.util.Set<Object> reasoningItems,
       Model model) {
-    if (!(model
-        instanceof io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel)) {
+    if (!(model instanceof io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel)
+        && !(model instanceof io.agentscope.extensions.model.gemini.GeminiChatModel)) {
       selections.settle(lease, binding.requestId(), toModelUsage(part.getUsage()));
+    }
+    if (part.getContent() != null) {
+      for (ContentBlock block : part.getContent()) {
+        if (block instanceof ToolUseBlock tool && GeminiToolSignature.present(tool)) {
+          Map<String, String> signature = GeminiToolSignature.identity(tool);
+          if (signature != null && reasoningItems.add(signature)) {
+            selections.rememberPrivateContext(lease, binding, PRIVATE_REASONING, signature);
+          }
+        }
+      }
     }
     if (part.getFinishReason() == null) {
       return;
@@ -333,7 +366,7 @@ public class SelectedTaskModel implements Model {
       if (block instanceof ThinkingBlock thinking) {
         Object value = privateReasoning(thinking);
         if (reasoningItems.add(value)) {
-          selections.rememberPrivateContext(lease, binding, "reasoning", value);
+          selections.rememberPrivateContext(lease, binding, PRIVATE_REASONING, value);
         }
       }
     }

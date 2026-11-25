@@ -4815,6 +4815,62 @@ paths:
           description: 原始保存回执；Key加密保存且不回显
           content: {application/json: {schema: {$ref: '#/components/schemas/AgentToolServiceSettingsResponse'}}}
         default: {$ref: '#/components/responses/Failure'}
+  /api/v1/agent/model-providers:
+    get:
+      tags: [Agent]
+      operationId: listAgentModelProviders
+      summary: 读取账号的模型服务商
+      responses:
+        '200':
+          description: 可管理的模型服务商
+          headers: {Cache-Control: {$ref: '#/components/headers/NoStore'}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/AgentModelProviderCatalogResponse'}}}
+        default: {$ref: '#/components/responses/Failure'}
+    post:
+      tags: [Agent]
+      operationId: createAgentModelProvider
+      summary: 添加模型服务商
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/AgentModelProviderMutation'}}}
+      responses:
+        '200':
+          description: 新配置或精确操作回执
+          headers: {Cache-Control: {$ref: '#/components/headers/NoStore'}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/AgentModelProviderResponse'}}}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/agent/model-providers/{providerId}:
+    parameters:
+      - {name: providerId, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      tags: [Agent]
+      operationId: updateAgentModelProvider
+      summary: 按服务商修订更新共享端点、协议和凭据
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/AgentModelProviderMutation'}}}
+      responses:
+        '200':
+          description: 新版本或精确操作回执
+          headers: {Cache-Control: {$ref: '#/components/headers/NoStore'}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/AgentModelProviderResponse'}}}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/agent/model-providers/{providerId}/archive:
+    parameters:
+      - {name: providerId, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      tags: [Agent]
+      operationId: archiveAgentModelProvider
+      summary: 归档没有活动模型的服务商
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '#/components/schemas/AgentModelArchiveMutation'}}}
+      responses:
+        '200':
+          description: 已归档配置或精确操作回执
+          headers: {Cache-Control: {$ref: '#/components/headers/NoStore'}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/AgentModelProviderResponse'}}}
+        default: {$ref: '#/components/responses/Failure'}
   /api/v1/agent/model-profiles:
     get:
       tags: [Agent]
@@ -11558,20 +11614,51 @@ components:
         reasoningEffort: {type: [string, 'null']}
         maxOutputTokens: {type: integer, minimum: 1}
         requestTimeoutSeconds: {type: integer, minimum: 30, maximum: 600}
+    AgentModelProvider:
+      type: object
+      additionalProperties: false
+      required: [id, revision, name, apiStyle, baseUrl, useProxy, hasApiKey, archived]
+      properties:
+        id: {type: string, format: uuid}
+        revision: {type: integer, minimum: 1}
+        name: {type: string, maxLength: 80}
+        apiStyle: {type: string, enum: [responses, gemini]}
+        baseUrl: {type: string, maxLength: 2048}
+        useProxy: {type: boolean, description: 仅 Gemini 可启用账号出站代理}
+        hasApiKey: {type: boolean}
+        archived: {type: boolean}
+    AgentModelProviderCatalog:
+      type: object
+      additionalProperties: false
+      required: [revision, items]
+      properties:
+        revision: {type: integer, minimum: 0}
+        items: {type: array, items: {$ref: '#/components/schemas/AgentModelProvider'}}
+    AgentModelProviderMutation:
+      type: object
+      additionalProperties: false
+      required: [operationId, name, apiStyle, baseUrl, useProxy]
+      properties:
+        operationId: {type: string, format: uuid}
+        baseRevision: {type: integer, minimum: 0, description: 新建时可省略或为 0，更新时须提供当前修订}
+        name: {type: string, minLength: 1, maxLength: 80}
+        apiStyle: {type: string, enum: [responses, gemini]}
+        baseUrl: {type: string, minLength: 1, maxLength: 2048}
+        apiKey: {type: [string, 'null'], maxLength: 4096, writeOnly: true, description: 新建或切换端点、协议时必须提供}
+        useProxy: {type: boolean, description: 仅 Gemini 可启用账号出站代理}
     AgentModelProfile:
       type: object
       additionalProperties: false
-      required: [id, revision, configurationVersionId, name, baseUrl, modelName, enabled, archived, hasApiKey, reasoningSummary, options, supportedEfforts]
+      required: [id, revision, configurationVersionId, name, providerId, modelName, enabled, archived, reasoningSummary, options, supportedEfforts]
       properties:
         id: {type: string, format: uuid}
         revision: {type: integer, minimum: 1}
         configurationVersionId: {type: string, format: uuid}
         name: {type: string, maxLength: 80}
-        baseUrl: {type: string, maxLength: 2048}
+        providerId: {type: string, format: uuid}
         modelName: {type: string, maxLength: 200}
         enabled: {type: boolean}
         archived: {type: boolean}
-        hasApiKey: {type: boolean}
         reasoningSummary: {type: boolean}
         options: {$ref: '#/components/schemas/AgentModelProfileOptions'}
         supportedEfforts: {type: array, uniqueItems: true, items: {type: string}}
@@ -11579,14 +11666,13 @@ components:
     AgentModelProfileMutation:
       type: object
       additionalProperties: false
-      required: [operationId, baseRevision, name, baseUrl, modelName, enabled]
+      required: [operationId, baseRevision, name, providerId, modelName, enabled]
       properties:
         operationId: {type: string, format: uuid}
         baseRevision: {type: integer, minimum: 0}
         name: {type: string, minLength: 1, maxLength: 80}
-        baseUrl: {type: string, minLength: 1, maxLength: 2048}
+        providerId: {type: string, format: uuid}
         modelName: {type: string, minLength: 1, maxLength: 200}
-        apiKey: {type: [string, 'null'], maxLength: 4096, writeOnly: true}
         enabled: {type: boolean}
         reasoningSummary: {type: boolean}
         reasoningEffort: {type: [string, 'null']}
@@ -11643,6 +11729,20 @@ components:
         operationId: {type: string, format: uuid}
         baseSelectionRevision: {type: integer, minimum: 0}
         selection: {$ref: '#/components/schemas/AgentModelSelection'}
+    AgentModelProviderResponse:
+      type: object
+      required: [code, desc, data]
+      properties:
+        code: {const: success}
+        desc: {const: 成功}
+        data: {$ref: '#/components/schemas/AgentModelProvider'}
+    AgentModelProviderCatalogResponse:
+      type: object
+      required: [code, desc, data]
+      properties:
+        code: {const: success}
+        desc: {const: 成功}
+        data: {$ref: '#/components/schemas/AgentModelProviderCatalog'}
     AgentModelProfileResponse:
       type: object
       required: [code, desc, data]
@@ -11689,7 +11789,7 @@ components:
           type: string
         apiStyle:
           type: string
-          enum: [responses]
+          enum: [responses, gemini]
         available:
           type: boolean
     AgentExecutionInputs:

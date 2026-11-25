@@ -33,6 +33,29 @@ class WorkflowModelOutputTest {
     assertEquals("model_output_incomplete", error.getCode());
   }
 
+  @Test
+  void acceptsOnlyGeminiStopAndRejectsTruncatedOrForeignStop() {
+    var gemini =
+        new StructuredModelOutput(
+            "draft_capture_article", () -> new WorkflowBlocked("invalid"), true);
+    gemini.accept(fragment("{\"title\":\"a\",\"markdown\":\"b\"}", "STOP"));
+    assertEquals(
+        new CaptureArticleWorkflow.Draft("a", "b"),
+        gemini.value(CaptureArticleWorkflow.Draft.class));
+    var truncated =
+        new StructuredModelOutput(
+            "draft_capture_article", () -> new WorkflowBlocked("invalid"), true);
+    truncated.accept(fragment("{\"title\":\"a\",\"markdown\":\"b\"}", "MAX_TOKENS"));
+    assertThrows(WorkflowBlocked.class, () -> truncated.value(CaptureArticleWorkflow.Draft.class));
+    assertThrows(
+        IllegalStateException.class,
+        () -> StructuredModelOutput.geminiResponse(fragment("{}", "MAX_TOKENS")));
+    var responses =
+        new StructuredModelOutput("draft_capture_article", () -> new WorkflowBlocked("invalid"));
+    responses.accept(fragment("{\"title\":\"a\",\"markdown\":\"b\"}", "STOP"));
+    assertThrows(WorkflowBlocked.class, () -> responses.value(CaptureArticleWorkflow.Draft.class));
+  }
+
   private ChatResponse fragment(String arguments, String reason) {
     return ChatResponse.builder()
         .content(

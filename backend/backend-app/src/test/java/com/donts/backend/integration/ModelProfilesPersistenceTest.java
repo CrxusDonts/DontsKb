@@ -51,6 +51,7 @@ class ModelProfilesPersistenceTest {
         .dataSource(source)
         .cleanDisabled(true)
         .locations("classpath:db/migration")
+        .target("6")
         .load()
         .migrate();
     var properties = new ModelSettingsProperties();
@@ -121,6 +122,10 @@ class ModelProfilesPersistenceTest {
               + OLD2
               + "')");
       q.execute(
+          "INSERT INTO agent_model_profile_operations(owner_id,operation_id,receipt) VALUES ('"
+              + OWNER
+              + "','00000000-0000-4000-8000-000000000030', '{\"requestHash\":\"old\",\"result\":{\"id\":\"00000000-0000-4000-8000-000000000022\",\"revision\":2,\"configurationVersionId\":\"00000000-0000-4000-8000-000000000022\",\"name\":\"old\",\"baseUrl\":\"https://old.example\",\"modelName\":\"old\",\"enabled\":true,\"archived\":false,\"hasApiKey\":true,\"reasoningSummary\":false},\"defaultResult\":null}'::jsonb)");
+      q.execute(
           "INSERT INTO identity_accounts(id,username,password_hash) VALUES('00000000-0000-4000-8000-000000000088','unset-model-owner','fixture-unused')");
       q.execute(
           "INSERT INTO agent_conversations(id,owner_id,operation_id,title) VALUES('00000000-0000-4000-8000-000000000089','00000000-0000-4000-8000-000000000088','00000000-0000-4000-8000-000000000090','Explicit choice')");
@@ -129,6 +134,12 @@ class ModelProfilesPersistenceTest {
       q.execute(
           "INSERT INTO agent_conversation_model_operations(conversation_id,owner_id,operation_id,receipt) VALUES('00000000-0000-4000-8000-000000000089','00000000-0000-4000-8000-000000000088','00000000-0000-4000-8000-000000000091','{\"retainedHistory\":true}')");
     }
+    Flyway.configure()
+        .dataSource(source)
+        .cleanDisabled(true)
+        .locations("classpath:db/migration")
+        .load()
+        .migrate();
     var configuration =
         new Configuration(
             new Environment("profile-isolated", new JdbcTransactionFactory(), source));
@@ -154,6 +165,13 @@ class ModelProfilesPersistenceTest {
                   .defaultSelection(unselectedOwner))
           .isEmpty();
       assertThat(store.head(OWNER)).isEqualTo(new ModelCatalogHead("personal", OLD2));
+      assertThat(
+              store
+                  .operation(OWNER, "00000000-0000-4000-8000-000000000030")
+                  .orElseThrow()
+                  .result()
+                  .providerId())
+          .isEqualTo(OLD2);
       assertThat(store.configuration(OWNER, OLD1)).isPresent();
       assertThat(store.configuration(OWNER, OLD2)).isPresent();
       String conversation = "00000000-0000-4000-8000-000000000089";
@@ -163,6 +181,19 @@ class ModelProfilesPersistenceTest {
       assertThat(unset.revision()).isEqualTo(1);
       assertThat(unset.selection()).isNull();
       var profiles = new ModelProfiles(store, cipher, new ModelDefaults() {});
+      String providerId = UUID.randomUUID().toString();
+      store.insertProvider(
+          ModelProviderRecord.builder()
+              .id(providerId)
+              .ownerId(unselectedOwner)
+              .name("Provider")
+              .apiStyle("responses")
+              .baseUrl("https://provider.example/v1")
+              .credential(cipher.encrypt(unselectedOwner, providerId, "synthetic"))
+              .credentialBinding(providerId)
+              .currentVersionId(providerId)
+              .revision(1)
+              .build());
       var personal =
           profiles.create(
               unselectedOwner,
@@ -170,9 +201,8 @@ class ModelProfilesPersistenceTest {
                   .operationId(UUID.randomUUID().toString())
                   .baseRevision(0L)
                   .name("Explicit personal model")
-                  .baseUrl("https://provider.example/v1")
+                  .providerId(providerId)
                   .modelName("personal")
-                  .apiKey("synthetic")
                   .enabled(true)
                   .build());
       var selected =
@@ -249,9 +279,8 @@ class ModelProfilesPersistenceTest {
               .operationId(UUID.randomUUID().toString())
               .baseRevision(0L)
               .name("B")
-              .baseUrl("https://b.example/v1")
+              .providerId(OLD2)
               .modelName("model-b")
-              .apiKey("synthetic-b-key")
               .enabled(true)
               .build();
       var b = profiles.create(OWNER, create);
@@ -264,19 +293,18 @@ class ModelProfilesPersistenceTest {
                   .operationId(UUID.randomUUID().toString())
                   .baseRevision(1L)
                   .name("B2")
-                  .apiKey(null)
                   .build());
       assertThat(changed.id()).isEqualTo(b.id());
       assertThat(changed.configurationVersionId()).isNotEqualTo(b.configurationVersionId());
       assertThat(
               cipher.decrypt(
                   OWNER,
-                  changed.configurationVersionId(),
+                  OLD2,
                   profilesStore
                       .configuration(OWNER, changed.configurationVersionId())
                       .orElseThrow()
                       .credential()))
-          .isEqualTo("synthetic-b-key");
+          .isEqualTo("synthetic-old-key");
       var oldProfile = profilesStore.find(OWNER, OLD2).orElseThrow();
       var updatedOld =
           profiles.update(
@@ -286,7 +314,6 @@ class ModelProfilesPersistenceTest {
                   .operationId(UUID.randomUUID().toString())
                   .baseRevision(oldProfile.revision())
                   .name("Retained profile")
-                  .apiKey(null)
                   .build());
       assertThat(updatedOld.configurationVersionId()).isNotEqualTo(OLD2);
       try (var q = connection.createStatement();
@@ -306,6 +333,161 @@ class ModelProfilesPersistenceTest {
         assertThat(r.next()).isTrue();
         assertThat(r.getString(1)).isEqualTo(OLD2);
       }
+      session.rollback();
+    }
+  }
+
+  @Test
+  void providerRotationSharesOneVersionAndKeepsOldSnapshotsDecryptable() throws Exception {
+    try (var session = sessions.openSession(false)) {
+      var store = new MybatisModelProfileStore(session.getMapper(ModelProfileMapper.class));
+      var identity =
+          org.mockito.Mockito.mock(com.donts.backend.identity.api.ExecutionIdentity.class);
+      var reference =
+          new com.donts.backend.identity.api.ExecutionIdentity.SessionReference(OWNER, "test");
+      org.mockito.Mockito.when(identity.isActive(reference)).thenReturn(true);
+      var providers = new ModelProviders(store, cipher, new ModelDefaults() {}, identity);
+      var profiles = new ModelProfiles(store, cipher, new ModelDefaults() {});
+      var create =
+          ModelProviderCommand.builder()
+              .operationId(UUID.randomUUID().toString())
+              .baseRevision(0L)
+              .name("Shared")
+              .apiStyle("responses")
+              .baseUrl("https://shared.example/v1")
+              .apiKey("old-synthetic")
+              .useProxy(false)
+              .build();
+      var provider = providers.create(reference, create);
+      assertThat(providers.create(reference, create)).isEqualTo(provider);
+      var command =
+          ModelProfileCommand.builder()
+              .operationId(UUID.randomUUID().toString())
+              .baseRevision(0L)
+              .providerId(provider.id())
+              .name("First")
+              .modelName("model-a")
+              .enabled(true)
+              .build();
+      var first = profiles.create(OWNER, command);
+      var second =
+          profiles.create(
+              OWNER,
+              command.toBuilder().operationId(UUID.randomUUID().toString()).name("Second").build());
+      var old = store.configuration(OWNER, first.configurationVersionId()).orElseThrow();
+      var rename =
+          ModelProviderCommand.builder()
+              .operationId(UUID.randomUUID().toString())
+              .baseRevision(1L)
+              .name("Renamed")
+              .apiStyle("responses")
+              .baseUrl("https://shared.example/v1")
+              .useProxy(false)
+              .build();
+      var renamed = providers.update(reference, provider.id(), rename);
+      assertThat(renamed.revision()).isEqualTo(2);
+      assertThat(store.find(OWNER, first.id()).orElseThrow()).isEqualTo(first);
+      assertThat(store.find(OWNER, second.id()).orElseThrow()).isEqualTo(second);
+
+      assertThat(
+              store
+                  .configuration(OWNER, second.configurationVersionId())
+                  .orElseThrow()
+                  .providerVersionId())
+          .isEqualTo(old.providerVersionId());
+      var bad =
+          ModelProviderCommand.builder()
+              .operationId(UUID.randomUUID().toString())
+              .baseRevision(renamed.revision())
+              .name("Shared")
+              .apiStyle("gemini")
+              .baseUrl("https://other.example")
+              .useProxy(true)
+              .build();
+      assertThatThrownBy(() -> providers.update(reference, provider.id(), bad))
+          .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
+      var update =
+          ModelProviderCommand.builder()
+              .operationId(UUID.randomUUID().toString())
+              .baseRevision(renamed.revision())
+              .name("Shared")
+              .apiStyle("gemini")
+              .baseUrl("https://other.example")
+              .apiKey("new-synthetic")
+              .useProxy(true)
+              .build();
+      providers.update(reference, provider.id(), update);
+      var updatedFirst = store.find(OWNER, first.id()).orElseThrow();
+      var updatedSecond = store.find(OWNER, second.id()).orElseThrow();
+      assertThat(updatedFirst.revision()).isEqualTo(first.revision() + 1);
+      var latest = store.configuration(OWNER, updatedFirst.configurationVersionId()).orElseThrow();
+      assertThat(
+              store
+                  .configuration(OWNER, updatedSecond.configurationVersionId())
+                  .orElseThrow()
+                  .providerVersionId())
+          .isEqualTo(latest.providerVersionId());
+      assertThat(latest.apiStyle()).isEqualTo("gemini");
+      assertThat(latest.useProxy()).isTrue();
+      assertThat(new ModelVersions(store, cipher).key(old)).isEqualTo("old-synthetic");
+      assertThat(new ModelVersions(store, cipher).key(latest)).isEqualTo("new-synthetic");
+      var archive =
+          new ModelArchiveCommand(UUID.randomUUID().toString(), 3L, store.lock(OWNER), null);
+      assertThatThrownBy(() -> providers.archive(reference, provider.id(), archive))
+          .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
+      session.rollback();
+    }
+  }
+
+  @Test
+  void rejectsCrossOwnerProviderAndIncompatibleGeminiOptions() throws Exception {
+    try (var session = sessions.openSession(false)) {
+      var store = new MybatisModelProfileStore(session.getMapper(ModelProfileMapper.class));
+      var identity =
+          org.mockito.Mockito.mock(com.donts.backend.identity.api.ExecutionIdentity.class);
+      var reference =
+          new com.donts.backend.identity.api.ExecutionIdentity.SessionReference(OWNER, "test");
+      org.mockito.Mockito.when(identity.isActive(reference)).thenReturn(true);
+      var providers = new ModelProviders(store, cipher, new ModelDefaults() {}, identity);
+      var profiles = new ModelProfiles(store, cipher, new ModelDefaults() {});
+      var provider =
+          providers.create(
+              reference,
+              ModelProviderCommand.builder()
+                  .operationId(UUID.randomUUID().toString())
+                  .name("Options")
+                  .apiStyle("responses")
+                  .baseUrl("https://example.test/v1")
+                  .apiKey("synthetic")
+                  .useProxy(false)
+                  .build());
+      var command =
+          ModelProfileCommand.builder()
+              .operationId(UUID.randomUUID().toString())
+              .baseRevision(0L)
+              .providerId(provider.id())
+              .name("Model")
+              .modelName("model-a")
+              .enabled(true)
+              .reasoningSummary(true)
+              .build();
+      assertThatThrownBy(() -> profiles.create("00000000-0000-4000-8000-000000000088", command))
+          .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
+      profiles.create(OWNER, command);
+      var incompatible =
+          ModelProviderCommand.builder()
+              .operationId(UUID.randomUUID().toString())
+              .baseRevision(1L)
+              .name("Options")
+              .apiStyle("gemini")
+              .baseUrl("https://example.test")
+              .apiKey("new-synthetic")
+              .useProxy(false)
+              .build();
+      assertThatThrownBy(() -> providers.update(reference, provider.id(), incompatible))
+          .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
+      assertThat(store.provider(OWNER, provider.id()).orElseThrow().apiStyle())
+          .isEqualTo("responses");
       session.rollback();
     }
   }

@@ -645,6 +645,27 @@ class AgentSkillsIT extends BackendTestSupport {
   }
 
   private static void configurePersonalModel(String token) throws Exception {
+    JsonNode provider =
+        responseData(
+            request(
+                "POST",
+                "/api/v1/agent/model-providers",
+                token,
+                Map.of(
+                    "operationId",
+                    UUID.randomUUID().toString(),
+                    "baseRevision",
+                    0,
+                    "name",
+                    "测试服务商",
+                    "apiStyle",
+                    "responses",
+                    "baseUrl",
+                    "http://127.0.0.1:" + remoteSkillServer.getAddress().getPort() + "/v1",
+                    "apiKey",
+                    "isolated-synthetic-only",
+                    "useProxy",
+                    false)));
     JsonNode profile =
         responseData(
             request(
@@ -658,12 +679,10 @@ class AgentSkillsIT extends BackendTestSupport {
                     0,
                     "name",
                     "技能验收模型",
-                    "baseUrl",
-                    "http://127.0.0.1:" + remoteSkillServer.getAddress().getPort() + "/v1",
+                    "providerId",
+                    provider.get("id").asText(),
                     "modelName",
                     "skills-it-model",
-                    "apiKey",
-                    "isolated-synthetic-only",
                     "enabled",
                     true)));
     long revision =

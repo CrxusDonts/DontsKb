@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../../data/api_client.dart';
 import 'agent_goal_operation.dart';
 import 'agent_protocol.dart';
+import 'agent_model_profiles.dart';
 import 'agent_workflow.dart';
 
 typedef _GoalScope = ({String origin, Object? owner, String conversation});
@@ -544,30 +545,12 @@ class AgentController extends ChangeNotifier {
     final conversationId = id;
     if (conversationId == null) return;
     try {
-      final first = agentMap(
-        await api.get('/api/v1/agent/model-profiles', query: {'limit': 20}),
-      );
-      final items = agentList(first['items']);
-      var cursor = first['nextCursor'];
-      while (cursor is String && cursor.isNotEmpty) {
-        final page = agentMap(
-          await api.get(
-            '/api/v1/agent/model-profiles',
-            query: {'limit': 20, 'cursor': cursor},
-          ),
-        );
-        if (page['revision'] != first['revision']) {
-          throw StateError('模型列表已变化，请重试。');
-        }
-        items.addAll(agentList(page['items']));
-        if (page['nextCursor'] == cursor) throw StateError('模型列表游标无效。');
-        cursor = page['nextCursor'];
-      }
+      final models = await readAgentModelCatalog(api);
       final model = await api.get(
         '/api/v1/agent/conversations/$conversationId/model',
       );
       if (_disposed || id != conversationId) return;
-      catalog = {...first, 'items': items};
+      catalog = models.forPicker();
       final fresh = model == null ? null : agentMap(model);
       final currentRevision = conversationModel?['revision'] as int? ?? 0;
       final freshRevision = fresh?['revision'] as int? ?? 0;

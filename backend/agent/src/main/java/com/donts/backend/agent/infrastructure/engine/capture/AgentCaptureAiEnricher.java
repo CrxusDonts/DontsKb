@@ -8,6 +8,7 @@ import com.donts.backend.agent.application.tavily.port.TavilyGateway;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureModelRunner.ModelResolution;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureModelRunner.RunOutcome;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureWebLookup.ActiveLookup;
+import com.donts.backend.agent.infrastructure.serviceconfig.ToolServiceOutboundProxyResolver;
 import com.donts.backend.capture.api.CaptureAiEnricher;
 import java.time.Duration;
 import org.springframework.beans.factory.ObjectProvider;
@@ -54,7 +55,14 @@ public class AgentCaptureAiEnricher implements CaptureAiEnricher {
     this.parser = new CaptureEnrichmentParser();
     this.webLookup = new CaptureWebLookup(toolServicesProvider, tavilyGatewayProvider);
     this.modelRunner =
-        new CaptureModelRunner(modelProfiles, credentials, this.parser, this.webLookup);
+        new CaptureModelRunner(
+            modelProfiles,
+            credentials,
+            this.parser,
+            this.webLookup,
+            owner ->
+                ToolServiceOutboundProxyResolver.resolveFrom(
+                    toolServicesProvider.getIfAvailable(), owner, false));
   }
 
   @Override

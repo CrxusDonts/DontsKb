@@ -133,6 +133,7 @@ class PersonalModelFactoryTest {
     var settings = mock(ModelVersions.class);
     var old =
         ModelConfiguration.builder()
+            .apiStyle("responses")
             .id(UUID.randomUUID().toString())
             .ownerId("owner")
             .revision(1)
@@ -216,6 +217,7 @@ class PersonalModelFactoryTest {
       for (String suffix : List.of("", "/")) {
         var config =
             ModelConfiguration.builder()
+                .apiStyle("responses")
                 .id(UUID.randomUUID().toString())
                 .ownerId("owner")
                 .revision(1)
@@ -266,6 +268,7 @@ class PersonalModelFactoryTest {
     var versions = mock(ModelVersions.class);
     var configuration =
         ModelConfiguration.builder()
+            .apiStyle("responses")
             .id("version")
             .ownerId("owner")
             .baseUrl("https://provider.example/v1")

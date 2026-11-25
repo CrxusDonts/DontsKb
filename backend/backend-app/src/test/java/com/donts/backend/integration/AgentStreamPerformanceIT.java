@@ -38,6 +38,9 @@ import org.springframework.test.context.DynamicPropertySource;
     webEnvironment = SpringBootTest.WebEnvironment.NONE,
     properties = {"backend.agent.worker-enabled=false", "backend.asset.enabled=false"})
 class AgentStreamPerformanceIT {
+  @org.springframework.beans.factory.annotation.Autowired
+  com.donts.backend.agent.application.model.ModelProviders modelProviders;
+
   @Autowired TaskStore tasks;
   @Autowired ConversationStore conversations;
   @Autowired TaskStreamStore streams;
@@ -58,7 +61,7 @@ class AgentStreamPerformanceIT {
                 "perf-" + UUID.randomUUID().toString().substring(0, 12),
                 "isolated-contract-password-2026")
             .id();
-    PersonalModelFixture.select(modelProfiles, owner);
+    PersonalModelFixture.select(modelProviders, modelProfiles, owner);
     SessionReference session = AgentPersistenceAcceptanceIT.activeSession(owner);
     String[] conversationIds = new String[2];
     for (int i = 0; i < 2; i++) {

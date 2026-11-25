@@ -67,7 +67,7 @@ Sa-Token 会话、共享限流与 Redis readiness 共用 Redisson；RRateLimiter
 
 不在本表保存凭据、生产地址或完整厂商教程。新接入组件应补上本仓库可执行使用样例和错误/生命周期测试。版本升级不能只修改数字，应记录实际验证范围。
 
-AgentScope 2.0.5 的 `agentscope-harness`、`agentscope-extensions-jdbc` 与 `agentscope-extensions-model-openai-official` 仅在 agent
+AgentScope 2.0.5 的 `agentscope-harness`、`agentscope-extensions-jdbc`、`agentscope-extensions-model-gemini` 与 `agentscope-extensions-model-openai-official` 仅在 agent
 接入。Boot收敛Reactor；框架Jackson2与产品Jackson3并存，未全局替换JsonCodec，不引入Jedis客户端。真实MVC/JDBC/SSE与默认工具关闭通过独立测试核验，详见[运行边界](agent-runtime.md)。
 
 ## Agent Memory与MCP实际适配
@@ -103,8 +103,8 @@ ASK/ConfirmResult/外部结果恢复，不新增依赖或采用上游main接口�
 SDK 默认 `followRedirects=true`，`OPENAI_LOG=debug` 会输出头与正文（授权头脱敏，但正文可能含秘密）。
 本项目直接使用官方公开Builder，不注入HTTP客户端；传输、日志、重定向、代理和取消采用官方行为。原同包桥接与usage兼容器已删除，决定见 [ADR 0014](decisions/0014-responses-controlled-client.md)。
 
-选择该扩展是为了复用官方 Responses 历史、工具、结构化输出与流式协议；当前只保留Responses，已删除原Chat路径和`agentscope-extensions-model-openai`直接依赖。
-唯一模型装配入口为`AgentModelFactory`，使用官方`OpenAIResponsesChatModel`公开Builder。`SelectedTaskModel`按每次请求绑定已确认选择与额度，并投影不可重放的推理片段，原框架历史不变；store=false由公开生成选项配置，不另起工具循环或转换成功终态。模型协议和用量解析均使用Maven官方发布的原始依赖，不维护补丁JAR或同包覆盖类。升级仍需运行协议及真实JAR验收。
+选择该扩展是为了复用官方 Responses 历史、工具、结构化输出与流式协议；不引入原 Chat 路径或 `agentscope-extensions-model-openai` 直接依赖。
+唯一模型装配入口为`AgentModelFactory`，按配置使用官方`OpenAIResponsesChatModel`或`GeminiChatModel`公开Builder。`SelectedTaskModel`按每次请求绑定已确认选择与额度，并投影不可重放的推理片段，原框架历史不变；store=false由公开生成选项配置，不另起工具循环或转换成功终态。模型协议和用量解析均使用Maven官方发布的原始依赖，不维护补丁JAR或同包覆盖类。升级仍需运行协议及真实JAR验收。
 
 来源：[扩展 POM](https://repo.maven.apache.org/maven2/io/agentscope/agentscope-extensions-model-openai-official/2.0.5/agentscope-extensions-model-openai-official-2.0.5.pom)、
 [模型源码](https://github.com/agentscope-ai/agentscope-java/blob/v2.0.5/agentscope-extensions/agentscope-extensions-model/agentscope-extensions-model-openai-official/src/main/java/io/agentscope/extensions/model/openaiofficial/OpenAIResponsesChatModel.java)、
@@ -125,3 +125,9 @@ agent显式接入 `agentscope-extensions-sandbox-e2b:2.0.5`，已核对[Maven Ce
 已移除Playwright Java运行依赖、本机Docker渲染入口和业务JAR中的vendor/浏览器资源。Node Playwright1.62.0、固定Chromium1234、图表供应包仅进入E2B私有模板；Python e2b2.63.0仅是远端模板构建工具依赖。SDK命令stdout会在512KiB截断，故固定结果改走有界文件通道，不把截断图片当成功；模板、配置和实际验证见[作品专题](features/agent-rich-content.md#通用沙箱执行模板)。
 
 图表与普通代码共用 E2bRuntime/E2bExecutionSession、E2bCreatePolicy/E2bControlClient 和 E2bFiles；单一模板构建入口同时安装固定浏览器程序和Python依赖。通用代码任务只用 AgentScope 正式 2.0.5：显式 PinnedSandboxFilesystem + RuntimeContext.externalSandbox，未关闭 Shell 时自动注册 execute；发布包不存在 enableExecuteTool()。文件通过 SandboxFileTransfer SPI 有界传输，工具交付接产品正式回执。个人代码技能使用 RuntimeContextSkillRepository / LazyResourceCapable，另由产品投影远端只读文件。agent 直接声明已有 Commons Compress 1.28.0 用于有界 tar 校验；Java 业务进程不加载 JS 或浏览器。通用模板固定 numpy 2.3.4、pandas 2.3.3、matplotlib 3.10.7、Pillow 12.0.0，依赖冻结清单随作品保存，详见[代码沙箱](features/agent-sandbox.md)。
+
+### Gemini 原生模型传输
+
+AgentScope Gemini 扩展固定为 2.0.5，Google 官方 `google-genai` 显式收敛至 1.58.0；该版本通过 `ClientOptions.customHttpClient` 提供公开传输注入，官方扩展将选项传给 SDK。Gemini 基础地址不包含 `/v1beta`，SDK 自行添加版本与模型路径。模型密钥使用 `x-goog-api-key`；启用账号出站代理时，受控 OkHttp 拦截器将完整目标地址传给 `/proxy?url=...`，代理凭据放在独立请求头。代理缺失时失败，禁用重定向及 SDK 重试，并按请求设置超时。Responses 仍使用官方默认传输，不支持此代理选项。工具调用与 thought signature 使用 AgentScope 原生转换；图像和函数历史不另行转换。
+
+参考 [Google SDK 1.58.0 源码](https://repo.maven.apache.org/maven2/com/google/genai/google-genai/1.58.0/google-genai-1.58.0-sources.jar)、[AgentScope Gemini 2.0.5 源码](https://repo.maven.apache.org/maven2/io/agentscope/agentscope-extensions-model-gemini/2.0.5/agentscope-extensions-model-gemini-2.0.5-sources.jar)、[Google thought signatures](https://ai.google.dev/gemini-api/docs/thought-signatures)。真实模型测试须显式设置 `RUN_GEMINI_REAL_TEST=true` 和本地凭据，不属于默认快速测试。

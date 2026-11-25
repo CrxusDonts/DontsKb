@@ -26,6 +26,9 @@ import org.springframework.test.context.DynamicPropertySource;
       "backend.agent.model-settings.master-keys.v1=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
     })
 class AgentModelSwitchingAcceptanceIT {
+  @org.springframework.beans.factory.annotation.Autowired
+  com.donts.backend.agent.application.model.ModelProviders modelProviders;
+
   @Autowired TaskStore tasks;
   @Autowired ConversationStore conversations;
   @Autowired ModelProfiles profiles;
@@ -67,8 +70,8 @@ class AgentModelSwitchingAcceptanceIT {
                 "switch-" + UUID.randomUUID().toString().substring(0, 12),
                 "isolated-switch-password-2026")
             .id();
-    var a = profiles.create(owner, command("A", "synthetic-a"));
-    var b = profiles.create(owner, command("B", "synthetic-b"));
+    var a = profiles.create(owner, command(owner, "A", "synthetic-a"));
+    var b = profiles.create(owner, command(owner, "B", "synthetic-b"));
     long revision = profiles.list(owner, null, 20).revision();
     var selectionA =
         new ModelSelection("personal", a.id(), a.configurationVersionId(), a.revision(), revision);
@@ -140,8 +143,8 @@ class AgentModelSwitchingAcceptanceIT {
                 "race-" + UUID.randomUUID().toString().substring(0, 12),
                 "isolated-race-password-2026")
             .id();
-    var a = profiles.create(owner, command("A", "synthetic-a"));
-    var b = profiles.create(owner, command("B", "synthetic-b"));
+    var a = profiles.create(owner, command(owner, "A", "synthetic-a"));
+    var b = profiles.create(owner, command(owner, "B", "synthetic-b"));
     long catalog = profiles.list(owner, null, 20).revision();
     var choiceA =
         new ModelSelection("personal", a.id(), a.configurationVersionId(), a.revision(), catalog);
@@ -231,8 +234,8 @@ class AgentModelSwitchingAcceptanceIT {
                 "revoke-" + UUID.randomUUID().toString().substring(0, 12),
                 "isolated-revoke-password-2026")
             .id();
-    var a = profiles.create(owner, command("A", "synthetic-a"));
-    var b = profiles.create(owner, command("B", "synthetic-b"));
+    var a = profiles.create(owner, command(owner, "A", "synthetic-a"));
+    var b = profiles.create(owner, command(owner, "B", "synthetic-b"));
     long catalog = profiles.list(owner, null, 20).revision();
     var choiceA =
         new ModelSelection("personal", a.id(), a.configurationVersionId(), a.revision(), catalog);
@@ -365,8 +368,8 @@ class AgentModelSwitchingAcceptanceIT {
                 "isolated-initial-password-2026")
             .id();
     var session = liveSession(owner);
-    var a = profiles.create(owner, command("A", "synthetic-a"));
-    var b = profiles.create(owner, command("B", "synthetic-b"));
+    var a = profiles.create(owner, command(owner, "A", "synthetic-a"));
+    var b = profiles.create(owner, command(owner, "B", "synthetic-b"));
     long catalog = profiles.list(owner, null, 20).revision();
     var choiceA =
         new ModelSelection("personal", a.id(), a.configurationVersionId(), a.revision(), catalog);
@@ -473,8 +476,11 @@ class AgentModelSwitchingAcceptanceIT {
                 "cursor-" + UUID.randomUUID().toString().substring(0, 12),
                 "isolated-cursor-password-2026")
             .id();
+    var service =
+        PersonalModelFixture.createProvider(
+            modelProviders, owner, "https://example.test/v1", "synthetic-shared");
     for (int index = 0; index < 49; index++) {
-      profiles.create(owner, command("profile-" + index, "synthetic-" + index));
+      profiles.create(owner, profileCommand(service.id(), "profile-" + index));
     }
     var first = profiles.list(owner, null, 20);
     assertThat(first.items()).hasSize(20);
@@ -493,14 +499,14 @@ class AgentModelSwitchingAcceptanceIT {
               () -> {
                 ready.countDown();
                 start.await();
-                return profiles.create(owner, command("one", "synthetic-one"));
+                return profiles.create(owner, profileCommand(service.id(), "one"));
               });
       var two =
           executor.submit(
               () -> {
                 ready.countDown();
                 start.await();
-                return profiles.create(owner, command("two", "synthetic-two"));
+                return profiles.create(owner, profileCommand(service.id(), "two"));
               });
       assertThat(ready.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
       start.countDown();
@@ -535,8 +541,8 @@ class AgentModelSwitchingAcceptanceIT {
                 "isolated-legacy-password-2026")
             .id();
     var session = liveSession(owner);
-    var a = profiles.create(owner, command("A", "synthetic-a"));
-    var b = profiles.create(owner, command("B", "synthetic-b"));
+    var a = profiles.create(owner, command(owner, "A", "synthetic-a"));
+    var b = profiles.create(owner, command(owner, "B", "synthetic-b"));
     long catalog = profiles.list(owner, null, 20).revision();
     var choiceA =
         new ModelSelection("personal", a.id(), a.configurationVersionId(), a.revision(), catalog);
@@ -586,9 +592,9 @@ class AgentModelSwitchingAcceptanceIT {
         owner,
         conversation);
     var update =
-        command("A-updated", "synthetic-unused").toBuilder()
+        command(owner, "A-updated", "synthetic-unused").toBuilder()
+            .providerId(a.providerId())
             .baseRevision(a.revision())
-            .apiKey(null)
             .build();
     profiles.update(owner, a.id(), update);
     var afterUpdate =
@@ -626,16 +632,24 @@ class AgentModelSwitchingAcceptanceIT {
       var a =
           profiles.create(
               owner,
-              command("A", "synthetic-a").toBuilder()
-                  .baseUrl("http://127.0.0.1:" + providerA.getAddress().getPort())
+              command(
+                      owner,
+                      "A",
+                      "synthetic-a",
+                      "http://127.0.0.1:" + providerA.getAddress().getPort())
+                  .toBuilder()
                   .modelName("model-a")
                   .supportsVision(true)
                   .build());
       var b =
           profiles.create(
               owner,
-              command("B", "synthetic-b").toBuilder()
-                  .baseUrl("http://127.0.0.1:" + providerB.getAddress().getPort())
+              command(
+                      owner,
+                      "B",
+                      "synthetic-b",
+                      "http://127.0.0.1:" + providerB.getAddress().getPort())
+                  .toBuilder()
                   .modelName("model-b")
                   .supportsVision(true)
                   .build());
@@ -837,14 +851,22 @@ class AgentModelSwitchingAcceptanceIT {
     }
   }
 
-  private ModelProfileCommand command(String name, String key) {
+  private ModelProfileCommand command(String owner, String name, String key) {
+    return command(owner, name, key, "https://example.test/v1");
+  }
+
+  private ModelProfileCommand command(String owner, String name, String key, String url) {
+    var provider = PersonalModelFixture.createProvider(modelProviders, owner, url, key);
+    return profileCommand(provider.id(), name);
+  }
+
+  private ModelProfileCommand profileCommand(String providerId, String name) {
     return ModelProfileCommand.builder()
         .operationId(UUID.randomUUID().toString())
         .baseRevision(0L)
         .name(name)
-        .baseUrl("https://example.test/v1")
+        .providerId(providerId)
         .modelName("model-" + name)
-        .apiKey(key)
         .enabled(true)
         .build();
   }

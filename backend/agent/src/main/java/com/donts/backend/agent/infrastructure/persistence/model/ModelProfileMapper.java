@@ -45,11 +45,11 @@ public interface ModelProfileMapper {
   List<String> listIds(String owner, String after, int limit);
 
   @Select(
-      "SELECT jsonb_build_object('id',p.id,'revision',p.revision,'configurationVersionId',v.id,'name',p.name,'baseUrl',v.base_url,'modelName',v.model_name,'enabled',v.enabled,'archived',p.archived,'hasApiKey',true,'reasoningSummary',v.reasoning_summary,'options',pv.options,'supportedEfforts',pv.supported_efforts,'supportsVision',pv.supports_vision)::text FROM agent_model_profiles p JOIN agent_model_configuration_versions v ON v.id=p.current_version_id AND v.owner_id=p.owner_id JOIN agent_model_profile_versions pv ON pv.version_id=v.id WHERE p.owner_id=#{owner} AND p.id=#{profile}")
+      "SELECT jsonb_build_object('id',p.id,'revision',p.revision,'configurationVersionId',v.id,'name',p.name,'providerId',p.provider_id,'modelName',v.model_name,'enabled',v.enabled,'archived',p.archived,'reasoningSummary',v.reasoning_summary,'options',pv.options,'supportedEfforts',pv.supported_efforts,'supportsVision',pv.supports_vision)::text FROM agent_model_profiles p JOIN agent_model_configuration_versions v ON v.id=p.current_version_id AND v.owner_id=p.owner_id JOIN agent_model_profile_versions pv ON pv.version_id=v.id WHERE p.owner_id=#{owner} AND p.id=#{profile}")
   String find(String owner, String profile);
 
   @Select(
-      "SELECT id,owner_id,revision,base_url,model_name,enabled,credential,reasoning_summary FROM agent_model_configuration_versions WHERE owner_id=#{owner} AND id=#{version}")
+      "SELECT v.id,v.owner_id,v.revision,p.base_url,v.model_name,v.enabled,p.credential,v.reasoning_summary,p.api_style,p.use_proxy,v.provider_version_id,p.credential_binding FROM agent_model_configuration_versions v JOIN agent_model_provider_versions p ON p.id=v.provider_version_id AND p.owner_id=v.owner_id WHERE v.owner_id=#{owner} AND v.id=#{version}")
   ModelConfiguration configuration(String owner, String version);
 
   @Select(
@@ -57,7 +57,7 @@ public interface ModelProfileMapper {
   String operation(String owner, String operation);
 
   @Insert(
-      "INSERT INTO model_connections(id,provider,endpoint,credential_ref) VALUES(#{id},'openai-compatible',#{baseUrl},'user-model:' || #{id})")
+      "INSERT INTO model_connections(id,provider,endpoint,credential_ref) VALUES(#{id},CASE WHEN #{apiStyle}='gemini' THEN 'gemini' ELSE 'openai-compatible' END,#{baseUrl},'user-model:' || #{id})")
   void connection(ModelConfiguration configuration);
 
   @Insert(
@@ -65,11 +65,11 @@ public interface ModelProfileMapper {
   void model(ModelConfiguration configuration);
 
   @Insert(
-      "INSERT INTO agent_model_configuration_versions(id,owner_id,revision,base_url,model_name,enabled,credential,reasoning_summary) VALUES(#{id},#{ownerId},#{revision},#{baseUrl},#{modelName},#{enabled},#{credential},#{reasoningSummary})")
+      "INSERT INTO agent_model_configuration_versions(id,owner_id,revision,model_name,enabled,reasoning_summary,provider_version_id) VALUES(#{id},#{ownerId},#{revision},#{modelName},#{enabled},#{reasoningSummary},#{providerVersionId})")
   void version(ModelConfiguration configuration);
 
   @Insert(
-      "INSERT INTO agent_model_profiles(id,owner_id,revision,name,current_version_id,archived) VALUES(#{profile.id},#{owner},#{profile.revision},#{profile.name},#{profile.configurationVersionId},#{profile.archived})")
+      "INSERT INTO agent_model_profiles(id,owner_id,revision,name,current_version_id,archived,provider_id) VALUES(#{profile.id},#{owner},#{profile.revision},#{profile.name},#{profile.configurationVersionId},#{profile.archived},#{profile.providerId})")
   void profile(String owner, ModelProfileView profile);
 
   @Update(
@@ -95,4 +95,42 @@ public interface ModelProfileMapper {
   @Update(
       "UPDATE agent_model_profiles SET archived=true,revision=revision+1 WHERE owner_id=#{owner} AND id=#{profile.id} AND revision=#{profile.revision} AND NOT archived")
   int archive(String owner, ModelProfileView profile);
+
+  @Select(
+      "SELECT p.id,p.owner_id,p.name,v.api_style,v.base_url,v.credential,v.credential_binding,p.current_version_id,p.revision,v.use_proxy,p.archived FROM agent_model_providers p JOIN agent_model_provider_versions v ON v.id=p.current_version_id AND v.owner_id=p.owner_id WHERE p.owner_id=#{owner} AND p.id=#{id}")
+  com.donts.backend.agent.application.model.dto.ModelProviderRecord provider(
+      String owner, String id);
+
+  @Select(
+      "SELECT id FROM agent_model_providers WHERE owner_id=#{owner} AND NOT archived ORDER BY id")
+  List<String> providerIds(String owner);
+
+  @Select(
+      "SELECT id FROM agent_model_profiles WHERE owner_id=#{owner} AND provider_id=#{provider} AND NOT archived ORDER BY id")
+  List<String> providerProfileIds(String owner, String provider);
+
+  @Insert(
+      "INSERT INTO agent_model_provider_versions(id,owner_id,provider_id,api_style,base_url,credential,credential_binding,use_proxy) VALUES(#{currentVersionId},#{ownerId},#{id},#{apiStyle},#{baseUrl},#{credential},#{credentialBinding},#{useProxy})")
+  void insertProviderVersion(
+      com.donts.backend.agent.application.model.dto.ModelProviderRecord provider);
+
+  @Insert(
+      "INSERT INTO agent_model_providers(id,owner_id,name,current_version_id,revision,archived) VALUES(#{id},#{ownerId},#{name},#{currentVersionId},#{revision},#{archived})")
+  void insertProvider(com.donts.backend.agent.application.model.dto.ModelProviderRecord provider);
+
+  @Update(
+      "UPDATE agent_model_providers SET name=#{name},current_version_id=#{currentVersionId},revision=#{revision},archived=#{archived} WHERE owner_id=#{ownerId} AND id=#{id} AND revision=#{revision}-1 AND NOT archived")
+  int updateProvider(com.donts.backend.agent.application.model.dto.ModelProviderRecord provider);
+
+  @Select(
+      "SELECT request_hash FROM agent_model_provider_operations WHERE owner_id=#{owner} AND operation_id=#{operation}")
+  String providerOperationHash(String owner, String operation);
+
+  @Select(
+      "SELECT receipt::text FROM agent_model_provider_operations WHERE owner_id=#{owner} AND operation_id=#{operation}")
+  String providerOperationReceipt(String owner, String operation);
+
+  @Insert(
+      "INSERT INTO agent_model_provider_operations(owner_id,operation_id,request_hash,receipt) VALUES(#{owner},#{operation},#{hash},CAST(#{receipt} AS jsonb))")
+  void recordProviderOperation(String owner, String operation, String hash, String receipt);
 }

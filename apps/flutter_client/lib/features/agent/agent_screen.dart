@@ -30,6 +30,7 @@ import 'agent_message_stream.dart';
 import 'agent_page_reference.dart';
 import 'agent_proposal_review.dart';
 import 'agent_protocol.dart';
+import 'agent_model_profiles.dart';
 import 'agent_queued_goal_editor.dart';
 import 'agent_quick_menu.dart';
 import 'agent_settings.dart';
@@ -218,20 +219,12 @@ class _AgentScreenState extends State<AgentScreen> {
     if (_loadingHeroCatalog || _heroCatalog != null) return;
     _loadingHeroCatalog = true;
     try {
-      final first = agentMap(
-        await widget.api.get(
-          '/api/v1/agent/model-profiles',
-          query: {'limit': 20},
-        ),
-      );
-      if (!mounted) return;
-      final items = agentList(first['items']);
-      if (items.isNotEmpty) {
-        setState(() {
-          _heroCatalog = {...first, 'items': items};
-          _heroModelProfileId ??= first['defaultProfileId'] as String?;
-        });
-      }
+      final models = await readAgentModelCatalog(widget.api);
+      if (!mounted || models.items.isEmpty) return;
+      setState(() {
+        _heroCatalog = models.forPicker();
+        _heroModelProfileId ??= models.defaultProfileId;
+      });
     } catch (_) {
       // Optional pre-conversation catalog load fails quietly.
     } finally {
@@ -1311,27 +1304,36 @@ class _AgentScreenState extends State<AgentScreen> {
               ),
             ),
             popover: (_) => ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 168, maxWidth: 260),
-              child: IntrinsicWidth(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    for (final p in choices)
-                      _ModelPickerOption(
-                        label: '${p['name']}',
-                        selected: p['id'] == selectedId,
-                        onTap: () {
-                          _modelPopover.hide();
-                          final value = p['id'] as String;
-                          if (isPreConversation) {
-                            setState(() => _heroModelProfileId = value);
-                          } else {
-                            vm.chooseModel(value);
-                          }
-                        },
-                      ),
-                  ],
+              constraints: const BoxConstraints(
+                minWidth: 168,
+                maxWidth: 300,
+                maxHeight: 360,
+              ),
+              child: SingleChildScrollView(
+                child: IntrinsicWidth(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      for (final p in choices)
+                        _ModelPickerOption(
+                          label: [
+                            p['providerName'],
+                            p['name'],
+                          ].whereType<String>().join(' · '),
+                          selected: p['id'] == selectedId,
+                          onTap: () {
+                            _modelPopover.hide();
+                            final value = p['id'] as String;
+                            if (isPreConversation) {
+                              setState(() => _heroModelProfileId = value);
+                            } else {
+                              vm.chooseModel(value);
+                            }
+                          },
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),

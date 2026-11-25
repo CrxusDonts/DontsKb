@@ -33,7 +33,7 @@ export const settingsCategories = [
   {
     slug: 'models',
     label: '模型服务',
-    description: '配置 Responses 模型服务。API Key 仅在服务端加密保存。',
+    description: '配置模型服务商与模型。API Key 仅在服务端加密保存。',
     icon: Cpu,
   },
   {

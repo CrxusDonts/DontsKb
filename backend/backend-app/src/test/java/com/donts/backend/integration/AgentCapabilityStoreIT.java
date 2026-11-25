@@ -34,6 +34,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
     webEnvironment = SpringBootTest.WebEnvironment.NONE,
     properties = {"backend.agent.worker-enabled=false", "backend.asset.enabled=false"})
 class AgentCapabilityStoreIT {
+  @org.springframework.beans.factory.annotation.Autowired
+  com.donts.backend.agent.application.model.ModelProviders modelProviders;
+
   @Container
   static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17.6-alpine");
 
@@ -69,7 +72,7 @@ class AgentCapabilityStoreIT {
                 "cap-" + UUID.randomUUID().toString().substring(0, 12),
                 "isolated-capability-password-2026")
             .id();
-    PersonalModelFixture.select(modelProfiles, owner);
+    PersonalModelFixture.select(modelProviders, modelProfiles, owner);
     SessionReference session = AgentPersistenceAcceptanceIT.activeSession(owner);
     String conversation =
         conversations.createConversation(owner, UUID.randomUUID().toString()).id();

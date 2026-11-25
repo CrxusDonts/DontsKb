@@ -49,14 +49,23 @@ class _HeroRedesignApi extends ApiClient {
     if (path == '/api/v1/agent/conversations') {
       return conversations;
     }
+    if (path.endsWith('/model-providers')) {
+      return {
+        'revision': 5, 'items': [
+          {'id': 'service', 'name': '示例服务商'},
+        ],
+      };
+    }
     if (path == '/api/v1/agent/model-profiles') {
       return {
         'revision': 5,
+        'defaultSource': 'personal',
         'defaultProfileId': 'p1',
         'items': [
           {
             'id': 'p1',
             'name': '默认模型 A',
+            'providerId': 'service',
             'enabled': true,
             'archived': false,
             'configurationVersionId': 'v1',
@@ -65,6 +74,7 @@ class _HeroRedesignApi extends ApiClient {
           {
             'id': 'p2',
             'name': '深度推理模型 B',
+            'providerId': 'service',
             'enabled': true,
             'archived': false,
             'configurationVersionId': 'v2',
@@ -223,7 +233,7 @@ void main() {
       // Choose another model right from Hero composer.
       await tester.tap(find.byKey(const ValueKey('agent-model-picker')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('深度推理模型 B').last);
+      await tester.tap(find.text('示例服务商 · 深度推理模型 B').last);
       await tester.pumpAndSettle();
 
       // Send auto-creates conversation, applies selected model, and submits message.

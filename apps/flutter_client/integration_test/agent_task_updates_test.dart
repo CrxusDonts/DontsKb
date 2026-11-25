@@ -50,6 +50,20 @@ void main() {
         config['password'] as String,
       );
       expect(session.account, isNotNull, reason: session.error);
+      final provider = agentMap(
+        await session.api.post(
+          '/api/v1/agent/model-providers',
+          data: {
+            'operationId': _uuid.v4(),
+            'baseRevision': 0,
+            'name': '隔离模型服务',
+            'baseUrl': config['modelOrigin'],
+            'apiKey': 'synthetic-contract-only',
+            'apiStyle': 'responses',
+            'useProxy': false,
+          },
+        ),
+      );
       final profile = agentMap(
         await session.api.post(
           '$_agent/model-profiles',
@@ -57,9 +71,8 @@ void main() {
             'operationId': _uuid.v4(),
             'baseRevision': 0,
             'name': '隔离任务更新模型',
-            'baseUrl': config['modelOrigin'],
+            'providerId': provider['id'],
             'modelName': 'contract-only',
-            'apiKey': 'synthetic-contract-only',
             'enabled': true,
           },
         ),

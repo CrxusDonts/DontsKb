@@ -33,6 +33,9 @@ import org.springframework.test.context.*;
     named = "TEST_DATABASE_URL",
     matches = "jdbc:postgresql://127\\.0\\.0\\.1:[0-9]+/agent_sandbox_test_[a-f0-9]+")
 class SandboxSafetyPersistenceTest {
+  @org.springframework.beans.factory.annotation.Autowired
+  com.donts.backend.agent.application.model.ModelProviders modelProviders;
+
   @Autowired TaskStore tasks;
   @Autowired ConversationStore conversations;
   @Autowired TaskFence fence;
@@ -70,7 +73,7 @@ class SandboxSafetyPersistenceTest {
                 "isolated-sandbox-password")
             .id();
     var session = SandboxDatabase.liveSession(owner);
-    SandboxDatabase.configureDefaultModel(modelProfiles, owner);
+    SandboxDatabase.configureDefaultModel(modelProviders, modelProfiles, owner);
     String conversation =
         conversations.createConversation(owner, UUID.randomUUID().toString()).id();
     var task =

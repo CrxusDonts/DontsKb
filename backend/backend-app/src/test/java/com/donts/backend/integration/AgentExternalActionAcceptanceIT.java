@@ -44,6 +44,9 @@ import org.springframework.transaction.support.TransactionTemplate;
     webEnvironment = SpringBootTest.WebEnvironment.NONE,
     properties = {"backend.agent.worker-enabled=false", "backend.asset.enabled=false"})
 class AgentExternalActionAcceptanceIT {
+  @org.springframework.beans.factory.annotation.Autowired
+  com.donts.backend.agent.application.model.ModelProviders modelProviders;
+
   /**
    * 记录锁竞态中启动的操作，清理前等待其完成，避免跨测试遗留数据库操作。
    */
@@ -79,7 +82,7 @@ class AgentExternalActionAcceptanceIT {
   void setup() throws Exception {
     String owner =
         identity.initialize("act-" + op().substring(0, 12), "isolated-contract-password-2026").id();
-    PersonalModelFixture.select(modelProfiles, owner);
+    PersonalModelFixture.select(modelProviders, modelProfiles, owner);
     String token = cn.dev33.satoken.stp.StpUtil.getStpLogic().createLoginSession(owner);
     session =
         new SessionReference(

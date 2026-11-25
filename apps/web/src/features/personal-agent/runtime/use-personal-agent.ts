@@ -8,6 +8,7 @@ import { useAccountId } from '../../auth/account-scope';
 import { authenticatedFetch } from '../../auth/auth-client';
 import { clearModelIntent, listModelIntents, writeModelIntent } from '../../settings/model-intent-storage';
 import { createModelProfilesApi } from '../../settings/model-profiles-api';
+import { readAllModelCatalog } from '../../settings/model-catalog-snapshot';
 import type { SendOptions } from '../composer/agent-composer';
 import { createPersonalAgentApi } from '../personal-agent-api';
 import { createAgentSkillsApi } from '../skills/agent-skills-api';
@@ -70,17 +71,7 @@ export function usePersonalAgent(
   });
   const catalog = useQuery({
     queryKey: queryKeys.personalAgent.modelCatalog(origin, owner),
-    queryFn: async ({ signal }) => {
-      let page = await profileApi.list(undefined, signal);
-      const all = [...page.items];
-      const revision = page.revision;
-      while (page.nextCursor) {
-        page = await profileApi.list(page.nextCursor, signal);
-        if (page.revision !== revision) throw Error('Model catalog changed');
-        all.push(...page.items);
-      }
-      return { ...page, items: all };
-    },
+    queryFn: ({ signal }) => readAllModelCatalog(profileApi, signal),
     enabled: !!owner,
   });
 

@@ -100,6 +100,55 @@ class AgentModelHttpAcceptanceIT {
                 "isolated-other-password-2026")
             .id();
     String otherToken = cn.dev33.satoken.stp.StpUtil.getStpLogic().createLoginSession(other);
+    var providerCommand =
+        Map.of(
+            "operationId",
+            UUID.randomUUID().toString(),
+            "baseRevision",
+            0,
+            "name",
+            "Provider",
+            "apiStyle",
+            "responses",
+            "baseUrl",
+            "https://provider.example/v1",
+            "apiKey",
+            "synthetic-private-key",
+            "useProxy",
+            false);
+    var providerResponse =
+        request("POST", "/api/v1/agent/model-providers", token, JsonUtils.toJson(providerCommand));
+    assertThat(providerResponse.statusCode()).isEqualTo(200);
+    assertThat(providerResponse.body()).doesNotContain("synthetic-private-key");
+    Map<?, ?> provider =
+        (Map<?, ?>)
+            ((Map<?, ?>) JsonUtils.fromJson(providerResponse.body(), Map.class)).get("data");
+    var providerList = request("GET", "/api/v1/agent/model-providers", token, null);
+    assertThat(providerList.statusCode()).isEqualTo(200);
+    assertThat(providerList.body())
+        .contains("revision", "hasApiKey")
+        .doesNotContain("synthetic-private-key");
+    assertThat(
+            request(
+                    "PUT",
+                    "/api/v1/agent/model-providers/" + provider.get("id"),
+                    otherToken,
+                    JsonUtils.toJson(
+                        Map.of(
+                            "operationId",
+                            UUID.randomUUID().toString(),
+                            "baseRevision",
+                            1,
+                            "name",
+                            "Other",
+                            "apiStyle",
+                            "responses",
+                            "baseUrl",
+                            "https://provider.example/v1",
+                            "useProxy",
+                            false)))
+                .statusCode())
+        .isEqualTo(404);
     String operation = UUID.randomUUID().toString();
     var create =
         Map.of(
@@ -109,12 +158,10 @@ class AgentModelHttpAcceptanceIT {
             0,
             "name",
             "A",
-            "baseUrl",
-            "https://provider.example/v1",
+            "providerId",
+            provider.get("id"),
             "modelName",
             "model-a",
-            "apiKey",
-            "synthetic-private-key",
             "enabled",
             true);
     var created = request("POST", "/api/v1/agent/model-profiles", token, JsonUtils.toJson(create));
@@ -198,7 +245,6 @@ class AgentModelHttpAcceptanceIT {
     createB.put("operationId", UUID.randomUUID().toString());
     createB.put("name", "B");
     createB.put("modelName", "model-b");
-    createB.put("apiKey", "synthetic-b-key");
     var createdB =
         request("POST", "/api/v1/agent/model-profiles", token, JsonUtils.toJson(createB));
     assertThat(createdB.statusCode()).isEqualTo(200);
@@ -208,7 +254,6 @@ class AgentModelHttpAcceptanceIT {
     updateB.put("operationId", UUID.randomUUID().toString());
     updateB.put("baseRevision", b.get("revision"));
     updateB.put("name", "B updated");
-    updateB.remove("apiKey");
     String profileB = "/api/v1/agent/model-profiles/" + b.get("id");
     var updatedB = request("PUT", profileB, token, JsonUtils.toJson(updateB));
     assertThat(updatedB.statusCode()).isEqualTo(200);

@@ -535,6 +535,14 @@ class AgentRuntime(ClientRuntime):
             assert envelope['data'] is None
             return envelope['code']
 
+    def create_responses_provider(self, token, name, endpoint, key):
+        provider = self.call('POST', '/api/v1/agent/model-providers', token, {
+            'operationId': str(uuid.uuid4()), 'name': name, 'apiStyle': 'responses',
+            'baseUrl': endpoint, 'apiKey': key, 'useProxy': False,
+        })
+        assert provider['hasApiKey'] and 'apiKey' not in provider
+        return provider['id']
+
     def login(self, name):
         return self.call('POST', '/api/v1/auth/login', body={'username': name, 'password': self.password})['token']
 
@@ -839,7 +847,7 @@ class AgentRuntime(ClientRuntime):
                     for key in ['synthetic-ui-key', 'ui-unsaved-private-key']:
                         for log in self.directory.glob('java*.log'):
                             assert key not in log.read_text()
-                        for table in ['agent_tasks', 'agent_events', 'agent_scope_session_state', 'agent_model_profile_operations', 'agent_conversation_model_operations', 'agent_model_configuration_versions']:
+                        for table in ['agent_tasks', 'agent_events', 'agent_scope_session_state', 'agent_model_profile_operations', 'agent_conversation_model_operations', 'agent_model_configuration_versions', 'agent_model_provider_versions', 'agent_model_provider_operations']:
                             assert self.sql(pg, "SELECT count(*) FROM " + table + " t WHERE to_jsonb(t)::text LIKE '%" + key + "%'") == '0'
                 (self.directory / 'report.json').write_text(json.dumps({'checks':checks,'syntheticModel':True,'realModelVerified':False,'apiStyle':'responses'},ensure_ascii=False,indent=2))
                 return
@@ -848,11 +856,13 @@ class AgentRuntime(ClientRuntime):
             assert not catalog['items'] and catalog.get('defaultSource') is None
             assert 'deployment' not in catalog
             isolated_configuration = getattr(self, 'sandbox_environment', {})
+            provider_id = self.create_responses_provider(token, '隔离验收端点',
+                isolated_configuration['TEST_MODEL_BASE_URL'] if getattr(self, 'real_model', False) else f'http://127.0.0.1:{model.server_port}/v1',
+                isolated_configuration['TEST_MODEL_API_KEY'] if getattr(self, 'real_model', False) else 'synthetic-contract-only')
             model_profile = self.call('POST', '/api/v1/agent/model-profiles', token, {
                 'operationId': str(uuid.uuid4()), 'baseRevision': 0, 'name': '隔离验收模型',
-                'baseUrl': isolated_configuration['TEST_MODEL_BASE_URL'] if getattr(self, 'real_model', False) else f'http://127.0.0.1:{model.server_port}/v1',
+                'providerId': provider_id,
                 'modelName': isolated_configuration['TEST_MODEL_NAME'] if getattr(self, 'real_model', False) else 'contract-only',
-                'apiKey': isolated_configuration['TEST_MODEL_API_KEY'] if getattr(self, 'real_model', False) else 'synthetic-contract-only',
                 'enabled': True, 'supportsVision': True,
             })
             catalog = self.call('GET', '/api/v1/agent/model-profiles', token)

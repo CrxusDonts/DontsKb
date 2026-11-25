@@ -151,6 +151,22 @@ async function setupWorkspaceFixture(page: Page, baseURL: string) {
     if (path === '/api/v1/captures') return json({ items: [], nextCursor: null });
     if (path === '/api/v1/captures/tags') return json({ items: [] });
     if (path === '/api/v1/captures/stats') return json({ total: 0, pinned: 0, archived: 0, trashed: 0 });
+    if (path.endsWith('/model-providers'))
+      return json({
+        revision: 1,
+        items: [
+          {
+            id: 'provider-a',
+            name: '测试服务商',
+            apiStyle: 'responses',
+            baseUrl: 'https://example.test/v1',
+            hasApiKey: true,
+            revision: 1,
+            useProxy: false,
+            archived: false,
+          },
+        ],
+      });
     if (path === '/api/v1/agent/model-profiles')
       return json({
         revision: 1,
@@ -162,11 +178,10 @@ async function setupWorkspaceFixture(page: Page, baseURL: string) {
             name: '测试模型',
             revision: 1,
             configurationVersionId: '1',
-            baseUrl: 'https://example.test/v1',
+            providerId: 'provider-a',
             modelName: 'fixture',
             enabled: true,
             archived: false,
-            hasApiKey: true,
             reasoningSummary: false,
             options: { maxOutputTokens: 16384, requestTimeoutSeconds: 180 },
             supportedEfforts: [],

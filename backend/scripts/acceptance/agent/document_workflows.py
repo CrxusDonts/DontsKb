@@ -21,11 +21,11 @@ def operation():
 
 def configure(runtime, token, values):
     base = '/api/v1/agent/model-profiles'
+    provider_id = runtime.create_responses_provider(token, '验收端点', values['TEST_MODEL_BASE_URL'], values['TEST_MODEL_API_KEY'])
     profile = runtime.call('POST', base, token, {
         'operationId': operation(), 'baseRevision': 0, 'name': '工作流验收模型',
         'enabled': True, 'supportsVision': True, 'supportedEfforts': ['low'], 'reasoningEffort': 'low',
-        'baseUrl': values['TEST_MODEL_BASE_URL'], 'modelName': values['TEST_MODEL_NAME'],
-        'apiKey': values['TEST_MODEL_API_KEY'],
+        'providerId': provider_id, 'modelName': values['TEST_MODEL_NAME'],
     })
     catalog = runtime.call('GET', base, token)
     runtime.call('PUT', base + '/default', token, {

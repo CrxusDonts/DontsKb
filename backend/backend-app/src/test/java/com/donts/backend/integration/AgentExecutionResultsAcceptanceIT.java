@@ -24,6 +24,9 @@ import org.springframework.test.context.DynamicPropertySource;
     webEnvironment = SpringBootTest.WebEnvironment.NONE,
     properties = {"backend.agent.worker-enabled=false", "backend.asset.enabled=true"})
 class AgentExecutionResultsAcceptanceIT {
+  @org.springframework.beans.factory.annotation.Autowired
+  com.donts.backend.agent.application.model.ModelProviders modelProviders;
+
   @Autowired TaskStore tasks;
   @Autowired ConversationStore conversations;
   @Autowired com.donts.backend.agent.application.model.ModelProfiles modelProfiles;
@@ -73,7 +76,7 @@ class AgentExecutionResultsAcceptanceIT {
                 "result-" + UUID.randomUUID().toString().substring(0, 12),
                 "isolated-result-password-2026")
             .id();
-    PersonalModelFixture.select(modelProfiles, owner);
+    PersonalModelFixture.select(modelProviders, modelProfiles, owner);
     String token = cn.dev33.satoken.stp.StpUtil.getStpLogic().createLoginSession(owner);
     String digest =
         HexFormat.of()
@@ -205,6 +208,7 @@ class AgentExecutionResultsAcceptanceIT {
               .id("version")
               .ownerId(lease.ownerId())
               .modelName("test")
+              .apiStyle("responses")
               .baseUrl("http://127.0.0.1:" + server.getAddress().getPort())
               .enabled(true)
               .credential("cipher")

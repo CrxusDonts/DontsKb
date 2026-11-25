@@ -1813,6 +1813,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent/model-providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 读取账号的模型服务商 */
+        get: operations["listAgentModelProviders"];
+        put?: never;
+        /** 添加模型服务商 */
+        post: operations["createAgentModelProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/model-providers/{providerId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** 按服务商修订更新共享端点、协议和凭据 */
+        put: operations["updateAgentModelProvider"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/model-providers/{providerId}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 归档没有活动模型的服务商 */
+        post: operations["archiveAgentModelProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent/model-profiles": {
         parameters: {
             query?: never;
@@ -4378,6 +4434,37 @@ export interface components {
             maxOutputTokens: number;
             requestTimeoutSeconds: number;
         };
+        AgentModelProvider: {
+            /** Format: uuid */
+            id: string;
+            revision: number;
+            name: string;
+            /** @enum {string} */
+            apiStyle: "responses" | "gemini";
+            baseUrl: string;
+            /** @description 仅 Gemini 可启用账号出站代理 */
+            useProxy: boolean;
+            hasApiKey: boolean;
+            archived: boolean;
+        };
+        AgentModelProviderCatalog: {
+            revision: number;
+            items: components["schemas"]["AgentModelProvider"][];
+        };
+        AgentModelProviderMutation: {
+            /** Format: uuid */
+            operationId: string;
+            /** @description 新建时可省略或为 0，更新时须提供当前修订 */
+            baseRevision?: number;
+            name: string;
+            /** @enum {string} */
+            apiStyle: "responses" | "gemini";
+            baseUrl: string;
+            /** @description 新建或切换端点、协议时必须提供 */
+            apiKey?: string | null;
+            /** @description 仅 Gemini 可启用账号出站代理 */
+            useProxy: boolean;
+        };
         AgentModelProfile: {
             /** Format: uuid */
             id: string;
@@ -4385,11 +4472,11 @@ export interface components {
             /** Format: uuid */
             configurationVersionId: string;
             name: string;
-            baseUrl: string;
+            /** Format: uuid */
+            providerId: string;
             modelName: string;
             enabled: boolean;
             archived: boolean;
-            hasApiKey: boolean;
             reasoningSummary: boolean;
             options: components["schemas"]["AgentModelProfileOptions"];
             supportedEfforts: string[];
@@ -4401,9 +4488,9 @@ export interface components {
             operationId: string;
             baseRevision: number;
             name: string;
-            baseUrl: string;
+            /** Format: uuid */
+            providerId: string;
             modelName: string;
-            apiKey?: string | null;
             enabled: boolean;
             reasoningSummary?: boolean;
             reasoningEffort?: string | null;
@@ -4452,6 +4539,20 @@ export interface components {
             baseSelectionRevision: number;
             selection: components["schemas"]["AgentModelSelection"];
         };
+        AgentModelProviderResponse: {
+            /** @constant */
+            code: "success";
+            /** @constant */
+            desc: "成功";
+            data: components["schemas"]["AgentModelProvider"];
+        };
+        AgentModelProviderCatalogResponse: {
+            /** @constant */
+            code: "success";
+            /** @constant */
+            desc: "成功";
+            data: components["schemas"]["AgentModelProviderCatalog"];
+        };
         AgentModelProfileResponse: {
             /** @constant */
             code: "success";
@@ -4485,7 +4586,7 @@ export interface components {
             name: string;
             version: string;
             /** @enum {string} */
-            apiStyle: "responses";
+            apiStyle: "responses" | "gemini";
             available: boolean;
         };
         AgentExecutionInputs: {
@@ -10207,6 +10308,110 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentToolServiceSettingsResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    listAgentModelProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 可管理的模型服务商 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentModelProviderCatalogResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    createAgentModelProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentModelProviderMutation"];
+            };
+        };
+        responses: {
+            /** @description 新配置或精确操作回执 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentModelProviderResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    updateAgentModelProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentModelProviderMutation"];
+            };
+        };
+        responses: {
+            /** @description 新版本或精确操作回执 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentModelProviderResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    archiveAgentModelProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                providerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentModelArchiveMutation"];
+            };
+        };
+        responses: {
+            /** @description 已归档配置或精确操作回执 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentModelProviderResponse"];
                 };
             };
             default: components["responses"]["Failure"];

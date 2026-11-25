@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/features/agent/agent_settings.dart';
+import 'package:dontskb_client/features/agent/agent_model_profiles.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,11 +16,10 @@ class ModelSettingsApi extends ApiClient {
     'id': id,
     'name': name,
     'modelName': 'sample',
-    'baseUrl': 'https://sample.example/v1',
+    'providerId': 'service',
     'enabled': enabled,
     'configurationVersionId': '$id-version',
     'revision': 3,
-    'hasApiKey': true,
     'archived': false,
     'reasoningSummary': false,
     'options': {'maxOutputTokens': 3000, 'requestTimeoutSeconds': 90},
@@ -34,6 +34,8 @@ class ModelSettingsApi extends ApiClient {
   var defaultId = 'default';
   var catalogRevision = 8;
   bool loseFirstResponse = false;
+  bool staleProvidersOnce = false;
+  final savedProviders = <Map<String, dynamic>>[];
   bool externalUpdate = false;
   final mutations = <Map<String, dynamic>>[];
   Map<String, dynamic>? archive;
@@ -49,6 +51,28 @@ class ModelSettingsApi extends ApiClient {
           'defaultSource': 'personal',
           'defaultProfileId': defaultId,
           'revision': catalogRevision,
+        }
+      : path.endsWith('/model-providers')
+      ? {
+          'revision': staleProvidersOnce
+              ? (() {
+                  staleProvidersOnce = false;
+                  return catalogRevision - 1;
+                })()
+              : catalogRevision,
+          'items': [
+            ...savedProviders,
+            {
+              'id': 'service',
+              'name': '示例服务商',
+              'baseUrl': 'https://sample.example/v1',
+              'apiStyle': 'responses',
+              'revision': 1,
+              'archived': false,
+              'useProxy': false,
+              'hasApiKey': true,
+            },
+          ],
         }
       : <Object>[];
 
@@ -110,6 +134,21 @@ class ModelSettingsApi extends ApiClient {
     Map<String, dynamic>? query,
     CancelToken? cancelToken,
   }) async {
+    if (path == agentModelProvidersPath) {
+      final input = Map<String, dynamic>.from(data as Map);
+      expect(input.remove('apiKey'), 'fixture-only');
+      expect(input['baseUrl'], 'https://generativelanguage.googleapis.com');
+      final provider = {
+        ...input,
+        'id': 'gemini',
+        'revision': 1,
+        'archived': false,
+        'hasApiKey': true,
+      };
+      savedProviders.add(provider);
+      catalogRevision++;
+      return provider;
+    }
     expect(path, '$modelsPath/default/archive');
     archive = data as Map<String, dynamic>;
     rows.removeWhere((row) => row['id'] == 'default');
@@ -145,6 +184,37 @@ Future<void> press(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  test(
+    'rereads both catalogs when provider and model revisions differ',
+    () async {
+      final api = ModelSettingsApi()..staleProvidersOnce = true;
+      final catalog = await readAgentModelCatalog(api);
+      expect(catalog.revision, 8);
+      expect(catalog.forPicker()['items'].first['providerName'], '示例服务商');
+    },
+  );
+  testWidgets(
+    'saves a Gemini provider and opens a model without requesting its key again',
+    (tester) async {
+      final api = ModelSettingsApi();
+      await modelSettings(tester, api);
+      await press(tester, find.text('添加服务商'));
+      await tester.enterText(field('服务商名称'), 'Google 服务');
+      await press(tester, find.byType(DropdownButton<String>));
+      await press(tester, find.text('Google Gemini').last);
+      await tester.enterText(field('API Key'), 'fixture-only');
+      await press(tester, find.text('通过 Cloudflare 出站代理'));
+      await press(tester, find.text('保存服务商'));
+      expect(api.savedProviders.single['useProxy'], true);
+      expect(api.savedProviders.single['apiStyle'], 'gemini');
+      await press(tester, find.text('添加模型').first);
+      expect(find.text('服务商 · Google 服务'), findsOneWidget);
+      expect(field('API Key'), findsNothing);
+      await press(tester, find.text('高级设置'));
+      expect(find.text('显示推理摘要'), findsNothing);
+    },
+  );
+
   testWidgets(
     'archives a default model with an enabled replacement and expected revisions',
     (tester) async {
@@ -205,7 +275,9 @@ void main() {
       expect(api.mutations.last, containsPair('reasoningEffort', 'high'));
       expect(api.mutations.last, containsPair('maxOutputTokens', 7777));
       expect(api.mutations.last, containsPair('requestTimeoutSeconds', 240));
-      expect(api.mutations.last['apiKey'], isNull);
+      expect(api.mutations.last.containsKey('apiKey'), isFalse);
+      expect(api.mutations.last.containsKey('baseUrl'), isFalse);
+      expect(api.mutations.last['providerId'], 'service');
     },
   );
 

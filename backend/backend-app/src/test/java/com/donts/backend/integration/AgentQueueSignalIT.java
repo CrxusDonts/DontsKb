@@ -34,6 +34,9 @@ import org.springframework.transaction.support.TransactionTemplate;
     webEnvironment = SpringBootTest.WebEnvironment.NONE,
     properties = {"backend.agent.worker-enabled=false", "backend.asset.enabled=false"})
 class AgentQueueSignalIT {
+  @org.springframework.beans.factory.annotation.Autowired
+  com.donts.backend.agent.application.model.ModelProviders modelProviders;
+
   @Autowired TaskStore tasks;
   @Autowired ConversationStore conversations;
   @Autowired TaskMaterialStore taskMaterials;
@@ -81,7 +84,7 @@ class AgentQueueSignalIT {
                 "queue-" + UUID.randomUUID().toString().substring(0, 12),
                 "isolated-contract-password-2026")
             .id();
-    PersonalModelFixture.select(modelProfiles, owner);
+    PersonalModelFixture.select(modelProviders, modelProfiles, owner);
     String token = cn.dev33.satoken.stp.StpUtil.getStpLogic().createLoginSession(owner);
     String digest =
         HexFormat.of()

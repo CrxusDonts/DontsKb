@@ -167,16 +167,18 @@ class OpenApiContractTest {
       Map<?, ?> read = (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentModelProfile")).get("properties");
       assertThat(read.keySet())
           .extracting(Object::toString)
-          .contains(
-              "revision", "configurationVersionId", "baseUrl", "modelName", "hasApiKey", "options")
-          .doesNotContain("apiKey", "credential", "ownerId");
+          .contains("revision", "configurationVersionId", "providerId", "modelName", "options")
+          .doesNotContain("apiKey", "credential", "ownerId", "baseUrl", "hasApiKey");
       Map<?, ?> write =
           (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentModelProfileMutation")).get("properties");
-      assertThat(((Map<?, ?>) write.get("apiKey")).get("writeOnly")).isEqualTo(true);
+      assertThat(write.keySet()).extracting(Object::toString).doesNotContain("apiKey", "baseUrl");
+      Map<?, ?> providerWrite =
+          (Map<?, ?>) ((Map<?, ?>) schemas.get("AgentModelProviderMutation")).get("properties");
+      assertThat(((Map<?, ?>) providerWrite.get("apiKey")).get("writeOnly")).isEqualTo(true);
       Map<?, ?> mutation = (Map<?, ?>) schemas.get("AgentModelProfileMutation");
       assertThat((List<?>) mutation.get("required"))
           .extracting(Object::toString)
-          .contains("operationId", "baseRevision", "name", "baseUrl", "modelName", "enabled");
+          .contains("operationId", "baseRevision", "name", "providerId", "modelName", "enabled");
     }
   }
 
@@ -190,8 +192,8 @@ class OpenApiContractTest {
       Map<?, ?> properties = (Map<?, ?>) model.get("properties");
       assertThat((List<?>) ((Map<?, ?>) properties.get("apiStyle")).get("enum"))
           .extracting(Object::toString)
-          .containsExactly("responses");
-      for (String style : List.of("responses")) {
+          .containsExactly("responses", "gemini");
+      for (String style : List.of("responses", "gemini")) {
         var binding =
             new com.donts.backend.agent.application.model.dto.ModelView(
                 "profile", "name", "immutable-version", true, style);

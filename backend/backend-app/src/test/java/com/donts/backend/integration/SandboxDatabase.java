@@ -32,7 +32,12 @@ final class SandboxDatabase {
   }
 
   static void configureDefaultModel(
-      com.donts.backend.agent.application.model.ModelProfiles profiles, String owner) {
+      com.donts.backend.agent.application.model.ModelProviders providers,
+      com.donts.backend.agent.application.model.ModelProfiles profiles,
+      String owner) {
+    var provider =
+        PersonalModelFixture.createProvider(
+            providers, owner, "https://model.example.invalid/v1", "synthetic-test-key-only");
     var created =
         profiles.create(
             owner,
@@ -40,9 +45,8 @@ final class SandboxDatabase {
                 .operationId(java.util.UUID.randomUUID().toString())
                 .baseRevision(0L)
                 .name("isolated-test-model")
-                .baseUrl("https://model.example.invalid/v1")
+                .providerId(provider.id())
                 .modelName("contract-only")
-                .apiKey("synthetic-test-key-only")
                 .enabled(true)
                 .supportsVision(true)
                 .build());

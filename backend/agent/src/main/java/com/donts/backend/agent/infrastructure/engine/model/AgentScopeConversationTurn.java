@@ -141,7 +141,11 @@ public class AgentScopeConversationTurn implements ConversationTurnModel {
       StructuredModelOutput output =
           model.stream(messages, List.of(SCHEMA), generate)
               .collect(
-                  () -> new StructuredModelOutput(RESPOND, AgentScopeConversationTurn::unavailable),
+                  () ->
+                      new StructuredModelOutput(
+                          RESPOND,
+                          AgentScopeConversationTurn::unavailable,
+                          model instanceof io.agentscope.extensions.model.gemini.GeminiChatModel),
                   StructuredModelOutput::accept)
               .block(DEADLINE.minusNanos(System.nanoTime() - start));
       ConversationTurn.Decision decision = output.value(ConversationTurn.Decision.class);

@@ -22,6 +22,9 @@ import org.springframework.test.context.DynamicPropertySource;
     webEnvironment = SpringBootTest.WebEnvironment.NONE,
     properties = {"backend.agent.worker-enabled=false", "backend.asset.enabled=false"})
 class AgentExecutionPolicyAcceptanceIT {
+  @org.springframework.beans.factory.annotation.Autowired
+  com.donts.backend.agent.application.model.ModelProviders modelProviders;
+
   @Autowired TaskStore tasks;
   @Autowired ConversationStore conversations;
   @Autowired TaskBudgetStore budgets;
@@ -62,7 +65,7 @@ class AgentExecutionPolicyAcceptanceIT {
                 "policy-" + UUID.randomUUID().toString().substring(0, 12),
                 "isolated-policy-password-2026")
             .id();
-    PersonalModelFixture.select(modelProfiles, owner);
+    PersonalModelFixture.select(modelProviders, modelProfiles, owner);
     var session = AgentPersistenceAcceptanceIT.activeSession(owner);
     String conversation =
         conversations.createConversation(owner, UUID.randomUUID().toString()).id();
@@ -98,7 +101,7 @@ class AgentExecutionPolicyAcceptanceIT {
                 "meter-" + UUID.randomUUID().toString().substring(0, 12),
                 "isolated-meter-password-2026")
             .id();
-    PersonalModelFixture.select(modelProfiles, owner);
+    PersonalModelFixture.select(modelProviders, modelProfiles, owner);
     var session = AgentPersistenceAcceptanceIT.activeSession(owner);
     String conversation =
         conversations.createConversation(owner, UUID.randomUUID().toString()).id();
@@ -157,7 +160,7 @@ class AgentExecutionPolicyAcceptanceIT {
                 "ask-" + UUID.randomUUID().toString().substring(0, 12),
                 "isolated-ask-password-2026")
             .id();
-    PersonalModelFixture.select(modelProfiles, owner);
+    PersonalModelFixture.select(modelProviders, modelProfiles, owner);
     var session = AgentPersistenceAcceptanceIT.activeSession(owner);
     String conversation =
         conversations.createConversation(owner, UUID.randomUUID().toString()).id();
@@ -230,7 +233,7 @@ class AgentExecutionPolicyAcceptanceIT {
                 "concurrent-" + UUID.randomUUID().toString().substring(0, 12),
                 "isolated-concurrent-password-2026")
             .id();
-    PersonalModelFixture.select(modelProfiles, owner);
+    PersonalModelFixture.select(modelProviders, modelProfiles, owner);
     var session = AgentPersistenceAcceptanceIT.activeSession(owner);
     String conversation =
         conversations.createConversation(owner, UUID.randomUUID().toString()).id();
@@ -304,7 +307,7 @@ class AgentExecutionPolicyAcceptanceIT {
                 "progress-" + UUID.randomUUID().toString().substring(0, 12),
                 "isolated-progress-password-2026")
             .id();
-    PersonalModelFixture.select(modelProfiles, owner);
+    PersonalModelFixture.select(modelProviders, modelProfiles, owner);
     var session = AgentPersistenceAcceptanceIT.activeSession(owner);
     String conversation =
         conversations.createConversation(owner, UUID.randomUUID().toString()).id();
@@ -366,7 +369,7 @@ class AgentExecutionPolicyAcceptanceIT {
                 "epoch-" + UUID.randomUUID().toString().substring(0, 12),
                 "isolated-epoch-password-2026")
             .id();
-    PersonalModelFixture.select(modelProfiles, owner);
+    PersonalModelFixture.select(modelProviders, modelProfiles, owner);
     var session = AgentPersistenceAcceptanceIT.activeSession(owner);
     String conversation =
         conversations.createConversation(owner, UUID.randomUUID().toString()).id();
@@ -418,7 +421,7 @@ class AgentExecutionPolicyAcceptanceIT {
                 "model-bound-" + UUID.randomUUID().toString().substring(0, 12),
                 "isolated-bound-password-2026")
             .id();
-    PersonalModelFixture.select(modelProfiles, owner);
+    PersonalModelFixture.select(modelProviders, modelProfiles, owner);
     var session = AgentPersistenceAcceptanceIT.activeSession(owner);
     String conversation =
         conversations.createConversation(owner, UUID.randomUUID().toString()).id();
@@ -453,7 +456,7 @@ class AgentExecutionPolicyAcceptanceIT {
                 "tool-bound-" + UUID.randomUUID().toString().substring(0, 12),
                 "isolated-bound-password-2026")
             .id();
-    PersonalModelFixture.select(modelProfiles, owner);
+    PersonalModelFixture.select(modelProviders, modelProfiles, owner);
     var session = AgentPersistenceAcceptanceIT.activeSession(owner);
     String conversation =
         conversations.createConversation(owner, UUID.randomUUID().toString()).id();
@@ -488,7 +491,7 @@ class AgentExecutionPolicyAcceptanceIT {
                 "old-bound-" + UUID.randomUUID().toString().substring(0, 12),
                 "isolated-bound-password-2026")
             .id();
-    PersonalModelFixture.select(modelProfiles, owner);
+    PersonalModelFixture.select(modelProviders, modelProfiles, owner);
     var session = AgentPersistenceAcceptanceIT.activeSession(owner);
     String conversation =
         conversations.createConversation(owner, UUID.randomUUID().toString()).id();

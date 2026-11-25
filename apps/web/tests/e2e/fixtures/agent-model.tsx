@@ -21,7 +21,7 @@ storage.set(
     user: { id: 'agent-model-fixture', username: 'fixture' },
   }),
 );
-const profiles = ['Deepseek-flash', '测试模型 B'].map((name, index) => ({
+const profiles = ['Deepseek-flash', '测试模型 B', '同名模型', '同名模型'].map((name, index) => ({
   id: `model-${index}`,
   revision: 1,
   configurationVersionId: `version-${index}`,
@@ -29,7 +29,7 @@ const profiles = ['Deepseek-flash', '测试模型 B'].map((name, index) => ({
   modelName: `fixture-${index}`,
   enabled: true,
   archived: false,
-  hasApiKey: true,
+  providerId: index === 3 ? 'provider-b' : 'provider-a',
 }));
 let choice: Schemas['AgentConversationModel'] | null = null;
 let mode: Mode = 'normal';
@@ -46,6 +46,32 @@ function response(data: unknown, status = 200, code = 'success') {
 const transport: typeof fetch = async (input, init) => {
   const request = input instanceof Request ? input : new Request(input, init);
   const path = new URL(request.url).pathname;
+  if (path === '/api/v1/agent/model-providers')
+    return response({
+      revision: 1,
+      items: [
+        {
+          id: 'provider-a',
+          name: '测试服务商',
+          apiStyle: 'responses',
+          baseUrl: 'https://example.test/v1',
+          hasApiKey: true,
+          revision: 1,
+          useProxy: false,
+          archived: false,
+        },
+        {
+          id: 'provider-b',
+          name: '另一服务商',
+          apiStyle: 'responses',
+          baseUrl: 'https://other.test/v1',
+          hasApiKey: true,
+          revision: 1,
+          useProxy: false,
+          archived: false,
+        },
+      ],
+    });
   if (path === '/api/v1/agent/model-profiles')
     return response({
       revision: 1,

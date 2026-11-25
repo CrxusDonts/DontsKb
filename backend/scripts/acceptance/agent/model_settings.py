@@ -32,10 +32,11 @@ def exercise(runtime, token, other, checks, provider, pg, restart):
         with lock:
             requests.append(name)
     provider.model_settings_request = observe
-    change = {'operationId': str(uuid.uuid4()), 'baseRevision': 0, 'name': 'Personal A', 'baseUrl': origin, 'modelName': 'personal-a', 'apiKey': expected['personal-a'], 'enabled': True, 'reasoningSummary': True, 'reasoningEffort': 'low', 'supportedEfforts': ['low']}
+    service_a = runtime.create_responses_provider(token, '服务 A', origin, expected['personal-a'])
+    change = {'operationId': str(uuid.uuid4()), 'baseRevision': 0, 'name': 'Personal A', 'providerId': service_a, 'modelName': 'personal-a', 'enabled': True, 'reasoningSummary': True, 'reasoningEffort': 'low', 'supportedEfforts': ['low']}
     first = runtime.call('POST', path, token, change)
-    assert first['revision'] == 1 and first['hasApiKey'] and first['reasoningSummary'] is True
-    assert runtime.sql(pg, 'SELECT reasoning_summary FROM agent_model_configuration_versions WHERE revision=1') == 't'
+    assert first['revision'] == 1 and first['providerId'] == service_a and first['reasoningSummary'] is True
+    assert runtime.sql(pg, "SELECT reasoning_summary FROM agent_model_configuration_versions WHERE id='" + first['configurationVersionId'] + "'") == 't'
     assert runtime.call('POST', path, token, change) == first
     assert not runtime.call('GET', path, other)['items']
     assert runtime.call('POST', path, token, {**change, 'modelName': 'changed'}, status=409) == 'operation_conflict'
@@ -58,11 +59,12 @@ def exercise(runtime, token, other, checks, provider, pg, restart):
     proposal, = waiting['proposals']
     # A separate profile changes the default without mutating the already-selected A version.
     catalog = runtime.call('GET', profiles_path, token)
-    create_b = {'operationId': str(uuid.uuid4()), 'name': 'Personal B', 'baseUrl': origin,
-                'modelName': 'personal-b', 'apiKey': expected['personal-b'], 'enabled': True,
+    service_b = runtime.create_responses_provider(token, '服务 B', origin, expected['personal-b'])
+    create_b = {'operationId': str(uuid.uuid4()), 'name': 'Personal B', 'providerId': service_b,
+                'modelName': 'personal-b', 'enabled': True,
                 'baseRevision': 0, 'reasoningSummary': False, 'reasoningEffort': 'low', 'supportedEfforts': ['low']}
     second = runtime.call('POST', profiles_path, token, create_b)
-    assert second['reasoningSummary'] is False and second['hasApiKey']
+    assert second['reasoningSummary'] is False and second['providerId'] == service_b
     assert runtime.call('POST', profiles_path, token, create_b) == second
     catalog = runtime.call('GET', profiles_path, token)
     selection = {'source': 'personal', 'profileId': second['id'],
@@ -88,7 +90,7 @@ def exercise(runtime, token, other, checks, provider, pg, restart):
     assert 'personal-b' in requests
     for key in expected.values():
         assert key not in json.dumps(runtime.snapshot(token, conversation))
-        assert runtime.sql(pg, "SELECT count(*) FROM agent_model_configuration_versions WHERE credential LIKE '%" + key + "%'") == '0'
+        assert runtime.sql(pg, "SELECT count(*) FROM agent_model_provider_versions WHERE credential LIKE '%" + key + "%'") == '0'
         for table in ['agent_tasks','agent_events','agent_scope_session_state','agent_model_profile_operations']:
             assert runtime.sql(pg, "SELECT count(*) FROM " + table + " t WHERE to_jsonb(t)::text LIKE '%" + key + "%'") == '0'
         for log in runtime.directory.glob('java*.log'):

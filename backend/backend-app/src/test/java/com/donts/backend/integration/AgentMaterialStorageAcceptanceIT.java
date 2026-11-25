@@ -26,6 +26,9 @@ import org.springframework.test.context.DynamicPropertySource;
     webEnvironment = SpringBootTest.WebEnvironment.NONE,
     properties = {"backend.agent.worker-enabled=false", "backend.asset.enabled=true"})
 class AgentMaterialStorageAcceptanceIT {
+  @org.springframework.beans.factory.annotation.Autowired
+  com.donts.backend.agent.application.model.ModelProviders modelProviders;
+
   @Autowired TaskStore tasks;
   @Autowired ConversationStore conversations;
   @Autowired TaskMaterialStore taskMaterials;
@@ -61,7 +64,7 @@ class AgentMaterialStorageAcceptanceIT {
                 "web-" + UUID.randomUUID().toString().substring(0, 10),
                 "isolated-material-password-2026")
             .id();
-    PersonalModelFixture.select(modelProfiles, owner);
+    PersonalModelFixture.select(modelProviders, modelProfiles, owner);
     var session = AgentPersistenceAcceptanceIT.activeSession(owner);
     String conversation =
         conversations.createConversation(owner, UUID.randomUUID().toString()).id();
@@ -123,7 +126,7 @@ class AgentMaterialStorageAcceptanceIT {
                 "blob-" + UUID.randomUUID().toString().substring(0, 10),
                 "isolated-material-password-2026")
             .id();
-    PersonalModelFixture.select(modelProfiles, owner);
+    PersonalModelFixture.select(modelProviders, modelProfiles, owner);
     var session = AgentPersistenceAcceptanceIT.activeSession(owner);
     String text = "冻结正文".repeat(4000);
     var doc =

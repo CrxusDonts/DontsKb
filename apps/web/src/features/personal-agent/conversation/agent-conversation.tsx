@@ -225,11 +225,19 @@ function AgentConversationContent({
   const choice = agent.conversationModel?.data;
   const selectedId = choice?.selection?.profileId ?? (choice === null ? catalog?.defaultProfileId : undefined);
   const selectedProfile = catalog?.items.find(item => item.id === selectedId);
-  const modelLabel = selectedProfile?.name ?? (choice === undefined ? '正在读取模型…' : '选择模型');
+  const displayModel = (model: { name: string; modelName: string; providerId: string }) => {
+    const provider = catalog?.providers?.find(item => item.id === model.providerId);
+    return `${model.name} · ${model.modelName} · ${provider ? `${provider.name} (${provider.baseUrl})` : '未知服务商'}`;
+  };
+  const modelLabel =
+    (selectedProfile ? displayModel(selectedProfile) : undefined) ??
+    (choice === undefined ? '正在读取模型…' : '选择模型');
   const changingModel = agent.modelBusy || (!!agent.pendingModel && !agent.modelError);
   const pendingProfile = catalog?.items.find(item => item.id === agent.pendingModel?.selection.profileId);
   const modelChoices = catalog
-    ? catalog.items.filter(item => item.enabled && !item.archived).map(item => ({ id: item.id, name: item.name }))
+    ? catalog.items
+        .filter(item => item.enabled && !item.archived)
+        .map(item => ({ id: item.id, name: displayModel(item) }))
     : [];
   const running = tasks.some(task => ['running', 'stopping', 'queued', 'waiting_confirmation'].includes(task.status));
   const initialScope = JSON.stringify([agent.origin, agent.owner]);
@@ -764,7 +772,7 @@ function AgentConversationContent({
   const composerModelChoice = catalog
     ? agent.conversationId
       ? {
-          label: changingModel && pendingProfile ? pendingProfile.name : modelLabel,
+          label: changingModel && pendingProfile ? displayModel(pendingProfile) : modelLabel,
           selectedId: selectedId ?? undefined,
           choices: modelChoices,
           onChoose: agent.chooseModel,
@@ -774,7 +782,7 @@ function AgentConversationContent({
           onRetry: agent.retryModel,
         }
       : {
-          label: selectedInitialProfile?.name ?? '选择模型',
+          label: selectedInitialProfile ? displayModel(selectedInitialProfile) : '选择模型',
           selectedId: selectedInitialProfile?.id,
           choices: modelChoices,
           onChoose: async (id: string) => {

@@ -1,12 +1,19 @@
 # 个人模型服务设置
 
-统一设置的「模型服务」（`/settings?section=models`）管理当前账号的多个模型配置，各自拥有 API 基础地址、模型名称、Key 和启用状态；默认模型单独选择。Agent 的会话模型选择不改变账号默认。只使用Responses API，不提供Chat Completions选项。生产Agent开关仍关闭，本地预览按既有入口启用。
+在「设置 → 模型服务」先添加服务商，填写名称、协议、基础地址和 API Key，再在它下面添加模型。每个服务商可以有多个模型。两个 Responses 端点可以分别使用自己的 Key，即使它们公开相同的模型名。模型保存自己的标识、显示名、启用状态、图片能力和生成限额。账号默认和会话选择指向具体模型。
+
+| 协议 | 基础地址示例 | 出站方式 |
+| --- | --- | --- |
+| OpenAI Responses | `https://api.openai.com/v1` | Java 服务端直连 |
+| Google Gemini | `https://generativelanguage.googleapis.com` | 直连，或在此服务商开启 Cloudflare 出站代理 |
+
+Gemini 模型标识可填 `gemini-flash-latest`。SDK 会在基础地址后拼接 API 版本和模型路径。开启代理会把该服务商的模型密钥和请求内容发送到账号配置的 Worker；代理未启用或不可用时，请求失败。推理强度和推理摘要目前只在 Responses 模型上配置。
 
 ## 保存与恢复
 
-新客户端使用 `/api/v1/agent/model-profiles` 目录及其保存、默认选择和归档接口，沿统一 opaque Bearer 和 `ApiResponse`，owner 取可信会话。旧单模型设置及 `/agent/models` 接口已删除；Key 和密文均不回显，密码框不会预填。
+服务商接口为 `GET/POST /api/v1/agent/model-providers`、`PUT /api/v1/agent/model-providers/{providerId}` 和 `POST /api/v1/agent/model-providers/{providerId}/archive`。归档前须先归档其所有模型。模型通过 `providerId` 引用服务商。两个目录均按账号隔离，响应只含非秘密字段。
 
-首次个人保存必须填写自己的Key；后续空框发送null保持个人旧凭据。每次保存携带operationId UUID与baseRevision，创建不可变新版本；同操作精确重放原结果，后续保存也不改变原回执，同操作异输入409。多设备修订冲突保留本地表单和Key；用户显式重载成功后才替换，重载失败不采用旧查询缓存。未知网络结果重试沿用原操作，修改输入另起操作且仍受CAS约束。
+新建服务商时填写 Key。编辑时可留空沿用当前 Key；更换端点或协议须重新填写。写入携带操作标识并检查修订，重复提交同一请求会重放回执。只修改服务商名称会保留旗下模型版本；端点、密钥、协议或代理选项发生变化时，会在同一事务内更新旗下活动模型的版本。已派发的请求固定使用原绑定；选择过期时需要重新选择模型。
 
 会话可明确选择已确认的个人配置版本；排队、审批恢复和继续执行的下一次尚未派发请求会在短事务内复验会话最新选择并预留额度。在途请求保留原绑定，已执行工具和审批回执不重放。配置不可用或所需图片能力未知时请求暂停，不自动回退其他模型。执行前必须具备当前会话选择与请求绑定。
 
@@ -16,15 +23,15 @@ Key仅存在当前表单/进行中请求的内存，成功后清空；不进入U
 
 个人Key以独立AES-256-GCM主密钥加密，AAD绑定model命名空间、owner和不可变版本；复用既有GCM原语，不复用MCP的部署主密钥。服务端一次配置`BACKEND_AGENT_CREDENTIAL_MASTER_KEY`，内容为Base64编码32随机字节；不通过网页提供主密钥，不把它与密文一起保存到PG，不生成临时默认密钥。
 
-主密钥缺失/无效时GET明确`credentialStorageReady=false`，页面禁用保存。轮换主密钥时按`backend.agent.model-settings.master-keys`保留旧版本，并选择`key-version`，旧任务仍需旧主密钥解密。丢失主密钥不能恢复旧Key；重新填写个人Key只能创建新版本。模型没有部署来源，未选个人默认时目录明确返回null；当前 V1 无部署来源与默认值（原 V66 切片）；旧部署来源不作为可派发配置。
+服务端必须配置可用的主密钥才能保存服务商。轮换主密钥时按`backend.agent.model-settings.master-keys`保留旧版本，并选择`key-version`，旧任务仍需旧主密钥解密。丢失主密钥不能恢复旧Key；重新填写个人Key只能创建新版本。模型没有部署来源，未选个人默认时目录明确返回null；当前 V1 无部署来源与默认值（原 V66 切片）；旧部署来源不作为可派发配置。
 
 备份必须另外安全保管所有主密钥版本，并与PG、附件备份建立版本对应；密钥文件不得进入Git、镜像、普通日志或公开备份。恢复到空目标后先恢复对应主密钥，再迁移/启动；缺密钥不能把旧配置显示为可用。
 
 ## 地址与运行边界
 
-地址支持根基础地址或带API前缀的HTTPS，不含末尾`/responses`（尾部斜杠同样拒绝）；回环HTTP仅在部署显式允许时开放。保存时的地址格式/策略校验保留，模型不能改端点或凭据。执行使用官方Responses公开Builder，不再固定DNS结果或注入自定义HTTP；连接、代理、重定向和取消沿官方SDK行为。
+服务商地址使用 HTTPS，回环 HTTP 只在部署显式允许时开放。Responses 使用官方 AgentScope 模型；Gemini 使用官方 Gemini 模型与 Google Gen AI SDK，代理凭据仅发送到 Worker，Google 密钥随请求头发送。模型执行器读取已绑定的服务商版本。
 
-当前 [V1 基线](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 包含配置头、不可变版本、操作表、模型凭据引用检查、账号模型目录、会话选择与请求绑定（原 V39/V54 切片）。保存事务中只有CPU加密和JDBC，无外部网络或长Agent执行；版本与密文AAD保持不可变。每个个人配置有独立凭据和版本；最多50个未归档配置，默认模型独立设置，归档默认时必须原子选择替代。目录分页游标绑定账号和目录修订。没有自动回退或凭据导出。
+[V7 迁移](../../backend-app/src/main/resources/db/migration/V7__agent_model_providers.sql) 为已有模型配置创建独立服务商，保留原模型、选择和可解密的历史版本。同一旧端点可能保存过不同密钥，因此迁移保留独立配置。新建模型绑定现有服务商版本，同一版本的密文共享。每个账号最多可有 50 个活动模型；归档默认模型须选择替代。
 
 ## 验证入口
 
@@ -42,11 +49,11 @@ python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb --scenario
 模型设置中的“显示推理摘要”显式控制 Responses `reasoning.summary=auto`，只在提供方和模型支持时开启，默认关闭。
 未开启时不发送摘要参数；开启后提供方拒绝请求会正常失败，不进行隐式重试或自动回退。界面展示实际收到的摘要增量，不把最终 raw reasoning 累计文本伪装成流。
 
-`reasoningSummary` 与地址、名称、凭据一起形成不可变个人配置版本，参与操作幂等指纹；会话下一次请求按实际选定版本绑定。
+`reasoningSummary` 保存在不可变模型版本中，参与操作幂等指纹；会话下一次请求按实际选定版本绑定。
 `agent_model_configuration_versions.reasoning_summary` 已纳入当前 V1（原 V49 切片）。
 推理摘要只由个人配置控制，不再读取部署环境参数。
 
-保存配置的 HTTP 请求显式传入 `reasoningSummary` 布尔值；初始开关关闭表示传 false。严格 JSON 不为缺失的原始布尔值补值，OpenAPI 将其列为必填，保持运行时与公开契约一致。
+模型表单显式提交 `reasoningSummary`。Gemini 使用默认关闭值。
 
 单次请求的总期限取个人设置与任务剩余时间的较小值。首个模型响应事件可等待到该总期限，框架的“开始调用”事件不提前启动 90 秒空闲倒计时；内容开始后才按至多 90 秒检查事件空闲。持续输出也不能延长总期限。
 

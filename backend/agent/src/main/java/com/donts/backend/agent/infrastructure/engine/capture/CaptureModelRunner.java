@@ -9,8 +9,10 @@ import com.donts.backend.agent.application.model.port.ModelCredentials;
 import com.donts.backend.agent.application.model.port.ModelProfileStore;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureWebLookup.ActiveLookup;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
+import com.donts.backend.agent.infrastructure.engine.model.StructuredModelOutput;
 import com.donts.backend.capture.api.CaptureAiEnricher.EnrichmentRequest;
 import com.donts.backend.capture.api.CaptureAiEnricher.ImageSample;
+import com.donts.backend.common.net.OutboundProxyResolver;
 import com.openai.errors.OpenAIServiceException;
 import io.agentscope.core.ReActAgent;
 import io.agentscope.core.agent.RuntimeContext;
@@ -29,7 +31,6 @@ import io.agentscope.core.model.ModelHttpException;
 import io.agentscope.core.model.ToolSchema;
 import io.agentscope.core.permission.PermissionContextState;
 import io.agentscope.core.tool.Toolkit;
-import io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel;
 import java.net.SocketTimeoutException;
 import java.net.http.HttpTimeoutException;
 import java.nio.channels.ClosedByInterruptException;
@@ -212,6 +213,9 @@ final class CaptureModelRunner {
    */
   private final CaptureWebLookup webLookup;
 
+  /** 按账号解析模型出站代理。 */
+  private final OutboundProxyResolver proxyResolver;
+
   /**
    * 解析账号当前可用的默认模型配置与明文 API Key，并判定本次是否可发送图片样本。
    *
@@ -242,7 +246,8 @@ final class CaptureModelRunner {
     String apiKey;
     try {
       String credentialOwner = isBlank(config.ownerId()) ? ownerId : config.ownerId();
-      apiKey = credentials.decrypt(credentialOwner, config.id(), config.credential());
+      apiKey =
+          credentials.decrypt(credentialOwner, config.credentialBinding(), config.credential());
     } catch (RuntimeException failure) {
       log.warn("收集卡片 AI 理解凭据不可用，captureId={}，异常={}", captureId, failure.getClass().getSimpleName());
       return new ModelResolution.Failed(ERROR_CREDENTIAL_UNAVAILABLE);
@@ -383,7 +388,10 @@ final class CaptureModelRunner {
           "enrichment deadline exceeded", new TimeoutException("enrichment_deadline_exceeded"));
     }
     Duration attemptTimeout = Duration.ofMillis(Math.min(REQUEST_TIMEOUT.toMillis(), remainingMs));
-    OpenAIResponsesChatModel model = createModel(readyModel, plan, attemptTimeout);
+    Model model = createModel(readyModel, plan, attemptTimeout);
+    if (model instanceof io.agentscope.extensions.model.gemini.GeminiChatModel) {
+      model = wrapGeminiCompletion(model);
+    }
     long blockMs =
         plan.webLookup() != null
             ? Math.max(1L, remainingMillis(deadlineNanos))
@@ -410,10 +418,7 @@ final class CaptureModelRunner {
   }
 
   private String invokeWithoutTools(
-      EnrichmentRequest request,
-      OpenAIResponsesChatModel model,
-      long blockMs,
-      boolean includeImages) {
+      EnrichmentRequest request, Model model, long blockMs, boolean includeImages) {
     List<Msg> messages = buildMessages(request, includeImages);
     List<ChatResponse> responses =
         model.stream(messages, List.of(), null).collectList().block(Duration.ofMillis(blockMs));
@@ -422,7 +427,7 @@ final class CaptureModelRunner {
 
   private String invokeWithReAct(
       EnrichmentRequest request,
-      OpenAIResponsesChatModel model,
+      Model model,
       ActiveLookup activeLookup,
       Duration attemptTimeout,
       long blockMs,
@@ -437,7 +442,10 @@ final class CaptureModelRunner {
     RuntimeContext runtimeContext =
         RuntimeContext.builder().userId(request.ownerId()).sessionId(request.captureId()).build();
     // 多轮工具调用回放历史时剥离缺少加密元数据的推理块，避免上游 Responses 接口拒绝历史推理项。
-    Model guardedModel = wrapForMultiTurnHistory(model);
+    Model guardedModel =
+        model instanceof io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel
+            ? wrapForMultiTurnHistory(model)
+            : model;
     try (ReActAgent agent =
         ReActAgent.builder()
             .name(AGENT_NAME)
@@ -459,18 +467,17 @@ final class CaptureModelRunner {
     }
   }
 
-  private OpenAIResponsesChatModel createModel(
+  private Model createModel(
       ModelResolution.Ready readyModel, AttemptPlan plan, Duration attemptTimeout) {
     ModelConfiguration config = readyModel.config();
-    return AgentModelFactory.buildResponsesModel(
-        config.baseUrl(),
-        config.modelName(),
+    return AgentModelFactory.buildModel(
+        config,
         readyModel.apiKey(),
-        false,
         plan.maxOutputTokens(),
         plan.reasoningEffort(),
         plan.sendTemperature() ? LOW_TEMPERATURE : null,
-        attemptTimeout);
+        attemptTimeout,
+        proxyResolver);
   }
 
   private List<Msg> buildMessages(EnrichmentRequest request, boolean includeImages) {
@@ -497,6 +504,41 @@ final class CaptureModelRunner {
       }
     }
     return Msg.builder().role(MsgRole.USER).content(userBlocks).build();
+  }
+
+  private static Model wrapGeminiCompletion(Model delegate) {
+    return new Model() {
+      @Override
+      public Flux<ChatResponse> stream(
+          List<Msg> messages, List<ToolSchema> tools, GenerateOptions options) {
+        return delegate.stream(messages, tools, options).map(StructuredModelOutput::geminiResponse);
+      }
+
+      @Override
+      public String getModelName() {
+        return delegate.getModelName();
+      }
+
+      @Override
+      public boolean supportsNativeStructuredOutput() {
+        return delegate.supportsNativeStructuredOutput();
+      }
+
+      @Override
+      public boolean supportsNativeStructuredOutputWithTools() {
+        return delegate.supportsNativeStructuredOutputWithTools();
+      }
+
+      @Override
+      public int getContextWindowSize() {
+        return delegate.getContextWindowSize();
+      }
+
+      @Override
+      public boolean supportsToolChoiceSpecific() {
+        return delegate.supportsToolChoiceSpecific();
+      }
+    };
   }
 
   private static Model wrapForMultiTurnHistory(Model delegate) {

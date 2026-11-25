@@ -57,6 +57,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
       "backend.capture.workers.enabled=false"
     })
 class AgentReferenceAcceptanceIT {
+  @org.springframework.beans.factory.annotation.Autowired
+  com.donts.backend.agent.application.model.ModelProviders modelProviders;
+
   @Autowired ConversationMessageService messages;
   @Autowired ConversationStore conversations;
   @Autowired OpenReference references;
@@ -87,7 +90,7 @@ class AgentReferenceAcceptanceIT {
     owner = identity.initialize("ref-" + id().substring(0, 12), "ref-test-password-2026").id();
     session = AgentPersistenceAcceptanceIT.activeSession(owner);
     doReturn(session).when(executionIdentity).capture();
-    PersonalModelFixture.select(profiles, owner);
+    PersonalModelFixture.select(modelProviders, profiles, owner);
     conversation = conversations.createConversation(owner, id()).id();
   }
 

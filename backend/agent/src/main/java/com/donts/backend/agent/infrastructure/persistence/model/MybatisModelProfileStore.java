@@ -22,6 +22,60 @@ public class MybatisModelProfileStore implements ModelProfileStore {
     return mapper.lockCatalog(owner);
   }
 
+  public Optional<ModelProviderRecord> provider(String owner, String id) {
+    return Optional.ofNullable(mapper.provider(owner, id));
+  }
+
+  public List<ModelProviderRecord> providers(String owner) {
+    return mapper.providerIds(owner).stream().map(id -> provider(owner, id).orElseThrow()).toList();
+  }
+
+  public List<ModelProfileView> providerProfiles(String owner, String provider) {
+    return mapper.providerProfileIds(owner, provider).stream()
+        .map(id -> find(owner, id).orElseThrow())
+        .toList();
+  }
+
+  public void insertProvider(ModelProviderRecord provider) {
+    mapper.insertProvider(provider);
+    mapper.insertProviderVersion(provider);
+  }
+
+  public void updateProvider(ModelProviderRecord provider) {
+    if (!provider.archived()) {
+      mapper.insertProviderVersion(provider);
+    }
+    if (mapper.updateProvider(provider) != 1) {
+      throw new BusinessException(ErrorCode.REVISION_CONFLICT);
+    }
+  }
+
+  public void updateProviderHead(ModelProviderRecord provider) {
+    if (mapper.updateProvider(provider) != 1) {
+      throw new BusinessException(ErrorCode.REVISION_CONFLICT);
+    }
+  }
+
+  public void advance(String owner, long revision) {
+    if (mapper.advance(owner, revision) != 1) {
+      throw new BusinessException(ErrorCode.REVISION_CONFLICT);
+    }
+  }
+
+  public Optional<String> providerOperationHash(String owner, String operation) {
+    return Optional.ofNullable(mapper.providerOperationHash(owner, operation));
+  }
+
+  public Optional<ModelProviderView> providerOperationReceipt(String owner, String operation) {
+    return Optional.ofNullable(mapper.providerOperationReceipt(owner, operation))
+        .map(json -> JsonUtils.fromJson(json, ModelProviderView.class));
+  }
+
+  public void recordProviderOperation(
+      String owner, String operation, String hash, ModelProviderView receipt) {
+    mapper.recordProviderOperation(owner, operation, hash, JsonUtils.toJson(receipt));
+  }
+
   public int activeCount(String owner) {
     return mapper.activeCount(owner);
   }

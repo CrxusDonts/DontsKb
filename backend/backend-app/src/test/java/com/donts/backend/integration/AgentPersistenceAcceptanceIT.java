@@ -62,6 +62,9 @@ import org.springframework.test.context.DynamicPropertySource;
     webEnvironment = SpringBootTest.WebEnvironment.NONE,
     properties = {"backend.agent.worker-enabled=false", "backend.asset.enabled=false"})
 class AgentPersistenceAcceptanceIT {
+  @org.springframework.beans.factory.annotation.Autowired
+  com.donts.backend.agent.application.model.ModelProviders modelProviders;
+
   @Autowired TaskStore tasks;
   @Autowired ConversationStore conversations;
   @Autowired TaskFence fence;
@@ -126,7 +129,7 @@ class AgentPersistenceAcceptanceIT {
                 "isolated-contract-password-2026")
             .id();
     session = activeSession(owner);
-    PersonalModelFixture.select(modelProfiles, owner);
+    PersonalModelFixture.select(modelProviders, modelProfiles, owner);
   }
 
   String conversation() {
@@ -2351,7 +2354,7 @@ class AgentPersistenceAcceptanceIT {
 
   private void liveSession() {
     session = activeSession(owner);
-    PersonalModelFixture.select(modelProfiles, owner);
+    PersonalModelFixture.select(modelProviders, modelProfiles, owner);
   }
 
   public record TextState(String text) implements State {}
