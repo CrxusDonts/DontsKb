@@ -377,11 +377,20 @@ void main() {
       connectionId = connection['id'] as String;
       expect(connection['credentialConfigured'], isTrue);
       expect(connection.containsKey('credential'), isFalse);
-      final provider = agentMap(await session.api.post('/api/v1/agent/model-providers', data: {
-        'operationId': uuid.v4(), 'baseRevision': 0, 'name': '隔离模型服务',
-        'apiStyle': 'responses', 'useProxy': false, 'baseUrl': config['modelOrigin'],
-        'apiKey': 'synthetic-contract-only',
-      }));
+      final provider = agentMap(
+        await session.api.post(
+          '/api/v1/agent/model-providers',
+          data: {
+            'operationId': uuid.v4(),
+            'baseRevision': 0,
+            'name': '隔离模型服务',
+            'apiStyle': 'responses',
+            'useProxy': false,
+            'baseUrl': config['modelOrigin'],
+            'apiKey': 'synthetic-contract-only',
+          },
+        ),
+      );
       final profile = Map<String, dynamic>.from(
         await session.api.post(
           '/api/v1/agent/model-profiles',

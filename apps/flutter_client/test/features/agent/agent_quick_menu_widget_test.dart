@@ -141,7 +141,8 @@ class QuickApi extends ApiClient {
         'tasks': [],
       };
     }
-    if (path.endsWith('/model-providers')) return {'revision': 1, 'items': <Object>[]};
+    if (path.endsWith('/model-providers'))
+      return {'revision': 1, 'items': <Object>[]};
     if (path.endsWith('/model-profiles')) {
       return {
         'revision': 1,

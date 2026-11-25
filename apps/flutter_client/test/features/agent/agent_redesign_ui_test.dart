@@ -51,7 +51,8 @@ class _HeroRedesignApi extends ApiClient {
     }
     if (path.endsWith('/model-providers')) {
       return {
-        'revision': 5, 'items': [
+        'revision': 5,
+        'items': [
           {'id': 'service', 'name': '示例服务商'},
         ],
       };
