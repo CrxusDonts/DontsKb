@@ -43,8 +43,9 @@ class FakeApi extends ApiClient {
         },
       ];
     }
-    if (path.endsWith('/model-providers'))
+    if (path.endsWith('/model-providers')) {
       return {'revision': 4, 'items': <Object>[]};
+    }
     if (path.endsWith('/model-profiles')) {
       return {
         'revision': 4,
