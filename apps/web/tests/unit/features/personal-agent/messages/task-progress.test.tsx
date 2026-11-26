@@ -874,3 +874,40 @@ it('prefers current-epoch executionUsage.activeMillis over cumulative task.activ
   expect(getTrigger('本次处理 10 分 36 秒 · 21 步')).toBeInTheDocument();
   expect(screen.queryByText(/26 分 6 秒/)).not.toBeInTheDocument();
 });
+
+it('renders interim closedMessages as calm Markdown without max-h-80 scrollbox even alongside tool executionItems', () => {
+  const toolOnlyTask = {
+    ...task,
+    status: 'running',
+    currentAction: 'read_document',
+    closedMessages: [{ id: 'msg-interim', text: '我将先查阅 **设计文档** 中的接口说明。' }],
+    activityEvents: [
+      {
+        eventId: 'ev-tool',
+        sequence: 1,
+        kind: 'activity',
+        payload: {
+          executionItem: {
+            id: 'tool-1',
+            taskId: 't',
+            callId: 'c-1',
+            kind: 'tool',
+            name: 'read_document',
+            status: 'running',
+            preview: '设计文档',
+            outputPreview: '',
+            startedAt: '2026-11-14T00:00:00Z',
+            durationMillis: 0,
+            revision: 1,
+          },
+        },
+      },
+    ],
+  } as unknown as PersonalTask;
+
+  render(<TaskProgress task={toolOnlyTask} hasText={false} />);
+  const historyRegion = screen.getByRole('region', { name: '消息历史' });
+  expect(historyRegion.querySelector('.max-h-80')).toBeNull();
+  expect(screen.getByText('设计文档', { selector: 'strong' })).toBeVisible();
+  expect(getTrigger('读取材料')).toBeVisible();
+});

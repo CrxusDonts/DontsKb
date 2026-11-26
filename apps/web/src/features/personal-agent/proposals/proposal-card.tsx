@@ -141,7 +141,7 @@ export function ProposalCard({
         : detail.afterTitle || proposal.summary;
   return (
     <>
-      <header className="flex flex-wrap items-center gap-2 border-b border-kb-line bg-kb-sidebar px-3.5 py-2.5 text-[13px]">
+      <header className="flex flex-wrap items-center gap-2 border-b border-kb-line/70 bg-kb-sidebar/40 px-3.5 py-2 text-[13px]">
         <Icon aria-hidden className="size-4 shrink-0 text-kb-fg-muted" />
         <h3 className="m-0 min-w-0 flex-1 break-words text-[13px] font-semibold text-kb-fg">{title}</h3>
         {document && <DiffStatPills stats={diffStats} />}
@@ -159,11 +159,18 @@ export function ProposalCard({
           {labels[status]}
         </span>
       </header>
-      <div className="space-y-3 p-3.5 text-[13px] leading-relaxed">
-        {document && !create && <p className="m-0 text-xs text-kb-fg-muted">基于第 {proposal.baseRevision} 版</p>}
-        <p className="m-0 text-[11px] text-kb-fg-faint">
-          有效期至 {new Date(proposal.expiresAt).toLocaleString('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })}
-        </p>
+      <div className="space-y-2.5 p-3 text-[13px] leading-relaxed">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-kb-fg-faint">
+          {document && !create && (
+            <>
+              <span>基于第 {proposal.baseRevision} 版</span>
+              <span aria-hidden>·</span>
+            </>
+          )}
+          <span>
+            有效期至 {new Date(proposal.expiresAt).toLocaleString('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })}
+          </span>
+        </div>
         {status === 'conflicted' && (
           <p role="alert" className="text-kb-warning">
             页面已被修改，原提案未应用。请核对全文对比。

@@ -46,12 +46,13 @@ import { detectPreviewKind, type PreviewKind } from '../workspace/previewers/fil
 import { isPrimaryDeliverableOutput } from '../workspace/workspace-state';
 import type { ExecutionApi } from './execution-item';
 import { MaterialViewer, materialCardIcon } from './material-viewer';
+import { InterimMarkdown, mergeMessages } from './message-history';
 import { QueuedTaskEditor, TaskBanner } from './task-banner';
 import { TaskProgress } from './task-progress';
 
 type Material = PersonalTask['materials'][number];
 const prefix = 'dontskb-material:';
-function CopyButton({ text, label }: { text: string; label: string }) {
+function CopyButton({ text, label, compact = false }: { text: string; label: string; compact?: boolean | undefined }) {
   const [state, setState] = useState<'idle' | 'copied' | 'error'>('idle');
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
@@ -66,6 +67,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
         size="sm"
         variant="ghost"
         aria-label={label}
+        className={compact ? 'h-6 px-1.5 text-[11px] text-kb-fg-muted hover:text-kb-fg' : undefined}
         onClick={() => {
           if (timer.current !== null) {
             clearTimeout(timer.current);
@@ -622,6 +624,7 @@ export const TaskMessage = memo(function TaskMessage({
 }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [sourcesOpen, setSourcesOpen] = useState(false);
+  const [progressExpanded, setProgressExpanded] = useState(false);
   const sourcesPanelId = useId();
   const [editing, setEditing] = useState(false);
   const editTrigger = useRef<HTMLButtonElement>(null);
@@ -643,14 +646,15 @@ export const TaskMessage = memo(function TaskMessage({
     }
   }, [editing]);
   const active = task.status === 'running' || task.status === 'stopping';
-  const segmentedWithoutCurrent =
-    (task.messageHistory !== undefined || task.closedMessages !== undefined) && !task.currentMessageId;
+  const hasSegmentedMessages = task.messageHistory !== undefined || task.closedMessages !== undefined;
   const text =
     task.answer ??
-    (segmentedWithoutCurrent ||
-    (active && task.currentText !== undefined && task.currentAction && task.currentAction !== 'model')
-      ? ''
-      : (task.currentText ?? ''));
+    (task.currentMessageId ? (task.currentText ?? '') : hasSegmentedMessages ? '' : (task.currentText ?? ''));
+  const interimMessages = useMemo(() => {
+    if (text || progressExpanded) return [];
+    const merged = mergeMessages(task.messageHistory?.items ?? [], task.closedMessages ?? []);
+    return merged.filter(item => item.text.trim().length > 0);
+  }, [text, progressExpanded, task.messageHistory?.items, task.closedMessages]);
   const { content, numbers, ordered } = useMemo(() => {
     const nextNumbers = new Map<string, number>();
     const materialIds = new Set(task.materials.map(m => m.id));
@@ -756,7 +760,7 @@ export const TaskMessage = memo(function TaskMessage({
   );
   return (
     <>
-      <div className="group flex flex-col items-end gap-1.5">
+      <div className="group relative flex flex-col items-end gap-1.5">
         {(sourceRef || task.materials.length > 0 || (task.inputAssets?.length ?? 0) > 0) && (
           <div aria-label="消息关联材料" className="flex max-w-[80%] flex-wrap justify-end gap-1">
             {sourceRef && sourceRefLabel && (
@@ -804,7 +808,7 @@ export const TaskMessage = memo(function TaskMessage({
           </div>
         )}
         {(!editing || task.status !== 'queued') && (
-          <p className="m-0 max-w-[82%] whitespace-pre-wrap break-words rounded-kb-surface border border-kb-line bg-kb-subtle px-3.5 py-2.5 text-[14.5px] leading-[1.65] text-kb-fg">
+          <p className="m-0 max-w-[82%] whitespace-pre-wrap break-words rounded-[18px] border border-kb-line bg-kb-subtle px-4 py-2.5 text-[14.5px] leading-[1.65] text-kb-fg">
             {task.goal}
           </p>
         )}
@@ -822,20 +826,21 @@ export const TaskMessage = memo(function TaskMessage({
             />
           </div>
         )}
-        <div className="flex min-h-6 items-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100">
+        <div className="pointer-events-none absolute right-0 top-full z-10 flex items-center gap-0.5 pt-0.5 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 pointer-coarse:static pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
           {task.status === 'queued' && !task.workflow && !editing && (
             <Button
               size="sm"
               variant="ghost"
               ref={editTrigger}
               aria-label="编辑消息"
+              className="h-6 px-1.5 text-[11px] text-kb-fg-muted hover:text-kb-fg"
               disabled={busy}
               onClick={() => setEditing(true)}
             >
               编辑
             </Button>
           )}
-          <CopyButton text={task.goal} label="复制消息" />
+          <CopyButton text={task.goal} label="复制消息" compact />
         </div>
       </div>
       {task.status === 'queued' && (
@@ -858,8 +863,16 @@ export const TaskMessage = memo(function TaskMessage({
         scope={approvalScope}
         sources={task.workflow ? sources : undefined}
         onOpenWorkspaceFile={onOpenWorkspaceFile}
+        onExpandedChange={setProgressExpanded}
       />
       <div className="group min-w-0">
+        {interimMessages.length > 0 && (
+          <div data-slot="interim-prose" className="my-2 space-y-2.5">
+            {interimMessages.map(message => (
+              <InterimMarkdown key={message.id} text={message.text} />
+            ))}
+          </div>
+        )}
         {text ? (
           <>
             <div

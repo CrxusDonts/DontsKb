@@ -1,11 +1,30 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import { Button } from '@dontskb/ui/kit/button';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { readableParagraphs } from '../../../ui/readable-paragraphs';
 import type { PersonalTask } from '../runtime/task-stream';
 import type { ExecutionApi } from './execution-item';
 
 type Page = BackendComponents['schemas']['AgentStreamMessagePage'];
 type Message = BackendComponents['schemas']['AgentStreamMessage'];
+
+export const INTERIM_PROSE_CLASSNAME =
+  'min-w-0 max-w-[70ch] break-words text-[13px] leading-[1.7] text-kb-fg-muted [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2 [&_h1]:mb-2 [&_h1]:text-sm [&_h1]:font-semibold [&_h1]:text-kb-fg [&_h2]:mt-3 [&_h2]:text-[13.5px] [&_h2]:font-semibold [&_h2]:text-kb-fg [&_h3]:mt-2.5 [&_h3]:text-[13px] [&_h3]:font-semibold [&_h3]:text-kb-fg [&_ul]:my-2 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:space-y-1 [&_ol]:pl-5 [&_blockquote]:border-l-2 [&_blockquote]:border-kb-line [&_blockquote]:pl-3 [&_blockquote]:text-kb-fg-muted [&_:not(pre)>code]:rounded [&_:not(pre)>code]:border [&_:not(pre)>code]:border-kb-line/50 [&_:not(pre)>code]:bg-kb-subtle [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[0.86em] [&_a]:text-kb-primary';
+
+export function InterimMarkdown({ text }: { text: string }) {
+  const rendered = useMemo(
+    () =>
+      Markdown({
+        children: text,
+        skipHtml: true,
+        remarkPlugins: [remarkGfm, readableParagraphs],
+      }),
+    [text],
+  );
+  return <div className={INTERIM_PROSE_CLASSNAME}>{rendered}</div>;
+}
 
 /** Merge by stable server identity while keeping the order of the first appearance. */
 export function mergeMessages(first: Message[], second: Message[]): Message[] {
@@ -70,25 +89,28 @@ export function MessageHistory({ task, api }: { task: PersonalTask; api?: Execut
   const visible = answer && history.at(-1)?.text === answer ? history.slice(0, -1) : history;
   if (!visible.length && !page?.nextCursor) return null;
   return (
-    <section aria-label="消息历史" className="mb-3 border-b border-kb-line pb-3">
-      <div className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words" tabIndex={0}>
-        {visible.map(message => (
-          <p key={message.id} className="my-2 leading-6">
-            {message.text}
-          </p>
-        ))}
-      </div>
+    <section aria-label="消息历史" className="space-y-2.5 pb-1">
       {page?.nextCursor && api?.messagePage && (
         <Button
           size="sm"
           variant="ghost"
+          className="h-6 px-2 text-xs text-kb-fg-muted hover:text-kb-fg"
           disabled={loading || page.snapshotSequence !== anchor.current}
           onClick={() => void more()}
         >
           {loading ? '正在加载消息…' : '加载更多消息'}
         </Button>
       )}
-      {error && <p role="alert">消息未能加载，请重试。</p>}
+      {error && (
+        <p role="alert" className="m-0 text-xs text-kb-danger">
+          消息未能加载，请重试。
+        </p>
+      )}
+      <div className="space-y-2.5">
+        {visible.map(message => (
+          <InterimMarkdown key={message.id} text={message.text} />
+        ))}
+      </div>
     </section>
   );
 }

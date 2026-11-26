@@ -157,14 +157,14 @@ export function AgentHistory({
                 <div
                   key={c.id}
                   className={cn(
-                    'rounded-kb-menu-item transition-colors duration-(--kb-dur-fast)',
+                    'flex min-w-0 items-center gap-1 rounded-kb-menu-item pr-1 transition-colors duration-(--kb-dur-fast)',
                     selectedId === c.id ? 'bg-kb-tint/70' : 'hover:bg-kb-hover',
                   )}
                 >
                   <Button
                     variant="ghost"
                     className={cn(
-                      'h-8 w-full justify-start rounded-kb-menu-item px-2.5 text-[13px] hover:bg-transparent',
+                      'h-8 min-w-0 flex-1 justify-start rounded-kb-menu-item px-2.5 text-[13px] hover:bg-transparent',
                       selectedId === c.id ? 'font-medium text-kb-fg' : 'font-normal text-kb-fg/90',
                     )}
                     aria-current={selectedId === c.id ? 'page' : undefined}
@@ -261,8 +261,20 @@ function AttentionHint({
         : targets.length === 1
           ? '有任务正在处理'
           : `${targets.length} 项处理中`;
+  const shortLabel =
+    kind === 'approval'
+      ? targets.length === 1
+        ? '待确认'
+        : `${targets.length} 待确认`
+      : queued
+        ? targets.length === 1
+          ? '排队'
+          : `${targets.length} 排队`
+        : targets.length === 1
+          ? '处理中'
+          : `${targets.length} 处理中`;
   const style = cn(
-    'mx-2 mb-1.5 mt-0.5 h-6 justify-start gap-1.5 rounded-kb-menu-item px-2 text-[11.5px] font-medium pointer-coarse:min-h-11',
+    'h-5 shrink-0 justify-center gap-1 rounded-full px-1.5 text-[10.5px] font-medium pointer-coarse:min-h-8',
     kind === 'approval'
       ? 'bg-kb-warning-tint text-kb-warning hover:bg-kb-warning-tint/80'
       : queued
@@ -280,9 +292,16 @@ function AttentionHint({
   );
   if (targets.length === 1)
     return (
-      <Button variant="ghost" size="sm" className={style} onClick={() => onLocate(targets[0]!)}>
+      <Button
+        variant="ghost"
+        size="sm"
+        aria-label={label}
+        title={label}
+        className={style}
+        onClick={() => onLocate(targets[0]!)}
+      >
         {dot}
-        {label}
+        <span>{shortLabel}</span>
       </Button>
     );
   return (
@@ -292,9 +311,9 @@ function AttentionHint({
       }}
     >
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className={style}>
+        <Button variant="ghost" size="sm" aria-label={label} title={label} className={style}>
           {dot}
-          {label}
+          <span>{shortLabel}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent

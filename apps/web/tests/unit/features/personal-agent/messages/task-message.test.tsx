@@ -865,7 +865,7 @@ it('renders a restrained user bubble, code block copy button, Claude-style Artif
   );
 
   const userBubble = screen.getByText('原目标');
-  expect(userBubble).toHaveClass('rounded-kb-surface', 'bg-kb-subtle', 'text-kb-fg');
+  expect(userBubble).toHaveClass('rounded-[18px]', 'bg-kb-subtle', 'text-kb-fg');
   expect(userBubble).not.toHaveClass('bg-kb-primary');
 
   const answer = screen.getByLabelText('Agent 回答');
@@ -1041,4 +1041,40 @@ it('locks reflow actions while pending and surfaces an alert on rejection', asyn
   rejectInsert(new Error('写入文档失败'));
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('写入文档失败'));
   expect(cursorBtn).toBeEnabled();
+});
+
+it('keeps interim closed prose visible as calm Markdown during waiting_confirmation and does not blank active currentMessageId during tools', () => {
+  const { answer: _answer, ...withoutAnswer } = task;
+  const view = render(
+    <TaskMessage
+      {...props}
+      task={{
+        ...withoutAnswer,
+        status: 'waiting_confirmation',
+        currentAction: 'ask_user',
+        closedMessages: [{ id: 'c1', text: '我先检索了 **两篇笔记**，需要确认输出格式。' }],
+      }}
+    />,
+  );
+  const interim = document.querySelector('[data-slot="interim-prose"]') as HTMLElement;
+  expect(interim).toBeInTheDocument();
+  expect(within(interim).getByText('两篇笔记').closest('strong')).not.toBeNull();
+  expect(screen.queryByLabelText('Agent 回答')).not.toBeInTheDocument();
+
+  // Active currentMessageId keeps streaming even when currentAction transitions to a tool
+  view.rerender(
+    <TaskMessage
+      {...props}
+      task={{
+        ...withoutAnswer,
+        status: 'running',
+        currentAction: 'search_knowledge',
+        currentMessageId: 'live-2',
+        currentText: '正在继续核对第三篇。',
+        closedMessages: [{ id: 'c1', text: '前置说明' }],
+      }}
+    />,
+  );
+  expect(screen.getByLabelText('Agent 回答')).toHaveTextContent('正在继续核对第三篇。');
+  expect(document.querySelector('[data-slot="interim-prose"]')).not.toBeInTheDocument();
 });

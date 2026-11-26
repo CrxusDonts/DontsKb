@@ -1,8 +1,8 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
-import { ArrowLeft, ArrowRight, Check, MessageCircleQuestionMark, PenLine } from 'lucide-react';
-import { type KeyboardEvent, useEffect, useState } from 'react';
+import { ArrowLeft, ArrowRight, Check, MessageCircleQuestionMark, PenLine, Plus } from 'lucide-react';
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { isImeComposing } from '../../../ui/ime';
 
 type Detail = BackendComponents['schemas']['AgentProposalDetail'];
@@ -74,7 +74,10 @@ export function UserInputCard({
   const questions = userInput?.questions ?? [];
   const [selections, setSelections] = useState<Record<string, string[]>>({});
   const [customTexts, setCustomTexts] = useState<Record<string, string>>({});
+  const [expandedCustomIds, setExpandedCustomIds] = useState<Record<string, boolean>>({});
   const [focusedCustomId, setFocusedCustomId] = useState<string | null>(null);
+  const customInputRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
+  const pendingFocusQuestionId = useRef<string | null>(null);
   const [activeStep, setActiveStep] = useState(0);
   const [showAll, setShowAll] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -82,8 +85,19 @@ export function UserInputCard({
   useEffect(() => {
     setActiveStep(0);
     setShowAll(false);
+    setExpandedCustomIds({});
     setValidationError(null);
   }, [proposal.id]);
+
+  useEffect(() => {
+    const targetId = pendingFocusQuestionId.current;
+    if (!targetId) return;
+    const node = customInputRefs.current[targetId];
+    if (node) {
+      pendingFocusQuestionId.current = null;
+      node.focus({ preventScroll: true });
+    }
+  }, [expandedCustomIds]);
 
   const safeStep = questions.length > 0 ? Math.min(activeStep, questions.length - 1) : 0;
   const isMultiQuestion = questions.length > 1;
@@ -195,9 +209,50 @@ export function UserInputCard({
   const showShortcutHints = isStepMode || questions.length === 1;
   const isFinalStep = !isStepMode || safeStep === questions.length - 1;
 
+  if (response) {
+    return (
+      <div tabIndex={-1} data-slot="ask-card" className="max-w-[580px] px-3.5 py-2.5 text-xs outline-none">
+        <div className="flex flex-wrap items-center gap-2">
+          <Check aria-hidden className="size-3.5 shrink-0 text-kb-success" />
+          <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-kb-fg">{headerTitle}</span>
+          <span
+            role="status"
+            className={`rounded-kb-menu-item px-2 py-0.5 text-[11px] font-medium no-underline ${STATUS_TONES[status]}`}
+          >
+            {STATUS_LABELS[status]}
+          </span>
+        </div>
+        {response.skipped ? (
+          <p className="m-0 mt-1.5 pl-5.5 text-kb-fg-muted">已跳过确认，交由助手结合上下文自行决定。</p>
+        ) : (
+          <dl className="m-0 mt-1.5 space-y-1 pl-5.5">
+            {questions.map(q => {
+              const ans = response.answers.find(item => item.questionId === q.id);
+              const chosenLabels = (ans?.selectedOptionIds ?? []).map(
+                optId => q.options.find(opt => opt.id === optId)?.label ?? optId,
+              );
+              const text = ans?.customText?.trim();
+              return (
+                <div key={q.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <dt className="text-kb-fg-muted">{q.prompt}</dt>
+                  <dd className="m-0 font-medium text-kb-fg">
+                    {chosenLabels.length > 0 && <span>{chosenLabels.join('、')}</span>}
+                    {chosenLabels.length > 0 && text && <span className="text-kb-fg-faint"> · </span>}
+                    {text && <span>{text}</span>}
+                    {chosenLabels.length === 0 && !text && <span className="font-normal text-kb-fg-faint">未作答</span>}
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <div tabIndex={-1} data-slot="ask-card" onKeyDown={handleCardKeyDown} className="outline-none">
-      <header className="flex flex-wrap items-center gap-2 border-b border-kb-line bg-kb-sidebar px-3.5 py-2.5 text-[13px]">
+    <div tabIndex={-1} data-slot="ask-card" onKeyDown={handleCardKeyDown} className="max-w-[580px] outline-none">
+      <header className="flex flex-wrap items-center gap-2 border-b border-kb-line/70 bg-kb-sidebar/40 px-3.5 py-2 text-[13px]">
         <MessageCircleQuestionMark aria-hidden className="size-4 shrink-0 text-kb-primary" />
         <h3 className="m-0 min-w-0 flex-1 break-words text-[13px] font-semibold text-kb-fg">{headerTitle}</h3>
         {interactive && isMultiQuestion && (
@@ -230,44 +285,15 @@ export function UserInputCard({
         </span>
       </header>
 
-      <div className="space-y-3 p-3.5 text-[13px] leading-relaxed">
+      <div className="space-y-2.5 p-3 text-[13px] leading-relaxed">
         {!detail && <p className="m-0 text-xs text-kb-fg-muted">正在读取确认问题…</p>}
 
         {userInput?.context && (
           <p className="m-0 whitespace-pre-wrap text-xs leading-5 text-kb-fg-muted">{userInput.context}</p>
         )}
 
-        {response && (
-          <div className="space-y-2 rounded-kb-control border border-kb-line bg-kb-paper p-3 text-xs">
-            {response.skipped ? (
-              <p className="m-0 text-kb-fg-muted">已跳过确认，交由助手结合上下文自行决定。</p>
-            ) : (
-              <dl className="m-0 space-y-2">
-                {questions.map(q => {
-                  const ans = response.answers.find(item => item.questionId === q.id);
-                  const chosenLabels = (ans?.selectedOptionIds ?? []).map(
-                    optId => q.options.find(opt => opt.id === optId)?.label ?? optId,
-                  );
-                  const text = ans?.customText?.trim();
-                  return (
-                    <div key={q.id} className="space-y-0.5">
-                      <dt className="font-medium text-kb-fg-muted">{q.prompt}</dt>
-                      <dd className="m-0 text-kb-fg">
-                        {chosenLabels.length > 0 && <span>{chosenLabels.join('、')}</span>}
-                        {chosenLabels.length > 0 && text && <span> · </span>}
-                        {text && <span>{text}</span>}
-                        {chosenLabels.length === 0 && !text && <span className="text-kb-fg-faint">未作答</span>}
-                      </dd>
-                    </div>
-                  );
-                })}
-              </dl>
-            )}
-          </div>
-        )}
-
         {interactive && userInput && (
-          <div className="space-y-3.5">
+          <div className="space-y-2.5">
             {isStepMode && (
               <nav aria-label="问题进度" className="flex items-center gap-1.5">
                 {questions.map((question, index) => {
@@ -297,17 +323,19 @@ export function UserInputCard({
               </nav>
             )}
 
-            <div className={cn('space-y-4', showAll && isMultiQuestion && 'divide-y divide-kb-line/70')}>
+            <div className={cn('space-y-3', showAll && isMultiQuestion && 'divide-y divide-kb-line/70')}>
               {displayedQuestions.map(({ question, index: qIndex }) => {
                 const selected = selections[question.id] ?? [];
                 const isMulti = question.selectionMode === 'multiple';
                 const customValue = customTexts[question.id] ?? '';
                 const hasCustomValue = Boolean(customValue.trim());
                 const customFocused = focusedCustomId === question.id;
+                const customExpanded =
+                  question.options.length === 0 || Boolean(expandedCustomIds[question.id]) || hasCustomValue;
                 const lineCount = customValue ? customValue.split('\n').length : 1;
                 const customRows =
                   question.options.length === 0
-                    ? 2
+                    ? Math.min(3, Math.max(2, lineCount))
                     : customFocused || lineCount > 1
                       ? Math.min(3, Math.max(1, lineCount))
                       : 1;
@@ -316,7 +344,7 @@ export function UserInputCard({
                   <fieldset
                     key={question.id}
                     data-question-id={question.id}
-                    className={cn('m-0 space-y-2 border-0 p-0', showAll && qIndex > 0 && 'pt-3.5')}
+                    className={cn('m-0 space-y-1.5 border-0 p-0', showAll && qIndex > 0 && 'pt-3')}
                   >
                     <legend className="sr-only">{question.prompt}</legend>
                     <QuestionPromptHeader question={question} index={qIndex} total={questions.length} />
@@ -324,7 +352,7 @@ export function UserInputCard({
                     <div
                       role={question.options.length > 0 && !isMulti ? 'radiogroup' : undefined}
                       aria-label={question.options.length > 0 && !isMulti ? question.prompt : undefined}
-                      className="grid gap-1.5"
+                      className="divide-y divide-kb-line/70 overflow-hidden rounded-kb-control border border-kb-line bg-kb-paper/40"
                     >
                       {question.options.map((option, optIndex) => {
                         const checked = selected.includes(option.id);
@@ -338,10 +366,10 @@ export function UserInputCard({
                             disabled={busy}
                             onClick={() => toggleOption(question, option.id)}
                             className={cn(
-                              'flex w-full cursor-pointer items-start gap-2.5 rounded-kb-control border px-3 py-2 text-left transition-colors duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring disabled:cursor-not-allowed disabled:opacity-60 pointer-coarse:min-h-11',
+                              'flex w-full cursor-pointer items-start gap-2.5 border-0 px-3 py-2 text-left transition-colors duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kb-ring disabled:cursor-not-allowed disabled:opacity-60 pointer-coarse:min-h-11',
                               checked
-                                ? 'border-kb-primary bg-kb-tint/50 text-kb-fg'
-                                : 'border-kb-line bg-kb-paper text-kb-fg hover:border-kb-line-strong hover:bg-kb-subtle/50',
+                                ? 'bg-kb-tint/55 text-kb-fg'
+                                : 'bg-transparent text-kb-fg hover:bg-kb-hover',
                             )}
                           >
                             <span
@@ -390,43 +418,67 @@ export function UserInputCard({
                         <div
                           data-slot="ask-custom-input-row"
                           className={cn(
-                            'flex min-h-9 items-start gap-2.5 rounded-kb-control border px-3 py-1.5 transition-colors duration-(--kb-dur-fast)',
-                            customFocused || hasCustomValue
-                              ? 'border-kb-primary bg-kb-tint/30'
-                              : 'border-kb-line bg-kb-paper hover:border-kb-line-strong',
+                            'transition-colors duration-(--kb-dur-fast)',
+                            customFocused || hasCustomValue ? 'bg-kb-tint/25' : 'bg-transparent',
                           )}
                         >
-                          <span
-                            aria-hidden
-                            className={cn(
-                              'mt-1 flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors',
-                              hasCustomValue
-                                ? 'border-kb-primary bg-kb-primary text-kb-on-primary'
-                                : 'border-transparent text-kb-fg-faint',
-                            )}
-                          >
-                            {hasCustomValue ? (
-                              <Check className="size-3 stroke-[2.5]" />
-                            ) : (
-                              <PenLine className="size-3.5" />
-                            )}
-                          </span>
-                          <textarea
-                            aria-label={`${question.prompt} 补充说明`}
-                            placeholder={question.customInputPlaceholder ?? '其他要求或补充说明…'}
-                            rows={customRows}
-                            maxLength={1000}
-                            disabled={busy}
-                            value={customValue}
-                            onFocus={() => setFocusedCustomId(question.id)}
-                            onBlur={() => setFocusedCustomId(current => (current === question.id ? null : current))}
-                            onChange={event => {
-                              const value = event.target.value;
-                              setValidationError(null);
-                              setCustomTexts(prev => ({ ...prev, [question.id]: value }));
-                            }}
-                            className="m-0 min-h-6 max-h-24 w-full min-w-0 flex-1 resize-none border-0 bg-transparent py-0.5 text-[13px] leading-5 text-kb-fg placeholder:text-kb-fg-faint focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
-                          />
+                          {customExpanded ? (
+                            <div className="flex min-h-9 items-start gap-2.5 px-3 py-1.5">
+                              <span
+                                aria-hidden
+                                className={cn(
+                                  'mt-1 flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors',
+                                  hasCustomValue
+                                    ? 'border-kb-primary bg-kb-primary text-kb-on-primary'
+                                    : 'border-transparent text-kb-fg-faint',
+                                )}
+                              >
+                                {hasCustomValue ? (
+                                  <Check className="size-3 stroke-[2.5]" />
+                                ) : (
+                                  <PenLine className="size-3.5" />
+                                )}
+                              </span>
+                              <textarea
+                                ref={node => {
+                                  customInputRefs.current[question.id] = node;
+                                }}
+                                aria-label={`${question.prompt} 补充说明`}
+                                placeholder={question.customInputPlaceholder ?? '其他要求或补充说明…'}
+                                rows={customRows}
+                                maxLength={1000}
+                                disabled={busy}
+                                value={customValue}
+                                onFocus={() => setFocusedCustomId(question.id)}
+                                onBlur={event => {
+                                  setFocusedCustomId(current => (current === question.id ? null : current));
+                                  if (question.options.length > 0 && !event.target.value.trim()) {
+                                    setExpandedCustomIds(prev => ({ ...prev, [question.id]: false }));
+                                  }
+                                }}
+                                onChange={event => {
+                                  const value = event.target.value;
+                                  setValidationError(null);
+                                  setCustomTexts(prev => ({ ...prev, [question.id]: value }));
+                                }}
+                                className="m-0 min-h-6 max-h-24 w-full min-w-0 flex-1 resize-none border-0 bg-transparent py-0.5 text-[13px] leading-5 text-kb-fg placeholder:text-kb-fg-faint focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                              />
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              data-slot="ask-custom-trigger"
+                              disabled={busy}
+                              onClick={() => {
+                                pendingFocusQuestionId.current = question.id;
+                                setExpandedCustomIds(prev => ({ ...prev, [question.id]: true }));
+                              }}
+                              className="flex min-h-9 w-full cursor-pointer items-center gap-2.5 border-0 bg-transparent px-3 py-1.5 text-left text-[12.5px] text-kb-fg-muted transition-colors hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kb-ring disabled:cursor-not-allowed disabled:opacity-60 pointer-coarse:min-h-11"
+                            >
+                              <Plus aria-hidden className="size-3.5 shrink-0 text-kb-fg-faint" />
+                              <span>补充其他说明…</span>
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -444,7 +496,7 @@ export function UserInputCard({
         )}
 
         {status === 'unknown' && (
-          <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-kb-line pt-2.5">
+          <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-kb-line/70 pt-2">
             <Button size="sm" disabled={busy} onClick={onVerify}>
               核实结果
             </Button>
@@ -453,7 +505,7 @@ export function UserInputCard({
       </div>
 
       {interactive && (
-        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-kb-line bg-kb-sidebar/40 px-3.5 py-2.5">
+        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-kb-line/70 bg-kb-sidebar/30 px-3.5 py-2">
           <div className="flex flex-wrap items-center gap-1">
             <Button
               size="sm"

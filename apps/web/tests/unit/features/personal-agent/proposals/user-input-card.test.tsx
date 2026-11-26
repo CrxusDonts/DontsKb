@@ -139,11 +139,14 @@ it('defaults multi-question ASK cards to focused step view, validates required q
   expect(screen.getByRole('alert')).toHaveTextContent('第 1 题');
   expect(api.respond).not.toHaveBeenCalled();
 
-  // Single-select choice + sleek inline last-row custom input
+  // Single-select choice + collapsible custom input trigger -> smooth expand
   await user.click(screen.getByRole('radio', { name: /完整文档/ }));
   const customRow = document.querySelector('[data-slot="ask-custom-input-row"]');
   expect(customRow).toBeInTheDocument();
+  expect(screen.queryByLabelText('你希望产出什么形式？ 补充说明')).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: '补充其他说明…' }));
   const customInput = screen.getByLabelText('你希望产出什么形式？ 补充说明');
+  expect(customInput).toHaveFocus();
   expect(customInput).toHaveAttribute('rows', '1');
   fireEvent.focus(customInput);
   fireEvent.change(customInput, { target: { value: '加上部署拓扑\n并附成本分析' } });
@@ -212,6 +215,7 @@ it('supports 1-9 option toggle and Enter next/submit inside the card while ignor
   expect(screen.getByRole('radio', { name: /完整文档/ })).toHaveAttribute('aria-checked', 'false');
 
   // Typing inside inline custom input must NOT toggle option 1 or submit on Enter
+  fireEvent.click(screen.getByRole('button', { name: '补充其他说明…' }));
   const customInput = screen.getByLabelText('你希望产出什么形式？ 补充说明');
   customInput.focus();
   fireEvent.keyDown(customInput, { key: '1' });
@@ -307,4 +311,29 @@ it('reuses the same operationId across retries with identical answers and reject
     expect.stringMatching(/^[0-9a-f-]{36}$/i),
     baseProposal.digest,
   );
+});
+
+it('shows the custom textarea directly as primary input when options are empty', async () => {
+  mountViewer({
+    userInput: {
+      title: '补充细节',
+      context: null,
+      questions: [
+        {
+          id: 'q-free',
+          prompt: '请描述你的具体需求',
+          selectionMode: 'single',
+          required: true,
+          allowCustomInput: true,
+          customInputPlaceholder: '输入具体背景…',
+          options: [],
+        },
+      ],
+      response: null,
+    },
+  });
+  const textarea = await screen.findByLabelText('请描述你的具体需求 补充说明');
+  expect(textarea).toBeVisible();
+  expect(textarea).toHaveAttribute('rows', '2');
+  expect(screen.queryByRole('button', { name: '补充其他说明…' })).not.toBeInTheDocument();
 });

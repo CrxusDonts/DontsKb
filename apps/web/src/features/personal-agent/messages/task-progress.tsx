@@ -120,6 +120,7 @@ export function TaskProgress({
   scope,
   sources,
   onOpenWorkspaceFile,
+  onExpandedChange,
 }: {
   task: PersonalTask;
   hasText: boolean;
@@ -128,6 +129,7 @@ export function TaskProgress({
   scope?: string | undefined;
   sources?: ReactNode | undefined;
   onOpenWorkspaceFile?: ((filePath: string) => void) | undefined;
+  onExpandedChange?: ((expanded: boolean) => void) | undefined;
 }) {
   const [showAll, setShowAll] = useState(false);
   const active = task.status === 'running' || task.status === 'stopping';
@@ -158,6 +160,10 @@ export function TaskProgress({
     autoOpened.current = false;
     setExpandedThinkingFull(false);
   }, [task.id]);
+
+  useEffect(() => {
+    onExpandedChange?.(expanded);
+  }, [expanded, onExpandedChange]);
 
   useEffect(() => {
     if (!active) {
@@ -335,7 +341,8 @@ export function TaskProgress({
   }, [task.sandboxCommands]);
 
   const timelineNodes = useMemo(() => groupTimelineItems(visibleItems), [visibleItems]);
-  const showMessageHistoryFallback = !hasItems && !loading && (!api?.executionItems || resolvedTask === task.id);
+  const hasMessageItems = visibleItems.some(item => item.kind === 'message');
+  const showMessageHistoryFallback = !hasMessageItems && !loading && (!api?.executionItems || resolvedTask === task.id);
   const activeStepWindow = 4;
   const renderedNodes = active && !showAll ? timelineNodes.slice(-activeStepWindow) : timelineNodes;
   const hiddenActiveSteps = Math.max(
@@ -355,14 +362,14 @@ export function TaskProgress({
       data-completed-collapsed={completedCollapsed ? 'true' : undefined}
       className={cn(
         'min-w-0 text-[13px] text-kb-fg-muted transition-opacity duration-(--kb-dur-fast)',
-        completedCollapsed ? 'my-1.5 opacity-70 hover:opacity-100 focus-within:opacity-100' : 'my-2.5',
+        completedCollapsed ? 'my-1 opacity-75 hover:opacity-100 focus-within:opacity-100' : 'my-2',
       )}
     >
       <ChainOfThought open={expanded} onOpenChange={handleOpenChange}>
         <ChainOfThoughtTrigger
           active={Boolean(moving)}
           statusRole={Boolean(moving)}
-          className={completedCollapsed ? 'text-xs font-normal text-kb-fg-muted hover:text-kb-fg' : undefined}
+          className={completedCollapsed ? 'text-xs font-normal text-kb-fg-muted/90 hover:text-kb-fg' : undefined}
           icon={
             moving ? (
               <span

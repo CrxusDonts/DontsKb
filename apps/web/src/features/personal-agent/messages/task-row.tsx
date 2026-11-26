@@ -155,7 +155,7 @@ export const TaskRow = memo(function TaskRow({
           <IconButton
             ref={detailsTrigger}
             size="sm"
-            className="size-6 text-kb-fg-muted hover:text-kb-fg"
+            className="size-6 text-kb-fg-faint opacity-45 transition-opacity hover:text-kb-fg-muted hover:opacity-100 focus-visible:opacity-100 group-hover/cot:opacity-75 group-focus-within/cot:opacity-100 pointer-coarse:opacity-80 [&_svg]:size-3!"
             label="执行详情"
             icon={<Info aria-hidden />}
             onClick={() => setDetailsOpen(true)}

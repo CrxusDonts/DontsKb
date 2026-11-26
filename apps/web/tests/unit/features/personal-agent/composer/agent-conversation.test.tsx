@@ -565,7 +565,7 @@ it('uses generous bottom clearance and >140px threshold before showing the jump-
   };
   render(<AgentConversation layout="page" agent={agent as unknown as ReturnType<typeof usePersonalAgent>} />);
   const log = screen.getByRole('log', { name: 'Agent 对话' });
-  expect(log).toHaveClass('pb-24');
+  expect(log).toHaveClass('pb-16');
   Object.defineProperties(log, {
     scrollHeight: { configurable: true, value: 1000 },
     clientHeight: { configurable: true, value: 300 },
@@ -800,4 +800,113 @@ it('lazily reads each outbox scope and reloads inactive scopes changed in anothe
   view.rerender(<AgentConversation agent={agent as unknown as ReturnType<typeof usePersonalAgent>} />);
   expect(screen.getByText('另一个标签的消息')).toBeVisible();
   keySpy.mockRestore();
+});
+
+it('keeps the composer DOM identity across __new__ -> createdId without remounting and rotates on explicit switch', async () => {
+  const send = vi.fn().mockResolvedValue(true);
+  const catalog = {
+    data: {
+      revision: 1,
+      defaultSource: 'personal',
+      defaultProfileId: 'm',
+      items: [{ id: 'm', name: 'M', enabled: true, archived: false }],
+    },
+  };
+  let rerenderConv!: (nextId: string | null) => void;
+  const base = {
+    owner: 'owner',
+    origin: 'https://fixture.test',
+    selectionReady: true,
+    conversationId: null as string | null,
+    snapshot: null as { conversation: { id: string }; tasks: unknown[] } | null,
+    catalog,
+    conversationModel: { data: null },
+    chooseModel: vi.fn(),
+    pendingCreate: null,
+    hasPendingCreate: () => false,
+    send,
+    busy: false,
+    create: vi.fn(async () => {
+      rerenderConv('created-zero-remount');
+      return 'created-zero-remount';
+    }),
+  };
+  const view = render(
+    <AgentConversation layout="panel" agent={base as unknown as ReturnType<typeof usePersonalAgent>} />,
+  );
+  rerenderConv = nextId => {
+    view.rerender(
+      <AgentConversation
+        layout="panel"
+        agent={
+          {
+            ...base,
+            conversationId: nextId,
+            snapshot: nextId ? { conversation: { id: nextId }, tasks: [] } : null,
+          } as unknown as ReturnType<typeof usePersonalAgent>
+        }
+      />,
+    );
+  };
+
+  const initialTextarea = screen.getByRole('textbox', { name: '给 Agent 发送消息' });
+  fireEvent.change(initialTextarea, { target: { value: '首条消息' } });
+  fireEvent.click(screen.getByRole('button', { name: '发送' }));
+
+  await waitFor(() => expect(send).toHaveBeenCalledOnce());
+  const pendingBubble = screen.getByText('首条消息');
+  expect(pendingBubble).toHaveClass('rounded-[18px]', 'border', 'bg-kb-subtle');
+  expect(screen.getByRole('textbox', { name: '给 Agent 发送消息' })).toBe(initialTextarea);
+
+  // Explicit switch to another existing conversation rotates the session key
+  rerenderConv('other-existing');
+  expect(screen.getByRole('textbox', { name: '给 Agent 发送消息' })).not.toBe(initialTextarea);
+});
+
+it('never shows Queue/Steer during waiting_confirmation while keeping Stop active, and shows it only for running/stopping', () => {
+  const cancel = vi.fn();
+  const base = {
+    owner: 'owner',
+    origin: 'https://fixture.test',
+    conversationId: 'c-wait',
+    busy: false,
+    cancel,
+    catalog: {
+      data: {
+        revision: 1,
+        defaultSource: 'personal',
+        defaultProfileId: 'm',
+        items: [{ id: 'm', name: 'M', enabled: true, archived: false }],
+      },
+    },
+    conversationModel: { data: null },
+    send: vi.fn(),
+    chooseModel: vi.fn(),
+    snapshot: {
+      conversation: { id: 'c-wait' },
+      tasks: [{ id: 't-wait', status: 'waiting_confirmation', goal: '等确认' }],
+      messages: [],
+    },
+  };
+  const view = render(<AgentConversation agent={base as unknown as ReturnType<typeof usePersonalAgent>} />);
+  expect(screen.queryByRole('group', { name: '发送方式' })).not.toBeInTheDocument();
+  const stopBtn = screen.getByRole('button', { name: '停止' });
+  fireEvent.click(stopBtn);
+  expect(cancel).toHaveBeenCalledWith('t-wait');
+
+  view.rerender(
+    <AgentConversation
+      agent={
+        {
+          ...base,
+          snapshot: {
+            conversation: { id: 'c-wait' },
+            tasks: [{ id: 't-run', status: 'running', goal: '运行中' }],
+            messages: [],
+          },
+        } as unknown as ReturnType<typeof usePersonalAgent>
+      }
+    />,
+  );
+  expect(screen.getByRole('group', { name: '发送方式' })).toBeVisible();
 });
