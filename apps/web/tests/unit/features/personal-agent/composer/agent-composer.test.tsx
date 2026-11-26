@@ -469,3 +469,87 @@ it('shows versioned targetRef chip, toggles rework mode, and forwards targetRef 
     rework: true,
   });
 });
+
+it('syncs scope from __new__ to createdId without remounting, preserving focus and in-flight uploads, while resetting transient state on unrelated scope switch', async () => {
+  let resolveUpload!: (asset: { id: string; filename: string; mimeType: string; size: number; sha256: string }) => void;
+  const assetApi = {
+    upload: vi.fn(
+      () =>
+        new Promise(resolve => {
+          resolveUpload = resolve as typeof resolveUpload;
+        }),
+    ),
+  };
+  const newScope = JSON.stringify(['https://example.test', 'owner', '__new__']);
+  const createdScope = JSON.stringify(['https://example.test', 'owner', 'conv-created']);
+  const unrelatedScope = JSON.stringify(['https://example.test', 'owner', 'conv-other']);
+  localStorage.setItem(`dontskb:personal-agent-draft:v2:${createdScope}`, JSON.stringify({ text: '续写内容' }));
+  localStorage.setItem(`dontskb:personal-agent-draft:v2:${unrelatedScope}`, JSON.stringify({ text: '另一个会话草稿' }));
+
+  const { container, rerender } = render(
+    <AgentComposer scope={newScope} running={false} available busy={false} onSend={vi.fn()} assetApi={assetApi as never} />,
+  );
+
+  const textbox = screen.getByRole('textbox', { name: '给 Agent 发送消息' });
+  textbox.focus();
+  expect(textbox).toHaveFocus();
+
+  const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+  fireEvent.change(fileInput, { target: { files: [new File(['abc'], 'draft.txt', { type: 'text/plain' })] } });
+  expect(await screen.findByText('draft.txt')).toBeVisible();
+
+  // Transition __new__ -> createdId without changing React key: DOM node, focus, and upload survive.
+  rerender(
+    <AgentComposer scope={createdScope} running available busy={false} onSend={vi.fn()} assetApi={assetApi as never} />,
+  );
+  const textboxAfter = screen.getByRole('textbox', { name: '给 Agent 发送消息' });
+  expect(textboxAfter).toBe(textbox);
+  expect(textboxAfter).toHaveFocus();
+  expect(textboxAfter).toHaveValue('续写内容');
+  expect(screen.getByText('draft.txt')).toBeVisible();
+
+  // In-flight upload completes and persists into the newly created scope.
+  resolveUpload({ id: 'asset-new', filename: 'draft.txt', mimeType: 'text/plain', size: 3, sha256: 'b'.repeat(64) });
+  await waitFor(() => expect(screen.getByRole('button', { name: '移除文件 draft.txt' })).toBeVisible());
+  expect(JSON.parse(localStorage.getItem(`dontskb:personal-agent-draft:v2:${createdScope}`)!).inputAssets).toHaveLength(1);
+
+  // Trigger a transient upload error, then switch to an unrelated scope: transient error clears and new draft loads.
+  fireEvent.change(fileInput, { target: { files: [new File([], 'empty.txt', { type: 'text/plain' })] } });
+  expect(await screen.findByRole('alert')).toHaveTextContent('为空文件');
+
+  rerender(
+    <AgentComposer scope={unrelatedScope} running={false} available busy={false} onSend={vi.fn()} assetApi={assetApi as never} />,
+  );
+  expect(screen.getByRole('textbox', { name: '给 Agent 发送消息' })).toHaveValue('另一个会话草稿');
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it('renders send-mode segmented control inline in the bottom toolbar instead of a top banner', () => {
+  const { container } = render(
+    <AgentComposer
+      scope="inline-send-mode"
+      running
+      activeTask={{ id: 'task-1', goalRevision: 1 }}
+      available
+      busy={false}
+      onSend={vi.fn()}
+      modelName="测试模型"
+    />,
+  );
+
+  const modeBar = container.querySelector('[data-composer-send-mode-bar]');
+  expect(modeBar).not.toBeNull();
+  const textarea = screen.getByRole('textbox', { name: '给 Agent 发送消息' });
+  // Ensure the send-mode control sits after the textarea (in the bottom toolbar), never above it.
+  expect(Boolean(textarea.compareDocumentPosition(modeBar!) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+  const modelLink = screen.getByRole('link', { name: '配置模型服务' });
+  expect(Boolean(modeBar!.compareDocumentPosition(modelLink) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+
+  const queueBtn = within(modeBar as HTMLElement).getByRole('button', { name: '加入队列' });
+  const steerBtn = within(modeBar as HTMLElement).getByRole('button', { name: '插入引导' });
+  expect(queueBtn).toHaveAttribute('aria-pressed', 'true');
+  expect(steerBtn).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(steerBtn);
+  expect(steerBtn).toHaveAttribute('aria-pressed', 'true');
+  expect(queueBtn).toHaveAttribute('aria-pressed', 'false');
+});

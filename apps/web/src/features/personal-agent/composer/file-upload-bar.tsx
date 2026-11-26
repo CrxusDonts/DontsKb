@@ -92,7 +92,7 @@ export function ComposerFileChips({
             className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item border border-kb-line bg-kb-sidebar pl-2 pr-1 text-xs text-kb-fg"
           >
             <Icon aria-hidden className="size-3.5 shrink-0 text-kb-primary" />
-            <span className="max-w-40 truncate" title={item.fileName}>
+            <span className="min-w-0 max-w-40 truncate" title={item.fileName}>
               {item.fileName}
             </span>
             <span className="shrink-0 tabular-nums text-[11px] text-kb-fg-faint">{formatAssetSize(item.size)}</span>
@@ -125,7 +125,7 @@ export function ComposerFileChips({
           ) : (
             <AlertCircle aria-hidden className="size-3.5 shrink-0" />
           )}
-          <span className="max-w-36 truncate" title={upload.file.name}>
+          <span className="min-w-0 max-w-36 truncate" title={upload.file.name}>
             {upload.file.name}
           </span>
           <span className="shrink-0 text-[11px]">

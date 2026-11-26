@@ -42,7 +42,7 @@ export function OutputsTab({
 
       {!showingReview &&
         (selectedOutput ? (
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto bg-kb-panel p-4">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto bg-kb-panel p-3.5 @[520px]:p-4">
             <PreviewRouter
               key={selectedOutput.assetId}
               asset={{

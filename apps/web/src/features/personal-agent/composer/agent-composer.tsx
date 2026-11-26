@@ -104,6 +104,35 @@ function mergeExecutionInputs(
   if (!next.inputAssetIds?.length) delete next.inputAssetIds;
   return next.inputAssetIds?.length ? next : undefined;
 }
+
+function parseScopeParts(scope: string): { prefix: string; conversationKey: string } {
+  try {
+    const parsed: unknown = JSON.parse(scope);
+    if (Array.isArray(parsed) && parsed.length >= 2 && parsed.every(item => typeof item === 'string')) {
+      return {
+        prefix: JSON.stringify(parsed.slice(0, -1)),
+        conversationKey: parsed[parsed.length - 1] as string,
+      };
+    }
+  } catch {
+    /* Non-JSON scope string. */
+  }
+  const colonIndex = scope.lastIndexOf(':');
+  if (colonIndex !== -1) {
+    return {
+      prefix: scope.slice(0, colonIndex),
+      conversationKey: scope.slice(colonIndex + 1),
+    };
+  }
+  return { prefix: '', conversationKey: scope };
+}
+
+function isNewScopeTransition(fromScope: string, toScope: string): boolean {
+  if (fromScope === toScope) return false;
+  const from = parseScopeParts(fromScope);
+  const to = parseScopeParts(toScope);
+  return from.prefix === to.prefix && from.conversationKey === '__new__' && to.conversationKey !== '__new__';
+}
 export function AgentComposer({
   scope,
   presentation = 'docked',
@@ -192,14 +221,10 @@ export function AgentComposer({
   onStarterConsumed?: (() => void) | undefined;
 }) {
   const [draft, setDraft] = useState<AgentDraft>(() => readAgentDraft(scope));
-  const prevSyncSeq = useRef(draftSyncSeq);
-  useEffect(() => {
-    if (prevSyncSeq.current === draftSyncSeq) return;
-    prevSyncSeq.current = draftSyncSeq;
-    const restored = readAgentDraft(scope);
-    draftRef.current = restored;
-    setDraft(restored);
-  }, [draftSyncSeq, scope]);
+  const scopeRef = useRef(scope);
+  scopeRef.current = scope;
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
   const [adjustmentTooLong, setAdjustmentTooLong] = useState(false);
   const [storageError, setStorageError] = useState(false);
   const [selectionError, setSelectionError] = useState(false);
@@ -233,8 +258,7 @@ export function AgentComposer({
   const [dragMode, setDragMode] = useState<'file' | 'document' | null>(null);
   const dragDepth = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
-  const draftRef = useRef(draft);
-  draftRef.current = draft;
+  const appliedInitialCaptures = useRef<string | null>(null);
   const uploadController = useMemo(() => (assetApi ? new AssetUploadController(assetApi) : null), [assetApi]);
   const [pendingUploads, setPendingUploads] = useState<readonly AssetUploadSnapshot[]>([]);
   useEffect(() => {
@@ -249,6 +273,52 @@ export function AgentComposer({
       uploadController.dispose();
     };
   }, [uploadController]);
+  const prevScope = useRef(scope);
+  const prevSyncSeq = useRef(draftSyncSeq);
+  useEffect(() => {
+    const scopeChanged = prevScope.current !== scope;
+    const syncSeqChanged = prevSyncSeq.current !== draftSyncSeq;
+    if (!scopeChanged && !syncSeqChanged) return;
+    const previousScope = prevScope.current;
+    prevScope.current = scope;
+    prevSyncSeq.current = draftSyncSeq;
+    const restored = readAgentDraft(scope);
+    const prevDraft = draftRef.current;
+    const draftChanged = JSON.stringify(restored) !== JSON.stringify(prevDraft);
+    if (scopeChanged) {
+      const newToCreated = isNewScopeTransition(previousScope, scope);
+      if (!newToCreated) {
+        setAdjustmentTooLong(false);
+        setStorageError(false);
+        setSelectionError(false);
+        setUploadError(null);
+        setDismissedTrigger(null);
+        setSkillPicker(false);
+        setPicker(null);
+        setArticleTargetSource(undefined);
+        dragDepth.current = 0;
+        setDragMode(null);
+        consumedStarter.current = undefined;
+        autoSendStarter.current = null;
+        appliedInitialCaptures.current = null;
+        for (const pendingUpload of uploadController?.all() ?? []) {
+          uploadController?.remove(pendingUpload.id);
+        }
+        setCaret(restored.text.length);
+      } else {
+        if (appliedInitialCaptures.current?.startsWith(`${previousScope}:`)) {
+          appliedInitialCaptures.current = `${scope}${appliedInitialCaptures.current.slice(previousScope.length)}`;
+        }
+        if (restored.text !== prevDraft.text) {
+          setCaret(current => Math.min(current, restored.text.length));
+        }
+      }
+    }
+    if (draftChanged) {
+      draftRef.current = restored;
+      setDraft(restored);
+    }
+  }, [draftSyncSeq, scope, uploadController]);
   const frozenInput = !!draft.operationId || (!onStage && (sending || externalSending));
   const contexts = draft.options?.contexts ?? [];
   const captures = draft.options?.captures ?? [];
@@ -280,7 +350,7 @@ export function AgentComposer({
     autoSendStarter.current = null;
     setDraft(next);
     try {
-      writeAgentDraft(scope, next);
+      writeAgentDraft(scopeRef.current, next);
       setStorageError(false);
       return true;
     } catch {
@@ -479,7 +549,6 @@ export function AgentComposer({
     event.preventDefault();
     startFileUploads(event.dataTransfer.files);
   }
-  const appliedInitialCaptures = useRef<string | null>(null);
   const initialCapturesKey = initialCaptures?.length ? initialCaptures.map(item => item.id).join(',') : '';
   useEffect(() => {
     if (!initialCaptures?.length || !initialCapturesKey) return;
@@ -750,10 +819,12 @@ export function AgentComposer({
         await onSend(frozen.operationId!, goal, frozen.options);
         return;
       }
+      const sendScope = scopeRef.current;
       const outcome = frozen.options
         ? await onSend(frozen.operationId!, goal, frozen.options)
         : await onSend(frozen.operationId!, goal);
-      const current = readAgentDraft(scope);
+      if (scopeRef.current !== sendScope) return;
+      const current = readAgentDraft(sendScope);
       if (JSON.stringify(current) !== JSON.stringify(frozen)) {
         draftRef.current = current;
         setDraft(current);
@@ -993,6 +1064,7 @@ export function AgentComposer({
         <div
           className={cn(
             'relative rounded-[18px] border border-kb-line bg-kb-surface shadow-kb-surface transition-[border-color,box-shadow] duration-(--kb-dur-fast) hover:border-kb-line-strong focus-within:border-kb-line-strong focus-within:ring-[2px] focus-within:ring-kb-ring',
+            steering && 'border-kb-primary/45 ring-[1px] ring-kb-primary/10 hover:border-kb-primary/65 focus-within:border-kb-primary',
             isHero && 'shadow-kb-surface',
           )}
         >
@@ -1012,64 +1084,8 @@ export function AgentComposer({
               onSelect={selectQuickMenuItem}
             />
           )}
-          {activeTask && !workflow && (
-            <div
-              data-composer-send-mode-bar
-              className="flex min-h-[34px] flex-wrap items-center gap-x-2.5 gap-y-1 rounded-t-[17px] border-b border-kb-line bg-kb-sidebar/80 px-3 py-1 text-xs"
-            >
-              <div
-                role="group"
-                aria-label="发送方式"
-                className="inline-flex h-6 shrink-0 items-center rounded-kb-menu-item border border-kb-line bg-kb-panel p-[2px]"
-              >
-                <button
-                  type="button"
-                  aria-pressed={sendMode === 'steer'}
-                  disabled={frozenInput}
-                  onClick={() =>
-                    persist(prev => ({
-                      ...prev,
-                      sendMode: 'steer',
-                      options: { ...prev.options, steer: undefined },
-                    }))
-                  }
-                  className={cn(
-                    'inline-flex h-5 shrink-0 cursor-pointer items-center whitespace-nowrap rounded-[4px] border-0 px-2 text-[11.5px] transition-colors duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[2px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-9',
-                    sendMode === 'steer'
-                      ? 'bg-kb-surface font-medium text-kb-primary shadow-kb-card'
-                      : 'bg-transparent text-kb-fg-muted hover:text-kb-fg',
-                  )}
-                >
-                  插入引导
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={sendMode === 'queue'}
-                  disabled={frozenInput}
-                  onClick={() =>
-                    persist(prev => ({
-                      ...prev,
-                      sendMode: 'queue',
-                      options: { ...prev.options, steer: undefined },
-                    }))
-                  }
-                  className={cn(
-                    'inline-flex h-5 shrink-0 cursor-pointer items-center whitespace-nowrap rounded-[4px] border-0 px-2 text-[11.5px] transition-colors duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[2px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-9',
-                    sendMode === 'queue'
-                      ? 'bg-kb-surface font-medium text-kb-fg shadow-kb-card'
-                      : 'bg-transparent text-kb-fg-muted hover:text-kb-fg',
-                  )}
-                >
-                  加入队列
-                </button>
-              </div>
-              <span className="min-w-0 flex-1 truncate text-[11.5px] text-kb-fg-muted">
-                {sendMode === 'steer' ? '发送后将调整当前任务方向' : '发送后将在当前任务完成后执行'}
-              </span>
-            </div>
-          )}
           {(workflow || hasQuickAttach) && (
-            <div className="flex flex-wrap items-center gap-1.5 border-b border-kb-line/70 px-3.5 py-1.5 text-xs text-kb-fg-muted">
+            <div className="flex flex-wrap items-center gap-1.5 rounded-t-[17px] border-b border-kb-line/60 bg-kb-sidebar/40 px-3.5 py-1.5 text-xs text-kb-fg-muted">
               {workflow && (
                 <>
                   <span className="inline-flex items-center gap-1.5 font-medium text-kb-fg">
@@ -1091,11 +1107,11 @@ export function AgentComposer({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="h-6 rounded-kb-menu-item border border-kb-line bg-kb-sidebar px-2 text-[11.5px] font-normal text-kb-fg-muted hover:border-kb-line-strong hover:bg-kb-hover hover:text-kb-fg"
+                  className="h-6 max-w-full gap-1.5 rounded-kb-menu-item border border-kb-line/80 bg-kb-surface px-2.5 text-[11.5px] font-normal text-kb-fg-muted shadow-kb-card hover:border-kb-line-strong hover:bg-kb-hover hover:text-kb-fg"
                   disabled={frozenInput || full || steering}
                   onClick={() => add('page', currentDocument)}
                 >
-                  <FileText aria-hidden className="size-3 text-kb-primary" />
+                  <FileText aria-hidden className="size-3 shrink-0 text-kb-primary" />
                   附加当前文章
                 </Button>
               )}
@@ -1104,18 +1120,18 @@ export function AgentComposer({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="h-6 rounded-kb-menu-item border border-kb-line bg-kb-sidebar px-2 text-[11.5px] font-normal text-kb-fg-muted hover:border-kb-line-strong hover:bg-kb-hover hover:text-kb-fg"
+                  className="h-6 max-w-full gap-1.5 rounded-kb-menu-item border border-kb-line/80 bg-kb-surface px-2.5 text-[11.5px] font-normal text-kb-fg-muted shadow-kb-card hover:border-kb-line-strong hover:bg-kb-hover hover:text-kb-fg"
                   disabled={frozenInput || full || steering}
                   onClick={() => add('capture', currentCapture)}
                 >
-                  <Inbox aria-hidden className="size-3 text-kb-primary" />
+                  <Inbox aria-hidden className="size-3 shrink-0 text-kb-primary" />
                   附加当前卡片
                 </Button>
               )}
             </div>
           )}
           {hasAttachedContext && (
-            <div aria-label="已附加上下文" className="flex flex-wrap gap-1.5 px-3.5 pt-3">
+            <div aria-label="已附加上下文" className="flex flex-wrap gap-1.5 px-3.5 pt-2.5 pb-0.5">
               {outputContext && (
                 <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item border border-kb-line bg-kb-sidebar pl-2 pr-1 text-xs text-kb-fg">
                   <Layers aria-hidden className="size-3.5 shrink-0 text-kb-fg-muted" />
@@ -1187,7 +1203,7 @@ export function AgentComposer({
                   ) : (
                     <Layers aria-hidden className="size-3.5 shrink-0" />
                   )}
-                  <span className="max-w-56 truncate">
+                  <span className="min-w-0 max-w-56 truncate">
                     {isRework ? '返工' : '正在修改'}《{targetRefMeta?.title || '已选成果'}》
                     {targetRefMeta?.versionLabel ?? ''}
                   </span>
@@ -1201,7 +1217,7 @@ export function AgentComposer({
                         options: { ...prev.options, rework: !prev.options?.rework },
                       }))
                     }
-                    className="cursor-pointer rounded border border-kb-primary/20 bg-kb-surface/70 px-1.5 py-0.5 text-[10.5px] font-medium text-kb-tint-fg transition-colors hover:bg-kb-surface disabled:pointer-events-none disabled:opacity-50"
+                    className="shrink-0 cursor-pointer rounded border border-kb-primary/20 bg-kb-surface/70 px-1.5 py-0.5 text-[10.5px] font-medium text-kb-tint-fg transition-colors hover:bg-kb-surface disabled:pointer-events-none disabled:opacity-50"
                   >
                     {isRework ? '改为修改' : '标记返工'}
                   </button>
@@ -1226,7 +1242,7 @@ export function AgentComposer({
               {draft.selection && (
                 <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item border border-kb-line bg-kb-sidebar pl-2 pr-1 text-xs text-kb-fg">
                   <TextQuote aria-hidden className="size-3.5 shrink-0 text-kb-fg-muted" />
-                  <span className="truncate">
+                  <span className="min-w-0 truncate">
                     选区 · {Array.from(draft.selection.text).slice(0, 40).join('')}
                     {Array.from(draft.selection.text).length > 40 ? '…' : ''}
                   </span>
@@ -1249,7 +1265,7 @@ export function AgentComposer({
                   className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item border border-kb-primary/25 bg-kb-tint pl-2 pr-1 text-xs font-medium text-kb-tint-fg"
                 >
                   <Sparkles aria-hidden className="size-3.5 shrink-0" />
-                  <span className="truncate">{skill.name}</span>
+                  <span className="min-w-0 max-w-44 truncate">{skill.name}</span>
                   <Tooltip content="移除技能">
                     <IconButton
                       size="sm"
@@ -1350,7 +1366,7 @@ export function AgentComposer({
               }
             }}
           />
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5 px-2.5 pb-2.5 pt-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5 px-3 pb-2.5 pt-1">
             <div className="flex min-w-0 items-center gap-1">
               <DropdownMenu>
                 <Tooltip content={steering ? '插入引导使用当前任务已有材料；添加附件请切换为加入队列' : '添加附件'}>
@@ -1432,6 +1448,62 @@ export function AgentComposer({
               )}
             </div>
             <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5">
+              {activeTask && !workflow && (
+                <div
+                  data-composer-send-mode-bar=""
+                  role="group"
+                  aria-label="发送方式"
+                  className={cn(
+                    'inline-flex h-7 shrink-0 items-center rounded-kb-menu-item border p-[2px] transition-colors duration-(--kb-dur-fast)',
+                    steering ? 'border-kb-primary/35 bg-kb-tint/70' : 'border-kb-line bg-kb-sidebar',
+                  )}
+                >
+                  <Tooltip content="发送后将在当前任务完成后执行">
+                    <button
+                      type="button"
+                      aria-pressed={sendMode === 'queue'}
+                      disabled={frozenInput}
+                      onClick={() =>
+                        persist(prev => ({
+                          ...prev,
+                          sendMode: 'queue',
+                          options: { ...prev.options, steer: undefined },
+                        }))
+                      }
+                      className={cn(
+                        'inline-flex h-[22px] shrink-0 cursor-pointer items-center whitespace-nowrap rounded-[4px] border-0 px-2 text-[11.5px] transition-colors duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[2px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-9',
+                        sendMode === 'queue'
+                          ? 'bg-kb-surface font-medium text-kb-fg shadow-kb-card'
+                          : 'bg-transparent text-kb-fg-muted hover:text-kb-fg',
+                      )}
+                    >
+                      加入队列
+                    </button>
+                  </Tooltip>
+                  <Tooltip content="发送后将调整当前任务方向">
+                    <button
+                      type="button"
+                      aria-pressed={sendMode === 'steer'}
+                      disabled={frozenInput}
+                      onClick={() =>
+                        persist(prev => ({
+                          ...prev,
+                          sendMode: 'steer',
+                          options: { ...prev.options, steer: undefined },
+                        }))
+                      }
+                      className={cn(
+                        'inline-flex h-[22px] shrink-0 cursor-pointer items-center whitespace-nowrap rounded-[4px] border-0 px-2 text-[11.5px] transition-colors duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[2px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-9',
+                        sendMode === 'steer'
+                          ? 'bg-kb-surface font-medium text-kb-primary shadow-kb-card'
+                          : 'bg-transparent text-kb-fg-muted hover:text-kb-fg',
+                      )}
+                    >
+                      插入引导
+                    </button>
+                  </Tooltip>
+                </div>
+              )}
               {modelChoice ? (
                 <AgentModelControl choice={modelChoice} disabled={frozenInput} align="end" />
               ) : (
@@ -1441,7 +1513,7 @@ export function AgentComposer({
                       href={resolveModelSettingsHref()}
                       aria-label="配置模型服务"
                       title="配置模型服务"
-                      className="max-w-36 truncate rounded-kb-menu-item border border-kb-line bg-kb-sidebar px-2.5 py-1 text-xs text-kb-fg-muted no-underline hover:border-kb-line-strong hover:text-kb-fg"
+                      className="inline-flex h-7 max-w-36 items-center truncate rounded-kb-menu-item border border-kb-line bg-kb-sidebar px-2.5 text-xs text-kb-fg-muted no-underline hover:border-kb-line-strong hover:text-kb-fg"
                     >
                       {modelName}
                     </a>
@@ -1480,7 +1552,7 @@ export function AgentComposer({
           </div>
         </div>
         {incompatibleAttachments && (
-          <p role="status" className="mt-2 text-xs text-kb-warning">
+          <p role="status" className="mt-1.5 px-1 text-[11.5px] text-kb-warning">
             引导当前任务不能新增材料，请切换为「加入队列」，或移除新增内容。
           </p>
         )}

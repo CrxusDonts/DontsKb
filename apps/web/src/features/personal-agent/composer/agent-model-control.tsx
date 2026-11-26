@@ -92,7 +92,7 @@ export function AgentModelControl({
           className="h-7 min-w-0 max-w-full shrink gap-1.5 rounded-kb-menu-item border border-kb-line bg-kb-sidebar px-2.5 text-xs font-normal text-kb-fg-muted hover:border-kb-line-strong hover:bg-kb-hover hover:text-kb-fg"
         >
           {choice.pending && <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />}
-          <span id={labelId} className="max-w-[min(46vw,12rem)] truncate">
+          <span id={labelId} className="max-w-[min(36vw,10.5rem)] truncate">
             {choice.label}
           </span>
           {!!choice.error && !choice.pending && (

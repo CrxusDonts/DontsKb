@@ -290,17 +290,31 @@ export function ComposerQuickMenu({
         onMouseEnter={() => onHoverIndex(index)}
         onClick={() => onSelect(item)}
         className={cn(
-          'flex w-full cursor-pointer items-center gap-2 rounded-kb-menu-item border-0 px-2.5 py-1.5 text-left text-xs transition-colors disabled:pointer-events-none disabled:opacity-45 pointer-coarse:min-h-10',
+          'flex w-full cursor-pointer items-center gap-2.5 rounded-kb-menu-item border-0 px-2.5 py-2 text-left text-xs transition-colors duration-(--kb-dur-fast) disabled:pointer-events-none disabled:opacity-45 pointer-coarse:min-h-10',
           active ? 'bg-kb-tint text-kb-tint-fg' : 'bg-transparent text-kb-fg hover:bg-kb-hover',
         )}
       >
         <Icon aria-hidden className={cn('size-3.5 shrink-0', active ? 'text-kb-tint-fg' : 'text-kb-fg-muted')} />
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-medium">{item.title}</span>
-          {item.snippet ? <span className="block truncate text-[11px] text-kb-fg-muted">{item.snippet}</span> : null}
+          <span className="block truncate font-medium leading-snug">{item.title}</span>
+          {item.snippet ? (
+            <span
+              className={cn(
+                'mt-0.5 block truncate text-[11px] leading-4',
+                active ? 'text-kb-tint-fg/80' : 'text-kb-fg-muted',
+              )}
+            >
+              {item.snippet}
+            </span>
+          ) : null}
         </span>
         {item.attached ? (
-          <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] text-kb-fg-muted">
+          <span
+            className={cn(
+              'inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10.5px]',
+              active ? 'bg-kb-surface/70 text-kb-tint-fg' : 'bg-kb-sidebar text-kb-fg-muted',
+            )}
+          >
             <Check aria-hidden className="size-3" />
             已挂载
           </span>
@@ -315,7 +329,7 @@ export function ComposerQuickMenu({
       role="listbox"
       aria-label={mode === 'mention' ? '引用页面或收集卡片' : '快捷选择技能'}
       data-composer-quick-menu={mode}
-      className="absolute inset-x-2 bottom-full z-30 mb-1.5 overflow-hidden rounded-kb-card border border-kb-line bg-kb-surface text-kb-fg shadow-kb-overlay dark:border-kb-line-strong"
+      className="absolute inset-x-2 bottom-full z-30 mb-2 overflow-hidden rounded-kb-dialog border border-kb-line bg-kb-surface text-kb-fg shadow-kb-overlay dark:border-kb-line-strong"
     >
       <div className="max-h-60 overflow-y-auto p-1.5">
         {error ? (
@@ -338,16 +352,18 @@ export function ComposerQuickMenu({
                 : '暂无可用技能'}
           </p>
         ) : mode === 'mention' ? (
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             {pageItems.length > 0 && (
               <div>
-                <div className="px-2.5 py-1 text-[11px] font-medium text-kb-fg-faint">页面</div>
+                <div className="px-2.5 pb-1 pt-0.5 text-[11px] font-medium tracking-wide text-kb-fg-faint">页面</div>
                 <div className="space-y-0.5">{pageItems.map(({ item, index }) => renderMentionRow(item, index))}</div>
               </div>
             )}
             {captureItems.length > 0 && (
-              <div>
-                <div className="px-2.5 py-1 text-[11px] font-medium text-kb-fg-faint">收集卡片</div>
+              <div className={cn(pageItems.length > 0 && 'border-t border-kb-line/60 pt-1.5')}>
+                <div className="px-2.5 pb-1 pt-0.5 text-[11px] font-medium tracking-wide text-kb-fg-faint">
+                  收集卡片
+                </div>
                 <div className="space-y-0.5">
                   {captureItems.map(({ item, index }) => renderMentionRow(item, index))}
                 </div>
@@ -371,19 +387,34 @@ export function ComposerQuickMenu({
                   onMouseEnter={() => onHoverIndex(index)}
                   onClick={() => onSelect(item)}
                   className={cn(
-                    'flex w-full cursor-pointer items-center gap-2 rounded-kb-menu-item border-0 px-2.5 py-1.5 text-left text-xs transition-colors disabled:pointer-events-none disabled:opacity-45 pointer-coarse:min-h-10',
+                    'flex w-full cursor-pointer items-center gap-2.5 rounded-kb-menu-item border-0 px-2.5 py-2 text-left text-xs transition-colors duration-(--kb-dur-fast) disabled:pointer-events-none disabled:opacity-45 pointer-coarse:min-h-10',
                     active ? 'bg-kb-tint text-kb-tint-fg' : 'bg-transparent text-kb-fg hover:bg-kb-hover',
                   )}
                 >
-                  <Sparkles aria-hidden className="size-3.5 shrink-0 text-kb-primary" />
+                  <Sparkles
+                    aria-hidden
+                    className={cn('size-3.5 shrink-0', active ? 'text-kb-tint-fg' : 'text-kb-primary')}
+                  />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{item.name}</span>
+                    <span className="block truncate font-medium leading-snug">{item.name}</span>
                     {item.description ? (
-                      <span className="block truncate text-[11px] text-kb-fg-muted">{item.description}</span>
+                      <span
+                        className={cn(
+                          'mt-0.5 block truncate text-[11px] leading-4',
+                          active ? 'text-kb-tint-fg/80' : 'text-kb-fg-muted',
+                        )}
+                      >
+                        {item.description}
+                      </span>
                     ) : null}
                   </span>
                   {item.attached ? (
-                    <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] text-kb-fg-muted">
+                    <span
+                      className={cn(
+                        'inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10.5px]',
+                        active ? 'bg-kb-surface/70 text-kb-tint-fg' : 'bg-kb-sidebar text-kb-fg-muted',
+                      )}
+                    >
                       <Check aria-hidden className="size-3" />
                       已挂载
                     </span>
@@ -394,7 +425,7 @@ export function ComposerQuickMenu({
           </div>
         )}
       </div>
-      <div className="flex items-center justify-between gap-2 border-t border-kb-line bg-kb-sidebar px-3 py-1.5 text-[11px] text-kb-fg-faint">
+      <div className="flex items-center justify-between gap-2 border-t border-kb-line/80 bg-kb-sidebar/75 px-3 py-1.5 text-[11px] text-kb-fg-faint">
         <span>↑↓ 选择 · Enter 挂载 · Esc 关闭</span>
         {mode === 'mention' && contextLimitReached ? (
           <span className="text-kb-warning">已达 5 个上下文上限</span>

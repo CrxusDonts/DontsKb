@@ -70,9 +70,12 @@ it('freezes the explicit steering target revision across an unknown response', a
     onSend: send,
   };
   const mounted = render(<AgentComposer {...props} />);
-  expect(screen.getByText('发送后将在当前任务完成后执行')).toBeVisible();
-  fireEvent.click(within(screen.getByRole('group', { name: '发送方式' })).getByRole('button', { name: '插入引导' }));
-  expect(screen.getByText('发送后将调整当前任务方向')).toBeVisible();
+  const modeGroup = screen.getByRole('group', { name: '发送方式' });
+  expect(within(modeGroup).getByRole('button', { name: '加入队列' })).toHaveAttribute('aria-pressed', 'true');
+  expect(within(modeGroup).getByRole('button', { name: '插入引导' })).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(within(modeGroup).getByRole('button', { name: '插入引导' }));
+  expect(within(modeGroup).getByRole('button', { name: '插入引导' })).toHaveAttribute('aria-pressed', 'true');
+  expect(within(modeGroup).getByRole('button', { name: '加入队列' })).toHaveAttribute('aria-pressed', 'false');
   fireEvent.change(screen.getByRole('textbox'), { target: { value: '只分析风险' } });
   fireEvent.click(screen.getByRole('button', { name: '发送引导' }));
   await waitFor(() => expect(send).toHaveBeenCalledTimes(1));

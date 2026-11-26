@@ -295,8 +295,8 @@ export function WorkspacePane({
           onValueChange={value => onTabChange(value as WorkspaceTab)}
           className="flex min-h-0 min-w-0 w-full flex-1 flex-col gap-0"
         >
-          <header className="flex min-h-11 min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-kb-line bg-kb-panel px-3 py-1.5 @[680px]:flex-nowrap">
-            <div className="flex min-w-0 basis-full items-center gap-2 @[680px]:flex-1">
+          <header className="flex min-h-11 min-w-0 shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b border-kb-line bg-kb-panel px-3.5 py-1.5">
+            <div className="flex min-w-[120px] flex-1 items-center gap-2">
               <span
                 aria-hidden
                 title={HeaderIcon === Globe ? 'HTML 网页' : undefined}
@@ -307,22 +307,25 @@ export function WorkspacePane({
               >
                 <HeaderIcon className="size-3.5" />
               </span>
-              <span className="min-w-0 truncate text-[13px] font-medium text-kb-fg" title={headerTitleTooltip}>
+              <span
+                className="min-w-0 truncate text-[13px] font-medium tracking-[-0.005em] text-kb-fg"
+                title={headerTitleTooltip}
+              >
                 {headerTitle}
               </span>
               {!showingReview && effectiveTab === 'outputs' && selectedOutput && typeof selectedOutput.version === 'number' && selectedOutput.version >= 1 && (
-                <Badge className="shrink-0 tabular-nums" tone="neutral">
+                <Badge className="h-5 shrink-0 px-1.5 text-[11px] tabular-nums" tone="neutral">
                   第 {selectedOutput.version} 版
                 </Badge>
               )}
               {!showingReview && effectiveTab === 'outputs' && selectedOutput?.deliveryStatus === 'draft' && (
-                <Badge className="shrink-0" tone="warning">
+                <Badge className="h-5 shrink-0 px-1.5 text-[11px]" tone="warning">
                   草稿
                 </Badge>
               )}
               {showingReview && activeProposal && (
                 <Badge
-                  className="shrink-0"
+                  className="h-5 shrink-0 px-1.5 text-[11px]"
                   tone={
                     activeProposal.status === 'pending'
                       ? 'warning'
@@ -351,39 +354,41 @@ export function WorkspacePane({
               )}
             </div>
 
-            {canToggleMode && (
-              <div className="shrink-0">
-                <Segmented
-                  aria-label="预览模式"
-                  size="sm"
-                  value={viewMode}
-                  onValueChange={setViewMode}
-                  options={[
-                    { value: 'preview', label: '预览' },
-                    { value: 'source', label: '源码' },
-                  ]}
-                />
-              </div>
-            )}
+            <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+              {canToggleMode && (
+                <div className="shrink-0">
+                  <Segmented
+                    aria-label="预览模式"
+                    size="sm"
+                    value={viewMode}
+                    onValueChange={setViewMode}
+                    options={[
+                      { value: 'preview', label: '预览' },
+                      { value: 'source', label: '源码' },
+                    ]}
+                  />
+                </div>
+              )}
 
-            <div className="ml-auto flex shrink-0 items-center gap-1">
-              {!showingReview && effectiveTab === 'outputs' && selectedOutput && (
-                <OutputActionBar
-                  output={selectedOutput}
-                  loaded={loadedOutput.id === selectedOutput.id ? loadedOutput.payload : null}
-                  onArticleAction={onArticleAction}
-                  onModifyOutput={onModifyOutput}
-                />
-              )}
-              {downloadableFile && (
-                <OutputActionBar
-                  output={downloadableFile}
-                  loaded={loadedFile.key === selectedFile?.path ? loadedFile.payload : null}
-                />
-              )}
-              <Tooltip content="关闭">
-                <IconButton size="sm" label="关闭" icon={<X aria-hidden />} onClick={onClose} />
-              </Tooltip>
+              <div className="flex shrink-0 items-center gap-1">
+                {!showingReview && effectiveTab === 'outputs' && selectedOutput && (
+                  <OutputActionBar
+                    output={selectedOutput}
+                    loaded={loadedOutput.id === selectedOutput.id ? loadedOutput.payload : null}
+                    onArticleAction={onArticleAction}
+                    onModifyOutput={onModifyOutput}
+                  />
+                )}
+                {downloadableFile && (
+                  <OutputActionBar
+                    output={downloadableFile}
+                    loaded={loadedFile.key === selectedFile?.path ? loadedFile.payload : null}
+                  />
+                )}
+                <Tooltip content="关闭">
+                  <IconButton size="sm" label="关闭" icon={<X aria-hidden />} onClick={onClose} />
+                </Tooltip>
+              </div>
             </div>
           </header>
 
@@ -391,10 +396,10 @@ export function WorkspacePane({
           {showContextStrip && (
             <div
               data-canvas-context-strip
-              className="flex min-h-[36px] min-w-0 shrink-0 items-center gap-2 border-b border-kb-line bg-kb-sidebar/60 px-3"
+              className="flex min-h-9 min-w-0 shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-kb-line bg-kb-sidebar/60 px-3.5 @[480px]:flex-nowrap"
             >
               {showTabsRow && (
-                <TabsList aria-label="右侧视图" variant="underline" className="h-[36px] shrink-0 border-b-0">
+                <TabsList aria-label="右侧视图" variant="underline" className="h-9 shrink-0 gap-1 border-b-0">
                   {visibleTabs.map(tab => (
                     <TabsTrigger key={tab.value} value={tab.value} className="h-full px-2 text-xs">
                       {tab.label}
@@ -409,7 +414,7 @@ export function WorkspacePane({
                   aria-label="产物列表"
                   className={cn(
                     'flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-1',
-                    showTabsRow && 'justify-end',
+                    showTabsRow && 'border-l border-kb-line/70 pl-2.5',
                   )}
                 >
                   {docProposals.map(proposal => {
@@ -427,10 +432,10 @@ export function WorkspacePane({
                           onOpenProposalReview?.(proposal.id);
                         }}
                         className={cn(
-                          'inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-kb-menu-item border px-2 text-[11.5px] transition-colors pointer-coarse:min-h-10',
+                          'inline-flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-kb-menu-item border px-2 text-[11.5px] transition-colors pointer-coarse:min-h-10',
                           active
                             ? 'border-kb-primary/30 bg-kb-tint font-medium text-kb-tint-fg'
-                            : 'border-kb-line bg-kb-surface text-kb-fg-muted hover:border-kb-line-strong hover:text-kb-fg',
+                            : 'border-kb-line/80 bg-kb-surface text-kb-fg-muted hover:border-kb-line-strong hover:text-kb-fg',
                         )}
                       >
                         <FilePenLine aria-hidden className="size-3 shrink-0" />
@@ -449,10 +454,10 @@ export function WorkspacePane({
                         aria-selected={active}
                         onClick={() => onSelectItem({ kind: 'output', id: output.id })}
                         className={cn(
-                          'inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-kb-menu-item border px-2 text-[11.5px] transition-colors pointer-coarse:min-h-10',
+                          'inline-flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-kb-menu-item border px-2 text-[11.5px] transition-colors pointer-coarse:min-h-10',
                           active
                             ? 'border-kb-primary/30 bg-kb-tint font-medium text-kb-tint-fg'
-                            : 'border-kb-line bg-kb-surface text-kb-fg-muted hover:border-kb-line-strong hover:text-kb-fg',
+                            : 'border-kb-line/80 bg-kb-surface text-kb-fg-muted hover:border-kb-line-strong hover:text-kb-fg',
                         )}
                       >
                         <Icon aria-hidden className="size-3 shrink-0" />
@@ -475,7 +480,7 @@ export function WorkspacePane({
                     <SelectTrigger
                       aria-label="切换任务"
                       size="sm"
-                      className="h-6 min-w-0 max-w-36 gap-1 rounded-kb-menu-item bg-kb-surface px-2 text-[11.5px] [&>[data-slot=select-value]]:block [&>[data-slot=select-value]]:min-w-0 [&>[data-slot=select-value]]:truncate"
+                      className="h-6 min-w-0 max-w-36 gap-1 rounded-kb-menu-item border-kb-line/80 bg-kb-surface px-2 text-[11.5px] @[520px]:max-w-44 [&>[data-slot=select-value]]:block [&>[data-slot=select-value]]:min-w-0 [&>[data-slot=select-value]]:truncate"
                     >
                       <SelectValue />
                     </SelectTrigger>
