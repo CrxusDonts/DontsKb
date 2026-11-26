@@ -7,7 +7,7 @@ import remarkGfm from 'remark-gfm';
 import { readableParagraphs } from '../../../ui/readable-paragraphs';
 import { type ConversationMessage, type WorkRef, type WorkRefSummary, workRefKey } from '../runtime/task-stream';
 
-function CopyButton({ text, label }: { text: string; label: string }) {
+function CopyButton({ text, label, compact = false }: { text: string; label: string; compact?: boolean | undefined }) {
   const [state, setState] = useState<'idle' | 'copied' | 'error'>('idle');
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
@@ -22,6 +22,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
         size="sm"
         variant="ghost"
         aria-label={label}
+        className={compact ? 'h-6 px-1.5 text-[11px] text-kb-fg-muted hover:text-kb-fg' : undefined}
         onClick={() => {
           if (timer.current !== null) {
             clearTimeout(timer.current);
@@ -124,13 +125,13 @@ export const StandaloneMessageRow = memo(function StandaloneMessageRow({
       <article
         data-standalone-message={message.id}
         data-message-kind={message.kind}
-        className="group mb-4 flex min-w-0 flex-col items-end gap-1.5"
+        className="group relative mb-4 flex min-w-0 flex-col items-end"
       >
-        <p className="m-0 max-w-[82%] whitespace-pre-wrap break-words rounded-kb-surface border border-kb-line bg-kb-subtle px-3.5 py-2.5 text-[14.5px] leading-[1.65] text-kb-fg">
+        <p className="m-0 max-w-[82%] whitespace-pre-wrap break-words rounded-[18px] border border-kb-line bg-kb-subtle px-4 py-2.5 text-[14.5px] leading-[1.65] text-kb-fg">
           {message.content}
         </p>
-        <div className="flex min-h-6 items-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100">
-          <CopyButton text={message.content} label="复制消息" />
+        <div className="pointer-events-none absolute right-0 top-full z-10 flex items-center gap-0.5 pt-0.5 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 pointer-coarse:static pointer-coarse:pointer-events-auto pointer-coarse:mt-1 pointer-coarse:opacity-100">
+          <CopyButton text={message.content} label="复制消息" compact />
         </div>
       </article>
     );

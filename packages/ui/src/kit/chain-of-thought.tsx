@@ -36,11 +36,12 @@ function AnimatedCollapsibleContent({
   children: ReactNode;
 }) {
   const reduced = usePrefersReducedMotion();
+  const wasInitiallyOpen = useRef(open);
   const [hasOpened, setHasOpened] = useState(open);
 
-  useEffect(() => {
-    if (open) setHasOpened(true);
-  }, [open]);
+  if (open && !hasOpened) {
+    setHasOpened(true);
+  }
 
   if (keepMounted) {
     if (!hasOpened && !open) return null;
@@ -61,7 +62,7 @@ function AnimatedCollapsibleContent({
       <Collapsible.Content forceMount asChild>
         <motion.div
           data-slot={slot}
-          initial={open ? false : { height: 0, opacity: 0.01 }}
+          initial={wasInitiallyOpen.current ? false : { height: 0, opacity: 0.01 }}
           animate={
             open
               ? { display: 'block', height: 'auto', opacity: 1 }
@@ -207,7 +208,7 @@ export function ChainOfThoughtTrigger({
       {actions ? (
         <div
           data-slot="chain-of-thought-actions"
-          className="flex shrink-0 items-center gap-1 opacity-65 transition-opacity duration-(--kb-dur-fast) group-hover/cot:opacity-100 group-focus-within/cot:opacity-100 hover:opacity-100 pointer-coarse:opacity-100 [&_svg]:size-3.5!"
+          className="flex shrink-0 items-center gap-1 opacity-55 transition-opacity duration-(--kb-dur-fast) group-hover/cot:opacity-100 group-focus-within/cot:opacity-100 hover:opacity-100 pointer-coarse:opacity-100 [&_svg]:size-3.5!"
         >
           {actions}
         </div>

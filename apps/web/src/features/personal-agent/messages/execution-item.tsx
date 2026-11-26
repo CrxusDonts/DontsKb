@@ -16,6 +16,7 @@ import {
   resolveToolIcon,
   safeHttpUrl,
 } from './execution-semantics';
+import { InterimMarkdown } from './message-history';
 
 export type ExecutionItem = BackendComponents['schemas']['AgentExecutionItem'];
 export type ExecutionApi = Pick<PersonalAgentApi, 'executionItems' | 'executionItem'> &
@@ -362,20 +363,21 @@ export function ExecutionItemView({
   }, [open, visible, api, item.taskId, item.id, item.revision, retry]);
 
   if (item.kind === 'message') {
+    const body = open && detail ? detail.output : item.preview;
     return (
       <ChainOfThoughtStep
         variant="note"
         isLast={isLast}
         label={
-          <div className="text-[13px] leading-5 text-kb-fg-muted">
-            <p className="m-0 whitespace-pre-wrap break-words">{open && detail ? detail.output : item.preview}</p>
+          <div className="space-y-1">
+            <InterimMarkdown text={body} />
             {item.preview.length >= 500 && (
-              <Button size="sm" variant="ghost" onClick={() => setOpen(!open)}>
+              <Button size="sm" variant="ghost" className="h-6 px-1.5 text-xs" onClick={() => setOpen(!open)}>
                 {open ? '收起' : '展开说明'}
               </Button>
             )}
             {error && (
-              <Button size="sm" variant="ghost" onClick={() => setRetry(value => value + 1)}>
+              <Button size="sm" variant="ghost" className="h-6 px-1.5 text-xs" onClick={() => setRetry(value => value + 1)}>
                 重新加载说明
               </Button>
             )}

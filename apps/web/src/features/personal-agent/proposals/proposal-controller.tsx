@@ -434,7 +434,7 @@ function ProposalViewerInstance({
             delete event.currentTarget.dataset.locationFocus;
           }}
           className={cn(
-            'my-3 min-w-0 overflow-hidden rounded-[14px] border bg-kb-surface text-sm text-kb-fg shadow-kb-card outline-none transition-all duration-(--kb-dur-fast) focus-visible:ring-2 focus-visible:ring-kb-primary data-[location-focus=true]:focus:ring-2',
+            'my-3 min-w-0 max-w-[580px] overflow-hidden rounded-[14px] border bg-kb-surface text-sm text-kb-fg shadow-kb-card outline-none transition-all duration-(--kb-dur-fast) focus-visible:ring-2 focus-visible:ring-kb-primary data-[location-focus=true]:focus:ring-2',
             open ? 'border-kb-primary/40 ring-2 ring-kb-primary/10' : 'border-kb-line',
           )}
         >
@@ -635,7 +635,7 @@ function ProposalViewerInstance({
       aria-label={label}
       role="region"
       data-state={status}
-      className="@container/proposal my-3 min-w-0 overflow-hidden rounded-[14px] border border-kb-line bg-kb-surface text-kb-fg shadow-kb-card outline-none focus-visible:ring-2 focus-visible:ring-kb-primary"
+      className="@container/proposal my-3 min-w-0 max-w-[580px] overflow-hidden rounded-[14px] border border-kb-line bg-kb-surface text-kb-fg shadow-kb-card outline-none focus-visible:ring-2 focus-visible:ring-kb-primary"
     >
       {content}
     </section>
