@@ -3,6 +3,7 @@ package com.donts.backend.agent.application.conversation;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageAction;
 import com.donts.backend.agent.application.conversation.dto.ConversationTurn;
 import com.donts.backend.agent.application.conversation.dto.ConversationTurnBinding;
+import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest;
 import com.donts.backend.agent.application.conversation.dto.PostMessageCommand;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.skill.AgentSkills;
@@ -38,6 +39,7 @@ import lombok.With;
  * @param executionInputs 沙箱执行输入选项
  * @param skillIds 规范化技能标识列表
  * @param expectedSelectionRevision 可选预期模型选择修订号
+ * @param documentDraft 用户选定的文章草稿交付
  * @param workflow 规范化文档工作流输入
  * @param fingerprint 规范化请求 SHA-256 指纹
  * @param turn 路由确定的首轮模型决策与用量
@@ -60,6 +62,7 @@ record ConversationMessageRequest(
     List<String> skillIds,
     @With Long expectedSelectionRevision,
     DocumentWorkflowInput workflow,
+    DocumentDraftRequest documentDraft,
     String fingerprint,
     @With ConversationTurn turn,
     @With ConversationTurnBinding turnBinding,
@@ -68,6 +71,9 @@ record ConversationMessageRequest(
 
   /** 单条消息最多允许显式选中的工作引用数量。 */
   private static final int MAX_CONTEXT_REFS = 10;
+
+  /** 单条消息最多直接上传五份文件。 */
+  private static final int MAX_UPLOADED_FILES = 5;
 
   /** 显式继续执行动作且用户未填正文时的默认落库文案。 */
   private static final String DEFAULT_RESUME_CONTENT = "继续执行";
@@ -91,9 +97,20 @@ record ConversationMessageRequest(
     }
     ExecutionInputs executionInputs =
         raw.executionInputs() == null ? ExecutionInputs.empty() : raw.executionInputs();
+    if (executionInputs.inputAssetIds().size() > MAX_UPLOADED_FILES) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
     List<String> skillIds = AgentSkills.normalizeTaskSkillIds(raw.skillIds());
     DocumentWorkflowInput workflow = raw.workflow() == null ? null : raw.workflow().normalized();
     validateWorkflowCompatibility(workflow, action, raw, executionInputs, skillIds);
+    if (raw.documentDraft() != null
+        && (workflow != null
+            || raw.targetRef() != null
+            || raw.rework()
+            || (action != ConversationMessageAction.AUTO
+                && action != ConversationMessageAction.NEW_TASK))) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
     String fingerprint =
         computeFingerprint(
             action,
@@ -118,6 +135,7 @@ record ConversationMessageRequest(
         .skillIds(skillIds)
         .expectedSelectionRevision(raw.expectedSelectionRevision())
         .workflow(workflow)
+        .documentDraft(raw.documentDraft())
         .fingerprint(fingerprint)
         .build();
   }
@@ -194,6 +212,9 @@ record ConversationMessageRequest(
     payload.put("skillIds", skillIds);
     payload.put("expectedSelectionRevision", raw.expectedSelectionRevision());
     payload.put("workflowDigest", workflow == null ? null : workflow.digest());
+    if (raw.documentDraft() != null) {
+      payload.put("documentDraft", raw.documentDraft());
+    }
     return sha256(JsonUtils.toCanonicalJson(payload));
   }
 

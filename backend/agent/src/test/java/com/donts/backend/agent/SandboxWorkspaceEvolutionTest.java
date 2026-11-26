@@ -474,7 +474,7 @@ class SandboxWorkspaceEvolutionTest {
             inv -> {
               WorkspaceOutputView view = inv.getArgument(5);
               stored.put(view.relativePath(), view);
-              return null;
+              return view;
             })
         .when(outputStore)
         .upsert(any(), any(), any(), anyLong(), any(), any());
@@ -538,10 +538,43 @@ class SandboxWorkspaceEvolutionTest {
     assertThat(deduped).isEmpty();
     verify(uploadApi, times(2)).uploadOnce(any(), any(), any(), any(), any(), any());
 
-    // Explicit publish updates sourceKind to explicit and rejects read-only skills/ path
-    WorkspaceOutputView published =
-        outputs.publishExplicit(lease, "srun-1", "outputs/report.html", htmlBytes);
-    assertThat(published.sourceKind()).isEqualTo(WorkspaceOutputs.SOURCE_EXPLICIT);
+    WorkspaceOutputView scanned = stored.get("analyze.py");
+    WorkspaceOutputView published = outputs.publishExplicit(lease, "srun-1", "analyze.py", pyBytes);
+    assertThat(published)
+        .isEqualTo(
+            scanned.toBuilder()
+                .role(WorkspaceOutputs.ROLE_OUTPUT)
+                .sourceKind(WorkspaceOutputs.SOURCE_EXPLICIT)
+                .build());
+    assertThat(outputs.publishExplicit(lease, "srun-1", "analyze.py", pyBytes))
+        .isEqualTo(published);
+    verify(uploadApi, times(2)).uploadOnce(any(), any(), any(), any(), any(), any());
+    verify(history, times(3)).sandboxEvent(eq(lease), any(SandboxEventView.class));
+
+    WorkspaceOutputView concurrent =
+        published.toBuilder().version(2).sha256("b".repeat(64)).assetId("other-asset").build();
+    doAnswer(
+            invocation -> {
+              stored.put(concurrent.relativePath(), concurrent);
+              return ((Supplier<?>) invocation.getArgument(1)).get();
+            })
+        .when(fence)
+        .fenced(eq(lease), any());
+    byte[] revisedBytes = "print('revised')".getBytes(StandardCharsets.UTF_8);
+    WorkspaceOutputView revised =
+        outputs.publishExplicit(lease, "srun-1", "analyze.py", revisedBytes);
+    assertThat(revised.id()).isEqualTo(published.id());
+    assertThat(revised.version()).isEqualTo(3);
+    assertThat(revised.sha256()).isEqualTo(ContentDigests.sha256(revisedBytes));
+
+    doThrow(new BusinessException(ErrorCode.AGENT_LEASE_LOST)).when(fence).fenced(eq(lease), any());
+    assertThatThrownBy(() -> outputs.publishExplicit(lease, "srun-1", "analyze.py", revisedBytes))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.AGENT_LEASE_LOST));
+    assertThat(stored.get("analyze.py")).isEqualTo(revised);
+    verify(history, times(4)).sandboxEvent(eq(lease), any(SandboxEventView.class));
+
     assertThatThrownBy(
             () -> outputs.publishExplicit(lease, "srun-1", "skills/demo/SKILL.md", htmlBytes))
         .isInstanceOf(BusinessException.class)

@@ -5,9 +5,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
+import com.donts.backend.agent.application.content.DocumentCandidates;
+import com.donts.backend.agent.application.content.dto.CandidateCommand;
+import com.donts.backend.agent.application.content.dto.CandidateMode;
 import com.donts.backend.agent.application.conversation.ConversationMessageService;
 import com.donts.backend.agent.application.conversation.OpenReference;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageAction;
+import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest;
 import com.donts.backend.agent.application.conversation.dto.PostMessageCommand;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
@@ -19,11 +23,15 @@ import com.donts.backend.agent.application.sandbox.port.WorkspaceOutputStore;
 import com.donts.backend.agent.application.task.dto.EnqueueTaskCommand;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.CaptureRef;
+import com.donts.backend.agent.domain.task.model.CreateDocumentRequirement;
 import com.donts.backend.agent.domain.task.model.DocumentRef;
+import com.donts.backend.agent.domain.task.model.EditRequirement;
 import com.donts.backend.agent.domain.task.model.MaterialRef;
 import com.donts.backend.agent.domain.task.model.OutputRef;
 import com.donts.backend.agent.domain.task.model.TaskRef;
 import com.donts.backend.agent.domain.task.model.WorkRefType;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
+import com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.capture.api.CaptureAgentApi;
 import com.donts.backend.capture.application.CaptureCommandService;
@@ -35,10 +43,16 @@ import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import com.donts.backend.identity.api.IdentityApi;
 import com.donts.backend.knowledge.api.KnowledgeApi;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
+import io.agentscope.core.message.Base64Source;
+import io.agentscope.core.message.ImageBlock;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -72,6 +86,8 @@ class AgentReferenceAcceptanceIT {
   @Autowired TaskStore tasks;
   @Autowired TaskMaterialStore taskMaterials;
   @Autowired WorkspaceOutputStore outputs;
+  @Autowired OutputInputMessages modelInputs;
+  @Autowired DocumentCandidates candidates;
   @Autowired JdbcTemplate jdbc;
   @MockitoSpyBean ExecutionIdentity executionIdentity;
   @MockitoBean AssetApi assets;
@@ -240,6 +256,140 @@ class AgentReferenceAcceptanceIT {
     }
   }
 
+  @Test
+  void selectedImageAndHtmlEnterTheTaskAndModelWithoutOpeningASandbox() throws Exception {
+    var source =
+        tasks.enqueue(
+            EnqueueTaskCommand.builder()
+                .session(session)
+                .conversationId(conversation)
+                .operationId(id())
+                .goal("生成两个文件")
+                .build());
+    var oldLease = tasks.claim().orElseThrow();
+    ByteArrayOutputStream imageData = new ByteArrayOutputStream();
+    assertThat(
+            ImageIO.write(new BufferedImage(10, 15, BufferedImage.TYPE_INT_RGB), "png", imageData))
+        .isTrue();
+    byte[] pixels = imageData.toByteArray();
+    var picture = storeOutput(source.id(), 1, "diagram.png", "image/png", pixels);
+    var html =
+        storeOutput(
+            source.id(),
+            1,
+            "diagram.html",
+            "text/html",
+            "<h1>并行推理流程</h1><script>fixtureMarkupOnly()</script><p>批处理与缓存策略</p>"
+                .getBytes(StandardCharsets.UTF_8));
+    var imageRef = outputRef(source.id(), picture);
+    var htmlRef = outputRef(source.id(), html);
+    tasks.finish(oldLease, null, "acceptance_finished");
+
+    var imageMetadata = assets.read(owner, picture.assetId()).metadata();
+    var htmlMetadata = assets.read(owner, html.assetId()).metadata();
+    when(assets.listOwned(
+            owner, List.of(picture.assetId(), html.assetId()).stream().sorted().toList()))
+        .thenReturn(List.of(imageMetadata, htmlMetadata));
+    var command =
+        PostMessageCommand.builder()
+            .conversationId(conversation)
+            .operationId(id())
+            .content("整理成一篇待审文章")
+            .contextRefs(List.of(imageRef, htmlRef))
+            .documentDraft(new DocumentDraftRequest("create", null, null))
+            .build();
+    var acceptance = messages.postMessage(command);
+    assertThat(acceptance.userMessage().references()).containsExactly(imageRef, htmlRef);
+    assertThat(acceptance.task().parentTaskId()).isNull();
+    assertThat(acceptance.task().inputAssets())
+        .extracting(a -> a.assetId())
+        .containsExactlyInAnyOrder(picture.assetId(), html.assetId());
+    assertThat(messages.postMessage(command).task().id()).isEqualTo(acceptance.task().id());
+
+    var lease = tasks.claim().orElseThrow();
+    try {
+      var input = tasks.loadRunInput(lease);
+      assertThat(input.capabilities().inputOutputs()).containsExactly(imageRef, htmlRef);
+      assertThat(input.capabilities().sandboxEnabled()).isFalse();
+      assertThat(input.deliveryRequirements())
+          .singleElement()
+          .isInstanceOf(CreateDocumentRequirement.class);
+      var requestData = modelInputs.load(lease, input.capabilities().inputOutputs());
+      assertThat(requestData).hasSize(1);
+      assertThat(requestData.getFirst().getTextContent())
+          .contains("diagram.png", "diagram.html", "并行推理流程", "批处理与缓存策略")
+          .doesNotContain("fixtureMarkupOnly");
+      assertThat(requestData.getFirst().getContent())
+          .filteredOn(ImageBlock.class::isInstance)
+          .singleElement()
+          .satisfies(
+              block ->
+                  assertThat(((Base64Source) ((ImageBlock) block).getSource()).getData())
+                      .isEqualTo(Base64.getEncoder().encodeToString(pixels)));
+      var match = references.search(lease, picture.fileName(), WorkRefType.OUTPUT, 10).getFirst();
+      var opened = references.open(lease, match.handle(), 0, 1000);
+      assertThat(opened.image().bytes()).containsExactly(pixels);
+      assertThat(com.donts.backend.common.json.JsonUtils.toJson(opened))
+          .doesNotContain(Base64.getEncoder().encodeToString(pixels));
+    } finally {
+      tasks.finish(lease, null, "acceptance_finished");
+    }
+  }
+
+  @Test
+  void insertDraftFreezesOnlyTheChosenRevisionAndRejectsAnExpiredTargetAtAdmission() {
+    var target = createArticle("原题", "原文");
+    var current = knowledge.saveDocument(owner, target.id(), 1, "新题", content("已保存正文"));
+    var command =
+        PostMessageCommand.builder()
+            .conversationId(conversation)
+            .operationId(id())
+            .content("追加说明")
+            .documentDraft(new DocumentDraftRequest("insert", current.id(), 1L))
+            .build();
+    assertThatThrownBy(() -> messages.postMessage(command))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.DOCUMENT_REVISION_CONFLICT));
+    assertThat(conversations.snapshot(owner, conversation).messages()).isEmpty();
+    var request =
+        command.toBuilder()
+            .documentDraft(new DocumentDraftRequest("insert", current.id(), current.revision()))
+            .build();
+    var posted = messages.postMessage(request);
+    assertThat(posted.userMessage().references())
+        .containsExactly(new DocumentRef(current.id(), current.revision()));
+    var lease = tasks.claim().orElseThrow();
+    try {
+      assertThat(tasks.loadRunInput(lease).deliveryRequirements())
+          .singleElement()
+          .isInstanceOfSatisfying(
+              EditRequirement.class,
+              draft -> {
+                assertThat(draft.documentId()).isEqualTo(current.id());
+                assertThat(draft.baseRevision()).isEqualTo(current.revision());
+              });
+      assertThatThrownBy(
+              () ->
+                  candidates.prepare(
+                      lease,
+                      id(),
+                      CandidateCommand.builder().mode(CandidateMode.CREATE).title("另起文章").build()))
+          .isInstanceOfSatisfying(
+              BusinessException.class,
+              error -> assertThat(error.getCode()).isEqualTo(ErrorCode.AGENT_DOCUMENT_DRAFT_SCOPE));
+      assertThat(knowledge.readSnapshot(owner, current.id()).revision())
+          .isEqualTo(current.revision());
+    } finally {
+      tasks.finish(lease, null, "acceptance_finished");
+    }
+  }
+
+  private static OutputRef outputRef(String taskId, WorkspaceOutputView output) {
+    return new OutputRef(
+        taskId, output.id(), output.version(), output.sha256(), output.relativePath());
+  }
+
   private KnowledgeApi.DocumentSnapshot createArticle(String title, String body) {
     return knowledge.createDocument(owner, id(), title, content(body), null, null);
   }
@@ -249,28 +399,34 @@ class AgentReferenceAcceptanceIT {
   }
 
   private WorkspaceOutputView storeOutput(String task, long revision) {
+    return storeOutput(
+        task, revision, "历史工作成品.txt", "text/plain", "成品正文".getBytes(StandardCharsets.UTF_8));
+  }
+
+  private WorkspaceOutputView storeOutput(
+      String task, long revision, String fileName, String mediaType, byte[] bytes) {
     String asset = id();
-    String digest = "a".repeat(64);
+    String digest = ContentDigests.sha256(bytes);
     jdbc.update(
         "INSERT INTO assets(id,owner_id,object_key,file_name,content_type,size_bytes,sha256,state,created_at) "
             + "VALUES(?,?,?,?,?,?,?,'stored',now())",
         asset,
         owner,
         "agent/reference/" + asset,
-        "历史工作成品.txt",
-        "text/plain",
-        5L,
+        fileName,
+        mediaType,
+        (long) bytes.length,
         digest);
     Instant now = Instant.now();
     var output =
         WorkspaceOutputView.builder()
             .id(id())
-            .relativePath("outputs/result.txt")
-            .workspacePath("outputs/result.txt")
-            .fileName("历史工作成品.txt")
+            .relativePath("outputs/" + fileName)
+            .workspacePath("outputs/" + fileName)
+            .fileName(fileName)
             .role("output")
-            .contentType("text/plain")
-            .size(5L)
+            .contentType(mediaType)
+            .size(bytes.length)
             .sha256(digest)
             .assetId(asset)
             .sourceKind("explicit")
@@ -279,6 +435,21 @@ class AgentReferenceAcceptanceIT {
             .updatedAt(now)
             .build();
     outputs.upsert(owner, conversation, task, revision, id(), output);
+    var metadata =
+        AssetApi.AssetView.builder()
+            .id(asset)
+            .fileName(fileName)
+            .contentType(mediaType)
+            .size(bytes.length)
+            .sha256(digest)
+            .createdAt(now)
+            .build();
+    when(assets.listOwned(
+            org.mockito.ArgumentMatchers.eq(owner),
+            org.mockito.ArgumentMatchers.argThat(
+                ids -> ids != null && ids.size() == 1 && ids.contains(asset))))
+        .thenReturn(List.of(metadata));
+    when(assets.read(owner, asset)).thenReturn(new AssetApi.AssetDownload(metadata, bytes));
     return output;
   }
 

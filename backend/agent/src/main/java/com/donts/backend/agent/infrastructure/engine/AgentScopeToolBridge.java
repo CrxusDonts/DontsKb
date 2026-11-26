@@ -1,5 +1,6 @@
 package com.donts.backend.agent.infrastructure.engine;
 
+import com.donts.backend.agent.application.conversation.dto.OpenReferenceResult;
 import com.donts.backend.agent.application.execution.dto.ToolAccessMode;
 import com.donts.backend.agent.application.execution.dto.ToolOutcome;
 import com.donts.backend.agent.application.execution.port.RunControl;
@@ -8,7 +9,9 @@ import com.donts.backend.agent.application.execution.tool.ToolHandler;
 import com.donts.backend.agent.application.sandbox.port.SandboxFiles;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages;
 import com.donts.backend.common.json.JsonUtils;
+import io.agentscope.core.message.TextBlock;
 import io.agentscope.core.message.ToolResultBlock;
 import io.agentscope.core.message.ToolResultState;
 import io.agentscope.core.message.ToolUseBlock;
@@ -151,8 +154,13 @@ public class AgentScopeToolBridge {
       if (!ok.metadata().isEmpty()) {
         body.put("metadata", ok.metadata());
       }
-      return ToolResultBlock.text(JsonUtils.toJson(body))
-          .withIdAndName(call.getId(), call.getName());
+      String json = JsonUtils.toJson(body);
+      if (ok.value() instanceof OpenReferenceResult ref && ref.image() != null) {
+        TextBlock description = TextBlock.builder().text(json).build();
+        return ToolResultBlock.of(List.of(description, OutputInputMessages.imageBlock(ref.image())))
+            .withIdAndName(call.getId(), call.getName());
+      }
+      return ToolResultBlock.text(json).withIdAndName(call.getId(), call.getName());
     }
     if (outcome instanceof ToolOutcome.NeedsCorrection<?> correction) {
       return ToolResultBlock.text(JsonUtils.toJson(correction.diagnostic()))

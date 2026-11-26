@@ -141,6 +141,9 @@ class ConversationMessageRoutingTest {
   /** 测试沙箱准入服务模拟对象。 */
   private SandboxAdmissions sandboxes;
 
+  /** 工作区产物的精确版本读取。 */
+  private WorkspaceOutputs workspaceOutputs;
+
   /** 被测会话消息路由服务。 */
   private ConversationMessageService service;
 
@@ -167,6 +170,7 @@ class ConversationMessageRoutingTest {
     referenceService = mock(ConversationReferences.class);
     materials = mock(KnowledgeMaterials.class);
     sandboxes = mock(SandboxAdmissions.class);
+    workspaceOutputs = mock(WorkspaceOutputs.class);
 
     storedMessages = new ArrayList<>();
     storedOperations = new LinkedHashMap<>();
@@ -190,6 +194,7 @@ class ConversationMessageRoutingTest {
             referenceService,
             materials,
             sandboxes,
+            workspaceOutputs,
             immediateTransactions(),
             router,
             mock(
@@ -497,6 +502,7 @@ class ConversationMessageRoutingTest {
             .build();
     when(referenceService.verifyAndSummarize(OWNER_ID, CONVERSATION_ID, expectedRef))
         .thenReturn(verifiedSummary);
+    when(workspaceOutputs.findByRef(OWNER_ID, expectedRef)).thenReturn(Optional.of(output));
 
     TaskView createdTask =
         TaskView.builder()
@@ -811,7 +817,7 @@ class ConversationMessageRoutingTest {
         .contentType("text/markdown")
         .size(128L)
         .sha256(sha256)
-        .assetId("asset-" + id)
+        .assetId("00000000-0000-0000-0000-000000000423")
         .sourceKind(WorkspaceOutputs.SOURCE_EXPLICIT)
         .version(1)
         .createdAt(Instant.EPOCH)

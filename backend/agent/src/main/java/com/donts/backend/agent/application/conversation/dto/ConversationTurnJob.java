@@ -1,5 +1,7 @@
 package com.donts.backend.agent.application.conversation.dto;
 
+import lombok.Builder;
+
 /**
  * 持久化异步首轮；只保存不可逆设备会话引用。
  *
@@ -18,6 +20,7 @@ package com.donts.backend.agent.application.conversation.dto;
  * @param status 队列状态
  * @param leaseToken 领取租约标识
  */
+@Builder
 public record ConversationTurnJob(
     String id,
     String ownerId,

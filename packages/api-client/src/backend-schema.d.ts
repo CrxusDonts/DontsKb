@@ -2715,7 +2715,7 @@ export interface components {
              * @description 稳定错误编码；客户端据此分支
              * @enum {string}
              */
-            code: "authorization_pending" | "slow_down" | "device_authorization_denied" | "device_authorization_expired" | "device_authorization_consumed" | "device_authorization_decided" | "tag_exists" | "method_not_allowed" | "unsupported_media_type" | "invalid_input" | "unauthenticated" | "invalid_credentials" | "not_found" | "revision_conflict" | "operation_conflict" | "account_exists" | "rate_limited" | "payload_too_large" | "dependency_unavailable" | "internal_error" | "preview_mismatch" | "agent_turn_unavailable" | "agent_model_unavailable" | "agent_sandbox_unavailable" | "agent_budget_exhausted" | "agent_lease_lost" | "scope_required" | "agent_result_expired" | "agent_resync_required";
+            code: "authorization_pending" | "slow_down" | "device_authorization_denied" | "device_authorization_expired" | "device_authorization_consumed" | "device_authorization_decided" | "tag_exists" | "method_not_allowed" | "unsupported_media_type" | "invalid_input" | "unauthenticated" | "invalid_credentials" | "not_found" | "document_revision_conflict" | "revision_conflict" | "operation_conflict" | "account_exists" | "rate_limited" | "payload_too_large" | "dependency_unavailable" | "internal_error" | "preview_mismatch" | "agent_turn_unavailable" | "agent_document_draft_scope" | "agent_vision_required" | "agent_model_unavailable" | "agent_sandbox_unavailable" | "agent_budget_exhausted" | "agent_lease_lost" | "scope_required" | "agent_result_expired" | "agent_resync_required";
             /** @description 中文错误含义，不用作客户端分支判断 */
             desc: string;
             /** @description 所有错误显式为 null，不省略 */
@@ -4658,7 +4658,7 @@ export interface components {
             /** @enum {string} */
             sourceKind: "auto_scan" | "explicit";
             /** @description 产物修订版本号，从 1 起递增 */
-            version?: number;
+            version: number;
             /**
              * Format: uuid
              * @description 续改既有产物时的上游来源产物标识
@@ -5085,6 +5085,18 @@ export interface components {
             baseRevision?: number | null;
             blockId?: string | null;
         };
+        /** @description 请求提交文章草稿供用户审批。插入时须选择目标文章及其已保存修订。 */
+        AgentDocumentDraftRequest: {
+            /** @constant */
+            kind: "create";
+        } | {
+            /** @constant */
+            kind: "insert";
+            /** Format: uuid */
+            documentId: string;
+            /** Format: int64 */
+            baseRevision: number;
+        };
         AgentPostMessageRequest: {
             /** Format: uuid */
             operationId: string;
@@ -5112,13 +5124,14 @@ export interface components {
              * @default false
              */
             rework: boolean;
-            /** @description 本轮显式选中的工作对象引用列表，替代旧版 contextDocumentIds/contextCaptureIds */
+            /** @description 本轮显式选择的工作对象。产物按版本作为任务输入，文档和收集卡片按修订冻结。 */
             contextRefs?: components["schemas"]["AgentWorkRef"][];
             executionInputs?: components["schemas"]["AgentExecutionInputs"];
             /** @description 显式指定本次任务优先使用的技能 ID（builtin:<name> 或本人自定义技能 UUID），最多 5 项 */
             skillIds?: string[];
             /** @description 可选提交时确认的会话选择修订；过期时拒绝且不改变草稿 */
             expectedSelectionRevision?: number;
+            documentDraft?: components["schemas"]["AgentDocumentDraftRequest"];
             workflow?: components["schemas"]["AgentDocumentWorkflowInput"];
         };
         AgentMessageAccepted: {

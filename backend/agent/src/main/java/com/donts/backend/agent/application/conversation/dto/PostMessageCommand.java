@@ -21,6 +21,7 @@ import lombok.Builder;
  * @param executionInputs 沙箱与本地上传输入文件选项
  * @param skillIds 用户显式钉选的技能标识列表（最多 5 项）
  * @param expectedSelectionRevision 调用方确认的会话模型选择修订号，可为空
+ * @param documentDraft 用户明确请求的文章草稿交付
  * @param workflow 显式文档工作流输入，普通对话消息为 null
  */
 @Builder(toBuilder = true)
@@ -37,7 +38,8 @@ public record PostMessageCommand(
     ExecutionInputs executionInputs,
     List<String> skillIds,
     Long expectedSelectionRevision,
-    DocumentWorkflowInput workflow) {
+    DocumentWorkflowInput workflow,
+    DocumentDraftRequest documentDraft) {
   public PostMessageCommand {
     contextRefs = contextRefs == null ? List.of() : List.copyOf(contextRefs);
     skillIds = skillIds == null ? List.of() : List.copyOf(skillIds);

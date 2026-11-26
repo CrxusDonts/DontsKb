@@ -2,12 +2,15 @@ package com.donts.backend.agent.application.content;
 
 import com.donts.backend.agent.application.approval.ApprovalService;
 import com.donts.backend.agent.application.approval.dto.*;
+import com.donts.backend.agent.application.capability.port.CapabilityStore;
 import com.donts.backend.agent.application.content.artifact.ArtifactReferences;
 import com.donts.backend.agent.application.content.artifact.DocumentArtifacts;
 import com.donts.backend.agent.application.content.artifact.dto.ArtifactSourceException;
 import com.donts.backend.agent.application.content.artifact.dto.DocumentArtifact;
 import com.donts.backend.agent.application.content.dto.*;
 import com.donts.backend.agent.application.content.port.DocumentCandidateStore;
+import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest;
+import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowInput;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowSource;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowView;
@@ -90,6 +93,9 @@ public class DocumentCandidates {
 
   /** 会话、租约与目标修订围栏。 */
   private final TaskFence tasks;
+
+  /** 已冻结的用户文章操作。 */
+  private final CapabilityStore capabilities;
 
   private static boolean canRevise(DocumentCandidate old, CandidateCommand command) {
     return command.candidateId() != null
@@ -308,6 +314,12 @@ public class DocumentCandidates {
     if (replay.isPresent()) {
       return replay.get();
     }
+    DocumentDraftRequest draft =
+        capabilities
+            .find(lease.ownerId(), lease.taskId())
+            .map(CapabilitySnapshot::documentDraft)
+            .orElse(null);
+    requireDraftTarget(draft, command);
     String target = target(command);
     Optional<DocumentCandidate> previous =
         command.candidateId() == null
@@ -341,7 +353,7 @@ public class DocumentCandidates {
     int version = old == null ? 1 : old.version() + 1;
     String operation =
         UUID.nameUUIDFromBytes((id + ":" + version).getBytes(StandardCharsets.UTF_8)).toString();
-    Prepared prepared = compile(lease, operation, command);
+    Prepared prepared = compile(lease, operation, command, draft);
     CandidateSeed seed = new CandidateSeed(id, version, hash);
     return persistPrepared(lease, call, command, prepared, seed, maxCandidate, maxTarget);
   }
@@ -408,15 +420,35 @@ public class DocumentCandidates {
     return Optional.of(JsonUtils.fromJson(replay.get().result(), CandidateView.class));
   }
 
-  private Prepared compile(RunLease lease, String operation, CandidateCommand command) {
+  private static void requireDraftTarget(DocumentDraftRequest draft, CandidateCommand command) {
+    if (draft == null) {
+      return;
+    }
+    if (DocumentDraftRequest.CREATE.equals(draft.kind())) {
+      if (command.mode() != CandidateMode.CREATE) {
+        throw new BusinessException(ErrorCode.AGENT_DOCUMENT_DRAFT_SCOPE);
+      }
+      return;
+    }
+    if (command.mode() != CandidateMode.EDIT
+        || !draft.documentId().equals(command.documentId())
+        || !draft.baseRevision().equals(command.baseRevision())
+        || command.title() != null) {
+      throw new BusinessException(ErrorCode.AGENT_DOCUMENT_DRAFT_SCOPE);
+    }
+  }
+
+  private Prepared compile(
+      RunLease lease, String operation, CandidateCommand command, DocumentDraftRequest draft) {
     try {
-      return compileContent(lease, operation, command);
+      return compileContent(lease, operation, command, draft);
     } catch (ArtifactSourceException failure) {
       return new Prepared(null, List.of(failure.getIssue()), List.of());
     }
   }
 
-  private Prepared compileContent(RunLease lease, String operation, CandidateCommand command) {
+  private Prepared compileContent(
+      RunLease lease, String operation, CandidateCommand command, DocumentDraftRequest draft) {
     Set<String> references =
         ArtifactReferences.ids(
             command.mode() == CandidateMode.CREATE ? command.body() : command.operations());
@@ -448,6 +480,12 @@ public class DocumentCandidates {
                 lease.ownerId(), operation, resolvedOperations, source.content());
     if (!operations.issues().isEmpty()) {
       return new Prepared(null, operations.issues(), operations.warnings());
+    }
+    if (draft != null
+        && operations.operations().stream()
+            .anyMatch(edit -> !(edit instanceof ContentEditOperation.Insert))) {
+      return issue(
+          CandidateIssueCode.INVALID_ARGUMENT, POINTER_OPERATIONS, "本任务只插入内容。原文、标题和已有块需要保留。");
     }
     ContentEditPlan plan =
         new ContentEditPlan(

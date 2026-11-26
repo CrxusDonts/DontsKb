@@ -89,6 +89,7 @@ public class ConversationMessageRouter {
   static boolean requiresConversationTurn(ConversationMessageRequest req) {
     return req.action() == ConversationMessageAction.AUTO
         && req.workflow() == null
+        && req.documentDraft() == null
         && req.targetRef() == null
         && req.contextRefs().isEmpty()
         && req.executionInputs().equals(ExecutionInputs.empty())

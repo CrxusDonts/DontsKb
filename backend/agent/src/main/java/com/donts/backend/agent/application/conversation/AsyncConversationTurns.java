@@ -108,25 +108,26 @@ public class AsyncConversationTurns {
               long sequence =
                   conversations.currentSequence(session.ownerId(), req.conversationId());
               ConversationTurnJob job =
-                  new ConversationTurnJob(
-                      UUID.randomUUID().toString(),
-                      session.ownerId(),
-                      req.conversationId(),
-                      user.id(),
-                      req.operationId(),
-                      req.fingerprint(),
-                      session.digest(),
-                      req.content(),
-                      req.expectedSelectionRevision(),
-                      selected.revision(),
-                      JsonUtils.toJson(
-                          new ConversationTurnBinding(
-                              selected.selection(),
-                              models.initialOptions(session.ownerId(), req.conversationId()),
-                              selected.revision())),
-                      sequence,
-                      QUEUED,
-                      null);
+                  ConversationTurnJob.builder()
+                      .id(UUID.randomUUID().toString())
+                      .ownerId(session.ownerId())
+                      .conversationId(req.conversationId())
+                      .messageId(user.id())
+                      .operationId(req.operationId())
+                      .requestFingerprint(req.fingerprint())
+                      .sessionDigest(session.digest())
+                      .content(req.content())
+                      .originalSelectionRevision(req.expectedSelectionRevision())
+                      .selectionRevision(selected.revision())
+                      .bindingJson(
+                          JsonUtils.toJson(
+                              new ConversationTurnBinding(
+                                  selected.selection(),
+                                  models.initialOptions(session.ownerId(), req.conversationId()),
+                                  selected.revision())))
+                      .sequence(sequence)
+                      .status(QUEUED)
+                      .build();
               queue.insert(job);
               return messages.queued(session.ownerId(), req.conversationId(), user);
             }));

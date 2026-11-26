@@ -2,6 +2,7 @@ package com.donts.backend.agent.infrastructure.engine;
 
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.content.DocumentCandidates;
+import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.execution.dto.ToolFailureCategory;
 import com.donts.backend.agent.application.execution.dto.ToolOutcome;
@@ -36,6 +37,7 @@ import com.donts.backend.agent.infrastructure.engine.checkpoint.FencedAgentState
 import com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentReadTools;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentTool;
+import com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages;
 import com.donts.backend.agent.infrastructure.engine.context.ResultReadTool;
 import com.donts.backend.agent.infrastructure.engine.context.ToolResultProjection;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
@@ -185,6 +187,9 @@ public class AgentScopeEngine implements AgentEngine {
   /** 应用层 ToolHandler 到 AgentScope ToolBase 的桥接器。 */
   private final AgentScopeToolBridge toolBridge;
 
+  /** 首轮由用户明确选定的产物资料。 */
+  private final OutputInputMessages outputInputs;
+
   @Override
   public EngineRunResult execute(
       RunInput input,
@@ -268,7 +273,7 @@ public class AgentScopeEngine implements AgentEngine {
     Model model = selected;
 
     // 1. 构造首次输入消息与租约隔离状态存储；断点恢复时跳过历史注入避免重复。
-    ArrayList<Msg> messages = initialInput(runInput, session, snapshot);
+    ArrayList<Msg> messages = initialInput(runInput, session);
     AtomicReference<String> answerRef = new AtomicReference<>();
     AtomicReference<EngineRunResult.PausedForDecision> pausedRef = new AtomicReference<>();
     AtomicReference<ToolOutcome.AwaitingDecision<?>> bridgedPending = new AtomicReference<>();
@@ -399,13 +404,73 @@ public class AgentScopeEngine implements AgentEngine {
     return new FencedAgentStateStore(agentStateStore, fence, lease, executionGuard);
   }
 
-  private ArrayList<Msg> initialInput(
-      RunInput runInput, DemandSandbox session, CapabilitySnapshot snapshot) {
+  private ArrayList<Msg> initialInput(RunInput runInput, DemandSandbox session) {
     RunLease lease = runInput.lease();
+    CapabilitySnapshot snapshot = runInput.capabilities();
     ArrayList<Msg> input = new ArrayList<>();
-    boolean restored =
-        agentStateStore.exists(lease.ownerId(), FencedAgentStateStore.checkpointId(lease));
-    if (!restored && runInput.history() != null) {
+    if (!agentStateStore.exists(lease.ownerId(), FencedAgentStateStore.checkpointId(lease))) {
+      addInitialContext(input, runInput);
+      input.addAll(outputInputs.load(lease, snapshot.inputOutputs()));
+    }
+    if (runInput.previousOutput() != null && !runInput.previousOutput().isBlank()) {
+      Msg previousOutput =
+          Msg.builder()
+              .role(MsgRole.USER)
+              .textContent(
+                  PromptContextData.render(AgentPrompt.PREVIOUS_OUTPUT, runInput.previousOutput()))
+              .build();
+      input.add(previousOutput);
+    }
+    List<MaterialView> materials = materialStore.materialViews(lease);
+    if (!materials.isEmpty()) {
+      Msg context =
+          Msg.builder()
+              .role(MsgRole.USER)
+              .textContent(PromptContextData.render(AgentPrompt.MATERIAL_CONTEXT, materials))
+              .build();
+      input.add(context);
+    }
+    if (session != null
+        && session.getInputs() != null
+        && !session.getInputs().equals(ExecutionInputs.empty())) {
+      Msg executionInputs =
+          Msg.builder()
+              .role(MsgRole.USER)
+              .textContent(
+                  PromptContextData.render(AgentPrompt.EXECUTION_INPUTS, session.getInputs()))
+              .build();
+      input.add(executionInputs);
+    }
+    List<Map<String, Object>> pinnedSkills =
+        snapshot.skills().stream()
+            .filter(FrozenSkill::pinned)
+            .map(
+                skill ->
+                    Map.<String, Object>of(
+                        "name", skill.name(), "description", skill.description()))
+            .toList();
+    if (!pinnedSkills.isEmpty()) {
+      Msg pinned =
+          Msg.builder()
+              .role(MsgRole.USER)
+              .textContent(PromptContextData.render(AgentPrompt.PINNED_SKILLS, pinnedSkills))
+              .build();
+      input.add(pinned);
+    }
+    addRequestedFiles(input, runInput.deliveryRequirements());
+    addRequestedDraft(input, snapshot.documentDraft());
+    if (runInput.initialApproach() != null) {
+      Msg approach =
+          Msg.builder().role(MsgRole.ASSISTANT).textContent(runInput.initialApproach()).build();
+      input.add(approach);
+    }
+    Msg goal = Msg.builder().role(MsgRole.USER).textContent(runInput.goal()).build();
+    input.add(goal);
+    return input;
+  }
+
+  private void addInitialContext(List<Msg> input, RunInput runInput) {
+    if (runInput.history() != null) {
       for (ConversationExchange exchange : runInput.history().exchanges()) {
         Msg question = Msg.builder().role(MsgRole.USER).textContent(exchange.question()).build();
         input.add(question);
@@ -445,63 +510,22 @@ public class AgentScopeEngine implements AgentEngine {
         input.add(facts);
       }
     }
-    if (runInput.previousOutput() != null && !runInput.previousOutput().isBlank()) {
-      Msg previousOutput =
-          Msg.builder()
-              .role(MsgRole.USER)
-              .textContent(
-                  PromptContextData.render(AgentPrompt.PREVIOUS_OUTPUT, runInput.previousOutput()))
-              .build();
-      input.add(previousOutput);
+  }
+
+  private static void addRequestedDraft(List<Msg> input, DocumentDraftRequest draft) {
+    if (draft == null) {
+      return;
     }
-    List<MaterialView> materials = materialStore.materialViews(lease);
-    if (!materials.isEmpty()) {
-      Msg context =
-          Msg.builder()
-              .role(MsgRole.USER)
-              .textContent(PromptContextData.render(AgentPrompt.MATERIAL_CONTEXT, materials))
-              .build();
-      input.add(context);
-    }
-    if (session != null
-        && session.getInputs() != null
-        && !session.getInputs().equals(ExecutionInputs.empty())) {
-      Msg executionInputs =
-          Msg.builder()
-              .role(MsgRole.USER)
-              .textContent(
-                  PromptContextData.render(AgentPrompt.EXECUTION_INPUTS, session.getInputs()))
-              .build();
-      input.add(executionInputs);
-    }
-    List<Map<String, Object>> pinnedSkills =
-        snapshot == null
-            ? List.of()
-            : snapshot.skills().stream()
-                .filter(FrozenSkill::pinned)
-                .map(
-                    skill ->
-                        Map.<String, Object>of(
-                            "name", skill.name(),
-                            "description", skill.description()))
-                .toList();
-    if (!pinnedSkills.isEmpty()) {
-      Msg pinned =
-          Msg.builder()
-              .role(MsgRole.USER)
-              .textContent(PromptContextData.render(AgentPrompt.PINNED_SKILLS, pinnedSkills))
-              .build();
-      input.add(pinned);
-    }
-    addRequestedFiles(input, runInput.deliveryRequirements());
-    if (runInput.initialApproach() != null) {
-      Msg approach =
-          Msg.builder().role(MsgRole.ASSISTANT).textContent(runInput.initialApproach()).build();
-      input.add(approach);
-    }
-    Msg goal = Msg.builder().role(MsgRole.USER).textContent(runInput.goal()).build();
-    input.add(goal);
-    return input;
+    String instruction =
+        DocumentDraftRequest.CREATE.equals(draft.kind())
+            ? "本轮需要新建文章草稿。用 prepare_document_create 构建候选稿，再用 apply_document_candidate 提交用户审阅。"
+            : "本轮需要增补已选文章 "
+                + draft.documentId()
+                + " 的 r"
+                + draft.baseRevision()
+                + "。保留原正文，用 prepare_document_edit 准备插入操作，再用 apply_document_candidate 提交用户审阅。";
+    Msg request = Msg.builder().role(MsgRole.USER).textContent(instruction).build();
+    input.add(request);
   }
 
   private static void addRequestedFiles(List<Msg> input, List<DeliveryRequirement> requirements) {

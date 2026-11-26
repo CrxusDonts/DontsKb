@@ -1,9 +1,11 @@
 package com.donts.backend.agent.application.task.dto;
 
+import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.domain.task.model.DeliveryRequirement;
+import com.donts.backend.agent.domain.task.model.OutputRef;
 import com.donts.backend.agent.domain.task.model.RequestedOutput;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.util.List;
@@ -19,7 +21,9 @@ import lombok.Builder;
  * @param initialApproach 首轮会话已形成的执行建议，可为空
  * @param goal 经规范化校验的任务目标正文
  * @param contextMaterials 准入时随任务冻结的初始材料内容列表
- * @param executionInputs 沙箱与本地上传输入文件选项
+ * @param executionInputs 沙箱输入附件
+ * @param inputOutputs 用户选中并已核验的产物版本列表
+ * @param documentDraft 用户选定的文章草稿交付
  * @param expectedSelectionRevision 调用方确认的会话模型选择修订，可为空
  * @param workflow 显式文档工作流源，普通对话任务为 null
  * @param skillIds 用户显式钉选的技能标识列表
@@ -39,6 +43,8 @@ public record EnqueueTaskCommand(
     List<RequestedOutput> requestedOutputs,
     List<MaterialContent> contextMaterials,
     ExecutionInputs executionInputs,
+    List<OutputRef> inputOutputs,
+    DocumentDraftRequest documentDraft,
     Long expectedSelectionRevision,
     DocumentWorkflowSource workflow,
     List<String> skillIds,
@@ -50,6 +56,7 @@ public record EnqueueTaskCommand(
   public EnqueueTaskCommand {
     requestedOutputs = requestedOutputs == null ? List.of() : List.copyOf(requestedOutputs);
     contextMaterials = contextMaterials == null ? List.of() : List.copyOf(contextMaterials);
+    inputOutputs = inputOutputs == null ? List.of() : List.copyOf(inputOutputs);
     executionInputs = executionInputs == null ? ExecutionInputs.empty() : executionInputs;
     skillIds = skillIds == null ? List.of() : List.copyOf(skillIds);
     initialDeliveries = initialDeliveries == null ? List.of() : List.copyOf(initialDeliveries);

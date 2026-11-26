@@ -2,6 +2,8 @@ package com.donts.backend.agent.application.sandbox;
 
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
+import com.donts.backend.agent.application.sandbox.dto.OutputImage;
+import com.donts.backend.agent.application.sandbox.dto.RasterImage;
 import com.donts.backend.agent.application.sandbox.dto.SandboxCommandView;
 import com.donts.backend.agent.application.sandbox.dto.SandboxEventKind;
 import com.donts.backend.agent.application.sandbox.dto.SandboxEventView;
@@ -45,6 +47,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jsoup.Jsoup;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 
@@ -235,11 +238,7 @@ public class WorkspaceOutputs {
             bytes,
             parentOutputId,
             uploader)
-        .orElseGet(
-            () ->
-                store
-                    .findByPath(lease.ownerId(), lease.taskId(), lease.goalRevision(), relative)
-                    .orElseThrow());
+        .orElseThrow();
   }
 
   /**
@@ -250,8 +249,7 @@ public class WorkspaceOutputs {
       return Optional.empty();
     }
     return store
-        .findById(ownerId, ref.sourceTaskId(), ref.outputId())
-        .filter(output -> output.version() == ref.version())
+        .findByVersion(ownerId, ref.sourceTaskId(), ref.outputId(), ref.version())
         .filter(output -> ref.sha256() == null || ref.sha256().equalsIgnoreCase(output.sha256()));
   }
 
@@ -260,11 +258,22 @@ public class WorkspaceOutputs {
    */
   public WorkspaceOutputPage readContent(
       String ownerId, OutputRef ref, Integer offset, Integer limit) {
+    return readContent(ownerId, ref, offset, limit, false);
+  }
+
+  /** 为模型提供有界正文摘要或完整的有界图片，HTML 只提取可读文字。 */
+  public WorkspaceOutputPage readExcerpt(String ownerId, OutputRef ref, int limit) {
+    return readContent(ownerId, ref, 0, limit, true);
+  }
+
+  private WorkspaceOutputPage readContent(
+      String ownerId, OutputRef ref, Integer offset, Integer limit, boolean excerpt) {
     WorkspaceOutputView output =
         findByRef(ownerId, ref).orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     byte[] bytes = readOwnedAssetBytes(ownerId, output);
     if (!isTextOutput(output, bytes)) {
-      String binaryNote = "该产物为二进制文件（" + output.contentType() + "），请结合路径或在沙箱中检查。";
+      RasterImage image =
+          RasterImage.supports(output.contentType()) ? RasterImage.read(bytes) : null;
       return WorkspaceOutputPage.builder()
           .output(output)
           .content("")
@@ -272,11 +281,15 @@ public class WorkspaceOutputs {
           .nextOffset(0)
           .hasMore(false)
           .binary(true)
-          .diagnostic(binaryNote)
+          .image(image == null ? null : new OutputImage(image.mime(), bytes))
+          .diagnostic(image == null ? "此文件没有可直接读取的文本或图片内容。" : null)
           .build();
     }
     // 按字符范围分页，避免截断代理对。
     String text = new String(bytes, StandardCharsets.UTF_8);
+    if (excerpt && output.contentType() != null && output.contentType().startsWith("text/html")) {
+      text = Jsoup.parse(text).body().text();
+    }
     int safeOffset = offset == null ? 0 : Math.max(0, Math.min(offset, text.length()));
     int safeLimit =
         limit == null ? DEFAULT_READ_LIMIT : Math.max(1, Math.min(limit, MAX_READ_LIMIT));
@@ -370,32 +383,55 @@ public class WorkspaceOutputs {
       byte[] bytes,
       String parentOutputId,
       AssetUploadApi uploader) {
-    // 1. 计算内容摘要并查询同路径已有版本，未变更时跳过重复上传与版本号递增。
     String sha256 = ContentDigests.sha256(bytes);
-    Optional<WorkspaceOutputView> existing =
-        store.findByPath(lease.ownerId(), lease.taskId(), lease.goalRevision(), relativePath);
-    if (existing.isPresent()
-        && existing.get().sha256().equals(sha256)
-        && (SOURCE_AUTO.equals(sourceKind)
-            || SOURCE_EXPLICIT.equals(existing.get().sourceKind()))) {
-      return Optional.empty();
-    }
+    WorkspaceOutputView observed =
+        store
+            .findByPath(lease.ownerId(), lease.taskId(), lease.goalRevision(), relativePath)
+            .filter(output -> sha256.equals(output.sha256()))
+            .orElse(null);
     String fileName =
         relativePath.contains("/")
             ? relativePath.substring(relativePath.lastIndexOf('/') + 1)
             : relativePath;
     String mediaType = WorkspaceInputNaming.mediaType(fileName);
-    String outputId =
-        existing.map(WorkspaceOutputView::id).orElseGet(() -> UUID.randomUUID().toString());
-    int nextVersion =
-        existing
-            .map(prev -> prev.sha256().equals(sha256) ? prev.version() : prev.version() + 1)
-            .orElse(1);
-    String resolvedParentId =
-        parentOutputId != null && !parentOutputId.isBlank()
-            ? parentOutputId.strip()
-            : existing.map(WorkspaceOutputView::parentOutputId).orElse(null);
-    // 2. 在数据库事务外幂等上传不可变产物字节到私有资产服务。
+    String assetId;
+    long size;
+    if (observed == null) {
+      AssetView uploaded =
+          uploadFile(lease, relativePath, fileName, mediaType, sha256, bytes, uploader);
+      assetId = uploaded.id();
+      size = uploaded.size();
+    } else {
+      assetId = observed.assetId();
+      size = observed.size();
+    }
+    String parentId =
+        parentOutputId == null || parentOutputId.isBlank() ? null : parentOutputId.strip();
+    WorkspaceOutputView candidate =
+        WorkspaceOutputView.builder()
+            .relativePath(relativePath)
+            .workspacePath(relativePath)
+            .fileName(fileName)
+            .role(role)
+            .contentType(mediaType)
+            .size(size)
+            .sha256(sha256)
+            .assetId(assetId)
+            .sourceKind(sourceKind)
+            .parentOutputId(parentId)
+            .build();
+    return fence.fenced(lease, () -> saveVersion(lease, sandboxRunId, candidate));
+  }
+
+  private AssetView uploadFile(
+      RunLease lease,
+      String relativePath,
+      String fileName,
+      String mediaType,
+      String sha256,
+      byte[] bytes,
+      AssetUploadApi uploader) {
+    // 在数据库事务外按路径和内容摘要幂等上传。
     String slotId =
         UUID.nameUUIDFromBytes(
                 (lease.taskId() + ":" + lease.goalRevision() + ":" + relativePath + ":" + sha256)
@@ -407,50 +443,50 @@ public class WorkspaceOutputs {
     TaskFilePlacement placement =
         new TaskFilePlacement(
             lease.conversationId(), lease.taskId(), TaskFileArea.OUTPUTS, slotId, relativePath);
-    AssetView uploaded =
-        uploader.uploadOnce(lease.ownerId(), operationId, placement, fileName, mediaType, bytes);
+    return uploader.uploadOnce(lease.ownerId(), operationId, placement, fileName, mediaType, bytes);
+  }
+
+  private Optional<WorkspaceOutputView> saveVersion(
+      RunLease lease, String sandboxRunId, WorkspaceOutputView candidate) {
+    // 上传期间同路径可能已被发布。持有会话锁后再决定写入版本。
+    WorkspaceOutputView current =
+        store
+            .findByPath(
+                lease.ownerId(), lease.taskId(), lease.goalRevision(), candidate.relativePath())
+            .orElse(null);
+    boolean sameContent = current != null && current.sha256().equals(candidate.sha256());
+    if (sameContent && SOURCE_AUTO.equals(candidate.sourceKind())) {
+      return Optional.empty();
+    }
+    if (sameContent && SOURCE_EXPLICIT.equals(current.sourceKind())) {
+      return Optional.of(current);
+    }
+
+    int previousVersion = current == null ? 0 : current.version();
     Instant now = clock.instant();
+    WorkspaceOutputView content = sameContent ? current : candidate;
     WorkspaceOutputView view =
-        WorkspaceOutputView.builder()
-            .id(outputId)
-            .relativePath(relativePath)
-            .workspacePath(relativePath)
-            .fileName(fileName)
-            .role(role)
-            .contentType(mediaType)
-            .size(uploaded.size())
-            .sha256(uploaded.sha256())
-            .assetId(uploaded.id())
-            .sourceKind(
-                existing
-                    .map(WorkspaceOutputView::sourceKind)
-                    .filter(SOURCE_EXPLICIT::equals)
-                    .orElse(sourceKind))
-            .createdAt(existing.map(WorkspaceOutputView::createdAt).orElse(now))
+        content.toBuilder()
+            .id(current == null ? UUID.randomUUID().toString() : current.id())
+            .role(candidate.role())
+            .sourceKind(candidate.sourceKind())
+            .createdAt(current == null ? now : current.createdAt())
             .updatedAt(now)
-            .version(nextVersion)
-            .parentOutputId(resolvedParentId)
+            .version(sameContent ? previousVersion : Math.incrementExact(previousVersion))
+            .parentOutputId(candidate.parentOutputId())
             .build();
-    // 3. 在租约围栏内同事务持久化产物记录并广播受控工作区产物事件。
-    fence.fenced(
-        lease,
-        () -> {
-          store.upsert(
-              lease.ownerId(),
-              lease.conversationId(),
-              lease.taskId(),
-              lease.goalRevision(),
-              sandboxRunId,
-              view);
-          SandboxEventView event =
-              SandboxEventView.builder()
-                  .kind(SandboxEventKind.WORKSPACE_OUTPUT)
-                  .output(view)
-                  .build();
-          history.sandboxEvent(lease, event);
-          return null;
-        });
-    return Optional.of(view);
+    WorkspaceOutputView saved =
+        store.upsert(
+            lease.ownerId(),
+            lease.conversationId(),
+            lease.taskId(),
+            lease.goalRevision(),
+            sandboxRunId,
+            view);
+    SandboxEventView event =
+        SandboxEventView.builder().kind(SandboxEventKind.WORKSPACE_OUTPUT).output(saved).build();
+    history.sandboxEvent(lease, event);
+    return Optional.of(saved);
   }
 
   private byte[] readOwnedAssetBytes(String ownerId, WorkspaceOutputView output) {

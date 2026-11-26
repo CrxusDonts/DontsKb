@@ -32,7 +32,13 @@ class CapabilityAdmissionTest {
             connections,
             mock(ObjectProvider.class));
     admission.freeze(
-        new SessionReference("owner", "session"), "task", ExecutionInputs.empty(), null, List.of());
+        new SessionReference("owner", "session"),
+        "task",
+        ExecutionInputs.empty(),
+        null,
+        List.of(),
+        List.of(),
+        null);
     verify(connections)
         .freeze(
             "owner",
@@ -69,7 +75,9 @@ class CapabilityAdmissionTest {
         "task",
         ExecutionInputs.empty(),
         "template",
-        List.of());
+        List.of(),
+        List.of(),
+        null);
     ArgumentCaptor<CapabilitySnapshot> captured = ArgumentCaptor.forClass(CapabilitySnapshot.class);
     verify(store).insert(eq("owner"), captured.capture());
     assertThat(captured.getValue().toolNames())

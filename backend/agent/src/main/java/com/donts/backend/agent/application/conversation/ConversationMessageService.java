@@ -8,6 +8,7 @@ import com.donts.backend.agent.application.conversation.dto.ConversationMessageK
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageRole;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageView;
 import com.donts.backend.agent.application.conversation.dto.ConversationTurnJob;
+import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest;
 import com.donts.backend.agent.application.conversation.dto.MessageAcceptedView;
 import com.donts.backend.agent.application.conversation.dto.PostMessageCommand;
 import com.donts.backend.agent.application.conversation.dto.PostMessageResolution;
@@ -18,6 +19,8 @@ import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.sandbox.SandboxAdmissions;
+import com.donts.backend.agent.application.sandbox.WorkspaceOutputs;
+import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowAdmission;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowSource;
 import com.donts.backend.agent.application.task.dto.EnqueueTaskCommand;
@@ -25,6 +28,7 @@ import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.domain.task.model.CaptureRef;
 import com.donts.backend.agent.domain.task.model.DocumentRef;
+import com.donts.backend.agent.domain.task.model.OutputRef;
 import com.donts.backend.agent.domain.task.model.WorkRef;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -33,6 +37,7 @@ import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -81,6 +86,9 @@ public class ConversationMessageService {
 
   /** 沙箱执行输入准入校验服务。 */
   private final SandboxAdmissions sandboxes;
+
+  /** 解析已核验会话引用对应的原始资产。 */
+  private final WorkspaceOutputs workspaceOutputs;
 
   /** 编程式事务模板，确保准备阶段与原子提交阶段边界清晰。 */
   private final TransactionTemplate transactions;
@@ -477,7 +485,9 @@ public class ConversationMessageService {
                   .requestedOutputs(
                       req.turn() == null ? List.of() : req.turn().decision().outputs())
                   .contextMaterials(prepared.materials())
-                  .executionInputs(req.executionInputs())
+                  .executionInputs(prepared.executionInputs())
+                  .inputOutputs(prepared.inputOutputs())
+                  .documentDraft(req.documentDraft())
                   .expectedSelectionRevision(
                       req.pendingMessageId() != null
                           ? null
@@ -490,7 +500,7 @@ public class ConversationMessageService {
                   .parentTaskId(plan.parentTaskId())
                   .sourceRef(prepared.sourceRef())
                   .reworkOfTaskId(plan.reworkOfTaskId())
-                  .initialDeliveries(List.of())
+                  .initialDeliveries(DocumentDraftRequest.deliveries(req.documentDraft(), 1))
                   .build();
           ConversationMessageView reply =
               appendRequestedStatus(session.ownerId(), userMsg, progress);
@@ -510,9 +520,14 @@ public class ConversationMessageService {
     if (req.workflow() != null) {
       DocumentWorkflowAdmission frozen = materials.freezeWorkflow(ownerId, req.workflow());
       return new PreparedNewTask(
-          req.content(), List.of(frozen.material()), frozen.source(), null, List.of());
+          req.content(),
+          List.of(frozen.material()),
+          frozen.source(),
+          null,
+          List.of(),
+          ExecutionInputs.empty(),
+          List.of());
     }
-    sandboxes.validate(ownerId, req.executionInputs());
     List<WorkRefSummary> toIndex = new ArrayList<>();
     Map<String, WorkRef> freezeSources = new LinkedHashMap<>();
     WorkRefSummary sourceRef = resolvedSourceRef;
@@ -530,6 +545,30 @@ public class ConversationMessageService {
       toIndex.add(verified);
       collectFreezableSource(freezeSources, verified.ref());
     }
+    DocumentRef targetDocument = req.documentDraft() == null ? null : req.documentDraft().target();
+    if (targetDocument != null) {
+      WorkRefSummary target = referenceService.verifyDraftTarget(ownerId, targetDocument);
+      toIndex.add(target);
+      collectFreezableSource(freezeSources, target.ref());
+    }
+    List<OutputRef> inputOutputs =
+        toIndex.stream()
+            .map(WorkRefSummary::ref)
+            .filter(OutputRef.class::isInstance)
+            .map(OutputRef.class::cast)
+            .distinct()
+            .toList();
+    LinkedHashSet<String> inputAssetIds =
+        new LinkedHashSet<>(req.executionInputs().inputAssetIds());
+    for (OutputRef ref : inputOutputs) {
+      inputAssetIds.add(
+          workspaceOutputs
+              .findByRef(ownerId, ref)
+              .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND))
+              .assetId());
+    }
+    ExecutionInputs executionInputs = new ExecutionInputs(List.copyOf(inputAssetIds));
+    sandboxes.validate(ownerId, executionInputs);
     if (freezeSources.size() > MAX_FROZEN_MATERIALS) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
@@ -538,7 +577,8 @@ public class ConversationMessageService {
             .map(ref -> materials.freezeReference(ownerId, ref))
             .toList();
     String effectiveGoal = composeEffectiveGoal(req.content(), sourceRef);
-    return new PreparedNewTask(effectiveGoal, frozenMaterials, null, sourceRef, toIndex);
+    return new PreparedNewTask(
+        effectiveGoal, frozenMaterials, null, sourceRef, toIndex, executionInputs, inputOutputs);
   }
 
   private static void collectFreezableSource(Map<String, WorkRef> sources, WorkRef ref) {
@@ -575,6 +615,11 @@ public class ConversationMessageService {
       Long targetGoalRevision,
       String linkedTaskId) {
     List<WorkRef> refs = new ArrayList<>(req.contextRefs());
+    if (req.documentDraft() != null
+        && req.documentDraft().target() != null
+        && !refs.contains(req.documentDraft().target())) {
+      refs.add(req.documentDraft().target());
+    }
     if (req.targetRef() != null) {
       refs.addFirst(req.targetRef());
     }
@@ -717,11 +762,15 @@ public class ConversationMessageService {
    * @param workflowSource 显式工作流源
    * @param sourceRef 核验后的来源对象引用摘要
    * @param referencesToIndex 事务内一并登记到会话引用索引的摘要列表
+   * @param executionInputs 已验证的工作区输入附件
+   * @param inputOutputs 本轮选中的精确产物版本
    */
   private record PreparedNewTask(
       String effectiveGoal,
       List<MaterialContent> materials,
       DocumentWorkflowSource workflowSource,
       WorkRefSummary sourceRef,
-      List<WorkRefSummary> referencesToIndex) {}
+      List<WorkRefSummary> referencesToIndex,
+      ExecutionInputs executionInputs,
+      List<OutputRef> inputOutputs) {}
 }

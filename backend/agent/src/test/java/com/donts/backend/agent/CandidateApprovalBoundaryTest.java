@@ -62,7 +62,8 @@ class CandidateApprovalBoundaryTest {
           edits,
           approvals,
           mock(com.donts.backend.agent.application.content.artifact.DocumentArtifacts.class),
-          tasks);
+          tasks,
+          mock(com.donts.backend.agent.application.capability.port.CapabilityStore.class));
   final RunLease lease = RunLease.builder().ownerId("owner").taskId("task").goalRevision(1).build();
 
   @BeforeEach

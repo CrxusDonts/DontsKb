@@ -1,5 +1,6 @@
 package com.donts.backend.agent.application.sandbox.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Builder;
 
 /**
@@ -11,6 +12,7 @@ import lombok.Builder;
  * @param nextOffset 下一页起始字符偏移
  * @param hasMore 是否仍有未读后续字符
  * @param binary 是否为非文本二进制产物
+ * @param image 有界图片内容，仅供模型适配器读取
  * @param diagnostic 脱敏诊断说明（如二进制提示或摘要提示），正常读取时可为空
  */
 @Builder(toBuilder = true)
@@ -21,4 +23,5 @@ public record WorkspaceOutputPage(
     int nextOffset,
     boolean hasMore,
     boolean binary,
-    String diagnostic) {}
+    String diagnostic,
+    @JsonIgnore OutputImage image) {}

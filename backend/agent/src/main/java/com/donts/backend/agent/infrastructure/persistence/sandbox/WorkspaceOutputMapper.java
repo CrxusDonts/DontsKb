@@ -1,10 +1,9 @@
 package com.donts.backend.agent.infrastructure.persistence.sandbox;
 
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceOutputView;
-import java.time.Instant;
 import java.util.List;
-import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Select;
 
 /**
@@ -46,44 +45,55 @@ public interface WorkspaceOutputMapper {
           + "WHERE owner_id=#{ownerId} AND task_id=#{taskId} AND id=#{outputId}")
   WorkspaceOutputView findByTaskAndId(String ownerId, String taskId, String outputId);
 
-  @Insert(
-      "INSERT INTO agent_workspace_outputs("
-          + "id, owner_id, conversation_id, task_id, goal_revision, sandbox_run_id, "
-          + "relative_path, workspace_path, role, file_name, content_type, size, sha256, asset_id, source_kind, version, parent_output_id, created_at, updated_at"
-          + ") VALUES("
-          + "#{id}, #{ownerId}, #{conversationId}, #{taskId}, #{goalRevision}, #{sandboxRunId}, "
-          + "#{relativePath}, #{workspacePath}, #{role}, #{fileName}, #{contentType}, #{size}, #{sha256}, #{assetId}, #{sourceKind}, #{version}, #{parentOutputId}, #{createdAt}, #{updatedAt}"
-          + ") ON CONFLICT (task_id, goal_revision, relative_path) DO UPDATE SET "
-          + "sandbox_run_id=EXCLUDED.sandbox_run_id, "
-          + "role=CASE WHEN agent_workspace_outputs.source_kind='explicit' AND EXCLUDED.source_kind='auto_scan' THEN agent_workspace_outputs.role ELSE EXCLUDED.role END, "
-          + "file_name=EXCLUDED.file_name, "
-          + "content_type=EXCLUDED.content_type, "
-          + "size=EXCLUDED.size, "
-          + "sha256=EXCLUDED.sha256, "
-          + "asset_id=EXCLUDED.asset_id, "
-          + "source_kind=CASE WHEN agent_workspace_outputs.source_kind='explicit' THEN 'explicit' ELSE EXCLUDED.source_kind END, "
-          + "version=GREATEST(agent_workspace_outputs.version, EXCLUDED.version), "
-          + "parent_output_id=COALESCE(EXCLUDED.parent_output_id, agent_workspace_outputs.parent_output_id), "
-          + "updated_at=EXCLUDED.updated_at "
-          + "WHERE agent_workspace_outputs.owner_id=EXCLUDED.owner_id")
-  void upsert(
-      String id,
+  @Select(
+      """
+      SELECT v.output_id AS id, v.relative_path, v.workspace_path, v.file_name, v.role, v.content_type,
+        v.size, v.sha256, v.asset_id, v.source_kind, v.version, v.parent_output_id, v.created_at, v.updated_at
+      FROM agent_workspace_output_versions v
+      JOIN agent_workspace_outputs h ON h.id = v.output_id AND h.owner_id = v.owner_id
+      WHERE h.owner_id = #{ownerId} AND h.task_id = #{taskId} AND h.id = #{outputId}
+        AND v.version = #{version}
+      """)
+  WorkspaceOutputView findByVersion(String ownerId, String taskId, String outputId, int version);
+
+  @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
+  @Select(
+      affectData = true,
+      value =
+          """
+          INSERT INTO agent_workspace_outputs AS head (
+            id, owner_id, conversation_id, task_id, goal_revision, sandbox_run_id,
+            relative_path, workspace_path, role, file_name, content_type, size, sha256, asset_id,
+            source_kind, version, parent_output_id, created_at, updated_at
+          ) VALUES (
+            #{output.id}, #{ownerId}, #{conversationId}, #{taskId}, #{goalRevision}, #{sandboxRunId},
+            #{output.relativePath}, #{output.workspacePath}, #{output.role}, #{output.fileName},
+            #{output.contentType}, #{output.size}, #{output.sha256}, #{output.assetId},
+            #{output.sourceKind}, #{output.version}, #{output.parentOutputId}, #{output.createdAt},
+            #{output.updatedAt}
+          ) ON CONFLICT (task_id, goal_revision, relative_path) DO UPDATE SET
+            sandbox_run_id = EXCLUDED.sandbox_run_id,
+            role = CASE WHEN head.source_kind = 'explicit' AND EXCLUDED.source_kind = 'auto_scan'
+              THEN head.role ELSE EXCLUDED.role END,
+            file_name = EXCLUDED.file_name,
+            content_type = EXCLUDED.content_type,
+            size = EXCLUDED.size,
+            sha256 = EXCLUDED.sha256,
+            asset_id = EXCLUDED.asset_id,
+            source_kind = CASE WHEN head.source_kind = 'explicit' THEN 'explicit'
+              ELSE EXCLUDED.source_kind END,
+            version = EXCLUDED.version,
+            parent_output_id = COALESCE(EXCLUDED.parent_output_id, head.parent_output_id),
+            updated_at = EXCLUDED.updated_at
+          WHERE head.owner_id = EXCLUDED.owner_id
+          RETURNING
+          """
+              + COLUMNS)
+  WorkspaceOutputView upsert(
       String ownerId,
       String conversationId,
       String taskId,
       long goalRevision,
       String sandboxRunId,
-      String relativePath,
-      String workspacePath,
-      String role,
-      String fileName,
-      String contentType,
-      long size,
-      String sha256,
-      String assetId,
-      String sourceKind,
-      int version,
-      String parentOutputId,
-      Instant createdAt,
-      Instant updatedAt);
+      WorkspaceOutputView output);
 }

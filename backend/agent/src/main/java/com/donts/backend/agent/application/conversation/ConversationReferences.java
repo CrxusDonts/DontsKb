@@ -142,8 +142,10 @@ public class ConversationReferences {
   }
 
   private WorkRefSummary summarizeDocument(String ownerId, DocumentRef ref) {
-    KnowledgeApi.DocumentRevisionSnapshot snapshot =
-        knowledge.readRevision(ownerId, ref.documentId(), ref.revision());
+    return documentSummary(knowledge.readRevision(ownerId, ref.documentId(), ref.revision()));
+  }
+
+  private static WorkRefSummary documentSummary(KnowledgeApi.DocumentRevisionSnapshot snapshot) {
     DocumentRef canonical = new DocumentRef(snapshot.id(), snapshot.revision());
     return WorkRefSummary.builder()
         .ref(canonical)
@@ -166,12 +168,24 @@ public class ConversationReferences {
         .build();
   }
 
+  private WorkspaceOutputView requireOutput(String ownerId, OutputRef ref) {
+    return workspaceOutputs
+        .findByRef(ownerId, ref)
+        .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+  }
+
+  WorkRefSummary verifyDraftTarget(String ownerId, DocumentRef target) {
+    KnowledgeApi.DocumentRevisionSnapshot current =
+        knowledge.readRevision(ownerId, target.documentId(), 0);
+    if (current.revision() != target.revision()) {
+      throw new BusinessException(ErrorCode.DOCUMENT_REVISION_CONFLICT);
+    }
+    return documentSummary(current);
+  }
+
   private WorkRefSummary summarizeOutput(String ownerId, String conversationId, OutputRef ref) {
     TaskView task = requireConversationTask(ownerId, conversationId, ref.sourceTaskId());
-    WorkspaceOutputView output =
-        workspaceOutputs
-            .findByRef(ownerId, ref)
-            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    WorkspaceOutputView output = requireOutput(ownerId, ref);
     int effectiveVersion = Math.max(1, output.version());
     OutputRef canonical =
         new OutputRef(

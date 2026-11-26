@@ -94,7 +94,8 @@ class CandidateHarnessTest {
             mock(KnowledgeEditApi.class),
             approvals,
             mock(com.donts.backend.agent.application.content.artifact.DocumentArtifacts.class),
-            fence);
+            fence,
+            mock(com.donts.backend.agent.application.capability.port.CapabilityStore.class));
     DocumentReadTools readTools =
         new DocumentReadTools(candidates, knowledge, fence, Schedulers.immediate(), null);
     RunLease lease =

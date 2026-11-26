@@ -9,7 +9,7 @@ import java.util.Optional;
  */
 public interface WorkspaceOutputStore {
   /**
-   * 列出指定任务与目标修订下的全部工作区产物。
+   * 列出指定任务和目标修订下各路径的最新产物。
    *
    * @param ownerId 可信账号标识
    * @param taskId 任务标识
@@ -31,7 +31,7 @@ public interface WorkspaceOutputStore {
       String ownerId, String taskId, long goalRevision, String relativePath);
 
   /**
-   * 按账号归属与产物稳定标识查找工作区产物（用于跨任务打开引用与恢复至沙箱）。
+   * 按账号归属与产物稳定标识查找最新工作区产物。
    *
    * @param ownerId 可信账号标识
    * @param outputId 产物记录标识
@@ -40,7 +40,7 @@ public interface WorkspaceOutputStore {
   Optional<WorkspaceOutputView> findById(String ownerId, String outputId);
 
   /**
-   * 按账号归属、来源任务与产物稳定标识跨目标修订查找工作区产物。
+   * 按账号归属、来源任务与稳定标识查找最新工作区产物。
    *
    * @param ownerId 可信账号标识
    * @param taskId 来源任务标识
@@ -50,7 +50,19 @@ public interface WorkspaceOutputStore {
   Optional<WorkspaceOutputView> findById(String ownerId, String taskId, String outputId);
 
   /**
-   * 幂等写入或按版本号更新工作区产物元数据。
+   * 按账号和来源任务读取产物的指定版本。
+   *
+   * @param ownerId 可信账号标识
+   * @param taskId 来源任务标识
+   * @param outputId 产物记录标识
+   * @param version 产物版本号
+   * @return 指定版本的不可变快照
+   */
+  Optional<WorkspaceOutputView> findByVersion(
+      String ownerId, String taskId, String outputId, int version);
+
+  /**
+   * 在租约围栏内更新当前产物，并为新增的版本保存不可变快照。
    *
    * @param ownerId 可信账号标识
    * @param conversationId 所属会话标识
@@ -58,8 +70,9 @@ public interface WorkspaceOutputStore {
    * @param goalRevision 目标修订号
    * @param sandboxRunId 产出该版本的沙箱运行标识
    * @param output 版本化产物视图
+   * @return 实际写入的当前产物
    */
-  void upsert(
+  WorkspaceOutputView upsert(
       String ownerId,
       String conversationId,
       String taskId,

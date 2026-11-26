@@ -1,6 +1,8 @@
 package com.donts.backend.agent.application.capability.port;
 
+import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
+import com.donts.backend.agent.domain.task.model.OutputRef;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.util.List;
 
@@ -16,7 +18,7 @@ public interface TaskCapabilityAdmission {
    */
   default void freeze(
       SessionReference session, String taskId, ExecutionInputs inputs, String template) {
-    freeze(session, taskId, inputs, template, List.of());
+    freeze(session, taskId, inputs, template, List.of(), List.of(), null);
   }
 
   /**
@@ -27,13 +29,17 @@ public interface TaskCapabilityAdmission {
    * @param inputs 冻结的执行输入与附件清单
    * @param template 沙箱模板标识
    * @param requestedSkillIds 用户显式置顶的技能标识列表
+   * @param inputOutputs 用户选中的精确产物版本
+   * @param documentDraft 用户明确指定的文章草稿交付
    */
   void freeze(
       SessionReference session,
       String taskId,
       ExecutionInputs inputs,
       String template,
-      List<String> requestedSkillIds);
+      List<String> requestedSkillIds,
+      List<OutputRef> inputOutputs,
+      DocumentDraftRequest documentDraft);
 
   /**
    * 返回任务准入时显式指定的技能标识（按字典序排序），用于幂等操作核对。

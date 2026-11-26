@@ -271,7 +271,8 @@ class UnifiedHarnessTest {
         new UserInputTools(
             mock(ApprovalService.class), mock(ApprovalStore.class), Schedulers.immediate()),
         dispatcher,
-        bridge);
+        bridge,
+        mock(com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages.class));
   }
 
   Toolkit toolkit() {

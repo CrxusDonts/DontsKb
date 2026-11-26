@@ -113,7 +113,8 @@ class CandidateEngineTest {
             mock(KnowledgeEditApi.class),
             approvals,
             mock(com.donts.backend.agent.application.content.artifact.DocumentArtifacts.class),
-            fence);
+            fence,
+            mock(com.donts.backend.agent.application.capability.port.CapabilityStore.class));
     var readTools =
         new DocumentReadTools(candidates, knowledge, fence, Schedulers.immediate(), null);
     var rows = new java.util.HashMap<String, ModelReference>();
@@ -367,7 +368,8 @@ class CandidateEngineTest {
             null,
             null,
             dispatcher,
-            new AgentScopeToolBridge(dispatcher, Schedulers.immediate()));
+            new AgentScopeToolBridge(dispatcher, Schedulers.immediate()),
+            mock(com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages.class));
     if ("cancel".equals(invalidMode)) {
       assertThatThrownBy(
               () ->

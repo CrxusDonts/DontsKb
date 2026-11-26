@@ -91,7 +91,8 @@ class SandboxEngineAdmissionTest {
         null,
         null,
         dispatcher,
-        bridge);
+        bridge,
+        mock(com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages.class));
   }
 
   @Test

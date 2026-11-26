@@ -1,6 +1,8 @@
 package com.donts.backend.agent.application.conversation.dto;
 
+import com.donts.backend.agent.application.sandbox.dto.OutputImage;
 import com.donts.backend.agent.domain.task.model.WorkRef;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Builder;
 
 /**
@@ -16,6 +18,7 @@ import lombok.Builder;
  * @param nextOffset 下一页起始字符偏移（无更多页时等于本次读尾偏移）
  * @param hasMore 是否仍有未读后续页
  * @param stale 对象相比引用记录版本是否已更新、过期或不可访问
+ * @param image 校验通过的图片内容，供模型适配器附在文本结果后
  * @param diagnostic 过期、二进制、删除或建议下一步动作的结构化中文说明，正常时为 null
  */
 @Builder(toBuilder = true)
@@ -30,4 +33,5 @@ public record OpenReferenceResult(
     int nextOffset,
     boolean hasMore,
     boolean stale,
-    String diagnostic) {}
+    String diagnostic,
+    @JsonIgnore OutputImage image) {}

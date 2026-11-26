@@ -213,7 +213,10 @@ class AgentWorkerReactorCancellationTest {
                 null,
                 null,
                 CurrentEngineFixtures.emptyDispatcher(),
-                CurrentEngineFixtures.emptyBridge());
+                CurrentEngineFixtures.emptyBridge(),
+                mock(
+                    com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages
+                        .class));
         var delivery = mock(TaskDelivery.class);
         when(delivery.ensureRequirements(any())).thenReturn(List.of());
         @SuppressWarnings("unchecked")

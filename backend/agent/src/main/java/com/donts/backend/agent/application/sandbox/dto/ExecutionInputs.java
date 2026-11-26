@@ -26,9 +26,6 @@ public record ExecutionInputs(List<String> inputAssetIds) {
     } catch (RuntimeException invalid) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    if (inputAssetIds.size() > 5) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
   }
 
   public static ExecutionInputs empty() {

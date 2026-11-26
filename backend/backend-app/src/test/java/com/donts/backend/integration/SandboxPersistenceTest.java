@@ -2,7 +2,9 @@ package com.donts.backend.integration;
 
 import static org.assertj.core.api.Assertions.*;
 
+import com.donts.backend.agent.application.sandbox.WorkspaceOutputs;
 import com.donts.backend.agent.application.sandbox.dto.*;
+import com.donts.backend.agent.domain.task.model.OutputRef;
 import com.donts.backend.agent.infrastructure.persistence.sandbox.*;
 import java.sql.*;
 import java.time.Instant;
@@ -314,6 +316,7 @@ class SandboxPersistenceTest {
     String run = UUID.randomUUID().toString();
     String asset1 = UUID.randomUUID().toString();
     String asset2 = UUID.randomUUID().toString();
+    String asset3 = UUID.randomUUID().toString();
     try (var c = source.getConnection();
         var s = c.createStatement()) {
       s.execute(
@@ -371,6 +374,14 @@ class SandboxPersistenceTest {
               + owner
               + "/v6/main.py','main.py','text/x-python',64,'"
               + "b".repeat(64)
+              + "','stored',now()),('"
+              + asset3
+              + "','"
+              + owner
+              + "','agent/"
+              + owner
+              + "/v6/revised/chart.png','chart.png','image/png',256,'"
+              + "c".repeat(64)
               + "','stored',now())");
     }
     var config =
@@ -546,6 +557,45 @@ class SandboxPersistenceTest {
       assertThat(listed.get(1).relativePath()).isEqualTo("main.py");
       assertThat(outputs.list(other, task, 1)).isEmpty();
       assertThat(outputs.findByPath(owner, task, 1, "outputs/chart.png")).isPresent();
+
+      var revisedChart =
+          chartOut.toBuilder()
+              .assetId(asset3)
+              .sha256("c".repeat(64))
+              .size(256)
+              .version(2)
+              .updatedAt(now.plusSeconds(2))
+              .build();
+      assertThat(outputs.upsert(owner, conv, task, 1, sandbox.id(), revisedChart))
+          .isEqualTo(revisedChart);
+      var workspace = new WorkspaceOutputs(outputs, sandboxes, null, null, null, null, null, null);
+      var originalRef =
+          new OutputRef(task, chartOut.id(), 1, chartOut.sha256(), chartOut.relativePath());
+      assertThat(workspace.findByRef(owner, originalRef)).contains(chartOut);
+      assertThat(workspace.findByRef(other, originalRef)).isEmpty();
+      assertThat(workspace.findByRef(owner, new OutputRef(other, chartOut.id(), 1, null, null)))
+          .isEmpty();
+      assertThat(
+              workspace.findByRef(
+                  owner, new OutputRef(task, chartOut.id(), 1, revisedChart.sha256(), null)))
+          .isEmpty();
+      assertThat(outputs.list(owner, task, 1)).containsExactly(revisedChart, scriptOut);
+
+      var staleChart = chartOut.toBuilder().version(2).updatedAt(now.plusSeconds(3)).build();
+      assertThatThrownBy(() -> outputs.upsert(owner, conv, task, 1, sandbox.id(), staleChart))
+          .rootCause()
+          .isInstanceOfSatisfying(
+              SQLException.class, error -> assertThat(error.getSQLState()).isEqualTo("23514"));
+      assertThat(outputs.findByPath(owner, task, 1, revisedChart.relativePath()))
+          .contains(revisedChart);
+      try (var check = source.getConnection();
+          var delete = check.prepareStatement("DELETE FROM assets WHERE id = ? AND owner_id = ?")) {
+        delete.setString(1, asset1);
+        delete.setString(2, owner);
+        assertThatThrownBy(delete::executeUpdate)
+            .isInstanceOfSatisfying(
+                SQLException.class, error -> assertThat(error.getSQLState()).isEqualTo("23503"));
+      }
 
       var taskRow = taskMapper.task(owner, task);
       var outputEvent =

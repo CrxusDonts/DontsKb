@@ -18,6 +18,9 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class SandboxAdmissions implements SandboxTemplateResolver {
+  /** 五个上传附件、十个上下文引用和一个修改目标。 */
+  private static final int MAX_TASK_FILES = 16;
+
   /**
    * 附件公开边界。
    */
@@ -29,6 +32,9 @@ public class SandboxAdmissions implements SandboxTemplateResolver {
   private final SandboxAvailability availability;
 
   public void validate(String owner, ExecutionInputs options) {
+    if (options.inputAssetIds().size() > MAX_TASK_FILES) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
     AssetApi api = assets.getIfAvailable();
     if (api == null && !options.inputAssetIds().isEmpty()) {
       throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);

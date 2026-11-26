@@ -88,7 +88,7 @@ public class TaskModelSelections implements SessionModelAdmission {
     ModelView model = profiles.resolveForDispatch(lease.ownerId(), selected.selection());
     if (hasImages
         && !Boolean.TRUE.equals(profiles.supportsVision(lease.ownerId(), selected.selection()))) {
-      throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
+      throw new BusinessException(ErrorCode.AGENT_VISION_REQUIRED);
     }
     ModelExecutionOptions options =
         profiles.optionsForDispatch(lease.ownerId(), selected.selection());

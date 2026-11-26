@@ -5,6 +5,7 @@ import com.donts.backend.agent.application.capability.port.CapabilityStore;
 import com.donts.backend.agent.application.capability.port.TaskCapabilityAdmission;
 import com.donts.backend.agent.application.conversation.dto.ConversationContextSnapshot;
 import com.donts.backend.agent.application.conversation.dto.ConversationEventKind;
+import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest;
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
 import com.donts.backend.agent.application.conversation.dto.FrozenConversationContext;
 import com.donts.backend.agent.application.conversation.dto.VisibleWorkRef;
@@ -413,7 +414,12 @@ public class MybatisTaskStore implements TaskStore {
           previous.id(),
           next.goalRevision(),
           next.goal(),
-          List.of(),
+          DocumentDraftRequest.deliveries(
+              capabilityStore
+                  .find(previous.ownerId(), previous.id())
+                  .map(CapabilitySnapshot::documentDraft)
+                  .orElse(null),
+              next.goalRevision()),
           requestedOutputs);
     }
     upsertTaskReference(
@@ -867,7 +873,14 @@ public class MybatisTaskStore implements TaskStore {
     String template = sandboxAdmissions.template(session.ownerId(), taskId, options);
     sandboxes.admit(session.ownerId(), taskId, options, template);
     connections.freeze(session.ownerId(), taskId, session.digest());
-    capabilityAdmission.freeze(session, taskId, options, template, command.skillIds());
+    capabilityAdmission.freeze(
+        session,
+        taskId,
+        options,
+        template,
+        command.skillIds(),
+        command.inputOutputs(),
+        command.documentDraft());
   }
 
   private void persistInitialMaterials(

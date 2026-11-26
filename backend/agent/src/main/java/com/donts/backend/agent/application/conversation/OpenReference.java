@@ -272,6 +272,7 @@ public class OpenReference {
           .nextOffset(page.nextOffset())
           .hasMore(page.hasMore())
           .stale(false)
+          .image(page.image())
           .diagnostic(page.diagnostic())
           .build();
     } catch (BusinessException failure) {

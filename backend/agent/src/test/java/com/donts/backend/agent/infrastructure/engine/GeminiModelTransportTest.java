@@ -173,7 +173,10 @@ class GeminiModelTransportTest {
           ToolResultBlock.builder()
               .id(call.getId())
               .name(call.getName())
-              .output(TextBlock.builder().text("sunny").build())
+              .output(
+                  List.of(
+                      TextBlock.builder().text("sunny").build(),
+                      new ImageBlock(new Base64Source("image/png", "cmVzdWx0LWltYWdl"))))
               .build();
       var history =
           List.of(
@@ -183,7 +186,9 @@ class GeminiModelTransportTest {
       model.stream(history, List.of(tool), null).collectList().block(Duration.ofSeconds(10));
       assertThat(requests).hasSize(2);
       assertThat(requests.getFirst()).contains("inlineData", "image/png", "aW1hZ2U=");
-      assertThat(requests.get(1)).contains("c2lnbmF0dXJl", "functionResponse");
+      assertThat(requests.get(1))
+          .contains("c2lnbmF0dXJl", "functionResponse", "inlineData", "cmVzdWx0LWltYWdl")
+          .doesNotContain("can be found at:");
     } finally {
       server.stop(0);
     }
@@ -191,7 +196,7 @@ class GeminiModelTransportTest {
 
   @Test
   @EnabledIfEnvironmentVariable(named = "RUN_GEMINI_REAL_TEST", matches = "true")
-  void realForcedToolCallThroughProxy() {
+  void realForcedToolCallThroughProxy() throws Exception {
     var proxy =
         new OutboundProxyConfig(
             System.getenv("OUTBOUND_PROXY_URL"), System.getenv("PROXY_AUTH_TOKEN"));
@@ -206,21 +211,20 @@ class GeminiModelTransportTest {
             owner -> Optional.of(proxy));
     var tool =
         ToolSchema.builder()
-            .name("lookup_weather")
-            .description("Look up weather")
-            .parameters(
-                Map.of(
-                    "type",
-                    "object",
-                    "properties",
-                    Map.of("city", Map.of("type", "string")),
-                    "required",
-                    List.of("city")))
+            .name("read_chart")
+            .description("Read the test chart")
+            .parameters(Map.of("type", "object", "properties", Map.of()))
             .build();
     var options =
-        GenerateOptions.builder().toolChoice(new ToolChoice.Specific("lookup_weather")).build();
+        GenerateOptions.builder().toolChoice(new ToolChoice.Specific("read_chart")).build();
+    Msg question =
+        Msg.builder()
+            .role(MsgRole.USER)
+            .textContent(
+                "Call read_chart to obtain an image. Then answer only the English name of the color you see. The chart is a single solid color.")
+            .build();
     var results =
-        model.stream(List.of(user()), List.of(tool), options)
+        model.stream(List.of(question), List.of(tool), options)
             .collectList()
             .block(Duration.ofSeconds(100));
     assertThat(results).isNotNull();
@@ -232,26 +236,38 @@ class GeminiModelTransportTest {
             .toList();
     assertThat(calls).isNotEmpty();
     var call = calls.getLast();
+    var bitmap =
+        new java.awt.image.BufferedImage(40, 40, java.awt.image.BufferedImage.TYPE_INT_RGB);
+    var paint = bitmap.createGraphics();
+    try {
+      paint.setColor(java.awt.Color.RED);
+      paint.fillRect(0, 0, 40, 40);
+    } finally {
+      paint.dispose();
+    }
+    var bytes = new java.io.ByteArrayOutputStream();
+    assertThat(javax.imageio.ImageIO.write(bitmap, "png", bytes)).isTrue();
+    var image =
+        new ImageBlock(
+            new Base64Source("image/png", Base64.getEncoder().encodeToString(bytes.toByteArray())));
     var response =
-        ToolResultBlock.builder()
-            .id(call.getId())
-            .name(call.getName())
-            .output(TextBlock.builder().text("sunny, 20 C").build())
-            .build();
+        ToolResultBlock.builder().id(call.getId()).name(call.getName()).output(image).build();
     var history =
         List.of(
-            user(),
+            question,
             Msg.builder().role(MsgRole.ASSISTANT).content(call).build(),
             Msg.builder().role(MsgRole.TOOL).content(response).build());
     var second =
         model.stream(history, List.of(tool), null).collectList().block(Duration.ofSeconds(100));
     assertThat(second).isNotNull();
-    assertThat(
-            second.stream()
-                .flatMap(r -> r.getContent().stream())
-                .filter(TextBlock.class::isInstance)
-                .toList())
-        .isNotEmpty();
+    String answer =
+        second.stream()
+            .flatMap(r -> r.getContent().stream())
+            .filter(TextBlock.class::isInstance)
+            .map(TextBlock.class::cast)
+            .map(TextBlock::getText)
+            .collect(java.util.stream.Collectors.joining());
+    assertThat(answer.strip()).matches("(?i)red[.!]?");
   }
 
   @Test

@@ -4,6 +4,7 @@ import com.donts.backend.agent.application.capability.dto.FrozenMcpScope;
 import com.donts.backend.agent.application.capability.port.CapabilityStore;
 import com.donts.backend.agent.application.capability.port.TaskCapabilityAdmission;
 import com.donts.backend.agent.application.content.artifact.dto.ArtifactKind;
+import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest;
 import com.donts.backend.agent.application.mcp.dto.McpGrantScope;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.sandbox.port.SandboxAvailability;
@@ -15,6 +16,7 @@ import com.donts.backend.agent.application.skill.dto.FrozenSkill;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
+import com.donts.backend.agent.domain.task.model.OutputRef;
 import com.donts.backend.asset.api.AssetUploadApi;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.util.HashSet;
@@ -53,7 +55,9 @@ public class CapabilityAdmission implements TaskCapabilityAdmission {
       String taskId,
       ExecutionInputs inputs,
       String template,
-      List<String> requestedSkillIds) {
+      List<String> requestedSkillIds,
+      List<OutputRef> inputOutputs,
+      DocumentDraftRequest documentDraft) {
     // 1. 冻结当前会话已授权的 MCP 范围、E2B/Tavily 连接与可用技能版本，不包含任何凭据。
     List<FrozenMcpScope> scopes = store.frozenScopes(session.ownerId(), taskId, session.digest());
     Optional<ToolServiceConnection> e2b =
@@ -83,6 +87,8 @@ public class CapabilityAdmission implements TaskCapabilityAdmission {
             .skills(frozenSkills)
             .sandboxEnabled(sandboxEnabled)
             .executionInputs(inputs)
+            .inputOutputs(inputOutputs)
+            .documentDraft(documentDraft)
             .build();
     store.insert(session.ownerId(), snapshot);
   }

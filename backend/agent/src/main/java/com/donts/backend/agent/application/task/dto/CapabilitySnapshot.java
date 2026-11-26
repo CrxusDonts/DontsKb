@@ -1,8 +1,10 @@
 package com.donts.backend.agent.application.task.dto;
 
+import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest;
 import com.donts.backend.agent.application.mcp.dto.McpScope;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.skill.dto.FrozenSkill;
+import com.donts.backend.agent.domain.task.model.OutputRef;
 import java.util.List;
 import java.util.Set;
 import lombok.Builder;
@@ -20,6 +22,8 @@ import lombok.Builder;
  * @param skills 冻结的可用 Agent Skills 清单
  * @param sandboxEnabled 是否具备沙箱执行能力
  * @param executionInputs 冻结的执行输入与附件清单
+ * @param inputOutputs 用户选中的产物版本，供模型在任务开始时读取
+ * @param documentDraft 用户明确选定的文章草稿交付，可为空
  */
 @Builder(toBuilder = true)
 public record CapabilitySnapshot(
@@ -32,7 +36,9 @@ public record CapabilitySnapshot(
     List<McpScope> mcpScopes,
     List<FrozenSkill> skills,
     boolean sandboxEnabled,
-    ExecutionInputs executionInputs) {
+    ExecutionInputs executionInputs,
+    List<OutputRef> inputOutputs,
+    DocumentDraftRequest documentDraft) {
   /**
    * 当前唯一受支持的能力快照协议版本。
    */
@@ -44,6 +50,7 @@ public record CapabilitySnapshot(
     artifactKinds = Set.copyOf(artifactKinds);
     mcpScopes = List.copyOf(mcpScopes);
     skills = skills == null ? List.of() : List.copyOf(skills);
+    inputOutputs = inputOutputs == null ? List.of() : List.copyOf(inputOutputs);
     if (schemaVersion != CURRENT_SCHEMA_VERSION
         || taskId == null
         || taskId.isBlank()

@@ -6614,6 +6614,7 @@ components:
             - unauthenticated
             - invalid_credentials
             - not_found
+            - document_revision_conflict
             - revision_conflict
             - operation_conflict
             - account_exists
@@ -6623,6 +6624,8 @@ components:
             - internal_error
             - preview_mismatch
             - agent_turn_unavailable
+            - agent_document_draft_scope
+            - agent_vision_required
             - agent_model_unavailable
             - agent_sandbox_unavailable
             - agent_budget_exhausted
@@ -11961,6 +11964,7 @@ components:
       - sha256
       - assetId
       - sourceKind
+      - version
       - createdAt
       - updatedAt
       properties:
@@ -12852,6 +12856,30 @@ components:
         documentId: {type: string, format: uuid, nullable: true}
         baseRevision: {type: integer, nullable: true}
         blockId: {type: string, nullable: true}
+    AgentDocumentDraftRequest:
+      description: 请求提交文章草稿供用户审批。插入时须选择目标文章及其已保存修订。
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [kind]
+          properties:
+            kind:
+              type: string
+              const: create
+        - type: object
+          additionalProperties: false
+          required: [kind, documentId, baseRevision]
+          properties:
+            kind:
+              type: string
+              const: insert
+            documentId:
+              type: string
+              format: uuid
+            baseRevision:
+              type: integer
+              format: int64
+              minimum: 1
     AgentPostMessageRequest:
       type: object
       additionalProperties: false
@@ -12896,7 +12924,7 @@ components:
           maxItems: 10
           items:
             $ref: '#/components/schemas/AgentWorkRef'
-          description: 本轮显式选中的工作对象引用列表，替代旧版 contextDocumentIds/contextCaptureIds
+          description: 本轮显式选择的工作对象。产物按版本作为任务输入，文档和收集卡片按修订冻结。
         executionInputs:
           $ref: '#/components/schemas/AgentExecutionInputs'
         skillIds:
@@ -12912,6 +12940,8 @@ components:
           type: integer
           minimum: 0
           description: 可选提交时确认的会话选择修订；过期时拒绝且不改变草稿
+        documentDraft:
+          $ref: '#/components/schemas/AgentDocumentDraftRequest'
         workflow:
           $ref: '#/components/schemas/AgentDocumentWorkflowInput'
     AgentMessageAccepted:

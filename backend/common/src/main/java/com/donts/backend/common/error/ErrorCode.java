@@ -15,6 +15,8 @@ public enum ErrorCode {
   /**
    * 个人与部署默认模型服务均未完成可用配置。
    */
+  AGENT_DOCUMENT_DRAFT_SCOPE("agent_document_draft_scope", "请按选定的文章草稿类型、目标和修订准备候选", 409),
+  AGENT_VISION_REQUIRED("agent_vision_required", "此任务包含图片，请选择支持图片输入的模型", 409),
   AGENT_MODEL_UNAVAILABLE("agent_model_unavailable", "请先配置并验证 Agent 模型", 503),
   /**
    * 当前任务或回合执行预算已用尽。
@@ -87,6 +89,7 @@ public enum ErrorCode {
   /**
    * 文档已更新，请重新读取后保存。
    */
+  DOCUMENT_REVISION_CONFLICT("document_revision_conflict", "目标文章已更新，请重新选择", 409),
   REVISION_CONFLICT("revision_conflict", "文档已更新，请重新读取后保存", 409),
   /**
    * 同一客户端操作标识已经用于其他创建输入。

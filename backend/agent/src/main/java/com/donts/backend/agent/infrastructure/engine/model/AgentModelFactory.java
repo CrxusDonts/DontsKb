@@ -162,6 +162,7 @@ public class AgentModelFactory {
     }
     GenerateOptions configuredOptions = options.build();
     return GeminiChatModel.builder()
+        .formatter(new GeminiVisualFormatter())
         .apiKey(apiKey)
         .baseUrl(config.baseUrl())
         .modelName(config.modelName())

@@ -6,7 +6,6 @@ import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.conversation.dto.VisibleWorkRef;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
-import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.task.dto.RunInput;
 import com.donts.backend.agent.domain.task.model.ConversationExchange;
 import com.donts.backend.agent.domain.task.model.DocumentRef;
@@ -54,7 +53,8 @@ class ContextInjectionTest {
         null,
         null,
         CurrentEngineFixtures.emptyDispatcher(),
-        CurrentEngineFixtures.emptyBridge());
+        CurrentEngineFixtures.emptyBridge(),
+        mock(com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages.class));
   }
 
   private static List<VisibleWorkRef> visibleRefs() {
@@ -91,10 +91,10 @@ class ContextInjectionTest {
     var engine = engine(fixture, new InMemoryAgentStateStore());
     var method =
         AgentScopeEngine.class.getDeclaredMethod(
-            "initialInput", RunInput.class, DemandSandbox.class, CapabilitySnapshot.class);
+            "initialInput", RunInput.class, DemandSandbox.class);
     method.setAccessible(true);
     @SuppressWarnings("unchecked")
-    List<Msg> input = (List<Msg>) method.invoke(engine, runInput, null, null);
+    List<Msg> input = (List<Msg>) method.invoke(engine, runInput, null);
     assertThat(input.getLast().getTextContent()).isEqualTo("精简刚才那篇");
     assertThat(input)
         .filteredOn(message -> message.getRole() == MsgRole.USER)
@@ -131,10 +131,10 @@ class ContextInjectionTest {
     var engine = engine(fixture, checkpoint);
     var method =
         AgentScopeEngine.class.getDeclaredMethod(
-            "initialInput", RunInput.class, DemandSandbox.class, CapabilitySnapshot.class);
+            "initialInput", RunInput.class, DemandSandbox.class);
     method.setAccessible(true);
     @SuppressWarnings("unchecked")
-    List<Msg> input = (List<Msg>) method.invoke(engine, runInput, null, null);
+    List<Msg> input = (List<Msg>) method.invoke(engine, runInput, null);
     assertThat(input).extracting(Msg::getTextContent).containsExactly("精简刚才那篇");
   }
 }

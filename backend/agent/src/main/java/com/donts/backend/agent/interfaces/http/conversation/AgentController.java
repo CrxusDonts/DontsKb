@@ -110,6 +110,7 @@ public class AgentController {
             .skillIds(request.skillIds())
             .expectedSelectionRevision(request.expectedSelectionRevision())
             .workflow(request.workflow())
+            .documentDraft(request.documentDraft())
             .build();
     // 2. 交由会话消息服务执行幂等核对、无副作用状态答复或原子任务关联。
     if (prefer != null

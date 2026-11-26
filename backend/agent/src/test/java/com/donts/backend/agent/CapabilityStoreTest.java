@@ -49,6 +49,8 @@ class CapabilityStoreTest {
         List.of(),
         List.of(),
         false,
-        ExecutionInputs.empty());
+        ExecutionInputs.empty(),
+        List.of(),
+        null);
   }
 }

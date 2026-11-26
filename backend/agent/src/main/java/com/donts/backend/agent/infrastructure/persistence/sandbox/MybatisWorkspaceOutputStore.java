@@ -3,6 +3,7 @@ package com.donts.backend.agent.infrastructure.persistence.sandbox;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceOutputView;
 import com.donts.backend.agent.application.sandbox.port.WorkspaceOutputStore;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
@@ -38,32 +39,21 @@ public class MybatisWorkspaceOutputStore implements WorkspaceOutputStore {
   }
 
   @Override
-  public void upsert(
+  public Optional<WorkspaceOutputView> findByVersion(
+      String ownerId, String taskId, String outputId, int version) {
+    return Optional.ofNullable(mapper.findByVersion(ownerId, taskId, outputId, version));
+  }
+
+  @Override
+  public WorkspaceOutputView upsert(
       String ownerId,
       String conversationId,
       String taskId,
       long goalRevision,
       String sandboxRunId,
       WorkspaceOutputView output) {
-    mapper.upsert(
-        output.id(),
-        ownerId,
-        conversationId,
-        taskId,
-        goalRevision,
-        sandboxRunId,
-        output.relativePath(),
-        output.workspacePath(),
-        output.role(),
-        output.fileName(),
-        output.contentType(),
-        output.size(),
-        output.sha256(),
-        output.assetId(),
-        output.sourceKind(),
-        output.version(),
-        output.parentOutputId(),
-        output.createdAt(),
-        output.updatedAt());
+    return Objects.requireNonNull(
+        mapper.upsert(ownerId, conversationId, taskId, goalRevision, sandboxRunId, output),
+        "工作区产物写入未返回记录");
   }
 }
