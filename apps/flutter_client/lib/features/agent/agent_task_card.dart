@@ -12,13 +12,35 @@ import 'agent_ui_kit.dart';
 import 'agent_user_input_card.dart';
 import 'agent_workspace_data.dart';
 
+/// Scope allowing [AgentMessageStream] to defer [AgentTaskAnswerFooter] until
+/// after the final assistant Markdown answer while preserving standalone
+/// [AgentTaskCard] rendering when used directly.
+class AgentStreamTaskLayoutScope extends InheritedWidget {
+  const AgentStreamTaskLayoutScope({
+    super.key,
+    required this.deferAnswerFooter,
+    required super.child,
+  });
+
+  final bool deferAnswerFooter;
+
+  static AgentStreamTaskLayoutScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AgentStreamTaskLayoutScope>();
+
+  @override
+  bool updateShouldNotify(AgentStreamTaskLayoutScope oldWidget) =>
+      deferAnswerFooter != oldWidget.deferAnswerFooter;
+}
+
 /// Zero-chrome Warm Editorial task card:
 /// - No repetitive per-task completion status bar or side-pane chrome button.
 /// - Lightweight inline control strip ONLY when attention/action is needed.
 /// - Whisper-thin Thought & Action timeline (auto-collapsed when completed).
 /// - Compact `+N -M` Document Proposal cards & interactive ASK cards.
 /// - Claude-style clickable Artifact Entry Cards (`kb.surface`, 12px, 40x40 badge).
-/// - Clean answer footer with quiet single-line collapsible `N 份参考来源 ⌄`.
+/// - Clean answer footer with quiet single-line collapsible `N 份参考来源 ⌄`
+///   (rendered inline when standalone, or deferred below the final answer inside
+///   [AgentMessageStream]).
 class AgentTaskCard extends StatelessWidget {
   const AgentTaskCard({
     super.key,
@@ -178,265 +200,246 @@ class AgentTaskCard extends StatelessWidget {
     final canResume = _canResume(deliveries);
     final hasFailedGap = gapDeliveries.any((d) => d['status'] == 'failed');
 
+    final deferFooter =
+        AgentStreamTaskLayoutScope.maybeOf(context)?.deferAnswerFooter ?? false;
+    final showRunningControlBar =
+        (isRunning || isStopping) && (!_hasTrace || workflowProgress != null);
     final showInlineControlBar =
         isQueued ||
-        isRunning ||
-        isStopping ||
+        showRunningControlBar ||
         (isBlockedOrCancelled && gapBannerMessage == null) ||
         isWaitingWithoutCards ||
         canEditQueuedGoal;
+    final showFooter =
+        !deferFooter &&
+        (completedAnswerActions != null || materials.isNotEmpty);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        if (showInlineControlBar)
-          Padding(
-            padding: const EdgeInsets.only(top: 2, bottom: 4),
-            child: Row(
-              children: <Widget>[
-                if (isRunning || isStopping) ...<Widget>[
-                  if (!_hasTrace || workflowProgress != null) ...<Widget>[
-                    KbBreathingDot(
-                      color: kb.primary,
-                      size: 6.5,
-                      breathing: isRunning,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        currentAction ?? (isStopping ? '正在停止…' : '正在处理…'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
-                      ),
-                    ),
-                  ] else
-                    const Spacer(),
-                ] else ...<Widget>[
-                  KbStatusPill(
-                    label: statusMeta.label,
-                    tone: statusMeta.tone,
-                    showDot: statusMeta.showDot,
-                    breathing: statusMeta.breathing,
+    final children = <Widget>[
+      if (showInlineControlBar)
+        Padding(
+          padding: const EdgeInsets.only(top: 2, bottom: 4),
+          child: Row(
+            children: <Widget>[
+              if (isRunning || isStopping) ...<Widget>[
+                KbBreathingDot(
+                  color: kb.primary,
+                  size: 6.5,
+                  breathing: isRunning,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    currentAction ?? (isStopping ? '正在停止…' : '正在处理…'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
                   ),
-                  if (currentAction != null) ...<Widget>[
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        currentAction,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
-                      ),
-                    ),
-                  ] else
-                    const Spacer(),
-                ],
-                const SizedBox(width: 6),
-                if (canEditQueuedGoal)
-                  ShadButton.ghost(
-                    size: ShadButtonSize.sm,
-                    onPressed: canChooseSendMode ? onEditQueuedGoal : null,
-                    child: const Text('编辑'),
-                  ),
-                if (isQueued)
-                  ShadButton.ghost(
-                    size: ShadButtonSize.sm,
-                    onPressed: onCancelTask,
+                ),
+              ] else ...<Widget>[
+                KbStatusPill(
+                  label: statusMeta.label,
+                  tone: statusMeta.tone,
+                  showDot: statusMeta.showDot,
+                  breathing: statusMeta.breathing,
+                ),
+                if (currentAction != null) ...<Widget>[
+                  const SizedBox(width: 8),
+                  Expanded(
                     child: Text(
-                      '撤销',
+                      currentAction,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
                     ),
                   ),
-                if (isRunning)
-                  ShadButton.ghost(
-                    size: ShadButtonSize.sm,
-                    onPressed: onCancelTask,
-                    leading: Icon(
-                      LucideIcons.square,
-                      size: 11,
-                      color: kb.danger,
-                    ),
-                    child: Text(
-                      '停止',
-                      style: kb.uiTextStyle(fontSize: 12, color: kb.danger),
-                    ),
-                  ),
-                if (isBlockedOrCancelled &&
-                    gapBannerMessage == null &&
-                    canResume)
-                  ShadButton.ghost(
-                    size: ShadButtonSize.sm,
-                    onPressed: onResumeTask,
-                    leading: Icon(
-                      LucideIcons.play,
-                      size: 12,
-                      color: kb.primary,
-                    ),
-                    child: Text(
-                      '继续',
-                      style: kb.uiTextStyle(fontSize: 12, color: kb.primary),
-                    ),
-                  ),
+                ] else
+                  const Spacer(),
               ],
+              const SizedBox(width: 6),
+              if (canEditQueuedGoal)
+                ShadButton.ghost(
+                  size: ShadButtonSize.sm,
+                  onPressed: canChooseSendMode ? onEditQueuedGoal : null,
+                  child: const Text('编辑'),
+                ),
+              if (isQueued)
+                ShadButton.ghost(
+                  size: ShadButtonSize.sm,
+                  onPressed: onCancelTask,
+                  child: Text(
+                    '撤销',
+                    style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                  ),
+                ),
+              if (isBlockedOrCancelled && gapBannerMessage == null && canResume)
+                ShadButton.ghost(
+                  size: ShadButtonSize.sm,
+                  onPressed: onResumeTask,
+                  leading: Icon(LucideIcons.play, size: 12, color: kb.primary),
+                  child: Text(
+                    '继续',
+                    style: kb.uiTextStyle(fontSize: 12, color: kb.primary),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      if (hasEarlierMessages)
+        Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 2),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: ShadButton.ghost(
+              size: ShadButtonSize.sm,
+              onPressed: onLoadHistory,
+              leading: Icon(LucideIcons.history, size: 13, color: kb.fgMuted),
+              child: const Text('加载更早消息'),
             ),
           ),
-        if (hasEarlierMessages)
-          Padding(
-            padding: const EdgeInsets.only(top: 4, bottom: 2),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: ShadButton.ghost(
-                size: ShadButtonSize.sm,
-                onPressed: onLoadHistory,
-                leading: Icon(LucideIcons.history, size: 13, color: kb.fgMuted),
-                child: const Text('加载更早消息'),
-              ),
-            ),
+        ),
+      if (_hasTrace)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: AgentTaskExecution(
+            key: ValueKey((task['id'], task['goalRevision'])),
+            api: api,
+            task: task,
+            historyVersion: controller.executionHistoryVersion,
+            onOpenFile: onOpenWorkspaceFile,
           ),
-        if (_hasTrace)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: AgentTaskExecution(
-              key: ValueKey((task['id'], task['goalRevision'])),
-              api: api,
-              task: task,
-              historyVersion: controller.executionHistoryVersion,
-              onOpenFile: onOpenWorkspaceFile,
-            ),
-          ),
-        for (final proposal in proposals)
-          if (proposal['kind'] == 'user_input')
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: AgentUserInputCard(
-                key: ValueKey(proposal['id']),
-                controller: controller,
-                proposal: proposal,
-              ),
-            )
-          else
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: _ProposalSummaryCard(
-                proposal: proposal,
-                onTap: () => onShowProposal(proposal),
-              ),
-            ),
-        // Openable deliverables & delivered/draft WorkRefs render BEFORE gap/blocker banner.
-        if (deliverables.isNotEmpty)
+        ),
+      for (final proposal in proposals)
+        if (proposal['kind'] == 'user_input')
           Padding(
             padding: const EdgeInsets.only(top: 10),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final twoCol =
-                    constraints.maxWidth >= 560 && deliverables.length > 1;
-                final cardWidth = twoCol
-                    ? (constraints.maxWidth - 10) / 2
-                    : constraints.maxWidth.clamp(0.0, 440.0);
-                return Wrap(
-                  spacing: 10,
-                  runSpacing: 8,
-                  children: <Widget>[
-                    for (final output in deliverables)
-                      Builder(
-                        builder: (context) {
-                          final matchedDelivery = findMatchingOutputDelivery(
-                            output,
-                            deliveries,
-                          );
-                          final category = classifyWorkspaceOutput(
-                            output,
-                            deliveries: deliveries,
-                          );
-                          final statusBadge = matchedDelivery != null
-                              ? agentDeliveryStatusMeta(
-                                  matchedDelivery['status'],
-                                )
-                              : category == WorkspaceOutputCategory.draft
-                              ? agentDeliveryStatusMeta('draft')
-                              : null;
-                          return SizedBox(
-                            width: cardWidth,
-                            child: _ArtifactEntryCard(
-                              output: output,
-                              deliveryStatus: statusBadge,
-                              onTap: output['id'] is String
-                                  ? () => onOpenWorkspaceOutput(
-                                      output['id'] as String,
-                                    )
-                                  : null,
-                              onModify:
-                                  onModifyOutput != null &&
-                                      output['id'] is String
-                                  ? () => onModifyOutput!(output)
-                                  : null,
-                            ),
-                          );
-                        },
-                      ),
-                  ],
-                );
-              },
+            child: AgentUserInputCard(
+              key: ValueKey(proposal['id']),
+              controller: controller,
+              proposal: proposal,
             ),
-          ),
-        if (extraOpenableDeliveries.isNotEmpty)
+          )
+        else
           Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: <Widget>[
-                for (final item in extraOpenableDeliveries)
-                  _DeliveryRefEntryCard(
-                    delivery: item,
-                    onTap: onOpenWorkRef == null
-                        ? null
-                        : () => onOpenWorkRef!(agentMap(item['ref'])),
-                  ),
-              ],
+            padding: const EdgeInsets.only(top: 10),
+            child: _ProposalSummaryCard(
+              proposal: proposal,
+              onTap: () => onShowProposal(proposal),
             ),
           ),
-        if (gapBannerMessage != null)
-          AgentStatusBanner(
-            key: ValueKey('agent-task-gap-banner-${task['id']}'),
-            message: gapBannerMessage,
-            tone: hasFailedGap || status == 'cancelled'
-                ? KbStatusTone.danger
-                : KbStatusTone.warning,
-            margin: const EdgeInsets.only(top: 10),
-            action: canResume
-                ? ShadButton.outline(
-                    size: ShadButtonSize.sm,
-                    onPressed: onResumeTask,
-                    leading: Icon(
-                      LucideIcons.play,
-                      size: 12,
-                      color: kb.primary,
+      // Openable deliverables & delivered/draft WorkRefs render BEFORE gap/blocker banner.
+      if (deliverables.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final twoCol =
+                  constraints.maxWidth >= 560 && deliverables.length > 1;
+              final cardWidth = twoCol
+                  ? (constraints.maxWidth - 10) / 2
+                  : constraints.maxWidth.clamp(0.0, 440.0);
+              return Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                children: <Widget>[
+                  for (final output in deliverables)
+                    Builder(
+                      builder: (context) {
+                        final matchedDelivery = findMatchingOutputDelivery(
+                          output,
+                          deliveries,
+                        );
+                        final category = classifyWorkspaceOutput(
+                          output,
+                          deliveries: deliveries,
+                        );
+                        final statusBadge = matchedDelivery != null
+                            ? agentDeliveryStatusMeta(matchedDelivery['status'])
+                            : category == WorkspaceOutputCategory.draft
+                            ? agentDeliveryStatusMeta('draft')
+                            : null;
+                        return SizedBox(
+                          width: cardWidth,
+                          child: _ArtifactEntryCard(
+                            output: output,
+                            deliveryStatus: statusBadge,
+                            onTap: output['id'] is String
+                                ? () => onOpenWorkspaceOutput(
+                                    output['id'] as String,
+                                  )
+                                : null,
+                            onModify:
+                                onModifyOutput != null && output['id'] is String
+                                ? () => onModifyOutput!(output)
+                                : null,
+                          ),
+                        );
+                      },
                     ),
-                    child: const Text('继续'),
-                  )
-                : null,
+                ],
+              );
+            },
           ),
-        if (workflowRecovery.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Wrap(spacing: 8, runSpacing: 6, children: workflowRecovery),
+        ),
+      if (extraOpenableDeliveries.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: <Widget>[
+              for (final item in extraOpenableDeliveries)
+                _DeliveryRefEntryCard(
+                  delivery: item,
+                  onTap: onOpenWorkRef == null
+                      ? null
+                      : () => onOpenWorkRef!(agentMap(item['ref'])),
+                ),
+            ],
           ),
-        if (completedAnswerActions != null || materials.isNotEmpty)
-          _TaskAnswerFooter(
-            completedAnswerActions: completedAnswerActions,
-            materials: materials,
-            onShowMaterial: onShowMaterial,
-          ),
-      ],
+        ),
+      if (gapBannerMessage != null)
+        AgentStatusBanner(
+          key: ValueKey('agent-task-gap-banner-${task['id']}'),
+          message: gapBannerMessage,
+          tone: hasFailedGap || status == 'cancelled'
+              ? KbStatusTone.danger
+              : KbStatusTone.warning,
+          margin: const EdgeInsets.only(top: 10),
+          action: canResume
+              ? ShadButton.outline(
+                  size: ShadButtonSize.sm,
+                  onPressed: onResumeTask,
+                  leading: Icon(LucideIcons.play, size: 12, color: kb.primary),
+                  child: const Text('继续'),
+                )
+              : null,
+        ),
+      if (workflowRecovery.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Wrap(spacing: 8, runSpacing: 6, children: workflowRecovery),
+        ),
+      if (showFooter)
+        AgentTaskAnswerFooter(
+          completedAnswerActions: completedAnswerActions,
+          materials: materials,
+          onShowMaterial: onShowMaterial,
+        ),
+    ];
+
+    if (children.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: children,
     );
   }
 }
 
-class _TaskAnswerFooter extends StatefulWidget {
-  const _TaskAnswerFooter({
+/// Quiet answer footer with copy/action pills and collapsible `N 份参考来源`.
+class AgentTaskAnswerFooter extends StatefulWidget {
+  const AgentTaskAnswerFooter({
+    super.key,
     required this.completedAnswerActions,
     required this.materials,
     required this.onShowMaterial,
@@ -447,10 +450,10 @@ class _TaskAnswerFooter extends StatefulWidget {
   final ValueChanged<Map<String, dynamic>> onShowMaterial;
 
   @override
-  State<_TaskAnswerFooter> createState() => _TaskAnswerFooterState();
+  State<AgentTaskAnswerFooter> createState() => _AgentTaskAnswerFooterState();
 }
 
-class _TaskAnswerFooterState extends State<_TaskAnswerFooter> {
+class _AgentTaskAnswerFooterState extends State<AgentTaskAnswerFooter> {
   bool _sourcesExpanded = false;
   bool _triggerHovered = false;
 

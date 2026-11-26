@@ -1,11 +1,15 @@
 // Shares Flutter Material primitives with workspace screens.
+import 'dart:async';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../ui/core/ui_core.dart';
 import 'agent_protocol.dart';
+import 'agent_task_card.dart';
 import 'agent_ui_kit.dart';
 
 /// Controller allowing [AgentScreen] to scroll directly to a specific task
@@ -46,13 +50,11 @@ class _GoalEntry extends _StreamEntry {
     this.isActiveTask = false,
     this.pending = false,
     this.failed = false,
-    this.queued = false,
     this.waiting = false,
     this.failedDuringTurn = false,
   });
   final bool pending;
   final bool failed;
-  final bool queued;
   final bool waiting;
   final bool failedDuringTurn;
   final String text;
@@ -78,7 +80,19 @@ class _AssistantEntry extends _StreamEntry {
 }
 
 class _TaskEntry extends _StreamEntry {
-  const _TaskEntry(super.id, this.taskId, this.task);
+  const _TaskEntry(
+    super.id,
+    this.taskId,
+    this.task, {
+    this.hasAnswerFollowing = false,
+  });
+  final String taskId;
+  final Map<String, dynamic> task;
+  final bool hasAnswerFollowing;
+}
+
+class _TaskFooterEntry extends _StreamEntry {
+  const _TaskFooterEntry(super.id, this.taskId, this.task);
   final String taskId;
   final Map<String, dynamic> task;
 }
@@ -343,22 +357,22 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
         final msgId = '${message['id'] ?? item.index}';
         final content = '${message['content'] ?? ''}';
         if (message['role'] == 'user') {
+          final isFailed =
+              message['_localFailed'] == true ||
+              message['turnStatus'] == 'failed';
+          final isWaiting = message['_localQueued'] == true;
+          final isPending =
+              message['_localPending'] == true ||
+              message['turnStatus'] == 'queued' ||
+              isFailed;
           entries.add(
             _GoalEntry(
               'cmsg:$msgId',
               content,
-              pending:
-                  message['_localPending'] == true ||
-                  message['turnStatus'] == 'queued' ||
-                  message['turnStatus'] == 'failed',
-              failed:
-                  message['_localFailed'] == true ||
-                  message['turnStatus'] == 'failed',
-              waiting: message['_localQueued'] == true,
+              pending: isPending,
+              failed: isFailed,
+              waiting: isWaiting,
               failedDuringTurn: message['turnStatus'] == 'failed',
-              queued:
-                  message['turnStatus'] == 'queued' &&
-                  message['_localPending'] != true,
             ),
           );
         } else {
@@ -379,6 +393,10 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
       final id = '${task['id']}';
       final status = task['status'];
       final running = status == 'running';
+      final waitingConfirmation =
+          status == 'waiting_confirmation' &&
+          agentList(task['proposals'])
+              .any((proposal) => proposal['status'] == 'pending');
       final isActive = const {
         'queued',
         'running',
@@ -386,6 +404,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
         'waiting_confirmation',
       }.contains(status);
       final sourceRef = agentMap(task['sourceRef']);
+      // Step 1: User Goal Bubble.
       entries.add(
         _GoalEntry(
           'goal:$id',
@@ -407,19 +426,53 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
       }
       final currentId = task['currentMessageId'];
       final hasCurrent = currentId is String && seen.add(currentId);
+      final processNotes = <Map<String, dynamic>>[];
+      Map<String, dynamic>? finalClosedAnswer;
       for (var i = 0; i < closed.length; i++) {
         final message = closed[i];
-        final isProcessNote = hasCurrent || running || i < closed.length - 1;
+        final isProcessNote =
+            hasCurrent ||
+            running ||
+            waitingConfirmation ||
+            i < closed.length - 1;
+        if (isProcessNote) {
+          processNotes.add(message);
+        } else {
+          finalClosedAnswer = message;
+        }
+      }
+      final answerText = task['answer'];
+      final hasStandaloneAnswer =
+          seen.isEmpty && answerText is String && answerText.isNotEmpty;
+      final hasFinalAnswer =
+          finalClosedAnswer != null || hasCurrent || hasStandaloneAnswer;
+
+      // Step 2: Process & Thought Flow (interim notes + execution timeline,
+      // interactive ASK/proposal cards, deliverables, and gap/resume banners).
+      for (final message in processNotes) {
         entries.add(
           _AssistantEntry(
             'msg:${message['id']}',
             '${message['text'] ?? ''}',
             isStreaming: false,
-            isProcessNote: isProcessNote,
+            isProcessNote: true,
           ),
         );
       }
-      if (hasCurrent) {
+      entries.add(
+        _TaskEntry('task:$id', id, task, hasAnswerFollowing: hasFinalAnswer),
+      );
+
+      // Step 3: Final Assistant Markdown Response -> quiet answer footer.
+      if (finalClosedAnswer != null) {
+        entries.add(
+          _AssistantEntry(
+            'msg:${finalClosedAnswer['id']}',
+            '${finalClosedAnswer['text'] ?? ''}',
+            isStreaming: false,
+          ),
+        );
+      } else if (hasCurrent) {
         entries.add(
           _AssistantEntry(
             'msg:$currentId',
@@ -427,19 +480,12 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
             isStreaming: running,
           ),
         );
-      }
-      if (seen.isEmpty &&
-          task['answer'] is String &&
-          (task['answer'] as String).isNotEmpty) {
+      } else if (hasStandaloneAnswer) {
         entries.add(
-          _AssistantEntry(
-            'answer:$id',
-            task['answer'] as String,
-            isStreaming: false,
-          ),
+          _AssistantEntry('answer:$id', answerText, isStreaming: false),
         );
       }
-      entries.add(_TaskEntry('task:$id', id, task));
+      entries.add(_TaskFooterEntry('footer:$id', id, task));
     }
     return entries;
   }
@@ -469,7 +515,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
                     horizontalPadding,
                     16,
                     horizontalPadding,
-                    84,
+                    132,
                   ),
                   childrenDelegate: SliverChildBuilderDelegate(
                     (context, index) {
@@ -500,7 +546,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
                 left: 0,
                 right: 0,
                 bottom: 0,
-                height: 52,
+                height: 60,
                 child: IgnorePointer(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
@@ -517,7 +563,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
                 ),
               ),
               Positioned(
-                bottom: 10,
+                bottom: 14,
                 left: 0,
                 right: 0,
                 child: IgnorePointer(
@@ -645,42 +691,35 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
         :final isActiveTask,
         :final pending,
         :final failed,
-        :final queued,
         :final waiting,
         :final failedDuringTurn,
       ) =>
         Padding(
-          padding: const EdgeInsets.only(top: 12, bottom: 12),
+          padding: const EdgeInsets.only(top: 12, bottom: 10),
           child: Align(
             alignment: Alignment.centerRight,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: (contentWidth * 0.82).clamp(180.0, 608.0),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  if (pending)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Text(
-                        failed
-                            ? (failedDuringTurn ? '处理失败' : '发送失败')
-                            : waiting
-                            ? '等待发送'
-                            : queued
-                            ? '正在处理'
-                            : '正在发送',
-                        style: kb.uiTextStyle(
-                          fontSize: 11,
-                          color: failed ? kb.danger : kb.fgMuted,
-                        ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (failed || waiting)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      failed ? (failedDuringTurn ? '处理失败' : '发送失败') : '等待发送',
+                      style: kb.uiTextStyle(
+                        fontSize: 11,
+                        color: failed ? kb.danger : kb.fgMuted,
                       ),
                     ),
-                  if (sourceRef != null &&
-                      agentMap(sourceRef['ref']).isNotEmpty) ...<Widget>[
-                    _SourceRefBadgePill(
+                  ),
+                if (sourceRef != null &&
+                    agentMap(sourceRef['ref']).isNotEmpty) ...<Widget>[
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: (contentWidth * 0.82).clamp(180.0, 608.0),
+                    ),
+                    child: _SourceRefBadgePill(
                       key: taskId == null
                           ? null
                           : ValueKey('agent-source-ref-badge-$taskId'),
@@ -693,29 +732,16 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
                               agentMap(sourceRef['ref']),
                             ),
                     ),
-                    const SizedBox(height: 6),
-                  ],
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: kb.subtle,
-                      border: Border.all(color: kb.line),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Text(
-                      text,
-                      style: kb.uiTextStyle(
-                        fontSize: widget.compact ? 13.5 : 14.5,
-                        height: 1.62,
-                        color: kb.fg,
-                      ),
-                    ),
                   ),
+                  const SizedBox(height: 6),
                 ],
-              ),
+                _UserGoalBubble(
+                  text: text,
+                  compact: widget.compact,
+                  maxBubbleWidth: (contentWidth * 0.82).clamp(180.0, 608.0),
+                  allowCopy: !pending && text.trim().isNotEmpty,
+                ),
+              ],
             ),
           ),
         ),
@@ -729,7 +755,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
         Padding(
           padding: EdgeInsets.only(
             top: isProcessNote ? 2 : 6,
-            bottom: isProcessNote ? 6 : 10,
+            bottom: isProcessNote ? 6 : 6,
           ),
           child: Align(
             alignment: Alignment.centerLeft,
@@ -795,14 +821,141 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
                   ),
           ),
         ),
-      _TaskEntry(:final taskId, :final task) => Padding(
-        padding: const EdgeInsets.only(top: 2, bottom: 16),
-        child: KeyedSubtree(
-          key: _keyForTask(taskId),
-          child: widget.taskCardBuilder(context, task),
+      _TaskEntry(:final taskId, :final task, :final hasAnswerFollowing) =>
+        Padding(
+          padding: EdgeInsets.only(top: 2, bottom: hasAnswerFollowing ? 8 : 6),
+          child: AgentStreamTaskLayoutScope(
+            deferAnswerFooter: true,
+            child: KeyedSubtree(
+              key: _keyForTask(taskId),
+              child: widget.taskCardBuilder(context, task),
+            ),
+          ),
         ),
+      _TaskFooterEntry(:final task) => Builder(
+        builder: (context) {
+          final card = widget.taskCardBuilder(context, task);
+          final materials = agentList(task['materials']);
+          if (card is! AgentTaskCard ||
+              (card.completedAnswerActions == null && materials.isEmpty)) {
+            return const SizedBox(height: 10);
+          }
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: AgentTaskAnswerFooter(
+              completedAnswerActions: card.completedAnswerActions,
+              materials: materials,
+              onShowMaterial: card.onShowMaterial,
+            ),
+          );
+        },
       ),
     };
+  }
+}
+
+class _UserGoalBubble extends StatefulWidget {
+  const _UserGoalBubble({
+    required this.text,
+    required this.compact,
+    required this.maxBubbleWidth,
+    required this.allowCopy,
+  });
+
+  final String text;
+  final bool compact;
+  final double maxBubbleWidth;
+  final bool allowCopy;
+
+  @override
+  State<_UserGoalBubble> createState() => _UserGoalBubbleState();
+}
+
+class _UserGoalBubbleState extends State<_UserGoalBubble> {
+  bool _hovered = false;
+  bool _copied = false;
+  Timer? _copiedResetTimer;
+
+  @override
+  void dispose() {
+    _copiedResetTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copy() async {
+    try {
+      await Clipboard.setData(ClipboardData(text: widget.text));
+      if (!mounted) return;
+      _copiedResetTimer?.cancel();
+      setState(() => _copied = true);
+      _copiedResetTimer = Timer(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _copied = false);
+      });
+    } on PlatformException {
+      // Clipboard errors stay silent inside passive user bubbles.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final showCopy = widget.allowCopy && (_hovered || _copied);
+    final bubble = ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: widget.maxBubbleWidth),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: kb.subtle,
+          border: Border.all(color: kb.line),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Text(
+          widget.text,
+          style: kb.uiTextStyle(
+            fontSize: widget.compact ? 13.5 : 14.5,
+            height: 1.62,
+            color: kb.fg,
+          ),
+        ),
+      ),
+    );
+
+    if (!widget.allowCopy) return bubble;
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: <Widget>[
+          AnimatedOpacity(
+            opacity: showCopy ? 1 : 0,
+            duration: KbMotion.fastOf(context),
+            child: IgnorePointer(
+              ignoring: !showCopy,
+              child: Tooltip(
+                message: _copied ? '已复制' : '复制内容',
+                child: InkWell(
+                  borderRadius: kb.borderRadiusControl,
+                  onTap: _copy,
+                  child: Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: Icon(
+                      _copied ? LucideIcons.check : LucideIcons.copy,
+                      size: 13.5,
+                      color: _copied ? kb.success : kb.fgFaint,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Flexible(child: bubble),
+        ],
+      ),
+    );
   }
 }
 
