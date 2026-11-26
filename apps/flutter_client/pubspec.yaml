@@ -1,7 +1,7 @@
 name: dontskb_client
 description: DontsKb native knowledge workspace.
 publish_to: none
-version: 0.2.8+10
+version: 0.2.9+11
 
 environment:
   sdk: '>=3.14.0 <4.0.0'
