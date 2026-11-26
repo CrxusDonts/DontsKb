@@ -344,12 +344,80 @@ class _ConversationTileState extends State<_ConversationTile> {
     final kb = context.kb;
     final selected = widget.selected;
     final attention = agentList(widget.conversation['attention']);
+    final distinctLocatable = <Map<String, dynamic>>[];
+    final seenTargets = <String>{};
+    for (final item in attention) {
+      final taskId = item['taskId'];
+      if (taskId is! String || taskId.isEmpty) continue;
+      final key = '$taskId|${item['kind'] ?? ''}|${item['proposalId'] ?? ''}';
+      if (seenTargets.add(key)) {
+        distinctLocatable.add(item);
+      }
+    }
+    final showDisambiguationList = distinctLocatable.length > 1;
+    final singleItem = !showDisambiguationList && attention.length == 1
+        ? attention.first
+        : null;
     final pendingApprovals = attention
         .where((item) => item['kind'] == 'approval')
         .length;
     final hasRunning = attention.any(
       (item) => item['kind'] != 'approval' && item['status'] != 'queued',
     );
+
+    Widget buildInlineStatus() {
+      if (singleItem != null) {
+        final isApproval = singleItem['kind'] == 'approval';
+        final isQueued = singleItem['status'] == 'queued';
+        final label = isApproval
+            ? '待确认'
+            : isQueued
+            ? '排队中'
+            : '处理中';
+        final title = '${singleItem['title'] ?? ''}'.trim();
+        final tooltip = title.isEmpty ? label : '$label · $title';
+        final Widget indicator = isApproval
+            ? const KbStatusPill(
+                label: '待确认',
+                tone: KbStatusTone.warning,
+                showDot: true,
+                padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              )
+            : KbBreathingDot(
+                color: isQueued ? kb.fgMuted : kb.success,
+                size: 7,
+                breathing: !isQueued,
+              );
+        final canLocate = singleItem['taskId'] is String;
+        return Tooltip(
+          message: tooltip,
+          child: canLocate
+              ? InkWell(
+                  borderRadius: kb.borderRadiusMenuItem,
+                  onTap: () => widget.onLocateAttention(singleItem),
+                  child: Padding(
+                    padding: isApproval
+                        ? EdgeInsets.zero
+                        : const EdgeInsets.all(4),
+                    child: indicator,
+                  ),
+                )
+              : indicator,
+        );
+      }
+      if (pendingApprovals > 0) {
+        return KbStatusPill(
+          label: '$pendingApprovals',
+          tone: KbStatusTone.warning,
+          showDot: true,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        );
+      }
+      if (hasRunning) {
+        return KbBreathingDot(color: kb.success, size: 7, breathing: true);
+      }
+      return KbBreathingDot(color: kb.primary, size: 7);
+    }
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
@@ -379,8 +447,8 @@ class _ConversationTileState extends State<_ConversationTile> {
                   onTap: widget.onSelect,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 8,
+                      horizontal: 10,
+                      vertical: 7.5,
                     ),
                     child: Row(
                       children: <Widget>[
@@ -398,43 +466,25 @@ class _ConversationTileState extends State<_ConversationTile> {
                             ),
                           ),
                         ),
-                        if (pendingApprovals > 0) ...<Widget>[
+                        if (attention.isNotEmpty) ...<Widget>[
                           const SizedBox(width: 6),
-                          KbStatusPill(
-                            label: '$pendingApprovals',
-                            tone: KbStatusTone.warning,
-                            showDot: true,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                          ),
-                        ] else if (hasRunning) ...<Widget>[
-                          const SizedBox(width: 6),
-                          KbBreathingDot(
-                            color: kb.success,
-                            size: 7,
-                            breathing: true,
-                          ),
-                        ] else if (attention.isNotEmpty) ...<Widget>[
-                          const SizedBox(width: 6),
-                          KbBreathingDot(color: kb.primary, size: 7),
+                          buildInlineStatus(),
                         ],
                       ],
                     ),
                   ),
                 ),
-                for (final target in attention)
-                  if (target['taskId'] is String)
+                if (showDisambiguationList)
+                  for (final target in distinctLocatable)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),
+                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
                       child: InkWell(
                         borderRadius: kb.borderRadiusMenuItem,
                         onTap: () => widget.onLocateAttention(target),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 7,
-                            vertical: 4,
+                            vertical: 3.5,
                           ),
                           decoration: BoxDecoration(
                             color: target['kind'] == 'approval'

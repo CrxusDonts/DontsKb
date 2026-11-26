@@ -960,25 +960,26 @@ void main() {
   );
 
   testWidgets(
-    'running task composer renders Codex-style 插入引导 | 加入队列 bar and consequence hints in Warm Espresso dark theme',
+    'running/stopping task composer renders zero-height-jump inline 排队 | 引导 pill while waiting_confirmation hides it',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(1100, 800));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
+      final now = DateTime.now().toUtc().toIso8601String();
+
+      // 1. Measure idle docked composer height vs running docked composer height -> zero jump.
       final api = _HeroRedesignApi(
         conversations: [
-          {
-            'id': 'c-run',
-            'title': '运行中会话',
-            'updatedAt': DateTime.now().toUtc().toIso8601String(),
-          },
+          {'id': 'c-idle', 'title': '空闲会话', 'updatedAt': now},
+          {'id': 'c-run', 'title': '运行中会话', 'updatedAt': now},
         ],
         tasks: [
           {
             'id': 't-run',
             'goal': '分析年度笔记',
             'goalRevision': 2,
-            'status': 'running',
+            'status': 'completed',
+            'answer': '已完成。',
           },
         ],
       );
@@ -993,28 +994,294 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('运行中会话'));
+      await tester.tap(find.text('空闲会话'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('agent-send-mode-bar')), findsNothing);
+      final idleHeight = tester.getSize(find.byType(AgentComposerCard)).height;
+
+      // Switch to running task via SSE event on the same conversation.
+      api.events.add(
+        utf8.encode(
+          'event: task\ndata: ${jsonEncode({
+            'schemaVersion': 2,
+            'sequence': 2,
+            'eventId': 'ev-run',
+            'kind': 'task',
+            'conversationId': 'c-idle',
+            'taskId': 't-run',
+            'payload': {
+              'task': {'id': 't-run', 'conversationId': 'c-idle', 'goal': '分析年度笔记', 'goalRevision': 2, 'status': 'running'},
+            },
+          })}\n\n',
+        ),
+      );
       await tester.pumpAndSettle();
 
       expect(find.byKey(const ValueKey('agent-send-mode-bar')), findsOneWidget);
-      expect(find.text('插入引导'), findsOneWidget);
-      expect(find.text('加入队列'), findsOneWidget);
-      expect(find.text('发送后将在当前任务完成后执行'), findsOneWidget);
+      expect(find.text('排队'), findsOneWidget);
+      expect(find.text('引导'), findsOneWidget);
+      expect(find.byTooltip('排队发送'), findsOneWidget);
+      final runningHeight = tester
+          .getSize(find.byType(AgentComposerCard))
+          .height;
+      expect(runningHeight, idleHeight);
+
+      await tester.tap(find.text('引导'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('发送引导'), findsOneWidget);
+      expect(tester.getSize(find.byType(AgentComposerCard)).height, idleHeight);
+
+      await tester.tap(find.text('排队'));
+      await tester.pumpAndSettle();
       expect(find.byTooltip('排队发送'), findsOneWidget);
 
-      await tester.tap(find.text('插入引导'));
+      // 2. Stopping task still shows pill with 排队 enabled and 引导 disabled.
+      api.events.add(
+        utf8.encode(
+          'event: task\ndata: ${jsonEncode({
+            'schemaVersion': 2,
+            'sequence': 3,
+            'eventId': 'ev-stop',
+            'kind': 'task',
+            'conversationId': 'c-idle',
+            'taskId': 't-run',
+            'payload': {
+              'task': {'id': 't-run', 'conversationId': 'c-idle', 'goal': '分析年度笔记', 'goalRevision': 2, 'status': 'stopping'},
+            },
+          })}\n\n',
+        ),
+      );
       await tester.pumpAndSettle();
-      expect(find.text('发送后将调整当前任务方向'), findsOneWidget);
-      expect(find.byTooltip('发送引导'), findsOneWidget);
+      expect(find.byKey(const ValueKey('agent-send-mode-bar')), findsOneWidget);
+      await tester.tap(find.text('引导'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('发送引导'), findsNothing);
+      expect(find.byTooltip('排队发送'), findsOneWidget);
 
-      await tester.tap(find.text('加入队列'));
+      // 3. waiting_confirmation NEVER shows 排队 / 引导.
+      api.events.add(
+        utf8.encode(
+          'event: task\ndata: ${jsonEncode({
+            'schemaVersion': 2,
+            'sequence': 4,
+            'eventId': 'ev-wait',
+            'kind': 'task',
+            'conversationId': 'c-idle',
+            'taskId': 't-run',
+            'payload': {
+              'task': {'id': 't-run', 'conversationId': 'c-idle', 'goal': '分析年度笔记', 'goalRevision': 2, 'status': 'waiting_confirmation'},
+            },
+          })}\n\n',
+        ),
+      );
       await tester.pumpAndSettle();
-      expect(find.text('发送后将在当前任务完成后执行'), findsOneWidget);
+      expect(find.byKey(const ValueKey('agent-send-mode-bar')), findsNothing);
+      expect(find.text('排队'), findsNothing);
+      expect(find.text('引导'), findsNothing);
+      expect(find.byTooltip('发送'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await api.events.close();
       await tester.pump(const Duration(seconds: 31));
+    },
+  );
+
+  testWidgets(
+    'hero first send shows optimistic AgentMessageStream immediately before snapshot resolves and narrow toolbar wraps without overflow',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 780));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final createGate = Completer<void>();
+      final api = _HeroRedesignApi()..createGate = createGate;
+      await tester.pumpWidget(
+        buildWorkspaceShadApp(
+          themeMode: ThemeMode.light,
+          appBuilder: (_) => MaterialApp(
+            theme: workspaceTheme(Brightness.light),
+            home: Scaffold(body: AgentScreen(api: api)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final composer = find.byWidgetPredicate(
+        (w) =>
+            w is TextField &&
+            (w.decoration?.hintText?.startsWith('向 Agent 提问') ?? false),
+      );
+      await tester.enterText(composer, '首条乐观消息');
+      await tester.tap(find.byTooltip('发送'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      // Stream renders immediately even while POST /conversations is pending (snapshot == null).
+      expect(find.byType(AgentMessageStream), findsOneWidget);
+      expect(find.text('首条乐观消息'), findsWidgets);
+      expect(tester.takeException(), isNull);
+
+      createGate.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(AgentMessageStream), findsOneWidget);
+      expect(find.text('首条乐观消息'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await api.events.close();
+      await tester.pump(const Duration(seconds: 31));
+
+      // Also verify narrow 340px companion panel with active running task (排队 | 引导 + model picker + stop + send) wraps without overflow.
+      await tester.binding.setSurfaceSize(const Size(340, 760));
+      final companionApi = _HeroRedesignApi(
+        conversations: [
+          {
+            'id': 'c-comp',
+            'title': '窄侧栏运行会话',
+            'updatedAt': DateTime.now().toUtc().toIso8601String(),
+          },
+        ],
+        tasks: [
+          {
+            'id': 't-comp',
+            'goal': '润色段落',
+            'goalRevision': 1,
+            'status': 'running',
+          },
+        ],
+      );
+      await tester.pumpWidget(
+        buildWorkspaceShadApp(
+          themeMode: ThemeMode.light,
+          appBuilder: (_) => MaterialApp(
+            theme: workspaceTheme(Brightness.light),
+            home: Scaffold(
+              body: SizedBox(
+                width: 340,
+                child: AgentScreen(api: companionApi, onClose: () {}),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('agent-companion-conversation-trigger')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('窄侧栏运行会话'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('agent-send-mode-bar')), findsOneWidget);
+      expect(find.byTooltip('排队发送').hitTestable(), findsOneWidget);
+      expect(find.byTooltip('停止当前任务').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await companionApi.events.close();
+      await tester.pump(const Duration(seconds: 31));
+    },
+  );
+
+  testWidgets(
+    'sidebar renders calm single-row status for single attention item and expands disambiguation rows only for multiple distinct items',
+    (tester) async {
+      final now = DateTime.now().toUtc().toIso8601String();
+      final located = <(String, String)>[];
+      final searchController = TextEditingController();
+      addTearDown(searchController.dispose);
+
+      await tester.pumpWidget(
+        buildWorkspaceShadApp(
+          themeMode: ThemeMode.light,
+          appBuilder: (_) => MaterialApp(
+            theme: workspaceTheme(Brightness.light),
+            home: Scaffold(
+              body: SizedBox(
+                width: 240,
+                height: 600,
+                child: AgentConversationList(
+                  conversations: [
+                    {
+                      'id': 'c-single-run',
+                      'title': '单任务运行中',
+                      'updatedAt': now,
+                      'attention': [
+                        {
+                          'kind': 'task',
+                          'status': 'running',
+                          'taskId': 't1',
+                          'title': '整理材料',
+                        },
+                      ],
+                    },
+                    {
+                      'id': 'c-single-ask',
+                      'title': '单任务待确认',
+                      'updatedAt': now,
+                      'attention': [
+                        {
+                          'kind': 'approval',
+                          'taskId': 't2',
+                          'proposalId': 'p2',
+                          'title': '修改大纲',
+                        },
+                      ],
+                    },
+                    {
+                      'id': 'c-multi',
+                      'title': '多任务并发',
+                      'updatedAt': now,
+                      'attention': [
+                        {
+                          'kind': 'approval',
+                          'taskId': 't3',
+                          'proposalId': 'p3',
+                          'title': '确认结论',
+                        },
+                        {
+                          'kind': 'task',
+                          'status': 'running',
+                          'taskId': 't4',
+                          'title': '生成图表',
+                        },
+                      ],
+                    },
+                  ],
+                  selectedId: 'c-single-run',
+                  searchController: searchController,
+                  expandedGroups: const {'今天'},
+                  collapsedSearchGroups: const {},
+                  onCreateConversation: () {},
+                  onSelectConversation: (_) {},
+                  onLocateAttention: (cid, target) =>
+                      located.add((cid, '${target['taskId']}')),
+                  onSearchChanged: (_) {},
+                  onToggleGroup: (_) {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Single attention items stay single-row without stacked sub-cards.
+      expect(find.text('整理材料'), findsNothing);
+      expect(find.text('修改大纲'), findsNothing);
+      expect(find.text('待确认'), findsOneWidget);
+
+      // Clicking single-row approval pill still locates its attention target.
+      await tester.tap(find.text('待确认'));
+      await tester.pumpAndSettle();
+      expect(located, [('c-single-ask', 't2')]);
+
+      // Multiple distinct items render compact disambiguation rows.
+      expect(find.text('待你确认 · 确认结论'), findsOneWidget);
+      expect(find.text('处理中 · 生成图表'), findsOneWidget);
+      await tester.tap(find.text('处理中 · 生成图表'));
+      await tester.pumpAndSettle();
+      expect(located.last, ('c-multi', 't4'));
     },
   );
 
@@ -1167,7 +1434,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('状态问答会话'));
       await tester.pumpAndSettle();
-      expect(find.text('正在处理'), findsOneWidget);
+      expect(find.text('排队的问题'), findsOneWidget);
       expect(find.text('处理失败'), findsOneWidget);
 
       expect(find.byType(AgentHeroEmptyState), findsNothing);
