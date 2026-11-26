@@ -148,6 +148,9 @@ class _AgentScreenState extends State<AgentScreen> {
   bool _preparingSend = false;
   bool _creatingConversation = false;
   bool _steerMode = false;
+  Map<String, dynamic>? _optimisticFirstMessage;
+  Object? _optimisticFirstMessageOwner;
+  String? _loadingConversationId;
   Object? _draftOwner;
   AgentExcerpt? _attachedExcerpt;
   AgentExcerpt? _pendingExcerpt;
@@ -182,6 +185,7 @@ class _AgentScreenState extends State<AgentScreen> {
       widget.workspacePreferences ?? SharedPreferencesAsync();
   final _workspaceResizeFocus = FocusNode(debugLabel: '预览面板宽度');
   bool _workspaceWidthChanged = false;
+  bool _workspaceDividerHovered = false;
   double? _workspaceWidth;
   double? _workspaceDragWidth;
   ({double x, double width})? _workspaceDragOrigin;
@@ -479,6 +483,14 @@ class _AgentScreenState extends State<AgentScreen> {
     }
     final tasks = vm.snapshot?.tasks ?? const [];
     _workspaceSignature = _attachmentSignature(tasks);
+    if (snapshot != null &&
+        (snapshot.messages.isNotEmpty || snapshot.tasks.isNotEmpty)) {
+      _optimisticFirstMessage = null;
+      _optimisticFirstMessageOwner = null;
+    }
+    if (_steerMode && !_hasActiveSendModeTask && vm.pendingSteer == null) {
+      _steerMode = false;
+    }
     if (vm.catalog != null) {
       _heroCatalog = vm.catalog;
     }
@@ -514,10 +526,54 @@ class _AgentScreenState extends State<AgentScreen> {
     return null;
   }
 
-  bool get _isStandaloneHeroEmpty =>
-      widget.onClose == null &&
-      (vm.snapshot == null ||
-          (vm.snapshot!.tasks.isEmpty && vm.snapshot!.messages.isEmpty));
+  bool get _hasActiveSendModeTask {
+    final tasks = vm.snapshot?.tasks;
+    if (tasks == null) return false;
+    return tasks.any(
+      (task) =>
+          task['workflow'] == null &&
+          const {'running', 'stopping'}.contains(task['status']),
+    );
+  }
+
+  bool get _hasOptimisticFirstMessage {
+    if (_optimisticFirstMessage == null) return false;
+    return widget.authenticatedScope == null ||
+        widget.authenticatedScope?.call() == _optimisticFirstMessageOwner;
+  }
+
+  AgentSnapshot? _effectiveStreamSnapshot() {
+    final snapshot = vm.snapshot;
+    final optimistic = _hasOptimisticFirstMessage
+        ? _optimisticFirstMessage
+        : null;
+    if (snapshot != null) {
+      if (optimistic != null &&
+          snapshot.tasks.isEmpty &&
+          snapshot.messages.isEmpty) {
+        return snapshot.withPendingMessage(optimistic);
+      }
+      return snapshot;
+    }
+    if (optimistic != null) {
+      return AgentSnapshot(
+        {'id': vm.id ?? '__pending__', 'title': '新会话'},
+        const [],
+        0,
+        messages: [optimistic],
+      );
+    }
+    return null;
+  }
+
+  bool get _isStandaloneHeroEmpty {
+    if (widget.onClose != null) return false;
+    if (_hasOptimisticFirstMessage) return false;
+    if (_loadingConversationId != null && vm.snapshot == null) return false;
+    final snapshot = vm.snapshot;
+    return snapshot == null ||
+        (snapshot.tasks.isEmpty && snapshot.messages.isEmpty);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -568,6 +624,8 @@ class _AgentScreenState extends State<AgentScreen> {
         final workspaceConversation = _workspaceConversation;
         final workspaceAccount = _workspaceAccount;
         final heroEmpty = _isStandaloneHeroEmpty;
+        final streamSnapshot = _effectiveStreamSnapshot();
+        final showComposer = heroEmpty || streamSnapshot != null;
 
         final sidebarWidget = AgentConversationList(
           conversations: vm.conversations,
@@ -618,29 +676,110 @@ class _AgentScreenState extends State<AgentScreen> {
                   ),
                 ),
               Expanded(
-                child: heroEmpty
-                    ? AgentHeroEmptyState(
-                        composer: _buildComposer(mode: AgentComposerMode.hero),
-                        onFillSuggestion: _fillDraftPrompt,
-                        onOrganizeCapture: widget.captureId == null
-                            ? null
-                            : () => _organizeCapture(widget.captureId!),
-                        loadingCaptureSource: _loadingCaptureSource,
-                      )
-                    : vm.snapshot == null
-                    ? _panelEmptyState(context)
-                    : AgentMessageStream(
-                        snapshot: vm.snapshot!,
-                        controller: _streamController,
-                        compact: widget.onClose != null,
-                        onOpenWorkRef: _openWorkRef,
-                        onSelectTargetRef: _selectTargetRef,
-                        taskCardBuilder: (context, task) =>
-                            _buildTaskCard(task),
-                      ),
+                child: AnimatedSwitcher(
+                  duration: KbMotion.crossFadeOf(context),
+                  switchInCurve: KbMotion.curve,
+                  switchOutCurve: KbMotion.curve,
+                  transitionBuilder: (child, animation) {
+                    final slide = Tween<Offset>(
+                      begin: const Offset(0, 0.025),
+                      end: Offset.zero,
+                    ).animate(animation);
+                    return FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(position: slide, child: child),
+                    );
+                  },
+                  child: heroEmpty
+                      ? KeyedSubtree(
+                          key: const ValueKey('agent-hero-stage'),
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              return SingleChildScrollView(
+                                padding: const EdgeInsets.fromLTRB(
+                                  20,
+                                  20,
+                                  20,
+                                  22,
+                                ),
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    minHeight: (constraints.maxHeight - 42)
+                                        .clamp(0.0, double.infinity),
+                                  ),
+                                  child: const Align(
+                                    alignment: Alignment.bottomCenter,
+                                    child: AgentHeroEmptyState(),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        )
+                      : streamSnapshot == null
+                      ? KeyedSubtree(
+                          key: ValueKey(
+                            _loadingConversationId != null
+                                ? 'agent-loading-stage'
+                                : 'agent-panel-empty-stage',
+                          ),
+                          child: _loadingConversationId != null
+                              ? const Center(
+                                  child: Padding(
+                                    padding: EdgeInsets.all(24),
+                                    child: AgentLoadingPlaceholder(lines: 3),
+                                  ),
+                                )
+                              : _panelEmptyState(context),
+                        )
+                      : KeyedSubtree(
+                          key: const ValueKey('agent-stream-stage'),
+                          child: AgentMessageStream(
+                            snapshot: streamSnapshot,
+                            controller: _streamController,
+                            compact: widget.onClose != null,
+                            onOpenWorkRef: _openWorkRef,
+                            onSelectTargetRef: _selectTargetRef,
+                            taskCardBuilder: (context, task) =>
+                                _buildTaskCard(task),
+                          ),
+                        ),
+                ),
               ),
-              if (!heroEmpty && vm.snapshot != null)
-                _buildComposer(mode: AgentComposerMode.docked),
+              if (showComposer)
+                _buildComposer(
+                  mode: heroEmpty
+                      ? AgentComposerMode.hero
+                      : AgentComposerMode.docked,
+                ),
+              if (heroEmpty)
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      return SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: (constraints.maxHeight - 34).clamp(
+                              0.0,
+                              double.infinity,
+                            ),
+                          ),
+                          child: Align(
+                            alignment: Alignment.topCenter,
+                            child: AgentHeroStarterPills(
+                              onFillSuggestion: _fillDraftPrompt,
+                              onOrganizeCapture: widget.captureId == null
+                                  ? null
+                                  : () => _organizeCapture(widget.captureId!),
+                              loadingCaptureSource: _loadingCaptureSource,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
             ],
           ),
         );
@@ -668,7 +807,7 @@ class _AgentScreenState extends State<AgentScreen> {
         return Stack(
           children: <Widget>[
             Positioned.fill(
-              right: taskId != null && docked ? paneWidth + 6 : 0,
+              right: taskId != null && docked ? paneWidth + 1 : 0,
               child: ExcludeSemantics(
                 excluding: modal,
                 child: ExcludeFocus(excluding: modal, child: conversation),
@@ -681,14 +820,6 @@ class _AgentScreenState extends State<AgentScreen> {
                   onDismiss: () => _closeWorkspace(restoreComposer: true),
                   semanticsLabel: '关闭预览',
                 ),
-              ),
-            if (taskId != null && docked)
-              Positioned(
-                right: paneWidth,
-                top: 0,
-                bottom: 0,
-                width: 6,
-                child: _workspaceDivider(paneWidth, maxPane.toDouble()),
               ),
             if (taskId != null)
               Positioned(
@@ -774,6 +905,14 @@ class _AgentScreenState extends State<AgentScreen> {
                     ),
                   ),
                 ),
+              ),
+            if (taskId != null && docked)
+              Positioned(
+                right: paneWidth - 3,
+                top: 0,
+                bottom: 0,
+                width: 8,
+                child: _workspaceDivider(paneWidth, maxPane.toDouble()),
               ),
           ],
         );
@@ -875,161 +1014,144 @@ class _AgentScreenState extends State<AgentScreen> {
       );
     final canExpand = _canExpandToFullPage(context);
 
-    return Container(
-      height: _topbarHeight,
-      color: kb.surface,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: ShadPopover(
-              controller: _companionConversationPopover,
-              padding: const EdgeInsets.all(4),
-              decoration: ShadDecoration(
-                color: kb.surface,
-                shadows: kb.shadowOverlay,
-                border: ShadBorder.all(
-                  radius: kb.borderRadiusCard,
-                  color: kb.lineStrong,
-                  width: 1,
-                ),
-              ),
-              popover: (_) => ConstrainedBox(
-                constraints: const BoxConstraints(
-                  minWidth: 210,
-                  maxWidth: 280,
-                  maxHeight: 280,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    if (conversations.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 8,
-                        ),
-                        child: Text(
-                          '暂无历史会话',
-                          style: kb.uiTextStyle(
-                            fontSize: 12,
-                            color: kb.fgFaint,
-                          ),
-                        ),
-                      )
-                    else
-                      Flexible(
-                        child: ListView(
-                          shrinkWrap: true,
-                          children: <Widget>[
-                            for (final conv in conversations.take(20))
-                              _ModelPickerOption(
-                                label: '${conv['title'] ?? '未命名会话'}',
-                                selected: conv['id'] == vm.id,
-                                onTap: () {
-                                  _companionConversationPopover.hide();
-                                  final id = conv['id'];
-                                  if (id is String) _selectConversation(id);
-                                },
-                              ),
-                          ],
-                        ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final popoverMaxWidth = (constraints.maxWidth - 20).clamp(196.0, 280.0);
+        return Container(
+          height: _topbarHeight,
+          color: kb.surface,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: ShadPopover(
+                    controller: _companionConversationPopover,
+                    padding: const EdgeInsets.all(4),
+                    decoration: ShadDecoration(
+                      color: kb.surface,
+                      shadows: kb.shadowOverlay,
+                      border: ShadBorder.all(
+                        radius: kb.borderRadiusCard,
+                        color: kb.lineStrong,
+                        width: 1,
                       ),
-                    Divider(height: 8, thickness: 1, color: kb.line),
-                    _CompanionMenuAction(
-                      icon: LucideIcons.plus,
-                      label: '新对话',
-                      onTap: () {
-                        _companionConversationPopover.hide();
-                        unawaited(_createConversation());
-                      },
                     ),
-                    _CompanionMenuAction(
-                      icon: LucideIcons.slidersHorizontal,
-                      label: 'Agent 设置',
-                      onTap: () {
-                        _companionConversationPopover.hide();
-                        unawaited(_openSettings());
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              child: Tooltip(
-                message: '切换会话',
-                child: MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  child: GestureDetector(
-                    key: const ValueKey('agent-companion-conversation-trigger'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _companionConversationPopover.toggle,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 6,
+                    popover: (_) => ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minWidth: 196,
+                        maxWidth: popoverMaxWidth,
+                        maxHeight: 288,
                       ),
-                      child: Row(
+                      child: Column(
                         mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: <Widget>[
-                          Icon(
-                            LucideIcons.sparkles,
-                            size: 13.5,
-                            color: kb.primary,
-                          ),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Text(
-                              currentTitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: kb.uiTextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: kb.fg,
+                          if (conversations.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+                              child: Text(
+                                '最近会话',
+                                style: kb.uiTextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: kb.fgMuted,
+                                ),
                               ),
                             ),
+                          if (conversations.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              child: Text(
+                                '暂无历史会话',
+                                style: kb.uiTextStyle(
+                                  fontSize: 12,
+                                  color: kb.fgFaint,
+                                ),
+                              ),
+                            )
+                          else
+                            Flexible(
+                              child: ListView(
+                                shrinkWrap: true,
+                                children: <Widget>[
+                                  for (final conv in conversations.take(20))
+                                    _ModelPickerOption(
+                                      label: '${conv['title'] ?? '未命名会话'}',
+                                      selected: conv['id'] == vm.id,
+                                      onTap: () {
+                                        _companionConversationPopover.hide();
+                                        final id = conv['id'];
+                                        if (id is String) {
+                                          _selectConversation(id);
+                                        }
+                                      },
+                                    ),
+                                ],
+                              ),
+                            ),
+                          Divider(height: 8, thickness: 1, color: kb.line),
+                          _CompanionMenuAction(
+                            icon: LucideIcons.plus,
+                            label: '新对话',
+                            onTap: () {
+                              _companionConversationPopover.hide();
+                              unawaited(_createConversation());
+                            },
                           ),
-                          const SizedBox(width: 4),
-                          Icon(
-                            LucideIcons.chevronDown,
-                            size: 13,
-                            color: kb.fgMuted,
+                          _CompanionMenuAction(
+                            icon: LucideIcons.slidersHorizontal,
+                            label: 'Agent 设置',
+                            onTap: () {
+                              _companionConversationPopover.hide();
+                              unawaited(_openSettings());
+                            },
                           ),
                         ],
                       ),
                     ),
+                    child: _CompanionConversationTrigger(
+                      key: const ValueKey(
+                        'agent-companion-conversation-trigger',
+                      ),
+                      title: currentTitle,
+                      onTap: _companionConversationPopover.toggle,
+                    ),
                   ),
                 ),
               ),
-            ),
+              const SizedBox(width: 6),
+              WorkspaceIconButton(
+                tooltip: '展开为完整页',
+                icon: LucideIcons.maximize2,
+                size: 28,
+                iconSize: 14,
+                onPressed: canExpand ? () => _expandToFullPage(context) : null,
+              ),
+              const SizedBox(width: 2),
+              WorkspaceIconButton(
+                tooltip: '新对话',
+                icon: LucideIcons.squarePen,
+                size: 28,
+                iconSize: 14,
+                onPressed: _createConversation,
+              ),
+              const SizedBox(width: 2),
+              WorkspaceIconButton(
+                tooltip: '关闭 Agent',
+                icon: LucideIcons.x,
+                size: 28,
+                iconSize: 15,
+                onPressed: widget.onClose,
+              ),
+            ],
           ),
-          const SizedBox(width: 4),
-          WorkspaceIconButton(
-            tooltip: '展开为完整页',
-            icon: LucideIcons.maximize2,
-            size: 26,
-            iconSize: 14,
-            onPressed: canExpand ? () => _expandToFullPage(context) : null,
-          ),
-          const SizedBox(width: 2),
-          WorkspaceIconButton(
-            tooltip: '新对话',
-            icon: LucideIcons.squarePen,
-            size: 26,
-            iconSize: 14,
-            onPressed: _createConversation,
-          ),
-          const SizedBox(width: 2),
-          WorkspaceIconButton(
-            tooltip: '关闭 Agent',
-            icon: LucideIcons.x,
-            size: 26,
-            iconSize: 15,
-            onPressed: widget.onClose,
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -1279,7 +1401,9 @@ class _AgentScreenState extends State<AgentScreen> {
       attachedExcerpt: _attachedExcerpt,
       workflow: _workflow,
       steerMode: _steerMode,
-      steerableGoalAvailable: vm.steerableGoal != null,
+      showSendModeControl: _hasActiveSendModeTask,
+      steerableGoalAvailable:
+          _hasActiveSendModeTask && vm.steerableGoal != null,
       hasPendingSteer: vm.pendingSteer != null,
       hasSteerAttachments: _hasSteerAttachments,
       canChooseSendMode: _canChooseSendMode,
@@ -1794,6 +1918,8 @@ class _AgentScreenState extends State<AgentScreen> {
         },
         child: MouseRegion(
           cursor: SystemMouseCursors.resizeColumn,
+          onEnter: (_) => setState(() => _workspaceDividerHovered = true),
+          onExit: (_) => setState(() => _workspaceDividerHovered = false),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onDoubleTap: () => unawaited(_saveWorkspaceWidth(null)),
@@ -1818,11 +1944,33 @@ class _AgentScreenState extends State<AgentScreen> {
               }
             },
             onHorizontalDragCancel: _cancelWorkspaceResize,
-            child: Center(
-              child: Container(
-                width: 1,
-                color: _workspaceDragOrigin != null ? kb.primary : kb.line,
-              ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: <Widget>[
+                Container(
+                  width: _workspaceDragOrigin != null
+                      ? 2
+                      : _workspaceDividerHovered
+                      ? 1.5
+                      : 1,
+                  color: _workspaceDragOrigin != null
+                      ? kb.primary
+                      : _workspaceDividerHovered
+                      ? kb.primary.withValues(alpha: 0.55)
+                      : kb.line,
+                ),
+                if (_workspaceDividerHovered || _workspaceDragOrigin != null)
+                  Container(
+                    width: 4,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: _workspaceDragOrigin != null
+                          ? kb.primary
+                          : kb.lineStrong,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
@@ -1917,7 +2065,9 @@ class _AgentScreenState extends State<AgentScreen> {
 
   bool get _canSendSteer =>
       vm.pendingSteer != null ||
-      (vm.steerableGoal != null && !_hasSteerAttachments);
+      (_hasActiveSendModeTask &&
+          vm.steerableGoal != null &&
+          !_hasSteerAttachments);
 
   String get _sendLabel => vm.canQueueSubmission
       ? '排队发送'
@@ -1927,7 +2077,7 @@ class _AgentScreenState extends State<AgentScreen> {
       ? '核实并重试'
       : _steerMode
       ? '发送引导'
-      : vm.steerableGoal != null
+      : _hasActiveSendModeTask
       ? '排队发送'
       : '发送';
 
@@ -2072,6 +2222,26 @@ class _AgentScreenState extends State<AgentScreen> {
       }
     }
 
+    final optimisticText = excerpt?.quoteWith(text) ?? text;
+    final needsOptimisticStream =
+        vm.snapshot == null ||
+        (vm.snapshot!.tasks.isEmpty && vm.snapshot!.messages.isEmpty);
+    if (needsOptimisticStream) {
+      setState(() {
+        _optimisticFirstMessageOwner = originalOwner;
+        _optimisticFirstMessage = {
+          'id': 'optimistic:${const Uuid().v4()}',
+          'conversationId': vm.id ?? '__pending__',
+          'role': 'user',
+          'kind': 'user_input',
+          'content': optimisticText,
+          'createdAt': DateTime.now().toUtc().toIso8601String(),
+          '_localPending': true,
+          '_localQueued': false,
+        };
+      });
+    }
+
     // Hero empty state: auto-create conversation on first send without losing draft!
     if (vm.id == null) {
       final preferredModel = _heroModelProfileId;
@@ -2087,7 +2257,13 @@ class _AgentScreenState extends State<AgentScreen> {
                     p['archived'] != true,
               )
               .firstOrNull;
-          if (profile == null || _heroCatalog?['revision'] == null) return;
+          if (profile == null || _heroCatalog?['revision'] == null) {
+            setState(() {
+              _optimisticFirstMessage = null;
+              _optimisticFirstMessageOwner = null;
+            });
+            return;
+          }
           initialSelection = {
             'source': 'personal',
             'profileId': profile['id'],
@@ -2097,7 +2273,15 @@ class _AgentScreenState extends State<AgentScreen> {
           };
         }
         await vm.create(initialModelSelection: initialSelection);
-        if (!mounted || vm.id == null) return;
+        if (!mounted || vm.id == null) {
+          if (mounted) {
+            setState(() {
+              _optimisticFirstMessage = null;
+              _optimisticFirstMessageOwner = null;
+            });
+          }
+          return;
+        }
         _draftOwner = widget.authenticatedScope?.call();
       } finally {
         if (mounted) setState(() => _preparingSend = false);
@@ -2110,7 +2294,7 @@ class _AgentScreenState extends State<AgentScreen> {
     var queued = false;
     setState(() => _preparingSend = true);
     final accepted = await vm.submit(
-      excerpt?.quoteWith(text) ?? text,
+      optimisticText,
       documentId: workflow == null ? widget.documentId : null,
       captureId: workflow == null ? widget.captureId : null,
       workflow: workflow,
@@ -2146,6 +2330,8 @@ class _AgentScreenState extends State<AgentScreen> {
         if (input.text == originalInput) input.clear();
         uploads.clear();
         setState(() {
+          _optimisticFirstMessage = null;
+          _optimisticFirstMessageOwner = null;
           if (identical(_attachedExcerpt, excerpt)) _attachedExcerpt = null;
           if (identical(_workflow, workflow)) _workflow = null;
           if (identical(_targetRef, targetRefEntry)) _targetRef = null;
@@ -2175,7 +2361,13 @@ class _AgentScreenState extends State<AgentScreen> {
               _taskExcerpts[id] = excerpt!;
             },
     );
-    if (mounted && !queued) setState(() => _preparingSend = false);
+    if (mounted && !queued) {
+      setState(() {
+        _preparingSend = false;
+        _optimisticFirstMessage = null;
+        _optimisticFirstMessageOwner = null;
+      });
+    }
     if (queued &&
         !accepted &&
         !vm.hasPendingTaskSubmission &&
@@ -2268,6 +2460,11 @@ class _AgentScreenState extends State<AgentScreen> {
     if (id == vm.id) return true;
     if (!_canSwitchConversation()) return false;
     _rememberDraft();
+    setState(() {
+      _loadingConversationId = id;
+      _optimisticFirstMessage = null;
+      _optimisticFirstMessageOwner = null;
+    });
     for (final group in groupAgentConversations(
       vm.conversations,
       DateTime.now(),
@@ -2276,10 +2473,16 @@ class _AgentScreenState extends State<AgentScreen> {
         expandedGroups.add(group.label);
       }
     }
-    await vm.select(id);
-    if (!mounted || vm.id != id) return false;
-    _restoreDraft(id);
-    return true;
+    try {
+      await vm.select(id);
+      if (!mounted || vm.id != id) return false;
+      _restoreDraft(id);
+      return true;
+    } finally {
+      if (mounted && _loadingConversationId == id) {
+        setState(() => _loadingConversationId = null);
+      }
+    }
   }
 
   void _selectConversation(String id) {
@@ -2290,6 +2493,8 @@ class _AgentScreenState extends State<AgentScreen> {
     if (!_canSwitchConversation()) return;
     final old = vm.id;
     _rememberDraft();
+    _optimisticFirstMessage = null;
+    _optimisticFirstMessageOwner = null;
     final beforeValue = input.value;
     _creatingConversation = true;
     try {
@@ -3771,6 +3976,73 @@ class _TopbarCanvasTogglePillState extends State<_TopbarCanvasTogglePill> {
                   ),
                 ],
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CompanionConversationTrigger extends StatefulWidget {
+  const _CompanionConversationTrigger({
+    super.key,
+    required this.title,
+    required this.onTap,
+  });
+
+  final String title;
+  final VoidCallback onTap;
+
+  @override
+  State<_CompanionConversationTrigger> createState() =>
+      _CompanionConversationTriggerState();
+}
+
+class _CompanionConversationTriggerState
+    extends State<_CompanionConversationTrigger> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    return Tooltip(
+      message: '切换会话',
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: KbMotion.fastOf(context),
+            curve: KbMotion.curve,
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+            decoration: BoxDecoration(
+              color: _hovered ? kb.hover : Colors.transparent,
+              borderRadius: kb.borderRadiusMenuItem,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(LucideIcons.sparkles, size: 13.5, color: kb.primary),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    widget.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: kb.uiTextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: kb.fg,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Icon(LucideIcons.chevronDown, size: 13, color: kb.fgMuted),
+              ],
             ),
           ),
         ),

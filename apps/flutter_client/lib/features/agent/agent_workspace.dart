@@ -787,7 +787,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
           return Container(
             height: _primaryHeaderHeight,
             color: kb.surface,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Row(
               children: <Widget>[
                 Expanded(
@@ -795,7 +795,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       Icon(titleIcon, size: 15, color: iconColor),
-                      const SizedBox(width: 7),
+                      const SizedBox(width: 8),
                       Flexible(
                         child: Text(
                           title,
@@ -854,7 +854,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
                         ),
                       ],
                       if (tasks.length >= 2) ...<Widget>[
-                        const SizedBox(width: 4),
+                        const SizedBox(width: 6),
                         _buildTaskSwitcher(context, tasks),
                       ],
                     ],
@@ -880,7 +880,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
                       style: kb.uiTextStyle(fontSize: 11.5, color: kb.fgMuted),
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 8),
                 ] else if (_assetActionStatus case final status?)
                   Semantics(
                     liveRegion: true,
@@ -891,7 +891,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
                   _articleMenu(view.task, articleSource, compact: !spacious),
                   const SizedBox(width: 4),
                 ],
-                if (showCopyButton)
+                if (showCopyButton) ...<Widget>[
                   WorkspaceIconButton(
                     tooltip: _copiedRecently ? '已复制' : '复制',
                     icon: _copiedRecently
@@ -904,7 +904,9 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
                         ? null
                         : () => _copyTextOrPath(copyTarget),
                   ),
-                if (hasAsset)
+                  const SizedBox(width: 2),
+                ],
+                if (hasAsset) ...<Widget>[
                   WorkspaceIconButton(
                     tooltip: _assetDownloading ? '下载中…' : '下载',
                     icon: LucideIcons.download,
@@ -914,6 +916,8 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
                         ? null
                         : () => _saveActiveAsset(activeItem),
                   ),
+                  const SizedBox(width: 2),
+                ],
                 if (hasOutputPath)
                   _buildMoreOutputMenu(
                     context,
@@ -929,6 +933,12 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
                     iconSize: 14,
                     onPressed: loading ? null : () => _load(reloadAsset: true),
                   ),
+                if (spacious) ...<Widget>[
+                  const SizedBox(width: 6),
+                  Container(width: 1, height: 14, color: kb.line),
+                  const SizedBox(width: 6),
+                ] else
+                  const SizedBox(width: 4),
                 WorkspaceIconButton(
                   tooltip: '关闭预览',
                   icon: LucideIcons.x,
@@ -1105,7 +1115,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
     return Container(
       height: _contextStripHeight,
       color: kb.surface,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
       child: Row(
         children: <Widget>[
           for (final entry in tabs) ...<Widget>[
@@ -1117,12 +1127,12 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
               selected: entry.tab == resolvedTab,
               onTap: () => _selectTab(entry.tab),
             ),
-            const SizedBox(width: 4),
+            const SizedBox(width: 6),
           ],
           if (showOutputPills) ...<Widget>[
-            const SizedBox(width: 6),
+            const SizedBox(width: 4),
             Container(width: 1, height: 14, color: kb.line),
-            const SizedBox(width: 8),
+            const SizedBox(width: 10),
             Expanded(
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,

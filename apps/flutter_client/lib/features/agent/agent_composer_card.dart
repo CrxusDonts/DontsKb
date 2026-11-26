@@ -31,6 +31,7 @@ class AgentComposerCard extends StatefulWidget {
     required this.attachedExcerpt,
     required this.workflow,
     required this.steerMode,
+    this.showSendModeControl = false,
     required this.steerableGoalAvailable,
     required this.hasPendingSteer,
     required this.hasSteerAttachments,
@@ -82,6 +83,7 @@ class AgentComposerCard extends StatefulWidget {
   final AgentExcerpt? attachedExcerpt;
   final AgentWorkflow? workflow;
   final bool steerMode;
+  final bool showSendModeControl;
   final bool steerableGoalAvailable;
   final bool hasPendingSteer;
   final bool hasSteerAttachments;
@@ -229,14 +231,28 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
     final surfaceColor = kb.surface;
     final borderColor = activeDrag
         ? kb.primary
+        : widget.steerMode
+        ? kb.primary.withValues(alpha: _focused ? 0.72 : 0.45)
         : _focused
         ? kb.primary.withValues(alpha: 0.55)
         : isDark
         ? kb.lineStrong
         : kb.line;
-    final showSendModeBar =
-        widget.workflow == null &&
-        (widget.steerableGoalAvailable || widget.steerMode);
+    final showSendModeControl =
+        widget.workflow == null && widget.showSendModeControl;
+    final blockedByAttachments =
+        widget.steerMode &&
+        !widget.hasPendingSteer &&
+        widget.hasSteerAttachments;
+    final targetChanged =
+        widget.steerMode &&
+        !widget.hasPendingSteer &&
+        !widget.steerableGoalAvailable;
+    final steerWarningText = blockedByAttachments
+        ? '引导仅作用于当前任务，请移除新增材料或切换为「排队」'
+        : targetChanged
+        ? '当前任务已变化，请切换为「排队」后发送'
+        : null;
 
     return AnimatedContainer(
       duration: KbMotion.fastOf(context),
@@ -259,7 +275,6 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                if (showSendModeBar) _buildSendModeBar(context),
                 if (_hasChips) _buildChipTray(context),
                 if (widget.quickMenu.trigger != null &&
                     widget.workflow == null &&
@@ -294,13 +309,41 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                     focusedBorder: InputBorder.none,
                     contentPadding: EdgeInsets.fromLTRB(
                       16,
-                      _hasChips || showSendModeBar ? 10 : 14,
+                      _hasChips ? 10 : 14,
                       16,
                       6,
                     ),
                   ),
                 ),
-                _buildToolbar(context),
+                if (steerWarningText != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 4),
+                    child: Row(
+                      children: <Widget>[
+                        Icon(
+                          LucideIcons.triangleAlert,
+                          size: 12,
+                          color: kb.warning,
+                        ),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            steerWarningText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: kb.uiTextStyle(
+                              fontSize: 11.5,
+                              color: kb.warning,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                _buildToolbar(
+                  context,
+                  showSendModeControl: showSendModeControl,
+                ),
               ],
             ),
             if (draggingPage)
@@ -344,103 +387,41 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
     );
   }
 
-  Widget _buildSendModeBar(BuildContext context) {
+  Widget _buildSendModePill(BuildContext context) {
     final kb = context.kb;
     final isDark = kb.brightness == Brightness.dark;
-    final stripBg = isDark ? kb.panel : kb.sidebar.withValues(alpha: 0.72);
-    final blockedByAttachments =
-        widget.steerMode &&
-        !widget.hasPendingSteer &&
-        widget.hasSteerAttachments;
-    final targetChanged =
-        widget.steerMode &&
-        !widget.hasPendingSteer &&
-        !widget.steerableGoalAvailable;
-
-    final String hintText;
-    final Color hintColor;
-    final bool isWarning;
-    if (blockedByAttachments) {
-      hintText = '引导使用当前任务的材料，请移除新增内容或切换为加入队列。';
-      hintColor = kb.warning;
-      isWarning = true;
-    } else if (targetChanged) {
-      hintText = '当前任务已变化，切换为加入队列可保留并发送这段输入。';
-      hintColor = kb.warning;
-      isWarning = true;
-    } else if (widget.steerMode) {
-      hintText = '发送后将调整当前任务方向';
-      hintColor = kb.tintFg;
-      isWarning = false;
-    } else {
-      hintText = '发送后将在当前任务完成后执行';
-      hintColor = kb.fgMuted;
-      isWarning = false;
-    }
-
     return Container(
       key: const ValueKey('agent-send-mode-bar'),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      height: 28,
+      padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
-        color: stripBg,
-        border: Border(bottom: BorderSide(color: kb.line)),
+        color: isDark ? kb.sidebar : kb.paper,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: widget.steerMode
+              ? kb.primary.withValues(alpha: 0.38)
+              : kb.line,
+        ),
       ),
-      child: Wrap(
-        spacing: 10,
-        runSpacing: 6,
-        crossAxisAlignment: WrapCrossAlignment.center,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Container(
-            padding: const EdgeInsets.all(2),
-            decoration: BoxDecoration(
-              color: isDark ? kb.sidebar : kb.paper,
-              borderRadius: kb.borderRadiusControl,
-              border: Border.all(color: kb.line),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                _ModeSegment(
-                  icon: LucideIcons.cornerDownRight,
-                  label: '插入引导',
-                  accent: true,
-                  selected: widget.steerMode,
-                  enabled:
-                      widget.canChooseSendMode && widget.steerableGoalAvailable,
-                  onTap: () => widget.onSteerModeChanged(true),
-                ),
-                _ModeSegment(
-                  icon: LucideIcons.listPlus,
-                  label: '加入队列',
-                  selected: !widget.steerMode,
-                  enabled: widget.canChooseSendMode,
-                  onTap: () => widget.onSteerModeChanged(false),
-                ),
-              ],
-            ),
+          _ModeSegment(
+            label: '排队',
+            tooltip: '加入队列 · 发送后将在当前任务完成后执行',
+            selected: !widget.steerMode,
+            enabled: widget.canChooseSendMode,
+            onTap: () => widget.onSteerModeChanged(false),
           ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              if (isWarning) ...<Widget>[
-                Icon(LucideIcons.triangleAlert, size: 12.5, color: hintColor),
-                const SizedBox(width: 5),
-              ],
-              Flexible(
-                child: Text(
-                  hintText,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: kb.uiTextStyle(
-                    fontSize: 12,
-                    fontWeight: widget.steerMode && !isWarning
-                        ? FontWeight.w500
-                        : FontWeight.w400,
-                    color: hintColor,
-                  ),
-                ),
-              ),
-            ],
+          _ModeSegment(
+            label: '引导',
+            tooltip: widget.steerableGoalAvailable
+                ? '插入引导 · 发送后将调整当前任务方向'
+                : '当前任务暂不支持插入引导',
+            accent: true,
+            selected: widget.steerMode,
+            enabled: widget.canChooseSendMode && widget.steerableGoalAvailable,
+            onTap: () => widget.onSteerModeChanged(true),
           ),
         ],
       ),
@@ -730,6 +711,8 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
             child: Text(
               '↑↓ 选择 · Enter 挂载 · Esc 关闭',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: kb.uiTextStyle(fontSize: 11, color: kb.fgFaint),
             ),
           ),
@@ -738,14 +721,19 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
     );
   }
 
-  Widget _buildToolbar(BuildContext context) {
+  Widget _buildToolbar(
+    BuildContext context, {
+    required bool showSendModeControl,
+  }) {
     final kb = context.kb;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final compact = constraints.maxWidth < 360;
+        final compact =
+            constraints.maxWidth < (showSendModeControl ? 420 : 360);
         return Padding(
           padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: <Widget>[
               ShadPopover(
                 controller: _contextPopover,
@@ -882,51 +870,58 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
               ),
               const SizedBox(width: 6),
               Expanded(
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: widget.modelControl,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: <Widget>[
+                    widget.modelControl,
+                    if (showSendModeControl) _buildSendModePill(context),
+                    if (widget.activeRunningTask &&
+                        widget.onStopRunningTask != null)
+                      IconButton(
+                        tooltip: '停止当前任务',
+                        style: IconButton.styleFrom(
+                          fixedSize: const Size(32, 32),
+                          minimumSize: const Size(32, 32),
+                          padding: EdgeInsets.zero,
+                          backgroundColor: kb.dangerTint,
+                          foregroundColor: kb.danger,
+                          shape: const CircleBorder(),
+                        ),
+                        onPressed: widget.onStopRunningTask,
+                        icon: const Icon(LucideIcons.square, size: 13),
+                      ),
+                    IconButton.filled(
+                      tooltip: widget.sendLabel,
+                      style: IconButton.styleFrom(
+                        fixedSize: const Size(32, 32),
+                        minimumSize: const Size(32, 32),
+                        padding: EdgeInsets.zero,
+                        backgroundColor: kb.primary,
+                        foregroundColor: kb.onPrimary,
+                        disabledBackgroundColor: kb.subtle,
+                        disabledForegroundColor: kb.fgFaint,
+                        shape: const CircleBorder(),
+                      ),
+                      onPressed: widget.canSend ? widget.onSend : null,
+                      icon:
+                          widget.preparingSend ||
+                              (widget.busy && !widget.canSend)
+                          ? SizedBox(
+                              width: 15,
+                              height: 15,
+                              child: KbMotion.shouldAnimateAmbient(context)
+                                  ? const CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    )
+                                  : KbBreathingDot(color: kb.primary, size: 7),
+                            )
+                          : const Icon(LucideIcons.arrowUp, size: 16),
+                    ),
+                  ],
                 ),
-              ),
-              if (widget.activeRunningTask &&
-                  widget.onStopRunningTask != null) ...<Widget>[
-                const SizedBox(width: 6),
-                IconButton(
-                  tooltip: '停止当前任务',
-                  style: IconButton.styleFrom(
-                    fixedSize: const Size(32, 32),
-                    minimumSize: const Size(32, 32),
-                    padding: EdgeInsets.zero,
-                    backgroundColor: kb.dangerTint,
-                    foregroundColor: kb.danger,
-                    shape: const CircleBorder(),
-                  ),
-                  onPressed: widget.onStopRunningTask,
-                  icon: const Icon(LucideIcons.square, size: 13),
-                ),
-              ],
-              const SizedBox(width: 6),
-              IconButton.filled(
-                tooltip: widget.sendLabel,
-                style: IconButton.styleFrom(
-                  fixedSize: const Size(32, 32),
-                  minimumSize: const Size(32, 32),
-                  padding: EdgeInsets.zero,
-                  backgroundColor: kb.primary,
-                  foregroundColor: kb.onPrimary,
-                  disabledBackgroundColor: kb.subtle,
-                  disabledForegroundColor: kb.fgFaint,
-                  shape: const CircleBorder(),
-                ),
-                onPressed: widget.canSend ? widget.onSend : null,
-                icon: widget.preparingSend || (widget.busy && !widget.canSend)
-                    ? SizedBox(
-                        width: 15,
-                        height: 15,
-                        child: KbMotion.shouldAnimateAmbient(context)
-                            ? const CircularProgressIndicator(strokeWidth: 2)
-                            : KbBreathingDot(color: kb.primary, size: 7),
-                      )
-                    : const Icon(LucideIcons.arrowUp, size: 16),
               ),
             ],
           ),
@@ -938,16 +933,16 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
 
 class _ModeSegment extends StatelessWidget {
   const _ModeSegment({
-    required this.icon,
     required this.label,
+    required this.tooltip,
     required this.selected,
     required this.enabled,
     required this.onTap,
     this.accent = false,
   });
 
-  final IconData icon;
   final String label;
+  final String tooltip;
   final bool selected;
   final bool enabled;
   final VoidCallback onTap;
@@ -961,40 +956,42 @@ class _ModeSegment extends StatelessWidget {
         : selected
         ? (accent ? kb.tintFg : kb.fg)
         : kb.fgMuted;
-    final iconColor = !enabled
-        ? kb.fgFaint
-        : selected
-        ? (accent ? kb.primary : kb.fg)
-        : kb.fgMuted;
 
-    return MouseRegion(
-      cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: enabled ? onTap : null,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-          decoration: BoxDecoration(
-            color: selected
-                ? (accent ? kb.tint : kb.surface)
-                : Colors.transparent,
-            borderRadius: kb.borderRadiusMenuItem,
-            boxShadow: selected && !accent ? kb.shadowCard : null,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Icon(icon, size: 12, color: iconColor),
-              const SizedBox(width: 4),
-              Text(
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        selected: selected,
+        enabled: enabled,
+        label: label,
+        child: MouseRegion(
+          cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: enabled ? onTap : null,
+            child: AnimatedContainer(
+              duration: KbMotion.fastOf(context),
+              curve: KbMotion.curve,
+              height: 22,
+              padding: const EdgeInsets.symmetric(horizontal: 9),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: selected
+                    ? (accent ? kb.tint : kb.surface)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(999),
+                boxShadow: selected && !accent ? kb.shadowCard : null,
+              ),
+              child: Text(
                 label,
                 style: kb.uiTextStyle(
-                  fontSize: 12,
+                  fontSize: 11.5,
+                  height: 1.1,
                   fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                   color: fg,
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -1110,13 +1107,108 @@ class _ComposerChip extends StatelessWidget {
 class AgentHeroEmptyState extends StatelessWidget {
   const AgentHeroEmptyState({
     super.key,
-    required this.composer,
+    this.composer,
+    this.onFillSuggestion,
+    this.onOrganizeCapture,
+    this.loadingCaptureSource = false,
+  });
+
+  final Widget? composer;
+  final ValueChanged<String>? onFillSuggestion;
+  final VoidCallback? onOrganizeCapture;
+  final bool loadingCaptureSource;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final header = ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 740),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: kb.tint,
+              borderRadius: kb.borderRadiusDialog,
+              border: Border.all(color: kb.primary.withValues(alpha: 0.22)),
+            ),
+            alignment: Alignment.center,
+            child: Icon(LucideIcons.sparkles, size: 18, color: kb.primary),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            '今天想完成什么？',
+            textAlign: TextAlign.center,
+            style: kb.serifTextStyle(
+              fontSize: 30,
+              fontWeight: FontWeight.w600,
+              height: 1.24,
+              letterSpacing: -0.35,
+              color: kb.fg,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '直接输入问题或引用知识库页面，所有正式修改都将先交由你确认。',
+            textAlign: TextAlign.center,
+            style: kb.uiTextStyle(fontSize: 13, height: 1.5, color: kb.fgMuted),
+          ),
+        ],
+      ),
+    );
+    if (composer == null) {
+      return header;
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: (constraints.maxHeight - 48).clamp(
+                0.0,
+                double.infinity,
+              ),
+            ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 740),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    header,
+                    const SizedBox(height: 22),
+                    composer!,
+                    if (onFillSuggestion != null) ...<Widget>[
+                      const SizedBox(height: 14),
+                      AgentHeroStarterPills(
+                        onFillSuggestion: onFillSuggestion!,
+                        onOrganizeCapture: onOrganizeCapture,
+                        loadingCaptureSource: loadingCaptureSource,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Starter suggestion pills and shortcut hint rendered below the Hero composer.
+class AgentHeroStarterPills extends StatelessWidget {
+  const AgentHeroStarterPills({
+    super.key,
     required this.onFillSuggestion,
     this.onOrganizeCapture,
     this.loadingCaptureSource = false,
   });
 
-  final Widget composer;
   final ValueChanged<String> onFillSuggestion;
   final VoidCallback? onOrganizeCapture;
   final bool loadingCaptureSource;
@@ -1147,100 +1239,39 @@ class AgentHeroEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              minHeight: (constraints.maxHeight - 48).clamp(
-                0.0,
-                double.infinity,
-              ),
-            ),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 740),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: kb.tint,
-                        borderRadius: kb.borderRadiusDialog,
-                        border: Border.all(
-                          color: kb.primary.withValues(alpha: 0.22),
-                        ),
-                      ),
-                      alignment: Alignment.center,
-                      child: Icon(
-                        LucideIcons.sparkles,
-                        size: 18,
-                        color: kb.primary,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      '今天想完成什么？',
-                      textAlign: TextAlign.center,
-                      style: kb.serifTextStyle(
-                        fontSize: 30,
-                        fontWeight: FontWeight.w600,
-                        height: 1.24,
-                        letterSpacing: -0.35,
-                        color: kb.fg,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '直接输入问题或引用知识库页面，所有正式修改都将先交由你确认。',
-                      textAlign: TextAlign.center,
-                      style: kb.uiTextStyle(
-                        fontSize: 13,
-                        height: 1.5,
-                        color: kb.fgMuted,
-                      ),
-                    ),
-                    const SizedBox(height: 22),
-                    composer,
-                    const SizedBox(height: 14),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: <Widget>[
-                        for (final item in _suggestions)
-                          _StarterPill(
-                            icon: item.icon,
-                            label: item.title,
-                            onTap: () => onFillSuggestion(item.prompt),
-                          ),
-                        if (onOrganizeCapture != null)
-                          _StarterPill(
-                            icon: LucideIcons.fileText,
-                            label: '按卡片生成文章',
-                            accent: true,
-                            onTap: loadingCaptureSource
-                                ? null
-                                : onOrganizeCapture,
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      '输入 @ 引用页面或收集 · 输入 / 调用技能 · 支持拖入文章与本地文件',
-                      textAlign: TextAlign.center,
-                      style: kb.uiTextStyle(fontSize: 11.5, color: kb.fgFaint),
-                    ),
-                  ],
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 740),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: <Widget>[
+              for (final item in _suggestions)
+                _StarterPill(
+                  icon: item.icon,
+                  label: item.title,
+                  onTap: () => onFillSuggestion(item.prompt),
                 ),
-              ),
-            ),
+              if (onOrganizeCapture != null)
+                _StarterPill(
+                  icon: LucideIcons.fileText,
+                  label: '按卡片生成文章',
+                  accent: true,
+                  onTap: loadingCaptureSource ? null : onOrganizeCapture,
+                ),
+            ],
           ),
-        );
-      },
+          const SizedBox(height: 16),
+          Text(
+            '输入 @ 引用页面或收集 · 输入 / 调用技能 · 支持拖入文章与本地文件',
+            textAlign: TextAlign.center,
+            style: kb.uiTextStyle(fontSize: 11.5, color: kb.fgFaint),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1308,12 +1339,16 @@ class _StarterPillState extends State<_StarterPill> {
             children: <Widget>[
               Icon(widget.icon, size: 13.5, color: iconColor),
               const SizedBox(width: 6),
-              Text(
-                widget.label,
-                style: kb.uiTextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
-                  color: textColor,
+              Flexible(
+                child: Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: kb.uiTextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                    color: textColor,
+                  ),
                 ),
               ),
             ],

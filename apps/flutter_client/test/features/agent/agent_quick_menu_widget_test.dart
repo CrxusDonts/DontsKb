@@ -899,7 +899,7 @@ void main() {
       );
       await tester.pump();
       await tapLabel(tester, '测试会话');
-      await tapLabel(tester, '插入引导');
+      await tapLabel(tester, '引导');
       final field = find.byWidgetPredicate(
         (widget) => widget is TextField && widget.focusNode != null,
       );
@@ -920,7 +920,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(api.writes.last.body, first.body);
       expect(tester.widget<TextField>(field).controller!.text, isEmpty);
-      expect(find.text('插入引导'), findsNothing);
+      expect(find.text('引导'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
       await api.events.close();
     },
@@ -951,7 +951,7 @@ void main() {
       }
 
       await open('owner-a');
-      await tapLabel(tester, '插入引导');
+      await tapLabel(tester, '引导');
       await tester.enterText(field, '仅本账号可核实');
       await tester.tap(find.byTooltip('发送引导'));
       await tester.pumpAndSettle();
@@ -977,7 +977,7 @@ void main() {
   testWidgets(
     'goal action blocks attached material and thaws a rejected guide',
     (tester) async {
-      final api = _GoalActionApi()..runningStatus = 'waiting_confirmation';
+      final api = _GoalActionApi();
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(body: AgentScreen(api: api)),
@@ -993,7 +993,7 @@ void main() {
       await tester.pumpAndSettle();
       await tapLabel(tester, '页面甲');
       await tester.enterText(field, '改用已有材料');
-      await tapLabel(tester, '插入引导');
+      await tapLabel(tester, '引导');
       final send = find.byTooltip('发送引导');
       final sendButton = find.byWidgetPredicate(
         (widget) => widget is IconButton && widget.tooltip == '发送引导',
@@ -1001,11 +1001,11 @@ void main() {
       expect(tester.widget<IconButton>(sendButton).onPressed, isNull);
       expect(find.text('页面甲'), findsOneWidget);
       expect(api.writes, isEmpty);
-      await tapLabel(tester, '加入队列');
+      await tapLabel(tester, '排队');
       expect(find.text('页面甲'), findsOneWidget);
       await tester.tap(find.byTooltip('移除页面：页面甲'));
       await tester.pumpAndSettle();
-      await tapLabel(tester, '插入引导');
+      await tapLabel(tester, '引导');
       await tester.enterText(field, 'x' * 18001);
       await tester.tap(send);
       await tester.pumpAndSettle();
