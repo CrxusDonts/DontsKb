@@ -26,8 +26,7 @@ enum AgentWorkspaceArticleAction { create, insert }
 
 typedef AgentWorkspaceArticleRequest = ({
   AgentWorkspaceArticleAction action,
-  String workspacePath,
-  String fileName,
+  AgentWorkspaceArticleSource source,
 });
 
 enum AgentWorkspaceTab { outputs, files, terminal }
@@ -578,25 +577,24 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
   void _finishArticleAction(
     AgentWorkspaceArticleAction action,
     Map<String, dynamic> originalTask,
-    Map<String, dynamic> item,
+    AgentWorkspaceArticleSource source,
   ) {
-    final path = item['workspacePath'];
-    final fileName = item['fileName'];
-    if (path is! String || fileName is! String) return;
+    if (!widget.allowArticleActions ||
+        widget.isMaterialScopeCurrent?.call() == false) {
+      return;
+    }
     final latest = current;
     if (latest == null ||
-        latest.task['id'] != originalTask['id'] ||
+        latest.task['id'] != source.taskId ||
         latest.task['goalRevision'] != originalTask['goalRevision'] ||
         !latest.outputs.any(
           (candidate) =>
-              candidate['id'] == item['id'] &&
-              candidate['workspacePath'] == path &&
-              candidate['assetId'] == item['assetId'],
+              workspaceArticleSource(latest.task, candidate) == source,
         )) {
       setState(() => error = '产物已变更，请刷新后重新选择。');
       return;
     }
-    final request = (action: action, workspacePath: path, fileName: fileName);
+    final request = (action: action, source: source);
     if (widget.onArticleRequest case final handle?) {
       handle(request);
     } else {
@@ -744,12 +742,13 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
     final hasAsset = activeItem != null && activeItem['assetId'] is String;
     final hasOutputPath =
         isOutput && outputPath != null && outputPath.isNotEmpty;
-    final showArticleCta =
-        hasOutputPath &&
-        widget.allowArticleActions &&
-        activeItem != null &&
-        activeItem['fileName'] is String &&
-        view != null;
+    final articleSource =
+        isOutput &&
+            widget.allowArticleActions &&
+            activeItem != null &&
+            view != null
+        ? workspaceArticleSource(view.task, activeItem)
+        : null;
     final copyTarget =
         outputPath ?? (activeItem == null ? '' : workspaceFilePath(activeItem));
 
@@ -809,7 +808,8 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
                           ),
                         ),
                       ),
-                      if (isOutput &&
+                      if (spacious &&
+                          isOutput &&
                           activeItem != null &&
                           activeItem['version'] is int &&
                           (activeItem['version'] as int) >= 1) ...<Widget>[
@@ -834,7 +834,8 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
                           ),
                         ),
                       ],
-                      if (isOutput &&
+                      if (spacious &&
+                          isOutput &&
                           activeItem != null &&
                           view != null &&
                           classifyWorkspaceOutput(
@@ -886,8 +887,8 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
                     label: status,
                     child: const SizedBox.shrink(),
                   ),
-                if (showArticleCta) ...<Widget>[
-                  _articleMenu(view.task, activeItem, compact: !spacious),
+                if (view != null && articleSource != null) ...<Widget>[
+                  _articleMenu(view.task, articleSource, compact: !spacious),
                   const SizedBox(width: 4),
                 ],
                 if (showCopyButton)
@@ -1002,7 +1003,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
 
   Widget _articleMenu(
     Map<String, dynamic> originalTask,
-    Map<String, dynamic> item, {
+    AgentWorkspaceArticleSource source, {
     required bool compact,
   }) => MenuAnchor(
     builder: (context, controller, _) => ShadButton(
@@ -1017,7 +1018,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
         onPressed: () => _finishArticleAction(
           AgentWorkspaceArticleAction.create,
           originalTask,
-          item,
+          source,
         ),
         child: const Text('作为新文章草稿（进入审批）'),
       ),
@@ -1025,7 +1026,7 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
         onPressed: () => _finishArticleAction(
           AgentWorkspaceArticleAction.insert,
           originalTask,
-          item,
+          source,
         ),
         child: const Text('插入到已有文章（进入审批）'),
       ),

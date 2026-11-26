@@ -42,6 +42,14 @@ import 'agent_workflow.dart';
 import 'agent_workspace.dart';
 import 'agent_workspace_data.dart';
 
+typedef _WorkspaceArticleDraft = ({
+  AgentWorkspaceArticleSource source,
+  AgentDocumentDraft? target,
+  String? documentTitle,
+  String conversation,
+  Object? owner,
+});
+
 class AgentScreen extends StatefulWidget {
   const AgentScreen({
     super.key,
@@ -128,6 +136,7 @@ class _AgentScreenState extends State<AgentScreen> {
           AgentWorkflow?,
           bool,
           ({Map<String, dynamic> ref, String title, String? versionLabel})?,
+          _WorkspaceArticleDraft?,
         )
       >{};
   final input = TextEditingController();
@@ -144,6 +153,8 @@ class _AgentScreenState extends State<AgentScreen> {
   AgentExcerpt? _pendingExcerpt;
   AgentWorkflow? _workflow;
   ({Map<String, dynamic> ref, String title, String? versionLabel})? _targetRef;
+  _WorkspaceArticleDraft? _articleDraft;
+  bool _selectingArticleDocument = false;
   ({AgentWorkflow workflow, String? prompt, bool autoSend})? _pendingWorkflow;
   bool _loadingCaptureSource = false;
   final _taskExcerpts = <String, AgentExcerpt>{};
@@ -269,12 +280,14 @@ class _AgentScreenState extends State<AgentScreen> {
       !vm.hasUnresolvedSubmission &&
       !_preparingSend &&
       !selectingFiles &&
+      !_selectingArticleDocument &&
       uploads.entries.isEmpty &&
       selectedDocuments.isEmpty &&
       selectedCaptures.isEmpty &&
       selectedSkills.isEmpty &&
       _attachedExcerpt == null &&
       _pendingExcerpt == null &&
+      _scopedArticleDraft == null &&
       _targetRef == null;
 
   void _selectWorkflow(
@@ -414,7 +427,9 @@ class _AgentScreenState extends State<AgentScreen> {
       _attachedExcerpt = excerpt.text.trim().isEmpty ? null : excerpt;
     });
     composerFocus.requestFocus();
-    if (canFill && excerpt.autoSend) unawaited(_send());
+    if (canFill && excerpt.autoSend && _scopedArticleDraft == null) {
+      unawaited(_send());
+    }
   }
 
   void _quickChanged() {
@@ -740,14 +755,18 @@ class _AgentScreenState extends State<AgentScreen> {
                           _selectOutputAsTargetRef(task, output);
                           if (modal) _closeWorkspace(restoreComposer: true);
                         },
-                        onArticleRequest: (request) {
-                          if (!_matchesWorkspaceScope(
-                            _workspaceConversation,
-                            _workspaceAccount,
-                          )) {
-                            return;
-                          }
-                          if (_insertWorkspaceArticle(request) && modal) {
+                        onArticleRequest: (request) async {
+                          final staged = await _stageWorkspaceArticle(
+                            request,
+                            workspaceConversation,
+                            workspaceAccount,
+                          );
+                          if (staged &&
+                              modal &&
+                              _matchesWorkspaceScope(
+                                workspaceConversation,
+                                workspaceAccount,
+                              )) {
                             _closeWorkspace(restoreComposer: true);
                           }
                         },
@@ -1235,8 +1254,11 @@ class _AgentScreenState extends State<AgentScreen> {
 
   Widget _buildComposer({required AgentComposerMode mode}) {
     final running = _activeRunningTask;
+    final article = _scopedArticleDraft;
+    final articleTarget = article?.target;
     final canSend =
         !_preparingSend &&
+        !_selectingArticleDocument &&
         !vm.recoveringSubmissions &&
         (!vm.busy || vm.canQueueSubmission) &&
         !selectingFiles &&
@@ -1283,6 +1305,16 @@ class _AgentScreenState extends State<AgentScreen> {
           ? null
           : '修改《${_targetRef!.title}》${_targetRef!.versionLabel ?? ''}',
       onRemoveTargetRef: () => setState(() => _targetRef = null),
+      articleSourceLabel: article == null
+          ? null
+          : '来源 · ${article.source.fileName} · v${article.source.version}',
+      articleTargetLabel: articleTarget == null
+          ? null
+          : articleTarget.documentId == null
+          ? '目标 · 新文章草稿'
+          : '目标 · ${article!.documentTitle} · r${articleTarget.baseRevision}',
+      onRemoveArticleSource: () => setState(() => _articleDraft = null),
+      onRemoveArticleTarget: _removeArticleTarget,
       onRemoveWorkflow: () => setState(() => _workflow = null),
       onRemoveExcerpt: () => setState(() => _attachedExcerpt = null),
       onRemoveDocument: (id) => setState(() => selectedDocuments.remove(id)),
@@ -1847,6 +1879,7 @@ class _AgentScreenState extends State<AgentScreen> {
       !_preparingSend &&
       (!vm.busy || vm.canQueueSubmission) &&
       (!vm.hasUnresolvedSubmission || vm.canQueueSubmission) &&
+      !_selectingArticleDocument &&
       !selectingFiles;
 
   bool get _canAttachContext => !_steerMode && _canRemoveContext;
@@ -1872,10 +1905,12 @@ class _AgentScreenState extends State<AgentScreen> {
       uploads.entries.isNotEmpty ||
       _attachedExcerpt != null ||
       _workflow != null ||
+      _scopedArticleDraft != null ||
       _targetRef != null;
 
   bool get _canChooseSendMode =>
       !_preparingSend &&
+      !_selectingArticleDocument &&
       !vm.busy &&
       !vm.hasUnresolvedSubmission &&
       !selectingFiles;
@@ -1953,11 +1988,15 @@ class _AgentScreenState extends State<AgentScreen> {
 
   Future<void> _send() async {
     final composing = input.value.composing;
+    final article = _scopedArticleDraft;
     if (_preparingSend ||
+        _selectingArticleDocument ||
         (vm.busy && !vm.canQueueSubmission) ||
         selectingFiles ||
         uploads.hasUnfinished ||
-        (input.text.trim().isEmpty && !vm.hasPendingTaskSubmission) ||
+        (input.text.trim().isEmpty &&
+            article?.target == null &&
+            !vm.hasPendingTaskSubmission) ||
         (composing.isValid && !composing.isCollapsed)) {
       return;
     }
@@ -1987,7 +2026,14 @@ class _AgentScreenState extends State<AgentScreen> {
     final originalInput = input.text;
     final originalConversation = vm.id;
     final originalOwner = widget.authenticatedScope?.call();
-    final text = originalInput.trim(),
+    final documentDraft = article?.target;
+    var text = originalInput.trim();
+    if (text.isEmpty && documentDraft != null) {
+      text = documentDraft.documentId == null
+          ? '请根据所附产物起草一篇新文章。'
+          : '请将所附产物整理后插入目标文章。';
+    }
+    final source = article?.source,
         excerpt = _attachedExcerpt,
         workflow = _workflow,
         targetRefEntry = _targetRef,
@@ -2069,6 +2115,18 @@ class _AgentScreenState extends State<AgentScreen> {
       captureId: workflow == null ? widget.captureId : null,
       workflow: workflow,
       targetRef: workflow == null ? targetRefEntry?.ref : null,
+      documentDraft: documentDraft,
+      contextRefs: [
+        if (source != null)
+          {
+            'refType': 'output',
+            'sourceTaskId': source.taskId,
+            'outputId': source.outputId,
+            'version': source.version,
+            'sha256': source.sha256,
+            'relativePath': source.relativePath,
+          },
+      ],
       documentIds: docs.keys.toList(),
       captureIds: captures.keys.toList(),
       skillIds: skills.keys.toList(),
@@ -2091,6 +2149,7 @@ class _AgentScreenState extends State<AgentScreen> {
           if (identical(_attachedExcerpt, excerpt)) _attachedExcerpt = null;
           if (identical(_workflow, workflow)) _workflow = null;
           if (identical(_targetRef, targetRefEntry)) _targetRef = null;
+          if (identical(_articleDraft, article)) _articleDraft = null;
           for (final e in docs.entries) {
             if (selectedDocuments[e.key] == e.value) {
               selectedDocuments.remove(e.key);
@@ -2122,7 +2181,8 @@ class _AgentScreenState extends State<AgentScreen> {
         !vm.hasPendingTaskSubmission &&
         mounted &&
         _matchesWorkspaceScope(conversation, owner)) {
-      if (input.text.isEmpty) input.text = text;
+      final emptyInput = input.text.isEmpty;
+      if (emptyInput) input.text = originalInput;
       uploads.restoreCompleted(sentUploads);
       setState(() {
         selectedDocuments.addAll(docs);
@@ -2131,6 +2191,9 @@ class _AgentScreenState extends State<AgentScreen> {
         _attachedExcerpt ??= excerpt;
         _workflow ??= workflow;
         _targetRef ??= targetRefEntry;
+        if (emptyInput && _workflow == null && _targetRef == null) {
+          _articleDraft ??= article;
+        }
       });
     }
   }
@@ -2166,6 +2229,7 @@ class _AgentScreenState extends State<AgentScreen> {
       _workflow,
       _steerMode,
       _targetRef,
+      _scopedArticleDraft,
     );
   }
 
@@ -2196,6 +2260,7 @@ class _AgentScreenState extends State<AgentScreen> {
     _attachedExcerpt = draft?.$5;
     _workflow = draft?.$6;
     _targetRef = draft?.$8;
+    _articleDraft = draft?.$9;
     setState(() {});
   }
 
@@ -2362,12 +2427,19 @@ class _AgentScreenState extends State<AgentScreen> {
     }
   }
 
+  Future<Map<String, dynamic>?> _chooseContext(String type, {String? title}) =>
+      showDialog<Map<String, dynamic>>(
+        context: context,
+        builder: (_) => _ContextPicker(
+          api: widget.api,
+          type: type,
+          skillCache: skillCache,
+          title: title,
+        ),
+      );
+
   Future<void> _pickContext(String type) async {
-    final chosen = await showDialog<Map<String, dynamic>>(
-      context: context,
-      builder: (_) =>
-          _ContextPicker(api: widget.api, type: type, skillCache: skillCache),
-    );
+    final chosen = await _chooseContext(type);
     if (!mounted || chosen == null) return;
     _addContext(type, chosen);
   }
@@ -2646,6 +2718,7 @@ class _AgentScreenState extends State<AgentScreen> {
   bool get _canUseWorkspaceOutput =>
       _workflow == null &&
       !_preparingSend &&
+      !_selectingArticleDocument &&
       !vm.busy &&
       !vm.hasUnresolvedSubmission &&
       !selectingFiles;
@@ -2725,7 +2798,7 @@ class _AgentScreenState extends State<AgentScreen> {
       ),
     );
     if (request != null && _matchesWorkspaceScope(conversationId, account)) {
-      _insertWorkspaceArticle(request);
+      await _stageWorkspaceArticle(request, conversationId, account);
     }
   }
 
@@ -2736,18 +2809,107 @@ class _AgentScreenState extends State<AgentScreen> {
       (widget.authenticatedScope == null ||
           (account != null && widget.authenticatedScope?.call() == account));
 
-  bool _insertWorkspaceArticle(AgentWorkspaceArticleRequest request) {
-    final source = '`${request.workspacePath}`（${request.fileName}）';
-    final prompt = switch (request.action) {
-      AgentWorkspaceArticleAction.create => '请基于工作区产物 $source整理并生成一篇新文章草稿供我确认。',
-      AgentWorkspaceArticleAction.insert =>
-        '请将工作区产物 $source整理并插入到目标文章中，生成修改提案供我确认：',
-    };
-    return _appendComposerInstruction(
-      prompt,
-      busyMessage: '请先完成当前输入或发送，再将产物用于文章。',
-      tooLongMessage: '发送内容最多 18000 个字符（含选区）。请缩短输入后再使用产物。',
-    );
+  _WorkspaceArticleDraft? get _scopedArticleDraft {
+    final draft = _articleDraft;
+    if (draft == null ||
+        !_matchesWorkspaceScope(draft.conversation, draft.owner)) {
+      return null;
+    }
+    return draft;
+  }
+
+  void _removeArticleTarget() {
+    final draft = _scopedArticleDraft;
+    if (draft == null) return;
+    setState(() {
+      _articleDraft = (
+        source: draft.source,
+        target: null,
+        documentTitle: null,
+        conversation: draft.conversation,
+        owner: draft.owner,
+      );
+    });
+  }
+
+  Future<bool> _stageWorkspaceArticle(
+    AgentWorkspaceArticleRequest request,
+    String? conversation,
+    Object? owner,
+  ) async {
+    if (conversation == null || !_matchesWorkspaceScope(conversation, owner)) {
+      return false;
+    }
+    if (!_canUseWorkspaceOutput) {
+      _workflowNotice('请先完成当前输入或发送，再将产物用于文章。');
+      return false;
+    }
+    if (_targetRef != null) {
+      _workflowNotice('请先移除修改目标，再将产物用于文章。');
+      return false;
+    }
+    var target = const AgentDocumentDraft.create();
+    String? title;
+    if (request.action == AgentWorkspaceArticleAction.insert) {
+      final document = await _chooseArticleDocument(conversation, owner);
+      if (document == null || !_matchesWorkspaceScope(conversation, owner)) {
+        return false;
+      }
+      target = AgentDocumentDraft.insert(document.id, document.revision);
+      title = document.title;
+    }
+    setState(() {
+      _steerMode = false;
+      _articleDraft = (
+        source: request.source,
+        target: target,
+        documentTitle: title,
+        conversation: conversation,
+        owner: owner,
+      );
+    });
+    composerFocus.requestFocus();
+    return true;
+  }
+
+  Future<({String id, String title, int revision})?> _chooseArticleDocument(
+    String conversation,
+    Object? owner,
+  ) async {
+    bool current() => _matchesWorkspaceScope(conversation, owner);
+    setState(() => _selectingArticleDocument = true);
+    try {
+      final chosen = await _chooseContext('document', title: '选择目标文章');
+      final id = chosen?['id'];
+      if (id is! String || id.isEmpty || !current()) return null;
+      final save = widget.beforeSend;
+      if (id == widget.documentId && save != null) {
+        if (!await save() || !current()) return null;
+      }
+      final detail = agentMap(
+        await widget.api.get('/api/v1/documents/${Uri.encodeComponent(id)}'),
+      );
+      if (!current()) return null;
+      if (detail
+          case {
+            'id': final String actualId,
+            'title': final String title,
+            'revision': final int revision,
+          }
+          when actualId == id && revision > 0) {
+        return (
+          id: id,
+          title: title.trim().isEmpty ? '未命名' : title,
+          revision: revision,
+        );
+      }
+      _workflowNotice('未能读取目标文章的当前版本，请重新选择。');
+    } catch (error) {
+      if (current()) _workflowNotice('无法读取目标文章：$error');
+    } finally {
+      if (mounted) setState(() => _selectingArticleDocument = false);
+    }
+    return null;
   }
 
   bool _appendComposerInstruction(
@@ -2824,6 +2986,10 @@ class _AgentScreenState extends State<AgentScreen> {
   ) {
     if (!_canUseWorkspaceOutput) {
       _workflowNotice('请先完成当前输入或发送，再选择修改目标。');
+      return;
+    }
+    if (_scopedArticleDraft?.target != null) {
+      _workflowNotice('请先移除文章目标，再选择修改目标。');
       return;
     }
     setState(() {
@@ -3184,10 +3350,12 @@ class _ContextPicker extends StatefulWidget {
     required this.api,
     required this.type,
     required this.skillCache,
+    this.title,
   });
   final ApiClient api;
   final String type;
   final AgentSkillCache skillCache;
+  final String? title;
 
   @override
   State<_ContextPicker> createState() => _ContextPickerState();
@@ -3342,11 +3510,14 @@ class _ContextPickerState extends State<_ContextPicker> {
     return ensureAgentShadTheme(
       context,
       child: AlertDialog(
-        title: Text(switch (widget.type) {
-          'document' => '添加页面',
-          'capture' => '添加收集卡片',
-          _ => '使用技能',
-        }),
+        title: Text(
+          widget.title ??
+              switch (widget.type) {
+                'document' => '添加页面',
+                'capture' => '添加收集卡片',
+                _ => '使用技能',
+              },
+        ),
         content: SizedBox(
           width: (viewport.width - 48).clamp(320.0, 480.0),
           height: (viewport.height * 0.72).clamp(280.0, 420.0),

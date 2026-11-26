@@ -7,7 +7,7 @@ import {
 } from '@dontskb/ui/kit/dropdown-menu';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Check, Copy, Download, FilePenLine, FilePlus2, FileUp, RotateCcw } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { downloadAssetById, triggerBytesDownload } from './previewers/file-loader';
 import type { PreviewLoadedPayload } from './previewers/preview-router';
 import type { WorkspaceOutputItem } from './workspace-types';
@@ -36,6 +36,9 @@ export function OutputActionBar({
   const [downloading, setDownloading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [status, setStatus] = useState('');
+  const pendingArticleAction = useRef<{ mode: 'create' | 'insert'; output: WorkspaceOutputItem } | undefined>(
+    undefined,
+  );
 
   useEffect(() => {
     setStatus('');
@@ -89,6 +92,10 @@ export function OutputActionBar({
   const canWriteArticle = Boolean(onArticleAction && 'taskId' in output);
   const canModifyOutput = Boolean(onModifyOutput && 'taskId' in output);
 
+  function selectArticleAction(mode: 'create' | 'insert') {
+    if ('taskId' in output) pendingArticleAction.current = { mode, output };
+  }
+
   return (
     <TooltipProvider>
       <div aria-label="产物操作" className="flex shrink-0 items-center gap-1">
@@ -130,12 +137,21 @@ export function OutputActionBar({
                 <span className="sr-only @[440px]:not-sr-only">写入文章</span>
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => onArticleAction('create', output)}>
+            <DropdownMenuContent
+              align="end"
+              onCloseAutoFocus={event => {
+                const action = pendingArticleAction.current;
+                if (!action) return;
+                pendingArticleAction.current = undefined;
+                event.preventDefault();
+                onArticleAction(action.mode, action.output);
+              }}
+            >
+              <DropdownMenuItem onSelect={() => selectArticleAction('create')}>
                 <FilePlus2 aria-hidden />
                 作为新文章草稿（进入审批）
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => onArticleAction('insert', output)}>
+              <DropdownMenuItem onSelect={() => selectArticleAction('insert')}>
                 <FileUp aria-hidden />
                 插入到已有文章（进入审批）
               </DropdownMenuItem>

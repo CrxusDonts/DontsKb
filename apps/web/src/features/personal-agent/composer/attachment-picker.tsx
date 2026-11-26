@@ -13,12 +13,14 @@ export type SearchAttachments = (query: string) => Promise<(Attachment & { snipp
 export function AttachmentPicker({
   kind,
   search,
+  loadSelection,
   onAdd,
   onClose,
   onRestoreFocus,
 }: {
-  kind: 'page' | 'capture';
+  kind: 'page' | 'capture' | 'article-target';
   search: SearchAttachments;
+  loadSelection?: ((id: string, signal: AbortSignal) => Promise<Attachment>) | undefined;
   onAdd: (item: Attachment) => void;
   onClose: () => void;
   onRestoreFocus: () => void;
@@ -26,8 +28,12 @@ export function AttachmentPicker({
   const [query, setQuery] = useState('');
   const [result, setResult] = useState<{ query: string; items: (Attachment & { snippet: string })[] }>();
   const [error, setError] = useState(false);
+  const [selectionStatus, setSelectionStatus] = useState<'idle' | 'loading' | 'error'>('idle');
   const composing = useRef(false);
+  const selectionRequest = useRef<AbortController | null>(null);
+  const needsArticleQuery = kind === 'article-target' && !query.trim();
   useEffect(() => {
+    if (needsArticleQuery) return;
     let cancelled = false;
     setError(false);
     const timer = setTimeout(() => {
@@ -43,16 +49,43 @@ export function AttachmentPicker({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [query, search]);
-  const name = kind === 'page' ? '页面' : '收集卡片';
-  const Icon = kind === 'page' ? FileText : Inbox;
+  }, [query, search, needsArticleQuery]);
+  useEffect(() => () => selectionRequest.current?.abort(), []);
+
+  async function select(item: Attachment) {
+    if (!loadSelection) {
+      onAdd({ id: item.id, title: item.title });
+      return;
+    }
+    if (selectionRequest.current) return;
+    const request = new AbortController();
+    selectionRequest.current = request;
+    setSelectionStatus('loading');
+    try {
+      const selected = await loadSelection(item.id, request.signal);
+      if (!request.signal.aborted) {
+        onAdd(selected);
+        setSelectionStatus('idle');
+      }
+    } catch {
+      if (!request.signal.aborted) setSelectionStatus('error');
+    } finally {
+      selectionRequest.current = null;
+    }
+  }
+
+  const name = kind === 'article-target' ? '文章' : kind === 'page' ? '页面' : '收集卡片';
+  const Icon = kind === 'capture' ? Inbox : FileText;
   const ready = result?.query === query;
   return (
     <CommandDialog
       open
-      title={`添加${name}`}
+      title={kind === 'article-target' ? '选择要插入的文章' : `添加${name}`}
       onOpenChange={open => {
-        if (!open) onClose();
+        if (!open) {
+          selectionRequest.current?.abort();
+          onClose();
+        }
       }}
       commandProps={{
         label: `搜索${name}`,
@@ -76,7 +109,11 @@ export function AttachmentPicker({
         aria-label={`搜索${name}`}
         placeholder={`搜索${name}…`}
         value={query}
-        onValueChange={setQuery}
+        readOnly={selectionStatus === 'loading'}
+        onValueChange={value => {
+          setQuery(value);
+          setSelectionStatus('idle');
+        }}
         maxLength={200}
         onCompositionStart={() => {
           composing.current = true;
@@ -86,7 +123,18 @@ export function AttachmentPicker({
         }}
       />
       <CommandList>
-        {error ? (
+        {selectionStatus === 'error' && (
+          <p role="alert" className="p-4 text-kb-danger">
+            无法读取所选文章，请重新选择。
+          </p>
+        )}
+        {selectionStatus === 'loading' ? (
+          <p role="status" className="p-4 text-kb-fg-muted">
+            正在读取文章…
+          </p>
+        ) : needsArticleQuery ? (
+          <p className="p-4 text-kb-fg-muted">输入关键词搜索文章</p>
+        ) : error ? (
           <p role="alert" className="p-4 text-kb-danger">
             搜索未完成，请更改搜索词重试。
           </p>
@@ -98,14 +146,7 @@ export function AttachmentPicker({
           <>
             <CommandEmpty>没有找到{name}</CommandEmpty>
             {result.items.map(item => (
-              <CommandItem
-                key={item.id}
-                value={item.id}
-                onSelect={() => {
-                  onAdd({ id: item.id, title: item.title });
-                }}
-                hint={item.snippet}
-              >
+              <CommandItem key={item.id} value={item.id} onSelect={() => void select(item)} hint={item.snippet}>
                 <Icon aria-hidden />
                 {item.title}
               </CommandItem>

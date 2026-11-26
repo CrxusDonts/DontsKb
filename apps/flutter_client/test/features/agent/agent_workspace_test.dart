@@ -49,6 +49,8 @@ class WorkspaceApi extends ApiClient {
               'assetId': 'a',
               'contentType': contentType,
               'size': utf8.encode(content).length,
+              'sha256': sha256.convert(utf8.encode(content)).toString(),
+              'version': 1,
             },
         ],
         'files': [],
@@ -921,11 +923,16 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        expect(find.text('写入文章'), findsOneWidget);
         await tester.tap(find.byTooltip('更多产物操作'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('复制文本内容'));
         await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull);
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'workspace width $width',
+        );
         if (width < 540) {
           expect(find.text('已复制内容'), findsNothing);
         } else {

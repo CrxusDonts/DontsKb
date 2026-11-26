@@ -8,6 +8,47 @@ import 'agent_protocol.dart';
 
 enum WorkspaceOutputCategory { delivered, draft, scratch }
 
+typedef AgentWorkspaceArticleSource = ({
+  String taskId,
+  String outputId,
+  int version,
+  String sha256,
+  String relativePath,
+  String fileName,
+});
+
+final _outputSha256 = RegExp(r'^[0-9a-f]{64}$');
+
+AgentWorkspaceArticleSource? workspaceArticleSource(
+  Map<String, dynamic> task,
+  Map<String, dynamic> output,
+) {
+  final taskId = task['id'];
+  if (taskId is! String || taskId.isEmpty) return null;
+  if (output
+      case {
+        'id': final String outputId,
+        'version': final int version,
+        'sha256': final String sha256,
+        'relativePath': final String relativePath,
+        'fileName': final String fileName,
+      }
+      when outputId.isNotEmpty &&
+          version > 0 &&
+          _outputSha256.hasMatch(sha256) &&
+          relativePath.isNotEmpty) {
+    return (
+      taskId: taskId,
+      outputId: outputId,
+      version: version,
+      sha256: sha256,
+      relativePath: relativePath,
+      fileName: fileName,
+    );
+  }
+  return null;
+}
+
 WorkspaceOutputCategory classifyWorkspaceOutput(
   Map<String, dynamic> item, {
   List<Map<String, dynamic>> deliveries = const [],

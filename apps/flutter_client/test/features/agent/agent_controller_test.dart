@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/features/agent/agent_controller.dart';
+import 'package:dontskb_client/features/agent/agent_protocol.dart';
 import 'package:dontskb_client/features/agent/agent_submission_store.dart';
 import 'package:dontskb_client/features/agent/agent_goal_operation.dart';
 import 'package:dontskb_client/features/agent/agent_workflow.dart';
@@ -115,6 +116,10 @@ class FakeApi extends ApiClient {
 }
 
 class RejectedTaskApi extends FakeApi {
+  RejectedTaskApi({this.code = 'revision_conflict'});
+
+  final String code;
+
   @override
   Future<Object?> post(
     String path, {
@@ -124,10 +129,10 @@ class RejectedTaskApi extends FakeApi {
   }) async {
     lastPath = path;
     lastBody = data;
-    throw const ApiException(
+    throw ApiException(
       message: 'revision changed',
       statusCode: 409,
-      code: 'revision_conflict',
+      code: code,
     );
   }
 }
@@ -478,9 +483,37 @@ void main() {
       await first.select('c');
       final sending = first.submit('第一条');
       await Future<void>.delayed(Duration.zero);
-      unawaited(first.submit('第二条', skillIds: ['s'], inputAssetIds: ['asset']));
+      const source = {
+        'refType': 'output',
+        'sourceTaskId': 'source-task',
+        'outputId': 'output-id',
+        'version': 2,
+        'sha256':
+            '5bf9bea31a36ea7b1b5f88fb51fcb48d3bb585942e173c09ff8bab0e64f05fa2',
+        'relativePath': 'outputs/_preview.png',
+      };
+      const target = {'kind': 'insert', 'documentId': 'd', 'baseRevision': 7};
+      unawaited(
+        first.submit(
+          '第二条',
+          contextRefs: [source],
+          documentDraft: const AgentDocumentDraft.insert('d', 7),
+          documentId: 'd',
+          documentIds: ['other'],
+          skillIds: ['s'],
+          inputAssetIds: ['asset'],
+        ),
+      );
       await Future<void>.delayed(Duration.zero);
       expect(store.records, hasLength(2));
+      final queued = store.records.values.singleWhere(
+        (record) => record['content'] == '第二条',
+      );
+      expect(queued['documentDraft'], target);
+      expect(queued['contextRefs'], [
+        source,
+        {'refType': 'document', 'documentId': 'other', 'revision': 0},
+      ]);
       final operation = api.sent.single['operationId'];
       first.dispose();
       api.gates.first.completeError(const ApiException(message: 'offline'));
@@ -510,6 +543,9 @@ void main() {
       expect(await retry, isTrue);
       await Future<void>.delayed(Duration.zero);
       expect(api.sent.last['content'], '第二条');
+      expect(api.sent.last['operationId'], queued['operationId']);
+      expect(api.sent.last['documentDraft'], target);
+      expect(api.sent.last['contextRefs'], queued['contextRefs']);
       expect(api.sent.last['skillIds'], ['s']);
       expect(api.sent.last['executionInputs'], {
         'inputAssetIds': ['asset'],
@@ -825,6 +861,24 @@ void main() {
     await vm.loadModels();
     expect(await vm.submit('问题', inputAssetIds: ['asset']), isFalse);
     expect(vm.hasUnresolvedSubmission, isFalse);
+    vm.dispose();
+  });
+  test('article revision conflict requests a new article selection', () async {
+    final api = RejectedTaskApi(code: 'document_revision_conflict');
+    final vm = AgentController(api);
+    await vm.select('c');
+    await vm.loadModels();
+    final model = vm.conversationModel;
+    expect(
+      await vm.submit(
+        '插入已选产物',
+        documentDraft: const AgentDocumentDraft.insert('d', 7),
+      ),
+      isFalse,
+    );
+    expect(vm.hasPendingTaskSubmission, isFalse);
+    expect(vm.error, contains('重新选择目标文章'));
+    expect(vm.conversationModel, same(model));
     vm.dispose();
   });
   test('unknown approval is checked against authoritative receipt', () async {

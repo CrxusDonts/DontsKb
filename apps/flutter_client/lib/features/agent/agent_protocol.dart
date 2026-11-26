@@ -46,6 +46,24 @@ String? agentWorkRefKey(Map<String, dynamic> ref) {
   };
 }
 
+final class AgentDocumentDraft {
+  const AgentDocumentDraft.create() : documentId = null, baseRevision = null;
+
+  const AgentDocumentDraft.insert(
+    String this.documentId,
+    int this.baseRevision,
+  );
+
+  final String? documentId;
+  final int? baseRevision;
+
+  Map<String, Object> toJson() => {
+    'kind': documentId == null ? 'create' : 'insert',
+    'documentId': ?documentId,
+    'baseRevision': ?baseRevision,
+  };
+}
+
 class AgentEvent {
   AgentEvent(
     this.conversationId,

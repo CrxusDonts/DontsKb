@@ -308,6 +308,7 @@ class AgentController extends ChangeNotifier {
     List<String> captureIds = const [],
     List<Map<String, dynamic>> contextRefs = const [],
     Map<String, dynamic>? targetRef,
+    AgentDocumentDraft? documentDraft,
     bool rework = false,
     List<String> skillIds = const [],
     List<String> inputAssetIds = const [],
@@ -330,6 +331,7 @@ class AgentController extends ChangeNotifier {
       return false;
     }
     final docs = <String>{?documentId, ...documentIds};
+    docs.remove(documentDraft?.documentId);
     final captures = <String>{?captureId, ...captureIds};
     final refs = <Map<String, dynamic>>[];
     final seenRefKeys = <String>{};
@@ -362,6 +364,7 @@ class AgentController extends ChangeNotifier {
     if (workflow != null &&
         (refs.isNotEmpty ||
             targetRef != null ||
+            documentDraft != null ||
             skills.isNotEmpty ||
             assets.isNotEmpty)) {
       error = '专用流程仅使用选定的卡片或图表。请先移除其他上下文、技能和附件。';
@@ -369,6 +372,7 @@ class AgentController extends ChangeNotifier {
       return false;
     }
     final workflowPayload = workflow?.toJson();
+    final documentDraftPayload = documentDraft?.toJson();
     if (docs.length + captures.length > 5 ||
         refs.length > 10 ||
         skills.length > 5 ||
@@ -387,6 +391,7 @@ class AgentController extends ChangeNotifier {
       skills,
       assets,
       workflowPayload,
+      documentDraftPayload,
     ]);
     if (!queueing &&
         _pendingSubmissionKey != null &&
@@ -408,6 +413,7 @@ class AgentController extends ChangeNotifier {
             else ...{
               if (refs.isNotEmpty) 'contextRefs': refs,
               'targetRef': ?targetRef,
+              'documentDraft': ?documentDraftPayload,
               if (rework) 'rework': true,
             },
             if (skills.isNotEmpty) 'skillIds': skills,
@@ -606,7 +612,9 @@ class AgentController extends ChangeNotifier {
         }
         if (current()) {
           snapshot = snapshot?.markMessageFailed('${body['operationId']}');
-          if (e.code == 'revision_conflict') {
+          if (e.code == 'document_revision_conflict') {
+            error = '目标文章已更新。请重新选择目标文章后再发送。';
+          } else if (e.code == 'revision_conflict') {
             error = '会话模型选择已变化。请确认模型后重新发送。';
             unawaited(loadModels());
           } else {

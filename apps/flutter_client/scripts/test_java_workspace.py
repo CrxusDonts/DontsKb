@@ -7,6 +7,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import signal
@@ -35,6 +36,9 @@ WORKSPACE_FIXTURE_HTML = 'native-workspace-preview.html'
 WORKSPACE_FIXTURE_TABLE = 'native-workspace-preview.tsv'
 WORKSPACE_FIXTURE_CODE = 'native-workspace-preview.ts'
 WORKSPACE_FIXTURE_SOURCE = 'native-workspace-source.txt'
+WORKSPACE_CREATE_GOAL = '原生验收：基于研究产物起草新文章'
+WORKSPACE_INSERT_GOAL = '原生验收：把研究产物插入原有文章'
+WORKSPACE_DRAFT_TITLE = '基于产物的原生验收文章'
 TASK_UPDATE_FIXTURE_GOAL = '原生确认验收：任务引导'
 
 
@@ -126,6 +130,8 @@ class WorkspaceModel(SyntheticModel):
                 self.server.seed_workspace_output()
                 self.sequence = 0
                 return self.emit(text='研究产物已放入工作台。')
+            if goal in {WORKSPACE_CREATE_GOAL, WORKSPACE_INSERT_GOAL}:
+                return self.workspace_article(goal, messages)
             if goal.startswith(TASK_UPDATE_FIXTURE_GOAL + '\n\n用户引导：'):
                 self.sequence = 0
                 return self.emit(text='已按新引导继续。')
@@ -137,6 +143,56 @@ class WorkspaceModel(SyntheticModel):
             return super().do_POST()
         finally:
             self.rfile = original
+
+    def workspace_article(self, goal, messages):
+        self.sequence = 0
+        results = {
+            message['tool_call_id']: message['content']
+            for message in messages if message['role'] == 'tool'
+        }
+        if 'workspace-article-apply' in results:
+            action = 'document_create' if goal == WORKSPACE_CREATE_GOAL else 'document_edit'
+            self.approval_receipt(results['workspace-article-apply'], action)
+            return self.emit(text='已根据正式回执写入文章。')
+        if 'workspace-article-prepare' in results:
+            candidate = json.loads(results['workspace-article-prepare'])
+            assert candidate['status'] == 'ready', candidate
+            return self.emit(tool=('workspace-article-apply', 'apply_document_candidate',
+                                   self.candidate_input(candidate, approval=True)))
+
+        context = [message['content'] for message in messages if message['role'] == 'user']
+        marker = '用户选择的产物（资料）\n'
+        attachment = next(text.partition(marker)[2] for text in context if marker in text)
+        source, _ = json.JSONDecoder().raw_decode(attachment)
+        assert source['name'] == WORKSPACE_FIXTURE_FILE
+        first_line = source['content'].splitlines()[0].removeprefix('# ')
+        assert first_line == '研究产物正文', source
+        paragraph = {
+            'type': 'paragraph',
+            'content': [{'type': 'text', 'text': first_line}],
+        }
+        if goal == WORKSPACE_CREATE_GOAL:
+            return self.emit(tool=('workspace-article-prepare', 'prepare_document_create', {
+                'title': WORKSPACE_DRAFT_TITLE,
+                'format': 'native',
+                'body': {'type': 'doc', 'content': [paragraph]},
+            }))
+        target = re.search(r'本轮需要增补已选文章 ([0-9a-f-]{36}) 的 r(\d+)', '\n'.join(context))
+        assert target is not None
+        document_id, revision = target.group(1), int(target.group(2))
+        if 'workspace-article-read' not in results:
+            return self.emit(tool=('workspace-article-read', 'read_document_blocks', {
+                'documentId': document_id,
+                'view': 'native',
+            }))
+        document = json.loads(results['workspace-article-read'])
+        assert document['revision'] == revision
+        assert '已有的正文' in json.dumps(document['node'], ensure_ascii=False)
+        return self.emit(tool=('workspace-article-prepare', 'prepare_document_edit', {
+            'documentId': document_id,
+            'baseRevision': revision,
+            'operations': [{'type': 'insert_blocks', 'nodes': [paragraph]}],
+        }))
 
 
     def ask_user(self, goal, messages):
@@ -195,6 +251,8 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--agent-input', action='store_true',
                       help='Run the macOS Agent confirmation, memory and workspace test.')
+    mode.add_argument('--agent-workspace-output', action='store_true',
+                      help='Run the macOS workspace output preview and article approval test.')
     mode.add_argument('--agent-task-updates', action='store_true',
                       help='Edit a queued task and steer the waiting task from macOS.')
     mode.add_argument('--blog', action='store_true',
@@ -234,7 +292,7 @@ def main():
             frozen.chmod(0o600)
             password = secrets.token_hex(24)
             postgres, pg_port = runtime.start_container('postgres', 'postgres:17.6-alpine', 5432, {'POSTGRES_DB': 'client_test', 'POSTGRES_USER': 'client_test', 'POSTGRES_PASSWORD': password}, [])
-            if args.agent_input:
+            if args.agent_input or args.agent_workspace_output:
                 model.seed_workspace_output = lambda: seed_workspace_output(runtime, postgres)
             _, redis_port = runtime.start_container('redis', 'redis:7.4.2-alpine', 6379, {}, [])
             port = module.free_port()
@@ -286,7 +344,7 @@ def main():
             target = 'integration_test/java_workspace_test.dart'
             if args.blog:
                 target = 'integration_test/blog_publication_test.dart'
-            elif args.agent_input:
+            elif args.agent_input or args.agent_workspace_output:
                 target = 'integration_test/agent_user_input_test.dart'
             elif args.agent_task_updates:
                 target = 'integration_test/agent_task_updates_test.dart'
@@ -308,8 +366,12 @@ def main():
                                           'scripts/macos-document-acceptance.mjs', str(config)],
                                          client_env, REPO, 'browser')
             print('Isolated backend ready; running ' + target, flush=True)
+            workspace_defines = (
+                ['--dart-define=DONTS_TEST_WORKSPACE_OUTPUT_ONLY=true']
+                if args.agent_workspace_output else []
+            )
             result = subprocess.run([str(flutter), 'test', '--no-pub', target, '-d', 'macos',
-                                     '--dart-define=DONTS_TEST_CONFIG=' + str(config)],
+                                     '--dart-define=DONTS_TEST_CONFIG=' + str(config), *workspace_defines],
                                     cwd=APP, env=runtime.environment, timeout=420)
             if browser is None:
                 if args.document_export and result.returncode == 0:

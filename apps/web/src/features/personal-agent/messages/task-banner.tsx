@@ -22,6 +22,7 @@ export const blockerReasons: Record<string, string> = {
   tavily_research_unknown: 'Tavily 研究提交结果未知，不能自动重发；请先核实远端状态。',
   tavily_research_failed: 'Tavily 研究失败，已有材料已保留。',
   agent_model_unavailable: '模型配置已变化或暂不可用。',
+  agent_vision_required: '本任务包含图片。请选择支持图片输入的模型，再继续任务。',
   scope_required: '材料可能超过当前模型的处理范围，请减少材料或更换模型后继续。',
   session_revoked: '登录已失效，请重新登录后继续。',
   execution_interrupted: '上次处理意外中断。',

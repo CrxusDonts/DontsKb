@@ -63,6 +63,10 @@ class AgentComposerCard extends StatefulWidget {
     required this.modelControl,
     this.targetRefLabel,
     this.onRemoveTargetRef,
+    this.articleSourceLabel,
+    this.onRemoveArticleSource,
+    this.articleTargetLabel,
+    this.onRemoveArticleTarget,
   });
 
   final AgentComposerMode mode;
@@ -110,6 +114,10 @@ class AgentComposerCard extends StatefulWidget {
   final Widget modelControl;
   final String? targetRefLabel;
   final VoidCallback? onRemoveTargetRef;
+  final String? articleSourceLabel;
+  final VoidCallback? onRemoveArticleSource;
+  final String? articleTargetLabel;
+  final VoidCallback? onRemoveArticleTarget;
 
   @override
   State<AgentComposerCard> createState() => _AgentComposerCardState();
@@ -163,6 +171,7 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
       widget.attachedExcerpt != null ||
       widget.workflow != null ||
       widget.targetRefLabel != null ||
+      widget.articleSourceLabel != null ||
       widget.uploads.entries.isNotEmpty;
 
   @override
@@ -466,6 +475,27 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
               accent: true,
               deleteTooltip: '移除修改目标',
               onDeleted: disableDelete ? null : widget.onRemoveTargetRef,
+            ),
+          if (widget.articleSourceLabel case final sourceLabel?)
+            _ComposerChip(
+              icon: LucideIcons.fileOutput,
+              label: sourceLabel,
+              tooltip: sourceLabel,
+              deleteTooltip: '移除产物来源',
+              onDeleted: widget.canRemoveContext
+                  ? widget.onRemoveArticleSource
+                  : null,
+            ),
+          if (widget.articleTargetLabel case final articleTargetLabel?)
+            _ComposerChip(
+              icon: LucideIcons.filePlus2,
+              label: articleTargetLabel,
+              tooltip: articleTargetLabel,
+              accent: true,
+              deleteTooltip: '移除文章目标',
+              onDeleted: widget.canRemoveContext
+                  ? widget.onRemoveArticleTarget
+                  : null,
             ),
           if (widget.workflow case final workflow?)
             _ComposerChip(

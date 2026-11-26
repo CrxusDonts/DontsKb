@@ -6,13 +6,21 @@ const docId = '11200000-0000-4000-8000-000000000003';
 const htmlAssetId = '11200000-0000-4000-8000-000000000010';
 const csvAssetId = '11200000-0000-4000-8000-000000000011';
 const uploadedAssetId = '11200000-0000-4000-8000-000000000012';
+const pngAssetId = '11200000-0000-4000-8000-000000000013';
 const taskId = '11200000-0000-4000-8000-000000000020';
+const htmlOutputId = '11200000-0000-4000-8000-000000000021';
+const pngOutputId = '11200000-0000-4000-8000-000000000023';
 const proposalId = '11200000-0000-4000-8000-000000000030';
+const anotherConversationId = '11200000-0000-4000-8000-000000000040';
 
 const htmlBytes = new TextEncoder().encode(
   '<!doctype html><html><head><link rel="stylesheet" href="https://static.example.test/report.css"></head><body><h1>Q3 Revenue</h1><p>Interactive summary</p></body></html>',
 );
 const csvBytes = new TextEncoder().encode('region,revenue,growth\nNorth,1200,12%\nSouth,980,8%\n');
+const pngBytes = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jD9sAAAAASUVORK5CYII=',
+  'base64',
+);
 
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
 
@@ -21,11 +29,18 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
   return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
 }
 
-async function setupWorkspaceFixture(page: Page, baseURL: string) {
+async function setupWorkspaceFixture(
+  page: Page,
+  baseURL: string,
+  { loseFirstMessage, staleArticle }: { loseFirstMessage?: boolean; staleArticle?: boolean } = {},
+) {
   const origin = new URL(baseURL).origin;
   const htmlSha = await sha256Hex(htmlBytes);
   const csvSha = await sha256Hex(csvBytes);
+  const pngSha = await sha256Hex(pngBytes);
   const submissions: Record<string, unknown>[] = [];
+  let targetReads = 0;
+  let revision = 7;
   const uploadedBlobs = new Map<string, { fileName: string; contentType: string; size: number; sha256: string }>();
 
   await page.addInitScript(
@@ -49,7 +64,7 @@ async function setupWorkspaceFixture(page: Page, baseURL: string) {
   const now = '2026-11-20T00:00:00Z';
   const outputs = [
     {
-      id: 'out-html-1',
+      id: htmlOutputId,
       relativePath: 'outputs/report.html',
       workspacePath: '/home/user/workspace/outputs/report.html',
       fileName: 'report.html',
@@ -77,6 +92,22 @@ async function setupWorkspaceFixture(page: Page, baseURL: string) {
       sourceKind: 'auto_scan',
       version: 1,
       parentOutputId: null,
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: pngOutputId,
+      relativePath: 'outputs/_preview.png',
+      workspacePath: '/home/user/workspace/outputs/_preview.png',
+      fileName: '_preview.png',
+      role: 'output',
+      contentType: 'image/png',
+      size: pngBytes.byteLength,
+      sha256: pngSha,
+      assetId: pngAssetId,
+      sourceKind: 'auto_scan',
+      version: 3,
+      parentOutputId: '11200000-0000-4000-8000-000000000022',
       createdAt: now,
       updatedAt: now,
     },
@@ -147,6 +178,25 @@ async function setupWorkspaceFixture(page: Page, baseURL: string) {
     if (path === '/api/v1/settings/preferences')
       return json({ theme: 'light', documentFont: 'sans', documentWidth: 'standard' });
     if (path === '/api/v1/document-tree') return json([{ id: docId, title: 'Q3 复盘', parentId: null, position: 0 }]);
+    if (path === `/api/v1/documents/${docId}`) {
+      targetReads++;
+      return json({
+        id: docId,
+        ownerId,
+        title: 'Q3 复盘',
+        revision,
+        createdAt: now,
+        updatedAt: now,
+        content: {
+          schemaVersion: 4,
+          editor: {
+            type: 'doc',
+            content: [{ type: 'paragraph', attrs: { blockId: 'quarterly-report' } }],
+          },
+        },
+      });
+    }
+    if (path === '/api/v1/agent/context-documents') return json([{ id: docId, title: 'Q3 复盘', snippet: '季度复盘' }]);
     if (path === '/api/v1/navigation') return json({ favorites: [], recent: [] });
     if (path === '/api/v1/captures') return json({ items: [], nextCursor: null });
     if (path === '/api/v1/captures/tags') return json({ items: [] });
@@ -189,7 +239,7 @@ async function setupWorkspaceFixture(page: Page, baseURL: string) {
         ],
         nextCursor: null,
       });
-    if (path === `/api/v1/agent/conversations/${convId}/model`)
+    if ([convId, anotherConversationId].some(id => path === `/api/v1/agent/conversations/${id}/model`))
       return json({
         revision: 1,
         selection: {
@@ -201,7 +251,25 @@ async function setupWorkspaceFixture(page: Page, baseURL: string) {
         },
       });
     if (path === '/api/v1/agent/conversations')
-      return json([{ id: convId, title: 'Q3 销售分析', sequence: 0, attention: [], createdAt: now, updatedAt: now }]);
+      return json([
+        { id: convId, title: 'Q3 销售分析', sequence: 0, attention: [], createdAt: now, updatedAt: now },
+        { id: anotherConversationId, title: '其他会话', sequence: 0, attention: [], createdAt: now, updatedAt: now },
+      ]);
+    if (path === `/api/v1/agent/conversations/${anotherConversationId}/snapshot`)
+      return json({
+        conversation: {
+          id: anotherConversationId,
+          title: '其他会话',
+          sequence: 0,
+          attention: [],
+          createdAt: now,
+          updatedAt: now,
+        },
+        messages: [],
+        tasks: [],
+        references: [],
+        sequence: 0,
+      });
     if (path === `/api/v1/agent/conversations/${convId}/snapshot`)
       return json({
         conversation: {
@@ -217,7 +285,7 @@ async function setupWorkspaceFixture(page: Page, baseURL: string) {
         references: [],
         sequence: 0,
       });
-    if (path === `/api/v1/agent/conversations/${convId}/events`)
+    if ([convId, anotherConversationId].some(id => path === `/api/v1/agent/conversations/${id}/events`))
       return route.fulfill({ contentType: 'text/event-stream', body: ': heartbeat\n\n' });
     if (path === `/api/v1/agent/tasks/${taskId}/workspace`)
       return json({
@@ -266,6 +334,8 @@ async function setupWorkspaceFixture(page: Page, baseURL: string) {
       return route.fulfill({ status: 200, contentType: 'application/octet-stream', body: Buffer.from(htmlBytes) });
     if (path === `/api/v1/assets/${csvAssetId}/content`)
       return route.fulfill({ status: 200, contentType: 'application/octet-stream', body: Buffer.from(csvBytes) });
+    if (path === `/api/v1/assets/${pngAssetId}/content`)
+      return route.fulfill({ status: 200, contentType: 'image/png', body: pngBytes });
     if (path === '/api/v1/assets/uploads' && req.method() === 'POST') {
       const body = req.postDataJSON() as { fileName: string; contentType: string; size: number; sha256: string };
       uploadedBlobs.set(uploadedAssetId, body);
@@ -298,6 +368,14 @@ async function setupWorkspaceFixture(page: Page, baseURL: string) {
     if (path === `/api/v1/agent/conversations/${convId}/messages` && req.method() === 'POST') {
       const body = req.postDataJSON() as Record<string, unknown>;
       submissions.push(body);
+      if (loseFirstMessage && submissions.length === 1) return route.abort();
+      if (staleArticle && submissions.length === 1) {
+        revision++;
+        return route.fulfill({
+          status: 409,
+          json: { code: 'document_revision_conflict', desc: '文章已更新', data: null },
+        });
+      }
       return json({
         resolution: 'task_created',
         userMessage: {
@@ -308,6 +386,7 @@ async function setupWorkspaceFixture(page: Page, baseURL: string) {
           content: String(body.content ?? ''),
           action: body.action ?? 'auto',
           linkedTaskId: taskPayload.id,
+          operationId: body.operationId,
           targetTaskId: null,
           targetGoalRevision: null,
           references: [],
@@ -322,7 +401,7 @@ async function setupWorkspaceFixture(page: Page, baseURL: string) {
     return route.abort();
   });
 
-  return { submissions };
+  return { submissions, htmlSha, pngSha, targetReads: () => targetReads };
 }
 
 test('split workspace pane: HTML sandbox isolation, CSV table, terminal logs, proposal review, file upload, and responsive sheet', async ({
@@ -441,4 +520,146 @@ test('split workspace pane: HTML sandbox isolation, CSV table, terminal logs, pr
   await page.getByRole('button', { name: '打开产物预览' }).click();
   await expect(page.getByRole('dialog').getByRole('region', { name: '产物预览' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test('article creation preserves the draft and freezes the exact output reference through retry', async ({
+  page,
+  baseURL,
+}) => {
+  const { submissions, htmlSha } = await setupWorkspaceFixture(page, baseURL!, { loseFirstMessage: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/agent?c=${convId}`);
+  const input = page.getByRole('textbox', { name: '给 Agent 发送消息' });
+  const attached = page.getByLabel('已附加上下文');
+  const prepareNewArticle = async () => {
+    await page.getByRole('button', { name: '写入文章' }).click();
+    await page.getByRole('menuitem', { name: /作为新文章草稿/ }).click();
+  };
+  await input.fill('保留我的要求，按季度整理。');
+  await prepareNewArticle();
+  await expect(input).toHaveValue('保留我的要求，按季度整理。', { timeout: 2_000 });
+  await expect(input).toBeFocused();
+  await expect(attached).toContainText('report.html · v2');
+  await expect(attached).toContainText('新建文章');
+  expect(submissions).toHaveLength(0);
+  await attached.getByRole('button', { name: '移除源文件 report.html' }).click();
+  await expect(attached).toHaveCount(0);
+  await expect(input).toHaveValue('保留我的要求，按季度整理。');
+  await prepareNewArticle();
+  await expect(attached).toContainText('新建文章');
+
+  await page.goto(`/agent?c=${anotherConversationId}`);
+  await expect(page.getByRole('heading', { name: '其他会话' })).toBeVisible();
+  await expect(input).toHaveValue('');
+  await expect(attached).toHaveCount(0);
+  await page.goto(`/agent?c=${convId}`);
+  await expect(attached).toContainText('report.html · v2');
+  await expect(input).toHaveValue('保留我的要求，按季度整理。');
+  await input.press('Enter');
+  await expect.poll(() => submissions.length).toBe(1);
+  expect(submissions[0]).toMatchObject({
+    content: '保留我的要求，按季度整理。',
+    action: 'new_task',
+    contextRefs: [
+      {
+        refType: 'output',
+        sourceTaskId: taskId,
+        outputId: htmlOutputId,
+        version: 2,
+        sha256: htmlSha,
+        relativePath: 'outputs/report.html',
+      },
+    ],
+    documentDraft: { kind: 'create' },
+  });
+  expect(submissions[0]).not.toHaveProperty('targetRef');
+  await page.getByRole('tab', { name: /_preview\.png/ }).click();
+  await input.fill('新输入独立保留');
+  await page.getByRole('button', { name: '核实并重试' }).click();
+  await expect.poll(() => submissions.length).toBe(2);
+  expect(submissions[1]).toEqual(submissions[0]);
+  await expect(input).toHaveValue('新输入独立保留');
+});
+
+test('insertion chooses a current article revision and keeps the original input when canceled', async ({
+  page,
+  baseURL,
+}) => {
+  const { submissions, pngSha, targetReads } = await setupWorkspaceFixture(page, baseURL!, { staleArticle: true });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(`/agent?c=${convId}`);
+  const input = page.getByRole('textbox', { name: '给 Agent 发送消息' });
+  const picker = page.getByRole('dialog', { name: '选择要插入的文章' });
+  const attached = page.getByLabel('已附加上下文');
+  const openTargetPicker = async () => {
+    await page.getByRole('button', { name: /_preview\.png.*v3/ }).click();
+    await page.getByRole('button', { name: '写入文章' }).click();
+    await page.getByRole('menuitem', { name: /插入到已有文章/ }).click();
+  };
+
+  await input.fill('请保留这段已有输入。');
+  await openTargetPicker();
+  await expect(picker).toBeVisible({ timeout: 2_000 });
+  await expect(picker.getByRole('combobox')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(picker).toHaveCount(0);
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('请保留这段已有输入。');
+  await expect(attached).toHaveCount(0);
+  expect(targetReads()).toBe(0);
+  expect(submissions).toHaveLength(0);
+
+  await input.fill('');
+  await openTargetPicker();
+  await picker.getByRole('combobox').fill('Q3');
+  await picker.getByRole('option', { name: 'Q3 复盘' }).click();
+  await expect(attached).toContainText('_preview.png · v3');
+  await expect(attached).toContainText('插入《Q3 复盘》');
+  await expect(input).toBeFocused();
+  expect(targetReads()).toBe(1);
+  expect(submissions).toHaveLength(0);
+  await attached.getByRole('button', { name: '移除文章目标' }).click();
+  await expect(attached).toContainText('_preview.png · v3');
+  await expect(attached).not.toContainText('插入《Q3 复盘》');
+  await attached.getByRole('button', { name: '移除源文件 _preview.png' }).click();
+  await expect(attached).toHaveCount(0);
+
+  await openTargetPicker();
+  await picker.getByRole('combobox').fill('Q3');
+  await picker.getByRole('option', { name: 'Q3 复盘' }).click();
+  await expect(attached).toContainText('插入《Q3 复盘》');
+  await input.press('Enter');
+  await expect.poll(() => submissions.length).toBe(1);
+  expect(submissions[0]).toMatchObject({
+    content: '请将所附产物插入选定文章，并生成修改提案供我确认。',
+    action: 'new_task',
+    contextRefs: [
+      {
+        refType: 'output',
+        sourceTaskId: taskId,
+        outputId: pngOutputId,
+        version: 3,
+        sha256: pngSha,
+        relativePath: 'outputs/_preview.png',
+      },
+    ],
+    documentDraft: { kind: 'insert', documentId: docId, baseRevision: 7 },
+  });
+  expect(submissions[0]).not.toHaveProperty('targetRef');
+
+  await expect(page.getByText(/目标文章已更新/)).toBeVisible();
+  await page.getByRole('button', { name: '编辑并重发' }).click();
+  await expect(attached).toContainText('_preview.png · v3');
+  await attached.getByRole('button', { name: '重新选择目标文章' }).click();
+  await picker.getByRole('combobox').fill('Q3');
+  await picker.getByRole('option', { name: 'Q3 复盘' }).click();
+  await expect(attached).toContainText('第 8 版');
+  await input.press('Enter');
+  await expect.poll(() => submissions.length).toBe(2);
+  expect(submissions[1]).toMatchObject({
+    content: submissions[0]?.content,
+    contextRefs: submissions[0]?.contextRefs,
+    documentDraft: { kind: 'insert', documentId: docId, baseRevision: 8 },
+  });
+  expect(submissions[1]?.operationId).not.toBe(submissions[0]?.operationId);
 });

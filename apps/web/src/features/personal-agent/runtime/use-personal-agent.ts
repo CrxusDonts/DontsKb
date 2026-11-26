@@ -343,9 +343,14 @@ export function usePersonalAgent(
     const requestScope = JSON.stringify([origin, owner, id]);
     try {
       const targetRef = options?.targetRef;
+      const documentDraft = options?.documentDraft?.request;
+      const targetDocumentId = documentDraft?.kind === 'insert' ? documentDraft.documentId : undefined;
       const contextRefs: WorkRef[] = [
         ...(options?.contexts ?? [])
-          .filter(item => targetRef?.refType !== 'document' || item.id !== targetRef.documentId)
+          .filter(
+            item =>
+              item.id !== targetDocumentId && (targetRef?.refType !== 'document' || item.id !== targetRef.documentId),
+          )
           .map(item => ({
             refType: 'document' as const,
             documentId: item.id,
@@ -358,6 +363,7 @@ export function usePersonalAgent(
             captureId: item.id,
             revision: item.revision ?? 0,
           })),
+        ...(options?.outputContext ? [options.outputContext.ref] : []),
       ];
       const body: BackendComponents['schemas']['AgentPostMessageRequest'] = options?.steer
         ? {
@@ -371,10 +377,11 @@ export function usePersonalAgent(
         : {
             operationId,
             content: goal,
-            action: options?.action ?? 'auto',
+            action: documentDraft ? 'new_task' : (options?.action ?? 'auto'),
             rework: Boolean(options?.rework),
             ...(targetRef ? { targetRef } : {}),
             ...(contextRefs.length ? { contextRefs } : {}),
+            ...(documentDraft ? { documentDraft } : {}),
             ...(options?.executionInputs ? { executionInputs: options.executionInputs } : {}),
             ...(options?.skillIds?.length ? { skillIds: options.skillIds } : {}),
             ...(options?.expectedSelectionRevision !== undefined
@@ -433,7 +440,13 @@ export function usePersonalAgent(
       if (!isOwned()) return definitelyRejected(error) ? 'rejected' : false;
       if (targetConversationId) scopedErrorOwner.current = id;
       if (definitelyRejected(error)) {
-        if (options?.workflow && error instanceof BackendApiError && error.code === 'revision_conflict') {
+        if (
+          options?.documentDraft?.request.kind === 'insert' &&
+          error instanceof BackendApiError &&
+          error.code === 'document_revision_conflict'
+        ) {
+          setError('目标文章已更新。请编辑消息并重新选择目标文章，输入已保留。');
+        } else if (options?.workflow && error instanceof BackendApiError && error.code === 'revision_conflict') {
           setError('来源已更新，请重新选择材料。输入已保留。');
         } else if (
           error instanceof BackendApiError &&

@@ -17,10 +17,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../../app/providers';
 import { createAssetApi } from '../../assets/asset-api';
 import { createCaptureApi } from '../../captures/capture-api';
+import { createDocumentApi } from '../../documents/use-document';
 import type { AgentInsertMode } from '../../editor/selection/ask-agent-context';
 import { type ExternalReviewHost, ReviewHost } from '../approval/review-host';
 import { AgentComposer, type SendOptions } from '../composer/agent-composer';
 import {
+  type ArticleAction,
   copyAgentDraftSnapshot,
   agentDraftKey,
   readAgentDraft,
@@ -55,8 +57,10 @@ import type { ConversationFocusTarget } from './conversation-location';
 
 export interface ExternalStarterPayload {
   id: string;
+  scope: string;
   text: string;
   append?: boolean | undefined;
+  articleAction?: ArticleAction | undefined;
   targetRef?: WorkRef | undefined;
   targetRefMeta?: TargetRefMeta | undefined;
   rework?: boolean | undefined;
@@ -124,6 +128,7 @@ function AgentConversationContent({
 }: AgentConversationProps) {
   const backend = useBackendClient();
   const assetApi = useMemo(() => createAssetApi(backend), [backend]);
+  const loadTargetDocument = useMemo(() => createDocumentApi(backend).getDocument, [backend]);
   const searchCaptures = useMemo(() => {
     const api = createCaptureApi(backend);
     return async (query: string) => {
@@ -137,7 +142,8 @@ function AgentConversationContent({
     };
   }, [backend]);
   const tasks = agent.snapshot?.tasks ?? [];
-  const currentPendingScope = JSON.stringify([agent.origin, agent.owner, agent.conversationId ?? '__new__']);
+  const activeConversationKey = agent.conversationId ?? '__new__';
+  const composerScope = JSON.stringify([agent.origin, agent.owner, activeConversationKey]);
   const [pendingByScope, setPendingByScope] = useState<Record<string, PendingMessage[]>>({});
   const pendingRef = useRef(pendingByScope);
   function pendingFor(scope: string): PendingMessage[] {
@@ -174,8 +180,8 @@ function AgentConversationContent({
     };
     window.addEventListener('storage', refresh);
     return () => window.removeEventListener('storage', refresh);
-  }, [currentPendingScope]);
-  const pendingMessages = pendingFor(currentPendingScope);
+  }, [composerScope]);
+  const pendingMessages = pendingFor(composerScope);
   const messages = agent.snapshot?.messages ?? [];
   const observedOperations = new Set(
     messages.flatMap(message => {
@@ -188,12 +194,12 @@ function AgentConversationContent({
     if (!pendingMessages.some(item => observedOperations.has(item.operationId))) return;
     try {
       for (const item of pendingMessages)
-        if (observedOperations.has(item.operationId)) clearFrozenRequest(currentPendingScope, item.operationId);
-      changePending(currentPendingScope, items => items.filter(item => !observedOperations.has(item.operationId)));
+        if (observedOperations.has(item.operationId)) clearFrozenRequest(composerScope, item.operationId);
+      changePending(composerScope, items => items.filter(item => !observedOperations.has(item.operationId)));
     } catch {
       /* An observed message remains hidden even if storage is unavailable. */
     }
-  }, [currentPendingScope, agent.snapshot?.messages, pendingByScope]);
+  }, [composerScope, agent.snapshot?.messages, pendingByScope]);
   const standaloneMessages = useMemo(() => {
     const triggerIds = new Set(tasks.map(task => task.triggerMessageId).filter(Boolean));
     const taskIds = new Set(tasks.map(task => task.id));
@@ -331,11 +337,13 @@ function AgentConversationContent({
     document?: { id: string; title: string; revision?: number | undefined } | undefined;
     captures?: { id: string; title: string; revision?: number | undefined }[] | undefined;
     workflow?: AgentDocumentWorkflow | undefined;
+    articleAction?: ArticleAction | undefined;
     targetRef?: WorkRef | undefined;
     targetRefMeta?: TargetRefMeta | undefined;
     rework?: boolean | undefined;
     autoSend?: boolean | undefined;
     conversationId: string;
+    scope?: string | undefined;
   }>();
   const [selectionTriggerDocId, setSelectionTriggerDocId] = useState<string | undefined>(undefined);
   const [selectionOrigin, setSelectionOrigin] = useState<{
@@ -511,17 +519,15 @@ function AgentConversationContent({
   useEffect(() => {
     if (!externalStarter || handledExternalStarter.current === externalStarter.id || !agent.conversationId) return;
     handledExternalStarter.current = externalStarter.id;
-    setStarter({
-      id: externalStarter.id,
-      conversationId: agent.conversationId,
-      text: externalStarter.text,
-      append: externalStarter.append ?? true,
-      targetRef: externalStarter.targetRef,
-      targetRefMeta: externalStarter.targetRefMeta,
-      rework: externalStarter.rework,
-    });
+    if (externalStarter.scope === composerScope) {
+      setStarter({
+        ...externalStarter,
+        conversationId: agent.conversationId,
+        append: externalStarter.append ?? true,
+      });
+    }
     onExternalStarterConsumed?.();
-  }, [externalStarter?.id, agent.conversationId, onExternalStarterConsumed]);
+  }, [externalStarter?.id, agent.conversationId, composerScope, onExternalStarterConsumed]);
   const handledScrollSeq = useRef<number>(0);
   useEffect(() => {
     if (!scrollToTaskRequest || handledScrollSeq.current === scrollToTaskRequest.seq) return;
@@ -541,8 +547,6 @@ function AgentConversationContent({
   }, [scrollToTaskRequest, tasks.length]);
   const isEmptyState = !hasTimelineContent && (!agent.conversationId || !!agent.snapshot);
   const isHeroLayout = layout === 'page' && isEmptyState;
-  const activeConversationKey = agent.conversationId ?? '__new__';
-  const composerScope = JSON.stringify([agent.origin, agent.owner, activeConversationKey]);
   const restoreComposerFocus = useRef(false);
   const lastComposerScope = useRef(composerScope);
   if (lastComposerScope.current !== composerScope) {
@@ -981,7 +985,11 @@ function AgentConversationContent({
           : undefined
       }
       modelChoice={composerModelChoice}
-      starter={starter?.conversationId === activeConversationKey ? starter : undefined}
+      starter={
+        starter?.conversationId === activeConversationKey && (!starter.scope || starter.scope === composerScope)
+          ? starter
+          : undefined
+      }
       onSelectionTaskSubmitted={(_operationId, documentId) => {
         setSelectionOrigin({ documentId, countAtSubmit: tasks.length });
       }}
@@ -997,6 +1005,7 @@ function AgentConversationContent({
       }
       onSearch={agent.searchContext}
       onSearchCaptures={searchCaptures}
+      onLoadTargetDocument={loadTargetDocument}
       currentDocument={currentDocument}
       currentCapture={currentCapture}
       initialCaptures={
@@ -1144,7 +1153,7 @@ function AgentConversationContent({
                           className="ml-2 underline"
                           onClick={() => {
                             const current = readAgentDraft(composerScope);
-                            if (current.text.trim() || current.operationId) return;
+                            if (current.text.trim() || current.operationId || current.options?.outputContext) return;
                             const { operationId: _operationId, ...editable } = entry.pending.draft ?? {
                               text: entry.pending.content,
                               options: entry.pending.options,

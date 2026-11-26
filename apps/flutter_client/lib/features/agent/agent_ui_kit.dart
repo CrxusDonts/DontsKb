@@ -468,6 +468,7 @@ String agentBlockerLabel(Object? code) {
     'document_candidate_pending' => '文章草稿候选待审阅',
     'model_output_incomplete' => '模型输出不完整，可点击继续补全',
     'model_execution_failed' => '模型调用执行失败',
+    'agent_vision_required' => '此产物需要支持图片输入的模型，请切换模型后重新发送',
     'completion_check_failed' => '仍有必选交付项未完成',
     'no_progress_stopped' => '连续尝试未取得进展，已暂停等待调整',
     'proposal_expired' => '待确认提案已过期',

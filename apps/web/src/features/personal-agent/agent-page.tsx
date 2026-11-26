@@ -137,7 +137,9 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
   });
   const [externalStarter, setExternalStarter] = useState<ExternalStarterPayload | undefined>();
   const [scrollToTaskReq, setScrollToTaskReq] = useState<{ taskId: string; seq: number } | null>(null);
+  const articleActionAfterClose = useRef<ExternalStarterPayload | undefined>(undefined);
   const focusComposerAfterCloseRef = useRef(false);
+  const workspaceActionScope = JSON.stringify([agent.origin, agent.owner, agent.conversationId ?? '__new__']);
   const [workspaceDetails, setWorkspaceDetails] = useState<
     Record<string, BackendComponents['schemas']['AgentTaskWorkspace']>
   >({});
@@ -346,30 +348,41 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
 
   const handleArticleAction = useCallback(
     (mode: 'create' | 'insert', output: WorkspaceOutputItem) => {
-      const prompt =
-        mode === 'create'
-          ? `请基于工作区产物 \`${output.workspacePath}\`（${output.fileName}）整理并生成一篇新文章草稿供我确认。`
-          : `请将工作区产物 \`${output.workspacePath}\`（${output.fileName}）整理并插入到目标文章中，生成修改提案供我确认：`;
-      setExternalStarter({ id: crypto.randomUUID(), text: prompt, append: true });
+      const starter: ExternalStarterPayload = {
+        id: crypto.randomUUID(),
+        scope: workspaceActionScope,
+        text: '',
+        articleAction: {
+          kind: mode,
+          source: {
+            ref: {
+              refType: 'output',
+              sourceTaskId: output.taskId,
+              outputId: output.id,
+              version: output.version,
+              sha256: output.sha256,
+              relativePath: output.relativePath,
+            },
+            title: output.fileName,
+          },
+        },
+      };
       if (!splitViewport) {
-        focusComposerAfterCloseRef.current = true;
+        articleActionAfterClose.current = starter;
         closeWorkspace();
       } else {
-        notify({
-          topic: 'agent-workspace-article-action',
-          message: mode === 'create' ? '已填充新文章指令到输入框' : '已填充插入文章指令到输入框',
-          tone: 'success',
-        });
+        setExternalStarter(starter);
       }
     },
-    [splitViewport, closeWorkspace],
+    [workspaceActionScope, splitViewport, closeWorkspace],
   );
 
   const handleModifyWorkspaceOutput = useCallback(
     (output: WorkspaceOutputItem, rework = false) => {
-      const version = typeof output.version === 'number' && output.version >= 1 ? output.version : 1;
+      const version = output.version;
       setExternalStarter({
         id: crypto.randomUUID(),
+        scope: workspaceActionScope,
         text: '',
         targetRef: {
           refType: 'output',
@@ -396,7 +409,7 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
         });
       }
     },
-    [splitViewport, closeWorkspace],
+    [workspaceActionScope, splitViewport, closeWorkspace],
   );
 
   const handleLocateTask = useCallback(
@@ -644,6 +657,15 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
                 aria-describedby={undefined}
                 className="w-[min(calc(100vw-24px),640px)] max-w-none gap-0 p-0 pb-[env(safe-area-inset-bottom)] [&>[data-slot=sheet-close]]:hidden"
                 onCloseAutoFocus={event => {
+                  const articleStarter = articleActionAfterClose.current;
+                  if (articleStarter) {
+                    articleActionAfterClose.current = undefined;
+                    if (articleStarter.scope === workspaceActionScope) {
+                      event.preventDefault();
+                      setExternalStarter(articleStarter);
+                    }
+                    return;
+                  }
                   if (focusComposerAfterCloseRef.current) {
                     focusComposerAfterCloseRef.current = false;
                     event.preventDefault();

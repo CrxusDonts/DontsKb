@@ -33,6 +33,10 @@ import { MAX_SELECTED_SKILLS } from '../skills/skill-frontmatter';
 import { type SelectedSkill, SkillPickerPopover } from '../skills/skill-picker-popover';
 import {
   type AgentDraft,
+  type ArticleAction,
+  type DocumentDraftRequest,
+  type DocumentDraftSelection,
+  type OutputContext,
   readAgentDraft,
   resolveModelSettingsHref,
   type SendOptions,
@@ -86,6 +90,12 @@ function dataTransferTypes(data: DataTransfer | null | undefined): string[] {
 
 type ExecutionInputs = BackendComponents['schemas']['AgentExecutionInputs'];
 
+function articleDraftPrompt(kind: DocumentDraftRequest['kind'] | undefined): string {
+  if (kind === 'create') return '请根据所附产物撰写一篇新文章草稿，供我确认。';
+  if (kind === 'insert') return '请将所附产物插入选定文章，并生成修改提案供我确认。';
+  return '';
+}
+
 function mergeExecutionInputs(
   current: ExecutionInputs | undefined,
   patch: Partial<ExecutionInputs>,
@@ -110,6 +120,7 @@ export function AgentComposer({
   activeTask,
   onSearch,
   onSearchCaptures,
+  onLoadTargetDocument,
   currentDocument,
   currentCapture,
   initialCaptures,
@@ -152,6 +163,7 @@ export function AgentComposer({
   activeTask?: { id: string; goalRevision: number } | undefined;
   onSearch?: SearchAttachments | undefined;
   onSearchCaptures?: SearchAttachments | undefined;
+  onLoadTargetDocument?: ((id: string, signal: AbortSignal) => Promise<Attachment & { revision: number }>) | undefined;
   currentDocument?: (Attachment & { revision: number }) | undefined;
   currentCapture?: (Attachment & { revision: number }) | undefined;
   initialCaptures?: Attachment[] | undefined;
@@ -170,6 +182,7 @@ export function AgentComposer({
         document?: Attachment | undefined;
         captures?: Attachment[] | undefined;
         workflow?: AgentDocumentWorkflow | undefined;
+        articleAction?: ArticleAction | undefined;
         targetRef?: BackendComponents['schemas']['AgentWorkRef'] | undefined;
         targetRefMeta?: TargetRefMeta | undefined;
         rework?: boolean | undefined;
@@ -215,6 +228,7 @@ export function AgentComposer({
   } | null>(null);
   const [skillPicker, setSkillPicker] = useState(false);
   const [picker, setPicker] = useState<'page' | 'capture' | null>(null);
+  const [articleTargetSource, setArticleTargetSource] = useState<OutputContext>();
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [dragMode, setDragMode] = useState<'file' | 'document' | null>(null);
   const dragDepth = useRef(0);
@@ -248,6 +262,9 @@ export function AgentComposer({
   const workflow = draft.options?.workflow;
   const targetRef = draft.options?.targetRef;
   const targetRefMeta = draft.options?.targetRefMeta;
+  const outputContext = draft.options?.outputContext;
+  const documentDraft = draft.options?.documentDraft;
+  const articlePrompt = articleDraftPrompt(documentDraft?.request.kind);
   const isRework = Boolean(draft.options?.rework);
   const hasPendingUploads = pendingUploads.length > 0;
   const incompatibleAttachments =
@@ -255,7 +272,8 @@ export function AgentComposer({
     steering &&
     (contexts.length + captures.length + inputAssets.length + selectedSkills.length > 0 ||
       !!executionInputs ||
-      !!targetRef);
+      !!targetRef ||
+      !!outputContext);
   function persist(nextOrUpdater: AgentDraft | ((prev: AgentDraft) => AgentDraft)): boolean {
     const next = typeof nextOrUpdater === 'function' ? nextOrUpdater(draftRef.current) : nextOrUpdater;
     draftRef.current = next;
@@ -269,6 +287,23 @@ export function AgentComposer({
       setStorageError(true);
       return false;
     }
+  }
+  function selectArticleDraft(source: OutputContext, target: DocumentDraftSelection) {
+    if (frozenInput) return false;
+    return persist(prev => {
+      const {
+        targetRef: _target,
+        targetRefMeta: _meta,
+        rework: _rework,
+        workflow: _workflow,
+        ...options
+      } = prev.options ?? {};
+      return {
+        ...prev,
+        sendMode: 'queue',
+        options: { ...options, steer: undefined, outputContext: source, documentDraft: target },
+      };
+    });
   }
   function updateSelectedSkills(next: SelectedSkill[] | ((prev: SelectedSkill[]) => SelectedSkill[])) {
     if (frozenInput) return;
@@ -493,6 +528,7 @@ export function AgentComposer({
         latestSkills.length ||
         hasPendingUploads ||
         latest.options?.executionInputs ||
+        latest.options?.outputContext ||
         latest.selection
       ) {
         setSelectionError(true);
@@ -512,6 +548,16 @@ export function AgentComposer({
       }
       setSelectionError(false);
       input.current?.focus({ preventScroll: true });
+    } else if (starter.articleAction) {
+      const { kind, source } = starter.articleAction;
+      if (kind === 'create') {
+        if (!selectArticleDraft(source, { request: { kind: 'create' } })) return;
+        input.current?.focus({ preventScroll: true });
+      } else if (onSearch && onLoadTargetDocument) {
+        autoSendStarter.current = null;
+        setArticleTargetSource(source);
+      }
+      setSelectionError(false);
     } else if (starter.targetRef) {
       if (
         !persist(prev => ({
@@ -528,6 +574,8 @@ export function AgentComposer({
             targetRef: starter.targetRef,
             targetRefMeta: starter.targetRefMeta,
             rework: starter.rework ?? false,
+            outputContext: undefined,
+            documentDraft: undefined,
           },
         }))
       )
@@ -651,11 +699,15 @@ export function AgentComposer({
   }
   async function send() {
     const currentDraft = draftRef.current;
+    const text = currentDraft.text.trim()
+      ? currentDraft.text
+      : articleDraftPrompt(currentDraft.options?.documentDraft?.request.kind);
     if (
       (sendingNow.current > 0 && !concurrentSend) ||
       (busy && !concurrentSend) ||
       !available ||
-      !currentDraft.text.trim() ||
+      !text ||
+      articleTargetSource ||
       incompatibleAttachments ||
       hasPendingUploads
     )
@@ -669,6 +721,7 @@ export function AgentComposer({
         };
     const frozen: AgentDraft = {
       ...currentDraft,
+      text,
       options: options && Object.values(options).some(value => value !== undefined) ? options : undefined,
       sendMode,
       operationId: currentDraft.operationId ?? crypto.randomUUID(),
@@ -725,8 +778,9 @@ export function AgentComposer({
     (externalSending && !concurrentSend) ||
     (busy && !concurrentSend) ||
     !available ||
-    !draft.text.trim() ||
+    (!draft.text.trim() && !articlePrompt) ||
     storageError ||
+    !!articleTargetSource ||
     incompatibleAttachments ||
     hasPendingUploads;
   useEffect(() => {
@@ -904,6 +958,7 @@ export function AgentComposer({
       (currentCapture && !captures.some(item => item.id === currentCapture.id)));
   const hasAttachedContext =
     !!targetRef ||
+    !!outputContext ||
     contexts.length > 0 ||
     captures.length > 0 ||
     inputAssets.length > 0 ||
@@ -1061,6 +1116,67 @@ export function AgentComposer({
           )}
           {hasAttachedContext && (
             <div aria-label="已附加上下文" className="flex flex-wrap gap-1.5 px-3.5 pt-3">
+              {outputContext && (
+                <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item border border-kb-line bg-kb-sidebar pl-2 pr-1 text-xs text-kb-fg">
+                  <Layers aria-hidden className="size-3.5 shrink-0 text-kb-fg-muted" />
+                  <span
+                    className="min-w-0 max-w-44 truncate"
+                    title={outputContext.ref.relativePath ?? outputContext.title}
+                  >
+                    {outputContext.title}
+                  </span>
+                  <span className="shrink-0 text-kb-fg-muted"> · v{outputContext.ref.version}</span>
+                  <Tooltip content={documentDraft ? '移除源文件和文章目标' : '移除源文件'}>
+                    <IconButton
+                      size="sm"
+                      className="size-5 rounded-md text-kb-fg-muted hover:text-kb-fg [&_svg]:size-3"
+                      label={`移除源文件 ${outputContext.title}`}
+                      icon={<X aria-hidden />}
+                      disabled={frozenInput}
+                      onClick={() =>
+                        persist(prev => ({
+                          ...prev,
+                          options: { ...prev.options, outputContext: undefined, documentDraft: undefined },
+                        }))
+                      }
+                    />
+                  </Tooltip>
+                </span>
+              )}
+              {documentDraft && (
+                <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item border border-kb-primary/25 bg-kb-tint pl-2 pr-1 text-xs font-medium text-kb-tint-fg">
+                  <FileText aria-hidden className="size-3.5 shrink-0" />
+                  {documentDraft.request.kind === 'insert' ? (
+                    <>
+                      <button
+                        type="button"
+                        aria-label={`重新选择目标文章 ${documentDraft.title}`}
+                        title={documentDraft.title}
+                        className="min-w-0 max-w-44 cursor-pointer truncate hover:underline disabled:cursor-default"
+                        disabled={frozenInput || !outputContext || !onSearch || !onLoadTargetDocument}
+                        onClick={() => setArticleTargetSource(outputContext)}
+                      >
+                        插入《{documentDraft.title}》
+                      </button>
+                      <span className="shrink-0 text-kb-fg-muted">第 {documentDraft.request.baseRevision} 版</span>
+                    </>
+                  ) : (
+                    <span>新建文章</span>
+                  )}
+                  <Tooltip content="移除文章目标">
+                    <IconButton
+                      size="sm"
+                      className="size-5 rounded-md text-kb-tint-fg/80 hover:text-kb-tint-fg [&_svg]:size-3"
+                      label="移除文章目标"
+                      icon={<X aria-hidden />}
+                      disabled={frozenInput}
+                      onClick={() =>
+                        persist(prev => ({ ...prev, options: { ...prev.options, documentDraft: undefined } }))
+                      }
+                    />
+                  </Tooltip>
+                </span>
+              )}
               {targetRef && (
                 <span
                   data-slot="composer-target-ref-chip"
@@ -1172,13 +1288,14 @@ export function AgentComposer({
                 : cn('min-h-[42px] px-3.5 pb-1.5 text-sm', hasAttachedContext ? 'pt-2' : 'pt-3'),
             )}
             placeholder={
-              workflow?.type === 'replace_article_diagram'
+              articlePrompt ||
+              (workflow?.type === 'replace_article_diagram'
                 ? '描述你想怎样修改这张图…'
                 : steering
                   ? '补充当前任务的要求…'
                   : running
                     ? '当前任务结束后，再处理这个问题…'
-                    : '给 Agent 发送消息…（输入 @ 引用页面，/ 调用技能）'
+                    : '给 Agent 发送消息…（输入 @ 引用页面，/ 调用技能）')
             }
             onPaste={handlePaste}
             onChange={event => {
@@ -1411,6 +1528,29 @@ export function AgentComposer({
             search={(picker === 'page' ? onSearch : onSearchCaptures)!}
             onAdd={item => add(picker, item)}
             onClose={() => setPicker(null)}
+            onRestoreFocus={() => input.current?.focus({ preventScroll: true })}
+          />
+        )}
+        {articleTargetSource && onSearch && onLoadTargetDocument && (
+          <AttachmentPicker
+            kind="article-target"
+            search={onSearch}
+            loadSelection={async (id, signal) => {
+              const target = await onLoadTargetDocument(id, signal);
+              if (target.id !== id || !Number.isSafeInteger(target.revision) || target.revision < 1) {
+                throw new Error('目标文章修订无效。');
+              }
+              return target;
+            }}
+            onAdd={item => {
+              if (item.revision === undefined) return;
+              selectArticleDraft(articleTargetSource, {
+                request: { kind: 'insert', documentId: item.id, baseRevision: item.revision },
+                title: item.title || '未命名文章',
+              });
+              setArticleTargetSource(undefined);
+            }}
+            onClose={() => setArticleTargetSource(undefined)}
             onRestoreFocus={() => input.current?.focus({ preventScroll: true })}
           />
         )}

@@ -6,17 +6,20 @@ import 'package:dontskb_client/app/dontskb_app.dart';
 import 'package:dontskb_client/app/workspace_shell.dart';
 import 'package:dontskb_client/data/asset_service.dart';
 import 'package:dontskb_client/data/session.dart';
+import 'package:dontskb_client/features/agent/agent_composer_card.dart';
 import 'package:dontskb_client/features/agent/agent_controller.dart';
 import 'package:dontskb_client/features/agent/agent_message_stream.dart';
 import 'package:dontskb_client/features/agent/agent_protocol.dart';
 import 'package:dontskb_client/features/agent/agent_proposal_review.dart';
 import 'package:dontskb_client/features/agent/agent_screen.dart';
 import 'package:dontskb_client/features/agent/agent_task_execution.dart';
+import 'package:dontskb_client/features/agent/agent_ui_kit.dart';
 import 'package:dontskb_client/features/agent/agent_workflow.dart';
 import 'package:dontskb_client/features/captures/capture_repository.dart';
 import 'package:dontskb_client/features/settings/settings_screen.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -31,8 +34,14 @@ const _uuid = Uuid();
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   const configPath = String.fromEnvironment('DONTS_TEST_CONFIG');
+  const workspaceOutputOnly = bool.fromEnvironment(
+    'DONTS_TEST_WORKSPACE_OUTPUT_ONLY',
+  );
+  if (workspaceOutputOnly) FlutterSecureStorage.setMockInitialValues({});
   testWidgets(
-    'manages Agent confirmation, memory and workspace outputs on macOS',
+    workspaceOutputOnly
+        ? 'writes selected workspace outputs to articles after approval on macOS'
+        : 'manages Agent confirmation, memory and workspace outputs on macOS',
     (tester) async {
       late final SessionController session;
       await tester.runAsync(() async {
@@ -51,6 +60,20 @@ void main() {
           config['password'] as String,
         );
         expect(session.account, isNotNull, reason: session.error);
+        final provider = agentMap(
+          await session.api.post(
+            '$_agentPath/model-providers',
+            data: {
+              'operationId': _uuid.v4(),
+              'baseRevision': 0,
+              'name': '隔离模型服务',
+              'baseUrl': config['modelOrigin'],
+              'apiKey': 'synthetic-contract-only',
+              'apiStyle': 'responses',
+              'useProxy': false,
+            },
+          ),
+        );
         final profile = agentMap(
           await session.api.post(
             '$_agentPath/model-profiles',
@@ -58,9 +81,8 @@ void main() {
               'operationId': _uuid.v4(),
               'baseRevision': 0,
               'name': '隔离确认模型',
-              'baseUrl': config['modelOrigin'],
+              'providerId': provider['id'],
               'modelName': 'contract-only',
-              'apiKey': 'synthetic-contract-only',
               'enabled': true,
             },
           ),
@@ -94,6 +116,11 @@ void main() {
               (widget.decoration?.hintText?.startsWith('向 Agent 提问') ?? false),
         ),
       );
+      if (workspaceOutputOnly) {
+        await _exerciseWorkspaceOutput(tester, session, composer);
+        await tester.pumpWidget(const SizedBox.shrink());
+        return;
+      }
       await _tap(tester, find.text('Agent').first);
       for (final (scenario, action, message) in [
         ('回答', '提交回复并继续', '已按用户选择继续。'),
@@ -107,6 +134,7 @@ void main() {
           '$scenario：新会话的输入框',
         );
         final goal = '原生确认验收：$scenario';
+        await _tap(tester, composer);
         await tester.enterText(composer, goal);
         await _tap(tester, find.byTooltip('发送'));
         await _wait(
@@ -407,8 +435,38 @@ Future<void> _exerciseWorkspaceOutput(
       '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40">'
       '<rect width="80" height="40" fill="#08708a"/></svg>';
   const goal = '原生产物验收：生成研究产物';
+  const targetTitle = '原生验收已有研究文章';
+  const createdTitle = '基于产物的原生验收文章';
+  late Map<String, dynamic> targetDocument;
+  late String conversationId, conversationTitle;
+  late Map<String, dynamic> outputRef;
   final assetIds = <String, String>{};
+  final outputIds = <String, String>{};
   await tester.runAsync(() async {
+    targetDocument = agentMap(
+      await session.api.post(
+        '/api/v1/documents',
+        data: {
+          'operationId': _uuid.v4(),
+          'title': targetTitle,
+          'content': {
+            'schemaVersion': 4,
+            'editor': {
+              'type': 'doc',
+              'content': [
+                {
+                  'type': 'paragraph',
+                  'attrs': {'blockId': _uuid.v4()},
+                  'content': [
+                    {'type': 'text', 'text': '已有的正文'},
+                  ],
+                },
+              ],
+            },
+          },
+        },
+      ),
+    );
     final service = AssetService(session.api);
     for (final (file, mime, source) in [
       (
@@ -430,26 +488,33 @@ Future<void> _exerciseWorkspaceOutput(
       );
       assetIds[file] = asset['id'] as String;
     }
-  });
-  await _tap(tester, find.byTooltip('新对话').first);
-  await _wait(tester, () => composer.evaluate().isNotEmpty, '产物会话输入框');
-  await tester.enterText(composer, goal);
-  await _tap(tester, find.byTooltip('发送'));
-  await _wait(
-    tester,
-    () =>
-        find.text('复制回答').evaluate().isNotEmpty &&
-        find.text(svgName).evaluate().isNotEmpty,
-    '研究产物任务已完成',
-  );
-
-  late String conversationId;
-  await tester.runAsync(() async {
+    final conversation = agentMap(
+      await session.api.post(
+        '$_agentPath/conversations',
+        data: {'operationId': _uuid.v4()},
+      ),
+    );
+    conversationId = conversation['id'] as String;
+    await session.api.post(
+      '$_agentPath/conversations/$conversationId/messages',
+      data: {'operationId': _uuid.v4(), 'action': 'new_task', 'content': goal},
+    );
+    var task = await _readTask(session, conversationId, goal);
+    final deadline = DateTime.now().add(const Duration(seconds: 20));
+    while (DateTime.now().isBefore(deadline) &&
+        ['queued', 'running'].contains(task['status'])) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      task = await _readTask(session, conversationId, goal);
+    }
+    expect(task['status'], 'completed', reason: '${task['blocker']}');
     final conversations = agentList(
       await session.api.get('$_agentPath/conversations'),
     );
-    conversationId = conversations.first['id'] as String;
-    final task = await _readTask(session, conversationId, goal);
+    conversationTitle =
+        conversations.singleWhere(
+              (item) => item['id'] == conversationId,
+            )['title']
+            as String;
     final trace = agentMap(
       await session.api.get('$_agentPath/tasks/${task['id']}/execution-items'),
     );
@@ -464,23 +529,52 @@ Future<void> _exerciseWorkspaceOutput(
     expect(outputs, hasLength(assetIds.length));
     for (final output in outputs) {
       final file = output['fileName'] as String;
+      outputIds[file] = output['id'] as String;
       expect(output['assetId'], assetIds[file]);
       expect(
         output['workspacePath'],
         file == sourceName ? 'workspace/$file' : 'outputs/$file',
       );
+      if (file == name) {
+        outputRef = {
+          'refType': 'output',
+          'sourceTaskId': task['id'],
+          'outputId': output['id'],
+          'version': output['version'],
+          'sha256': output['sha256'],
+          'relativePath': output['relativePath'],
+        };
+      }
     }
   });
+
+  final agent = find.byType(AgentScreen);
+  if (agent.evaluate().isNotEmpty) {
+    await _tap(tester, find.text('收集箱').first);
+    await _wait(tester, () => agent.evaluate().isEmpty, '离开旧会话');
+  }
+  await _tap(tester, find.text('Agent').first);
+  await _tap(
+    tester,
+    find.descendant(
+      of: agent,
+      matching: find.widgetWithText(InkWell, conversationTitle),
+    ),
+  );
+  await _wait(
+    tester,
+    () => find.text(svgName).evaluate().isNotEmpty,
+    '打开已完成的产物会话',
+  );
 
   final pane = find.byKey(const ValueKey('agent-workspace-pane'));
   if (pane.evaluate().isEmpty) {
     await _tap(tester, find.byKey(const ValueKey('agent-canvas-toggle')));
   }
   await _wait(tester, () => pane.evaluate().isNotEmpty, '打开右侧产物预览面板');
-  await _tap(
-    tester,
-    find.descendant(of: pane, matching: find.text(svgName)).last,
-  );
+  Finder output(String file) =>
+      find.byKey(ValueKey('agent-canvas-output-${outputIds[file]}'));
+  await _tap(tester, output(svgName));
   await _wait(
     tester,
     () => find
@@ -497,10 +591,7 @@ Future<void> _exerciseWorkspaceOutput(
   await _tap(tester, find.text('源码'));
   expect(find.text(svg, findRichText: true), findsOneWidget);
 
-  await _tap(
-    tester,
-    find.descendant(of: pane, matching: find.text(htmlName)).last,
-  );
+  await _tap(tester, output(htmlName));
   await _wait(
     tester,
     () => find.text('加载外部资源').evaluate().isNotEmpty,
@@ -516,10 +607,7 @@ Future<void> _exerciseWorkspaceOutput(
   await _tap(tester, find.text('加载外部资源'));
   expect(tester.widget<ShadSwitch>(resources).value, isTrue);
 
-  await _tap(
-    tester,
-    find.descendant(of: pane, matching: find.text(tableName)).last,
-  );
+  await _tap(tester, output(tableName));
   await _wait(
     tester,
     () => find.text('200 行 · 50 列 · TSV（已截断预览）').evaluate().isNotEmpty,
@@ -576,19 +664,11 @@ Future<void> _exerciseWorkspaceOutput(
   expect(find.text('TypeScript'), findsOneWidget);
   await _tap(tester, find.byTooltip('关闭预览'));
 
-  for (final (action, prompt, extra, completed) in [
-    (
-      '作为新文章草稿（进入审批）',
-      '请基于工作区产物 `outputs/$name`（$name）整理并生成一篇新文章草稿供我确认。',
-      '',
-      2,
-    ),
-    (
-      '插入到已有文章（进入审批）',
-      '请将工作区产物 `outputs/$name`（$name）整理并插入到目标文章中，生成修改提案供我确认：',
-      ' 示例文章',
-      3,
-    ),
+  final targetId = targetDocument['id'] as String;
+  final revision = targetDocument['revision'] as int;
+  for (final (action, articleGoal, kind, taskCount) in [
+    ('作为新文章草稿（进入审批）', '原生验收：基于研究产物起草新文章', 'document_create', 2),
+    ('插入到已有文章（进入审批）', '原生验收：把研究产物插入原有文章', 'document_edit', 3),
   ]) {
     await _wait(tester, () {
       final field = composer.evaluate().singleOrNull?.widget;
@@ -597,15 +677,14 @@ Future<void> _exerciseWorkspaceOutput(
           field.controller?.text.isEmpty == true;
     }, '上一条任务已受理且输入框已清空');
     await _tap(tester, composer);
-    await tester.enterText(composer, '请保留原始标题');
+    await tester.enterText(composer, articleGoal);
     await _wait(
       tester,
-      () => tester.widget<TextField>(composer).controller?.text == '请保留原始标题',
+      () => tester.widget<TextField>(composer).controller?.text == articleGoal,
       '$action：写入产物操作前的现有输入',
     );
-    final sourceOutput = find.descendant(
-      of: find.byType(AgentMessageStream),
-      matching: find.text(name),
+    final sourceOutput = find.byKey(
+      ValueKey('agent-artifact-card-${outputIds[name]}'),
     );
     final transcript = find
         .descendant(
@@ -633,14 +712,32 @@ Future<void> _exerciseWorkspaceOutput(
     await _tap(tester, find.text('写入文章'));
     await tester.pumpAndSettle();
     await _tap(tester, find.text(action));
-    final draft = '请保留原始标题\n\n$prompt';
+    final inserting = kind == 'document_edit';
+    if (inserting) {
+      final picker = find.widgetWithText(AlertDialog, '选择目标文章');
+      final query = find.descendant(
+        of: picker,
+        matching: find.byType(TextField),
+      );
+      await _tap(tester, query);
+      await tester.enterText(query, targetTitle);
+      await _tap(
+        tester,
+        find.descendant(of: picker, matching: find.byTooltip('搜索')),
+      );
+      await _tap(tester, find.widgetWithText(InkWell, targetTitle));
+    }
+    final sourceChip = find.text('来源 · $name · v${outputRef['version']}');
+    final targetChip = find.text(
+      inserting ? '目标 · $targetTitle · r$revision' : '目标 · 新文章草稿',
+    );
     await _wait(
       tester,
       () =>
-          tester.widget<TextField>(composer).controller?.text == draft &&
-          composer.hitTestable().evaluate().isNotEmpty,
-      '把产物指令填入会话输入框',
+          sourceChip.evaluate().isNotEmpty && targetChip.evaluate().isNotEmpty,
+      '显示所选产物版本与文章目标',
     );
+    expect(tester.widget<TextField>(composer).controller?.text, articleGoal);
     if (pane.evaluate().isNotEmpty) {
       expect(preview, findsOneWidget);
       await _tap(tester, find.byTooltip('关闭预览'));
@@ -651,39 +748,110 @@ Future<void> _exerciseWorkspaceOutput(
           '$_agentPath/conversations/$conversationId/snapshot',
         ),
       );
-      expect(agentList(snapshot['tasks']), hasLength(completed - 1));
+      expect(agentList(snapshot['tasks']), hasLength(taskCount - 1));
     });
-    final sent = '$draft$extra';
-    if (extra.isNotEmpty) {
-      await _tap(tester, composer);
-      await tester.enterText(composer, sent);
-    }
+    final status = tester.widgetList<AgentStatusBanner>(
+      find.byType(AgentStatusBanner),
+    );
+    expect(
+      tester.widget<AgentComposerCard>(find.byType(AgentComposerCard)).canSend,
+      isTrue,
+      reason: status.map((banner) => banner.message).join('\n'),
+    );
     await _tap(tester, find.byTooltip('发送'));
-    List<Map<String, dynamic>> tasks = [];
-    final deadline = DateTime.now().add(const Duration(seconds: 15));
-    do {
-      final snapshot = await tester.runAsync(
-        () => session.api.get(
-          '$_agentPath/conversations/$conversationId/snapshot',
+    final applied = await tester.runAsync(() async {
+      Map<String, dynamic>? submitted;
+      Map<String, dynamic>? proposal;
+      final deadline = DateTime.now().add(const Duration(seconds: 20));
+      while (DateTime.now().isBefore(deadline)) {
+        final snapshot = agentMap(
+          await session.api.get(
+            '$_agentPath/conversations/$conversationId/snapshot',
+          ),
+        );
+        submitted = agentList(snapshot['tasks'])
+            .where((task) => task['goal'] == articleGoal)
+            .singleOrNull;
+        proposal = agentList(submitted?['proposals'])
+            .where(
+              (item) => item['kind'] == kind && item['status'] == 'pending',
+            )
+            .singleOrNull;
+        if (proposal != null &&
+            submitted?['status'] == 'waiting_confirmation') {
+          final user = agentList(snapshot['messages'])
+              .singleWhere((message) => message['content'] == articleGoal);
+          expect(agentList(user['references']), contains(equals(outputRef)));
+          if (inserting) {
+            expect(
+              agentList(user['references']),
+              contains(
+                equals({
+                  'refType': 'document',
+                  'documentId': targetId,
+                  'revision': revision,
+                }),
+              ),
+            );
+          }
+          expect(agentList(snapshot['tasks']), hasLength(taskCount));
+          break;
+        }
+        if (submitted?['status'] == 'blocked') break;
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      expect(proposal, isNotNull, reason: '$action：${submitted?['blocker']}');
+      expect(submitted?['status'], 'waiting_confirmation');
+      final before = agentMap(
+        await session.api.get('/api/v1/documents/$targetId'),
+      );
+      expect(before['revision'], revision);
+      expect(jsonEncode(before['content']), isNot(contains('研究产物正文')));
+      if (!inserting) {
+        final documents = agentList(
+          await session.api.get('/api/v1/document-tree'),
+        );
+        expect(
+          documents.map((document) => document['title']),
+          isNot(contains(createdTitle)),
+        );
+      }
+
+      final approved = agentMap(
+        await session.api.post(
+          '$_agentPath/proposals/${proposal!['id']}/confirm',
+          data: {'operationId': _uuid.v4(), 'digest': proposal['digest']},
         ),
       );
-      tasks = agentList(agentMap(snapshot)['tasks']);
-      if (tasks.any(
-        (task) =>
-            task['goal'] == sent &&
-            ['completed', 'blocked', 'cancelled'].contains(task['status']),
-      )) {
-        break;
+      expect(approved['status'], 'applied');
+      final receipt = agentMap(approved['receipt']);
+      expect(receipt['action'], kind);
+      final written = agentMap(
+        await session.api.get('/api/v1/documents/${receipt['targetId']}'),
+      );
+      expect(jsonEncode(written['content']), contains('研究产物正文'));
+      if (inserting) {
+        expect(receipt['targetId'], targetId);
+        expect(written['revision'], revision + 1);
+        expect(jsonEncode(written['content']), contains('已有的正文'));
+      } else {
+        expect(written['title'], createdTitle);
       }
-      await tester.pump(const Duration(milliseconds: 120));
-    } while (DateTime.now().isBefore(deadline));
-    final submitted = tasks.where((task) => task['goal'] == sent).singleOrNull;
-    expect(
-      submitted?['status'],
-      'completed',
-      reason: '$action：${submitted?['blocker']}',
-    );
-    expect(tasks, hasLength(completed));
+      var finished = await _readTask(session, conversationId, articleGoal);
+      final resumeDeadline = DateTime.now().add(const Duration(seconds: 15));
+      while (DateTime.now().isBefore(resumeDeadline) &&
+          [
+            'queued',
+            'running',
+            'waiting_confirmation',
+          ].contains(finished['status'])) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        finished = await _readTask(session, conversationId, articleGoal);
+      }
+      expect(finished['status'], 'completed', reason: '${finished['blocker']}');
+      return true;
+    });
+    expect(applied, isTrue);
   }
 }
 

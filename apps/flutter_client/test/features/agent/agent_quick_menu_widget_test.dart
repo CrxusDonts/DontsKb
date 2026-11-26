@@ -455,11 +455,15 @@ class OutputActionApi extends QuickApi {
   static const sourceText = '真实源文件正文';
   final assetReads = <String>[];
   bool corruptOutput = false;
+  Future<Map<String, Object>>? pendingDocumentDetail;
   final Map<String, dynamic> output = {
     'id': 'output',
     'workspacePath': 'outputs/research.md',
     'relativePath': 'outputs/research.md',
     'fileName': 'research.md',
+    'version': 3,
+    'sha256':
+        '5bf9bea31a36ea7b1b5f88fb51fcb48d3bb585942e173c09ff8bab0e64f05fa2',
     'role': 'output',
     'sourceKind': 'explicit',
     'assetId': 'output-asset',
@@ -481,6 +485,10 @@ class OutputActionApi extends QuickApi {
     Map<String, dynamic>? query,
     CancelToken? cancelToken,
   }) async {
+    if (path == '/api/v1/documents/d') {
+      return await pendingDocumentDetail ??
+          {'id': 'd', 'title': '页面甲', 'revision': 7};
+    }
     final task = {
       'id': 'output-task',
       'goal': '生成研究材料',
@@ -2154,7 +2162,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(pane.hitTestable(), findsOneWidget);
       final field = tester.widget<TextField>(composer);
-      expect(field.controller!.text, startsWith('保留这段要求\n\n'));
+      expect(field.controller!.text, '保留这段要求');
+      expect(find.text('来源 · research.md · v3'), findsOneWidget);
+      expect(find.text('目标 · 新文章草稿'), findsOneWidget);
       expect(field.focusNode!.hasFocus, isTrue);
       expect(api.taskBodies, isEmpty);
       final paneDivider = find.bySemanticsLabel('调整预览面板宽度');
@@ -2183,7 +2193,7 @@ void main() {
   );
 
   testWidgets(
-    'workspace article actions preserve existing input and wait for explicit send',
+    'workspace article insert stays local until send and uses the chosen document revision',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(900, 950));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -2203,32 +2213,117 @@ void main() {
             (widget.decoration?.hintText?.startsWith('向 Agent 提问') ?? false),
       );
       await tester.enterText(input, '保留这段要求');
-      for (final action in ['作为新文章草稿（进入审批）', '插入到已有文章（进入审批）']) {
+      Future<void> openPicker() async {
         await tester.tap(
           find.byKey(const ValueKey('agent-artifact-card-output')),
         );
         await tester.pumpAndSettle();
         await tapLabel(tester, '写入文章');
-        await tapLabel(tester, action);
-        expect(
-          find.byKey(const ValueKey('agent-workspace-pane')),
-          findsNothing,
-        );
-        expect(api.taskBodies, isEmpty);
-        expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
+        await tapLabel(tester, '插入到已有文章（进入审批）');
       }
+
+      await openPicker();
+      expect(find.text('选择目标文章'), findsOneWidget);
+      await tapLabel(tester, '关闭');
+      expect(find.text('来源 · research.md · v3'), findsNothing);
+      expect(api.taskBodies, isEmpty);
+
+      await tapLabel(tester, '写入文章');
+      await tapLabel(tester, '插入到已有文章（进入审批）');
+      final search = find.widgetWithText(TextField, '搜索页面标题或内容');
+      await tester.enterText(search, '页面甲');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(InkWell, '页面甲'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('agent-workspace-pane')), findsNothing);
+      expect(find.text('来源 · research.md · v3'), findsOneWidget);
+      expect(find.text('目标 · 页面甲 · r7'), findsOneWidget);
+      expect(api.taskBodies, isEmpty);
+      expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
+
       final value = tester.widget<TextField>(input).controller!.value;
-      expect(
-        value.text,
-        '保留这段要求\n\n'
-        '请基于工作区产物 `outputs/research.md`（research.md）整理并生成一篇新文章草稿供我确认。\n\n'
-        '请将工作区产物 `outputs/research.md`（research.md）整理并插入到目标文章中，生成修改提案供我确认：',
-      );
+      expect(value.text, '保留这段要求');
       expect(value.selection.extentOffset, value.text.length);
       await tester.tap(find.byTooltip('发送'));
       await tester.pumpAndSettle();
-      expect(api.taskBodies.single, containsPair('content', value.text));
+      final body = api.taskBodies.single as Map;
+      expect(body['content'], value.text);
+      expect(body['contextRefs'], [
+        {
+          'refType': 'output',
+          'sourceTaskId': 'output-task',
+          'outputId': 'output',
+          'version': 3,
+          'sha256': '5bf9bea31a36ea7b1b5f88fb51fcb48d3bb585942e173c09ff8bab0e64f05fa2',
+          'relativePath': 'outputs/research.md',
+        },
+      ]);
+      expect(body['documentDraft'], {
+        'kind': 'insert',
+        'documentId': 'd',
+        'baseRevision': 7,
+      });
+      expect(body.containsKey('targetRef'), isFalse);
+      expect(find.text('来源 · research.md · v3'), findsNothing);
 
+      await tester.pumpWidget(const SizedBox.shrink());
+      await api.events.close();
+      await tester.pump(const Duration(seconds: 31));
+    },
+  );
+
+  testWidgets(
+    'workspace create sends the selected version after explicit send',
+    (tester) async {
+      final api = OutputActionApi();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: AgentScreen(api: api)),
+        ),
+      );
+      await tester.pump();
+      await tapLabel(tester, '测试会话');
+
+      Future<void> attach() async {
+        await tester.tap(
+          find.byKey(const ValueKey('agent-artifact-card-output')),
+        );
+        await tester.pumpAndSettle();
+        await tapLabel(tester, '写入文章');
+        await tapLabel(tester, '作为新文章草稿（进入审批）');
+      }
+
+      await attach();
+      expect(api.taskBodies, isEmpty);
+      await tester.tap(find.byTooltip('移除文章目标'));
+      await tester.pumpAndSettle();
+      expect(find.text('目标 · 新文章草稿'), findsNothing);
+      expect(find.text('来源 · research.md · v3'), findsOneWidget);
+      await attach();
+      await tester.tap(find.byTooltip('移除产物来源'));
+      await tester.pumpAndSettle();
+      expect(find.text('目标 · 新文章草稿'), findsNothing);
+      expect(find.text('来源 · research.md · v3'), findsNothing);
+
+      await attach();
+      expect(api.taskBodies, isEmpty);
+      await tester.tap(find.byTooltip('发送'));
+      await tester.pumpAndSettle();
+      final body = api.taskBodies.single as Map;
+      expect(body['documentDraft'], {'kind': 'create'});
+      expect(body['content'], isNot(contains('outputs/research.md')));
+      expect(body['contextRefs'], [
+        {
+          'refType': 'output',
+          'sourceTaskId': 'output-task',
+          'outputId': 'output',
+          'version': 3,
+          'sha256': '5bf9bea31a36ea7b1b5f88fb51fcb48d3bb585942e173c09ff8bab0e64f05fa2',
+          'relativePath': 'outputs/research.md',
+        },
+      ]);
+      expect(body.containsKey('targetRef'), isFalse);
       await tester.pumpWidget(const SizedBox.shrink());
       await api.events.close();
       await tester.pump(const Duration(seconds: 31));
@@ -3277,11 +3372,12 @@ void main() {
   );
 
   testWidgets(
-    'companion side panel artifact cards remain clickable when standaloneMode is false',
+    'companion attachment cannot stage an article after the account changes',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(440, 820));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final api = OutputActionApi();
+      var owner = 'owner-a';
       String? unitOpenedOutput;
       final controller = AgentController(api);
       addTearDown(controller.dispose);
@@ -3332,7 +3428,12 @@ void main() {
           home: Scaffold(
             body: SizedBox(
               width: 390,
-              child: AgentScreen(api: api, onClose: () {}),
+              child: AgentScreen(
+                api: api,
+                onClose: () {},
+                authenticatedScope: () => owner,
+                submissionStore: _TestSubmissionStore(),
+              ),
             ),
           ),
         ),
@@ -3349,6 +3450,35 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(Dialog), findsOneWidget);
       expect(find.text('研究产物', findRichText: true), findsOneWidget);
+
+      await tapLabel(tester, '写入文章');
+      await tapLabel(tester, '作为新文章草稿（进入审批）');
+      expect(find.text('来源 · research.md · v3'), findsOneWidget);
+      expect(find.text('目标 · 新文章草稿'), findsOneWidget);
+      await tester.tap(find.byTooltip('移除产物来源'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey('agent-artifact-card-output')),
+      );
+      await tester.pumpAndSettle();
+      await tapLabel(tester, '写入文章');
+      await tapLabel(tester, '插入到已有文章（进入审批）');
+      final search = find.widgetWithText(TextField, '搜索页面标题或内容');
+      await tester.enterText(search, '页面甲');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+
+      final detail = Completer<Map<String, Object>>();
+      api.pendingDocumentDetail = detail.future;
+      await tester.tap(find.widgetWithText(InkWell, '页面甲'));
+      await tester.pumpAndSettle();
+      owner = 'owner-b';
+      detail.complete({'id': 'd', 'title': '页面甲', 'revision': 7});
+      await tester.pumpAndSettle();
+      expect(find.text('来源 · research.md · v3'), findsNothing);
+      expect(find.text('目标 · 页面甲 · r7'), findsNothing);
+      expect(api.taskBodies, isEmpty);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await api.events.close();

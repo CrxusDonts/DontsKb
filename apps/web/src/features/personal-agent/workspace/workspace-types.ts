@@ -16,7 +16,7 @@ export interface WorkspaceOutputItem {
   sha256: string;
   assetId: string;
   sourceKind?: string | null | undefined;
-  version?: number | undefined;
+  version: number;
   parentOutputId?: string | null | undefined;
   deliveryStatus?: BackendComponents['schemas']['AgentDeliveryItem']['status'] | undefined;
   title?: string | null | undefined;

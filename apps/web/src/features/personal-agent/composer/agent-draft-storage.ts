@@ -8,6 +8,23 @@ type ExecutionInputs = BackendComponents['schemas']['AgentExecutionInputs'];
 type PostMessageAction = BackendComponents['schemas']['AgentPostMessageRequest']['action'];
 type WorkRef = BackendComponents['schemas']['AgentWorkRef'];
 
+export type DocumentDraftRequest = BackendComponents['schemas']['AgentDocumentDraftRequest'];
+
+export interface OutputContext {
+  ref: Extract<WorkRef, { refType: 'output' }>;
+  title: string;
+}
+
+export interface ArticleAction {
+  kind: DocumentDraftRequest['kind'];
+  source: OutputContext;
+}
+
+export interface DocumentDraftSelection {
+  request: DocumentDraftRequest;
+  title?: string | undefined;
+}
+
 export interface TargetRefMeta {
   title: string;
   versionLabel?: string | null | undefined;
@@ -25,6 +42,8 @@ export interface SendOptions {
   targetRef?: WorkRef | undefined;
   targetRefMeta?: TargetRefMeta | undefined;
   rework?: boolean | undefined;
+  outputContext?: OutputContext | undefined;
+  documentDraft?: DocumentDraftSelection | undefined;
 }
 
 export interface AgentDraftSelection {
