@@ -1298,7 +1298,7 @@ export function AgentComposer({
             value={draft.text}
             readOnly={frozenInput}
             className={cn(
-              'max-h-[184px] resize-none overflow-y-auto rounded-none border-0 bg-transparent leading-6 placeholder:text-kb-fg-faint focus-visible:ring-0 pointer-coarse:min-h-11',
+              'max-h-[184px] resize-none overflow-y-auto rounded-none border-0 bg-transparent leading-6 placeholder:text-kb-fg-faint focus-visible:bg-transparent focus-visible:ring-0 pointer-coarse:min-h-11',
               isHero
                 ? cn('min-h-[68px] px-4 pb-1.5 text-[15px]', hasAttachedContext ? 'pt-2' : 'pt-3.5')
                 : cn('min-h-[42px] px-3.5 pb-1.5 text-sm', hasAttachedContext ? 'pt-2' : 'pt-3'),

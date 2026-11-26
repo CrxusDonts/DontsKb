@@ -70,7 +70,8 @@ test.beforeEach(async ({ page, baseURL }) => {
     if (
       path === '/api/v1/agent/memories' ||
       path === '/api/v1/agent/connections' ||
-      path === '/api/v1/agent/connection-profiles'
+      path === '/api/v1/agent/connection-profiles' ||
+      path === '/api/v1/agent/skills'
     )
       return json([]);
     unexpectedApi.push(`${route.request().method()} ${path}`);
@@ -580,7 +581,7 @@ test('05-04 messages: sources, queued inline edit, follow-latest, and responsive
     plan: '',
 
     answer:
-      '有两篇直接相关的笔记[1](dontskb-material:source-a)，另有一张收集卡片提到了砍价场景[2](dontskb-material:source-b)。\n\n建议先写下自己的估价，再对照对方的报价。\n\n```text\n先估价 → 再比较 → 做决定\n```',
+      '有两篇直接相关的笔记[1](dontskb-material:source-a)，另有一张收集卡片提到了砍价场景[2](dontskb-material:source-b)。\n\n建议先写下自己的估价，再对照对方的报价。\n\n- **独立估价**：在看到对方报价前先写下可接受区间。\n- **寻找反例**：刻意列出价格或条件偏低的理由。\n- **延后拍板**：给关键决策留出一段冷静核对的时间。\n\n```text\n先估价 → 再比较 → 做决定\n```',
     toolCalls: 3,
     modelRequests: 2,
     activeMillis: 41000,

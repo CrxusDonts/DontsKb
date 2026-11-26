@@ -826,7 +826,14 @@ export const TaskMessage = memo(function TaskMessage({
             />
           </div>
         )}
-        <div className="pointer-events-none absolute right-0 top-full z-10 flex items-center gap-0.5 pt-0.5 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 pointer-coarse:static pointer-coarse:pointer-events-auto pointer-coarse:opacity-100">
+        <div
+          className={cn(
+            'flex items-center gap-0.5 transition-opacity',
+            task.status === 'queued' && !task.workflow
+              ? 'opacity-80 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100'
+              : 'pointer-events-none absolute right-0 top-full z-10 pt-0.5 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 pointer-coarse:static pointer-coarse:pointer-events-auto pointer-coarse:opacity-100',
+          )}
+        >
           {task.status === 'queued' && !task.workflow && !editing && (
             <Button
               size="sm"
