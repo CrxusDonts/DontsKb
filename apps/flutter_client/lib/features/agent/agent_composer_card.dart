@@ -216,28 +216,13 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
     );
   }
 
-  static const BorderRadius _composerRadius = BorderRadius.all(
-    Radius.circular(18),
-  );
-  static const BorderRadius _innerClipRadius = BorderRadius.all(
-    Radius.circular(17),
-  );
-
   Widget _buildCard(BuildContext context, {required bool draggingPage}) {
     final kb = context.kb;
     final isHero = widget.mode == AgentComposerMode.hero;
     final activeDrag = _draggingFiles || draggingPage;
-    final isDark = kb.brightness == Brightness.dark;
     final surfaceColor = kb.surface;
-    final borderColor = activeDrag
-        ? kb.primary
-        : widget.steerMode
-        ? kb.primary.withValues(alpha: _focused ? 0.72 : 0.45)
-        : _focused
-        ? kb.primary.withValues(alpha: 0.55)
-        : isDark
-        ? kb.lineStrong
-        : kb.line;
+    final composerRadius = BorderRadius.circular(kb.radiusComposer);
+    final innerClipRadius = BorderRadius.circular(kb.radiusComposer - 1);
     final showSendModeControl =
         widget.workflow == null && widget.showSendModeControl;
     final blockedByAttachments =
@@ -259,16 +244,23 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
       curve: KbMotion.curve,
       decoration: BoxDecoration(
         color: surfaceColor,
-        borderRadius: _composerRadius,
-        border: Border.all(color: borderColor, width: activeDrag ? 1.5 : 1),
-        boxShadow: <BoxShadow>[
-          if (isHero) ...kb.shadowSurface else ...kb.shadowCard,
-          if (_focused && !activeDrag)
-            BoxShadow(color: kb.ring, spreadRadius: 2, blurRadius: 0),
-        ],
+        borderRadius: composerRadius,
+        border: activeDrag ? Border.all(color: kb.accent, width: 1.5) : null,
+        boxShadow: activeDrag
+            ? <BoxShadow>[
+                BoxShadow(
+                  color: kb.accent.withValues(alpha: 0.16),
+                  blurRadius: 14,
+                  spreadRadius: 2,
+                ),
+                ...kb.shadowComposer,
+              ]
+            : _focused
+            ? kb.shadowOverlay
+            : kb.shadowComposer,
       ),
       child: ClipRRect(
-        borderRadius: _innerClipRadius,
+        borderRadius: innerClipRadius,
         child: Stack(
           children: <Widget>[
             Column(
@@ -352,7 +344,7 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: surfaceColor.withValues(alpha: 0.94),
-                      borderRadius: _innerClipRadius,
+                      borderRadius: innerClipRadius,
                     ),
                     child: Center(
                       child: Semantics(
@@ -389,19 +381,13 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
 
   Widget _buildSendModePill(BuildContext context) {
     final kb = context.kb;
-    final isDark = kb.brightness == Brightness.dark;
     return Container(
       key: const ValueKey('agent-send-mode-bar'),
       height: 28,
-      padding: const EdgeInsets.all(2),
+      padding: const EdgeInsets.all(2.5),
       decoration: BoxDecoration(
-        color: isDark ? kb.sidebar : kb.paper,
+        color: kb.subtle,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: widget.steerMode
-              ? kb.primary.withValues(alpha: 0.38)
-              : kb.line,
-        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -575,7 +561,6 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
       decoration: BoxDecoration(
         color: kb.surface,
         borderRadius: kb.borderRadiusCard,
-        border: Border.all(color: kb.lineStrong),
         boxShadow: kb.shadowOverlay,
       ),
       clipBehavior: Clip.antiAlias,
@@ -626,14 +611,14 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                       : widget.selectedSkills.containsKey(item.id);
 
                   return Material(
-                    color: active ? kb.tint : Colors.transparent,
+                    color: active ? kb.subtle : Colors.transparent,
                     child: InkWell(
                       onTap: () => widget.onSelectQuickItem(item),
                       child: Container(
                         decoration: active
                             ? BoxDecoration(
                                 border: Border(
-                                  left: BorderSide(color: kb.primary, width: 2),
+                                  left: BorderSide(color: kb.accent, width: 2),
                                 ),
                               )
                             : null,
@@ -652,7 +637,7 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                                   ? LucideIcons.inbox
                                   : LucideIcons.fileText,
                               size: 15,
-                              color: active ? kb.primary : kb.fgMuted,
+                              color: active ? kb.accent : kb.fgMuted,
                             ),
                             const SizedBox(width: 9),
                             Expanded(
@@ -822,10 +807,9 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
                         height: 28,
                         decoration: BoxDecoration(
                           color: kb.subtle.withValues(
-                            alpha: widget.canAttachContext ? 0.9 : 0.4,
+                            alpha: widget.canAttachContext ? 1.0 : 0.45,
                           ),
                           borderRadius: kb.borderRadiusMenuItem,
-                          border: Border.all(color: kb.line),
                         ),
                         alignment: Alignment.center,
                         child: Icon(
@@ -954,7 +938,7 @@ class _ModeSegment extends StatelessWidget {
     final fg = !enabled
         ? kb.fgFaint
         : selected
-        ? (accent ? kb.tintFg : kb.fg)
+        ? (accent ? kb.accentFg : kb.fg)
         : kb.fgMuted;
 
     return Tooltip(
@@ -972,12 +956,12 @@ class _ModeSegment extends StatelessWidget {
             child: AnimatedContainer(
               duration: KbMotion.fastOf(context),
               curve: KbMotion.curve,
-              height: 22,
+              height: 23,
               padding: const EdgeInsets.symmetric(horizontal: 9),
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: selected
-                    ? (accent ? kb.tint : kb.surface)
+                    ? (accent ? kb.accentSoft : kb.surface)
                     : Colors.transparent,
                 borderRadius: BorderRadius.circular(999),
                 boxShadow: selected && !accent ? kb.shadowCard : null,
@@ -1028,26 +1012,20 @@ class _ComposerChip extends StatelessWidget {
     final bg = danger
         ? kb.dangerTint
         : accent
-        ? kb.tint
-        : kb.paper;
+        ? kb.accentSoft
+        : kb.subtle;
     final fg = danger
         ? kb.danger
         : accent
-        ? kb.tintFg
+        ? kb.accentFg
         : kb.fg;
-    final borderColor = danger
-        ? kb.danger.withValues(alpha: 0.3)
-        : accent
-        ? kb.primary.withValues(alpha: 0.28)
-        : kb.line;
 
     Widget chip = Container(
       constraints: const BoxConstraints(maxWidth: 220),
-      padding: EdgeInsets.fromLTRB(8, 4, onDeleted != null ? 4 : 8, 4),
+      padding: EdgeInsets.fromLTRB(9, 4.5, onDeleted != null ? 5 : 9, 4.5),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: kb.borderRadiusMenuItem,
-        border: Border.all(color: borderColor),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1056,7 +1034,7 @@ class _ComposerChip extends StatelessWidget {
             leading!,
             const SizedBox(width: 5),
           ] else if (icon != null) ...<Widget>[
-            Icon(icon, size: 13, color: accent ? kb.primary : fg),
+            Icon(icon, size: 13, color: accent ? kb.accent : fg),
             const SizedBox(width: 5),
           ],
           Flexible(
@@ -1127,15 +1105,14 @@ class AgentHeroEmptyState extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           Container(
-            width: 38,
-            height: 38,
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(
-              color: kb.tint,
+              color: kb.accentSoft,
               borderRadius: kb.borderRadiusDialog,
-              border: Border.all(color: kb.primary.withValues(alpha: 0.22)),
             ),
             alignment: Alignment.center,
-            child: Icon(LucideIcons.sparkles, size: 18, color: kb.primary),
+            child: Icon(LucideIcons.sparkles, size: 18, color: kb.accent),
           ),
           const SizedBox(height: 14),
           Text(
@@ -1301,20 +1278,19 @@ class _StarterPillState extends State<_StarterPill> {
     final kb = context.kb;
     final enabled = widget.onTap != null;
     final bg = widget.accent
-        ? (_hovered ? kb.tint : kb.tint.withValues(alpha: 0.6))
-        : (_hovered ? kb.surface : kb.panel);
-    final borderColor = widget.accent
-        ? kb.primary.withValues(alpha: 0.32)
-        : (_hovered ? kb.lineStrong : kb.line);
+        ? (_hovered ? kb.accentSoft : kb.accentSoft.withValues(alpha: 0.72))
+        : (_hovered ? kb.surface : kb.subtle.withValues(alpha: 0.72));
     final iconColor = !enabled
         ? kb.fgFaint
-        : widget.accent || _hovered
-        ? kb.primary
+        : widget.accent
+        ? kb.accent
+        : _hovered
+        ? kb.fg
         : kb.fgMuted;
     final textColor = !enabled
         ? kb.fgFaint
         : widget.accent
-        ? kb.tintFg
+        ? kb.accentFg
         : kb.fg;
 
     return MouseRegion(
@@ -1327,11 +1303,10 @@ class _StarterPillState extends State<_StarterPill> {
         child: AnimatedContainer(
           duration: KbMotion.fastOf(context),
           curve: KbMotion.curve,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7.5),
           decoration: BoxDecoration(
             color: bg,
             borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: borderColor),
             boxShadow: _hovered ? kb.shadowCard : null,
           ),
           child: Row(

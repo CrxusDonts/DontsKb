@@ -338,17 +338,12 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 600),
           child: Container(
-            margin: const EdgeInsets.symmetric(vertical: 2),
+            margin: const EdgeInsets.symmetric(vertical: 4),
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               color: kb.surface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: interactive
-                    ? kb.primary.withValues(alpha: 0.28)
-                    : kb.line,
-              ),
-              boxShadow: kb.shadowCard,
+              borderRadius: kb.borderRadiusDialog,
+              boxShadow: kb.shadowSurface,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -356,123 +351,133 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
               children: <Widget>[
                 Padding(
                   padding: EdgeInsets.fromLTRB(
+                    18,
                     14,
-                    11,
-                    14,
-                    isApplied && response.isNotEmpty ? 6 : 8,
+                    18,
+                    isApplied && response.isNotEmpty ? 8 : 10,
                   ),
-                  child: Row(
-                    crossAxisAlignment: showSubtitle
-                        ? CrossAxisAlignment.start
-                        : CrossAxisAlignment.center,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      Padding(
-                        padding: EdgeInsets.only(top: showSubtitle ? 2 : 0),
-                        child: Icon(
-                          isApplied
-                              ? LucideIcons.circleCheck
-                              : LucideIcons.circleHelp,
-                          size: 15,
-                          color: isApplied ? kb.success : kb.primary,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            Text(
-                              titleText,
-                              style: kb.uiTextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: kb.fg,
-                              ),
-                            ),
-                            if (showSubtitle) ...<Widget>[
-                              const SizedBox(height: 2),
-                              Text(
-                                summaryText,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: kb.uiTextStyle(
-                                  fontSize: 12,
-                                  color: kb.fgMuted,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
+                      Row(
                         children: <Widget>[
-                          if (interactive && multiQuestion) ...<Widget>[
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: kb.subtle,
-                                borderRadius: kb.borderRadiusMenuItem,
-                              ),
-                              child: Text(
-                                stepMode
-                                    ? '第 ${activeStep + 1} / ${questions.length} 题'
-                                    : '共 ${questions.length} 题',
-                                style: kb.uiTextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w500,
-                                  height: 1.2,
-                                  color: kb.fgMuted,
-                                ),
-                              ),
+                          if (isApplied)
+                            Icon(
+                              LucideIcons.circleCheck,
+                              size: 13.5,
+                              color: kb.success,
+                            )
+                          else
+                            KbBreathingDot(
+                              color: kb.accent,
+                              size: 6.5,
+                              breathing: status == 'pending',
                             ),
-                            InkWell(
-                              key: const ValueKey('agent-ask-toggle-all'),
-                              borderRadius: kb.borderRadiusMenuItem,
-                              onTap: () => setState(() {
-                                _showAll = !_showAll;
-                                _validationError = null;
-                              }),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 3,
-                                ),
-                                child: Text(
-                                  _showAll ? '逐题作答' : '展开全部',
-                                  style: kb.uiTextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w500,
-                                    color: kb.primary,
+                          const SizedBox(width: 7),
+                          Text(
+                            isApplied ? '已确认' : '需要你的确认',
+                            style: kb.uiTextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: isApplied ? kb.success : kb.accentFg,
+                            ),
+                          ),
+                          const Spacer(),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: <Widget>[
+                              if (interactive && multiQuestion) ...<Widget>[
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: kb.subtle,
+                                    borderRadius: kb.borderRadiusMenuItem,
+                                  ),
+                                  child: Text(
+                                    stepMode
+                                        ? '第 ${activeStep + 1} / ${questions.length} 题'
+                                        : '共 ${questions.length} 题',
+                                    style: kb.uiTextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w500,
+                                      height: 1.2,
+                                      color: kb.fgMuted,
+                                    ),
                                   ),
                                 ),
+                                InkWell(
+                                  key: const ValueKey('agent-ask-toggle-all'),
+                                  borderRadius: kb.borderRadiusMenuItem,
+                                  onTap: () => setState(() {
+                                    _showAll = !_showAll;
+                                    _validationError = null;
+                                  }),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 3,
+                                    ),
+                                    child: Text(
+                                      _showAll ? '逐题作答' : '展开全部',
+                                      style: kb.uiTextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w500,
+                                        color: kb.accent,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                              KbStatusPill(
+                                label: statusLabel,
+                                tone: status == 'pending'
+                                    ? KbStatusTone.primary
+                                    : statusTone,
+                                showDot: false,
                               ),
-                            ),
-                          ],
-                          KbStatusPill(
-                            label: statusLabel,
-                            tone: statusTone,
-                            showDot: status == 'pending',
+                            ],
                           ),
                         ],
                       ),
+                      const SizedBox(height: 8),
+                      Text(
+                        titleText,
+                        style: kb.uiTextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          height: 1.35,
+                          color: kb.fg,
+                        ),
+                      ),
+                      if (showSubtitle) ...<Widget>[
+                        const SizedBox(height: 3),
+                        Text(
+                          summaryText,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: kb.uiTextStyle(
+                            fontSize: 12.5,
+                            height: 1.45,
+                            color: kb.fgMuted,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
                 Divider(height: 1, color: kb.line.withValues(alpha: 0.7)),
                 Padding(
                   padding: EdgeInsets.fromLTRB(
-                    14,
-                    isApplied && response.isNotEmpty ? 10 : 12,
-                    14,
+                    18,
                     isApplied && response.isNotEmpty ? 12 : 14,
+                    18,
+                    isApplied && response.isNotEmpty ? 14 : 16,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -841,53 +846,43 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
           ),
         ],
         if (options.isNotEmpty) ...<Widget>[
-          const SizedBox(height: 8),
-          Container(
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: kb.paper,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: kb.line),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                for (final (optionIndex, option)
-                    in options.indexed) ...<Widget>[
-                  if (optionIndex > 0)
-                    Divider(
-                      height: 1,
-                      thickness: 1,
-                      color: kb.line.withValues(alpha: 0.7),
-                    ),
-                  _OptionTile(
-                    option: option,
-                    checked: _selections[id]?.contains(option['id']) ?? false,
-                    enabled: enabled,
-                    multiple: multiple,
-                    shortcutLabel: showShortcuts && optionIndex < 9
-                        ? '${optionIndex + 1}'
-                        : null,
-                    onTap: () =>
-                        _toggleOption(question, option['id'] as String),
-                  ),
-                ],
-                if (question['allowCustomInput'] == true) ...<Widget>[
+          const SizedBox(height: 10),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              for (final (optionIndex, option) in options.indexed) ...<Widget>[
+                if (optionIndex > 0)
                   Divider(
                     height: 1,
                     thickness: 1,
-                    color: kb.line.withValues(alpha: 0.7),
+                    color: kb.line.withValues(alpha: 0.65),
                   ),
-                  _inlineCustomInputRow(
-                    questionId: id,
-                    placeholder: placeholder,
-                    enabled: enabled,
-                    hasOptions: true,
-                  ),
-                ],
+                _OptionTile(
+                  option: option,
+                  checked: _selections[id]?.contains(option['id']) ?? false,
+                  enabled: enabled,
+                  multiple: multiple,
+                  shortcutLabel: showShortcuts && optionIndex < 9
+                      ? '${optionIndex + 1}'
+                      : null,
+                  onTap: () => _toggleOption(question, option['id'] as String),
+                ),
               ],
-            ),
+              if (question['allowCustomInput'] == true) ...<Widget>[
+                Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: kb.line.withValues(alpha: 0.65),
+                ),
+                _inlineCustomInputRow(
+                  questionId: id,
+                  placeholder: placeholder,
+                  enabled: enabled,
+                  hasOptions: true,
+                ),
+              ],
+            ],
           ),
         ] else if (question['allowCustomInput'] == true)
           _inlineCustomInputRow(
@@ -966,22 +961,15 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
 
     if (!hasOptions) {
       return Padding(
-        padding: const EdgeInsets.only(top: 8),
+        padding: const EdgeInsets.only(top: 10),
         child: AnimatedContainer(
           duration: KbMotion.fastOf(context),
           constraints: const BoxConstraints(minHeight: 56),
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
-            color: kb.paper,
+            color: focusNode.hasFocus ? kb.surface : kb.subtle,
             borderRadius: kb.borderRadiusControl,
-            border: Border.all(
-              color: focusNode.hasFocus
-                  ? kb.primary
-                  : active
-                  ? kb.lineStrong
-                  : kb.line,
-              width: focusNode.hasFocus ? 1.25 : 1,
-            ),
+            boxShadow: focusNode.hasFocus ? kb.shadowCard : null,
           ),
           child: field,
         ),
@@ -990,12 +978,15 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
 
     return AnimatedContainer(
       duration: KbMotion.fastOf(context),
-      color: focusNode.hasFocus
-          ? kb.tint.withValues(alpha: 0.25)
-          : active
-          ? kb.subtle.withValues(alpha: 0.35)
-          : Colors.transparent,
-      padding: EdgeInsets.symmetric(horizontal: 12, vertical: active ? 4 : 2),
+      decoration: BoxDecoration(
+        color: focusNode.hasFocus
+            ? kb.subtle.withValues(alpha: 0.65)
+            : active
+            ? kb.subtle.withValues(alpha: 0.4)
+            : Colors.transparent,
+        borderRadius: kb.borderRadiusMenuItem,
+      ),
+      padding: EdgeInsets.symmetric(horizontal: 8, vertical: active ? 5 : 3),
       child: field,
     );
   }
@@ -1113,9 +1104,9 @@ class _OptionTileState extends State<_OptionTile> {
     final description = widget.option['description'] as String?;
     final recommended = widget.option['recommended'] == true;
     final bgColor = widget.checked
-        ? kb.tint.withValues(alpha: 0.45)
+        ? kb.subtle.withValues(alpha: 0.68)
         : (_hovered && widget.enabled)
-        ? kb.subtle.withValues(alpha: 0.65)
+        ? kb.hover
         : Colors.transparent;
 
     return MouseRegion(
@@ -1127,12 +1118,16 @@ class _OptionTileState extends State<_OptionTile> {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
+          borderRadius: kb.borderRadiusMenuItem,
           onTap: widget.enabled ? widget.onTap : null,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 120),
             curve: Curves.easeOut,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-            color: bgColor,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+            decoration: BoxDecoration(
+              color: bgColor,
+              borderRadius: kb.borderRadiusMenuItem,
+            ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -1190,7 +1185,7 @@ class _OptionTileState extends State<_OptionTile> {
                                 vertical: 1.5,
                               ),
                               decoration: BoxDecoration(
-                                color: kb.tint,
+                                color: kb.accentSoft,
                                 borderRadius: BorderRadius.circular(5),
                               ),
                               child: Text(
@@ -1199,7 +1194,7 @@ class _OptionTileState extends State<_OptionTile> {
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w500,
                                   height: 1.2,
-                                  color: kb.tintFg,
+                                  color: kb.accentFg,
                                 ),
                               ),
                             ),
@@ -1225,15 +1220,14 @@ class _OptionTileState extends State<_OptionTile> {
                   const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 5,
-                      vertical: 1.5,
+                      horizontal: 5.5,
+                      vertical: 2,
                     ),
                     decoration: BoxDecoration(
                       color: widget.checked
-                          ? kb.surface.withValues(alpha: 0.7)
-                          : kb.sidebar,
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border.all(color: kb.line),
+                          ? kb.surface.withValues(alpha: 0.85)
+                          : kb.subtle,
+                      borderRadius: BorderRadius.circular(5),
                     ),
                     child: Text(
                       shortcut,

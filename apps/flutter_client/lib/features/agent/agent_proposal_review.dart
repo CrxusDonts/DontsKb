@@ -324,8 +324,7 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
                           ),
                           decoration: BoxDecoration(
                             color: kb.subtle,
-                            borderRadius: BorderRadius.circular(5),
-                            border: Border.all(color: kb.line),
+                            borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
                             versionLabel,
@@ -702,11 +701,11 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
         if (detail['beforeTitle'] != detail['afterTitle'])
           Container(
             margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: kb.paper,
               borderRadius: kb.borderRadiusCard,
-              border: Border.all(color: kb.line),
+              boxShadow: kb.shadowCard,
             ),
             child: SelectableText(
               '${detail['beforeTitle'] ?? ''} → ${detail['afterTitle'] ?? ''}',
@@ -743,9 +742,9 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
               decoration: BoxDecoration(
                 color: kb.paper,
                 borderRadius: kb.borderRadiusCard,
-                border: Border.all(color: kb.line),
+                boxShadow: kb.shadowCard,
               ),
-              padding: const EdgeInsets.all(10),
+              padding: const EdgeInsets.all(12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
@@ -854,7 +853,6 @@ class _ReviewStatPill extends StatelessWidget {
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(5),
-        border: Border.all(color: fg.withValues(alpha: 0.28)),
       ),
       child: Text(
         label,

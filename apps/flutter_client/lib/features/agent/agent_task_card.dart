@@ -222,7 +222,7 @@ class AgentTaskCard extends StatelessWidget {
             children: <Widget>[
               if (isRunning || isStopping) ...<Widget>[
                 KbBreathingDot(
-                  color: kb.primary,
+                  color: kb.accent,
                   size: 6.5,
                   breathing: isRunning,
                 ),
@@ -593,11 +593,11 @@ class _SourceChipState extends State<_SourceChip> {
     final kb = context.kb;
     final chip = Container(
       constraints: const BoxConstraints(maxWidth: 260),
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
       decoration: BoxDecoration(
         color: _hovered ? kb.subtle : kb.surface,
         borderRadius: kb.borderRadiusControl,
-        border: Border.all(color: _hovered ? kb.lineStrong : kb.line),
+        boxShadow: kb.shadowCard,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -683,15 +683,10 @@ class _ArtifactEntryCardState extends State<_ArtifactEntryCard> {
     final card = AnimatedContainer(
       key: id is String ? ValueKey('agent-artifact-card-$id') : null,
       duration: KbMotion.fastOf(context),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: kb.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: _hovered && interactive
-              ? kb.primary.withValues(alpha: 0.45)
-              : kb.line,
-        ),
+        borderRadius: kb.borderRadiusCard,
         boxShadow: _hovered && interactive ? kb.shadowSurface : kb.shadowCard,
       ),
       child: Row(
@@ -700,12 +695,11 @@ class _ArtifactEntryCardState extends State<_ArtifactEntryCard> {
             width: 40,
             height: 40,
             decoration: BoxDecoration(
-              color: kb.tint,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: kb.primary.withValues(alpha: 0.16)),
+              color: kb.subtle,
+              borderRadius: kb.borderRadiusControl,
             ),
             alignment: Alignment.center,
-            child: Icon(meta.icon, size: 18, color: kb.primary),
+            child: Icon(meta.icon, size: 18, color: kb.fg),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -732,13 +726,12 @@ class _ArtifactEntryCardState extends State<_ArtifactEntryCard> {
                       const SizedBox(width: 6),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 5,
-                          vertical: 1.5,
+                          horizontal: 6,
+                          vertical: 2,
                         ),
                         decoration: BoxDecoration(
                           color: kb.subtle,
-                          borderRadius: BorderRadius.circular(5),
-                          border: Border.all(color: kb.line),
+                          borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
                           versionLabel,
@@ -817,9 +810,9 @@ class _ArtifactEntryCardState extends State<_ArtifactEntryCard> {
       onExit: (_) => setState(() => _hovered = false),
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: kb.borderRadiusCard,
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: kb.borderRadiusCard,
           onTap: widget.onTap,
           child: card,
         ),
@@ -871,12 +864,8 @@ class _DeliveryRefEntryCardState extends State<_DeliveryRefEntryCard> {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
         color: _hovered && interactive ? kb.subtle : kb.surface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: _hovered && interactive
-              ? kb.primary.withValues(alpha: 0.4)
-              : kb.line,
-        ),
+        borderRadius: kb.borderRadiusControl,
+        boxShadow: kb.shadowCard,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -971,22 +960,16 @@ class _ProposalSummaryCardState extends State<_ProposalSummaryCard> {
       onExit: (_) => setState(() => _hovered = false),
       child: Material(
         color: kb.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: kb.borderRadiusCard,
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: kb.borderRadiusCard,
           onTap: widget.onTap,
           child: AnimatedContainer(
             duration: KbMotion.fastOf(context),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: pending
-                    ? (_hovered
-                          ? kb.primary.withValues(alpha: 0.55)
-                          : kb.primary.withValues(alpha: 0.34))
-                    : (_hovered ? kb.lineStrong : kb.line),
-              ),
+              color: kb.surface,
+              borderRadius: kb.borderRadiusCard,
               boxShadow: _hovered ? kb.shadowSurface : kb.shadowCard,
             ),
             child: Column(
@@ -999,19 +982,14 @@ class _ProposalSummaryCardState extends State<_ProposalSummaryCard> {
                       width: 36,
                       height: 36,
                       decoration: BoxDecoration(
-                        color: pending ? kb.tint : kb.subtle,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: pending
-                              ? kb.primary.withValues(alpha: 0.16)
-                              : kb.line,
-                        ),
+                        color: pending ? kb.accentSoft : kb.subtle,
+                        borderRadius: kb.borderRadiusControl,
                       ),
                       alignment: Alignment.center,
                       child: Icon(
                         icon,
                         size: 16,
-                        color: pending ? kb.primary : kb.fgMuted,
+                        color: pending ? kb.accent : kb.fgMuted,
                       ),
                     ),
                     const SizedBox(width: 11),
@@ -1038,7 +1016,9 @@ class _ProposalSummaryCardState extends State<_ProposalSummaryCard> {
                             children: <Widget>[
                               KbStatusPill(
                                 label: meta.label,
-                                tone: meta.tone,
+                                tone: pending
+                                    ? KbStatusTone.primary
+                                    : meta.tone,
                                 showDot: pending,
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 6,
@@ -1053,8 +1033,7 @@ class _ProposalSummaryCardState extends State<_ProposalSummaryCard> {
                                   ),
                                   decoration: BoxDecoration(
                                     color: kb.subtle,
-                                    borderRadius: BorderRadius.circular(5),
-                                    border: Border.all(color: kb.line),
+                                    borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: Text(
                                     'v$baseRevision',
@@ -1106,7 +1085,6 @@ class _ProposalSummaryCardState extends State<_ProposalSummaryCard> {
                     decoration: BoxDecoration(
                       color: kb.paper,
                       borderRadius: kb.borderRadiusMenuItem,
-                      border: Border.all(color: kb.line),
                     ),
                     child: Text(
                       preview,
@@ -1145,7 +1123,6 @@ class _DiffCountPill extends StatelessWidget {
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(5),
-        border: Border.all(color: fg.withValues(alpha: 0.28)),
       ),
       child: Text(
         label,

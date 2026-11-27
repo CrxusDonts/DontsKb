@@ -741,7 +741,7 @@ void main() {
       final markdownTheme = kbGptMarkdownTheme(kb);
       expect(markdownTheme.h1?.fontSize, 19);
       expect(markdownTheme.autoAddDividerLineAfterH1, isFalse);
-      expect(markdownTheme.linkColor, kb.primary);
+      expect(markdownTheme.linkColor, kb.accent);
 
       const longDescription =
           '这是一段非常长的技能描述文本，用来验证在设置页列表行中会自动限制为两行并以省略号截断，避免整张卡片被长说明撑开影响排版均衡。';
@@ -1803,6 +1803,131 @@ void main() {
         'version': 2,
         'relativePath': 'outputs/interview.md',
       });
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await api.events.close();
+      await tester.pump(const Duration(seconds: 31));
+    },
+  );
+
+  testWidgets(
+    'Scheme 2 Light Editorial Paper renders borderless user bubbles, floating composer, artifact cards, and active sidebar tile',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1240, 860));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final now = DateTime.now().toUtc().toIso8601String();
+      final api = _HeroRedesignApi(
+        conversations: [
+          {'id': 'c-s2', 'title': 'Scheme 2 验证会话', 'updatedAt': now},
+        ],
+        tasks: [
+          {
+            'id': 't-s2',
+            'goal': '无边框气泡验证',
+            'goalRevision': 1,
+            'status': 'completed',
+            'toolCalls': 3,
+            'activeMillis': 2000,
+            'answer': '已完成重构。',
+            'workspaceOutputs': [
+              {
+                'id': 'o-s2',
+                'relativePath': 'outputs/spec.md',
+                'workspacePath': 'outputs/spec.md',
+                'fileName': 'spec.md',
+                'role': 'output',
+                'sourceKind': 'explicit',
+                'version': 3,
+                'assetId': 'asset-s2',
+                'contentType': 'text/markdown',
+                'size': utf8.encode('# 示例产物正文').length,
+              },
+            ],
+          },
+        ],
+      );
+
+      await tester.pumpWidget(
+        buildWorkspaceShadApp(
+          themeMode: ThemeMode.light,
+          appBuilder: (_) => MaterialApp(
+            theme: workspaceTheme(Brightness.light),
+            home: Scaffold(body: AgentScreen(api: api)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Scheme 2 验证会话'));
+      await tester.pumpAndSettle();
+
+      const kb = KbTokens.light;
+
+      // 1. Borderless rounded-20 user bubble.
+      final bubbleContainer = tester.widget<Container>(
+        find
+            .ancestor(
+              of: find.text('无边框气泡验证'),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      final bubbleDeco = bubbleContainer.decoration! as BoxDecoration;
+      expect(bubbleDeco.color, kb.subtle);
+      expect(bubbleDeco.border, isNull);
+      expect(bubbleDeco.borderRadius, BorderRadius.circular(20));
+
+      // 2. Raycast single-line trigger + circular step pill.
+      expect(find.text('已思考 · 2s'), findsOneWidget);
+      expect(find.text('3'), findsOneWidget);
+
+      // 3. Borderless pure-white deliverable card.
+      final artifactCard = tester.widget<AnimatedContainer>(
+        find.byKey(const ValueKey('agent-artifact-card-o-s2')),
+      );
+      final artifactDeco = artifactCard.decoration! as BoxDecoration;
+      expect(artifactDeco.color, kb.surface);
+      expect(artifactDeco.border, isNull);
+      expect(artifactDeco.borderRadius, kb.borderRadiusCard);
+      expect(artifactDeco.boxShadow, isNotEmpty);
+
+      // 4. Floating pure-white composer (radiusComposer = 22, zero border).
+      final composerCard = tester.widget<AnimatedContainer>(
+        find.descendant(
+          of: find.byType(AgentComposerCard),
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is AnimatedContainer &&
+                w.decoration is BoxDecoration &&
+                (w.decoration! as BoxDecoration).borderRadius ==
+                    BorderRadius.circular(kb.radiusComposer),
+          ),
+        ),
+      );
+      final composerDeco = composerCard.decoration! as BoxDecoration;
+      expect(composerDeco.color, kb.surface);
+      expect(composerDeco.border, isNull);
+      expect(composerDeco.boxShadow, isNotEmpty);
+
+      // 5. Borderless kb.subtle active sidebar tile.
+      final activeTileContainer = tester.widget<Container>(
+        find
+            .ancestor(
+              of: find.descendant(
+                of: find.byType(AgentConversationList),
+                matching: find.text('Scheme 2 验证会话'),
+              ),
+              matching: find.byWidgetPredicate(
+                (w) =>
+                    w is Container &&
+                    w.decoration is BoxDecoration &&
+                    (w.decoration! as BoxDecoration).color == kb.subtle,
+              ),
+            )
+            .first,
+      );
+      final tileDeco = activeTileContainer.decoration! as BoxDecoration;
+      expect(tileDeco.border, isNull);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await api.events.close();

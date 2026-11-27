@@ -212,9 +212,8 @@ class _AgentWorkspaceImageState extends State<AgentWorkspaceImage> {
                         Container(
                           padding: const EdgeInsets.all(2),
                           decoration: BoxDecoration(
-                            color: kb.sidebar,
+                            color: kb.subtle,
                             borderRadius: kb.borderRadiusControl,
-                            border: Border.all(color: kb.line),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,

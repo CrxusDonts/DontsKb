@@ -830,10 +830,7 @@ class _AgentScreenState extends State<AgentScreen> {
                 width: paneWidth,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: modal ? kb.surface : kb.panel,
-                    border: modal
-                        ? Border(left: BorderSide(color: kb.lineStrong))
-                        : null,
+                    color: modal ? kb.surface : kb.paper,
                     boxShadow: modal ? kb.shadowOverlay : null,
                   ),
                   child: Material(
@@ -1019,7 +1016,7 @@ class _AgentScreenState extends State<AgentScreen> {
         final popoverMaxWidth = (constraints.maxWidth - 20).clamp(196.0, 280.0);
         return Container(
           height: _topbarHeight,
-          color: kb.surface,
+          color: kb.paper,
           padding: const EdgeInsets.symmetric(horizontal: 10),
           child: Row(
             children: <Widget>[
@@ -1034,8 +1031,8 @@ class _AgentScreenState extends State<AgentScreen> {
                       shadows: kb.shadowOverlay,
                       border: ShadBorder.all(
                         radius: kb.borderRadiusCard,
-                        color: kb.lineStrong,
-                        width: 1,
+                        color: Colors.transparent,
+                        width: 0,
                       ),
                     ),
                     popover: (_) => ConstrainedBox(
@@ -1267,8 +1264,8 @@ class _AgentScreenState extends State<AgentScreen> {
         shadows: kb.shadowOverlay,
         border: ShadBorder.all(
           radius: kb.borderRadiusCard,
-          color: kb.lineStrong,
-          width: 1,
+          color: Colors.transparent,
+          width: 0,
         ),
       ),
       popover: (_) => SizedBox(
@@ -1587,8 +1584,8 @@ class _AgentScreenState extends State<AgentScreen> {
               shadows: kb.shadowOverlay,
               border: ShadBorder.all(
                 radius: kb.borderRadiusCard,
-                color: kb.lineStrong,
-                width: 1,
+                color: Colors.transparent,
+                width: 0,
               ),
             ),
             popover: (_) => ConstrainedBox(
@@ -1649,13 +1646,12 @@ class _AgentScreenState extends State<AgentScreen> {
                     constraints: const BoxConstraints(maxWidth: 190),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 9,
+                        horizontal: 10,
                         vertical: 5,
                       ),
                       decoration: BoxDecoration(
-                        color: kb.hover,
+                        color: kb.subtle,
                         borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: kb.line),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -1667,9 +1663,9 @@ class _AgentScreenState extends State<AgentScreen> {
                               child: KbMotion.shouldAnimateAmbient(context)
                                   ? CircularProgressIndicator(
                                       strokeWidth: 1.6,
-                                      color: kb.primary,
+                                      color: kb.accent,
                                     )
-                                  : KbBreathingDot(color: kb.primary, size: 7),
+                                  : KbBreathingDot(color: kb.accent, size: 7),
                             ),
                             const SizedBox(width: 6),
                           ],
@@ -3919,19 +3915,18 @@ class _TopbarCanvasTogglePillState extends State<_TopbarCanvasTogglePill> {
     final kb = context.kb;
     final active = widget.open || widget.emphasize;
     final bg = widget.open
-        ? kb.tint
+        ? kb.surface
         : widget.emphasize
-        ? kb.tint.withValues(alpha: _hovered ? 0.95 : 0.72)
+        ? (_hovered ? kb.accentSoft : kb.accentSoft.withValues(alpha: 0.82))
         : _hovered
         ? kb.hover
-        : kb.surface;
-    final borderColor = active
-        ? kb.primary.withValues(alpha: widget.open ? 0.42 : 0.3)
-        : _hovered
-        ? kb.lineStrong
-        : kb.line;
-    final iconColor = active ? kb.primary : kb.fgMuted;
-    final textColor = active ? kb.tintFg : kb.fg;
+        : kb.subtle;
+    final iconColor = widget.emphasize
+        ? kb.accent
+        : widget.open
+        ? kb.fg
+        : kb.fgMuted;
+    final textColor = widget.emphasize ? kb.accentFg : kb.fg;
 
     return Tooltip(
       message: widget.tooltip,
@@ -3954,13 +3949,13 @@ class _TopbarCanvasTogglePillState extends State<_TopbarCanvasTogglePill> {
               decoration: BoxDecoration(
                 color: bg,
                 borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: borderColor),
+                boxShadow: widget.open ? kb.shadowCard : null,
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   if (widget.emphasize && !widget.open) ...<Widget>[
-                    KbBreathingDot(color: kb.primary, size: 6),
+                    KbBreathingDot(color: kb.accent, size: 6),
                     const SizedBox(width: 6),
                   ] else ...<Widget>[
                     Icon(widget.icon, size: 13.5, color: iconColor),
@@ -4026,7 +4021,7 @@ class _CompanionConversationTriggerState
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Icon(LucideIcons.sparkles, size: 13.5, color: kb.primary),
+                Icon(LucideIcons.sparkles, size: 13.5, color: kb.accent),
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(
