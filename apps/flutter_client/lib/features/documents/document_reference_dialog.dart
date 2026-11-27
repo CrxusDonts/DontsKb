@@ -146,7 +146,6 @@ class _DocumentReferenceDialogState extends State<DocumentReferenceDialog> {
           decoration: BoxDecoration(
             color: kb.surface,
             borderRadius: kb.borderRadiusDialog,
-            border: Border.all(color: kb.line),
             boxShadow: kb.shadowOverlay,
           ),
           child: Column(
@@ -157,7 +156,9 @@ class _DocumentReferenceDialogState extends State<DocumentReferenceDialog> {
                 padding: const EdgeInsets.fromLTRB(16, 0, 10, 0),
                 decoration: BoxDecoration(
                   color: kb.paper,
-                  border: Border(bottom: BorderSide(color: kb.line)),
+                  border: Border(
+                    bottom: BorderSide(color: kb.line.withValues(alpha: 0.65)),
+                  ),
                 ),
                 child: Row(
                   children: [
@@ -235,7 +236,11 @@ class _DocumentReferenceDialogState extends State<DocumentReferenceDialog> {
                     ],
                   ),
                 ),
-                Divider(height: 1, thickness: 1, color: kb.line),
+                Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: kb.line.withValues(alpha: 0.65),
+                ),
                 Expanded(
                   child: ColoredBox(
                     color: kb.paper,

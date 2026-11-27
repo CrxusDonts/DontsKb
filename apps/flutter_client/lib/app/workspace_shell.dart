@@ -23,12 +23,12 @@ const double kWorkspaceSidebarMaxWidth = 340.0;
 /// SharedPreferences key used to persist the user's preferred sidebar width.
 const String kWorkspaceSidebarWidthPreferenceKey = 'workspace.sidebarWidth';
 
-/// Shared Warm Editorial workspace layout frame that combines:
+/// Shared Light Editorial Paper workspace layout frame that combines:
 /// - A user-resizable fixed-pixel sidebar (`[minWidth..maxWidth]`, default
 ///   [kWorkspaceSidebarDefaultWidth]) powered by [MultiSplitView] and persisted
 ///   via [SharedPreferencesAsync].
-/// - A 1px [KbTokens.line] hairline divider with an expanded drag buffer that
-///   highlights on hover/drag.
+/// - A seamless transition from [KbTokens.sidebar] into [KbTokens.paper] that
+///   reveals a subtle resize handle only on hover or drag.
 /// - A clean collapsed state (`hidden == true`) with no vertical strip: the
 ///   main [content] takes the full width while a floating top-left expand
 ///   button (`MacTrafficLightSpacer` + tooltip `'展开侧栏'`) floats in the
@@ -291,7 +291,7 @@ class _WorkspaceSidebarFrameState extends State<WorkspaceSidebarFrame> {
                         ? kb.primary
                         : highlighted
                         ? kb.lineStrong
-                        : kb.line,
+                        : Colors.transparent,
                   ),
           builder: (context, area) {
             if (area.id == _sidebarAreaId) {
@@ -354,7 +354,6 @@ class _CollapsedSidebarExpandControl extends StatelessWidget {
             decoration: BoxDecoration(
               color: kb.surface,
               borderRadius: kb.borderRadiusMenuItem,
-              border: Border.all(color: kb.line),
               boxShadow: kb.shadowCard,
             ),
             child: WorkspaceIconButton(
@@ -405,15 +404,11 @@ class _WorkspaceNavItemState extends State<WorkspaceNavItem> {
   Widget build(BuildContext context) {
     final kb = context.kb;
     final background = widget.selected
-        ? kb.tint.withValues(alpha: 0.65)
+        ? kb.subtle
         : _pressed || _hovered
         ? kb.hover
         : Colors.transparent;
-    final iconColor = widget.selected
-        ? kb.primary
-        : _hovered
-        ? kb.fg
-        : kb.fgMuted;
+    final iconColor = widget.selected || _hovered ? kb.fg : kb.fgMuted;
     final labelColor = widget.selected || _hovered ? kb.fg : kb.fgMuted;
 
     Widget row = Semantics(
@@ -448,27 +443,16 @@ class _WorkspaceNavItemState extends State<WorkspaceNavItem> {
               duration: KbMotion.fastOf(context),
               curve: KbMotion.curve,
               height: 32,
-              padding: const EdgeInsets.only(right: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
               decoration: BoxDecoration(
                 color: background,
                 borderRadius: kb.borderRadiusMenuItem,
                 border: _focused
                     ? Border.all(color: kb.primary, width: 1.5)
-                    : Border.all(color: Colors.transparent),
+                    : null,
               ),
               child: Row(
                 children: <Widget>[
-                  AnimatedContainer(
-                    duration: KbMotion.fastOf(context),
-                    curve: KbMotion.curve,
-                    width: 2,
-                    height: widget.selected ? 18 : 0,
-                    margin: const EdgeInsets.only(right: 8),
-                    decoration: BoxDecoration(
-                      color: widget.selected ? kb.primary : Colors.transparent,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                  ),
                   Icon(widget.icon, size: 15, color: iconColor),
                   const SizedBox(width: 9),
                   Expanded(
@@ -544,14 +528,14 @@ class _WorkspaceIconButtonState extends State<WorkspaceIconButton> {
     final kb = context.kb;
     final enabled = widget.onPressed != null;
     final bg = widget.selected
-        ? kb.tint
+        ? kb.subtle
         : (_hovered && enabled)
         ? kb.hover
         : Colors.transparent;
     final fg = !enabled
         ? kb.fgFaint
         : widget.selected
-        ? kb.tintFg
+        ? kb.fg
         : widget.color ?? (_hovered ? kb.fg : kb.fgMuted);
 
     return Tooltip(
@@ -783,7 +767,6 @@ class _WorkspaceContextPanelHostState extends State<WorkspaceContextPanelHost>
                       key: const ValueKey('context-panel-drawer'),
                       decoration: BoxDecoration(
                         color: kb.panel,
-                        border: Border(left: BorderSide(color: kb.line)),
                         boxShadow: kb.shadowOverlay,
                       ),
                       child: activePanel,

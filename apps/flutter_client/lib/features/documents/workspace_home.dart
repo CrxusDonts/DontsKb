@@ -127,7 +127,6 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     color: kb.surface,
-                    border: Border.all(color: kb.line),
                     borderRadius: kb.borderRadiusCard,
                     boxShadow: kb.shadowCard,
                   ),
@@ -159,7 +158,6 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
     child: Container(
       decoration: BoxDecoration(
         color: kb.surface,
-        border: Border.all(color: kb.line),
         borderRadius: kb.borderRadiusCard,
         boxShadow: kb.shadowCard,
       ),
@@ -170,7 +168,11 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               decoration: i < 3
                   ? BoxDecoration(
-                      border: Border(bottom: BorderSide(color: kb.line)),
+                      border: Border(
+                        bottom: BorderSide(
+                          color: kb.line.withValues(alpha: 0.55),
+                        ),
+                      ),
                     )
                   : null,
               child: Row(
@@ -211,6 +213,10 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
       color: kb.fg,
     );
 
+    final floatingPillDecoration = ShadDecoration(
+      shadows: kb.shadowCard,
+      border: ShadBorder.all(radius: kb.borderRadiusControl, width: 0),
+    );
     final sidebarCollapsed = WorkspaceSidebarChromeScope.isCollapsedOf(context);
     return EnsureDocumentShadTheme(
       child: Column(
@@ -242,12 +248,26 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
                           ),
                         ),
                         const SizedBox(height: 6),
-                        Text(
-                          '${now.month} 月 ${now.day} 日 · 星期$weekday',
-                          style: kb.uiTextStyle(
-                            fontSize: 13,
-                            color: kb.fgMuted,
-                          ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: kb.accent,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 7),
+                            Text(
+                              '${now.month} 月 ${now.day} 日 · 星期$weekday',
+                              style: kb.uiTextStyle(
+                                fontSize: 13,
+                                color: kb.fgMuted,
+                              ),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 22),
                         Wrap(
@@ -261,7 +281,8 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
                               child: const Text('新建页面'),
                             ),
                             if (widget.onQuickCapture != null)
-                              ShadButton.outline(
+                              ShadButton.secondary(
+                                decoration: floatingPillDecoration,
                                 onPressed: widget.onQuickCapture,
                                 leading: Icon(
                                   LucideIcons.penLine,
@@ -271,7 +292,8 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
                                 child: const Text('随手记'),
                               ),
                             if (widget.onImportHtml != null)
-                              ShadButton.outline(
+                              ShadButton.secondary(
+                                decoration: floatingPillDecoration,
                                 onPressed: widget.onImportHtml,
                                 leading: Icon(
                                   LucideIcons.code,
@@ -282,7 +304,8 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
                               ),
                             Tooltip(
                               message: '导入 Markdown',
-                              child: ShadButton.outline(
+                              child: ShadButton.secondary(
+                                decoration: floatingPillDecoration,
                                 width: 34,
                                 height: 34,
                                 padding: EdgeInsets.zero,
@@ -342,8 +365,8 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
                               width: double.infinity,
                               decoration: BoxDecoration(
                                 color: kb.surface,
-                                border: Border.all(color: kb.line),
                                 borderRadius: kb.borderRadiusCard,
+                                boxShadow: kb.shadowCard,
                               ),
                               child: const KbEmptyState(
                                 icon: LucideIcons.inbox,
@@ -435,8 +458,8 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
                             width: double.infinity,
                             decoration: BoxDecoration(
                               color: kb.surface,
-                              border: Border.all(color: kb.line),
                               borderRadius: kb.borderRadiusCard,
+                              boxShadow: kb.shadowCard,
                             ),
                             child: const KbEmptyState(
                               icon: LucideIcons.fileText,
@@ -453,7 +476,6 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
                             clipBehavior: Clip.antiAlias,
                             decoration: BoxDecoration(
                               color: kb.surface,
-                              border: Border.all(color: kb.line),
                               borderRadius: kb.borderRadiusCard,
                               boxShadow: kb.shadowCard,
                             ),
@@ -529,17 +551,34 @@ class _CapturePreviewCardState extends State<_CapturePreviewCard> {
             decoration: BoxDecoration(
               color: kb.surface,
               borderRadius: kb.borderRadiusCard,
-              border: Border.all(color: _hovered ? kb.lineStrong : kb.line),
-              boxShadow: kb.shadowCard,
+              boxShadow: _hovered ? kb.shadowSurface : kb.shadowCard,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  widget.meta,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: kb.uiTextStyle(fontSize: 11.5, color: kb.fgFaint),
+                Row(
+                  children: [
+                    Container(
+                      width: 5,
+                      height: 5,
+                      decoration: BoxDecoration(
+                        color: kb.accent,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        widget.meta,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: kb.uiTextStyle(
+                          fontSize: 11.5,
+                          color: kb.fgFaint,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 8),
                 Text(
@@ -593,7 +632,9 @@ class _RecentDocumentRowState extends State<_RecentDocumentRow> {
           decoration: BoxDecoration(
             color: _hovered ? kb.hover : Colors.transparent,
             border: widget.showDivider
-                ? Border(bottom: BorderSide(color: kb.line))
+                ? Border(
+                    bottom: BorderSide(color: kb.line.withValues(alpha: 0.55)),
+                  )
                 : null,
           ),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),

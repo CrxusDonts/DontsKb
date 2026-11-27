@@ -117,7 +117,7 @@ class _DocumentConflictDialogState extends State<DocumentConflictDialog> {
             decoration: BoxDecoration(
               color: kb.paper,
               borderRadius: kb.borderRadiusCard,
-              border: Border.all(color: kb.line),
+              border: Border.all(color: kb.line.withValues(alpha: 0.65)),
             ),
             child: EditorView(
               key: ObjectKey(snapshot),
@@ -293,7 +293,7 @@ class _DocumentConflictDialogState extends State<DocumentConflictDialog> {
                 decoration: BoxDecoration(
                   color: kb.paper,
                   borderRadius: kb.borderRadiusCard,
-                  border: Border.all(color: kb.line),
+                  border: Border.all(color: kb.line.withValues(alpha: 0.65)),
                 ),
                 child: KbEmptyState(
                   icon: LucideIcons.cloudOff,

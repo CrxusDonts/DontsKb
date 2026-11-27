@@ -91,6 +91,30 @@ void main() {
 
       expect(store.token, 'fixture-token');
 
+      // Scheme 2: 1% terracotta brand square mark & borderless sidebar search trigger
+      final brandSquare = tester.widget<Container>(
+        find
+            .ancestor(
+              of: find.byIcon(LucideIcons.bookOpen).first,
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      expect(
+        (brandSquare.decoration as BoxDecoration?)?.color,
+        KbTokens.light.accent,
+      );
+      final searchTrigger = tester.widget<AnimatedContainer>(
+        find.descendant(
+          of: find.byKey(const ValueKey('sidebar-search-button')),
+          matching: find.byType(AnimatedContainer),
+        ),
+      );
+      final searchDecoration = searchTrigger.decoration as BoxDecoration?;
+      expect(searchDecoration?.color, KbTokens.light.surface);
+      expect(searchDecoration?.border, isNull);
+      expect(searchDecoration?.boxShadow, isNotEmpty);
+
       final agentNav = find.widgetWithText(WorkspaceNavItem, 'Agent');
       final docsNav = find.widgetWithText(WorkspaceNavItem, '知识库');
       final capturesNav = find.widgetWithText(WorkspaceNavItem, '收集箱');

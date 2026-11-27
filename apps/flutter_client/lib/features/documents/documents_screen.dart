@@ -457,62 +457,65 @@ class DocumentsScreenState extends State<DocumentsScreen> {
                     itemBuilder: (context, index) {
                       final item = links[index] as Map;
                       return Material(
-                        color: kb.paper,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: kb.borderRadiusCard,
-                          side: BorderSide(color: kb.line),
-                        ),
-                        child: InkWell(
-                          borderRadius: kb.borderRadiusCard,
-                          hoverColor: kb.hover,
-                          splashFactory: NoSplash.splashFactory,
-                          onTap: () {
-                            Navigator.pop(context);
-                            _navigate(item['sourceDocumentId'] as String);
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 10,
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Icon(
-                                      LucideIcons.fileText,
-                                      size: 14,
-                                      color: kb.fgMuted,
-                                    ),
-                                    const SizedBox(width: 7),
-                                    Expanded(
-                                      child: Text(
-                                        '${item['sourceTitle'] ?? '无标题'}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: kb.uiTextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w500,
+                        color: kb.surface,
+                        borderRadius: kb.borderRadiusCard,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            borderRadius: kb.borderRadiusCard,
+                            boxShadow: kb.shadowCard,
+                          ),
+                          child: InkWell(
+                            borderRadius: kb.borderRadiusCard,
+                            hoverColor: kb.hover,
+                            splashFactory: NoSplash.splashFactory,
+                            onTap: () {
+                              Navigator.pop(context);
+                              _navigate(item['sourceDocumentId'] as String);
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        LucideIcons.fileText,
+                                        size: 14,
+                                        color: kb.fgMuted,
+                                      ),
+                                      const SizedBox(width: 7),
+                                      Expanded(
+                                        child: Text(
+                                          '${item['sourceTitle'] ?? '无标题'}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: kb.uiTextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w500,
+                                          ),
                                         ),
+                                      ),
+                                    ],
+                                  ),
+                                  if ('${item['sourceExcerpt'] ?? ''}'
+                                      .isNotEmpty) ...[
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      '${item['sourceExcerpt']}',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: kb.uiTextStyle(
+                                        fontSize: 12,
+                                        color: kb.fgMuted,
                                       ),
                                     ),
                                   ],
-                                ),
-                                if ('${item['sourceExcerpt'] ?? ''}'
-                                    .isNotEmpty) ...[
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    '${item['sourceExcerpt']}',
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: kb.uiTextStyle(
-                                      fontSize: 12,
-                                      color: kb.fgMuted,
-                                    ),
-                                  ),
                                 ],
-                              ],
+                              ),
                             ),
                           ),
                         ),
@@ -1138,10 +1141,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
       color: kb.surface,
       surfaceTintColor: Colors.transparent,
       elevation: 6,
-      shape: RoundedRectangleBorder(
-        borderRadius: kb.borderRadiusCard,
-        side: BorderSide(color: kb.lineStrong),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: kb.borderRadiusCard),
       semanticLabel: '页面操作：${item.title}',
       position: RelativeRect.fromSize(position & Size.zero, overlay.size),
       items: [
@@ -1232,9 +1232,9 @@ class DocumentsScreenState extends State<DocumentsScreen> {
                           vertical: 8,
                         ),
                         decoration: BoxDecoration(
-                          color: kb.paper,
+                          color: kb.surface,
                           borderRadius: kb.borderRadiusCard,
-                          border: Border.all(color: kb.line),
+                          boxShadow: kb.shadowCard,
                         ),
                         child: Row(
                           children: [
@@ -1683,11 +1683,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
       decoration: ShadDecoration(
         color: kb.surface,
         shadows: kb.shadowOverlay,
-        border: ShadBorder.all(
-          radius: kb.borderRadiusCard,
-          color: kb.lineStrong,
-          width: 1,
-        ),
+        border: ShadBorder.all(radius: kb.borderRadiusCard, width: 0),
       ),
       popover: (_) => SizedBox(
         width: 224,
@@ -1799,8 +1795,15 @@ class DocumentsScreenState extends State<DocumentsScreen> {
           child: Row(
             children: [
               const Spacer(),
-              ShadButton.outline(
+              ShadButton.secondary(
                 size: ShadButtonSize.sm,
+                decoration: ShadDecoration(
+                  shadows: kb.shadowCard,
+                  border: ShadBorder.all(
+                    radius: kb.borderRadiusControl,
+                    width: 0,
+                  ),
+                ),
                 onPressed: () => setState(() => _focusMode = false),
                 leading: Icon(
                   LucideIcons.minimize2,
@@ -1834,7 +1837,9 @@ class DocumentsScreenState extends State<DocumentsScreen> {
             padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
             decoration: BoxDecoration(
               color: kb.paper,
-              border: Border(bottom: BorderSide(color: kb.line)),
+              border: Border(
+                bottom: BorderSide(color: kb.line.withValues(alpha: 0.55)),
+              ),
             ),
             child: Row(
               children: [
@@ -2067,9 +2072,9 @@ class DocumentsScreenState extends State<DocumentsScreen> {
                       : Container(
                           height: 30,
                           decoration: BoxDecoration(
-                            color: kb.paper,
+                            color: kb.surface,
                             borderRadius: kb.borderRadiusControl,
-                            border: Border.all(color: kb.line),
+                            boxShadow: kb.shadowCard,
                           ),
                           padding: const EdgeInsets.symmetric(horizontal: 8),
                           child: Row(
@@ -2120,7 +2125,6 @@ class DocumentsScreenState extends State<DocumentsScreen> {
                   surfaceTintColor: Colors.transparent,
                   shape: RoundedRectangleBorder(
                     borderRadius: kb.borderRadiusCard,
-                    side: BorderSide(color: kb.lineStrong),
                   ),
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints.tightFor(
@@ -2247,22 +2251,23 @@ class DocumentsScreenState extends State<DocumentsScreen> {
                   ),
                   decoration: BoxDecoration(
                     borderRadius: kb.borderRadiusMenuItem,
-                    color: active ? kb.tint : kb.subtle,
-                    border: Border.all(color: active ? kb.primary : kb.line),
+                    color: active ? kb.subtle : kb.surface,
+                    border: active ? Border.all(color: kb.primary) : null,
+                    boxShadow: kb.shadowCard,
                   ),
                   child: Row(
                     children: [
                       Icon(
                         LucideIcons.folderUp,
                         size: 14,
-                        color: active ? kb.tintFg : kb.fgMuted,
+                        color: active ? kb.fg : kb.fgMuted,
                       ),
                       const SizedBox(width: 8),
                       Text(
                         '移到根目录',
                         style: kb.uiTextStyle(
                           fontSize: 12,
-                          color: active ? kb.tintFg : kb.fgMuted,
+                          color: active ? kb.fg : kb.fgMuted,
                         ),
                       ),
                     ],
@@ -2450,8 +2455,6 @@ class DocumentsScreenState extends State<DocumentsScreen> {
                 children: [
                   if (!_focusMode && !widget.hideSidebar)
                     SizedBox(width: 240, child: sidebarWidget),
-                  if (!_focusMode && !widget.hideSidebar)
-                    VerticalDivider(width: 1, thickness: 1, color: kb.line),
                   Expanded(child: mainContent),
                 ],
               ),

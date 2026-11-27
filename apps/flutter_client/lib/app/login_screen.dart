@@ -93,7 +93,7 @@ class _LoginScreenState extends State<LoginScreen> {
               width: 36,
               height: 36,
               decoration: BoxDecoration(
-                color: kb.primary,
+                color: kb.accent,
                 borderRadius: kb.borderRadiusControl,
               ),
               alignment: Alignment.center,
@@ -131,9 +131,8 @@ class _LoginScreenState extends State<LoginScreen> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
-            color: kb.sidebar,
+            color: kb.subtle,
             borderRadius: kb.borderRadiusMenuItem,
-            border: Border.all(color: kb.line),
           ),
           child: Text(
             '连接 ${session.api.origin}',
@@ -168,9 +167,8 @@ class _LoginScreenState extends State<LoginScreen> {
           Container(
             height: 36,
             decoration: BoxDecoration(
-              color: kb.paper,
+              color: kb.subtle,
               borderRadius: kb.borderRadiusControl,
-              border: Border.all(color: kb.line),
             ),
           ),
           const SizedBox(height: 14),
@@ -179,9 +177,8 @@ class _LoginScreenState extends State<LoginScreen> {
           Container(
             height: 36,
             decoration: BoxDecoration(
-              color: kb.paper,
+              color: kb.subtle,
               borderRadius: kb.borderRadiusControl,
-              border: Border.all(color: kb.line),
             ),
           ),
           const SizedBox(height: 20),
@@ -334,14 +331,13 @@ class _LoginScreenState extends State<LoginScreen> {
         }
 
         final card = SizedBox(
-          width: 360,
+          width: 376,
           child: Container(
-            padding: const EdgeInsets.all(28),
+            padding: const EdgeInsets.all(30),
             decoration: BoxDecoration(
               color: kb.surface,
               borderRadius: kb.borderRadiusDialog,
-              border: Border.all(color: kb.line),
-              boxShadow: kb.shadowCard,
+              boxShadow: kb.shadowOverlay,
             ),
             child: restoring
                 ? KbSkeleton(

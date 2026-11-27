@@ -59,12 +59,12 @@ class _DocumentIconButtonState extends State<DocumentIconButton> {
     final kb = context.kb;
     final enabled = widget.onPressed != null;
     final bg = widget.active
-        ? kb.tint
+        ? kb.subtle
         : (_hovered && enabled ? kb.hover : Colors.transparent);
     final fg = !enabled
         ? kb.fgFaint
         : widget.active
-        ? (widget.activeColor ?? kb.tintFg)
+        ? (widget.activeColor ?? kb.fg)
         : (widget.iconColor ?? (_hovered ? kb.fg : kb.fgMuted));
 
     return Tooltip(
@@ -228,7 +228,6 @@ class DocumentDialogFrame extends StatelessWidget {
           height: height,
           decoration: BoxDecoration(
             borderRadius: kb.borderRadiusDialog,
-            border: Border.all(color: kb.line),
             boxShadow: kb.shadowOverlay,
           ),
           child: Material(
@@ -276,13 +275,21 @@ class DocumentDialogFrame extends StatelessWidget {
                     ],
                   ),
                 ),
-                Divider(height: 1, thickness: 1, color: kb.line),
+                Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: kb.line.withValues(alpha: 0.65),
+                ),
                 if (height != null)
                   Expanded(child: body)
                 else
                   Flexible(child: body),
                 if (actions != null && actions!.isNotEmpty) ...[
-                  Divider(height: 1, thickness: 1, color: kb.line),
+                  Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: kb.line.withValues(alpha: 0.65),
+                  ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
                     child: Wrap(
@@ -324,7 +331,6 @@ class DocumentSegmentedToggle<T> extends StatelessWidget {
       decoration: BoxDecoration(
         color: kb.sidebar,
         borderRadius: kb.borderRadiusControl,
-        border: Border.all(color: kb.line),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
