@@ -56,7 +56,7 @@ export function ProposalDiffView({ before, after }: { before: string; after: str
   return (
     <section
       aria-label="提案文字差异"
-      className="overflow-hidden rounded-kb-control border border-kb-line bg-kb-paper font-mono text-xs leading-6"
+      className="overflow-hidden rounded-kb-control bg-kb-subtle/40 font-mono text-xs leading-6 shadow-kb-card"
     >
       {(expanded ? lines : lines.slice(0, 12)).map(line => (
         <div

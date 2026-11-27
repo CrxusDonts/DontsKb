@@ -118,7 +118,7 @@ export function ImageArtifactPreview({
                 <div
                   role="group"
                   aria-label="画布缩放"
-                  className="inline-flex h-7 items-center gap-0.5 rounded-kb-control border border-kb-line bg-kb-surface px-1 shadow-kb-card"
+                  className="inline-flex h-7 items-center gap-0.5 rounded-kb-control bg-kb-surface px-1 shadow-kb-card"
                 >
                   <Tooltip content="缩小">
                     <IconButton
@@ -190,7 +190,7 @@ export function ImageArtifactPreview({
           <div
             data-image-backdrop={backdrop}
             data-image-fit={fitMode}
-            className={`flex min-h-[280px] min-w-0 flex-1 overflow-auto rounded-kb-surface border border-kb-line p-5 shadow-kb-surface transition-colors ${backdropClass[backdrop]}`}
+            className={`flex min-h-[280px] min-w-0 flex-1 overflow-auto rounded-kb-surface p-5 shadow-kb-card transition-colors ${backdropClass[backdrop]}`}
           >
             <div
               className="m-auto flex min-w-0 max-w-full items-center justify-center transition-transform duration-(--kb-dur-fast) motion-reduce:transition-none"

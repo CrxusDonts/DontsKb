@@ -54,7 +54,7 @@ export function AgentPanel({
         data-agent-panel
         className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-kb-panel text-kb-fg"
       >
-        <header className="flex h-[44px] shrink-0 items-center gap-0.5 border-b border-kb-line bg-kb-panel px-2.5">
+        <header className="flex h-[44px] shrink-0 items-center gap-0.5 border-b border-kb-line/70 bg-kb-panel px-2.5">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button

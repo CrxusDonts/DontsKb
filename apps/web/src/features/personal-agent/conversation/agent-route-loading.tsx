@@ -40,10 +40,10 @@ export function AgentRouteLoading({ mode = 'conversation' }: { mode?: 'hero' | '
         <Skeleton className="mb-3.5 size-9 rounded-kb-surface" />
         <Skeleton className="h-8 w-52 rounded-kb-control" />
         <Skeleton className="mt-2.5 h-3.5 w-72 max-w-full rounded-full bg-kb-subtle" />
-        <Skeleton className="mt-6 h-[116px] w-full rounded-kb-dialog border border-kb-line bg-kb-surface" />
+        <Skeleton className="mt-6 h-[116px] w-full rounded-[22px] bg-kb-surface shadow-kb-composer" />
         <div aria-hidden="true" className="mt-4 grid w-full grid-cols-1 gap-2.5 sm:grid-cols-3">
           {[0, 1, 2].map(card => (
-            <div key={card} className="rounded-kb-card border border-kb-line bg-kb-surface p-3.5">
+            <div key={card} className="rounded-[14px] bg-kb-surface p-3.5 shadow-kb-card">
               <Skeleton className="mb-2.5 size-7 rounded-lg" />
               <Skeleton className="h-3.5 w-20 rounded-full" />
               <Skeleton className="mt-2 h-2.5 w-full rounded-full bg-kb-subtle" />
@@ -71,7 +71,7 @@ export function AgentRouteLoading({ mode = 'conversation' }: { mode?: 'hero' | '
           <Skeleton className="h-3.5 w-4/6 rounded-full bg-kb-subtle" />
         </div>
       </div>
-      <Skeleton className="mt-auto h-28 w-full shrink-0 rounded-kb-dialog border border-kb-line bg-kb-surface" />
+      <Skeleton className="mt-auto h-28 w-full shrink-0 rounded-[22px] bg-kb-surface shadow-kb-composer" />
     </div>
   );
 }

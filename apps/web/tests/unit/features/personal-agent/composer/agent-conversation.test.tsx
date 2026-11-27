@@ -855,7 +855,8 @@ it('keeps the composer DOM identity across __new__ -> createdId without remounti
 
   await waitFor(() => expect(send).toHaveBeenCalledOnce());
   const pendingBubble = screen.getByText('首条消息');
-  expect(pendingBubble).toHaveClass('rounded-[18px]', 'border', 'bg-kb-subtle');
+  expect(pendingBubble).toHaveClass('rounded-[20px]', 'bg-kb-subtle');
+  expect(pendingBubble).not.toHaveClass('border');
   expect(screen.getByRole('textbox', { name: '给 Agent 发送消息' })).toBe(initialTextarea);
 
   // Explicit switch to another existing conversation rotates the session key

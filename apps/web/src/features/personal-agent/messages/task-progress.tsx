@@ -369,13 +369,14 @@ export function TaskProgress({
         <ChainOfThoughtTrigger
           active={Boolean(moving)}
           statusRole={Boolean(moving)}
+          stepCount={!moving && (visibleItems.length > 0 || toolAttempts > 0) ? visibleItems.length || toolAttempts : undefined}
           className={completedCollapsed ? 'text-xs font-normal text-kb-fg-muted/90 hover:text-kb-fg' : undefined}
           icon={
             moving ? (
               <span
                 data-testid="agent-activity-indicator"
                 aria-hidden
-                className="inline-block size-1.5 rounded-full bg-kb-primary motion-safe:animate-pulse"
+                className="inline-block size-1.5 rounded-full bg-kb-accent motion-safe:animate-pulse"
               />
             ) : task.status === 'completed' ? (
               <Check aria-hidden className="text-kb-fg-faint" />
@@ -501,7 +502,7 @@ export function TaskProgress({
                           ) : undefined
                         }
                       >
-                        <div className="rounded-kb-control border border-kb-line bg-kb-sidebar px-2.5 py-1.5 text-xs text-kb-fg-muted">
+                        <div className="rounded-kb-control bg-kb-subtle/60 px-2.5 py-1.5 text-xs text-kb-fg-muted">
                           <span>工具标识：</span>
                           <code className="break-all font-mono text-kb-fg">{step.action}</code>
                         </div>
@@ -556,7 +557,7 @@ export function TaskProgress({
             {task.plan && (
               <ChainOfThoughtSteps>
                 <ChainOfThoughtStep icon={<FilePenLine aria-hidden />} status="complete" isLast label="工作计划">
-                  <p className="m-0 whitespace-pre-wrap break-words rounded-kb-control border border-kb-line bg-kb-sidebar px-3 py-2 text-xs leading-6 text-kb-fg-muted">
+                  <p className="m-0 whitespace-pre-wrap break-words rounded-kb-control bg-kb-subtle/60 px-3 py-2 text-xs leading-6 text-kb-fg-muted">
                     {task.plan}
                   </p>
                 </ChainOfThoughtStep>

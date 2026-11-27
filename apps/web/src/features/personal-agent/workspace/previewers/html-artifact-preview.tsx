@@ -1,4 +1,3 @@
-import { Badge } from '@dontskb/ui/kit/badge';
 import { Segmented } from '@dontskb/ui/kit/segmented';
 import { Switch } from '@dontskb/ui/kit/switch';
 import { ShieldCheck } from 'lucide-react';
@@ -48,19 +47,19 @@ export function HtmlArtifactPreview({
     }
   }, [source]);
 
-  const showTopBar = !isControlled || !!headerMeta || mode === 'preview';
+  const showTopBar = !isControlled || !!headerMeta || (mode === 'preview' && detectedOrigins.length > 0);
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2.5">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
       {showTopBar && (
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-xs text-kb-fg-muted">
             {headerMeta}
             {mode === 'preview' && (
-              <Badge tone="neutral">
-                <ShieldCheck aria-hidden />
+              <span className="inline-flex items-center gap-1 text-[11px] text-kb-fg-faint">
+                <ShieldCheck aria-hidden className="size-3" />
                 隔离预览
-              </Badge>
+              </span>
             )}
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -89,7 +88,7 @@ export function HtmlArtifactPreview({
       )}
 
       {mode === 'preview' ? (
-        <div className="flex min-h-[380px] min-w-0 flex-1 flex-col overflow-hidden rounded-kb-surface border border-kb-line bg-kb-surface shadow-kb-surface">
+        <div className="flex min-h-[380px] min-w-0 flex-1 flex-col overflow-hidden rounded-kb-surface bg-kb-surface shadow-kb-card">
           <HtmlPreview source={source} externalResources={allowExternal} title={title || fileName} height="100%" />
         </div>
       ) : (

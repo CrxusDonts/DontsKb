@@ -103,7 +103,7 @@ export function MaterialCardView({
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-0.5 text-sm leading-6">
         {summary && (
-          <section className="rounded-kb-card border border-kb-line bg-kb-sidebar p-3.5">
+          <section className="rounded-kb-card bg-kb-subtle/65 p-3.5">
             <p className="m-0 whitespace-pre-wrap break-words text-sm leading-7 text-kb-fg">{summary}</p>
           </section>
         )}
@@ -119,7 +119,7 @@ export function MaterialCardView({
               return (
                 <li
                   key={`${itemUrl ?? domain ?? title ?? 'item'}-${index}`}
-                  className="rounded-kb-card border border-kb-line bg-kb-paper p-3.5"
+                  className="rounded-kb-card bg-kb-surface p-3.5 shadow-kb-card"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">

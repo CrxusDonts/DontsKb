@@ -124,7 +124,7 @@ export function ReviewPanel({
     : proposal.summary;
   return (
     <section aria-label="审阅文章" className="flex min-h-0 min-w-0 flex-1 flex-col bg-kb-paper text-kb-fg">
-      <header className="flex shrink-0 items-center gap-2.5 border-b border-kb-line bg-kb-sidebar px-4 py-2.5">
+      <header className="flex shrink-0 items-center gap-2.5 border-b border-kb-line/70 bg-kb-paper px-4 py-2.5">
         <h2 className="m-0 min-w-0 flex-1 truncate text-[14px] font-semibold">{title}</h2>
         <DiffStatPills stats={diffStats} />
         <Button variant="ghost" size="sm" onClick={onClose}>
@@ -256,7 +256,7 @@ export function ReviewPanel({
           {error}
         </p>
       )}
-      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-kb-line bg-kb-sidebar px-4 py-2.5">
+      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-kb-line/70 bg-kb-paper px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-1.5">
           {onAdjust && (status === 'pending' || status === 'conflicted') && (
             <Button variant="ghost" size="sm" className="text-kb-fg-muted hover:text-kb-fg" disabled={busy} onClick={onAdjust}>

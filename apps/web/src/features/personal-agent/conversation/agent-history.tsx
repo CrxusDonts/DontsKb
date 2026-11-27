@@ -83,12 +83,12 @@ export function AgentHistory({
       <Button
         variant="ghost"
         disabled={busy}
-        className="h-8 w-full justify-start gap-2 rounded-kb-control border border-kb-line bg-kb-paper px-2.5 text-[13px] font-medium text-kb-fg transition-colors duration-(--kb-dur-fast) hover:border-kb-line-strong hover:bg-kb-surface"
+        className="h-8 w-full justify-start gap-2 rounded-kb-control border-0 bg-kb-surface/85 px-2.5 text-[13px] font-medium text-kb-fg shadow-kb-card transition-all duration-(--kb-dur-fast) hover:bg-kb-surface hover:shadow-kb-surface"
         onClick={onCreate}
       >
         <span
           aria-hidden
-          className="inline-flex size-5 shrink-0 items-center justify-center rounded-kb-menu-item bg-kb-tint text-kb-tint-fg"
+          className="inline-flex size-5 shrink-0 items-center justify-center rounded-kb-menu-item bg-kb-subtle text-kb-fg-muted"
         >
           <Plus className="size-3.5" />
         </span>
@@ -109,7 +109,7 @@ export function AgentHistory({
               setQuery(e.target.value);
               setSearchGroups({});
             }}
-            className="h-8 rounded-kb-control border-kb-line bg-kb-paper pl-8 pr-7 text-xs placeholder:text-kb-fg-faint focus-visible:bg-kb-surface"
+            className="h-8 rounded-kb-control border-0 bg-kb-subtle/80 pl-8 pr-7 text-xs shadow-none placeholder:text-kb-fg-faint focus-visible:bg-kb-surface focus-visible:shadow-kb-card"
           />
           {query && (
             <button
@@ -158,7 +158,7 @@ export function AgentHistory({
                   key={c.id}
                   className={cn(
                     'flex min-w-0 items-center gap-1 rounded-kb-menu-item pr-1 transition-colors duration-(--kb-dur-fast)',
-                    selectedId === c.id ? 'bg-kb-tint/70' : 'hover:bg-kb-hover',
+                    selectedId === c.id ? 'bg-kb-subtle' : 'hover:bg-kb-hover',
                   )}
                 >
                   <Button
@@ -279,14 +279,14 @@ function AttentionHint({
       ? 'bg-kb-warning-tint text-kb-warning hover:bg-kb-warning-tint/80'
       : queued
         ? 'bg-kb-subtle text-kb-fg-muted hover:bg-kb-subtle/80'
-        : 'bg-kb-tint text-kb-tint-fg hover:bg-kb-tint/80',
+        : 'bg-kb-accent-soft text-kb-accent-fg hover:bg-kb-accent-soft/80',
   );
   const dot = (
     <span
       aria-hidden
       className={cn(
         'size-1.5 shrink-0 rounded-full',
-        kind === 'approval' ? 'bg-kb-warning' : queued ? 'bg-kb-fg-faint' : 'bg-kb-primary motion-safe:animate-pulse',
+        kind === 'approval' ? 'bg-kb-warning' : queued ? 'bg-kb-fg-faint' : 'bg-kb-accent motion-safe:animate-pulse',
       )}
     />
   );

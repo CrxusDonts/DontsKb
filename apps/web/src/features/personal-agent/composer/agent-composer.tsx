@@ -988,7 +988,7 @@ export function AgentComposer({
     return (
       <span
         key={`${kind}:${item.id}`}
-        className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item border border-kb-line bg-kb-sidebar pl-2 pr-1 text-xs text-kb-fg"
+        className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item bg-kb-subtle pl-2 pr-1 text-xs text-kb-fg"
       >
         <Icon aria-hidden className="size-3.5 shrink-0 text-kb-fg-muted" />
         <a
@@ -1063,9 +1063,8 @@ export function AgentComposer({
         />
         <div
           className={cn(
-            'relative rounded-[18px] border border-kb-line bg-kb-surface shadow-kb-surface transition-[border-color,box-shadow] duration-(--kb-dur-fast) hover:border-kb-line-strong focus-within:border-kb-line-strong focus-within:ring-[2px] focus-within:ring-kb-ring',
-            steering && 'border-kb-primary/45 ring-[1px] ring-kb-primary/10 hover:border-kb-primary/65 focus-within:border-kb-primary',
-            isHero && 'shadow-kb-surface',
+            'relative rounded-[22px] bg-kb-surface shadow-kb-composer transition-shadow duration-(--kb-dur-fast) focus-within:shadow-kb-overlay',
+            steering && 'ring-1 ring-kb-accent/35 focus-within:ring-kb-accent/55',
           )}
         >
           <ComposerDropOverlay visible={dragMode !== null} mode={dragMode ?? 'file'} />
@@ -1085,11 +1084,11 @@ export function AgentComposer({
             />
           )}
           {(workflow || hasQuickAttach) && (
-            <div className="flex flex-wrap items-center gap-1.5 rounded-t-[17px] border-b border-kb-line/60 bg-kb-sidebar/40 px-3.5 py-1.5 text-xs text-kb-fg-muted">
+            <div className="flex flex-wrap items-center gap-1.5 px-3.5 pt-2.5 pb-0.5 text-xs text-kb-fg-muted">
               {workflow && (
                 <>
                   <span className="inline-flex items-center gap-1.5 font-medium text-kb-fg">
-                    <Sparkles aria-hidden className="size-3.5 text-kb-primary" />
+                    <Sparkles aria-hidden className="size-3.5 text-kb-accent" />
                     {workflow.type === 'organize_capture' ? '按卡片生成文章' : '修改选定图表'}
                   </span>
                   <IconButton
@@ -1107,11 +1106,11 @@ export function AgentComposer({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="h-6 max-w-full gap-1.5 rounded-kb-menu-item border border-kb-line/80 bg-kb-surface px-2.5 text-[11.5px] font-normal text-kb-fg-muted shadow-kb-card hover:border-kb-line-strong hover:bg-kb-hover hover:text-kb-fg"
+                  className="h-6 max-w-full gap-1.5 rounded-full border-0 bg-kb-subtle/80 px-2.5 text-[11.5px] font-normal text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg"
                   disabled={frozenInput || full || steering}
                   onClick={() => add('page', currentDocument)}
                 >
-                  <FileText aria-hidden className="size-3 shrink-0 text-kb-primary" />
+                  <FileText aria-hidden className="size-3 shrink-0 text-kb-accent" />
                   附加当前文章
                 </Button>
               )}
@@ -1120,11 +1119,11 @@ export function AgentComposer({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="h-6 max-w-full gap-1.5 rounded-kb-menu-item border border-kb-line/80 bg-kb-surface px-2.5 text-[11.5px] font-normal text-kb-fg-muted shadow-kb-card hover:border-kb-line-strong hover:bg-kb-hover hover:text-kb-fg"
+                  className="h-6 max-w-full gap-1.5 rounded-full border-0 bg-kb-subtle/80 px-2.5 text-[11.5px] font-normal text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg"
                   disabled={frozenInput || full || steering}
                   onClick={() => add('capture', currentCapture)}
                 >
-                  <Inbox aria-hidden className="size-3 shrink-0 text-kb-primary" />
+                  <Inbox aria-hidden className="size-3 shrink-0 text-kb-accent" />
                   附加当前卡片
                 </Button>
               )}
@@ -1133,7 +1132,7 @@ export function AgentComposer({
           {hasAttachedContext && (
             <div aria-label="已附加上下文" className="flex flex-wrap gap-1.5 px-3.5 pt-2.5 pb-0.5">
               {outputContext && (
-                <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item border border-kb-line bg-kb-sidebar pl-2 pr-1 text-xs text-kb-fg">
+                <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item bg-kb-subtle pl-2 pr-1 text-xs text-kb-fg">
                   <Layers aria-hidden className="size-3.5 shrink-0 text-kb-fg-muted" />
                   <span
                     className="min-w-0 max-w-44 truncate"
@@ -1160,7 +1159,7 @@ export function AgentComposer({
                 </span>
               )}
               {documentDraft && (
-                <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item border border-kb-primary/25 bg-kb-tint pl-2 pr-1 text-xs font-medium text-kb-tint-fg">
+                <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item bg-kb-tint pl-2 pr-1 text-xs font-medium text-kb-tint-fg">
                   <FileText aria-hidden className="size-3.5 shrink-0" />
                   {documentDraft.request.kind === 'insert' ? (
                     <>
@@ -1196,7 +1195,7 @@ export function AgentComposer({
               {targetRef && (
                 <span
                   data-slot="composer-target-ref-chip"
-                  className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item border border-kb-primary/25 bg-kb-tint pl-2 pr-1 text-xs font-medium text-kb-tint-fg"
+                  className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item bg-kb-tint pl-2 pr-1 text-xs font-medium text-kb-tint-fg"
                 >
                   {isRework ? (
                     <RotateCcw aria-hidden className="size-3.5 shrink-0" />
@@ -1217,7 +1216,7 @@ export function AgentComposer({
                         options: { ...prev.options, rework: !prev.options?.rework },
                       }))
                     }
-                    className="shrink-0 cursor-pointer rounded border border-kb-primary/20 bg-kb-surface/70 px-1.5 py-0.5 text-[10.5px] font-medium text-kb-tint-fg transition-colors hover:bg-kb-surface disabled:pointer-events-none disabled:opacity-50"
+                    className="shrink-0 cursor-pointer rounded border-0 bg-kb-surface/85 px-1.5 py-0.5 text-[10.5px] font-medium text-kb-tint-fg shadow-kb-card transition-colors hover:bg-kb-surface disabled:pointer-events-none disabled:opacity-50"
                   >
                     {isRework ? '改为修改' : '标记返工'}
                   </button>
@@ -1240,7 +1239,7 @@ export function AgentComposer({
               )}
               {contexts.map(item => chip(item, 'page'))}
               {draft.selection && (
-                <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item border border-kb-line bg-kb-sidebar pl-2 pr-1 text-xs text-kb-fg">
+                <span className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item bg-kb-subtle pl-2 pr-1 text-xs text-kb-fg">
                   <TextQuote aria-hidden className="size-3.5 shrink-0 text-kb-fg-muted" />
                   <span className="min-w-0 truncate">
                     选区 · {Array.from(draft.selection.text).slice(0, 40).join('')}
@@ -1262,7 +1261,7 @@ export function AgentComposer({
               {selectedSkills.map(skill => (
                 <span
                   key={`skill:${skill.id}`}
-                  className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item border border-kb-primary/25 bg-kb-tint pl-2 pr-1 text-xs font-medium text-kb-tint-fg"
+                  className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item bg-kb-tint pl-2 pr-1 text-xs font-medium text-kb-tint-fg"
                 >
                   <Sparkles aria-hidden className="size-3.5 shrink-0" />
                   <span className="min-w-0 max-w-44 truncate">{skill.name}</span>
@@ -1375,7 +1374,7 @@ export function AgentComposer({
                       label="添加附件"
                       icon={<Plus aria-hidden />}
                       size="sm"
-                      className="size-7 rounded-kb-menu-item border border-kb-line bg-kb-sidebar text-kb-fg-muted hover:border-kb-line-strong hover:bg-kb-hover hover:text-kb-fg"
+                      className="size-7 rounded-full border-0 bg-kb-subtle/80 text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg"
                       disabled={frozenInput || steering}
                     />
                   </DropdownMenuTrigger>
@@ -1430,10 +1429,10 @@ export function AgentComposer({
                     disabled={frozenInput}
                     onClick={() => setSkillPicker(true)}
                     className={cn(
-                      'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-kb-menu-item border px-2 text-xs transition-colors duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11 pointer-coarse:min-w-11',
+                      'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border-0 px-2.5 text-xs transition-colors duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11 pointer-coarse:min-w-11',
                       selectedSkills.length > 0
-                        ? 'border-kb-primary/25 bg-kb-tint font-medium text-kb-tint-fg hover:bg-kb-tint/85'
-                        : 'border-transparent bg-transparent text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg',
+                        ? 'bg-kb-tint font-medium text-kb-tint-fg hover:bg-kb-tint/85'
+                        : 'bg-transparent text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg',
                     )}
                   >
                     <Sparkles aria-hidden className="size-3.5 shrink-0" />
@@ -1454,8 +1453,8 @@ export function AgentComposer({
                   role="group"
                   aria-label="发送方式"
                   className={cn(
-                    'inline-flex h-7 shrink-0 items-center rounded-kb-menu-item border p-[2px] transition-colors duration-(--kb-dur-fast)',
-                    steering ? 'border-kb-primary/35 bg-kb-tint/70' : 'border-kb-line bg-kb-sidebar',
+                    'inline-flex h-7 shrink-0 items-center rounded-full border-0 p-[2px] transition-colors duration-(--kb-dur-fast)',
+                    steering ? 'bg-kb-accent-soft/65' : 'bg-kb-subtle',
                   )}
                 >
                   <Tooltip content="发送后将在当前任务完成后执行">
@@ -1471,7 +1470,7 @@ export function AgentComposer({
                         }))
                       }
                       className={cn(
-                        'inline-flex h-[22px] shrink-0 cursor-pointer items-center whitespace-nowrap rounded-[4px] border-0 px-2 text-[11.5px] transition-colors duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[2px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-9',
+                        'inline-flex h-[22px] shrink-0 cursor-pointer items-center whitespace-nowrap rounded-full border-0 px-2.5 text-[11.5px] transition-all duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[2px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-9',
                         sendMode === 'queue'
                           ? 'bg-kb-surface font-medium text-kb-fg shadow-kb-card'
                           : 'bg-transparent text-kb-fg-muted hover:text-kb-fg',
@@ -1493,9 +1492,9 @@ export function AgentComposer({
                         }))
                       }
                       className={cn(
-                        'inline-flex h-[22px] shrink-0 cursor-pointer items-center whitespace-nowrap rounded-[4px] border-0 px-2 text-[11.5px] transition-colors duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[2px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-9',
+                        'inline-flex h-[22px] shrink-0 cursor-pointer items-center whitespace-nowrap rounded-full border-0 px-2.5 text-[11.5px] transition-all duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[2px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-9',
                         sendMode === 'steer'
-                          ? 'bg-kb-surface font-medium text-kb-primary shadow-kb-card'
+                          ? 'bg-kb-surface font-medium text-kb-accent shadow-kb-card'
                           : 'bg-transparent text-kb-fg-muted hover:text-kb-fg',
                       )}
                     >
@@ -1513,7 +1512,7 @@ export function AgentComposer({
                       href={resolveModelSettingsHref()}
                       aria-label="配置模型服务"
                       title="配置模型服务"
-                      className="inline-flex h-7 max-w-36 items-center truncate rounded-kb-menu-item border border-kb-line bg-kb-sidebar px-2.5 text-xs text-kb-fg-muted no-underline hover:border-kb-line-strong hover:text-kb-fg"
+                      className="inline-flex h-7 max-w-36 items-center truncate rounded-full bg-kb-subtle/80 px-2.5 text-xs text-kb-fg-muted no-underline transition-colors hover:bg-kb-subtle hover:text-kb-fg"
                     >
                       {modelName}
                     </a>
@@ -1527,7 +1526,7 @@ export function AgentComposer({
                       label="停止"
                       icon={<Square aria-hidden />}
                       size="sm"
-                      className="size-7 rounded-kb-control bg-kb-danger-tint text-kb-danger hover:bg-kb-danger-tint/80 [&_svg]:size-3"
+                      className="size-7 rounded-full bg-kb-accent-soft text-kb-accent hover:bg-kb-accent-soft/80 [&_svg]:size-3"
                       onClick={onStop}
                       disabled={busy}
                     />
@@ -1541,7 +1540,7 @@ export function AgentComposer({
                     size="sm"
                     variant={sendDisabled ? 'ghost' : 'primary'}
                     className={cn(
-                      'size-7 rounded-kb-control transition-colors duration-(--kb-dur-fast)',
+                      'size-7 rounded-full transition-colors duration-(--kb-dur-fast)',
                       sendDisabled && 'bg-kb-subtle text-kb-fg-faint disabled:opacity-100',
                     )}
                     disabled={sendDisabled}

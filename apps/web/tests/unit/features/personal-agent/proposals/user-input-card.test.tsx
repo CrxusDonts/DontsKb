@@ -130,6 +130,7 @@ it('defaults multi-question ASK cards to focused step view, validates required q
   const { api, refresh } = mountViewer();
 
   await screen.findByText('你希望产出什么形式？');
+  expect(screen.getByText('需要你的确认')).toHaveClass('text-kb-accent');
   expect(screen.getByText('第 1 / 2 题')).toBeVisible();
   expect(screen.getByText('推荐')).toBeInTheDocument();
   expect(screen.queryByText('重点关注哪些方面？')).not.toBeInTheDocument();

@@ -141,25 +141,25 @@ export function ProposalCard({
         : detail.afterTitle || proposal.summary;
   return (
     <>
-      <header className="flex flex-wrap items-center gap-2 border-b border-kb-line/70 bg-kb-sidebar/40 px-3.5 py-2 text-[13px]">
+      <header className="flex flex-wrap items-center gap-2 border-b border-kb-line/60 px-4 py-3 text-[13px]">
         <Icon aria-hidden className="size-4 shrink-0 text-kb-fg-muted" />
-        <h3 className="m-0 min-w-0 flex-1 break-words text-[13px] font-semibold text-kb-fg">{title}</h3>
+        <h3 className="m-0 min-w-0 flex-1 break-words text-[13.5px] font-semibold text-kb-fg">{title}</h3>
         {document && <DiffStatPills stats={diffStats} />}
         {service && (
           <span
-            className={`rounded-kb-menu-item px-2 py-0.5 text-[11px] font-medium no-underline ${riskLabel ? riskTone : 'bg-kb-subtle text-kb-fg-muted'}`}
+            className={`rounded-full px-2 py-0.5 text-[11px] font-medium no-underline ${riskLabel ? riskTone : 'bg-kb-subtle text-kb-fg-muted'}`}
           >
             {riskLabel ?? '风险未提供'}
           </span>
         )}
         <span
           role="status"
-          className={`rounded-kb-menu-item px-2 py-0.5 text-[11px] font-medium no-underline ${tones[status]}`}
+          className={`rounded-full px-2 py-0.5 text-[11px] font-medium no-underline ${tones[status]}`}
         >
           {labels[status]}
         </span>
       </header>
-      <div className="space-y-2.5 p-3 text-[13px] leading-relaxed">
+      <div className="space-y-3 px-4 py-3.5 text-[13px] leading-relaxed">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-kb-fg-faint">
           {document && !create && (
             <>
@@ -227,9 +227,9 @@ export function ProposalCard({
               >
                 <details
                   open
-                  className="group/params overflow-hidden rounded-kb-control border border-kb-line bg-kb-sidebar"
+                  className="group/params overflow-hidden rounded-kb-control bg-kb-subtle/60"
                 >
-                  <summary className="cursor-pointer select-none px-3 py-1.5 text-xs font-medium text-kb-fg-muted hover:text-kb-fg group-open/params:border-b group-open/params:border-kb-line">
+                  <summary className="cursor-pointer select-none px-3 py-1.5 text-xs font-medium text-kb-fg-muted hover:text-kb-fg group-open/params:border-b group-open/params:border-kb-line/60">
                     调用参数
                   </summary>
                   <Parameters text={detail.afterMarkdown} />
@@ -262,7 +262,7 @@ export function ProposalCard({
           <p className="text-kb-fg-muted">正在读取完整提案…</p>
         )}
         {document && afterNative.status === 'valid' && (
-          <div className="max-h-80 min-w-0 overflow-y-auto rounded-kb-control border border-kb-line">
+          <div className="max-h-80 min-w-0 overflow-y-auto rounded-kb-control bg-kb-paper/60 p-1 shadow-kb-card">
             <NativeProposalContent content={afterNative.document} label="候选正文预览" />
           </div>
         )}
@@ -417,7 +417,7 @@ export function ProposalCard({
                     <section
                       key={label}
                       aria-label={label}
-                      className="min-w-0 rounded-kb-card border border-kb-line bg-kb-paper p-3.5"
+                      className="min-w-0 rounded-kb-card bg-kb-paper p-3.5 shadow-kb-card"
                     >
                       <h4 className="mb-2 font-semibold">
                         {label} · {title}

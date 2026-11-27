@@ -83,8 +83,8 @@ export function InlineMaterialPreview({
   const card = pageCard ?? material.card ?? null;
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 rounded-kb-control border border-kb-line bg-kb-surface p-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-kb-line pb-2 text-xs">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 rounded-kb-surface bg-kb-surface p-4 shadow-kb-card">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-kb-line/70 pb-2 text-xs">
         <span className="min-w-0 truncate font-medium text-kb-fg">{material.title}</span>
         <span className="shrink-0 text-kb-fg-faint">冻结版本 v{material.revision}</span>
       </div>

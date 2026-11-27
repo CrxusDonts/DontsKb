@@ -127,7 +127,7 @@ export const StandaloneMessageRow = memo(function StandaloneMessageRow({
         data-message-kind={message.kind}
         className="group relative mb-4 flex min-w-0 flex-col items-end"
       >
-        <p className="m-0 max-w-[82%] whitespace-pre-wrap break-words rounded-[18px] border border-kb-line bg-kb-subtle px-4 py-2.5 text-[14.5px] leading-[1.65] text-kb-fg">
+        <p className="m-0 max-w-[82%] whitespace-pre-wrap break-words rounded-[20px] bg-kb-subtle px-4 py-2.5 text-[14.5px] leading-[1.65] text-kb-fg">
           {message.content}
         </p>
         <div className="pointer-events-none absolute right-0 top-full z-10 flex items-center gap-0.5 pt-0.5 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 pointer-coarse:static pointer-coarse:pointer-events-auto pointer-coarse:mt-1 pointer-coarse:opacity-100">
@@ -144,7 +144,7 @@ export const StandaloneMessageRow = memo(function StandaloneMessageRow({
     <article data-standalone-message={message.id} data-message-kind={message.kind} className="group mb-8 min-w-0">
       <div
         aria-label={isClarification ? 'Agent 澄清提问' : 'Agent 回答'}
-        className="min-w-0 max-w-[70ch] break-words text-[15px] leading-[1.78] sm:text-[15.5px] [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-4 [&_h1]:mb-4 [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:mt-6 [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:mt-5 [&_h3]:font-semibold [&_ul]:my-4 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5 [&_ol]:my-4 [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_blockquote]:border-l-2 [&_blockquote]:border-kb-line [&_blockquote]:pl-4 [&_blockquote]:text-kb-fg-muted [&_:not(pre)>code]:rounded [&_:not(pre)>code]:border [&_:not(pre)>code]:border-kb-line/60 [&_:not(pre)>code]:bg-kb-subtle [&_:not(pre)>code]:px-1.5 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[0.88em] [&_a]:text-kb-primary"
+        className="min-w-0 max-w-[70ch] break-words text-[15px] leading-[1.78] sm:text-[15.5px] [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-4 [&_h1]:mb-4 [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:mt-6 [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:mt-5 [&_h3]:font-semibold [&_ul]:my-4 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5 [&_ol]:my-4 [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_blockquote]:border-l-2 [&_blockquote]:border-kb-line [&_blockquote]:pl-4 [&_blockquote]:text-kb-fg-muted [&_:not(pre)>code]:rounded-[5px] [&_:not(pre)>code]:bg-kb-subtle [&_:not(pre)>code]:px-1.5 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[0.88em] [&_a]:text-kb-accent [&_a]:underline-offset-2"
       >
         {renderedMarkdown}
       </div>
@@ -174,7 +174,7 @@ export const StandaloneMessageRow = memo(function StandaloneMessageRow({
                     onOpenWorkRef?.(ref);
                   }
                 }}
-                className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-kb-menu-item border border-kb-primary/20 bg-kb-tint px-2.5 py-1 text-xs font-medium text-kb-tint-fg transition-colors hover:border-kb-primary/40 hover:bg-kb-tint/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring pointer-coarse:min-h-10"
+                className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-kb-menu-item border-0 bg-kb-subtle px-2.5 py-1 text-xs font-medium text-kb-fg transition-colors hover:bg-kb-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring pointer-coarse:min-h-10"
               >
                 <Icon aria-hidden className="size-3.5 shrink-0" />
                 <span className="truncate">{label}</span>
