@@ -246,7 +246,7 @@ export function AppShell({
             className={cn(
               'bg-kb-sidebar shrink-0 overflow-hidden',
               widthTransition,
-              sidebarCollapsed ? 'w-0 border-r-0' : 'w-[244px] border-r border-kb-line',
+              sidebarCollapsed ? 'w-0' : 'w-[244px]',
             )}
             inert={sidebarCollapsed || navigationDisabled}
             aria-hidden={sidebarCollapsed || undefined}
@@ -285,7 +285,7 @@ export function AppShell({
               'bg-kb-panel relative shrink-0 overflow-hidden',
               !resizingPanel && widthTransition,
               panelOpen
-                ? cn('border-l border-kb-line', readingPanel && 'w-[clamp(420px,40vw,640px)]')
+                ? cn('border-l border-kb-line/65', readingPanel && 'w-[clamp(420px,40vw,640px)]')
                 : 'w-0 border-l-0',
             )}
             style={panelOpen && !readingPanel ? { width: `${rightPanelWidth}px` } : undefined}
@@ -334,7 +334,7 @@ export function AppShell({
           <div
             data-slot="mobile-nav"
             inert={navigationDisabled}
-            className="fixed inset-x-0 bottom-0 z-20 box-border flex h-[calc(58px+env(safe-area-inset-bottom))] items-center border-t border-kb-line bg-kb-sidebar pb-[env(safe-area-inset-bottom)]"
+            className="fixed inset-x-0 bottom-0 z-20 box-border flex h-[calc(58px+env(safe-area-inset-bottom))] items-center border-t border-kb-line/65 bg-kb-sidebar pb-[env(safe-area-inset-bottom)]"
           >
             {mobileNav}
           </div>

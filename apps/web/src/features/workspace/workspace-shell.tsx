@@ -355,9 +355,9 @@ export function WorkspaceShell({
         ) : (
           <>
             {saveStatus === 'saved' ? (
-              <Check aria-hidden="true" className="size-3 text-kb-primary/80" />
+              <Check aria-hidden="true" className="size-3 text-kb-success" />
             ) : (
-              <span aria-hidden="true" className="size-1.5 rounded-full bg-kb-primary/75 motion-safe:animate-pulse" />
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-kb-accent motion-safe:animate-pulse" />
             )}
             <span>{saveLabel}</span>
           </>
@@ -540,7 +540,7 @@ export function WorkspaceShell({
         label={documentLayout ? '与 Agent 讨论这篇文章' : '打开 Agent 面板'}
         icon={<Sparkles aria-hidden="true" />}
         aria-expanded={layout.rightPanel === 'agent'}
-        className={cn(layout.rightPanel === 'agent' && 'bg-kb-tint text-kb-primary')}
+        className={cn(layout.rightPanel === 'agent' && 'bg-kb-subtle text-kb-fg')}
         onClick={() => dispatch({ type: 'togglePanel', panel: 'agent' })}
       />
     </Tooltip>
@@ -635,7 +635,7 @@ export function WorkspaceShell({
                               label={contextOpen ? '收起页面详情' : '展开页面详情'}
                               icon={<PanelRight size={17} aria-hidden="true" />}
                               aria-expanded={contextOpen}
-                              className={cn(contextOpen && 'bg-kb-tint text-kb-primary')}
+                              className={cn(contextOpen && 'bg-kb-subtle text-kb-fg')}
                               onClick={() => dispatch({ type: 'togglePanel', panel: 'details' })}
                             />
                           </Tooltip>
@@ -753,11 +753,11 @@ export function WorkspaceShell({
                       className="context-panel flex h-full min-h-0 flex-col bg-kb-panel"
                     >
                       <span className="sr-only">正在载入页面详情</span>
-                      <div className="flex h-[44px] shrink-0 items-center justify-between border-b border-kb-line px-4">
+                      <div className="flex h-[46px] shrink-0 items-center justify-between border-b border-kb-line/55 px-4">
                         <Skeleton className="h-4 w-28 rounded-full" />
                         <Skeleton className="size-7 rounded-md bg-kb-subtle" />
                       </div>
-                      <div className="flex gap-2 border-b border-kb-line px-4 py-2.5">
+                      <div className="flex gap-2 border-b border-kb-line/55 px-4 py-2.5">
                         {[36, 36, 52, 36, 36].map((width, index) => (
                           <Skeleton key={index} className="h-6 rounded-full bg-kb-subtle" style={{ width }} />
                         ))}
@@ -827,7 +827,7 @@ export function WorkspaceShell({
                   type="button"
                   aria-label="退出专注模式"
                   onClick={() => dispatch({ type: 'setFocusMode', active: false })}
-                  className="kb-glass gap-1.5 rounded-full border border-kb-line/80 px-3 text-xs text-kb-fg-muted opacity-70 shadow-xs transition-opacity duration-200 hover:text-kb-fg hover:opacity-100 focus-visible:opacity-100"
+                  className="kb-glass gap-1.5 rounded-full border-0 px-3 text-xs text-kb-fg-muted opacity-80 shadow-kb-card transition-opacity duration-200 hover:text-kb-fg hover:opacity-100 focus-visible:opacity-100"
                 >
                   <Minimize2 size={13} aria-hidden="true" />
                   <span>退出专注</span>

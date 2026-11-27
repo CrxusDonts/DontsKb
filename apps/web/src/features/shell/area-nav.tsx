@@ -20,7 +20,7 @@ export function navigateFromLink(
 }
 
 export const sidebarLinkClass =
-  "relative flex h-8 min-w-0 items-center gap-2 rounded-kb-menu-item px-2.5 text-[13px] text-kb-fg-muted no-underline transition-colors hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11 aria-[current=page]:bg-kb-tint/65 aria-[current=page]:font-medium aria-[current=page]:text-kb-fg before:pointer-events-none before:absolute before:inset-y-1.5 before:left-0 before:w-[2px] before:rounded-full before:content-[''] aria-[current=page]:before:bg-kb-primary";
+  'relative flex h-8 min-w-0 items-center gap-2 rounded-kb-menu-item px-2.5 text-[13px] text-kb-fg-muted no-underline transition-colors hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11 aria-[current=page]:bg-kb-subtle aria-[current=page]:font-medium aria-[current=page]:text-kb-fg';
 
 function useCachedCaptureTotal(): number | undefined {
   const queryClient = useContext(QueryClientContext);
@@ -75,7 +75,7 @@ export function AreaNav({
           >
             <Icon
               size={15}
-              className={cn('shrink-0', isCurrent ? 'text-kb-primary' : 'text-kb-fg-muted')}
+              className={cn('shrink-0', isCurrent ? 'text-kb-fg' : 'text-kb-fg-muted')}
               aria-hidden="true"
             />
             <span className="truncate">{label}</span>
@@ -84,7 +84,7 @@ export function AreaNav({
                 aria-hidden="true"
                 className={cn(
                   'ml-auto inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full px-1.5 font-kb-mono text-[10.5px] font-medium tabular-nums',
-                  isCurrent ? 'bg-kb-tint text-kb-tint-fg' : 'bg-kb-fg/[0.06] text-kb-fg-muted',
+                  isCurrent ? 'bg-kb-surface text-kb-fg shadow-xs' : 'bg-kb-fg/[0.06] text-kb-fg-muted',
                 )}
               >
                 {visibleCaptureCount > 99 ? '99+' : visibleCaptureCount}

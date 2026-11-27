@@ -131,16 +131,16 @@ export function WorkspaceHome({
 
   return (
     <TooltipProvider>
-      <div className="mx-auto box-border w-full max-w-[720px] px-6 pt-10 pb-14 font-kb-ui text-kb-fg md:pt-12">
-        <h1 className="m-0 font-kb-serif text-[30px] leading-[1.2] font-[650] tracking-[-0.02em] text-kb-fg">
+      <div className="mx-auto box-border w-full max-w-[740px] px-6 pt-10 pb-14 font-kb-ui text-kb-fg md:pt-12">
+        <h1 className="m-0 font-kb-serif text-[32px] leading-[1.2] font-[650] tracking-[-0.02em] text-kb-fg">
           {greeting}
         </h1>
         <p className="mt-1.5 mb-6 text-[13px] text-kb-fg-muted">{date}</p>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           {createButton}
           <Button
             variant="secondary"
-            className="border border-kb-control bg-kb-surface text-kb-fg hover:bg-kb-subtle"
+            className="border-0 bg-kb-surface text-kb-fg shadow-kb-card transition-shadow hover:bg-kb-surface hover:shadow-kb-surface"
             onClick={handleQuickCapture}
           >
             <PenLine size={14} aria-hidden="true" />
@@ -151,7 +151,7 @@ export function WorkspaceHome({
               ref={importTrigger}
               label="导入 Markdown"
               variant="secondary"
-              className="border border-kb-control bg-kb-surface text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg"
+              className="border-0 bg-kb-surface text-kb-fg-muted shadow-kb-card transition-shadow hover:bg-kb-surface hover:text-kb-fg hover:shadow-kb-surface"
               icon={<Upload size={15} aria-hidden="true" />}
               onClick={onImport}
             />
@@ -163,7 +163,7 @@ export function WorkspaceHome({
           </p>
         )}
 
-        <section className="mt-9" aria-labelledby="workspace-captures-heading">
+        <section className="mt-10" aria-labelledby="workspace-captures-heading">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-baseline gap-2">
               <h2
@@ -173,7 +173,7 @@ export function WorkspaceHome({
                 待整理收集
               </h2>
               {typeof captureTotal === 'number' && captureTotal > 0 ? (
-                <span className="font-kb-mono text-[11.5px] font-medium tabular-nums text-kb-fg-muted">
+                <span className="rounded-full bg-kb-subtle px-2 py-0.5 font-kb-mono text-[11px] font-medium tabular-nums text-kb-fg-muted">
                   {captureTotal} 条
                 </span>
               ) : null}
@@ -181,18 +181,19 @@ export function WorkspaceHome({
             <a
               href="/captures"
               onClick={event => navigateWithLink(event, '/captures', onOpenCaptures)}
-              className="inline-flex items-center gap-1 rounded-kb-menu-item px-1.5 py-0.5 text-[12.5px] text-kb-fg-muted no-underline transition-colors hover:text-kb-primary focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring"
+              className="inline-flex items-center gap-1 rounded-kb-menu-item px-1.5 py-0.5 text-[12.5px] text-kb-fg-muted no-underline transition-colors hover:text-kb-accent focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring"
             >
               进入收集箱
               <ArrowRight size={13} aria-hidden="true" />
             </a>
           </div>
           {recentCaptures.length > 0 ? (
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-3">
               {recentCaptures.map(card => (
                 <a
                   key={card.id}
                   href={`/captures/${card.id}`}
+                  data-capture-kind={card.kind}
                   onClick={event =>
                     navigateWithLink(
                       event,
@@ -200,14 +201,18 @@ export function WorkspaceHome({
                       onOpenCapture ? () => onOpenCapture(card.id) : undefined,
                     )
                   }
-                  className={cn(
-                    'group flex min-w-0 flex-col justify-between gap-2.5 rounded-kb-card border border-kb-line bg-kb-surface p-3.5 text-left text-kb-fg no-underline transition-colors duration-(--kb-dur-fast) hover:border-kb-line-strong hover:bg-kb-subtle/35 focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring',
-                    card.kind === 'quote' && 'border-l-[2.5px] border-l-kb-primary',
-                  )}
+                  className="group flex min-w-0 flex-col justify-between gap-2.5 rounded-kb-card border-0 bg-kb-surface p-4 text-left text-kb-fg no-underline shadow-kb-card transition-shadow duration-(--kb-dur-fast) hover:shadow-kb-surface focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring"
                 >
                   <div className="flex items-center justify-between gap-2 text-[11px] text-kb-fg-faint">
-                    <span className="truncate font-medium">
-                      {card.sourceHostname?.trim() || captureKindNames[card.kind]}
+                    <span className="inline-flex min-w-0 items-center gap-1.5 font-medium">
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          'size-1.5 shrink-0 rounded-full',
+                          card.kind === 'quote' ? 'bg-kb-accent' : 'bg-kb-fg-faint/60',
+                        )}
+                      />
+                      <span className="truncate">{card.sourceHostname?.trim() || captureKindNames[card.kind]}</span>
                     </span>
                     <time dateTime={card.createdAt} className="shrink-0 font-kb-mono tabular-nums">
                       {formatRelativeDocumentDate(card.createdAt, now)}
@@ -215,7 +220,7 @@ export function WorkspaceHome({
                   </div>
                   <p
                     className={cn(
-                      'm-0 line-clamp-3 text-[13px] leading-[1.55] text-kb-fg',
+                      'm-0 line-clamp-3 text-[13px] leading-[1.6] text-kb-fg',
                       card.kind === 'quote' && 'font-kb-serif text-[13.5px]',
                     )}
                   >
@@ -226,7 +231,7 @@ export function WorkspaceHome({
                       {card.tags.slice(0, 2).map(tag => (
                         <span
                           key={tag.name}
-                          className="truncate rounded-kb-menu-item bg-kb-tint/65 px-1.5 py-0.5 text-[11px] text-kb-tint-fg"
+                          className="truncate rounded-kb-menu-item bg-kb-subtle px-1.5 py-0.5 text-[11px] text-kb-fg-muted"
                         >
                           #{tag.name}
                         </span>
@@ -237,7 +242,7 @@ export function WorkspaceHome({
               ))}
             </div>
           ) : (
-            <div className="mt-3 flex items-center justify-between gap-3 rounded-kb-card border border-kb-line bg-kb-surface px-4 py-3 text-[13px] text-kb-fg-muted">
+            <div className="mt-3.5 flex items-center justify-between gap-3 rounded-kb-card border-0 bg-kb-surface px-4 py-3.5 text-[13px] text-kb-fg-muted shadow-kb-card">
               <span className="inline-flex items-center gap-2">
                 <Inbox size={15} className="text-kb-fg-faint" aria-hidden="true" />
                 暂无收集卡片，可随时记录随手记或摘录。
@@ -246,7 +251,7 @@ export function WorkspaceHome({
           )}
         </section>
 
-        <section className="mt-9" aria-labelledby="workspace-recent-heading">
+        <section className="mt-10" aria-labelledby="workspace-recent-heading">
           <div className="flex items-center justify-between gap-2">
             <h2
               id="workspace-recent-heading"
@@ -257,16 +262,19 @@ export function WorkspaceHome({
             <a
               href="/all-docs"
               onClick={event => navigateWithLink(event, '/all-docs')}
-              className="inline-flex items-center gap-1 rounded-kb-menu-item px-1.5 py-0.5 text-[12.5px] text-kb-fg-muted no-underline transition-colors hover:text-kb-primary focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring"
+              className="inline-flex items-center gap-1 rounded-kb-menu-item px-1.5 py-0.5 text-[12.5px] text-kb-fg-muted no-underline transition-colors hover:text-kb-accent focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring"
             >
               全部页面
               <ArrowRight size={13} aria-hidden="true" />
             </a>
           </div>
           {pending || navigation.isLoading ? (
-            <div role="status" aria-label="正在加载继续写作" aria-busy="true" className="mt-2.5 grid gap-1">
+            <div role="status" aria-label="正在加载继续写作" aria-busy="true" className="mt-3 grid gap-2">
               {[0, 1, 2].map(row => (
-                <div key={row} className="flex min-h-14 items-center gap-3 px-2 py-3">
+                <div
+                  key={row}
+                  className="flex min-h-14 items-center gap-3 rounded-kb-card bg-kb-surface px-4 py-3 shadow-kb-card"
+                >
                   <Skeleton className="size-[18px] shrink-0 rounded bg-kb-subtle" />
                   <div className="min-w-0 flex-1 space-y-2">
                     <Skeleton className={cn('h-3.5 rounded-full', row % 2 === 0 ? 'w-3/5' : 'w-2/5')} />
@@ -277,25 +285,22 @@ export function WorkspaceHome({
               ))}
             </div>
           ) : error ? (
-            <div role="alert" className="mt-3">
-              <p>工作区页面暂时无法加载。</p>
+            <div role="alert" className="mt-3 rounded-kb-card bg-kb-surface p-5 shadow-kb-card">
+              <p className="mt-0 mb-3 text-[13px] text-kb-danger">工作区页面暂时无法加载。</p>
               <Button onClick={retry}>重试加载页面</Button>
             </div>
           ) : navigation.error ? (
-            <div role="alert" className="mt-3">
-              <p>最近访问暂时无法加载。</p>
+            <div role="alert" className="mt-3 rounded-kb-card bg-kb-surface p-5 shadow-kb-card">
+              <p className="mt-0 mb-3 text-[13px] text-kb-danger">最近访问暂时无法加载。</p>
               <Button onClick={navigation.retry}>重试最近访问</Button>
             </div>
           ) : recent.length === 0 ? (
-            <div className="mt-3 rounded-kb-card border border-kb-line bg-kb-surface p-6">
+            <div className="mt-3 rounded-kb-card border-0 bg-kb-surface p-6 shadow-kb-card">
               <h3 className="mt-0 text-[14px] font-medium">还没有页面</h3>
               {!creating && createButton}
             </div>
           ) : (
-            <ul
-              aria-label="继续写作"
-              className="m-0 mt-2.5 list-none divide-y divide-kb-line border-t border-b border-kb-line p-0"
-            >
+            <ul aria-label="继续写作" className="m-0 mt-3 grid list-none gap-2 p-0">
               {recent.map(item => (
                 <li key={item.documentId}>
                   <button
@@ -304,11 +309,11 @@ export function WorkspaceHome({
                     onPointerDown={() => onPrefetchDocument?.(item.documentId)}
                     onFocus={() => onPrefetchDocument?.(item.documentId)}
                     onClick={() => void onOpenDocument(item.documentId)}
-                    className="group flex min-h-13 w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-2 py-2.5 text-left text-kb-fg transition-colors duration-(--kb-dur-fast) hover:bg-kb-hover focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring"
+                    className="group flex min-h-13 w-full cursor-pointer items-center gap-3 rounded-kb-card border-0 bg-kb-surface px-4 py-3 text-left text-kb-fg shadow-kb-card transition-shadow duration-(--kb-dur-fast) hover:shadow-kb-surface focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring"
                   >
                     <FileText
                       size={16}
-                      className="shrink-0 text-kb-fg-muted transition-colors duration-(--kb-dur-fast) group-hover:text-kb-primary"
+                      className="shrink-0 text-kb-fg-muted transition-colors duration-(--kb-dur-fast) group-hover:text-kb-accent"
                       aria-hidden="true"
                     />
                     <span className="min-w-0 flex-1">

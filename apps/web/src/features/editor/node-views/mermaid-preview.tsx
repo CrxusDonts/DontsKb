@@ -49,7 +49,7 @@ export function MermaidPreview({
   if (!preview || preview.source !== source)
     return (
       <div
-        className="mermaid-message block-feedback flex min-h-36 flex-col items-center justify-center gap-3 m-0 rounded-kb-card border border-kb-line bg-kb-surface p-5 text-[13px] text-kb-fg-muted"
+        className="mermaid-message block-feedback flex min-h-36 flex-col items-center justify-center gap-3 m-0 rounded-kb-card border-0 bg-kb-surface p-5 text-[13px] text-kb-fg-muted shadow-kb-card"
         role="status"
         aria-busy="true"
       >
@@ -73,7 +73,7 @@ export function MermaidPreview({
 
   // An SVG image cannot execute diagram scripts or affect the surrounding page.
   return (
-    <div className="mermaid-preview rounded-kb-card border border-kb-line bg-kb-surface">
+    <div className="mermaid-preview rounded-kb-card border-0 bg-kb-surface shadow-kb-card">
       <ZoomableImage
         key={preview.url}
         previewSizing="intrinsic"

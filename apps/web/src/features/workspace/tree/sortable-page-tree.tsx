@@ -349,7 +349,7 @@ function SortablePageRow({
       data-page-id={item.id}
       data-folder={hasChildren}
       data-drop-target={dropTarget}
-      className={`sortable-page-row group relative my-px min-w-0 rounded-kb-menu-item! border-0! bg-transparent! text-kb-fg-muted! hover:bg-kb-hover! hover:text-kb-fg! aria-selected:bg-kb-tint/65! aria-selected:font-medium aria-selected:text-kb-fg! before:pointer-events-none before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[2px] before:rounded-full before:bg-kb-primary before:opacity-0 aria-selected:before:opacity-100 before:transition-opacity before:duration-150 transition-colors duration-(--kb-dur-fast) motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-kb-primary focus-visible:outline-offset-[-2px] [&.is-dragging]:relative [&.is-dragging]:z-4 [&.is-dragging]:opacity-70 data-[drop-target=inside]:bg-kb-tint!${isUnnamedDocument(item.title) ? ' [&_.page-link]:italic' : ''}${isDragging ? ' is-dragging' : ''}${item.id === currentDocumentId ? ' is-current' : ''}`}
+      className={`sortable-page-row group relative my-px min-w-0 rounded-kb-menu-item! border-0! bg-transparent! text-kb-fg-muted! hover:bg-kb-hover! hover:text-kb-fg! aria-selected:bg-kb-subtle! aria-selected:font-medium aria-selected:text-kb-fg! transition-colors duration-(--kb-dur-fast) motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-kb-primary focus-visible:outline-offset-[-2px] [&.is-dragging]:relative [&.is-dragging]:z-4 [&.is-dragging]:opacity-70 data-[drop-target=inside]:bg-kb-subtle!${isUnnamedDocument(item.title) ? ' [&_.page-link]:italic' : ''}${isDragging ? ' is-dragging' : ''}${item.id === currentDocumentId ? ' is-current' : ''}`}
       style={
         {
           transform: CSS.Transform.toString(transform === null ? null : { ...transform, x: 0 }),
@@ -361,7 +361,7 @@ function SortablePageRow({
       {dropTarget && (
         <span
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-x-0 h-0.5 bg-kb-primary ${dropTarget === 'before' ? 'top-0' : 'bottom-0'}`}
+          className={`pointer-events-none absolute inset-x-0 h-0.5 bg-kb-accent ${dropTarget === 'before' ? 'top-0' : 'bottom-0'}`}
         />
       )}
       <div className="sortable-page-row-content flex min-w-0 min-h-8 items-center pointer-coarse:min-h-11">

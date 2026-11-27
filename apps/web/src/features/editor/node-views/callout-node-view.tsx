@@ -37,8 +37,8 @@ export function CalloutNodeView({ node, updateAttributes, editor, getPos }: Node
     kind === 'warning'
       ? 'border-kb-warning/25 border-l-kb-warning bg-kb-warning-tint text-kb-warning'
       : kind === 'tip'
-        ? 'border-kb-primary/22 border-l-kb-primary bg-kb-tint text-kb-primary'
-        : 'border-kb-line border-l-kb-fg-muted bg-kb-sidebar text-kb-fg';
+        ? 'border-kb-accent/20 border-l-kb-accent bg-kb-accent-soft/60 text-kb-accent-fg'
+        : 'border-kb-line/75 border-l-kb-fg-muted bg-kb-panel text-kb-fg';
 
   return (
     <NodeViewWrapper

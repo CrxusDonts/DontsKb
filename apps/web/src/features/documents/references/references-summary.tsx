@@ -203,7 +203,7 @@ export function ReferencesSummary({
         {outgoingCount > 0 && (
           <button
             type="button"
-            className="cursor-pointer rounded-md border-0 bg-transparent px-1.5 py-0.5 font-[inherit] text-[inherit] tabular-nums text-kb-primary transition-colors duration-(--kb-dur-fast) hover:bg-kb-tint hover:text-kb-tint-fg focus-visible:outline-kb-primary pointer-coarse:min-h-11"
+            className="cursor-pointer rounded-md border-0 bg-transparent px-1.5 py-0.5 font-[inherit] text-[inherit] tabular-nums text-kb-accent transition-colors duration-(--kb-dur-fast) hover:bg-kb-accent-soft hover:text-kb-accent-fg focus-visible:outline-kb-primary pointer-coarse:min-h-11"
             onClick={() => onOpen('References')}
           >
             {outgoingCount} 个引用
@@ -212,7 +212,7 @@ export function ReferencesSummary({
         {incomingCount > 0 && (
           <button
             type="button"
-            className="cursor-pointer rounded-md border-0 bg-transparent px-1.5 py-0.5 font-[inherit] text-[inherit] tabular-nums text-kb-primary transition-colors duration-(--kb-dur-fast) hover:bg-kb-tint hover:text-kb-tint-fg focus-visible:outline-kb-primary pointer-coarse:min-h-11"
+            className="cursor-pointer rounded-md border-0 bg-transparent px-1.5 py-0.5 font-[inherit] text-[inherit] tabular-nums text-kb-accent transition-colors duration-(--kb-dur-fast) hover:bg-kb-accent-soft hover:text-kb-accent-fg focus-visible:outline-kb-primary pointer-coarse:min-h-11"
             onClick={() => onOpen('Backlinks')}
           >
             {incomingCount} 个反向链接

@@ -85,7 +85,7 @@ export function FindReplacePanel({
   return (
     <section
       data-find-replace
-      className="find-replace-panel absolute top-3 right-4 z-30 grid box-border w-80 max-w-[calc(100%-2rem)] max-h-[min(28rem,70dvh)] gap-3 overflow-y-auto rounded-kb-card border border-kb-line dark:border-kb-line-strong bg-kb-surface p-3 font-kb-ui text-xs text-kb-fg-muted shadow-kb-overlay motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)] max-md:inset-x-2 max-md:top-2 max-md:w-auto max-md:max-w-none"
+      className="find-replace-panel absolute top-3 right-4 z-30 grid box-border w-80 max-w-[calc(100%-2rem)] max-h-[min(28rem,70dvh)] gap-3 overflow-y-auto rounded-kb-card border-0 bg-kb-surface p-3.5 font-kb-ui text-xs text-kb-fg-muted shadow-kb-overlay motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)] max-md:inset-x-2 max-md:top-2 max-md:w-auto max-md:max-w-none"
       aria-label="查找与替换"
       onKeyDown={event => {
         if (isImeComposing(event) || composing.current || isComposing()) return;

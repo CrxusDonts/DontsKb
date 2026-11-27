@@ -299,7 +299,7 @@ export function CommandPalette({
           setIsComposing(false);
         }}
       />
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-kb-line px-3 py-2">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-kb-line/55 px-3.5 py-2">
         <Segmented
           size="sm"
           aria-label="搜索范围"
@@ -501,7 +501,7 @@ export function CommandPalette({
         <aside
           data-command-preview
           aria-label="结果预览"
-          className="hidden w-[240px] shrink-0 flex-col gap-2.5 overflow-y-auto border-l border-kb-line bg-kb-panel p-3.5 text-[12.5px] text-kb-fg sm:flex"
+          className="hidden w-[240px] shrink-0 flex-col gap-2.5 overflow-y-auto border-l border-kb-line/55 bg-kb-panel/75 p-4 text-[12.5px] text-kb-fg sm:flex"
         >
           {activeCommand ? (
             <div className="flex flex-col gap-2">
@@ -580,12 +580,12 @@ export function CommandPalette({
         </aside>
       </div>
       {showQuickCreate && (
-        <div className="flex shrink-0 items-center border-t border-kb-line bg-kb-surface/80 px-3 py-2">
+        <div className="flex shrink-0 items-center border-t border-kb-line/55 bg-kb-surface/90 px-3 py-2">
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            className="w-full justify-start gap-2 text-kb-primary hover:bg-kb-tint hover:text-kb-tint-fg"
+            className="w-full justify-start gap-2 text-kb-fg hover:bg-kb-subtle hover:text-kb-fg"
             onClick={() => {
               if (compositionRef.current) return;
               const titleToCreate = trimmedQuery;

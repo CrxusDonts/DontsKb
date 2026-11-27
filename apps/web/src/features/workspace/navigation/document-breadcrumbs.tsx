@@ -22,7 +22,7 @@ function Path({ ancestors, onOpen }: Pick<Props, 'onOpen'> & { ancestors: readon
         {ancestors.length > 2 && (
           <li>
             <details
-              className="breadcrumb-ancestors relative [&_summary]:cursor-pointer [&_summary]:list-none [&_summary]:rounded [&_summary]:p-1.5 [&_summary::-webkit-details-marker]:hidden [&_ol]:absolute [&_ol]:top-full [&_ol]:left-0 [&_ol]:block! [&_ol]:w-[min(18rem,65vw)] [&_ol]:max-h-[50vh] [&_ol]:overflow-auto [&_ol]:rounded-lg [&_ol]:border [&_ol]:border-solid [&_ol]:border-kb-line [&_ol]:bg-kb-surface [&_ol]:p-2! [&_ol]:shadow-kb-overlay [&_li]:block! [&_button]:w-full [&_button]:max-w-full [&_button]:justify-start"
+              className="breadcrumb-ancestors relative [&_summary]:cursor-pointer [&_summary]:list-none [&_summary]:rounded [&_summary]:p-1.5 [&_summary::-webkit-details-marker]:hidden [&_ol]:absolute [&_ol]:top-full [&_ol]:left-0 [&_ol]:block! [&_ol]:w-[min(18rem,65vw)] [&_ol]:max-h-[50vh] [&_ol]:overflow-auto [&_ol]:rounded-kb-card [&_ol]:border-0 [&_ol]:bg-kb-surface [&_ol]:p-2! [&_ol]:shadow-kb-overlay [&_li]:block! [&_button]:w-full [&_button]:max-w-full [&_button]:justify-start"
               onKeyDown={event => {
                 if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
                   event.preventDefault();

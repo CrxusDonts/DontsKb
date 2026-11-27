@@ -303,7 +303,7 @@ export function LinkHoverCard({ editor, isComposing }: LinkHoverCardProps) {
       ref={cardRef}
       role="dialog"
       aria-label="链接操作"
-      className="link-hover-card fixed z-[85] box-border w-[min(360px,calc(100vw-16px))] rounded-kb-card border border-kb-line dark:border-kb-line-strong bg-kb-surface p-2.5 font-kb-ui text-[12.5px] text-kb-fg shadow-kb-overlay motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]"
+      className="link-hover-card fixed z-[85] box-border w-[min(360px,calc(100vw-16px))] rounded-kb-card border-0 bg-kb-surface p-2.5 font-kb-ui text-[12.5px] text-kb-fg shadow-kb-overlay motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]"
       style={{ left, top }}
     >
       {editing ? (
@@ -373,13 +373,13 @@ export function LinkHoverCard({ editor, isComposing }: LinkHoverCardProps) {
               {activeLink.href}
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-1 border-t border-kb-line/80 pt-1.5">
+          <div className="flex flex-wrap items-center gap-1 border-t border-kb-line/55 pt-1.5">
             {safeHref ? (
               <a
                 href={safeHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-7 items-center gap-1 rounded-[7px] px-2 text-[12px] font-medium text-kb-primary no-underline transition-colors hover:bg-kb-tint"
+                className="inline-flex h-7 items-center gap-1 rounded-[7px] px-2 text-[12px] font-medium text-kb-accent no-underline transition-colors hover:bg-kb-accent-soft"
                 onClick={() => close()}
               >
                 <ExternalLink aria-hidden className="size-3.5" />

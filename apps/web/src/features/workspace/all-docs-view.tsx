@@ -353,7 +353,7 @@ export function AllDocsView({
         />
 
         <div
-          className="inline-flex items-center rounded-kb-control border border-kb-line bg-kb-subtle/50 p-0.5"
+          className="inline-flex items-center rounded-kb-control bg-kb-subtle/75 p-0.5"
           role="group"
           aria-label="视图模式"
         >
@@ -363,7 +363,7 @@ export function AllDocsView({
             icon={<List size={15} aria-hidden="true" />}
             className={cn(
               'size-7 rounded-kb-menu-item',
-              viewMode === 'list' && 'border border-kb-line bg-kb-surface text-kb-fg',
+              viewMode === 'list' && 'bg-kb-surface text-kb-fg shadow-kb-card',
             )}
             onClick={() => changeViewMode('list')}
           />
@@ -373,7 +373,7 @@ export function AllDocsView({
             icon={<LayoutGrid size={15} aria-hidden="true" />}
             className={cn(
               'size-7 rounded-kb-menu-item',
-              viewMode === 'grid' && 'border border-kb-line bg-kb-surface text-kb-fg',
+              viewMode === 'grid' && 'bg-kb-surface text-kb-fg shadow-kb-card',
             )}
             onClick={() => changeViewMode('grid')}
           />
@@ -387,10 +387,10 @@ export function AllDocsView({
             aria-pressed={!normalizedActiveTag}
             onClick={() => onTagChange(undefined)}
             className={cn(
-              'h-7 cursor-pointer rounded-kb-menu-item border px-2.5 text-xs transition-colors duration-(--kb-dur-fast)',
+              'h-7 cursor-pointer rounded-kb-menu-item border-0 px-2.5 text-xs transition-[background-color,color,box-shadow] duration-(--kb-dur-fast)',
               !normalizedActiveTag
-                ? 'border-kb-primary/35 bg-kb-tint font-medium text-kb-tint-fg'
-                : 'border-kb-line bg-kb-surface text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg',
+                ? 'bg-kb-primary font-medium text-kb-on-primary shadow-xs'
+                : 'bg-kb-surface text-kb-fg-muted shadow-kb-card hover:text-kb-fg hover:shadow-kb-surface',
             )}
           >
             全部
@@ -404,10 +404,10 @@ export function AllDocsView({
                 aria-pressed={selected}
                 onClick={() => onTagChange(selected ? undefined : tag.normalizedName)}
                 className={cn(
-                  'inline-flex h-7 cursor-pointer items-center gap-1 rounded-kb-menu-item border px-2.5 text-xs transition-colors duration-(--kb-dur-fast)',
+                  'inline-flex h-7 cursor-pointer items-center gap-1 rounded-kb-menu-item border-0 px-2.5 text-xs transition-[background-color,color,box-shadow] duration-(--kb-dur-fast)',
                   selected
-                    ? 'border-kb-primary/35 bg-kb-tint font-medium text-kb-tint-fg'
-                    : 'border-kb-line bg-kb-surface text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg',
+                    ? 'bg-kb-primary font-medium text-kb-on-primary shadow-xs'
+                    : 'bg-kb-surface text-kb-fg-muted shadow-kb-card hover:text-kb-fg hover:shadow-kb-surface',
                 )}
               >
                 <Hash size={11} aria-hidden="true" className="opacity-70" />
@@ -422,7 +422,7 @@ export function AllDocsView({
         {isLoading ? (
           <div role="status" aria-label="正在加载文档" aria-busy="true" className="grid gap-2">
             {[0, 1, 2, 3].map(row => (
-              <div key={row} className="flex h-14 items-center gap-3 rounded-kb-card border border-kb-line/60 px-4">
+              <div key={row} className="flex h-14 items-center gap-3 rounded-kb-card bg-kb-surface px-4 shadow-kb-card">
                 <Skeleton className="size-4 shrink-0 rounded bg-kb-subtle" />
                 <div className="min-w-0 flex-1 space-y-2">
                   <Skeleton className={cn('h-3.5 rounded-full', row % 2 === 0 ? 'w-2/5' : 'w-1/3')} />
@@ -433,7 +433,7 @@ export function AllDocsView({
             ))}
           </div>
         ) : activeError ? (
-          <div role="alert" className="rounded-kb-card border border-kb-line bg-kb-subtle/50 p-6 text-center">
+          <div role="alert" className="rounded-kb-card bg-kb-surface p-6 text-center shadow-kb-card">
             <p className="mt-0 mb-3 text-[13px] text-kb-danger">暂时无法加载文档列表。</p>
             <Button
               type="button"
@@ -451,7 +451,7 @@ export function AllDocsView({
             </Button>
           </div>
         ) : filteredDocs.length === 0 ? (
-          <div className="rounded-kb-card border border-kb-line/70 bg-kb-subtle/40 px-6 py-10 text-center">
+          <div className="rounded-kb-card bg-kb-surface px-6 py-10 text-center shadow-kb-card">
             <p className="mt-0 mb-4 text-[13.5px] text-kb-fg-muted">
               {missingTag
                 ? `未找到标签“${activeTag}”，可能已被删除或暂未关联任何文档。`
@@ -478,11 +478,11 @@ export function AllDocsView({
             </div>
           </div>
         ) : viewMode === 'list' ? (
-          <ul className="m-0 divide-y divide-kb-line/70 rounded-kb-card border border-kb-line bg-kb-surface p-0 list-none">
+          <ul className="m-0 divide-y divide-kb-line/50 rounded-kb-card bg-kb-surface p-0 list-none shadow-kb-card">
             {filteredDocs.map(doc => (
               <li
                 key={doc.id}
-                className="group flex items-center gap-2 px-3 py-2 transition-colors duration-(--kb-dur-fast) hover:bg-kb-subtle/60"
+                className="group flex items-center gap-2 px-3 py-2 transition-colors duration-(--kb-dur-fast) hover:bg-kb-hover"
               >
                 <button
                   type="button"
@@ -495,7 +495,7 @@ export function AllDocsView({
                   <FileText
                     size={16}
                     aria-hidden="true"
-                    className="shrink-0 text-kb-fg-muted transition-colors group-hover:text-kb-primary"
+                    className="shrink-0 text-kb-fg-muted transition-colors group-hover:text-kb-accent"
                   />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13.5px] font-medium">{doc.title}</span>
@@ -529,7 +529,7 @@ export function AllDocsView({
             {filteredDocs.map(doc => (
               <li
                 key={doc.id}
-                className="group flex flex-col justify-between rounded-kb-card border border-kb-line bg-kb-surface p-4 transition-[border-color,background-color] duration-(--kb-dur-fast) hover:border-kb-line-strong"
+                className="group flex flex-col justify-between rounded-kb-card bg-kb-surface p-4 shadow-kb-card transition-shadow duration-(--kb-dur-fast) hover:shadow-kb-surface"
               >
                 <button
                   type="button"
@@ -543,13 +543,13 @@ export function AllDocsView({
                     <FileText
                       size={16}
                       aria-hidden="true"
-                      className="shrink-0 text-kb-fg-muted group-hover:text-kb-primary"
+                      className="shrink-0 text-kb-fg-muted group-hover:text-kb-accent"
                     />
                     <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{doc.title}</span>
                   </div>
                   <span className="line-clamp-1 text-[12px] text-kb-fg-muted">{doc.path}</span>
                 </button>
-                <div className="mt-4 flex items-center justify-between gap-2 border-t border-kb-line/60 pt-2.5 text-[11.5px] text-kb-fg-faint">
+                <div className="mt-4 flex items-center justify-between gap-2 border-t border-kb-line/50 pt-2.5 text-[11.5px] text-kb-fg-faint">
                   <time dateTime={doc.updatedAt} className="tabular-nums">
                     {formatRelativeDocumentDate(doc.updatedAt, now)}
                   </time>

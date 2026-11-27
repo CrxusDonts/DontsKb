@@ -1,8 +1,8 @@
 import { type EditorDocument, extractPlainText } from '@dontskb/editor';
-import { useState } from 'react';
 import { Segmented } from '@dontskb/ui/kit/segmented';
-import { VersionComparison } from '../history/version-comparison';
+import { useState } from 'react';
 import { DocumentEditor } from '../../editor/document-editor';
+import { VersionComparison } from '../history/version-comparison';
 
 export interface RecoveryVersion {
   title: string;
@@ -22,7 +22,7 @@ function VersionSummary({ label, version }: { label: string; version: RecoveryVe
         minute: '2-digit',
       });
   return (
-    <article className="recovery-version min-w-0 rounded-kb-card border border-kb-line bg-kb-surface p-4">
+    <article className="recovery-version min-w-0 rounded-kb-card border-0 bg-kb-surface p-4 shadow-kb-card">
       <h3 className="m-0 text-sm font-semibold">{label}</h3>
       <p className="my-1 text-[0.8125rem] text-kb-fg-muted">
         <time {...(Number.isNaN(date.getTime()) ? {} : { dateTime: date.toISOString() })}>{timestamp}</time> ·{' '}

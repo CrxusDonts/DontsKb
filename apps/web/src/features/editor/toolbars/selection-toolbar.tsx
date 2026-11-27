@@ -507,7 +507,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
                   <Button
                     size="sm"
                     variant="ghost"
-                    className={`${selectionButtonClass} bg-kb-primary/25 text-kb-float-fg hover:bg-kb-primary/40 hover:text-kb-float-fg`}
+                    className={`${selectionButtonClass} bg-kb-accent/25 text-kb-float-fg hover:bg-kb-accent/40 hover:text-kb-float-fg`}
                     aria-label="问 Agent"
                     aria-expanded={aiOpen}
                     onPointerDown={event => event.preventDefault()}

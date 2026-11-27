@@ -40,20 +40,19 @@ function SidebarSkeleton({ variant }: { variant: RouteSkeletonVariant }) {
     <div className="flex h-full min-h-0 flex-col px-2.5 pt-3 pb-2.5">
       <div className="mb-2.5 flex h-8 shrink-0 items-center justify-between px-1.5">
         <div className="flex items-center gap-2">
-          <Skeleton className="size-[22px] rounded-[6px] bg-kb-primary/25" />
+          <Skeleton className="size-[22px] rounded-[6px] bg-kb-accent/25" />
           <span className="font-kb-serif text-[16px] font-[650] tracking-[-0.015em] text-kb-fg">DontsKb</span>
         </div>
         <Skeleton className="size-6 rounded-md bg-kb-subtle" />
       </div>
-      <Skeleton className="mb-2.5 h-8 w-full rounded-kb-control border border-kb-line bg-kb-paper" />
+      <Skeleton className="mb-3 h-8 w-full rounded-full bg-kb-surface shadow-kb-card" />
       <div className="grid shrink-0 gap-0.5">
         {[56, 68, 52].map((width, index) => (
           <div
             key={index}
             className={cn(
               'relative flex h-8 items-center gap-2 rounded-kb-menu-item px-2.5',
-              active === index &&
-                'bg-kb-tint/65 before:absolute before:inset-y-1.5 before:left-0 before:w-[2px] before:rounded-full before:bg-kb-primary',
+              active === index && 'bg-kb-subtle',
             )}
           >
             <Skeleton className="size-4 shrink-0 rounded bg-kb-fg/12" />
@@ -63,7 +62,7 @@ function SidebarSkeleton({ variant }: { variant: RouteSkeletonVariant }) {
       </div>
       {hasContext && (
         <>
-          <div className="mx-1 my-2.5 h-px shrink-0 bg-kb-line" />
+          <div className="mx-1.5 my-2.5 h-px shrink-0 bg-kb-line/55" />
           <div className="space-y-1.5 px-1.5 pt-1">
             {[86, 72, 92, 64, 78].map((percent, index) => (
               <div key={index} className={cn('flex h-7 items-center', index === 1 || index === 4 ? 'pl-4' : 'pl-1')}>
@@ -73,7 +72,7 @@ function SidebarSkeleton({ variant }: { variant: RouteSkeletonVariant }) {
           </div>
         </>
       )}
-      <div className="mt-auto grid shrink-0 gap-1 border-t border-kb-line pt-2">
+      <div className="mt-auto grid shrink-0 gap-1 pt-2">
         <div className="grid gap-0.5">
           <div className="flex h-8 items-center gap-2 px-2.5">
             <Skeleton className="size-3.5 rounded bg-kb-subtle" />
@@ -85,7 +84,7 @@ function SidebarSkeleton({ variant }: { variant: RouteSkeletonVariant }) {
           </div>
         </div>
         <div className="flex h-8 items-center gap-2 px-2 pt-0.5">
-          <Skeleton className="size-[22px] rounded-[6px] bg-kb-primary/25" />
+          <Skeleton className="size-[22px] rounded-full bg-kb-accent/25" />
           <Skeleton className="h-3 w-20 rounded-full bg-kb-subtle" />
         </div>
       </div>
@@ -102,10 +101,13 @@ function HomeBodySkeleton() {
         <Skeleton className="h-9 w-28 rounded-kb-control" />
         <Skeleton className="h-9 w-32 rounded-kb-control bg-kb-subtle" />
       </div>
-      <div className="mt-10 space-y-3">
+      <div className="mt-10 space-y-2.5">
         <Skeleton className="mb-4 h-5 w-16 rounded-md" />
         {[0, 1, 2, 3].map(row => (
-          <div key={row} className="flex min-h-14 items-center gap-3 px-2 py-2.5">
+          <div
+            key={row}
+            className="flex min-h-14 items-center gap-3 rounded-kb-card bg-kb-surface px-4 py-3 shadow-kb-card"
+          >
             <Skeleton className="size-[18px] shrink-0 rounded bg-kb-subtle" />
             <div className="min-w-0 flex-1 space-y-2">
               <Skeleton className={cn('h-3.5 rounded-full', row % 2 === 0 ? 'w-3/5' : 'w-2/5')} />
@@ -299,7 +301,7 @@ function AllDocsBodySkeleton() {
       </div>
       <div className="mt-6 grid gap-2">
         {[0, 1, 2, 3].map(row => (
-          <div key={row} className="flex h-14 items-center gap-3 rounded-kb-card border border-kb-line/60 px-4">
+          <div key={row} className="flex h-14 items-center gap-3 rounded-kb-card bg-kb-surface px-4 shadow-kb-card">
             <Skeleton className="size-4 shrink-0 rounded bg-kb-subtle" />
             <div className="min-w-0 flex-1 space-y-2">
               <Skeleton className={cn('h-3.5 rounded-full', row % 2 === 0 ? 'w-2/5' : 'w-1/3')} />
@@ -313,7 +315,7 @@ function AllDocsBodySkeleton() {
   );
 }
 
-/** 路由懒加载过渡外壳：严格复刻 AppShell 尺寸与 Warm Editorial 纸感视觉，避免切页时侧栏/画布闪空跳变。 */
+/** 路由懒加载过渡外壳：严格复刻 AppShell 尺寸与轻透暖纸视觉，避免切页时侧栏/画布闪空跳变。 */
 export function RouteShellSkeleton({
   variant,
   label = '正在切换页面…',
@@ -333,7 +335,7 @@ export function RouteShellSkeleton({
     >
       <span className="sr-only">{label}</span>
       {!sidebarCollapsed && (
-        <div className="hidden w-[244px] shrink-0 overflow-hidden border-r border-kb-line bg-kb-sidebar md:block">
+        <div className="hidden w-[244px] shrink-0 overflow-hidden bg-kb-sidebar md:block">
           <SidebarSkeleton variant={variant} />
         </div>
       )}
@@ -341,8 +343,8 @@ export function RouteShellSkeleton({
         <div
           data-route-skeleton-topbar
           className={cn(
-            'flex h-[44px] shrink-0 items-center justify-between border-b px-4',
-            hideHeaderBorder ? 'border-transparent' : 'border-kb-line',
+            'flex h-[46px] shrink-0 items-center justify-between border-b px-5',
+            hideHeaderBorder ? 'border-transparent' : 'border-kb-line/55',
             hideDesktopTopBar && 'md:hidden',
           )}
         >

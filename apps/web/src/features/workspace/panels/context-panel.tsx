@@ -104,7 +104,7 @@ export function ContextPanel({
       aria-label={embedded ? undefined : '页面详情'}
       className="context-panel flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-kb-panel text-kb-fg"
     >
-      <div className="flex h-[44px] shrink-0 items-center justify-between gap-2 border-b border-kb-line px-4">
+      <div className="flex h-[46px] shrink-0 items-center justify-between gap-2 border-b border-kb-line/55 px-4">
         <span className="flex items-center gap-2 text-[13px] font-medium">
           <PanelRight size={15} className="text-kb-fg-muted" aria-hidden="true" /> 页面详情与关系
         </span>

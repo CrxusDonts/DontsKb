@@ -64,7 +64,7 @@ function renderInlineMarks(node: EditorBlock, key: string): ReactNode {
               href={href}
               target="_blank"
               rel="noreferrer noopener"
-              className="text-kb-primary underline decoration-kb-primary/40 underline-offset-2 hover:decoration-kb-primary"
+              className="text-kb-accent underline decoration-kb-accent/40 underline-offset-2 hover:text-kb-accent-fg hover:decoration-kb-accent"
             >
               {content}
             </a>
@@ -106,7 +106,7 @@ function renderBlock(
           key={key}
           type="button"
           onClick={() => onNavigateInternal(targetId, targetBlock)}
-          className="inline-flex cursor-pointer items-center gap-1 rounded-kb-menu-item border border-kb-primary/20 bg-kb-tint px-1.5 py-0.5 align-baseline text-[0.9em] text-kb-tint-fg transition-colors hover:border-kb-primary/40 hover:text-kb-primary-hover"
+          className="inline-flex cursor-pointer items-center gap-1 rounded-kb-menu-item border border-kb-accent/20 bg-kb-accent-soft px-1.5 py-0.5 align-baseline text-[0.9em] text-kb-accent-fg transition-colors hover:border-kb-accent/40"
         >
           <FileText size={12} aria-hidden="true" className="shrink-0" />
           <span>{label}</span>
@@ -179,7 +179,7 @@ function renderBlock(
       const checked = Boolean(node.attrs?.checked);
       return (
         <li key={key} data-blockid={blockId} className="flex items-start gap-2 [&>div>p]:my-0">
-          <input type="checkbox" checked={checked} readOnly tabIndex={-1} className="mt-1.5 accent-kb-primary" />
+          <input type="checkbox" checked={checked} readOnly tabIndex={-1} className="mt-1.5 accent-kb-accent" />
           <div className={checked ? 'min-w-0 flex-1 text-kb-fg-muted line-through' : 'min-w-0 flex-1'}>{children}</div>
         </li>
       );
@@ -189,7 +189,7 @@ function renderBlock(
         <blockquote
           key={key}
           data-blockid={blockId}
-          className="my-3 rounded-r-kb-card border-l-[3px] border-kb-primary bg-kb-sidebar py-2 pr-4 pl-4 text-kb-fg [&>p]:my-1"
+          className="my-3 rounded-r-kb-control border-l-[2.5px] border-kb-line-strong bg-kb-sidebar/65 py-2 pr-4 pl-4 text-kb-fg-muted [&>p]:my-1"
         >
           {children}
         </blockquote>
@@ -200,8 +200,8 @@ function renderBlock(
         kind === 'warning'
           ? 'border-kb-warning/25 border-l-kb-warning bg-kb-warning-tint'
           : kind === 'tip'
-            ? 'border-kb-primary/22 border-l-kb-primary bg-kb-tint'
-            : 'border-kb-line border-l-kb-fg-muted bg-kb-sidebar';
+            ? 'border-kb-accent/20 border-l-kb-accent bg-kb-accent-soft/60'
+            : 'border-kb-line/75 border-l-kb-fg-muted bg-kb-panel';
       return (
         <div
           key={key}

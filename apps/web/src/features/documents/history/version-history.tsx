@@ -218,7 +218,7 @@ export function VersionHistory({
 
   const historyContent = (
     <>
-      <div className="history-list-column min-w-0 overflow-auto p-4 md:border-r md:border-kb-line">
+      <div className="history-list-column min-w-0 overflow-auto p-4 md:border-r md:border-kb-line/55">
         <Button
           className="version-checkpoint-button mb-4 w-full"
           type="button"
@@ -280,7 +280,7 @@ export function VersionHistory({
                   <Button
                     variant="ghost"
                     type="button"
-                    className="version-item h-auto w-full min-w-0 justify-start rounded-lg px-3 py-3 text-left font-normal aria-pressed:bg-kb-tint aria-pressed:text-kb-tint-fg"
+                    className="version-item h-auto w-full min-w-0 justify-start rounded-kb-menu-item px-3 py-3 text-left font-normal aria-pressed:bg-kb-subtle aria-pressed:font-medium aria-pressed:text-kb-fg"
                     aria-label={`${version.summary || version.title || '无标题'} · 修订 ${version.revision}`}
                     aria-pressed={history.selectedId === documentVersionKey(version)}
                     disabled={confirmRestore !== null || action !== null}
@@ -339,7 +339,7 @@ export function VersionHistory({
           </div>
         ) : null}
         {history.selected.data === undefined ? null : (
-          <section className="version-preview mt-5 min-w-0 border-t border-kb-line pt-4" aria-label="版本预览">
+          <section className="version-preview mt-5 min-w-0 border-t border-kb-line/55 pt-4" aria-label="版本预览">
             <div className="version-preview-heading flex flex-wrap items-baseline justify-between gap-2 [&>strong]:break-words [&>strong]:text-sm [&>span]:text-xs [&>span]:text-kb-fg-faint">
               <strong>{history.selected.data.title}</strong>
               <span>修订 {history.selected.data.revision}</span>
@@ -360,7 +360,7 @@ export function VersionHistory({
             ) : null}
             {!reviewOpen || reviewView === 'full' ? (
               <div
-                className={`version-preview-content my-4 rounded-xl border border-kb-line bg-kb-surface p-3 ${reviewOpen ? '' : 'max-h-80 overflow-auto'}`}
+                className={`version-preview-content my-4 rounded-kb-card border-0 bg-kb-surface p-3 shadow-kb-card ${reviewOpen ? '' : 'max-h-80 overflow-auto'}`}
               >
                 <DocumentEditor
                   content={history.selected.data.content}
@@ -484,9 +484,9 @@ export function VersionHistory({
             }
           }}
         >
-          <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-kb-line px-5 py-4">
+          <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-kb-line/55 px-5 py-4">
             <div className="min-w-0">
-              <DialogTitle>历史版本审阅</DialogTitle>
+              <DialogTitle className="font-kb-serif">历史版本审阅</DialogTitle>
               <p className="my-1 break-words text-xs text-kb-fg-muted">{currentSnapshot.title || '未命名文章'}</p>
             </div>
             {restoreControl}
@@ -497,7 +497,7 @@ export function VersionHistory({
           >
             {historyContent}
           </section>
-          <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-kb-line px-5 py-3">
+          <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-kb-line/55 px-5 py-3">
             <p className="m-0 text-xs text-kb-fg-muted">确认后生成新的修订；先前版本仍保留在历史记录中。</p>
             <Button disabled={action !== null || confirmRestore !== null} onClick={() => setReviewOpen(false)}>
               返回当前正文

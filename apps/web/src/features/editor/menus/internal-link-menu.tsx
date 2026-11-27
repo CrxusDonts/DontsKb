@@ -48,7 +48,7 @@ export function InternalLinkMenu({ items, selectedIndex, anchor, onSelect, query
             onPointerDown={event => event.preventDefault()}
             onClick={() => onSelect(item)}
           >
-            <span className="grid size-8 place-items-center rounded-kb-menu-item border border-kb-line bg-kb-sidebar text-kb-fg-muted transition-colors duration-(--kb-dur-fast) group-aria-selected:border-kb-primary/25 group-aria-selected:bg-kb-surface group-aria-selected:text-kb-primary">
+            <span className="grid size-8 place-items-center rounded-kb-menu-item border-0 bg-kb-sidebar text-kb-fg-muted transition-colors duration-(--kb-dur-fast) group-aria-selected:bg-kb-surface group-aria-selected:text-kb-accent group-aria-selected:shadow-xs">
               <FileText aria-hidden="true" size={18} />
             </span>
             <span className="block text-[13px] font-medium">{item.label}</span>

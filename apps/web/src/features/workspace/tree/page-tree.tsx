@@ -141,7 +141,7 @@ export function PageTree({
               aria-current={isAllDocs ? 'page' : undefined}
               className={cn(
                 'inline-flex h-6 items-center rounded-kb-menu-item px-1.5 text-[11px] font-normal text-kb-fg-muted no-underline transition-colors hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-kb-ring',
-                isAllDocs && 'bg-kb-tint/65 font-medium text-kb-fg',
+                isAllDocs && 'bg-kb-subtle font-medium text-kb-fg',
               )}
               onMouseEnter={onPreloadAllDocs}
               onPointerDown={onPreloadAllDocs}

@@ -6,7 +6,7 @@
     min-block-size: 16rem;
     padding-block-end: 30vh;
     outline: none;
-    caret-color: var(--kb-primary);
+    caret-color: var(--kb-accent);
     font-size: 1rem;
     line-height: 1.82;
     color: var(--kb-fg);
@@ -145,8 +145,8 @@
     transform: scale(0.92);
   }
   .document-editor-content ul[data-type="taskList"] input:checked {
-    border-color: var(--kb-primary);
-    background: var(--kb-primary);
+    border-color: var(--kb-accent);
+    background: var(--kb-accent);
   }
   .document-editor-content ul[data-type="taskList"] input:checked::after {
     content: "";
@@ -159,7 +159,7 @@
     transform: rotate(-45deg);
   }
   .document-editor-content ul[data-type="taskList"] input:focus-visible {
-    outline: 2px solid var(--kb-primary);
+    outline: 2px solid var(--kb-accent);
     outline-offset: 2px;
   }
   .document-editor-content li[data-checked="true"] > div {
@@ -180,11 +180,11 @@
   .document-editor-content blockquote {
     margin-inline: 0;
     margin-block: 1.2rem;
-    border-inline-start: 3px solid var(--kb-primary);
-    border-radius: 0 var(--kb-radius-card) var(--kb-radius-card) 0;
-    background: var(--kb-sidebar);
+    border-inline-start: 2.5px solid var(--kb-line-strong);
+    border-radius: 0 var(--kb-radius-control) var(--kb-radius-control) 0;
+    background: color-mix(in srgb, var(--kb-sidebar) 65%, transparent);
     padding: 0.7em 1rem;
-    color: var(--kb-fg);
+    color: var(--kb-fg-muted);
   }
   .document-editor-content blockquote > :first-child {
     margin-block-start: 0;
@@ -205,11 +205,11 @@
     line-height: 1.65;
   }
   .document-editor-content code {
-    border: 1px solid color-mix(in srgb, var(--kb-line-strong) 70%, transparent);
+    border: 1px solid color-mix(in srgb, var(--kb-line) 85%, transparent);
     border-radius: 5px;
-    background: var(--kb-sidebar);
+    background: var(--kb-subtle);
     padding: 0.08em 0.36em;
-    color: var(--kb-tint-fg);
+    color: var(--kb-accent-fg);
     font-family: var(--kb-font-mono);
     font-size: 0.86em;
   }
@@ -412,17 +412,20 @@
     transform: rotate(90deg);
   }
   .document-editor-content a {
-    color: var(--kb-primary);
+    color: var(--kb-accent);
     font-weight: 500;
-    text-decoration-color: color-mix(in srgb, var(--kb-primary) 40%, transparent);
+    text-decoration-color: color-mix(in srgb, var(--kb-accent) 42%, transparent);
     text-decoration-thickness: 1px;
     text-underline-offset: 3px;
     text-decoration-line: underline;
-    transition: text-decoration-color var(--kb-dur-fast) ease;
+    transition:
+      text-decoration-color var(--kb-dur-fast) ease,
+      color var(--kb-dur-fast) ease;
   }
   .document-editor-content a:hover {
-    text-decoration-color: var(--kb-primary);
-    text-decoration-thickness: 2px;
+    color: var(--kb-accent-fg);
+    text-decoration-color: var(--kb-accent);
+    text-decoration-thickness: 1.5px;
   }
   .document-editor-content a[data-internal-link] {
     display: inline-flex;
@@ -430,10 +433,10 @@
     gap: 0.28em;
     margin-inline: 0.08em;
     padding: 0.04em 0.48em 0.06em 0.36em;
-    border: 1px solid color-mix(in srgb, var(--kb-primary) 22%, transparent);
+    border: 1px solid color-mix(in srgb, var(--kb-accent) 20%, transparent);
     border-radius: var(--kb-radius-menu-item);
-    background: var(--kb-tint);
-    color: var(--kb-tint-fg);
+    background: var(--kb-accent-soft);
+    color: var(--kb-accent-fg);
     font-weight: 500;
     line-height: 1.45;
     text-decoration: none;
@@ -455,9 +458,9 @@
       center / contain no-repeat;
   }
   .document-editor-content a[data-internal-link]:hover {
-    border-color: color-mix(in srgb, var(--kb-primary) 42%, transparent);
-    background: color-mix(in srgb, var(--kb-tint) 85%, var(--kb-primary) 15%);
-    color: var(--kb-primary-hover);
+    border-color: color-mix(in srgb, var(--kb-accent) 40%, transparent);
+    background: color-mix(in srgb, var(--kb-accent-soft) 85%, var(--kb-accent) 15%);
+    color: var(--kb-accent-fg);
     text-decoration: none;
   }
   .document-editor-content hr {
@@ -509,7 +512,7 @@
     overflow-x: auto;
     max-inline-size: 100%;
     margin-block: 1rem;
-    border: 1px solid var(--kb-line);
+    border: 1px solid color-mix(in srgb, var(--kb-line) 85%, transparent);
     border-radius: var(--kb-radius-card);
     background: var(--kb-surface);
     overscroll-behavior-inline: contain;
@@ -526,7 +529,7 @@
     position: relative;
     min-inline-size: 5rem;
     padding: 0.55rem 0.8rem;
-    border: 1px solid var(--kb-line);
+    border: 1px solid color-mix(in srgb, var(--kb-line) 85%, transparent);
     font-size: 0.875rem;
     line-height: 1.6;
     vertical-align: top;
@@ -540,7 +543,7 @@
   .document-editor th {
     padding-block: 0.55rem;
     color: var(--kb-fg);
-    background: var(--kb-sidebar);
+    background: var(--kb-panel);
     font-weight: 600;
     font-size: 0.8125rem;
   }
@@ -573,9 +576,9 @@
     gap: 6px;
     margin-block: 0.9rem;
     padding: 10px 14px 10px 10px;
-    border: 1px solid var(--kb-line);
+    border: 1px solid color-mix(in srgb, var(--kb-line) 80%, transparent);
     border-radius: var(--kb-radius-card);
-    background: var(--kb-surface);
+    background: var(--kb-panel);
     transition:
       border-color var(--kb-dur-fast) ease,
       background-color var(--kb-dur-fast) ease;
@@ -648,7 +651,7 @@
   .find-and-replace-result-current {
     border-radius: 3px;
     background: var(--kb-warning-tint);
-    outline: 2px solid var(--kb-primary);
+    outline: 2px solid var(--kb-accent);
     outline-offset: 1px;
   }
   .document-editor-content .ProseMirror-selectednode {
@@ -799,7 +802,7 @@
     height: 10px;
     margin: auto;
     border-radius: 50%;
-    background: var(--kb-primary);
+    background: var(--kb-accent);
     border: 2px solid var(--kb-on-image-handle);
     box-shadow: var(--kb-shadow-card);
     transition: transform var(--kb-dur-fast) var(--kb-ease-out);

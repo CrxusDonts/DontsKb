@@ -40,7 +40,7 @@ export function AccountMenu({
         >
           <span
             aria-hidden="true"
-            className="grid size-[22px] shrink-0 place-items-center rounded-[6px] bg-kb-primary text-[11px] font-semibold text-kb-on-primary"
+            className="grid size-[22px] shrink-0 place-items-center rounded-full bg-kb-accent text-[11px] font-semibold text-white"
           >
             {(Array.from(displayName.trim())[0] ?? 'D').toUpperCase()}
           </span>

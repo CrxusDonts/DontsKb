@@ -91,7 +91,7 @@ function AgentPanelSkeleton() {
       className="flex h-full min-h-0 flex-col bg-kb-surface p-3.5"
     >
       <span className="sr-only">正在载入 Agent 面板</span>
-      <div className="flex items-center justify-between border-b border-kb-line pb-3">
+      <div className="flex items-center justify-between border-b border-kb-line/55 pb-3">
         <Skeleton className="h-4 w-20 rounded-full" />
         <Skeleton className="size-6 rounded-md bg-kb-subtle" />
       </div>
@@ -103,7 +103,7 @@ function AgentPanelSkeleton() {
           <Skeleton className="h-3 w-4/5 rounded-full" />
         </div>
       </div>
-      <Skeleton className="mt-auto h-24 w-full rounded-[16px] border border-kb-line bg-kb-subtle/80" />
+      <Skeleton className="mt-auto h-24 w-full rounded-[16px] bg-kb-subtle/80 shadow-kb-card" />
     </div>
   );
 }

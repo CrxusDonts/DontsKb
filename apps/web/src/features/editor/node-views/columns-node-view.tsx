@@ -61,7 +61,7 @@ export function ColumnsNodeView({ node, editor, getPos }: NodeViewProps) {
                 key={value.join(':')}
                 type="button"
                 aria-label={`分栏 ${value.join(' : ')}`}
-                className="rounded-kb-menu-item border border-transparent aria-pressed:border-kb-line aria-pressed:bg-kb-surface aria-pressed:text-kb-fg"
+                className="rounded-kb-menu-item border border-transparent aria-pressed:bg-kb-surface aria-pressed:text-kb-fg aria-pressed:shadow-kb-card"
                 aria-pressed={value.join(':') === ratios.join(':')}
                 onClick={() => commit([...value])}
               >

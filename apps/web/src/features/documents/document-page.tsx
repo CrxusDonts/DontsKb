@@ -112,13 +112,13 @@ function RecoveryDialog({
       <DialogContent
         onEscapeKeyDown={event => event.preventDefault()}
         onPointerDownOutside={event => event.preventDefault()}
-        className="document-dialog max-w-lg max-h-[88dvh] rounded-kb-dialog border-kb-line dark:border-kb-line-strong bg-kb-surface max-sm:p-5 [&>[data-slot=dialog-close]]:hidden"
+        className="document-dialog max-w-lg max-h-[88dvh] rounded-kb-dialog border-0 bg-kb-surface shadow-kb-overlay max-sm:p-5 [&>[data-slot=dialog-close]]:hidden"
         role="dialog"
         aria-modal="true"
         onKeyDown={containModalFocus}
       >
         <div className="document-dialog-kicker text-xs font-medium text-kb-fg-faint">未确认的本地修改</div>
-        <DialogTitle className="mt-2 mb-3 text-xl font-semibold tracking-tight">发现本地草稿</DialogTitle>
+        <DialogTitle className="mt-2 mb-3 font-kb-serif text-xl font-semibold tracking-tight">发现本地草稿</DialogTitle>
         <DialogDescription className="my-3 text-sm leading-7 text-kb-fg-muted">
           继续编辑会载入本机草稿，随后按保存状态同步；使用服务器版本会放弃这份本机草稿。
         </DialogDescription>
@@ -128,7 +128,7 @@ function RecoveryDialog({
             {error}
           </p>
         )}
-        <div className="document-dialog-actions mt-6 flex flex-wrap justify-end gap-2 border-t border-kb-line pt-4">
+        <div className="document-dialog-actions mt-6 flex flex-wrap justify-end gap-2 border-t border-kb-line/55 pt-4">
           <Button variant="primary" type="button" disabled={busy} onClick={onRestore} autoFocus>
             继续编辑本机草稿
           </Button>
@@ -283,7 +283,7 @@ function LoadedDocumentPage({
   } else if (draftCheckState === 'error') {
     editor = (
       <section
-        className="document-local-error mt-4 grid justify-items-start gap-3 rounded-kb-card border border-solid border-kb-line bg-kb-sidebar p-4 text-kb-fg-muted [&_p]:m-0"
+        className="document-local-error mt-4 grid justify-items-start gap-3 rounded-kb-card border-0 bg-kb-surface p-4 text-kb-fg-muted shadow-kb-card [&_p]:m-0"
         role="alert"
       >
         <p>
@@ -352,7 +352,7 @@ function LoadedDocumentPage({
         )}
         {saveState.status !== 'storage-error' ? null : (
           <div
-            className="document-local-error mt-4 grid justify-items-start gap-3 rounded-xl border border-solid border-kb-line bg-kb-subtle p-4 text-kb-fg-muted [&_p]:m-0"
+            className="document-local-error mt-4 grid justify-items-start gap-3 rounded-kb-card border-0 bg-kb-surface p-4 text-kb-fg-muted shadow-kb-card [&_p]:m-0"
             role="alert"
           >
             <p>本地草稿保存失败。这次修改仍保留在当前页面中。</p>

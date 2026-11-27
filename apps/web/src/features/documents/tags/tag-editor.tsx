@@ -1,9 +1,9 @@
-import { isImeComposing } from '../../../ui/ime';
-import { X as XIcon } from 'lucide-react';
 import { Badge } from '@dontskb/ui/kit/badge';
-import { type KeyboardEvent, useEffect, useId, useMemo, useState } from 'react';
 import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
+import { X as XIcon } from 'lucide-react';
+import { type KeyboardEvent, useEffect, useId, useMemo, useState } from 'react';
+import { isImeComposing } from '../../../ui/ime';
 import { LoadingPlaceholder } from '../../../ui/loading-placeholder';
 import { type DocumentTag, type DocumentTagsApi, useDocumentTags } from './use-document-tags';
 
@@ -139,7 +139,7 @@ export function TagEditor({ documentId, api }: TagEditorProps) {
   if (tags.error !== null) {
     return (
       <div
-        className="tag-editor-error my-3 rounded-xl border border-kb-line bg-kb-surface p-4 text-sm leading-6 text-kb-danger [&>p]:mt-0 [&>p]:mb-3"
+        className="tag-editor-error my-3 rounded-kb-card border-0 bg-kb-surface p-4 text-sm leading-6 text-kb-danger shadow-kb-card [&>p]:mt-0 [&>p]:mb-3"
         role="alert"
       >
         <p>无法加载标签。</p>
@@ -213,7 +213,7 @@ export function TagEditor({ documentId, api }: TagEditorProps) {
         />
         {!listboxOpen ? null : (
           <div
-            className="tag-suggestions absolute top-full right-0 left-0 z-20 mt-1 grid max-h-60 min-w-0 gap-0.5 overflow-y-auto rounded-xl border border-kb-line bg-kb-surface p-1.5 shadow-kb-overlay"
+            className="tag-suggestions absolute top-full right-0 left-0 z-20 mt-1 grid max-h-60 min-w-0 gap-0.5 overflow-y-auto rounded-kb-card border-0 bg-kb-surface p-1.5 shadow-kb-overlay"
             id={listboxId}
             role="listbox"
             aria-label="标签建议"

@@ -212,7 +212,7 @@ export function InlineAiPopover({
           }}
         >
           <div className="relative flex min-w-0 flex-1 items-center">
-            <Sparkles aria-hidden className="pointer-events-none absolute left-2.5 size-3.5 text-kb-primary" />
+            <Sparkles aria-hidden className="pointer-events-none absolute left-2.5 size-3.5 text-kb-accent" />
             <Input
               ref={inputRef}
               type="text"
@@ -287,7 +287,7 @@ export function InlineAiPopover({
                 className="flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-lg border-0 bg-transparent px-2.5 py-1.5 text-left text-[13px] text-kb-fg transition-colors hover:bg-kb-tint hover:text-kb-tint-fg focus-visible:bg-kb-tint focus-visible:text-kb-tint-fg focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11"
                 onClick={() => dispatchPrompt(intent.prompt, true)}
               >
-                <Icon aria-hidden className="size-3.5 shrink-0 text-kb-primary" />
+                <Icon aria-hidden className="size-3.5 shrink-0 text-kb-accent" />
                 <span className="min-w-0 flex-1 truncate">{intent.label}</span>
               </button>
             );

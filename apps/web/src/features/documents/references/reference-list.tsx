@@ -1,6 +1,6 @@
+import { Button } from '@dontskb/ui/kit/button';
 import { ArrowUpRight as ArrowSquareOutIcon, ChevronDown as CaretDownIcon } from 'lucide-react';
 import { useId, useState } from 'react';
-import { Button } from '@dontskb/ui/kit/button';
 import type { ReferencePage } from './document-references';
 
 type OpenDocument = ((documentId: string, blockId?: string) => void | Promise<void>) | undefined;
@@ -10,7 +10,7 @@ function ReferenceCard({ page, onOpenDocument }: { page: ReferencePage; onOpenDo
   const id = useId();
   const locations = expanded ? page.locations : page.locations.slice(0, 1);
   return (
-    <li className="min-w-0 rounded-[9px] border-b border-kb-line py-2 last:border-b-0 hover:bg-kb-subtle">
+    <li className="min-w-0 rounded-[9px] border-b border-kb-line/50 py-2 last:border-b-0 hover:bg-kb-subtle/60">
       <Button
         variant="ghost"
         type="button"
@@ -46,7 +46,7 @@ function ReferenceCard({ page, onOpenDocument }: { page: ReferencePage; onOpenDo
               type="button"
               aria-label={`定位引用 ${index + 1}`}
               onClick={() => onOpenDocument?.(location.documentId, location.blockId)}
-              className="min-h-8 px-0 text-xs text-kb-primary"
+              className="min-h-8 px-0 text-xs text-kb-accent"
             >
               定位原文
             </Button>

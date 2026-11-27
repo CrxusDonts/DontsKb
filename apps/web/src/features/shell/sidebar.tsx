@@ -72,7 +72,7 @@ export function Sidebar({
           <div className="flex min-w-0 items-center gap-2">
             <span
               aria-hidden="true"
-              className="grid size-[22px] shrink-0 place-items-center rounded-[6px] bg-kb-primary text-kb-on-primary shadow-[0_1px_2px_rgb(176_82_42/0.22)]"
+              className="grid size-[22px] shrink-0 place-items-center rounded-[6px] bg-kb-accent text-white shadow-[0_1px_2px_rgb(196_87_58/0.24)]"
             >
               <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                 <path
@@ -107,7 +107,7 @@ export function Sidebar({
         </div>
         <Button
           variant="ghost"
-          className="mb-2.5 h-8 w-full justify-start gap-2 rounded-kb-control border border-kb-line bg-kb-paper px-2.5 font-normal text-kb-fg-muted hover:border-kb-line-strong hover:bg-kb-surface hover:text-kb-fg"
+          className="mb-3 h-8 w-full justify-start gap-2 rounded-full border-0 bg-kb-surface px-3 font-normal text-kb-fg-muted shadow-kb-card transition-[color,background-color,box-shadow] hover:bg-kb-surface hover:text-kb-fg hover:shadow-kb-surface"
           aria-label="搜索或执行命令"
           onClick={event => {
             // WebKit 点击按钮时未必聚焦，命令面板需记住这个触发器以便关闭后返回。
@@ -117,18 +117,18 @@ export function Sidebar({
         >
           <Search size={14} className="shrink-0" aria-hidden="true" />
           <span className="truncate text-[12.5px]">搜索或执行命令</span>
-          <Kbd className="ml-auto">⌘K</Kbd>
+          <Kbd className="ml-auto border-0 bg-kb-subtle/85 text-kb-fg-faint">⌘K</Kbd>
         </Button>
         <AreaNav active={active} homeActive={homeActive} captureCount={captureCount} onNavigate={onNavigate} />
         {context != null && (
           <>
-            <div role="separator" className="mx-1 my-2 h-px shrink-0 bg-kb-line" />
+            <div role="separator" className="mx-1.5 my-2.5 h-px shrink-0 bg-kb-line/55" />
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-0.5 [@media(max-height:520px)]:h-44 [@media(max-height:520px)]:flex-none">
               {context}
             </div>
           </>
         )}
-        <div className="mt-auto grid shrink-0 gap-1 border-t border-kb-line pt-1.5">
+        <div className="mt-auto grid shrink-0 gap-1 pt-2">
           <div className="grid gap-0.5">
             <a
               href="/publishing"
@@ -141,7 +141,7 @@ export function Sidebar({
             >
               <Globe
                 size={15}
-                className={cn('shrink-0', active === 'blog' ? 'text-kb-primary' : 'text-kb-fg-muted')}
+                className={cn('shrink-0', active === 'blog' ? 'text-kb-fg' : 'text-kb-fg-muted')}
                 aria-hidden="true"
               />
               <span className="truncate">博客管理</span>
@@ -157,7 +157,7 @@ export function Sidebar({
             >
               <Settings
                 size={15}
-                className={cn('shrink-0', active === 'settings' ? 'text-kb-primary' : 'text-kb-fg-muted')}
+                className={cn('shrink-0', active === 'settings' ? 'text-kb-fg' : 'text-kb-fg-muted')}
                 aria-hidden="true"
               />
               <span className="truncate">设置</span>

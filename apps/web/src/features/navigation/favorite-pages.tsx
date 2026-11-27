@@ -44,7 +44,7 @@ export function FavoritePages({
               <Button
                 variant="ghost"
                 size="sm"
-                className="relative h-8 w-full justify-start gap-2 rounded-kb-menu-item bg-transparent px-2.5 text-left text-[13px] font-normal text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg aria-[current=page]:bg-kb-tint/65 aria-[current=page]:font-medium aria-[current=page]:text-kb-fg before:pointer-events-none before:absolute before:inset-y-1.5 before:left-0 before:w-[2px] before:rounded-full before:content-[''] aria-[current=page]:before:bg-kb-primary"
+                className="relative h-8 w-full justify-start gap-2 rounded-kb-menu-item bg-transparent px-2.5 text-left text-[13px] font-normal text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg aria-[current=page]:bg-kb-subtle aria-[current=page]:font-medium aria-[current=page]:text-kb-fg"
                 type="button"
                 aria-current={isCurrent ? 'page' : undefined}
                 onMouseEnter={() => {
@@ -61,7 +61,7 @@ export function FavoritePages({
               >
                 <Star
                   size={14}
-                  className={isCurrent ? 'shrink-0 text-kb-primary' : 'shrink-0 text-kb-fg-muted'}
+                  className={isCurrent ? 'shrink-0 text-kb-fg' : 'shrink-0 text-kb-fg-muted'}
                   aria-hidden="true"
                 />
                 <span className="truncate">
@@ -91,7 +91,7 @@ export function FavoriteButton({
   return (
     <div className="favorite-action relative flex shrink-0">
       <IconButton
-        className="icon-button size-8 p-0 aria-pressed:text-kb-primary max-[600px]:size-11 pointer-coarse:size-11"
+        className="icon-button size-8 p-0 aria-pressed:text-kb-accent max-[600px]:size-11 pointer-coarse:size-11"
         type="button"
         label={favorite ? '取消收藏页面' : '收藏页面'}
         icon={
@@ -113,7 +113,7 @@ export function FavoriteButton({
       />
       {navigation.favoriteError && navigation.favoriteErrorDocumentId === documentId ? (
         <span
-          className="absolute top-full right-0 z-2 w-max max-w-60 rounded-lg border border-solid border-kb-line bg-kb-surface p-2 text-xs shadow-lg"
+          className="absolute top-full right-0 z-2 w-max max-w-60 rounded-kb-card border-0 bg-kb-surface p-2.5 text-xs shadow-kb-overlay"
           role="alert"
         >
           收藏未能更新。

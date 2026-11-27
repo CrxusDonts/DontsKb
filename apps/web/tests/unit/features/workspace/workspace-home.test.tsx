@@ -162,7 +162,8 @@ describe('workspace home', () => {
     };
     mount({ captureApi, onOpenCapture });
     const quoteCard = await screen.findByRole('link', { name: /好的排版让文字自己呼吸/ });
-    expect(quoteCard).toHaveClass('border-l-kb-primary');
+    expect(quoteCard).toHaveAttribute('data-capture-kind', 'quote');
+    expect(quoteCard.querySelector('.bg-kb-accent')).not.toBeNull();
     expect(screen.getByText('3 条')).toBeVisible();
     await userEvent.click(quoteCard);
     expect(onOpenCapture).toHaveBeenCalledWith('cap-2');

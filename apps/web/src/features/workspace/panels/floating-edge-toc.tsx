@@ -114,7 +114,7 @@ export function FloatingEdgeToc({ documentId, content, editorRoot, onOpen }: Flo
               className={cn(
                 'block rounded-full transition-[width,background-color] duration-150 motion-reduce:transition-none',
                 barWidthByDepth[depth],
-                isCurrent ? 'h-[2.5px] bg-kb-primary' : 'h-[2px] bg-kb-fg/20',
+                isCurrent ? 'h-[2.5px] bg-kb-accent' : 'h-[2px] bg-kb-fg/20',
               )}
             />
           );
@@ -124,7 +124,7 @@ export function FloatingEdgeToc({ documentId, content, editorRoot, onOpen }: Flo
       {expanded && (
         <nav
           aria-label="悬浮大纲目录"
-          className="absolute right-full mr-2 max-h-[60vh] w-60 overflow-y-auto overscroll-contain rounded-kb-card border border-kb-line bg-kb-surface p-2.5 text-[13px] text-kb-fg shadow-kb-overlay motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)] dark:border-kb-line-strong [scrollbar-width:thin]"
+          className="absolute right-full mr-2 max-h-[60vh] w-60 overflow-y-auto overscroll-contain rounded-kb-card border-0 bg-kb-surface p-3 text-[13px] text-kb-fg shadow-kb-overlay motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)] [scrollbar-width:thin]"
         >
           <div className="mb-1.5 px-2 text-[11px] font-medium tracking-wide text-kb-fg-faint">目录</div>
           <ol className="m-0 grid list-none gap-0.5 p-0">
@@ -140,9 +140,13 @@ export function FloatingEdgeToc({ documentId, content, editorRoot, onOpen }: Flo
                     aria-current={isCurrent ? 'location' : undefined}
                     title={entry.title}
                     style={{ paddingLeft: `${8 + depth * 12}px` }}
-                    className="relative h-auto min-h-7 w-full min-w-0 justify-start rounded-[8px] py-1 pr-2 text-left text-[12.5px] leading-5 font-normal text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg aria-[current=location]:bg-kb-tint/65 aria-[current=location]:font-semibold aria-[current=location]:text-kb-primary before:pointer-events-none before:absolute before:top-1.5 before:bottom-1.5 before:left-1 before:w-0.5 before:rounded-full before:bg-kb-primary before:opacity-0 aria-[current=location]:before:opacity-100"
+                    className="relative h-auto min-h-7 w-full min-w-0 justify-start gap-1.5 rounded-kb-menu-item py-1 pr-2 text-left text-[12.5px] leading-5 font-normal text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg aria-[current=location]:bg-kb-subtle aria-[current=location]:font-medium aria-[current=location]:text-kb-fg"
                     onClick={() => jumpToHeading(entry.blockId)}
                   >
+                    <span
+                      aria-hidden="true"
+                      className={cn('size-1.5 shrink-0 rounded-full', isCurrent ? 'bg-kb-accent' : 'opacity-0')}
+                    />
                     <span className="min-w-0 flex-1 truncate">{entry.title}</span>
                   </Button>
                 </li>

@@ -102,9 +102,9 @@ export function PeekDocumentDialog({
         onEscapeKeyDown={event => {
           if (isImeComposing(event)) event.preventDefault();
         }}
-        className="flex h-[min(84dvh,780px)] max-h-[calc(100dvh-2rem)] max-w-[820px] flex-col gap-0 overflow-hidden rounded-kb-dialog border-kb-line dark:border-kb-line-strong bg-kb-surface p-0 shadow-kb-overlay"
+        className="flex h-[min(84dvh,780px)] max-h-[calc(100dvh-2rem)] max-w-[820px] flex-col gap-0 overflow-hidden rounded-kb-dialog border-0 bg-kb-surface p-0 shadow-kb-overlay"
       >
-        <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-kb-line bg-kb-sidebar/60 px-5">
+        <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-kb-line/55 bg-kb-sidebar/55 px-5">
           <div className="flex min-w-0 items-center gap-2 text-[12px] text-kb-fg-muted">
             <Badge tone="neutral" className="shrink-0 text-[11px]">
               就地预览
@@ -156,7 +156,7 @@ export function PeekDocumentDialog({
 
               <div
                 data-peek-meta
-                className="mt-3 mb-6 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-kb-line/70 pb-4 text-xs text-kb-fg-muted"
+                className="mt-3 mb-6 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-kb-line/50 pb-4 text-xs text-kb-fg-muted"
               >
                 {characters !== undefined && (
                   <span className="tabular-nums">{characters.toLocaleString('zh-CN')} 字</span>
