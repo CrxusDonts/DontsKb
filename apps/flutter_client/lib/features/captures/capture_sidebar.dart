@@ -171,12 +171,12 @@ class _SidebarRowState extends State<_SidebarRow> {
     final kb = context.kb;
     final enabled = widget.onTap != null;
     final bg = widget.selected
-        ? kb.tint
+        ? kb.subtle
         : _hovered && enabled
         ? kb.hover
         : Colors.transparent;
     final fg = widget.selected
-        ? kb.tintFg
+        ? kb.fg
         : enabled
         ? kb.fg
         : kb.fgFaint;
@@ -274,14 +274,11 @@ class _KindPillState extends State<_KindPill> {
     final kb = context.kb;
     final enabled = widget.onTap != null;
     final bg = widget.selected
-        ? kb.tint
+        ? kb.surface
         : _hovered && enabled
         ? kb.hover
-        : kb.surface;
-    final borderColor = widget.selected
-        ? kb.primary.withValues(alpha: 0.32)
-        : kb.line;
-    final fg = widget.selected ? kb.tintFg : kb.fgMuted;
+        : kb.surface.withValues(alpha: 0.55);
+    final fg = widget.selected ? kb.fg : kb.fgMuted;
 
     return MouseRegion(
       cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
@@ -297,11 +294,11 @@ class _KindPillState extends State<_KindPill> {
           child: AnimatedContainer(
             duration: KbMotion.fastOf(context),
             curve: KbMotion.curve,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
             decoration: BoxDecoration(
               color: bg,
               borderRadius: kb.borderRadiusMenuItem,
-              border: Border.all(color: borderColor),
+              boxShadow: widget.selected ? kb.shadowCard : null,
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,

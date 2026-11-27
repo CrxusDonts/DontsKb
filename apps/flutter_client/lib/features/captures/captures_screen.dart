@@ -2261,7 +2261,11 @@ class CapturesScreenState extends State<CapturesScreen> {
           children: [
             Expanded(child: mainColumn()),
             if (detail != null) ...[
-              VerticalDivider(width: 1, thickness: 1, color: kb.line),
+              VerticalDivider(
+                width: 1,
+                thickness: 1,
+                color: kb.line.withValues(alpha: 0.75),
+              ),
               SizedBox(
                 width: detailWidth,
                 child: _buildDetailPane(showBackButton: false),
@@ -2287,7 +2291,9 @@ class CapturesScreenState extends State<CapturesScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         decoration: BoxDecoration(
           color: kb.paper,
-          border: Border(bottom: BorderSide(color: kb.line)),
+          border: Border(
+            bottom: BorderSide(color: kb.line.withValues(alpha: 0.7)),
+          ),
         ),
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -2302,8 +2308,8 @@ class CapturesScreenState extends State<CapturesScreen> {
                 ],
                 Text(
                   viewTitle,
-                  style: kb.uiTextStyle(
-                    fontSize: 15,
+                  style: kb.serifTextStyle(
+                    fontSize: 18,
                     fontWeight: FontWeight.w600,
                     color: kb.fg,
                   ),
@@ -2488,7 +2494,7 @@ class CapturesScreenState extends State<CapturesScreen> {
       decoration: BoxDecoration(
         color: kb.surface,
         borderRadius: kb.borderRadiusControl,
-        border: Border.all(color: kb.line),
+        boxShadow: kb.shadowCard,
       ),
       alignment: Alignment.center,
       child: DropdownButtonHideUnderline(child: child),

@@ -361,8 +361,8 @@ class _WorkspaceExportDialogState extends State<WorkspaceExportDialog> {
                   child: Container(
                     decoration: BoxDecoration(
                       color: kb.paper,
-                      borderRadius: kb.borderRadiusSurface,
-                      border: Border.all(color: kb.line),
+                      borderRadius: kb.borderRadiusCard,
+                      border: Border.all(color: kb.line.withValues(alpha: 0.7)),
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: switch ((_loading, _treeFailed, visible.isEmpty)) {
@@ -394,8 +394,11 @@ class _WorkspaceExportDialogState extends State<WorkspaceExportDialog> {
                       ),
                       _ => ListView.separated(
                         itemCount: visible.length,
-                        separatorBuilder: (_, _) =>
-                            Divider(height: 1, thickness: 1, color: kb.line),
+                        separatorBuilder: (_, _) => Divider(
+                          height: 1,
+                          thickness: 1,
+                          color: kb.line.withValues(alpha: 0.65),
+                        ),
                         itemBuilder: (context, index) =>
                             _buildPageRow(context, visible[index]),
                       ),

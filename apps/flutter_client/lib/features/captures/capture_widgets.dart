@@ -42,6 +42,7 @@ class _CaptureEditorialButtonState extends State<CaptureEditorialButton> {
     final Color bg;
     final Color fg;
     final Color? border;
+    final List<BoxShadow>? shadows;
     if (widget.primary) {
       bg = !enabled
           ? kb.primary.withValues(alpha: 0.45)
@@ -50,14 +51,17 @@ class _CaptureEditorialButtonState extends State<CaptureEditorialButton> {
           : kb.primary;
       fg = kb.onPrimary;
       border = null;
+      shadows = enabled ? kb.shadowCard : null;
     } else if (widget.danger) {
       bg = _hovered && enabled ? kb.dangerTint : kb.surface;
       fg = enabled ? kb.danger : kb.danger.withValues(alpha: 0.45);
-      border = kb.danger.withValues(alpha: enabled ? 0.35 : 0.18);
+      border = kb.danger.withValues(alpha: enabled ? 0.25 : 0.14);
+      shadows = kb.shadowCard;
     } else {
       bg = _hovered && enabled ? kb.subtle : kb.surface;
       fg = enabled ? kb.fg : kb.fgFaint;
-      border = kb.line;
+      border = null;
+      shadows = kb.shadowCard;
     }
 
     return MouseRegion(
@@ -79,6 +83,7 @@ class _CaptureEditorialButtonState extends State<CaptureEditorialButton> {
               color: bg,
               borderRadius: kb.borderRadiusControl,
               border: border == null ? null : Border.all(color: border),
+              boxShadow: shadows,
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -146,15 +151,18 @@ class _CaptureTagChipState extends State<CaptureTagChip> {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final bg = widget.active
+    final bg = widget.suggested
+        ? kb.accentSoft
+        : widget.active
         ? kb.tint
         : _hovered && widget.onTap != null
         ? kb.hover
         : kb.subtle;
-    final fg = widget.active ? kb.tintFg : kb.fgMuted;
-    final borderColor = widget.active
-        ? kb.primary.withValues(alpha: 0.28)
-        : kb.line;
+    final fg = widget.suggested
+        ? kb.accentFg
+        : widget.active
+        ? kb.tintFg
+        : kb.fgMuted;
 
     return MouseRegion(
       cursor: widget.onTap != null
@@ -168,7 +176,6 @@ class _CaptureTagChipState extends State<CaptureTagChip> {
         decoration: BoxDecoration(
           color: bg,
           borderRadius: kb.borderRadiusMenuItem,
-          border: Border.all(color: borderColor),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -178,16 +185,16 @@ class _CaptureTagChipState extends State<CaptureTagChip> {
               onTap: widget.onTap,
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
-                  7,
-                  3,
-                  widget.onDelete == null ? 7 : 4,
-                  3,
+                  8,
+                  3.5,
+                  widget.onDelete == null ? 8 : 4,
+                  3.5,
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (widget.suggested) ...[
-                      Icon(LucideIcons.sparkles, size: 11, color: kb.primary),
+                      Icon(LucideIcons.sparkles, size: 11, color: kb.accent),
                       const SizedBox(width: 4),
                     ],
                     Text(
@@ -246,11 +253,10 @@ class CaptureSegmentedControl<T> extends StatelessWidget {
     return Semantics(
       label: semanticLabel,
       child: Container(
-        padding: const EdgeInsets.all(2),
+        padding: const EdgeInsets.all(2.5),
         decoration: BoxDecoration(
-          color: kb.sidebar,
+          color: kb.subtle,
           borderRadius: kb.borderRadiusControl,
-          border: Border.all(color: kb.line),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -531,12 +537,12 @@ class CaptureLoadingSkeleton extends StatelessWidget {
     final kb = context.kb;
     final columns = masonry ? (width >= 840 ? 3 : (width >= 540 ? 2 : 1)) : 1;
     Widget card(int lines) => Container(
-      margin: const EdgeInsets.only(bottom: 10),
+      margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: kb.surface,
-        borderRadius: kb.borderRadiusGroup,
-        border: Border.all(color: kb.line),
+        borderRadius: kb.borderRadiusCard,
+        boxShadow: kb.shadowCard,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

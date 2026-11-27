@@ -342,11 +342,10 @@ class _ImportDialogState extends State<_ImportDialog> {
                   if (files.isNotEmpty) ...<Widget>[
                     const SizedBox(height: 12),
                     Container(
-                      padding: const EdgeInsets.all(10),
+                      padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: kb.paper,
-                        borderRadius: kb.borderRadiusSurface,
-                        border: Border.all(color: kb.line),
+                        color: kb.subtle,
+                        borderRadius: kb.borderRadiusCard,
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,

@@ -211,7 +211,7 @@ class _BlogPreviewDialogState extends State<BlogPreviewDialog> {
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: kb.paper,
-                      border: Border.all(color: kb.line),
+                      border: Border.all(color: kb.line.withValues(alpha: 0.7)),
                     ),
                     child: Padding(
                       padding: const EdgeInsets.all(1),

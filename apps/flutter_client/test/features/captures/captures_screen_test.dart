@@ -13,8 +13,11 @@ import 'package:file_selector/file_selector.dart';
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:dontskb_client/app/workspace_shell.dart';
+import 'package:dontskb_client/features/captures/capture_card_tile.dart';
+import 'package:dontskb_client/features/captures/capture_quick_bar.dart';
 import 'package:dontskb_client/features/captures/capture_widgets.dart';
 import 'package:dontskb_client/features/captures/captures_screen.dart';
+import 'package:dontskb_client/ui/core/kb_tokens.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class FakeApi extends ApiClient {
@@ -1956,4 +1959,40 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'Scheme 2 composer and capture cards use borderless shadow surfaces',
+    (tester) async {
+      final api = FakeApi()..created = true;
+      await mount(tester, api);
+
+      final composerBox = tester.widget<AnimatedContainer>(
+        find
+            .descendant(
+              of: find.byType(CaptureQuickBar),
+              matching: find.byType(AnimatedContainer),
+            )
+            .first,
+      );
+      final composerDeco = composerBox.decoration! as BoxDecoration;
+      expect(composerDeco.color, KbTokens.light.surface);
+      expect(composerDeco.borderRadius, KbTokens.light.borderRadiusComposer);
+      expect(composerDeco.border, isNull);
+      expect(composerDeco.boxShadow, KbTokens.light.shadowComposer);
+
+      final cardBox = tester.widget<AnimatedContainer>(
+        find
+            .descendant(
+              of: find.byType(CaptureCardTile),
+              matching: find.byType(AnimatedContainer),
+            )
+            .first,
+      );
+      final cardDeco = cardBox.decoration! as BoxDecoration;
+      expect(cardDeco.color, KbTokens.light.surface);
+      expect(cardDeco.borderRadius, KbTokens.light.borderRadiusCard);
+      expect(cardDeco.border, isNull);
+      expect(cardDeco.boxShadow, KbTokens.light.shadowCard);
+    },
+  );
 }

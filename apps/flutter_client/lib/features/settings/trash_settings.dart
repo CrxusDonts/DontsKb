@@ -180,7 +180,7 @@ class _TrashSettingsState extends State<TrashSettings> {
               decoration: BoxDecoration(
                 color: kb.surface,
                 borderRadius: kb.borderRadiusGroup,
-                border: Border.all(color: kb.line),
+                boxShadow: kb.shadowCard,
               ),
               child: KbEmptyState(
                 icon: LucideIcons.trash2,

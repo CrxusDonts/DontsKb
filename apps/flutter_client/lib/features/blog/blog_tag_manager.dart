@@ -403,7 +403,7 @@ class _BlogTagManagerState extends State<BlogTagManager>
     return _wrapShad(
       context,
       SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+        padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 28),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
@@ -412,18 +412,24 @@ class _BlogTagManagerState extends State<BlogTagManager>
               children: <Widget>[
                 Text(
                   '标签管理',
-                  style: kb.uiTextStyle(
-                    fontSize: 17,
+                  style: kb.serifTextStyle(
+                    fontSize: 22,
                     fontWeight: FontWeight.w600,
+                    height: 1.3,
+                    letterSpacing: -0.2,
                     color: kb.fg,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   '标签变更只修改发布草稿；公开文章需重新发布。',
-                  style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
+                  style: kb.uiTextStyle(
+                    fontSize: 13,
+                    height: 1.5,
+                    color: kb.fgMuted,
+                  ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 20),
                 if (widget.blocked)
                   _noticeBox(
                     context,
@@ -505,7 +511,7 @@ class _BlogTagManagerState extends State<BlogTagManager>
                     decoration: BoxDecoration(
                       color: kb.surface,
                       borderRadius: kb.borderRadiusGroup,
-                      border: Border.all(color: kb.line),
+                      boxShadow: kb.shadowCard,
                     ),
                     child: const KbEmptyState(
                       icon: LucideIcons.tag,

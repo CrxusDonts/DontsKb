@@ -187,14 +187,14 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
     return ensureKbShadTheme(
       context,
       child: ColoredBox(
-        color: kb.panel,
+        color: kb.paper,
         child: Column(
           children: [
             _header(context, d, trashed: trashed, pinned: pinned),
             Expanded(
               child: ListView(
                 key: ValueKey('capture-detail-scroll-${d['id']}'),
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
                 children: [
                   _titleSection(context, d, trashed: trashed),
                   const SizedBox(height: 16),
@@ -299,8 +299,10 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
         height: kMacTitlebarHeight,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
-          color: kb.surface,
-          border: Border(bottom: BorderSide(color: kb.line)),
+          color: kb.paper,
+          border: Border(
+            bottom: BorderSide(color: kb.line.withValues(alpha: 0.7)),
+          ),
         ),
         child: Row(
           children: [
@@ -447,10 +449,11 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                     Expanded(
                       child: SelectableText(
                         display,
-                        style: kb.uiTextStyle(
-                          fontSize: 16,
+                        style: kb.serifTextStyle(
+                          fontSize: 19,
                           fontWeight: FontWeight.w600,
-                          height: 1.45,
+                          height: 1.4,
+                          letterSpacing: -0.15,
                           color: kb.fg,
                         ),
                       ),
@@ -538,11 +541,11 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
     );
     if (!isQuote) return content;
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
-        color: kb.subtle.withValues(alpha: 0.55),
-        borderRadius: kb.borderRadiusControl,
-        border: Border(left: BorderSide(color: kb.primary, width: 3)),
+        color: kb.subtle.withValues(alpha: 0.65),
+        borderRadius: kb.borderRadiusCard,
+        border: Border(left: BorderSide(color: kb.accent, width: 2.5)),
       ),
       child: content,
     );
@@ -551,11 +554,11 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
   Widget _markdownReader(BuildContext context, String markdown) {
     final kb = context.kb;
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: kb.surface,
-        borderRadius: kb.borderRadiusGroup,
-        border: Border.all(color: kb.line),
+        borderRadius: kb.borderRadiusCard,
+        boxShadow: kb.shadowCard,
       ),
       child: SelectionArea(
         child: GptMarkdownTheme(
@@ -671,11 +674,11 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
   Widget _sourceBar(BuildContext context, Uri? source, String? rawSourceUrl) {
     final kb = context.kb;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
         color: kb.surface,
-        borderRadius: kb.borderRadiusControl,
-        border: Border.all(color: kb.line),
+        borderRadius: kb.borderRadiusCard,
+        boxShadow: kb.shadowCard,
       ),
       child: Row(
         children: [
@@ -724,8 +727,8 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
     return Container(
       decoration: BoxDecoration(
         color: kb.surface,
-        borderRadius: kb.borderRadiusGroup,
-        border: Border.all(color: kb.line),
+        borderRadius: kb.borderRadiusCard,
+        boxShadow: kb.shadowCard,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -808,7 +811,11 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
               ),
             ),
           if (showSnapshot && showEnrichment)
-            Divider(height: 1, thickness: 1, color: kb.line),
+            Divider(
+              height: 1,
+              thickness: 1,
+              color: kb.line.withValues(alpha: 0.7),
+            ),
           if (showEnrichment)
             Padding(
               padding: const EdgeInsets.all(14),
@@ -817,7 +824,13 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                 children: [
                   Row(
                     children: [
-                      Icon(LucideIcons.sparkles, size: 14, color: kb.primary),
+                      Icon(
+                        LucideIcons.sparkles,
+                        size: 14,
+                        color: enrichment?['status'] == 'pending'
+                            ? kb.accent
+                            : kb.primary,
+                      ),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
@@ -1038,11 +1051,11 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
         ],
         if (!trashed)
           Container(
-            padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
+            padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
             decoration: BoxDecoration(
               color: kb.surface,
-              borderRadius: kb.borderRadiusControl,
-              border: Border.all(color: kb.control),
+              borderRadius: kb.borderRadiusCard,
+              boxShadow: kb.shadowCard,
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
@@ -1118,7 +1131,7 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                   width: 7,
                   height: 7,
                   decoration: BoxDecoration(
-                    color: kb.primary.withValues(alpha: 0.7),
+                    color: kb.accent,
                     shape: BoxShape.circle,
                   ),
                 ),
@@ -1138,11 +1151,11 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
             child: Padding(
               padding: EdgeInsets.only(bottom: isLast ? 0 : 12),
               child: Container(
-                padding: const EdgeInsets.fromLTRB(12, 9, 8, 9),
+                padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
                 decoration: BoxDecoration(
                   color: kb.surface,
                   borderRadius: kb.borderRadiusCard,
-                  border: Border.all(color: kb.line),
+                  boxShadow: kb.shadowCard,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1225,8 +1238,8 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: kb.surface,
-        border: Border(top: BorderSide(color: kb.line)),
+        color: kb.paper,
+        border: Border(top: BorderSide(color: kb.line.withValues(alpha: 0.7))),
       ),
       child: trashed
           ? Row(
@@ -1415,10 +1428,10 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
         Container(
           decoration: BoxDecoration(
             color: kb.surface,
-            border: Border.all(color: kb.line),
             borderRadius: kb.borderRadiusSurface,
+            boxShadow: kb.shadowCard,
           ),
-          padding: const EdgeInsets.all(8),
+          padding: const EdgeInsets.all(10),
           child: Column(
             children: [
               _assetView(context, image, '$title · 第 ${index + 1} 张图片'),

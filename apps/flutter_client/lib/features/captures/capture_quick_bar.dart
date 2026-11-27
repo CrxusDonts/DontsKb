@@ -11,9 +11,10 @@ import 'capture_models.dart';
 import 'capture_repository.dart';
 import 'capture_widgets.dart';
 
-/// Full-width Warm Editorial quick capture composer card (14px radius, solid
-/// `kb.surface`, focus ring `kb.ring`, auto-growing input up to 132px, inline
-/// image thumbnail strip, extracted `#tag` chips, and bottom action bar).
+/// Full-width Light Editorial Paper quick capture composer card (`radiusComposer`,
+/// borderless pure-white `kb.surface`, diffused `kb.shadowComposer`, focus ring
+/// `kb.ring`, auto-growing input up to 132px, inline image thumbnail strip,
+/// extracted `#tag` chips, and bottom action bar with ink-black primary save).
 class CaptureQuickBar extends StatefulWidget {
   const CaptureQuickBar({
     super.key,
@@ -112,8 +113,7 @@ class _CaptureQuickBarState extends State<CaptureQuickBar> {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final borderColor = widget.dragging || _hasFocus ? kb.primary : kb.line;
-    final bgColor = widget.dragging ? kb.tint : kb.surface;
+    final bgColor = widget.dragging ? kb.subtle : kb.surface;
     final assignedLower = widget.tags.map((t) => t.toLowerCase()).toSet();
     final pickableTags = widget.availableTags
         .where((item) => !assignedLower.contains(item.name.toLowerCase()))
@@ -121,7 +121,7 @@ class _CaptureQuickBarState extends State<CaptureQuickBar> {
         .toList();
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
       child: DropTarget(
         enable: widget.dropEnabled && !_locked,
         onDragEntered: (_) => widget.onDragChanged(true),
@@ -132,15 +132,14 @@ class _CaptureQuickBarState extends State<CaptureQuickBar> {
           curve: KbMotion.curve,
           decoration: BoxDecoration(
             color: bgColor,
-            borderRadius: kb.borderRadiusGroup,
-            border: Border.all(color: borderColor),
+            borderRadius: kb.borderRadiusComposer,
             boxShadow: [
-              ...kb.shadowCard,
+              ...kb.shadowComposer,
               if (_hasFocus || widget.dragging)
-                BoxShadow(color: kb.ring, blurRadius: 0, spreadRadius: 2.5),
+                BoxShadow(color: kb.ring, blurRadius: 0, spreadRadius: 2),
             ],
           ),
-          padding: const EdgeInsets.fromLTRB(14, 10, 12, 8),
+          padding: const EdgeInsets.fromLTRB(18, 14, 16, 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -279,10 +278,12 @@ class _CaptureQuickBarState extends State<CaptureQuickBar> {
                 padding: const EdgeInsets.only(top: 6),
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    border: Border(top: BorderSide(color: kb.line)),
+                    border: Border(
+                      top: BorderSide(color: kb.line.withValues(alpha: 0.65)),
+                    ),
                   ),
                   child: Padding(
-                    padding: const EdgeInsets.only(top: 6),
+                    padding: const EdgeInsets.only(top: 8),
                     child: LayoutBuilder(
                       builder: (context, constraints) {
                         final showShortcutHint = constraints.maxWidth >= 460;
@@ -450,7 +451,6 @@ class _CaptureQuickBarState extends State<CaptureQuickBar> {
       decoration: BoxDecoration(
         color: kb.subtle,
         borderRadius: kb.borderRadiusCard,
-        border: Border.all(color: kb.line),
       ),
       clipBehavior: Clip.antiAlias,
       child: Stack(

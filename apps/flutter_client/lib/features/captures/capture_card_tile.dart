@@ -110,19 +110,24 @@ class _CaptureCardTileState extends State<CaptureCardTile> {
     final bg = widget.opened
         ? kb.tint
         : widget.multiSelected
-        ? kb.tint.withValues(alpha: 0.55)
+        ? kb.tint.withValues(alpha: 0.65)
         : kb.surface;
-    final borderColor = widget.opened || widget.multiSelected
-        ? kb.primary.withValues(alpha: 0.45)
-        : _hovered
-        ? kb.lineStrong
-        : kb.line;
+    final pending = captureIsPending(item);
+    final shadows = <BoxShadow>[
+      ...(_hovered || widget.opened ? kb.shadowSurface : kb.shadowCard),
+      if (widget.opened || widget.multiSelected)
+        BoxShadow(
+          color: kb.primary.withValues(alpha: 0.35),
+          blurRadius: 0,
+          spreadRadius: 1.5,
+        ),
+    ];
 
     final showSelectToggle =
         _hovered || widget.selectionMode || widget.multiSelected;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 12),
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hovered = true),
@@ -132,16 +137,15 @@ class _CaptureCardTileState extends State<CaptureCardTile> {
           curve: KbMotion.curve,
           decoration: BoxDecoration(
             color: bg,
-            borderRadius: kb.borderRadiusGroup,
-            border: Border.all(color: borderColor),
-            boxShadow: kb.shadowCard,
+            borderRadius: kb.borderRadiusCard,
+            boxShadow: shadows,
           ),
           clipBehavior: Clip.antiAlias,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: widget.onTap,
             child: Padding(
-              padding: const EdgeInsets.all(15),
+              padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -161,6 +165,7 @@ class _CaptureCardTileState extends State<CaptureCardTile> {
                     site: site,
                     source: source,
                     pinned: pinned,
+                    pending: pending,
                     archived: archived,
                     trashed: trashed,
                     showSelectToggle: showSelectToggle,
@@ -306,6 +311,7 @@ class _CaptureCardTileState extends State<CaptureCardTile> {
     required String? site,
     required Uri? source,
     required bool pinned,
+    required bool pending,
     required bool archived,
     required bool trashed,
     required bool showSelectToggle,
@@ -416,6 +422,18 @@ class _CaptureCardTileState extends State<CaptureCardTile> {
             color: kb.fgMuted,
             onTap: () => widget.onOpenLink(source),
           ),
+        if (pending && !_hovered)
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(
+                color: kb.accent,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
         if (pinned && !_hovered)
           Padding(
             padding: const EdgeInsets.only(right: 4),
@@ -430,8 +448,8 @@ class _CaptureCardTileState extends State<CaptureCardTile> {
           color: kb.surface,
           surfaceTintColor: Colors.transparent,
           shape: RoundedRectangleBorder(
-            borderRadius: kb.borderRadiusCard,
-            side: BorderSide(color: kb.lineStrong),
+            borderRadius: kb.borderRadiusSurface,
+            side: BorderSide(color: kb.line.withValues(alpha: 0.7)),
           ),
           icon: Icon(LucideIcons.ellipsis, size: 16, color: kb.fgMuted),
           onSelected: widget.onAction,
@@ -557,9 +575,9 @@ class _CaptureCardTileState extends State<CaptureCardTile> {
     if (kind == 'quote') {
       return Container(
         decoration: BoxDecoration(
-          border: Border(left: BorderSide(color: kb.primary, width: 3)),
+          border: Border(left: BorderSide(color: kb.accent, width: 2.5)),
         ),
-        padding: const EdgeInsets.only(left: 11),
+        padding: const EdgeInsets.only(left: 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -568,7 +586,7 @@ class _CaptureCardTileState extends State<CaptureCardTile> {
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
               style: kb.serifTextStyle(
-                fontSize: 14.5,
+                fontSize: 15,
                 fontWeight: FontWeight.w500,
                 height: 1.65,
                 color: kb.fg,
@@ -608,7 +626,6 @@ class _CaptureCardTileState extends State<CaptureCardTile> {
                 decoration: BoxDecoration(
                   color: kb.subtle,
                   borderRadius: kb.borderRadiusControl,
-                  border: Border.all(color: kb.line),
                 ),
                 alignment: Alignment.center,
                 child: badgeLetter.isNotEmpty
@@ -631,8 +648,8 @@ class _CaptureCardTileState extends State<CaptureCardTile> {
                       title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: kb.uiTextStyle(
-                        fontSize: 14,
+                      style: kb.serifTextStyle(
+                        fontSize: 15,
                         fontWeight: FontWeight.w600,
                         height: 1.4,
                         color: kb.fg,
@@ -679,10 +696,10 @@ class _CaptureCardTileState extends State<CaptureCardTile> {
           title,
           maxLines: kind == 'note' ? 3 : 2,
           overflow: TextOverflow.ellipsis,
-          style: kb.uiTextStyle(
-            fontSize: 14,
+          style: kb.serifTextStyle(
+            fontSize: 15,
             fontWeight: FontWeight.w600,
-            height: 1.45,
+            height: 1.42,
             color: kb.fg,
           ),
         ),

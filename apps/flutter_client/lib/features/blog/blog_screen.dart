@@ -1402,9 +1402,11 @@ class BlogScreenState extends State<BlogScreen> {
         height: kMacTitlebarHeight,
         decoration: BoxDecoration(
           color: kb.paper,
-          border: Border(bottom: BorderSide(color: kb.line)),
+          border: Border(
+            bottom: BorderSide(color: kb.line.withValues(alpha: 0.7)),
+          ),
         ),
-        padding: EdgeInsets.fromLTRB(sidebarCollapsed ? 16 : 28, 0, 28, 0),
+        padding: EdgeInsets.fromLTRB(sidebarCollapsed ? 16 : 36, 0, 36, 0),
         child: Row(
           children: <Widget>[
             if (sidebarCollapsed) ...<Widget>[
@@ -1413,8 +1415,8 @@ class BlogScreenState extends State<BlogScreen> {
             ],
             Text(
               '博客管理',
-              style: kb.uiTextStyle(
-                fontSize: 14,
+              style: kb.serifTextStyle(
+                fontSize: 18,
                 fontWeight: FontWeight.w600,
                 color: kb.fg,
               ),
@@ -1442,9 +1444,11 @@ class BlogScreenState extends State<BlogScreen> {
     return Container(
       decoration: BoxDecoration(
         color: kb.paper,
-        border: Border(bottom: BorderSide(color: kb.line)),
+        border: Border(
+          bottom: BorderSide(color: kb.line.withValues(alpha: 0.7)),
+        ),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 28),
+      padding: const EdgeInsets.symmetric(horizontal: 36),
       child: Row(
         children: <Widget>[
           for (final (index, label, keyName) in tabs)
@@ -1536,7 +1540,7 @@ class BlogScreenState extends State<BlogScreen> {
     return Container(
       decoration: BoxDecoration(
         color: kb.surface,
-        border: Border(top: BorderSide(color: kb.line)),
+        border: Border(top: BorderSide(color: kb.line.withValues(alpha: 0.7))),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 10),
       child: Center(
@@ -1595,13 +1599,33 @@ class BlogScreenState extends State<BlogScreen> {
       children: <Widget>[
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+            padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 28),
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 640),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
+                    Text(
+                      '站点资料',
+                      style: kb.serifTextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w600,
+                        height: 1.3,
+                        letterSpacing: -0.2,
+                        color: kb.fg,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '配置公开博客的名称、个人简介与关于页，确认预览后即可上线。',
+                      style: kb.uiTextStyle(
+                        fontSize: 13,
+                        height: 1.5,
+                        color: kb.fgMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
                     SettingsGroup(
                       title: '发布状态',
                       children: <Widget>[
@@ -2054,13 +2078,33 @@ class BlogScreenState extends State<BlogScreen> {
       children: <Widget>[
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+            padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 28),
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 760),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
+                    Text(
+                      '文章管理',
+                      style: kb.serifTextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w600,
+                        height: 1.3,
+                        letterSpacing: -0.2,
+                        color: kb.fg,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '筛选文章状态与标题，管理每篇文章的公开信息与附件下载权限。',
+                      style: kb.uiTextStyle(
+                        fontSize: 13,
+                        height: 1.5,
+                        color: kb.fgMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
                     _postFilters(context),
                     const SizedBox(height: 14),
                     if (_postsError case final issue?)
@@ -2123,7 +2167,7 @@ class BlogScreenState extends State<BlogScreen> {
                         decoration: BoxDecoration(
                           color: kb.surface,
                           borderRadius: kb.borderRadiusGroup,
-                          border: Border.all(color: kb.line),
+                          boxShadow: kb.shadowCard,
                         ),
                         child: const KbEmptyState(
                           icon: LucideIcons.fileText,
@@ -2193,7 +2237,7 @@ class BlogScreenState extends State<BlogScreen> {
                         decoration: BoxDecoration(
                           color: kb.surface,
                           borderRadius: kb.borderRadiusGroup,
-                          border: Border.all(color: kb.line),
+                          boxShadow: kb.shadowCard,
                         ),
                         child: const KbEmptyState(
                           icon: LucideIcons.bookOpen,
@@ -2273,8 +2317,8 @@ class BlogScreenState extends State<BlogScreen> {
         children: <Widget>[
           Text(
             '发布资料',
-            style: kb.uiTextStyle(
-              fontSize: 16,
+            style: kb.serifTextStyle(
+              fontSize: 20,
               fontWeight: FontWeight.w600,
               color: kb.fg,
             ),
@@ -2383,15 +2427,12 @@ class BlogScreenState extends State<BlogScreen> {
                       for (final tag in postTags)
                         Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
+                            horizontal: 9,
                             vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: kb.tint,
+                            color: kb.subtle,
                             borderRadius: kb.borderRadiusMenuItem,
-                            border: Border.all(
-                              color: kb.primary.withValues(alpha: 0.25),
-                            ),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -2401,7 +2442,7 @@ class BlogScreenState extends State<BlogScreen> {
                                 style: kb.uiTextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w500,
-                                  color: kb.tintFg,
+                                  color: kb.fg,
                                 ),
                               ),
                               if (editable) ...<Widget>[
@@ -2416,7 +2457,7 @@ class BlogScreenState extends State<BlogScreen> {
                                     child: Icon(
                                       LucideIcons.x,
                                       size: 12,
-                                      color: kb.tintFg,
+                                      color: kb.fgMuted,
                                     ),
                                   ),
                                 ),
@@ -2652,7 +2693,7 @@ class _UnderlineTabState extends State<_UnderlineTab> {
   Widget build(BuildContext context) {
     final kb = context.kb;
     final fg = widget.selected
-        ? kb.primary
+        ? kb.fg
         : _hovered
         ? kb.fg
         : kb.fgMuted;
@@ -2673,7 +2714,7 @@ class _UnderlineTabState extends State<_UnderlineTab> {
             decoration: BoxDecoration(
               border: Border(
                 bottom: BorderSide(
-                  color: widget.selected ? kb.primary : Colors.transparent,
+                  color: widget.selected ? kb.accent : Colors.transparent,
                   width: 2,
                 ),
               ),
