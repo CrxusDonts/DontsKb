@@ -78,7 +78,7 @@ export function CaptureDetailHeader({
   onClose: () => void;
 }) {
   return (
-    <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-kb-line bg-kb-panel px-3 sm:gap-3 sm:px-4">
+    <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-kb-line/70 bg-kb-paper px-3 sm:gap-3 sm:px-4">
       <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
         {detail && <Badge tone="neutral">{captureKindLabels[detail.kind]}</Badge>}
         {items.length > 1 && onSelectId && (

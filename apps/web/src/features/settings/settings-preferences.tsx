@@ -27,18 +27,18 @@ function ThemeThumbnail({ mode }: { mode: ThemePreference }) {
     return (
       <div
         aria-hidden="true"
-        className="relative grid h-[74px] w-full grid-cols-[28%_1fr] overflow-hidden rounded-kb-control border border-solid border-[#E7E1D9] bg-[#FAF8F5] p-1.5"
+        className="relative grid h-[74px] w-full grid-cols-[28%_1fr] overflow-hidden rounded-kb-control border border-solid border-[#EBE8E1] bg-[#FCFAF6] p-1.5"
       >
-        <div className="flex flex-col gap-1 rounded-[5px] bg-[#F3EFEA] p-1.5">
-          <div className="h-1.5 w-4/5 rounded-full bg-[#B84A39]/35" />
-          <div className="h-1 w-3/5 rounded-full bg-[#D6CEC3]" />
-          <div className="h-1 w-4/5 rounded-full bg-[#E7E1D9]" />
+        <div className="flex flex-col gap-1 rounded-[5px] bg-[#F5F3EE] p-1.5">
+          <div className="h-1.5 w-4/5 rounded-full bg-[#C4573A]/40" />
+          <div className="h-1 w-3/5 rounded-full bg-[#DDD8CE]" />
+          <div className="h-1 w-4/5 rounded-full bg-[#EBE8E1]" />
         </div>
         <div className="flex flex-col gap-1.5 px-2 py-1.5">
-          <div className="h-2 w-1/2 rounded-full bg-[#1E1C1A]/80" />
-          <div className="h-1 w-full rounded-full bg-[#D6CEC3]" />
-          <div className="h-1 w-5/6 rounded-full bg-[#E7E1D9]" />
-          <div className="mt-auto h-1.5 w-1/3 rounded-full bg-[#B84A39]" />
+          <div className="h-2 w-1/2 rounded-full bg-[#1A1918]/85" />
+          <div className="h-1 w-full rounded-full bg-[#DDD8CE]" />
+          <div className="h-1 w-5/6 rounded-full bg-[#EBE8E1]" />
+          <div className="mt-auto h-1.5 w-1/3 rounded-full bg-[#C4573A]" />
         </div>
       </div>
     );
@@ -47,18 +47,18 @@ function ThemeThumbnail({ mode }: { mode: ThemePreference }) {
     return (
       <div
         aria-hidden="true"
-        className="relative grid h-[74px] w-full grid-cols-[28%_1fr] overflow-hidden rounded-kb-control border border-solid border-[#2B2723] bg-[#191715] p-1.5"
+        className="relative grid h-[74px] w-full grid-cols-[28%_1fr] overflow-hidden rounded-kb-control border border-solid border-[#262421] bg-[#141312] p-1.5"
       >
-        <div className="flex flex-col gap-1 rounded-[5px] bg-[#141210] p-1.5">
-          <div className="h-1.5 w-4/5 rounded-full bg-[#D46A55]/45" />
-          <div className="h-1 w-3/5 rounded-full bg-[#3C3630]" />
-          <div className="h-1 w-4/5 rounded-full bg-[#2B2723]" />
+        <div className="flex flex-col gap-1 rounded-[5px] bg-[#100F0E] p-1.5">
+          <div className="h-1.5 w-4/5 rounded-full bg-[#DF7358]/45" />
+          <div className="h-1 w-3/5 rounded-full bg-[#36332E]" />
+          <div className="h-1 w-4/5 rounded-full bg-[#262421]" />
         </div>
         <div className="flex flex-col gap-1.5 px-2 py-1.5">
-          <div className="h-2 w-1/2 rounded-full bg-[#EAE4DC]/85" />
-          <div className="h-1 w-full rounded-full bg-[#3C3630]" />
-          <div className="h-1 w-5/6 rounded-full bg-[#2B2723]" />
-          <div className="mt-auto h-1.5 w-1/3 rounded-full bg-[#D46A55]" />
+          <div className="h-2 w-1/2 rounded-full bg-[#F2EFEA]/85" />
+          <div className="h-1 w-full rounded-full bg-[#36332E]" />
+          <div className="h-1 w-5/6 rounded-full bg-[#262421]" />
+          <div className="mt-auto h-1.5 w-1/3 rounded-full bg-[#DF7358]" />
         </div>
       </div>
     );
@@ -68,15 +68,15 @@ function ThemeThumbnail({ mode }: { mode: ThemePreference }) {
       aria-hidden="true"
       className="relative grid h-[74px] w-full grid-cols-2 overflow-hidden rounded-kb-control border border-solid border-kb-line"
     >
-      <div className="flex flex-col gap-1.5 bg-[#FAF8F5] p-2.5">
-        <div className="h-2 w-3/4 rounded-full bg-[#1E1C1A]/80" />
-        <div className="h-1 w-full rounded-full bg-[#D6CEC3]" />
-        <div className="mt-auto h-1.5 w-1/2 rounded-full bg-[#B84A39]" />
+      <div className="flex flex-col gap-1.5 bg-[#FCFAF6] p-2.5">
+        <div className="h-2 w-3/4 rounded-full bg-[#1A1918]/85" />
+        <div className="h-1 w-full rounded-full bg-[#DDD8CE]" />
+        <div className="mt-auto h-1.5 w-1/2 rounded-full bg-[#C4573A]" />
       </div>
-      <div className="flex flex-col gap-1.5 border-0 border-l border-solid border-[#3C3630]/60 bg-[#191715] p-2.5">
-        <div className="h-2 w-3/4 rounded-full bg-[#EAE4DC]/85" />
-        <div className="h-1 w-full rounded-full bg-[#3C3630]" />
-        <div className="mt-auto h-1.5 w-1/2 rounded-full bg-[#D46A55]" />
+      <div className="flex flex-col gap-1.5 border-0 border-l border-solid border-[#36332E]/60 bg-[#141312] p-2.5">
+        <div className="h-2 w-3/4 rounded-full bg-[#F2EFEA]/85" />
+        <div className="h-1 w-full rounded-full bg-[#36332E]" />
+        <div className="mt-auto h-1.5 w-1/2 rounded-full bg-[#DF7358]" />
       </div>
     </div>
   );
@@ -138,11 +138,11 @@ export function SettingsPreferences() {
                   onClick={() => setTheme(option.value)}
                   onKeyDown={event => handleThemeKeyDown(index, event)}
                   className={cn(
-                    'group flex min-h-11 cursor-pointer flex-col gap-2.5 rounded-kb-surface border border-solid p-2.5 text-left transition-colors outline-none',
+                    'group flex min-h-11 cursor-pointer flex-col gap-2.5 rounded-[14px] border-0 p-2.5 text-left transition-all outline-none',
                     'focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:cursor-not-allowed',
                     selected
-                      ? 'border-kb-primary bg-kb-tint ring-1 ring-kb-primary/25'
-                      : 'border-kb-line bg-kb-surface hover:border-kb-line-strong hover:bg-kb-panel',
+                      ? 'bg-kb-surface shadow-kb-surface ring-2 ring-kb-primary'
+                      : 'bg-kb-subtle/55 hover:bg-kb-subtle',
                   )}
                 >
                   <ThemeThumbnail mode={option.value} />
@@ -217,14 +217,14 @@ export function SettingsPreferences() {
               />
             }
           />
-          <div className="border-0 bg-kb-panel px-4 py-3.5" aria-label="排版效果预览">
+          <div className="border-0 bg-kb-subtle/40 px-4.5 py-4" aria-label="排版效果预览">
             <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11.5px] font-medium text-kb-fg-muted">实时阅读预览</span>
               <Badge tone="neutral">
                 {font === 'serif' ? '衬线' : '无衬线'} · {width === 'wide' ? '宽栏阅读' : '标准宽度'}
               </Badge>
             </div>
-            <div className="rounded-kb-card border border-solid border-kb-line bg-kb-paper p-4">
+            <div className="rounded-[12px] border-0 bg-kb-paper p-4 shadow-kb-card">
               <div
                 className={cn(
                   'mx-auto transition-[max-width] duration-150',
@@ -244,10 +244,8 @@ export function SettingsPreferences() {
 
       <div
         className={cn(
-          'mb-4 flex flex-wrap items-center gap-2 rounded-kb-card border border-solid px-3.5 py-2 text-[12px] leading-relaxed',
-          account?.error
-            ? 'border-kb-danger/35 bg-kb-danger-tint text-kb-danger'
-            : 'border-kb-line bg-kb-surface text-kb-fg-muted',
+          'mb-4 flex flex-wrap items-center gap-2 rounded-[12px] border-0 px-4 py-2.5 text-[12px] leading-relaxed shadow-kb-card',
+          account?.error ? 'bg-kb-danger-tint text-kb-danger' : 'bg-kb-surface text-kb-fg-muted',
         )}
         role={account?.error ? 'alert' : 'status'}
         aria-label="账号偏好保存状态"

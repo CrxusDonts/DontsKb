@@ -334,7 +334,7 @@ export function ExportDialog({
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="text-xs font-medium text-kb-fg-faint">Markdown 交换格式</div>
-            <DialogTitle>导出 Markdown 与附件</DialogTitle>
+            <DialogTitle className="font-kb-serif text-[20px]">导出 Markdown 与附件</DialogTitle>
           </div>
         </div>
         <p>选择要打包的页面。归档只包含所选范围引用的附件，最多 100 个页面，最终 ZIP 不超过 20 MiB。</p>
@@ -349,7 +349,7 @@ export function ExportDialog({
             placeholder="按标题或路径搜索"
           />
         </label>
-        <label className="my-4 flex min-h-11 cursor-pointer items-start gap-3 rounded-kb-card border border-kb-line bg-kb-panel p-3.5 [&>[role=checkbox]]:mt-1 [&>[role=checkbox]]:size-4 [&>[role=checkbox]]:shrink-0 [&>[role=checkbox]]:accent-[var(--kb-primary)] [&>span]:grid [&>span]:min-w-0 [&>span]:gap-1 [&_strong]:text-sm [&_small]:text-xs [&_small]:leading-5 [&_small]:text-kb-fg-muted">
+        <label className="my-4 flex min-h-11 cursor-pointer items-start gap-3 rounded-[14px] border-0 bg-kb-subtle/60 p-3.5 [&>[role=checkbox]]:mt-1 [&>[role=checkbox]]:size-4 [&>[role=checkbox]]:shrink-0 [&>[role=checkbox]]:accent-[var(--kb-primary)] [&>span]:grid [&>span]:min-w-0 [&>span]:gap-1 [&_strong]:text-sm [&_small]:text-xs [&_small]:leading-5 [&_small]:text-kb-fg-muted">
           <Checkbox
             aria-label="包含子页面"
             checked={includeDescendants}
@@ -368,7 +368,7 @@ export function ExportDialog({
           已选择 {selected.size} 个页面，将导出 {effective.size} 个页面
         </p>
         <div
-          className="max-h-[36dvh] min-h-28 overflow-y-auto rounded-kb-card border border-kb-line bg-kb-paper p-2 [&>p]:px-2 [&>p]:text-sm [&>p]:leading-6 [&>p]:text-kb-fg-muted"
+          className="max-h-[36dvh] min-h-28 overflow-y-auto rounded-[14px] border-0 bg-kb-paper p-2 shadow-kb-card [&>p]:px-2 [&>p]:text-sm [&>p]:leading-6 [&>p]:text-kb-fg-muted"
           role="group"
           aria-label="可导出页面"
         >
@@ -453,7 +453,7 @@ export function ExportDialog({
             </Button>
           </div>
         )}
-        <div className="sticky -bottom-6 -mx-6 -mb-6 mt-6 flex flex-wrap justify-end gap-2 border-t border-kb-line bg-kb-surface px-6 py-4 max-sm:-bottom-5 max-sm:-mx-5 max-sm:-mb-5 max-sm:px-5">
+        <div className="sticky -bottom-6 -mx-6 -mb-6 mt-6 flex flex-wrap justify-end gap-2 border-t border-kb-line/70 bg-kb-surface px-6 py-4 max-sm:-bottom-5 max-sm:-mx-5 max-sm:-mb-5 max-sm:px-5">
           <Button type="button" variant="ghost" onClick={close}>
             取消
           </Button>

@@ -225,8 +225,8 @@ export function CaptureInbox({
     const Icon = empty.icon;
     const hasSubFilter = Boolean(filters.q || filters.kind || filters.tag);
     return (
-      <div className="mx-auto flex max-w-md flex-col items-center justify-center gap-3 rounded-kb-surface border border-dashed border-kb-line bg-kb-panel px-6 py-14 text-center">
-        <div className="grid size-10 place-items-center rounded-kb-control bg-kb-tint text-kb-tint-fg">
+      <div className="mx-auto flex max-w-md flex-col items-center justify-center gap-3 rounded-[16px] border-0 bg-kb-surface px-6 py-14 text-center shadow-kb-card">
+        <div className="grid size-10 place-items-center rounded-kb-control bg-kb-subtle text-kb-fg-muted">
           <Icon size={18} aria-hidden />
         </div>
         <h3 className="m-0 font-kb-serif text-[16px] font-semibold text-kb-fg">{empty.title}</h3>

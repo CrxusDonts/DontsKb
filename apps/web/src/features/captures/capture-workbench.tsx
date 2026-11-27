@@ -463,7 +463,7 @@ export function CaptureWorkbench({
                       clearSearch();
                     }
                   }}
-                  className="h-[34px] border-kb-line bg-kb-sidebar pr-8 pl-8.5 text-[13px] focus-visible:bg-kb-surface"
+                  className="h-[36px] rounded-kb-control border-0 bg-kb-surface pr-8 pl-8.5 text-[13px] shadow-kb-card focus-visible:bg-kb-surface"
                 />
                 {searchInput && (
                   <IconButton
@@ -504,11 +504,11 @@ export function CaptureWorkbench({
                   <Button
                     key={view}
                     size="sm"
-                    variant={filterState.view === view ? 'secondary' : 'ghost'}
+                    variant={filterState.view === view ? 'primary' : 'ghost'}
                     className={
                       filterState.view === view
-                        ? 'border-kb-primary/30 bg-kb-tint text-kb-tint-fg hover:bg-kb-tint'
-                        : undefined
+                        ? 'rounded-full border-0 bg-kb-primary text-kb-on-primary shadow-xs hover:bg-kb-primary-hover'
+                        : 'rounded-full text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg'
                     }
                     onClick={() => applyFilters({ view, ...(filters.q ? { q: filters.q } : {}) })}
                   >
@@ -520,11 +520,11 @@ export function CaptureWorkbench({
                   <Button
                     key={kind}
                     size="sm"
-                    variant={filterState.kind === kind ? 'secondary' : 'ghost'}
+                    variant={filterState.kind === kind ? 'primary' : 'ghost'}
                     className={
                       filterState.kind === kind
-                        ? 'border-kb-primary/30 bg-kb-tint text-kb-tint-fg hover:bg-kb-tint'
-                        : undefined
+                        ? 'rounded-full border-0 bg-kb-primary text-kb-on-primary shadow-xs hover:bg-kb-primary-hover'
+                        : 'rounded-full text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg'
                     }
                     onClick={() => {
                       const next = { ...filters };
@@ -551,7 +551,7 @@ export function CaptureWorkbench({
                       delete next.kind;
                       applyFilters(next);
                     }}
-                    className="inline-flex h-6 cursor-pointer appearance-none items-center gap-1 rounded-kb-menu-item border border-solid border-kb-line bg-kb-surface px-2 text-[11.5px] text-kb-fg hover:border-kb-line-strong"
+                    className="inline-flex h-6 cursor-pointer appearance-none items-center gap-1 rounded-full border-0 bg-kb-primary px-2.5 text-[11.5px] font-medium text-kb-on-primary shadow-xs hover:bg-kb-primary-hover"
                   >
                     <span>类型：{captureKindNames[filters.kind]}</span>
                     <X size={11} aria-hidden />
@@ -565,7 +565,7 @@ export function CaptureWorkbench({
                       delete next.tag;
                       applyFilters(next);
                     }}
-                    className="inline-flex h-6 cursor-pointer appearance-none items-center gap-1 rounded-kb-menu-item border border-solid border-kb-primary/25 bg-kb-tint px-2 text-[11.5px] text-kb-tint-fg"
+                    className="inline-flex h-6 cursor-pointer appearance-none items-center gap-1 rounded-full border-0 bg-kb-primary px-2.5 text-[11.5px] font-medium text-kb-on-primary shadow-xs hover:bg-kb-primary-hover"
                   >
                     <span>#{filters.tag}</span>
                     <X size={11} aria-hidden />

@@ -97,13 +97,13 @@ export function CaptureSidebar({
                 aria-current={selectedView ? 'page' : undefined}
                 disabled={controller?.frozen}
                 onClick={() => applyFilter({ view: item.view, ...(filters.q ? { q: filters.q } : {}) })}
-                className={`relative flex min-h-[30px] w-full cursor-pointer appearance-none items-center gap-2 rounded-kb-menu-item border-0 px-2.5 py-1 text-left text-[13px] transition-colors ${
+                className={`relative flex min-h-[32px] w-full cursor-pointer appearance-none items-center gap-2 rounded-kb-control border-0 px-2.5 py-1 text-left text-[13px] transition-all ${
                   selectedView
-                    ? 'bg-kb-primary/9 font-medium text-kb-fg before:absolute before:inset-y-1.5 before:left-0 before:w-[2.5px] before:rounded-xs before:bg-kb-primary dark:bg-kb-primary/14'
+                    ? 'bg-kb-surface font-medium text-kb-fg shadow-kb-card'
                     : 'bg-transparent text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg'
                 }`}
               >
-                <Icon size={14} className={`shrink-0 ${selectedView ? 'text-kb-primary' : 'opacity-80'}`} aria-hidden />
+                <Icon size={14} className={`shrink-0 ${selectedView ? 'text-kb-fg' : 'opacity-75'}`} aria-hidden />
                 <span className="min-w-0 flex-1 truncate">{item.label}</span>
                 {count !== undefined && count > 0 && (
                   <span className="shrink-0 font-kb-mono text-[11px] font-normal tabular-nums text-kb-fg-faint">
@@ -132,13 +132,13 @@ export function CaptureSidebar({
                   const { kind: _dropped, ...rest } = filters;
                   applyFilter(active ? rest : { ...filters, kind: item.kind });
                 }}
-                className={`flex h-7 cursor-pointer appearance-none items-center gap-1.5 rounded-kb-menu-item border border-solid px-2 text-[12px] transition-colors ${
+                className={`flex h-7 cursor-pointer appearance-none items-center gap-1.5 rounded-full border-0 px-2.5 text-[12px] transition-colors ${
                   active
-                    ? 'border-kb-primary/30 bg-kb-tint font-medium text-kb-tint-fg'
-                    : 'border-transparent bg-transparent text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg'
+                    ? 'bg-kb-primary font-medium text-kb-on-primary shadow-xs'
+                    : 'bg-transparent text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg'
                 }`}
               >
-                <Icon size={13} className={`shrink-0 ${active ? 'text-kb-primary' : 'opacity-80'}`} aria-hidden />
+                <Icon size={13} className={`shrink-0 ${active ? 'text-kb-on-primary' : 'opacity-80'}`} aria-hidden />
                 <span className="truncate">{item.label}</span>
               </button>
             );
@@ -176,15 +176,25 @@ export function CaptureSidebar({
                       const { tag: _dropped, ...rest } = filters;
                       applyFilter(active ? rest : { ...filters, tag: tag.name });
                     }}
-                    className={`flex min-h-[28px] w-full cursor-pointer appearance-none items-center gap-1.5 rounded-kb-menu-item border-0 px-2.5 py-1 text-left text-[13px] transition-colors ${
+                    className={`flex min-h-[30px] w-full cursor-pointer appearance-none items-center gap-1.5 rounded-kb-control border-0 px-2.5 py-1 text-left text-[13px] transition-colors ${
                       active
-                        ? 'bg-kb-tint font-medium text-kb-tint-fg'
+                        ? 'bg-kb-primary font-medium text-kb-on-primary shadow-xs'
                         : 'bg-transparent text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg'
                     }`}
                   >
-                    <Hash size={12} className={`shrink-0 ${active ? 'text-kb-primary' : 'opacity-70'}`} aria-hidden />
+                    <Hash
+                      size={12}
+                      className={`shrink-0 ${active ? 'text-kb-on-primary' : 'opacity-70'}`}
+                      aria-hidden
+                    />
                     <span className="min-w-0 flex-1 truncate">{tag.name}</span>
-                    <span className="shrink-0 font-kb-mono text-[11px] tabular-nums text-kb-fg-faint">{tag.count}</span>
+                    <span
+                      className={`shrink-0 font-kb-mono text-[11px] tabular-nums ${
+                        active ? 'text-kb-on-primary/80' : 'text-kb-fg-faint'
+                      }`}
+                    >
+                      {tag.count}
+                    </span>
                   </button>
                 </li>
               );

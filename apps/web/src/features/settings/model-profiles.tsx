@@ -236,7 +236,7 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
       );
     }
     return (
-      <div className="rounded-kb-card border border-kb-line">
+      <div className="rounded-[16px] border-0 bg-kb-surface shadow-kb-card">
         <SettingsListSkeleton label="正在读取模型目录…" rows={3} />
       </div>
     );
@@ -301,7 +301,7 @@ export function ModelProfilesPanel({ api, scope = 'test' }: { api: ModelProfiles
         </SettingsGroup>
         <div className="mb-4 flex items-center justify-between gap-2">
           <div>
-            <h2 className="m-0 text-sm font-semibold">服务商</h2>
+            <h2 className="m-0 font-kb-serif text-[16px] font-semibold text-kb-fg">服务商</h2>
             <p className="mt-1 mb-0 text-xs text-kb-fg-muted">每个服务商共用连接信息，可添加多个模型。</p>
           </div>
           <Button size="sm" variant="primary" onClick={() => setProviderEditor('new')}>

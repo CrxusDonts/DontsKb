@@ -279,7 +279,9 @@ export function ModelProfileEditor({
             <ArrowLeft size={15} aria-hidden="true" />
             返回
           </Button>
-          <h2 className="m-0 text-lg font-semibold">{profile ? '编辑模型' : '添加模型'}</h2>
+          <h2 className="m-0 font-kb-serif text-[18px] font-semibold text-kb-fg">
+            {profile ? '编辑模型' : '添加模型'}
+          </h2>
         </div>
         <SettingsGroup title="模型连接">
           <SettingsRow label="名称" htmlFor={`${id}-name`}>
@@ -301,6 +303,7 @@ export function ModelProfileEditor({
               required
               value={providerId}
               disabled={inputDisabled || !!profile}
+              className="h-[34px] w-full rounded-kb-control border border-kb-line/85 bg-kb-surface px-3 text-[13px] text-kb-fg outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:opacity-50"
               onChange={e => {
                 edit();
                 setProviderId(e.target.value);
@@ -336,7 +339,7 @@ export function ModelProfileEditor({
             />
           </SettingsRow>
         </SettingsGroup>
-        <details className="group mb-4 rounded-kb-surface border border-solid border-kb-line bg-kb-surface p-3.5">
+        <details className="group mb-4 rounded-[16px] border-0 bg-kb-surface p-4 shadow-kb-card">
           <summary className="flex cursor-pointer list-none items-center gap-1.5 text-[13px] font-medium text-kb-fg select-none [&::-webkit-details-marker]:hidden">
             <ChevronRight
               size={15}

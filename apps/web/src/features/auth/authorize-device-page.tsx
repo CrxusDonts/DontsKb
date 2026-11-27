@@ -98,7 +98,7 @@ export function AuthorizeDevicePage({ userCode: rawCode }: { userCode?: string }
   }
   return (
     <DevicePanel title="CLI 访问请求">
-      <dl className="device-facts my-6 grid gap-3.5 rounded-kb-card border border-kb-line bg-kb-panel p-5 [&_div]:grid [&_div]:gap-1 [&_dt]:text-xs [&_dt]:text-kb-fg-muted [&_dd]:m-0 [&_dd]:break-all [&_dd]:text-sm [&_dd]:leading-6 [&_dd]:text-kb-fg">
+      <dl className="device-facts my-6 grid gap-3.5 rounded-[14px] border-0 bg-kb-subtle/60 p-5 [&_div]:grid [&_div]:gap-1 [&_dt]:text-xs [&_dt]:text-kb-fg-muted [&_dd]:m-0 [&_dd]:break-all [&_dd]:text-sm [&_dd]:leading-6 [&_dd]:text-kb-fg">
         <div>
           <dt>请求方（CLI 自报名称）</dt>
           <dd>{info.displayName}</dd>
@@ -109,7 +109,7 @@ export function AuthorizeDevicePage({ userCode: rawCode }: { userCode?: string }
         </div>
         <div>
           <dt>确认码</dt>
-          <dd className="device-code font-kb-mono font-semibold tracking-widest text-kb-primary">{userCode}</dd>
+          <dd className="device-code font-kb-mono font-semibold tracking-widest text-kb-accent-fg">{userCode}</dd>
         </div>
         <div>
           <dt>请求时间</dt>
@@ -133,7 +133,7 @@ export function AuthorizeDevicePage({ userCode: rawCode }: { userCode?: string }
           {decisionError}
         </p>
       )}
-      <div className="device-actions mt-6 flex flex-wrap justify-end gap-2 border-t border-kb-line pt-5">
+      <div className="device-actions mt-6 flex flex-wrap justify-end gap-2 border-t border-kb-line/70 pt-5">
         <Button type="button" variant="primary" disabled={busy} onClick={() => void decide('allow')}>
           {busy ? '正在处理…' : '允许'}
         </Button>
@@ -149,11 +149,11 @@ function DevicePanel({ title, children }: { title: string; children: React.React
   return (
     <main className="login-page grid min-h-dvh place-items-center bg-kb-paper px-5 py-12 font-kb-ui text-kb-fg">
       <section
-        className="login-panel w-full max-w-[460px] rounded-kb-dialog border border-kb-line bg-kb-surface p-8 max-sm:p-6 [&>p]:text-sm [&>p]:leading-7 [&>p]:text-kb-fg-muted"
+        className="login-panel w-full max-w-[460px] rounded-[20px] border-0 bg-kb-surface p-8 shadow-kb-composer max-sm:p-6 [&>p]:text-sm [&>p]:leading-7 [&>p]:text-kb-fg-muted"
         aria-labelledby="device-title"
       >
         <div className="mb-7 flex items-center gap-2.5">
-          <span className="grid size-8 shrink-0 place-items-center rounded-[7px] bg-kb-primary text-kb-on-primary shadow-[0_1px_2px_rgb(176_82_42/0.22)]">
+          <span className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-kb-accent text-white shadow-xs">
             <BookOpenTextIcon size={17} aria-hidden="true" />
           </span>
           <p className="login-wordmark m-0 font-kb-serif text-[17px] font-[650] tracking-[-0.015em] text-kb-fg">

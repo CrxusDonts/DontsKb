@@ -58,16 +58,16 @@ export function CaptureDetailReader({
 
   const wrapperClass = embedded
     ? `flex min-w-0 flex-col gap-3.5 ${className}`
-    : `flex min-w-0 flex-col gap-4 border-b border-kb-line bg-kb-paper p-5 md:min-h-0 md:overflow-y-auto md:border-r md:border-b-0 md:p-6 ${className}`;
+    : `flex min-w-0 flex-col gap-5 border-b border-kb-line/70 bg-kb-paper p-5 md:min-h-0 md:overflow-y-auto md:border-r md:border-b-0 md:p-7 ${className}`;
 
-  const cardSurfaceClass = embedded ? 'min-w-0' : 'rounded-kb-card border border-kb-line bg-kb-surface p-5';
+  const cardSurfaceClass = embedded ? 'min-w-0' : 'rounded-[16px] border-0 bg-kb-surface p-6 shadow-kb-card';
 
   return (
     <section aria-label="内容阅读区" className={wrapperClass}>
       {detail.kind === 'image' && (
         <div className="flex flex-col gap-4">
           {activeAsset && (
-            <div className="relative overflow-hidden rounded-kb-card border border-kb-line bg-kb-surface p-2">
+            <div className="relative overflow-hidden rounded-[14px] border-0 bg-kb-surface p-2 shadow-kb-card">
               <ProtectedDetailImage assetId={activeAsset.assetId} alt={copyTitle || '收集图片'} />
               {assets.length > 1 && (
                 <div className="mt-2 flex items-center justify-between text-xs text-kb-fg-faint">
@@ -114,7 +114,7 @@ export function CaptureDetailReader({
             </div>
           )}
           {detail.rawText.trim() && (
-            <p className="m-0 whitespace-pre-wrap rounded-kb-card border border-kb-line bg-kb-surface p-4 text-[14px] leading-7 text-kb-fg">
+            <p className="m-0 whitespace-pre-wrap rounded-[14px] border-0 bg-kb-surface p-4 text-[14px] leading-7 text-kb-fg shadow-kb-card">
               {detail.rawText.trim()}
             </p>
           )}
@@ -174,7 +174,7 @@ export function CaptureDetailReader({
                 <CaptureMarkdownReader markdown={detail.snapshot.readableMarkdown} />
               </div>
             ) : (
-              <div className="flex flex-col gap-3 rounded-kb-card border border-dashed border-kb-line bg-kb-surface p-5 text-sm text-kb-fg-muted">
+              <div className="flex flex-col gap-3 rounded-[14px] border-0 bg-kb-surface p-5 text-sm text-kb-fg-muted shadow-kb-card">
                 <p className="m-0">
                   {detail.snapshot?.status === 'pending'
                     ? '正在提取网页正文，稍等片刻即可在站内纯净阅读。'
@@ -183,17 +183,17 @@ export function CaptureDetailReader({
                       : '该网页暂无站内提取正文，已保留原始链接与收集内容。'}
                 </p>
                 {detail.rawText.trim() && (
-                  <p className="m-0 whitespace-pre-wrap rounded-kb-control bg-kb-sidebar p-3.5 text-[13.5px] leading-6 text-kb-fg">
+                  <p className="m-0 whitespace-pre-wrap rounded-kb-control bg-kb-subtle/75 p-3.5 text-[13.5px] leading-6 text-kb-fg">
                     {detail.rawText.trim()}
                   </p>
                 )}
               </div>
             )
           ) : (
-            <div className="flex flex-col gap-3 rounded-kb-card border border-kb-line bg-kb-surface p-4 text-sm">
+            <div className="flex flex-col gap-3 rounded-[14px] border-0 bg-kb-surface p-5 text-sm shadow-kb-card">
               {detail.snapshot?.coverAssetId && (
                 <div
-                  className="overflow-hidden rounded-kb-control border border-kb-line bg-kb-subtle"
+                  className="overflow-hidden rounded-kb-control border-0 bg-kb-subtle"
                   style={{
                     aspectRatio: String(
                       clampedAspectRatio(detail.snapshot.coverWidth, detail.snapshot.coverHeight, 16 / 9),
@@ -249,7 +249,7 @@ export function CaptureDetailReader({
 
       {detail.kind === 'quote' && (
         <div className={`flex flex-col gap-4 ${cardSurfaceClass}`}>
-          <blockquote className="m-0 rounded-r-kb-menu-item border-l-[3px] border-kb-primary bg-kb-sidebar/75 py-2.5 pr-3 pl-4 font-kb-serif text-[15.5px] leading-[1.82] whitespace-pre-wrap text-kb-fg">
+          <blockquote className="m-0 border-l-[2.5px] border-kb-accent/70 py-1 pr-3 pl-4 font-kb-serif text-[16px] leading-[1.85] italic whitespace-pre-wrap text-kb-fg">
             {detail.rawText.trim()}
           </blockquote>
           {detail.sourceUrl && (

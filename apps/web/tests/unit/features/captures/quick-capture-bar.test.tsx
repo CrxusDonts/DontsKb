@@ -41,12 +41,12 @@ it('starts collapsed as a 44px single-line bar, expands on click or N shortcut, 
   const input = await screen.findByRole('textbox', { name: '快速收集' });
   await waitFor(() => expect(input).not.toBeDisabled());
   expect(bar).toHaveAttribute('data-expanded', 'false');
-  expect(screen.queryByRole('button', { name: /^收集$/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^保存收集$/ })).not.toBeInTheDocument();
 
   // 非输入区按 N 快捷键展开并聚焦
   fireEvent.keyDown(window, { key: 'n' });
   expect(bar).toHaveAttribute('data-expanded', 'true');
-  expect(screen.getByRole('button', { name: /^收集$/ })).toBeDisabled();
+  expect(screen.getByRole('button', { name: /^保存收集$/ })).toBeDisabled();
 
   // 空内容按 Esc 收起
   fireEvent.keyDown(input, { key: 'Escape' });
@@ -73,13 +73,13 @@ it('provides a clickable collect action with pending feedback and keeps content 
   const input = screen.getByRole('textbox', { name: '快速收集' });
   await waitFor(() => expect(input).not.toBeDisabled());
   fireEvent.focus(input);
-  const collect = screen.getByRole('button', { name: /^收集$/ });
+  const collect = screen.getByRole('button', { name: /^保存收集$/ });
   expect(collect).toBeDisabled();
   fireEvent.change(input, { target: { value: '通过按钮收集这条想法' } });
   expect(collect).toBeEnabled();
   fireEvent.click(collect);
   await waitFor(() => expect(view.api.create).toHaveBeenCalledOnce());
-  expect(screen.getByRole('button', { name: '收集中…' })).toHaveAttribute('aria-busy', 'true');
+  expect(screen.getByRole('button', { name: '保存中…' })).toHaveAttribute('aria-busy', 'true');
   expect(input).toHaveValue('通过按钮收集这条想法');
   expect(input).toBeDisabled();
   await act(async () => acknowledge({ id: 'capture-1', revision: 1, capture: view.detail }));
@@ -105,7 +105,7 @@ it('retries an unknown result with exactly the same request', async () => {
   fireEvent.change(input, { target: { value: '别丢掉' } });
   fireEvent.keyDown(input, { key: 'Enter' });
   const retry = await screen.findByRole('button', { name: '重试' });
-  expect(screen.queryByRole('button', { name: /^收集$/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^保存收集$/ })).not.toBeInTheDocument();
   fireEvent.click(retry);
   await screen.findByText('已收集');
   expect(view.api.create.mock.calls[1]?.[0]).toEqual(view.api.create.mock.calls[0]?.[0]);

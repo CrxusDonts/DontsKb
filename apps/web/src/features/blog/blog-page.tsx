@@ -42,9 +42,9 @@ export function BlogPage({ initialTab }: { initialTab?: 'site' | 'posts' | 'tags
       onNavigate={href => void navigate({ href })}
     >
       <section aria-label="博客管理" className="flex min-h-0 min-w-0 flex-1 flex-col bg-kb-paper font-kb-ui text-kb-fg">
-        <header className="hidden h-[46px] shrink-0 items-center justify-between border-0 border-b border-solid border-kb-line bg-kb-paper px-5 md:flex">
+        <header className="hidden h-[46px] shrink-0 items-center justify-between border-0 border-b border-solid border-kb-line/70 bg-kb-paper px-5 md:flex">
           <div className="flex min-w-0 items-baseline gap-2.5">
-            <span className="text-[13.5px] font-semibold text-kb-fg">博客管理</span>
+            <span className="font-kb-serif text-[15px] font-semibold text-kb-fg">博客管理</span>
             <span className="text-[12px] font-normal text-kb-fg-muted">站点资料 · 文章 · 标签</span>
           </div>
           <WorkspaceAgentTrigger />

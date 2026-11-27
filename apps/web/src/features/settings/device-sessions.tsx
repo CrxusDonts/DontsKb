@@ -107,11 +107,11 @@ export function DeviceSessionsSection() {
             <div
               key={item.id}
               className={cn(
-                'flex items-start gap-3 border-0 border-b border-solid border-kb-line px-4.5 py-4 last:border-b-0',
+                'flex items-start gap-3 border-0 border-b border-solid border-kb-line/75 px-4.5 py-4 last:border-b-0',
                 !status.active && 'opacity-70',
               )}
             >
-              <span className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-kb-control border border-solid border-kb-line bg-kb-sidebar text-kb-fg-muted">
+              <span className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-kb-control border-0 bg-kb-subtle text-kb-fg-muted">
                 <DeviceIcon size={15} aria-hidden="true" />
               </span>
               <div className="min-w-0 flex-1">

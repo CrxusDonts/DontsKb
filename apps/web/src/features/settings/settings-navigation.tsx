@@ -70,7 +70,7 @@ export function SettingsNavigation({
   };
   if (compact)
     return (
-      <div className="border-b border-kb-line bg-kb-sidebar/40 px-4 py-2.5">
+      <div className="border-b border-kb-line/70 bg-kb-sidebar/40 px-4 py-2.5">
         <Select
           value={value}
           onValueChange={next => {
@@ -120,8 +120,7 @@ export function SettingsNavigation({
       aria-current={value === label ? 'page' : undefined}
       className={cn(
         'relative min-h-8.5 w-full justify-start gap-2.5 rounded-kb-control px-2.5 font-normal text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg pointer-coarse:min-h-11',
-        value === label &&
-          'bg-kb-tint font-medium text-kb-tint-fg hover:bg-kb-tint before:absolute before:top-1.5 before:bottom-1.5 before:left-0 before:w-[2px] before:rounded-full before:bg-kb-primary',
+        value === label && 'bg-kb-surface font-medium text-kb-fg shadow-kb-card hover:bg-kb-surface',
       )}
       onClick={() => onChange(label)}
     >
@@ -132,7 +131,7 @@ export function SettingsNavigation({
   return (
     <nav
       aria-label="设置分类"
-      className="box-border flex w-[190px] shrink-0 flex-col gap-3 overflow-y-auto border-0 border-r border-solid border-kb-line bg-kb-sidebar px-2.5 py-3.5"
+      className="box-border flex w-[190px] shrink-0 flex-col gap-3 overflow-y-auto border-0 border-r border-solid border-kb-line/70 bg-kb-sidebar px-2.5 py-3.5"
     >
       <search aria-label="筛选设置分类" className="relative">
         <Search
@@ -148,7 +147,7 @@ export function SettingsNavigation({
           autoCorrect="off"
           autoCapitalize="none"
           spellCheck={false}
-          className="h-8 rounded-kb-control bg-kb-paper pl-8 pr-7 text-[12.5px]"
+          className="h-8 rounded-kb-control border-0 bg-kb-surface pl-8 pr-7 text-[12.5px] shadow-kb-card"
           onChange={event => setFilter(event.target.value)}
         />
         {filter && (

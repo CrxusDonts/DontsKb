@@ -118,7 +118,9 @@ export function ModelProviderEditor({
         <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>
           返回
         </Button>
-        <h2 className="m-0 text-lg font-semibold">{provider ? '编辑服务商' : '添加服务商'}</h2>
+        <h2 className="m-0 font-kb-serif text-[18px] font-semibold text-kb-fg">
+          {provider ? '编辑服务商' : '添加服务商'}
+        </h2>
       </div>
       <SettingsGroup title="服务商连接">
         <SettingsRow label="名称" htmlFor="provider-name">
@@ -136,6 +138,7 @@ export function ModelProviderEditor({
             id="provider-style"
             value={apiStyle}
             disabled={busy || !!pending}
+            className="h-[34px] w-full rounded-kb-control border border-kb-line/85 bg-kb-surface px-3 text-[13px] text-kb-fg outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:opacity-50"
             onChange={e => {
               const style = e.target.value as 'responses' | 'gemini';
               setApiStyle(style);

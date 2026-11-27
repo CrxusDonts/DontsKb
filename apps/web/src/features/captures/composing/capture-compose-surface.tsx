@@ -109,10 +109,10 @@ export function CaptureComposerHost({
         <div
           role="status"
           aria-label="正在准备收集框"
-          className="flex h-[44px] items-center justify-between rounded-kb-card border border-solid border-kb-line bg-kb-surface px-3.5"
+          className="flex h-[52px] items-center justify-between rounded-[20px] border-0 bg-kb-surface px-5 shadow-kb-composer"
         >
-          <div className="h-3.5 w-48 max-w-full rounded-kb-menu-item bg-kb-subtle kb-skeleton" />
-          <div className="h-5 w-5 rounded-[5px] bg-kb-subtle kb-skeleton" />
+          <div className="h-3.5 w-48 max-w-full rounded-full bg-kb-subtle kb-skeleton" />
+          <div className="h-7 w-20 rounded-kb-control bg-kb-subtle kb-skeleton" />
         </div>
       )}
       {quick && error ? (

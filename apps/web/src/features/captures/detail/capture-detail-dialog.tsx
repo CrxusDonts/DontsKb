@@ -137,7 +137,7 @@ export function CaptureDetailDialog({
               event.preventDefault();
             }
           }}
-          className={`flex h-[min(88vh,840px)] flex-col overflow-hidden border border-kb-line bg-kb-surface p-0 shadow-kb-overlay dark:border-kb-line-strong max-md:inset-0 max-md:h-dvh max-md:max-h-dvh max-md:w-full max-md:max-w-none max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-none ${
+          className={`flex h-[min(88vh,840px)] flex-col overflow-hidden border-0 bg-kb-paper p-0 shadow-kb-overlay max-md:inset-0 max-md:h-dvh max-md:max-h-dvh max-md:w-full max-md:max-w-none max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-none ${
             showAgentPane ? 'w-[min(96vw,1380px)] max-w-[1380px]' : 'w-[min(94vw,1120px)] max-w-[1120px]'
           }`}
         >

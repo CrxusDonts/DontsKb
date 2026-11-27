@@ -27,10 +27,10 @@ export function PublicationResult({
       className="flex flex-col items-center gap-4.5 text-center [&_h3]:m-0 [&_h3]:text-[22px] [&_h3]:font-semibold [&_h3]:outline-none [&>p]:m-0 [&>p]:max-w-[360px] [&>p]:text-[13px] [&>p]:leading-relaxed [&>p]:text-kb-fg-muted"
       aria-label="发布结果"
     >
-      <span className="grid size-13 place-items-center rounded-full border border-transparent bg-kb-tint text-kb-primary forced-colors:border-current">
+      <span className="grid size-13 place-items-center rounded-full border border-transparent bg-kb-accent-soft text-kb-accent-fg forced-colors:border-current">
         <Check size={26} aria-hidden="true" />
       </span>
-      <h3 ref={headingRef} tabIndex={-1}>
+      <h3 ref={headingRef} tabIndex={-1} className="font-kb-serif">
         {isUpdate ? '文章更新已确认' : '文章公开版本已确认'}
       </h3>
       <p>公开页面已更新，可以通过下方链接查看。</p>
@@ -39,7 +39,7 @@ export function PublicationResult({
           查看博客页面
         </a>
       </Button>
-      <div className="flex w-full min-w-0 items-center gap-1 rounded-kb-control border border-kb-line bg-kb-panel p-1 [&_input]:min-w-0 [&_input]:flex-1 [&_input]:text-ellipsis [&_input]:border-0 [&_input]:bg-transparent [&_input]:font-kb-mono [&_input]:text-xs">
+      <div className="flex w-full min-w-0 items-center gap-1 rounded-kb-control border-0 bg-kb-subtle/70 p-1 [&_input]:min-w-0 [&_input]:flex-1 [&_input]:text-ellipsis [&_input]:border-0 [&_input]:bg-transparent [&_input]:font-kb-mono [&_input]:text-xs [&_input]:shadow-none">
         <Input
           aria-label="博客文章网址"
           value={url}
