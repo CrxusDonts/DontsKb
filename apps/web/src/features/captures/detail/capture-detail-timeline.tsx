@@ -123,7 +123,7 @@ export function CaptureDetailTimeline({
       </div>
 
       {!trashed && (
-        <div className="shrink-0 border-t border-kb-line bg-kb-panel p-3.5">
+        <div className="shrink-0 border-t border-kb-line/70 bg-kb-paper/80 p-3.5">
           <CaptureEntryComposer
             entryInput={entryInput}
             entryBusy={entryBusy}

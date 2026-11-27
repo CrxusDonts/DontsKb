@@ -85,11 +85,11 @@ export function LoginPage({
   return (
     <main className="grid min-h-dvh place-items-center bg-kb-paper px-4 py-10 font-kb-ui text-kb-fg">
       <section
-        className="w-full min-w-0 max-w-[360px] rounded-kb-dialog border border-kb-line bg-kb-surface p-8 max-sm:p-6"
+        className="w-full min-w-0 max-w-[380px] rounded-[20px] border-0 bg-kb-surface p-8 shadow-kb-composer max-sm:p-6"
         aria-labelledby="login-title"
       >
         <div className="mb-7 flex items-center gap-3">
-          <span className="grid size-9 shrink-0 place-items-center rounded-[8px] bg-kb-primary text-kb-on-primary shadow-[0_1px_2px_rgb(176_82_42/0.22)]">
+          <span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-kb-accent text-white shadow-xs">
             <BookOpenTextIcon size={19} aria-hidden="true" />
           </span>
           <div className="min-w-0 break-words">

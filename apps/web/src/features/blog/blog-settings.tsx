@@ -384,11 +384,11 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
           </Dialog>
 
           <header
-            className="mb-5 flex flex-col gap-4 rounded-kb-surface border border-solid border-kb-line bg-kb-surface p-5 @2xl:flex-row @2xl:items-center @2xl:justify-between"
+            className="mb-5 flex flex-col gap-4 rounded-[16px] border-0 bg-kb-surface p-5 shadow-kb-card @2xl:flex-row @2xl:items-center @2xl:justify-between"
             aria-label="站点状态"
           >
             <div className="flex min-w-0 items-start gap-4">
-              <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-full border border-solid border-kb-line bg-kb-sidebar text-kb-fg-faint">
+              <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-full border-0 bg-kb-subtle text-kb-fg-faint shadow-kb-card">
                 {loaded && draft.avatarAssetId ? (
                   <BlogAvatar assetId={draft.avatarAssetId} iconSize={28} />
                 ) : (
@@ -397,7 +397,7 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="m-0 text-[16px] font-semibold text-kb-fg">
+                  <p className="m-0 font-kb-serif text-[18px] font-semibold text-kb-fg">
                     {loaded ? draft.name || '个人博客' : '个人博客'}
                   </p>
                   {loaded && draft.role.trim() && <Badge tone="neutral">{draft.role.trim()}</Badge>}
@@ -406,7 +406,7 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                   <p className="mt-1 mb-0 break-words text-[12.5px] text-kb-fg-muted">{draft.tagline.trim()}</p>
                 )}
                 <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                  <span className="break-all rounded-kb-menu-item border border-solid border-kb-line bg-kb-sidebar px-2 py-0.5 font-kb-mono text-[11.5px] text-kb-fg-muted">
+                  <span className="break-all rounded-full border-0 bg-kb-subtle px-2.5 py-0.5 font-kb-mono text-[11.5px] text-kb-accent-fg">
                     {!loaded ? '读取站点配置后显示访问地址' : publicBlogUrl || origin || '博客地址尚未配置'}
                   </span>
                   {publicBlogUrl && (
@@ -436,8 +436,8 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                 </div>
               </div>
             </div>
-            <div className="flex shrink-0 flex-col items-start gap-2.5 border-0 border-t border-solid border-kb-line pt-3 @2xl:items-end @2xl:border-t-0 @2xl:pt-0">
-              <div className="inline-flex items-center gap-1.5 rounded-kb-menu-item border border-solid border-kb-line bg-kb-panel px-2.5 py-1 text-[12px] text-kb-fg-muted">
+            <div className="flex shrink-0 flex-col items-start gap-2.5 border-0 border-t border-solid border-kb-line/70 pt-3 @2xl:items-end @2xl:border-t-0 @2xl:pt-0">
+              <div className="inline-flex items-center gap-1.5 rounded-full border-0 bg-kb-subtle px-3 py-1 text-[12px] text-kb-fg-muted">
                 <span
                   aria-hidden="true"
                   className={cn(
@@ -507,12 +507,12 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                           variant="ghost"
                           size="sm"
                           className={cn(
-                            'h-8.5 gap-2 rounded-kb-control border border-solid px-3 text-[12.5px] transition-colors pointer-coarse:min-h-11',
+                            'h-8.5 gap-2 rounded-full border-0 px-3.5 text-[12.5px] transition-all pointer-coarse:min-h-11',
                             isActive
-                              ? 'border-kb-primary/35 bg-kb-tint font-semibold text-kb-tint-fg hover:bg-kb-tint'
+                              ? 'bg-kb-surface font-semibold text-kb-fg shadow-kb-card hover:bg-kb-surface'
                               : isDone
-                                ? 'border-kb-line bg-kb-surface font-medium text-kb-fg'
-                                : 'border-transparent bg-transparent font-normal text-kb-fg-faint',
+                                ? 'bg-kb-subtle/70 font-medium text-kb-fg hover:bg-kb-subtle'
+                                : 'bg-transparent font-normal text-kb-fg-faint',
                           )}
                           aria-current={isActive ? 'step' : undefined}
                           disabled={
@@ -550,7 +550,7 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
               {loading ? (
                 <LoadingPlaceholder list label="正在读取博客设置…" />
               ) : !loaded && step !== 'complete' ? (
-                <div className="rounded-kb-surface border border-solid border-kb-line bg-kb-surface p-6">
+                <div className="rounded-[16px] border-0 bg-kb-surface p-6 shadow-kb-card">
                   <Button onClick={reload} disabled={busy || unknown}>
                     重新读取
                   </Button>
@@ -558,13 +558,13 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
               ) : null}
               {step === 'complete' ? (
                 <section
-                  className="my-4 grid justify-items-start gap-3 rounded-kb-surface border border-solid border-kb-line bg-kb-surface p-7"
+                  className="my-4 grid justify-items-start gap-3 rounded-[16px] border-0 bg-kb-surface p-7 shadow-kb-card"
                   aria-label="站点发布结果"
                 >
-                  <span className="inline-flex size-10 items-center justify-center rounded-full bg-kb-tint text-kb-primary">
+                  <span className="inline-flex size-10 items-center justify-center rounded-full bg-kb-accent-soft text-kb-accent-fg">
                     <CheckCircle2 size={22} aria-hidden="true" />
                   </span>
-                  <h3 className="m-0 text-xl font-semibold text-kb-fg">站点公开版本已确认</h3>
+                  <h3 className="m-0 font-kb-serif text-[22px] font-semibold text-kb-fg">站点公开版本已确认</h3>
                   <p className="m-0 text-sm text-kb-fg-muted">公开页面已更新，新的站点资料与简介已向读者生效。</p>
                   {resultUrl && (
                     <Button asChild variant="primary" className="mt-1">
@@ -622,7 +622,11 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
               {step === 'preview' && preview && origin && (
                 <section className="grid gap-4 py-2" aria-label="站点发布预览">
                   <div>
-                    <h3 ref={stepHeading} tabIndex={-1} className="m-0 text-base font-semibold text-kb-fg outline-none">
+                    <h3
+                      ref={stepHeading}
+                      tabIndex={-1}
+                      className="m-0 font-kb-serif text-[18px] font-semibold text-kb-fg outline-none"
+                    >
                       预览发布
                     </h3>
                     <p className="mt-1 mb-0 text-sm leading-relaxed text-kb-fg-muted">
@@ -632,8 +636,8 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
                   {preview.warnings.map((warning, index) => (
                     <InlineNotice key={`${preview.id}-${index}`}>{warning.message}</InlineNotice>
                   ))}
-                  <div className="overflow-hidden rounded-kb-surface border border-solid border-kb-line bg-kb-surface">
-                    <div className="flex items-center gap-2 border-0 border-b border-solid border-kb-line bg-kb-sidebar px-4 py-2">
+                  <div className="overflow-hidden rounded-[16px] border-0 bg-kb-surface shadow-kb-card">
+                    <div className="flex items-center gap-2 border-0 border-b border-solid border-kb-line/70 bg-kb-subtle/60 px-4 py-2">
                       <span className="flex shrink-0 items-center gap-1" aria-hidden="true">
                         <span className="size-2 rounded-full bg-kb-control" />
                         <span className="size-2 rounded-full bg-kb-control" />
@@ -672,7 +676,7 @@ export function BlogSettings({ initialTab, viewKey }: { initialTab?: ManagementT
         </div>
 
         <div
-          className="sticky bottom-0 z-20 mt-auto border-0 border-t border-solid border-kb-line bg-kb-surface px-6 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] max-sm:px-4"
+          className="sticky bottom-0 z-20 mt-auto border-0 border-t border-solid border-kb-line/70 bg-kb-surface/95 px-6 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] backdrop-blur-xs max-sm:px-4"
           data-blog-settings-actions
         >
           <div className="mx-auto w-full max-w-[980px] min-w-0">

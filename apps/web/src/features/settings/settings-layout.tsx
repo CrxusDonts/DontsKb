@@ -13,15 +13,15 @@ export function SettingsSectionHeader({
   actions?: ReactNode | undefined;
 }) {
   return (
-    <header className="mb-6 flex flex-wrap items-start justify-between gap-3 border-0 border-b border-solid border-kb-line pb-4">
+    <header className="mb-6 flex flex-wrap items-start justify-between gap-3 border-0 border-b border-solid border-kb-line/70 pb-4">
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="m-0 text-[20px] font-semibold tracking-[-0.015em] leading-7 text-balance text-kb-fg">
+          <h1 className="m-0 font-kb-serif text-[26px] font-semibold tracking-[-0.02em] leading-[1.25] text-balance text-kb-fg">
             {title}
           </h1>
           {badge}
         </div>
-        <p className="mt-1 mb-0 text-[13px] leading-relaxed text-pretty text-kb-fg-muted">{description}</p>
+        <p className="mt-1.5 mb-0 text-[13px] leading-relaxed text-pretty text-kb-fg-muted">{description}</p>
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </header>
@@ -86,10 +86,10 @@ export function SettingsGroup({
           {actions && <div className="flex shrink-0 flex-wrap items-center gap-1.5">{actions}</div>}
         </div>
       )}
-      <div className="overflow-hidden rounded-kb-surface border border-solid border-kb-line bg-kb-surface">
+      <div className="overflow-hidden rounded-[16px] border-0 bg-kb-surface shadow-kb-card">
         {children}
         {footer && (
-          <div className="border-0 border-t border-solid border-kb-line bg-kb-panel px-4 py-2.5 text-[12px] leading-relaxed text-kb-fg-muted">
+          <div className="border-0 border-t border-solid border-kb-line/70 bg-kb-subtle/40 px-4.5 py-2.5 text-[12px] leading-relaxed text-kb-fg-muted">
             {footer}
           </div>
         )}
@@ -112,7 +112,7 @@ export function SettingsRow({
   htmlFor?: string;
 }) {
   return (
-    <div className="border-0 border-b border-solid border-kb-line px-4 py-3.5 last:border-b-0">
+    <div className="border-0 border-b border-solid border-kb-line/75 px-4.5 py-3.5 last:border-b-0">
       <div className={cn('flex flex-wrap justify-between gap-3', description ? 'items-start' : 'items-center')}>
         <div className="min-w-[min(220px,100%)] flex-1">
           {htmlFor ? (

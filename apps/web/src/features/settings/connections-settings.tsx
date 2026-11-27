@@ -59,7 +59,7 @@ export function ConnectionsSettings({
           type="button"
           size="sm"
           variant="ghost"
-          className="h-8 rounded-kb-control border border-solid border-kb-line bg-kb-surface px-3 text-[12px] text-kb-fg-muted hover:border-kb-line-strong hover:bg-kb-subtle hover:text-kb-fg"
+          className="h-8 rounded-full border-0 bg-kb-surface px-3.5 text-[12px] text-kb-fg-muted shadow-kb-card hover:bg-kb-subtle hover:text-kb-fg"
           onClick={() => servicesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
         >
           <Globe size={13} aria-hidden="true" />
@@ -69,7 +69,7 @@ export function ConnectionsSettings({
           type="button"
           size="sm"
           variant="ghost"
-          className="h-8 rounded-kb-control border border-solid border-kb-line bg-kb-surface px-3 text-[12px] text-kb-fg-muted hover:border-kb-line-strong hover:bg-kb-subtle hover:text-kb-fg"
+          className="h-8 rounded-full border-0 bg-kb-surface px-3.5 text-[12px] text-kb-fg-muted shadow-kb-card hover:bg-kb-subtle hover:text-kb-fg"
           onClick={() => mcpRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
         >
           <Plug size={13} aria-hidden="true" />
@@ -79,7 +79,7 @@ export function ConnectionsSettings({
           type="button"
           size="sm"
           variant="ghost"
-          className="h-8 rounded-kb-control border border-solid border-kb-line bg-kb-surface px-3 text-[12px] text-kb-fg-muted hover:border-kb-line-strong hover:bg-kb-subtle hover:text-kb-fg"
+          className="h-8 rounded-full border-0 bg-kb-surface px-3.5 text-[12px] text-kb-fg-muted shadow-kb-card hover:bg-kb-subtle hover:text-kb-fg"
           onClick={() => permissions.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
         >
           <ShieldCheck size={13} aria-hidden="true" />

@@ -319,12 +319,12 @@ export function QuickCaptureBar({
     <div
       data-quick-capture
       data-expanded={isExpanded ? 'true' : 'false'}
-      className={`@container rounded-kb-card border border-solid bg-kb-surface transition-[border-color,box-shadow,background-color] duration-(--kb-dur-overlay) motion-reduce:transition-none ${
+      className={`@container rounded-[20px] border-0 bg-kb-surface transition-[box-shadow,background-color] duration-(--kb-dur-overlay) motion-reduce:transition-none ${
         dragging
-          ? 'border-kb-primary bg-kb-tint/40 px-3.5 py-3 ring-[3px] ring-kb-ring'
+          ? 'bg-kb-accent-soft/25 px-5 py-4 shadow-kb-composer ring-[3px] ring-kb-accent/35'
           : isExpanded
-            ? 'border-kb-line-strong px-3.5 py-3 shadow-kb-card focus-within:border-kb-primary focus-within:ring-[3px] focus-within:ring-kb-ring'
-            : 'min-h-[44px] border-kb-line px-3.5 hover:border-kb-line-strong focus-within:border-kb-line-strong'
+            ? 'px-5 py-4 shadow-kb-composer focus-within:ring-[3px] focus-within:ring-kb-ring'
+            : 'min-h-[50px] px-4.5 shadow-kb-composer hover:shadow-kb-overlay focus-within:ring-[3px] focus-within:ring-kb-ring'
       }`}
       onClick={() => {
         if (!isExpanded && !locked) openInline();
@@ -354,7 +354,7 @@ export function QuickCaptureBar({
         />
       )}
 
-      <div className={isExpanded ? 'block' : 'flex h-[42px] items-center gap-2.5'}>
+      <div className={isExpanded ? 'block' : 'flex h-[50px] items-center gap-2.5'}>
         {!isExpanded && <Plus size={15} className="shrink-0 text-kb-fg-muted" aria-hidden />}
 
         <Textarea
@@ -420,8 +420,8 @@ export function QuickCaptureBar({
       {isExpanded && (
         <>
           {urlPreview && (
-            <div className="mt-2.5 flex items-center gap-2 rounded-kb-menu-item bg-kb-tint px-2.5 py-1.5 text-[12px] text-kb-tint-fg [overflow-wrap:anywhere]">
-              <Link2 size={14} className="shrink-0" aria-hidden />
+            <div className="mt-2.5 flex items-center gap-2 rounded-kb-control bg-kb-subtle/80 px-3 py-1.5 text-[12px] text-kb-fg-muted [overflow-wrap:anywhere]">
+              <Link2 size={14} className="shrink-0 text-kb-accent" aria-hidden />
               <span className="truncate">{urlPreview} · 将保存原始网址与材料，并自动提取网页正文快照</span>
             </div>
           )}
@@ -433,7 +433,7 @@ export function QuickCaptureBar({
                 return (
                   <div
                     key={assetId}
-                    className="group relative size-12 overflow-hidden rounded-kb-control border border-kb-line bg-kb-subtle"
+                    className="group relative size-12 overflow-hidden rounded-kb-control border-0 bg-kb-subtle shadow-kb-card"
                   >
                     {localFile ? (
                       <LocalFileThumb file={localFile} />
@@ -494,7 +494,7 @@ export function QuickCaptureBar({
               {effectiveTags.map(tag => (
                 <span
                   key={tag}
-                  className="inline-flex h-6 items-center gap-1 rounded-kb-menu-item border border-kb-primary/20 bg-kb-tint px-2 text-[11.5px] text-kb-tint-fg"
+                  className="inline-flex h-6 items-center gap-1 rounded-full border-0 bg-kb-subtle px-2.5 text-[11.5px] text-kb-fg-muted"
                 >
                   <span>#{tag}</span>
                   {!locked && (
@@ -502,7 +502,7 @@ export function QuickCaptureBar({
                       type="button"
                       aria-label={`移除标签：${tag}`}
                       onClick={() => removeTag(tag)}
-                      className="grid size-4 cursor-pointer appearance-none place-items-center rounded-xs border-0 bg-transparent p-0 text-inherit hover:bg-kb-primary/15"
+                      className="grid size-4 cursor-pointer appearance-none place-items-center rounded-full border-0 bg-transparent p-0 text-kb-fg-faint hover:bg-kb-hover hover:text-kb-fg"
                     >
                       <X className="size-3" aria-hidden />
                     </button>
@@ -512,7 +512,7 @@ export function QuickCaptureBar({
             </div>
           )}
 
-          <div className="mt-2.5 flex min-w-0 items-center gap-1.5 border-t border-kb-line pt-2.5">
+          <div className="mt-3 flex min-w-0 items-center gap-1.5 border-t border-kb-line/70 pt-2.5">
             <TooltipProvider>
               <Tooltip content={assetApi ? '添加图片（也支持粘贴或拖拽）' : '添加图片或文件'}>
                 <IconButton
@@ -575,7 +575,7 @@ export function QuickCaptureBar({
                           type="button"
                           size="sm"
                           variant="ghost"
-                          className="h-6 rounded-kb-menu-item border border-kb-line bg-kb-sidebar px-2 text-[11.5px] font-normal hover:border-kb-line-strong hover:bg-kb-tint hover:text-kb-tint-fg"
+                          className="h-6 rounded-full border-0 bg-kb-subtle px-2.5 text-[11.5px] font-normal text-kb-fg-muted hover:bg-kb-tint hover:text-kb-fg"
                           onClick={() => handleAddManualTag(tag)}
                         >
                           #{tag}
@@ -635,7 +635,7 @@ export function QuickCaptureBar({
               <Button
                 variant="primary"
                 size="sm"
-                className="min-w-[80px]"
+                className="min-w-[88px] rounded-kb-control bg-kb-primary text-kb-on-primary hover:bg-kb-primary-hover"
                 busy={submission.status === 'submitting'}
                 disabled={retryPending ? disabled || suspended || !draft : !canSubmit}
                 onClick={() => void submit(retryPending)}
@@ -643,7 +643,7 @@ export function QuickCaptureBar({
                 {submission.status === 'submitting' && (
                   <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />
                 )}
-                {submission.status === 'submitting' ? '收集中…' : retryPending ? '重试' : '收集'}
+                {submission.status === 'submitting' ? '保存中…' : retryPending ? '重试' : '保存收集'}
               </Button>
             </div>
           </div>

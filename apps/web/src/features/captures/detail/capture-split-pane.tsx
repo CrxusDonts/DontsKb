@@ -167,10 +167,10 @@ export function CaptureSplitPane({
       <section
         aria-label="收集卡片阅读与整理"
         data-capture-split-pane
-        className="kb-content-enter flex h-full w-[440px] shrink-0 flex-col border-l border-kb-line bg-kb-panel"
+        className="kb-content-enter flex h-full w-[440px] shrink-0 flex-col border-l border-kb-line/70 bg-kb-paper"
       >
         <TooltipProvider delayDuration={300}>
-          <header className="flex h-[44px] shrink-0 items-center justify-between gap-2 border-b border-kb-line bg-kb-panel pr-3 pl-4">
+          <header className="flex h-[46px] shrink-0 items-center justify-between gap-2 border-b border-kb-line/70 bg-kb-paper pr-3 pl-4">
             <div className="flex min-w-0 items-center gap-2 text-[12px] text-kb-fg-muted">
               {showAgentView && detail ? (
                 <Button
@@ -399,7 +399,7 @@ export function CaptureSplitPane({
                   />
 
                   {/* 原始快照正文 */}
-                  <div className="border-t border-kb-line pt-4">
+                  <div className="border-t border-kb-line/70 pt-4">
                     <div className="mb-2.5 text-[11.5px] font-medium text-kb-fg-faint">
                       {detail.kind === 'link' ? '原始快照正文' : '原始内容'}
                     </div>
@@ -417,7 +417,7 @@ export function CaptureSplitPane({
                   </div>
 
                   {/* 标签 */}
-                  <div className="border-t border-kb-line pt-4">
+                  <div className="border-t border-kb-line/70 pt-4">
                     <CaptureTagEditor
                       detail={detail}
                       trashed={trashed}
@@ -431,7 +431,7 @@ export function CaptureSplitPane({
                   </div>
 
                   {/* 追记时间线 + 轻追记输入 */}
-                  <div className="border-t border-kb-line pt-4">
+                  <div className="border-t border-kb-line/70 pt-4">
                     <CaptureEntryTimeline
                       detail={detail}
                       trashed={trashed}
@@ -466,7 +466,7 @@ export function CaptureSplitPane({
               </div>
 
               {/* 底栏动作行：✦ 整理 + 图标优先次级动作 */}
-              <footer className="flex shrink-0 items-center gap-1.5 border-t border-kb-line bg-kb-panel px-4 py-2.5">
+              <footer className="flex shrink-0 items-center gap-1.5 border-t border-kb-line/70 bg-kb-paper px-4 py-2.5">
                 {!trashed ? (
                   <>
                     {agentHandler && (
