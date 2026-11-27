@@ -248,6 +248,9 @@ void main() {
     await tester.tap(find.text('深色'));
     await tester.pumpAndSettle();
     expect(api.patchBody, {'theme': 'dark'});
+
+    final heading = tester.widget<Text>(find.text('通用').last);
+    expect(heading.style?.fontFamily, KbTokens.light.fontSerif);
   });
   testWidgets('workspace settings opens Agent and model pages inline', (
     tester,

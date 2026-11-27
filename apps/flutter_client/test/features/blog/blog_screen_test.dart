@@ -9,6 +9,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/features/blog/blog_api.dart';
 import 'package:dontskb_client/features/blog/blog_screen.dart';
+import 'package:dontskb_client/ui/core/kb_tokens.dart';
 
 class BlogFixtureApi extends ApiClient {
   BlogFixtureApi() : super(origin: Uri.parse('https://example.test'));
@@ -291,5 +292,8 @@ void main() {
     ]);
     expect(metadata['downloadAssetIds'], ['asset-1']);
     expect(api.saved!['baseRevision'], 1);
+
+    final heading = tester.widget<Text>(find.text('文章管理').last);
+    expect(heading.style?.fontFamily, KbTokens.light.fontSerif);
   });
 }

@@ -175,7 +175,9 @@ class _BlogAboutEditorState extends State<BlogAboutEditor> {
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         color: kb.surface,
-                        border: Border.all(color: kb.line),
+                        border: Border.all(
+                          color: kb.line.withValues(alpha: 0.7),
+                        ),
                       ),
                       child: Padding(
                         padding: const EdgeInsets.all(1),

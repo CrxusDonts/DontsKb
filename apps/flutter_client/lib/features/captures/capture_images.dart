@@ -70,9 +70,9 @@ class CaptureCardImages extends StatelessWidget {
         : fallbackRatio;
     final firstPair = visible.length == 3 ? 1 : 0;
     return ClipRRect(
-      borderRadius: kb.borderRadiusSurface,
+      borderRadius: kb.borderRadiusCard,
       child: DecoratedBox(
-        decoration: BoxDecoration(border: Border.all(color: kb.line)),
+        decoration: BoxDecoration(color: kb.subtle),
         child: visible.length == 1
             ? cell(0, ratio)
             : Column(

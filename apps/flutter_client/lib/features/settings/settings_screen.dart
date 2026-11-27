@@ -59,7 +59,7 @@ class SettingsScreen extends StatefulWidget {
 class SettingsScreenState extends State<SettingsScreen> {
   static const double _narrowBreakpoint = 840;
   static const double _navWidth = 190;
-  static const double _contentMaxWidth = 640;
+  static const double _contentMaxWidth = 660;
 
   late SettingsCategory _category = widget.initialCategory;
   late final _visited = {_category};
@@ -408,7 +408,7 @@ class SettingsScreenState extends State<SettingsScreen> {
           decoration: BoxDecoration(
             color: kb.surface,
             borderRadius: kb.borderRadiusGroup,
-            border: Border.all(color: kb.line),
+            boxShadow: kb.shadowCard,
           ),
           child: const KbEmptyState(
             icon: LucideIcons.monitorSmartphone,
@@ -636,9 +636,11 @@ class SettingsScreenState extends State<SettingsScreen> {
         height: kMacTitlebarHeight,
         decoration: BoxDecoration(
           color: kb.paper,
-          border: Border(bottom: BorderSide(color: kb.line)),
+          border: Border(
+            bottom: BorderSide(color: kb.line.withValues(alpha: 0.7)),
+          ),
         ),
-        padding: EdgeInsets.fromLTRB(sidebarCollapsed ? 16 : 20, 0, 16, 0),
+        padding: EdgeInsets.fromLTRB(sidebarCollapsed ? 16 : 24, 0, 20, 0),
         child: Row(
           children: <Widget>[
             if (sidebarCollapsed) ...<Widget>[
@@ -647,8 +649,8 @@ class SettingsScreenState extends State<SettingsScreen> {
             ],
             Text(
               '设置',
-              style: kb.uiTextStyle(
-                fontSize: 14,
+              style: kb.serifTextStyle(
+                fontSize: 18,
                 fontWeight: FontWeight.w600,
                 color: kb.fg,
               ),
@@ -729,7 +731,9 @@ class SettingsScreenState extends State<SettingsScreen> {
       width: _navWidth,
       decoration: BoxDecoration(
         color: kb.sidebar,
-        border: Border(right: BorderSide(color: kb.line)),
+        border: Border(
+          right: BorderSide(color: kb.line.withValues(alpha: 0.7)),
+        ),
       ),
       child: ListView(
         padding: const EdgeInsets.fromLTRB(10, 12, 10, 16),
@@ -784,7 +788,7 @@ class SettingsScreenState extends State<SettingsScreen> {
             excluding: _category != entry,
             child: SingleChildScrollView(
               key: PageStorageKey(entry),
-              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+              padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 28),
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: _contentMaxWidth),
@@ -861,12 +865,12 @@ class _SettingsNavItemState extends State<_SettingsNavItem> {
   Widget build(BuildContext context) {
     final kb = context.kb;
     final bg = widget.selected
-        ? kb.tint
+        ? kb.surface
         : _hovered
         ? kb.hover
         : Colors.transparent;
-    final fg = widget.selected ? kb.tintFg : kb.fg;
-    final iconColor = widget.selected ? kb.tintFg : kb.fgMuted;
+    final fg = widget.selected ? kb.fg : kb.fg;
+    final iconColor = widget.selected ? kb.primary : kb.fgMuted;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 1.5),
@@ -884,7 +888,8 @@ class _SettingsNavItemState extends State<_SettingsNavItem> {
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               decoration: BoxDecoration(
                 color: bg,
-                borderRadius: kb.borderRadiusControl,
+                borderRadius: kb.borderRadiusMenuItem,
+                boxShadow: widget.selected ? kb.shadowCard : null,
               ),
               child: Row(
                 children: <Widget>[

@@ -48,7 +48,7 @@ class SettingsSectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final kb = context.kb;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.only(bottom: 20),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -58,19 +58,20 @@ class SettingsSectionHeader extends StatelessWidget {
               children: <Widget>[
                 Text(
                   title,
-                  style: kb.uiTextStyle(
-                    fontSize: 17,
+                  style: kb.serifTextStyle(
+                    fontSize: 22,
                     fontWeight: FontWeight.w600,
-                    height: 1.35,
+                    height: 1.3,
+                    letterSpacing: -0.2,
                     color: kb.fg,
                   ),
                 ),
                 if (description != null) ...<Widget>[
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 5),
                   Text(
                     description!,
                     style: kb.uiTextStyle(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       height: 1.5,
                       color: kb.fgMuted,
                     ),
@@ -114,9 +115,8 @@ class SettingsSegmentedControl<T> extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(2.5),
       decoration: BoxDecoration(
-        color: kb.sidebar,
+        color: kb.subtle,
         borderRadius: kb.borderRadiusControl,
-        border: Border.all(color: kb.line),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -228,31 +228,31 @@ class SettingsNoticeBanner extends StatelessWidget {
       KbStatusTone.danger => (
         kb.dangerTint,
         kb.danger,
-        kb.danger.withValues(alpha: 0.28),
+        kb.danger.withValues(alpha: 0.2),
         LucideIcons.circleAlert,
       ),
       KbStatusTone.warning => (
         kb.warningTint,
         kb.warning,
-        kb.warning.withValues(alpha: 0.28),
+        kb.warning.withValues(alpha: 0.2),
         LucideIcons.triangleAlert,
       ),
       KbStatusTone.success => (
         kb.successTint,
         kb.success,
-        kb.success.withValues(alpha: 0.28),
+        kb.success.withValues(alpha: 0.2),
         LucideIcons.circleCheck,
       ),
       KbStatusTone.primary => (
-        kb.tint,
-        kb.tintFg,
-        kb.primary.withValues(alpha: 0.28),
+        kb.accentSoft,
+        kb.accentFg,
+        kb.accent.withValues(alpha: 0.2),
         LucideIcons.info,
       ),
       KbStatusTone.neutral => (
         kb.subtle,
         kb.fgMuted,
-        kb.line,
+        kb.line.withValues(alpha: 0.7),
         LucideIcons.info,
       ),
     };
@@ -262,7 +262,7 @@ class SettingsNoticeBanner extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: kb.borderRadiusSurface,
+        borderRadius: kb.borderRadiusCard,
         border: Border.all(color: border),
       ),
       child: Row(
