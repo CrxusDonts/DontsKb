@@ -275,7 +275,6 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
     };
     final headerText = _buildHeaderLabel(
       ordered: ordered.map((row) => row.item).toList(),
-      stepCount: stepCount,
       thinking: thinking,
     );
 
@@ -314,7 +313,7 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
                   children: <Widget>[
                     if (_active) ...<Widget>[
                       KbBreathingDot(
-                        color: kb.primary,
+                        color: kb.accent,
                         size: 6.5,
                         breathing: widget.task['status'] != 'stopping',
                       ),
@@ -343,6 +342,30 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
                         ),
                       ),
                     ),
+                    if (stepCount > 0) ...<Widget>[
+                      const SizedBox(width: 6),
+                      Container(
+                        constraints: const BoxConstraints(
+                          minWidth: 18,
+                          minHeight: 18,
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 5),
+                        decoration: BoxDecoration(
+                          color: kb.subtle,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          '$stepCount',
+                          style: kb.monoTextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w500,
+                            height: 1.1,
+                            color: kb.fgMuted,
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(width: 5),
                     AnimatedRotation(
                       turns: expanded ? 0.5 : 0,
@@ -357,7 +380,7 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
                     if (_request != null && !_active) ...<Widget>[
                       const SizedBox(width: 6),
                       KbBreathingDot(
-                        color: kb.primary,
+                        color: kb.accent,
                         size: 5.5,
                         breathing: true,
                       ),
@@ -449,18 +472,16 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
 
   String _buildHeaderLabel({
     required List<Map<String, dynamic>> ordered,
-    required int stepCount,
     required String thinking,
   }) {
     if (_active) {
       if (widget.task['status'] == 'stopping') return '正在停止…';
       if (_isThinking(widget.task)) {
-        return stepCount > 0 ? '正在思考 · $stepCount 步' : '正在思考';
+        return '正在思考';
       }
       final running = ordered.where((e) => e['status'] == 'running').lastOrNull;
       if (running != null) {
-        final label = _toolActivePhrase('${running['name'] ?? ''}');
-        return stepCount > 0 ? '$label · $stepCount 步' : label;
+        return _toolActivePhrase('${running['name'] ?? ''}');
       }
       final currentAction = widget.task['currentAction'];
       if (currentAction is String &&
@@ -468,18 +489,11 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
           currentAction != 'model') {
         return _toolActivePhrase(currentAction);
       }
-      return stepCount > 0 ? '正在处理 · $stepCount 步' : '正在处理';
+      return '正在处理';
     }
 
-    final parts = <String>['已思考'];
-    if (stepCount > 0) {
-      parts.add('$stepCount 步');
-    }
     final duration = _formatDuration(widget.task['activeMillis']);
-    if (duration != null) {
-      parts.add(duration);
-    }
-    return parts.join(' · ');
+    return duration == null ? '已思考' : '已思考 · $duration';
   }
 
   Widget _thinkingSummary(String summary) {
@@ -506,7 +520,7 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
                     Icon(
                       LucideIcons.brainCircuit,
                       size: 13,
-                      color: streaming ? kb.primary : kb.fgFaint,
+                      color: streaming ? kb.accent : kb.fgFaint,
                     ),
                     const SizedBox(width: 6),
                     Text(
@@ -649,7 +663,7 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
             child: Icon(
               _toolIcon(toolName, hasPath: path != null),
               size: 13,
-              color: rawStatus == 'running' ? kb.primary : kb.fgMuted,
+              color: rawStatus == 'running' ? kb.accent : kb.fgMuted,
             ),
           ),
           const SizedBox(width: 8),
@@ -696,7 +710,6 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
                     decoration: BoxDecoration(
                       color: kb.codeBg,
                       borderRadius: kb.borderRadiusMenuItem,
-                      border: Border.all(color: kb.codeHead),
                     ),
                     child: Text(
                       '\$ ${commandInfo.command}',
@@ -741,7 +754,7 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
                                   style: kb.uiTextStyle(
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w500,
-                                    color: kb.primary,
+                                    color: kb.accent,
                                   ),
                                 ),
                               ],
@@ -795,9 +808,6 @@ class _ExitCodeBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: ok ? kb.successTint : kb.dangerTint,
         borderRadius: BorderRadius.circular(5),
-        border: Border.all(
-          color: (ok ? kb.success : kb.danger).withValues(alpha: 0.28),
-        ),
       ),
       child: Text(
         'exit $code',

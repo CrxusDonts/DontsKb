@@ -87,9 +87,9 @@ class AgentMarkdownView extends StatelessWidget {
         inlineCodeStyle: InlineCodeStyle(
           fontFamily: kb.fontMono,
           fontFamilyFallback: kb.fontMonoFallback,
-          color: kb.tintFg,
+          color: kb.fg,
           backgroundColor: kb.subtle,
-          borderColor: kb.line,
+          borderColor: Colors.transparent,
           borderRadius: Radius.circular(kb.radiusMenuItem),
         ),
         onLinkTap: (url, _) async {
@@ -114,7 +114,7 @@ class AgentMarkdownView extends StatelessWidget {
       children: <Widget>[
         markdown,
         const SizedBox(height: 6),
-        _StreamingPulseDot(color: kb.primary, animate: animateBlocks),
+        _StreamingPulseDot(color: kb.accent, animate: animateBlocks),
       ],
     );
   }
@@ -217,7 +217,6 @@ class _AgentCodeBlockState extends State<_AgentCodeBlock> {
       decoration: BoxDecoration(
         color: kb.codeBg,
         borderRadius: kb.borderRadiusSurface,
-        border: Border.all(color: kb.codeHead),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -311,47 +310,30 @@ class AgentStatusBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final (bg, fg, border, icon) = switch (tone) {
+    final (bg, fg, icon) = switch (tone) {
       KbStatusTone.danger => (
         kb.dangerTint,
         kb.danger,
-        kb.danger.withValues(alpha: 0.25),
         LucideIcons.circleAlert,
       ),
       KbStatusTone.warning => (
         kb.warningTint,
         kb.warning,
-        kb.warning.withValues(alpha: 0.28),
         LucideIcons.triangleAlert,
       ),
       KbStatusTone.success => (
         kb.successTint,
         kb.success,
-        kb.success.withValues(alpha: 0.28),
         LucideIcons.circleCheck,
       ),
-      KbStatusTone.primary => (
-        kb.tint,
-        kb.tintFg,
-        kb.primary.withValues(alpha: 0.25),
-        LucideIcons.info,
-      ),
-      KbStatusTone.neutral => (
-        kb.subtle,
-        kb.fgMuted,
-        kb.line,
-        LucideIcons.info,
-      ),
+      KbStatusTone.primary => (kb.accentSoft, kb.accentFg, LucideIcons.info),
+      KbStatusTone.neutral => (kb.subtle, kb.fgMuted, LucideIcons.info),
     };
 
     return Container(
       margin: margin,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: kb.borderRadiusSurface,
-        border: Border.all(color: border),
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(color: bg, borderRadius: kb.borderRadiusCard),
       child: Row(
         children: <Widget>[
           Icon(icon, size: 15, color: fg),

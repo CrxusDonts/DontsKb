@@ -761,10 +761,10 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
             alignment: Alignment.centerLeft,
             child: isProcessNote
                 ? Container(
-                    padding: const EdgeInsets.only(left: 10),
+                    padding: const EdgeInsets.only(left: 11),
                     decoration: BoxDecoration(
                       border: Border(
-                        left: BorderSide(color: kb.lineStrong, width: 2),
+                        left: BorderSide(color: kb.line, width: 1),
                       ),
                     ),
                     child: AgentMarkdownView(
@@ -903,11 +903,10 @@ class _UserGoalBubbleState extends State<_UserGoalBubble> {
     final bubble = ConstrainedBox(
       constraints: BoxConstraints(maxWidth: widget.maxBubbleWidth),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
         decoration: BoxDecoration(
           color: kb.subtle,
-          border: Border.all(color: kb.line),
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(20),
         ),
         child: Text(
           widget.text,
@@ -990,22 +989,25 @@ class _SourceRefBadgePillState extends State<_SourceRefBadgePill> {
 
     final pill = AnimatedContainer(
       duration: KbMotion.fastOf(context),
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
       decoration: BoxDecoration(
-        color: _hovered && interactive
-            ? kb.tint.withValues(alpha: 0.92)
-            : kb.tint,
+        color: widget.active
+            ? (_hovered && interactive
+                  ? kb.accentSoft
+                  : kb.accentSoft.withValues(alpha: 0.85))
+            : (_hovered && interactive
+                  ? kb.subtle
+                  : kb.subtle.withValues(alpha: 0.78)),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: kb.primary.withValues(
-            alpha: _hovered && interactive ? 0.42 : 0.24,
-          ),
-        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Icon(LucideIcons.gitBranch, size: 12, color: kb.primary),
+          Icon(
+            LucideIcons.gitBranch,
+            size: 12,
+            color: widget.active ? kb.accent : kb.fgMuted,
+          ),
           const SizedBox(width: 5),
           Flexible(
             child: Text(
@@ -1015,13 +1017,17 @@ class _SourceRefBadgePillState extends State<_SourceRefBadgePill> {
               style: kb.uiTextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w500,
-                color: kb.tintFg,
+                color: widget.active ? kb.accentFg : kb.fg,
               ),
             ),
           ),
           if (interactive) ...<Widget>[
             const SizedBox(width: 4),
-            Icon(LucideIcons.arrowUpRight, size: 11.5, color: kb.tintFg),
+            Icon(
+              LucideIcons.arrowUpRight,
+              size: 11.5,
+              color: widget.active ? kb.accentFg : kb.fgMuted,
+            ),
           ],
         ],
       ),
@@ -1085,20 +1091,17 @@ class _MessageWorkRefPillState extends State<_MessageWorkRefPill> {
         : '《${widget.title}》$version';
     final interactive = widget.onTap != null;
     final bg = widget.emphasizeSelection
-        ? (_hovered ? kb.tint.withValues(alpha: 0.92) : kb.tint)
+        ? (_hovered ? kb.accentSoft : kb.accentSoft.withValues(alpha: 0.85))
         : (_hovered ? kb.subtle : kb.surface);
-    final borderColor = widget.emphasizeSelection
-        ? kb.primary.withValues(alpha: 0.28)
-        : (_hovered ? kb.lineStrong : kb.line);
-    final fg = widget.emphasizeSelection ? kb.tintFg : kb.fg;
+    final fg = widget.emphasizeSelection ? kb.accentFg : kb.fg;
 
     final chip = Container(
       constraints: const BoxConstraints(maxWidth: 280),
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: kb.borderRadiusControl,
-        border: Border.all(color: borderColor),
+        boxShadow: widget.emphasizeSelection ? null : kb.shadowCard,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1106,7 +1109,7 @@ class _MessageWorkRefPillState extends State<_MessageWorkRefPill> {
           Icon(
             icon,
             size: 12.5,
-            color: widget.emphasizeSelection ? kb.primary : kb.fgMuted,
+            color: widget.emphasizeSelection ? kb.accent : kb.fgMuted,
           ),
           const SizedBox(width: 6),
           Flexible(
@@ -1169,11 +1172,10 @@ class _JumpToLatestPillState extends State<_JumpToLatestPill> {
           onTap: widget.onPressed,
           child: Container(
             key: const ValueKey('agent-jump-to-latest'),
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5.5),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
               color: _hovered ? kb.surface : kb.overlay,
               borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: kb.line),
               boxShadow: kb.shadowOverlay,
             ),
             child: Row(

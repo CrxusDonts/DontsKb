@@ -1649,7 +1649,8 @@ void main() {
 
     await show('completed');
     await tester.pumpAndSettle();
-    expect(find.text('已思考 · 6 步'), findsOneWidget);
+    expect(find.text('已思考'), findsOneWidget);
+    expect(find.text('6'), findsOneWidget);
     await tester.ensureVisible(
       find.byKey(const ValueKey('agent-execution-toggle')),
     );
@@ -1977,7 +1978,8 @@ void main() {
       );
       await tester.pump();
       await tapLabel(tester, '测试会话');
-      expect(find.text('已思考 · 2 步'), findsOneWidget);
+      expect(find.text('已思考'), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('agent-execution-toggle')));
       await tester.pumpAndSettle();
       await tapLabel(tester, 'workspace/source.txt');
@@ -3288,7 +3290,8 @@ void main() {
       expect(find.text('工作台'), findsNothing);
 
       // Auto-collapsed single-line Thought & Action trigger.
-      expect(find.text('已思考 · 2 步 · 4s'), findsOneWidget);
+      expect(find.text('已思考 · 4s'), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
       expect(find.text('python render.py'), findsNothing);
       await tester.tap(find.byKey(const ValueKey('agent-execution-toggle')));
       await tester.pumpAndSettle();

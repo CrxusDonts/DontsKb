@@ -39,15 +39,12 @@ typedef AgentWorkspaceSelection = ({
   String? proposalId,
 });
 
-/// Right-side Artifact & Diff split canvas (Warm Editorial v2).
+/// Right-side Artifact & Diff split canvas (Scheme 2 Light Editorial Paper).
 ///
-/// Features a 2-level chrome architecture:
-/// 1. Primary 44px object bar (current artifact/proposal icon + title, compact
-///    task switcher when multiple tasks exist, centered `预览 | 源码` segmented
-///    toggle for previewable artifacts, terracotta `写入文章` CTA + ghost
-///    copy/download/more/close actions).
-/// 2. Slim 36px secondary context strip shown only when multiple non-empty
-///    categories (`产物`, `文件`, `终端`) or multiple outputs/proposals exist.
+/// Features ONE crisp 44px single-row header (left: artifact filename + muted
+/// `vN` chip or compact multi-item pills; right: `预览 | 源码`, compact `文件`
+/// / `终端` switcher when multiple tabs exist, and concise action icons) over
+/// a calm `kb.paper` / `kb.surface` canvas.
 class AgentWorkspace extends StatefulWidget {
   const AgentWorkspace({
     super.key,
@@ -88,7 +85,6 @@ class AgentWorkspace extends StatefulWidget {
 
 class _AgentWorkspaceState extends State<AgentWorkspace> {
   static const double _primaryHeaderHeight = 44.0;
-  static const double _contextStripHeight = 36.0;
 
   late final AgentWorkspaceRepository repository;
   late AgentWorkspaceSelection _localSelection;
@@ -630,14 +626,8 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
           )
         : _resolveActiveObject(view, resolvedTab, docProposals);
 
-    final showContextStrip =
-        view != null &&
-        (visibleTabs.length > 1 ||
-            (resolvedTab == AgentWorkspaceTab.outputs &&
-                view.outputs.length + docProposals.length > 1));
-
     final content = Material(
-      color: kb.panel,
+      color: kb.paper,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -645,25 +635,15 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
             context,
             tasks: tasks,
             view: view,
+            tabs: visibleTabs,
             resolvedTab: resolvedTab,
+            docProposals: docProposals,
             activeItem: active.item,
             activeProposal: active.proposal,
             isOutput: active.isOutput,
             outputPath: active.outputPath,
           ),
           Divider(height: 1, thickness: 1, color: kb.line),
-          if (showContextStrip) ...<Widget>[
-            _buildContextStrip(
-              context,
-              view: view,
-              tabs: visibleTabs,
-              resolvedTab: resolvedTab,
-              docProposals: docProposals,
-              activeItem: active.item,
-              activeProposal: active.proposal,
-            ),
-            Divider(height: 1, thickness: 1, color: kb.line),
-          ],
           if (loading && view != null)
             const AgentLoadingPlaceholder(
               lines: 1,
@@ -730,7 +710,9 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
     BuildContext context, {
     required List<Map<String, dynamic>> tasks,
     required AgentWorkspaceData? view,
+    required List<({AgentWorkspaceTab tab, String label, int count})> tabs,
     required AgentWorkspaceTab resolvedTab,
+    required List<Map<String, dynamic>> docProposals,
     required Map<String, dynamic>? activeItem,
     required Map<String, dynamic>? activeProposal,
     required bool isOutput,
@@ -751,17 +733,33 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
         : null;
     final copyTarget =
         outputPath ?? (activeItem == null ? '' : workspaceFilePath(activeItem));
+    final showMultiOutputPills =
+        view != null &&
+        resolvedTab == AgentWorkspaceTab.outputs &&
+        view.outputs.length + docProposals.length > 1;
+    final showCompactTabs = view != null && tabs.length > 1;
+
+    void chooseOutput({String? outputId, String? proposalId}) {
+      final sel = _selection;
+      _updateSelection((
+        taskId: sel.taskId,
+        tab: AgentWorkspaceTab.outputs,
+        outputId: outputId ?? sel.outputId,
+        filePath: sel.filePath,
+        proposalId: proposalId,
+      ));
+    }
 
     final IconData titleIcon;
     final Color iconColor;
     final String title;
     if (activeProposal != null) {
       titleIcon = LucideIcons.fileDiff;
-      iconColor = kb.primary;
+      iconColor = kb.accent;
       title = '${activeProposal['summary'] ?? '变更审阅'}';
     } else if (activeItem != null) {
       titleIcon = _iconForItem(activeItem);
-      iconColor = isOutput ? kb.primary : kb.fgMuted;
+      iconColor = isOutput ? kb.fg : kb.fgMuted;
       title = '${activeItem['fileName'] ?? workspaceFilePath(activeItem)}';
     } else if (resolvedTab == AgentWorkspaceTab.terminal) {
       titleIcon = LucideIcons.terminal;
@@ -773,92 +771,156 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
       title = '文件';
     } else {
       titleIcon = LucideIcons.layers;
-      iconColor = kb.primary;
+      iconColor = kb.fgMuted;
       title = '产物预览';
     }
 
     return WindowDragArea(
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final spacious = constraints.maxWidth >= 460;
+          final spacious = constraints.maxWidth >= 540;
+          final showTabLabels = constraints.maxWidth >= 620;
+          final showMetaChips =
+              constraints.maxWidth >= 460 &&
+              (!showCompactTabs || constraints.maxWidth >= 580);
           final showInlineStatus = constraints.maxWidth >= 540;
           final showCopyButton = hasAsset && (!hasOutputPath || spacious);
 
           return Container(
             height: _primaryHeaderHeight,
-            color: kb.surface,
+            color: kb.paper,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Row(
               children: <Widget>[
                 Expanded(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Icon(titleIcon, size: 15, color: iconColor),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: kb.uiTextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: kb.fg,
+                  child: showMultiOutputPills
+                      ? SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              for (final proposal in docProposals) ...<Widget>[
+                                _CanvasItemPill(
+                                  key: ValueKey(
+                                    'agent-canvas-proposal-${proposal['id']}',
+                                  ),
+                                  icon: LucideIcons.fileDiff,
+                                  label: '${proposal['summary'] ?? '变更审阅'}',
+                                  selected: identical(activeProposal, proposal),
+                                  onTap: () {
+                                    if (widget.buildProposalReview == null) {
+                                      unawaited(
+                                        widget.onReviewProposal(proposal),
+                                      );
+                                    } else {
+                                      chooseOutput(
+                                        proposalId: proposal['id'] as String?,
+                                      );
+                                    }
+                                  },
+                                ),
+                                const SizedBox(width: 6),
+                              ],
+                              for (final item in view.outputs) ...<Widget>[
+                                _CanvasItemPill(
+                                  key: ValueKey(
+                                    'agent-canvas-output-${item['id']}',
+                                  ),
+                                  icon: _iconForItem(item),
+                                  label: '${item['fileName'] ?? '文件'}',
+                                  badge:
+                                      classifyWorkspaceOutput(
+                                            item,
+                                            deliveries: view.deliveries,
+                                          ) ==
+                                          WorkspaceOutputCategory.draft
+                                      ? '草稿'
+                                      : (item['version'] is int &&
+                                                (item['version'] as int) >= 1
+                                            ? 'v${item['version']}'
+                                            : null),
+                                  selected:
+                                      activeProposal == null &&
+                                      identical(item, activeItem),
+                                  onTap: () => chooseOutput(
+                                    outputId: item['id'] as String?,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                              ],
+                              if (tasks.length >= 2)
+                                _buildTaskSwitcher(context, tasks),
+                            ],
                           ),
-                        ),
-                      ),
-                      if (spacious &&
-                          isOutput &&
-                          activeItem != null &&
-                          activeItem['version'] is int &&
-                          (activeItem['version'] as int) >= 1) ...<Widget>[
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 5,
-                            vertical: 1.5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: kb.subtle,
-                            borderRadius: BorderRadius.circular(5),
-                            border: Border.all(color: kb.line),
-                          ),
-                          child: Text(
-                            'v${activeItem['version']}',
-                            style: kb.monoTextStyle(
-                              fontSize: 10.5,
-                              height: 1.2,
-                              color: kb.fgMuted,
+                        )
+                      : Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Icon(titleIcon, size: 15, color: iconColor),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: kb.uiTextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: kb.fg,
+                                ),
+                              ),
                             ),
-                          ),
+                            if (showMetaChips &&
+                                isOutput &&
+                                activeItem != null &&
+                                activeItem['version'] is int &&
+                                (activeItem['version'] as int) >=
+                                    1) ...<Widget>[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: kb.subtle,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  'v${activeItem['version']}',
+                                  style: kb.monoTextStyle(
+                                    fontSize: 10.5,
+                                    height: 1.2,
+                                    color: kb.fgMuted,
+                                  ),
+                                ),
+                              ),
+                            ],
+                            if (showMetaChips &&
+                                isOutput &&
+                                activeItem != null &&
+                                view != null &&
+                                classifyWorkspaceOutput(
+                                      activeItem,
+                                      deliveries: view.deliveries,
+                                    ) ==
+                                    WorkspaceOutputCategory.draft) ...<Widget>[
+                              const SizedBox(width: 6),
+                              const KbStatusPill(
+                                label: '草稿',
+                                tone: KbStatusTone.warning,
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 1.5,
+                                ),
+                              ),
+                            ],
+                            if (tasks.length >= 2) ...<Widget>[
+                              const SizedBox(width: 6),
+                              _buildTaskSwitcher(context, tasks),
+                            ],
+                          ],
                         ),
-                      ],
-                      if (spacious &&
-                          isOutput &&
-                          activeItem != null &&
-                          view != null &&
-                          classifyWorkspaceOutput(
-                                activeItem,
-                                deliveries: view.deliveries,
-                              ) ==
-                              WorkspaceOutputCategory.draft) ...<Widget>[
-                        const SizedBox(width: 6),
-                        const KbStatusPill(
-                          label: '草稿',
-                          tone: KbStatusTone.warning,
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 1.5,
-                          ),
-                        ),
-                      ],
-                      if (tasks.length >= 2) ...<Widget>[
-                        const SizedBox(width: 6),
-                        _buildTaskSwitcher(context, tasks),
-                      ],
-                    ],
-                  ),
                 ),
                 if (canToggleSource) ...<Widget>[
                   const SizedBox(width: 8),
@@ -868,6 +930,15 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
                     showSource: _showSource,
                     compact: true,
                     onChanged: (value) => setState(() => _showSource = value),
+                  ),
+                ],
+                if (showCompactTabs) ...<Widget>[
+                  const SizedBox(width: 6),
+                  _HeaderTabPillGroup(
+                    tabs: tabs,
+                    selectedTab: resolvedTab,
+                    compact: !showTabLabels,
+                    onSelect: _selectTab,
                   ),
                 ],
                 const SizedBox(width: 8),
@@ -967,8 +1038,8 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
         shadows: kb.shadowOverlay,
         border: ShadBorder.all(
           radius: kb.borderRadiusCard,
-          color: kb.lineStrong,
-          width: 1,
+          color: Colors.transparent,
+          width: 0,
         ),
       ),
       popover: (_) => ConstrainedBox(
@@ -1084,108 +1155,6 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
         ),
         const PopupMenuItem<String>(value: 'refresh', child: Text('刷新内容')),
       ],
-    );
-  }
-
-  Widget _buildContextStrip(
-    BuildContext context, {
-    required AgentWorkspaceData view,
-    required List<({AgentWorkspaceTab tab, String label, int count})> tabs,
-    required AgentWorkspaceTab resolvedTab,
-    required List<Map<String, dynamic>> docProposals,
-    required Map<String, dynamic>? activeItem,
-    required Map<String, dynamic>? activeProposal,
-  }) {
-    final kb = context.kb;
-    final showOutputPills =
-        resolvedTab == AgentWorkspaceTab.outputs &&
-        view.outputs.length + docProposals.length > 1;
-
-    void choose({String? outputId, String? proposalId}) {
-      final sel = _selection;
-      _updateSelection((
-        taskId: sel.taskId,
-        tab: AgentWorkspaceTab.outputs,
-        outputId: outputId ?? sel.outputId,
-        filePath: sel.filePath,
-        proposalId: proposalId,
-      ));
-    }
-
-    return Container(
-      height: _contextStripHeight,
-      color: kb.surface,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Row(
-        children: <Widget>[
-          for (final entry in tabs) ...<Widget>[
-            _CanvasUnderlineTab(
-              key: ValueKey('agent-canvas-tab-${entry.tab.name}'),
-              label: entry.count > 0
-                  ? '${entry.label} (${entry.count})'
-                  : entry.label,
-              selected: entry.tab == resolvedTab,
-              onTap: () => _selectTab(entry.tab),
-            ),
-            const SizedBox(width: 6),
-          ],
-          if (showOutputPills) ...<Widget>[
-            const SizedBox(width: 4),
-            Container(width: 1, height: 14, color: kb.line),
-            const SizedBox(width: 10),
-            Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: <Widget>[
-                    for (final proposal in docProposals) ...<Widget>[
-                      _CanvasItemPill(
-                        key: ValueKey(
-                          'agent-canvas-proposal-${proposal['id']}',
-                        ),
-                        icon: LucideIcons.fileDiff,
-                        label: '${proposal['summary'] ?? '变更审阅'}',
-                        selected: identical(activeProposal, proposal),
-                        onTap: () {
-                          if (widget.buildProposalReview == null) {
-                            unawaited(widget.onReviewProposal(proposal));
-                          } else {
-                            choose(proposalId: proposal['id'] as String?);
-                          }
-                        },
-                      ),
-                      const SizedBox(width: 6),
-                    ],
-                    for (final item in view.outputs) ...<Widget>[
-                      _CanvasItemPill(
-                        key: ValueKey('agent-canvas-output-${item['id']}'),
-                        icon: _iconForItem(item),
-                        label: '${item['fileName'] ?? '文件'}',
-                        badge:
-                            classifyWorkspaceOutput(
-                                  item,
-                                  deliveries: view.deliveries,
-                                ) ==
-                                WorkspaceOutputCategory.draft
-                            ? '草稿'
-                            : (item['version'] is int &&
-                                      (item['version'] as int) > 1
-                                  ? 'v${item['version']}'
-                                  : null),
-                        selected:
-                            activeProposal == null &&
-                            identical(item, activeItem),
-                        onTap: () => choose(outputId: item['id'] as String?),
-                      ),
-                      const SizedBox(width: 6),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
     );
   }
 
@@ -1698,12 +1667,11 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
     }
 
     return Padding(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       child: Container(
         decoration: BoxDecoration(
           color: kb.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: kb.line),
+          borderRadius: kb.borderRadiusCard,
           boxShadow: kb.shadowCard,
         ),
         clipBehavior: Clip.antiAlias,
@@ -1790,57 +1758,125 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
   }
 }
 
-class _CanvasUnderlineTab extends StatefulWidget {
-  const _CanvasUnderlineTab({
+class _HeaderTabPillGroup extends StatelessWidget {
+  const _HeaderTabPillGroup({
+    required this.tabs,
+    required this.selectedTab,
+    required this.compact,
+    required this.onSelect,
+  });
+
+  final List<({AgentWorkspaceTab tab, String label, int count})> tabs;
+  final AgentWorkspaceTab selectedTab;
+  final bool compact;
+  final ValueChanged<AgentWorkspaceTab> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: kb.subtle,
+        borderRadius: kb.borderRadiusControl,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          for (final entry in tabs)
+            _HeaderTabPillItem(
+              key: ValueKey('agent-canvas-tab-${entry.tab.name}'),
+              label: entry.label,
+              icon: switch (entry.tab) {
+                AgentWorkspaceTab.outputs => LucideIcons.layers,
+                AgentWorkspaceTab.files => LucideIcons.folder,
+                AgentWorkspaceTab.terminal => LucideIcons.terminal,
+              },
+              compact: compact,
+              selected: entry.tab == selectedTab,
+              onTap: () => onSelect(entry.tab),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeaderTabPillItem extends StatefulWidget {
+  const _HeaderTabPillItem({
     super.key,
     required this.label,
+    required this.icon,
+    required this.compact,
     required this.selected,
     required this.onTap,
   });
 
   final String label;
+  final IconData icon;
+  final bool compact;
   final bool selected;
   final VoidCallback onTap;
 
   @override
-  State<_CanvasUnderlineTab> createState() => _CanvasUnderlineTabState();
+  State<_HeaderTabPillItem> createState() => _HeaderTabPillItemState();
 }
 
-class _CanvasUnderlineTabState extends State<_CanvasUnderlineTab> {
+class _HeaderTabPillItemState extends State<_HeaderTabPillItem> {
   bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: Container(
-          height: 36,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(
-                color: widget.selected ? kb.primary : Colors.transparent,
-                width: 2,
-              ),
+    return Tooltip(
+      message: widget.label,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: widget.compact ? 6 : 8,
+              vertical: 3.5,
             ),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            widget.label,
-            style: kb.uiTextStyle(
-              fontSize: 12,
-              fontWeight: widget.selected ? FontWeight.w600 : FontWeight.w400,
-              color: widget.selected
-                  ? kb.fg
-                  : _hovered
-                  ? kb.fg
-                  : kb.fgMuted,
+            decoration: BoxDecoration(
+              color: widget.selected ? kb.surface : Colors.transparent,
+              borderRadius: kb.borderRadiusMenuItem,
+              boxShadow: widget.selected ? kb.shadowCard : null,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(
+                  widget.icon,
+                  size: 12.5,
+                  color: widget.selected
+                      ? kb.fg
+                      : _hovered
+                      ? kb.fg
+                      : kb.fgMuted,
+                ),
+                if (!widget.compact) ...<Widget>[
+                  const SizedBox(width: 4),
+                  Text(
+                    widget.label,
+                    style: kb.uiTextStyle(
+                      fontSize: 11.5,
+                      fontWeight: widget.selected
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                      color: widget.selected
+                          ? kb.fg
+                          : _hovered
+                          ? kb.fg
+                          : kb.fgMuted,
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
         ),
@@ -1876,14 +1912,11 @@ class _CanvasItemPillState extends State<_CanvasItemPill> {
   Widget build(BuildContext context) {
     final kb = context.kb;
     final bg = widget.selected
-        ? kb.tint
+        ? kb.surface
         : _hovered
         ? kb.hover
-        : kb.paper;
-    final borderColor = widget.selected
-        ? kb.primary.withValues(alpha: 0.35)
-        : kb.line;
-    final fg = widget.selected ? kb.tintFg : kb.fgMuted;
+        : kb.subtle;
+    final fg = widget.selected ? kb.fg : kb.fgMuted;
 
     return Semantics(
       button: true,
@@ -1897,11 +1930,11 @@ class _CanvasItemPillState extends State<_CanvasItemPill> {
           onTap: widget.onTap,
           child: Container(
             constraints: const BoxConstraints(maxWidth: 196),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
             decoration: BoxDecoration(
               color: bg,
               borderRadius: kb.borderRadiusMenuItem,
-              border: Border.all(color: borderColor),
+              boxShadow: widget.selected ? kb.shadowCard : null,
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -1982,14 +2015,11 @@ class _FileTreeRowState extends State<_FileTreeRow> {
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
           decoration: BoxDecoration(
             color: widget.selected
-                ? kb.surface
+                ? kb.subtle
                 : _hovered
                 ? kb.hover
                 : Colors.transparent,
             borderRadius: kb.borderRadiusMenuItem,
-            border: widget.selected
-                ? Border.all(color: kb.line)
-                : Border.all(color: Colors.transparent),
           ),
           child: Row(
             children: <Widget>[
@@ -2086,8 +2116,7 @@ class _TerminalCommandCardState extends State<_TerminalCommandCard> {
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
         color: kb.codeBg,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: kb.codeHead),
+        borderRadius: kb.borderRadiusCard,
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(

@@ -153,21 +153,20 @@ class _NewConversationCardButtonState
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: Material(
-        color: _hovered ? kb.subtle : kb.surface,
+        color: _hovered ? kb.hover : kb.surface,
         borderRadius: kb.borderRadiusControl,
         child: InkWell(
           borderRadius: kb.borderRadiusControl,
           onTap: widget.onPressed,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8.5),
             decoration: BoxDecoration(
               borderRadius: kb.borderRadiusControl,
-              border: Border.all(color: _hovered ? kb.lineStrong : kb.line),
               boxShadow: kb.shadowCard,
             ),
             child: Row(
               children: <Widget>[
-                Icon(LucideIcons.squarePen, size: 14, color: kb.primary),
+                Icon(LucideIcons.plus, size: 15, color: kb.fg),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -207,8 +206,11 @@ class _ConversationSearchField extends StatelessWidget {
       decoration: InputDecoration(
         isDense: true,
         filled: true,
-        fillColor: kb.paper.withValues(alpha: 0.7),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+        fillColor: kb.subtle,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 8,
+          vertical: 7.5,
+        ),
         prefixIcon: Icon(LucideIcons.search, size: 14, color: kb.fgFaint),
         prefixIconConstraints: const BoxConstraints(
           minWidth: 30,
@@ -230,15 +232,15 @@ class _ConversationSearchField extends StatelessWidget {
         hintStyle: kb.uiTextStyle(fontSize: 12.5, color: kb.fgFaint),
         border: OutlineInputBorder(
           borderRadius: kb.borderRadiusControl,
-          borderSide: BorderSide(color: kb.line),
+          borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: kb.borderRadiusControl,
-          borderSide: BorderSide(color: kb.line),
+          borderSide: BorderSide.none,
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: kb.borderRadiusControl,
-          borderSide: BorderSide(color: kb.primary, width: 1.2),
+          borderSide: BorderSide.none,
         ),
       ),
     );
@@ -379,13 +381,13 @@ class _ConversationTileState extends State<_ConversationTile> {
         final Widget indicator = isApproval
             ? const KbStatusPill(
                 label: '待确认',
-                tone: KbStatusTone.warning,
+                tone: KbStatusTone.primary,
                 showDot: true,
                 padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               )
             : KbBreathingDot(
-                color: isQueued ? kb.fgMuted : kb.success,
-                size: 7,
+                color: isQueued ? kb.fgMuted : kb.accent,
+                size: 6.5,
                 breathing: !isQueued,
               );
         final canLocate = singleItem['taskId'] is String;
@@ -408,15 +410,15 @@ class _ConversationTileState extends State<_ConversationTile> {
       if (pendingApprovals > 0) {
         return KbStatusPill(
           label: '$pendingApprovals',
-          tone: KbStatusTone.warning,
+          tone: KbStatusTone.primary,
           showDot: true,
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         );
       }
       if (hasRunning) {
-        return KbBreathingDot(color: kb.success, size: 7, breathing: true);
+        return KbBreathingDot(color: kb.accent, size: 6.5, breathing: true);
       }
-      return KbBreathingDot(color: kb.primary, size: 7);
+      return KbBreathingDot(color: kb.fgMuted, size: 6.5);
     }
 
     return Padding(
@@ -428,22 +430,20 @@ class _ConversationTileState extends State<_ConversationTile> {
         child: Container(
           decoration: BoxDecoration(
             color: selected
-                ? kb.surface
+                ? kb.subtle
                 : _hovered
                 ? kb.hover
                 : Colors.transparent,
-            borderRadius: kb.borderRadiusCard,
-            border: selected ? Border.all(color: kb.line) : null,
-            boxShadow: selected ? kb.shadowCard : null,
+            borderRadius: kb.borderRadiusControl,
           ),
           child: Material(
             color: Colors.transparent,
-            borderRadius: kb.borderRadiusCard,
+            borderRadius: kb.borderRadiusControl,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 InkWell(
-                  borderRadius: kb.borderRadiusCard,
+                  borderRadius: kb.borderRadiusControl,
                   onTap: widget.onSelect,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
@@ -488,18 +488,18 @@ class _ConversationTileState extends State<_ConversationTile> {
                           ),
                           decoration: BoxDecoration(
                             color: target['kind'] == 'approval'
-                                ? kb.warningTint
-                                : kb.tint,
+                                ? kb.accentSoft
+                                : kb.paper,
                             borderRadius: kb.borderRadiusMenuItem,
                           ),
                           child: Row(
                             children: <Widget>[
                               KbBreathingDot(
                                 color: target['kind'] == 'approval'
-                                    ? kb.warning
+                                    ? kb.accent
                                     : target['status'] == 'queued'
                                     ? kb.fgMuted
-                                    : kb.success,
+                                    : kb.accent,
                                 size: 6,
                                 breathing:
                                     target['kind'] != 'approval' &&
@@ -519,8 +519,8 @@ class _ConversationTileState extends State<_ConversationTile> {
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w500,
                                     color: target['kind'] == 'approval'
-                                        ? kb.warning
-                                        : kb.tintFg,
+                                        ? kb.accentFg
+                                        : kb.fgMuted,
                                   ),
                                 ),
                               ),
