@@ -266,7 +266,7 @@ function MarkdownCodeBlock({ children }: ComponentProps<'pre'>) {
   const rawCode = extractCodeText(codeElement ? codeElement.props.children : children).replace(/\n$/, '');
 
   return (
-    <div className="my-3 overflow-hidden rounded-kb-card border border-kb-line bg-kb-code-bg text-kb-code-fg">
+    <div className="my-3 overflow-hidden rounded-[14px] bg-kb-code-bg text-kb-code-fg shadow-kb-card">
       <div className="flex h-8 items-center justify-between border-b border-white/10 bg-kb-code-head px-3 text-[11px] text-kb-code-muted">
         <span className="truncate font-mono">{language || '代码'}</span>
         <button
@@ -292,7 +292,7 @@ function MarkdownCodeBlock({ children }: ComponentProps<'pre'>) {
           }}
           className="inline-flex cursor-pointer items-center gap-1 rounded-kb-menu-item border-0 bg-transparent px-1.5 py-0.5 text-[11px] text-kb-code-muted transition-colors hover:bg-white/10 hover:text-kb-code-fg focus-visible:outline-2 focus-visible:outline-kb-primary [&_svg]:size-3"
         >
-          {copied ? <Check aria-hidden className="text-kb-primary" /> : <Copy aria-hidden />}
+          {copied ? <Check aria-hidden className="text-kb-accent" /> : <Copy aria-hidden />}
           <span>{copied ? '已复制' : '复制代码'}</span>
         </button>
       </div>
@@ -459,7 +459,7 @@ function SourcesTriggerButton({
         {iconEntries.map(({ key, Icon }) => (
           <span
             key={key}
-            className="inline-flex size-[17px] items-center justify-center rounded-[4px] border border-kb-line bg-kb-sidebar text-kb-fg-muted ring-1 ring-kb-paper"
+            className="inline-flex size-[17px] items-center justify-center rounded-[4px] bg-kb-subtle text-kb-fg-muted ring-1 ring-kb-paper"
           >
             <Icon className="size-2.5" />
           </span>
@@ -492,7 +492,7 @@ function SourcesExpandedPanel({
     <section
       id={panelId}
       aria-label="来源"
-      className="mt-2 max-w-[560px] overflow-hidden rounded-kb-card border border-kb-line bg-kb-surface shadow-kb-card"
+      className="mt-2 max-w-[560px] overflow-hidden rounded-[14px] bg-kb-surface shadow-kb-card"
     >
       <ul className="m-0 max-h-72 list-none divide-y divide-kb-line/60 overflow-y-auto p-0">
         {ordered.map(m => (
@@ -553,7 +553,7 @@ function MaterialLink({ href, children }: ComponentProps<'a'>) {
       <button
         type="button"
         aria-label={`引用 ${number}：${citations.materials.find(m => m.id === id)?.title}`}
-        className="mx-0.5 inline-flex h-[18px] min-w-[18px] cursor-pointer items-center justify-center rounded-[5px] border border-kb-primary/20 bg-kb-tint px-1 text-[10.5px] font-medium tabular-nums text-kb-tint-fg transition-colors hover:border-kb-primary hover:bg-kb-primary hover:text-kb-on-primary focus-visible:outline-2 focus-visible:outline-kb-primary pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+        className="mx-0.5 inline-flex h-[18px] min-w-[18px] cursor-pointer items-center justify-center rounded-[5px] border-0 bg-kb-subtle px-1 text-[10.5px] font-medium tabular-nums text-kb-fg transition-colors hover:bg-kb-primary hover:text-kb-on-primary focus-visible:outline-2 focus-visible:outline-kb-primary pointer-coarse:min-h-11 pointer-coarse:min-w-11"
         onClick={event => {
           event.currentTarget.focus({ preventScroll: true });
           citations.open(id);
@@ -768,12 +768,12 @@ export const TaskMessage = memo(function TaskMessage({
                 type="button"
                 data-slot="source-ref-badge"
                 onClick={() => onOpenWorkRef?.(sourceRef.ref)}
-                className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-kb-menu-item border border-kb-primary/20 bg-kb-tint px-2.5 py-1 text-xs font-medium text-kb-tint-fg transition-colors hover:border-kb-primary/40 hover:bg-kb-tint/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
+                className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-kb-menu-item border-0 bg-kb-subtle px-2 py-0.5 text-[11.5px] font-medium text-kb-fg-muted transition-colors hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
               >
-                <Layers aria-hidden className="size-3.5 shrink-0" />
+                <Layers aria-hidden className="size-3 shrink-0" />
                 <span className="truncate">{sourceRefLabel}</span>
                 {task.reworkOfTaskId && (
-                  <span className="shrink-0 rounded bg-kb-surface/70 px-1 py-0.5 text-[10px] font-medium text-kb-tint-fg">
+                  <span className="shrink-0 rounded bg-kb-surface px-1 py-0.5 text-[10px] font-medium text-kb-fg-muted">
                     返工
                   </span>
                 )}
@@ -786,7 +786,7 @@ export const TaskMessage = memo(function TaskMessage({
                 return (
                   <span
                     key={m.id}
-                    className="inline-flex max-w-full items-center gap-1 rounded-kb-menu-item border border-kb-primary/15 bg-kb-tint px-2 py-1 text-xs text-kb-tint-fg"
+                    className="inline-flex max-w-full items-center gap-1 rounded-kb-menu-item bg-kb-subtle/80 px-2 py-0.5 text-[11.5px] text-kb-fg-muted"
                   >
                     <Icon aria-hidden />
                     <span className="truncate">{m.title}</span>
@@ -796,9 +796,9 @@ export const TaskMessage = memo(function TaskMessage({
             {(task.inputAssets ?? []).map(asset => (
               <span
                 key={`input:${asset.assetId}`}
-                className="inline-flex max-w-full items-center gap-1 rounded-kb-menu-item border border-kb-line bg-kb-surface px-2 py-1 text-xs text-kb-fg-muted"
+                className="inline-flex max-w-full items-center gap-1 rounded-kb-menu-item bg-kb-subtle/80 px-2 py-0.5 text-[11.5px] text-kb-fg-muted"
               >
-                <Paperclip aria-hidden className="size-3.5 shrink-0" />
+                <Paperclip aria-hidden className="size-3 shrink-0" />
                 <span className="max-w-44 truncate">{asset.fileName}</span>
                 <span className="shrink-0 tabular-nums text-[11px] text-kb-fg-faint">
                   {formatAssetSize(asset.size)}
@@ -808,7 +808,7 @@ export const TaskMessage = memo(function TaskMessage({
           </div>
         )}
         {(!editing || task.status !== 'queued') && (
-          <p className="m-0 max-w-[82%] whitespace-pre-wrap break-words rounded-[18px] border border-kb-line bg-kb-subtle px-4 py-2.5 text-[14.5px] leading-[1.65] text-kb-fg">
+          <p className="m-0 max-w-[82%] whitespace-pre-wrap break-words rounded-[20px] bg-kb-subtle px-4 py-2.5 text-[14.5px] leading-[1.65] text-kb-fg">
             {task.goal}
           </p>
         )}
@@ -885,13 +885,13 @@ export const TaskMessage = memo(function TaskMessage({
             <div
               aria-label="Agent 回答"
               data-streaming={active}
-              className="min-w-0 max-w-[70ch] break-words text-[15px] leading-[1.78] sm:text-[15.5px] [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-4 [&_h1]:mb-4 [&_h1]:text-xl [&_h1]:font-semibold [&_h1]:text-balance [&_h2]:mt-6 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-balance [&_h3]:mt-5 [&_h3]:font-semibold [&_h3]:text-balance [&_ul]:my-4 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5 [&_ol]:my-4 [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_blockquote]:border-l-2 [&_blockquote]:border-kb-line [&_blockquote]:pl-4 [&_blockquote]:text-kb-fg-muted [&_:not(pre)>code]:rounded [&_:not(pre)>code]:border [&_:not(pre)>code]:border-kb-line/60 [&_:not(pre)>code]:bg-kb-subtle [&_:not(pre)>code]:px-1.5 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[0.88em] [&_table]:block [&_table]:overflow-x-auto [&_table]:border-collapse [&_td]:border [&_td]:border-kb-line [&_td]:px-2.5 [&_td]:py-1.5 [&_th]:border [&_th]:border-kb-line [&_th]:bg-kb-sidebar [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:font-medium [&_a]:text-kb-primary"
+              className="min-w-0 max-w-[70ch] break-words text-[15px] leading-[1.78] sm:text-[15.5px] [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-4 [&_h1]:mb-4 [&_h1]:text-xl [&_h1]:font-semibold [&_h1]:text-balance [&_h2]:mt-6 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-balance [&_h3]:mt-5 [&_h3]:font-semibold [&_h3]:text-balance [&_ul]:my-4 [&_ul]:list-disc [&_ul]:space-y-1.5 [&_ul]:pl-5 [&_ol]:my-4 [&_ol]:list-decimal [&_ol]:space-y-1.5 [&_ol]:pl-5 [&_blockquote]:border-l-2 [&_blockquote]:border-kb-line [&_blockquote]:pl-4 [&_blockquote]:text-kb-fg-muted [&_:not(pre)>code]:rounded-[5px] [&_:not(pre)>code]:bg-kb-subtle [&_:not(pre)>code]:px-1.5 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[0.88em] [&_table]:block [&_table]:overflow-x-auto [&_table]:border-collapse [&_td]:border [&_td]:border-kb-line [&_td]:px-2.5 [&_td]:py-1.5 [&_th]:border [&_th]:border-kb-line [&_th]:bg-kb-sidebar [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:font-medium [&_a]:text-kb-accent [&_a]:underline-offset-2"
             >
               <CitationContext.Provider value={citationContextValue}>{content}</CitationContext.Provider>
               {active && (
                 <span
                   aria-label="正在输出"
-                  className="ml-1 inline-block h-[15px] w-0.5 rounded-[1px] bg-kb-primary align-middle motion-safe:animate-pulse"
+                  className="ml-1 inline-block h-[15px] w-0.5 rounded-[1px] bg-kb-accent align-middle motion-safe:animate-pulse"
                 />
               )}
             </div>
@@ -923,10 +923,8 @@ export const TaskMessage = memo(function TaskMessage({
                   <span
                     aria-hidden
                     className={cn(
-                      'inline-flex size-10 shrink-0 items-center justify-center rounded-kb-surface border transition-colors',
-                      isActive
-                        ? 'border-kb-primary/25 bg-kb-tint text-kb-primary'
-                        : 'border-kb-primary/15 bg-kb-tint/70 text-kb-primary',
+                      'inline-flex size-10 shrink-0 items-center justify-center rounded-kb-control transition-colors',
+                      isActive ? 'bg-kb-accent-soft text-kb-accent' : 'bg-kb-subtle text-kb-fg-muted',
                     )}
                   >
                     <Icon className="size-[18px]" />
@@ -935,16 +933,16 @@ export const TaskMessage = memo(function TaskMessage({
                     <span className="flex items-center gap-1.5">
                       <span className="min-w-0 truncate text-[13.5px] font-medium text-kb-fg">{output.fileName}</span>
                       {versionLabel && (
-                        <span className="shrink-0 rounded border border-kb-line bg-kb-sidebar px-1.5 py-0.5 text-[10.5px] font-medium tabular-nums text-kb-fg-muted">
+                        <span className="shrink-0 rounded bg-kb-subtle px-1.5 py-0.5 text-[10.5px] font-medium tabular-nums text-kb-fg-muted">
                           {versionLabel}
                         </span>
                       )}
                       {isDraft ? (
-                        <span className="shrink-0 rounded border border-kb-warning/30 bg-kb-warning-tint px-1.5 py-0.5 text-[10.5px] font-medium text-kb-warning">
+                        <span className="shrink-0 rounded bg-kb-warning-tint px-1.5 py-0.5 text-[10.5px] font-medium text-kb-warning">
                           草稿
                         </span>
                       ) : showDeliveredPill ? (
-                        <span className="shrink-0 rounded border border-kb-primary/20 bg-kb-tint px-1.5 py-0.5 text-[10.5px] font-medium text-kb-tint-fg">
+                        <span className="shrink-0 rounded bg-kb-tint px-1.5 py-0.5 text-[10.5px] font-medium text-kb-tint-fg">
                           已交付
                         </span>
                       ) : null}
@@ -960,10 +958,10 @@ export const TaskMessage = memo(function TaskMessage({
                           <span aria-hidden className="text-kb-fg-faint">
                             ·
                           </span>
-                          <span className="inline-flex items-center gap-1 font-medium text-kb-primary">
+                          <span className="inline-flex items-center gap-1 font-medium text-kb-accent">
                             <span
                               aria-hidden
-                              className="inline-block size-1.5 rounded-full bg-kb-primary motion-safe:animate-pulse"
+                              className="inline-block size-1.5 rounded-full bg-kb-accent motion-safe:animate-pulse"
                             />
                             正在右侧预览
                           </span>
@@ -977,7 +975,7 @@ export const TaskMessage = memo(function TaskMessage({
                       className={cn(
                         'size-4 shrink-0 transition-transform duration-(--kb-dur-fast)',
                         isActive
-                          ? 'translate-x-0.5 text-kb-primary'
+                          ? 'translate-x-0.5 text-kb-accent'
                           : 'text-kb-fg-faint group-hover/artifact:translate-x-0.5 group-hover/artifact:text-kb-fg-muted',
                       )}
                     />
@@ -992,10 +990,10 @@ export const TaskMessage = memo(function TaskMessage({
                   data-active={isActive ? 'true' : undefined}
                   onClick={() => onOpenWorkspaceOutput(output.id)}
                   className={cn(
-                    'group/artifact flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xl border bg-kb-surface px-3.5 py-2.5 text-left transition-all duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-14',
+                    'group/artifact flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-[14px] border-0 bg-kb-surface px-3.5 py-2.5 text-left transition-all duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-14',
                     isActive
-                      ? 'border-kb-primary/40 ring-2 ring-kb-primary/10'
-                      : 'border-kb-line shadow-kb-card hover:border-kb-line-strong hover:bg-kb-sidebar/40',
+                      ? 'shadow-kb-surface ring-1 ring-kb-accent/35'
+                      : 'shadow-kb-card hover:shadow-kb-surface',
                   )}
                 >
                   {cardBody}
@@ -1003,7 +1001,7 @@ export const TaskMessage = memo(function TaskMessage({
               ) : (
                 <div
                   data-slot="artifact-entry-card"
-                  className="flex min-w-0 flex-1 items-center gap-3 rounded-xl border border-kb-line bg-kb-surface px-3.5 py-2.5 text-left"
+                  className="flex min-w-0 flex-1 items-center gap-3 rounded-[14px] bg-kb-surface px-3.5 py-2.5 text-left shadow-kb-card"
                 >
                   {cardBody}
                 </div>
@@ -1047,9 +1045,7 @@ export const TaskMessage = memo(function TaskMessage({
                   <span
                     className={cn(
                       'shrink-0 rounded px-1.5 py-0.5 text-[10.5px] font-medium',
-                      isDraft
-                        ? 'border border-kb-warning/30 bg-kb-warning-tint text-kb-warning'
-                        : 'border border-kb-primary/20 bg-kb-tint text-kb-tint-fg',
+                      isDraft ? 'bg-kb-warning-tint text-kb-warning' : 'bg-kb-tint text-kb-tint-fg',
                     )}
                   >
                     {isDraft ? '草稿' : '已交付'}
@@ -1062,7 +1058,7 @@ export const TaskMessage = memo(function TaskMessage({
                   type="button"
                   data-slot="delivery-ref-card"
                   onClick={() => onOpenWorkRef(ref)}
-                  className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-kb-menu-item border border-kb-line bg-kb-surface px-2.5 py-1.5 text-xs shadow-kb-card transition-colors hover:border-kb-line-strong hover:bg-kb-sidebar focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
+                  className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-[12px] border-0 bg-kb-surface px-2.5 py-1.5 text-xs shadow-kb-card transition-all hover:shadow-kb-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
                 >
                   {pill}
                 </button>
@@ -1071,7 +1067,7 @@ export const TaskMessage = memo(function TaskMessage({
                   key={item.deliveryId}
                   data-slot="delivery-ref-card"
                   href={href}
-                  className="inline-flex max-w-full items-center gap-1.5 rounded-kb-menu-item border border-kb-line bg-kb-surface px-2.5 py-1.5 text-xs no-underline shadow-kb-card transition-colors hover:border-kb-line-strong hover:bg-kb-sidebar"
+                  className="inline-flex max-w-full items-center gap-1.5 rounded-[12px] bg-kb-surface px-2.5 py-1.5 text-xs no-underline shadow-kb-card transition-all hover:shadow-kb-surface"
                 >
                   {pill}
                 </a>

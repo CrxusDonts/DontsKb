@@ -155,11 +155,11 @@ export function CsvTablePreview({
 
       {mode === 'table' ? (
         parsed.headers.length === 0 ? (
-          <p className="rounded-kb-surface border border-kb-line bg-kb-surface p-4 text-xs text-kb-fg-muted shadow-kb-surface">
+          <p className="rounded-kb-surface bg-kb-surface p-4 text-xs text-kb-fg-muted shadow-kb-card">
             表格内容为空。
           </p>
         ) : (
-          <div className="min-h-0 min-w-0 flex-1 overflow-auto rounded-kb-surface border border-kb-line bg-kb-surface shadow-kb-surface">
+          <div className="min-h-0 min-w-0 flex-1 overflow-auto rounded-kb-surface bg-kb-surface shadow-kb-card">
             <table
               aria-label={`表格预览 ${fileName}`}
               className="w-full border-collapse text-left text-xs tabular-nums"
@@ -212,7 +212,7 @@ export function CsvTablePreview({
         <pre
           aria-label="表格源码"
           tabIndex={0}
-          className="m-0 min-h-40 flex-1 overflow-auto rounded-kb-surface border border-kb-line bg-kb-surface p-4 font-mono text-xs leading-relaxed text-kb-fg shadow-kb-surface"
+          className="m-0 min-h-40 flex-1 overflow-auto rounded-kb-surface bg-kb-surface p-4 font-mono text-xs leading-relaxed text-kb-fg shadow-kb-card"
         >
           <code>{sourceView.slice}</code>
         </pre>

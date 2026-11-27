@@ -121,6 +121,7 @@ describe('WorkspacePane v2 canvas and external ReviewHost', () => {
     expect(screen.getByRole('region', { name: '产物预览' })).toBeVisible();
     expect(screen.queryByText(/工作台/)).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /输入/ })).not.toBeInTheDocument();
+    expect(document.querySelector('[data-canvas-context-strip]')).toBeNull();
 
     // Primary 44px header controls preview/source mode directly
     expect(screen.getByTestId('mock-preview-router')).toHaveTextContent('预览：chart.html');
@@ -505,7 +506,7 @@ describe('WorkspacePane v2 canvas and external ReviewHost', () => {
       />,
     );
 
-    expect(screen.getByText('第 2 版')).toBeVisible();
+    expect(screen.getByText('v2')).toBeVisible();
     expect(screen.getByText('草稿')).toBeVisible();
 
     const trigger = screen.getByRole('button', { name: '修改这版' });

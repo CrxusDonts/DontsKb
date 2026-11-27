@@ -1087,7 +1087,7 @@ function AgentConversationContent({
       {locationNotice && !(agent.error && !snapshotReady) && (
         <div
           role="status"
-          className="mx-3 mt-2 flex items-center gap-2 rounded-kb-control border border-kb-line bg-kb-sidebar px-3 py-2 text-xs text-kb-fg-muted sm:mx-4"
+          className="mx-3 mt-2 flex items-center gap-2 rounded-kb-control bg-kb-subtle/80 px-3 py-2 text-xs text-kb-fg-muted sm:mx-4"
         >
           <span className="flex-1">{locationNotice}</span>
           {onClearFocus && (
@@ -1100,7 +1100,7 @@ function AgentConversationContent({
       {agent.error && (
         <div
           role="alert"
-          className="mx-3 mt-2 flex items-center gap-2 rounded-kb-control border border-kb-danger/25 bg-kb-danger-tint px-3 py-2 text-xs text-kb-fg sm:mx-4"
+          className="mx-3 mt-2 flex items-center gap-2 rounded-kb-control bg-kb-danger-tint px-3 py-2 text-xs text-kb-fg sm:mx-4"
         >
           <span className="flex-1">{agent.error}</span>
           <Button size="sm" variant="secondary" onClick={agent.retry}>
@@ -1112,7 +1112,7 @@ function AgentConversationContent({
         <div
           role="status"
           aria-label="正在连接对话"
-          className="mx-3 mt-2 flex items-center gap-2 rounded-kb-control border border-kb-line bg-kb-sidebar px-3 py-1.5 text-xs text-kb-fg-muted sm:mx-4"
+          className="mx-3 mt-2 flex items-center gap-2 rounded-kb-control bg-kb-subtle/80 px-3 py-1.5 text-xs text-kb-fg-muted sm:mx-4"
         >
           <LoaderCircle aria-hidden className="size-3 animate-spin motion-reduce:animate-none" />
           正在连接…
@@ -1121,7 +1121,7 @@ function AgentConversationContent({
       {!available && !agent.catalog?.isPending && (
         <div
           role="status"
-          className="mx-3 mt-2 flex flex-wrap items-center gap-1.5 rounded-kb-control border border-kb-warning/25 bg-kb-warning-tint px-3 py-2 text-xs text-kb-fg sm:mx-4"
+          className="mx-3 mt-2 flex flex-wrap items-center gap-1.5 rounded-kb-control bg-kb-warning-tint px-3 py-2 text-xs text-kb-fg sm:mx-4"
         >
           <span className="mr-auto">模型尚未就绪，输入会保留在本机。</span>
           <Button size="sm" variant="ghost" asChild>
@@ -1206,7 +1206,7 @@ function AgentConversationContent({
                     data-row-key={entry.id}
                     className="mb-4 flex min-w-0 flex-col items-end gap-1"
                   >
-                    <p className="m-0 max-w-[82%] whitespace-pre-wrap break-words rounded-[18px] border border-kb-line bg-kb-subtle px-4 py-2.5 text-[14.5px] leading-[1.65] text-kb-fg">
+                    <p className="m-0 max-w-[82%] whitespace-pre-wrap break-words rounded-[20px] bg-kb-subtle px-4 py-2.5 text-[14.5px] leading-[1.65] text-kb-fg">
                       {entry.pending.content}
                     </p>
                     <div className="flex items-center gap-2 text-xs text-kb-fg-muted" role="status">
@@ -1326,7 +1326,7 @@ function AgentConversationContent({
               <div className="mx-auto my-auto flex w-full max-w-[680px] flex-col items-center pb-8 pt-4 sm:pb-[10vh] sm:pt-6">
                 <div
                   aria-hidden
-                  className="mb-3 inline-flex size-8 items-center justify-center rounded-full border border-kb-primary/15 bg-kb-tint text-kb-primary sm:mb-3.5"
+                  className="mb-3 inline-flex size-8 items-center justify-center rounded-full bg-kb-accent-soft text-kb-accent sm:mb-3.5"
                 >
                   <Sparkles className="size-4" />
                 </div>
@@ -1352,9 +1352,9 @@ function AgentConversationContent({
                       aria-label={text}
                       disabled={agent.busy}
                       onClick={() => suggest(text)}
-                      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-kb-line bg-kb-surface px-3.5 text-xs font-medium text-kb-fg-muted shadow-kb-card transition-colors duration-(--kb-dur-fast) hover:border-kb-line-strong hover:bg-kb-sidebar hover:text-kb-fg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11"
+                      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border-0 bg-kb-surface px-3.5 text-xs font-medium text-kb-fg-muted shadow-kb-card transition-all duration-(--kb-dur-fast) hover:bg-kb-subtle/60 hover:text-kb-fg hover:shadow-kb-surface focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11"
                     >
-                      <Icon aria-hidden className="size-3.5 shrink-0 text-kb-primary" />
+                      <Icon aria-hidden className="size-3.5 shrink-0 text-kb-accent" />
                       <span>{title}</span>
                     </button>
                   ))}
@@ -1381,9 +1381,9 @@ function AgentConversationContent({
                       disabled={agent.busy}
                       aria-label={currentCapture ? title : text}
                       onClick={() => suggest(text)}
-                      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-kb-line bg-kb-surface px-3 text-xs font-medium text-kb-fg-muted shadow-kb-card transition-colors duration-(--kb-dur-fast) hover:border-kb-line-strong hover:bg-kb-sidebar hover:text-kb-fg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11"
+                      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border-0 bg-kb-surface px-3 text-xs font-medium text-kb-fg-muted shadow-kb-card transition-all duration-(--kb-dur-fast) hover:bg-kb-subtle/60 hover:text-kb-fg hover:shadow-kb-surface focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11"
                     >
-                      <Icon aria-hidden className="size-3.5 shrink-0 text-kb-primary" />
+                      <Icon aria-hidden className="size-3.5 shrink-0 text-kb-accent" />
                       <span>{currentCapture ? title : text}</span>
                     </button>
                   ))}
@@ -1406,7 +1406,7 @@ function AgentConversationContent({
             <Button
               size="sm"
               variant="ghost"
-              className="pointer-events-auto h-8 rounded-full border border-kb-line-strong bg-kb-surface px-3.5 text-xs font-medium text-kb-fg shadow-kb-overlay hover:bg-kb-sidebar"
+              className="pointer-events-auto h-8 rounded-full border-0 bg-kb-surface px-3.5 text-xs font-medium text-kb-fg shadow-kb-overlay hover:bg-kb-subtle"
               onClick={() => {
                 onClearFocus?.();
                 follow.current = true;
@@ -1434,7 +1434,7 @@ function AgentConversationContent({
       {(agent.catalog?.isError || agent.conversationModel?.isError) && (
         <p
           role="alert"
-          className="mx-3 mb-1.5 flex items-center gap-2 rounded-kb-control border border-kb-warning/25 bg-kb-warning-tint/70 px-3 py-1.5 text-xs text-kb-warning sm:mx-4"
+          className="mx-3 mb-1.5 flex items-center gap-2 rounded-kb-control bg-kb-warning-tint/85 px-3 py-1.5 text-xs text-kb-warning sm:mx-4"
         >
           <span className="flex-1">无法读取会话模型。</span>
           <Button

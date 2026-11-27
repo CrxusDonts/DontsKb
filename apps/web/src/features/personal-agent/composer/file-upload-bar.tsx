@@ -46,14 +46,14 @@ export function ComposerDropOverlay({
       aria-live="polite"
       data-composer-drop-overlay
       data-drop-mode={mode}
-      className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-1 rounded-[18px] border-2 border-dashed border-kb-primary bg-kb-tint/90 px-4 text-center"
+      className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-1 rounded-[22px] border-2 border-dashed border-kb-accent/55 bg-kb-surface/95 px-4 text-center"
     >
       {isDocument ? (
-        <FileText aria-hidden className="size-5 text-kb-primary" />
+        <FileText aria-hidden className="size-5 text-kb-accent" />
       ) : (
-        <Upload aria-hidden className="size-5 text-kb-primary" />
+        <Upload aria-hidden className="size-5 text-kb-accent" />
       )}
-      <p className="m-0 text-xs font-medium text-kb-tint-fg">
+      <p className="m-0 text-xs font-medium text-kb-fg">
         {isDocument ? '松开以挂载页面为上下文' : '松开上传文件到本次任务'}
       </p>
       <p className="m-0 text-[11px] text-kb-fg-muted">
@@ -89,9 +89,9 @@ export function ComposerFileChips({
           <span
             key={`file:${item.id}`}
             data-uploaded-file-chip={item.id}
-            className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item border border-kb-line bg-kb-sidebar pl-2 pr-1 text-xs text-kb-fg"
+            className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item bg-kb-subtle pl-2 pr-1 text-xs text-kb-fg"
           >
-            <Icon aria-hidden className="size-3.5 shrink-0 text-kb-primary" />
+            <Icon aria-hidden className="size-3.5 shrink-0 text-kb-fg-muted" />
             <span className="min-w-0 max-w-40 truncate" title={item.fileName}>
               {item.fileName}
             </span>
@@ -114,10 +114,10 @@ export function ComposerFileChips({
           key={`pending:${upload.id}`}
           role="status"
           data-upload-status={upload.status}
-          className={`inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item border pl-2 pr-1 text-xs ${
+          className={`inline-flex h-7 max-w-full items-center gap-1.5 rounded-kb-menu-item pl-2 pr-1 text-xs ${
             upload.status === 'failed'
-              ? 'border-kb-danger/40 bg-kb-danger-tint text-kb-danger'
-              : 'border-kb-line bg-kb-sidebar text-kb-fg-muted'
+              ? 'bg-kb-danger-tint text-kb-danger'
+              : 'bg-kb-subtle text-kb-fg-muted'
           }`}
         >
           {upload.status === 'uploading' ? (

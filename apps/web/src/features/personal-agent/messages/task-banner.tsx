@@ -127,7 +127,7 @@ export function TaskBanner({
     <div
       role="status"
       data-slot="task-banner"
-      className={`my-2 rounded-kb-control border px-3 text-xs ${compact ? 'py-1.5' : 'py-2'} ${warning ? 'border-kb-warning/30 bg-kb-warning-tint text-kb-warning' : 'border-kb-line bg-kb-sidebar text-kb-fg-muted'}`}
+      className={`my-2 rounded-[14px] px-3.5 text-xs ${compact ? 'py-2' : 'py-2.5'} ${warning ? 'bg-kb-warning-tint text-kb-warning' : 'bg-kb-subtle text-kb-fg-muted'}`}
     >
       <div className="flex flex-wrap items-center gap-2">
         <Icon aria-hidden className="size-4 shrink-0" />
@@ -138,7 +138,7 @@ export function TaskBanner({
               <Button
                 variant="ghost"
                 size="sm"
-                className="border border-kb-line bg-kb-surface text-kb-fg hover:bg-kb-subtle"
+                className="bg-kb-surface text-kb-fg shadow-kb-card hover:bg-kb-surface/80"
                 disabled={busy}
                 onClick={onEdit}
               >
@@ -154,7 +154,7 @@ export function TaskBanner({
           <Button
             size="sm"
             variant="ghost"
-            className="border border-kb-line bg-kb-surface text-kb-fg hover:bg-kb-subtle"
+            className="bg-kb-surface text-kb-fg shadow-kb-card hover:bg-kb-surface/80"
             disabled={busy}
             onClick={resume}
           >
@@ -169,7 +169,7 @@ export function TaskBanner({
           {unfulfilled.map(item => (
             <li key={item.deliveryId} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 leading-5">
               <span className="font-medium text-kb-fg">{item.label}</span>
-              <span className="rounded px-1.5 py-0.5 text-[10.5px] font-medium bg-kb-surface/80 text-kb-fg-muted border border-kb-line/70">
+              <span className="rounded bg-kb-surface/90 px-1.5 py-0.5 text-[10.5px] font-medium text-kb-fg-muted">
                 {deliveryStatusLabels[item.status] ?? item.status}
               </span>
               {item.reason && (
@@ -229,7 +229,7 @@ export function QueuedTaskEditor({
     }
   }
   const content = (
-    <div className="w-full space-y-2 rounded-kb-card border border-kb-line bg-kb-surface p-3">
+    <div className="w-full space-y-2 rounded-[16px] bg-kb-surface p-3 shadow-kb-card">
       <Textarea
         ref={input}
         aria-label="新的排队目标"

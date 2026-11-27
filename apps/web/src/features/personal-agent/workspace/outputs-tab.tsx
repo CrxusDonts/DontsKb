@@ -42,7 +42,7 @@ export function OutputsTab({
 
       {!showingReview &&
         (selectedOutput ? (
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto bg-kb-panel p-3.5 @[520px]:p-4">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto bg-kb-paper p-3.5 @[520px]:p-4">
             <PreviewRouter
               key={selectedOutput.assetId}
               asset={{
@@ -61,9 +61,9 @@ export function OutputsTab({
             />
           </div>
         ) : firstProposal ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-2.5 p-6 text-center">
-            <div className="max-w-72 rounded-kb-surface border border-kb-line bg-kb-surface p-5 shadow-kb-surface">
-              <FilePenLine aria-hidden className="mx-auto mb-2 size-6 text-kb-primary" />
+          <div className="flex flex-1 flex-col items-center justify-center gap-2.5 bg-kb-paper p-6 text-center">
+            <div className="max-w-72 rounded-kb-surface bg-kb-surface p-5 shadow-kb-surface">
+              <FilePenLine aria-hidden className="mx-auto mb-2 size-6 text-kb-accent" />
               <p className="m-0 text-[13px] font-medium text-kb-fg">{firstProposal.summary || '文章变更提案'}</p>
               <p className="m-0 mt-1.5 text-xs leading-5 text-kb-fg-muted">
                 在右侧审阅完整差异与原生排版后再确认保存。
@@ -81,8 +81,8 @@ export function OutputsTab({
             </div>
           </div>
         ) : fallbackFileCount > 0 && onOpenFilesTab ? (
-          <div className="flex flex-1 items-center justify-center p-6">
-            <div className="max-w-72 rounded-kb-surface border border-kb-line bg-kb-surface p-5 text-center shadow-kb-surface">
+          <div className="flex flex-1 items-center justify-center bg-kb-paper p-6">
+            <div className="max-w-72 rounded-kb-surface bg-kb-surface p-5 text-center shadow-kb-surface">
               <FolderOpen aria-hidden className="mx-auto mb-2 size-6 text-kb-fg-faint" />
               <h3 className="m-0 text-[13px] font-medium text-kb-fg">本次任务暂无交付产物</h3>
               <p className="m-0 mt-1.5 text-xs leading-5 text-kb-fg-muted">
@@ -94,8 +94,8 @@ export function OutputsTab({
             </div>
           </div>
         ) : (
-          <div className="flex flex-1 items-center justify-center p-6">
-            <div className="max-w-72 rounded-kb-surface border border-kb-line bg-kb-surface p-5 text-center shadow-kb-surface">
+          <div className="flex flex-1 items-center justify-center bg-kb-paper p-6">
+            <div className="max-w-72 rounded-kb-surface bg-kb-surface p-5 text-center shadow-kb-surface">
               <Layers aria-hidden className="mx-auto mb-2 size-6 text-kb-fg-faint" />
               <h3 className="m-0 text-[13px] font-medium text-kb-fg">本次对话暂无产物预览</h3>
               <p className="m-0 mt-1.5 text-xs leading-5 text-kb-fg-muted">

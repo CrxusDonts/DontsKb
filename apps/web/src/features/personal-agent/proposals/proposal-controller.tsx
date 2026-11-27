@@ -434,8 +434,8 @@ function ProposalViewerInstance({
             delete event.currentTarget.dataset.locationFocus;
           }}
           className={cn(
-            'my-3 min-w-0 max-w-[580px] overflow-hidden rounded-[14px] border bg-kb-surface text-sm text-kb-fg shadow-kb-card outline-none transition-all duration-(--kb-dur-fast) focus-visible:ring-2 focus-visible:ring-kb-primary data-[location-focus=true]:focus:ring-2',
-            open ? 'border-kb-primary/40 ring-2 ring-kb-primary/10' : 'border-kb-line',
+            'my-3 min-w-0 max-w-[580px] overflow-hidden rounded-[16px] bg-kb-surface text-sm text-kb-fg outline-none transition-all duration-(--kb-dur-fast) focus-visible:ring-2 focus-visible:ring-kb-ring data-[location-focus=true]:focus:ring-2',
+            open ? 'shadow-kb-surface ring-1 ring-kb-primary/30' : 'shadow-kb-card hover:shadow-kb-surface',
           )}
         >
           {current.status === 'applied' && current.receipt ? (
@@ -445,11 +445,11 @@ function ProposalViewerInstance({
                 aria-label={detail?.afterTitle || current.summary}
                 className="group flex min-w-0 flex-1 items-center gap-3 rounded-kb-control text-kb-fg no-underline outline-none focus-visible:ring-2 focus-visible:ring-kb-ring"
               >
-                <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-kb-surface border border-kb-primary/15 bg-kb-tint text-kb-primary">
+                <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-kb-control bg-kb-subtle text-kb-fg-muted">
                   <FileText aria-hidden className="size-4" />
                 </span>
                 <div className="min-w-0">
-                  <h3 className="m-0 truncate text-sm font-medium group-hover:text-kb-primary">
+                  <h3 className="m-0 truncate text-sm font-medium group-hover:text-kb-accent">
                     {detail?.afterTitle || current.summary}
                   </h3>
                   <p className="m-0 mt-0.5 text-xs text-kb-fg-muted">
@@ -484,21 +484,21 @@ function ProposalViewerInstance({
             </div>
           ) : (
             <div>
-              <header className="flex flex-wrap items-center gap-2 border-b border-kb-line bg-kb-sidebar px-3.5 py-2.5 text-[13px]">
-                <FilePenLine aria-hidden className="size-4 shrink-0 text-kb-primary" />
-                <h3 className="m-0 min-w-0 flex-1 break-words text-[13px] font-semibold text-kb-fg">
+              <header className="flex flex-wrap items-center gap-2 border-b border-kb-line/60 px-4 py-3 text-[13px]">
+                <FilePenLine aria-hidden className="size-4 shrink-0 text-kb-accent" />
+                <h3 className="m-0 min-w-0 flex-1 break-words text-[13.5px] font-semibold text-kb-fg">
                   {detail
                     ? `${current.kind === 'document_create' ? '新建' : '修改'}《${current.kind === 'document_create' ? detail.afterTitle : detail.beforeTitle}》`
                     : current.summary}
                 </h3>
                 <DiffStatPills stats={inlineDiffStats} />
                 {status === 'pending' && (
-                  <span className="rounded-kb-menu-item bg-kb-warning-tint px-2 py-0.5 text-[11px] font-medium text-kb-warning">
+                  <span className="rounded-full bg-kb-warning-tint px-2 py-0.5 text-[11px] font-medium text-kb-warning">
                     待确认
                   </span>
                 )}
               </header>
-              <div className="space-y-2.5 p-3.5 text-[13px]">
+              <div className="space-y-2.5 px-4 py-3 text-[13px]">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <p className="m-0 min-w-0 flex-1 text-kb-fg-muted">{current.summary}</p>
                   {current.kind === 'document_edit' && (
@@ -539,7 +539,7 @@ function ProposalViewerInstance({
                       <>
                         <span
                           aria-hidden
-                          className="inline-block size-1.5 rounded-full bg-kb-primary motion-safe:animate-pulse"
+                          className="inline-block size-1.5 rounded-full bg-kb-accent motion-safe:animate-pulse"
                         />
                         正在右侧审阅
                       </>
@@ -635,7 +635,10 @@ function ProposalViewerInstance({
       aria-label={label}
       role="region"
       data-state={status}
-      className="@container/proposal my-3 min-w-0 max-w-[580px] overflow-hidden rounded-[14px] border border-kb-line bg-kb-surface text-kb-fg shadow-kb-card outline-none focus-visible:ring-2 focus-visible:ring-kb-primary"
+      className={cn(
+        '@container/proposal my-3 min-w-0 max-w-[580px] overflow-hidden bg-kb-surface text-kb-fg outline-none focus-visible:ring-2 focus-visible:ring-kb-ring',
+        current.kind === 'user_input' ? 'rounded-[18px] shadow-kb-surface' : 'rounded-[16px] shadow-kb-card',
+      )}
     >
       {content}
     </section>

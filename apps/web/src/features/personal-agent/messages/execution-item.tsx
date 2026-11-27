@@ -39,7 +39,7 @@ function DiagnosticsBlock({ entries }: { entries: DiagnosticEntry[] }) {
   return (
     <div
       data-slot="execution-diagnostics"
-      className="space-y-1 rounded-kb-control border border-kb-warning/30 bg-kb-warning-tint/60 px-2.5 py-2 text-xs"
+      className="space-y-1 rounded-kb-control bg-kb-warning-tint/70 px-2.5 py-2 text-xs"
     >
       {entries.map((entry, idx) => (
         <div key={`${entry.path ?? ''}:${idx}`} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 leading-5">
@@ -90,7 +90,7 @@ function SemanticDetailBody({
       <div className="space-y-2">
         <div
           data-detail-view="terminal"
-          className="overflow-hidden rounded-kb-control border border-kb-line bg-kb-code-bg text-kb-code-fg"
+          className="overflow-hidden rounded-kb-control bg-kb-code-bg text-kb-code-fg shadow-kb-card"
         >
           <div className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-kb-code-head px-2.5 py-1.5 font-mono text-[11.5px]">
             <Terminal aria-hidden className="size-3! shrink-0 text-kb-code-muted" />
@@ -129,8 +129,8 @@ function SemanticDetailBody({
     const hasCode = parsed.code !== undefined;
     return (
       <div className="space-y-2">
-        <div data-detail-view="file" className="overflow-hidden rounded-kb-control border border-kb-line bg-kb-surface">
-          <div className="flex items-center justify-between gap-2 border-b border-kb-line bg-kb-sidebar px-2.5 py-1.5 text-[11.5px]">
+        <div data-detail-view="file" className="overflow-hidden rounded-kb-control bg-kb-surface shadow-kb-card">
+          <div className="flex items-center justify-between gap-2 border-b border-kb-line/70 bg-kb-subtle/50 px-2.5 py-1.5 text-[11.5px]">
             <span className="flex min-w-0 items-center gap-1.5">
               <FileCode2 aria-hidden className="size-3! shrink-0 text-kb-fg-muted" />
               <code className="min-w-0 truncate font-mono text-kb-fg">{parsed.filePath || '工作区文件'}</code>
@@ -189,12 +189,12 @@ function SemanticDetailBody({
       <div className="space-y-2">
         <div
           data-detail-view="search"
-          className="space-y-2 rounded-kb-control border border-kb-line bg-kb-sidebar p-2.5 text-xs"
+          className="space-y-2 rounded-kb-control bg-kb-subtle/60 p-2.5 text-xs"
         >
           {(parsed.query || parsed.urls.length > 0) && (
             <div className="flex flex-wrap items-center gap-1.5 border-b border-kb-line/70 pb-2">
               {parsed.query && (
-                <span className="inline-flex max-w-full items-center gap-1.5 rounded-kb-menu-item border border-kb-line bg-kb-surface px-2 py-0.5 text-kb-fg">
+                <span className="inline-flex max-w-full items-center gap-1.5 rounded-kb-menu-item bg-kb-surface px-2 py-0.5 text-kb-fg shadow-kb-card">
                   <Search aria-hidden className="size-3! shrink-0 text-kb-fg-faint" />
                   <span className="min-w-0 truncate">{parsed.query}</span>
                 </span>
@@ -208,7 +208,7 @@ function SemanticDetailBody({
                     target="_blank"
                     rel="noopener noreferrer"
                     referrerPolicy="no-referrer"
-                    className="inline-flex max-w-full items-center gap-1 rounded-kb-menu-item border border-kb-line bg-kb-surface px-2 py-0.5 font-mono text-[11px] text-kb-primary hover:underline"
+                    className="inline-flex max-w-full items-center gap-1 rounded-kb-menu-item bg-kb-surface px-2 py-0.5 font-mono text-[11px] text-kb-accent shadow-kb-card hover:underline"
                   >
                     <Globe aria-hidden className="size-3! shrink-0" />
                     <span className="min-w-0 truncate">{rawUrl}</span>
@@ -216,7 +216,7 @@ function SemanticDetailBody({
                 ) : (
                   <span
                     key={rawUrl}
-                    className="inline-flex max-w-full items-center gap-1 rounded-kb-menu-item border border-kb-line bg-kb-surface px-2 py-0.5 font-mono text-[11px] text-kb-fg-muted"
+                    className="inline-flex max-w-full items-center gap-1 rounded-kb-menu-item bg-kb-surface px-2 py-0.5 font-mono text-[11px] text-kb-fg-muted shadow-kb-card"
                   >
                     <Globe aria-hidden className="size-3! shrink-0" />
                     <span className="min-w-0 truncate">{rawUrl}</span>
@@ -230,7 +230,7 @@ function SemanticDetailBody({
               {parsed.items.map((entry, idx) => (
                 <li
                   key={`${entry.url ?? entry.title}:${idx}`}
-                  className="rounded-kb-menu-item border border-kb-line/70 bg-kb-surface px-2.5 py-1.5"
+                  className="rounded-kb-menu-item bg-kb-surface px-2.5 py-1.5 shadow-kb-card"
                 >
                   <div className="flex items-baseline justify-between gap-2">
                     {entry.url ? (
@@ -282,7 +282,7 @@ function SemanticDetailBody({
   return (
     <div data-detail-view="generic" className="space-y-2 text-xs">
       {parsed.inputFields.length > 0 && (
-        <dl className="m-0 grid gap-1 rounded-kb-control border border-kb-line bg-kb-sidebar px-2.5 py-2">
+        <dl className="m-0 grid gap-1 rounded-kb-control bg-kb-subtle/60 px-2.5 py-2">
           {parsed.inputFields.map(field => (
             <div key={field.key} className="flex items-baseline gap-2 leading-5">
               <dt className="shrink-0 font-mono text-[11px] text-kb-fg-faint">{field.key}</dt>
@@ -292,12 +292,12 @@ function SemanticDetailBody({
         </dl>
       )}
       {parsed.inputText && (
-        <pre className="m-0 max-h-44 overflow-auto whitespace-pre-wrap break-words rounded-kb-control border border-kb-line bg-kb-sidebar px-2.5 py-2 font-mono text-[11.5px] leading-5 text-kb-fg">
+        <pre className="m-0 max-h-44 overflow-auto whitespace-pre-wrap break-words rounded-kb-control bg-kb-subtle/60 px-2.5 py-2 font-mono text-[11.5px] leading-5 text-kb-fg">
           {parsed.inputText}
         </pre>
       )}
       {(parsed.outputSummary || parsed.outputText) && (
-        <pre className="m-0 max-h-52 overflow-auto whitespace-pre-wrap break-words rounded-kb-control border border-kb-line bg-kb-sidebar px-2.5 py-2 font-kb-ui text-xs leading-5 text-kb-fg-muted">
+        <pre className="m-0 max-h-52 overflow-auto whitespace-pre-wrap break-words rounded-kb-control bg-kb-subtle/60 px-2.5 py-2 font-kb-ui text-xs leading-5 text-kb-fg-muted">
           {parsed.outputSummary || parsed.outputText}
         </pre>
       )}
@@ -419,7 +419,7 @@ export function ExecutionItemView({
           event.stopPropagation();
           onOpenWorkspaceFile(filePreview.filePath);
         }}
-        className="inline-flex max-w-[260px] cursor-pointer items-center gap-1 rounded-kb-menu-item border border-kb-line bg-kb-sidebar px-1.5 py-0.5 font-mono text-[11.5px] leading-4 text-kb-fg transition-colors duration-(--kb-dur-fast) hover:border-kb-primary/40 hover:bg-kb-tint hover:text-kb-tint-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring pointer-coarse:min-h-8"
+        className="inline-flex max-w-[260px] cursor-pointer items-center gap-1 rounded-kb-menu-item border-0 bg-kb-subtle px-1.5 py-0.5 font-mono text-[11.5px] leading-4 text-kb-fg transition-colors duration-(--kb-dur-fast) hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring pointer-coarse:min-h-8"
       >
         <span className="min-w-0 truncate">{filePreview.filePath}</span>
         <ArrowUpRight aria-hidden className="size-3! shrink-0 text-kb-fg-faint" />
@@ -440,7 +440,7 @@ export function ExecutionItemView({
       <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
         <code
           data-workspace-file-pill={filePreview.filePath}
-          className="inline-flex max-w-[260px] truncate rounded-kb-menu-item border border-kb-line bg-kb-sidebar px-1.5 py-0.5 font-mono text-[11.5px] leading-4 text-kb-fg-muted"
+          className="inline-flex max-w-[260px] truncate rounded-kb-menu-item bg-kb-subtle px-1.5 py-0.5 font-mono text-[11.5px] leading-4 text-kb-fg-muted"
         >
           {filePreview.filePath}
         </code>

@@ -68,7 +68,7 @@ function SandboxStatusStrip({
     <div
       role="group"
       aria-label="沙箱环境状态"
-      className="flex shrink-0 flex-wrap items-center gap-2 border-b border-kb-line bg-kb-sidebar px-3 py-1.5 text-xs text-kb-fg-muted"
+      className="flex shrink-0 flex-wrap items-center gap-2 border-b border-kb-line/70 bg-kb-paper px-3.5 py-1.5 text-xs text-kb-fg-muted"
     >
       <span className="text-[11px] font-medium text-kb-fg-faint">运行环境</span>
       {sandboxLabel && (
@@ -145,8 +145,8 @@ export function FilesTab({
 
   if (!loading && totalItems === 0) {
     return (
-      <div className="flex flex-1 items-center justify-center bg-kb-panel p-6">
-        <div className="max-w-72 rounded-kb-surface border border-kb-line bg-kb-surface p-5 text-center shadow-kb-surface">
+      <div className="flex flex-1 items-center justify-center bg-kb-paper p-6">
+        <div className="max-w-72 rounded-kb-surface bg-kb-surface p-5 text-center shadow-kb-surface">
           <FolderOpen aria-hidden className="mx-auto mb-2 size-6 text-kb-fg-faint" />
           <h3 className="m-0 text-[13px] font-medium text-kb-fg">尚无文件记录</h3>
           <p className="m-0 mt-1.5 text-xs leading-5 text-kb-fg-muted">
@@ -169,7 +169,7 @@ export function FilesTab({
         {totalItems > 0 && (
           <>
             {/* Narrow file picker */}
-            <div className="shrink-0 border-b border-kb-line bg-kb-panel p-2 @[540px]:hidden">
+            <div className="shrink-0 border-b border-kb-line/70 bg-kb-paper p-2 @[540px]:hidden">
               <Select
                 value={pickerValue}
                 onValueChange={val => {
@@ -177,7 +177,7 @@ export function FilesTab({
                   else if (val.startsWith('file:')) onSelectFile?.(val.slice('file:'.length));
                 }}
               >
-                <SelectTrigger aria-label="选择文件" size="sm" className="w-full rounded-kb-menu-item bg-kb-surface">
+                <SelectTrigger aria-label="选择文件" size="sm" className="w-full rounded-kb-menu-item border-0 bg-kb-subtle">
                   <SelectValue placeholder="选择文件" />
                 </SelectTrigger>
                 <SelectContent>
@@ -198,7 +198,7 @@ export function FilesTab({
             {/* Wide file tree */}
             <nav
               aria-label="文件列表"
-              className="hidden w-[204px] shrink-0 overflow-y-auto border-r border-kb-line bg-kb-sidebar p-2 @[540px]:block"
+              className="hidden w-[204px] shrink-0 overflow-y-auto border-r border-kb-line/70 bg-kb-sidebar p-2 @[540px]:block"
             >
               {(['outputs', 'inputs', 'workspace'] as const).map(area => {
                 const entries = grouped[area];
@@ -268,7 +268,7 @@ export function FilesTab({
         )}
 
         {/* File / material preview canvas */}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto bg-kb-panel p-3.5 @[520px]:p-4">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto bg-kb-paper p-3.5 @[520px]:p-4">
           {selectedMaterial ? (
             <InlineMaterialPreview taskId={taskId} material={selectedMaterial} readMaterial={readMaterial} />
           ) : selectedFile ? (
@@ -290,7 +290,7 @@ export function FilesTab({
                 onLoaded={payload => onLoaded?.(selectedFile.path, payload)}
               />
             ) : (
-              <div className="flex flex-1 flex-col items-center justify-center gap-1 rounded-kb-surface border border-kb-line bg-kb-surface p-5 text-center text-xs text-kb-fg-muted shadow-kb-surface">
+              <div className="flex flex-1 flex-col items-center justify-center gap-1 rounded-kb-surface bg-kb-surface p-5 text-center text-xs text-kb-fg-muted shadow-kb-surface">
                 <p className="m-0 font-mono text-kb-fg">{selectedFile.path}</p>
                 <p className="m-0">
                   {formatAssetSize(selectedFile.size)} · 仅在沙箱临时目录中，尚未持久化为可下载文件。
@@ -330,8 +330,8 @@ export function TerminalTab({
           networkAllowed={networkAllowed}
         />
         {commands.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center bg-kb-panel p-6">
-            <div className="max-w-72 rounded-kb-surface border border-kb-line bg-kb-surface p-5 text-center shadow-kb-surface">
+          <div className="flex flex-1 items-center justify-center bg-kb-paper p-6">
+            <div className="max-w-72 rounded-kb-surface bg-kb-surface p-5 text-center shadow-kb-surface">
               <Terminal aria-hidden className="mx-auto mb-2 size-6 text-kb-fg-faint" />
               <h3 className="m-0 text-[13px] font-medium text-kb-fg">
                 {loading ? '正在同步终端记录…' : '本次任务尚未运行终端命令'}

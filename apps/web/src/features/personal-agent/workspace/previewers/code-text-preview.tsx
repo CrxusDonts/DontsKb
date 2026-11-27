@@ -68,7 +68,7 @@ export function CodeTextPreview({
           {truncated && <span>预览显示前 {slice.length.toLocaleString('zh-CN')} 个字符，下载可获得完整文件</span>}
         </div>
       </div>
-      <div className="code-block min-h-0 min-w-0 flex-1 overflow-auto rounded-kb-surface border border-kb-line bg-kb-surface shadow-kb-surface">
+      <div className="code-block min-h-0 min-w-0 flex-1 overflow-auto rounded-kb-surface bg-kb-surface shadow-kb-card">
         <pre
           aria-label={`代码预览 ${fileName}`}
           tabIndex={0}

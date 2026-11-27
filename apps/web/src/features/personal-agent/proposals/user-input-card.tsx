@@ -211,13 +211,13 @@ export function UserInputCard({
 
   if (response) {
     return (
-      <div tabIndex={-1} data-slot="ask-card" className="max-w-[580px] px-3.5 py-2.5 text-xs outline-none">
+      <div tabIndex={-1} data-slot="ask-card" className="max-w-[580px] px-5 py-3.5 text-xs outline-none">
         <div className="flex flex-wrap items-center gap-2">
           <Check aria-hidden className="size-3.5 shrink-0 text-kb-success" />
           <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-kb-fg">{headerTitle}</span>
           <span
             role="status"
-            className={`rounded-kb-menu-item px-2 py-0.5 text-[11px] font-medium no-underline ${STATUS_TONES[status]}`}
+            className={`rounded-full px-2 py-0.5 text-[11px] font-medium no-underline ${STATUS_TONES[status]}`}
           >
             {STATUS_LABELS[status]}
           </span>
@@ -225,7 +225,7 @@ export function UserInputCard({
         {response.skipped ? (
           <p className="m-0 mt-1.5 pl-5.5 text-kb-fg-muted">已跳过确认，交由助手结合上下文自行决定。</p>
         ) : (
-          <dl className="m-0 mt-1.5 space-y-1 pl-5.5">
+          <dl className="m-0 mt-2 space-y-1 pl-5.5">
             {questions.map(q => {
               const ans = response.answers.find(item => item.questionId === q.id);
               const chosenLabels = (ans?.selectedOptionIds ?? []).map(
@@ -233,7 +233,7 @@ export function UserInputCard({
               );
               const text = ans?.customText?.trim();
               return (
-                <div key={q.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <div key={q.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 leading-5">
                   <dt className="text-kb-fg-muted">{q.prompt}</dt>
                   <dd className="m-0 font-medium text-kb-fg">
                     {chosenLabels.length > 0 && <span>{chosenLabels.join('、')}</span>}
@@ -252,40 +252,56 @@ export function UserInputCard({
 
   return (
     <div tabIndex={-1} data-slot="ask-card" onKeyDown={handleCardKeyDown} className="max-w-[580px] outline-none">
-      <header className="flex flex-wrap items-center gap-2 border-b border-kb-line/70 bg-kb-sidebar/40 px-3.5 py-2 text-[13px]">
-        <MessageCircleQuestionMark aria-hidden className="size-4 shrink-0 text-kb-primary" />
-        <h3 className="m-0 min-w-0 flex-1 break-words text-[13px] font-semibold text-kb-fg">{headerTitle}</h3>
-        {interactive && isMultiQuestion && (
-          <div className="flex items-center gap-1.5">
-            {isStepMode && (
-              <span
-                data-slot="ask-step-indicator"
-                className="rounded-kb-menu-item border border-kb-line bg-kb-surface px-2 py-0.5 text-[11px] font-medium tabular-nums text-kb-fg-muted"
-              >
-                第 {safeStep + 1} / {questions.length} 题
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setValidationError(null);
-                setShowAll(value => !value);
-              }}
-              className="cursor-pointer rounded-kb-menu-item border-0 bg-transparent px-2 py-0.5 text-[11px] font-medium text-kb-fg-muted transition-colors hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring pointer-coarse:min-h-9"
+      <header className="px-5 pt-4 pb-1">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {status === 'pending' ? (
+            <span
+              role="status"
+              className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-kb-accent"
             >
-              {showAll ? '逐题作答' : '展开全部'}
-            </button>
-          </div>
-        )}
-        <span
-          role="status"
-          className={`rounded-kb-menu-item px-2 py-0.5 text-[11px] font-medium no-underline ${STATUS_TONES[status]}`}
-        >
-          {STATUS_LABELS[status]}
-        </span>
+              <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-kb-accent" />
+              需要你的确认
+            </span>
+          ) : (
+            <span
+              role="status"
+              className={`rounded-full px-2 py-0.5 text-[11px] font-medium no-underline ${STATUS_TONES[status]}`}
+            >
+              {STATUS_LABELS[status]}
+            </span>
+          )}
+          {interactive && isMultiQuestion && (
+            <div className="flex items-center gap-1.5">
+              {isStepMode && (
+                <span
+                  data-slot="ask-step-indicator"
+                  className="rounded-full bg-kb-subtle px-2 py-0.5 text-[11px] font-medium tabular-nums text-kb-fg-muted"
+                >
+                  第 {safeStep + 1} / {questions.length} 题
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setValidationError(null);
+                  setShowAll(value => !value);
+                }}
+                className="cursor-pointer rounded-kb-menu-item border-0 bg-transparent px-2 py-0.5 text-[11px] font-medium text-kb-fg-muted transition-colors hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-kb-ring pointer-coarse:min-h-9"
+              >
+                {showAll ? '逐题作答' : '展开全部'}
+              </button>
+            </div>
+          )}
+        </div>
+        <div className="mt-1.5 flex items-center gap-2">
+          <MessageCircleQuestionMark aria-hidden className="size-4 shrink-0 text-kb-fg-faint" />
+          <h3 className="m-0 min-w-0 flex-1 break-words text-[15px] font-semibold leading-snug text-kb-fg">
+            {headerTitle}
+          </h3>
+        </div>
       </header>
 
-      <div className="space-y-2.5 p-3 text-[13px] leading-relaxed">
+      <div className="space-y-3 px-5 py-3 text-[13px] leading-relaxed">
         {!detail && <p className="m-0 text-xs text-kb-fg-muted">正在读取确认问题…</p>}
 
         {userInput?.context && (
@@ -293,7 +309,7 @@ export function UserInputCard({
         )}
 
         {interactive && userInput && (
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             {isStepMode && (
               <nav aria-label="问题进度" className="flex items-center gap-1.5">
                 {questions.map((question, index) => {
@@ -344,7 +360,7 @@ export function UserInputCard({
                   <fieldset
                     key={question.id}
                     data-question-id={question.id}
-                    className={cn('m-0 space-y-1.5 border-0 p-0', showAll && qIndex > 0 && 'pt-3')}
+                    className={cn('m-0 space-y-2 border-0 p-0', showAll && qIndex > 0 && 'pt-3')}
                   >
                     <legend className="sr-only">{question.prompt}</legend>
                     <QuestionPromptHeader question={question} index={qIndex} total={questions.length} />
@@ -352,7 +368,7 @@ export function UserInputCard({
                     <div
                       role={question.options.length > 0 && !isMulti ? 'radiogroup' : undefined}
                       aria-label={question.options.length > 0 && !isMulti ? question.prompt : undefined}
-                      className="divide-y divide-kb-line/70 overflow-hidden rounded-kb-control border border-kb-line bg-kb-paper/40"
+                      className="divide-y divide-kb-line/70 overflow-hidden rounded-[12px]"
                     >
                       {question.options.map((option, optIndex) => {
                         const checked = selected.includes(option.id);
@@ -366,9 +382,9 @@ export function UserInputCard({
                             disabled={busy}
                             onClick={() => toggleOption(question, option.id)}
                             className={cn(
-                              'flex w-full cursor-pointer items-start gap-2.5 border-0 px-3 py-2 text-left transition-colors duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kb-ring disabled:cursor-not-allowed disabled:opacity-60 pointer-coarse:min-h-11',
+                              'flex w-full cursor-pointer items-start gap-2.5 border-0 px-2.5 py-2.5 text-left transition-colors duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kb-ring disabled:cursor-not-allowed disabled:opacity-60 pointer-coarse:min-h-11',
                               checked
-                                ? 'bg-kb-tint/55 text-kb-fg'
+                                ? 'bg-kb-subtle/80 text-kb-fg'
                                 : 'bg-transparent text-kb-fg hover:bg-kb-hover',
                             )}
                           >
@@ -379,7 +395,7 @@ export function UserInputCard({
                                 isMulti ? 'rounded-[4px]' : 'rounded-full',
                                 checked
                                   ? 'border-kb-primary bg-kb-primary text-kb-on-primary'
-                                  : 'border-kb-fg-faint/60 bg-transparent',
+                                  : 'border-kb-line-strong bg-transparent',
                               )}
                             >
                               {checked && <Check className="size-3 stroke-[2.5]" />}
@@ -388,7 +404,7 @@ export function UserInputCard({
                               <span className="flex flex-wrap items-center gap-1.5">
                                 <span className="text-[13px] font-medium">{option.label}</span>
                                 {option.recommended && (
-                                  <span className="rounded-kb-menu-item bg-kb-tint px-1.5 py-0.5 text-[10px] font-medium text-kb-tint-fg">
+                                  <span className="rounded-full bg-kb-subtle px-1.5 py-0.5 text-[10px] font-medium text-kb-fg-muted">
                                     推荐
                                   </span>
                                 )}
@@ -401,10 +417,10 @@ export function UserInputCard({
                               <kbd
                                 aria-hidden
                                 className={cn(
-                                  'mt-0.5 hidden shrink-0 rounded-[4px] border px-1.5 py-0.5 font-mono text-[10.5px] leading-none sm:inline-flex',
+                                  'mt-0.5 hidden shrink-0 rounded-[5px] border-0 px-1.5 py-0.5 font-mono text-[10.5px] leading-none sm:inline-flex',
                                   checked
-                                    ? 'border-kb-primary/30 bg-kb-surface/80 text-kb-tint-fg'
-                                    : 'border-kb-line bg-kb-sidebar/70 text-kb-fg-faint',
+                                    ? 'bg-kb-surface text-kb-fg shadow-kb-card'
+                                    : 'bg-kb-subtle text-kb-fg-faint',
                                 )}
                               >
                                 {optIndex + 1}
@@ -419,11 +435,11 @@ export function UserInputCard({
                           data-slot="ask-custom-input-row"
                           className={cn(
                             'transition-colors duration-(--kb-dur-fast)',
-                            customFocused || hasCustomValue ? 'bg-kb-tint/25' : 'bg-transparent',
+                            customFocused || hasCustomValue ? 'bg-kb-subtle/50' : 'bg-transparent',
                           )}
                         >
                           {customExpanded ? (
-                            <div className="flex min-h-9 items-start gap-2.5 px-3 py-1.5">
+                            <div className="flex min-h-9 items-start gap-2.5 px-2.5 py-2">
                               <span
                                 aria-hidden
                                 className={cn(
@@ -473,7 +489,7 @@ export function UserInputCard({
                                 pendingFocusQuestionId.current = question.id;
                                 setExpandedCustomIds(prev => ({ ...prev, [question.id]: true }));
                               }}
-                              className="flex min-h-9 w-full cursor-pointer items-center gap-2.5 border-0 bg-transparent px-3 py-1.5 text-left text-[12.5px] text-kb-fg-muted transition-colors hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kb-ring disabled:cursor-not-allowed disabled:opacity-60 pointer-coarse:min-h-11"
+                              className="flex min-h-9 w-full cursor-pointer items-center gap-2.5 border-0 bg-transparent px-2.5 py-2 text-left text-[12.5px] text-kb-fg-muted transition-colors hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kb-ring disabled:cursor-not-allowed disabled:opacity-60 pointer-coarse:min-h-11"
                             >
                               <Plus aria-hidden className="size-3.5 shrink-0 text-kb-fg-faint" />
                               <span>补充其他说明…</span>
@@ -496,8 +512,8 @@ export function UserInputCard({
         )}
 
         {status === 'unknown' && (
-          <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-kb-line/70 pt-2">
-            <Button size="sm" disabled={busy} onClick={onVerify}>
+          <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-kb-line/60 pt-2.5">
+            <Button size="sm" variant="primary" disabled={busy} onClick={onVerify}>
               核实结果
             </Button>
           </footer>
@@ -505,7 +521,7 @@ export function UserInputCard({
       </div>
 
       {interactive && (
-        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-kb-line/70 bg-kb-sidebar/30 px-3.5 py-2">
+        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-kb-line/60 px-5 py-3">
           <div className="flex flex-wrap items-center gap-1">
             <Button
               size="sm"

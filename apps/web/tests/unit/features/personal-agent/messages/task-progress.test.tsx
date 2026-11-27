@@ -142,7 +142,7 @@ it('uses a single terracotta breathing dot with shimmer and keeps counters out o
   expect(screen.getByText('思考中')).toHaveClass('kb-text-shimmer');
   expect(screen.queryByText('等待模型响应…')).not.toBeInTheDocument();
   const indicator = screen.getByTestId('agent-activity-indicator');
-  expect(indicator).toHaveClass('bg-kb-primary', 'motion-safe:animate-pulse');
+  expect(indicator).toHaveClass('bg-kb-accent', 'motion-safe:animate-pulse');
   expect(indicator).not.toHaveClass('motion-safe:animate-spin');
   fireEvent.click(trigger);
   expect(trigger).toHaveAttribute('aria-expanded', 'true');

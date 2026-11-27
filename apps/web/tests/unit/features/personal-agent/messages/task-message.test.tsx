@@ -865,8 +865,8 @@ it('renders a restrained user bubble, code block copy button, Claude-style Artif
   );
 
   const userBubble = screen.getByText('原目标');
-  expect(userBubble).toHaveClass('rounded-[18px]', 'bg-kb-subtle', 'text-kb-fg');
-  expect(userBubble).not.toHaveClass('bg-kb-primary');
+  expect(userBubble).toHaveClass('rounded-[20px]', 'bg-kb-subtle', 'text-kb-fg');
+  expect(userBubble).not.toHaveClass('bg-kb-primary', 'border');
 
   const answer = screen.getByLabelText('Agent 回答');
   expect(within(answer).getByText('python')).toBeVisible();
@@ -877,7 +877,7 @@ it('renders a restrained user bubble, code block copy button, Claude-style Artif
   const card = within(screen.getByRole('region', { name: '任务产物' })).getByRole('button', { name: /arch\.svg/ });
   expect(card).toHaveAttribute('data-slot', 'artifact-entry-card');
   expect(card).toHaveAttribute('aria-pressed', 'true');
-  expect(card).toHaveClass('rounded-xl', 'bg-kb-surface', 'border-kb-primary/40', 'ring-2');
+  expect(card).toHaveClass('rounded-[14px]', 'bg-kb-surface', 'shadow-kb-surface', 'ring-1');
   expect(card).toHaveTextContent('SVG 矢量图');
   expect(card).toHaveTextContent('正在右侧预览');
 

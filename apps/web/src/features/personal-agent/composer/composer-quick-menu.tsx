@@ -329,7 +329,7 @@ export function ComposerQuickMenu({
       role="listbox"
       aria-label={mode === 'mention' ? '引用页面或收集卡片' : '快捷选择技能'}
       data-composer-quick-menu={mode}
-      className="absolute inset-x-2 bottom-full z-30 mb-2 overflow-hidden rounded-kb-dialog border border-kb-line bg-kb-surface text-kb-fg shadow-kb-overlay dark:border-kb-line-strong"
+      className="absolute inset-x-2 bottom-full z-30 mb-2 overflow-hidden rounded-kb-dialog bg-kb-surface text-kb-fg shadow-kb-overlay"
     >
       <div className="max-h-60 overflow-y-auto p-1.5">
         {error ? (
@@ -425,7 +425,7 @@ export function ComposerQuickMenu({
           </div>
         )}
       </div>
-      <div className="flex items-center justify-between gap-2 border-t border-kb-line/80 bg-kb-sidebar/75 px-3 py-1.5 text-[11px] text-kb-fg-faint">
+      <div className="flex items-center justify-between gap-2 border-t border-kb-line/55 bg-kb-subtle/50 px-3 py-1.5 text-[11px] text-kb-fg-faint">
         <span>↑↓ 选择 · Enter 挂载 · Esc 关闭</span>
         {mode === 'mention' && contextLimitReached ? (
           <span className="text-kb-warning">已达 5 个上下文上限</span>
