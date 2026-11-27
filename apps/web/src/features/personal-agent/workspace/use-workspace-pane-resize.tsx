@@ -5,10 +5,10 @@ const minWidth = 360;
 const maxLimit = 780;
 
 function defaultWidthForViewport() {
-  if (typeof window === 'undefined') return 420;
+  if (typeof window === 'undefined') return 480;
   const w = window.innerWidth;
-  if (w >= 1280) return Math.round(Math.max(400, Math.min(480, (w - 256) * 0.36)));
-  return Math.round(Math.max(380, Math.min(440, (w - 256) * 0.4)));
+  if (w >= 1280) return Math.round(Math.max(480, Math.min(560, (w - 256) * 0.44)));
+  return Math.round(Math.max(380, Math.min(480, (w - 256) * 0.44)));
 }
 
 function viewportLimit() {

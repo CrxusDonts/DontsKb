@@ -119,8 +119,7 @@ export function WorkspacePane({
 
   const outputs = current?.outputs ?? [];
   const docProposals = useMemo(
-    () =>
-      (current?.proposals ?? []).filter(item => item.kind === 'document_edit' || item.kind === 'document_create'),
+    () => (current?.proposals ?? []).filter(item => item.kind === 'document_edit' || item.kind === 'document_create'),
     [current?.proposals],
   );
   const files = current?.files ?? [];
@@ -185,7 +184,7 @@ export function WorkspacePane({
         : null;
 
   const activeProposal = activeReviewProposalId
-    ? docProposals.find(item => item.id === activeReviewProposalId) ?? null
+    ? (docProposals.find(item => item.id === activeReviewProposalId) ?? null)
     : null;
 
   const selectedMaterial =
@@ -224,11 +223,7 @@ export function WorkspacePane({
         ? supportsPreviewSourceToggle(selectedFile.fileName, selectedFile.contentType)
         : false;
 
-  const sectionAriaLabel = showingReview
-    ? '变更审阅'
-    : effectiveTab === 'outputs'
-      ? '产物预览'
-      : '文件与终端';
+  const sectionAriaLabel = showingReview ? '变更审阅' : effectiveTab === 'outputs' ? '产物预览' : '文件与终端';
 
   const HeaderIcon = showingReview
     ? FilePenLine
@@ -295,14 +290,11 @@ export function WorkspacePane({
           onValueChange={value => onTabChange(value as WorkspaceTab)}
           className="flex min-h-0 min-w-0 w-full flex-1 flex-col gap-0"
         >
-          <header className="flex min-h-[44px] min-w-0 shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b border-kb-line/70 bg-kb-paper px-4 py-1.5">
-            <div className="flex min-w-[120px] flex-1 items-center gap-2">
+          <header className="flex min-h-[44px] min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-kb-line/70 bg-kb-paper px-3.5 py-1.5">
+            <div className="flex min-w-[100px] flex-1 items-center gap-1.5">
               <HeaderIcon
                 aria-hidden
-                className={cn(
-                  'size-3.5 shrink-0',
-                  showingReview ? 'text-kb-accent' : 'text-kb-fg-faint',
-                )}
+                className={cn('size-3.5 shrink-0', showingReview ? 'text-kb-accent' : 'text-kb-fg-faint')}
               />
               <span
                 className="min-w-0 truncate text-[13.5px] font-medium tracking-[-0.005em] text-kb-fg"
@@ -310,11 +302,15 @@ export function WorkspacePane({
               >
                 {headerTitle}
               </span>
-              {!showingReview && effectiveTab === 'outputs' && selectedOutput && typeof selectedOutput.version === 'number' && selectedOutput.version >= 1 && (
-                <span className="inline-flex h-5 shrink-0 items-center rounded-md bg-kb-subtle px-1.5 text-[11px] font-medium tabular-nums text-kb-fg-muted">
-                  v{selectedOutput.version}
-                </span>
-              )}
+              {!showingReview &&
+                effectiveTab === 'outputs' &&
+                selectedOutput &&
+                typeof selectedOutput.version === 'number' &&
+                selectedOutput.version >= 1 && (
+                  <span className="inline-flex h-5 shrink-0 items-center rounded-md bg-kb-subtle px-1.5 text-[11px] font-medium tabular-nums text-kb-fg-muted">
+                    v{selectedOutput.version}
+                  </span>
+                )}
               {!showingReview && effectiveTab === 'outputs' && selectedOutput?.deliveryStatus === 'draft' && (
                 <Badge className="h-5 shrink-0 px-1.5 text-[11px]" tone="warning">
                   草稿
@@ -335,7 +331,7 @@ export function WorkspacePane({
                 </Badge>
               )}
               {headerSize && (
-                <span className="hidden shrink-0 text-[11.5px] tabular-nums text-kb-fg-faint @[520px]:inline">
+                <span className="hidden shrink-0 text-[11.5px] tabular-nums text-kb-fg-faint @[600px]:inline">
                   {headerSize}
                 </span>
               )}
@@ -351,7 +347,7 @@ export function WorkspacePane({
               )}
             </div>
 
-            <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+            <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1">
               {canToggleMode && (
                 <div className="shrink-0">
                   <Segmented
@@ -371,13 +367,13 @@ export function WorkspacePane({
                 <TabsList
                   aria-label="右侧视图"
                   variant="pill"
-                  className="h-[30px] shrink-0 gap-0.5 rounded-kb-control border-0 bg-kb-subtle/80 p-[3px]"
+                  className="h-7 shrink-0 gap-0.5 rounded-kb-control border-0 bg-kb-subtle/80 p-0.5"
                 >
                   {visibleTabs.map(tab => (
                     <TabsTrigger
                       key={tab.value}
                       value={tab.value}
-                      className="min-h-6 h-6 px-2 text-xs font-medium"
+                      className="min-h-6 h-6 px-1.5 text-[11px] font-medium"
                     >
                       {tab.label}
                     </TabsTrigger>
@@ -385,7 +381,7 @@ export function WorkspacePane({
                 </TabsList>
               )}
 
-              <div className="flex shrink-0 items-center gap-1">
+              <div className="flex shrink-0 items-center gap-0">
                 {!showingReview && effectiveTab === 'outputs' && selectedOutput && (
                   <OutputActionBar
                     output={selectedOutput}

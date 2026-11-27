@@ -98,11 +98,11 @@ export function OutputActionBar({
 
   return (
     <TooltipProvider>
-      <div aria-label="产物操作" className="flex shrink-0 items-center gap-1">
+      <div aria-label="产物操作" className="flex shrink-0 items-center gap-0.5">
         {status && (
           <span
             role="status"
-            className="sr-only @[520px]:not-sr-only @[520px]:text-[11.5px] @[520px]:text-kb-fg-muted"
+            className="sr-only @[600px]:not-sr-only @[600px]:mr-1 @[600px]:text-[11.5px] @[600px]:text-kb-fg-muted"
           >
             {status}
           </span>
@@ -115,10 +115,10 @@ export function OutputActionBar({
                 title="修改这版"
                 size="sm"
                 variant="ghost"
-                className="h-7 gap-1 rounded-kb-menu-item px-2 text-xs text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg"
+                className="size-7 gap-1 rounded-kb-menu-item px-0 text-xs text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg @[600px]:w-auto @[600px]:px-2"
               >
                 <FilePenLine aria-hidden className="size-3.5" />
-                <span className="sr-only @[480px]:not-sr-only">修改这版</span>
+                <span className="sr-only @[600px]:not-sr-only">修改这版</span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -137,9 +137,14 @@ export function OutputActionBar({
         {canWriteArticle && onArticleAction && 'taskId' in output && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button title="写入文章" size="sm" variant="primary" className="h-7 gap-1 rounded-kb-menu-item px-2.5 text-xs">
+              <Button
+                title="写入文章"
+                size="sm"
+                variant="ghost"
+                className="size-7 gap-1 rounded-kb-menu-item px-0 text-xs text-kb-fg hover:bg-kb-hover @[600px]:w-auto @[600px]:px-2"
+              >
                 <FilePlus2 aria-hidden className="size-3.5" />
-                <span className="sr-only @[480px]:not-sr-only">写入文章</span>
+                <span className="sr-only @[600px]:not-sr-only">写入文章</span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent

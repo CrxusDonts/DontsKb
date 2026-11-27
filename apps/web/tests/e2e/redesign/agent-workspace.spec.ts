@@ -411,7 +411,11 @@ test('split workspace pane: HTML sandbox isolation, CSV table, terminal logs, pr
   let resourceLoads = 0;
   await page.route('https://static.example.test/report.css', route => {
     resourceLoads++;
-    return route.fulfill({ contentType: 'text/css', headers: { 'Access-Control-Allow-Origin': '*' }, body: 'h1 { color: rgb(12, 34, 56) }' });
+    return route.fulfill({
+      contentType: 'text/css',
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      body: 'h1 { color: rgb(12, 34, 56) }',
+    });
   });
   const { submissions } = await setupWorkspaceFixture(page, baseURL!);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -420,7 +424,8 @@ test('split workspace pane: HTML sandbox isolation, CSV table, terminal logs, pr
   // Artifact canvas auto-opens on desktop because the task has deliverables
   const pane = page.getByRole('region', { name: '产物预览' });
   await expect(pane).toBeVisible();
-  await expect(pane.locator('[data-slot="badge"]', { hasText: '第 2 版' })).toBeVisible();
+  const header = pane.locator('header').first();
+  await expect(header.getByText('v2', { exact: true })).toBeVisible();
   await expect(pane.getByRole('tab', { name: 'report.html v2' })).toBeVisible();
   await expect(pane.getByText('沙箱热保持')).toHaveCount(0);
   await expect(pane.getByText('离线')).toHaveCount(0);
@@ -442,15 +447,20 @@ test('split workspace pane: HTML sandbox isolation, CSV table, terminal logs, pr
   await expect(heading).not.toHaveCSS('color', 'rgb(12, 34, 56)');
   expect(resourceLoads).toBe(1);
 
-  // Keep the filename and version readable where the full toolbar needs two lines.
-  const header = pane.locator('header').first();
+  // Keep the filename and version readable in the single-row header.
   const title = header.getByText('report.html', { exact: true });
-  const version = header.getByText('第 2 版', { exact: true });
+  const version = header.getByText('v2', { exact: true });
   const preview = header.getByRole('radio', { name: '预览' });
-  const [nameBox, versionBox, modeBox] = await Promise.all([title.boundingBox(), version.boundingBox(), preview.boundingBox()]);
+  const [nameBox, versionBox, modeBox] = await Promise.all([
+    title.boundingBox(),
+    version.boundingBox(),
+    preview.boundingBox(),
+  ]);
   expect(nameBox!.width).toBeGreaterThan(40);
   expect(nameBox!.x + nameBox!.width).toBeLessThanOrEqual(versionBox!.x);
-  expect(versionBox!.x + versionBox!.width <= modeBox!.x || versionBox!.y + versionBox!.height <= modeBox!.y).toBe(true);
+  expect(versionBox!.x + versionBox!.width <= modeBox!.x || versionBox!.y + versionBox!.height <= modeBox!.y).toBe(
+    true,
+  );
 
   // Switch to Source view
   await pane.getByRole('radio', { name: '源码' }).click();
