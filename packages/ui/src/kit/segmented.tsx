@@ -26,7 +26,7 @@ export function Segmented<T extends string>({
         const option = options.find(option => option.value === next);
         if (option) onValueChange(option.value);
       }}
-      className="inline-flex w-fit items-center rounded-kb-control border border-kb-line bg-kb-sidebar p-[3px]"
+      className="inline-flex w-fit items-center rounded-kb-control border border-kb-line/60 bg-kb-sidebar p-[3px]"
     >
       {options.map(option => (
         <ToggleGroup.Item

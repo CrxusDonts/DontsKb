@@ -35,9 +35,9 @@ class KbKbd extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
       decoration: BoxDecoration(
-        color: kb.sidebar,
+        color: kb.subtle,
         borderRadius: kb.borderRadiusMenuItem,
-        border: Border.all(color: kb.line),
+        border: Border.all(color: kb.line.withValues(alpha: 0.7)),
       ),
       child: Text(
         text,

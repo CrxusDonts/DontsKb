@@ -15,7 +15,7 @@ export function ToastStack({
       {items.map(item => (
         <li
           key={item.id}
-          className="pointer-events-auto flex max-w-full shrink-0 items-center gap-3 rounded-kb-surface border border-kb-line-strong/30 bg-kb-float-bg px-3.5 py-2 text-[13px] text-kb-float-fg shadow-kb-overlay dark:border-kb-line-strong data-[tone=error]:border-kb-danger/40 data-[tone=error]:bg-kb-danger-tint data-[tone=error]:text-kb-danger"
+          className="pointer-events-auto flex max-w-full shrink-0 items-center gap-3 rounded-kb-surface border border-kb-line-strong/20 bg-kb-float-bg px-3.5 py-2 text-[13px] text-kb-float-fg shadow-kb-overlay dark:border-kb-line-strong/60 data-[tone=error]:border-kb-danger/35 data-[tone=error]:bg-kb-danger-tint data-[tone=error]:text-kb-danger"
           data-tone={item.tone}
           role={item.tone === 'error' ? 'alert' : 'status'}
         >

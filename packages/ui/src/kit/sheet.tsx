@@ -40,7 +40,7 @@ export function SheetContent({
         data-slot="sheet-content"
         data-side={side}
         className={cn(
-          'fixed z-50 flex flex-col gap-4 overflow-y-auto border-kb-line bg-kb-surface p-6 font-kb-ui text-[13px] text-kb-fg shadow-kb-overlay outline-none dark:border-kb-line-strong',
+          'fixed z-50 flex flex-col gap-4 overflow-y-auto border-kb-line/60 bg-kb-surface p-6 font-kb-ui text-[13px] text-kb-fg shadow-kb-overlay outline-none dark:border-kb-line-strong/70',
           'data-[state=open]:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]',
           sides[side],
           className,

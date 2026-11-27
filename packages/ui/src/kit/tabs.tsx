@@ -32,8 +32,8 @@ export function TabsList({
       className={cn(
         'group/tabs-list inline-flex w-fit items-center text-kb-fg-muted group-data-[orientation=vertical]/tabs:flex-col',
         variant === 'pill'
-          ? 'rounded-kb-control border border-kb-line bg-kb-sidebar p-[3px]'
-          : 'border-b border-kb-line bg-transparent',
+          ? 'rounded-kb-control border border-kb-line/60 bg-kb-sidebar p-[3px]'
+          : 'border-b border-kb-line/70 bg-transparent',
         className,
       )}
       {...props}

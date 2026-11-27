@@ -89,7 +89,7 @@ test('integrated title wraps across multiple lines, matches editor width, and fo
   expect(await title.evaluate(el => getComputedStyle(el).fontFamily)).toMatch(/Songti|STSong|Serif|Georgia/i);
   expect(
     await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--kb-paper').trim()),
-  ).toBe('#191715');
+  ).toBe('#141312');
 });
 
 test('pasting newlines into title normalizes them to spaces while preserving selection', async ({ page }) => {

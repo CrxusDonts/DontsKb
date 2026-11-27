@@ -1,6 +1,8 @@
-# 温润纸感与赤陶墨设计系统（Warm Editorial）
+# 轻透暖纸设计系统（Light Editorial Paper · 方案 2）
 
-以温润棉纸（Light `#FAF8F5`）、暖深炭（Dark `#191715`）与赤陶墨（Terracotta `#B84A39` / `#D46A55`）构建克制、低噪声的写作工作区；历史重写背景见[重写规格](../superpowers/specs/2026-11-08-frontend-redesign-design.md)与[历史视觉稿](../redesign/mockups/design-system.html)，开发环境可直接访问无需登录的 `/dev/design-system`（`?theme=light` / `?theme=dark`）。
+以极轻透暖纸（Light `#FCFAF6`）、暖黑炭（Dark `#141312`）、高对比墨黑主操作（`#1A1918` / `#F2EFEA`）与 **1% 赤陶点缀（Terracotta Accent `#C4573A` / `#DF7358`）** 构建安静、去边框杂音（de-border-soup）的写作与思考工作区；历史重写背景见[重写规格](../superpowers/specs/2026-11-08-frontend-redesign-design.md)与[历史视觉稿](../redesign/mockups/design-system.html)，开发环境可直接访问无需登录的 `/dev/design-system`（`?theme=light` / `?theme=dark`）。
+
+> **1% 赤陶强调规则**：`--kb-primary` 承担墨黑高对比主要行动按钮与控件选中态；`--kb-accent` / `--kb-accent-soft` / `--kb-accent-fg` 仅用于极克制的 1% 编辑部点缀（光标 `caret-color`、正文链接与行内代码、流式思考呼吸点、待确认/高优先级状态徽标），避免大面积红棕色块喧宾夺主。
 
 ## Token
 
@@ -8,50 +10,54 @@
 
 | 名称 | 浅色 | 暗色 | 用途 |
 | --- | --- | --- | --- |
-| `paper` | `#faf8f5` | `#191715` | 主工作区与编辑纸面底色 |
-| `sidebar` | `#f3efea` | `#141210` | 左侧导航栏与轻分组底色 |
-| `panel` | `#f7f4ef` | `#161412` | 右侧详情与工作台面板底色 |
-| `surface` | `#ffffff` | `#221f1c` | 卡片、输入框聚焦与弹窗实色表面 |
-| `subtle` | `#efeae3` | `#221f1c` | 次级浅底与禁用/空态衬底 |
-| `shell-from` | `#f3efea` | `#141210` | 外壳渐变起点（兼容入口） |
-| `shell-to` | `#faf8f5` | `#191715` | 外壳渐变终点（兼容入口） |
-| `fg` | `#1e1c1a` | `#eae4dc` | 正文与主墨色 |
-| `fg-muted` | `#6e655d` | `#9c9389` | 次级文字与图标墨色 |
-| `fg-faint` | `#9a9087` | `#706860` | 装饰性/元信息文字 |
-| `primary` | `#b84a39` | `#d46a55` | 赤陶强调与主要操作 |
-| `primary-hover` | `#9e3c2d` | `#e07b66` | 主要操作悬停 |
-| `on-primary` | `#ffffff` | `#181412` | 赤陶强调底上的文字 |
-| `tint` | `#f7ebe8` | `#2e1e1b` | 赤陶强调浅底 |
-| `tint-fg` | `#8f3426` | `#e89b8b` | 赤陶浅底上的文字 |
-| `line` | `#e7e1d9` | `#2b2723` | 1px 发丝线与卡片描边 |
-| `line-strong` | `#d6cec3` | `#3c3630` | 悬停/聚焦分隔线与浮层描边 |
-| `control` | `#ddd5ca` | `#36312c` | 表单控件默认描边 |
-| `hover` | `rgb(30 28 26 / 0.045)` | `rgb(234 228 220 / 0.06)` | 通用列表与图标按钮悬停底 |
-| `ring` | `rgb(184 74 57 / 0.24)` | `rgb(212 106 85 / 0.34)` | 焦点光圈 |
-| `overlay` | `rgb(255 255 255 / 0.96)` | `rgb(34 31 28 / 0.96)` | 轻量菜单底色 |
-| `float-bg` | `#24211e` | `#2a2622` | 暗底浮动工具条、Tooltip 与通知底色 |
-| `float-fg` | `#faf8f5` | `#eae4dc` | 暗底浮动提示前景文字 |
-| `code-bg` | `#211e1b` | `#141210` | 代码块与沙箱终端背景 |
-| `code-fg` | `#ede7df` | `#e5dfd6` | 代码块前景文字 |
-| `code-head` | `#2b2723` | `#1e1b18` | 代码块头部栏底色 |
-| `code-muted` | `#9c9389` | `#8a8177` | 代码块头部元信息文字 |
-| `danger` | `#b43c2e` | `#e58577` | 失败与危险文字 |
-| `danger-tint` | `#fbece9` | `#321f1c` | 危险浅底 |
-| `warning` | `#b45309` | `#e5a358` | 警告与未保存文字 |
-| `warning-tint` | `#fef3e2` | `#2f2418` | 警告浅底 |
-| `success` | `#2f6b4f` | `#7cc4a0` | 成功与苔藓绿新增文字 |
-| `success-tint` | `#eaf3ee` | `#1b2c23` | 成功浅底 |
+| `paper` | `#fcfaf6` | `#141312` | 主工作区与编辑纸面底色 |
+| `sidebar` | `#f5f3ee` | `#100f0e` | 左侧导航栏与轻分组底色 |
+| `panel` | `#f9f7f3` | `#121110` | 右侧详情与工作台面板底色 |
+| `surface` | `#ffffff` | `#1c1b19` | 卡片、输入框聚焦与弹窗实色表面 |
+| `subtle` | `#f1efe9` | `#22201d` | 次级浅底与禁用/空态衬底 |
+| `shell-from` | `#f5f3ee` | `#100f0e` | 外壳渐变起点（兼容入口） |
+| `shell-to` | `#fcfaf6` | `#141312` | 外壳渐变终点（兼容入口） |
+| `fg` | `#181816` | `#f2efea` | 正文与主墨色 |
+| `fg-muted` | `#66635c` | `#9a958c` | 次级文字与图标墨色 |
+| `fg-faint` | `#9b968d` | `#68635b` | 装饰性/元信息文字 |
+| `primary` | `#1a1918` | `#f2efea` | 墨黑主要操作与选中控件 |
+| `primary-hover` | `#312f2c` | `#e2ddd5` | 主要操作悬停 |
+| `on-primary` | `#ffffff` | `#141312` | 墨黑主按钮上的文字 |
+| `accent` | `#c4573a` | `#df7358` | 1% 赤陶点缀（光标、链接、流式指示点） |
+| `accent-soft` | `#f9ede9` | `#2a1e1b` | 赤陶点缀浅底 |
+| `accent-fg` | `#9e3e26` | `#eea08c` | 赤陶浅底上的文字 |
+| `tint` | `#f1efe9` | `#252320` | 中性暖纸浅底选中态 |
+| `tint-fg` | `#181816` | `#f2efea` | 中性暖纸浅底上的文字 |
+| `line` | `#ebe8e1` | `#262421` | 1px 发丝线与轻分隔线 |
+| `line-strong` | `#ddd8ce` | `#36332e` | 悬停/聚焦分隔线 |
+| `control` | `#dfdbd2` | `#302d29` | 表单控件聚焦描边与开关未选中轨道 |
+| `hover` | `rgb(24 24 22 / 0.042)` | `rgb(242 239 234 / 0.055)` | 通用列表与图标按钮悬停底 |
+| `ring` | `rgb(26 25 24 / 0.14)` | `rgb(242 239 234 / 0.22)` | 焦点光圈 |
+| `overlay` | `rgb(255 255 255 / 0.96)` | `rgb(28 27 25 / 0.96)` | 轻量菜单底色 |
+| `float-bg` | `#1a1918` | `#24221f` | 暗底浮动工具条、Tooltip 与通知底色 |
+| `float-fg` | `#fcfaf6` | `#f2efea` | 暗底浮动提示前景文字 |
+| `code-bg` | `#1b1a18` | `#100f0e` | 代码块与沙箱终端背景 |
+| `code-fg` | `#efece6` | `#eae5dd` | 代码块前景文字 |
+| `code-head` | `#24221f` | `#191816` | 代码块头部栏底色 |
+| `code-muted` | `#9a958c` | `#878178` | 代码块头部元信息文字 |
+| `danger` | `#c0392b` | `#e67e73` | 失败与危险文字 |
+| `danger-tint` | `#fdf0ee` | `#2e1b19` | 危险浅底 |
+| `warning` | `#b35c0e` | `#e5a55a` | 警告与未保存文字 |
+| `warning-tint` | `#fef5e7` | `#2b2116` | 警告浅底 |
+| `success` | `#2c6e49` | `#74c198` | 成功与苔藓绿新增文字 |
+| `success-tint` | `#ecf6f0` | `#182920` | 成功浅底 |
 
 | 名称 | 浅色 | 暗色 | 用途 |
 | --- | --- | --- | --- |
-| `radius-control` | `8px` | 同浅色 | 按钮、输入框与分段轨道 |
-| `radius-card` | `8px` | 同浅色 | 卡片、Popover 与弹出菜单 |
-| `radius-surface` | `10px` | 同浅色 | 内容面与浮动通知条 |
-| `radius-menu-item` | `6px` | 同浅色 | 菜单项、小号图标按钮、徽章与分段滑块 |
-| `radius-dialog` | `12px` | 同浅色 | 对话框与抽屉 |
-| `shadow-surface` | `0 1px 3px rgb(30 24 20 / 0.04), 0 1px 2px rgb(30 24 20 / 0.03)` | `0 1px 3px rgb(0 0 0 / 0.24)` | 内容面静谧微阴影 |
-| `shadow-card` | `0 1px 2px rgb(30 24 20 / 0.04)` | `0 1px 2px rgb(0 0 0 / 0.24)` | 卡片与分段滑块 |
-| `shadow-overlay` | `0 10px 28px rgb(30 24 20 / 0.14), 0 2px 6px rgb(30 24 20 / 0.06)` | `0 14px 34px rgb(0 0 0 / 0.5)` | 浮层与模态框 |
+| `radius-menu-item` | `8px` | 同浅色 | 菜单项、小号图标按钮、徽章与分段滑块 |
+| `radius-control` | `10px` | 同浅色 | 按钮、输入框与分段轨道 |
+| `radius-card` | `14px` | 同浅色 | 卡片与内容分组 |
+| `radius-surface` | `16px` | 同浅色 | 弹出菜单、Popover、内容面与浮动通知条 |
+| `radius-dialog` | `18px` | 同浅色 | 对话框与抽屉 |
+| `shadow-card` | `0 1px 4px rgb(24 22 18 / 0.04), 0 0 0 1px rgb(24 22 18 / 0.04)` | `0 1px 3px rgb(0 0 0 / 0.28), 0 0 0 1px rgb(255 255 255 / 0.06)` | 卡片、次要按钮与分段滑块弥散微阴影 |
+| `shadow-surface` | `0 2px 10px rgb(24 22 18 / 0.045), 0 0 0 1px rgb(24 22 18 / 0.045)` | `0 4px 16px rgb(0 0 0 / 0.36), 0 0 0 1px rgb(255 255 255 / 0.065)` | 内容面静谧微阴影 |
+| `shadow-composer` | `0 6px 24px rgb(24 22 18 / 0.06), 0 1px 3px rgb(24 22 18 / 0.04), 0 0 0 1px rgb(24 22 18 / 0.06)` | `0 10px 30px rgb(0 0 0 / 0.48), 0 0 0 1px rgb(255 255 255 / 0.08)` | 悬浮输入区（Composer）弥散阴影 |
+| `shadow-overlay` | `0 18px 44px rgb(24 22 18 / 0.11), 0 4px 12px rgb(24 22 18 / 0.05), 0 0 0 1px rgb(24 22 18 / 0.05)` | `0 20px 48px rgb(0 0 0 / 0.58), 0 0 0 1px rgb(255 255 255 / 0.08)` | 浮层与模态框 |
 | `dur-fast` | `110ms` | 同浅色 | 悬停与控件过渡 |
 | `dur-overlay` | `140ms` | 同浅色 | 浮层淡入与轻微上移 |
 | `dur-panel` | `220ms` | 同浅色 | 面板动效预设 |

@@ -119,8 +119,9 @@ void main() {
         final kb = ctx.kb;
         final shad = ShadTheme.of(ctx);
         final mat = Theme.of(ctx);
-        expect(kb.paper, const Color(0xFFFAF8F5));
-        expect(kb.primary, const Color(0xFFB84A39));
+        expect(kb.paper, const Color(0xFFFCFAF6));
+        expect(kb.primary, const Color(0xFF1A1918));
+        expect(kb.accent, const Color(0xFFC4573A));
         expect(shad.colorScheme.background, kb.paper);
         expect(shad.colorScheme.primary, kb.primary);
         expect(mat.splashFactory, NoSplash.splashFactory);
@@ -207,14 +208,15 @@ void main() {
         await tester.pumpAndSettle();
 
         final ctx = tester.element(find.byKey(const Key('dark_probe_title')));
-        expect(ctx.kb.paper, const Color(0xFF191715));
-        expect(ctx.kb.primary, const Color(0xFFD46A55));
+        expect(ctx.kb.paper, const Color(0xFF141312));
+        expect(ctx.kb.primary, const Color(0xFFF2EFEA));
+        expect(ctx.kb.accent, const Color(0xFFDF7358));
         expect(ShadTheme.of(ctx).brightness, Brightness.dark);
         expect(
           ShadTheme.of(ctx).colorScheme.background,
-          const Color(0xFF191715),
+          const Color(0xFF141312),
         );
-        expect(ShadTheme.of(ctx).colorScheme.primary, const Color(0xFFD46A55));
+        expect(ShadTheme.of(ctx).colorScheme.primary, const Color(0xFFF2EFEA));
       },
     );
   });
@@ -416,34 +418,43 @@ Future<void> syncDraft(String id) async {
   });
 
   group('KbTokens, KbMotion & lib/ui/core widgets', () {
-    test(
-      'KbTokens provides exact Warm Editorial light/dark tokens and lerp',
-      () {
-        expect(KbTokens.light.paper, const Color(0xFFFAF8F5));
-        expect(KbTokens.light.sidebar, const Color(0xFFF3EFEA));
-        expect(KbTokens.light.panel, const Color(0xFFF7F4EF));
-        expect(KbTokens.light.primary, const Color(0xFFB84A39));
-        expect(KbTokens.light.codeBg, const Color(0xFF211E1B));
-        expect(KbTokens.light.codeHead, const Color(0xFF2B2723));
-        expect(KbTokens.light.success, const Color(0xFF2F6B4F));
-        expect(KbTokens.light.warning, const Color(0xFFB45309));
-        expect(KbTokens.light.danger, const Color(0xFFB43C2E));
+    test('KbTokens provides exact Light Editorial Paper light/dark tokens and lerp', () {
+      expect(KbTokens.light.paper, const Color(0xFFFCFAF6));
+      expect(KbTokens.light.sidebar, const Color(0xFFF5F3EE));
+      expect(KbTokens.light.panel, const Color(0xFFF9F7F3));
+      expect(KbTokens.light.primary, const Color(0xFF1A1918));
+      expect(KbTokens.light.accent, const Color(0xFFC4573A));
+      expect(KbTokens.light.accentSoft, const Color(0xFFF9EDE9));
+      expect(KbTokens.light.accentFg, const Color(0xFF9E3E26));
+      expect(KbTokens.light.codeBg, const Color(0xFF1B1A18));
+      expect(KbTokens.light.codeHead, const Color(0xFF24221F));
+      expect(KbTokens.light.success, const Color(0xFF2C6E49));
+      expect(KbTokens.light.warning, const Color(0xFFB35C0E));
+      expect(KbTokens.light.danger, const Color(0xFFC0392B));
+      expect(KbTokens.light.shadowComposer, isNotEmpty);
 
-        expect(KbTokens.dark.paper, const Color(0xFF191715));
-        expect(KbTokens.dark.sidebar, const Color(0xFF141210));
-        expect(KbTokens.dark.panel, const Color(0xFF161412));
-        expect(KbTokens.dark.primary, const Color(0xFFD46A55));
-        expect(KbTokens.dark.codeBg, const Color(0xFF141210));
-        expect(KbTokens.dark.codeHead, const Color(0xFF1E1B18));
+      expect(KbTokens.dark.paper, const Color(0xFF141312));
+      expect(KbTokens.dark.sidebar, const Color(0xFF100F0E));
+      expect(KbTokens.dark.panel, const Color(0xFF121110));
+      expect(KbTokens.dark.primary, const Color(0xFFF2EFEA));
+      expect(KbTokens.dark.accent, const Color(0xFFDF7358));
+      expect(KbTokens.dark.accentSoft, const Color(0xFF2A1E1B));
+      expect(KbTokens.dark.accentFg, const Color(0xFFEEA08C));
+      expect(KbTokens.dark.codeBg, const Color(0xFF100F0E));
+      expect(KbTokens.dark.codeHead, const Color(0xFF191816));
+      expect(KbTokens.dark.shadowComposer, isNotEmpty);
 
-        final mid = KbTokens.light.lerp(KbTokens.dark, 0.5);
-        expect(
-          mid.paper,
-          Color.lerp(KbTokens.light.paper, KbTokens.dark.paper, 0.5),
-        );
-        expect(mid.copyWith(radiusDialog: 16).radiusDialog, 16);
-      },
-    );
+      final mid = KbTokens.light.lerp(KbTokens.dark, 0.5);
+      expect(
+        mid.paper,
+        Color.lerp(KbTokens.light.paper, KbTokens.dark.paper, 0.5),
+      );
+      expect(
+        mid.accent,
+        Color.lerp(KbTokens.light.accent, KbTokens.dark.accent, 0.5),
+      );
+      expect(mid.copyWith(radiusDialog: 20).radiusDialog, 20);
+    });
 
     testWidgets(
       'KbMotion, KbStatusPill, KbSkeleton, SettingsGroup, KbKbd, and KbEmptyState respect reduced motion and settle cleanly',

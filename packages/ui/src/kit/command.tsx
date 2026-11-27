@@ -56,7 +56,7 @@ export function CommandDialog({
             returnFocus.current.focus();
           }
         }}
-        className="top-[12vh] flex max-h-[calc(88dvh-1rem)] max-w-[680px] translate-y-0 flex-col gap-0 overflow-hidden border-kb-line bg-kb-surface p-0 dark:border-kb-line-strong [&>[data-slot=dialog-close]]:right-2 [&>[data-slot=dialog-close]]:top-[7px] pointer-coarse:[&>[data-slot=dialog-close]]:top-px"
+        className="top-[12vh] flex max-h-[calc(88dvh-1rem)] max-w-[680px] translate-y-0 flex-col gap-0 overflow-hidden border-kb-line/60 bg-kb-surface p-0 dark:border-kb-line-strong/70 [&>[data-slot=dialog-close]]:right-2 [&>[data-slot=dialog-close]]:top-[7px] pointer-coarse:[&>[data-slot=dialog-close]]:top-px"
       >
         <DialogTitle className="sr-only p-0">{title}</DialogTitle>
         <Command label={title} className="min-h-0 rounded-none bg-transparent" {...commandProps}>

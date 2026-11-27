@@ -188,6 +188,7 @@ ShadThemeData workspaceShadTheme(Brightness brightness) {
       hoverForegroundColor: tokens.onPrimary,
       textStyle: buttonTextStyle,
       decoration: ShadDecoration(
+        shadows: tokens.shadowCard,
         border: ShadBorder.all(radius: tokens.borderRadiusControl, width: 0),
       ),
     ),
@@ -198,9 +199,10 @@ ShadThemeData workspaceShadTheme(Brightness brightness) {
       hoverForegroundColor: tokens.fg,
       textStyle: buttonTextStyle,
       decoration: ShadDecoration(
+        shadows: tokens.shadowCard,
         border: ShadBorder.all(
           radius: tokens.borderRadiusControl,
-          color: tokens.line,
+          color: tokens.line.withValues(alpha: 0.7),
           width: 1,
         ),
       ),
@@ -212,9 +214,10 @@ ShadThemeData workspaceShadTheme(Brightness brightness) {
       hoverForegroundColor: tokens.fg,
       textStyle: buttonTextStyle,
       decoration: ShadDecoration(
+        shadows: tokens.shadowCard,
         border: ShadBorder.all(
           radius: tokens.borderRadiusControl,
-          color: tokens.line,
+          color: tokens.line.withValues(alpha: 0.7),
           width: 1,
         ),
       ),
@@ -261,36 +264,37 @@ ShadThemeData workspaceShadTheme(Brightness brightness) {
       backgroundColor: tokens.tint,
       hoverBackgroundColor: tokens.tint,
       foregroundColor: tokens.tintFg,
-      shape: badgeShape.copyWith(
-        side: BorderSide(color: tokens.primary.withValues(alpha: 0.25)),
-      ),
+      shape: badgeShape.copyWith(side: BorderSide.none),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
     ),
     secondaryBadgeTheme: ShadBadgeTheme(
       backgroundColor: tokens.subtle,
       hoverBackgroundColor: tokens.subtle,
       foregroundColor: tokens.fgMuted,
-      shape: badgeShape.copyWith(side: BorderSide(color: tokens.line)),
+      shape: badgeShape.copyWith(side: BorderSide.none),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
     ),
     destructiveBadgeTheme: ShadBadgeTheme(
       backgroundColor: tokens.dangerTint,
       hoverBackgroundColor: tokens.dangerTint,
       foregroundColor: tokens.danger,
-      shape: badgeShape.copyWith(
-        side: BorderSide(color: tokens.danger.withValues(alpha: 0.28)),
-      ),
+      shape: badgeShape.copyWith(side: BorderSide.none),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
     ),
     outlineBadgeTheme: ShadBadgeTheme(
       foregroundColor: tokens.fg,
-      shape: badgeShape.copyWith(side: BorderSide(color: tokens.line)),
+      shape: badgeShape.copyWith(
+        side: BorderSide(color: tokens.line.withValues(alpha: 0.75)),
+      ),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
     ),
     cardTheme: ShadCardTheme(
       backgroundColor: tokens.surface,
       padding: const EdgeInsets.all(16),
-      border: ShadBorder.all(color: tokens.line, width: 1),
+      border: ShadBorder.all(
+        color: tokens.line.withValues(alpha: 0.6),
+        width: 1,
+      ),
       radius: tokens.borderRadiusCard,
       shadows: tokens.shadowCard,
     ),
@@ -304,15 +308,15 @@ ShadThemeData workspaceShadTheme(Brightness brightness) {
         color: tokens.fgFaint,
       ),
       decoration: ShadDecoration(
-        color: tokens.paper,
+        color: tokens.surface,
         border: ShadBorder.all(
           width: 1,
-          color: tokens.control,
+          color: tokens.line.withValues(alpha: 0.85),
           radius: tokens.borderRadiusControl,
         ),
         focusedBorder: ShadBorder.all(
           width: 1,
-          color: tokens.primary,
+          color: tokens.control,
           radius: tokens.borderRadiusControl,
         ),
         secondaryFocusedBorder: ShadBorder.all(
@@ -335,15 +339,15 @@ ShadThemeData workspaceShadTheme(Brightness brightness) {
         color: tokens.fgFaint,
       ),
       decoration: ShadDecoration(
-        color: tokens.paper,
+        color: tokens.surface,
         border: ShadBorder.all(
           width: 1,
-          color: tokens.control,
+          color: tokens.line.withValues(alpha: 0.85),
           radius: tokens.borderRadiusControl,
         ),
         focusedBorder: ShadBorder.all(
           width: 1,
-          color: tokens.primary,
+          color: tokens.control,
           radius: tokens.borderRadiusControl,
         ),
       ),
@@ -367,8 +371,8 @@ ShadThemeData workspaceShadTheme(Brightness brightness) {
         color: tokens.surface,
         shadows: tokens.shadowOverlay,
         border: ShadBorder.all(
-          radius: tokens.borderRadiusCard,
-          color: tokens.lineStrong,
+          radius: tokens.borderRadiusSurface,
+          color: tokens.line.withValues(alpha: 0.65),
           width: 1,
         ),
       ),
@@ -466,11 +470,11 @@ ShadThemeData workspaceShadTheme(Brightness brightness) {
   );
 }
 
-/// Warm Editorial typography & accent theme for `GptMarkdown` inside Agent surfaces.
+/// Light Editorial Paper typography & 1% accent theme for `GptMarkdown`.
 GptMarkdownThemeData kbGptMarkdownTheme(KbTokens tokens) =>
     GptMarkdownThemeData(
       brightness: tokens.brightness,
-      highlightColor: tokens.tint,
+      highlightColor: tokens.accentSoft,
       h1: tokens.uiTextStyle(
         fontSize: 19,
         fontWeight: FontWeight.w600,
@@ -512,8 +516,8 @@ GptMarkdownThemeData kbGptMarkdownTheme(KbTokens tokens) =>
       autoAddDividerLineAfterH1: false,
       hrLineThickness: 1,
       hrLineColor: tokens.line,
-      linkColor: tokens.primary,
-      linkHoverColor: tokens.primaryHover,
+      linkColor: tokens.accent,
+      linkHoverColor: tokens.accentFg,
     );
 
 /// Builds the Warm Editorial Material [ThemeData] with [NoSplash.splashFactory]
@@ -550,7 +554,7 @@ ThemeData workspaceTheme(Brightness brightness) {
 
   final border = OutlineInputBorder(
     borderRadius: tokens.borderRadiusControl,
-    borderSide: BorderSide(color: tokens.control),
+    borderSide: BorderSide(color: tokens.line.withValues(alpha: 0.85)),
   );
   final buttonShape = RoundedRectangleBorder(
     borderRadius: tokens.borderRadiusControl,
@@ -574,6 +578,11 @@ ThemeData workspaceTheme(Brightness brightness) {
     focusColor: tokens.ring,
     colorScheme: scheme,
     scaffoldBackgroundColor: tokens.paper,
+    textSelectionTheme: TextSelectionThemeData(
+      cursorColor: tokens.accent,
+      selectionColor: tokens.accentSoft,
+      selectionHandleColor: tokens.accent,
+    ),
     extensions: <ThemeExtension<dynamic>>[tokens],
     dividerTheme: DividerThemeData(color: tokens.line, thickness: 1, space: 1),
     cardTheme: CardThemeData(
@@ -582,7 +591,7 @@ ThemeData workspaceTheme(Brightness brightness) {
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         borderRadius: tokens.borderRadiusCard,
-        side: BorderSide(color: tokens.line),
+        side: BorderSide(color: tokens.line.withValues(alpha: 0.65)),
       ),
     ),
     dialogTheme: DialogThemeData(
@@ -604,7 +613,7 @@ ThemeData workspaceTheme(Brightness brightness) {
       ),
       shape: RoundedRectangleBorder(
         borderRadius: tokens.borderRadiusDialog,
-        side: BorderSide(color: tokens.line),
+        side: BorderSide(color: tokens.line.withValues(alpha: 0.65)),
       ),
     ),
     popupMenuTheme: PopupMenuThemeData(
@@ -615,8 +624,8 @@ ThemeData workspaceTheme(Brightness brightness) {
       menuPadding: const EdgeInsets.all(4),
       position: PopupMenuPosition.under,
       shape: RoundedRectangleBorder(
-        borderRadius: tokens.borderRadiusCard,
-        side: BorderSide(color: tokens.line),
+        borderRadius: tokens.borderRadiusSurface,
+        side: BorderSide(color: tokens.line.withValues(alpha: 0.65)),
       ),
       textStyle: tokens.uiTextStyle(
         fontSize: 13,
@@ -670,7 +679,7 @@ ThemeData workspaceTheme(Brightness brightness) {
         splashFactory: NoSplash.splashFactory,
         backgroundColor: tokens.surface,
         foregroundColor: tokens.fg,
-        side: BorderSide(color: tokens.line),
+        side: BorderSide(color: tokens.line.withValues(alpha: 0.7)),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
@@ -720,7 +729,7 @@ ThemeData workspaceTheme(Brightness brightness) {
       backgroundColor: tokens.subtle,
       selectedColor: tokens.tint,
       disabledColor: tokens.subtle.withValues(alpha: 0.6),
-      side: BorderSide(color: tokens.line),
+      side: BorderSide.none,
       shape: RoundedRectangleBorder(borderRadius: tokens.borderRadiusMenuItem),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       labelPadding: const EdgeInsets.symmetric(horizontal: 4),
@@ -745,7 +754,10 @@ ThemeData workspaceTheme(Brightness brightness) {
       checkColor: WidgetStatePropertyAll<Color>(tokens.onPrimary),
     ),
     switchTheme: SwitchThemeData(
-      thumbColor: WidgetStatePropertyAll<Color>(tokens.surface),
+      thumbColor: WidgetStateProperty.resolveWith<Color>((states) {
+        if (states.contains(WidgetState.selected)) return tokens.onPrimary;
+        return brightness == Brightness.dark ? tokens.fg : tokens.surface;
+      }),
       trackColor: WidgetStateProperty.resolveWith<Color>((states) {
         if (states.contains(WidgetState.selected)) return tokens.primary;
         return tokens.control;

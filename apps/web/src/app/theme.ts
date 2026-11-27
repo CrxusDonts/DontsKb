@@ -27,7 +27,7 @@ export function resolveTheme(preference: ThemePreference): 'light' | 'dark' {
 
 export function applyTheme(preference: ThemePreference = readThemePreference()) {
   const resolved = resolveTheme(preference);
-  const bg = resolved === 'dark' ? '#191715' : '#faf8f5';
+  const bg = resolved === 'dark' ? '#141312' : '#fcfaf6';
   document.documentElement.dataset.theme = resolved;
   document.documentElement.style.background = bg;
   const meta = document.querySelector('meta[name="color-scheme"]');

@@ -5,8 +5,8 @@ import 'package:flutter/services.dart';
 
 import 'kb_tokens.dart';
 
-/// Outlined 14px-radius settings card container matching Warm Editorial
-/// `SettingsGroup` (`docs/design/design-system.md`).
+/// Diffused-shadow 18px-radius settings card container matching Light Editorial
+/// Paper `SettingsGroup` (`docs/design/design-system.md`).
 class SettingsGroup extends StatelessWidget {
   const SettingsGroup({
     super.key,
@@ -68,7 +68,7 @@ class SettingsGroup extends StatelessWidget {
             decoration: BoxDecoration(
               color: kb.surface,
               borderRadius: kb.borderRadiusGroup,
-              border: Border.all(color: kb.line),
+              boxShadow: kb.shadowCard,
             ),
             clipBehavior: Clip.antiAlias,
             child: Column(
@@ -78,7 +78,11 @@ class SettingsGroup extends StatelessWidget {
                 for (var i = 0; i < visibleChildren.length; i++) ...<Widget>[
                   visibleChildren[i],
                   if (i < visibleChildren.length - 1)
-                    Divider(height: 1, thickness: 1, color: kb.line),
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: kb.line.withValues(alpha: 0.7),
+                    ),
                 ],
               ],
             ),
@@ -234,7 +238,9 @@ class _SettingsRowState extends State<SettingsRow> {
         Container(
           decoration: BoxDecoration(
             color: kb.paper,
-            border: Border(top: BorderSide(color: kb.line)),
+            border: Border(
+              top: BorderSide(color: kb.line.withValues(alpha: 0.7)),
+            ),
           ),
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
           child: widget.expandedChild,

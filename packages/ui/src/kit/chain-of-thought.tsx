@@ -158,6 +158,8 @@ export interface ChainOfThoughtTriggerProps extends Omit<ComponentProps<typeof C
   statusRole?: boolean | undefined;
   /** 标题前置微图标 */
   icon?: ReactNode | undefined;
+  /** 可选步骤计数胶囊 */
+  stepCount?: number | undefined;
   /** 右侧轻量附加操作（独立于折叠按钮外，避免嵌套 button） */
   actions?: ReactNode | undefined;
   /** 外层标题行容器类名 */
@@ -169,6 +171,7 @@ export function ChainOfThoughtTrigger({
   active = false,
   statusRole = false,
   icon,
+  stepCount,
   actions,
   containerClassName,
   className,
@@ -185,18 +188,40 @@ export function ChainOfThoughtTrigger({
         data-slot="chain-of-thought-trigger"
         data-cot-trigger=""
         className={cn(
-          'group/cot-trigger inline-flex min-h-7 min-w-0 max-w-full cursor-pointer items-center gap-2 rounded-kb-menu-item border border-transparent bg-transparent px-1.5 py-0.5 text-left text-[13px] font-medium text-kb-fg-muted transition-colors duration-(--kb-dur-fast) hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11',
+          'group/cot-trigger inline-flex min-h-7 min-w-0 max-w-full cursor-pointer items-center gap-2 rounded-kb-menu-item border-0 bg-transparent px-1 py-0.5 text-left text-[13px] font-medium text-kb-fg-muted transition-colors duration-(--kb-dur-fast) hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11',
           className,
         )}
         {...props}
       >
-        {icon ? <span className="inline-flex shrink-0 items-center [&_svg]:size-3.5!">{icon}</span> : null}
+        {icon ? (
+          <span
+            className={cn(
+              'inline-flex shrink-0 items-center [&_svg]:size-3.5!',
+              active ? 'text-kb-accent' : 'text-kb-fg-faint',
+            )}
+          >
+            {icon}
+          </span>
+        ) : active ? (
+          <span
+            aria-hidden
+            className="inline-block size-1.5 shrink-0 rounded-full bg-kb-accent motion-safe:animate-pulse"
+          />
+        ) : null}
         <span
           role={statusRole ? 'status' : undefined}
           className={cn('min-w-0 truncate tabular-nums', active && 'kb-text-shimmer')}
         >
           {children}
         </span>
+        {stepCount !== undefined ? (
+          <span
+            data-slot="chain-of-thought-count"
+            className="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-kb-subtle px-1.5 text-[11px] font-medium tabular-nums text-kb-fg-muted"
+          >
+            {stepCount}
+          </span>
+        ) : null}
         <ChevronDown
           aria-hidden
           className={cn(
@@ -233,20 +258,26 @@ export function ChainOfThoughtContent({ keepMounted = false, className, children
       slot="chain-of-thought-content"
       className={cn('max-w-[70ch]', className)}
     >
-      <div className="pt-2 pb-1">{children}</div>
+      <div className="pt-1.5 pb-0.5">{children}</div>
     </AnimatedCollapsibleContent>
   );
 }
 
 export function ChainOfThoughtSteps({ className, ...props }: ComponentProps<'div'>) {
-  return <div data-slot="chain-of-thought-steps" className={cn('flex min-w-0 flex-col', className)} {...props} />;
+  return (
+    <div
+      data-slot="chain-of-thought-steps"
+      className={cn('ml-1.5 flex min-w-0 flex-col gap-0.5 border-l border-kb-line pl-3', className)}
+      {...props}
+    />
+  );
 }
 
 export type ChainOfThoughtStepStatus = 'complete' | 'active' | 'error' | 'pending';
 
 const stepNodeTone: Record<ChainOfThoughtStepStatus, string> = {
   complete: 'text-kb-fg-muted',
-  active: 'text-kb-primary',
+  active: 'text-kb-accent',
   error: 'text-kb-warning',
   pending: 'text-kb-fg-faint',
 };
@@ -268,7 +299,7 @@ export interface ChainOfThoughtStepProps {
   caption?: ReactNode | undefined;
   /** 右端元信息（如耗时 0.8s 或状态文字） */
   meta?: ReactNode | undefined;
-  /** 是否强制隐藏底部连线；默认自动隐藏列表最后一步 */
+  /** 是否强制隐藏底部连线；保留接口兼容 */
   isLast?: boolean | undefined;
   /** 受控展开态 */
   open?: boolean | undefined;
@@ -288,7 +319,7 @@ export function ChainOfThoughtStep({
   pill,
   caption,
   meta,
-  isLast,
+  isLast: _isLast,
   open: openProp,
   defaultOpen = false,
   onOpenChange,
@@ -308,43 +339,32 @@ export function ChainOfThoughtStep({
     [isControlled, onOpenChange],
   );
 
-  const hideLine = isLast === true;
-
   if (variant === 'note') {
     return (
       <div
         data-slot="chain-of-thought-step"
         data-variant="note"
         data-status={status}
-        className={cn('group/cot-step flex min-w-0 gap-2', className)}
+        className={cn('group/cot-step flex min-w-0 items-start gap-2 py-0.5', className)}
       >
-        <div className="flex w-4 shrink-0 flex-col items-center">
-          <span aria-hidden className="h-2 w-px bg-kb-line group-first/cot-step:invisible" />
-          <span aria-hidden className="my-0.5 size-1 shrink-0 rounded-full bg-kb-fg-faint/70" />
-          {!hideLine && <span aria-hidden className="mt-0.5 w-px flex-1 bg-kb-line group-last/cot-step:hidden" />}
-        </div>
-        <div className="min-w-0 flex-1 px-1 pb-2 text-[13px] leading-5 text-kb-fg-muted group-last/cot-step:pb-0">
-          {label}
-        </div>
+        <span aria-hidden className="mt-[7px] ml-1 size-1.5 shrink-0 rounded-full bg-kb-fg-faint/65" />
+        <div className="min-w-0 flex-1 text-[13px] leading-5 text-kb-fg-muted">{label}</div>
       </div>
     );
   }
 
-  const rail = (
-    <div className="flex w-4 shrink-0 flex-col items-center">
-      <span
-        aria-hidden
-        data-slot="chain-of-thought-step-icon"
-        data-status={status}
-        className={cn(
-          'mt-1.5 flex size-4 shrink-0 items-center justify-center transition-colors [&_svg]:size-[13px]!',
-          stepNodeTone[status],
-        )}
-      >
-        {icon}
-      </span>
-      {!hideLine && <span aria-hidden className="mt-1 w-px flex-1 bg-kb-line group-last/cot-step:hidden" />}
-    </div>
+  const nodeIcon = (
+    <span
+      aria-hidden
+      data-slot="chain-of-thought-step-icon"
+      data-status={status}
+      className={cn(
+        'flex size-4 shrink-0 items-center justify-center transition-colors [&_svg]:size-[13px]!',
+        stepNodeTone[status],
+      )}
+    >
+      {icon}
+    </span>
   );
 
   if (!expandable) {
@@ -353,20 +373,18 @@ export function ChainOfThoughtStep({
         data-slot="chain-of-thought-step"
         data-variant="step"
         data-status={status}
-        className={cn('group/cot-step flex min-w-0 gap-2', className)}
+        className={cn('group/cot-step min-w-0 py-0.5', className)}
       >
-        {rail}
-        <div className="min-w-0 flex-1 pb-2 group-last/cot-step:pb-0">
-          <div className="flex min-h-7 min-w-0 items-center gap-2 px-1 py-0.5">
-            <span className="flex min-w-0 flex-1 items-center gap-2">
-              <span className="shrink-0 text-[13px] text-kb-fg">{label}</span>
-              {pill}
-              {description ? <span className="min-w-0 truncate text-xs text-kb-fg-muted">{description}</span> : null}
-            </span>
-            {meta ? <span className="shrink-0">{meta}</span> : null}
-          </div>
-          {caption ? <div className="px-1 pb-0.5 text-xs leading-5">{caption}</div> : null}
+        <div className="flex min-h-6 min-w-0 items-center gap-2">
+          {nodeIcon}
+          <span className="flex min-w-0 flex-1 items-center gap-2">
+            <span className="shrink-0 text-[13px] text-kb-fg">{label}</span>
+            {pill}
+            {description ? <span className="min-w-0 truncate text-xs text-kb-fg-muted">{description}</span> : null}
+          </span>
+          {meta ? <span className="shrink-0">{meta}</span> : null}
         </div>
+        {caption ? <div className="pl-6 pt-0.5 text-xs leading-5">{caption}</div> : null}
       </div>
     );
   }
@@ -388,50 +406,49 @@ export function ChainOfThoughtStep({
       data-slot="chain-of-thought-step"
       data-variant="step"
       data-status={status}
-      className={cn('group/cot-step flex min-w-0 gap-2', className)}
+      className={cn('group/cot-step min-w-0 py-0.5', className)}
     >
-      {rail}
-      <div className="min-w-0 flex-1 pb-2 group-last/cot-step:pb-0">
-        {pill ? (
-          <div
-            data-slot="chain-of-thought-step-header"
-            className="relative flex min-h-7 min-w-0 items-center gap-2 rounded-kb-menu-item px-1 py-0.5 transition-colors duration-(--kb-dur-fast) hover:bg-kb-hover"
-          >
-            <Collapsible.Trigger
-              data-slot="chain-of-thought-step-trigger"
-              data-cot-trigger=""
-              className="flex min-h-6 shrink-0 cursor-pointer items-center gap-2 rounded-sm border-0 bg-transparent p-0 text-left text-[13px] text-kb-fg after:absolute after:inset-0 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11"
-            >
-              <span className="shrink-0 text-kb-fg">{label}</span>
-            </Collapsible.Trigger>
-            <span className="relative z-10 flex min-w-0 max-w-full items-center">{pill}</span>
-            {description ? (
-              <span className="min-w-0 flex-1 truncate text-xs text-kb-fg-muted">{description}</span>
-            ) : (
-              <span className="flex-1" />
-            )}
-            {meta ? <span className="shrink-0">{meta}</span> : null}
-            {chevron}
-          </div>
-        ) : (
+      {pill ? (
+        <div
+          data-slot="chain-of-thought-step-header"
+          className="relative flex min-h-6 min-w-0 items-center gap-2 rounded-kb-menu-item px-1 py-0.5 transition-colors duration-(--kb-dur-fast) hover:bg-kb-hover"
+        >
+          {nodeIcon}
           <Collapsible.Trigger
             data-slot="chain-of-thought-step-trigger"
             data-cot-trigger=""
-            className="flex min-h-7 w-full min-w-0 cursor-pointer items-center gap-2 rounded-kb-menu-item border-0 bg-transparent px-1 py-0.5 text-left text-[13px] transition-colors duration-(--kb-dur-fast) hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11"
+            className="flex min-h-6 shrink-0 cursor-pointer items-center gap-2 rounded-sm border-0 bg-transparent p-0 text-left text-[13px] text-kb-fg after:absolute after:inset-0 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11"
           >
-            <span className="flex min-w-0 flex-1 items-center gap-2">
-              <span className="shrink-0 text-kb-fg">{label}</span>
-              {description ? <span className="min-w-0 truncate text-xs text-kb-fg-muted">{description}</span> : null}
-            </span>
-            {meta ? <span className="shrink-0">{meta}</span> : null}
-            {chevron}
+            <span className="shrink-0 text-kb-fg">{label}</span>
           </Collapsible.Trigger>
-        )}
-        {caption ? <div className="px-1 pt-0.5 text-xs leading-5">{caption}</div> : null}
-        <AnimatedCollapsibleContent open={open} slot="chain-of-thought-step-content" className="min-w-0">
-          <div className="pt-1.5 pb-1 pl-1">{children}</div>
-        </AnimatedCollapsibleContent>
-      </div>
+          <span className="relative z-10 flex min-w-0 max-w-full items-center">{pill}</span>
+          {description ? (
+            <span className="min-w-0 flex-1 truncate text-xs text-kb-fg-muted">{description}</span>
+          ) : (
+            <span className="flex-1" />
+          )}
+          {meta ? <span className="shrink-0">{meta}</span> : null}
+          {chevron}
+        </div>
+      ) : (
+        <Collapsible.Trigger
+          data-slot="chain-of-thought-step-trigger"
+          data-cot-trigger=""
+          className="flex min-h-6 w-full min-w-0 cursor-pointer items-center gap-2 rounded-kb-menu-item border-0 bg-transparent px-1 py-0.5 text-left text-[13px] transition-colors duration-(--kb-dur-fast) hover:bg-kb-hover hover:text-kb-fg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11"
+        >
+          {nodeIcon}
+          <span className="flex min-w-0 flex-1 items-center gap-2">
+            <span className="shrink-0 text-kb-fg">{label}</span>
+            {description ? <span className="min-w-0 truncate text-xs text-kb-fg-muted">{description}</span> : null}
+          </span>
+          {meta ? <span className="shrink-0">{meta}</span> : null}
+          {chevron}
+        </Collapsible.Trigger>
+      )}
+      {caption ? <div className="pl-7 pt-0.5 text-xs leading-5">{caption}</div> : null}
+      <AnimatedCollapsibleContent open={open} slot="chain-of-thought-step-content" className="min-w-0">
+        <div className="pt-1 pb-0.5 pl-6">{children}</div>
+      </AnimatedCollapsibleContent>
     </Collapsible.Root>
   );
 }
@@ -507,17 +524,17 @@ export function ReasoningBlock({
       data-streaming={isStreaming ? 'true' : undefined}
       open={open}
       onOpenChange={handleOpenChange}
-      className={cn(
-        'min-w-0 border-l border-kb-line pl-3 text-kb-fg-muted',
-        className,
-      )}
+      className={cn('min-w-0 border-l border-kb-line pl-3 text-kb-fg-muted', className)}
     >
       <Collapsible.Trigger
         data-slot="reasoning-trigger"
         data-cot-trigger=""
         className="flex min-h-6 w-full cursor-pointer items-center gap-1.5 rounded-sm border-0 bg-transparent p-0 text-left text-xs font-medium text-kb-fg-muted transition-colors duration-(--kb-dur-fast) hover:text-kb-fg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11"
       >
-        <Brain aria-hidden className={cn('size-[13px]! shrink-0', isStreaming ? 'text-kb-primary' : 'text-kb-fg-faint')} />
+        <Brain
+          aria-hidden
+          className={cn('size-[13px]! shrink-0', isStreaming ? 'text-kb-accent' : 'text-kb-fg-faint')}
+        />
         <span className={cn('min-w-0 truncate', isStreaming && 'kb-text-shimmer')}>{heading}</span>
         <ChevronRight
           aria-hidden

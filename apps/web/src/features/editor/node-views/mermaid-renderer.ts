@@ -5,20 +5,20 @@ let rendererTheme: 'light' | 'dark' | undefined;
 
 const themeVariablesByTheme = {
   light: {
-    primaryColor: '#f7ebe8',
-    primaryTextColor: '#8f3426',
-    primaryBorderColor: '#b84a39',
-    lineColor: '#6e655d',
-    secondaryColor: '#f3efea',
-    tertiaryColor: '#faf8f5',
+    primaryColor: '#f5f3ee',
+    primaryTextColor: '#1a1918',
+    primaryBorderColor: '#c4573a',
+    lineColor: '#66635c',
+    secondaryColor: '#f9ede9',
+    tertiaryColor: '#fcfaf6',
   },
   dark: {
-    primaryColor: '#2e1e1b',
-    primaryTextColor: '#e89b8b',
-    primaryBorderColor: '#d46a55',
-    lineColor: '#9c9389',
-    secondaryColor: '#141210',
-    tertiaryColor: '#191715',
+    primaryColor: '#1c1b19',
+    primaryTextColor: '#f2efea',
+    primaryBorderColor: '#df7358',
+    lineColor: '#9a958c',
+    secondaryColor: '#2a1e1b',
+    tertiaryColor: '#141312',
   },
 } as const;
 

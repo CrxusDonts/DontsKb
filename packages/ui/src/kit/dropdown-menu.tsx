@@ -46,7 +46,7 @@ export function DropdownMenuContent({
         }}
         sideOffset={sideOffset}
         className={cn(
-          'kb-glass z-50 min-w-[190px] max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto rounded-kb-card border border-kb-line p-1 font-kb-ui text-kb-fg shadow-kb-overlay outline-none dark:border-kb-line-strong',
+          'kb-glass z-50 min-w-[190px] max-h-(--radix-dropdown-menu-content-available-height) overflow-y-auto rounded-kb-surface border border-kb-line/60 p-1 font-kb-ui text-kb-fg shadow-kb-overlay outline-none dark:border-kb-line-strong/70',
           'data-[state=open]:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]',
           className,
         )}

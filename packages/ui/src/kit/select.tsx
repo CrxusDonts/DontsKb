@@ -36,8 +36,8 @@ function SelectTrigger({
       }}
       data-size={size}
       className={cn(
-        'flex h-[34px] w-fit items-center justify-between gap-2 whitespace-nowrap rounded-kb-control border border-kb-control bg-kb-paper px-3 text-[13px] text-kb-fg outline-none focus-visible:outline-hidden data-[size=sm]:h-7 data-[size=sm]:px-2.5 data-[size=sm]:text-[12px]',
-        'transition-[color,background-color,box-shadow,border-color] duration-(--kb-dur-fast) hover:border-kb-line-strong focus-visible:border-kb-primary focus-visible:bg-kb-surface focus-visible:ring-[3px] focus-visible:ring-kb-ring aria-invalid:border-kb-danger',
+        'flex h-[34px] w-fit items-center justify-between gap-2 whitespace-nowrap rounded-kb-control border border-kb-line/85 bg-kb-surface px-3 text-[13px] text-kb-fg shadow-[0_1px_2px_rgb(24_22_18/0.025)] outline-none focus-visible:outline-hidden data-[size=sm]:h-7 data-[size=sm]:px-2.5 data-[size=sm]:text-[12px]',
+        'transition-[color,background-color,box-shadow,border-color] duration-(--kb-dur-fast) hover:border-kb-line-strong focus-visible:border-kb-control focus-visible:bg-kb-surface focus-visible:ring-[3px] focus-visible:ring-kb-ring aria-invalid:border-kb-danger',
         'disabled:cursor-not-allowed disabled:opacity-50 data-[placeholder]:text-kb-fg-muted pointer-coarse:min-h-11',
         "*:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-kb-fg-muted",
         className,
@@ -82,7 +82,7 @@ function SelectContent({
           onEscapeKeyDown?.(event);
         }}
         className={cn(
-          'relative z-50 max-h-(--radix-select-content-available-height) min-w-[8rem] max-w-[calc(100vw-1rem)] origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-kb-card border border-kb-line bg-kb-surface p-1 text-kb-fg shadow-kb-overlay dark:border-kb-line-strong data-[state=open]:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]',
+          'relative z-50 max-h-(--radix-select-content-available-height) min-w-[8rem] max-w-[calc(100vw-1rem)] origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-kb-surface border border-kb-line/60 bg-kb-surface p-1 text-kb-fg shadow-kb-overlay dark:border-kb-line-strong/70 data-[state=open]:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]',
           position === 'popper' &&
             'data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1',
           className,

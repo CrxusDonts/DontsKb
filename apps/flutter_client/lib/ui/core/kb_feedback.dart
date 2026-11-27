@@ -43,8 +43,8 @@ void showKbToast(
     final bg = isDanger ? kb.dangerTint : kb.floatBg;
     final fg = isDanger ? kb.danger : kb.floatFg;
     final borderColor = isDanger
-        ? kb.danger.withValues(alpha: 0.35)
-        : kb.lineStrong.withValues(alpha: 0.3);
+        ? kb.danger.withValues(alpha: 0.25)
+        : Colors.transparent;
     toaster.show(
       ShadToast(
         alignment: Alignment.bottomCenter,
@@ -116,7 +116,9 @@ class KbBanner extends StatelessWidget {
       padding: padding,
       decoration: BoxDecoration(
         color: bg,
-        border: Border(bottom: BorderSide(color: kb.line)),
+        border: Border(
+          bottom: BorderSide(color: kb.line.withValues(alpha: 0.7)),
+        ),
       ),
       child: Row(
         children: <Widget>[

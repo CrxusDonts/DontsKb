@@ -40,25 +40,25 @@ class KbEmptyState extends StatelessWidget {
             children: <Widget>[
               if (iconWidget != null || icon != null) ...<Widget>[
                 Container(
-                  width: 40,
-                  height: 40,
+                  width: 42,
+                  height: 42,
                   decoration: BoxDecoration(
-                    color: kb.subtle,
-                    borderRadius: kb.borderRadiusSurface,
-                    border: Border.all(color: kb.line),
+                    color: kb.surface,
+                    borderRadius: kb.borderRadiusCard,
+                    boxShadow: kb.shadowCard,
                   ),
                   alignment: Alignment.center,
                   child: iconWidget ?? Icon(icon, size: 18, color: kb.fgMuted),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
               ],
               Text(
                 title,
                 textAlign: TextAlign.center,
-                style: kb.uiTextStyle(
-                  fontSize: 14,
+                style: kb.serifTextStyle(
+                  fontSize: 16,
                   fontWeight: FontWeight.w600,
-                  height: 1.4,
+                  height: 1.35,
                   color: kb.fg,
                 ),
               ),

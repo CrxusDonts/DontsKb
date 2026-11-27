@@ -45,7 +45,7 @@ void main() {
             child: Container(
               width: 400,
               height: kMacTitlebarHeight,
-              decoration: const BoxDecoration(color: Color(0xFFFAF8F5)),
+              decoration: const BoxDecoration(color: Color(0xFFFCFAF6)),
               child: Row(
                 children: <Widget>[
                   IconButton(

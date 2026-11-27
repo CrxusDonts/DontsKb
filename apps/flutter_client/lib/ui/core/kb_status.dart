@@ -110,7 +110,7 @@ class _KbBreathingDotState extends State<KbBreathingDot>
   }
 }
 
-/// Editorial status pill (`6px` radius + semantic hairline border + tint fill)
+/// Editorial status pill (`8px` radius + soft tinted fill)
 /// that always pairs status color with visible [label] text.
 class KbStatusPill extends StatelessWidget {
   const KbStatusPill({
@@ -130,38 +130,25 @@ class KbStatusPill extends StatelessWidget {
   final IconData? icon;
   final EdgeInsetsGeometry padding;
 
-  ({Color bg, Color fg, Color border, Color dot}) _palette(KbTokens kb) {
+  ({Color bg, Color fg, Color dot}) _palette(KbTokens kb) {
     return switch (tone) {
-      KbStatusTone.neutral => (
-        bg: kb.subtle,
-        fg: kb.fgMuted,
-        border: kb.line,
-        dot: kb.fgMuted,
-      ),
+      KbStatusTone.neutral => (bg: kb.subtle, fg: kb.fgMuted, dot: kb.fgMuted),
       KbStatusTone.primary => (
-        bg: kb.tint,
-        fg: kb.tintFg,
-        border: kb.primary.withValues(alpha: 0.28),
-        dot: kb.primary,
+        bg: kb.accentSoft,
+        fg: kb.accentFg,
+        dot: kb.accent,
       ),
       KbStatusTone.success => (
         bg: kb.successTint,
         fg: kb.success,
-        border: kb.success.withValues(alpha: 0.28),
         dot: kb.success,
       ),
       KbStatusTone.warning => (
         bg: kb.warningTint,
         fg: kb.warning,
-        border: kb.warning.withValues(alpha: 0.28),
         dot: kb.warning,
       ),
-      KbStatusTone.danger => (
-        bg: kb.dangerTint,
-        fg: kb.danger,
-        border: kb.danger.withValues(alpha: 0.28),
-        dot: kb.danger,
-      ),
+      KbStatusTone.danger => (bg: kb.dangerTint, fg: kb.danger, dot: kb.danger),
     };
   }
 
@@ -175,7 +162,6 @@ class KbStatusPill extends StatelessWidget {
       decoration: BoxDecoration(
         color: palette.bg,
         borderRadius: kb.borderRadiusMenuItem,
-        border: Border.all(color: palette.border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

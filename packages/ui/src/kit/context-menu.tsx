@@ -44,7 +44,7 @@ export function ContextMenuContent({
           onEscapeKeyDown?.(event);
         }}
         className={cn(
-          'z-50 min-w-[190px] max-h-(--radix-context-menu-content-available-height) overflow-y-auto rounded-kb-card border border-kb-line bg-kb-surface p-1 font-kb-ui text-kb-fg shadow-kb-overlay outline-none dark:border-kb-line-strong',
+          'z-50 min-w-[190px] max-h-(--radix-context-menu-content-available-height) overflow-y-auto rounded-kb-surface border border-kb-line/60 bg-kb-surface p-1 font-kb-ui text-kb-fg shadow-kb-overlay outline-none dark:border-kb-line-strong/70',
           'data-[state=open]:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]',
           className,
         )}
