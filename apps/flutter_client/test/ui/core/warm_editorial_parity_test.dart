@@ -67,7 +67,7 @@ void main() {
   });
 
   testWidgets(
-    'WorkspaceNavItem selected state renders 2px primary accent bar',
+    'WorkspaceNavItem selected state uses borderless subtle fill and fg ink',
     (tester) async {
       await tester.pumpWidget(
         _testApp(
@@ -86,19 +86,17 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final accentFinder = find.byWidgetPredicate((widget) {
-        if (widget is! Container) return false;
-        final constraints = widget.constraints;
+      final pillFinder = find.byWidgetPredicate((widget) {
+        if (widget is! AnimatedContainer) return false;
         final decoration = widget.decoration;
-        return constraints != null &&
-            constraints.minWidth == 2 &&
-            constraints.maxWidth == 2 &&
-            constraints.minHeight == 18 &&
-            constraints.maxHeight == 18 &&
-            decoration is BoxDecoration &&
-            decoration.color == KbTokens.light.primary;
+        return decoration is BoxDecoration &&
+            decoration.color == KbTokens.light.subtle &&
+            decoration.border == null;
       });
-      expect(accentFinder, findsOneWidget);
+      expect(pillFinder, findsOneWidget);
+
+      final label = tester.widget<Text>(find.text('知识库'));
+      expect(label.style?.color, KbTokens.light.fg);
     },
   );
 

@@ -339,10 +339,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
         final viewport = MediaQuery.sizeOf(context);
         return Dialog(
           backgroundColor: kb.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: kb.borderRadiusDialog,
-            side: BorderSide(color: kb.line),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: kb.borderRadiusDialog),
           clipBehavior: Clip.antiAlias,
           child: ConstrainedBox(
             constraints: BoxConstraints(
@@ -624,7 +621,9 @@ class _DontsKbAppState extends State<DontsKbApp> {
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 decoration: BoxDecoration(
                   color: kb.paper,
-                  border: Border(bottom: BorderSide(color: kb.line)),
+                  border: Border(
+                    bottom: BorderSide(color: kb.line.withValues(alpha: 0.6)),
+                  ),
                 ),
                 child: Row(
                   children: <Widget>[
@@ -825,7 +824,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
                               width: 22,
                               height: 22,
                               decoration: BoxDecoration(
-                                color: kb.primary,
+                                color: kb.accent,
                                 borderRadius: kb.borderRadiusMenuItem,
                               ),
                               child: Icon(
@@ -882,7 +881,10 @@ class _DontsKbAppState extends State<DontsKbApp> {
                   ),
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Container(height: 1, color: kb.line),
+                  child: Container(
+                    height: 1,
+                    color: kb.line.withValues(alpha: 0.65),
+                  ),
                 ),
               ],
             ),
@@ -900,7 +902,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Container(height: 1, color: kb.line),
+            Container(height: 1, color: kb.line.withValues(alpha: 0.65)),
             const SizedBox(height: 6),
             WorkspaceNavItem(
               key: const ValueKey('nav-settings'),
@@ -921,8 +923,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
                       shadows: kb.shadowOverlay,
                       border: ShadBorder.all(
                         radius: kb.borderRadiusCard,
-                        color: kb.lineStrong,
-                        width: 1,
+                        width: 0,
                       ),
                     ),
                     popover: (_) => SizedBox(
@@ -1008,10 +1009,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
         final viewport = MediaQuery.sizeOf(dialogContext);
         return Dialog(
           backgroundColor: kb.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: kb.borderRadiusDialog,
-            side: BorderSide(color: kb.line),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: kb.borderRadiusDialog),
           clipBehavior: Clip.antiAlias,
           child: ConstrainedBox(
             constraints: BoxConstraints(
@@ -1342,17 +1340,14 @@ class _SidebarSearchButtonState extends State<_SidebarSearchButton> {
               height: 33,
               padding: const EdgeInsets.symmetric(horizontal: 9),
               decoration: BoxDecoration(
-                color: kb.surface,
+                color: _hovered
+                    ? Color.alphaBlend(kb.hover, kb.surface)
+                    : kb.surface,
                 borderRadius: kb.borderRadiusControl,
-                border: Border.all(
-                  color: _focused
-                      ? kb.primary
-                      : _hovered
-                      ? kb.lineStrong
-                      : kb.line,
-                  width: _focused ? 1.5 : 1,
-                ),
-                boxShadow: kb.shadowCard,
+                border: _focused
+                    ? Border.all(color: kb.primary, width: 1.5)
+                    : null,
+                boxShadow: _hovered ? kb.shadowSurface : kb.shadowCard,
               ),
               child: Row(
                 children: <Widget>[
@@ -1442,11 +1437,11 @@ class _AccountMenuTriggerState extends State<_AccountMenuTrigger> {
                     width: 20,
                     height: 20,
                     decoration: BoxDecoration(
-                      color: kb.tint,
+                      color: kb.subtle,
                       borderRadius: kb.borderRadiusMenuItem,
                     ),
                     alignment: Alignment.center,
-                    child: Icon(LucideIcons.user, size: 12, color: kb.tintFg),
+                    child: Icon(LucideIcons.user, size: 12, color: kb.fg),
                   ),
                   const SizedBox(width: 8),
                   Expanded(

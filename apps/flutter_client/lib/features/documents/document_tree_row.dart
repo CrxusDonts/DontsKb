@@ -59,8 +59,8 @@ class _DocumentTreeRowState extends State<DocumentTreeRow>
     final isHighlighted = widget.selected || drop == TreeDropKind.inside;
     final mark = BorderSide(color: kb.primary, width: 2);
     final showActions = _hovered || _focused || widget.selected;
-    final fg = widget.selected ? kb.tintFg : kb.fg;
-    final iconColor = widget.selected ? kb.tintFg : kb.fgMuted;
+    final fg = widget.selected ? kb.fg : kb.fg;
+    final iconColor = widget.selected ? kb.fg : kb.fgMuted;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
@@ -82,7 +82,7 @@ class _DocumentTreeRowState extends State<DocumentTreeRow>
             selected: widget.selected,
             expanded: item.hasChildren ? widget.expanded : null,
             child: Material(
-              color: isHighlighted ? kb.tint : Colors.transparent,
+              color: isHighlighted ? kb.subtle : Colors.transparent,
               borderRadius: kb.borderRadiusMenuItem,
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -294,7 +294,6 @@ class _AgentReferenceGrip extends StatelessWidget {
           decoration: BoxDecoration(
             color: kb.surface,
             borderRadius: kb.borderRadiusMenuItem,
-            border: Border.all(color: kb.lineStrong),
             boxShadow: kb.shadowOverlay,
           ),
           child: Row(

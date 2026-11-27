@@ -391,7 +391,6 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
       decoration: BoxDecoration(
         color: kb.sidebar,
         borderRadius: kb.borderRadiusControl,
-        border: Border.all(color: kb.line),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -423,9 +422,9 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
       height: 30,
       padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(
-        color: kb.paper,
+        color: kb.surface,
         borderRadius: kb.borderRadiusMenuItem,
-        border: Border.all(color: kb.line),
+        boxShadow: kb.shadowCard,
       ),
       child: Row(
         children: <Widget>[
@@ -459,7 +458,9 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
     padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
     decoration: BoxDecoration(
       color: kb.panel,
-      border: Border(bottom: BorderSide(color: kb.line)),
+      border: Border(
+        bottom: BorderSide(color: kb.line.withValues(alpha: 0.65)),
+      ),
     ),
     child: Column(
       mainAxisSize: MainAxisSize.min,
@@ -692,7 +693,6 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
           decoration: BoxDecoration(
             color: kb.surface,
             borderRadius: kb.borderRadiusDialog,
-            border: Border.all(color: kb.lineStrong),
             boxShadow: kb.shadowOverlay,
           ),
           clipBehavior: Clip.antiAlias,
@@ -703,7 +703,9 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
                 padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
                 decoration: BoxDecoration(
                   color: kb.surface,
-                  border: Border(bottom: BorderSide(color: kb.line)),
+                  border: Border(
+                    bottom: BorderSide(color: kb.line.withValues(alpha: 0.65)),
+                  ),
                 ),
                 child: Row(
                   children: <Widget>[
@@ -782,7 +784,10 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
                         Expanded(child: list),
-                        Container(width: 1, color: kb.line),
+                        Container(
+                          width: 1,
+                          color: kb.line.withValues(alpha: 0.65),
+                        ),
                         SizedBox(
                           width: 244,
                           child: ColoredBox(
@@ -977,7 +982,7 @@ class _CommandPaletteRowState extends State<_CommandPaletteRow> {
     final kb = context.kb;
     final active = widget.selected;
     final bg = active
-        ? kb.tint.withValues(alpha: 0.72)
+        ? kb.subtle
         : _hovered
         ? kb.hover
         : Colors.transparent;
@@ -1002,23 +1007,11 @@ class _CommandPaletteRowState extends State<_CommandPaletteRow> {
           ),
           child: Row(
             children: <Widget>[
-              // 2px terracotta left indicator bar on active item
-              AnimatedContainer(
-                duration: KbMotion.fastOf(context),
-                curve: KbMotion.curve,
-                width: 2,
-                height: active ? 24 : 0,
-                margin: const EdgeInsets.only(left: 2),
-                decoration: BoxDecoration(
-                  color: active ? kb.primary : Colors.transparent,
-                  borderRadius: BorderRadius.circular(1),
-                ),
-              ),
-              const SizedBox(width: 9),
+              const SizedBox(width: 10),
               Icon(
                 widget.item.icon,
                 size: 15,
-                color: active ? kb.tintFg : kb.fgMuted,
+                color: active ? kb.fg : kb.fgMuted,
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -1105,13 +1098,13 @@ class _QuickCreateRowState extends State<_QuickCreateRow> {
           curve: KbMotion.curve,
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
-            color: _hovered ? kb.tint : Colors.transparent,
+            color: _hovered ? kb.subtle : Colors.transparent,
             borderRadius: kb.borderRadiusMenuItem,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Icon(LucideIcons.plus, size: 15, color: kb.primary),
+              Icon(LucideIcons.plus, size: 15, color: kb.accent),
               const SizedBox(width: 7),
               Flexible(
                 child: Text(
@@ -1121,7 +1114,7 @@ class _QuickCreateRowState extends State<_QuickCreateRow> {
                   style: kb.uiTextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
-                    color: kb.tintFg,
+                    color: kb.fg,
                   ),
                 ),
               ),
@@ -1282,12 +1275,9 @@ class _PreviewButtonState extends State<_PreviewButton> {
           curve: KbMotion.curve,
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
-            color: _hovered ? kb.tint : kb.surface,
+            color: _hovered ? kb.subtle : kb.surface,
             borderRadius: kb.borderRadiusControl,
-            border: Border.all(
-              color: _hovered ? kb.primary.withValues(alpha: 0.35) : kb.line,
-            ),
-            boxShadow: kb.shadowCard,
+            boxShadow: _hovered ? kb.shadowSurface : kb.shadowCard,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -1295,7 +1285,7 @@ class _PreviewButtonState extends State<_PreviewButton> {
               Icon(
                 LucideIcons.eye,
                 size: 14,
-                color: _hovered ? kb.tintFg : kb.fgMuted,
+                color: _hovered ? kb.fg : kb.fgMuted,
               ),
               const SizedBox(width: 6),
               Text(
@@ -1303,7 +1293,7 @@ class _PreviewButtonState extends State<_PreviewButton> {
                 style: kb.uiTextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w500,
-                  color: _hovered ? kb.tintFg : kb.fg,
+                  color: kb.fg,
                 ),
               ),
             ],
@@ -1383,23 +1373,12 @@ class _SearchSummary extends StatelessWidget {
               ),
             ),
           if (hasBlockMatch)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: kb.tint,
-                  borderRadius: kb.borderRadiusMenuItem,
-                  border: Border.all(color: kb.primary.withValues(alpha: 0.25)),
-                ),
-                child: Text(
-                  '命中正文段落',
-                  style: kb.uiTextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    color: kb.tintFg,
-                  ),
-                ),
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: KbStatusPill(
+                label: '命中正文段落',
+                tone: KbStatusTone.primary,
+                padding: EdgeInsets.symmetric(horizontal: 7, vertical: 2),
               ),
             ),
           if (summary case final text?)

@@ -310,7 +310,9 @@ class _DocumentHistoryDialogState extends State<DocumentHistoryDialog> {
             width: 256,
             decoration: BoxDecoration(
               color: kb.sidebar,
-              border: Border(right: BorderSide(color: kb.line)),
+              border: Border(
+                right: BorderSide(color: kb.line.withValues(alpha: 0.65)),
+              ),
             ),
             child: ListView(
               padding: const EdgeInsets.all(10),
@@ -390,7 +392,11 @@ class _DocumentHistoryDialogState extends State<DocumentHistoryDialog> {
                       Container(
                         padding: const EdgeInsets.fromLTRB(18, 12, 16, 12),
                         decoration: BoxDecoration(
-                          border: Border(bottom: BorderSide(color: kb.line)),
+                          border: Border(
+                            bottom: BorderSide(
+                              color: kb.line.withValues(alpha: 0.65),
+                            ),
+                          ),
                         ),
                         child: Row(
                           children: [
@@ -681,7 +687,7 @@ class _VersionRowState extends State<_VersionRow> {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(
               color: widget.selected
-                  ? kb.tint
+                  ? kb.subtle
                   : (_hovered ? kb.hover : Colors.transparent),
               borderRadius: kb.borderRadiusMenuItem,
             ),
@@ -697,7 +703,7 @@ class _VersionRowState extends State<_VersionRow> {
                     fontWeight: widget.selected
                         ? FontWeight.w600
                         : FontWeight.w500,
-                    color: widget.selected ? kb.tintFg : kb.fg,
+                    color: kb.fg,
                   ),
                 ),
                 if (widget.savedAt.isNotEmpty) ...[
@@ -706,12 +712,7 @@ class _VersionRowState extends State<_VersionRow> {
                     formatChineseDateTime(widget.savedAt),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: kb.uiTextStyle(
-                      fontSize: 11.5,
-                      color: widget.selected
-                          ? kb.tintFg.withValues(alpha: 0.85)
-                          : kb.fgMuted,
-                    ),
+                    style: kb.uiTextStyle(fontSize: 11.5, color: kb.fgMuted),
                   ),
                 ],
               ],

@@ -89,7 +89,6 @@ class _DocumentTreeDropRowState extends State<DocumentTreeDropRow> {
                 decoration: BoxDecoration(
                   color: kb.surface,
                   borderRadius: kb.borderRadiusMenuItem,
-                  border: Border.all(color: kb.lineStrong),
                   boxShadow: kb.shadowOverlay,
                 ),
                 child: Row(
@@ -117,7 +116,7 @@ class _DocumentTreeDropRowState extends State<DocumentTreeDropRow> {
               child: IgnorePointer(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: hover == TreeDropKind.inside ? kb.tint : null,
+                    color: hover == TreeDropKind.inside ? kb.subtle : null,
                     border: switch (hover) {
                       TreeDropKind.before => Border(
                         top: BorderSide(color: kb.primary, width: 2),

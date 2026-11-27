@@ -121,20 +121,18 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
         child: AnimatedContainer(
           duration: KbMotion.fastOf(context),
           curve: KbMotion.curve,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(
-            color: active ? kb.tint : kb.surface,
+            color: active ? kb.primary : kb.surface,
             borderRadius: kb.borderRadiusMenuItem,
-            border: Border.all(
-              color: active ? kb.primary.withValues(alpha: 0.35) : kb.line,
-            ),
+            boxShadow: kb.shadowCard,
           ),
           child: Text(
             label,
             style: kb.uiTextStyle(
               fontSize: 12,
               fontWeight: active ? FontWeight.w500 : FontWeight.w400,
-              color: active ? kb.tintFg : kb.fgMuted,
+              color: active ? kb.onPrimary : kb.fgMuted,
             ),
           ),
         ),
@@ -147,7 +145,6 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
     child: Container(
       decoration: BoxDecoration(
         color: kb.surface,
-        border: Border.all(color: kb.line),
         borderRadius: kb.borderRadiusCard,
         boxShadow: kb.shadowCard,
       ),
@@ -158,7 +155,11 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               decoration: i < 4
                   ? BoxDecoration(
-                      border: Border(bottom: BorderSide(color: kb.line)),
+                      border: Border(
+                        bottom: BorderSide(
+                          color: kb.line.withValues(alpha: 0.55),
+                        ),
+                      ),
                     )
                   : null,
               child: Row(
@@ -260,7 +261,7 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
       final isSelected = selected.contains(id);
 
       return Material(
-        color: isSelected ? kb.tint.withValues(alpha: 0.45) : kb.surface,
+        color: isSelected ? kb.subtle : kb.surface,
         child: InkWell(
           hoverColor: kb.hover,
           splashFactory: NoSplash.splashFactory,
@@ -269,7 +270,11 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
               border: showBottomBorder
-                  ? Border(bottom: BorderSide(color: kb.line))
+                  ? Border(
+                      bottom: BorderSide(
+                        color: kb.line.withValues(alpha: 0.55),
+                      ),
+                    )
                   : null,
             ),
             child: Row(
@@ -348,7 +353,7 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
       final docPath = path(id);
 
       return Material(
-        color: isSelected ? kb.tint.withValues(alpha: 0.45) : kb.surface,
+        color: isSelected ? kb.subtle : kb.surface,
         child: InkWell(
           hoverColor: kb.hover,
           splashFactory: NoSplash.splashFactory,
@@ -489,6 +494,18 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
                                 controller: filter,
                                 onChanged: (_) => setState(() {}),
                                 placeholder: const Text('按标题或路径筛选…'),
+                                decoration: ShadDecoration(
+                                  color: kb.surface,
+                                  shadows: kb.shadowCard,
+                                  border: ShadBorder.all(
+                                    radius: kb.borderRadiusControl,
+                                    width: 0,
+                                  ),
+                                  focusedBorder: ShadBorder.all(
+                                    radius: kb.borderRadiusControl,
+                                    width: 0,
+                                  ),
+                                ),
                                 leading: Padding(
                                   padding: const EdgeInsets.only(right: 4),
                                   child: Icon(
@@ -570,7 +587,7 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
                               decoration: BoxDecoration(
                                 color: kb.surface,
                                 borderRadius: kb.borderRadiusCard,
-                                border: Border.all(color: kb.line),
+                                boxShadow: kb.shadowCard,
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
@@ -616,8 +633,8 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
                             width: double.infinity,
                             decoration: BoxDecoration(
                               color: kb.surface,
-                              border: Border.all(color: kb.line),
                               borderRadius: kb.borderRadiusCard,
+                              boxShadow: kb.shadowCard,
                             ),
                             child: const KbEmptyState(
                               icon: LucideIcons.fileSearch,
@@ -630,7 +647,6 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
                             clipBehavior: Clip.antiAlias,
                             decoration: BoxDecoration(
                               color: kb.surface,
-                              border: Border.all(color: kb.line),
                               borderRadius: kb.borderRadiusCard,
                               boxShadow: kb.shadowCard,
                             ),
@@ -663,7 +679,6 @@ class _AllDocumentsViewState extends State<AllDocumentsView> {
                                         clipBehavior: Clip.antiAlias,
                                         decoration: BoxDecoration(
                                           color: kb.surface,
-                                          border: Border.all(color: kb.line),
                                           borderRadius: kb.borderRadiusCard,
                                           boxShadow: kb.shadowCard,
                                         ),
