@@ -238,3 +238,46 @@ it('renders standalone status replies without mounting TaskRow or hero empty sta
   expect(screen.queryByText('今天想完成什么？')).not.toBeInTheDocument();
   expect(screen.queryByText('消息')).not.toBeInTheDocument();
 });
+
+it('renders fenced markdown blocks inside standalone assistant messages with wrap enabled and copy support', async () => {
+  const writeText = vi.fn(async () => {});
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  render(
+    <AgentConversation
+      layout="page"
+      agent={
+        {
+          ...agent,
+          snapshot: {
+            conversation: { id: 'c', title: '模板提示词', sequence: 2, attention: [] },
+            tasks: [],
+            references: [],
+            messages: [
+              {
+                id: 'msg-a1',
+                conversationId: 'c',
+                role: 'assistant',
+                kind: 'status_reply',
+                content: ['说明如下：', '', '```markdown', '# 角色与任务', '请展开调研分析。', '```'].join('\n'),
+                action: null,
+                linkedTaskId: null,
+                targetTaskId: null,
+                targetGoalRevision: null,
+                references: [],
+                createdAt: '2026-11-24T00:00:02Z',
+              },
+            ],
+            sequence: 2,
+          },
+        } as any
+      }
+    />,
+  );
+  expect(screen.getByText('markdown')).toBeVisible();
+  const wrapToggle = screen.getByRole('button', { name: '自动换行' });
+  const pre = screen.getByText(/# 角色与任务/).closest('pre')!;
+  expect(wrapToggle).toHaveAttribute('aria-pressed', 'true');
+  expect(pre).toHaveAttribute('data-wrapped', 'true');
+  fireEvent.click(screen.getByRole('button', { name: '复制代码' }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith('# 角色与任务\n请展开调研分析。'));
+});

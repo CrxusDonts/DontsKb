@@ -870,6 +870,13 @@ it('renders a restrained user bubble, code block copy button, Claude-style Artif
 
   const answer = screen.getByLabelText('Agent 回答');
   expect(within(answer).getByText('python')).toBeVisible();
+  const wrapToggle = within(answer).getByRole('button', { name: '自动换行' });
+  const pre = within(answer).getByText('print("hello")').closest('pre')!;
+  expect(wrapToggle).toHaveAttribute('aria-pressed', 'false');
+  expect(pre).toHaveAttribute('data-wrapped', 'false');
+  fireEvent.click(wrapToggle);
+  expect(wrapToggle).toHaveAttribute('aria-pressed', 'true');
+  expect(pre).toHaveAttribute('data-wrapped', 'true');
   fireEvent.click(within(answer).getByRole('button', { name: '复制代码' }));
   await waitFor(() => expect(writeText).toHaveBeenCalledWith('print("hello")'));
   expect(within(answer).getByText('已复制')).toBeVisible();
@@ -1077,4 +1084,46 @@ it('keeps interim closed prose visible as calm Markdown during waiting_confirmat
   );
   expect(screen.getByLabelText('Agent 回答')).toHaveTextContent('正在继续核对第三篇。');
   expect(document.querySelector('[data-slot="interim-prose"]')).not.toBeInTheDocument();
+});
+
+it('soft-wraps markdown and unlabelled fenced blocks by default while copying verbatim text', async () => {
+  const writeText = vi.fn(async () => {});
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  render(
+    <TaskMessage
+      {...props}
+      task={{
+        ...task,
+        materials: [],
+        answer: [
+          '```markdown',
+          '# 角色与任务',
+          '请围绕很长的行业调研说明开展分析并输出完整结论。',
+          '```',
+          '',
+          '```',
+          '无语言标识的长文本提示词模板',
+          '```',
+        ].join('\n'),
+      }}
+    />,
+  );
+  const answer = screen.getByLabelText('Agent 回答');
+  const wrapButtons = within(answer).getAllByRole('button', { name: '自动换行' });
+  expect(wrapButtons).toHaveLength(2);
+  const markdownPre = within(answer).getByText(/# 角色与任务/).closest('pre')!;
+  const plainPre = within(answer).getByText('无语言标识的长文本提示词模板').closest('pre')!;
+  expect(wrapButtons[0]).toHaveAttribute('aria-pressed', 'true');
+  expect(wrapButtons[1]).toHaveAttribute('aria-pressed', 'true');
+  expect(markdownPre).toHaveAttribute('data-wrapped', 'true');
+  expect(plainPre).toHaveAttribute('data-wrapped', 'true');
+
+  fireEvent.click(wrapButtons[0]!);
+  expect(wrapButtons[0]).toHaveAttribute('aria-pressed', 'false');
+  expect(markdownPre).toHaveAttribute('data-wrapped', 'false');
+
+  fireEvent.click(within(answer).getAllByRole('button', { name: '复制代码' })[0]!);
+  await waitFor(() =>
+    expect(writeText).toHaveBeenCalledWith('# 角色与任务\n请围绕很长的行业调研说明开展分析并输出完整结论。'),
+  );
 });

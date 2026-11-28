@@ -6,6 +6,11 @@ import remarkGfm from 'remark-gfm';
 import { readableParagraphs } from '../../../ui/readable-paragraphs';
 import type { PersonalTask } from '../runtime/task-stream';
 import type { ExecutionApi } from './execution-item';
+import { MarkdownCodeBlock } from './markdown-code-block';
+
+const interimMarkdownComponents = {
+  pre: MarkdownCodeBlock,
+};
 
 type Page = BackendComponents['schemas']['AgentStreamMessagePage'];
 type Message = BackendComponents['schemas']['AgentStreamMessage'];
@@ -20,6 +25,7 @@ export function InterimMarkdown({ text }: { text: string }) {
         children: text,
         skipHtml: true,
         remarkPlugins: [remarkGfm, readableParagraphs],
+        components: interimMarkdownComponents,
       }),
     [text],
   );

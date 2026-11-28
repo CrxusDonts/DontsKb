@@ -23,7 +23,6 @@ import {
 import {
   type ComponentProps,
   createContext,
-  isValidElement,
   memo,
   type ReactNode,
   useCallback,
@@ -45,6 +44,7 @@ import type { PersonalTask, WorkRef } from '../runtime/task-stream';
 import { detectPreviewKind, type PreviewKind } from '../workspace/previewers/file-loader';
 import { isPrimaryDeliverableOutput } from '../workspace/workspace-state';
 import type { ExecutionApi } from './execution-item';
+import { MarkdownCodeBlock } from './markdown-code-block';
 import { MaterialViewer, materialCardIcon } from './material-viewer';
 import { InterimMarkdown, mergeMessages } from './message-history';
 import { QueuedTaskEditor, TaskBanner } from './task-banner';
@@ -255,61 +255,6 @@ function AnswerReflowActions({
         </span>
       )}
     </>
-  );
-}
-function extractCodeText(node: ReactNode): string {
-  if (typeof node === 'string' || typeof node === 'number') return String(node);
-  if (Array.isArray(node)) return node.map(extractCodeText).join('');
-  if (isValidElement<{ children?: ReactNode }>(node)) return extractCodeText(node.props.children);
-  return '';
-}
-function MarkdownCodeBlock({ children }: ComponentProps<'pre'>) {
-  const [copied, setCopied] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (timer.current !== null) clearTimeout(timer.current);
-    },
-    [],
-  );
-  const codeElement = isValidElement<{ className?: string; children?: ReactNode }>(children) ? children : null;
-  const className = codeElement?.props.className ?? '';
-  const language = /language-([\w+-]+)/i.exec(className)?.[1] ?? '';
-  const rawCode = extractCodeText(codeElement ? codeElement.props.children : children).replace(/\n$/, '');
-
-  return (
-    <div className="my-3 overflow-hidden rounded-[14px] bg-kb-code-bg text-kb-code-fg shadow-kb-card">
-      <div className="flex h-8 items-center justify-between border-b border-white/10 bg-kb-code-head px-3 text-[11px] text-kb-code-muted">
-        <span className="truncate font-mono">{language || '代码'}</span>
-        <button
-          type="button"
-          aria-label="复制代码"
-          onClick={() => {
-            if (timer.current !== null) {
-              clearTimeout(timer.current);
-              timer.current = null;
-            }
-            void navigator.clipboard
-              ?.writeText(rawCode)
-              .then(() => {
-                setCopied(true);
-                timer.current = setTimeout(() => {
-                  setCopied(false);
-                  timer.current = null;
-                }, 2000);
-              })
-              .catch(() => {
-                setCopied(false);
-              });
-          }}
-          className="inline-flex cursor-pointer items-center gap-1 rounded-kb-menu-item border-0 bg-transparent px-1.5 py-0.5 text-[11px] text-kb-code-muted transition-colors hover:bg-white/10 hover:text-kb-code-fg focus-visible:outline-2 focus-visible:outline-kb-primary [&_svg]:size-3"
-        >
-          {copied ? <Check aria-hidden className="text-kb-accent" /> : <Copy aria-hidden />}
-          <span>{copied ? '已复制' : '复制代码'}</span>
-        </button>
-      </div>
-      <pre className="m-0 overflow-x-auto p-3.5 font-mono text-[13px] leading-6 text-kb-code-fg">{children}</pre>
-    </div>
   );
 }
 const GENERIC_SOURCE_TITLES = new Set(['网络搜索', '网页正文', '同站资料', '研究报告', '网页正文提取']);
