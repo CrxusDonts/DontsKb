@@ -36,11 +36,11 @@ test('CLI package and executable report the same release version', async () => {
   assert.equal(match[1], packageJson.version);
 });
 
-test('release validation checks the Skill contract and every target archive before publishing', async () => {
+test('release workflow builds SDK and packages release archives before publishing without running CI tests', async () => {
   const workflow = await readFile(resolve(repositoryRoot, '.github/workflows/release-cli.yml'), 'utf8');
-  assert.match(workflow, /turbo run test --filter=@dontskb\/cli/);
-  assert.match(workflow, /DONTKSB_CLI_RELEASE_DIR:.*dontskb-cli-release/);
-  assert.ok(workflow.indexOf('cli-binary-smoke.test.mjs') < workflow.indexOf('gh release create'));
+  assert.match(workflow, /turbo run build --filter=@dontskb\/sdk/);
+  assert.doesNotMatch(workflow, /turbo run test|node --test/);
+  assert.ok(workflow.indexOf('apps/cli/scripts/build-release.mjs') < workflow.indexOf('gh release create'));
 });
 
 test('CLI release keeps its opaque-session process regression suite', async () => {

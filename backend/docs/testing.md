@@ -47,8 +47,7 @@ readiness，进程提前退出立即失败。慢速HTTP故障测试中的发送�
 Surefire 默认执行 `*Test`。`integration` profile 在 `backend-app` 通过 Failsafe 执行 `*IT`
 ，并要求发现用例。根和无测试模块允许空测试集，不应把它们的成功输出当作业务覆盖。集成环境缺少 Docker、迁移失败或应用无法启动均使检查失败，不静默跳过。
 
-CI 的 [verify-backend.yml](../../.github/workflows/verify-backend.yml) 执行 Python 检查和 `./mvnw -B -ntp verify -Pintegration`
-，并上传报告和应用日志。工作流定义存在不代表本次远程 CI 已运行，报告以实际 SHA 和 Actions 结果为准。
+上述 Python 检查与 `./mvnw -B -ntp verify -Pintegration` 验收统一在本地或隔离环境按需执行，不在 GitHub Actions 上消耗远程测试资源；报告以实际命令输出和当前 SHA 为准。
 
 ## 已有快速回归
 

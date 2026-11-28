@@ -56,14 +56,12 @@ jobs:
           key: ${{ runner.os }}-pnpm-store-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: |
             ${{ runner.os }}-pnpm-store-
-      - name: Install dependencies, test worker, and build web
+      - name: Install dependencies and build web
         shell: bash
         run: |
           set -euo pipefail
           corepack pnpm install --frozen-lockfile
           corepack pnpm store prune || true
-          corepack pnpm --filter @dontskb/web exec vitest run tests/unit/worker/cf-worker.test.ts
-          node --test tests/tooling/production-deploy.test.mjs
           corepack pnpm --filter @dontskb/web build
       - name: Deploy web to Cloudflare Workers
         working-directory: apps/web

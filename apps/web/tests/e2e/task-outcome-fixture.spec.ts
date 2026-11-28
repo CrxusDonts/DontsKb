@@ -15,7 +15,7 @@ for (const scenario of [
     await page.getByRole('button', { name: '模拟读取失败' }).click();
     await expect(page.getByRole('alert')).toHaveText('对话暂时无法读取');
     await page.getByRole('button', { name: '重试读取' }).click();
-    await expect(page.getByText('处理已暂停，请稍后继续。')).toBeVisible();
+    await expect(page.getByText('已完成部分交付成果，其余项目仍待继续处理。')).toBeVisible();
     await expect(page.getByText('现有资料不足以确认结论。')).toBeVisible();
     await expect(page.getByText('旧内容')).toHaveCount(0);
     await page.screenshot({

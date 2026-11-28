@@ -13,7 +13,9 @@ class AgentIntegrationProfileTest(unittest.TestCase):
         includes = {node.text for node in profile.findall('.//m:include', ns)}
         self.assertIn('**/AgentQueueSignalIT.java', includes)
 
-    def test_schema_baseline_has_an_explicit_database_step_in_ci(self):
+    def test_schema_baseline_acceptance_is_wired_for_local_runner(self):
         root = Path(__file__).resolve().parents[2]
-        workflow = (root.parent / '.github/workflows/verify-backend.yml').read_text()
-        self.assertIn('python3 scripts/test_rich_content.py --test-class SchemaBaselineAcceptanceIT', workflow)
+        it_path = root / 'backend-app/src/test/java/com/donts/backend/integration/SchemaBaselineAcceptanceIT.java'
+        self.assertTrue(it_path.is_file())
+        script = (root / 'scripts/test_rich_content.py').read_text()
+        self.assertIn('--test-class', script)

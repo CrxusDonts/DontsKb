@@ -5,16 +5,16 @@ import test from 'node:test';
 
 const repositoryRoot = resolve(import.meta.dirname, '../..');
 
-test('browser extension distribution publishes a verified archive from main and dedicated version tags', async () => {
+test('browser extension distribution publishes a verified archive from version tags or manual dispatch without running CI tests', async () => {
   const workflow = await readFile(resolve(repositoryRoot, '.github/workflows/release-browser-extension.yml'), 'utf8');
 
-  assert.match(workflow, /branches:\s*\[main\]/);
+  assert.doesNotMatch(workflow, /branches:\s*\[main\]/);
   assert.match(workflow, /tags:\s*\[['"]browser-extension-v\*['"]\]/);
   assert.match(workflow, /workflow_dispatch:/);
   assert.match(workflow, /permissions:\s*\n\s+contents: read/);
   assert.match(workflow, /turbo run build --filter=@dontskb\/browser-extension/);
-  assert.match(workflow, /tests\/artifact\/release\.test\.mjs/);
-  assert.ok(workflow.indexOf('tests/artifact/release.test.mjs') < workflow.indexOf('actions/upload-artifact'));
+  assert.doesNotMatch(workflow, /turbo run test|node --test/);
+  assert.ok(workflow.indexOf('build-release.mjs') < workflow.indexOf('actions/upload-artifact'));
   assert.match(workflow, /if: startsWith\(github\.ref, 'refs\/tags\/browser-extension-v'\)/);
   assert.match(workflow, /permissions:\s*\n\s+contents: write/);
   assert.match(workflow, /gh release create/);

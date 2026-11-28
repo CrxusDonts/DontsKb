@@ -65,10 +65,6 @@ jobs:
           sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018'
           echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
           rustup toolchain install 1.97.1 --profile minimal --target aarch64-linux-android
-      - name: Verify shared workspace and Android bridge
-        run: |
-          corepack pnpm --filter @dontskb/web check
-          corepack pnpm --filter @dontskb/web exec vitest run tests/unit/platform tests/unit/features/auth tests/unit/features/captures/capture-composer.test.tsx
       - name: Prepare existing signing key
         if: ${{ inputs.signed }}
         env:

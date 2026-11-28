@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires isolated Vite fixture');
 test('preserves steps and recovers a failed earlier page', async ({ page }, testInfo) => {
   await page.goto('/tests/e2e/fixtures/task-progress.html');
-  await page.getByText('已处理 · 1 步 · 1 秒').click();
+  await page.getByText('已思考 1 秒 · 1 步').click();
   await expect(page.getByRole('status')).toContainText('正在读取执行详情');
   await expect(page.getByText('已读取合成材料')).toBeVisible();
   await page.getByRole('button', { name: '加载更早的步骤' }).click();
@@ -16,13 +16,16 @@ test('preserves steps and recovers a failed earlier page', async ({ page }, test
       : testInfo.outputPath('error.png'),
   });
   await page.getByRole('button', { name: '重试' }).click();
+  const groupedReads = page.getByRole('button', { name: /读取了 2 篇知识库文档/ });
+  await expect(groupedReads).toBeVisible();
+  await groupedReads.click();
   await expect(page.getByText('更早的合成步骤')).toBeVisible();
   await expect(page.getByText('已读取合成材料')).toBeVisible();
 });
 
 test('closing the outer panel invalidates an in-flight detail', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/task-progress.html');
-  const toggle = page.getByText('已处理 · 1 步 · 1 秒');
+  const toggle = page.getByText('已思考 1 秒 · 1 步');
   await toggle.click();
   await page.getByText('已读取合成材料').click();
   await expect(page.getByText('正在读取详情…')).toBeVisible();

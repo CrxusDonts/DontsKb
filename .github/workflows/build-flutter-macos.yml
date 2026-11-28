@@ -90,18 +90,14 @@ jobs:
         run: |
           corepack enable
           corepack pnpm install --frozen-lockfile
-          corepack pnpm --filter @dontskb/editor-host check
           corepack pnpm --filter @dontskb/editor-host build
           corepack pnpm --filter @dontskb/blog build:desktop-preview
-      - name: Verify and build Flutter macOS release
+      - name: Build Flutter macOS release
         working-directory: apps/flutter_client
         run: |
           xcodebuild -version
           flutter --version
           flutter pub get --enforce-lockfile
-          dart format --output=none --set-exit-if-changed lib test integration_test pigeons
-          flutter analyze --no-pub
-          flutter test --no-pub test
           flutter build macos --release --no-pub --dart-define=DONTSKB_API_ORIGIN="$DONTSKB_DESKTOP_API_ORIGIN"
       - name: Import Developer ID signing certificate
         if: ${{ inputs.signed || startsWith(github.ref, 'refs/tags/flutter-macos-v') }}

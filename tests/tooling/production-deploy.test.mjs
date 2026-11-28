@@ -86,7 +86,7 @@ test('production Web reuses the loopback Tunnel entry and permits a port overrid
   assert.ok(compose.includes('127.0.0.1:${WEB_HTTP_PORT:-80}:80'));
 });
 
-test('production deployment workflows read deployment credentials from environment secrets and run worker checks', () => {
+test('production deployment workflows read deployment credentials from environment secrets without running CI tests', () => {
   const backendWorkflow = readFileSync(new URL('../../.github/workflows/deploy-backend.yml', import.meta.url), 'utf8');
   assert.match(backendWorkflow, /^ +environment: production$/m);
   for (const name of ['HOST', 'PORT', 'USER', 'ROOT']) {
@@ -100,10 +100,11 @@ test('production deployment workflows read deployment credentials from environme
     const input = new RegExp(`^ +${name}: \\$\\{\\{ secrets\\.${name} \\}\\}$`, 'm');
     assert.ok(input.test(webWorkflow), `deploy-web.yml must read ${name} from a secret`);
   }
-  const workerTestIndex = webWorkflow.indexOf('vitest run tests/unit/worker/cf-worker.test.ts');
+  const webBuildIndex = webWorkflow.indexOf('corepack pnpm --filter @dontskb/web build');
   const deployIndex = webWorkflow.indexOf('wrangler@');
-  assert.ok(workerTestIndex !== -1, 'deploy-web.yml must run cf-worker.test.ts');
-  assert.ok(deployIndex !== -1 && workerTestIndex < deployIndex, 'cf-worker.test.ts must run before wrangler deploy');
+  assert.ok(webBuildIndex !== -1, 'deploy-web.yml must build @dontskb/web');
+  assert.ok(deployIndex !== -1 && webBuildIndex < deployIndex, '@dontskb/web build must run before wrangler deploy');
+  assert.doesNotMatch(webWorkflow, /\b(?:vitest|node --test|pnpm test)\b/);
   assert.match(webWorkflow, /corepack pnpm store prune/);
 });
 

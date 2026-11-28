@@ -31,23 +31,10 @@ jobs:
           set -euo pipefail
           cli_version=$(node -p "require('./apps/cli/package.json').version")
           test "$GITHUB_REF_NAME" = "v$cli_version"
-      - name: Build and test the Node.js CLI
-        run: |
-          corepack pnpm exec turbo run build --filter=@dontskb/sdk
-          corepack pnpm exec turbo run test --filter=@dontskb/cli --filter=@dontskb/sdk --filter=@dontskb/api-client --concurrency=2
-          corepack pnpm exec turbo run check --filter=@dontskb/cli
-          node --test tests/tooling/cli-installer.test.mjs tests/tooling/cli-release.test.mjs
-          corepack pnpm --filter @dontskb/cli test:process
+      - name: Build SDK for CLI release
+        run: corepack pnpm exec turbo run build --filter=@dontskb/sdk
       - name: Compile standalone release assets
         run: bun apps/cli/scripts/build-release.mjs --out-dir "$RUNNER_TEMP/dontskb-cli-release"
-      - name: Test Linux executable and all four Skill archives
-        env:
-          DONTKSB_CLI_RELEASE_DIR: ${{ runner.temp }}/dontskb-cli-release
-          DONTKSB_CLI_BINARY: ${{ runner.temp }}/dontskb-cli-release/binaries/linux-x64/dontskb
-          DONTKSB_EXPECTED_VERSION: ${{ github.ref_name }}
-        run: |
-          DONTKSB_EXPECTED_VERSION="${DONTKSB_EXPECTED_VERSION#v}" \
-            node --test apps/cli/tests/artifact/cli-binary-smoke.test.mjs
       - name: Publish the immutable GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}

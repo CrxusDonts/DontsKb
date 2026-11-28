@@ -36,16 +36,6 @@ jobs:
           corepack enable
           corepack pnpm install --frozen-lockfile
           rustup toolchain install 1.97.1 --profile minimal --target aarch64-apple-darwin,x86_64-apple-darwin
-      - name: Verify shared desktop client
-        run: |
-          corepack pnpm --filter @dontskb/web check
-          corepack pnpm --filter @dontskb/web exec vitest run tests/unit/platform tests/unit/features/auth tests/unit/config/vite-config.test.ts tests/unit/features/personal-agent
-          corepack pnpm --filter @dontskb/web build
-          corepack pnpm --filter @dontskb/desktop shell:check
-          corepack pnpm --filter @dontskb/desktop shell:build
-          node --test apps/desktop/scripts/shell-artifact.test.mjs
-          corepack pnpm --filter @dontskb/desktop desktop:test
-          node --test apps/desktop/scripts/update-manifest.test.mjs
       - name: Build a local unsigned universal package
         if: ${{ !inputs.signed && !inputs.updates }}
         env:

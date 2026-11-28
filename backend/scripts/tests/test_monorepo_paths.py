@@ -26,12 +26,16 @@ class MonorepoPathsTest(unittest.TestCase):
         self.assertEqual('${maven.multiModuleProjectDirectory}/blog/frontend/' + output.group(1), directory)
         self.assertNotIn('..', directory.split('/'))
 
-    def test_verification_builds_blog_before_java_and_uses_backend_directory(self):
-        workflow = (ROOT.parent / '.github/workflows/verify-backend.yml').read_text()
-        self.assertEqual(1, workflow.count('uses: actions/checkout@'))
-        self.assertIn('working-directory: backend', workflow)
-        self.assertLess(workflow.index('corepack pnpm --filter @dontskb/blog build'), workflow.index('./mvnw -B -ntp verify -Pintegration'))
-        self.assertIn('backend/**/pom.xml', workflow)
+    def test_github_workflows_never_run_tests(self):
+        workflows_dir = ROOT.parent / '.github/workflows'
+        workflow_files = sorted(workflows_dir.glob('*.yml'))
+        self.assertTrue(workflow_files)
+        forbidden = ('vitest', 'flutter test', 'cargo test', 'mvnw', 'pnpm test', 'pnpm verify', 'unittest', 'node --test')
+        for path in workflow_files:
+            content = path.read_text()
+            self.assertNotIn('pull_request:', content, path.name)
+            for token in forbidden:
+                self.assertNotIn(token, content, f'{path.name} must not run tests ({token})')
 
     def test_deployments_are_independent_and_never_run_tests(self):
         for component in ['web', 'backend']:

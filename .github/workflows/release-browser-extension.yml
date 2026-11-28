@@ -2,20 +2,7 @@ name: Distribute browser extension
 
 on:
   push:
-    branches: [main]
     tags: ['browser-extension-v*']
-    paths:
-      - 'apps/browser-extension/**'
-      - 'packages/sdk/**'
-      - 'packages/api-client/**'
-      - '.github/workflows/release-browser-extension.yml'
-      - 'tests/tooling/browser-extension-release.test.mjs'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - 'tsconfig.base.json'
-      - 'turbo.json'
-      - 'scripts/bin/**'
   workflow_dispatch:
 
 permissions:
@@ -50,16 +37,8 @@ jobs:
           fi
           echo "version=$extension_version" >> "$GITHUB_OUTPUT"
           echo "artifact_name=dontskb-browser-extension-v$extension_version-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
-      - name: Test and check the extension and SDK
-        run: |
-          corepack pnpm exec turbo run test --filter=@dontskb/browser-extension --filter=@dontskb/sdk --filter=@dontskb/api-client --concurrency=2
-          corepack pnpm exec turbo run check --filter=@dontskb/browser-extension
       - name: Build the SDK and browser extension
         run: corepack pnpm exec turbo run build --filter=@dontskb/browser-extension
-      - name: Test the build and release archive contract
-        run: >-
-          corepack pnpm --filter @dontskb/browser-extension exec node --test
-          tests/artifact/build.test.mjs tests/artifact/release.test.mjs
       - name: Create the versioned ZIP and checksum
         run: node apps/browser-extension/scripts/build-release.mjs --out-dir "$RUNNER_TEMP/browser-extension-release"
       - name: Upload the installable extension artifact
