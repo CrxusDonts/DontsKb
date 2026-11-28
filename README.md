@@ -52,7 +52,6 @@ DontsKb 是一套面向单用户的自托管个人知识工作区，采用统一
 | Web 工作区 | 浏览器日常写作、收集整理、Agent 协作与博客发布 | [Web 客户端](apps/web/README.md) · [使用指南](docs/user-guide.md) |
 | Flutter macOS 客户端 | 原生 macOS 桌面应用（内嵌编辑器宿主、钥匙串凭据、原生窗口与快捷键体验） | [Flutter 客户端](apps/flutter_client/README.md) |
 | Android 客户端 | Tauri Android 移动与折叠屏阅读、系统分享收集与本机草稿恢复 | [Android 客户端](apps/mobile/README.md) |
-| Tauri macOS 桌面端 | 基于 Tauri 2 的桌面壳与远程 Web 工作区封装 | [macOS 桌面端](apps/desktop/README.md) |
 | Chromium 扩展 | MV3 浏览器扩展：一键收藏当前页 DOM 快照、选区摘录与备注，支持设备授权接入 | [浏览器扩展](apps/browser-extension/README.md) |
 | CLI 与 Node.js SDK | `dontskb` 命令行工具与 `@dontskb/sdk`，用于脚本检索、阅读、校验写入与媒体工作流 | [CLI](apps/cli/README.md) · [@dontskb/sdk](packages/sdk/README.md) |
 
@@ -103,7 +102,6 @@ apps/
   web/                React + Tiptap Web 工作区与 Cloudflare Worker
   flutter_client/     Flutter macOS 原生客户端
   editor-host/        供原生壳内嵌复用的独立块编辑器宿主
-  desktop/            Tauri macOS 桌面客户端
   mobile/             Tauri Android 折叠屏客户端
   browser-extension/  Chromium MV3 收集扩展
   cli/                dontskb CLI

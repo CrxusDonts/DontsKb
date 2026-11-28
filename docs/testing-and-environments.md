@@ -24,7 +24,7 @@ Web Vitest 的 logic 项目运行纯 TS，components 项目使用 jsdom；浏览
 
 `test:tooling` 同时检查平台到应用、共享包到应用的依赖方向，以及 `apps/web/feature-boundaries.json` 的跨 feature 入口。未解析的相对模块会使入口检查失败；浏览器运行时构造的 `/src/...` URL 仍需对应 fixture 测试。
 
-所有测试、类型检查、格式化与集成验收均在本地或专用验收环境执行；GitHub Actions 仅保留发布构建、代码签名与生产部署流水线（不再自动在云端触发 PR/Push 测试）。桌面端（Rust 与 Tauri shell）与 Android（Debug APK）检查可在需要时在本地分别执行。本地 Web 检查通过不能代替原生工作流或真实端到端验收。
+所有测试、类型检查、格式化与集成验收均在本地或专用验收环境执行；GitHub Actions 仅保留发布构建、代码签名与生产部署流水线（不再自动在云端触发 PR/Push 测试）。Flutter macOS 与 Android（Debug APK）检查可在需要时在本地分别执行。本地 Web 检查通过不能代替原生工作流或真实端到端验收。
 
 ## 真实 Java 验收
 

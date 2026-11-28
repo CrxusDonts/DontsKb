@@ -99,19 +99,6 @@ importers:
         specifier: 0.25.12
         version: 0.25.12
 
-  apps/desktop:
-    dependencies:
-      '@tauri-apps/api':
-        specifier: 2.11.1
-        version: 2.11.1
-    devDependencies:
-      '@tauri-apps/cli':
-        specifier: 2.11.4
-        version: 2.11.4
-      vite:
-        specifier: 8.2.2
-        version: 8.2.2(@types/node@26.4.1)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.20.5)(yaml@2.9.0)
-
   apps/editor-host:
     dependencies:
       '@dontskb/editor':

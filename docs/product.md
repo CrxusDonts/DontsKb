@@ -85,7 +85,7 @@ DontsKb 是一个自托管的个人知识工作区，服务于持续写作、整
 
 收集卡片与正式页面分开：收藏成功只表示原始输入和实际附件引用已经入库，不表示网页正文或 AI 理解已同步完成。链接在后台按 SSRF 防护策略抓取主文 Markdown 快照并把封面图转存到当前账号私有 S3（浏览器扩展支持直接提取当前页 DOM 快照），失败保留原始卡片且不改变原文；后台可选 `CaptureAiEnricher` SPI 静默生成摘要、图片说明/OCR 与 `ai` 标签，绝不覆盖原始输入或 `user` 标签。收集箱以“全部收藏 / 星标置顶 / 随便看看 / 已归档 / 收集回收站”组织，支持全字段搜索、flomo 式时间线轻追记及一步转正（`promote-document`）创建 `schemaVersion=4` 正式页面；归档与回收站均可恢复。详见[收集卡片](capture-cards.md)。
 
-macOS 客户端采用 Tauri 2，复用工作区并连接服务器，当前交付与未验证边界见 [macOS 桌面端](desktop.md)。本地开发包不代表已完成 Apple 签名、公证或公开发布。
+macOS 客户端采用 Flutter 原生桌面实现，当前交付与构建边界见 [Flutter macOS 客户端](../apps/flutter_client/README.md)。
 
 
 ### 页面引用关系

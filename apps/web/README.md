@@ -8,4 +8,4 @@ React/Tiptap 工作区仅接入同仓 backend/ Java 后端，保留页面树、�
 
 本轮已完成隔离真实 Java UI 验收，覆盖保存与草稿重试、知识组织/历史/回收、收集与转换、附件、偏好、发布、导入导出及设备授权。入口是后端 `python3 scripts/test_client.py --client-root <本仓库>`，不会使用日常数据库；普通受控 HTTP fixture 与真实 Java 结果分别报告。此次未切换生产或发布新客户端，浏览器证据不代替 Android/macOS 真机验收。
 
-启动与契约选择见[开发指南](../../docs/development.md)，博客资源与原生配置分别见 [blog](../../backend/blog/frontend/README.md)、[desktop](../desktop/README.md) 和 [mobile](../mobile/README.md)。
+启动与契约选择见[开发指南](../../docs/development.md)，博客资源与原生配置分别见 [blog](../../backend/blog/frontend/README.md)、[flutter_client](../flutter_client/README.md) 和 [mobile](../mobile/README.md)。

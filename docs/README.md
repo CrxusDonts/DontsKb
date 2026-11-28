@@ -20,7 +20,7 @@
 | [收集卡片](capture-cards.md) | 多端收集、瀑布流与阅读灯箱、安全快照、AI 理解、轻追记与一步转正 |
 | [内置助手](internal-agent.md) | 模型与搜索设置、历史上下文、提案确认、Langfuse Cloud 和当前边界 |
 | [DontsTool 知识库插件](tool-plugin.md) | 紧凑文章编辑、收集箱、快速收集与 WKWebView bridge |
-| [macOS 桌面端](desktop.md) | 本机开发、Keychain、退出保护、打包与签名更新 |
+| [Flutter macOS 客户端](../apps/flutter_client/README.md) | 原生 macOS 桌面客户端、编辑器宿主、钥匙串与构建打包 |
 | [Android 客户端](android.md) | 折叠屏布局、系统分享、本地草稿、Keystore 与签名 APK |
 | [开发指南](development.md) | Java 联调、协议生成、客户端验证与工作树边界 |
 | [架构与数据模型](architecture.md) | 唯一 Java 后端、客户端包职责、保存与资源边界 |

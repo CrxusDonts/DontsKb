@@ -25,9 +25,6 @@
     "test:changed": "PATH=\"$PWD/scripts/bin:$PATH\" turbo run test --filter=...[HEAD] --concurrency=2",
     "check:changed": "PATH=\"$PWD/scripts/bin:$PATH\" turbo run check --filter=...[HEAD] --concurrency=2",
     "test:artifact:built": "corepack pnpm --filter @dontskb/sdk test:artifact",
-    "desktop:dev": "corepack pnpm --filter @dontskb/desktop desktop:dev",
-    "desktop:local": "corepack pnpm --filter @dontskb/desktop desktop:local",
-    "desktop:build": "corepack pnpm --filter @dontskb/desktop desktop:build",
     "test:agent": "node scripts/test-backend.mjs agent",
     "test:e2e:fixtures": "corepack pnpm --filter @dontskb/web test:e2e",
     "check:docs": "node scripts/check-docs.mjs"
