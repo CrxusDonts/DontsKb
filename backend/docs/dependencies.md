@@ -111,7 +111,7 @@ SDK 默认 `followRedirects=true`，`OPENAI_LOG=debug` 会输出头与正文（�
 [SDK HTTP Builder](https://github.com/openai/openai-java/blob/v4.52.0/openai-java-client-okhttp/src/main/kotlin/com/openai/client/okhttp/OpenAIOkHttpClient.kt)、
 [SDK 日志](https://github.com/openai/openai-java/blob/v4.52.0/openai-java-core/src/main/kotlin/com/openai/core/LogLevel.kt)。
 
-历史hy4受控HTTP适配的证据见[2026-11-09记录](verification/2026-11-09-real-model-compatibility.md)，该路径已删除，不是当前实现。经用户允许升级至官方2.0.5；该版本原生容忍缺失或null的可选用量细项。其用量仍从long转换为int且没有公开原始计数钩子，产品不将这些计数用于权威结算，而保留整次输出预留并标未知；不改写SDK或响应，不以零冒充实际消耗。
+历史hy4受控HTTP适配路径已删除，不是当前实现。经用户允许升级至官方2.0.5；该版本原生容忍缺失或null的可选用量细项。其用量仍从long转换为int且没有公开原始计数钩子，产品不将这些计数用于权威结算，而保留整次输出预留并标未知；不改写SDK或响应，不以零冒充实际消耗。
 
 ## 受控作品渲染
 

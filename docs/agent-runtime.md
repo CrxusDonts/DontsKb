@@ -1,10 +1,10 @@
 # 通用个人 Agent：任务、业务审批与个人设置
 
-[文档导航](README.md) · [方案 A](superpowers/specs/2026-11-07-agent-redesign-design.md)
+[文档导航](README.md)
 
 当前实现位于`backend/agent`，采用 AgentScope Java **2.0.5**、Java 25、Spring MVC。用户已于2026-11-15允许升级官方正式版，未保留SDK补丁或响应改写层。已有文字问答、本人知识研究及文章审批的任务链路；真实模型兼容性仍需按具体构建单独验收，当前不再保留阶段门禁或开发预览开关。旧 Pi Provider 已删除，不双写、不自动回退。阶段3接入文章和收集业务结果；阶段4接入只读 MCP、逐项审批的受控服务写入、确认记忆及共享客户端，其他边界见下文。
 
-统一 Agent 的前端已按backend/ Java 契约适配，见[前端适配任务](redesign/tasks/09-04-unified-agent-frontend.md)。下文按类型装配工具、研究计划与完成自检的说明对应后端 `main` 及历史任务；新客户端的请求、事件与提案行为见“数据、安全与协议”。此适配不代表本地 8080 或生产后端已经切换。
+统一 Agent 的前端已按backend/ Java 契约适配。下文按类型装配工具、研究计划与完成自检的说明对应后端 `main` 及历史任务；新客户端的请求、事件与提案行为见“数据、安全与协议”。此适配不代表本地 8080 或生产后端已经切换。
 
 ## 简单问答与知识研究
 
@@ -130,11 +130,11 @@ Web `features/personal-agent` 只消费 Java 生成协议。完整页 `/agent?c=
 
 会话目录使用 PostgreSQL owner 隔离的 `attention` 事项投影，不再提供任务状态筛选或三个聚合计数。提示包含具体 taskId/proposalId：任务为排队/运行/停止，审批仅为当前目标修订下未过期且待用户决定的 pending 提案。executing/unknown 不属于待你确认。当前会话从实时任务快照计算提示，其他会话目录在前台每15秒刷新。搜索范围仍为最近50个会话。首次使用只显示“还没有会话”，不展示无效搜索；搜索无结果提供清除操作，读取失败单独显示重试，不与空库混淆。列表不常驻显示实现上限。
 
-`WorkspaceShell` 与 `WorkspaceAppFrame` 共用一级导航组件，文章离开前仍经过原草稿/保存保护。Agent 设置直达 `/settings?section=agent`，复用既有设置分类、标题与响应式外壳；记忆、服务连接、收集授权以页内标签呈现，已访问标签保持挂载以保留未发送表单。授权页显式选择本人会话，来源会话与返回路径只接受已校验本地值；敏感凭据不进入路由。无模型配置继续显示真实不可用状态。此次修复见[导航与设置一致性报告](superpowers/reports/2026-11-08-agent-workspace-consistency.md)。
+`WorkspaceShell` 与 `WorkspaceAppFrame` 共用一级导航组件，文章离开前仍经过原草稿/保存保护。Agent 设置直达 `/settings?section=agent`，复用既有设置分类、标题与响应式外壳；记忆、服务连接、收集授权以页内标签呈现，已访问标签保持挂载以保留未发送表单。授权页显式选择本人会话，来源会话与返回路径只接受已校验本地值；敏感凭据不进入路由。无模型配置继续显示真实不可用状态。
 
 文章差异使用 `diff@8.0.4`，上下文 3 行、总文本 200,000 字符、最大编辑距离 5,000 和 80ms 计算边界；超界明确提示查看全文。预览超出 12 行时由用户展开；完整前后文、原生正文与格式告警继续可查，文字差异不能代替原生正文核对。全文对比及参数弹层关闭后恢复触发按钮焦点；卡片挂载不抢占输入框焦点。
 
-空状态三类入口只填入任务草稿，不自动发送；入口绑定目标会话并在消费后清除，已有草稿不会被覆盖。关键活动仅反映实际冻结与阅读记录，以及真实当前动作，不伪造逐工具历史、并行子任务或耗时。此次视觉核对与验证见[审批与会话样式落实报告](superpowers/reports/2026-11-07-agent-design-completion.md)。
+空状态三类入口只填入任务草稿，不自动发送；入口绑定目标会话并在消费后清除，已有草稿不会被覆盖。关键活动仅反映实际冻结与阅读记录，以及真实当前动作，不伪造逐工具历史、并行子任务或耗时。
 
 ## 本地验证与边界
 
@@ -162,7 +162,7 @@ corepack pnpm check && corepack pnpm test
 E2E_BASE_URL=http://localhost:5174 corepack pnpm exec playwright test tests/e2e/redesign/agent.spec.ts
 ```
 
-入口自建本次 PostgreSQL/Redis/S3，以显式TEST_DATABASE_URL验证真实迁移、JDBC、JAR、HTTP/SSE和浏览器；模型端是明确合成服务，不能替代真实模型、MCP、物理输入法、手机软键盘或屏幕阅读器验收。当前受控写入见[外部服务操作报告](superpowers/reports/2026-11-07-agent-mcp-writes.md)；[阶段1记录](superpowers/reports/2026-11-07-agent-stage-one.md)为历史切片。
+入口自建本次 PostgreSQL/Redis/S3，以显式TEST_DATABASE_URL验证真实迁移、JDBC、JAR、HTTP/SSE和浏览器；模型端是明确合成服务，不能替代真实模型、MCP、物理输入法、手机软键盘或屏幕阅读器验收。
 
 
 旧 Nest/Pi 执行与迁移已从当前源码退役；历史记录仅通过 Git 查看，不是启动或恢复入口。见 [客户端与后端边界](client-backend-boundary.md)。
@@ -193,7 +193,7 @@ E2E_BASE_URL=http://localhost:5174 corepack pnpm exec playwright test tests/e2e/
 
 流式内容按独立消息保存，单消息仍限64KiB；历史过程消息不再累积到一个64KiB总串。快照的messageHistory首页与GET `/api/v1/agent/tasks/{id}/messages`的游标绑定固定sequence，后续SSE的messageId/message_closed按ID合并，保留跨目标历史；旧partialText投影已退役，只消费按ID保存的当前消息与历史。UI在执行详情中按需读取历史，不重复当前回复或最终答案。
 
-观察使用authenticated fetch，不把凭据放入URL。服务端15秒内发心跳、单次观察最多24秒；客户端30秒无数据会取消半开读取并按快照/sequence重连，不停止后台任务。初次读取失败、断线与重试加载互斥呈现，已提交内容仍可阅读。定向、专用PG及浏览器证据见[第三批报告](superpowers/reports/2026-11-15-agent-tools-third-slices.md)；流式分段、跨JVM恢复、多模型组合、三次真实图文任务及各冻结构建边界见[第四批报告](superpowers/reports/2026-11-15-agent-tools-fourth-slices.md)。
+观察使用authenticated fetch，不把凭据放入URL。服务端15秒内发心跳、单次观察最多24秒；客户端30秒无数据会取消半开读取并按快照/sequence重连，不停止后台任务。初次读取失败、断线与重试加载互斥呈现，已提交内容仍可阅读。
 
 ## 标准 Agent Skills 与按需 E2B 代码沙箱
 
@@ -227,8 +227,6 @@ Web 保留标题搜索、最近活动排序及今天/昨天/过去 7 天/更早�
 
 消息区域沿用工作区 tokens、字体和轻量缩进，不使用独立的大卡片样式。停止入口只保留在 composer；排队撤销、审批、受阻恢复沿原有操作。长正文在展示层按句分段，保留代码、引用与 Markdown 原文复制。现有 activity 事件只有当前动作，不携带逐调用返回结果，不能据此显示单次成功或失败。此处展示不等同于改进模型工具循环质量。
 
-本轮实现、红绿测试与浏览器边界见[对话样式验证](superpowers/reports/2026-11-14-agent-message-polish.md)。
-
 ## 原生流式进度与模型摘要偏好
 
 模型设置增加“显示推理摘要”，默认关闭，只对提供方明确支持的模型启用。服务端将 `reasoningSummary` 随不可变模型版本保存，实际发送 Responses `reasoning.summary=auto`；不支持时正常报错，不自动降级重发。API Key 无需回显或重新填写。
@@ -245,8 +243,6 @@ backend/ Java 后端新增执行项摘要与详情，Web 复用统一 opaque Bea
 
 历史 activity 没有记录输入/结果的部分不补造；非文本返回不内联 SDK 对象或私有签名 URL，作品仍使用已有作品卡。工具输入最多4096 UTF-16单元、文本输出最多16384；说明正文按已有任务预算有界，截断可见。不会执行返回的 HTML 或把日志当成新指令。
 
-实现与本轮实际验证见[Agent 对话交互报告](superpowers/reports/2026-11-14-agent-conversation-interaction.md)。
-
 ## 图像反馈和审批状态
 
 作品准备及 `inspect_document_artifact(view=preview,page=1)` 将当前账号的真实渲染 PNG 作为 AgentScope 图片块交给模型。服务器先核实附件归属、类型、字节数与租约；每批最多4页、合计8MiB，不向模型提供私有附件 URL。源码和摘要视图不重复读取图片。渲染成功与模型的视觉判断分别保留，模型仍须判断文字、背景、布局与连线是否合理。图片块可能随框架执行状态持久化，产品权威文件仍在私有对象存储；工具日志不内联 Base64。
@@ -261,7 +257,7 @@ backend/ Java 后端新增执行项摘要与详情，Web 复用统一 opaque Bea
 
 用户在对话内直接提交答案或选择「跳过，由助手决定」时，前端携带幂等 `operationId` 与提案 `digest` 调用 `POST /api/v1/agent/proposals/{id}/respond`（`user_input` 不可通过 `/confirm` 提交，但可通过 `/reject` 取消任务）。后端在同一会话锁和事务中校验必填、单选唯一性与自定义输入许可后保存 `response jsonb` 与 `user_input` 内部回执，重新排队唤醒任务，由 `ApprovalResumption` 将包含选中标签与补充文本的结构化 `ToolResultBlock` 回注到原挂起调用点并继续同一 ReAct 执行循环；此类问答提案不写入工作集产物列表，也不计入文档/收集写入完成证据。
 
-真实推理模型曾将8192个输出 token 全部耗于推理而返回 `response.incomplete/max_output_tokens`。当前 Responses 策略改为16384输出 token、low 推理努力、总请求180秒（读写空闲90秒）；不完整终止仍拒绝执行残缺参数，不自动降级模型或 API，不自动重放工具。具体实测和人工介入见[反馈修复报告](superpowers/reports/2026-11-14-agent-visual-feedback-fixes.md)。
+真实推理模型曾将8192个输出 token 全部耗于推理而返回 `response.incomplete/max_output_tokens`。当前 Responses 策略改为16384输出 token、low 推理努力、总请求180秒（读写空闲90秒）；不完整终止仍拒绝执行残缺参数，不自动降级模型或 API，不自动重放工具。
 
 会话首次读取期间展示加载状态；读取失败时保留已有消息，并在会话范围提供重新同步。切换账号或会话后，旧范围的快照与迟到操作提示不会覆盖当前视图。任务通过结构化 `deliveries[]` 表达逐项交付状态：前端先呈现已交付回答与可打开的结果/产物（结合 `deliveries[]` 区分正式交付与 `草稿`），随后在存在未完成项或阻塞时展示紧凑缺口横幅（列出未满足交付项、`reason`、`nextAction` 及继续任务入口）。若任务携带 `sourceRef`，对话与产物画布展示可点击的“正在修改/基于《标题》vN”引用徽标，并支持“修改这版”与“质量返工重写”（经 `targetRef` + `rework` 提交至 `/messages`）。
 

@@ -47,7 +47,7 @@ Dialog 管理受控的原生 show/close 及 React 更新后的焦点返回。Dia
 
 ## 验证
 
-公共契约测试位于 Web `tests/unit/ui/`；设置、搜索、导出、收集和编辑器保留业务回归。隔离浏览器夹具 `component-system-fixture.spec.ts` 使用真实公共组件，覆盖 320/375/768/1024/1440px、暗色、reduced-motion、200% 文字、搜索选择及嵌套焦点；编辑器布局测试补充书签、正文焦点和菜单。测试只使用内存夹具，不连接日常数据库。Pure 全站验收补充 1920px、200% 长标题/模型名称、控件对比度及扩展真实产物测试；实际范围和限制见[迁移验收报告](superpowers/reports/2026-10-06-pure-workspace-style-acceptance.md)。
+公共契约测试位于 Web `tests/unit/ui/`；设置、搜索、导出、收集和编辑器保留业务回归。隔离浏览器夹具 `component-system-fixture.spec.ts` 使用真实公共组件，覆盖 320/375/768/1024/1440px、暗色、reduced-motion、200% 文字、搜索选择及嵌套焦点；编辑器布局测试补充书签、正文焦点和菜单。测试只使用内存夹具，不连接日常数据库。
 
 ## 文档顶栏
 
@@ -68,5 +68,3 @@ Dialog 管理受控的原生 show/close 及 React 更新后的焦点返回。Dia
 公共 `agent-*` 入口适配 BeUI Message/Bubble、Message Scroller、Prompt Input、Streaming Response、Citations、Agent Activity、Todo List、Tool Result、Approval Card 和 Code Block。面板入口只组合 controller 与 shell；生成/核对/补齐/未完成状态来自服务端，同 Run 使用稳定消息行。滚动由单一 Scroller 管理历史锚点和每会话位置，阅读旧消息时不自动跟随。
 
 顶栏下方仅两行任务摘要，详细计划进入 transcript；来源和执行过程默认折叠。审批表面受控，最终预览、完整目标草稿检查、媒体就绪和原提案回执核验仍属业务层；暂不应用关闭预览并保留建议，拒绝建议是独立明确动作。正式助手回答才显示复制动作。代码默认安全纯文本，Web 仅在围栏代码出现时按需加载现有 lowlight；公共 UI 不依赖 Shiki 或业务 API，也不读取远程 favicon。
-
-本次实现证据与未验收项见 [BeUI Agent 验收报告](superpowers/reports/2026-10-07-beui-agent-ui-acceptance.md)。

@@ -4,7 +4,7 @@
 
 [返回文档导航](README.md)
 
-Android 客户端位于 `apps/mobile`，使用 Tauri 2、Android WebView 和 Kotlin 原生桥接。首版随 APK 打包 React 工作区和 Tiptap 编辑器，通过原生网络层连接构建时指定的 HTTPS 知识库，默认 `https://kb.ddonts.com`。与 macOS 的远端页面加载方式不同，Android 界面更新需要安装新 APK。
+Android 客户端位于 `apps/mobile`，使用 Tauri 2、Android WebView 和 Kotlin 原生桥接。首版随 APK 打包 React 工作区和 Tiptap 编辑器，通过原生网络层连接构建时指定的 HTTPS 知识库（可在构建时通过 `DONTSKB_MOBILE_API_ORIGIN` 指定，如 `https://kb.example.com`）。与 macOS 的远端页面加载方式不同，Android 界面更新需要安装新 APK。
 
 当前源码版本为 `0.1.11`，Android `versionCode` 为 `1011`。源码版本与公开下载版本分别核实；更新源码不代表新 APK 已构建、安装或发布。
 

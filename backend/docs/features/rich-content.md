@@ -43,13 +43,11 @@ schema校验并经toJSON生成。原编辑器只新增契约fixture与测试，�
 
 ## 对象模型重构的回归证据
 
-[重构设计](../superpowers/specs/2026-11-07-content-node-objects.md)
-与[实施计划](../superpowers/plans/2026-11-07-content-node-objects.md)
-记录职责边界。[ContentNodeObjectsTest](../../knowledge/src/test/java/com/donts/backend/knowledge/editor/ContentNodeObjectsTest.java)
+[ContentNodeObjectsTest](../../knowledge/src/test/java/com/donts/backend/knowledge/editor/ContentNodeObjectsTest.java)
 固定协议产生具体对象、节点独立拒绝错误子结构及严格输入；[NodeBehaviorGroupsTest](../../knowledge/src/test/java/com/donts/backend/knowledge/editor/NodeBehaviorGroupsTest.java)
 覆盖直接构造、表格和资源行为；[ContentBoundaryTest](../../knowledge/src/test/java/com/donts/backend/knowledge/content/ContentBoundaryTest.java)
 覆盖整篇预算、资源和链接安全；[NativeContentContractTest](../../knowledge/src/test/java/com/donts/backend/knowledge/content/NativeContentContractTest.java)
-验证原型/未知版本及root字段被拒绝，并验证原生JSON往返。原有完整fixture、资源用途与Markdown/交换测试继续保留。测试定义不等于本次执行通过，结果见对应验收记录。
+验证原型/未知版本及root字段被拒绝，并验证原生JSON往返。原有完整fixture、资源用途与Markdown/交换测试继续保留。测试定义不等于本次执行通过，结果以实际命令输出为准。
 
 ## 链接安全
 

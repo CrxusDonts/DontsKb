@@ -2,7 +2,7 @@
 
 数据库编号说明：本文旧 Vxx 是历史切片编号，现已并入 [V1 初始 schema](../../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)。当前 V1 只用于全新空库，后续从 V2 起增量追加；历史编号和验收引用不表示当前基线已重跑。
 
-[Agent 运行](../agent-runtime.md) · [内容变更](content-operations.md) · [确认设计](../superpowers/specs/2026-11-11-agent-rich-blocks-design.md)
+[Agent 运行](../agent-runtime.md) · [内容变更](content-operations.md)
 
 模型只能准备候选；正式文章修改继续经过不可变提案、用户确认、baseRevision、知识模块事务和正式回执。框架自然语言结束不等于保存成功。生产 Agent 开关仍关闭。
 
@@ -80,5 +80,3 @@ python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb --scenario
 ```
 
 第二项要求显式E2B Key与统一模板，自建本次PG/Redis/S3，真实E2B、Java/JDBC/HTTP/SSE与客户端浏览器，不拦截业务API；仅模型传输是明确合成。开发机上的Web浏览器验收与业务服务器渲染进程是独立边界。真实模型、外部MCP、真机/原生壳、物理输入法和屏幕阅读器须另验，截图不替代这些证据。
-
-公共运行栈合并的本次红绿、同模板实测与现有业务回归见[统一执行报告](../verification/2026-11-14-unified-sandbox-runtime.md)。

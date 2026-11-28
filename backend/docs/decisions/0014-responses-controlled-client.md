@@ -11,7 +11,7 @@
 
 传输、日志、重定向、代理及取消沿官方模型/SDK行为；应用保留任务预算、无状态参数、模型版本和业务审批。历史兼容器不再保证缺cache_write_tokens的供应商usage可用，实际供应商需单独核验。以下内容仅保留当时决策依据，不是当前运行规范。
 
-同日继续删除MeteredModel、PersonalMemoryModel和StatelessResponsesModel；当前工厂直接返回官方模型，使用原生模型钩子接业务预算/记忆，不再有应用Model包装。最新验证见[直接官方模型](../verification/2026-11-15-direct-official-model.md)。
+同日继续删除MeteredModel、PersonalMemoryModel和StatelessResponsesModel；当前工厂直接返回官方模型，使用原生模型钩子接业务预算/记忆，不再有应用Model包装。
 
 ## 背景与约束
 

@@ -138,8 +138,6 @@ PostgreSQL 验收恢复，也没有穷举全部正文边界或代理部署行为
 
 `test_client.py` 还检查真实文件选择后的跨域原始PUT、实际CORS、无应用Authorization/Cookie/Referer，以及确认POST网络失败后原位置重试、恢复同一附件并经过真实412。故障由CDP仅中断确认POST注入，不伪造业务响应；报告只保留存储来源和请求方法，不记录签名URL。普通编辑器保留现有内存File与离页取消边界；HTML草稿和CLI保留各自持久化恢复信息。
 
-本次执行结果及限制见[直传验收记录](verification/2026-11-08-presigned-asset-upload.md)。
-
 ## 富文本与交换真实验收
 
 [RichContentIT](../backend-app/src/test/java/com/donts/backend/integration/RichContentIT.java)
@@ -192,10 +190,9 @@ Testcontainers 回收。
 单一业务规则变更先运行对应快速测试；涉及数据库、会话、缓存、迁移、适配器或关键链路时运行真实集成。公共配置、依赖和跨模块修改按影响扩大范围。纯文档只需本地链接与格式检查。
 
 交付分别说明快速回归、真实 JAR HTTP
-与镜像验收的命令、结果和限制。现有客户端真实浏览器验收入口见本页开头，覆盖保存与失败草稿、私有图片、隔离HTML、收集整理、知识管理、导入导出、发布、CLI和MV3扩展；本轮实际结果见[验收记录](verification/2026-11-07-java-migration.md)
-。Agent和真实模型未验收，物理输入法与原生真机边界也不能由Chromium结果替代。真实模型和远程 SaaS 调用需独立启用，默认测试不访问外网或使用真实业务凭据。
+与镜像验收的命令、结果和限制。现有客户端真实浏览器验收入口见本页开头，覆盖保存与失败草稿、私有图片、隔离HTML、收集整理、知识管理、导入导出、发布、CLI和MV3扩展。Agent和真实模型未验收，物理输入法与原生真机边界也不能由Chromium结果替代。真实模型和远程 SaaS 调用需独立启用，默认测试不访问外网或使用真实业务凭据。
 
-正文原型移除后的契约与真实集成覆盖：NativeContentContractTest拒绝旧版本和root字段；NativeEditorIT验证HTTP拒绝、当前/历史表约束、带原型数据的迁移失败且不改数据。完整实际结果见[本次清理验收](verification/2026-11-07-native-content-only.md)。
+正文原型移除后的契约与真实集成覆盖：NativeContentContractTest拒绝旧版本和root字段；NativeEditorIT验证HTTP拒绝、当前/历史表约束、带原型数据的迁移失败且不改数据。
 
 ## 对外内容操作回归
 
@@ -223,7 +220,7 @@ python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb --scenario
 
 原有 HTTP 业务场景改用统一 `agent` 类型提交，保留检索/分页、文章审批/冲突/拒绝、多文章续跑、收集授权、记忆、MCP、
 取消、引导和重启恢复等覆盖；原分类与类型自检断言改为旧类型返回 400、无分类事件、统一任务不触发旧自检。
-历史类型的模型脚本及 Java 测试继续保留。合成模型通过不代表真实模型、外部 MCP 或前端通过。实际命令与结果见[本次验收](verification/2026-11-11-unified-agent-e2e.md)。
+历史类型的模型脚本及 Java 测试继续保留。合成模型通过不代表真实模型、外部 MCP 或前端通过。
 
 ## Agent阶段1专用验收
 
@@ -239,7 +236,7 @@ Tavily联网工具另有不需要密钥的`Tavily*Test`，覆盖实际回环HTTP
 ，调用 `agent-integration` profile；此profile未设置专用配置必须失败，不回退日常连接。专用 `Agent*AcceptanceIT` 不进入默认快速测试，普通 `integration` 也显式排除；仅由 `agent-integration` 选择，不同时启用两个集成profile。
 
 AgentPersistenceAcceptanceIT验证真实迁移、并发幂等、owner隔离、预算预留、fenced框架写入、取消、顺序上下文冻结、结果事务回滚与事件过期。随后真实JAR+当前Web验证authenticated
-SSE、设备会话撤销、停止/排队、JVM重启、桌面/窄屏与浅深色。provider是合成HTTP/SSE协议服务，不冒充真实模型或MCP。证据与限制见[本次验证](verification/2026-11-07-agent-stage-one.md)。
+SSE、设备会话撤销、停止/排队、JVM重启、桌面/窄屏与浅深色。provider是合成HTTP/SSE协议服务，不冒充真实模型或MCP。
 
 ## Agent 收集、记忆与 MCP 切片
 
@@ -249,8 +246,7 @@ HTTP/SSE 和回环 MCP JSON-RPC 服务。`AgentPersistenceAcceptanceIT`、`Agent
 输入/证据一致性。`McpTransportTest` 验证原始字节预算、跨源拒绝与流式 headers 后 close 真正取消 socket；不读取模型密钥。
 
 真实 Web/Java 的移动视口设置、跨登录会话、审批调整、记忆与 MCP
-流程由同入口驱动。实际结果及真实外部模型/MCP、原生真机限制见[切片报告](verification/2026-11-07-agent-stage-four.md)
-。不将本次合成协议服务称为真实外部 MCP 验收。
+流程由同入口驱动；不将本次合成协议服务称为真实外部 MCP 验收。
 
 ## Agent 受控远程写入
 
@@ -258,8 +254,7 @@ HTTP/SSE 和回环 MCP JSON-RPC 服务。`AgentPersistenceAcceptanceIT`、`Agent
 `McpActionHarnessTest` 核对正式2.0.4原生ASK边界，`McpActionPolicyTest` 校验受保护参数及回执身份；`McpTransportTest`
 在请求体准备后即时撤销，确认网络派发前重新授权。合成MCP写端故意声明readOnlyHint=true，服务端仍要求独立写入审批。
 
-HTTP/浏览器实际跑真实后台、持久层和官方MCP客户端，覆盖远端已提交但丢失响应、刷新后按原操作只读核实、停止后既成回执不消失；不重复发送写命令。报告与限制见[受控写入验证](verification/2026-11-07-agent-mcp-writes.md)
-。数据库测试仍只接受显式专用 `TEST_DATABASE_URL`。
+HTTP/浏览器实际跑真实后台、持久层和官方MCP客户端，覆盖远端已提交但丢失响应、刷新后按原操作只读核实、停止后既成回执不消失；不重复发送写命令。数据库测试仍只接受显式专用 `TEST_DATABASE_URL`。
 
 ## Agent 语义操作与实际作品
 
@@ -283,11 +278,11 @@ python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb --scenario
 
 ## 通用代码沙箱
 
-[代码沙箱专题](features/agent-sandbox.md#验证入口)列出无 Key、真实 E2B、真实模型和专用数据库入口。`test_agent_sandbox.py` 只创建本次 PG / Redis / S3 与本次标识的远端实例；数据库分片仅用显式 TEST_DATABASE_URL。无 Key 模式验证正式业务归档/回执和代码受理拒绝，不声称远端隔离已验。真实模式必须有 Key、模板和独立状态密钥；真实模型另行启用，不能由脚本参数直接标成已验证。新测试覆盖 owner、精确幂等、版本冲突、跨 run 预算、取消、创建/命令未知、租约清理、临时字节过期及源码预览隔离。完整命令、当前失败与证据见[本轮报告](verification/2026-11-14-agent-sandbox.md)。
+[代码沙箱专题](features/agent-sandbox.md#验证入口)列出无 Key、真实 E2B、真实模型和专用数据库入口。`test_agent_sandbox.py` 只创建本次 PG / Redis / S3 与本次标识的远端实例；数据库分片仅用显式 TEST_DATABASE_URL。无 Key 模式验证正式业务归档/回执和代码受理拒绝，不声称远端隔离已验。真实模式必须有 Key、模板和独立状态密钥；真实模型另行启用，不能由脚本参数直接标成已验证。新测试覆盖 owner、精确幂等、版本冲突、跨 run 预算、取消、创建/命令未知、租约清理、临时字节过期及源码预览隔离。
 
-本次 E2B 用户评审修复还增加 `AssetSafetyPersistenceTest`（真实 PG/S3 冲突/恢复及 1 万条历史的 EXPLAIN）与 `SandboxSafetyPersistenceTest`（领取竞态、预算指标、200 字符 ID）。沿 `test_agent_sandbox.py --database-only --test-class <类名>` 启动本次专用资源，不能手填日常连接。真实 E2B 浏览器增加同名技能升级/重新启用与超长 starter 消费，HTTP 增加 JVM 中断后检查点恢复。运行结果见[评审修复报告](verification/2026-11-14-agent-sandbox-review.md)。
+本次 E2B 用户评审修复还增加 `AssetSafetyPersistenceTest`（真实 PG/S3 冲突/恢复及 1 万条历史的 EXPLAIN）与 `SandboxSafetyPersistenceTest`（领取竞态、预算指标、200 字符 ID）。沿 `test_agent_sandbox.py --database-only --test-class <类名>` 启动本次专用资源，不能手填日常连接。真实 E2B 浏览器增加同名技能升级/重新启用与超长 starter 消费，HTTP 增加 JVM 中断后检查点恢复。
 
-统一运行栈由 `SandboxRuntimeArchitectureTest`、`SharedSandboxExecutionTest`、`SandboxRuntimeLifecycleTest` 验证唯一SDK/传输入口、预置模板、大字节、敏感Builder及失败收尾。`test_e2b_unified_build.py` 在无Key下核对构建上下文与公开依赖；真实同环境图表/代码、HTTP回执与浏览器见[统一执行报告](verification/2026-11-14-unified-sandbox-runtime.md)。
+统一运行栈由 `SandboxRuntimeArchitectureTest`、`SharedSandboxExecutionTest`、`SandboxRuntimeLifecycleTest` 验证唯一SDK/传输入口、预置模板、大字节、敏感Builder及失败收尾。`test_e2b_unified_build.py` 在无Key下核对构建上下文与公开依赖。
 
 ## 按需执行环境回归
 

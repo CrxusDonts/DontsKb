@@ -2,7 +2,7 @@
 
 - 状态：accepted（用户授权直接实施后采用，范围为当前基础链路）
 - 日期：2026-11-07
-- 关联：[ADR 0005](0005-knowledge-first-fresh-start.md)、[实施计划](../plans/2026-11-07-knowledge-first-slice.md)
+- 关联：[ADR 0005](0005-knowledge-first-fresh-start.md)
 
 ## 选择
 

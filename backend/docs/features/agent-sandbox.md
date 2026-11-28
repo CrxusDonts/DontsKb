@@ -98,19 +98,17 @@ python3 scripts/test_agent_sandbox.py --client-root /absolute/path/DontsKb --rea
 python3 scripts/test_agent_sandbox.py --client-root /absolute/path/DontsKb --database-only --test-class SandboxPersistenceTest
 ```
 
-初版证据见[沙箱实现报告](../verification/2026-11-14-agent-sandbox.md)，本次评审修复、红绿与重跑见[评审修复报告](../verification/2026-11-14-agent-sandbox-review.md)。浏览器窄屏不代表物理输入法、真机软键盘、原生壳或屏幕阅读器验收；真实模型和外部 MCP 也分别报告。
+浏览器窄屏不代表物理输入法、真机软键盘、原生壳或屏幕阅读器验收；真实模型和外部 MCP 也分别报告。
 
 当前通用工作台与沙箱文章桥演进的离线验证覆盖 Java 单元/HTTP 契约/架构/迁移基线/OpenAPI 测试、Python 模板与 `render.cjs` 离线单测（`python3 -m unittest discover -s backend/scripts/tests -v`）、以及前端 Vitest 与 Mock API Playwright 工作台 E2E（`apps/web/tests/e2e/redesign/agent-workspace.spec.ts`）。涉及独立 PostgreSQL/MinIO 容器的 Maven `-Pintegration` / `test_agent_sandbox.py` 集成测试，以及需 `TEST_REAL_E2B=true`（或 `--real-e2b`）的真实 E2B 远端验收依赖本地 Docker 守护进程与真实 E2B 凭据，未在无 Docker 环境下执行，需单独启动对应环境验收。
 
-`E2bRuntime` 创建/连接会话，`E2bExecutionSession` 执行服务端预置 `SandboxExecutionTemplate` 或供任务桥接借用 SDK，`E2bFiles` 统一原生字节传输；生命周期与控制面没有渲染专用实现。图表业务校验仍由 E2bArtifactRenderer 负责。合并证据见[统一执行报告](../verification/2026-11-14-unified-sandbox-runtime.md)。
+`E2bRuntime` 创建/连接会话，`E2bExecutionSession` 执行服务端预置 `SandboxExecutionTemplate` 或供任务桥接借用 SDK，`E2bFiles` 统一原生字节传输；生命周期与控制面没有渲染专用实现。图表业务校验仍由 E2bArtifactRenderer 负责。
 
 ## 按需执行实现
 
 `DemandSandbox` 实现正式2.0.5的Sandbox/文件协议，构造、start、getState及未使用时的close均不创建实例；首次实际I/O才通过SandboxExecution完成围栏检查、投影和恢复。首次创建失败锁存，不由工具重试二次创建。框架内部消息总线/异步登记使用每Harness独立的内存Filesystem，避免其默认收件箱轮询触发远端；产品任务、命令、审批和恢复仍由PG/S3权威保存，没有新增框架异步任务或子Agent。技能目录先冻结，实际启动绑定同一修订，期间变更或撤销拒绝而不偷偷加载新版。
 
 公开任务快照只在实际运行存在时携带安全sandbox状态，不再携带enabled授权位。Web草稿使用新协议的v2键，不转换或删除v1记录；未确认操作保留原operationId与选中的固定版本。
-
-前后端按需执行与V48的最新红绿、真实模型/远端/浏览器证据见[本轮验证报告](../verification/2026-11-14-agent-demand-execution.md)。
 
 ### 实例续期与检查点复用
 

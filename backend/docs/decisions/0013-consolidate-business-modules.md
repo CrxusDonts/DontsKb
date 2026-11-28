@@ -36,5 +36,4 @@
 ## 验证
 
 模块拓扑测试从旧十一模块观察RED，再以七模块构建观察GREEN。全量快速测试、ArchUnit、Testcontainers
-PostgreSQL/Redis/S3、正式Dockerfile启动和现有客户端实际验收检查装配及公开行为。实际执行结果记录在[本次验证](../verification/2026-11-07-module-consolidation.md)
-，不得以本决策代替运行证据。
+PostgreSQL/Redis/S3、正式Dockerfile启动和现有客户端实际验收检查装配及公开行为，不得以本决策代替运行证据。

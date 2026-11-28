@@ -54,5 +54,4 @@ Markdown以 `![说明](asset:UUID)` 和 `[文件名](asset:UUID)`
 
 [ContentAssetFlowTest](../../knowledge/src/test/java/com/donts/backend/knowledge/contentasset/ContentAssetFlowTest.java)
 集中验证真实资源校验/文档流程，Mockito只替换公开附件、数据库和时钟边界。[DocumentMediaIT](../../backend-app/src/test/java/com/donts/backend/integration/DocumentMediaIT.java)
-用本次专用S3/PostgreSQL/Redis和真实JAR验证上传字节、保存/读取/搜索、移除当前引用、恢复历史、软删/恢复、跨归属/MIME拒绝，以及历史引用写入失败后的整体回滚。现有Web私有图片和隔离HTML真实渲染另见[客户端验收](../verification/2026-11-07-java-migration.md)
-；物理输入法与真机输入未验收。
+用本次专用S3/PostgreSQL/Redis和真实JAR验证上传字节、保存/读取/搜索、移除当前引用、恢复历史、软删/恢复、跨归属/MIME拒绝，以及历史引用写入失败后的整体回滚；物理输入法与真机输入未验收。

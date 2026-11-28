@@ -6,7 +6,7 @@
 - 状态：accepted（按用户集中 JSON 与共用 DTO 的要求实施）
 - 日期：2026-11-07
 -
-关联：[ADR 0004](0004-business-modules-pragmatic-ddd.md)、[ADR 0006](0006-first-knowledge-slice.md)、[实施记录](../plans/2026-11-07-common-json.md)
+关联：[ADR 0004](0004-business-modules-pragmatic-ddd.md)、[ADR 0006](0006-first-knowledge-slice.md)
 
 ## 背景与约束
 
@@ -37,8 +37,7 @@ platform-core，令错误与异常模块带上 Jackson 注解依赖；基础设�
 采用同一配置；升级配置时必须同时验证实际输入、持久化和输出，不能只检查工具方法。
 
 验证入口继续为 `./mvnw test` 与 `./mvnw verify -Pintegration`，还应检查模块边界、原包引用消除、严格类型和显式 null/ISO
-时刻行为。本 ADR 记录已经接受的决定，具体执行结果由本次[实施记录](../plans/2026-11-07-common-json.md)
-补充，不引用此前四模块测试结果证明本次改动。
+时刻行为。本 ADR 记录已经接受的决定，不引用此前四模块测试结果证明本次改动。
 
 ## 替代关系
 

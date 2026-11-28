@@ -12,7 +12,7 @@ DontsKb 是完整产品仓库；apps/ 与 packages/ 维护客户端，backend/ �
 
 ## 已退役
 
-2026-11-08 清理了旧后端源码和可执行入口，相关历史见[清理报告](superpowers/reports/2026-11-08-java-only-cleanup.md)。该次清理不包含生产切换、旧数据迁移或资源删除。
+已清理旧 Node 后端源码和可执行入口，清理不包含生产切换、旧数据迁移或资源删除。
 
 apps/api 的 Nest/Pi、Drizzle 与 Node 业务任务；Web 旧 Agent/provider、模型设置、选区事件、自动富化和发布元信息；旧 SDK/CLI/JWT transport 与专属测试；旧 Compose 数据服务、备份/恢复/清理器、SSH 自动部署、旧数据库测试及示例配置。
 
@@ -26,7 +26,7 @@ apps/api 的 Nest/Pi、Drizzle 与 Node 业务任务；Web 旧 Agent/provider、
 
 根 deploy-web.yml 与 deploy-backend.yml 通过 SSH 触发服务器检出完整 SHA，并在 Docker 内分别构建和部署镜像；验证工作流与部署分开。联合备份与空目标恢复使用 backend/scripts/ops/maintenance.py；生产实际状态见部署与验收记录。
 
-历史计划、评审和截图只是历史证据；被移除源码的链接改指固定 Git 提交，不作为当前入口。当前验证与清理数量见 [本轮报告](superpowers/reports/2026-11-08-java-only-cleanup.md)。
+历史设计已按当前 Java 单仓收敛，不再保留旧后端源码入口。
 
 APP_ORIGIN 为实际 Web origin；BLOG_ORIGIN 默认与它相同，可显式配置独立公开博客 origin。APP_ORIGINS 默认 APP_ORIGIN，使用原生预览时应列出明确的受信 origin，不使用通配符，不放松 iframe CSP 或消息来源检查。
 

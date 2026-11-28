@@ -24,9 +24,7 @@ UTF-16 安全分页；稳定材料 ID、上传及实际阅读记录仍由材料�
 
 存储实现以 `Mybatis<Store端口名>` 命名。`MybatisPersonalMemoryStore`（`"agent.memory"`）与 `MybatisMcpConnectionStore`（`"agent.mcp"`）均委托 `OwnerLockApi` 获取账号咨询锁，删除 `identity_accounts` 跨模块 SQL；`MybatisTaskStore` 保留事务与围栏边界，配合 `AgentMapper.TASK` 从 `agent_workspace_checkpoints` 读取最新有效检查点的 `temporary_object_id`（已移除 `asset_ephemeral_objects` 跨模块 `JOIN`），并通过可选注入的 `ObjectProvider<AssetMaintenanceApi>` 批量调用 `filterStoredTemporaryIds` 精确判定 `sandbox.resumable`（缺省 Bean 时返回 `false`）。`TaskLifecycle` 接收状态、完成判定与 fencing 职责，`BudgetReservations` 接收模型/工具预留；SQL、锁顺序和事件共同提交保持。
 
-McpGateway保留原公开签名，目录和部署契约由CatalogProbes处理，执行/核实/查询由ActionExecutor处理，CredentialCodec在构建传输时解密并装配请求头，实际每次派发前仍重新授权。三个网络实现类已在infrastructure/mcp/transport，不属于应用端口。审批、外部操作、收集授权和记忆决策尚未上移，后置逐切片演进；当前零行为整理的限制和实际验证见[结构清理报告](verification/2026-11-08-agent-structure-cleanup.md)。
-
-整理与本次验证见[工程规范记录](verification/2026-11-08-agent-code-organization.md)。
+McpGateway保留原公开签名，目录和部署契约由CatalogProbes处理，执行/核实/查询由ActionExecutor处理，CredentialCodec在构建传输时解密并装配请求头，实际每次派发前仍重新授权。三个网络实现类已在infrastructure/mcp/transport，不属于应用端口。审批、外部操作、收集授权和记忆决策尚未上移，后置逐切片演进。
 
 ## 统一任务入口
 
@@ -55,8 +53,7 @@ McpGateway保留原公开签名，目录和部署契约由CatalogProbes处理，
 回答本身不代表正式写入。取消、无回答、目标修订变化、阻塞、等待确认和失租仍按原有规则处理。
 写入断点沿用产品审批恢复，目标修订变化时使用独立检查点，旧审批不会在新目标中复活。
 
-`kind_resolved` 已退役；当前事件只接受正式消息 ID 与 sequence 协议。本次范围与验证见
-[统一执行入口验收](verification/2026-11-10-unified-harness.md)。
+`kind_resolved` 已退役；当前事件只接受正式消息 ID 与 sequence 协议。
 
 ## 历史简单问答与知识研究
 
@@ -112,8 +109,7 @@ Permission/HITL 把提案工具暂停到 ASK；提案保存来源完整原生正
 `document_create` 冻结标题及正文，复用摘要、16KiB超限转存与确认/拒绝机制，准备阶段不调用编辑预览，也不创建知识页面。
 提案 `targetId` 为创建操作 UUID、`baseRevision=0`；确认回执的 `targetId` 才是实际文档 ID。
 确认使用可信账号调用公开创建入口，父级和位置均为 null，按默认根位置追加；页面、导航、初始历史、创建幂等记录与提案回执同事务提交。
-重复确认返回原回执，相同创建操作不生成第二篇。拒绝或摘要不匹配不创建页面；恢复只注入正式回执。
-实际自动化验收见[新建页面提案验证](verification/2026-11-10-document-create.md)，真实模型与前端适配需另行验收。
+重复确认返回原回执，相同创建操作不生成第二篇。拒绝或摘要不匹配不创建页面；恢复只注入正式回执。真实模型与前端适配需另行验收。
 
 ## 收集箱与提案调整
 
@@ -253,8 +249,6 @@ provider 为明确合成 HTTP/SSE 服务，应用和框架真实运行；真实�
 随后运行真实 JAR HTTP/SSE、会话撤销、取消/排队、重启和当前Web的390/1440浅深色浏览器验证。证据保存在忽略的
 `.local/agent-tests/<run-id>/`；不启用trace/HAR、不记录密码或令牌。物理输入法、手机键盘、原生壳和屏幕阅读器未由此证明。
 
-本次切片记录见[收集、连接与记忆验证](verification/2026-11-07-agent-stage-four.md)。
-
 ## MCP部署配置与密钥
 
 `McpProperties`默认没有连接profile和主密钥，不自动接入外部服务。由部署者通过独立秘密配置提供下列结构；示例值均为占位符，禁止提交真实值：
@@ -291,19 +285,13 @@ HTTP均使用同一固定IP、无代理/重定向、字节预算和实际派发�
 
 V25新增设备会话授权与独立卡片材料来源；V26新增个人记忆/设置/操作回执；V27新增连接、工具授权、任务权限快照和调用审计；V28绑定规范调用输入指纹。新表均由Flyway增量迁移；没有框架运行时自动DDL，也不在Redis存权威资料。
 
-受控写入最新验证见[外部服务操作报告](verification/2026-11-07-agent-mcp-writes.md)
-，之前的[阶段3收集与阶段4报告](verification/2026-11-07-agent-stage-four.md)
-保留当时结果。本地合成MCP协议服务不是实际外部MCP验收，真实模型、外部服务及原生设备须单独配置验证，生产Web开关继续关闭。
+本地合成MCP协议服务不是实际外部MCP验收，真实模型、外部服务及原生设备须单独配置验证，生产Web开关继续关闭。
 
 ## 会话目录事项投影
 
 `AgentConversation` 通过 `attention` 返回具体任务和审批入口，不再公开聚合状态计数或赋予会话完成状态。owner 范围的权威表单查询投影 queued/running/stopping 任务，以及等待确认任务中当前目标修订下未过期的 pending 提案；executing/unknown 需要执行或核实，不属于待用户确认。无新增派生存储或迁移。返回仍为最近50个会话，客户端当前会话随实时快照更新，其他会话目录前台15秒刷新。
 
-当前契约及精确定位实测见[会话历史与事项定位](verification/2026-11-14-agent-history-attention.md)。此前界面的历史验收见[设计稿落实验证](verification/2026-11-07-agent-design-completion.md)，不代表当前字段或交互。
-
 收集提案确认的expired/rejected/cancelled终态在等待状态校验前返回；operationId、动作及digest指纹仍先核对。首次过期确认记录的原操作可精确重放，不能因任务已受阻改报409；更改digest或将原标识用于不同请求仍拒绝。
-
-四项评审修复的红绿、真实隔离结果与边界见[本轮验证](verification/2026-11-08-agent-review-fixes.md)。
 
 ## 模型协议与运行约束
 
@@ -335,8 +323,6 @@ OpenRouter 等 Responses 兼容提供方在页面填写基础地址、模型名�
 合成协议验收支持 `python3 scripts/test_agent.py --client-root /absolute/path/to/client --api-style responses`；
 缺省为responses且不再接受chat。合成通过不代表真实OpenRouter模型、外部MCP或原生设备已验收。
 
-此前真实模型兼容修复及当时双协议的历史回归边界见[本次记录](verification/2026-11-09-real-model-compatibility.md)。
-
 ## 思考事件与实时观察
 
 `AgentScopeEngine.consume` 将 AgentScope 2.0.4 的 `ThinkingBlockDeltaEvent` 写为 `thinking_delta`，
@@ -349,8 +335,6 @@ V35 将历史 `kind_resolved` 转为 `activity`，保留原序号与载荷。
 积压发完后最多等待 15 秒，超时发送心跳，等待同时受原有 24 秒连接窗口限制。
 完成、超时、错误及观察循环退出都会注销等待；最后一位观察者注销时移除会话通道。
 数据库与序号仍是续传依据，进程内通知不用于跨实例广播。
-
-本次合成模型、真实 PostgreSQL/Redis 与 JAR/SSE 验证见[流式事件验收](verification/2026-11-11-agent-streaming.md)。
 
 ## 原生文章候选与模型纠错
 
@@ -370,13 +354,13 @@ request只冻结当前READY版本和digest；旧版本、错抄或不属于当�
 
 ## E2B 代码任务与源码复用
 
-通用Agent按需使用同模块的 DemandSandbox / SandboxExecution / E2bSessionBridge / WorkspaceOutputs / AgentSkills。首次实际执行工具才创建实例，普通回答零实例；任务只提交executionInputs材料，没有逐任务enabled授权开关。工作区产物与附件通过不可变私有资产归档，沙箱按原 ID 实际销毁；TaskView / SSE 返回产品回执而非框架内部状态。配置、目录、预算、撤销与恢复边界见[代码沙箱专题](features/agent-sandbox.md)，实际证据见[验证报告](verification/2026-11-14-agent-sandbox.md)。
+通用Agent按需使用同模块的 DemandSandbox / SandboxExecution / E2bSessionBridge / WorkspaceOutputs / AgentSkills。首次实际执行工具才创建实例，普通回答零实例；任务只提交executionInputs材料，没有逐任务enabled授权开关。工作区产物与附件通过不可变私有资产归档，沙箱按原 ID 实际销毁；TaskView / SSE 返回产品回执而非框架内部状态。配置、目录、预算、撤销与恢复边界见[代码沙箱专题](features/agent-sandbox.md)。
 
 用户要求下载文件时，任务在准入和目标修订时登记逐项交付要求。要求可约束相对路径、文件名、格式或文件数量。通用执行器收到这份清单，并通过 `publish_workspace_output` 发布文件。交付核验读取同一账号、任务及目标修订的工作区发布记录，每个文件只满足一个要求。仅自动归档的文件仍是草稿。必选文件缺失时，系统提示执行器补齐。最终仍有缺项时，任务保留已发布文件和缺项状态。
 
-评审修复后的执行边界：致命工具故障在本次 Sandbox 中锁存，FencedAgentStateStore 提交与下一模型请求均重验；write/edit/load 成功后保存检查点，execute 前保存；已有检查点（含合法空目录）时不重装载 reuse。WorkspaceFiles 与模型初始输入只读取当前任务的有界材料元数据，任务投影通过一次 LATERAL 取得最新沙箱。个人代码技能的同名查询包含撤销修订，发布、冲突重载和未知精确重试见[沙箱专题](features/agent-sandbox.md)。V46/V47 与本次验证见[评审修复报告](verification/2026-11-14-agent-sandbox-review.md)。
+评审修复后的执行边界：致命工具故障在本次 Sandbox 中锁存，FencedAgentStateStore 提交与下一模型请求均重验；write/edit/load 成功后保存检查点，execute 前保存；已有检查点（含合法空目录）时不重装载 reuse。WorkspaceFiles 与模型初始输入只读取当前任务的有界材料元数据，任务投影通过一次 LATERAL 取得最新沙箱。个人代码技能的同名查询包含撤销修订，发布、冲突重载和未知精确重试见[沙箱专题](features/agent-sandbox.md)。
 
-图表执行已收敛为通用沙箱预置程序：E2bArtifactRenderer只选择 SandboxExecutionTemplate 与核验结果，代码桥接与其复用 E2bRuntime / E2bExecutionSession / E2bFiles。控制面和创建策略唯一，部署只配置一份模板。产品权限、任务预算、批准、正式回执继续独立。见[本轮统一执行报告](verification/2026-11-14-unified-sandbox-runtime.md)。
+图表执行已收敛为通用沙箱预置程序：E2bArtifactRenderer只选择 SandboxExecutionTemplate 与核验结果，代码桥接与其复用 E2bRuntime / E2bExecutionSession / E2bFiles。控制面和创建策略唯一，部署只配置一份模板。产品权限、任务预算、批准、正式回执继续独立。
 
 
 ## 会话历史与事项定位
@@ -399,7 +383,7 @@ Web 保留标题搜索、最近活动排序及今天/昨天/过去 7 天/更早�
 `reasoning.summary=auto` 请求摘要；不支持时失败，不自动降级重发。偏好随不可变模型版本冻结，见[模型设置](features/model-settings.md)。
 
 模型工厂使用官方OpenAIResponsesChatModel公开Builder，流式协议与工具循环沿框架。旧StatelessResponsesModel、finishReason改写和旧受控客户端已删除。当前SelectedTaskModel承担逐请求模型/额度绑定；出站移除官方mapper无法重放的普通推理片段，保留原始框架状态、正文、工具call/result、图片和同源可重放的加密推理。用量解析使用官方发布依赖，不修改SDK、不补缺失字段；上游解析失败保持真实失败。任务完成判定读取最终消息的openai.response.status，明确非completed不作为产品任务完成。
-固定2.0.4对带工具的非加密ThinkingBlock重放会报错；仅摘要输入与encrypted_content输入分别测试，不用夹具替换掩盖原生限制。具体测试模式、完整链路与未验证边界见[直接官方模型验收](verification/2026-11-15-direct-official-model.md)。
+固定2.0.4对带工具的非加密ThinkingBlock重放会报错；仅摘要输入与encrypted_content输入分别测试，不用夹具替换掩盖原生限制。
 `ModelCallStart` 更新模型阶段；`ToolCallStart` 写入 `currentAction=preparing:工具名`，表示仍在生成调用参数。
 前端显示准备进度，并不把它计入已执行尝试；真实 acting/审批仍复用现有预算与正式回执。Model 包装链保留能力与响应 metadata。
 
@@ -412,7 +396,7 @@ MCP 初始化只握手。显式目录发现最多20页（空页同样计数）�
 
 只读研究复用原生 PlanModeManager、PlanWriteTool 与状态断点，提示中不再要求不存在的 plan_exit。
 沙箱命令前后均保存检查点；只有后快照持久成功后才发布成功命令结果。恢复核对全部命令与后快照，不只回放stdout；
-未知命令或缺少对应后快照明确阻塞，不重派。完整修复及本轮实际验证见[接入修复报告](verification/2026-11-14-agentscope-audit-fixes.md)。
+未知命令或缺少对应后快照明确阻塞，不重派。
 
 ## 执行项与对话时间线
 

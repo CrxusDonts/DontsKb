@@ -1,6 +1,6 @@
 # DontsKb Agent 的 Java 工程结构
 
-2026-11-25 · 设计提案。以单一新契约替换现有 Agent 契约，Java、OpenAPI、Web、Flutter 和测试一起切换。[通用 Agent 会话与执行方案](../../../docs/superpowers/specs/2026-11-24-agent-conversation-execution-design.md)定义用户应当看到的行为。
+2026-11-25 · 设计提案。以单一新契约替换现有 Agent 契约，Java、OpenAPI、Web、Flutter 和测试一起切换。
 
 希望维护者可以直接回答三个问题：加一个工具要改哪里？一次运行为什么被判为“完成”？接手一个失去租约的任务，谁有权写回结果？目前回答这些问题，都需要顺着框架、worker 和数据库实现来回找。
 

@@ -22,7 +22,7 @@ sha256sum -c dontskb-browser-extension-v0.1.0.zip.sha256
 1. 将 ZIP 解压到一个不会被系统自动清理的固定目录。
 2. 打开 `chrome://extensions`，开启右上角的 **开发者模式**。
 3. 点击 **加载已解压的扩展程序**，选择直接包含 `manifest.json` 的目录，不要选择它的上级目录。
-4. 打开 **DontsKb 收集箱**，服务器填写 `https://kb.ddonts.com`，或自己的 DontsKb HTTPS 首页 origin；不要附加 `/api` 路径。
+4. 打开 **DontsKb 收集箱**，服务器填写自己的 DontsKb HTTPS 首页 origin（例如 `https://kb.example.com`）；不要附加 `/api` 路径。
 5. 允许扩展访问该服务器，在随后打开的 DontsKb 页面完成设备授权。
 
 自托管实例必须让 API 与授权页面使用同一个 HTTPS origin。本机开发可使用 localhost/loopback HTTP 地址，其他 HTTP 地址会被拒绝。

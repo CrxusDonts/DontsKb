@@ -57,13 +57,11 @@ API，不获得桶、对象键、签名 URL 或存储凭据。
 
 当前新库按下节的 V1 初始化；此后只追加增量迁移，保留已有内容，不改写已应用文件。数据库与完整对象字节必须联合备份；连接凭据另行安全管理，不写入数据归档。下面的停写工具和隔离演练提供基本恢复入口，不代表已经部署生产备份或制定保留期。
 
-## 新 V1 基线与文章迁入
+## V1 数据库基线
 
-2026-11-22 经用户明确授权，在 2026-11-15 V1–V67 归并基础上清理 10 张零调用历史表与废弃列/约束，并将 Flyway V1–V13 一次性归并为 [V1 初始 schema](../backend-app/src/main/resources/db/migration/V1__initial_schema.sql)，只支持全新空库；后续变更从 V2 起增量追加。已应用旧迁移链的库不能直接启动此版本。应用和部署流程不自动 repair、启用 baselineOnMigrate、改写 Flyway history 或清库；已有开发库、生产库和其备份均保留原样。旧链备份如需恢复，应先使用与其迁移历史相匹配的原版本，不能直接用当前 V1 接管。
+数据库以 [V1 初始 schema](../backend-app/src/main/resources/db/migration/V1__initial_schema.sql) 初始化全新空库，后续变更从 V2 起增量追加。已应用旧迁移链的库不能直接启动此版本。应用和部署流程不自动 repair、启用 baselineOnMigrate、改写 Flyway history 或清库；旧库备份如需恢复，应先使用与其迁移历史相匹配的原版本，不能直接用当前 V1 接管。
 
-文章迁入采用已准备的 `articles.sql`，不将旧 Node 库或旧 Java 迁移历史作为新库 schema。实施时先明确新的专用 Java 空库，使用当前 JAR 执行 V1 并创建新 owner，再停写核实目标 owner 的真实 ID，将转换 SQL 的 owner 映射绑定到该账号后导入。导入是独立的数据操作，不属于 Flyway，也不复制旧账号、会话或 Agent 凭据。初始化、20 篇文章导入和部署已获本轮授权；仍须核对空目标、真实 owner、制品 SHA 与公网行为，实际结果另行记录。
-
-复用原私有桶时，保留 `articles.sql` 中已转换的完整对象键及附件 ID/文档资源引用映射，由新 owner 持有相应元数据；不要按新 owner 重新拼接旧前缀，也不给 SDK 再追加旧目录。桶继续私有，不覆盖、移动或删除原始对象。开放入口前须核对文章数、当前正文与历史、附件归属、对象长度/摘要和实际认证下载；缺少对象或归属不一致时停止导入后的切换，不通过公开桶或放宽 owner 校验绕过。生产首次切换另见[部署说明](production-deployment.md#首次切换)。
+首次部署时先准备新的专用 PostgreSQL 空库与私有对象存储桶，使用当前 JAR 的一次性无 HTTP CLI 执行 V1 并创建初始 owner，再按[生产部署](production-deployment.md#首次部署与初始化)核对健康、认证与私有附件读写。
 
 ## S3直传端点与CORS
 
@@ -155,7 +153,7 @@ python3 -m unittest discover -s scripts/tests
 
 ## 生产构建与交付
 
-Actions 只通过 SSH/scp 触发服务器检出完整 SHA，在 Docker 内独立构建 Web 与 Java 镜像，见[生产部署](production-deployment.md)。服务器使用专用只读 deploy key、拒绝脏 checkout，共用发布锁，并在 Compose healthy 后写 marker。部署作业不运行测试；完整历史 main 已保留，首次服务器构建 `6f8a013c` 的双组件发布及公网/文章/附件验收通过，AUTO_DEPLOY 已开启，见[核验](verification/2026-11-15-java-production-cutover.md)。备份调度和数据清理不随应用部署自动执行；本机不保留历史版本，也不自动回退或回滚数据库。提交、推送与实际生产切换仍分别按当前授权执行。
+Actions 只通过 SSH/scp 触发服务器检出完整 SHA，在 Docker 内独立构建 Web 与 Java 镜像，见[生产部署](production-deployment.md)。服务器使用专用只读 deploy key、拒绝脏 checkout，共用发布锁，并在 Compose healthy 后写 marker。部署作业不运行测试；备份调度和数据清理不随应用部署自动执行；本机不保留历史版本，也不自动回退或回滚数据库。提交、推送与实际生产切换仍分别按当前授权执行。
 
 ## 个人模型凭据主密钥
 
@@ -165,7 +163,7 @@ Actions 只通过 SSH/scp 触发服务器检出完整 SHA，在 Docker 内独立
 
 通用 E2B 的状态密钥与固定渲染模板分别配置，见[代码沙箱](features/agent-sandbox.md#本地配置与模板)。备份停写时同时停止 Java 应用与 SandboxRecoveryWorker；先确认本次运行和回收状态，再按现有联合备份操作。正式作品的 source/environment/resources/outputs 与输入存证进入不可变 assets，正常备份覆盖其 PG 记录与 S3 字节。runs/snapshots 是独立七天临时账本，过期只删除该功能明确拥有的临时字节并保留审计，不能给整个 agent 前缀设置生命周期。主密钥属于部署秘密，独立安全备份，不进入作品或普通数据库报告。恢复后若临时工作区不可用，明确失败并从已发布固定版本开始新任务，不能把临时恢复失败当作正式源码丢失。
 
-临时对象不会阻挡不可变 assets 的备份完整性门禁。恢复后检查点引用仍可能存在，但已过期或丢失的临时字节必须明确阻塞恢复；不能因此伪造 stored、重新装载旧 reuse 或把临时对象提升为长期资产。检查点清理使用持久 expiring 领取（30 秒后可重领），在任务行锁下重验运行态和活跃引用，S3 删除在事务外；一般 asset sweep 只清理 RUNS。每行失败延后重试，正常历史不进入 pending 扫描。见[评审修复报告](verification/2026-11-14-agent-sandbox-review.md)。
+临时对象不会阻挡不可变 assets 的备份完整性门禁。恢复后检查点引用仍可能存在，但已过期或丢失的临时字节必须明确阻塞恢复；不能因此伪造 stored、重新装载旧 reuse 或把临时对象提升为长期资产。检查点清理使用持久 expiring 领取（30 秒后可重领），在任务行锁下重验运行态和活跃引用，S3 删除在事务外；一般 asset sweep 只清理 RUNS。每行失败延后重试，正常历史不进入 pending 扫描。
 
 
 ## 博客页面运行

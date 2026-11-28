@@ -30,12 +30,4 @@ Java 状态页位于服务端 `blog/src/main/resources/templates/blog/error.html
 
 博客 CSS/JS 由 `corepack pnpm --filter @dontskb/blog build` 使用 Vite 构建，仅在软件资源变化时执行；输出完整 manifest 和哈希资源。服务端 Maven 通过 `-Dblog.assets.directory=<资源输出绝对路径>` 将其打包到 JAR 的 `static/blog-assets/`。发布文章不会运行 Node、pnpm、Python 或 Astro，也不会重建其他文章。配置的 `BACKEND_BLOG_PUBLIC_ORIGIN` 用于 canonical、RSS、sitemap；`BACKEND_BLOG_APP_ORIGINS` 指定可承载预览的可信应用来源。
 
-外部链接图标、阅读排版与发布交互继续复用现有组件、主题和 tokens；后端 API 只以 [Java OpenAPI](../packages/api-client/backend-openapi.yaml) 为准。
-
-旧整站静态构建方案保留在[历史迁移记录](superpowers/reports/2026-11-15-static-blog-migration.md)，已由本次 Java 模板交付替代，不代表当前运行链路。
-
-当前实现、验证命令和限制见[Java 模板交付验收](superpowers/reports/2026-11-15-java-blog-template-delivery.md)。
-
-上一版缓存实现保留在[历史记录](superpowers/reports/2026-11-15-blog-html-cache.md)，当前已改为命中不查库、写时失效。
-
-当前缓存流程与验证见[写时失效交付记录](superpowers/reports/2026-11-15-blog-cache-write-invalidation.md)。
+外部链接图标、阅读排版与发布交互继续复用现有组件、主题和 tokens；后端 API 只以 [Java OpenAPI](../packages/api-client/backend-openapi.yaml) 为准。当前实现已采用 Java 模板与命中不查库、写时失效的 Redis HTML 缓存替代旧整站静态构建方案。

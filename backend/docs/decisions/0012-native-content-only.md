@@ -23,4 +23,4 @@ ADR 0009、0010、0011中关于保留原型格式的决定由本条替代；成�
 
 ## 验证
 
-通过JSON/HTTP契约、领域/应用功能回归、原生Markdown/发布/交换及Testcontainers数据库约束和实际链路验证。实际执行结果记录在[验收文档](../verification/2026-11-07-native-content-only.md)。
+通过JSON/HTTP契约、领域/应用功能回归、原生Markdown/发布/交换及Testcontainers数据库约束和实际链路验证。

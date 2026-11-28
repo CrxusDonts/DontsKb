@@ -6,7 +6,7 @@
 - 状态：accepted（用户授权继续实施的本批范围）
 - 日期：2026-11-07
 -
-关联：[ADR 0004](0004-business-modules-pragmatic-ddd.md)、[ADR 0007](0007-common-json-and-dto.md)、[本批计划](../plans/2026-11-07-knowledge-completion-batch.md)
+关联：[ADR 0004](0004-business-modules-pragmatic-ddd.md)、[ADR 0007](0007-common-json-and-dto.md)
 
 ## 背景与约束
 
@@ -50,7 +50,7 @@ GC、公共分享、Range 缓存、永久删除或生产保留期方案。
 
 快速回归按业务功能使用 Mockito 隔离外部存储。真实验收由 BackendTestSupport 创建专用
 PostgreSQL/Redis/SeaweedFS，BackendHttpIT、KnowledgeLifecycleIT 和正式镜像启动用例覆盖 HTTP、SQL、字节、归属、并发与回滚。执行入口为
-`./mvnw verify -Pintegration`，本次结果由[实施记录](../plans/2026-11-07-knowledge-completion-batch.md)记录，不在 ADR
+`./mvnw verify -Pintegration`，不在 ADR
 中预写通过数量。
 
 ## 替代关系

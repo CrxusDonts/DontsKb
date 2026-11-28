@@ -10,8 +10,8 @@ DontsKb 桌面端使用 Tauri 2 与系统 WKWebView，启动时加载配置服�
 
 ```bash
 corepack pnpm install --frozen-lockfile
-# 连接已有 HTTPS 服务；默认 https://kb.ddonts.com
-corepack pnpm desktop:dev
+# 连接已有 HTTPS 服务（例如 https://kb.example.com）
+DONTSKB_DESKTOP_API_ORIGIN=https://kb.example.com corepack pnpm desktop:dev
 # 构建本机架构的 .app 与 .dmg
 corepack pnpm desktop:build
 # Rust 检查与测试（仅 macOS）
@@ -77,13 +77,13 @@ Web UI、编辑器和业务逻辑迭代部署 Web 即可；Rust、原生插件�
 
 ## 签名、公证与更新
 
-正式发布由 `.github/workflows/release-desktop.yml` 执行；自 `desktop-v0.1.2` 起，发布流水线使用 Team `Q2K3CAKGG2` 的 `Developer ID Application` 证书签名、开启 Hardened Runtime，并经 Apple 公证服务验证及 `xcrun stapler` 钉入离线票据（`DontsKb.app` 与 `.dmg` 均钉票），同时保留 Tauri 更新签名。发布由匹配版本的 `desktop-vX.Y.Z` 标签触发（手动触发也须选择同一标签），先在本仓 [Releases](https://github.com/CrxusDonts/DontsKb/releases) 创建草稿，上传安装包、签名、更新清单与 `SHA256SUMS` 后发布。工作流使用本仓 `GITHUB_TOKEN`，已公开的版本禁止覆盖，失败的草稿可重跑补齐。
+正式发布由 `.github/workflows/release-desktop.yml` 执行；自 `desktop-v0.1.2` 起，发布流水线使用已配置的 `Developer ID Application` 证书签名、开启 Hardened Runtime，并经 Apple 公证服务验证及 `xcrun stapler` 钉入离线票据（`DontsKb.app` 与 `.dmg` 均钉票），同时保留 Tauri 更新签名。发布由匹配版本的 `desktop-vX.Y.Z` 标签触发（手动触发也须选择同一标签），先在本仓 [Releases](https://github.com/CrxusDonts/DontsKb/releases) 创建草稿，上传安装包、签名、更新清单与 `SHA256SUMS` 后发布。工作流使用本仓 `GITHUB_TOKEN`，已公开的版本禁止覆盖，失败的草稿可重跑补齐。
 
 `.github/workflows/build-desktop.yml` 仅支持手动触发，默认生成 30 天 Artifact，不发布 Release 或部署服务；`signed=true` 走与正式发布相同的签名与公证流程，同时保留 `unsigned` 与 `updates=true, signed=false`（ad-hoc + Tauri 更新签名）分支供无证书环境验证。
 
 签名、公证与发布依赖以下 GitHub Secrets：
 
-- `APPLE_CERTIFICATE`：Developer ID Application 证书（Team `Q2K3CAKGG2`）的 base64 `.p12`；`APPLE_CERTIFICATE_PASSWORD`、`APPLE_SIGNING_IDENTITY`。
+- `APPLE_CERTIFICATE`：`Developer ID Application` 证书的 base64 `.p12`；`APPLE_CERTIFICATE_PASSWORD`、`APPLE_SIGNING_IDENTITY`。
 - `APPLE_ID`、`APPLE_PASSWORD`（App 专用密码）、`APPLE_TEAM_ID`：Apple 公证凭据。
 - `TAURI_SIGNING_PRIVATE_KEY`、可选的 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`：Tauri 更新签名密钥。
 
@@ -103,7 +103,7 @@ corepack pnpm --filter @dontskb/desktop shell:check
 corepack pnpm --filter @dontskb/desktop shell:build
 node --test apps/desktop/scripts/shell-artifact.test.mjs tests/tooling/web-remote-serving.test.mjs
 # 现有在线服务也可做响应检查（只读）
-node apps/desktop/scripts/remote-serving-smoke.mjs https://kb.ddonts.com
+node apps/desktop/scripts/remote-serving-smoke.mjs https://kb.example.com
 corepack pnpm --filter @dontskb/desktop desktop:test
 # 独立 Vite 夹具，不连接数据库或生产账号
 corepack pnpm --filter @dontskb/web exec vite --host 127.0.0.1 --port 5194 --strictPort
@@ -112,12 +112,6 @@ E2E_LAYOUT_FIXTURE=true E2E_BASE_URL=http://127.0.0.1:5194 E2E_BROWSER=all corep
 ```
 
 浏览器夹具覆盖退出取消、草稿写入故障、断网本地持久化和等待检查点时冻结输入；它不能替代真实 WKWebView、Keychain、中文物理输入法、Intel 真机或签名更新验收。人工验收应覆盖：登录/重启恢复、中文输入与选区、粘贴/拖入附件、断网编辑、退出恢复、冲突提示、下载取消、快捷键以及更新失败保留当前版本。
-
-本次远端加载实现与验证见[远端 Web 验收](superpowers/reports/2026-10-11-desktop-remote-web.md)。
-
-此前结果和限制见[桌面端后续验收](superpowers/reports/2026-09-19-macos-desktop-acceptance.md)。
-
-搜狗组合输入的根因、修复和验证边界见[macOS 输入法修复记录](superpowers/reports/2026-09-19-macos-ime.md)。
 
 ## 无 Apple 证书的本地与 ad-hoc 构建
 

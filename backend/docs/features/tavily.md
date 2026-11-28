@@ -68,6 +68,4 @@ python3 scripts/test_tavily.py
 python3 scripts/test_tavily.py --live --agent-env agent-model.env
 ```
 
-TavilyLiveTest默认跳过；真实接口必须单独启用，不把测试定义当作供应商验收。真实模型如何选择工具、物理设备/输入法/屏幕阅读器和生产发布仍需分别验收。本轮结果与限制见[验证记录](../verification/2026-11-11-tavily-tools.md)。
-
-本轮全文、中文交互与减少往返的验证见[修复记录](../verification/2026-11-15-agent-web-reading.md)。
+TavilyLiveTest默认跳过；真实接口必须单独启用，不把测试定义当作供应商验收。真实模型如何选择工具、物理设备/输入法/屏幕阅读器和生产发布仍需分别验收。

@@ -30,7 +30,7 @@ Agent 与其他一级模块共用当前入口，实际模型可用性由模型�
 E2E_BASE_URL=http://localhost:5174 E2E_LAYOUT_FIXTURE=true corepack pnpm --filter @dontskb/web exec playwright test
 ```
 
-认证回归另需环境变量 `DONTSKB_TEST_PASSWORD`，不得写入文件或日志。测试数据使用任务前缀和时间戳，只清理本轮创建的数据，不修改共享账号偏好。结束时停止自己启动的开发进程；其他并行工作树的分支、端口与范围见[任务执行规则](redesign/tasks/README.md)。
+认证回归另需环境变量 `DONTSKB_TEST_PASSWORD`，不得写入文件或日志。测试数据使用任务前缀和时间戳，只清理本轮创建的数据，不修改共享账号偏好。结束时停止自己启动的开发进程。
 
 ## 组件与样式
 
@@ -38,7 +38,7 @@ E2E_BASE_URL=http://localhost:5174 E2E_LAYOUT_FIXTURE=true corepack pnpm --filte
 
 组件样式使用 Tailwind v4 的 `kb-*` 名称，颜色、圆角、阴影与动效以 `packages/ui/src/kit/theme.css` 为准，不写裸色值，不启用 Preflight。全局规则在 `apps/web/src/styles/base.css`，正文、ProseMirror 和 NodeView 内部规则在 `features/editor/editor-content.css`；不再添加过渡样式文件。旧 `tokens.css` / `tailwind.css` 的兼容别名仅供现有调用方，不作为新规则来源。
 
-保持减少动效、减少透明、强制颜色和粗指针适配；状态带文字，图标按钮有可访问名称与提示。菜单、弹窗和编辑器的组合输入、选区、关闭保护和焦点返回由现有控制器负责，不能为换肤删除或放宽测试。开发画廊 `/dev/design-system?theme=light`（或 `dark`）无需登录；[视觉稿](redesign/mockups/)用于比例和层次对照。
+保持减少动效、减少透明、强制颜色和粗指针适配；状态带文字，图标按钮有可访问名称与提示。菜单、弹窗和编辑器的组合输入、选区、关闭保护和焦点返回由现有控制器负责，不能为换肤删除或放宽测试。开发画廊 `/dev/design-system?theme=light`（或 `dark`）无需登录。
 
 ## 目录与依赖边界
 

@@ -2,7 +2,7 @@
 
 ## 生产构建与部署流水线
 
-根 [deploy-backend.yml](../.github/workflows/deploy-backend.yml) 通过 SSH/scp 交付 `release.py` 并触发后端服务器部署，不在 Actions runner 编译或传输镜像归档；服务器 `/home/ubuntu/dontskb-java/source` 使用 GitHub 专用只读 deploy key 拉取完整 SHA，拒绝脏 checkout。根 [deploy-web.yml](../.github/workflows/deploy-web.yml) 在 Actions `ubuntu-latest` 上编译 `@dontskb/web`，并通过 `wrangler deploy` 将前端部署到 Cloudflare Workers + Static Assets（测试统一在本地执行；Worker 名称 `dontskb-web`，路由 `kb.ddonts.com/*`，配置位于 [wrangler.jsonc](../apps/web/wrangler.jsonc)、[worker/index.ts](../apps/web/worker/index.ts) 与 [_headers](../apps/web/public/_headers)）。出站 HTTPS 代理 Worker 位于 [ops/cf-proxy](../ops/cf-proxy/wrangler.jsonc)（Worker 名称 `dontskb-proxy`，自定义域名 `proxy.ddonts.com`）。完整流程见[生产部署](../backend/docs/production-deployment.md)。
+根 [deploy-backend.yml](../.github/workflows/deploy-backend.yml) 通过 SSH/scp 交付 `release.py` 并触发后端服务器部署，不在 Actions runner 编译或传输镜像归档；服务器 `<DEPLOYMENT_ROOT>/source` 使用 GitHub 专用只读 deploy key 拉取完整 SHA，拒绝脏 checkout。根 [deploy-web.yml](../.github/workflows/deploy-web.yml) 在 Actions `ubuntu-latest` 上编译 `@dontskb/web`，并通过 `wrangler deploy` 将前端部署到 Cloudflare Workers + Static Assets（测试统一在本地执行；Worker 名称 `dontskb-web`，路由在 [wrangler.jsonc](../apps/web/wrangler.jsonc) 中配置，例如 `kb.example.com/*`，边缘逻辑与头配置位于 [worker/index.ts](../apps/web/worker/index.ts) 与 [_headers](../apps/web/public/_headers)）。出站 HTTPS 代理 Worker 位于 [ops/cf-proxy](../ops/cf-proxy/wrangler.jsonc)（Worker 名称 `dontskb-proxy`，自定义域名按需配置，例如 `proxy.example.com`）。完整流程见[生产部署](../backend/docs/production-deployment.md)。
 
 生产环境由 Cloudflare 边缘 Worker 直接托管静态 SPA 与 `/assets/*` 长期缓存资源（同时确保 `/html-runtime-host.html` 保持直出且不叠加外层 CSP），并将 `/api`、`/api/*`、`/health`、`/health/*`、`/blog*` 及 `/robots.txt` 通过同源流式透传至现有 Cloudflare Tunnel 回源（Java 后端）；公开博客代理路径剥离用户凭据、归一化内部 `3xx Location` 并保留上游状态语义。仓库同时保留 [apps/web/Dockerfile](../apps/web/Dockerfile)、[Caddyfile](../apps/web/Caddyfile)、[deploy/compose.yaml](../deploy/compose.yaml) 与独立客户端校验 [compose.yaml](../compose.yaml) 作为自托管前端镜像与回退方案。博客模板和浏览器资源仍来自同一提交；服务器通过 Docker 多阶段构建 Java 后端镜像（JDK25/Maven 与 Java25 JRE 在构建/运行容器内）。验证工作流与部署独立，缓存不代表实际验收。
 
@@ -10,7 +10,7 @@
 
 后端与自托管镜像组件发布共用宿主锁，镜像 revision label 使用完整 SHA，Compose healthy 后才写成功 marker。不传 `image.tar.gz`，不保留旧版本，不自动回退；清理仅涉及本组件受管版本和闲置镜像，不涉及 volumes、S3、数据库或附件。生产 env 权限为 600，只承载基础设施配置；模型/Tavily/E2B 在账号页面管理。
 
-monorepo main 完整历史已保留，首次服务器构建发布源码为 `6f8a013c`。前后端 Actions 均成功，V1、owner、20 篇文章及 6 个原 S3 附件已核验，公网恢复；单仓 AUTO_DEPLOY 已启用。初始化使用同源已验 JAR 的一次性无 HTTP CLI；命令、首次遗留函数拒绝与恢复见[生产核验](../backend/docs/verification/2026-11-15-java-production-cutover.md)。
+空库 V1 schema 初始化与初始 owner 创建使用同源已验 JAR 的一次性无 HTTP CLI；具体切换步骤与环境约束见[生产部署](../backend/docs/production-deployment.md)。
 
 [文档导航](README.md) · [客户端与后端边界](client-backend-boundary.md)
 
@@ -39,13 +39,13 @@ Caddy 将 `/api/*`、`/health/*` 和博客页面、预览、资源及 `/robots.t
 
 [ops/cf-proxy](../ops/cf-proxy/src/index.ts) 为受控服务端提供独立 Cloudflare Worker 出站 HTTPS 代理（配置见 [ops/cf-proxy/wrangler.jsonc](../ops/cf-proxy/wrangler.jsonc)）：
 
-- **路由与可观测性**：Worker 名为 `dontskb-proxy`，禁用 `workers.dev`，绑定自定义域名 `proxy.ddonts.com`（`custom_domain: true`），开启全量结构化日志（`observability.enabled = true`, `head_sampling_rate = 1`）。
+- **路由与可观测性**：Worker 名为 `dontskb-proxy`，禁用 `workers.dev`，绑定自定义域名（在 `wrangler.jsonc` 中配置，如 `proxy.example.com`，`custom_domain: true`），开启全量结构化日志（`observability.enabled = true`, `head_sampling_rate = 1`）。
 - **Secret 与发布流程**：部署前先在本地通过 `node --test tests/tooling/cf-proxy.test.mjs`，获得授权后在 `ops/cf-proxy` 目录执行 `wrangler secret put PROXY_AUTH_TOKEN` 写入强随机共享密钥，再执行 `npx --yes wrangler@4.166.0 deploy` 发布（禁止在未授权工作树直接运行 `wrangler deploy`）。
 - **请求契约与安全护栏**：
   - `GET`/`HEAD /health`（仅允许 `GET`/`HEAD`，其余返回 `405` + `Allow: GET, HEAD`）返回 `200 {"status":"UP"}` 与 `Cache-Control: no-store`。
   - `GET`/`HEAD /fetch?url=<https-url>`（仅允许 `GET`/`HEAD`）：校验 `Authorization: Bearer <PROXY_AUTH_TOKEN>`（使用 SHA-256 摘要 + `crypto.subtle.timingSafeEqual` 常量时间比对；未配置密钥返回 `503` JSON，鉴权缺失或失败返回 `401` JSON），用于技能 URL/归档抓取与收集快照 `https://` 网页及封面图抓取；手动跟随最多 3 跳 `https:` 重定向，剥离 `Authorization`/`Cookie`/`CF-*` 等请求头，强制 `32 MiB` 流式响应限额。
   - `GET`/`HEAD`/`POST`/`PUT`/`PATCH`/`DELETE /proxy?url=<https-url>`（其余方法返回 `405` + `Allow: GET, HEAD, POST, PUT, PATCH, DELETE`）：用于后端非模型外部 HTTPS API 转发（覆盖 E2B 控制面与运行面、Tavily、MCP 远端服务）。为避免与上游 `Authorization` 凭据冲突，代理鉴权强制使用独立请求头 `X-Proxy-Authorization: Bearer <PROXY_AUTH_TOKEN>`，转发前剥离代理鉴权头与 `Cookie`/`CF-*`/`X-Forwarded-*` 等客户端/边缘头，完整保留上游 API 请求头（如 `Authorization`、`X-API-Key`、`X-Access-Token`、`E2b-*`、`Connect-*`、`Mcp-*`、`Idempotency-Key`）；采用 `redirect: 'manual'` 禁止自动跟随重定向以防泄露凭据，对请求体与响应体流式强制 `32 MiB` 上限，仅透传安全响应头并屏蔽 `Set-Cookie`/`Server`/`CF-Ray`。
-  - **SSRF 与防环回**：`/fetch` 与 `/proxy` 统一仅允许 `https:` 协议；拒绝携带用户名/密码的 URL；拒绝回环、私网、链路本地、CGNAT、组播、未指定、ULA、IPv6 过渡前缀（如 `64:ff9b::/96`、`2002::/16`、`2001::/32`、`::ffff:0:0/96`）的 IPv4/IPv6 字面量，以及 `localhost`、`*.localhost`、`*.local`、`*.internal`、`*.invalid`、单标签主机名、`ddonts.com` 与 `*.ddonts.com`。
+  - **SSRF 与防环回**：`/fetch` 与 `/proxy` 统一仅允许 `https:` 协议；拒绝携带用户名/密码的 URL；拒绝回环、私网、链路本地、CGNAT、组播、未指定、ULA、IPv6 过渡前缀（如 `64:ff9b::/96`、`2002::/16`、`2001::/32`、`::ffff:0:0/96`）的 IPv4/IPv6 字面量，以及 `localhost`、`*.localhost`、`*.local`、`*.internal`、`*.invalid`、单标签主机名与自有站点主域名及其子域名。
   - **统一适用边界**：账号启用 `outbound_proxy` 后，E2B 沙箱（运行与控制面）、Tavily 搜索/研究、非回环 `https://` MCP、技能导入与收集网页快照/封面图（`https://`）均经该 Worker 转发；大模型直连请求与 Cloudflare R2/S3 存储（自带 SigV4 与原生边缘节点）及本地 `http://` 测试回环地址不走该代理。
 
 <a id="authentication-lifecycle"></a>

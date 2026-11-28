@@ -11,12 +11,8 @@
       "!.local",
       "!packages/api-client/src/backend-schema.d.ts",
       "!packages/editor/tests/fixtures",
-      "!.stitch/designs",
-      "!.stitch/settings-comparison.html",
       "!**/__snapshots__",
-      "!docs/superpowers/specs/agent-redesign-prototype",
       "!apps/cli/src/content-schema.generated.ts",
-      "!docs/superpowers/reports/*-evidence",
       "!backend/scripts/e2b-renderer/vendor"
     ]
   },

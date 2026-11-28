@@ -1,6 +1,6 @@
 # 轻透暖纸设计系统（Light Editorial Paper · 方案 2）
 
-以极轻透暖纸（Light `#FCFAF6`）、暖黑炭（Dark `#141312`）、高对比墨黑主操作（`#1A1918` / `#F2EFEA`）与 **1% 赤陶点缀（Terracotta Accent `#C4573A` / `#DF7358`）** 构建安静、去边框杂音（de-border-soup）的写作与思考工作区；历史重写背景见[重写规格](../superpowers/specs/2026-11-08-frontend-redesign-design.md)与[历史视觉稿](../redesign/mockups/design-system.html)，开发环境可直接访问无需登录的 `/dev/design-system`（`?theme=light` / `?theme=dark`）。
+以极轻透暖纸（Light `#FCFAF6`）、暖黑炭（Dark `#141312`）、高对比墨黑主操作（`#1A1918` / `#F2EFEA`）与 **1% 赤陶点缀（Terracotta Accent `#C4573A` / `#DF7358`）** 构建安静、去边框杂音（de-border-soup）的写作与思考工作区；开发环境可直接访问无需登录的 `/dev/design-system`（`?theme=light` / `?theme=dark`）。
 
 > **1% 赤陶强调规则**：`--kb-primary` 承担墨黑高对比主要行动按钮与控件选中态；`--kb-accent` / `--kb-accent-soft` / `--kb-accent-fg` 仅用于极克制的 1% 编辑部点缀（光标 `caret-color`、正文链接与行内代码、流式思考呼吸点、待确认/高优先级状态徽标），避免大面积红棕色块喧宾夺主。
 
@@ -210,7 +210,7 @@ Agent 面板沿用外壳 340px 右侧位置，头部高 44px（浅色 `#F7F4EF` 
 
 `editor-content.css` 首行必须声明 `theme, base, components, utilities` 的完整层顺序，确保孤立编辑器 fixture 先加载正文样式时，基础表单规则也不会压过控件状态。颜色来自 `packages/ui/src/kit/theme.css`，包括浅暗色语法高亮、历史标记映射与图片手柄描边；正文不另建调色板。原生安全区、折叠屏 pane 和空编辑器提示是运行时输入，继续沿用已有变量名。
 
-组件迁移到 utilities 后，应同时迁移宽版/错误/窄屏条件，避免旧 components 层规则失去优先级；直接赋值的 DOM class 字符串只能包含一种当前状态颜色。测试 fixture 显式引入 `base.css` 和所需正文入口。详见 [07-03 清理记录](../redesign/tasks/07-03-legacy-styles-report.md)。
+组件迁移到 utilities 后，应同时迁移宽版/错误/窄屏条件，避免旧 components 层规则失去优先级；直接赋值的 DOM class 字符串只能包含一种当前状态颜色。测试 fixture 显式引入 `base.css` 和所需正文入口。
 
 
 ### Agent 完成卡与会话分组

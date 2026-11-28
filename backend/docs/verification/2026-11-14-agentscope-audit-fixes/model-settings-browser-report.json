@@ -1,9 +1,0 @@
-{
-  "checks": [
-    "real settings save clears password and has no secret response; light/dark narrow screen; concurrent CAS and failed offline reload retain draft/key until a successful explicit reload; next actual Responses task uses saved owner model"
-  ],
-  "syntheticModel": true,
-  "realModelVerified": false,
-  "physicalIME": false,
-  "physicalDevice": false
-}

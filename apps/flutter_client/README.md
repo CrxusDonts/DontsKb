@@ -15,7 +15,7 @@ flutter pub get
 flutter run -d macos
 ```
 
-默认 Java origin 为 `https://kb.ddonts.com`。隔离 Debug 联调可在运行命令后加 `--dart-define=DONTSKB_API_ORIGIN=http://127.0.0.1:8080`。Release 要求 HTTPS。公共接口以 [Java OpenAPI](../../backend/backend-app/src/main/resources/static/openapi.yaml) 为准。Dart 生成器目前有 [探针记录的契约和生成问题](tool/openapi_probe/README.md)，当前由 Dio 适配器校验响应并按功能解析数据。
+生产构建时通过 `--dart-define=DONTSKB_API_ORIGIN=https://kb.example.com` 指定 HTTPS Java origin。隔离 Debug 联调可在运行命令后加 `--dart-define=DONTSKB_API_ORIGIN=http://127.0.0.1:8080`。Release 要求 HTTPS。公共接口以 [Java OpenAPI](../../backend/backend-app/src/main/resources/static/openapi.yaml) 为准。Dart 生成器目前有 [探针记录的契约和生成问题](tool/openapi_probe/README.md)，当前由 Dio 适配器校验响应并按功能解析数据。
 
 更新平台桥后重新生成再格式化。
 

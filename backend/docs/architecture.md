@@ -81,7 +81,7 @@ root。领域独立校验结构、全局块身份、资源角色和预算（深�
 `EditorNodeType`枚举；text/list/table/layout/media子包持有节点及类型化属性。节点保证自身规则、文本投影与资源声明，
 `EditorContent`管理全篇预算、身份和祖先上下文；`DocumentContent`仅校验当前版本并承载原生正文行为，不再保留旧类型和版本分派。原生JSON转换由公开
 `TiptapNodes`及基础设施`ContentJsonModule`
-处理；统一mapper在构造时发现模块，领域无Jackson依赖，不因多态另造mapper。详见[正文对象设计](superpowers/specs/2026-11-07-content-node-objects.md)。
+处理；统一mapper在构造时发现模块，领域无Jackson依赖，不因多态另造mapper。详见[原生正文](features/rich-content.md)。
 
 MarkdownCodec 是 knowledge 应用边界，CommonMark 及官方扩展适配位于 infrastructure/content/markdown，不进入 domain。预览生成原生
 v4 与固定告警；资源 URI 由应用按可信 owner 一次批量查询元数据后补齐真实声明，不写库、不读对象字节或请求远程链接。确认复用普通创建/保存并重新校验。导出通过既有
@@ -128,8 +128,7 @@ owner 与确切修订。无引用正文不解析可选附件 API。GET content-a
 
 ## 已实现链路与后续范围
 
-已实现：账号和独立设备会话、文档幂等创建与原子父位置、原生Tiptap正文v4直接保存与资源/块/链接投影、全局知识与收集检索、不可变历史与独立检查点、页面树与导航、回收恢复、标签与偏好、私有附件、收集引擎 v2（幂等收藏、网页快照与私有封面转存、AI 理解 SPI、追记时间线与一步转正）、快照发布及多文件/ZIP交换。当前已实际接入现有Web，并逐项完成真实Java联调；完整覆盖以[迁移矩阵](plans/2026-11-07-non-agent-migration.md)
-与本次执行报告为准。
+已实现：账号和独立设备会话、文档幂等创建与原子父位置、原生Tiptap正文v4直接保存与资源/块/链接投影、全局知识与收集检索、不可变历史与独立检查点、页面树与导航、回收恢复、标签与偏好、私有附件、收集引擎 v2（幂等收藏、网页快照与私有封面转存、AI 理解 SPI、追记时间线与一步转正）、快照发布及多文件/ZIP交换。当前已实际接入现有Web，测试覆盖见[测试说明](testing.md)。
 
 延后：独立Agent、多人协作、附件自动GC与保留策略，以及旧CLI的细粒度compile/changes/blocks协议。原生正文覆盖当前编辑器已声明的节点与marks，有明确属性、结构和预算约束；不是接受任意Tiptap
 schema或任意Markdown扩展。
@@ -159,8 +158,7 @@ Compress 分别承担语法解析与归档读取，不执行输入 HTML 或访�
 
 当前正文协议收敛见 [ADR 0012](decisions/0012-native-content-only.md)，原型历史不会通过运行时适配继续解释。
 
-全工程封装与抽象检查见[本轮记录](verification/2026-11-07-encapsulation-audit.md)
-。标题、设备兑换和导入状态转换的不变量由对应领域对象保证，JSON边界显式转换稳定编码。架构测试约束所有当前业务模块只能使用其他模块的公开契约，以及公共基础不能反向依赖业务或Spring；增加业务模块时同步维护架构测试的模块清单。
+标题、设备兑换和导入状态转换的不变量由对应领域对象保证，JSON边界显式转换稳定编码。架构测试约束所有当前业务模块只能使用其他模块的公开契约，以及公共基础不能反向依赖业务或Spring；增加业务模块时同步维护架构测试的模块清单。
 
 ## 博客应用用例
 
@@ -183,7 +181,7 @@ SSE。知识读取/语义修改、收集文字条目及附件材料均通过所�
 
 McpGateway仍是公开门面；CatalogProbes负责目录和部署契约，ActionExecutor负责只读/写入/核实调用，CredentialCodec保留HTTP请求构造回调中的延迟解密。McpEndpointPolicy、PinnedMcpHttpClient、BoundedMcpHttpClient位于infrastructure/mcp/transport，应用端口包只留能力接口；当前不需要额外的空McpTransport接口。
 
-审批等决策完整上移与既有端口/测试装配约束冲突，本轮按停止条件保留，不把改名宣称为纯CRUD分层完成。词汇见[编码规范](coding-conventions.md#agent-模块命名词汇表)，本轮证据见[结构清理报告](verification/2026-11-08-agent-structure-cleanup.md)。
+审批等决策完整上移与既有端口/测试装配约束冲突，按停止条件保留，不把改名宣称为纯CRUD分层完成。词汇见[编码规范](coding-conventions.md#agent-模块命名词汇表)。
 
 ## Agent收集、连接与记忆边界
 
@@ -202,7 +200,7 @@ Agent的语义适配只生成知识模块公开`ContentEditOperation`，正式�
 
 Responses使用固定AgentScope2.0.5官方模型与公开Builder；`SelectedTaskModel`通过公开Model接口按请求绑定选择、预留额度和投影出站上下文，框架原历史保留。模型协议和用量解析均使用官方依赖，不重打包或覆盖SDK类。业务ACL、授权、预算和正式写入仍在产品边界检查；任务完成处拒绝最终元数据中明确非completed的结果。`preparing:<tool>` 是展示进度，不预留执行预算、不代表调用已经执行。推理摘要由所选个人模型版本的`reasoningSummary`明确选择；不支持时返回真实失败，不隐式降级重发。
 
-恢复按真实框架断点区分未派发 PENDING、权限确认和带 external request 标记的外部执行；后者只有匹配的正式业务回执才能续接。受控 MCP 使用原生客户端握手和显式有界分页；沙箱在命令前后保存工作区，成功结果必须匹配执行后快照，未知命令不得自动重派。验证范围见[接入修复报告](verification/2026-11-14-agentscope-audit-fixes.md)。
+恢复按真实框架断点区分未派发 PENDING、权限确认和带 external request 标记的外部执行；后者只有匹配的正式业务回执才能续接。受控 MCP 使用原生客户端握手和显式有界分页；沙箱在命令前后保存工作区，成功结果必须匹配执行后快照，未知命令不得自动重派。
 
 `application/model/ModelSettings`负责owner隔离、CAS及操作回执；V39维护配置头、不可变版本和原操作结果。个人版本先注册现有模型外键，任务受理按owner选当前版本，后台工厂仅按可信lease的owner/modelId/modelVersion读取原版本。地址、模型或Key更新不改变已受理的Responses任务，个人停用不自动回退部署默认。
 
