@@ -261,35 +261,38 @@ class AgentSnapshot {
     );
   }
 
-  /// Idempotently merges messages returned in `AgentMessageAccepted` without
-  /// advancing [sequence], so subsequent monotonic SSE events still apply cleanly.
+  /// Idempotently merges messages and any created/updated task returned in
+  /// `AgentMessageAccepted` without advancing [sequence], so subsequent
+  /// monotonic SSE events still apply cleanly.
   AgentSnapshot withAcceptedMessages(Map<String, dynamic> accepted) {
     final userMsg = agentMap(accepted['userMessage']);
     final assistantMsg = agentMap(accepted['assistantMessage']);
+    final acceptedTask = agentMap(accepted['task']);
     final hasUser =
         userMsg['id'] is String && (userMsg['id'] as String).isNotEmpty;
     final hasAssistant =
         assistantMsg['id'] is String &&
         (assistantMsg['id'] as String).isNotEmpty;
-    if (!hasUser && !hasAssistant) return this;
+    final hasTask =
+        acceptedTask['id'] is String &&
+        (acceptedTask['id'] as String).isNotEmpty &&
+        acceptedTask['status'] is String &&
+        (acceptedTask['status'] as String).isNotEmpty;
+    if (!hasUser && !hasAssistant && !hasTask) return this;
     final nextMessages = messages
         .map((m) => Map<String, dynamic>.from(m))
         .toList();
     if (hasUser) {
-      final previous = nextMessages
-          .where((m) => m['id'] == userMsg['id'])
-          .firstOrNull;
-      if (userMsg['turnStatus'] == 'queued' &&
-          (previous?['turnStatus'] == 'completed' ||
-              previous?['turnStatus'] == 'failed')) {
-        userMsg['turnStatus'] = previous!['turnStatus'];
-      }
       _upsertMessage(nextMessages, userMsg);
     }
     if (hasAssistant) _upsertMessage(nextMessages, assistantMsg);
+    final nextTasks = tasks.map((t) => Map<String, dynamic>.from(t)).toList();
+    if (hasTask && !nextTasks.any((t) => t['id'] == acceptedTask['id'])) {
+      nextTasks.add(acceptedTask);
+    }
     return AgentSnapshot(
       conversation,
-      tasks,
+      nextTasks,
       sequence,
       messages: nextMessages,
       visibleRefs: visibleRefs,

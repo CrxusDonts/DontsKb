@@ -2293,8 +2293,8 @@ class AgentPersistenceAcceptanceIT {
                 .operationId(UUID.randomUUID().toString())
                 .role(ConversationMessageRole.USER)
                 .kind(ConversationMessageKind.USER_INPUT)
-                .content("改一下刚才那份")
-                .action(ConversationMessageAction.AUTO)
+                .content("第二轮追问进度")
+                .action(ConversationMessageAction.STATUS_QUERY)
                 .build());
     var clarification =
         conversations.appendMessage(
@@ -2302,8 +2302,8 @@ class AgentPersistenceAcceptanceIT {
                 .conversationId(c)
                 .ownerId(owner)
                 .role(ConversationMessageRole.ASSISTANT)
-                .kind(ConversationMessageKind.CLARIFICATION)
-                .content("请确认你要修改哪一份成果？")
+                .kind(ConversationMessageKind.STATUS_REPLY)
+                .content("前序任务已完成。")
                 .build());
 
     List<Long> sequences =

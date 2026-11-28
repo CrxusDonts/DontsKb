@@ -50,7 +50,7 @@ void main() {
     });
   }
 
-  test('operation id joins optimistic echo, SSE and late acknowledgement without regressing status', () {
+  test('operation id joins optimistic echo, SSE and late acknowledgement cleanly and merges accepted task', () {
     final pending = AgentSnapshot({'id': 'c'}, [], 0).withPendingMessage({
       'id': 'pending:op',
       'operationId': 'op',
@@ -59,28 +59,35 @@ void main() {
       '_localPending': true,
     });
     final event = pending.apply(
-      AgentEvent('c', null, 1, 'message', {
+      AgentEvent('c', 't-new', 1, 'message', {
         'message': {
           'id': 'm',
           'operationId': 'op',
           'role': 'user',
+          'kind': 'user_input',
           'content': '问题',
-          'turnStatus': 'completed',
+          'linkedTaskId': 't-new',
         },
       }),
     );
     final ack = event.withAcceptedMessages({
+      'resolution': 'task_created',
       'userMessage': {
         'id': 'm',
         'operationId': 'op',
         'role': 'user',
+        'kind': 'user_input',
         'content': '问题',
-        'turnStatus': 'queued',
+        'linkedTaskId': 't-new',
       },
+      'task': {'id': 't-new', 'conversationId': 'c', 'status': 'queued'},
+      'sequence': 5,
     });
     expect(ack.messages, hasLength(1));
-    expect(ack.messages.single['turnStatus'], 'completed');
+    expect(ack.messages.single['linkedTaskId'], 't-new');
     expect(ack.messages.single.containsKey('_localPending'), isFalse);
+    expect(ack.tasks.map((t) => t['id']), ['t-new']);
+    expect(ack.sequence, 1);
   });
 
   test('SSE decodes split UTF-8 and ignores heartbeats', () async {

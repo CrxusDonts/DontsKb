@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -26,15 +25,12 @@ import com.donts.backend.agent.application.conversation.dto.ConversationMessageC
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageKind;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageView;
 import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
-import com.donts.backend.agent.application.conversation.dto.ConversationTurn;
-import com.donts.backend.agent.application.conversation.dto.ConversationTurn.Action;
 import com.donts.backend.agent.application.conversation.dto.ConversationView;
 import com.donts.backend.agent.application.conversation.dto.MessageAcceptedView;
 import com.donts.backend.agent.application.conversation.dto.PostMessageCommand;
 import com.donts.backend.agent.application.conversation.dto.PostMessageResolution;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
-import com.donts.backend.agent.application.conversation.port.ConversationTurnModel;
 import com.donts.backend.agent.application.execution.dto.ExecutionItem;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemPage;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemStatus;
@@ -50,7 +46,6 @@ import com.donts.backend.agent.domain.task.model.DeliveryItem;
 import com.donts.backend.agent.domain.task.model.DeliveryKind;
 import com.donts.backend.agent.domain.task.model.DeliveryStatus;
 import com.donts.backend.agent.domain.task.model.OutputRef;
-import com.donts.backend.agent.domain.task.model.RequestedOutput;
 import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
 import com.donts.backend.agent.domain.task.model.TaskRef;
 import com.donts.backend.agent.domain.task.model.TaskStatus;
@@ -93,9 +88,6 @@ class ConversationMessageRoutingTest {
   /** 测试已完成任务标识一。 */
   private static final String COMPLETED_TASK_ONE = "00000000-0000-0000-0000-000000000413";
 
-  /** 测试已完成任务标识二。 */
-  private static final String COMPLETED_TASK_TWO = "00000000-0000-0000-0000-000000000414";
-
   /** 测试新创建任务标识。 */
   private static final String NEW_TASK_ID = "00000000-0000-0000-0000-000000000415";
 
@@ -111,14 +103,8 @@ class ConversationMessageRoutingTest {
   /** 测试周报文件名。 */
   private static final String WEEKLY_FILE = "周报.md";
 
-  /** 测试自然继续指令。 */
-  private static final String RESUME_PROMPT = "继续";
-
   /** 测试产物哈希一。 */
   private static final String SHA_ONE = "1".repeat(64);
-
-  /** 测试产物哈希二。 */
-  private static final String SHA_TWO = "2".repeat(64);
 
   /** 测试身份入口模拟对象。 */
   private ExecutionIdentity identity;
@@ -159,8 +145,6 @@ class ConversationMessageRoutingTest {
   /** 当前测试会话身份引用。 */
   private SessionReference session;
 
-  private final ConversationTurnModel turns = mock(ConversationTurnModel.class);
-
   @BeforeEach
   void setUp() {
     identity = mock(ExecutionIdentity.class);
@@ -184,7 +168,7 @@ class ConversationMessageRoutingTest {
     ConversationStatusResponder responder =
         new ConversationStatusResponder(conversations, executionHistory);
     ConversationMessageRouter router =
-        new ConversationMessageRouter(conversations, identity, referenceService, turns);
+        new ConversationMessageRouter(conversations, referenceService);
     service =
         new ConversationMessageService(
             identity,
@@ -196,26 +180,11 @@ class ConversationMessageRoutingTest {
             sandboxes,
             workspaceOutputs,
             immediateTransactions(),
-            router,
-            mock(
-                com.donts.backend.agent.application.conversation.port.ConversationTurnQueue.class));
-  }
-
-  private void modelTurn(Action action, String text, String target, Long revision, Integer source) {
-    var decision =
-        ConversationTurn.Decision.builder()
-            .action(action)
-            .text(text)
-            .taskId(target)
-            .goalRevision(revision)
-            .source(source)
-            .build();
-    when(turns.respond(eq(session), anyString(), any(), any(), isNull()))
-        .thenReturn(new ConversationTurn(decision, null, 1L));
+            router);
   }
 
   @Test
-  void naturalAndExplicitStatusQueryReturnStandaloneStatusReplyWithZeroSideEffects() {
+  void explicitStatusQueryReturnsStandaloneStatusReplyWithZeroSideEffects() {
     OutputRef outRef = new OutputRef(RUNNING_TASK_ID, OUTPUT_ONE, 1, SHA_ONE, "draft.md");
     DeliveryItem delivered =
         DeliveryItem.builder()
@@ -245,7 +214,6 @@ class ConversationMessageRoutingTest {
             .deliveries(List.of(delivered, remaining))
             .build();
     stubSnapshot(List.of(running));
-    modelTurn(Action.STATUS, null, RUNNING_TASK_ID, null, null);
     when(executionHistory.executionItems(OWNER_ID, RUNNING_TASK_ID, null))
         .thenReturn(
             new ExecutionItemPage(
@@ -259,51 +227,91 @@ class ConversationMessageRoutingTest {
                         .build()),
                 null));
 
-    MessageAcceptedView naturalReply =
+    MessageAcceptedView targetedReply =
         service.postMessage(
             PostMessageCommand.builder()
                 .conversationId(CONVERSATION_ID)
                 .operationId(OP_ONE)
                 .content("刚才那个任务进行得怎么样了？")
-                .action(ConversationMessageAction.AUTO)
+                .action(ConversationMessageAction.STATUS_QUERY)
+                .targetTaskId(RUNNING_TASK_ID)
                 .build());
 
-    assertThat(naturalReply.resolution()).isEqualTo(PostMessageResolution.REPLIED.getCode());
-    assertThat(naturalReply.task()).isNull();
-    assertThat(naturalReply.userMessage().linkedTaskId()).isNull();
-    assertThat(naturalReply.assistantMessage()).isNotNull();
-    assertThat(naturalReply.assistantMessage().kind())
+    assertThat(targetedReply.resolution()).isEqualTo(PostMessageResolution.REPLIED.getCode());
+    assertThat(targetedReply.task()).isNull();
+    assertThat(targetedReply.userMessage().linkedTaskId()).isNull();
+    assertThat(targetedReply.assistantMessage()).isNotNull();
+    assertThat(targetedReply.assistantMessage().kind())
         .isEqualTo(ConversationMessageKind.STATUS_REPLY.getCode());
-    assertThat(naturalReply.assistantMessage().linkedTaskId()).isNull();
-    assertThat(naturalReply.assistantMessage().content())
+    assertThat(targetedReply.assistantMessage().linkedTaskId()).isNull();
+    assertThat(targetedReply.assistantMessage().content())
         .contains("整理季度运营复盘")
         .contains("正在汇总关键指标")
         .contains("search_knowledge")
         .contains("初稿报告")
         .contains("最终结论");
-    assertThat(naturalReply.assistantMessage().references())
+    assertThat(targetedReply.assistantMessage().references())
         .contains(new TaskRef(RUNNING_TASK_ID, 1L), outRef);
 
-    MessageAcceptedView explicitReply =
+    MessageAcceptedView defaultTextReply =
         service.postMessage(
             PostMessageCommand.builder()
                 .conversationId(CONVERSATION_ID)
                 .operationId(OP_TWO)
                 .content(null)
                 .action(ConversationMessageAction.STATUS_QUERY)
-                .targetTaskId(RUNNING_TASK_ID)
                 .build());
-    assertThat(explicitReply.resolution()).isEqualTo(PostMessageResolution.REPLIED.getCode());
-    assertThat(explicitReply.task()).isNull();
-    assertThat(explicitReply.userMessage().content()).isEqualTo("查询当前进展");
-    assertThat(explicitReply.assistantMessage().kind())
+    assertThat(defaultTextReply.resolution()).isEqualTo(PostMessageResolution.REPLIED.getCode());
+    assertThat(defaultTextReply.task()).isNull();
+    assertThat(defaultTextReply.userMessage().content()).isEqualTo("查询当前进展");
+    assertThat(defaultTextReply.assistantMessage().kind())
         .isEqualTo(ConversationMessageKind.STATUS_REPLY.getCode());
 
     verifyNoInteractions(tasks, sandboxes, materials);
   }
 
   @Test
-  void resumeResumesBlockedTaskAndProtectsUnresolvedExternalAction() {
+  void autoPlainMessageDirectlyEnqueuesTaskForStreamingExecution() {
+    when(tasks.enqueue(any(EnqueueTaskCommand.class)))
+        .thenAnswer(
+            inv -> {
+              EnqueueTaskCommand cmd = inv.getArgument(0);
+              linkStoredMessageToTask(cmd.triggerMessageId(), NEW_TASK_ID);
+              return TaskView.builder()
+                  .id(NEW_TASK_ID)
+                  .conversationId(CONVERSATION_ID)
+                  .goal(cmd.goal())
+                  .goalRevision(1L)
+                  .status(TaskStatus.QUEUED.getCode())
+                  .triggerMessageId(cmd.triggerMessageId())
+                  .build();
+            });
+
+    MessageAcceptedView accepted =
+        service.postMessage(
+            PostMessageCommand.builder()
+                .conversationId(CONVERSATION_ID)
+                .operationId(OP_ONE)
+                .content("请帮我分析一下 Q4 用户留存变化")
+                .action(ConversationMessageAction.AUTO)
+                .expectedSelectionRevision(3L)
+                .build());
+
+    assertThat(accepted.resolution()).isEqualTo(PostMessageResolution.TASK_CREATED.getCode());
+    assertThat(accepted.assistantMessage()).isNull();
+    assertThat(accepted.task()).isNotNull();
+    assertThat(accepted.task().id()).isEqualTo(NEW_TASK_ID);
+    assertThat(accepted.userMessage().linkedTaskId()).isEqualTo(NEW_TASK_ID);
+
+    ArgumentCaptor<EnqueueTaskCommand> captor = ArgumentCaptor.forClass(EnqueueTaskCommand.class);
+    verify(tasks).enqueue(captor.capture());
+    assertThat(captor.getValue().goal()).isEqualTo("请帮我分析一下 Q4 用户留存变化");
+    assertThat(captor.getValue().expectedSelectionRevision()).isEqualTo(3L);
+    verify(conversations, never()).snapshot(anyString(), anyString());
+  }
+
+  @Test
+  void explicitResumeResumesBlockedTaskAndProtectsUnresolvedExternalAction() {
     TaskView blocked =
         TaskView.builder()
             .id(BLOCKED_TASK_ID)
@@ -316,7 +324,6 @@ class ConversationMessageRoutingTest {
     TaskView resumed =
         blocked.toBuilder().status(TaskStatus.QUEUED.getCode()).blocker(null).build();
     stubSnapshot(List.of(blocked));
-    modelTurn(Action.RESUME, null, BLOCKED_TASK_ID, 2L, null);
     when(tasks.findView(OWNER_ID, BLOCKED_TASK_ID)).thenReturn(Optional.of(blocked));
     when(tasks.resume(session, BLOCKED_TASK_ID, OP_ONE, 2L)).thenReturn(resumed);
 
@@ -325,18 +332,20 @@ class ConversationMessageRoutingTest {
             PostMessageCommand.builder()
                 .conversationId(CONVERSATION_ID)
                 .operationId(OP_ONE)
-                .content(RESUME_PROMPT)
-                .action(ConversationMessageAction.AUTO)
+                .content(null)
+                .action(ConversationMessageAction.RESUME)
+                .targetTaskId(BLOCKED_TASK_ID)
+                .expectedGoalRevision(2L)
                 .build());
 
     assertThat(accepted.resolution()).isEqualTo(PostMessageResolution.TASK_RESUMED.getCode());
     assertThat(accepted.assistantMessage()).isNull();
     assertThat(accepted.task()).isEqualTo(resumed);
     assertThat(accepted.userMessage().linkedTaskId()).isEqualTo(BLOCKED_TASK_ID);
+    assertThat(accepted.userMessage().content()).isEqualTo("继续执行");
     verify(tasks).resume(session, BLOCKED_TASK_ID, OP_ONE, 2L);
     verify(tasks, never()).enqueue(any());
 
-    // 若受阻任务存在结果未知的外部操作，自动“继续”仅返回核实提醒而不直接恢复。
     ProposalSummary unknownProp =
         ProposalSummary.builder()
             .id("prop-unknown")
@@ -357,8 +366,10 @@ class ConversationMessageRoutingTest {
             PostMessageCommand.builder()
                 .conversationId(CONVERSATION_ID)
                 .operationId(OP_TWO)
-                .content(RESUME_PROMPT)
-                .action(ConversationMessageAction.AUTO)
+                .content("继续")
+                .action(ConversationMessageAction.RESUME)
+                .targetTaskId(BLOCKED_TASK_ID)
+                .expectedGoalRevision(2L)
                 .build());
     assertThat(warning.resolution()).isEqualTo(PostMessageResolution.REPLIED.getCode());
     assertThat(warning.assistantMessage().kind())
@@ -368,7 +379,7 @@ class ConversationMessageRoutingTest {
   }
 
   @Test
-  void resumeWhenAlreadyRunningReportsStatusWithoutDuplicateEnqueueOrResume() {
+  void explicitResumeWhenAlreadyRunningReportsStatusWithoutDuplicateEnqueueOrResume() {
     TaskView running =
         TaskView.builder()
             .id(RUNNING_TASK_ID)
@@ -379,29 +390,14 @@ class ConversationMessageRoutingTest {
             .currentAction("正在执行脚本")
             .build();
     stubSnapshot(List.of(running));
-    modelTurn(Action.RESUME, null, RUNNING_TASK_ID, 1L, null);
     when(executionHistory.executionItems(OWNER_ID, RUNNING_TASK_ID, null))
         .thenReturn(new ExecutionItemPage(List.of(), null));
-
-    MessageAcceptedView autoResume =
-        service.postMessage(
-            PostMessageCommand.builder()
-                .conversationId(CONVERSATION_ID)
-                .operationId(OP_ONE)
-                .content(RESUME_PROMPT)
-                .action(ConversationMessageAction.AUTO)
-                .build());
-    assertThat(autoResume.resolution()).isEqualTo(PostMessageResolution.REPLIED.getCode());
-    assertThat(autoResume.assistantMessage().kind())
-        .isEqualTo(ConversationMessageKind.STATUS_REPLY.getCode());
-    assertThat(autoResume.assistantMessage().content()).contains("无需重复恢复");
-    assertThat(autoResume.task()).isEqualTo(running);
 
     MessageAcceptedView explicitResume =
         service.postMessage(
             PostMessageCommand.builder()
                 .conversationId(CONVERSATION_ID)
-                .operationId(OP_TWO)
+                .operationId(OP_ONE)
                 .content(null)
                 .action(ConversationMessageAction.RESUME)
                 .targetTaskId(RUNNING_TASK_ID)
@@ -411,11 +407,13 @@ class ConversationMessageRoutingTest {
     assertThat(explicitResume.userMessage().content()).isEqualTo("继续执行");
     assertThat(explicitResume.assistantMessage().kind())
         .isEqualTo(ConversationMessageKind.STATUS_REPLY.getCode());
+    assertThat(explicitResume.assistantMessage().content()).contains("无需重复恢复");
+    assertThat(explicitResume.task()).isEqualTo(running);
     verifyNoInteractions(tasks, sandboxes, materials);
   }
 
   @Test
-  void modificationSteersRunningTaskAndAdvancesGoalRevision() {
+  void explicitSteerSteersRunningTaskAndAdvancesGoalRevision() {
     TaskView running =
         TaskView.builder()
             .id(RUNNING_TASK_ID)
@@ -425,74 +423,36 @@ class ConversationMessageRoutingTest {
             .status(TaskStatus.RUNNING.getCode())
             .build();
     TaskView steeredV2 = running.toBuilder().goalRevision(2L).build();
-    TaskView steeredV3 = running.toBuilder().goalRevision(3L).build();
-    stubSnapshot(List.of(running));
-    String instruction = "改刚才那份，精简第二段，做成可以带走的版本";
-    var requested = List.of(new RequestedOutput(null, "md"));
-    var decision =
-        ConversationTurn.Decision.builder()
-            .action(Action.STEER)
-            .taskId(RUNNING_TASK_ID)
-            .goalRevision(1L)
-            .outputs(requested)
-            .build();
-    when(turns.respond(eq(session), eq(instruction), any(), any(), isNull()))
-        .thenReturn(new ConversationTurn(decision, null, 1L));
     when(tasks.findView(OWNER_ID, RUNNING_TASK_ID)).thenReturn(Optional.of(running));
-    when(tasks.steer(session, RUNNING_TASK_ID, OP_ONE, 1L, instruction, requested))
+    when(tasks.steer(session, RUNNING_TASK_ID, OP_ONE, 1L, "加上回滚方案", List.of()))
         .thenReturn(steeredV2);
-    when(tasks.steer(session, RUNNING_TASK_ID, OP_TWO, 2L, "加上回滚方案", List.of()))
-        .thenReturn(steeredV3);
-
-    MessageAcceptedView autoSteer =
-        service.postMessage(
-            PostMessageCommand.builder()
-                .conversationId(CONVERSATION_ID)
-                .operationId(OP_ONE)
-                .content(instruction)
-                .action(ConversationMessageAction.AUTO)
-                .build());
-    assertThat(autoSteer.resolution()).isEqualTo(PostMessageResolution.TASK_STEERED.getCode());
-    assertThat(autoSteer.assistantMessage()).isNull();
-    assertThat(autoSteer.task().goalRevision()).isEqualTo(2L);
-    assertThat(autoSteer.userMessage().linkedTaskId()).isEqualTo(RUNNING_TASK_ID);
 
     MessageAcceptedView explicitSteer =
         service.postMessage(
             PostMessageCommand.builder()
                 .conversationId(CONVERSATION_ID)
-                .operationId(OP_TWO)
+                .operationId(OP_ONE)
                 .content("加上回滚方案")
                 .action(ConversationMessageAction.STEER)
                 .targetTaskId(RUNNING_TASK_ID)
-                .expectedGoalRevision(2L)
+                .expectedGoalRevision(1L)
                 .build());
     assertThat(explicitSteer.resolution()).isEqualTo(PostMessageResolution.TASK_STEERED.getCode());
-    assertThat(explicitSteer.task().goalRevision()).isEqualTo(3L);
+    assertThat(explicitSteer.assistantMessage()).isNull();
+    assertThat(explicitSteer.task().goalRevision()).isEqualTo(2L);
+    assertThat(explicitSteer.userMessage().linkedTaskId()).isEqualTo(RUNNING_TASK_ID);
     verify(tasks, never()).enqueue(any());
   }
 
   @Test
-  void modificationOnCompletedOutputCreatesVersionedLinkedTaskWithParentAndSourceRef() {
+  void modificationWithTargetRefCreatesVersionedLinkedTaskWithParentAndRework() {
     WorkspaceOutputView output =
         publishedOutput(OUTPUT_ONE, WEEKLY_FILE, "reports/weekly.md", SHA_ONE);
-    TaskView completed =
-        TaskView.builder()
-            .id(COMPLETED_TASK_ONE)
-            .conversationId(CONVERSATION_ID)
-            .goal("生成项目周报")
-            .goalRevision(1L)
-            .status(TaskStatus.COMPLETED.getCode())
-            .workspaceOutputs(List.of(output))
-            .build();
-    stubSnapshot(List.of(completed));
-    modelTurn(Action.REVISE, "沿用周报原版计算风险。", null, null, 1);
-
-    OutputRef expectedRef =
+    OutputRef targetRef =
         new OutputRef(COMPLETED_TASK_ONE, OUTPUT_ONE, 1, SHA_ONE, "reports/weekly.md");
     WorkRefSummary verifiedSummary =
         WorkRefSummary.builder()
-            .ref(expectedRef)
+            .ref(targetRef)
             .title(WEEKLY_FILE)
             .versionLabel("v1")
             .status(WorkspaceOutputs.ROLE_OUTPUT)
@@ -500,19 +460,20 @@ class ConversationMessageRoutingTest {
             .goalRevision(1L)
             .touchedAt(Instant.EPOCH)
             .build();
-    when(referenceService.verifyAndSummarize(OWNER_ID, CONVERSATION_ID, expectedRef))
+    when(referenceService.verifyAndSummarize(OWNER_ID, CONVERSATION_ID, targetRef))
         .thenReturn(verifiedSummary);
-    when(workspaceOutputs.findByRef(OWNER_ID, expectedRef)).thenReturn(Optional.of(output));
+    when(workspaceOutputs.findByRef(OWNER_ID, targetRef)).thenReturn(Optional.of(output));
 
     TaskView createdTask =
         TaskView.builder()
             .id(NEW_TASK_ID)
             .conversationId(CONVERSATION_ID)
-            .goal("基于既有版本《周报.md》 v1继续修改：改刚才那份，加上风险清单")
+            .goal("基于既有版本《周报.md》 v1继续修改：加上风险清单")
             .goalRevision(1L)
             .status(TaskStatus.QUEUED.getCode())
             .parentTaskId(COMPLETED_TASK_ONE)
             .sourceRef(verifiedSummary)
+            .reworkOfTaskId(COMPLETED_TASK_ONE)
             .build();
     when(tasks.enqueue(any(EnqueueTaskCommand.class))).thenReturn(createdTask);
 
@@ -521,8 +482,10 @@ class ConversationMessageRoutingTest {
             PostMessageCommand.builder()
                 .conversationId(CONVERSATION_ID)
                 .operationId(OP_ONE)
-                .content("改刚才那份，加上风险清单")
+                .content("加上风险清单")
                 .action(ConversationMessageAction.AUTO)
+                .targetRef(targetRef)
+                .rework(true)
                 .build());
 
     assertThat(accepted.resolution()).isEqualTo(PostMessageResolution.TASK_CREATED.getCode());
@@ -537,56 +500,9 @@ class ConversationMessageRoutingTest {
     assertThat(cmd.parentTaskId()).isEqualTo(COMPLETED_TASK_ONE);
     assertThat(cmd.sourceRef()).isEqualTo(verifiedSummary);
     assertThat(cmd.triggerMessageId()).isEqualTo(accepted.userMessage().id());
-    assertThat(cmd.goal()).contains(WEEKLY_FILE).contains("v1").contains("改刚才那份，加上风险清单");
-    assertThat(cmd.reworkOfTaskId()).isNull();
+    assertThat(cmd.goal()).contains(WEEKLY_FILE).contains("v1").contains("加上风险清单");
+    assertThat(cmd.reworkOfTaskId()).isEqualTo(COMPLETED_TASK_ONE);
     verify(referenceService).recordAll(OWNER_ID, CONVERSATION_ID, List.of(verifiedSummary));
-  }
-
-  @Test
-  void ambiguousModificationTargetEmitsSingleClarificationWithoutMutatingTasks() {
-    TaskView completedOne =
-        TaskView.builder()
-            .id(COMPLETED_TASK_ONE)
-            .conversationId(CONVERSATION_ID)
-            .goal("写年度总结")
-            .goalRevision(1L)
-            .status(TaskStatus.COMPLETED.getCode())
-            .workspaceOutputs(
-                List.of(publishedOutput("out-a", "年度总结.md", "reports/annual.md", SHA_ONE)))
-            .build();
-    TaskView completedTwo =
-        TaskView.builder()
-            .id(COMPLETED_TASK_TWO)
-            .conversationId(CONVERSATION_ID)
-            .goal("写季度复盘")
-            .goalRevision(1L)
-            .status(TaskStatus.COMPLETED.getCode())
-            .workspaceOutputs(
-                List.of(publishedOutput("out-b", "季度复盘.md", "reports/quarter.md", SHA_TWO)))
-            .build();
-    stubSnapshot(List.of(completedOne, completedTwo));
-    modelTurn(Action.CLARIFY, "要修改年度总结.md还是季度复盘.md？", null, null, null);
-
-    MessageAcceptedView clarification =
-        service.postMessage(
-            PostMessageCommand.builder()
-                .conversationId(CONVERSATION_ID)
-                .operationId(OP_ONE)
-                .content("改刚才那份，调整下小标题")
-                .action(ConversationMessageAction.AUTO)
-                .build());
-
-    assertThat(clarification.resolution())
-        .isEqualTo(PostMessageResolution.CLARIFICATION_NEEDED.getCode());
-    assertThat(clarification.task()).isNull();
-    assertThat(clarification.userMessage().linkedTaskId()).isNull();
-    assertThat(clarification.assistantMessage()).isNotNull();
-    assertThat(clarification.assistantMessage().kind())
-        .isEqualTo(ConversationMessageKind.CLARIFICATION.getCode());
-    assertThat(clarification.assistantMessage().linkedTaskId()).isNull();
-    assertThat(clarification.assistantMessage().content()).contains("年度总结.md").contains("季度复盘.md");
-    assertThat(clarification.assistantMessage().references()).hasSize(2);
-    verifyNoInteractions(tasks, sandboxes, materials);
   }
 
   @Test
@@ -600,7 +516,6 @@ class ConversationMessageRoutingTest {
             .status(TaskStatus.RUNNING.getCode())
             .build();
     stubSnapshot(List.of(running));
-    modelTurn(Action.STATUS, null, RUNNING_TASK_ID, null, null);
     when(executionHistory.executionItems(OWNER_ID, RUNNING_TASK_ID, null))
         .thenReturn(new ExecutionItemPage(List.of(), null));
 
@@ -609,7 +524,7 @@ class ConversationMessageRoutingTest {
             .conversationId(CONVERSATION_ID)
             .operationId(OP_ONE)
             .content("到哪了")
-            .action(ConversationMessageAction.AUTO)
+            .action(ConversationMessageAction.STATUS_QUERY)
             .build();
 
     MessageAcceptedView first = service.postMessage(statusQuery);
@@ -619,11 +534,9 @@ class ConversationMessageRoutingTest {
     assertThat(replayed.userMessage()).isEqualTo(first.userMessage());
     assertThat(replayed.assistantMessage()).isEqualTo(first.assistantMessage());
     assertThat(replayed.task()).isNull();
-    // 首次写入 1 条用户消息 + 1 条助手消息；重放不得再写入或查询执行历史。
     verify(conversations, times(2)).appendMessage(any());
     verify(executionHistory, times(1)).executionItems(OWNER_ID, RUNNING_TASK_ID, null);
 
-    // 同一 operationId 提交不同正文会产生不同指纹，必须按 OPERATION_CONFLICT 拒绝且零副作用。
     PostMessageCommand conflicting = statusQuery.toBuilder().content("帮我新建一篇测试文章").build();
     assertThatThrownBy(() -> service.postMessage(conflicting))
         .isInstanceOfSatisfying(
@@ -631,13 +544,12 @@ class ConversationMessageRoutingTest {
             error -> assertThat(error.getCode()).isEqualTo(ErrorCode.OPERATION_CONFLICT));
     verify(conversations, times(2)).appendMessage(any());
 
-    // 同样校验任务创建路径的幂等重放：再次提交同 operationId 返回原任务且不重复入队。
     PostMessageCommand createCmd =
         PostMessageCommand.builder()
             .conversationId(CONVERSATION_ID)
             .operationId(OP_TWO)
             .content("撰写发布说明")
-            .action(ConversationMessageAction.NEW_TASK)
+            .action(ConversationMessageAction.AUTO)
             .build();
     when(tasks.enqueue(any(EnqueueTaskCommand.class)))
         .thenAnswer(
@@ -673,55 +585,6 @@ class ConversationMessageRoutingTest {
     assertThat(createdReplay.userMessage().id()).isEqualTo(createdFirst.userMessage().id());
     verify(tasks, times(1)).enqueue(any());
     verify(sandboxes, times(1)).validate(eq(OWNER_ID), any());
-  }
-
-  @Test
-  void contextualQuestionCanFinishInOneTurnWithoutSchedulingWork() {
-    TaskView past =
-        TaskView.builder()
-            .id(COMPLETED_TASK_ONE)
-            .conversationId(CONVERSATION_ID)
-            .goal("做一份报告")
-            .goalRevision(1L)
-            .status(TaskStatus.COMPLETED.getCode())
-            .build();
-    stubSnapshot(List.of(past));
-    modelTurn(Action.ANSWER, "表格第二列的单位是元。", null, null, null);
-    PostMessageCommand req =
-        PostMessageCommand.builder()
-            .operationId(OP_ONE)
-            .conversationId(CONVERSATION_ID)
-            .content("第二列的单位是什么？")
-            .build();
-    var result = service.postMessage(req);
-    assertThat(result.assistantMessage().kind()).isEqualTo("answer");
-    assertThat(service.postMessage(req).assistantMessage().id())
-        .isEqualTo(result.assistantMessage().id());
-    verify(turns, times(1)).respond(eq(session), anyString(), any(), any(), isNull());
-    verifyNoInteractions(tasks, sandboxes, materials);
-  }
-
-  @Test
-  void modelCannotSteerAnUnknownOrSupersededTask() {
-    TaskView active =
-        TaskView.builder()
-            .id(RUNNING_TASK_ID)
-            .goal("整理资料")
-            .goalRevision(2L)
-            .status(TaskStatus.RUNNING.getCode())
-            .build();
-    stubSnapshot(List.of(active));
-    var req =
-        PostMessageCommand.builder()
-            .operationId(OP_ONE)
-            .conversationId(CONVERSATION_ID)
-            .content("从清单中略掉最后一份")
-            .build();
-    modelTurn(Action.STEER, null, RUNNING_TASK_ID, 1L, null);
-    assertThatThrownBy(() -> service.postMessage(req)).isInstanceOf(BusinessException.class);
-    modelTurn(Action.STEER, null, BLOCKED_TASK_ID, 2L, null);
-    assertThatThrownBy(() -> service.postMessage(req)).isInstanceOf(BusinessException.class);
-    verifyNoInteractions(tasks, sandboxes, materials);
   }
 
   private void wireConversationStoreMemory() {

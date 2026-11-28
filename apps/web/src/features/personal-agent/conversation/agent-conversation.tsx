@@ -1278,40 +1278,13 @@ function AgentConversationContent({
                     )}
                   </div>
                 ) : entry.kind === 'message' ? (
-                  <div key={`msg:${entry.id}`}>
-                    <StandaloneMessageRow
-                      message={entry.message}
-                      referencesByKey={referencesByKey}
-                      isLatest={entryIndex === timelineEntries.length - 1}
-                      onOpenWorkRef={handleOpenWorkRef}
-                      onSelectTargetRef={(ref, meta) => handleSelectTargetRef(ref, meta, false)}
-                    />
-                    {entry.message.role === 'user' &&
-                      'turnStatus' in entry.message &&
-                      entry.message.turnStatus === 'queued' &&
-                      (hasActiveRunningTask ? (
-                        <div role="status" className="-mt-3 mb-4 flex justify-end">
-                          <span title="等待当前任务完成后继续" className="inline-flex items-center text-kb-fg-faint">
-                            <Clock aria-hidden className="size-3.5" />
-                            <span className="sr-only">等待处理</span>
-                          </span>
-                        </div>
-                      ) : !timelineEntries
-                          .slice(entryIndex + 1)
-                          .some(
-                            next =>
-                              next.kind === 'task' || (next.kind === 'message' && next.message.role === 'assistant'),
-                          ) ? (
-                        <AgentPresenceSpark className="-mt-1 mb-4" />
-                      ) : null)}
-                    {entry.message.role === 'user' &&
-                      'turnStatus' in entry.message &&
-                      entry.message.turnStatus === 'failed' && (
-                        <p role="status" className="-mt-4 mb-4 text-right text-xs text-kb-warning">
-                          处理失败，请重新发送。
-                        </p>
-                      )}
-                  </div>
+                  <StandaloneMessageRow
+                    key={`msg:${entry.id}`}
+                    message={entry.message}
+                    referencesByKey={referencesByKey}
+                    isLatest={entryIndex === timelineEntries.length - 1}
+                    onOpenWorkRef={handleOpenWorkRef}
+                  />
                 ) : (
                   <TaskRow
                     key={entry.task.id}

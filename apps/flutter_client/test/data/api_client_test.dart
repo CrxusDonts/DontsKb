@@ -3,35 +3,6 @@ import 'package:dontskb_client/data/api_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('agent async message sets Prefer and accepts 202', () async {
-    final dio = Dio();
-    dio.interceptors.add(
-      InterceptorsWrapper(
-        onRequest: (options, handler) {
-          expect(options.headers['Prefer'], 'respond-async');
-          handler.resolve(
-            Response(
-              requestOptions: options,
-              statusCode: 202,
-              data: {
-                'code': 'success',
-                'data': {'resolution': 'queued'},
-              },
-            ),
-          );
-        },
-      ),
-    );
-    final api = ApiClient(origin: Uri.parse('https://kb.invalid'), dio: dio);
-    expect(
-      await api.postAgentMessage(
-        '/api/v1/agent/conversations/c/messages',
-        data: {'content': '问题'},
-      ),
-      {'resolution': 'queued'},
-    );
-  });
-
   test('sends a bearer only to the configured API and unwraps data', () async {
     final dio = Dio();
     dio.interceptors.add(

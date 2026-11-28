@@ -255,21 +255,6 @@ public class TaskModelSelections implements SessionModelAdmission {
     return model;
   }
 
-  /** 重新校验已冻结首轮模型的归属和启用状态。 */
-  @Transactional
-  public ModelView boundModelForSession(
-      com.donts.backend.identity.api.ExecutionIdentity.SessionReference session,
-      String conversation,
-      ModelSelection selection) {
-    if (!store.lock(session.ownerId(), conversation)) {
-      throw new BusinessException(ErrorCode.NOT_FOUND);
-    }
-    if (!identity.isActive(session)) {
-      throw new BusinessException(ErrorCode.UNAUTHENTICATED);
-    }
-    return profiles.resolveForDispatch(session.ownerId(), selection);
-  }
-
   /** 恢复任务时重新校验设备及已保存的选择。 */
   @Transactional
   public ModelView existingBindingForSession(

@@ -10,6 +10,7 @@ import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
+import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
@@ -54,14 +55,19 @@ public class AgentEventsController {
   private final Semaphore observers = new Semaphore(64);
 
   @GetMapping(value = "/{id}/events", produces = "text/event-stream")
-  public SseEmitter events(@PathVariable String id, @RequestParam(defaultValue = "0") long after) {
+  public SseEmitter events(
+      @PathVariable String id,
+      @RequestParam(defaultValue = "0") long after,
+      HttpServletResponse response) {
     SessionReference session = identity.capture();
     // 1. 在提交流响应前检查归属及过期/未来游标，错误继续使用 ApiResponse。
     tasks.events(session.ownerId(), id, after);
-    // 2. 获得观察容量后才创建有界连接；关闭连接仅结束观察，不取消任务。
+    // 2. 获得观察容量后才创建有界连接并禁用代理缓冲；关闭连接仅结束观察，不取消任务。
     if (!observers.tryAcquire()) {
       throw new BusinessException(ErrorCode.RATE_LIMITED);
     }
+    response.setHeader("Cache-Control", "no-cache, no-transform");
+    response.setHeader("X-Accel-Buffering", "no");
     SseEmitter emitter = new SseEmitter(25000L);
     AtomicBoolean open = new AtomicBoolean(true);
     Subscription subscription = signal.register(id);
@@ -89,6 +95,7 @@ public class AgentEventsController {
     // 1. 每轮按事件序号续读并重新验证会话，连接窗口保持 24 秒，不延长任务租约。
     long cursor = after;
     long deadline = System.nanoTime() + 24_000_000_000L;
+    boolean flushed = false;
     try (subscription) {
       while (open.get() && System.nanoTime() < deadline) {
         if (!identity.isActive(session)) {
@@ -103,19 +110,22 @@ public class AgentEventsController {
           message.data(payload);
           emitter.send(message);
           cursor = event.sequence();
+          flushed = true;
         }
         if (events.size() < 200) {
           long remaining = deadline - System.nanoTime();
           if (remaining <= 0) {
             break;
           }
+          // 首次建连且暂无积压事件时立即发出保活帧，确保响应头与首包穿透网关和浏览器缓冲。
+          if (!flushed && open.get()) {
+            sendHeartbeat(emitter, cursor);
+            flushed = true;
+          }
           Duration wait = Duration.ofNanos(Math.min(15_000_000_000L, remaining));
           boolean notified = subscription.await(wait);
           if (!notified && open.get() && System.nanoTime() < deadline) {
-            SseEventBuilder heartbeat = SseEmitter.event().name(SSE_HEARTBEAT);
-            String payload = JsonUtils.toJson(Map.of("sequence", cursor));
-            heartbeat.data(payload);
-            emitter.send(heartbeat);
+            sendHeartbeat(emitter, cursor);
           }
         }
       }
@@ -140,5 +150,12 @@ public class AgentEventsController {
       // 3. 正常、断线、会话撤销或发送失败均归还观察容量。
       observers.release();
     }
+  }
+
+  private static void sendHeartbeat(SseEmitter emitter, long cursor) throws IOException {
+    SseEventBuilder heartbeat = SseEmitter.event().name(SSE_HEARTBEAT);
+    String payload = JsonUtils.toJson(Map.of("sequence", cursor));
+    heartbeat.data(payload);
+    emitter.send(heartbeat);
   }
 }

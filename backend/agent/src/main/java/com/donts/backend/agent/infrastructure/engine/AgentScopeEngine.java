@@ -459,11 +459,6 @@ public class AgentScopeEngine implements AgentEngine {
     }
     addRequestedFiles(input, runInput.deliveryRequirements());
     addRequestedDraft(input, snapshot.documentDraft());
-    if (runInput.initialApproach() != null) {
-      Msg approach =
-          Msg.builder().role(MsgRole.ASSISTANT).textContent(runInput.initialApproach()).build();
-      input.add(approach);
-    }
     Msg goal = Msg.builder().role(MsgRole.USER).textContent(runInput.goal()).build();
     input.add(goal);
     return input;

@@ -554,11 +554,7 @@ class AgentController extends ChangeNotifier {
     try {
       final path =
           '/api/v1/agent/conversations/${Uri.encodeComponent(conversationId)}/messages';
-      final accepted = agentMap(
-        body['action'] == 'auto'
-            ? await api.postAgentMessage(path, data: body)
-            : await api.post(path, data: body),
-      );
+      final accepted = agentMap(await api.post(path, data: body));
       unawaited(_removeStored(conversationId, owner, '${body['operationId']}'));
       _pendingSubmissions.remove(fingerprint);
       if (_pendingSubmissionKey == fingerprint) {

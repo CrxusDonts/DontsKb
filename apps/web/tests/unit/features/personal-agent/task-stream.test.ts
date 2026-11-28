@@ -3,6 +3,7 @@ import {
   applyTaskEvent,
   mergeMessageReceipt,
   parseTaskEvents,
+  type PersonalTask,
   retainActivity,
   type TaskEvent,
   TaskResyncRequired,
@@ -540,30 +541,48 @@ it('accepts schemaVersion=2 standalone conversation message events with null tas
   }).rejects.toThrow(TaskResyncRequired);
 });
 
-it.each(['completed', 'failed'] as const)('does not overwrite %s user state with a late queued receipt', status => {
-  const message = {
+it('merges task_created receipt with linked user message without advancing sequence', () => {
+  const userMessage = {
     id: 'm',
     conversationId: 'c',
     role: 'user' as const,
     kind: 'user_input' as const,
     content: '消息',
+    linkedTaskId: 't-new',
     references: [],
     createdAt: '2026-01-01T00:00:00Z',
     operationId: 'op',
-    turnStatus: status,
   };
+  const task = {
+    id: 't-new',
+    conversationId: 'c',
+    goal: '消息',
+    goalRevision: 1,
+    status: 'queued',
+    modelId: 'm-1',
+    modelRequests: 0,
+    activeMillis: 0,
+    toolCalls: 0,
+    materials: [],
+    proposals: [],
+    deliveries: [],
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+  } as unknown as PersonalTask;
   const snapshot = {
     conversation: { id: 'c' },
     sequence: 4,
-    messages: [message],
+    messages: [{ ...userMessage, linkedTaskId: null }],
     tasks: [],
   } as unknown as TaskSnapshot;
   const receipt = {
-    resolution: 'queued',
-    sequence: 2,
-    userMessage: { ...message, turnStatus: 'queued' },
+    resolution: 'task_created',
+    sequence: 6,
+    userMessage,
+    task,
   } as unknown as Parameters<typeof mergeMessageReceipt>[1];
   const merged = mergeMessageReceipt(snapshot, receipt);
-  expect((merged.messages?.[0] as typeof message).turnStatus).toBe(status);
+  expect(merged.messages?.[0]?.linkedTaskId).toBe('t-new');
+  expect(merged.tasks.map(item => item.id)).toEqual(['t-new']);
   expect(merged.sequence).toBe(4);
 });

@@ -29,15 +29,11 @@ McpGateway保留原公开签名，目录和部署契约由CatalogProbes处理，
 ## 统一任务入口
 
 任务模型统一使用 `TaskKind.AGENT`（`kind = "agent"`）；历史停用的 `agent_completion_checks_history` 表、旧 `requested_kind` / `rubric` 列以及创建任务请求里的 `kind` 字段已随 2026-11-22 V1 基线归并与 OpenAPI 清理一并移除。创建任务接口不再接受 `kind`（显式传入未知字段由 Jackson 严格校验返回 400）。
-普通 `auto` 消息可带 `Prefer: respond-async`：服务端先在事务内保存用户消息与待处理首轮，返回 HTTP 202、`resolution=queued`、消息和事件序号。客户端按 `operationId` 对账，并通过快照和原有消息 SSE 接收后续结果；显式动作仍走同步入口。同一会话首轮按受理序号处理，服务器重启后到期租约可恢复；受理时冻结首轮使用的模型版本与生成选项；处理时校验设备身份、模型归属及启用状态，后续切换会话模型不改变已受理首轮。失败通过助手消息可见，生成后台任务时沿现有任务准入使用当时会话选择。重复操作的请求指纹不一致会冲突。
+`POST /api/v1/agent/conversations/{id}/messages` 为唯一对话与任务受理入口：常规 `auto` 与 `new_task` 消息直接经 `ConversationMessageRouter`、`ConversationMessageService` 在同一数据库事务内写入用户消息并调用 `TaskStore.enqueue` 原子入队（返回 HTTP 200、`resolution = task_created`），同时唤醒 `AgentWorker` 交由 `AgentScopeEngine` 直接执行与增量流式推送（`message_delta` / `thinking_delta`），不再经过阻断式首轮模型路由或 `agent_conversation_turn_queue`；显式 `status_query` 零副作用返回 `status_reply`；显式 `steer` 与 `resume` 在核验目标任务与修订后原子提交。重复操作的请求指纹不一致返回 `operation_conflict`。SSE 端点 `/api/v1/agent/conversations/{id}/events` 显式输出 `Cache-Control: no-cache, no-transform` 与 `X-Accel-Buffering: no`，并在无积压事件时立即写入初始 `heartbeat` 帧，避免经过网关或缓冲层时首包卡顿。
 
-显式 `contextRefs` 中的产物引用在受理时核对账号、会话与精确版本，并随任务冻结。首轮模型请求附上受支持的图片或有界文本摘录。HTML 摘录包含可读正文。读取历史图片与沙箱截图时，Gemini 适配层保留工具回执顺序，并用原生图片字段提交图像。任务按需启动沙箱时，复用输入附件投影把对应原文件放入 `inputs/files/`，路径在 `inputs/manifest.json` 中登记。工作台显示每份文件的当前版本，更新内容会追加可回读的版本记录。V9 从现存元数据登记迁移时仍可定位的文件版本。
+显式 `contextRefs` 中的产物引用在受理时核对账号、会话与精确版本，并随任务冻结。模型请求附上受支持的图片或有界文本摘录。HTML 摘录包含可读正文。读取历史图片与沙箱截图时，Gemini 适配层保留工具回执顺序，并用原生图片字段提交图像。任务按需启动沙箱时，复用输入附件投影把对应原文件放入 `inputs/files/`，路径在 `inputs/manifest.json` 中登记。工作台显示每份文件的当前版本，更新内容会追加可回读的版本记录。V9 从现存元数据登记迁移时仍可定位的文件版本。
 
 客户端提交 `documentDraft` 可请求新建文章草稿，或为所选文章及修订准备插入草稿。服务端在入队时登记对应交付项；插入任务的文档候选只适用于该文章和修订，并保留原文与标题。生成的候选仍通过文章审批确认。目标文章在发送前已变化时返回 `document_revision_conflict`。
-
-会话收到普通 `auto` 文本时，由当前会话模型结合最近消息、任务修订和可修改的交付物完成首轮。纯进度问题读取指定任务的实时状态；普通问题可以直接写入独立 `answer`。运行控制动作校验目标和修订。需要新任务时，执行器收到用户原文和首轮形成的工作建议。混合请求可以同时返回进度答复和关联任务。会话首轮的模型与耗时记入用户消息的 `usage`，原任务的执行预算独立计算。显式 `status_query` 直接读取快照。选中材料或明确的新建操作直接进入任务执行路径。
-
-首轮模型只提交结构化建议。`ConversationMessageRouter` 核实任务归属、修订和可选交付物，形成类型化路由计划。`ConversationMessageService` 消费计划，在同一事务写入消息和任务变更。
 
 权威工具目录包括 `DocumentReadTools` 提供的 `get_document_capabilities` 和 `read_document_blocks`、独立的块源码与作品工具、由 `ToolDispatcher` 注册的六个文档候选工具，以及固定的知识搜索、收集、服务连接、沙箱和联网工具。
 `search_knowledge`、`read_document`、`read_document_blocks`、`read_block_source`、

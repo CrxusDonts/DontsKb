@@ -394,9 +394,6 @@ class SyntheticModel(BaseHTTPRequestHandler):
             self.server.model_settings_request(self.headers.get('Authorization'), payload)
         self.sequence = 0
         payload = self.task_payload(payload)
-        from scripts.acceptance.agent.conversation_turn import respond as conversation_response
-        if conversation_response(self, payload):
-            return
         from scripts.acceptance.agent.streaming import model as streaming_model
         if streaming_model(self, payload):
             return
@@ -588,23 +585,12 @@ class AgentRuntime(ClientRuntime):
         })
         assert replay['resolution'] == 'replied' and replay.get('task') is None
         assert replay['assistantMessage']['id'] == explicit['assistantMessage']['id']
-        natural = self.post_message(token, conversation, {
-            'operationId': str(uuid.uuid4()),
-            'content': '到哪了',
-        })
-        assert natural['resolution'] == 'replied'
-        assert natural.get('task') is None
-        assert natural.get('assistantMessage') is not None
-        assert natural['assistantMessage']['kind'] == 'status_reply'
-        assert natural['assistantMessage'].get('linkedTaskId') is None
-        assert natural['assistantMessage']['content']
-        assert natural['sequence'] > explicit['sequence']
         after = self.snapshot(token, conversation)
         assert len(after['tasks']) == before_tasks
-        assert after['sequence'] == natural['sequence']
+        assert after['sequence'] == explicit['sequence']
         assert isinstance(after.get('messages'), list) and isinstance(after.get('references'), list)
         message_ids = {m['id'] for m in after['messages'] if m['kind'] == 'status_reply'}
-        assert {explicit['assistantMessage']['id'], natural['assistantMessage']['id']} <= message_ids
+        assert explicit['assistantMessage']['id'] in message_ids
         references = self.call('GET', f'/api/v1/agent/conversations/{conversation}/references', token)
         assert isinstance(references, list)
         request = urllib.request.Request(
@@ -618,12 +604,12 @@ class AgentRuntime(ClientRuntime):
                     if 'kind' not in event:
                         continue
                     events.append(event)
-                    if event['sequence'] >= natural['sequence']:
+                    if event['sequence'] >= explicit['sequence']:
                         break
         assert events
         assert all(event['schemaVersion'] == 2 and event['kind'] == 'message' and event.get('taskId') is None for event in events)
-        assert [event['sequence'] for event in events] == list(range(before_sequence + 1, natural['sequence'] + 1))
-        checks.append('agent v2 standalone status_query and natural "到哪了": replied without task, linkedTaskId=None, monotonic sequence, SSE schemaVersion=2 message events with taskId=None')
+        assert [event['sequence'] for event in events] == list(range(before_sequence + 1, explicit['sequence'] + 1))
+        checks.append('agent v2 standalone status_query: replied without task, linkedTaskId=None, monotonic sequence, SSE schemaVersion=2 message events with taskId=None')
 
     def task(self, token, conversation, task, state, timeout=30):
         def read():
@@ -920,16 +906,6 @@ class AgentRuntime(ClientRuntime):
             self.call('GET', f'/api/v1/agent/conversations/{conversation}/events?after=0', status=401)
             self.post_message(token, conversation, {'operationId': str(uuid.uuid4()), 'content': ' ', 'ownerId': 'forged'}, 400)
             self.exercise_unified_agent(token, checks)
-            if self.scenario in ('all', 'conversation'):
-                from scripts.acceptance.agent.conversation_turn import exercise as exercise_conversation
-                conversation_fixture = exercise_conversation(self, token)
-                checks.append('public API: semantic status, standalone answer, idempotent replay, mixed action, worker handoff, required files, selected article revision')
-            if self.scenario == 'conversation':
-                if browser:
-                    self.rich_browser(web_origin, web_port, conversation_fixture)
-                    checks.append('real Chromium: send a follow-up, render standalone answer and restore it after reload')
-                (self.directory / 'report.json').write_text(json.dumps({'checks': checks, 'syntheticModel': True}, ensure_ascii=False, indent=2))
-                return
             from scripts.acceptance.agent.streaming import exercise as exercise_streaming
             exercise_streaming(self, token, checks, model)
             from scripts.acceptance.agent.rich_content import exercise as exercise_rich

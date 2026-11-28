@@ -51,12 +51,10 @@ class _GoalEntry extends _StreamEntry {
     this.pending = false,
     this.failed = false,
     this.waiting = false,
-    this.failedDuringTurn = false,
   });
   final bool pending;
   final bool failed;
   final bool waiting;
-  final bool failedDuringTurn;
   final String text;
   final String? taskId;
   final Map<String, dynamic>? sourceRef;
@@ -69,13 +67,11 @@ class _AssistantEntry extends _StreamEntry {
     this.text, {
     required this.isStreaming,
     this.isProcessNote = false,
-    this.messageKind,
     this.references = const [],
   });
   final String text;
   final bool isStreaming;
   final bool isProcessNote;
-  final String? messageKind;
   final List<Map<String, dynamic>> references;
 }
 
@@ -109,7 +105,6 @@ class AgentMessageStream extends StatefulWidget {
     this.controller,
     this.compact = false,
     this.onOpenWorkRef,
-    this.onSelectTargetRef,
   });
 
   final AgentSnapshot snapshot;
@@ -118,12 +113,6 @@ class AgentMessageStream extends StatefulWidget {
   final AgentMessageStreamController? controller;
   final bool compact;
   final ValueChanged<Map<String, dynamic>>? onOpenWorkRef;
-  final void Function(
-    Map<String, dynamic> ref,
-    String title,
-    String? versionLabel,
-  )?
-  onSelectTargetRef;
 
   @override
   State<AgentMessageStream> createState() => _AgentMessageStreamState();
@@ -357,14 +346,9 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
         final msgId = '${message['id'] ?? item.index}';
         final content = '${message['content'] ?? ''}';
         if (message['role'] == 'user') {
-          final isFailed =
-              message['_localFailed'] == true ||
-              message['turnStatus'] == 'failed';
+          final isFailed = message['_localFailed'] == true;
           final isWaiting = message['_localQueued'] == true;
-          final isPending =
-              message['_localPending'] == true ||
-              message['turnStatus'] == 'queued' ||
-              isFailed;
+          final isPending = message['_localPending'] == true || isFailed;
           entries.add(
             _GoalEntry(
               'cmsg:$msgId',
@@ -372,7 +356,6 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
               pending: isPending,
               failed: isFailed,
               waiting: isWaiting,
-              failedDuringTurn: message['turnStatus'] == 'failed',
             ),
           );
         } else {
@@ -381,7 +364,6 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
               'cmsg:$msgId',
               content,
               isStreaming: false,
-              messageKind: message['kind'] as String?,
               references: agentList(message['references']),
             ),
           );
@@ -707,7 +689,6 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
         :final pending,
         :final failed,
         :final waiting,
-        :final failedDuringTurn,
       ) =>
         Padding(
           padding: const EdgeInsets.only(top: 12, bottom: 10),
@@ -725,7 +706,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
                       Padding(
                         padding: const EdgeInsets.only(bottom: 4),
                         child: Text(
-                          failedDuringTurn ? '处理失败' : '发送失败',
+                          '发送失败',
                           style: kb.uiTextStyle(fontSize: 11, color: kb.danger),
                         ),
                       ),
@@ -794,7 +775,6 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
         :final text,
         :final isStreaming,
         :final isProcessNote,
-        :final messageKind,
         :final references,
       ) =>
         Padding(
@@ -838,22 +818,11 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
                               Builder(
                                 builder: (context) {
                                   final info = _describeWorkRef(ref);
-                                  final isClarification =
-                                      messageKind == 'clarification';
                                   return _MessageWorkRefPill(
                                     ref: ref,
                                     title: info.title,
                                     versionLabel: info.versionLabel,
-                                    emphasizeSelection: isClarification,
-                                    onTap:
-                                        isClarification &&
-                                            widget.onSelectTargetRef != null
-                                        ? () => widget.onSelectTargetRef!(
-                                            ref,
-                                            info.title,
-                                            info.versionLabel,
-                                          )
-                                        : widget.onOpenWorkRef == null
+                                    onTap: widget.onOpenWorkRef == null
                                         ? null
                                         : () => widget.onOpenWorkRef!(ref),
                                   );
@@ -1101,14 +1070,12 @@ class _MessageWorkRefPill extends StatefulWidget {
     required this.ref,
     required this.title,
     this.versionLabel,
-    this.emphasizeSelection = false,
     this.onTap,
   });
 
   final Map<String, dynamic> ref;
   final String title;
   final String? versionLabel;
-  final bool emphasizeSelection;
   final VoidCallback? onTap;
 
   @override
@@ -1131,14 +1098,10 @@ class _MessageWorkRefPillState extends State<_MessageWorkRefPill> {
       _ => LucideIcons.link2,
     };
     final version = widget.versionLabel?.trim() ?? '';
-    final label = widget.emphasizeSelection
-        ? '修改《${widget.title}》$version'
-        : '《${widget.title}》$version';
+    final label = '《${widget.title}》$version';
     final interactive = widget.onTap != null;
-    final bg = widget.emphasizeSelection
-        ? (_hovered ? kb.accentSoft : kb.accentSoft.withValues(alpha: 0.85))
-        : (_hovered ? kb.subtle : kb.surface);
-    final fg = widget.emphasizeSelection ? kb.accentFg : kb.fg;
+    final bg = _hovered ? kb.subtle : kb.surface;
+    final fg = kb.fg;
 
     final chip = Container(
       constraints: const BoxConstraints(maxWidth: 280),
@@ -1146,16 +1109,12 @@ class _MessageWorkRefPillState extends State<_MessageWorkRefPill> {
       decoration: BoxDecoration(
         color: bg,
         borderRadius: kb.borderRadiusControl,
-        boxShadow: widget.emphasizeSelection ? null : kb.shadowCard,
+        boxShadow: kb.shadowCard,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Icon(
-            icon,
-            size: 12.5,
-            color: widget.emphasizeSelection ? kb.accent : kb.fgMuted,
-          ),
+          Icon(icon, size: 12.5, color: kb.fgMuted),
           const SizedBox(width: 6),
           Flexible(
             child: Text(

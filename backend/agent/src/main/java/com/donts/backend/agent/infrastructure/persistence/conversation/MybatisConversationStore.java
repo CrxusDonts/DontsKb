@@ -8,7 +8,6 @@ import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot
 import com.donts.backend.agent.application.conversation.dto.ConversationView;
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
 import com.donts.backend.agent.application.conversation.dto.IndexedWorkRef;
-import com.donts.backend.agent.application.conversation.dto.MessageUsageView;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.model.dto.ModelSelection;
@@ -132,24 +131,11 @@ public class MybatisConversationStore implements ConversationStore {
   @Override
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public ConversationSnapshot snapshot(String ownerId, String conversationId) {
-    return snapshotData(ownerId, conversationId, null);
-  }
-
-  @Override
-  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-  public ConversationSnapshot snapshotForTurn(
-      String ownerId, String conversationId, long sequence) {
-    return snapshotData(ownerId, conversationId, sequence);
-  }
-
-  private ConversationSnapshot snapshotData(String ownerId, String conversationId, Long sequence) {
     ConversationView conversation = requireConversation(ownerId, conversationId);
-    List<ConversationMessageRow> messageRows =
-        sequence == null
-            ? conversations.listMessages(ownerId, conversationId)
-            : conversations.listMessagesForTurn(ownerId, conversationId, sequence);
     List<ConversationMessageView> messages =
-        messageRows.stream().map(ConversationMessageRow::view).toList();
+        conversations.listMessages(ownerId, conversationId).stream()
+            .map(ConversationMessageRow::view)
+            .toList();
     List<TaskRow> rows = tasks.tasks(conversationId);
     List<TaskView> resolved = TaskRow.resolveViews(ownerId, rows, temporaryAssets, ownedAssets);
     StreamMessagePages pages = new StreamMessagePages(streams);
@@ -280,7 +266,6 @@ public class MybatisConversationStore implements ConversationStore {
         command.id() == null || command.id().isBlank()
             ? UUID.randomUUID().toString()
             : command.id().strip();
-    MessageUsageView usage = command.usage();
     // 使用具体数组类型序列化 WorkRef 列表，避免泛型擦除导致 Jackson 丢失 @JsonTypeInfo 的 refType 鉴别字段。
     String referencesJson = JsonUtils.toJson(command.references().toArray(WorkRef[]::new));
     ConversationMessageRow row =
@@ -289,7 +274,6 @@ public class MybatisConversationStore implements ConversationStore {
             .conversationId(command.conversationId())
             .ownerId(command.ownerId())
             .operationId(command.operationId())
-            .turnStatus(command.turnStatus())
             .role(command.role().getCode())
             .kind(command.kind().getCode())
             .content(command.content())
@@ -299,11 +283,6 @@ public class MybatisConversationStore implements ConversationStore {
             .linkedTaskId(command.linkedTaskId())
             .referencesJson(referencesJson)
             .requestFingerprint(command.requestFingerprint())
-            .modelId(usage == null ? null : usage.modelId())
-            .inputTokens(usage == null ? null : usage.inputTokens())
-            .outputTokens(usage == null ? null : usage.outputTokens())
-            .cachedTokens(usage == null ? null : usage.cachedTokens())
-            .latencyMillis(usage == null ? null : usage.latencyMillis())
             .build();
     conversations.insertMessage(row);
     if (!command.content().isBlank()) {
@@ -311,43 +290,6 @@ public class MybatisConversationStore implements ConversationStore {
     }
     ConversationMessageView saved =
         conversations.findMessageById(command.ownerId(), command.conversationId(), id).view();
-    EventPayload payload = EventPayload.builder().message(saved).build();
-    events.append(
-        saved.linkedTaskId(), command.conversationId(), ConversationEventKind.MESSAGE, payload);
-    return saved;
-  }
-
-  @Override
-  @Transactional
-  public ConversationMessageView finalizeUserMessage(
-      String messageId, ConversationMessageCommand command) {
-    if (conversations.lockConversation(command.ownerId(), command.conversationId()) == null) {
-      throw new BusinessException(ErrorCode.NOT_FOUND);
-    }
-    MessageUsageView usage = command.usage();
-    ConversationMessageRow row =
-        ConversationMessageRow.builder()
-            .id(messageId)
-            .ownerId(command.ownerId())
-            .conversationId(command.conversationId())
-            .turnStatus(command.turnStatus())
-            .action(command.action() == null ? null : command.action().getCode())
-            .targetTaskId(command.targetTaskId())
-            .targetGoalRevision(command.targetGoalRevision())
-            .linkedTaskId(command.linkedTaskId())
-            .modelId(usage == null ? null : usage.modelId())
-            .inputTokens(usage == null ? null : usage.inputTokens())
-            .outputTokens(usage == null ? null : usage.outputTokens())
-            .cachedTokens(usage == null ? null : usage.cachedTokens())
-            .latencyMillis(usage == null ? null : usage.latencyMillis())
-            .build();
-    if (conversations.finalizeUserMessage(row) != 1) {
-      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-    }
-    ConversationMessageView saved =
-        conversations
-            .findMessageById(command.ownerId(), command.conversationId(), messageId)
-            .view();
     EventPayload payload = EventPayload.builder().message(saved).build();
     events.append(
         saved.linkedTaskId(), command.conversationId(), ConversationEventKind.MESSAGE, payload);

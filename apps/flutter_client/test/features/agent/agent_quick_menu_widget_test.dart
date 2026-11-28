@@ -69,10 +69,6 @@ class _TestSubmissionStore implements AgentSubmissionStore {
 }
 
 class QuickApi extends ApiClient {
-  @override
-  Future<Object?> postAgentMessage(String path, {required Object? data}) =>
-      post(path, data: data);
-
   QuickApi({this.two = false, this.modelName})
     : super(origin: Uri.parse('http://localhost'));
   final bool two;

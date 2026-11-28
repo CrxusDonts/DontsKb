@@ -55,9 +55,6 @@ public interface ConversationStore {
    */
   ConversationSnapshot snapshot(String ownerId, String conversationId);
 
-  /** 排除当前及后续异步用户消息后读取首轮历史。 */
-  ConversationSnapshot snapshotForTurn(String ownerId, String conversationId, long sequence);
-
   /**
    * 按游标顺序读取指定序号之后的增量会话事件；游标过期时抛出 AGENT_RESYNC_REQUIRED。
    *
@@ -116,9 +113,6 @@ public interface ConversationStore {
    * @return 持久化后的消息视图
    */
   ConversationMessageView appendMessage(ConversationMessageCommand command);
-
-  /** 完成已持久受理的用户消息，并发出更新事件。 */
-  ConversationMessageView finalizeUserMessage(String messageId, ConversationMessageCommand command);
 
   /**
    * 为已受理的用户消息幂等绑定关联任务标识（同一消息重复关联同一任务幂等，冲突抛 OPERATION_CONFLICT）。

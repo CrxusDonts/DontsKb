@@ -49,7 +49,7 @@ class AgentV2ProtocolTest(unittest.TestCase):
         self.assertEqual((method, path, token, status), ('POST', '/api/v1/agent/conversations/conv-1/messages', 'tok', 200))
         self.assertEqual(body, {'operationId': 'op-1', 'content': '解释任务快照', 'action': 'new_task'})
 
-    def test_standalone_status_query_checks_explicit_and_natural_replies_and_v2_sse(self):
+    def test_standalone_status_query_checks_explicit_reply_and_v2_sse(self):
         runtime = test_agent.AgentRuntime.__new__(test_agent.AgentRuntime)
         runtime.origin = 'http://127.0.0.1:18080'
         snapshots = [
@@ -58,11 +58,10 @@ class AgentV2ProtocolTest(unittest.TestCase):
                 'conversation': {'id': 'conv-1'},
                 'messages': [
                     {'id': 'reply-1', 'kind': 'status_reply', 'linkedTaskId': None},
-                    {'id': 'reply-2', 'kind': 'status_reply', 'linkedTaskId': None},
                 ],
                 'tasks': [{'id': 'task-1'}],
                 'references': [],
-                'sequence': 14,
+                'sequence': 12,
             },
         ]
         runtime.snapshot = Mock(side_effect=snapshots)
@@ -74,13 +73,6 @@ class AgentV2ProtocolTest(unittest.TestCase):
             'task': None,
             'sequence': 12,
         }
-        natural_resp = {
-            'resolution': 'replied',
-            'userMessage': {'id': 'user-2', 'role': 'user', 'kind': 'user_input', 'action': 'status_query', 'linkedTaskId': None},
-            'assistantMessage': {'id': 'reply-2', 'role': 'assistant', 'kind': 'status_reply', 'linkedTaskId': None, 'content': '当前任务已完成'},
-            'task': None,
-            'sequence': 14,
-        }
         calls = []
 
         def fake_call(method, path, token=None, body=None, status=200):
@@ -89,8 +81,6 @@ class AgentV2ProtocolTest(unittest.TestCase):
                 return []
             if body.get('action') == 'status_query':
                 return explicit_resp
-            if body.get('content') == '到哪了':
-                return natural_resp
             raise AssertionError(f'Unexpected call: {method} {path} {body}')
 
         runtime.call = fake_call
@@ -98,8 +88,6 @@ class AgentV2ProtocolTest(unittest.TestCase):
             {'sequence': 10},  # heartbeat without kind must be skipped cleanly
             {'schemaVersion': 2, 'kind': 'message', 'taskId': None, 'sequence': 11, 'payload': {}},
             {'schemaVersion': 2, 'kind': 'message', 'taskId': None, 'sequence': 12, 'payload': {}},
-            {'schemaVersion': 2, 'kind': 'message', 'taskId': None, 'sequence': 13, 'payload': {}},
-            {'schemaVersion': 2, 'kind': 'message', 'taskId': None, 'sequence': 14, 'payload': {}},
         ]
         checks = []
         with patch.object(test_agent.urllib.request, 'urlopen', return_value=FakeSseStream(sse_events)) as urlopen:
@@ -108,7 +96,6 @@ class AgentV2ProtocolTest(unittest.TestCase):
         self.assertIn('status_query', checks[0])
         self.assertIn('after=10', urlopen.call_args.args[0].full_url)
         self.assertEqual([c[1] for c in calls], [
-            '/api/v1/agent/conversations/conv-1/messages',
             '/api/v1/agent/conversations/conv-1/messages',
             '/api/v1/agent/conversations/conv-1/messages',
             '/api/v1/agent/conversations/conv-1/references',

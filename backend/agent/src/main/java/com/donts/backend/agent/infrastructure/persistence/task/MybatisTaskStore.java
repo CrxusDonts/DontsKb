@@ -583,7 +583,6 @@ public class MybatisTaskStore implements TaskStore {
     return RunInput.builder()
         .lease(lease)
         .goal(row.getGoal())
-        .initialApproach(lease.goalRevision() == 1 ? row.getInitialApproach() : null)
         .modelId(row.getModelId())
         .modelVersion(row.getModelVersion())
         .history(history)
@@ -849,7 +848,6 @@ public class MybatisTaskStore implements TaskStore {
       row.setWorkflowInput(JsonUtils.toJson(command.workflow()));
     }
     row.setTriggerMessageId(command.triggerMessageId());
-    row.setInitialApproach(command.initialApproach());
     row.setParentTaskId(command.parentTaskId());
     if (command.sourceRef() != null) {
       row.setSourceRefJson(JsonUtils.toJson(command.sourceRef()));

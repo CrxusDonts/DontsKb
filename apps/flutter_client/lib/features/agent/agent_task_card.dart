@@ -218,8 +218,8 @@ class AgentTaskCard extends StatelessWidget {
       if (showInlineControlBar)
         Padding(
           padding: const EdgeInsets.only(top: 2, bottom: 4),
-          child: Row(
-            children: <Widget>[
+          child: () {
+            final leadingChildren = <Widget>[
               if (isRunning && currentAction == null) ...<Widget>[
                 const AgentPresenceSpark(),
                 const Spacer(),
@@ -274,7 +274,8 @@ class AgentTaskCard extends StatelessWidget {
                 ] else
                   const Spacer(),
               ],
-              const SizedBox(width: 6),
+            ];
+            final actions = <Widget>[
               if (canEditQueuedGoal)
                 ShadButton.ghost(
                   size: ShadButtonSize.sm,
@@ -300,8 +301,35 @@ class AgentTaskCard extends StatelessWidget {
                     style: kb.uiTextStyle(fontSize: 12, color: kb.primary),
                   ),
                 ),
-            ],
-          ),
+            ];
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                if (constraints.maxWidth < 220 && actions.isNotEmpty) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Row(children: leadingChildren),
+                      const SizedBox(height: 2),
+                      Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: 4,
+                        runSpacing: 4,
+                        children: actions,
+                      ),
+                    ],
+                  );
+                }
+                return Row(
+                  children: <Widget>[
+                    ...leadingChildren,
+                    if (actions.isNotEmpty) const SizedBox(width: 6),
+                    ...actions,
+                  ],
+                );
+              },
+            );
+          }(),
         ),
       if (hasEarlierMessages)
         Padding(

@@ -21,10 +21,6 @@ import 'package:dontskb_client/features/agent/agent_task_card.dart';
 import 'package:dontskb_client/ui/core/ui_core.dart';
 
 class _HeroRedesignApi extends ApiClient {
-  @override
-  Future<Object?> postAgentMessage(String path, {required Object? data}) =>
-      post(path, data: data);
-
   _HeroRedesignApi({
     this.conversations = const [],
     this.tasks = const [],
@@ -179,7 +175,14 @@ class _HeroRedesignApi extends ApiClient {
           'createdAt': '2026-11-24T10:00:00Z',
         },
         'assistantMessage': null,
-        'task': {'id': taskId, 'goalRevision': 1},
+        'task': {
+          'id': taskId,
+          'conversationId': path.split('/')[5],
+          'goal': body['content'] ?? '继续执行',
+          'goalRevision': 1,
+          'status': 'queued',
+          'createdAt': '2026-11-24T10:00:00Z',
+        },
         'sequence': submittedMessages.length + 1,
       };
     }
@@ -1383,26 +1386,6 @@ void main() {
             'createdAt': '2026-11-24T10:00:00Z',
           },
           {
-            'id': 'm-queued',
-            'conversationId': 'c-status',
-            'role': 'user',
-            'kind': 'user_input',
-            'content': '排队的问题',
-            'turnStatus': 'queued',
-            'references': const [],
-            'createdAt': '2026-11-24T10:00:00Z',
-          },
-          {
-            'id': 'm-failed',
-            'conversationId': 'c-status',
-            'role': 'user',
-            'kind': 'user_input',
-            'content': '失败的问题',
-            'turnStatus': 'failed',
-            'references': const [],
-            'createdAt': '2026-11-24T10:00:00Z',
-          },
-          {
             'id': 'm-a1',
             'conversationId': 'c-status',
             'role': 'assistant',
@@ -1435,8 +1418,6 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('状态问答会话'));
       await tester.pumpAndSettle();
-      expect(find.text('排队的问题'), findsOneWidget);
-      expect(find.text('处理失败'), findsOneWidget);
 
       expect(find.byType(AgentHeroEmptyState), findsNothing);
       expect(find.byType(AgentMessageStream), findsOneWidget);
@@ -1451,103 +1432,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(openedDocId, 'doc-ref-1');
       expect(find.textContaining('工作台'), findsNothing);
-
-      await tester.pumpWidget(const SizedBox.shrink());
-      await api.events.close();
-      await tester.pump(const Duration(seconds: 31));
-    },
-  );
-
-  testWidgets(
-    'clarification shows each article and file version and submits the selected version',
-    (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1180, 820));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-
-      const revisions = [
-        {
-          'ref': {'refType': 'document', 'documentId': 'doc', 'revision': 1},
-          'title': '文章初稿',
-        },
-        {
-          'ref': {'refType': 'document', 'documentId': 'doc', 'revision': 2},
-          'title': '文章修订稿',
-          'versionLabel': 'r2',
-        },
-        {
-          'ref': {
-            'refType': 'output',
-            'sourceTaskId': 't',
-            'outputId': 'report',
-            'version': 1,
-          },
-          'title': '旧报告.md',
-          'versionLabel': 'v1',
-        },
-        {
-          'ref': {
-            'refType': 'output',
-            'sourceTaskId': 't',
-            'outputId': 'report',
-            'version': 2,
-          },
-          'title': '新报告.md',
-          'versionLabel': 'v2',
-        },
-      ];
-      final api = _HeroRedesignApi(
-        conversations: [
-          {
-            'id': 'c-history',
-            'title': '选择历史版本',
-            'updatedAt': DateTime.now().toUtc().toIso8601String(),
-          },
-        ],
-        references: revisions,
-        messages: [
-          {
-            'id': 'clarification',
-            'conversationId': 'c-history',
-            'role': 'assistant',
-            'kind': 'clarification',
-            'content': '你想修改哪个版本？',
-            'references': revisions.map((entry) => entry['ref']).toList(),
-            'createdAt': '2026-11-24T10:00:00Z',
-          },
-        ],
-      );
-      await tester.pumpWidget(
-        buildWorkspaceShadApp(
-          themeMode: ThemeMode.light,
-          appBuilder: (_) => MaterialApp(
-            theme: workspaceTheme(Brightness.light),
-            home: Scaffold(body: AgentScreen(api: api)),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('选择历史版本'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('修改《文章修订稿》r2'), findsOneWidget);
-      expect(find.text('修改《新报告.md》v2'), findsOneWidget);
-      for (final (index, name) in [(0, '修改《文章初稿》r1'), (2, '修改《旧报告.md》v1')]) {
-        await tester.tap(find.text(name).first);
-        await tester.pumpAndSettle();
-        final composer = find.byWidgetPredicate(
-          (widget) =>
-              widget is TextField &&
-              widget.decoration?.hintText == '描述你想如何修改这份内容…',
-        );
-        await tester.enterText(composer, '补充第二段');
-        await tester.tap(find.byTooltip('发送'));
-        await tester.pumpAndSettle();
-        expect(
-          api.submittedMessages.last['targetRef'],
-          revisions[index]['ref'],
-        );
-      }
-      expect(api.submittedMessages, hasLength(2));
 
       await tester.pumpWidget(const SizedBox.shrink());
       await api.events.close();

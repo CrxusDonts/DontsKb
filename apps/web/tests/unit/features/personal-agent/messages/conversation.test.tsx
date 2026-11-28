@@ -87,91 +87,40 @@ it('shows lightweight reconnect feedback while keeping the existing conversation
   expect(screen.queryByRole('button', { name: /^重试$/ })).not.toBeInTheDocument();
 });
 
-it('renders calm left-aligned presence spark instead of noisy status text for queued or pending turns, while preserving failure controls', () => {
-  render(
-    <AgentConversation
-      layout="page"
-      agent={
-        {
-          ...agent,
-          snapshot: {
-            conversation: { id: 'c', title: '安静等待', sequence: 1, attention: [] },
-            tasks: [],
-            references: [],
-            messages: [
-              {
-                id: 'msg-u-queued',
-                conversationId: 'c',
-                role: 'user',
-                kind: 'user_input',
-                content: 'PiAgent的整体架构是什么样的',
-                action: null,
-                linkedTaskId: null,
-                targetTaskId: null,
-                targetGoalRevision: null,
-                references: [],
-                usage: null,
-                turnStatus: 'queued',
-                createdAt: '2026-11-28T00:00:01Z',
-              },
-            ],
-            sequence: 1,
-          },
-        } as any
-      }
-    />,
-  );
-  expect(screen.getByText('PiAgent的整体架构是什么样的')).toBeVisible();
-  expect(screen.queryByText('正在处理…')).not.toBeInTheDocument();
-  expect(screen.queryByText('发送中…')).not.toBeInTheDocument();
-  expect(screen.queryByText('已发送')).not.toBeInTheDocument();
-  expect(document.querySelector('[data-slot="agent-presence-spark"]')).toBeInTheDocument();
-});
-
-it('uses quiet clock tooltip when another task is actively running ahead of a queued user turn', () => {
-  render(
-    <AgentConversation
-      layout="page"
-      agent={
-        {
-          ...agent,
-          snapshot: {
-            conversation: { id: 'c', title: '排队中', sequence: 2, attention: [] },
-            tasks: [
-              {
-                id: 'task-running',
-                goal: '先跑这个任务',
-                status: 'running',
-                createdAt: '2026-11-28T00:00:00Z',
-              },
-            ],
-            references: [],
-            messages: [
-              {
-                id: 'msg-u-behind',
-                conversationId: 'c',
-                role: 'user',
-                kind: 'user_input',
-                content: '稍后再回答这句',
-                action: null,
-                linkedTaskId: null,
-                targetTaskId: null,
-                targetGoalRevision: null,
-                references: [],
-                usage: null,
-                turnStatus: 'queued',
-                createdAt: '2026-11-28T00:00:02Z',
-              },
-            ],
-            sequence: 2,
-          },
-        } as any
-      }
-    />,
-  );
-  expect(screen.getByText('稍后再回答这句')).toBeVisible();
-  expect(screen.queryByText('正在处理…')).not.toBeInTheDocument();
-  expect(document.querySelector('[title="等待当前任务完成后继续"]')).toBeInTheDocument();
+it('renders calm left-aligned presence spark for optimistic pending submissions while preserving failure controls', () => {
+  const scope = JSON.stringify(['http://localhost', 'owner', 'c-pending-only']);
+  writePendingMessage(scope, {
+    operationId: 'op-pending-spark',
+    content: 'PiAgent的整体架构是什么样的',
+    status: 'accepted',
+    createdAt: '2026-11-28T00:00:01Z',
+  });
+  try {
+    render(
+      <AgentConversation
+        layout="page"
+        agent={
+          {
+            ...agent,
+            conversationId: 'c-pending-only',
+            snapshot: {
+              conversation: { id: 'c-pending-only', title: '安静等待', sequence: 1, attention: [] },
+              tasks: [],
+              references: [],
+              messages: [],
+              sequence: 1,
+            },
+          } as any
+        }
+      />,
+    );
+    expect(screen.getByText('PiAgent的整体架构是什么样的')).toBeVisible();
+    expect(screen.queryByText('正在处理…')).not.toBeInTheDocument();
+    expect(screen.queryByText('发送中…')).not.toBeInTheDocument();
+    expect(document.querySelector('[data-slot="agent-presence-spark"]')).toBeInTheDocument();
+  } finally {
+    removePendingMessage(scope, 'op-pending-spark');
+  }
 });
 
 it('hides transient pending status copy while preserving unconfirmed and rejected retry controls', () => {
@@ -288,77 +237,4 @@ it('renders standalone status replies without mounting TaskRow or hero empty sta
   expect(screen.getByText('当前已完成 2 份访谈读取，正在整理大纲。')).toBeVisible();
   expect(screen.queryByText('今天想完成什么？')).not.toBeInTheDocument();
   expect(screen.queryByText('消息')).not.toBeInTheDocument();
-});
-
-it('shows each historical article and file version and sends the selected reference unchanged', async () => {
-  const references: WorkRefSummary[] = [
-    { ref: { refType: 'document', documentId: 'doc', revision: 1 }, title: '文章初稿', goalRevision: 0 },
-    {
-      ref: { refType: 'document', documentId: 'doc', revision: 2 },
-      title: '文章修订稿',
-      versionLabel: 'r2',
-      goalRevision: 0,
-    },
-    {
-      ref: { refType: 'output', sourceTaskId: 't', outputId: 'report', version: 1, sha256: 'a'.repeat(64) },
-      title: '旧报告.md',
-      versionLabel: 'v1',
-      goalRevision: 1,
-    },
-    {
-      ref: { refType: 'output', sourceTaskId: 't', outputId: 'report', version: 2, sha256: 'b'.repeat(64) },
-      title: '新报告.md',
-      versionLabel: 'v2',
-      goalRevision: 1,
-    },
-  ];
-  const send = vi.fn().mockResolvedValue(true);
-  render(
-    <AgentConversation
-      agent={
-        {
-          ...agent,
-          owner: 'versioned-reference-owner',
-          send,
-          catalog: {
-            data: { defaultProfileId: 'm', items: [{ id: 'm', name: '模型', enabled: true, archived: false }] },
-          },
-          conversationModel: { data: null },
-          snapshot: {
-            tasks: [],
-            references,
-            messages: [
-              {
-                id: 'clarification',
-                conversationId: 'c',
-                role: 'assistant',
-                kind: 'clarification',
-                content: '你想修改哪个版本？',
-                references: references.map(summary => summary.ref),
-                createdAt: '2026-11-24T00:00:00Z',
-              },
-            ],
-          },
-        } as any
-      }
-    />,
-  );
-
-  expect(screen.getByRole('button', { name: '修改《文章修订稿》r2' })).toBeVisible();
-  expect(screen.getByRole('button', { name: '修改《新报告.md》v2' })).toBeVisible();
-  for (const [index, name] of [
-    [0, '修改《文章初稿》r1'],
-    [2, '修改《旧报告.md》v1'],
-  ] as const) {
-    fireEvent.click(screen.getByRole('button', { name }));
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: '补充第二段' } });
-    fireEvent.click(screen.getByRole('button', { name: '发送' }));
-    await waitFor(() =>
-      expect(send).toHaveBeenLastCalledWith(
-        expect.any(String),
-        '补充第二段',
-        expect.objectContaining({ targetRef: references[index]?.ref }),
-      ),
-    );
-  }
 });

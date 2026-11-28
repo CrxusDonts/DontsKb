@@ -5061,8 +5061,8 @@ paths:
       tags:
         - Agent
       operationId: postAgentConversationMessage
-      summary: 接收会话消息，直接回答、查询任务状态或受理任务操作
-      description: 普通 auto 消息通过会话模型处理，可同时收到状态答复和新任务。显式 status_query 直接读取任务状态。首轮模型暂不可用或结果无效时返回 HTTP 503，可用相同的 operationId 重试。
+      summary: 接收会话消息，查询任务状态或原子创建、引导、恢复任务
+      description: auto 与 new_task 消息直接原子创建关联任务并交由执行器流式执行；显式 status_query 返回权威状态答复；steer 与 resume 校验目标任务与修订后原子提交。
       parameters:
         - in: path
           name: id
@@ -5070,12 +5070,6 @@ paths:
           schema:
             type: string
             format: uuid
-        - in: header
-          name: Prefer
-          required: false
-          description: 自然 auto 消息可指定 respond-async 持久排队；显式动作仍同步处理。
-          schema:
-            type: string
       requestBody:
         required: true
         content:
@@ -5084,21 +5078,10 @@ paths:
               $ref: '#/components/schemas/AgentPostMessageRequest'
       responses:
         '200':
-          description: 受理成功（返回分派结果、用户消息、可选即时助手答复/澄清及关联任务快照）
+          description: 受理成功（返回分派结果、用户消息、可选即时状态答复及关联任务快照）
           headers:
             Cache-Control:
               $ref: '#/components/headers/NoStore'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AgentMessageAcceptedResponse'
-        '202':
-          description: 消息已持久受理，等待异步首轮处理
-          headers:
-            Preference-Applied:
-              schema:
-                type: string
-              description: respond-async
           content:
             application/json:
               schema:
@@ -6623,7 +6606,6 @@ components:
             - dependency_unavailable
             - internal_error
             - preview_mismatch
-            - agent_turn_unavailable
             - agent_document_draft_scope
             - agent_vision_required
             - agent_model_unavailable
@@ -12386,21 +12368,6 @@ components:
           type: [string, 'null']
         receiptOperationId:
           type: [string, 'null']
-    AgentMessageUsage:
-      type: object
-      additionalProperties: false
-      properties:
-        modelId:
-          type: [string, 'null']
-        inputTokens:
-          type: [integer, 'null']
-        outputTokens:
-          type: [integer, 'null']
-        cachedTokens:
-          type: [integer, 'null']
-        latencyMillis:
-          type: [integer, 'null']
-          format: int64
     AgentConversationMessage:
       type: object
       additionalProperties: false
@@ -12423,10 +12390,6 @@ components:
           type: [string, 'null']
           format: uuid
           description: 用户消息的幂等操作标识；助手消息为空。
-        turnStatus:
-          type: [string, 'null']
-          enum: [queued, completed, failed, null]
-          description: 异步首轮处理状态；其他消息为空。
         role:
           type: string
           enum:
@@ -12437,9 +12400,6 @@ components:
           enum:
             - user_input
             - status_reply
-            - answer
-            - clarification
-            - task_link
         content:
           type: string
         action:
@@ -12464,10 +12424,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AgentWorkRef'
-        usage:
-          anyOf:
-            - $ref: '#/components/schemas/AgentMessageUsage'
-            - type: 'null'
         createdAt:
           type: string
           format: date-time
@@ -12956,11 +12912,9 @@ components:
           type: string
           enum:
             - replied
-            - queued
             - task_created
             - task_steered
             - task_resumed
-            - clarification_needed
         userMessage:
           $ref: '#/components/schemas/AgentConversationMessage'
         assistantMessage:

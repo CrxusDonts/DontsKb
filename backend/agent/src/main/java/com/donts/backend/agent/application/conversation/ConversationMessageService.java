@@ -7,14 +7,12 @@ import com.donts.backend.agent.application.conversation.dto.ConversationMessageC
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageKind;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageRole;
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageView;
-import com.donts.backend.agent.application.conversation.dto.ConversationTurnJob;
 import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest;
 import com.donts.backend.agent.application.conversation.dto.MessageAcceptedView;
 import com.donts.backend.agent.application.conversation.dto.PostMessageCommand;
 import com.donts.backend.agent.application.conversation.dto.PostMessageResolution;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
-import com.donts.backend.agent.application.conversation.port.ConversationTurnQueue;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialView;
@@ -93,11 +91,8 @@ public class ConversationMessageService {
   /** 编程式事务模板，确保准备阶段与原子提交阶段边界清晰。 */
   private final TransactionTemplate transactions;
 
-  /** 将显式动作或首轮答复转换为已校验的提交计划。 */
+  /** 将显式动作及常规消息直接转换为已校验的提交计划。 */
   private final ConversationMessageRouter router;
-
-  /** 持久异步轮次状态，用于与同步入口保持幂等和顺序。 */
-  private final ConversationTurnQueue turnQueue;
 
   /** 合并本实例同时收到的同一消息重试；数据库会话锁校验跨实例最终写入。 */
   private final ConcurrentHashMap<MessageOperation, PendingMessage> operations =
@@ -167,16 +162,7 @@ public class ConversationMessageService {
         conversations.findMessageByOperationWithFingerprint(
             session.ownerId(), req.conversationId(), req.operationId(), req.fingerprint());
     if (existing.isPresent()) {
-      Optional<ConversationTurnJob> job =
-          turnQueue.find(session.ownerId(), req.conversationId(), req.operationId());
-      if (job.isPresent()
-          && ("queued".equals(job.get().status()) || "running".equals(job.get().status()))) {
-        return queued(session.ownerId(), req.conversationId(), existing.get());
-      }
       return replayAccepted(session.ownerId(), req.conversationId(), existing.get());
-    }
-    if (turnQueue.hasPending(session.ownerId(), req.conversationId())) {
-      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
 
     // 3. 事务外确定本次消息关系和操作，提交时继续核对幂等与资源归属。
@@ -188,21 +174,11 @@ public class ConversationMessageService {
     ConversationMessageRequest routed = route.request();
     String owner = session.ownerId();
     return switch (route.plan()) {
-      case Plan.Answer answer ->
-          commitConversationReply(
-              owner, routed, ConversationMessageKind.ANSWER, answer.text(), List.of());
       case Plan.StatusQuery statusQuery ->
           commitStatusQuery(owner, routed, statusQuery.targetTaskId());
       case Plan.AlreadyRunning running -> commitAlreadyRunning(owner, routed, running.task());
       case Plan.UnresolvedExternal unresolved ->
           commitUnresolvedExternal(owner, routed, unresolved.task());
-      case Plan.Clarification clarification ->
-          commitConversationReply(
-              owner,
-              routed,
-              ConversationMessageKind.CLARIFICATION,
-              clarification.text(),
-              clarification.candidates());
       case Plan.Resume resume ->
           commitResume(session, routed, resume.taskId(), resume.expectedGoalRevision());
       case Plan.Steer steer ->
@@ -214,40 +190,8 @@ public class ConversationMessageService {
   private Optional<ConversationMessageView> lockedReplay(
       String owner, ConversationMessageRequest req) {
     conversations.lockForMessage(owner, req.conversationId());
-    Optional<ConversationMessageView> existing =
-        conversations.findMessageByOperationWithFingerprint(
-            owner, req.conversationId(), req.operationId(), req.fingerprint());
-    if (req.pendingMessageId() != null) {
-      if (existing.isEmpty() || !req.pendingMessageId().equals(existing.get().id())) {
-        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-      }
-      return Optional.empty();
-    }
-    if (existing.isEmpty() && turnQueue.hasPending(owner, req.conversationId())) {
-      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
-    }
-    return existing;
-  }
-
-  private StatusReply requestedStatus(String owner, ConversationMessageRequest req) {
-    String target = req.turn() == null ? null : req.turn().decision().statusTaskId();
-    return target == null ? null : statusResponder.buildReply(owner, req.conversationId(), target);
-  }
-
-  private ConversationMessageView appendRequestedStatus(
-      String owner, ConversationMessageView user, StatusReply reply) {
-    if (reply == null) {
-      return null;
-    }
-    return appendAssistantReply(
-        owner,
-        user.conversationId(),
-        replyIdFor(user.id()),
-        ConversationMessageKind.TASK_LINK,
-        reply.content(),
-        reply.targetTaskId(),
-        reply.targetGoalRevision(),
-        reply.references());
+    return conversations.findMessageByOperationWithFingerprint(
+        owner, req.conversationId(), req.operationId(), req.fingerprint());
   }
 
   private MessageAcceptedView commitStatusQuery(
@@ -351,44 +295,6 @@ public class ConversationMessageService {
         });
   }
 
-  private MessageAcceptedView commitConversationReply(
-      String ownerId,
-      ConversationMessageRequest req,
-      ConversationMessageKind kind,
-      String replyText,
-      List<WorkRefSummary> candidates) {
-    return transactions.execute(
-        status -> {
-          Optional<ConversationMessageView> duplicate = lockedReplay(ownerId, req);
-          if (duplicate.isPresent()) {
-            return replayAccepted(ownerId, req.conversationId(), duplicate.get());
-          }
-          // 直接回答和澄清都形成可重放的独立会话消息。
-          List<WorkRef> refs = candidates.stream().map(WorkRefSummary::ref).toList();
-          ConversationMessageView userMsg =
-              appendUserMessage(ownerId, req, req.action(), null, null, null);
-          ConversationMessageView assistantMsg =
-              appendAssistantReply(
-                  ownerId,
-                  req.conversationId(),
-                  replyIdFor(userMsg.id()),
-                  kind,
-                  replyText,
-                  null,
-                  null,
-                  refs);
-          long seq = conversations.currentSequence(ownerId, req.conversationId());
-          return new MessageAcceptedView(
-              kind == ConversationMessageKind.ANSWER
-                  ? PostMessageResolution.REPLIED.getCode()
-                  : PostMessageResolution.CLARIFICATION_NEEDED.getCode(),
-              userMsg,
-              assistantMsg,
-              null,
-              seq);
-        });
-  }
-
   private MessageAcceptedView commitResume(
       SessionReference session,
       ConversationMessageRequest req,
@@ -402,7 +308,6 @@ public class ConversationMessageService {
           }
           // 先核对目标任务属于当前会话，再在同一事务中落库用户消息并恢复任务。
           requireConversationTask(session.ownerId(), req.conversationId(), targetTaskId);
-          StatusReply progress = requestedStatus(session.ownerId(), req);
           TaskView resumed =
               tasks.resume(session, targetTaskId, req.operationId(), expectedGoalRevision);
           ConversationMessageView userMsg =
@@ -413,11 +318,9 @@ public class ConversationMessageService {
                   targetTaskId,
                   expectedGoalRevision,
                   resumed.id());
-          ConversationMessageView reply =
-              appendRequestedStatus(session.ownerId(), userMsg, progress);
           long seq = conversations.currentSequence(session.ownerId(), req.conversationId());
           return new MessageAcceptedView(
-              PostMessageResolution.TASK_RESUMED.getCode(), userMsg, reply, resumed, seq);
+              PostMessageResolution.TASK_RESUMED.getCode(), userMsg, null, resumed, seq);
         });
   }
 
@@ -434,7 +337,6 @@ public class ConversationMessageService {
           }
           // 先核对目标任务属于当前会话，再在同一事务推进目标修订、作废旧提案并关联发起消息。
           requireConversationTask(session.ownerId(), req.conversationId(), targetTaskId);
-          StatusReply progress = requestedStatus(session.ownerId(), req);
           TaskView steered =
               tasks.steer(
                   session,
@@ -442,7 +344,7 @@ public class ConversationMessageService {
                   req.operationId(),
                   expectedGoalRevision,
                   req.content(),
-                  req.turn() == null ? List.of() : req.turn().decision().outputs());
+                  List.of());
           ConversationMessageView userMsg =
               appendUserMessage(
                   session.ownerId(),
@@ -451,11 +353,9 @@ public class ConversationMessageService {
                   targetTaskId,
                   expectedGoalRevision,
                   steered.id());
-          ConversationMessageView reply =
-              appendRequestedStatus(session.ownerId(), userMsg, progress);
           long seq = conversations.currentSequence(session.ownerId(), req.conversationId());
           return new MessageAcceptedView(
-              PostMessageResolution.TASK_STEERED.getCode(), userMsg, reply, steered, seq);
+              PostMessageResolution.TASK_STEERED.getCode(), userMsg, null, steered, seq);
         });
   }
 
@@ -474,26 +374,17 @@ public class ConversationMessageService {
           ConversationMessageView userMsg =
               appendUserMessage(
                   session.ownerId(), req, ConversationMessageAction.NEW_TASK, null, null, null);
-          StatusReply progress = requestedStatus(session.ownerId(), req);
           EnqueueTaskCommand enqueue =
               EnqueueTaskCommand.builder()
                   .session(session)
                   .conversationId(req.conversationId())
                   .operationId(req.operationId())
                   .goal(prepared.effectiveGoal())
-                  .initialApproach(plan.initialApproach())
-                  .requestedOutputs(
-                      req.turn() == null ? List.of() : req.turn().decision().outputs())
                   .contextMaterials(prepared.materials())
                   .executionInputs(prepared.executionInputs())
                   .inputOutputs(prepared.inputOutputs())
                   .documentDraft(req.documentDraft())
-                  .expectedSelectionRevision(
-                      req.pendingMessageId() != null
-                          ? null
-                          : req.turn() == null
-                              ? req.expectedSelectionRevision()
-                              : Long.valueOf(req.turn().selectionRevision()))
+                  .expectedSelectionRevision(req.expectedSelectionRevision())
                   .workflow(prepared.workflowSource())
                   .skillIds(req.skillIds())
                   .triggerMessageId(userMsg.id())
@@ -502,8 +393,6 @@ public class ConversationMessageService {
                   .reworkOfTaskId(plan.reworkOfTaskId())
                   .initialDeliveries(DocumentDraftRequest.deliveries(req.documentDraft(), 1))
                   .build();
-          ConversationMessageView reply =
-              appendRequestedStatus(session.ownerId(), userMsg, progress);
           TaskView created = tasks.enqueue(enqueue);
           referenceService.recordAll(
               session.ownerId(), req.conversationId(), prepared.referencesToIndex());
@@ -511,7 +400,7 @@ public class ConversationMessageService {
               userMsg.toBuilder().linkedTaskId(created.id()).build();
           long seq = conversations.currentSequence(session.ownerId(), req.conversationId());
           return new MessageAcceptedView(
-              PostMessageResolution.TASK_CREATED.getCode(), linkedUserMsg, reply, created, seq);
+              PostMessageResolution.TASK_CREATED.getCode(), linkedUserMsg, null, created, seq);
         });
   }
 
@@ -628,7 +517,6 @@ public class ConversationMessageService {
             .conversationId(req.conversationId())
             .ownerId(ownerId)
             .operationId(req.operationId())
-            .turnStatus(req.pendingMessageId() == null ? null : "completed")
             .role(ConversationMessageRole.USER)
             .kind(ConversationMessageKind.USER_INPUT)
             .content(req.content())
@@ -637,45 +525,9 @@ public class ConversationMessageService {
             .targetGoalRevision(targetGoalRevision)
             .linkedTaskId(linkedTaskId)
             .references(refs)
-            .usage(req.turn() == null ? null : req.turn().usage())
             .requestFingerprint(req.fingerprint())
             .build();
-    return req.pendingMessageId() == null
-        ? conversations.appendMessage(command)
-        : conversations.finalizeUserMessage(req.pendingMessageId(), command);
-  }
-
-  MessageAcceptedView queued(String owner, String conversation, ConversationMessageView user) {
-    return new MessageAcceptedView(
-        PostMessageResolution.QUEUED.getCode(),
-        user,
-        null,
-        null,
-        conversations.currentSequence(owner, conversation));
-  }
-
-  MessageAcceptedView replay(String owner, String conversation, ConversationMessageView user) {
-    return replayAccepted(owner, conversation, user);
-  }
-
-  void failQueued(ConversationTurnJob job, String reason) {
-    ConversationMessageCommand update =
-        ConversationMessageCommand.builder()
-            .ownerId(job.ownerId())
-            .conversationId(job.conversationId())
-            .turnStatus("failed")
-            .action(ConversationMessageAction.AUTO)
-            .build();
-    conversations.finalizeUserMessage(job.messageId(), update);
-    appendAssistantReply(
-        job.ownerId(),
-        job.conversationId(),
-        replyIdFor(job.messageId()),
-        ConversationMessageKind.ANSWER,
-        reason,
-        null,
-        null,
-        List.of());
+    return conversations.appendMessage(command);
   }
 
   private ConversationMessageView appendAssistantReply(
@@ -723,11 +575,7 @@ public class ConversationMessageService {
       ConversationMessageView userMessage,
       ConversationMessageView assistantMessage,
       TaskView task) {
-    if (assistantMessage != null
-        && !ConversationMessageKind.TASK_LINK.getCode().equals(assistantMessage.kind())) {
-      if (ConversationMessageKind.CLARIFICATION.getCode().equals(assistantMessage.kind())) {
-        return PostMessageResolution.CLARIFICATION_NEEDED;
-      }
+    if (assistantMessage != null) {
       return PostMessageResolution.REPLIED;
     }
     if (task != null && userMessage.id().equals(task.triggerMessageId())) {

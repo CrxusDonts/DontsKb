@@ -2024,8 +2024,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * 接收会话消息，直接回答、查询任务状态或受理任务操作
-         * @description 普通 auto 消息通过会话模型处理，可同时收到状态答复和新任务。显式 status_query 直接读取任务状态。首轮模型暂不可用或结果无效时返回 HTTP 503，可用相同的 operationId 重试。
+         * 接收会话消息，查询任务状态或原子创建、引导、恢复任务
+         * @description auto 与 new_task 消息直接原子创建关联任务并交由执行器流式执行；显式 status_query 返回权威状态答复；steer 与 resume 校验目标任务与修订后原子提交。
          */
         post: operations["postAgentConversationMessage"];
         delete?: never;
@@ -2715,7 +2715,7 @@ export interface components {
              * @description 稳定错误编码；客户端据此分支
              * @enum {string}
              */
-            code: "authorization_pending" | "slow_down" | "device_authorization_denied" | "device_authorization_expired" | "device_authorization_consumed" | "device_authorization_decided" | "tag_exists" | "method_not_allowed" | "unsupported_media_type" | "invalid_input" | "unauthenticated" | "invalid_credentials" | "not_found" | "document_revision_conflict" | "revision_conflict" | "operation_conflict" | "account_exists" | "rate_limited" | "payload_too_large" | "dependency_unavailable" | "internal_error" | "preview_mismatch" | "agent_turn_unavailable" | "agent_document_draft_scope" | "agent_vision_required" | "agent_model_unavailable" | "agent_sandbox_unavailable" | "agent_budget_exhausted" | "agent_lease_lost" | "scope_required" | "agent_result_expired" | "agent_resync_required";
+            code: "authorization_pending" | "slow_down" | "device_authorization_denied" | "device_authorization_expired" | "device_authorization_consumed" | "device_authorization_decided" | "tag_exists" | "method_not_allowed" | "unsupported_media_type" | "invalid_input" | "unauthenticated" | "invalid_credentials" | "not_found" | "document_revision_conflict" | "revision_conflict" | "operation_conflict" | "account_exists" | "rate_limited" | "payload_too_large" | "dependency_unavailable" | "internal_error" | "preview_mismatch" | "agent_document_draft_scope" | "agent_vision_required" | "agent_model_unavailable" | "agent_sandbox_unavailable" | "agent_budget_exhausted" | "agent_lease_lost" | "scope_required" | "agent_result_expired" | "agent_resync_required";
             /** @description 中文错误含义，不用作客户端分支判断 */
             desc: string;
             /** @description 所有错误显式为 null，不省略 */
@@ -4849,14 +4849,6 @@ export interface components {
             nextAction?: string | null;
             receiptOperationId?: string | null;
         };
-        AgentMessageUsage: {
-            modelId?: string | null;
-            inputTokens?: number | null;
-            outputTokens?: number | null;
-            cachedTokens?: number | null;
-            /** Format: int64 */
-            latencyMillis?: number | null;
-        };
         AgentConversationMessage: {
             /** Format: uuid */
             id: string;
@@ -4867,15 +4859,10 @@ export interface components {
              * @description 用户消息的幂等操作标识；助手消息为空。
              */
             operationId?: string | null;
-            /**
-             * @description 异步首轮处理状态；其他消息为空。
-             * @enum {string|null}
-             */
-            turnStatus?: "queued" | "completed" | "failed" | null;
             /** @enum {string} */
             role: "user" | "assistant";
             /** @enum {string} */
-            kind: "user_input" | "status_reply" | "answer" | "clarification" | "task_link";
+            kind: "user_input" | "status_reply";
             content: string;
             /** @enum {string|null} */
             action?: "auto" | "new_task" | "steer" | "resume" | "status_query" | null;
@@ -4886,7 +4873,6 @@ export interface components {
             /** Format: int64 */
             targetGoalRevision?: number | null;
             references: components["schemas"]["AgentWorkRef"][];
-            usage?: components["schemas"]["AgentMessageUsage"] | null;
             /** Format: date-time */
             createdAt: string;
         };
@@ -5136,7 +5122,7 @@ export interface components {
         };
         AgentMessageAccepted: {
             /** @enum {string} */
-            resolution: "replied" | "queued" | "task_created" | "task_steered" | "task_resumed" | "clarification_needed";
+            resolution: "replied" | "task_created" | "task_steered" | "task_resumed";
             userMessage: components["schemas"]["AgentConversationMessage"];
             assistantMessage?: components["schemas"]["AgentConversationMessage"] | null;
             task?: components["schemas"]["AgentTask"] | null;
@@ -10722,10 +10708,7 @@ export interface operations {
     postAgentConversationMessage: {
         parameters: {
             query?: never;
-            header?: {
-                /** @description 自然 auto 消息可指定 respond-async 持久排队；显式动作仍同步处理。 */
-                Prefer?: string;
-            };
+            header?: never;
             path: {
                 id: string;
             };
@@ -10737,21 +10720,10 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 受理成功（返回分派结果、用户消息、可选即时助手答复/澄清及关联任务快照） */
+            /** @description 受理成功（返回分派结果、用户消息、可选即时状态答复及关联任务快照） */
             200: {
                 headers: {
                     "Cache-Control": components["headers"]["NoStore"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AgentMessageAcceptedResponse"];
-                };
-            };
-            /** @description 消息已持久受理，等待异步首轮处理 */
-            202: {
-                headers: {
-                    /** @description respond-async */
-                    "Preference-Applied"?: string;
                     [name: string]: unknown;
                 };
                 content: {

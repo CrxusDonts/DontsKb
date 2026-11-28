@@ -284,14 +284,11 @@ try {
     .poll(
       async () => {
         snapshot = await call(page, `conversations/${conversation}/snapshot`);
-        return (
-          snapshot.tasks.some(
-            task =>
-              task.triggerMessageId === accepted.userMessage.id &&
-              task.modelId === editedProfileId &&
-              task.status === 'completed',
-          ) ||
-          snapshot.messages.some(message => message.role === 'assistant' && message.usage?.modelId === editedProfileId)
+        return snapshot.tasks.some(
+          task =>
+            task.triggerMessageId === accepted.userMessage.id &&
+            task.modelId === editedProfileId &&
+            task.status === 'completed',
         );
       },
       { timeout: 45000 },

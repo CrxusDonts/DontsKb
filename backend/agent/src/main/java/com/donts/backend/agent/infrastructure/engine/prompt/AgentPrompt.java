@@ -7,8 +7,6 @@ import lombok.Getter;
 /** 固定产品提示词目录与具名参数；正文在同版本 Markdown 资源中维护。 */
 @Getter
 public enum AgentPrompt {
-  /** 通用会话首轮决策及交付要求。 */
-  CONVERSATION_TURN("conversation-turn.md"),
   /** personal-agent-v2.md。 */
   PERSONAL_AGENT_V2("personal-agent-v2.md"),
   /** 按实际目录装配的跨工具指导。 */

@@ -98,9 +98,6 @@ class ApiClient {
     CancelToken? cancelToken,
   }) => _json('POST', path, data: data, query: query, cancelToken: cancelToken);
 
-  Future<Object?> postAgentMessage(String path, {required Object? data}) =>
-      _json('POST', path, data: data, preferAsync: true);
-
   Future<Object?> put(
     String path, {
     Object? data,
@@ -127,7 +124,6 @@ class ApiClient {
   Future<Object?> _json(
     String method,
     String path, {
-    bool preferAsync = false,
     Object? data,
     Map<String, dynamic>? query,
     CancelToken? cancelToken,
@@ -140,7 +136,6 @@ class ApiClient {
       data: data,
       query: query,
       cancelToken: cancelToken,
-      preferAsync: preferAsync,
     );
     final envelope = response.data;
     if (!_successful(response.statusCode) ||
@@ -271,7 +266,6 @@ class ApiClient {
     Object? data,
     Map<String, dynamic>? query,
     CancelToken? cancelToken,
-    bool preferAsync = false,
     bool streamed = false,
     bool binary = false,
     String? accept,
@@ -302,7 +296,6 @@ class ApiClient {
                     ? '*/*'
                     : 'application/json'),
             if (token != null) 'Authorization': 'Bearer $token',
-            if (preferAsync) 'Prefer': 'respond-async',
           },
         ),
       );

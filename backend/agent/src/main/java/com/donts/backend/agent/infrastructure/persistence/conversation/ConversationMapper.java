@@ -35,8 +35,8 @@ public interface ConversationMapper {
   /** 会话消息表标准投影列。 */
   String MESSAGE_SELECT =
       "SELECT"
-          + " id,conversation_id,owner_id,operation_id,turn_status,role,kind,content,action,target_task_id,target_goal_revision,linked_task_id,references_json::text"
-          + " AS references_json,request_fingerprint,model_id,input_tokens,output_tokens,cached_tokens,latency_millis,created_at"
+          + " id,conversation_id,owner_id,operation_id,role,kind,content,action,target_task_id,target_goal_revision,linked_task_id,references_json::text"
+          + " AS references_json,request_fingerprint,created_at"
           + " FROM agent_conversation_messages ";
 
   /** 会话工作引用索引表标准投影列。 */
@@ -118,13 +118,6 @@ public interface ConversationMapper {
   ConversationMessageRow findMessageByOperation(
       String owner, String conversation, String operation);
 
-  @Update(
-      "UPDATE agent_conversation_messages SET"
-          + " turn_status=#{turnStatus},action=#{action},target_task_id=#{targetTaskId},target_goal_revision=#{targetGoalRevision},linked_task_id=#{linkedTaskId},model_id=#{modelId},input_tokens=#{inputTokens},output_tokens=#{outputTokens},cached_tokens=#{cachedTokens},latency_millis=#{latencyMillis}"
-          + " WHERE id=#{id} AND owner_id=#{ownerId} AND conversation_id=#{conversationId} AND"
-          + " role='user'")
-  int finalizeUserMessage(ConversationMessageRow row);
-
   @Select(
       MESSAGE_SELECT + "WHERE owner_id=#{owner} AND conversation_id=#{conversation} AND id=#{id}")
   ConversationMessageRow findMessageById(String owner, String conversation, String id);
@@ -135,25 +128,14 @@ public interface ConversationMapper {
           + " ASC LIMIT 500")
   List<ConversationMessageRow> listMessages(String owner, String conversation);
 
-  @Select(
-      "SELECT * FROM ("
-          + MESSAGE_SELECT
-          + " WHERE owner_id=#{owner} AND conversation_id=#{conversation} AND id NOT IN (SELECT"
-          + " message_id FROM agent_conversation_turn_queue WHERE owner_id=#{owner} AND"
-          + " conversation_id=#{conversation} AND sequence>=#{sequence}) ORDER BY created_at"
-          + " DESC,id DESC LIMIT 10) history ORDER BY created_at ASC,id ASC")
-  List<ConversationMessageRow> listMessagesForTurn(
-      String owner, String conversation, long sequence);
-
   @Insert(
       "INSERT INTO agent_conversation_messages("
-          + "id,conversation_id,owner_id,operation_id,turn_status,role,kind,content,action,"
+          + "id,conversation_id,owner_id,operation_id,role,kind,content,action,"
           + "target_task_id,target_goal_revision,linked_task_id,references_json,"
-          + "request_fingerprint,model_id,input_tokens,output_tokens,cached_tokens,latency_millis)"
+          + "request_fingerprint)"
           + " VALUES("
-          + "#{id},#{conversationId},#{ownerId},#{operationId},#{turnStatus},#{role},#{kind},#{content},#{action},#{targetTaskId},#{targetGoalRevision},#{linkedTaskId},CAST(#{referencesJson}"
-          + " AS jsonb),"
-          + "#{requestFingerprint},#{modelId},#{inputTokens},#{outputTokens},#{cachedTokens},#{latencyMillis})")
+          + "#{id},#{conversationId},#{ownerId},#{operationId},#{role},#{kind},#{content},#{action},#{targetTaskId},#{targetGoalRevision},#{linkedTaskId},CAST(#{referencesJson}"
+          + " AS jsonb),#{requestFingerprint})")
   void insertMessage(ConversationMessageRow row);
 
   @Update(

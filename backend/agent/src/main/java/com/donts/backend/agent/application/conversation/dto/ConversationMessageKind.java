@@ -6,7 +6,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 会话消息的业务分类，区分用户输入、无副作用状态答复、对象澄清和任务关联消息。
+ * 会话消息的业务分类，区分用户输入与无副作用状态答复。
  */
 @Getter
 @RequiredArgsConstructor
@@ -19,20 +19,7 @@ public enum ConversationMessageKind {
   /**
    * 助手针对进度或现状查询生成的独立答复，不改动任何任务状态或预算。
    */
-  STATUS_REPLY("status_reply", "状态答复"),
-
-  /** 首轮即可完成的普通会话答复。 */
-  ANSWER("answer", "答复"),
-
-  /**
-   * 存在多个同等合理候选对象时，助手向用户发出的精确定位澄清问题。
-   */
-  CLARIFICATION("clarification", "澄清提问"),
-
-  /**
-   * 明确指向新建、引导或恢复任务关联的助手回执消息。
-   */
-  TASK_LINK("task_link", "任务关联");
+  STATUS_REPLY("status_reply", "状态答复");
 
   /**
    * 数据库与公开接口沿用的稳定小写编码。

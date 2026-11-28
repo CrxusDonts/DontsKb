@@ -96,7 +96,6 @@ export function createPersonalAgentApi(
       return backendData(
         await client.POST('/api/v1/agent/conversations/{id}/messages', {
           params: { path: { id } },
-          headers: { Prefer: 'respond-async' },
           body,
           ...(signal ? { signal } : {}),
         }),

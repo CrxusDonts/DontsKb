@@ -10,10 +10,6 @@ import 'package:dontskb_client/features/agent/agent_goal_operation.dart';
 import 'package:dontskb_client/features/agent/agent_workflow.dart';
 
 class FakeApi extends ApiClient {
-  @override
-  Future<Object?> postAgentMessage(String path, {required Object? data}) =>
-      post(path, data: data);
-
   FakeApi() : super(origin: Uri.parse('http://localhost'));
   final calls = <String>[];
   final queries = <Map<String, dynamic>?>[];
@@ -338,7 +334,12 @@ class UnifiedMessageApi extends FakeApi {
 class DelayedMessageApi extends FakeApi {
   final gate = Completer<Object?>();
   @override
-  Future<Object?> postAgentMessage(String path, {required Object? data}) {
+  Future<Object?> post(
+    String path, {
+    Object? data,
+    Map<String, dynamic>? query,
+    CancelToken? cancelToken,
+  }) {
     lastBody = data;
     return gate.future;
   }
@@ -348,7 +349,12 @@ class OrderedMessageApi extends FakeApi {
   final sent = <Map<String, dynamic>>[];
   final gates = <Completer<Object?>>[];
   @override
-  Future<Object?> postAgentMessage(String path, {required Object? data}) {
+  Future<Object?> post(
+    String path, {
+    Object? data,
+    Map<String, dynamic>? query,
+    CancelToken? cancelToken,
+  }) {
     sent.add(Map<String, dynamic>.from(data as Map));
     final gate = Completer<Object?>();
     gates.add(gate);
@@ -358,7 +364,7 @@ class OrderedMessageApi extends FakeApi {
   void accept(int index) {
     final body = sent[index];
     gates[index].complete({
-      'resolution': 'queued',
+      'resolution': 'task_created',
       'userMessage': {
         'id': 'server-$index',
         'operationId': body['operationId'],
@@ -366,8 +372,9 @@ class OrderedMessageApi extends FakeApi {
         'role': 'user',
         'kind': 'user_input',
         'content': body['content'],
-        'turnStatus': 'queued',
+        'linkedTaskId': 'task-$index',
       },
+      'task': {'id': 'task-$index', 'conversationId': 'c', 'goalRevision': 1},
     });
   }
 }
@@ -622,7 +629,7 @@ void main() {
     expect(vm.snapshot!.messages.single['content'], '立刻看到');
     expect(vm.snapshot!.messages.single['operationId'], body['operationId']);
     api.gate.complete({
-      'resolution': 'queued',
+      'resolution': 'task_created',
       'userMessage': {
         'id': 'server-id',
         'operationId': body['operationId'],
@@ -630,9 +637,11 @@ void main() {
         'role': 'user',
         'kind': 'user_input',
         'content': '立刻看到',
+        'linkedTaskId': 'task-new',
         'references': [],
         'createdAt': '2026-11-26T01:00:00Z',
       },
+      'task': {'id': 'task-new', 'conversationId': 'c', 'goalRevision': 1},
     });
     expect(await pending, isTrue);
     expect(vm.snapshot!.messages, hasLength(1));
@@ -662,15 +671,19 @@ void main() {
     await vm.select('c');
     await vm.loadModels();
 
-    // 1. Standalone status reply ("到哪了") merges reply without creating a task.
+    // 1. Explicit status_query merges reply without creating a task.
     String? createdTask;
     expect(
-      await vm.submit('到哪了', onAcceptedTask: (id) => createdTask = id),
+      await vm.submit(
+        '到哪了',
+        action: 'status_query',
+        onAcceptedTask: (id) => createdTask = id,
+      ),
       isTrue,
     );
     expect(createdTask, isNull);
     expect(api.posts.last.path, '/api/v1/agent/conversations/c/messages');
-    expect(api.posts.last.body['action'], 'auto');
+    expect(api.posts.last.body['action'], 'status_query');
     expect(api.posts.last.body['content'], '到哪了');
     expect(vm.snapshot!.messages.map((m) => m['id']), ['u-status', 'a-status']);
 

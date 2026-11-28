@@ -1,8 +1,6 @@
 package com.donts.backend.agent.application.conversation;
 
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageAction;
-import com.donts.backend.agent.application.conversation.dto.ConversationTurn;
-import com.donts.backend.agent.application.conversation.dto.ConversationTurnBinding;
 import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest;
 import com.donts.backend.agent.application.conversation.dto.PostMessageCommand;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
@@ -22,7 +20,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.Builder;
-import lombok.With;
 
 /**
  * 规范化并带请求指纹的内部消息输入。
@@ -42,10 +39,6 @@ import lombok.With;
  * @param documentDraft 用户选定的文章草稿交付
  * @param workflow 规范化文档工作流输入
  * @param fingerprint 规范化请求 SHA-256 指纹
- * @param turn 路由确定的首轮模型决策与用量
- * @param turnBinding 受理时冻结的模型绑定
- * @param pendingMessageId 已受理的消息标识
- * @param pendingSequence 当前异步消息受理序号
  */
 @Builder
 record ConversationMessageRequest(
@@ -60,14 +53,10 @@ record ConversationMessageRequest(
     List<WorkRef> contextRefs,
     ExecutionInputs executionInputs,
     List<String> skillIds,
-    @With Long expectedSelectionRevision,
+    Long expectedSelectionRevision,
     DocumentWorkflowInput workflow,
     DocumentDraftRequest documentDraft,
-    String fingerprint,
-    @With ConversationTurn turn,
-    @With ConversationTurnBinding turnBinding,
-    @With String pendingMessageId,
-    @With Long pendingSequence) {
+    String fingerprint) {
 
   /** 单条消息最多允许显式选中的工作引用数量。 */
   private static final int MAX_CONTEXT_REFS = 10;

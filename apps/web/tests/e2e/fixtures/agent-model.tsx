@@ -110,22 +110,40 @@ const transport: typeof fetch = async (input, init) => {
     const body = (await request.json()) as Schemas['AgentPostMessageRequest'];
     messages.push(body);
     notify();
-    return response(
-      {
-        sequence: 2,
-        resolution: 'queued',
-        userMessage: {
-          id: 'message-1',
-          operationId: body.operationId,
-          role: 'user',
-          content: body.content,
-          conversationId: 'fixture-conversation',
-          turnStatus: 'queued',
-          createdAt: new Date().toISOString(),
-        },
+    const now = new Date().toISOString();
+    return response({
+      sequence: 2,
+      resolution: 'task_created',
+      userMessage: {
+        id: 'message-1',
+        operationId: body.operationId,
+        role: 'user',
+        kind: 'user_input',
+        content: body.content,
+        conversationId: 'fixture-conversation',
+        linkedTaskId: 'task-1',
+        references: [],
+        createdAt: now,
       },
-      202,
-    );
+      assistantMessage: null,
+      task: {
+        id: 'task-1',
+        conversationId: 'fixture-conversation',
+        goal: body.content ?? '',
+        goalRevision: 1,
+        status: 'queued',
+        modelId: 'model-0',
+        modelRequests: 0,
+        activeMillis: 0,
+        toolCalls: 0,
+        materials: [],
+        proposals: [],
+        deliveries: [],
+        triggerMessageId: 'message-1',
+        createdAt: now,
+        updatedAt: now,
+      },
+    });
   }
   if (path.endsWith('/model')) {
     if (request.method === 'GET') return response(choice);

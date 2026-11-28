@@ -18,7 +18,6 @@ import lombok.Builder;
  * @param conversationId 所属会话标识
  * @param operationId 同一会话内的幂等操作标识
  * @param requestedOutputs 此轮需要正式发布的文件清单
- * @param initialApproach 首轮会话已形成的执行建议，可为空
  * @param goal 经规范化校验的任务目标正文
  * @param contextMaterials 准入时随任务冻结的初始材料内容列表
  * @param executionInputs 沙箱输入附件
@@ -39,7 +38,6 @@ public record EnqueueTaskCommand(
     String conversationId,
     String operationId,
     String goal,
-    String initialApproach,
     List<RequestedOutput> requestedOutputs,
     List<MaterialContent> contextMaterials,
     ExecutionInputs executionInputs,

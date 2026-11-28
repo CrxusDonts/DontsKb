@@ -6,6 +6,9 @@ const state = vi.hoisted(() => ({
   snapshot: vi.fn(),
   backend: {},
   postMessage: vi.fn(),
+  observe: vi.fn<(_id: string, _after: number) => AsyncGenerator<any, void, unknown>>(async function* () {
+    await new Promise(() => {});
+  }),
   queryClient: { invalidateQueries: vi.fn() },
   queryOptions: [] as Array<{
     queryKey: unknown[];
@@ -24,9 +27,7 @@ vi.mock('../../../../src/features/personal-agent/personal-agent-api', () => ({
     snapshot: state.snapshot,
     postMessage: (...args: unknown[]) => state.postMessage(...args),
     listReferences: vi.fn(),
-    observe: async function* () {
-      await new Promise(() => {});
-    },
+    observe: (id: string, after: number) => state.observe(id, after),
   }),
 }));
 vi.mock('../../../../src/features/personal-agent/skills/agent-skills-api', () => ({
@@ -41,10 +42,15 @@ vi.mock('@tanstack/react-query', () => ({
 }));
 
 import { usePersonalAgent } from '../../../../src/features/personal-agent/runtime/use-personal-agent';
+import { TaskResyncRequired } from '../../../../src/features/personal-agent/runtime/task-stream';
 
 beforeEach(() => {
   state.owner = 'first';
   state.snapshot.mockReset();
+  state.observe.mockReset();
+  state.observe.mockImplementation(async function* () {
+    await new Promise(() => {});
+  });
   state.queryOptions.length = 0;
   localStorage.clear();
 });
@@ -456,7 +462,7 @@ it('merges an acknowledged user message without reconnecting or advancing the st
     references: [],
     createdAt: '2026-01-01T00:00:00Z',
   };
-  state.postMessage = vi.fn().mockResolvedValue({ resolution: 'queued', sequence: 2, userMessage: message });
+  state.postMessage = vi.fn().mockResolvedValue({ resolution: 'task_created', sequence: 2, userMessage: message });
   const view = renderHook(() => usePersonalAgent('c'));
   await waitFor(() => expect(view.result.current.connected).toBe(true));
   const snapshotReads = state.snapshot.mock.calls.length;
@@ -466,4 +472,70 @@ it('merges an acknowledged user message without reconnecting or advancing the st
   expect(view.result.current.snapshot?.messages).toEqual([message]);
   expect(view.result.current.snapshot?.sequence).toBe(1);
   expect(state.snapshot).toHaveBeenCalledTimes(snapshotReads);
+});
+
+it('rotates clean SSE streams from the updated sequence without refetching full snapshot', async () => {
+  vi.useFakeTimers();
+  try {
+    state.snapshot.mockResolvedValue({ conversation: { id: 'c' }, sequence: 1, messages: [], tasks: [], references: [] });
+    const cursors: number[] = [];
+    state.observe
+      .mockImplementationOnce(async function* (_id: string, after: number) {
+        cursors.push(after);
+        yield {
+          schemaVersion: 2,
+          eventId: 'e-2',
+          conversationId: 'c',
+          taskId: 't-1',
+          sequence: 2,
+          occurredAt: '2026-11-28T00:00:00Z',
+          kind: 'message',
+          payload: {
+            message: {
+              id: 'm-1',
+              conversationId: 'c',
+              role: 'user',
+              kind: 'user_input',
+              content: 'hello',
+              references: [],
+              createdAt: '2026-11-28T00:00:00Z',
+            },
+          },
+        };
+      })
+      .mockImplementationOnce(async function* (_id: string, after: number) {
+        cursors.push(after);
+        throw new TaskResyncRequired();
+      })
+      .mockImplementation(async function* (_id: string, after: number) {
+        cursors.push(after);
+        await new Promise(() => {});
+      });
+
+    const view = renderHook(() => usePersonalAgent('c'));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(state.snapshot).toHaveBeenCalledTimes(1);
+    expect(cursors).toEqual([1]);
+    expect(view.result.current.connected).toBe(true);
+
+    // Advance past the 250ms clean rotation pause; should reconnect observe(after=2) without a second snapshot call.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    expect(state.snapshot).toHaveBeenCalledTimes(1);
+    expect(cursors).toEqual([1, 2]);
+    expect(view.result.current.connected).toBe(false);
+
+    // Advance past the first error backoff (2000ms); TaskResyncRequired must refetch snapshot and resume observe.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(state.snapshot).toHaveBeenCalledTimes(2);
+    expect(cursors).toEqual([1, 2, 1]);
+    expect(view.result.current.connected).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -270,41 +270,6 @@ class GeminiModelTransportTest {
     assertThat(answer.strip()).matches("(?i)red[.!]?");
   }
 
-  @Test
-  @EnabledIfEnvironmentVariable(named = "RUN_GEMINI_REAL_TEST", matches = "true")
-  void realConversationTurnSchema() throws Exception {
-    var field =
-        com.donts.backend.agent.infrastructure.engine.model.AgentScopeConversationTurn.class
-            .getDeclaredField("SCHEMA");
-    field.setAccessible(true);
-    var schema = (ToolSchema) field.get(null);
-    var proxy =
-        new OutboundProxyConfig(
-            System.getenv("OUTBOUND_PROXY_URL"), System.getenv("PROXY_AUTH_TOKEN"));
-    var model =
-        AgentModelFactory.buildModel(
-            config(),
-            System.getenv("GEMINI_API_KEY"),
-            2048,
-            null,
-            null,
-            Duration.ofSeconds(90),
-            owner -> Optional.of(proxy));
-    var options =
-        GenerateOptions.builder().toolChoice(new ToolChoice.Specific(schema.getName())).build();
-    var results =
-        model.stream(List.of(user()), List.of(schema), options)
-            .collectList()
-            .block(Duration.ofSeconds(100));
-    assertThat(results).isNotNull();
-    assertThat(
-            results.stream()
-                .flatMap(r -> r.getContent().stream())
-                .filter(ToolUseBlock.class::isInstance)
-                .toList())
-        .isNotEmpty();
-  }
-
   private static ModelConfiguration config() {
     return ModelConfiguration.builder()
         .ownerId("owner")

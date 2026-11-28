@@ -221,22 +221,25 @@ export function usePersonalAgent(
     void (async () => {
       let failures = 0;
       let receivedSnapshot = false;
+      let observed: TaskSnapshot | null = null;
       while (!signal.aborted) {
         try {
-          const fresh = await api.snapshot(conversationId, signal);
-          if (signal.aborted || generation.current !== current) return;
-          receivedSnapshot = true;
-          setSnapshotScope(selectionKey);
-          setSnapshot(previous =>
-            previous && previous.conversation.id === conversationId && previous.sequence > fresh.sequence
-              ? previous
-              : retainActivity(applyReceiptOverlays(JSON.stringify([selectionKey, conversationId]), fresh), previous),
-          );
-          setConnected(true);
-          setError(null);
-          failures = 0;
-          let observed = fresh;
-          for await (const event of api.observe(conversationId, fresh.sequence, signal)) {
+          if (observed === null) {
+            const fresh = await api.snapshot(conversationId, signal);
+            if (signal.aborted || generation.current !== current) return;
+            receivedSnapshot = true;
+            observed = fresh;
+            setSnapshotScope(selectionKey);
+            setSnapshot(previous =>
+              previous && previous.conversation.id === conversationId && previous.sequence > fresh.sequence
+                ? previous
+                : retainActivity(applyReceiptOverlays(JSON.stringify([selectionKey, conversationId]), fresh), previous),
+            );
+            setConnected(true);
+            setError(null);
+            failures = 0;
+          }
+          for await (const event of api.observe(conversationId, observed.sequence, signal)) {
             if (signal.aborted || generation.current !== current) return;
             observed = applyTaskEvent(observed, event);
             const next = observed;
@@ -246,13 +249,15 @@ export function usePersonalAgent(
                 : retainActivity(applyReceiptOverlays(JSON.stringify([selectionKey, conversationId]), next), previous),
             );
           }
+          if (!signal.aborted) await wait(250, signal);
         } catch {
           if (signal.aborted) return;
+          observed = null;
           failures++;
           setConnected(false);
           setError(receivedSnapshot ? '连接中断，正在重连。' : '暂时无法读取对话。');
+          await wait(Math.min(1000 * 2 ** failures, 15000), signal);
         }
-        if (!signal.aborted) await wait(Math.min(1000 * 2 ** failures, 15000), signal);
       }
     })();
     return () => {

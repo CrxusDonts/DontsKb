@@ -91,14 +91,6 @@ void main() {
             'createdAt': '2026-11-26T09:00:00Z',
           },
           {
-            'id': 'u-queued',
-            'role': 'user',
-            'kind': 'user_input',
-            'content': '队列中不跳动消息',
-            'turnStatus': 'queued',
-            'createdAt': '2026-11-26T09:00:01Z',
-          },
-          {
             'id': 'u-waiting',
             'role': 'user',
             'kind': 'user_input',

@@ -739,7 +739,6 @@ class _AgentScreenState extends State<AgentScreen> {
                             controller: _streamController,
                             compact: widget.onClose != null,
                             onOpenWorkRef: _openWorkRef,
-                            onSelectTargetRef: _selectTargetRef,
                             taskCardBuilder: (context, task) =>
                                 _buildTaskCard(task),
                           ),

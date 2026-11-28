@@ -6,8 +6,6 @@ import lombok.RequiredArgsConstructor;
 @Getter
 @RequiredArgsConstructor
 public enum ErrorCode {
-  /** 会话首轮模型响应不可用，可重试或使用显式任务操作。 */
-  AGENT_TURN_UNAVAILABLE("agent_turn_unavailable", "本轮会话模型未能给出有效答复，请重试", 503),
   /**
    * 显式代码任务缺少执行服务配置，不误导为模型故障。
    */
