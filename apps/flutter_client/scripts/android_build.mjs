@@ -9,11 +9,17 @@ const debug = process.argv.includes('--debug');
 const env = { ...process.env };
 const apiOrigin = env.DONTSKB_MOBILE_API_ORIGIN || (debug ? 'http://127.0.0.1:8080' : 'https://kb.ddonts.com');
 
-const macJdk = '/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home';
+const macJdks = [
+  '/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home',
+  '/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home',
+];
 if (env.DONTSKB_ANDROID_JAVA_HOME) {
   env.JAVA_HOME = env.DONTSKB_ANDROID_JAVA_HOME;
-} else if (!env.JAVA_HOME && existsSync(macJdk)) {
-  env.JAVA_HOME = macJdk;
+} else if (!env.JAVA_HOME) {
+  const foundJdk = macJdks.find(candidate => existsSync(candidate));
+  if (foundJdk) {
+    env.JAVA_HOME = foundJdk;
+  }
 }
 
 const macSdk = path.join(homedir(), 'Library', 'Android', 'sdk');

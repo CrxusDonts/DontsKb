@@ -31,7 +31,7 @@ Flutter Android 版本沿用原 Tauri 客户端的应用身份与个人签名证
 
 ## 构建、导出与发布
 
-工具链要求：仓库固定的 Flutter 3.50.1（`.flutter-version`）、Node >= 22.22 与 Corepack pnpm、JDK 17、Android SDK `platforms;android-36` 与 `build-tools;36.0.0`。最低支持 Android 10（API 29），目标 SDK 36，Release 构建启用 16 KiB ELF/ZIP 页对齐校验。
+工具链要求：仓库固定的 Flutter 3.50.1（`.flutter-version`）、Node >= 22.22 与 Corepack pnpm、JDK 21+、Android SDK `platforms;android-36` 与 `build-tools;36.0.0`。最低支持 Android 10（API 29），目标 SDK 36，Release 构建启用 16 KiB ELF/ZIP 页对齐校验。
 
 ```bash
 # 1. 在仓库根目录构建内嵌编辑器与博客预览产物
