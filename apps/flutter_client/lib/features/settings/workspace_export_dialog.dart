@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../data/api_client.dart';
+import '../../platform/file_saver.dart';
 import '../../ui/core/ui_core.dart';
 import '../documents/document_tree_move.dart';
 import 'settings_ui_helpers.dart';
@@ -170,9 +171,18 @@ class _WorkspaceExportDialogState extends State<WorkspaceExportDialog> {
         }
         _prepared = bytes;
       }
-      final path = await _chooseDestination();
-      if (path == null || !_canDeliver) return;
-      await writeNewArchive(File(path), bytes);
+      if (widget.selectSavePath == null && Platform.isAndroid) {
+        final saved = await saveUserFile(
+          suggestedName: 'dontskb-export.zip',
+          mimeType: 'application/zip',
+          bytes: bytes,
+        );
+        if (!saved || !_canDeliver) return;
+      } else {
+        final path = await _chooseDestination();
+        if (path == null || !_canDeliver) return;
+        await writeNewArchive(File(path), bytes);
+      }
       if (mounted && _canDeliver) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(content: Text('已保存 ${effective.length} 个页面的 ZIP。')),

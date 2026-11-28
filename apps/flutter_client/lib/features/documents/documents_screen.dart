@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../app/responsive_layout.dart';
 import '../../app/workspace_shell.dart';
 import '../../data/api_client.dart';
 import '../../data/asset_service.dart';
@@ -1558,6 +1559,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
   }
 
   Future<void> _navigate(String id, {String? blockId}) async {
+    WorkspaceMobileDrawerScope.maybeOf(context)?.closeDrawer();
     if (id == widget.documentId) {
       if (session == null) {
         await _open();
@@ -1869,6 +1871,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
             ),
             child: Row(
               children: [
+                const WorkspaceMobileDrawerButton(),
                 if (widget.hideSidebar &&
                     widget.sidebarHeader != null) ...const [
                   MacTrafficLightSpacer(),
@@ -2306,158 +2309,200 @@ class DocumentsScreenState extends State<DocumentsScreen> {
       ),
     );
 
-    final mainContent = Row(
-      key: const ValueKey('document-main'),
-      children: [
-        Expanded(
-          key: const ValueKey('writing-canvas'),
-          child: ColoredBox(
-            color: kb.paper,
-            child: Column(
-              children: [
-                if (error != null)
-                  _buildInlineAlert(
-                    message: error!,
-                    destructive: true,
-                    actions: [
-                      ShadButton.outline(
-                        size: ShadButtonSize.sm,
-                        onPressed: () {
-                          _tree();
-                          if (session == null) _open();
-                        },
-                        child: const Text('重试'),
-                      ),
-                    ],
-                  ),
-                if (loading)
-                  Expanded(child: _buildDocumentLoadingSkeleton())
-                else if (widget.showAllDocuments && s == null)
-                  Expanded(
-                    child: AllDocumentsView(
-                      api: widget.api,
-                      tree: nodes,
-                      onOpenDocument: _navigate,
-                      onPeekDocument: _peekReference,
-                      onCreate: _create,
-                    ),
-                  )
-                else if (s == null)
-                  Expanded(
-                    child: WorkspaceHome(
-                      api: widget.api,
-                      onCreate: _create,
-                      onImport: _importMarkdown,
-                      onImportHtml: _importHtml,
-                      onOpenDocument: _navigate,
-                      onQuickCapture: widget.onQuickCapture,
-                      onOpenCaptures: widget.onOpenCaptures,
-                      onShowAllDocuments: widget.onShowAllDocuments,
-                      onOpenCapture: widget.onOpenCapture,
-                    ),
-                  )
-                else ...[
-                  _buildDocumentTopbar(s, visibleAncestors),
-                  if (s.status == SaveStatus.conflict ||
-                      s.status == SaveStatus.unknown ||
-                      s.status == SaveStatus.error)
-                    _buildInlineAlert(
-                      message: s.status == SaveStatus.conflict
-                          ? '服务器版本已改变。当前修改仍保留在窗口中。${s.serverVersion == null ? '' : ' 服务器标题：${s.serverVersion!.title}'}'
-                          : '当前修改仍保留。请检查连接后重试。',
-                      destructive: s.status != SaveStatus.unknown,
-                      actions: [
-                        ShadButton.outline(
-                          size: ShadButtonSize.sm,
-                          onPressed: () => Clipboard.setData(
-                            ClipboardData(
-                              text: jsonEncode({
-                                'title': s.current.title,
-                                'content': s.current.content,
-                              }),
-                            ),
-                          ),
-                          child: const Text('复制当前内容'),
-                        ),
-                        if (s.status != SaveStatus.conflict)
-                          ShadButton(
-                            size: ShadButtonSize.sm,
-                            onPressed: () => s.save(),
-                            child: const Text('重试'),
-                          ),
-                        if (s.status == SaveStatus.conflict)
-                          ShadButton(
-                            size: ShadButtonSize.sm,
-                            onPressed: () => _resolveConflict(s),
-                            child: const Text('查看并解决冲突'),
-                          ),
-                      ],
-                    ),
-                  Expanded(
-                    child: EditorView(
-                      key: ObjectKey(s),
-                      documentId: widget.documentId!,
-                      title: s.current.title,
-                      showTitle: true,
-                      controller: editorController,
-                      initialBlockId: widget.initialBlockId,
-                      content: Map<String, dynamic>.from(
-                        s.current.content['editor'] as Map,
-                      ),
-                      onTitleChanged: (value) => s.change(title: value),
-                      onChanged: (value) => s.change(editor: value),
-                      onComposingChanged: _editorCompositionChanged,
-                      onOpenedBaseline: (baseline) => s.syncEditorBaseline(
-                        title: baseline.title,
-                        editor: baseline.content,
-                      ),
-                      onAvailabilityChanged: (available) {
-                        if (available &&
-                            session == s &&
-                            _focusCreatedDocument == s.id) {
-                          _focusCreatedDocument = null;
-                          unawaited(editorController.focusTitle());
-                        }
-                      },
-                      onSave: s.save,
-                      onAskAgent: widget.onAskAgentSelection == null
-                          ? null
-                          : (excerpt) =>
-                                widget.onAskAgentSelection!(s.id, excerpt),
-                      onAskAgentDiagram: widget.onAskAgentDiagram == null
-                          ? null
-                          : (id) => _askAgentDiagram(s, id),
-                      onInternalLink: (id, block) =>
-                          _navigate(id, blockId: block),
-                      onPeekInternalLink: _peekReference,
-                      referencePreviewApi: widget.api,
-                      onCopyBlockLink: (blockId) => _copyPageLink(
-                        s.id,
-                        blockId: blockId,
-                        linkedDocument: s,
-                      ),
-                      onOpenLink: (uri) =>
-                          launchUrl(uri, mode: LaunchMode.externalApplication),
-                    ),
-                  ),
-                ],
+    final compact = isCompactViewport(context);
+    final bodyColumn = ColoredBox(
+      key: const ValueKey('writing-canvas'),
+      color: kb.paper,
+      child: Column(
+        children: [
+          if (error != null)
+            _buildInlineAlert(
+              message: error!,
+              destructive: true,
+              actions: [
+                ShadButton.outline(
+                  size: ShadButtonSize.sm,
+                  onPressed: () {
+                    _tree();
+                    if (session == null) _open();
+                  },
+                  child: const Text('重试'),
+                ),
               ],
             ),
-          ),
-        ),
-        if (_outlineOpen && !_focusMode && s != null)
-          SizedBox(
-            width: 280,
-            child: DocumentOutlinePanel(
-              content: Map<String, dynamic>.from(
-                s.current.content['editor'] as Map,
+          if (loading)
+            Expanded(child: _buildDocumentLoadingSkeleton())
+          else if (widget.showAllDocuments && s == null)
+            Expanded(
+              child: AllDocumentsView(
+                api: widget.api,
+                tree: nodes,
+                onOpenDocument: _navigate,
+                onPeekDocument: _peekReference,
+                onCreate: _create,
               ),
-              onOpen: (id) => editorController.focusBlock(id),
-              onClose: () => setState(() => _outlineOpen = false),
+            )
+          else if (s == null)
+            Expanded(
+              child: WorkspaceHome(
+                api: widget.api,
+                onCreate: _create,
+                onImport: _importMarkdown,
+                onImportHtml: _importHtml,
+                onOpenDocument: _navigate,
+                onQuickCapture: widget.onQuickCapture,
+                onOpenCaptures: widget.onOpenCaptures,
+                onShowAllDocuments: widget.onShowAllDocuments == null
+                    ? null
+                    : () {
+                        WorkspaceMobileDrawerScope.maybeOf(context)
+                            ?.closeDrawer();
+                        widget.onShowAllDocuments!();
+                      },
+                onOpenCapture: widget.onOpenCapture,
+              ),
+            )
+          else ...[
+            _buildDocumentTopbar(s, visibleAncestors),
+            if (s.status == SaveStatus.conflict ||
+                s.status == SaveStatus.unknown ||
+                s.status == SaveStatus.error)
+              _buildInlineAlert(
+                message: s.status == SaveStatus.conflict
+                    ? '服务器版本已改变。当前修改仍保留在窗口中。${s.serverVersion == null ? '' : ' 服务器标题：${s.serverVersion!.title}'}'
+                    : '当前修改仍保留。请检查连接后重试。',
+                destructive: s.status != SaveStatus.unknown,
+                actions: [
+                  ShadButton.outline(
+                    size: ShadButtonSize.sm,
+                    onPressed: () => Clipboard.setData(
+                      ClipboardData(
+                        text: jsonEncode({
+                          'title': s.current.title,
+                          'content': s.current.content,
+                        }),
+                      ),
+                    ),
+                    child: const Text('复制当前内容'),
+                  ),
+                  if (s.status != SaveStatus.conflict)
+                    ShadButton(
+                      size: ShadButtonSize.sm,
+                      onPressed: () => s.save(),
+                      child: const Text('重试'),
+                    ),
+                  if (s.status == SaveStatus.conflict)
+                    ShadButton(
+                      size: ShadButtonSize.sm,
+                      onPressed: () => _resolveConflict(s),
+                      child: const Text('查看并解决冲突'),
+                    ),
+                ],
+              ),
+            Expanded(
+              child: EditorView(
+                key: ObjectKey(s),
+                documentId: widget.documentId!,
+                title: s.current.title,
+                showTitle: true,
+                controller: editorController,
+                initialBlockId: widget.initialBlockId,
+                content: Map<String, dynamic>.from(
+                  s.current.content['editor'] as Map,
+                ),
+                onTitleChanged: (value) => s.change(title: value),
+                onChanged: (value) => s.change(editor: value),
+                onComposingChanged: _editorCompositionChanged,
+                onOpenedBaseline: (baseline) => s.syncEditorBaseline(
+                  title: baseline.title,
+                  editor: baseline.content,
+                ),
+                onAvailabilityChanged: (available) {
+                  if (available &&
+                      session == s &&
+                      _focusCreatedDocument == s.id) {
+                    _focusCreatedDocument = null;
+                    unawaited(editorController.focusTitle());
+                  }
+                },
+                onSave: s.save,
+                onAskAgent: widget.onAskAgentSelection == null
+                    ? null
+                    : (excerpt) => widget.onAskAgentSelection!(s.id, excerpt),
+                onAskAgentDiagram: widget.onAskAgentDiagram == null
+                    ? null
+                    : (id) => _askAgentDiagram(s, id),
+                onInternalLink: (id, block) => _navigate(id, blockId: block),
+                onPeekInternalLink: _peekReference,
+                referencePreviewApi: widget.api,
+                onCopyBlockLink: (blockId) =>
+                    _copyPageLink(s.id, blockId: blockId, linkedDocument: s),
+                onOpenLink: (uri) =>
+                    launchUrl(uri, mode: LaunchMode.externalApplication),
+              ),
             ),
-          ),
-      ],
+          ],
+        ],
+      ),
     );
+
+    final mainContent = compact && _outlineOpen && !_focusMode && s != null
+        ? Stack(
+            key: const ValueKey('document-main'),
+            fit: StackFit.expand,
+            children: [
+              bodyColumn,
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() => _outlineOpen = false),
+                  child: ColoredBox(color: kb.scrim),
+                ),
+              ),
+              Positioned(
+                top: 0,
+                bottom: 0,
+                right: 0,
+                width: (MediaQuery.sizeOf(context).width * 0.82).clamp(
+                  240.0,
+                  296.0,
+                ),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: kb.panel,
+                    boxShadow: kb.shadowOverlay,
+                  ),
+                  child: DocumentOutlinePanel(
+                    content: Map<String, dynamic>.from(
+                      s.current.content['editor'] as Map,
+                    ),
+                    onOpen: (id) {
+                      setState(() => _outlineOpen = false);
+                      unawaited(editorController.focusBlock(id));
+                    },
+                    onClose: () => setState(() => _outlineOpen = false),
+                  ),
+                ),
+              ),
+            ],
+          )
+        : Row(
+            key: const ValueKey('document-main'),
+            children: [
+              Expanded(child: bodyColumn),
+              if (_outlineOpen && !_focusMode && s != null)
+                SizedBox(
+                  width: 280,
+                  child: DocumentOutlinePanel(
+                    content: Map<String, dynamic>.from(
+                      s.current.content['editor'] as Map,
+                    ),
+                    onOpen: (id) => editorController.focusBlock(id),
+                    onClose: () => setState(() => _outlineOpen = false),
+                  ),
+                ),
+            ],
+          );
 
     return EnsureDocumentShadTheme(
       child: CallbackShortcuts(

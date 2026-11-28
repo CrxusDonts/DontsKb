@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:dio/dio.dart' show CancelToken;
 // Shares Flutter Material types with MaterialApp.router and existing features.
@@ -18,6 +19,7 @@ import '../features/agent/agent_excerpt.dart';
 import '../features/agent/agent_screen.dart';
 import '../features/agent/agent_workflow.dart';
 import '../features/blog/blog_screen.dart';
+import '../features/captures/android_share_inbox.dart';
 import '../features/captures/captures_screen.dart';
 import '../features/documents/document_reference.dart';
 import '../features/documents/document_reference_dialog.dart';
@@ -25,20 +27,30 @@ import '../features/documents/documents_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/settings/shortcuts_settings.dart';
 import '../features/tool/tool_workspace.dart';
+import '../platform/android_share_bridge.dart';
+import '../platform/android_updater_bridge.dart';
 import '../platform/editor_view.dart';
 import '../platform/window_chrome.dart';
 import '../ui/core/ui_core.dart';
 import 'document_search.dart';
 import 'login_screen.dart';
+import 'responsive_layout.dart';
 import 'workspace_shell.dart';
 import 'workspace_theme.dart';
 
 enum _AccountAction { settings, trash, shortcuts, logout }
 
 class DontsKbApp extends StatefulWidget {
-  const DontsKbApp({super.key, required this.session});
+  const DontsKbApp({
+    super.key,
+    required this.session,
+    this.androidShareBridge,
+    this.androidUpdaterBridge,
+  });
 
   final SessionController session;
+  final AndroidShareBridge? androidShareBridge;
+  final AndroidUpdaterBridge? androidUpdaterBridge;
 
   @override
   State<DontsKbApp> createState() => _DontsKbAppState();
@@ -234,6 +246,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
                 conversationId: state.uri.queryParameters['conversation'],
                 onClose: _router.canPop() ? _router.pop : null,
                 onOpenAgent: () => _navigate('/agent'),
+                androidUpdaterBridge: widget.androidUpdaterBridge,
               ),
             ),
             GoRoute(
@@ -854,11 +867,25 @@ class _DontsKbAppState extends State<DontsKbApp> {
                   ),
                   WorkspaceIconButton(
                     key: const ValueKey('sidebar-collapse-button'),
-                    tooltip: '折叠侧栏',
+                    tooltip:
+                        WorkspaceMobileDrawerScope.maybeOf(context)
+                                ?.isCompact ==
+                            true
+                        ? '关闭导航栏'
+                        : '折叠侧栏',
                     icon: LucideIcons.panelLeftClose,
                     size: 28,
                     iconSize: 15,
-                    onPressed: _toggleSidebar,
+                    onPressed: () {
+                      final drawer = WorkspaceMobileDrawerScope.maybeOf(
+                        context,
+                      );
+                      if (drawer != null && drawer.isCompact) {
+                        drawer.closeDrawer();
+                      } else {
+                        _toggleSidebar();
+                      }
+                    },
                   ),
                 ],
               ),
@@ -869,7 +896,12 @@ class _DontsKbAppState extends State<DontsKbApp> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                _SidebarSearchButton(onTap: _search),
+                _SidebarSearchButton(
+                  onTap: () {
+                    WorkspaceMobileDrawerScope.maybeOf(context)?.closeDrawer();
+                    _search();
+                  },
+                ),
                 const SizedBox(height: 10),
                 for (final (route, label, icon, keyName) in _primarySections)
                   WorkspaceNavItem(
@@ -877,7 +909,11 @@ class _DontsKbAppState extends State<DontsKbApp> {
                     label: label,
                     icon: icon,
                     selected: path == route,
-                    onTap: () => _navigate(route),
+                    onTap: () {
+                      WorkspaceMobileDrawerScope.maybeOf(context)
+                          ?.closeDrawer();
+                      _navigate(route);
+                    },
                   ),
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
@@ -909,7 +945,10 @@ class _DontsKbAppState extends State<DontsKbApp> {
               label: '设置',
               icon: LucideIcons.settings,
               selected: path == '/settings',
-              onTap: () => _navigate('/settings'),
+              onTap: () {
+                WorkspaceMobileDrawerScope.maybeOf(context)?.closeDrawer();
+                _navigate('/settings');
+              },
             ),
             const SizedBox(height: 2),
             Row(
@@ -937,6 +976,8 @@ class _DontsKbAppState extends State<DontsKbApp> {
                             label: '设置',
                             onTap: () {
                               _accountPopover.hide();
+                              WorkspaceMobileDrawerScope.maybeOf(context)
+                                  ?.closeDrawer();
                               _selectAccountAction(_AccountAction.settings);
                             },
                           ),
@@ -945,6 +986,8 @@ class _DontsKbAppState extends State<DontsKbApp> {
                             label: '回收站',
                             onTap: () {
                               _accountPopover.hide();
+                              WorkspaceMobileDrawerScope.maybeOf(context)
+                                  ?.closeDrawer();
                               _selectAccountAction(_AccountAction.trash);
                             },
                           ),
@@ -953,6 +996,8 @@ class _DontsKbAppState extends State<DontsKbApp> {
                             label: '键盘快捷键',
                             onTap: () {
                               _accountPopover.hide();
+                              WorkspaceMobileDrawerScope.maybeOf(context)
+                                  ?.closeDrawer();
                               _selectAccountAction(_AccountAction.shortcuts);
                             },
                           ),
@@ -966,6 +1011,8 @@ class _DontsKbAppState extends State<DontsKbApp> {
                             destructive: true,
                             onTap: () {
                               _accountPopover.hide();
+                              WorkspaceMobileDrawerScope.maybeOf(context)
+                                  ?.closeDrawer();
                               _selectAccountAction(_AccountAction.logout);
                             },
                           ),
@@ -989,7 +1036,10 @@ class _DontsKbAppState extends State<DontsKbApp> {
                   icon: LucideIcons.plus,
                   size: 30,
                   iconSize: 15,
-                  onPressed: _quickCapture,
+                  onPressed: () {
+                    WorkspaceMobileDrawerScope.maybeOf(context)?.closeDrawer();
+                    _quickCapture();
+                  },
                 ),
               ],
             ),
@@ -1124,9 +1174,83 @@ class _DontsKbAppState extends State<DontsKbApp> {
     },
   );
 
+  Future<void> _handleBackNavigation(String path) async {
+    if (_agentContext.value != null) {
+      _agentContext.value = null;
+      return;
+    }
+    if (path != '/documents') {
+      await _navigate('/documents');
+      return;
+    }
+    if (await _canLeave(keepLocked: true) && mounted) {
+      await SystemNavigator.pop();
+    }
+  }
+
   Widget _workspace(String path, Widget content) {
     final sidebarInsideContent =
         path == '/documents' || path == '/captures' || path == '/agent';
+    final scaffold = Builder(
+      builder: (context) {
+        final compact = isCompactViewport(context);
+        final topInset = MediaQuery.paddingOf(context).top;
+        final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 120;
+        final showBottomNav = compact && !keyboardOpen;
+
+        return PopScope(
+          canPop: !Platform.isAndroid,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && Platform.isAndroid) {
+              unawaited(_handleBackNavigation(path));
+            }
+          },
+          child: Scaffold(
+            body: SafeArea(
+              top: topInset > 0,
+              bottom: false,
+              child: Column(
+                children: <Widget>[
+                  Expanded(
+                    child: _sessionGate(
+                      ValueListenableBuilder<bool>(
+                        valueListenable: _sidebarHidden,
+                        child: _contextPanel(path, content),
+                        builder: (context, hidden, panelContent) =>
+                            WorkspaceSidebarFrame(
+                              hidden: hidden,
+                              onExpandSidebar: _toggleSidebar,
+                              contentKey: const ValueKey('workspace-content'),
+                              sidebar: sidebarInsideContent
+                                  ? null
+                                  : Column(
+                                      children: <Widget>[
+                                        _sidebarHeader(path),
+                                        const Spacer(),
+                                        _sidebarFooter(path),
+                                      ],
+                                    ),
+                              content: panelContent!,
+                            ),
+                      ),
+                    ),
+                  ),
+                  if (showBottomNav)
+                    _MobileBottomNav(
+                      key: const ValueKey('mobile-bottom-nav'),
+                      currentPath: path,
+                      onSelect: (target) => unawaited(_navigate(target)),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
+    if (!Platform.isMacOS) return scaffold;
+
     return PlatformMenuBar(
       menus: [
         PlatformMenu(
@@ -1221,29 +1345,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
             ],
           ),
       ],
-      child: Scaffold(
-        body: _sessionGate(
-          ValueListenableBuilder<bool>(
-            valueListenable: _sidebarHidden,
-            child: _contextPanel(path, content),
-            builder: (context, hidden, panelContent) => WorkspaceSidebarFrame(
-              hidden: hidden,
-              onExpandSidebar: _toggleSidebar,
-              contentKey: const ValueKey('workspace-content'),
-              sidebar: sidebarInsideContent
-                  ? null
-                  : Column(
-                      children: <Widget>[
-                        _sidebarHeader(path),
-                        const Spacer(),
-                        _sidebarFooter(path),
-                      ],
-                    ),
-              content: panelContent!,
-            ),
-          ),
-        ),
-      ),
+      child: scaffold,
     );
   }
 
@@ -1274,7 +1376,14 @@ class _DontsKbAppState extends State<DontsKbApp> {
             child: EditorAppearance(
               serif: values?['documentFont'] == 'serif',
               wide: values?['documentWidth'] == 'wide',
-              child: child ?? const SizedBox.shrink(),
+              child: AndroidShareInbox(
+                session: widget.session,
+                assets: _assets,
+                bridge: widget.androidShareBridge,
+                navigatorKey: _navigator,
+                onSaved: () => unawaited(_captures.currentState?.load()),
+                child: child ?? const SizedBox.shrink(),
+              ),
             ),
           ),
         ),
@@ -1460,6 +1569,86 @@ class _AccountMenuTriggerState extends State<_AccountMenuTrigger> {
                 ],
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MobileBottomNav extends StatelessWidget {
+  const _MobileBottomNav({
+    super.key,
+    required this.currentPath,
+    required this.onSelect,
+  });
+
+  final String currentPath;
+  final ValueChanged<String> onSelect;
+
+  static const _destinations = <(String, String, IconData, String)>[
+    ('/documents', '知识库', LucideIcons.bookOpen, 'mobile-nav-documents'),
+    ('/captures', '收集箱', LucideIcons.inbox, 'mobile-nav-captures'),
+    ('/agent', 'Agent', LucideIcons.sparkles, 'mobile-nav-agent'),
+    ('/blog', '博客', LucideIcons.globe, 'mobile-nav-blog'),
+    ('/settings', '设置', LucideIcons.settings, 'mobile-nav-settings'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: kb.surface,
+        border: Border(top: BorderSide(color: kb.line)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 54,
+          child: Row(
+            children: <Widget>[
+              for (final (route, label, icon, keyName) in _destinations)
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    selected: currentPath == route,
+                    label: label,
+                    child: InkWell(
+                      key: ValueKey(keyName),
+                      splashFactory: NoSplash.splashFactory,
+                      onTap: () => onSelect(route),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          Icon(
+                            icon,
+                            size: 18,
+                            color: currentPath == route
+                                ? kb.primary
+                                : kb.fgMuted,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: kb.uiTextStyle(
+                              fontSize: 10.5,
+                              fontWeight: currentPath == route
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                              color: currentPath == route
+                                  ? kb.primary
+                                  : kb.fgMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       ),

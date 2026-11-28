@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 // Shares Flutter Material primitives with workspace screens.
@@ -10,6 +11,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../app/workspace_shell.dart';
 import '../../data/api_client.dart';
+import '../../platform/file_saver.dart';
 import '../../platform/window_chrome.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_controller.dart';
@@ -539,6 +541,11 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
     try {
       final raw = '${item['fileName'] ?? 'download'}';
       final name = raw.replaceAll(RegExp(r'[\\/\x00-\x1f]'), '_');
+      if (Platform.isAndroid) {
+        final bytes = _assetBytes ?? await repository.asset(item);
+        await saveUserFile(suggestedName: name, bytes: bytes);
+        return;
+      }
       final location = await getSaveLocation(suggestedName: name);
       if (location == null) return;
       final bytes = _assetBytes ?? await repository.asset(item);

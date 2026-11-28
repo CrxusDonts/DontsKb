@@ -20,6 +20,7 @@ class KeychainSessionStore implements SessionStore {
       accountName: 'com.ddonts.dontskb.flutter.session',
       usesDataProtectionKeychain: false,
     ),
+    aOptions: AndroidOptions(storageNamespace: 'dontskb.flutter.sessions.v1'),
   );
 
   String _key(String origin) => 'opaque-bearer.v1:$origin';

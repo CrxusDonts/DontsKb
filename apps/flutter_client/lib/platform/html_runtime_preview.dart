@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 // ignore: deprecated_member_use
@@ -8,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../ui/core/ui_core.dart';
+import 'platform_view_helper.dart';
 
 typedef _HtmlPreviewReport = ({String status, int externalOriginCount});
 
@@ -140,7 +140,9 @@ class _HtmlRuntimePreviewState extends State<HtmlRuntimePreview> {
 
   @override
   Widget build(BuildContext context) {
-    if (!Platform.isMacOS) return const Center(child: Text('此平台暂不支持 HTML 预览。'));
+    if (!supportsEmbeddedWebViews) {
+      return const Center(child: Text('此平台暂不支持 HTML 预览。'));
+    }
     final viewKey = _viewKey;
     final statusText = switch (_status) {
       'loading' => '正在加载预览…',
@@ -154,10 +156,9 @@ class _HtmlRuntimePreviewState extends State<HtmlRuntimePreview> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          AppKitView(
+          buildEmbeddedWebView(
             key: viewKey,
             viewType: 'dontskb/html-preview',
-            creationParamsCodec: const StandardMessageCodec(),
             creationParams: {
               'html': widget.html,
               'externalResources': widget.externalResources,

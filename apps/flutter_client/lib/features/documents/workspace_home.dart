@@ -218,16 +218,27 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
       border: ShadBorder.all(radius: kb.borderRadiusControl, width: 0),
     );
     final sidebarCollapsed = WorkspaceSidebarChromeScope.isCollapsedOf(context);
+    final drawer = WorkspaceMobileDrawerScope.maybeOf(context);
+    final compactDrawerAvailable =
+        drawer != null && drawer.isCompact && drawer.hasDrawer;
     return EnsureDocumentShadTheme(
       child: Column(
         children: [
-          WindowDragArea(
-            child: SizedBox(
-              height: sidebarCollapsed
-                  ? kMacTitlebarHeight
-                  : kMacTitlebarHeight / 2,
+          if (compactDrawerAvailable)
+            Container(
+              height: kMacTitlebarHeight,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              alignment: Alignment.centerLeft,
+              child: const WorkspaceMobileDrawerButton(),
+            )
+          else
+            WindowDragArea(
+              child: SizedBox(
+                height: sidebarCollapsed
+                    ? kMacTitlebarHeight
+                    : kMacTitlebarHeight / 2,
+              ),
             ),
-          ),
           Expanded(
             child: SingleChildScrollView(
               child: Center(

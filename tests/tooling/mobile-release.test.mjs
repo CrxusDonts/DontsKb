@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -9,7 +9,7 @@ const root = path.resolve(import.meta.dirname, '../..');
 const workflow = await readFile(path.join(root, '.github/workflows/build-mobile.yml'), 'utf8');
 const scripts = [...workflow.matchAll(/node --input-type=module <<'JS'\n([\s\S]*?)\n +JS/g)].map(match => match[1]);
 
-test('Android CI accepts the checked-in version files', () => {
+test('Android CI accepts the checked-in Flutter pubspec version', () => {
   const result = spawnSync(process.execPath, ['--input-type=module', '--eval', scripts[0]], {
     cwd: root,
     encoding: 'utf8',
@@ -21,17 +21,14 @@ test('Android CI accepts the checked-in version files', () => {
 async function releaseFixture(t, changes = {}) {
   const directory = await mkdtemp(path.join(tmpdir(), 'dontskb-mobile-release-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const version = '0.1.1';
+  const version = '0.2.10';
   const files = {
-    'apps/mobile/package.json': JSON.stringify({ version }),
-    'apps/mobile/src-tauri/tauri.conf.json': JSON.stringify({ version, bundle: { android: { versionCode: 1001 } } }),
-    'apps/mobile/src-tauri/Cargo.toml': '[package]\nname = "dontskb-mobile"\nversion = "0.1.1"\n',
-    'apps/mobile/src-tauri/Cargo.lock': '[[package]]\nname = "dontskb-mobile"\nversion = "0.1.1"\n',
-    'apps/mobile/releases/0.1.1/manifest.json': JSON.stringify({
+    'apps/flutter_client/pubspec.yaml': `name: dontskb_client\nversion: ${version}+12\n`,
+    'apps/flutter_client/releases/0.2.10/manifest.json': JSON.stringify({
       versionName: version,
-      versionCode: 1001,
+      versionCode: 2010,
       applicationId: 'com.ddonts.dontskb.mobile',
-      filename: 'DontsKb_0.1.1_arm64.apk',
+      filename: 'DontsKb_0.2.10_arm64.apk',
       certificateSha256: 'test-certificate',
     }),
     ...changes,
@@ -54,52 +51,38 @@ test('Android CI accepts matching release versions and rejects publication witho
   assert.notEqual(run(0, { SIGNED: 'false', PUBLISH: 'true' }).status, 0);
 });
 
-test('Android CI rejects a mismatched Cargo lockfile before building', async t => {
-  const run = await releaseFixture(t, {
-    'apps/mobile/src-tauri/Cargo.lock': '[[package]]\nname = "dontskb-mobile"\nversion = "0.1.0"\n',
+test('Android CI rejects malformed or out-of-range Flutter semantic versions', async t => {
+  const bad = await releaseFixture(t, {
+    'apps/flutter_client/pubspec.yaml': 'name: dontskb_client\nversion: 0.2.10-beta\n',
   });
-  assert.notEqual(run(0).status, 0);
+  assert.notEqual(bad(0).status, 0);
+
+  const overflow = await releaseFixture(t, {
+    'apps/flutter_client/pubspec.yaml': 'name: dontskb_client\nversion: 0.1000.0+1\n',
+  });
+  assert.notEqual(overflow(0).status, 0);
 });
 
-test('Android CI reads the Cargo package version rather than a matching dependency version', async t => {
-  const run = await releaseFixture(t, {
-    'apps/mobile/src-tauri/Cargo.toml':
-      '[package]\nname = "dontskb-mobile"\nversion = "0.1.0"\n[dependencies]\nexample = { version = "0.1.1" }\n',
-  });
-  assert.notEqual(run(0).status, 0);
-});
-
-test('Android CI rejects a version code that cannot upgrade the matching semantic version', async t => {
-  const run = await releaseFixture(t, {
-    'apps/mobile/src-tauri/tauri.conf.json': JSON.stringify({
-      version: '0.1.1',
-      bundle: { android: { versionCode: 1000 } },
-    }),
-  });
-  assert.notEqual(run(0).status, 0);
-});
-
-test('Android publication rejects an APK manifest with a stale version code', async t => {
-  const run = await releaseFixture(t, {
-    'apps/mobile/releases/0.1.1/manifest.json': JSON.stringify({
-      versionName: '0.1.1',
-      versionCode: 1000,
+test('Android publication rejects an APK manifest with a stale version code or wrong app ID', async t => {
+  const stale = await releaseFixture(t, {
+    'apps/flutter_client/releases/0.2.10/manifest.json': JSON.stringify({
+      versionName: '0.2.10',
+      versionCode: 1011,
       applicationId: 'com.ddonts.dontskb.mobile',
-      filename: 'DontsKb_0.1.1_arm64.apk',
+      filename: 'DontsKb_0.2.10_arm64.apk',
       certificateSha256: 'test-certificate',
     }),
   });
-  assert.notEqual(run(2).status, 0);
-});
+  assert.notEqual(stale(2).status, 0);
 
-test('generic workspace verification never executes mobile host Rust tasks', () => {
-  const report = JSON.parse(
-    execFileSync(
-      process.execPath,
-      [path.join(root, 'node_modules/turbo/bin/turbo'), 'run', 'check', 'test', '--dry=json'],
-      { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-    ),
-  );
-  const mobileTasks = report.tasks.filter(task => task.package === '@dontskb/mobile');
-  assert.ok(mobileTasks.every(task => task.command === '<NONEXISTENT>'));
+  const wrongApp = await releaseFixture(t, {
+    'apps/flutter_client/releases/0.2.10/manifest.json': JSON.stringify({
+      versionName: '0.2.10',
+      versionCode: 2010,
+      applicationId: 'com.example.other',
+      filename: 'DontsKb_0.2.10_arm64.apk',
+      certificateSha256: 'test-certificate',
+    }),
+  });
+  assert.notEqual(wrongApp(2).status, 0);
 });

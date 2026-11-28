@@ -1,5 +1,3 @@
-import 'dart:io';
-
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +5,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../app/workspace_shell.dart';
 import '../../app/workspace_theme.dart';
+import '../../platform/platform_view_helper.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_workspace_text.dart';
 
@@ -336,7 +335,7 @@ class _AgentWorkspaceImageState extends State<AgentWorkspaceImage> {
   );
 
   Widget _svgPreview() {
-    if (!Platform.isMacOS) {
+    if (!supportsEmbeddedWebViews) {
       return const Center(child: Text('此平台暂不支持 SVG 图像预览，可查看源码或下载。'));
     }
     final viewKey = _svgViewKey;
@@ -347,10 +346,9 @@ class _AgentWorkspaceImageState extends State<AgentWorkspaceImage> {
           Semantics(
             label: widget.fileName,
             image: true,
-            child: AppKitView(
+            child: buildEmbeddedWebView(
               key: viewKey,
               viewType: 'dontskb/svg-preview',
-              creationParamsCodec: const StandardMessageCodec(),
               creationParams: {'bytes': widget.bytes, 'backdrop': _rgb},
               onPlatformViewCreated: (id) {
                 if (mounted && identical(viewKey, _svgViewKey)) _attachSvg(id);

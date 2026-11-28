@@ -21,8 +21,10 @@ import '../ui/core/ui_core.dart';
 import 'drawio_dialog.dart';
 import 'editor_asset_transfers.dart';
 import 'editor_messages.g.dart';
+import 'file_saver.dart';
 import 'html_editor_dialog.dart';
 import 'html_runtime_preview.dart';
+import 'platform_view_helper.dart';
 
 class EditorAppearance extends InheritedWidget {
   const EditorAppearance({
@@ -266,7 +268,7 @@ class _EditorViewState extends State<EditorView> {
   @override
   void initState() {
     super.initState();
-    if (Platform.isMacOS) EditorFlutterApi.setUp(_messages);
+    if (supportsEmbeddedWebViews) EditorFlutterApi.setUp(_messages);
     _attachController();
   }
 
@@ -1044,9 +1046,14 @@ class _EditorViewState extends State<EditorView> {
       return;
     }
     try {
-      final location = await getSaveLocation(
-        suggestedName: name.split(RegExp(r'[/\\]')).last,
-      );
+      final suggestedName = name.split(RegExp(r'[/\\]')).last;
+      if (Platform.isAndroid) {
+        final bytes = await assets.read(id);
+        if (!mounted) return;
+        await saveUserFile(suggestedName: suggestedName, bytes: bytes);
+        return;
+      }
+      final location = await getSaveLocation(suggestedName: suggestedName);
       if (location == null || !mounted) return;
       final bytes = await assets.read(id);
       await XFile.fromData(bytes, name: name).saveTo(location.path);
@@ -1231,17 +1238,17 @@ class _EditorViewState extends State<EditorView> {
     if (EditorView.testPlatformViewBuilder case final builder?) {
       return builder(context, widget, _onPlatformViewCreated);
     }
-    if (!Platform.isMacOS) {
-      return const Center(child: Text('正文编辑器将在 macOS 上打开。'));
+    if (!supportsEmbeddedWebViews) {
+      return const Center(child: Text('此平台暂不支持正文编辑器。'));
     }
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return ColoredBox(
       color: context.kb.paper,
-      child: AppKitView(
+      child: buildEmbeddedWebView(
         viewType: 'dontskb/editor',
         creationParams: <String, Object>{'theme': isDark ? 'dark' : 'light'},
-        creationParamsCodec: const StandardMessageCodec(),
         onPlatformViewCreated: _onPlatformViewCreated,
+        interactive: true,
       ),
     );
   }

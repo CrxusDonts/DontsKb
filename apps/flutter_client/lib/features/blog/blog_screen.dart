@@ -10,6 +10,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../app/responsive_layout.dart';
 import '../../app/workspace_shell.dart';
 import '../../app/workspace_theme.dart';
 import '../../data/api_client.dart';
@@ -1397,6 +1398,7 @@ class BlogScreenState extends State<BlogScreen> {
     final kb = context.kb;
     final hasUnsaved = dirtySite || dirtyPost;
     final sidebarCollapsed = WorkspaceSidebarChromeScope.isCollapsedOf(context);
+    final compact = isCompactViewport(context);
     return WindowDragArea(
       child: Container(
         height: kMacTitlebarHeight,
@@ -1406,9 +1408,15 @@ class BlogScreenState extends State<BlogScreen> {
             bottom: BorderSide(color: kb.line.withValues(alpha: 0.7)),
           ),
         ),
-        padding: EdgeInsets.fromLTRB(sidebarCollapsed ? 16 : 36, 0, 36, 0),
+        padding: EdgeInsets.fromLTRB(
+          compact || sidebarCollapsed ? 16 : 36,
+          0,
+          compact ? 16 : 36,
+          0,
+        ),
         child: Row(
           children: <Widget>[
+            const WorkspaceMobileDrawerButton(),
             if (sidebarCollapsed) ...<Widget>[
               const MacTrafficLightSpacer(),
               const SizedBox(width: 40),

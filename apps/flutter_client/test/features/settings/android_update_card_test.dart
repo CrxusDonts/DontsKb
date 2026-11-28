@@ -1,0 +1,108 @@
+import 'package:dontskb_client/app/workspace_theme.dart';
+import 'package:dontskb_client/features/settings/android_update_card.dart';
+import 'package:dontskb_client/platform/android_updater_bridge.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class _FakeUpdaterBridge implements AndroidUpdaterBridge {
+  AndroidUpdateStatus currentStatus = const AndroidUpdateStatus(
+    installedVersion: '0.2.10',
+    installedCode: 2010,
+    phase: 'idle',
+    received: 0,
+    total: 0,
+  );
+  String installOutcome = 'installer';
+
+  @override
+  bool get supported => true;
+
+  @override
+  Future<AndroidUpdateStatus> status() async => currentStatus;
+
+  @override
+  Future<AndroidUpdateStatus> check() async {
+    currentStatus = const AndroidUpdateStatus(
+      installedVersion: '0.2.10',
+      installedCode: 2010,
+      phase: 'available',
+      received: 0,
+      total: 10485760,
+      available: AndroidAvailableUpdate(
+        version: '0.2.11',
+        notes: '修复折叠屏适配',
+        size: 10485760,
+      ),
+    );
+    return currentStatus;
+  }
+
+  @override
+  Future<AndroidUpdateStatus> download() async {
+    currentStatus = const AndroidUpdateStatus(
+      installedVersion: '0.2.10',
+      installedCode: 2010,
+      phase: 'ready',
+      received: 10485760,
+      total: 10485760,
+      available: AndroidAvailableUpdate(
+        version: '0.2.11',
+        notes: '修复折叠屏适配',
+        size: 10485760,
+      ),
+    );
+    return currentStatus;
+  }
+
+  @override
+  Future<AndroidUpdateStatus> cancel() async => currentStatus;
+
+  @override
+  Future<String> install() async => installOutcome;
+}
+
+void main() {
+  testWidgets(
+    'checks, downloads, and triggers Android APK installer states cleanly',
+    (tester) async {
+      final bridge = _FakeUpdaterBridge();
+
+      await tester.pumpWidget(
+        buildWorkspaceShadApp(
+          themeMode: ThemeMode.light,
+          appBuilder: (_) => MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: AndroidUpdateCard(bridge: bridge),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('当前版本 0.2.10'), findsOneWidget);
+      expect(find.text('检查更新'), findsOneWidget);
+
+      await tester.tap(find.text('检查更新'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('发现新版本 0.2.11'), findsOneWidget);
+      expect(find.text('安装包 10.0 MB'), findsOneWidget);
+      expect(find.text('修复折叠屏适配'), findsOneWidget);
+      expect(find.text('下载更新'), findsOneWidget);
+
+      await tester.tap(find.text('下载更新'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('更新已下载并通过校验，可以安装。'), findsOneWidget);
+      expect(find.text('安装更新'), findsOneWidget);
+
+      await tester.tap(find.text('安装更新'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('已打开系统安装器，请在那里确认安装。取消后可再次安装。'), findsOneWidget);
+    },
+  );
+}

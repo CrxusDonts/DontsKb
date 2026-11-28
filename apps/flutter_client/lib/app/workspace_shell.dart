@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../platform/window_chrome.dart';
 import '../ui/core/ui_core.dart';
+import 'responsive_layout.dart';
 
 /// Default width (in logical pixels) of the workspace sidebar.
 const double kWorkspaceSidebarDefaultWidth = 248.0;
@@ -141,6 +142,60 @@ class WorkspaceSidebarChromeScope extends InheritedWidget {
       isCollapsed != oldWidget.isCollapsed;
 }
 
+/// Exposes slide-over sidebar drawer state on compact mobile viewports so
+/// top bars and sidebar navigation items can open or dismiss the drawer.
+class WorkspaceMobileDrawerScope extends InheritedWidget {
+  const WorkspaceMobileDrawerScope({
+    super.key,
+    required this.isCompact,
+    required this.hasDrawer,
+    required this.isDrawerOpen,
+    required this.openDrawer,
+    required this.closeDrawer,
+    required super.child,
+  });
+
+  final bool isCompact;
+  final bool hasDrawer;
+  final bool isDrawerOpen;
+  final VoidCallback openDrawer;
+  final VoidCallback closeDrawer;
+
+  static WorkspaceMobileDrawerScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<WorkspaceMobileDrawerScope>();
+
+  @override
+  bool updateShouldNotify(covariant WorkspaceMobileDrawerScope oldWidget) =>
+      isCompact != oldWidget.isCompact ||
+      hasDrawer != oldWidget.hasDrawer ||
+      isDrawerOpen != oldWidget.isDrawerOpen;
+}
+
+/// Renders a Warm Editorial menu trigger for opening the slide-over sidebar
+/// drawer on compact mobile viewports; returns [SizedBox.shrink] on wide layouts.
+class WorkspaceMobileDrawerButton extends StatelessWidget {
+  const WorkspaceMobileDrawerButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final drawer = WorkspaceMobileDrawerScope.maybeOf(context);
+    if (drawer == null || !drawer.isCompact || !drawer.hasDrawer) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: WorkspaceIconButton(
+        key: const ValueKey('mobile-drawer-open-button'),
+        tooltip: '打开导航栏',
+        icon: LucideIcons.panelLeftOpen,
+        size: 30,
+        iconSize: 16,
+        onPressed: drawer.openDrawer,
+      ),
+    );
+  }
+}
+
 class _WorkspaceSidebarFrameState extends State<WorkspaceSidebarFrame> {
   static const _sidebarAreaId = 'workspace-sidebar';
   static const _contentAreaId = 'workspace-content';
@@ -151,6 +206,7 @@ class _WorkspaceSidebarFrameState extends State<WorkspaceSidebarFrame> {
   late ValueNotifier<double> _sharedWidth;
   late double _sidebarWidth;
   bool _userDragged = false;
+  bool _mobileDrawerOpen = false;
 
   @override
   void initState() {
@@ -249,11 +305,14 @@ class _WorkspaceSidebarFrameState extends State<WorkspaceSidebarFrame> {
     super.dispose();
   }
 
-  Widget _buildContentSlot({required bool providesExpandHost}) {
-    final collapsed =
-        widget.hidden || WorkspaceSidebarChromeScope.isCollapsedOf(context);
+  Widget _buildContentSlot({
+    required bool providesExpandHost,
+    required bool collapsed,
+  }) {
+    final effectiveCollapsed =
+        collapsed || WorkspaceSidebarChromeScope.isCollapsedOf(context);
     final content = WorkspaceSidebarChromeScope(
-      isCollapsed: collapsed,
+      isCollapsed: effectiveCollapsed,
       child: KeyedSubtree(key: widget.contentKey, child: widget.content),
     );
     if (!providesExpandHost) return content;
@@ -263,16 +322,114 @@ class _WorkspaceSidebarFrameState extends State<WorkspaceSidebarFrame> {
     );
   }
 
+  void _openMobileDrawer() {
+    if (!_mobileDrawerOpen && mounted) {
+      setState(() => _mobileDrawerOpen = true);
+    }
+  }
+
+  void _closeMobileDrawer() {
+    if (_mobileDrawerOpen && mounted) {
+      setState(() => _mobileDrawerOpen = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final showSidebar = !widget.hidden && widget.sidebar != null;
+    final compact = isCompactViewport(context);
+    final hasSidebar = widget.sidebar != null;
+    final showSidebar = !compact && !widget.hidden && hasSidebar;
     final ancestorHandlesExpand = _WorkspaceShellExpandHost.of(context);
     final handlesExpandHere =
-        !ancestorHandlesExpand && widget.onExpandSidebar != null;
+        !compact && !ancestorHandlesExpand && widget.onExpandSidebar != null;
 
+    if (compact) {
+      final viewportWidth = MediaQuery.sizeOf(context).width;
+      final drawerWidth = (viewportWidth * 0.84).clamp(240.0, 304.0);
+      final inherited = WorkspaceMobileDrawerScope.maybeOf(context);
+      final hasDrawer = !widget.hidden && hasSidebar;
+      final effectiveDrawer = hasDrawer
+          ? true
+          : (inherited?.hasDrawer ?? false);
+      final slot = _buildContentSlot(
+        providesExpandHost: false,
+        collapsed: false,
+      );
+      final child = hasDrawer
+          ? Stack(
+              fit: StackFit.expand,
+              children: <Widget>[
+                slot,
+                if (_mobileDrawerOpen) ...<Widget>[
+                  Positioned.fill(
+                    child: GestureDetector(
+                      key: const ValueKey('mobile-sidebar-scrim'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _closeMobileDrawer,
+                      child: ColoredBox(color: kb.scrim),
+                    ),
+                  ),
+                  Positioned(
+                    top: 0,
+                    bottom: 0,
+                    left: 0,
+                    width: drawerWidth,
+                    child: CallbackShortcuts(
+                      bindings: <ShortcutActivator, VoidCallback>{
+                        const SingleActivator(LogicalKeyboardKey.escape):
+                            _closeMobileDrawer,
+                      },
+                      child: FocusScope(
+                        autofocus: true,
+                        child: DecoratedBox(
+                          key: const ValueKey('mobile-sidebar-drawer'),
+                          decoration: BoxDecoration(
+                            color: kb.sidebar,
+                            boxShadow: kb.shadowOverlay,
+                          ),
+                          child: SafeArea(
+                            top: false,
+                            bottom: true,
+                            child: widget.sidebar!,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            )
+          : slot;
+
+      return WorkspaceMobileDrawerScope(
+        isCompact: true,
+        hasDrawer: effectiveDrawer,
+        isDrawerOpen: hasDrawer
+            ? _mobileDrawerOpen
+            : (inherited?.isDrawerOpen ?? false),
+        openDrawer: hasDrawer
+            ? _openMobileDrawer
+            : (inherited?.openDrawer ?? _openMobileDrawer),
+        closeDrawer: hasDrawer
+            ? _closeMobileDrawer
+            : (inherited?.closeDrawer ?? _closeMobileDrawer),
+        child: child,
+      );
+    }
+
+    final hinge = verticalHingeBounds(context);
+    final maxSidebarForHinge = hinge != null && hinge.left >= widget.minWidth
+        ? (hinge.left - 1).clamp(widget.minWidth, widget.maxWidth)
+        : widget.maxWidth;
+    if ((_splitController.areas.first.size ?? _sidebarWidth) >
+        maxSidebarForHinge) {
+      _splitController.areas.first.size = maxSidebarForHinge;
+    }
+
+    final Widget desktopBody;
     if (showSidebar) {
-      return MultiSplitViewTheme(
+      desktopBody = MultiSplitViewTheme(
         data: MultiSplitViewThemeData(
           dividerThickness: 1,
           dividerHandleBuffer: 4,
@@ -297,17 +454,18 @@ class _WorkspaceSidebarFrameState extends State<WorkspaceSidebarFrame> {
             if (area.id == _sidebarAreaId) {
               return ColoredBox(color: kb.sidebar, child: widget.sidebar!);
             }
-            return _buildContentSlot(providesExpandHost: handlesExpandHere);
+            return _buildContentSlot(
+              providesExpandHost: handlesExpandHere,
+              collapsed: widget.hidden,
+            );
           },
         ),
       );
-    }
-
-    if (widget.hidden && handlesExpandHere) {
-      return Stack(
+    } else if (widget.hidden && handlesExpandHere) {
+      desktopBody = Stack(
         fit: StackFit.expand,
         children: <Widget>[
-          _buildContentSlot(providesExpandHost: true),
+          _buildContentSlot(providesExpandHost: true, collapsed: true),
           Positioned(
             top: 0,
             left: 0,
@@ -319,9 +477,21 @@ class _WorkspaceSidebarFrameState extends State<WorkspaceSidebarFrame> {
           ),
         ],
       );
+    } else {
+      desktopBody = _buildContentSlot(
+        providesExpandHost: handlesExpandHere,
+        collapsed: widget.hidden,
+      );
     }
 
-    return _buildContentSlot(providesExpandHost: handlesExpandHere);
+    return WorkspaceMobileDrawerScope(
+      isCompact: false,
+      hasDrawer: false,
+      isDrawerOpen: false,
+      openDrawer: _openMobileDrawer,
+      closeDrawer: _closeMobileDrawer,
+      child: desktopBody,
+    );
   }
 }
 

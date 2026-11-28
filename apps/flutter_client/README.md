@@ -1,10 +1,10 @@
-# DontsKb Flutter macOS
+# DontsKb Flutter 客户端（macOS / Android）
 
-全新安装版，知识库、收集箱、博客管理与 Agent 接入当前 Java API。界面遵循 Warm Editorial 设计系统，采用 `shadcn_ui`、`skeletonizer`、`multi_split_view` 与 `flutter_animate` 构建统一可调宽侧栏、沉浸式 macOS 原生透明标题栏及基础交互控件；正文使用随应用打包的 Tiptap（文档标题与正文同容器滚动，位于 `apps/editor-host`），Agent 对话使用原生滚动流与 `gpt_markdown` 流式渲染。HTTP 会话在新 bundle ID 的 Keychain 命名空间下保存。未保存内容只存在当前窗口的内存里。
+统一原生客户端，支持 macOS 桌面端与 Android 手机/折叠屏，将知识库、收集箱、博客管理与 Agent 接入当前 Java API。界面遵循 Warm Editorial 设计系统，采用 `shadcn_ui`、`skeletonizer`、`multi_split_view` 与 `flutter_animate` 构建桌面分栏、移动单栏底部导航与滑出抽屉；正文使用随应用打包的 Tiptap（位于 `apps/editor-host`，macOS 使用 `WKWebView`、Android 使用 Hybrid Composition `WebView`），Agent 对话使用原生滚动流与 `gpt_markdown` 流式渲染。HTTP 会话在各自安全存储命名空间下保存（macOS 钥匙串 / Android Keystore 隔离命名空间）；未保存正文只存在当前会话内存里。
 
 ## 本地开发
 
-开发使用 `.flutter-version` 固定的 Flutter 3.50.1、Xcode 和仓库固定的 Node/Corepack pnpm。先在仓库根目录打包编辑器和博客发布预览，再进入本目录。
+开发使用 `.flutter-version` 固定的 Flutter 3.50.1、仓库固定的 Node/Corepack pnpm，以及对应目标平台工具链（macOS 需 Xcode；Android 需 JDK 17 与 Android SDK 36，详见 [Android 客户端文档](../../docs/android.md)）。先在仓库根目录打包编辑器和博客发布预览，再进入本目录。
 
 ```sh
 corepack pnpm install --frozen-lockfile
@@ -12,7 +12,9 @@ corepack pnpm --filter @dontskb/editor-host build
 corepack pnpm --filter @dontskb/blog build:desktop-preview
 cd apps/flutter_client
 flutter pub get
+# 运行 macOS 或 Android
 flutter run -d macos
+flutter run -d android
 ```
 
 生产构建时通过 `--dart-define=DONTSKB_API_ORIGIN=https://kb.example.com` 指定 HTTPS Java origin。隔离 Debug 联调可在运行命令后加 `--dart-define=DONTSKB_API_ORIGIN=http://127.0.0.1:8080`。Release 要求 HTTPS。公共接口以 [Java OpenAPI](../../backend/backend-app/src/main/resources/static/openapi.yaml) 为准。Dart 生成器目前有 [探针记录的契约和生成问题](tool/openapi_probe/README.md)，当前由 Dio 适配器校验响应并按功能解析数据。
@@ -32,6 +34,9 @@ flutter analyze --no-pub
 flutter test --no-pub test
 flutter test --no-pub integration_test/editor_test.dart -d macos
 flutter build macos --release --no-pub
+# Android 原生单元测试与 arm64 APK 编译（更多见 docs/android.md）
+./android/gradlew -p android :app:testDebugUnitTest
+flutter build apk --debug --target-platform android-arm64 --no-pub
 ```
 
 如需验证官方 Draw.io 画布在真实 macOS WKWebView 中可打开，可联网运行下列用例。该用例只载入一个空白画布。[Draw.io 嵌入协议](https://www.drawio.com/docs/reference/embed-mode/)

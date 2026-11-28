@@ -1,0 +1,3 @@
+-keep class com.ddonts.dontskb.mobile.** { *; }
+-keepclassmembers class com.ddonts.dontskb.mobile.** { *; }
+-dontwarn java.lang.invoke.StringConcatFactory

@@ -23,7 +23,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      RUSTUP_TOOLCHAIN: '1.97.1'
       DONTSKB_MOBILE_API_ORIGIN: ${{ vars.DONTSKB_MOBILE_API_ORIGIN || 'https://kb.ddonts.com' }}
       DONTSKB_ANDROID_CERTIFICATE_SHA256: ${{ vars.DONTSKB_ANDROID_CERTIFICATE_SHA256 || '0e242918247006b5701c2f91ef93305d9ee7d8ae00e195ef05d937ab36a3b501' }}
     steps:
@@ -38,33 +37,61 @@ jobs:
           node --input-type=module <<'JS'
           import { readFileSync } from 'node:fs';
           if (process.env.PUBLISH === 'true' && process.env.SIGNED !== 'true') throw new Error('Publishing requires a signed release build.');
-          const version = JSON.parse(readFileSync('apps/mobile/package.json')).version;
-          const config = JSON.parse(readFileSync('apps/mobile/src-tauri/tauri.conf.json'));
-          const cargo = readFileSync('apps/mobile/src-tauri/Cargo.toml', 'utf8');
-          const lock = readFileSync('apps/mobile/src-tauri/Cargo.lock', 'utf8');
-          const packageSection = cargo.split(/^\[package\]\s*$/m)[1]?.split(/^\[/m)[0];
-          const packageVersion = packageSection?.match(/^version\s*=\s*"([^"]+)"/m)?.[1];
-          const lockedVersion = lock.split('[[package]]').find(block => /^name = "dontskb-mobile"$/m.test(block))?.match(/^version = "([^"]+)"/m)?.[1];
-          if (!/^\d+\.\d+\.\d+$/.test(version) || config.version !== version || packageVersion !== version || lockedVersion !== version) throw new Error('Android release versions must match.');
+          const pubspec = readFileSync('apps/flutter_client/pubspec.yaml', 'utf8');
+          const match = pubspec.match(/^version:\s*([0-9]+\.[0-9]+\.[0-9]+)(?:\+[0-9]+)?\s*$/m);
+          if (!match) throw new Error('Could not parse semantic version in apps/flutter_client/pubspec.yaml.');
+          const version = match[1];
           const [major, minor, patch] = version.split('.').map(Number);
           const versionCode = major * 1000000 + minor * 1000 + patch;
-          if (config.bundle.android.versionCode !== versionCode || !Number.isSafeInteger(versionCode) || versionCode <= 0 || versionCode > 2100000000) throw new Error('Android versionCode must match the semantic release version.');
+          if (major > 2100 || minor > 999 || patch > 999 || !Number.isSafeInteger(versionCode) || versionCode <= 0 || versionCode > 2100000000) {
+            throw new Error('Android versionCode must match the semantic release version.');
+          }
           JS
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22.23.1'
-      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6
+      - uses: actions/setup-java@de7274f081f381f381c8f8158605e0321c376e2e # v6
         with:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
-      - name: Install pinned Android and Rust tools
+      - name: Install pinned Android tools
         run: |
           corepack enable
           corepack pnpm install --frozen-lockfile
-          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018'
-          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
-          rustup toolchain install 1.97.1 --profile minimal --target aarch64-linux-android
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1'
+      - name: Install pinned Flutter SDK
+        shell: bash
+        run: |
+          version="$(cat apps/flutter_client/.flutter-version)"
+          manifest="$RUNNER_TEMP/flutter-linux-releases.json"
+          archive="$RUNNER_TEMP/flutter-linux.tar.xz"
+          curl --fail --silent --show-error --retry 2 --location \
+            https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json \
+            --output "$manifest"
+          read -r url checksum < <(python3 - "$manifest" "$version" <<'PY'
+          import json
+          import sys
+
+          with open(sys.argv[1], encoding="utf-8") as source:
+              manifest = json.load(source)
+          release = next(
+              record for record in manifest["releases"]
+              if record["channel"] == "stable"
+              and record["version"] == sys.argv[2]
+          )
+          print(f'{manifest["base_url"]}/{release["archive"]} {release["sha256"]}')
+          PY
+          )
+          curl --fail --silent --show-error --retry 2 --location "$url" --output "$archive"
+          printf '%s  %s\n' "$checksum" "$archive" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/dontskb-sdk"
+          tar -xf "$archive" -C "$RUNNER_TEMP/dontskb-sdk"
+          printf '%s\n' "$RUNNER_TEMP/dontskb-sdk/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build bundled editor and blog preview
+        run: |
+          corepack pnpm --filter @dontskb/editor-host build
+          corepack pnpm --filter @dontskb/blog build:desktop-preview
       - name: Prepare existing signing key
         if: ${{ inputs.signed }}
         env:
@@ -80,6 +107,11 @@ jobs:
           }
           writeFileSync(process.env.RUNNER_TEMP + '/android-release.jks', Buffer.from(process.env.ANDROID_KEYSTORE_BASE64, 'base64'), { mode: 0o600 });
           JS
+      - name: Fetch Flutter dependencies
+        working-directory: apps/flutter_client
+        run: |
+          flutter --version
+          flutter pub get --enforce-lockfile
       - name: Build signed APK
         if: ${{ inputs.signed }}
         env:
@@ -87,16 +119,19 @@ jobs:
           DONTSKB_ANDROID_KEY_ALIAS: ${{ secrets.DONTSKB_ANDROID_KEY_ALIAS }}
           DONTSKB_ANDROID_STORE_PASSWORD: ${{ secrets.DONTSKB_ANDROID_STORE_PASSWORD }}
           DONTSKB_ANDROID_KEY_PASSWORD: ${{ secrets.DONTSKB_ANDROID_KEY_PASSWORD }}
-        run: corepack pnpm --filter @dontskb/mobile mobile:build
+        run: |
+          (cd apps/flutter_client && flutter build apk --release --target-platform android-arm64 --no-pub --dart-define=DONTSKB_API_ORIGIN="$DONTSKB_MOBILE_API_ORIGIN")
+          node apps/flutter_client/scripts/export_android_apk.mjs
       - name: Build isolated debug APK
         if: ${{ !inputs.signed }}
-        run: corepack pnpm --filter @dontskb/mobile mobile:build:debug
+        run: |
+          (cd apps/flutter_client && flutter build apk --debug --target-platform android-arm64 --no-pub --dart-define=DONTSKB_API_ORIGIN="$DONTSKB_MOBILE_API_ORIGIN")
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: dontskb-android-${{ github.sha }}
           path: |
-            apps/mobile/releases/**
-            apps/mobile/src-tauri/gen/android/app/build/outputs/apk/universal/debug/*.apk
+            apps/flutter_client/releases/**
+            apps/flutter_client/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
@@ -108,17 +143,20 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$GH_TOKEN"
-          version=$(node -p "require('./apps/mobile/package.json').version")
+          version=$(node --input-type=module -e "import { readFileSync } from 'node:fs'; const m = readFileSync('apps/flutter_client/pubspec.yaml', 'utf8').match(/^version:\s*([0-9]+\.[0-9]+\.[0-9]+)(?:\+[0-9]+)?\s*$/m); if (!m) process.exit(1); console.log(m[1]);")
           release_ref="android-v$version"
-          release_dir="apps/mobile/releases/$version"
+          release_dir="apps/flutter_client/releases/$version"
           apk="DontsKb_${version}_arm64.apk"
           (cd "$release_dir" && sha256sum -c SHA256SUMS)
           node --input-type=module <<'JS'
           import { readFileSync } from 'node:fs';
-          const version = JSON.parse(readFileSync('apps/mobile/package.json')).version;
-          const config = JSON.parse(readFileSync('apps/mobile/src-tauri/tauri.conf.json'));
-          const manifest = JSON.parse(readFileSync(`apps/mobile/releases/${version}/manifest.json`));
-          if (manifest.versionName !== version || manifest.versionCode !== config.bundle.android.versionCode || manifest.applicationId !== 'com.ddonts.dontskb.mobile' || manifest.filename !== `DontsKb_${version}_arm64.apk`) throw new Error('Unexpected Android release artifact.');
+          const match = readFileSync('apps/flutter_client/pubspec.yaml', 'utf8').match(/^version:\s*([0-9]+\.[0-9]+\.[0-9]+)(?:\+[0-9]+)?\s*$/m);
+          if (!match) throw new Error('Missing semantic version in pubspec.yaml.');
+          const version = match[1];
+          const [major, minor, patch] = version.split('.').map(Number);
+          const expectedCode = major * 1000000 + minor * 1000 + patch;
+          const manifest = JSON.parse(readFileSync(`apps/flutter_client/releases/${version}/manifest.json`));
+          if (manifest.versionName !== version || manifest.versionCode !== expectedCode || manifest.applicationId !== 'com.ddonts.dontskb.mobile' || manifest.filename !== `DontsKb_${version}_arm64.apk`) throw new Error('Unexpected Android release artifact.');
           if (manifest.certificateSha256 !== process.env.DONTSKB_ANDROID_CERTIFICATE_SHA256) throw new Error('Android signing identity differs from the installed client.');
           JS
           tag_exists=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$release_ref" \
@@ -140,7 +178,7 @@ jobs:
               gh release edit "$release_ref" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
             fi
           else
-            printf 'Android arm64 自用版。请下载 APK 安装；后续使用相同签名覆盖升级。\n\n本次为 CI 签名构建；真机验收需另行执行。\n' > "$RUNNER_TEMP/android-release-notes.md"
+            printf 'Android arm64 Flutter 正式版。请下载 APK 安装；后续使用相同签名覆盖升级。\n\n本次为 CI 签名构建；真机验收需另行执行。\n' > "$RUNNER_TEMP/android-release-notes.md"
             gh release create "$release_ref" --repo "$GITHUB_REPOSITORY" --draft "${release_target[@]}" --latest=false --title "DontsKb Android $version" --notes-file "$RUNNER_TEMP/android-release-notes.md"
           fi
           gh release upload "$release_ref" --repo "$GITHUB_REPOSITORY" --clobber "$release_dir/$apk" "$release_dir/SHA256SUMS" "$release_dir/manifest.json"

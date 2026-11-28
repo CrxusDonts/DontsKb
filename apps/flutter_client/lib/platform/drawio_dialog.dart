@@ -10,6 +10,7 @@ import 'package:uuid/uuid.dart';
 import '../app/workspace_theme.dart';
 import '../data/asset_service.dart';
 import '../ui/core/ui_core.dart';
+import 'platform_view_helper.dart';
 import 'window_chrome.dart';
 
 typedef DiagramAssets = ({String sourceAssetId, String previewAssetId});
@@ -331,14 +332,16 @@ class _DrawioDialogState extends State<DrawioDialog> {
               Expanded(
                 child: _loading
                     ? const Center(child: CircularProgressIndicator())
+                    : !supportsEmbeddedWebViews
+                    ? const Center(child: Text('此平台暂不支持图表编辑器。'))
                     : widget.sourceAssetId != null && _source == null
                     ? const SizedBox.shrink()
-                    : AppKitView(
+                    : buildEmbeddedWebView(
                         key: ValueKey(_attempt),
                         viewType: 'dontskb/drawio',
-                        creationParamsCodec: const StandardMessageCodec(),
                         creationParams: {'source': _source},
                         onPlatformViewCreated: _created,
+                        interactive: true,
                       ),
               ),
             ],

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -7,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../app/workspace_theme.dart';
+import '../../platform/platform_view_helper.dart';
 import '../../ui/core/ui_core.dart';
 import 'blog_preview.dart';
 
@@ -227,10 +227,9 @@ class _BlogPreviewDialogState extends State<BlogPreviewDialog> {
                     ),
                     child: Padding(
                       padding: const EdgeInsets.all(1),
-                      child: Platform.isMacOS
-                          ? AppKitView(
+                      child: supportsEmbeddedWebViews
+                          ? buildEmbeddedWebView(
                               viewType: 'dontskb/blog-preview',
-                              creationParamsCodec: const StandardMessageCodec(),
                               creationParams: widget.preview.toMessage(),
                               onPlatformViewCreated: _created,
                             )

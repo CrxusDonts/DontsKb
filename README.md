@@ -51,7 +51,7 @@ DontsKb 是一套面向单用户的自托管个人知识工作区，采用统一
 | --- | --- | --- |
 | Web 工作区 | 浏览器日常写作、收集整理、Agent 协作与博客发布 | [Web 客户端](apps/web/README.md) · [使用指南](docs/user-guide.md) |
 | Flutter macOS 客户端 | 原生 macOS 桌面应用（内嵌编辑器宿主、钥匙串凭据、原生窗口与快捷键体验） | [Flutter 客户端](apps/flutter_client/README.md) |
-| Android 客户端 | Tauri Android 移动与折叠屏阅读、系统分享收集与本机草稿恢复 | [Android 客户端](apps/mobile/README.md) |
+| Android 客户端 | Flutter Android 移动与折叠屏适配、系统分享收件箱与签名覆盖升级 | [Android 客户端](docs/android.md) · [Flutter 客户端](apps/flutter_client/README.md) |
 | Chromium 扩展 | MV3 浏览器扩展：一键收藏当前页 DOM 快照、选区摘录与备注，支持设备授权接入 | [浏览器扩展](apps/browser-extension/README.md) |
 | CLI 与 Node.js SDK | `dontskb` 命令行工具与 `@dontskb/sdk`，用于脚本检索、阅读、校验写入与媒体工作流 | [CLI](apps/cli/README.md) · [@dontskb/sdk](packages/sdk/README.md) |
 
@@ -61,8 +61,8 @@ DontsKb 是一套面向单用户的自托管个人知识工作区，采用统一
 ### 前置依赖
 
 - Node.js `>=22.22` 与 Corepack（pnpm 版本由仓库固定）
-- JDK 25、Python 3.10+、Docker（启动本地 PostgreSQL、Redis 与对象存储中间件）
-- 构建 Flutter macOS / Tauri 原生壳时另需对应 Flutter SDK、Xcode 与 Rust 工具链
+- JDK 25（Java 后端）、JDK 17（Android 构建）、Python 3.10+、Docker（启动本地 PostgreSQL、Redis 与对象存储中间件）
+- 构建 Flutter 原生客户端时另需对应 Flutter SDK、Xcode（macOS）与 Android SDK（Android）
 
 ### 本地启动
 
@@ -83,7 +83,7 @@ corepack pnpm dev
 
 ```mermaid
 flowchart LR
-    Clients["Web / Flutter / Tauri 客户端"] --> Gateway["边缘路由或本地开发入口"]
+    Clients["Web / Flutter 客户端"] --> Gateway["边缘路由或本地开发入口"]
     Tools["CLI 与 Chromium 扩展"] --> Gateway
     Readers["博客访客"] --> Gateway
     Gateway --> Static["Web 静态资源"]
@@ -100,9 +100,8 @@ flowchart LR
 ```text
 apps/
   web/                React + Tiptap Web 工作区与 Cloudflare Worker
-  flutter_client/     Flutter macOS 原生客户端
+  flutter_client/     Flutter macOS 与 Android 统一原生客户端
   editor-host/        供原生壳内嵌复用的独立块编辑器宿主
-  mobile/             Tauri Android 折叠屏客户端
   browser-extension/  Chromium MV3 收集扩展
   cli/                dontskb CLI
 backend/              Java 25 八模块单体、OpenAPI 契约、博客与运维脚本

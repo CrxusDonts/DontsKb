@@ -1,3 +1,5 @@
+import 'dart:io';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,10 +9,12 @@ import 'package:unorm_dart/unorm_dart.dart' show nfkc;
 import '../../app/workspace_shell.dart';
 import '../../data/account_preferences.dart';
 import '../../data/api_client.dart';
+import '../../platform/android_updater_bridge.dart';
 import '../../platform/window_chrome.dart';
 import '../../ui/core/ui_core.dart';
 import '../agent/agent_settings.dart';
 import '../agent/capture_grant_settings.dart';
+import 'android_update_card.dart';
 import 'data_settings.dart';
 import 'settings_ui_helpers.dart';
 import 'shortcuts_settings.dart';
@@ -43,6 +47,7 @@ class SettingsScreen extends StatefulWidget {
     this.onOpenAgent,
     this.onImported,
     this.onTrashRestored,
+    this.androidUpdaterBridge,
   });
   final ApiClient api;
   final SettingsCategory initialCategory;
@@ -52,6 +57,7 @@ class SettingsScreen extends StatefulWidget {
   final VoidCallback? onImported;
   final ValueChanged<bool>? onTrashRestored;
   final AccountPreferences? accountPreferences;
+  final AndroidUpdaterBridge? androidUpdaterBridge;
   @override
   State<SettingsScreen> createState() => SettingsScreenState();
 }
@@ -82,8 +88,7 @@ class SettingsScreenState extends State<SettingsScreen> {
   };
 
   static const _keywords = <SettingsCategory, String>{
-    SettingsCategory.general:
-        '外观偏好 自动保存 其他设备 恢复 主题 浅色 暗色 跟随系统 正文字体 文章字体 无衬线 衬线 正文宽度 文章宽度 标准 宽 阅读 排版',
+    SettingsCategory.general: '外观偏好 自动保存 其他设备 恢复 主题 浅色 暗色 跟随系统 正文字体 文章字体 无衬线 衬线 正文宽度 文章宽度 标准 宽 阅读 排版 更新 版本 apk',
     SettingsCategory.agent: '长期记忆 记忆 技能 skill github 执行限制 轮数',
     SettingsCategory.models:
         'model 模型 服务商 responses api key base url 默认模型 推理 视觉 服务端加密保存',
@@ -376,6 +381,11 @@ class SettingsScreenState extends State<SettingsScreen> {
                 label: '账号偏好已保存',
                 child: const SizedBox.shrink(),
               ),
+            if (Platform.isAndroid ||
+                widget.androidUpdaterBridge != null) ...<Widget>[
+              const SizedBox(height: 16),
+              AndroidUpdateCard(bridge: widget.androidUpdaterBridge),
+            ],
           ],
         );
       },
@@ -667,6 +677,7 @@ class SettingsScreenState extends State<SettingsScreen> {
         padding: EdgeInsets.fromLTRB(sidebarCollapsed ? 16 : 24, 0, 20, 0),
         child: Row(
           children: <Widget>[
+            const WorkspaceMobileDrawerButton(),
             if (sidebarCollapsed) ...<Widget>[
               const MacTrafficLightSpacer(),
               const SizedBox(width: 40),

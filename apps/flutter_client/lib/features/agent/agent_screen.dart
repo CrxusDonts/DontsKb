@@ -1172,6 +1172,7 @@ class _AgentScreenState extends State<AgentScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 10),
       child: Row(
         children: <Widget>[
+          const WorkspaceMobileDrawerButton(),
           if (unifiedSidebar && widget.hideSidebar) ...<Widget>[
             const MacTrafficLightSpacer(),
             const SizedBox(width: 40),
@@ -2482,10 +2483,12 @@ class _AgentScreenState extends State<AgentScreen> {
   }
 
   void _selectConversation(String id) {
+    WorkspaceMobileDrawerScope.maybeOf(context)?.closeDrawer();
     _switchConversation(id);
   }
 
   Future<void> _createConversation() async {
+    WorkspaceMobileDrawerScope.maybeOf(context)?.closeDrawer();
     if (!_canSwitchConversation()) return;
     final old = vm.id;
     _rememberDraft();

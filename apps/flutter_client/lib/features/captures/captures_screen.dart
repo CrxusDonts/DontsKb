@@ -719,6 +719,7 @@ class CapturesScreenState extends State<CapturesScreen> {
     String? nextKind,
     String? nextTag,
   }) async {
+    WorkspaceMobileDrawerScope.maybeOf(context)?.closeDrawer();
     if (_changingSidebar ||
         busy ||
         entrySaving ||
@@ -2302,6 +2303,7 @@ class CapturesScreenState extends State<CapturesScreen> {
                 widget.hideSidebar && widget.sidebarHeader != null;
             return Row(
               children: [
+                const WorkspaceMobileDrawerButton(),
                 if (reserveCollapsedExpand) ...[
                   const MacTrafficLightSpacer(),
                   const SizedBox(width: 44),
