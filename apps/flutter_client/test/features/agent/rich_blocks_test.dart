@@ -459,5 +459,146 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets(
+      'AgentMarkdownView renders Mermaid diagrams, zoom dialog, streaming state, and fallback',
+      (tester) async {
+        final pngBytes = Uint8List.fromList(<int>[
+          0x89,
+          0x50,
+          0x4E,
+          0x47,
+          0x0D,
+          0x0A,
+          0x1A,
+          0x0A,
+          0x00,
+          0x00,
+          0x00,
+          0x0D,
+          0x49,
+          0x48,
+          0x44,
+          0x52,
+          0x00,
+          0x00,
+          0x00,
+          0x01,
+          0x00,
+          0x00,
+          0x00,
+          0x01,
+          0x08,
+          0x06,
+          0x00,
+          0x00,
+          0x00,
+          0x1F,
+          0x15,
+          0xC4,
+          0x89,
+          0x00,
+          0x00,
+          0x00,
+          0x0A,
+          0x49,
+          0x44,
+          0x41,
+          0x54,
+          0x78,
+          0x9C,
+          0x63,
+          0x00,
+          0x01,
+          0x00,
+          0x00,
+          0x05,
+          0x00,
+          0x01,
+          0x0D,
+          0x0A,
+          0x2D,
+          0xB4,
+          0x00,
+          0x00,
+          0x00,
+          0x00,
+          0x49,
+          0x45,
+          0x4E,
+          0x44,
+          0xAE,
+          0x42,
+          0x60,
+          0x82,
+        ]);
+        var renderCalls = 0;
+        MermaidDiagramService.clearCache();
+        MermaidDiagramService.renderOverride = (source, theme, dpr) async {
+          renderCalls++;
+          if (source.contains('FAIL_MERMAID')) return null;
+          return MermaidRenderResult(bytes: pngBytes, width: 200, height: 120);
+        };
+        addTearDown(() {
+          MermaidDiagramService.renderOverride = null;
+          MermaidDiagramService.clearCache();
+        });
+
+        await tester.pumpWidget(
+          _wrapWithTheme(
+            const AgentMarkdownView(
+              data: '```mermaid\nflowchart TD\n  A[需求] --> B[投放]\n```',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(renderCalls, 1);
+        expect(find.text('Mermaid 图表'), findsOneWidget);
+        expect(find.byType(Image), findsOneWidget);
+        expect(find.text('点击放大'), findsOneWidget);
+
+        await tester.tap(find.byType(Image));
+        await tester.pumpAndSettle();
+        expect(find.byType(InteractiveViewer), findsOneWidget);
+
+        await tester.tap(find.byTooltip('关闭'));
+        await tester.pumpAndSettle();
+        expect(find.byType(InteractiveViewer), findsNothing);
+
+        await tester.tap(find.text('源码'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('flowchart TD'), findsOneWidget);
+
+        // Streaming incomplete block should not invoke renderer.
+        await tester.pumpWidget(
+          _wrapWithTheme(
+            const AgentRichCodeBlock(
+              language: 'mermaid',
+              code: 'flowchart TD\n  A --> B',
+              closed: false,
+              streaming: true,
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(renderCalls, 1);
+        expect(find.text('正在生成 Mermaid 图表…'), findsOneWidget);
+
+        // Failed render falls back cleanly to selectable source.
+        await tester.pumpWidget(
+          _wrapWithTheme(
+            const AgentRichCodeBlock(
+              language: 'mermaid',
+              code: 'flowchart TD\n  FAIL_MERMAID',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Mermaid 图表暂不可渲染，已显示源码'), findsOneWidget);
+        expect(find.textContaining('FAIL_MERMAID'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

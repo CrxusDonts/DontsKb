@@ -26,6 +26,7 @@ class MainActivity : FlutterActivity() {
 
     private lateinit var shares: ShareQueue
     private lateinit var updater: MobileUpdater
+    private var mermaidRenderer: MermaidRenderer? = null
     private var shareChannel: MethodChannel? = null
     private var pendingSaveBytes: ByteArray? = null
     private var pendingSaveResult: MethodChannel.Result? = null
@@ -190,6 +191,15 @@ class MainActivity : FlutterActivity() {
                 result.notImplemented()
             }
         }
+
+        val renderer = mermaidRenderer ?: MermaidRenderer(this).also { mermaidRenderer = it }
+        MethodChannel(messenger, "dontskb/mermaid-render").setMethodCallHandler(renderer)
+    }
+
+    override fun onDestroy() {
+        mermaidRenderer?.dispose()
+        mermaidRenderer = null
+        super.onDestroy()
     }
 
     @Suppress("DEPRECATION")

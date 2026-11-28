@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 
 const entry = process.env.DONTSKB_EDITOR_FIXTURE ?? new URL('../../flutter_client/assets/editor/index.html', import.meta.url).href;
@@ -168,4 +169,49 @@ test('dontskb-tabs switches panels inside native editor without blocking pointer
   await expect(block.locator('.rich-tab-summary')).toHaveText('共享纯 DOM 渲染逻辑。');
   await block.getByRole('tab', { name: '验证视角' }).click();
   await expect(block.locator('.rich-tab-body')).toHaveText('通过 Playwright 端到端检验。');
+});
+
+test('mermaid-render.html rasterizes Chinese multiline flowchart to PNG without external requests', async ({ page }) => {
+  const remote: string[] = [];
+  const baseUrl = 'https://appassets.androidplatform.net/assets/flutter_assets/assets/editor/';
+  await page.route('**/*', async route => {
+    const url = route.request().url();
+    if (url === `${baseUrl}mermaid-render.html`) {
+      const body = await readFile(new URL('../../flutter_client/assets/editor/mermaid-render.html', import.meta.url));
+      await route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body });
+      return;
+    }
+    if (url === `${baseUrl}mermaid.js`) {
+      const body = await readFile(new URL('../../flutter_client/assets/editor/mermaid.js', import.meta.url));
+      await route.fulfill({ status: 200, contentType: 'application/javascript; charset=utf-8', body });
+      return;
+    }
+    if (/^https?:/.test(url)) remote.push(url);
+    await route.abort();
+  });
+
+  await page.goto(`${baseUrl}mermaid-render.html`);
+  const source = [
+    'flowchart TD',
+    '  A["1. 市场洞察与人群定位<br/>需求挖掘 / 受众分层"] --> B["2. 选品与定价策略"]',
+    '  B --> C["3. 创意策划与物料生产<br/>核心卖点 / 短视频脚本"]',
+    '  C -.->|"校准目标人群画像"| A',
+  ].join('\n');
+
+  const rendered = await page.evaluate(async src => {
+    const fn = (window as unknown as {
+      dontskbMermaidRenderPng: (
+        source: string,
+        theme?: 'light' | 'dark',
+        pixelRatio?: number,
+      ) => Promise<{ pngBase64: string; width: number; height: number }>;
+    }).dontskbMermaidRenderPng;
+    return fn(src, 'dark', 2);
+  }, source);
+
+  expect(rendered.width).toBeGreaterThan(0);
+  expect(rendered.height).toBeGreaterThan(0);
+  expect(rendered.pngBase64.startsWith('iVBORw0KGgo')).toBe(true);
+  expect(rendered.pngBase64.length).toBeGreaterThan(1000);
+  expect(remote).toEqual([]);
 });

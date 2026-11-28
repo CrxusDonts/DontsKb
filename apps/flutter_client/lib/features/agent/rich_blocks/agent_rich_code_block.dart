@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../../ui/core/ui_core.dart';
+import 'mermaid_block.dart';
 import 'rich_block_schema.dart';
 import 'rich_block_view.dart';
 
@@ -176,6 +177,8 @@ class _AgentRichCodeBlockState extends State<AgentRichCodeBlock> {
 
   String get _normalizedLang => widget.language.trim().toLowerCase();
   bool get _isRichBlock => isDontskbRichBlockLanguage(_normalizedLang);
+  bool get _isMermaid => _normalizedLang == 'mermaid';
+  bool get _isVisualBlock => _isRichBlock || _isMermaid;
   bool get _isProse => _defaultWrapLanguages.contains(_normalizedLang);
   bool get _isStreamingIncomplete => !widget.closed || widget.streaming;
 
@@ -216,15 +219,21 @@ class _AgentRichCodeBlockState extends State<AgentRichCodeBlock> {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final headerLabel = _isRichBlock
+    final headerLabel = _isMermaid
+        ? 'Mermaid 图表'
+        : _isRichBlock
         ? richBlockKindLabel(_normalizedLang)
         : (_normalizedLang.isEmpty ? '纯文本' : widget.language.trim());
-    final headerIcon = _isRichBlock
+    final headerIcon = _isMermaid
+        ? LucideIcons.gitBranch
+        : _isRichBlock
         ? LucideIcons.layoutGrid
         : (_isProse ? LucideIcons.fileText : LucideIcons.code2);
 
-    final containerColor = (_isRichBlock || _isProse) ? kb.surface : kb.sidebar;
-    final headerColor = (_isRichBlock || _isProse) ? kb.sidebar : kb.subtle;
+    final containerColor = (_isVisualBlock || _isProse)
+        ? kb.surface
+        : kb.sidebar;
+    final headerColor = (_isVisualBlock || _isProse) ? kb.sidebar : kb.subtle;
 
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 10),
@@ -260,7 +269,7 @@ class _AgentRichCodeBlockState extends State<AgentRichCodeBlock> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                if (_isRichBlock)
+                if (_isVisualBlock)
                   _HeaderActionButton(
                     icon: _showSource ? LucideIcons.eye : LucideIcons.code2,
                     label: _showSource ? '视图' : '源码',
@@ -289,7 +298,12 @@ class _AgentRichCodeBlockState extends State<AgentRichCodeBlock> {
           ),
           Padding(
             padding: const EdgeInsets.all(14),
-            child: _isRichBlock && !_showSource
+            child: !_showSource && _isMermaid
+                ? RichMermaidBlock(
+                    source: widget.code,
+                    streaming: _isStreamingIncomplete,
+                  )
+                : !_showSource && _isRichBlock
                 ? RichBlockView(
                     language: _normalizedLang,
                     source: widget.code,
@@ -304,11 +318,11 @@ class _AgentRichCodeBlockState extends State<AgentRichCodeBlock> {
 
   Widget _buildSourceBody(BuildContext context) {
     final kb = context.kb;
-    final style = _isProse && !_isRichBlock
+    final style = _isProse && !_isVisualBlock
         ? kb.uiTextStyle(fontSize: 13.5, height: 1.72, color: kb.fg)
         : kb.monoTextStyle(fontSize: 13, height: 1.65, color: kb.fg);
 
-    if (_wrapped && !_isRichBlock) {
+    if (_wrapped && !_isVisualBlock) {
       return SelectableText(widget.code, style: style);
     }
     return SingleChildScrollView(

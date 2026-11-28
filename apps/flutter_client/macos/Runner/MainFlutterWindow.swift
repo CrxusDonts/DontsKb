@@ -6,6 +6,7 @@ import ImageIO
 class MainFlutterWindow: NSWindow, NSWindowDelegate {
   static var lifecycle: FlutterMethodChannel?
   private let updater = UpdaterController()
+  private let mermaidRenderer = MermaidRenderer()
   private var quickCaptureHotKey: QuickCaptureHotKey?
   private var windowChannel: FlutterMethodChannel?
 
@@ -47,6 +48,7 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     registrar.register(BlogPreviewHost(messenger: registrar.messenger), withId: "dontskb/blog-preview")
     registrar.register(DrawioHost(messenger: registrar.messenger), withId: "dontskb/drawio")
     CodePreview().register(messenger: registrar.messenger)
+    mermaidRenderer.register(messenger: registrar.messenger)
     FlutterMethodChannel(name: "dontskb/pasteboard", binaryMessenger: registrar.messenger)
       .setMethodCallHandler { call, result in
         guard call.method == "readImage" else {
