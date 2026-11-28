@@ -7,6 +7,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@dontskb/ui/kit/dropdown-menu';
+import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Link } from '@tanstack/react-router';
 import { Ellipsis, FilePenLine, Inbox, Plug } from 'lucide-react';
@@ -225,10 +226,7 @@ export function ProposalCard({
                 tabIndex={-1}
                 className="outline-none focus-visible:ring-2 focus-visible:ring-kb-primary"
               >
-                <details
-                  open
-                  className="group/params overflow-hidden rounded-kb-control bg-kb-subtle/60"
-                >
+                <details open className="group/params overflow-hidden rounded-kb-control bg-kb-subtle/60">
                   <summary className="cursor-pointer select-none px-3 py-1.5 text-xs font-medium text-kb-fg-muted hover:text-kb-fg group-open/params:border-b group-open/params:border-kb-line/60">
                     调用参数
                   </summary>
@@ -259,7 +257,12 @@ export function ProposalCard({
             </div>
           )
         ) : (
-          <p className="text-kb-fg-muted">正在读取完整提案…</p>
+          <div role="status" aria-label="正在读取完整提案" className="space-y-2 py-1">
+            <Skeleton className="h-3.5 w-2/5" />
+            <Skeleton className="h-3.5 w-full" />
+            <Skeleton className="h-3.5 w-4/5" />
+            <span className="sr-only">正在读取完整提案…</span>
+          </div>
         )}
         {document && afterNative.status === 'valid' && (
           <div className="max-h-80 min-w-0 overflow-y-auto rounded-kb-control bg-kb-paper/60 p-1 shadow-kb-card">

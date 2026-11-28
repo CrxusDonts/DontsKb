@@ -526,3 +526,98 @@ class AgentLoadingPlaceholder extends StatelessWidget {
     );
   }
 }
+
+/// Scheme 2 轻透暖纸风 · Agent 等待响应的 1% 赤陶橙呼吸星芒。
+/// 静止左对齐于 Agent 即将作答的位置，无冗余文字噪声；保留 Semantics 供读屏与测试识别。
+class AgentPresenceSpark extends StatefulWidget {
+  const AgentPresenceSpark({
+    super.key = const ValueKey<String>('agent-presence-spark'),
+    this.label = 'Agent 正在响应',
+  });
+
+  final String label;
+
+  @override
+  State<AgentPresenceSpark> createState() => _AgentPresenceSparkState();
+}
+
+class _AgentPresenceSparkState extends State<AgentPresenceSpark>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final animate = KbMotion.shouldAnimateAmbient(context);
+    if (animate && !_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    } else if (!animate && _controller.isAnimating) {
+      _controller.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final animate = KbMotion.shouldAnimateAmbient(context);
+    return Semantics(
+      label: widget.label,
+      liveRegion: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (context, child) {
+            final t = animate
+                ? Curves.easeInOut.transform(_controller.value)
+                : 0.7;
+            final opacity = animate ? (0.42 + 0.58 * t) : 0.85;
+            final scale = animate ? (0.9 + 0.16 * t) : 1.0;
+            return Opacity(
+              opacity: opacity,
+              child: Transform.scale(scale: scale, child: child),
+            );
+          },
+          child: CustomPaint(
+            size: const Size.square(14),
+            painter: _AgentPresenceSparkPainter(kb.accent),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AgentPresenceSparkPainter extends CustomPainter {
+  const _AgentPresenceSparkPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width / 2;
+    final cy = size.height / 2;
+    final r = size.shortestSide * 0.42;
+    final path = Path()
+      ..moveTo(cx, cy - r)
+      ..quadraticBezierTo(cx, cy, cx + r, cy)
+      ..quadraticBezierTo(cx, cy, cx, cy + r)
+      ..quadraticBezierTo(cx, cy, cx - r, cy)
+      ..quadraticBezierTo(cx, cy, cx, cy - r)
+      ..close();
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_AgentPresenceSparkPainter oldDelegate) =>
+      oldDelegate.color != color;
+}

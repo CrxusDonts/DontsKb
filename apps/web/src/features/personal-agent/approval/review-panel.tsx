@@ -1,6 +1,7 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import { parseDiagramAttributes } from '@dontskb/editor';
 import { Button } from '@dontskb/ui/kit/button';
+import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dontskb/ui/kit/tabs';
 import { LoaderCircle } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -248,7 +249,13 @@ export function ReviewPanel({
             </Button>
           </div>
         ) : (
-          <p role="status">正在读取完整提案…</p>
+          <div role="status" aria-label="正在读取完整提案" className="space-y-2.5 py-2">
+            <Skeleton className="h-4 w-1/3" />
+            <Skeleton className="h-3.5 w-full" />
+            <Skeleton className="h-3.5 w-5/6" />
+            <Skeleton className="h-24 w-full rounded-[12px]" />
+            <span className="sr-only">正在读取完整提案…</span>
+          </div>
         )}
       </div>
       {error && detail && (
@@ -259,12 +266,24 @@ export function ReviewPanel({
       <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-kb-line/70 bg-kb-paper px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-1.5">
           {onAdjust && (status === 'pending' || status === 'conflicted') && (
-            <Button variant="ghost" size="sm" className="text-kb-fg-muted hover:text-kb-fg" disabled={busy} onClick={onAdjust}>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-kb-fg-muted hover:text-kb-fg"
+              disabled={busy}
+              onClick={onAdjust}
+            >
               {status === 'conflicted' ? '重新准备' : '让助手调整…'}
             </Button>
           )}
           {status === 'pending' && detail && (
-            <Button variant="ghost" size="sm" className="text-kb-fg-muted hover:text-kb-danger" disabled={busy} onClick={onReject}>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-kb-fg-muted hover:text-kb-danger"
+              disabled={busy}
+              onClick={onReject}
+            >
               放弃提案
             </Button>
           )}

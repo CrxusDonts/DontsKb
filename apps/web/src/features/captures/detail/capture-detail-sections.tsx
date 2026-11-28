@@ -11,7 +11,18 @@ import {
 import { Input } from '@dontskb/ui/kit/input';
 import { Textarea } from '@dontskb/ui/kit/textarea';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
-import { ChevronDown, Hash, LoaderCircle, Pencil, RefreshCw, SendHorizontal, Sparkles, Trash2, X } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  Hash,
+  LoaderCircle,
+  Pencil,
+  RefreshCw,
+  SendHorizontal,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { type KeyboardEvent, useRef, useState } from 'react';
 import { isImeComposing } from '../../../ui/ime';
 import type { CaptureDetail } from '../capture-api';
@@ -49,16 +60,27 @@ export function CaptureInlineTitleField({
     <div className="grid gap-1">
       {!compact && (
         <div className="flex items-center justify-between text-[11px] text-kb-fg-faint">
-          <span>{trashed ? '标题' : '标题（失焦或回车自动保存）'}</span>
-          <span>
-            {titleStatus === 'saving'
-              ? '保存中…'
-              : titleStatus === 'saved'
-                ? '已保存'
-                : titleStatus === 'error'
-                  ? '保存失败'
-                  : formatCaptureShortTime(createdAt)}
-          </span>
+          <span>标题</span>
+          {titleStatus === 'error' ? (
+            <span role="status" aria-label="标题保存状态" className="text-kb-danger">
+              保存失败
+            </span>
+          ) : titleStatus === 'saving' ? (
+            <span role="status" aria-label="标题保存状态" title="正在保存标题…" className="inline-flex items-center">
+              <LoaderCircle aria-hidden className="size-3 animate-spin text-kb-fg-faint motion-reduce:animate-none" />
+              <span className="sr-only">保存中…</span>
+            </span>
+          ) : titleStatus === 'saved' ? (
+            <span role="status" aria-label="标题保存状态" title="标题已保存" className="inline-flex items-center">
+              <Check
+                aria-hidden
+                className="size-3 text-kb-success motion-safe:animate-[kb-check-pop_180ms_var(--kb-ease-out)]"
+              />
+              <span className="sr-only">已保存</span>
+            </span>
+          ) : (
+            <span>{formatCaptureShortTime(createdAt)}</span>
+          )}
         </div>
       )}
       <Input

@@ -569,11 +569,38 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           if (quick.loading)
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(
-                '正在搜索…',
-                style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
+            Semantics(
+              label: '正在搜索',
+              child: ExcludeSemantics(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: KbSkeleton(
+                    enabled: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Container(
+                          height: 12,
+                          width: 180,
+                          decoration: BoxDecoration(
+                            color: kb.line,
+                            borderRadius: kb.borderRadiusMenuItem,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Container(
+                          height: 12,
+                          width: 120,
+                          decoration: BoxDecoration(
+                            color: kb.line,
+                            borderRadius: kb.borderRadiusMenuItem,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             )
           else if (quick.error != null)

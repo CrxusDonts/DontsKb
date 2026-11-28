@@ -3,6 +3,7 @@ import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
 import {
   ArrowDown,
+  Clock,
   FileText,
   Inbox,
   Lightbulb,
@@ -22,19 +23,28 @@ import type { AgentInsertMode } from '../../editor/selection/ask-agent-context';
 import { type ExternalReviewHost, ReviewHost } from '../approval/review-host';
 import { AgentComposer, type SendOptions } from '../composer/agent-composer';
 import {
-  type ArticleAction,
-  copyAgentDraftSnapshot,
-  agentDraftKey,
-  readAgentDraft,
-  writeAgentDraft,
   type AgentDraft,
+  type ArticleAction,
+  agentDraftKey,
+  copyAgentDraftSnapshot,
+  readAgentDraft,
   resolveModelSettingsHref,
   type TargetRefMeta,
+  writeAgentDraft,
 } from '../composer/agent-draft-storage';
 import { groupModelChoices } from '../composer/agent-model-control';
+import { AgentPresenceSpark } from '../messages/agent-presence-spark';
 import { MaterialViewer } from '../messages/material-viewer';
 import { StandaloneMessageRow } from '../messages/standalone-message';
 import { TaskRow } from '../messages/task-row';
+import {
+  clearFrozenRequest,
+  type PendingMessage,
+  pendingStorageScope,
+  readPendingMessages,
+  removePendingMessage,
+  writePendingMessage,
+} from '../runtime/pending-messages';
 import {
   type ConversationMessage,
   type PersonalTask,
@@ -43,14 +53,6 @@ import {
   workRefKey,
 } from '../runtime/task-stream';
 import type { usePersonalAgent } from '../runtime/use-personal-agent';
-import {
-  readPendingMessages,
-  writePendingMessage,
-  removePendingMessage,
-  pendingStorageScope,
-  clearFrozenRequest,
-  type PendingMessage,
-} from '../runtime/pending-messages';
 import { AgentMessagesSkeleton } from './agent-route-loading';
 import type { AgentDocumentWorkflow, AgentSelection } from './agent-selection';
 import type { ConversationFocusTarget } from './conversation-location';
@@ -307,6 +309,7 @@ function AgentConversationContent({
     currentTask && (currentTask.status === 'running' || currentTask.status === 'stopping') && !currentTask.workflow
       ? currentTask
       : undefined;
+  const hasActiveRunningTask = Boolean(currentTask);
   const stoppableTask = currentTask ?? tasks.find(task => task.status === 'queued');
   const catalog = agent.catalog?.data;
   const choice = agent.conversationModel?.data;
@@ -1108,16 +1111,6 @@ function AgentConversationContent({
           </Button>
         </div>
       )}
-      {agent.connected === false && agent.snapshot && !agent.error && (
-        <div
-          role="status"
-          aria-label="正在连接对话"
-          className="mx-3 mt-2 flex items-center gap-2 rounded-kb-control bg-kb-subtle/80 px-3 py-1.5 text-xs text-kb-fg-muted sm:mx-4"
-        >
-          <LoaderCircle aria-hidden className="size-3 animate-spin motion-reduce:animate-none" />
-          正在连接…
-        </div>
-      )}
       {!available && !agent.catalog?.isPending && (
         <div
           role="status"
@@ -1133,13 +1126,26 @@ function AgentConversationContent({
         </div>
       )}
       <div className="relative flex min-h-0 flex-1 flex-col">
+        {agent.connected === false && agent.snapshot && !agent.error && (
+          <div
+            role="status"
+            aria-label="正在连接对话"
+            title="正在重新连接对话…"
+            className="pointer-events-none absolute top-2 right-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-kb-line bg-kb-surface/90 px-2.5 py-1 text-[11px] text-kb-fg-muted shadow-kb-card backdrop-blur-sm"
+          >
+            <span aria-hidden className="size-1.5 rounded-full bg-kb-accent motion-safe:animate-pulse" />
+            <LoaderCircle aria-hidden className="size-3 animate-spin motion-reduce:animate-none" />
+            <span className="sr-only">正在连接…</span>
+          </div>
+        )}
         <div
           ref={scroll}
           role="log"
           aria-label="Agent 对话"
           className={cn('min-h-0 flex-1 overflow-y-auto px-4', isHeroLayout ? 'py-4 sm:px-6' : 'pt-5 pb-16')}
           onClickCapture={event => {
-            const trigger = event.target instanceof Element ? event.target.closest('summary, [data-cot-trigger]') : null;
+            const trigger =
+              event.target instanceof Element ? event.target.closest('summary, [data-cot-trigger]') : null;
             if (trigger) {
               alignedTarget.current = null;
               const isExpanding =
@@ -1206,55 +1212,70 @@ function AgentConversationContent({
                     data-row-key={entry.id}
                     className="mb-4 flex min-w-0 flex-col items-end gap-1"
                   >
-                    <p className="m-0 max-w-[82%] whitespace-pre-wrap break-words rounded-[20px] bg-kb-subtle px-4 py-2.5 text-[14.5px] leading-[1.65] text-kb-fg">
+                    <p
+                      className={cn(
+                        'm-0 max-w-[82%] whitespace-pre-wrap break-words rounded-[20px] bg-kb-subtle px-4 py-2.5 text-[14.5px] leading-[1.65] text-kb-fg transition-opacity duration-200',
+                        entry.pending.status === 'sending' && 'opacity-80',
+                      )}
+                    >
                       {entry.pending.content}
                     </p>
-                    <div className="flex items-center gap-2 text-xs text-kb-fg-muted" role="status">
-                      {entry.pending.status === 'sending'
-                        ? '发送中…'
-                        : entry.pending.status === 'accepted'
-                          ? '已发送'
-                          : entry.pending.status === 'rejected'
-                            ? '发送被拒绝，请检查后重新输入'
-                            : '发送结果未确认'}
-                      {entry.pending.status === 'unconfirmed' && (
-                        <button
-                          type="button"
-                          className="ml-2 underline"
-                          onClick={() =>
-                            void sendStaged(entry.pending.operationId, entry.pending.content, entry.pending.options)
-                          }
-                        >
-                          核实并重试
-                        </button>
-                      )}
-                      {entry.pending.status === 'rejected' && (
-                        <button
-                          type="button"
-                          className="ml-2 underline"
-                          onClick={() => {
-                            const current = readAgentDraft(composerScope);
-                            if (current.text.trim() || current.operationId || current.options?.outputContext) return;
-                            const { operationId: _operationId, ...editable } = entry.pending.draft ?? {
-                              text: entry.pending.content,
-                              options: entry.pending.options,
-                            };
-                            try {
-                              clearFrozenRequest(composerScope, entry.id);
-                              writeAgentDraft(composerScope, editable);
-                              changePending(composerScope, items =>
-                                items.filter(item => item.operationId !== entry.id),
-                              );
-                              setDraftSyncSeq(value => value + 1);
-                            } catch {
-                              /* Keep the rejected message for recovery. */
+                    {entry.pending.status === 'sending' || entry.pending.status === 'accepted' ? (
+                      <>
+                        <span role="status" className="sr-only">
+                          {entry.pending.status === 'sending' ? '发送中…' : '已发送'}
+                        </span>
+                        {hasActiveRunningTask ? (
+                          <span title="等待当前任务完成后继续" className="inline-flex items-center text-kb-fg-faint">
+                            <Clock aria-hidden className="size-3.5" />
+                            <span className="sr-only">排队等待发送</span>
+                          </span>
+                        ) : entryIndex === timelineEntries.length - 1 ? (
+                          <AgentPresenceSpark className="mt-1 self-start" />
+                        ) : null}
+                      </>
+                    ) : (
+                      <div className="flex items-center gap-2 text-xs text-kb-danger" role="status">
+                        {entry.pending.status === 'rejected' ? '发送被拒绝，请检查后重新输入' : '发送结果未确认'}
+                        {entry.pending.status === 'unconfirmed' && (
+                          <button
+                            type="button"
+                            className="ml-2 underline"
+                            onClick={() =>
+                              void sendStaged(entry.pending.operationId, entry.pending.content, entry.pending.options)
                             }
-                          }}
-                        >
-                          编辑并重发
-                        </button>
-                      )}
-                    </div>
+                          >
+                            核实并重试
+                          </button>
+                        )}
+                        {entry.pending.status === 'rejected' && (
+                          <button
+                            type="button"
+                            className="ml-2 underline"
+                            onClick={() => {
+                              const current = readAgentDraft(composerScope);
+                              if (current.text.trim() || current.operationId || current.options?.outputContext) return;
+                              const { operationId: _operationId, ...editable } = entry.pending.draft ?? {
+                                text: entry.pending.content,
+                                options: entry.pending.options,
+                              };
+                              try {
+                                clearFrozenRequest(composerScope, entry.id);
+                                writeAgentDraft(composerScope, editable);
+                                changePending(composerScope, items =>
+                                  items.filter(item => item.operationId !== entry.id),
+                                );
+                                setDraftSyncSeq(value => value + 1);
+                              } catch {
+                                /* Keep the rejected message for recovery. */
+                              }
+                            }}
+                          >
+                            编辑并重发
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ) : entry.kind === 'message' ? (
                   <div key={`msg:${entry.id}`}>
@@ -1267,11 +1288,22 @@ function AgentConversationContent({
                     />
                     {entry.message.role === 'user' &&
                       'turnStatus' in entry.message &&
-                      entry.message.turnStatus === 'queued' && (
-                        <p role="status" className="-mt-4 mb-4 text-right text-xs text-kb-fg-muted">
-                          正在处理…
-                        </p>
-                      )}
+                      entry.message.turnStatus === 'queued' &&
+                      (hasActiveRunningTask ? (
+                        <div role="status" className="-mt-3 mb-4 flex justify-end">
+                          <span title="等待当前任务完成后继续" className="inline-flex items-center text-kb-fg-faint">
+                            <Clock aria-hidden className="size-3.5" />
+                            <span className="sr-only">等待处理</span>
+                          </span>
+                        </div>
+                      ) : !timelineEntries
+                          .slice(entryIndex + 1)
+                          .some(
+                            next =>
+                              next.kind === 'task' || (next.kind === 'message' && next.message.role === 'assistant'),
+                          ) ? (
+                        <AgentPresenceSpark className="-mt-1 mb-4" />
+                      ) : null)}
                     {entry.message.role === 'user' &&
                       'turnStatus' in entry.message &&
                       entry.message.turnStatus === 'failed' && (

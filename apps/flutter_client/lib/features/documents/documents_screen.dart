@@ -1603,6 +1603,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
   }
 
   Widget _buildSaveStatusIndicator(DocumentSession s, {bool compact = false}) {
+    final kb = context.kb;
     const labels = {
       SaveStatus.saved: '已保存',
       SaveStatus.dirty: '未保存',
@@ -1620,17 +1621,39 @@ class DocumentsScreenState extends State<DocumentsScreen> {
       SaveStatus.unknown ||
       SaveStatus.error => KbStatusTone.danger,
     };
-    final pill = KbStatusPill(
-      key: ValueKey(s.status),
-      label: label,
-      tone: tone,
-      icon: s.status == SaveStatus.saved ? LucideIcons.check : null,
-      showDot: s.status != SaveStatus.saved,
-      breathing: s.status == SaveStatus.saving,
-      padding: compact
-          ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5)
-          : const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-    );
+    final Widget indicator = switch (s.status) {
+      SaveStatus.saved => Icon(
+        LucideIcons.check,
+        key: const ValueKey(SaveStatus.saved),
+        size: 13,
+        color: kb.fgFaint.withValues(alpha: 0.75),
+      ),
+      SaveStatus.dirty => KbBreathingDot(
+        key: const ValueKey(SaveStatus.dirty),
+        color: kb.fgFaint,
+        size: 6,
+        breathing: false,
+      ),
+      SaveStatus.saving => KbBreathingDot(
+        key: const ValueKey(SaveStatus.saving),
+        color: kb.accent,
+        size: 6.5,
+        breathing: true,
+      ),
+      SaveStatus.conflict ||
+      SaveStatus.unknown ||
+      SaveStatus.error => KbStatusPill(
+        key: ValueKey(s.status),
+        label: label,
+        tone: tone,
+        icon: null,
+        showDot: true,
+        breathing: false,
+        padding: compact
+            ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5)
+            : const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      ),
+    };
     VoidCallback? onTap = switch (s.status) {
       SaveStatus.dirty || SaveStatus.error || SaveStatus.unknown => s.save,
       SaveStatus.conflict => () => _resolveConflict(s),
@@ -1639,15 +1662,18 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     final tooltip = switch (s.status) {
       SaveStatus.saved => '修改已保存到服务器',
       SaveStatus.dirty => '点击立即保存（⌘S）',
+      SaveStatus.saving => '正在自动保存…',
       SaveStatus.conflict => '点击查看并解决冲突',
       _ => label,
     };
 
-    return Tooltip(
-      message: tooltip,
-      child: Semantics(
-        label: '保存状态：$label',
-        button: onTap != null,
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      label: '保存状态：$label',
+      button: onTap != null,
+      child: Tooltip(
+        message: tooltip,
         child: MouseRegion(
           cursor: onTap != null
               ? SystemMouseCursors.click
@@ -1658,7 +1684,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
               duration: KbMotion.fastOf(context),
               switchInCurve: KbMotion.curve,
               switchOutCurve: KbMotion.curve,
-              child: pill,
+              child: indicator,
             ),
           ),
         ),

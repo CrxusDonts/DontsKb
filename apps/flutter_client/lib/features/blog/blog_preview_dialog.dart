@@ -201,9 +201,21 @@ class _BlogPreviewDialogState extends State<BlogPreviewDialog> {
                 else if (!ready)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(
-                      '正在加载预览…',
-                      style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
+                    child: Semantics(
+                      label: '正在加载预览',
+                      child: ExcludeSemantics(
+                        child: KbSkeleton(
+                          enabled: true,
+                          child: Container(
+                            width: 120,
+                            height: 12,
+                            decoration: BoxDecoration(
+                              color: kb.line,
+                              borderRadius: kb.borderRadiusMenuItem,
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 // Do not wrap AppKitView in Opacity/Transform animations.

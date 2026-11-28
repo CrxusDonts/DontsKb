@@ -1,6 +1,7 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
+import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { ArrowLeft, ArrowRight, Check, MessageCircleQuestionMark, PenLine, Plus } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { isImeComposing } from '../../../ui/ime';
@@ -205,7 +206,10 @@ export function UserInputCard({
     }
   }
 
-  const displayedQuestions = isStepMode && questions[safeStep] ? [{ question: questions[safeStep]!, index: safeStep }] : questions.map((question, index) => ({ question, index }));
+  const displayedQuestions =
+    isStepMode && questions[safeStep]
+      ? [{ question: questions[safeStep]!, index: safeStep }]
+      : questions.map((question, index) => ({ question, index }));
   const showShortcutHints = isStepMode || questions.length === 1;
   const isFinalStep = !isStepMode || safeStep === questions.length - 1;
 
@@ -255,10 +259,7 @@ export function UserInputCard({
       <header className="px-5 pt-4 pb-1">
         <div className="flex flex-wrap items-center justify-between gap-2">
           {status === 'pending' ? (
-            <span
-              role="status"
-              className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-kb-accent"
-            >
+            <span role="status" className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-kb-accent">
               <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-kb-accent" />
               需要你的确认
             </span>
@@ -302,7 +303,14 @@ export function UserInputCard({
       </header>
 
       <div className="space-y-3 px-5 py-3 text-[13px] leading-relaxed">
-        {!detail && <p className="m-0 text-xs text-kb-fg-muted">正在读取确认问题…</p>}
+        {!detail && (
+          <div role="status" aria-label="正在读取确认问题" className="space-y-2 py-1">
+            <Skeleton className="h-9 w-full rounded-[10px]" />
+            <Skeleton className="h-9 w-full rounded-[10px]" />
+            <Skeleton className="h-9 w-3/4 rounded-[10px]" />
+            <span className="sr-only">正在读取确认问题…</span>
+          </div>
+        )}
 
         {userInput?.context && (
           <p className="m-0 whitespace-pre-wrap text-xs leading-5 text-kb-fg-muted">{userInput.context}</p>
@@ -383,9 +391,7 @@ export function UserInputCard({
                             onClick={() => toggleOption(question, option.id)}
                             className={cn(
                               'flex w-full cursor-pointer items-start gap-2.5 border-0 px-2.5 py-2.5 text-left transition-colors duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kb-ring disabled:cursor-not-allowed disabled:opacity-60 pointer-coarse:min-h-11',
-                              checked
-                                ? 'bg-kb-subtle/80 text-kb-fg'
-                                : 'bg-transparent text-kb-fg hover:bg-kb-hover',
+                              checked ? 'bg-kb-subtle/80 text-kb-fg' : 'bg-transparent text-kb-fg hover:bg-kb-hover',
                             )}
                           >
                             <span
@@ -418,9 +424,7 @@ export function UserInputCard({
                                 aria-hidden
                                 className={cn(
                                   'mt-0.5 hidden shrink-0 rounded-[5px] border-0 px-1.5 py-0.5 font-mono text-[10.5px] leading-none sm:inline-flex',
-                                  checked
-                                    ? 'bg-kb-surface text-kb-fg shadow-kb-card'
-                                    : 'bg-kb-subtle text-kb-fg-faint',
+                                  checked ? 'bg-kb-surface text-kb-fg shadow-kb-card' : 'bg-kb-subtle text-kb-fg-faint',
                                 )}
                               >
                                 {optIndex + 1}

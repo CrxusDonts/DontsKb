@@ -166,9 +166,23 @@ class _AgentProposalArtifactReportState
                 future: _image,
                 builder: (context, snapshot) {
                   if (snapshot.connectionState != ConnectionState.done) {
-                    return const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 8),
-                      child: Text('正在加载预览…'),
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Semantics(
+                        label: '正在加载预览',
+                        child: ExcludeSemantics(
+                          child: KbSkeleton(
+                            enabled: true,
+                            child: Container(
+                              height: 140,
+                              decoration: BoxDecoration(
+                                color: kb.line,
+                                borderRadius: kb.borderRadiusControl,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     );
                   }
                   final bytes = snapshot.data;
@@ -214,9 +228,39 @@ class _AgentProposalArtifactReportState
                 future: _source,
                 builder: (context, snapshot) {
                   if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 8),
-                      child: Text('正在加载源码…'),
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Semantics(
+                        label: '正在加载源码',
+                        child: ExcludeSemantics(
+                          child: KbSkeleton(
+                            enabled: true,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Container(
+                                  height: 12,
+                                  width: double.infinity,
+                                  decoration: BoxDecoration(
+                                    color: kb.line,
+                                    borderRadius: kb.borderRadiusMenuItem,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Container(
+                                  height: 12,
+                                  width: 180,
+                                  decoration: BoxDecoration(
+                                    color: kb.line,
+                                    borderRadius: kb.borderRadiusMenuItem,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                     );
                   }
                   if (snapshot.data case final String value) {

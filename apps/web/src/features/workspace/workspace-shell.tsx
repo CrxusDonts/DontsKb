@@ -355,11 +355,17 @@ export function WorkspaceShell({
         ) : (
           <>
             {saveStatus === 'saved' ? (
-              <Check aria-hidden="true" className="size-3 text-kb-success" />
+              <Check aria-hidden="true" className="size-3.5 text-kb-fg-faint/75" />
             ) : (
-              <span aria-hidden="true" className="size-1.5 rounded-full bg-kb-accent motion-safe:animate-pulse" />
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'size-1.5 rounded-full',
+                  saveStatus === 'saving' ? 'bg-kb-accent motion-safe:animate-pulse' : 'bg-kb-fg-faint',
+                )}
+              />
             )}
-            <span>{saveLabel}</span>
+            <span className="sr-only">{saveLabel}</span>
           </>
         )}
         {saveStatus === 'storage-error' && onSaveStatusClick && (

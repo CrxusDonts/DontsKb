@@ -497,11 +497,13 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
                           padding: EdgeInsets.only(
                             top: contextText.isNotEmpty ? 8 : 0,
                           ),
-                          child: Text(
-                            '正在读取确认问题…',
-                            style: kb.uiTextStyle(
-                              fontSize: 12,
-                              color: kb.fgMuted,
+                          child: Semantics(
+                            label: '正在读取确认问题',
+                            child: const ExcludeSemantics(
+                              child: AgentLoadingPlaceholder(
+                                lines: 3,
+                                padding: EdgeInsets.symmetric(vertical: 4),
+                              ),
                             ),
                           ),
                         ),

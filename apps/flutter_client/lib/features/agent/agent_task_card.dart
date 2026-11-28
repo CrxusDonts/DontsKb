@@ -220,7 +220,10 @@ class AgentTaskCard extends StatelessWidget {
           padding: const EdgeInsets.only(top: 2, bottom: 4),
           child: Row(
             children: <Widget>[
-              if (isRunning || isStopping) ...<Widget>[
+              if (isRunning && currentAction == null) ...<Widget>[
+                const AgentPresenceSpark(),
+                const Spacer(),
+              ] else if (isRunning || isStopping) ...<Widget>[
                 KbBreathingDot(
                   color: kb.accent,
                   size: 6.5,
@@ -229,12 +232,28 @@ class AgentTaskCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    currentAction ?? (isStopping ? '正在停止…' : '正在处理…'),
+                    currentAction ?? '正在停止…',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
                   ),
                 ),
+              ] else if (isQueued) ...<Widget>[
+                Tooltip(
+                  message: '当前任务完成后自动开始',
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(LucideIcons.clock, size: 13, color: kb.fgFaint),
+                      const SizedBox(width: 6),
+                      Text(
+                        '排队中',
+                        style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                      ),
+                    ],
+                  ),
+                ),
+                const Spacer(),
               ] else ...<Widget>[
                 KbStatusPill(
                   label: statusMeta.label,

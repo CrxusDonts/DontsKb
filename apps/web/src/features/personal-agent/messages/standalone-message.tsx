@@ -40,10 +40,22 @@ function CopyButton({ text, label, compact = false }: { text: string; label: str
             .catch(() => setState('error'));
         }}
       >
-        {state === 'copied' ? <Check aria-hidden className="text-kb-primary" /> : <Copy aria-hidden />}
+        {state === 'copied' ? (
+          <Check aria-hidden className="text-kb-success motion-safe:animate-[kb-check-pop_180ms_var(--kb-ease-out)]" />
+        ) : (
+          <Copy aria-hidden />
+        )}
         {label}
       </Button>
-      <span role="status" className="text-xs text-kb-fg-muted">
+      <span
+        role="status"
+        className={cn(
+          'text-xs',
+          state === 'copied'
+            ? 'text-kb-success motion-safe:animate-[kb-content-enter_140ms_var(--kb-ease-out)]'
+            : 'text-kb-danger',
+        )}
+      >
         {state === 'copied' ? '已复制' : state === 'error' ? '复制失败，请重试' : ''}
       </span>
     </>

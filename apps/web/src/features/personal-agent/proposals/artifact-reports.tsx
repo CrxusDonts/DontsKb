@@ -1,5 +1,6 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import { Button } from '@dontskb/ui/kit/button';
+import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { assetAccess } from '../../assets/asset-access';
 import { useProtectedImage } from '../../assets/asset-content';
@@ -41,7 +42,10 @@ function ArtifactImage({
           重新加载{page.name}
         </Button>
       ) : (
-        <p className="text-xs text-kb-fg-muted">正在加载预览…</p>
+        <div role="status" aria-label="正在加载预览" className="space-y-2 py-2">
+          <Skeleton className="h-32 w-full rounded-[10px]" />
+          <span className="sr-only">正在加载预览…</span>
+        </div>
       )}
     </figure>
   );

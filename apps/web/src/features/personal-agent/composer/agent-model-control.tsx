@@ -7,6 +7,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@dontskb/ui/kit/dropdown-menu';
+import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { Check, ChevronDown, LoaderCircle, RotateCw } from 'lucide-react';
 import { useId } from 'react';
 import type { AgentModelProvider, ModelProfile } from '../../settings/model-profiles-api';
@@ -91,16 +92,29 @@ export function AgentModelControl({
           disabled={choice.loading || disabled}
           className="h-7 min-w-0 max-w-full shrink gap-1.5 rounded-full border-0 bg-kb-subtle/80 px-2.5 text-xs font-normal text-kb-fg-muted hover:bg-kb-subtle hover:text-kb-fg"
         >
-          {choice.pending && <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />}
-          <span id={labelId} className="max-w-[min(36vw,10.5rem)] truncate">
-            {choice.label}
-          </span>
+          {choice.loading ? (
+            <>
+              <Skeleton className="h-3.5 w-16 rounded-full" />
+              <span id={labelId} className="sr-only">
+                {choice.label}
+              </span>
+            </>
+          ) : (
+            <>
+              {choice.pending && (
+                <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />
+              )}
+              <span id={labelId} className="max-w-[min(36vw,10.5rem)] truncate">
+                {choice.label}
+              </span>
+            </>
+          )}
           {!!choice.error && !choice.pending && (
             <span id={errorId} role="alert" className="shrink-0 text-xs text-kb-warning">
               切换失败
             </span>
           )}
-          {!choice.pending && <ChevronDown aria-hidden className="size-3 shrink-0 opacity-70" />}
+          {!choice.pending && !choice.loading && <ChevronDown aria-hidden className="size-3 shrink-0 opacity-70" />}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent

@@ -502,26 +502,28 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
                 : null,
           ),
         ] else if (widget.titleSaved || widget.titleSaving) ...[
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Semantics(
             liveRegion: true,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  widget.titleSaved ? LucideIcons.check : LucideIcons.refreshCw,
-                  size: 12,
-                  color: widget.titleSaved ? kb.success : kb.fgMuted,
-                ),
-                const SizedBox(width: 5),
-                Text(
-                  widget.titleSaved ? '标题已保存' : '正在保存标题…',
-                  style: kb.uiTextStyle(
-                    fontSize: 12,
-                    color: widget.titleSaved ? kb.success : kb.fgMuted,
-                  ),
-                ),
-              ],
+            label: widget.titleSaved ? '标题已保存' : '正在保存标题',
+            child: Tooltip(
+              message: widget.titleSaved ? '标题已保存' : '正在保存标题…',
+              child: widget.titleSaved
+                  ? Icon(LucideIcons.check, size: 13, color: kb.success)
+                  : SizedBox(
+                      width: 12,
+                      height: 12,
+                      child: KbMotion.shouldAnimateAmbient(context)
+                          ? CircularProgressIndicator(
+                              strokeWidth: 1.6,
+                              color: kb.fgFaint,
+                            )
+                          : Icon(
+                              LucideIcons.clock,
+                              size: 12,
+                              color: kb.fgFaint,
+                            ),
+                    ),
             ),
           ),
         ],
@@ -1533,16 +1535,19 @@ class _CaptureDetailPaneState extends State<CaptureDetailPane> {
       future: widget.loadAsset(id),
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return Container(
-            height: 160,
-            decoration: BoxDecoration(
-              color: kb.subtle,
-              borderRadius: kb.borderRadiusCard,
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              '正在加载附件…',
-              style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
+          return Semantics(
+            label: '正在加载附件',
+            child: ExcludeSemantics(
+              child: KbSkeleton(
+                enabled: true,
+                child: Container(
+                  height: 160,
+                  decoration: BoxDecoration(
+                    color: kb.line,
+                    borderRadius: kb.borderRadiusCard,
+                  ),
+                ),
+              ),
             ),
           );
         }

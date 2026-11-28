@@ -85,10 +85,22 @@ function CopyButton({ text, label, compact = false }: { text: string; label: str
             .catch(() => setState('error'));
         }}
       >
-        {state === 'copied' ? <Check aria-hidden className="text-kb-primary" /> : <Copy aria-hidden />}
+        {state === 'copied' ? (
+          <Check aria-hidden className="text-kb-success motion-safe:animate-[kb-check-pop_180ms_var(--kb-ease-out)]" />
+        ) : (
+          <Copy aria-hidden />
+        )}
         {label}
       </Button>
-      <span role="status" className="text-xs text-kb-fg-muted">
+      <span
+        role="status"
+        className={cn(
+          'text-xs',
+          state === 'copied'
+            ? 'text-kb-success motion-safe:animate-[kb-content-enter_140ms_var(--kb-ease-out)]'
+            : 'text-kb-danger',
+        )}
+      >
         {state === 'copied' ? '已复制' : state === 'error' ? '复制失败，请重试' : ''}
       </span>
     </>
@@ -607,7 +619,9 @@ export const TaskMessage = memo(function TaskMessage({
   onOpenWorkspaceOutput?: ((outputId: string) => void) | undefined;
   onOpenWorkspaceFile?: ((filePath: string) => void) | undefined;
   onOpenWorkRef?: ((ref: WorkRef) => void) | undefined;
-  onModifyOutput?: ((output: BackendComponents['schemas']['AgentWorkspaceOutput'], rework?: boolean) => void) | undefined;
+  onModifyOutput?:
+    | ((output: BackendComponents['schemas']['AgentWorkspaceOutput'], rework?: boolean) => void)
+    | undefined;
   activeWorkspaceOutputId?: string | null | undefined;
   onInsertToDocument?: ((markdown: string, mode: AgentInsertMode) => void | Promise<void>) | undefined;
   onCreatePageFromAnswer?: ((markdown: string) => void | Promise<void>) | undefined;
@@ -722,9 +736,7 @@ export const TaskMessage = memo(function TaskMessage({
   const unfulfilledDeliveries = useMemo(
     () =>
       settledOrBlocked
-        ? deliveries.filter(
-            item => item.required && item.status !== 'delivered' && item.status !== 'pending_approval',
-          )
+        ? deliveries.filter(item => item.required && item.status !== 'delivered' && item.status !== 'pending_approval')
         : [],
     [deliveries, settledOrBlocked],
   );
@@ -906,7 +918,8 @@ export const TaskMessage = memo(function TaskMessage({
                 outputDeliveryStatusById.get(output.id) ?? outputDeliveryStatusById.get(`path:${output.relativePath}`);
               const isDraft = deliveryStatus === 'draft';
               const showDeliveredPill = hasMixedOrPartialDeliveries && deliveryStatus === 'delivered';
-              const versionLabel = typeof output.version === 'number' && output.version >= 1 ? `v${output.version}` : null;
+              const versionLabel =
+                typeof output.version === 'number' && output.version >= 1 ? `v${output.version}` : null;
               const Icon =
                 kind === 'html'
                   ? Globe
@@ -991,9 +1004,7 @@ export const TaskMessage = memo(function TaskMessage({
                   onClick={() => onOpenWorkspaceOutput(output.id)}
                   className={cn(
                     'group/artifact flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-[14px] border-0 bg-kb-surface px-3.5 py-2.5 text-left transition-all duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-14',
-                    isActive
-                      ? 'shadow-kb-surface ring-1 ring-kb-accent/35'
-                      : 'shadow-kb-card hover:shadow-kb-surface',
+                    isActive ? 'shadow-kb-surface ring-1 ring-kb-accent/35' : 'shadow-kb-card hover:shadow-kb-surface',
                   )}
                 >
                   {cardBody}
@@ -1109,12 +1120,7 @@ export const TaskMessage = memo(function TaskMessage({
               )}
             </div>
             {!task.workflow && ordered.length > 0 && sourcesOpen && (
-              <SourcesExpandedPanel
-                ordered={ordered}
-                numbers={numbers}
-                onOpen={setSelected}
-                panelId={sourcesPanelId}
-              />
+              <SourcesExpandedPanel ordered={ordered} numbers={numbers} onOpen={setSelected} panelId={sourcesPanelId} />
             )}
           </div>
         )}

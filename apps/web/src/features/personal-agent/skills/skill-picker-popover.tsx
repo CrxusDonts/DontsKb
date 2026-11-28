@@ -8,6 +8,7 @@ import {
   CommandItem,
   CommandList,
 } from '@dontskb/ui/kit/command';
+import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { Check, Sparkles } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { isImeComposing } from '../../../ui/ime';
@@ -157,9 +158,11 @@ export function SkillPickerPopover({
             </Button>
           </div>
         ) : loading ? (
-          <p role="status" className="p-4 text-xs text-kb-fg-muted">
-            正在读取技能…
-          </p>
+          <div role="status" aria-label="正在读取技能" className="space-y-2 p-4">
+            <Skeleton className="h-4 w-2/3" />
+            <Skeleton className="h-4 w-1/2" />
+            <span className="sr-only">正在读取技能…</span>
+          </div>
         ) : filtered.length === 0 ? (
           <CommandEmpty>{query.trim() ? '没有找到匹配的技能' : '暂无可用技能'}</CommandEmpty>
         ) : (

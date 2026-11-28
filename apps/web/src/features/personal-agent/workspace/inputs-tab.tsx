@@ -1,5 +1,6 @@
 import { Button } from '@dontskb/ui/kit/button';
-import { File, FileSpreadsheet, FileText, Image as ImageIcon, LoaderCircle, Paperclip } from 'lucide-react';
+import { Skeleton } from '@dontskb/ui/kit/skeleton';
+import { File, FileSpreadsheet, FileText, Image as ImageIcon, Paperclip } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { formatAssetSize } from '../../../ui/format-bytes';
 import {
@@ -89,10 +90,12 @@ export function InlineMaterialPreview({
         <span className="shrink-0 text-kb-fg-faint">冻结版本 v{material.revision}</span>
       </div>
       {loading && text === null ? (
-        <p role="status" className="flex items-center gap-2 text-xs text-kb-fg-muted">
-          <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />
-          正在读取材料…
-        </p>
+        <div role="status" aria-label="正在读取材料" className="space-y-2 py-2">
+          <Skeleton className="h-3.5 w-full" />
+          <Skeleton className="h-3.5 w-5/6" />
+          <Skeleton className="h-3.5 w-2/3" />
+          <span className="sr-only">正在读取材料…</span>
+        </div>
       ) : error && text === null ? (
         <p role="alert" className="text-xs text-kb-danger">
           无法加载材料内容。

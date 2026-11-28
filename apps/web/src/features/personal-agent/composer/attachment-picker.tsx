@@ -1,7 +1,8 @@
-import { isImeComposing } from '../../../ui/ime';
 import { CommandDialog, CommandEmpty, CommandInput, CommandItem, CommandList } from '@dontskb/ui/kit/command';
+import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { FileText, Inbox } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { isImeComposing } from '../../../ui/ime';
 
 export interface Attachment {
   id: string;
@@ -129,9 +130,11 @@ export function AttachmentPicker({
           </p>
         )}
         {selectionStatus === 'loading' ? (
-          <p role="status" className="p-4 text-kb-fg-muted">
-            正在读取文章…
-          </p>
+          <div role="status" aria-label="正在读取文章" className="space-y-2 p-4">
+            <Skeleton className="h-4 w-3/5" />
+            <Skeleton className="h-3.5 w-4/5" />
+            <span className="sr-only">正在读取文章…</span>
+          </div>
         ) : needsArticleQuery ? (
           <p className="p-4 text-kb-fg-muted">输入关键词搜索文章</p>
         ) : error ? (
@@ -139,9 +142,11 @@ export function AttachmentPicker({
             搜索未完成，请更改搜索词重试。
           </p>
         ) : !ready ? (
-          <p role="status" className="p-4 text-kb-fg-muted">
-            正在搜索…
-          </p>
+          <div role="status" aria-label="正在搜索" className="space-y-2 p-4">
+            <Skeleton className="h-4 w-3/4" />
+            <Skeleton className="h-4 w-2/3" />
+            <span className="sr-only">正在搜索…</span>
+          </div>
         ) : (
           <>
             <CommandEmpty>没有找到{name}</CommandEmpty>

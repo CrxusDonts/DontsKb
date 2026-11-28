@@ -242,45 +242,42 @@ export function SettingsPreferences() {
         </SettingsGroup>
       </fieldset>
 
-      <div
-        className={cn(
-          'mb-4 flex flex-wrap items-center gap-2 rounded-[12px] border-0 px-4 py-2.5 text-[12px] leading-relaxed shadow-kb-card',
-          account?.error ? 'bg-kb-danger-tint text-kb-danger' : 'bg-kb-surface text-kb-fg-muted',
-        )}
-        role={account?.error ? 'alert' : 'status'}
-        aria-label="账号偏好保存状态"
-      >
-        <span
-          aria-hidden="true"
-          className={cn(
-            'size-2 shrink-0 rounded-full',
-            disabled
-              ? 'bg-kb-fg-faint'
-              : account?.error
-                ? 'bg-kb-danger'
-                : account?.status === 'saving'
-                  ? 'animate-pulse bg-kb-warning'
-                  : 'bg-kb-success',
-          )}
-        />
-        <span>
-          {disabled
-            ? '正在读取账号偏好…'
-            : account?.error
-              ? '保存失败'
-              : account?.status === 'saving'
-                ? '保存中…'
-                : '已保存'}
-        </span>
-        {account?.error && (
-          <>
-            <span>· {account.error}</span>
-            <Button variant="ghost" size="sm" onClick={account.retry}>
-              重试
-            </Button>
-          </>
-        )}
-      </div>
+      {disabled ? (
+        <div
+          role="status"
+          aria-label="账号偏好保存状态"
+          className="mb-4 flex items-center gap-2 px-1 text-xs text-kb-fg-faint"
+        >
+          <span aria-hidden="true" className="size-1.5 rounded-full bg-kb-fg-faint motion-safe:animate-pulse" />
+          <span>正在读取账号偏好…</span>
+        </div>
+      ) : account?.error ? (
+        <div
+          className="mb-4 flex flex-wrap items-center gap-2 rounded-[12px] border-0 bg-kb-danger-tint px-4 py-2.5 text-[12px] leading-relaxed text-kb-danger shadow-kb-card"
+          role="alert"
+          aria-label="账号偏好保存状态"
+        >
+          <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-kb-danger" />
+          <span>保存失败</span>
+          <span>· {account.error}</span>
+          <Button variant="ghost" size="sm" onClick={account.retry}>
+            重试
+          </Button>
+        </div>
+      ) : account?.status === 'saving' ? (
+        <div
+          role="status"
+          aria-label="账号偏好保存状态"
+          className="mb-4 flex items-center gap-2 px-1 text-xs text-kb-fg-faint"
+        >
+          <span aria-hidden="true" className="size-1.5 rounded-full bg-kb-accent motion-safe:animate-pulse" />
+          <span>保存中…</span>
+        </div>
+      ) : (
+        <div role="status" aria-label="账号偏好保存状态" className="sr-only">
+          已保存
+        </div>
+      )}
       {getPlatform().kind === 'mobile' && <MobileUpdate />}
     </div>
   );

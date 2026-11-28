@@ -185,11 +185,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Transient '正在发送' and '正在处理' labels above user bubbles are removed;
-      // local queued '等待发送' remains visible.
+      // Transient '正在发送', '正在处理' and plain '等待发送' text labels are removed;
+      // local queued state uses a compact clock icon tooltip instead.
       expect(find.text('正在发送'), findsNothing);
       expect(find.text('正在处理'), findsNothing);
-      expect(find.text('等待发送'), findsOneWidget);
+      expect(find.text('等待发送'), findsNothing);
+      expect(find.byTooltip('等待发送'), findsOneWidget);
 
       // Verify strict causal top-to-bottom vertical order.
       final goalY = tester.getTopLeft(find.text('请梳理架构并输出图表')).dy;
@@ -302,6 +303,22 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('停止'), findsNothing);
+      expect(find.text('正在处理…'), findsNothing);
+
+      // 1b. Running without trace: renders left-aligned presence spark with zero text noise.
+      await tester.pumpWidget(
+        buildCard({
+          'id': 't-pretrace',
+          'goal': '预备运行',
+          'goalRevision': 1,
+          'status': 'running',
+        }),
+      );
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey('agent-presence-spark')),
+        findsOneWidget,
+      );
       expect(find.text('正在处理…'), findsNothing);
 
       // 2. Queued keeps 编辑 and 撤销.

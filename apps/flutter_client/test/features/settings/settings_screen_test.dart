@@ -544,7 +544,8 @@ void main() {
       await tester.tap(find.text('重试'));
       await tester.pumpAndSettle();
       expect(api.patches.last, {'theme': 'dark', 'documentWidth': 'wide'});
-      expect(find.text('已保存'), findsOneWidget);
+      expect(find.text('已保存'), findsNothing);
+      expect(find.bySemanticsLabel('账号偏好已保存'), findsOneWidget);
     },
   );
 

@@ -19,6 +19,7 @@ import {
   Copy,
   ExternalLink,
   FilePlus2,
+  LoaderCircle,
   Maximize2,
   MoreHorizontal,
   RefreshCw,
@@ -368,21 +369,36 @@ export function CaptureSplitPane({
                       )}
                       <span className="font-kb-mono text-[11.5px]">{formatCaptureShortTime(detail.createdAt)}</span>
                       {titleStatus === 'saving' && (
-                        <>
-                          <span aria-hidden>·</span>
-                          <span className="text-[11.5px] text-kb-fg-faint">保存中…</span>
-                        </>
+                        <span
+                          role="status"
+                          aria-label="标题保存状态"
+                          title="正在保存标题…"
+                          className="inline-flex items-center text-kb-fg-faint"
+                        >
+                          <LoaderCircle aria-hidden className="size-3 animate-spin motion-reduce:animate-none" />
+                          <span className="sr-only">保存中…</span>
+                        </span>
                       )}
                       {titleStatus === 'saved' && (
-                        <>
-                          <span aria-hidden>·</span>
-                          <span className="text-[11.5px] text-kb-success">已保存</span>
-                        </>
+                        <span
+                          role="status"
+                          aria-label="标题保存状态"
+                          title="标题已保存"
+                          className="inline-flex items-center text-kb-success"
+                        >
+                          <Check
+                            aria-hidden
+                            className="size-3 motion-safe:animate-[kb-check-pop_180ms_var(--kb-ease-out)]"
+                          />
+                          <span className="sr-only">已保存</span>
+                        </span>
                       )}
                       {titleStatus === 'error' && (
                         <>
                           <span aria-hidden>·</span>
-                          <span className="text-[11.5px] text-kb-danger">保存失败</span>
+                          <span role="status" aria-label="标题保存状态" className="text-[11.5px] text-kb-danger">
+                            保存失败
+                          </span>
                         </>
                       )}
                     </div>

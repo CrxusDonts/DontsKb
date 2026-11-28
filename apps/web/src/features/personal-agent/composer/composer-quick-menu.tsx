@@ -1,5 +1,6 @@
 import { cn } from '@dontskb/ui/kit/cn';
-import { Check, FileText, Inbox, LoaderCircle, Sparkles } from 'lucide-react';
+import { Skeleton } from '@dontskb/ui/kit/skeleton';
+import { Check, FileText, Inbox, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AgentSkillSummary } from '../skills/agent-skills-api';
 import { MAX_SELECTED_SKILLS } from '../skills/skill-frontmatter';
@@ -337,10 +338,11 @@ export function ComposerQuickMenu({
             {mode === 'mention' ? '未能读取上下文列表，请稍后重试。' : '未能读取技能列表，请稍后重试。'}
           </p>
         ) : loading && items.length === 0 ? (
-          <p role="status" className="m-0 flex items-center gap-1.5 px-2.5 py-2 text-xs text-kb-fg-muted">
-            <LoaderCircle aria-hidden className="size-3.5 animate-spin motion-reduce:animate-none" />
-            {mode === 'mention' ? '正在搜索页面与卡片…' : '正在读取技能…'}
-          </p>
+          <div role="status" className="space-y-2 px-2.5 py-2">
+            <Skeleton className="h-3.5 w-3/4" />
+            <Skeleton className="h-3.5 w-1/2" />
+            <span className="sr-only">{mode === 'mention' ? '正在搜索页面与卡片…' : '正在读取技能…'}</span>
+          </div>
         ) : items.length === 0 ? (
           <p className="m-0 px-2.5 py-2 text-xs text-kb-fg-muted">
             {mode === 'mention'

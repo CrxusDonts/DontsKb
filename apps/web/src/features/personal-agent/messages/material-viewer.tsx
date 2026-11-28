@@ -1,7 +1,8 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import { Button } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@dontskb/ui/kit/dialog';
-import { AlignLeft, ExternalLink, FileText, Globe, Inbox, LoaderCircle, Plug, Search } from 'lucide-react';
+import { Skeleton } from '@dontskb/ui/kit/skeleton';
+import { AlignLeft, ExternalLink, FileText, Globe, Inbox, Plug, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { PersonalAgentApi } from '../personal-agent-api';
 
@@ -274,10 +275,12 @@ export function MaterialViewer({
           <DialogDescription>{content ? '任务开始时的材料版本' : '查看任务使用的材料'}</DialogDescription>
         </div>
         {visible.kind === 'loading' ? (
-          <p role="status" className="flex items-center gap-2 text-sm text-kb-fg-muted">
-            <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
-            正在读取…
-          </p>
+          <div role="status" aria-label="正在读取" className="space-y-2 py-2">
+            <Skeleton className="h-3.5 w-full" />
+            <Skeleton className="h-3.5 w-5/6" />
+            <Skeleton className="h-3.5 w-2/3" />
+            <span className="sr-only">正在读取…</span>
+          </div>
         ) : null}
         {visible.kind === 'initial_error' ? (
           <>
@@ -299,10 +302,11 @@ export function MaterialViewer({
               <p className="text-sm text-kb-fg-muted">这份材料暂无可显示内容</p>
             )}
             {visible.kind === 'loading_more' ? (
-              <p role="status" className="flex items-center gap-2 text-sm text-kb-fg-muted">
-                <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
-                正在读取…
-              </p>
+              <div role="status" aria-label="正在读取更多内容" className="space-y-2 py-1">
+                <Skeleton className="h-3.5 w-4/5" />
+                <Skeleton className="h-3.5 w-1/2" />
+                <span className="sr-only">正在读取…</span>
+              </div>
             ) : null}
             {visible.kind === 'more_error' ? (
               <p role="alert" className="text-sm">

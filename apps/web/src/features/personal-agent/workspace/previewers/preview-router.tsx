@@ -1,5 +1,6 @@
 import { Button } from '@dontskb/ui/kit/button';
-import { Download, File, LoaderCircle } from 'lucide-react';
+import { Skeleton } from '@dontskb/ui/kit/skeleton';
+import { Download, File } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { formatAssetSize } from '../../../../ui/format-bytes';
 import type { ArtifactViewMode, LoadedWorkspaceAsset } from '../workspace-types';
@@ -86,10 +87,14 @@ export function PreviewRouter({
         {headerMeta && <div className="flex min-w-0 items-center gap-2 text-xs text-kb-fg-muted">{headerMeta}</div>}
         <div
           role="status"
-          className="flex min-h-48 flex-1 items-center justify-center gap-2 rounded-kb-surface border border-kb-line bg-kb-surface text-xs text-kb-fg-muted shadow-kb-surface"
+          aria-label="正在加载预览"
+          className="flex min-h-48 flex-1 flex-col gap-3 rounded-kb-surface border border-kb-line bg-kb-surface p-5 shadow-kb-surface"
         >
-          <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />
-          正在加载预览…
+          <Skeleton className="h-4 w-1/3" />
+          <Skeleton className="h-3.5 w-full" />
+          <Skeleton className="h-3.5 w-4/5" />
+          <Skeleton className="mt-1 min-h-24 w-full flex-1 rounded-[12px]" />
+          <span className="sr-only">正在加载预览…</span>
         </div>
       </div>
     );

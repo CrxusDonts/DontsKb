@@ -1,6 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { AgentConversation } from '../../../../../src/features/personal-agent/conversation/agent-conversation';
+import {
+  removePendingMessage,
+  writePendingMessage,
+} from '../../../../../src/features/personal-agent/runtime/pending-messages';
 import type { WorkRefSummary } from '../../../../../src/features/personal-agent/runtime/task-stream';
 
 vi.mock('../../../../../src/app/providers', () => ({ useBackendClient: () => ({}) }));
@@ -75,10 +79,154 @@ it('shows lightweight reconnect feedback while keeping the existing conversation
       agent={{ ...agent, connected: false, snapshot: { tasks: [{ id: 't' }] }, error: null } as any}
     />,
   );
-  expect(screen.getByRole('status', { name: '正在连接对话' })).toBeVisible();
+  const status = screen.getByRole('status', { name: '正在连接对话' });
+  expect(status).toBeVisible();
+  expect(status).toHaveClass('absolute');
   expect(screen.getByText('消息')).toBeVisible();
   expect(screen.queryByRole('status', { name: '正在读取对话' })).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /^重试$/ })).not.toBeInTheDocument();
+});
+
+it('renders calm left-aligned presence spark instead of noisy status text for queued or pending turns, while preserving failure controls', () => {
+  render(
+    <AgentConversation
+      layout="page"
+      agent={
+        {
+          ...agent,
+          snapshot: {
+            conversation: { id: 'c', title: '安静等待', sequence: 1, attention: [] },
+            tasks: [],
+            references: [],
+            messages: [
+              {
+                id: 'msg-u-queued',
+                conversationId: 'c',
+                role: 'user',
+                kind: 'user_input',
+                content: 'PiAgent的整体架构是什么样的',
+                action: null,
+                linkedTaskId: null,
+                targetTaskId: null,
+                targetGoalRevision: null,
+                references: [],
+                usage: null,
+                turnStatus: 'queued',
+                createdAt: '2026-11-28T00:00:01Z',
+              },
+            ],
+            sequence: 1,
+          },
+        } as any
+      }
+    />,
+  );
+  expect(screen.getByText('PiAgent的整体架构是什么样的')).toBeVisible();
+  expect(screen.queryByText('正在处理…')).not.toBeInTheDocument();
+  expect(screen.queryByText('发送中…')).not.toBeInTheDocument();
+  expect(screen.queryByText('已发送')).not.toBeInTheDocument();
+  expect(document.querySelector('[data-slot="agent-presence-spark"]')).toBeInTheDocument();
+});
+
+it('uses quiet clock tooltip when another task is actively running ahead of a queued user turn', () => {
+  render(
+    <AgentConversation
+      layout="page"
+      agent={
+        {
+          ...agent,
+          snapshot: {
+            conversation: { id: 'c', title: '排队中', sequence: 2, attention: [] },
+            tasks: [
+              {
+                id: 'task-running',
+                goal: '先跑这个任务',
+                status: 'running',
+                createdAt: '2026-11-28T00:00:00Z',
+              },
+            ],
+            references: [],
+            messages: [
+              {
+                id: 'msg-u-behind',
+                conversationId: 'c',
+                role: 'user',
+                kind: 'user_input',
+                content: '稍后再回答这句',
+                action: null,
+                linkedTaskId: null,
+                targetTaskId: null,
+                targetGoalRevision: null,
+                references: [],
+                usage: null,
+                turnStatus: 'queued',
+                createdAt: '2026-11-28T00:00:02Z',
+              },
+            ],
+            sequence: 2,
+          },
+        } as any
+      }
+    />,
+  );
+  expect(screen.getByText('稍后再回答这句')).toBeVisible();
+  expect(screen.queryByText('正在处理…')).not.toBeInTheDocument();
+  expect(document.querySelector('[title="等待当前任务完成后继续"]')).toBeInTheDocument();
+});
+
+it('hides transient pending status copy while preserving unconfirmed and rejected retry controls', () => {
+  const scope = JSON.stringify(['http://localhost', 'owner', 'c-pending']);
+  writePendingMessage(scope, {
+    operationId: 'op-unconfirmed',
+    content: '结果未确认的提问',
+    status: 'unconfirmed',
+    createdAt: '2026-11-28T00:00:01Z',
+  });
+  writePendingMessage(scope, {
+    operationId: 'op-rejected',
+    content: '发送被拒的提问',
+    status: 'rejected',
+    createdAt: '2026-11-28T00:00:02Z',
+  });
+  writePendingMessage(scope, {
+    operationId: 'op-accepted',
+    content: '已平滑发出的提问',
+    status: 'accepted',
+    createdAt: '2026-11-28T00:00:03Z',
+  });
+  try {
+    render(
+      <AgentConversation
+        layout="page"
+        agent={
+          {
+            ...agent,
+            conversationId: 'c-pending',
+            snapshot: {
+              conversation: { id: 'c-pending', title: '发送恢复', sequence: 1, attention: [] },
+              tasks: [],
+              references: [],
+              messages: [],
+              sequence: 1,
+            },
+          } as any
+        }
+      />,
+    );
+    expect(screen.getByText('已平滑发出的提问')).toBeVisible();
+    expect(screen.getByText('已发送')).toHaveClass('sr-only');
+    expect(document.querySelector('[data-slot="agent-presence-spark"]')).toBeInTheDocument();
+    expect(screen.getByText('结果未确认的提问')).toBeVisible();
+    expect(screen.getByText('发送结果未确认')).toBeVisible();
+    expect(screen.getByRole('button', { name: '核实并重试' })).toBeVisible();
+    expect(screen.getByText('发送被拒的提问')).toBeVisible();
+    expect(screen.getByText('发送被拒绝，请检查后重新输入')).toBeVisible();
+    expect(screen.getByRole('button', { name: '编辑并重发' })).toBeVisible();
+  } finally {
+    removePendingMessage(scope, 'op-unconfirmed');
+    removePendingMessage(scope, 'op-rejected');
+    removePendingMessage(scope, 'op-accepted');
+  }
 });
 
 it('does not use the retired single-model response while the current catalog is loading', () => {

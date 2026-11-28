@@ -8,15 +8,12 @@ import {
   ReasoningBlock,
 } from '@dontskb/ui/kit/chain-of-thought';
 import { cn } from '@dontskb/ui/kit/cn';
-import { Check, FilePenLine, LoaderCircle, Sparkles } from 'lucide-react';
+import { Skeleton } from '@dontskb/ui/kit/skeleton';
+import { Check, FilePenLine, Sparkles } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import type { PersonalTask } from '../runtime/task-stream';
 import { type ExecutionApi, type ExecutionItem, ExecutionItemView } from './execution-item';
-import {
-  type HomogeneousReadGroupMeta,
-  resolveHomogeneousReadGroup,
-  resolveToolIcon,
-} from './execution-semantics';
+import { type HomogeneousReadGroupMeta, resolveHomogeneousReadGroup, resolveToolIcon } from './execution-semantics';
 import { MessageHistory } from './message-history';
 
 const tools: Record<string, string> = {
@@ -263,9 +260,7 @@ export function TaskProgress({
   }
 
   const activeMillis =
-    typeof task.executionUsage?.activeMillis === 'number'
-      ? task.executionUsage.activeMillis
-      : task.activeMillis;
+    typeof task.executionUsage?.activeMillis === 'number' ? task.executionUsage.activeMillis : task.activeMillis;
   const seconds = Math.floor(activeMillis / 1000);
   const formattedDuration = seconds >= 60 ? `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒` : `${seconds} 秒`;
   const toolAttempts = task.executionUsage?.toolAttempts ?? task.toolCalls;
@@ -347,10 +342,9 @@ export function TaskProgress({
   const renderedNodes = active && !showAll ? timelineNodes.slice(-activeStepWindow) : timelineNodes;
   const hiddenActiveSteps = Math.max(
     0,
-    timelineNodes.slice(0, Math.max(0, timelineNodes.length - activeStepWindow)).reduce(
-      (sum, node) => sum + (node.kind === 'read_group' ? node.items.length : 1),
-      0,
-    ),
+    timelineNodes
+      .slice(0, Math.max(0, timelineNodes.length - activeStepWindow))
+      .reduce((sum, node) => sum + (node.kind === 'read_group' ? node.items.length : 1), 0),
   );
   const renderedGroups = showAll ? groups : groups.slice(-4);
   const completedCollapsed = !active && !expanded;
@@ -369,7 +363,9 @@ export function TaskProgress({
         <ChainOfThoughtTrigger
           active={Boolean(moving)}
           statusRole={Boolean(moving)}
-          stepCount={!moving && (visibleItems.length > 0 || toolAttempts > 0) ? visibleItems.length || toolAttempts : undefined}
+          stepCount={
+            !moving && (visibleItems.length > 0 || toolAttempts > 0) ? visibleItems.length || toolAttempts : undefined
+          }
           className={completedCollapsed ? 'text-xs font-normal text-kb-fg-muted/90 hover:text-kb-fg' : undefined}
           icon={
             moving ? (
@@ -548,10 +544,11 @@ export function TaskProgress({
             )}
 
             {loading && (
-              <p role="status" className="m-0 flex items-center gap-2 text-xs text-kb-fg-muted">
-                <LoaderCircle aria-hidden className="size-3.5! animate-spin motion-reduce:animate-none" />
-                正在读取执行详情…
-              </p>
+              <div role="status" className="space-y-1.5 py-1">
+                <Skeleton className="h-3 w-48" />
+                <Skeleton className="h-3 w-36" />
+                <p className="m-0 text-[11px] text-kb-fg-faint">正在读取执行详情…</p>
+              </div>
             )}
 
             {task.plan && (

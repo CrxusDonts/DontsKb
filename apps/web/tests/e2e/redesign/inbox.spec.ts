@@ -72,7 +72,7 @@ test('quick capture, masonry/list toggle, lightbox detail reader, inline title a
     await expect(titleBox).toBeVisible();
     await titleBox.fill('行内改名测试');
     await titleBox.blur();
-    await expect(page.getByText('已保存')).toBeVisible();
+    await expect(page.getByRole('status', { name: '标题保存状态' })).toHaveText('已保存');
 
     const entryBox = page.getByRole('textbox', { name: '添加追记' });
     await entryBox.fill('第一条轻追记');

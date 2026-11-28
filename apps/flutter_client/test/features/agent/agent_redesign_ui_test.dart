@@ -314,7 +314,8 @@ void main() {
     await tester.tap(find.byTooltip('排队发送'));
     await tester.pump();
     expect(find.text('继续写草稿'), findsOneWidget);
-    expect(find.text('等待发送'), findsOneWidget);
+    expect(find.text('等待发送'), findsNothing);
+    expect(find.byTooltip('等待发送'), findsOneWidget);
     expect(api.submittedMessages, hasLength(1));
     gate.complete();
     await tester.pumpAndSettle();

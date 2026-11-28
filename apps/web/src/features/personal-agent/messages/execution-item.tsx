@@ -2,6 +2,7 @@ import type { BackendComponents } from '@dontskb/api-client';
 import { Badge } from '@dontskb/ui/kit/badge';
 import { Button } from '@dontskb/ui/kit/button';
 import { ChainOfThoughtStep, type ChainOfThoughtStepStatus } from '@dontskb/ui/kit/chain-of-thought';
+import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { ArrowUpRight, ChevronRight, Code, FileCode2, Globe, LoaderCircle, Search, Terminal } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { PersonalAgentApi } from '../personal-agent-api';
@@ -187,10 +188,7 @@ function SemanticDetailBody({
   if (parsed.kind === 'search') {
     return (
       <div className="space-y-2">
-        <div
-          data-detail-view="search"
-          className="space-y-2 rounded-kb-control bg-kb-subtle/60 p-2.5 text-xs"
-        >
+        <div data-detail-view="search" className="space-y-2 rounded-kb-control bg-kb-subtle/60 p-2.5 text-xs">
           {(parsed.query || parsed.urls.length > 0) && (
             <div className="flex flex-wrap items-center gap-1.5 border-b border-kb-line/70 pb-2">
               {parsed.query && (
@@ -377,7 +375,12 @@ export function ExecutionItemView({
               </Button>
             )}
             {error && (
-              <Button size="sm" variant="ghost" className="h-6 px-1.5 text-xs" onClick={() => setRetry(value => value + 1)}>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-6 px-1.5 text-xs"
+                onClick={() => setRetry(value => value + 1)}
+              >
                 重新加载说明
               </Button>
             )}
@@ -503,16 +506,19 @@ export function ExecutionItemView({
             </Button>
           </div>
         ) : !detail || !parsed ? (
-          <p role="status" className="m-0 flex items-center gap-2 py-0.5 text-xs text-kb-fg-muted">
+          <div role="status" className="space-y-1.5 py-0.5 text-xs text-kb-fg-faint">
             {api?.executionItem ? (
               <>
-                <LoaderCircle aria-hidden className="size-3.5! animate-spin motion-reduce:animate-none" />
-                正在读取详情…
+                <Skeleton className="h-3 w-44" />
+                <p className="m-0 flex items-center gap-1.5 text-[11px] text-kb-fg-faint">
+                  <LoaderCircle aria-hidden className="size-3! animate-spin motion-reduce:animate-none" />
+                  正在读取详情…
+                </p>
               </>
             ) : (
               '详情暂不可用'
             )}
-          </p>
+          </div>
         ) : (
           <>
             <SemanticDetailBody parsed={parsed} item={item} failed={failed} onOpenWorkspaceFile={onOpenWorkspaceFile} />

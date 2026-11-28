@@ -88,7 +88,12 @@ export function TaskBanner({
   );
   const queued = status === 'queued';
   const blocked = status === 'blocked';
-  const hasDeliveryGap = !queued && status !== 'running' && status !== 'stopping' && status !== 'waiting_confirmation' && unfulfilled.length > 0;
+  const hasDeliveryGap =
+    !queued &&
+    status !== 'running' &&
+    status !== 'stopping' &&
+    status !== 'waiting_confirmation' &&
+    unfulfilled.length > 0;
   if (!queued && !blocked && status !== 'cancelled' && !hasDeliveryGap) return null;
 
   const limit = blocked && (blocker === 'agent_budget_exhausted' || blocker === 'payload_too_large');
@@ -107,7 +112,7 @@ export function TaskBanner({
         }[workflow.step];
   const warning = limit || ((blocked || hasDeliveryGap) && !stopped);
   const headline = queued
-    ? '已排队 · 当前任务完成后开始'
+    ? '排队中'
     : limit
       ? blocker === 'payload_too_large'
         ? '生成内容已达到本次长度上限，当前结果已保留。'
@@ -123,6 +128,43 @@ export function TaskBanner({
             ? (blocker && blockerReasons[blocker]) || '已完成部分成果，以下项目仍待继续处理。'
             : '已停止 · 已生成的内容保留';
 
+  if (queued) {
+    return (
+      <div
+        role="status"
+        data-slot="task-banner"
+        className="my-1 flex flex-wrap items-center gap-2 py-0.5 text-xs text-kb-fg-muted"
+      >
+        <span title="当前任务完成后自动开始" className="inline-flex items-center gap-1.5 text-kb-fg-faint">
+          <Clock aria-hidden className="size-3.5 shrink-0" />
+          <span>{headline}</span>
+        </span>
+        <div className="ml-auto flex items-center gap-1">
+          {!workflow && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-6 px-2 text-[11.5px] text-kb-fg-muted hover:text-kb-fg"
+              disabled={busy}
+              onClick={onEdit}
+            >
+              编辑
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-6 px-2 text-[11.5px] text-kb-fg-muted hover:text-kb-fg"
+            disabled={busy}
+            onClick={cancel}
+          >
+            撤销
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       role="status"
@@ -132,24 +174,6 @@ export function TaskBanner({
       <div className="flex flex-wrap items-center gap-2">
         <Icon aria-hidden className="size-4 shrink-0" />
         <span className="min-w-0 flex-1">{headline}</span>
-        {queued && (
-          <>
-            {!workflow && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="bg-kb-surface text-kb-fg shadow-kb-card hover:bg-kb-surface/80"
-                disabled={busy}
-                onClick={onEdit}
-              >
-                编辑
-              </Button>
-            )}
-            <Button variant="ghost" size="sm" disabled={busy} onClick={cancel}>
-              撤销
-            </Button>
-          </>
-        )}
         {(blocked || hasDeliveryGap) && resume && (
           <Button
             size="sm"
@@ -172,12 +196,8 @@ export function TaskBanner({
               <span className="rounded bg-kb-surface/90 px-1.5 py-0.5 text-[10.5px] font-medium text-kb-fg-muted">
                 {deliveryStatusLabels[item.status] ?? item.status}
               </span>
-              {item.reason && (
-                <span className="text-kb-fg-muted">{formatDeliveryReason(item.reason)}</span>
-              )}
-              {item.nextAction && (
-                <span className="text-kb-fg-faint">下一步：{item.nextAction}</span>
-              )}
+              {item.reason && <span className="text-kb-fg-muted">{formatDeliveryReason(item.reason)}</span>}
+              {item.nextAction && <span className="text-kb-fg-faint">下一步：{item.nextAction}</span>}
             </li>
           ))}
         </ul>

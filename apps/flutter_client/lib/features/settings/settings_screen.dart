@@ -321,37 +321,61 @@ class SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ],
               ),
-            Semantics(
-              liveRegion: true,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: <Widget>[
-                    KbStatusPill(
-                      label: statusLabel,
-                      tone: statusTone,
-                      showDot:
-                          _preferences.status ==
-                          AccountPreferencesStatus.saving,
-                    ),
-                    if (_preferences.error case final message?) ...<Widget>[
-                      Text(
-                        message,
-                        style: kb.uiTextStyle(fontSize: 12, color: kb.danger),
-                      ),
-                      ShadButton.outline(
-                        size: ShadButtonSize.sm,
-                        onPressed: _preferences.retry,
-                        child: const Text('重试'),
-                      ),
+            if (_preferences.status == AccountPreferencesStatus.saving ||
+                _preferences.status == AccountPreferencesStatus.failed ||
+                _preferences.error != null)
+              Semantics(
+                liveRegion: true,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: <Widget>[
+                      if (_preferences.status ==
+                          AccountPreferencesStatus.saving)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            KbBreathingDot(color: kb.accent, size: 6.5),
+                            const SizedBox(width: 6),
+                            Text(
+                              statusLabel,
+                              style: kb.uiTextStyle(
+                                fontSize: 12,
+                                color: kb.fgFaint,
+                              ),
+                            ),
+                          ],
+                        )
+                      else
+                        KbStatusPill(
+                          label: statusLabel,
+                          tone: statusTone,
+                          showDot: false,
+                        ),
+                      if (_preferences.error case final message?) ...<Widget>[
+                        Text(
+                          message,
+                          style: kb.uiTextStyle(fontSize: 12, color: kb.danger),
+                        ),
+                        ShadButton.outline(
+                          size: ShadButtonSize.sm,
+                          onPressed: _preferences.retry,
+                          child: const Text('重试'),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
+              )
+            else
+              Semantics(
+                liveRegion: true,
+                label: '账号偏好已保存',
+                child: const SizedBox.shrink(),
               ),
-            ),
           ],
         );
       },

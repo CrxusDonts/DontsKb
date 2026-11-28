@@ -382,25 +382,9 @@ class _MaterialViewerState extends State<_MaterialViewer> {
                       Semantics(
                         label: '正在读取材料',
                         child: ExcludeSemantics(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              Text(
-                                '正在读取材料…',
-                                style: kb.uiTextStyle(
-                                  fontSize: 12.5,
-                                  color: kb.fgMuted,
-                                ),
-                              ),
-                              AgentLoadingPlaceholder(
-                                lines: initialLoading ? 3 : 2,
-                                padding: const EdgeInsets.only(
-                                  top: 10,
-                                  bottom: 2,
-                                ),
-                              ),
-                            ],
+                          child: AgentLoadingPlaceholder(
+                            lines: initialLoading ? 3 : 2,
+                            padding: const EdgeInsets.symmetric(vertical: 6),
                           ),
                         ),
                       ),

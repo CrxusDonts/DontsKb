@@ -358,9 +358,27 @@ class _AgentWorkspaceImageState extends State<AgentWorkspaceImage> {
             ),
           ),
         if (_svgReady == null)
-          const Align(
+          Align(
             alignment: Alignment.bottomCenter,
-            child: Text('正在加载 SVG…'),
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Semantics(
+                label: '正在加载 SVG',
+                child: ExcludeSemantics(
+                  child: KbSkeleton(
+                    enabled: true,
+                    child: Container(
+                      width: 88,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: context.kb.line,
+                        borderRadius: context.kb.borderRadiusMenuItem,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
         if (_svgReady == false)
           Center(

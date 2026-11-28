@@ -494,6 +494,13 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
   Widget build(BuildContext context) {
     final kb = context.kb;
     final entries = _buildEntries();
+    final hasActiveTask = widget.snapshot.tasks.any(
+      (task) => const {
+        'running',
+        'stopping',
+        'waiting_confirmation',
+      }.contains(task['status']),
+    );
     final indexById = <String, int>{
       for (var i = 0; i < entries.length; i++) entries[i].id: i,
     };
@@ -525,7 +532,13 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
                         child: Center(
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 740),
-                            child: _buildEntry(context, entry, contentWidth),
+                            child: _buildEntry(
+                              context,
+                              entry,
+                              contentWidth,
+                              isLastEntry: index == entries.length - 1,
+                              hasActiveTask: hasActiveTask,
+                            ),
                           ),
                         ),
                       );
@@ -680,8 +693,10 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
   Widget _buildEntry(
     BuildContext context,
     _StreamEntry entry,
-    double contentWidth,
-  ) {
+    double contentWidth, {
+    bool isLastEntry = false,
+    bool hasActiveTask = false,
+  }) {
     final kb = context.kb;
     return switch (entry) {
       _GoalEntry(
@@ -696,53 +711,83 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
       ) =>
         Padding(
           padding: const EdgeInsets.only(top: 12, bottom: 10),
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                if (failed || waiting)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Text(
-                      failed ? (failedDuringTurn ? '处理失败' : '发送失败') : '等待发送',
-                      style: kb.uiTextStyle(
-                        fontSize: 11,
-                        color: failed ? kb.danger : kb.fgMuted,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Align(
+                alignment: Alignment.centerRight,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    if (failed)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Text(
+                          failedDuringTurn ? '处理失败' : '发送失败',
+                          style: kb.uiTextStyle(fontSize: 11, color: kb.danger),
+                        ),
                       ),
+                    if (sourceRef != null &&
+                        agentMap(sourceRef['ref']).isNotEmpty) ...<Widget>[
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: (contentWidth * 0.82).clamp(180.0, 608.0),
+                        ),
+                        child: _SourceRefBadgePill(
+                          key: taskId == null
+                              ? null
+                              : ValueKey('agent-source-ref-badge-$taskId'),
+                          title: '${sourceRef['title'] ?? '引用对象'}',
+                          versionLabel: sourceRef['versionLabel'] as String?,
+                          active: isActiveTask,
+                          onTap: widget.onOpenWorkRef == null
+                              ? null
+                              : () => widget.onOpenWorkRef!(
+                                  agentMap(sourceRef['ref']),
+                                ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                    ],
+                    _UserGoalBubble(
+                      text: text,
+                      compact: widget.compact,
+                      maxBubbleWidth: (contentWidth * 0.82).clamp(180.0, 608.0),
+                      allowCopy: !pending && text.trim().isNotEmpty,
                     ),
-                  ),
-                if (sourceRef != null &&
-                    agentMap(sourceRef['ref']).isNotEmpty) ...<Widget>[
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: (contentWidth * 0.82).clamp(180.0, 608.0),
-                    ),
-                    child: _SourceRefBadgePill(
-                      key: taskId == null
-                          ? null
-                          : ValueKey('agent-source-ref-badge-$taskId'),
-                      title: '${sourceRef['title'] ?? '引用对象'}',
-                      versionLabel: sourceRef['versionLabel'] as String?,
-                      active: isActiveTask,
-                      onTap: widget.onOpenWorkRef == null
-                          ? null
-                          : () => widget.onOpenWorkRef!(
-                              agentMap(sourceRef['ref']),
+                    if (!failed && waiting)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Semantics(
+                          label: '等待发送',
+                          child: Tooltip(
+                            message: '等待发送',
+                            child: Icon(
+                              LucideIcons.clock,
+                              size: 13,
+                              color: kb.fgFaint,
                             ),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                ],
-                _UserGoalBubble(
-                  text: text,
-                  compact: widget.compact,
-                  maxBubbleWidth: (contentWidth * 0.82).clamp(180.0, 608.0),
-                  allowCopy: !pending && text.trim().isNotEmpty,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+              if (pending &&
+                  !failed &&
+                  !waiting &&
+                  !hasActiveTask &&
+                  isLastEntry)
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: AgentPresenceSpark(),
+                  ),
+                ),
+            ],
           ),
         ),
       _AssistantEntry(
