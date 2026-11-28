@@ -65,7 +65,6 @@ run(flutterBin, [
   debug ? '--debug' : '--release',
   '--target-platform',
   'android-arm64',
-  '--no-pub',
   `--dart-define=DONTSKB_API_ORIGIN=${apiOrigin}`,
 ]);
 

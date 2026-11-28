@@ -120,12 +120,12 @@ jobs:
           DONTSKB_ANDROID_STORE_PASSWORD: ${{ secrets.DONTSKB_ANDROID_STORE_PASSWORD }}
           DONTSKB_ANDROID_KEY_PASSWORD: ${{ secrets.DONTSKB_ANDROID_KEY_PASSWORD }}
         run: |
-          (cd apps/flutter_client && flutter build apk --release --target-platform android-arm64 --no-pub --dart-define=DONTSKB_API_ORIGIN="$DONTSKB_MOBILE_API_ORIGIN")
+          (cd apps/flutter_client && flutter build apk --release --target-platform android-arm64 --dart-define=DONTSKB_API_ORIGIN="$DONTSKB_MOBILE_API_ORIGIN")
           node apps/flutter_client/scripts/export_android_apk.mjs
       - name: Build isolated debug APK
         if: ${{ !inputs.signed }}
         run: |
-          (cd apps/flutter_client && flutter build apk --debug --target-platform android-arm64 --no-pub --dart-define=DONTSKB_API_ORIGIN="$DONTSKB_MOBILE_API_ORIGIN")
+          (cd apps/flutter_client && flutter build apk --debug --target-platform android-arm64 --dart-define=DONTSKB_API_ORIGIN="$DONTSKB_MOBILE_API_ORIGIN")
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: dontskb-android-${{ github.sha }}

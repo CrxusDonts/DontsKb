@@ -36,7 +36,7 @@ flutter test --no-pub integration_test/editor_test.dart -d macos
 flutter build macos --release --no-pub
 # Android 原生单元测试与 arm64 APK 编译（更多见 docs/android.md）
 ./android/gradlew -p android :app:testDebugUnitTest
-flutter build apk --debug --target-platform android-arm64 --no-pub
+flutter build apk --debug --target-platform android-arm64
 ```
 
 如需验证官方 Draw.io 画布在真实 macOS WKWebView 中可打开，可联网运行下列用例。该用例只载入一个空白画布。[Draw.io 嵌入协议](https://www.drawio.com/docs/reference/embed-mode/)

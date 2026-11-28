@@ -64,7 +64,7 @@ flutter test --no-pub test
 
 # Android 原生单元校验与真实 arm64 APK 编译
 ./android/gradlew -p android :app:testDebugUnitTest
-flutter build apk --debug --target-platform android-arm64 --no-pub
+flutter build apk --debug --target-platform android-arm64
 ```
 
 > **真机验收边界**：本地 Widget 测试、Kotlin 单元测试与 arm64 APK 编译可验证协议、布局切换与原生构建闭环；物理中文输入法合成、`WebView` 触控选区、折叠屏真实折痕、系统分享拉起以及从旧 Tauri `0.1.11` 覆盖升级仍需在目标 Android 设备上完成签名实机验收。
