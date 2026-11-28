@@ -872,12 +872,18 @@ it('renders a restrained user bubble, code block copy button, Claude-style Artif
   expect(within(answer).getByText('python')).toBeVisible();
   const wrapToggle = within(answer).getByRole('button', { name: '自动换行' });
   const pre = within(answer).getByText('print("hello")').closest('pre')!;
+  const container = pre.parentElement!;
+  expect(container).toHaveAttribute('data-block-variant', 'code');
+  expect(container).toHaveClass('bg-kb-sidebar/85', 'border-kb-line-strong/75', 'text-kb-fg');
+  expect(container).not.toHaveClass('bg-kb-code-bg');
   expect(wrapToggle).toHaveAttribute('aria-pressed', 'false');
   expect(pre).toHaveAttribute('data-wrapped', 'false');
   fireEvent.click(wrapToggle);
   expect(wrapToggle).toHaveAttribute('aria-pressed', 'true');
   expect(pre).toHaveAttribute('data-wrapped', 'true');
-  fireEvent.click(within(answer).getByRole('button', { name: '复制代码' }));
+  const copyButton = within(answer).getByRole('button', { name: '复制代码' });
+  expect(copyButton).toHaveTextContent('复制');
+  fireEvent.click(copyButton);
   await waitFor(() => expect(writeText).toHaveBeenCalledWith('print("hello")'));
   expect(within(answer).getByText('已复制')).toBeVisible();
 
@@ -1113,6 +1119,11 @@ it('soft-wraps markdown and unlabelled fenced blocks by default while copying ve
   expect(wrapButtons).toHaveLength(2);
   const markdownPre = within(answer).getByText(/# 角色与任务/).closest('pre')!;
   const plainPre = within(answer).getByText('无语言标识的长文本提示词模板').closest('pre')!;
+  expect(markdownPre.parentElement).toHaveAttribute('data-block-variant', 'prose');
+  expect(markdownPre.parentElement).toHaveClass('bg-kb-surface');
+  expect(markdownPre).toHaveClass('font-kb-ui');
+  expect(plainPre.parentElement).toHaveAttribute('data-block-variant', 'prose');
+  expect(within(answer).getByText('纯文本')).toBeVisible();
   expect(wrapButtons[0]).toHaveAttribute('aria-pressed', 'true');
   expect(wrapButtons[1]).toHaveAttribute('aria-pressed', 'true');
   expect(markdownPre).toHaveAttribute('data-wrapped', 'true');
@@ -1122,7 +1133,9 @@ it('soft-wraps markdown and unlabelled fenced blocks by default while copying ve
   expect(wrapButtons[0]).toHaveAttribute('aria-pressed', 'false');
   expect(markdownPre).toHaveAttribute('data-wrapped', 'false');
 
-  fireEvent.click(within(answer).getAllByRole('button', { name: '复制代码' })[0]!);
+  const copyButtons = within(answer).getAllByRole('button', { name: '复制代码' });
+  expect(copyButtons[0]).toHaveTextContent('复制');
+  fireEvent.click(copyButtons[0]!);
   await waitFor(() =>
     expect(writeText).toHaveBeenCalledWith('# 角色与任务\n请围绕很长的行业调研说明开展分析并输出完整结论。'),
   );

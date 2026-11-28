@@ -276,6 +276,8 @@ it('renders fenced markdown blocks inside standalone assistant messages with wra
   expect(screen.getByText('markdown')).toBeVisible();
   const wrapToggle = screen.getByRole('button', { name: '自动换行' });
   const pre = screen.getByText(/# 角色与任务/).closest('pre')!;
+  expect(pre.parentElement).toHaveAttribute('data-block-variant', 'prose');
+  expect(pre.parentElement).toHaveClass('bg-kb-surface');
   expect(wrapToggle).toHaveAttribute('aria-pressed', 'true');
   expect(pre).toHaveAttribute('data-wrapped', 'true');
   fireEvent.click(screen.getByRole('button', { name: '复制代码' }));
