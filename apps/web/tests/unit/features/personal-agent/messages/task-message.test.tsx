@@ -1,7 +1,30 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { TaskMessage } from '../../../../../src/features/personal-agent/messages/task-message';
 import type { PersonalTask } from '../../../../../src/features/personal-agent/runtime/task-stream';
+
+const renderDiagram = vi.hoisted(() => vi.fn());
+vi.mock('../../../../../src/features/editor/node-views/mermaid-renderer', () => ({
+  renderMermaid: renderDiagram,
+}));
+
+beforeEach(() => {
+  renderDiagram
+    .mockReset()
+    .mockResolvedValue('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><text>diagram</text></svg>');
+  vi.stubGlobal(
+    'URL',
+    Object.assign(URL, {
+      createObjectURL: vi.fn(() => 'blob:mermaid-chat'),
+      revokeObjectURL: vi.fn(),
+    }),
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 const material = (id: string, title: string) => ({
   id,
@@ -1139,4 +1162,248 @@ it('soft-wraps markdown and unlabelled fenced blocks by default while copying ve
   await waitFor(() =>
     expect(writeText).toHaveBeenCalledWith('# 角色与任务\n请围绕很长的行业调研说明开展分析并输出完整结论。'),
   );
+});
+
+it('renders inline Mermaid diagrams in chat with diagram/source toggle, zoom trigger, copy button, and calm streaming placeholder', async () => {
+  const writeText = vi.fn(async () => {});
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  const view = render(
+    <TaskMessage
+      {...props}
+      task={{
+        ...task,
+        status: 'running',
+        materials: [],
+        answer: ['```mermaid', 'flowchart LR', '  A -->'].join('\n'),
+      }}
+    />,
+  );
+
+  const answer = screen.getByLabelText('Agent 回答');
+  const card = answer.querySelector('[data-block-variant="mermaid"]') as HTMLElement;
+  expect(card).toBeInTheDocument();
+  expect(card).toHaveClass('bg-kb-surface');
+  expect(within(card).getByRole('radio', { name: '图表' })).toHaveAttribute('aria-checked', 'true');
+  expect(within(card).getByRole('status')).toHaveTextContent('正在生成 Mermaid 图表');
+  expect(within(card).queryByRole('alert')).not.toBeInTheDocument();
+  expect(renderDiagram).not.toHaveBeenCalled();
+
+  const fullSource = 'flowchart LR\n  A[开始] --> B[完成]';
+  view.rerender(
+    <TaskMessage
+      {...props}
+      task={{
+        ...task,
+        status: 'completed',
+        materials: [],
+        answer: ['```mermaid', fullSource, '```'].join('\n'),
+      }}
+    />,
+  );
+
+  expect(await within(card).findByRole('img', { name: 'Mermaid 图表' })).toBeVisible();
+  expect(within(card).getByRole('button', { name: '放大查看：Mermaid 图表' })).toBeVisible();
+
+  fireEvent.click(within(card).getByRole('radio', { name: '源码' }));
+  const pre = card.querySelector('pre')!;
+  expect(pre).toHaveTextContent('A[开始] --> B[完成]');
+  expect(within(card).getByRole('button', { name: '自动换行' })).toBeVisible();
+
+  fireEvent.click(within(card).getByRole('button', { name: '复制代码' }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(fullSource));
+});
+
+it('renders GitHub Alert callout blockquotes cleanly and falls back for normal blockquotes', () => {
+  render(
+    <TaskMessage
+      {...props}
+      task={{
+        ...task,
+        materials: [],
+        answer: [
+          '> [!note] 普通备注说明',
+          '',
+          '> [!TIP]',
+          '> 实用提示内容',
+          '',
+          '> [!IMPORTANT] 关键信息映射为提示',
+          '',
+          '> [!WARNING] 风险警示',
+          '',
+          '> [!CAUTION] 严重警告映射为警告',
+          '',
+          '> 普通引用文本',
+        ].join('\n'),
+      }}
+    />,
+  );
+
+  const answer = screen.getByLabelText('Agent 回答');
+  const callouts = Array.from(answer.querySelectorAll('aside[data-callout-kind]'));
+  expect(callouts.map(el => el.getAttribute('data-callout-kind'))).toEqual([
+    'note',
+    'tip',
+    'tip',
+    'warning',
+    'warning',
+  ]);
+  expect(callouts[0]).toHaveTextContent('备注');
+  expect(callouts[0]).toHaveTextContent('普通备注说明');
+  expect(callouts[0]!.textContent).not.toContain('[!note]');
+  expect(callouts[1]).toHaveTextContent('实用提示内容');
+  expect(callouts[2]).toHaveTextContent('关键信息映射为提示');
+  expect(callouts[3]).toHaveTextContent('风险警示');
+  expect(callouts[4]).toHaveTextContent('严重警告映射为警告');
+
+  const normalQuote = answer.querySelector('blockquote')!;
+  expect(normalQuote).toBeInTheDocument();
+  expect(normalQuote).toHaveTextContent('普通引用文本');
+});
+
+it('renders GFM tables in Warm Editorial cards with Markdown copy, TSV copy, and wide dialog view', async () => {
+  const writeText = vi.fn(async () => {});
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  render(
+    <TaskMessage
+      {...props}
+      task={{
+        ...task,
+        answer: [
+          '| 指标 | 数值 | 参考 |',
+          '| :--- | ---: | :--- |',
+          '| **吞吐** | `120` | [乙](dontskb-material:b) |',
+          '| 延迟 | 15ms | 正常 |',
+        ].join('\n'),
+      }}
+    />,
+  );
+
+  const answer = screen.getByLabelText('Agent 回答');
+  const tableCard = answer.querySelector('[data-slot="markdown-table-card"]') as HTMLElement;
+  expect(tableCard).toBeInTheDocument();
+  expect(tableCard).toHaveClass('bg-kb-surface', 'border-kb-line');
+  expect(within(tableCard).getByText('2 行 × 3 列')).toBeVisible();
+
+  fireEvent.click(within(tableCard).getByRole('button', { name: '复制表格' }));
+  await waitFor(() =>
+    expect(writeText).toHaveBeenCalledWith('指标\t数值\t参考\n吞吐\t120\t乙\n延迟\t15ms\t正常'),
+  );
+
+  fireEvent.click(within(tableCard).getByRole('button', { name: '复制 Markdown' }));
+  await waitFor(() =>
+    expect(writeText).toHaveBeenCalledWith(
+      '| 指标 | 数值 | 参考 |\n| :--- | ---: | :--- |\n| 吞吐 | 120 | 乙 |\n| 延迟 | 15ms | 正常 |',
+    ),
+  );
+
+  fireEvent.click(within(tableCard).getByRole('button', { name: '宽屏展开' }));
+  const dialog = await screen.findByRole('dialog');
+  expect(within(dialog).getByText('表格详情')).toBeVisible();
+  expect(within(dialog).getByRole('table')).toHaveTextContent('吞吐');
+  fireEvent.click(within(dialog).getByRole('button', { name: '关闭' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+});
+
+it('renders all four dontskb-* rich blocks in TaskMessage with view/source toggle, copy, and calm streaming', async () => {
+  const user = userEvent.setup();
+  const writeText = vi.fn(async () => {});
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  const chartJson = JSON.stringify({
+    type: 'bar',
+    title: '月度检索量',
+    unit: '次',
+    data: [
+      { label: '1月', value: 120 },
+      { label: '2月', value: 185 },
+    ],
+  });
+  const metricsJson = JSON.stringify({
+    title: '核心指标',
+    columns: 2,
+    items: [
+      { label: '命中率', value: '94.2%', delta: '+3.1%', trend: 'up' },
+      { label: '平均延迟', value: '140ms', trend: 'neutral' },
+    ],
+  });
+  const timelineJson = JSON.stringify({
+    title: '上线里程碑',
+    items: [
+      { time: '10:00', title: '索引完成', status: 'done' },
+      { time: '14:00', title: '灰度验证', status: 'active' },
+    ],
+  });
+  const tabsJson = JSON.stringify({
+    title: '方案对比',
+    tabs: [
+      { label: '方案 A', summary: '低延迟路线', items: ['本地缓存'] },
+      { label: '方案 B', summary: '高召回路线', body: '向量重排' },
+    ],
+  });
+
+  const view = render(
+    <TaskMessage
+      {...props}
+      task={{
+        ...task,
+        status: 'running',
+        materials: [],
+        answer: ['```dontskb-metrics', '{"title":"核心指标","items":[', '```'].join('\n'),
+      }}
+    />,
+  );
+  const streamingAnswer = screen.getByLabelText('Agent 回答');
+  expect(within(streamingAnswer).getByRole('status')).toHaveTextContent('正在生成指标卡内容');
+
+  view.rerender(
+    <TaskMessage
+      {...props}
+      task={{
+        ...task,
+        status: 'completed',
+        materials: [],
+        answer: [
+          '```dontskb-chart',
+          chartJson,
+          '```',
+          '',
+          '```dontskb-metrics',
+          metricsJson,
+          '```',
+          '',
+          '```dontskb-timeline',
+          timelineJson,
+          '```',
+          '',
+          '```dontskb-tabs',
+          tabsJson,
+          '```',
+        ].join('\n'),
+      }}
+    />,
+  );
+
+  const answer = screen.getByLabelText('Agent 回答');
+  for (const [variant, badge, expectedText] of [
+    ['dontskb-chart', '图表', '月度检索量'],
+    ['dontskb-metrics', '指标卡', '94.2%'],
+    ['dontskb-timeline', '时间线', '灰度验证'],
+    ['dontskb-tabs', '分栏视图', '低延迟路线'],
+  ] as const) {
+    const card = answer.querySelector(`[data-block-variant="${variant}"]`) as HTMLElement;
+    expect(card).toBeInTheDocument();
+    expect(card).toHaveClass('bg-kb-surface');
+    expect(within(card).getByText(badge, { selector: 'span' })).toBeVisible();
+    expect(within(card).getByRole('radio', { name: '视图' })).toHaveAttribute('aria-checked', 'true');
+    expect(card).toHaveTextContent(expectedText);
+  }
+
+  const tabsCard = answer.querySelector('[data-block-variant="dontskb-tabs"]') as HTMLElement;
+  await user.click(within(tabsCard).getByRole('tab', { name: '方案 B' }));
+  expect(tabsCard).toHaveTextContent('向量重排');
+
+  const chartCard = answer.querySelector('[data-block-variant="dontskb-chart"]') as HTMLElement;
+  fireEvent.click(within(chartCard).getByRole('radio', { name: '源码' }));
+  expect(chartCard.querySelector('pre')).toHaveTextContent(chartJson);
+  fireEvent.click(within(chartCard).getByRole('button', { name: '复制代码' }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(chartJson));
 });

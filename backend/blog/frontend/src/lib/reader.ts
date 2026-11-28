@@ -2,6 +2,7 @@ import { type CopyCode, codeBlockLanguage, enhanceCodeBlock, transferMediaPresen
 import { closeMediaViewer, makeZoomable, refreshMediaViewer } from './media-viewer';
 import { type ReaderTheme, readerTheme, renderDiagram } from './mermaid';
 import { enhanceMotion } from './motion';
+import { isDontskbRichBlockLanguage, renderRichBlockElement } from './rich-blocks';
 
 type Diagram = {
   figure: HTMLElement;
@@ -112,6 +113,20 @@ export async function enhanceContent(root: ParentNode = document, copyCode?: Cop
       const state: Diagram = { figure, source, image, details, status, generation: 0 };
       diagrams.add(state);
       tasks.push(render(state));
+    } else if (language && isDontskbRichBlockLanguage(language)) {
+      const pre = code.parentElement!;
+      const figure = document.createElement('figure');
+      figure.className = 'rich-block-figure';
+      transferMediaPresentation(pre, figure);
+      pre.before(figure);
+      const rendered = renderRichBlockElement(language, source);
+      const details = document.createElement('details');
+      details.className = 'diagram-source';
+      const summary = document.createElement('summary');
+      summary.textContent = '查看源码';
+      if (!rendered.ok) details.open = true;
+      details.append(summary, pre);
+      figure.append(rendered.element, details);
     } else if (language) {
       tasks.push(
         (async () => {

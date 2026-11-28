@@ -11,6 +11,10 @@ export type SlashItemId =
   | 'callout'
   | 'code-block'
   | 'mermaid'
+  | 'rich-chart'
+  | 'rich-metrics'
+  | 'rich-timeline'
+  | 'rich-tabs'
   | 'diagram'
   | 'columns-2'
   | 'columns-3'
@@ -167,6 +171,47 @@ export const slashItems: readonly SlashItem[] = [
     label: 'Mermaid 图表',
     description: '用代码绘制流程图与架构图',
     keywords: ['mermaid', 'lct', 'tb', '图表', '流程图'],
+    category: 'media',
+  },
+  {
+    id: 'rich-chart',
+    label: '数据图表',
+    description: '插入柱状图、折线图或饼图模板',
+    keywords: [
+      'chart',
+      'bar',
+      'line',
+      'pie',
+      'dontskb-chart',
+      'sjtb',
+      'tb',
+      '图表',
+      '数据图表',
+      '柱状图',
+      '折线图',
+      '饼图',
+    ],
+    category: 'media',
+  },
+  {
+    id: 'rich-metrics',
+    label: '指标卡',
+    description: '插入关键指标与趋势对比卡模板',
+    keywords: ['metrics', 'kpi', 'dontskb-metrics', 'zbk', 'zb', '指标', '指标卡'],
+    category: 'media',
+  },
+  {
+    id: 'rich-timeline',
+    label: '时间线',
+    description: '插入阶段进度与里程碑模板',
+    keywords: ['timeline', 'milestone', 'dontskb-timeline', 'sjx', 'lcb', '时间线', '里程碑'],
+    category: 'media',
+  },
+  {
+    id: 'rich-tabs',
+    label: '分栏视图',
+    description: '插入多标签分栏切换视图模板',
+    keywords: ['tabs', 'panel', 'dontskb-tabs', 'flst', 'bq', '分栏视图', '选项卡'],
     category: 'media',
   },
   {

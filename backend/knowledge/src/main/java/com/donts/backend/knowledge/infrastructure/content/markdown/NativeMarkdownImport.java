@@ -19,6 +19,8 @@ import com.donts.backend.knowledge.domain.content.editor.model.EditorNodeType;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import org.commonmark.ext.gfm.strikethrough.Strikethrough;
@@ -32,6 +34,9 @@ import org.commonmark.node.*;
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class NativeMarkdownImport {
+
+  private static final Pattern ALERT_MARKER =
+      Pattern.compile("^(?i)\\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)](.*)$", Pattern.DOTALL);
 
   static MarkdownImportPlan prepare(String source) {
     if (source == null
@@ -78,14 +83,7 @@ final class NativeMarkdownImport {
             case TableBlock table -> table(table, context);
             case BulletList list -> list(list, context);
             case OrderedList list -> list(list, context);
-            case BlockQuote quote -> {
-              List<EditorNode> children = blocks(quote, context);
-              yield block(
-                  EditorNodeType.BLOCKQUOTE,
-                  children.isEmpty()
-                      ? List.of(block(EditorNodeType.PARAGRAPH, List.of()))
-                      : children);
-            }
+            case BlockQuote quote -> blockQuoteOrCallout(quote, context);
             case Heading heading -> {
               Map<String, Object> attributes = attrs();
               attributes.put(TiptapAttributes.LEVEL, heading.getLevel());
@@ -107,6 +105,65 @@ final class NativeMarkdownImport {
       }
     }
     return result;
+  }
+
+  private static EditorNode blockQuoteOrCallout(BlockQuote quote, Context context) {
+    List<EditorNode> children = blocks(quote, context);
+    if (children.isEmpty()) {
+      return block(EditorNodeType.BLOCKQUOTE, List.of(block(EditorNodeType.PARAGRAPH, List.of())));
+    }
+    EditorNode first = children.getFirst();
+    if (first.type() == EditorNodeType.PARAGRAPH && !first.children().isEmpty()) {
+      EditorNode firstInline = first.children().getFirst();
+      if (firstInline.type() == EditorNodeType.TEXT
+          && firstInline.styles().isEmpty()
+          && firstInline.text() != null) {
+        Matcher matcher = ALERT_MARKER.matcher(firstInline.text());
+        if (matcher.matches()) {
+          String remainder = matcher.group(2);
+          boolean validSeparator =
+              !remainder.isEmpty()
+                  ? Character.isWhitespace(remainder.charAt(0))
+                  : (first.children().size() == 1
+                      || first.children().get(1).type() == EditorNodeType.HARD_BREAK);
+          if (validSeparator) {
+            String kind = mapAlertKind(matcher.group(1));
+            String stripped = remainder.replaceFirst("^(?:[ \\t]*\\r?\\n|[ \\t]+)", "");
+            List<EditorNode> updatedInlines = new ArrayList<>();
+            int restIndex = 1;
+            if (!stripped.isEmpty()) {
+              updatedInlines.add(text(stripped, List.of()));
+            } else if (first.children().size() > 1
+                && first.children().get(1).type() == EditorNodeType.HARD_BREAK) {
+              restIndex = 2;
+            }
+            for (int i = restIndex; i < first.children().size(); i++) {
+              updatedInlines.add(first.children().get(i));
+            }
+            List<EditorNode> calloutChildren = new ArrayList<>();
+            if (!updatedInlines.isEmpty() || children.size() == 1) {
+              calloutChildren.add(block(EditorNodeType.PARAGRAPH, updatedInlines));
+            }
+            for (int i = 1; i < children.size(); i++) {
+              calloutChildren.add(children.get(i));
+            }
+            Map<String, Object> attributes = attrs();
+            attributes.put(TiptapAttributes.KIND, kind);
+            return TiptapNodes.node(
+                EditorNodeType.CALLOUT, attributes, null, calloutChildren, null);
+          }
+        }
+      }
+    }
+    return block(EditorNodeType.BLOCKQUOTE, children);
+  }
+
+  private static String mapAlertKind(String alertType) {
+    return switch (alertType.toUpperCase(Locale.ROOT)) {
+      case "TIP", "IMPORTANT" -> "tip";
+      case "WARNING", "CAUTION" -> "warning";
+      default -> "note";
+    };
   }
 
   private static EditorNode resource(Node resource, Context context) {

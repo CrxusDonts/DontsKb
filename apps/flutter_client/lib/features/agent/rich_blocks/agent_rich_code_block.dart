@@ -1,0 +1,373 @@
+import 'dart:async';
+
+// Shares Flutter Material primitives with workspace widgets.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
+
+import '../../../ui/core/ui_core.dart';
+import 'rich_block_schema.dart';
+import 'rich_block_view.dart';
+
+const Set<String> _defaultWrapLanguages = <String>{
+  '',
+  'markdown',
+  'md',
+  'text',
+  'txt',
+  'plaintext',
+  'plain',
+  'prompt',
+};
+
+/// Semantic alert variants supported in both Agent Chat and Document Callout blocks.
+enum AgentCalloutKind { note, tip, warning }
+
+class AgentCalloutAlert {
+  const AgentCalloutAlert({required this.kind, required this.body});
+
+  final AgentCalloutKind kind;
+  final String body;
+}
+
+final RegExp _alertPrefixPattern = RegExp(
+  r'^\s*\[!(NOTE|TIP|WARNING|IMPORTANT|CAUTION)\](?:\s+|$)',
+  caseSensitive: false,
+);
+
+/// Parses a GitHub-style blockquote alert marker (`[!NOTE]`, `[!TIP]`,
+/// `[!WARNING]`, `[!IMPORTANT]`, `[!CAUTION]`) from [rawText], returning `null`
+/// for ordinary blockquotes.
+AgentCalloutAlert? parseCalloutAlert(String rawText) {
+  final match = _alertPrefixPattern.firstMatch(rawText);
+  if (match == null) return null;
+  final marker = match.group(1)!.toUpperCase();
+  final kind = switch (marker) {
+    'TIP' || 'IMPORTANT' => AgentCalloutKind.tip,
+    'WARNING' || 'CAUTION' => AgentCalloutKind.warning,
+    _ => AgentCalloutKind.note,
+  };
+  final body = rawText.substring(match.end).trimLeft();
+  return AgentCalloutAlert(kind: kind, body: body);
+}
+
+/// Warm Editorial callout card aligned with Web `MarkdownBlockquote` and Document
+/// `callout` blocks.
+class AgentCalloutCard extends StatelessWidget {
+  const AgentCalloutCard({super.key, required this.kind, this.body, this.child})
+    : assert(body != null || child != null);
+
+  final AgentCalloutKind kind;
+  final String? body;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final (label, icon, accentColor, bgColor, borderColor) = switch (kind) {
+      AgentCalloutKind.warning => (
+        '注意',
+        LucideIcons.triangleAlert,
+        kb.warning,
+        kb.warningTint,
+        kb.warning.withValues(alpha: 0.35),
+      ),
+      AgentCalloutKind.tip => (
+        '建议',
+        LucideIcons.sparkles,
+        kb.accent,
+        kb.accentSoft.withValues(alpha: 0.72),
+        kb.accent.withValues(alpha: 0.3),
+      ),
+      AgentCalloutKind.note => (
+        '说明',
+        LucideIcons.info,
+        kb.fgMuted,
+        kb.panel,
+        kb.lineStrong,
+      ),
+    };
+    final bodyStyle = kb.uiTextStyle(
+      fontSize: 13.5,
+      height: 1.65,
+      color: kb.fg,
+    );
+    final trimmedBody = body?.trim();
+
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 8),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: kb.borderRadiusCard,
+        border: Border.all(color: borderColor),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 10, 14, 12),
+        decoration: BoxDecoration(
+          border: Border(left: BorderSide(color: accentColor, width: 3)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Icon(icon, size: 14, color: accentColor),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: kb.uiTextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: accentColor,
+                  ),
+                ),
+              ],
+            ),
+            if (child != null) ...<Widget>[
+              const SizedBox(height: 6),
+              DefaultTextStyle.merge(style: bodyStyle, child: child!),
+            ] else if (trimmedBody != null &&
+                trimmedBody.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 6),
+              SelectableText(trimmedBody, style: bodyStyle),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Warm Editorial fenced-code and structured visual block widget matching Web's
+/// `MarkdownCodeBlock`:
+/// - `dontskb-chart` / `dontskb-metrics` / `dontskb-timeline` / `dontskb-tabs`
+///   render interactive native views with `视图 / 源码` toggle and streaming fallback.
+/// - Prose blocks (`markdown`, `md`, `text`, `txt`, empty, etc.) use crisp paper
+///   surfaces and soft-wrap by default.
+/// - Programming code blocks use recessed parchment surfaces with horizontal scroll
+///   by default and an interactive `自动换行` toggle.
+class AgentRichCodeBlock extends StatefulWidget {
+  const AgentRichCodeBlock({
+    super.key,
+    required this.language,
+    required this.code,
+    this.closed = true,
+    this.streaming = false,
+  });
+
+  final String language;
+  final String code;
+  final bool closed;
+  final bool streaming;
+
+  @override
+  State<AgentRichCodeBlock> createState() => _AgentRichCodeBlockState();
+}
+
+class _AgentRichCodeBlockState extends State<AgentRichCodeBlock> {
+  bool _copied = false;
+  late bool _wrapped;
+  bool _userToggledWrap = false;
+  bool _showSource = false;
+  Timer? _copiedResetTimer;
+
+  String get _normalizedLang => widget.language.trim().toLowerCase();
+  bool get _isRichBlock => isDontskbRichBlockLanguage(_normalizedLang);
+  bool get _isProse => _defaultWrapLanguages.contains(_normalizedLang);
+  bool get _isStreamingIncomplete => !widget.closed || widget.streaming;
+
+  @override
+  void initState() {
+    super.initState();
+    _wrapped = _isProse;
+  }
+
+  @override
+  void didUpdateWidget(covariant AgentRichCodeBlock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.language != widget.language && !_userToggledWrap) {
+      _wrapped = _isProse;
+    }
+  }
+
+  @override
+  void dispose() {
+    _copiedResetTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copy() async {
+    try {
+      await Clipboard.setData(ClipboardData(text: widget.code));
+      if (!mounted) return;
+      _copiedResetTimer?.cancel();
+      setState(() => _copied = true);
+      _copiedResetTimer = Timer(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _copied = false);
+      });
+    } on PlatformException {
+      // Clipboard errors stay silent inside passive code blocks.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final headerLabel = _isRichBlock
+        ? richBlockKindLabel(_normalizedLang)
+        : (_normalizedLang.isEmpty ? '纯文本' : widget.language.trim());
+    final headerIcon = _isRichBlock
+        ? LucideIcons.layoutGrid
+        : (_isProse ? LucideIcons.fileText : LucideIcons.code2);
+
+    final containerColor = (_isRichBlock || _isProse) ? kb.surface : kb.sidebar;
+    final headerColor = (_isRichBlock || _isProse) ? kb.sidebar : kb.subtle;
+
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 10),
+      decoration: BoxDecoration(
+        color: containerColor,
+        borderRadius: kb.borderRadiusCard,
+        border: Border.all(color: kb.lineStrong.withValues(alpha: 0.78)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              color: headerColor,
+              border: Border(bottom: BorderSide(color: kb.line)),
+            ),
+            child: Row(
+              children: <Widget>[
+                Icon(headerIcon, size: 13.5, color: kb.fgFaint),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    headerLabel,
+                    overflow: TextOverflow.ellipsis,
+                    style: kb.monoTextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                      color: kb.fgMuted,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                if (_isRichBlock)
+                  _HeaderActionButton(
+                    icon: _showSource ? LucideIcons.eye : LucideIcons.code2,
+                    label: _showSource ? '视图' : '源码',
+                    active: _showSource,
+                    onTap: () => setState(() => _showSource = !_showSource),
+                  )
+                else
+                  _HeaderActionButton(
+                    icon: LucideIcons.wrapText,
+                    label: '自动换行',
+                    active: _wrapped,
+                    onTap: () => setState(() {
+                      _userToggledWrap = true;
+                      _wrapped = !_wrapped;
+                    }),
+                  ),
+                const SizedBox(width: 4),
+                _HeaderActionButton(
+                  icon: _copied ? LucideIcons.check : LucideIcons.copy,
+                  label: _copied ? '已复制' : '复制',
+                  success: _copied,
+                  onTap: _copy,
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: _isRichBlock && !_showSource
+                ? RichBlockView(
+                    language: _normalizedLang,
+                    source: widget.code,
+                    streaming: _isStreamingIncomplete,
+                  )
+                : _buildSourceBody(context),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSourceBody(BuildContext context) {
+    final kb = context.kb;
+    final style = _isProse && !_isRichBlock
+        ? kb.uiTextStyle(fontSize: 13.5, height: 1.72, color: kb.fg)
+        : kb.monoTextStyle(fontSize: 13, height: 1.65, color: kb.fg);
+
+    if (_wrapped && !_isRichBlock) {
+      return SelectableText(widget.code, style: style);
+    }
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: SelectableText(widget.code, style: style),
+    );
+  }
+}
+
+class _HeaderActionButton extends StatelessWidget {
+  const _HeaderActionButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.active = false,
+    this.success = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool active;
+  final bool success;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final bg = success
+        ? kb.successTint
+        : (active ? kb.subtle : Colors.transparent);
+    final fg = success ? kb.success : (active ? kb.fg : kb.fgMuted);
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3.5),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(icon, size: 12.5, color: fg),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: kb.uiTextStyle(
+                fontSize: 11.5,
+                fontWeight: active || success
+                    ? FontWeight.w600
+                    : FontWeight.w400,
+                color: fg,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

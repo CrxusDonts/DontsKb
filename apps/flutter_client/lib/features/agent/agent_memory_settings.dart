@@ -1,0 +1,396 @@
+// Shares Flutter Material primitives with workspace screens.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
+
+import '../../ui/core/ui_core.dart';
+
+import 'package:uuid/uuid.dart';
+
+import '../../data/api_client.dart';
+import 'agent_protocol.dart';
+import 'agent_ui_kit.dart';
+import 'agent_settings_section.dart';
+
+const _memoryPath = '/api/v1/agent/memories';
+const _memorySettingsPath = '/api/v1/agent/memory-settings';
+
+typedef _MemoryWrite = ({
+  String method,
+  String path,
+  Map<String, dynamic> body,
+});
+
+class AgentMemorySettings extends AgentSettingsSection {
+  AgentMemorySettings(super.api, this._conversationId);
+
+  final String? Function() _conversationId;
+  final _uuid = const Uuid();
+  var _memories = <Map<String, dynamic>>[];
+  Map<String, dynamic> _memorySettings = {};
+  final _memoryDraft = TextEditingController();
+  Map<String, dynamic>? _editingMemory;
+  _MemoryWrite? _memoryPending;
+  bool _memoryReady = false, _memoryEditing = false, _memoryConflict = false;
+  String? _memoryError;
+
+  @override
+  Future<void> read() => _loadMemories();
+
+  @override
+  void dispose() {
+    _memoryDraft.dispose();
+    super.dispose();
+  }
+
+  bool get _canChangeMemory =>
+      _memoryReady && !loading && _memoryPending == null && !_memoryConflict;
+
+  @override
+  List<Widget> content(BuildContext context, AgentSettingsLayout layout) {
+    final kb = context.kb;
+    final editingId = _editingMemory?['id'];
+    final missing =
+        editingId != null && !_memories.any((row) => row['id'] == editingId);
+    final canToggle = _canChangeMemory && !_memoryEditing;
+
+    return <Widget>[
+      agentSettingsHeading(
+        context,
+        layout,
+        '长期记忆',
+        '让 Agent 在之后的对话中参考你的偏好。关闭后已保存的记忆仍会保留。',
+        actions: <Widget>[
+          if (!_memoryEditing)
+            ShadButton.outline(
+              size: ShadButtonSize.sm,
+              onPressed: _canChangeMemory ? () => _editMemory(null) : null,
+              leading: const Icon(LucideIcons.plus, size: 14),
+              child: const Text('添加记忆'),
+            ),
+        ],
+      ),
+      if (_memorySettings['revision'] is int)
+        SettingsGroup(
+          children: <Widget>[
+            SettingsRow(
+              title: '启用长期记忆',
+              description: '允许 Agent 跨对话记住你的写作习惯与偏好。',
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (_memories.isNotEmpty)
+                    PopupMenuButton<String>(
+                      tooltip: '更多记忆操作',
+                      enabled: canToggle,
+                      color: kb.surface,
+                      icon: Icon(
+                        LucideIcons.ellipsis,
+                        size: 16,
+                        color: kb.fgMuted,
+                      ),
+                      onSelected: (_) => _clearMemories(context),
+                      itemBuilder: (_) => const <PopupMenuEntry<String>>[
+                        PopupMenuItem<String>(
+                          value: 'clear',
+                          child: Text('清空全部'),
+                        ),
+                      ],
+                    ),
+                  ShadSwitch(
+                    key: const ValueKey('agent-memory-enabled-switch'),
+                    value: _memorySettings['enabled'] == true,
+                    enabled: canToggle,
+                    onChanged: (value) =>
+                        _writeMemory('PUT', _memorySettingsPath, {
+                          'baseRevision': _memorySettings['revision'],
+                          'enabled': value,
+                        }),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      if (_memoryError case final message?)
+        AgentStatusBanner(
+          message: message,
+          tone: KbStatusTone.danger,
+          margin: const EdgeInsets.only(bottom: 12),
+          action: _memoryPending != null
+              ? ShadButton.outline(
+                  size: ShadButtonSize.sm,
+                  onPressed: loading
+                      ? null
+                      : () => _performMemoryWrite(_memoryPending!),
+                  child: const Text('按原操作核实重试'),
+                )
+              : (!_memoryReady || _memoryConflict)
+              ? ShadButton.outline(
+                  size: ShadButtonSize.sm,
+                  onPressed: loading ? null : load,
+                  child: Text(_memoryConflict ? '载入最新内容' : '重试'),
+                )
+              : null,
+        ),
+      if (_memoryEditing && (editingId == null || missing))
+        SettingsGroup(
+          title: '编辑记忆',
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: _memoryEditor(context, missing: missing),
+            ),
+          ],
+        ),
+      if (_memoryReady && _memories.isEmpty)
+        const KbEmptyState(
+          icon: LucideIcons.brain,
+          title: '还没有记忆',
+          description: '点击上方“添加记忆”记录常用写作要求。',
+        )
+      else if (_memories.isNotEmpty)
+        SettingsGroup(
+          title: '已保存记忆',
+          children: <Widget>[
+            for (final memory in _memories)
+              SettingsRow(
+                title: '${memory['content']}',
+                onTap: canToggle ? () => _editMemory(memory) : null,
+                trailing: IconButton(
+                  tooltip: '撤销记忆',
+                  onPressed: canToggle
+                      ? () => _revokeMemory(context, memory)
+                      : null,
+                  icon: Icon(LucideIcons.trash2, size: 15, color: kb.fgMuted),
+                ),
+                expandedChild: _memoryEditing && memory['id'] == editingId
+                    ? _memoryEditor(context)
+                    : null,
+              ),
+          ],
+        ),
+    ];
+  }
+
+  Widget _memoryEditor(BuildContext context, {bool missing = false}) {
+    final kb = context.kb;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        TextField(
+          controller: _memoryDraft,
+          autofocus: true,
+          enabled: !loading && _memoryPending == null,
+          minLines: 2,
+          maxLines: 5,
+          maxLength: 1024,
+          decoration: InputDecoration(
+            labelText: _editingMemory == null ? '新增记忆' : '纠正内容',
+            helperText: '请勿保存密码或密钥等敏感信息。',
+          ),
+          onChanged: (_) => update(() {
+            if (_canChangeMemory) _memoryError = null;
+          }),
+        ),
+        if (missing)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              '这条记忆已被撤销。你仍可复制当前输入。',
+              style: kb.uiTextStyle(fontSize: 12, color: kb.warning),
+            ),
+          ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          children: <Widget>[
+            ShadButton(
+              size: ShadButtonSize.sm,
+              onPressed:
+                  _canChangeMemory &&
+                      !missing &&
+                      _memoryDraft.text.trim().isNotEmpty
+                  ? _saveMemory
+                  : null,
+              child: const Text('确认保存记忆'),
+            ),
+            ShadButton.ghost(
+              size: ShadButtonSize.sm,
+              onPressed: loading || _memoryPending != null
+                  ? null
+                  : () => update(_closeMemoryEditor),
+              child: const Text('取消'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Future<void> _loadMemories({bool afterWrite = false}) async {
+    try {
+      final values = await Future.wait([
+        api.get(_memoryPath),
+        api.get(_memorySettingsPath),
+      ]);
+      if (!active) return;
+      _memories = agentList(values[0]);
+      _memorySettings = agentMap(values[1]);
+      _memoryReady = true;
+      _memoryConflict = false;
+      _memoryError = _memoryPending == null ? null : '操作结果尚未确认。';
+      for (final memory in _memories) {
+        if (memory['id'] == _editingMemory?['id']) {
+          _editingMemory = memory;
+          break;
+        }
+      }
+    } catch (_) {
+      if (!active) return;
+      _memoryReady = false;
+      _memoryError = afterWrite ? '操作已完成，列表未能更新。' : '个人记忆尚未读取，请重试。';
+    }
+  }
+
+  void _editMemory(Map<String, dynamic>? memory) {
+    update(() {
+      _memoryEditing = true;
+      _editingMemory = memory;
+      _memoryDraft.text = memory?['content'] as String? ?? '';
+      _memoryError = null;
+    });
+  }
+
+  void _closeMemoryEditor() {
+    _memoryEditing = false;
+    _editingMemory = null;
+    _memoryDraft.clear();
+  }
+
+  void _saveMemory() {
+    final memory = _editingMemory;
+    final content = _memoryDraft.text.trim();
+    if (content.runes.length > 1024) {
+      update(() => _memoryError = '记忆内容最多 1024 个字符。');
+      return;
+    }
+    _writeMemory(
+      memory == null ? 'POST' : 'PATCH',
+      memory == null ? _memoryPath : '$_memoryPath/${memory['id']}',
+      {
+        'baseRevision': memory?['revision'] ?? 0,
+        'content': content,
+        if (memory == null) 'sourceConversationId': ?_conversationId(),
+      },
+    );
+  }
+
+  Future<void> _writeMemory(
+    String method,
+    String path,
+    Map<String, dynamic> body,
+  ) async {
+    if (!_canChangeMemory) return;
+    await _performMemoryWrite((
+      method: method,
+      path: path,
+      body: {'operationId': _uuid.v4(), ...body},
+    ));
+  }
+
+  Future<void> _performMemoryWrite(_MemoryWrite intent) async {
+    if (loading) return;
+    update(() {
+      _memoryPending = intent;
+      _memoryError = null;
+      loading = true;
+    });
+    try {
+      final (method: method, path: path, body: body) = intent;
+      await switch (method) {
+        'POST' => api.post(path, data: body),
+        'PATCH' => api.patch(path, data: body),
+        'PUT' => api.put(path, data: body),
+        'DELETE' => api.delete(path, data: body),
+        _ => throw StateError('Unsupported memory operation'),
+      };
+      if (!active) return;
+      _memoryPending = null;
+      _closeMemoryEditor();
+      await _loadMemories(afterWrite: true);
+    } catch (e) {
+      if (!active) return;
+      if (e is ApiException &&
+          e.code != 'invalid_response' &&
+          const [400, 404, 409, 413].contains(e.statusCode)) {
+        _memoryPending = null;
+        _memoryConflict = e.statusCode == 409;
+        _memoryError = _memoryConflict ? '记忆已变化，已保留当前输入。' : e.message;
+      } else {
+        _memoryError = '操作结果尚未确认。';
+      }
+    } finally {
+      if (active) update(() => loading = false);
+    }
+  }
+
+  Future<void> _clearMemories(BuildContext context) async {
+    final confirmed = await _confirmMemoryRemoval(
+      context,
+      title: '清空全部 ${_memories.length} 条记忆？',
+      description: '之后的对话将不再使用这些记忆，历史回答保留。',
+      action: '确认清空全部记忆',
+    );
+    if (confirmed && active) await _writeMemory('DELETE', _memoryPath, {});
+  }
+
+  Future<void> _revokeMemory(
+    BuildContext context,
+    Map<String, dynamic> memory,
+  ) async {
+    final confirmed = await _confirmMemoryRemoval(
+      context,
+      title: '撤销这条记忆？',
+      description: '${memory['content']}\n\n之后的对话将不再使用这条记忆，历史回答保留。',
+      action: '确认撤销记忆',
+    );
+    if (confirmed && active) {
+      await _writeMemory('DELETE', '$_memoryPath/${memory['id']}', {
+        'baseRevision': memory['revision'],
+      });
+    }
+  }
+
+  Future<bool> _confirmMemoryRemoval(
+    BuildContext context, {
+    required String title,
+    required String description,
+    required String action,
+  }) async =>
+      await showKbDialog<bool>(
+        context: context,
+        builder: (context) => ensureAgentShadTheme(
+          context,
+          child: AlertDialog(
+            title: Text(title),
+            content: Text(description),
+            scrollable: true,
+            actions: <Widget>[
+              ShadButton.ghost(
+                size: ShadButtonSize.sm,
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('取消'),
+              ),
+              ShadButton.destructive(
+                size: ShadButtonSize.sm,
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(action),
+              ),
+            ],
+          ),
+        ),
+      ) ==
+      true;
+}

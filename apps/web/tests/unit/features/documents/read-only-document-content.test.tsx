@@ -1,0 +1,94 @@
+import type { EditorDocument } from '@dontskb/editor';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ReadOnlyDocumentContent } from '../../../../src/features/documents/read-only-document-content';
+
+const renderDiagram = vi.hoisted(() => vi.fn());
+vi.mock('../../../../src/features/editor/node-views/mermaid-renderer', () => ({ renderMermaid: renderDiagram }));
+
+beforeEach(() => {
+  renderDiagram
+    .mockReset()
+    .mockResolvedValue('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><text>diagram</text></svg>');
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:readonly'), revokeObjectURL: vi.fn() }));
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+});
+
+describe('ReadOnlyDocumentContent rich code blocks', () => {
+  it('renders mermaid, rich blocks with presentation frame, and ordinary code blocks', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+
+    const doc: EditorDocument = {
+      type: 'doc',
+      content: [
+        {
+          type: 'codeBlock',
+          attrs: {
+            blockId: 'mermaid-1',
+            language: 'mermaid',
+            widthPercent: 80,
+            alignment: 'center',
+            blockHeight: 280,
+          },
+          content: [{ type: 'text', text: 'flowchart LR\n  A --> B' }],
+        },
+        {
+          type: 'codeBlock',
+          attrs: {
+            blockId: 'metrics-1',
+            language: 'dontskb-metrics',
+            widthPercent: 60,
+            alignment: 'right',
+          },
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify({
+                title: '延迟指标',
+                items: [{ label: 'P95', value: '120ms', delta: '-10%', trend: 'down' }],
+              }),
+            },
+          ],
+        },
+        {
+          type: 'codeBlock',
+          attrs: { blockId: 'code-1', language: 'typescript' },
+          content: [{ type: 'text', text: 'const x = 1;' }],
+        },
+      ],
+    };
+
+    const { container } = render(<ReadOnlyDocumentContent content={doc} onNavigateInternal={vi.fn()} />);
+
+    expect(await screen.findByRole('img', { name: 'Mermaid 图表' })).toBeVisible();
+    const mermaidEl = container.querySelector<HTMLElement>('[data-blockid="mermaid-1"]')!;
+    expect(mermaidEl.style.width).toBe('80%');
+    expect(mermaidEl.style.height).toBe('280px');
+    expect(mermaidEl).toHaveAttribute('data-alignment', 'center');
+
+    const metricsEl = container.querySelector<HTMLElement>('[data-blockid="metrics-1"]')!;
+    expect(metricsEl.style.width).toBe('60%');
+    expect(metricsEl).toHaveAttribute('data-alignment', 'right');
+    expect(screen.getByText('延迟指标')).toBeVisible();
+    expect(screen.getByText('120ms')).toBeVisible();
+
+    await userEvent.click(screen.getByRole('radio', { name: '源码' }));
+    expect(metricsEl.querySelector('pre')).toHaveTextContent('延迟指标');
+    await userEvent.click(screen.getByRole('radio', { name: '视图' }));
+    expect(screen.getByText('延迟指标')).toBeVisible();
+
+    const copyButtons = screen.getAllByRole('button', { name: '复制源码' });
+    await userEvent.click(copyButtons[1]!);
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('延迟指标'));
+
+    const normalPre = container.querySelector<HTMLElement>('[data-blockid="code-1"]')!;
+    expect(normalPre.tagName).toBe('PRE');
+    expect(normalPre).toHaveTextContent('const x = 1;');
+  });
+});

@@ -47,11 +47,15 @@ describe('slash command filtering', () => {
   });
 
   it('returns all commands for an empty query and no commands for an unknown query', () => {
-    expect(filterSlashItems('')).toHaveLength(21);
+    expect(filterSlashItems('')).toHaveLength(25);
     expect(filterSlashItems('definitely-missing')).toEqual([]);
   });
 });
 
-it('finds Mermaid diagrams by mer', () => {
+it('finds Mermaid diagrams and rich block templates by keyword', () => {
   expect(filterSlashItems('mer').map(item => item.label)).toContain('Mermaid 图表');
+  expect(filterSlashItems('指标卡').map(item => item.id)).toContain('rich-metrics');
+  expect(filterSlashItems('时间线').map(item => item.id)).toContain('rich-timeline');
+  expect(filterSlashItems('分栏视图').map(item => item.id)).toContain('rich-tabs');
+  expect(filterSlashItems('数据图表').map(item => item.id)).toContain('rich-chart');
 });

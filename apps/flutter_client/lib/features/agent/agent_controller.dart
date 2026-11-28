@@ -8,11 +8,31 @@ import 'package:uuid/uuid.dart';
 import '../../data/api_client.dart';
 import 'agent_goal_operation.dart';
 import 'agent_protocol.dart';
-import 'agent_model_profiles.dart';
+import 'agent_proposal_decisions.dart';
+import 'agent_conversation_model_selection.dart';
 import 'agent_workflow.dart';
 import 'agent_submission_store.dart';
 
 typedef _GoalScope = ({String origin, Object? owner, String conversation});
+
+class _PendingAgentSubmission {
+  const _PendingAgentSubmission({
+    required this.fingerprint,
+    required this.body,
+    required this.conversation,
+    required this.owner,
+    this.onAcceptedTask,
+    this.onRejected,
+  });
+
+  final String fingerprint, conversation;
+  final Object? owner;
+  final Map<String, dynamic> body;
+  final ValueChanged<String>? onAcceptedTask;
+  final VoidCallback? onRejected;
+
+  String get operation => body['operationId'] as String;
+}
 
 class AgentController extends ChangeNotifier {
   AgentController(this.api, {this.goalOwner, this.submissionStore});
@@ -26,39 +46,51 @@ class AgentController extends ChangeNotifier {
   String? error;
   bool busy = false;
   bool recoveringSubmissions = false;
-  bool modelBusy = false;
-  Completer<void>? _modelFlight;
-  bool _lastModelSuccess = true;
-  Map<String, dynamic>? catalog;
-  Map<String, dynamic>? conversationModel;
-  Map<String, dynamic>? _pendingModel;
-  String? _pendingModelConversation;
-  Object? _pendingModelOwner;
-  bool modelLoaded = false;
+  late final _modelSelection = AgentConversationModelSelection(
+    api: api,
+    accountScoped: goalOwner != null,
+    onChanged: _notify,
+    setError: (message) => error = message,
+  );
+
+  bool get modelBusy => _modelSelection.busy;
+  bool get modelLoaded => _modelSelection.loaded;
+  Map<String, dynamic>? get catalog => _modelSelection.catalog;
+  Map<String, dynamic>? get conversationModel =>
+      _modelSelection.conversationModel;
+  set conversationModel(Map<String, dynamic>? model) {
+    _modelSelection.conversationModel = model;
+  }
+
   bool _disposed = false;
   int _generation = 0;
   CancelToken? _observation;
   Timer? _listRefreshTimer;
-  final Map<String, String> _operations = {};
-  final Map<String, String> _operationBodies = {};
-  final Map<String, Map<String, dynamic>> _decisionPayloads = {};
-  final Map<String, Map<String, dynamic>> _pendingSubmissions = {};
-  String? _pendingSubmissionKey;
-  String? _pendingSubmissionConversation;
-  Object? _pendingSubmissionOwner;
+  late final _decisions = AgentProposalDecisions(api, (message) {
+    error = message;
+    _notify();
+  });
+  _PendingAgentSubmission? _pendingSubmission;
   String? _confirmedSubmissionOperation;
   final List<Future<void> Function()> _queuedSubmissions = [];
   bool get canQueueSubmission =>
-      busy && _pendingSubmissionKey != null && pendingSteer == null;
+      busy && _pendingSubmission != null && pendingSteer == null;
   // The app's authenticated client is shared when the Agent view is reopened.
   static final _goalOperationsByClient =
       Expando<Map<_GoalScope, List<AgentGoalOperation>>>();
   late final _goalOperations = _goalOperationsByClient[api] ??= {};
   _GoalScope? _selectedGoalScope;
-  bool get hasPendingTaskSubmission => _pendingSubmissionKey != null;
+  bool get hasPendingTaskSubmission => _pendingSubmission != null;
   bool get hasUnresolvedSubmission =>
       hasPendingTaskSubmission || pendingSteer != null;
   String? get id => snapshot?.conversation['id'] as String?;
+  bool get hasCurrentConversation {
+    final scope = _selectedGoalScope;
+    return scope != null &&
+        scope.conversation == id &&
+        scope == _goalScope(scope.conversation);
+  }
+
   void _notify() {
     if (!_disposed) notifyListeners();
   }
@@ -74,6 +106,7 @@ class AgentController extends ChangeNotifier {
   }
 
   Future<void> create({Map<String, Object?>? initialModelSelection}) async {
+    final owner = goalOwner?.call();
     try {
       final data = agentMap(
         await api.post(
@@ -84,6 +117,7 @@ class AgentController extends ChangeNotifier {
           },
         ),
       );
+      if (_disposed || goalOwner?.call() != owner) return;
       if (data['id'] is String) await select(data['id'] as String);
       unawaited(loadList());
     } catch (e) {
@@ -98,15 +132,17 @@ class AgentController extends ChangeNotifier {
     _observation?.cancel();
     snapshot = null;
     _selectedGoalScope = null;
-    conversationModel = null;
-    modelLoaded = false;
+    _modelSelection.resetConversation();
     error = null;
     _notify();
     try {
       final fresh = AgentSnapshot.fromJson(
         await api.get('/api/v1/agent/conversations/$conversationId/snapshot'),
       );
-      if (generation != _generation) return;
+      if (generation != _generation ||
+          _goalScope(conversationId) != goalScope) {
+        return;
+      }
       _selectedGoalScope = goalScope;
       snapshot = fresh;
       recoveringSubmissions = submissionStore != null;
@@ -168,7 +204,12 @@ class AgentController extends ChangeNotifier {
           unawaited(_removeStored(conversation, owner, operation));
           continue;
         }
-        final key = 'restored:$operation';
+        final pending = _PendingAgentSubmission(
+          fingerprint: 'restored:$operation',
+          body: body,
+          conversation: conversation,
+          owner: owner,
+        );
         snapshot = snapshot!.withPendingMessage({
           'id': 'pending:$operation',
           'operationId': operation,
@@ -180,22 +221,13 @@ class AgentController extends ChangeNotifier {
           '_localPending': true,
           '_localQueued': true,
         });
-        if (_pendingSubmissionKey == null) {
-          _pendingSubmissionKey = key;
-          _pendingSubmissions[key] = body;
-          _pendingSubmissionConversation = conversation;
-          _pendingSubmissionOwner = owner;
+        if (_pendingSubmission == null) {
+          _pendingSubmission = pending;
           error = '有未确认的消息，请核实并重试。';
         } else {
           _queuedSubmissions.add(() async {
-            if (_disposed || id != conversation || goalOwner?.call() != owner) {
-              return;
-            }
-            _pendingSubmissionKey = key;
-            _pendingSubmissions[key] = body;
-            _pendingSubmissionConversation = conversation;
-            _pendingSubmissionOwner = owner;
-            await _sendPending(key, body, conversation);
+            if (!_isCurrentSubmission(pending)) return;
+            await _sendPending(pending);
           });
         }
       }
@@ -210,21 +242,22 @@ class AgentController extends ChangeNotifier {
   }
 
   void _confirmObservedSubmission() {
-    final key = _pendingSubmissionKey;
-    final body = key == null ? null : _pendingSubmissions[key];
-    final operation = body?['operationId'];
-    if (key == null || operation is! String || snapshot == null) return;
-    final confirmed = snapshot!.messages.any(
+    final pending = _pendingSubmission;
+    final current = snapshot;
+    if (pending == null || current == null || !_isCurrentSubmission(pending)) {
+      return;
+    }
+    final confirmed = current.messages.any(
       (message) =>
-          message['operationId'] == operation &&
+          message['operationId'] == pending.operation &&
           message['_localPending'] != true,
     );
     if (!confirmed) return;
-    _confirmedSubmissionOperation = operation;
-    unawaited(_removeStored(id!, _pendingSubmissionOwner, operation));
-    _pendingSubmissions.remove(key);
-    _pendingSubmissionKey = null;
-    _pendingSubmissionConversation = null;
+    _confirmedSubmissionOperation = pending.operation;
+    unawaited(
+      _removeStored(pending.conversation, pending.owner, pending.operation),
+    );
+    _pendingSubmission = null;
     if (!busy && _queuedSubmissions.isNotEmpty) {
       unawaited(_queuedSubmissions.removeAt(0)());
     }
@@ -315,6 +348,7 @@ class AgentController extends ChangeNotifier {
     AgentWorkflow? workflow,
     ValueChanged<String>? onAcceptedTask,
     ValueChanged<String>? onQueued,
+    VoidCallback? onRejected,
     String? queuedOperationId,
   }) async {
     final conversationId = id;
@@ -393,36 +427,35 @@ class AgentController extends ChangeNotifier {
       workflowPayload,
       documentDraftPayload,
     ]);
-    if (!queueing &&
-        _pendingSubmissionKey != null &&
-        _pendingSubmissionKey != fingerprint) {
+    final unresolved = queueing ? null : _pendingSubmission;
+    if (unresolved != null) {
+      if (unresolved.fingerprint == fingerprint &&
+          _isCurrentSubmission(unresolved)) {
+        return retryPendingSubmission();
+      }
       error = '上次发送结果未知，请返回原会话并使用原内容重试。';
       _notify();
       return false;
     }
-    final body = !queueing && _pendingSubmissions.containsKey(fingerprint)
-        ? _pendingSubmissions[fingerprint]!
-        : <String, dynamic>{
-            'operationId': queuedOperationId ?? _uuid.v4(),
-            'content': trimmed,
-            'action': action,
-            if (modelLoaded)
-              'expectedSelectionRevision': conversationModel?['revision'] ?? 0,
-            if (workflowPayload != null)
-              'workflow': workflowPayload
-            else ...{
-              if (refs.isNotEmpty) 'contextRefs': refs,
-              'targetRef': ?targetRef,
-              'documentDraft': ?documentDraftPayload,
-              if (rework) 'rework': true,
-            },
-            if (skills.isNotEmpty) 'skillIds': skills,
-            if (assets.isNotEmpty) 'executionInputs': {'inputAssetIds': assets},
-          };
+    final body = <String, dynamic>{
+      'operationId': queuedOperationId ?? _uuid.v4(),
+      'content': trimmed,
+      'action': action,
+      if (modelLoaded)
+        'expectedSelectionRevision': conversationModel?['revision'] ?? 0,
+      if (workflowPayload != null)
+        'workflow': workflowPayload
+      else ...{
+        if (refs.isNotEmpty) 'contextRefs': refs,
+        'targetRef': ?targetRef,
+        'documentDraft': ?documentDraftPayload,
+        if (rework) 'rework': true,
+      },
+      if (skills.isNotEmpty) 'skillIds': skills,
+      if (assets.isNotEmpty) 'executionInputs': {'inputAssetIds': assets},
+    };
     final owner = goalOwner?.call();
-    if (submissionStore != null &&
-        queuedOperationId == null &&
-        !_pendingSubmissions.containsKey(fingerprint)) {
+    if (submissionStore != null && queuedOperationId == null) {
       if (owner is! String || owner.isEmpty) {
         error = '当前账号不可用，消息仍保留在输入框。';
         _notify();
@@ -442,8 +475,16 @@ class AgentController extends ChangeNotifier {
         return false;
       }
     }
+    final pending = _PendingAgentSubmission(
+      fingerprint: fingerprint,
+      body: body,
+      conversation: conversationId,
+      owner: owner,
+      onAcceptedTask: onAcceptedTask,
+      onRejected: onRejected,
+    );
     if (queueing) {
-      final operation = body['operationId'] as String;
+      final operation = pending.operation;
       final queued = Completer<bool>();
       snapshot = snapshot?.withPendingMessage({
         'id': 'pending:$operation',
@@ -459,16 +500,10 @@ class AgentController extends ChangeNotifier {
       onQueued?.call(operation);
       _notify();
       _queuedSubmissions.add(() async {
-        if (_disposed ||
-            id != conversationId ||
-            (goalOwner != null && goalOwner!() != owner)) {
+        if (!_isCurrentSubmission(pending)) {
           queued.complete(false);
           return;
         }
-        _pendingSubmissionKey = fingerprint;
-        _pendingSubmissions[fingerprint] = body;
-        _pendingSubmissionConversation = conversationId;
-        _pendingSubmissionOwner = owner;
         if (snapshot != null) {
           snapshot = snapshot!.withPendingMessage({
             'id': 'pending:$operation',
@@ -482,25 +517,16 @@ class AgentController extends ChangeNotifier {
             '_localQueued': false,
           });
         }
-        final result = await _sendPending(
-          fingerprint,
-          body,
-          conversationId,
-          onAcceptedTask: onAcceptedTask,
-        );
+        final result = await _sendPending(pending);
         queued.complete(result);
       });
       if (!busy &&
-          _pendingSubmissionKey == null &&
+          _pendingSubmission == null &&
           _queuedSubmissions.isNotEmpty) {
         unawaited(_queuedSubmissions.removeAt(0)());
       }
       return queued.future;
     }
-    _pendingSubmissionKey = fingerprint;
-    _pendingSubmissions[fingerprint] = body;
-    _pendingSubmissionConversation = conversationId;
-    _pendingSubmissionOwner = goalOwner?.call();
     if (snapshot != null) {
       snapshot = snapshot!.withPendingMessage({
         'id': 'pending:${body['operationId']}',
@@ -514,41 +540,31 @@ class AgentController extends ChangeNotifier {
         '_localQueued': false,
       });
     }
-    onQueued?.call('${body['operationId']}');
-    return _sendPending(
-      fingerprint,
-      body,
-      conversationId,
-      onAcceptedTask: onAcceptedTask,
-    );
+    _pendingSubmission = pending;
+    onQueued?.call(pending.operation);
+    return _sendPending(pending);
   }
+
+  bool _isCurrentSubmission(_PendingAgentSubmission pending) =>
+      !_disposed &&
+      hasCurrentConversation &&
+      id == pending.conversation &&
+      (goalOwner == null || goalOwner!() == pending.owner);
 
   Future<bool> retryPendingSubmission() async {
-    final key = _pendingSubmissionKey;
-    final conversation = _pendingSubmissionConversation;
-    final body = key == null ? null : _pendingSubmissions[key];
-    if (key == null ||
-        conversation == null ||
-        body == null ||
-        busy ||
-        id != conversation ||
-        (goalOwner != null && goalOwner!() != _pendingSubmissionOwner)) {
+    final pending = _pendingSubmission;
+    if (pending == null || busy || !_isCurrentSubmission(pending)) {
       return false;
     }
-    return _sendPending(key, body, conversation);
+    return _sendPending(pending);
   }
 
-  Future<bool> _sendPending(
-    String fingerprint,
-    Map<String, dynamic> body,
-    String conversationId, {
-    ValueChanged<String>? onAcceptedTask,
-  }) async {
-    final owner = _pendingSubmissionOwner;
-    bool current() =>
-        !_disposed &&
-        id == conversationId &&
-        (goalOwner == null || goalOwner!() == owner);
+  Future<bool> _sendPending(_PendingAgentSubmission pending) async {
+    final conversationId = pending.conversation;
+    final owner = pending.owner;
+    final body = pending.body;
+    bool current() => _isCurrentSubmission(pending);
+    _pendingSubmission = pending;
     busy = true;
     _notify();
     try {
@@ -556,11 +572,7 @@ class AgentController extends ChangeNotifier {
           '/api/v1/agent/conversations/${Uri.encodeComponent(conversationId)}/messages';
       final accepted = agentMap(await api.post(path, data: body));
       unawaited(_removeStored(conversationId, owner, '${body['operationId']}'));
-      _pendingSubmissions.remove(fingerprint);
-      if (_pendingSubmissionKey == fingerprint) {
-        _pendingSubmissionKey = null;
-        _pendingSubmissionConversation = null;
-      }
+      if (identical(_pendingSubmission, pending)) _pendingSubmission = null;
       if (current() && snapshot != null) {
         final user = agentMap(accepted['userMessage']);
         if (user.isNotEmpty) {
@@ -575,13 +587,13 @@ class AgentController extends ChangeNotifier {
       final acceptedTask = agentMap(accepted['task']);
       final taskId = acceptedTask['id'];
       if (current() && taskId is String && taskId.isNotEmpty) {
-        onAcceptedTask?.call(taskId);
+        pending.onAcceptedTask?.call(taskId);
       }
       if (current() &&
           conversationModel == null &&
           taskId is String &&
           taskId.isNotEmpty) {
-        modelLoaded = false;
+        _modelSelection.invalidate();
         await loadModels();
       }
       return true;
@@ -601,12 +613,9 @@ class AgentController extends ChangeNotifier {
             _removeStored(conversationId, owner, '${body['operationId']}'),
           );
         }
-        _pendingSubmissions.remove(fingerprint);
-        if (_pendingSubmissionKey == fingerprint) {
-          _pendingSubmissionKey = null;
-          _pendingSubmissionConversation = null;
-        }
+        if (identical(_pendingSubmission, pending)) _pendingSubmission = null;
         if (current()) {
+          pending.onRejected?.call();
           snapshot = snapshot?.markMessageFailed('${body['operationId']}');
           if (e.code == 'document_revision_conflict') {
             error = '目标文章已更新。请重新选择目标文章后再发送。';
@@ -625,7 +634,7 @@ class AgentController extends ChangeNotifier {
       busy = false;
       _notify();
       if (!_disposed &&
-          _pendingSubmissionKey == null &&
+          _pendingSubmission == null &&
           _queuedSubmissions.isNotEmpty) {
         unawaited(_queuedSubmissions.removeAt(0)());
       }
@@ -749,7 +758,7 @@ class AgentController extends ChangeNotifier {
         !current() ||
         instruction.isEmpty ||
         instruction.length > agentGoalLimit ||
-        _pendingSubmissionKey != null) {
+        _pendingSubmission != null) {
       return AgentGoalOutcome.rejected;
     }
     final pending = kind == AgentGoalKind.steer
@@ -844,213 +853,50 @@ class AgentController extends ChangeNotifier {
     }
   }
 
-  Future<void> loadModels() async {
+  ({Object? owner, bool Function() isCurrent}) _modelScope(
+    String? conversationId,
+  ) {
+    final generation = _generation;
+    final owner = goalOwner?.call();
+    return (
+      owner: owner,
+      isCurrent: () =>
+          !_disposed &&
+          id == conversationId &&
+          _generation == generation &&
+          (goalOwner == null || goalOwner!() == owner),
+    );
+  }
+
+  Future<void> loadModels() {
     final conversationId = id;
-    if (conversationId == null) return;
-    final generation = _generation;
-    final owner = goalOwner?.call();
-    bool current() =>
-        !_disposed &&
-        id == conversationId &&
-        _generation == generation &&
-        (goalOwner == null || goalOwner!() == owner);
-    try {
-      final results = await Future.wait([
-        readAgentModelCatalog(api),
-        api.get('/api/v1/agent/conversations/$conversationId/model'),
-      ]);
-      final models = results[0] as AgentModelCatalog;
-      final model = results[1];
-      if (!current()) return;
-      catalog = models.forPicker();
-      final fresh = model == null ? null : agentMap(model);
-      final currentRevision = conversationModel?['revision'] as int? ?? 0;
-      final freshRevision = fresh?['revision'] as int? ?? 0;
-      if (freshRevision >= currentRevision) conversationModel = fresh;
-      modelLoaded = true;
-      _notify();
-    } catch (e) {
-      if (current()) {
-        error = '加载模型失败：$e';
-        _notify();
-      }
-    }
+    return _modelSelection.load(conversationId, _modelScope(conversationId));
   }
 
-  Future<void> chooseModel(String profileId, {bool retry = false}) async {
-    final conversationId = id, currentCatalog = catalog;
-    final generation = _generation;
-    final owner = goalOwner?.call();
-    bool current() =>
-        !_disposed &&
-        id == conversationId &&
-        _generation == generation &&
-        (goalOwner == null || goalOwner!() == owner);
-    if (_pendingModel != null &&
-        goalOwner != null &&
-        _pendingModelOwner != owner) {
-      _pendingModel = null;
-      _pendingModelConversation = null;
-    }
-    if (conversationId == null ||
-        currentCatalog == null ||
-        !modelLoaded ||
-        modelBusy) {
-      return;
-    }
-    if (_pendingModel != null &&
-        (!retry || _pendingModelConversation != conversationId)) {
-      error = '上次模型切换结果未知，请先重试原操作。';
-      _notify();
-      return;
-    }
-    Map<String, dynamic>? body = _pendingModel;
-    if (body == null) {
-      final matches = agentList(currentCatalog['items']).where(
-        (p) =>
-            p['id'] == profileId &&
-            p['enabled'] == true &&
-            p['archived'] != true,
-      );
-      if (matches.isEmpty) return;
-      final profile = matches.first;
-      body = {
-        'operationId': _uuid.v4(),
-        'baseSelectionRevision': conversationModel?['revision'] ?? 0,
-        'selection': {
-          'source': 'personal',
-          'profileId': profile['id'],
-          'expectedModelVersion': profile['configurationVersionId'],
-          'expectedRevision': profile['revision'],
-          'catalogRevision': currentCatalog['revision'],
-        },
-      };
-      _pendingModel = body;
-      _pendingModelConversation = conversationId;
-      _pendingModelOwner = owner;
-    }
-    modelBusy = true;
-    _lastModelSuccess = false;
-    final flight = Completer<void>();
-    _modelFlight = flight;
-    _notify();
-    try {
-      final result = await api.put(
-        '/api/v1/agent/conversations/$conversationId/model',
-        data: body,
-      );
-      if (result == null) throw StateError('未返回模型选择结果');
-      _pendingModel = null;
-      _pendingModelConversation = null;
-      if (current()) {
-        conversationModel = agentMap(result);
-        _lastModelSuccess = true;
-        error = null;
-      }
-    } catch (e) {
-      if (current()) {
-        if (e is ApiException &&
-            e.statusCode != null &&
-            e.statusCode! >= 400 &&
-            e.statusCode! < 500 &&
-            ![408, 429].contains(e.statusCode) &&
-            e.code != 'operation_conflict') {
-          _pendingModel = null;
-          _pendingModelConversation = null;
-          error = '模型切换未成功，请重新选择：$e';
-          unawaited(loadModels());
-        } else {
-          error = '模型切换结果未知，请重试原操作：$e';
-        }
-      }
-    } finally {
-      modelBusy = false;
-      if (!flight.isCompleted) flight.complete();
-      if (identical(_modelFlight, flight)) _modelFlight = null;
-      _notify();
-    }
+  Future<void> chooseModel(String profileId, {bool retry = false}) {
+    final conversationId = id;
+    return _modelSelection.choose(
+      conversationId,
+      _modelScope(conversationId),
+      profileId,
+      retry: retry,
+    );
   }
 
-  Future<bool> waitForModel() async {
-    await _modelFlight?.future;
-    return modelLoaded && !hasPendingModel && _lastModelSuccess;
-  }
+  Future<bool> waitForModel() => _modelSelection.waitFor(() => hasPendingModel);
 
-  bool get hasPendingModel =>
-      _pendingModel != null &&
-      _pendingModelConversation == id &&
-      (goalOwner == null || goalOwner!() == _pendingModelOwner);
+  bool get hasPendingModel => _modelSelection.hasPending(id, goalOwner?.call());
 
   bool hasPendingDecision(String proposalId) =>
-      _operations.keys.any((key) => key.startsWith('$proposalId:'));
-  Future<Map<String, dynamic>> retryDecision(
-    Map<String, dynamic> proposal,
-  ) async {
-    final proposalId = proposal['id'] as String;
-    final matches = _decisionPayloads.keys
-        .where((key) => key.startsWith('$proposalId:'))
-        .toList();
-    if (matches.length != 1) throw StateError('没有可重试的原操作。');
-    final key = matches.single, action = key.split(':')[1];
-    final result = agentMap(
-      await api.post(
-        '/api/v1/agent/proposals/$proposalId/$action',
-        data: _decisionPayloads[key],
-      ),
-    );
-    if ([
-          'rejected',
-          'expired',
-          'cancelled',
-          'conflicted',
-        ].contains(result['status']) ||
-        (result['status'] == 'applied' && result['receipt'] is Map)) {
-      _operations.remove(key);
-      _operationBodies.remove(key);
-      _decisionPayloads.remove(key);
-    }
-    return checkDecision(proposal);
-  }
+      _decisions.hasPending(proposalId);
+
+  Future<Map<String, dynamic>> retryDecision(Map<String, dynamic> proposal) =>
+      _decisions.retry(proposal);
 
   Future<Map<String, dynamic>> checkDecision(
     Map<String, dynamic> proposal, {
     bool reconcile = false,
-  }) async {
-    final proposalId = proposal['id'] as String;
-    final entries = _operations.entries
-        .where((entry) => entry.key.startsWith('$proposalId:'))
-        .toList();
-    for (final entry in entries) {
-      try {
-        await api.get('/api/v1/agent/operations/${entry.value}');
-      } catch (_) {}
-    }
-    if (reconcile) {
-      final key = '$proposalId:reconcile:${proposal['digest']}';
-      final op = _operations.putIfAbsent(key, _uuid.v4);
-      await api.post(
-        '/api/v1/agent/proposals/$proposalId/reconcile',
-        data: {'operationId': op, 'digest': proposal['digest']},
-      );
-      _operations.remove(key);
-    }
-    final detail = await this.proposal(proposalId);
-    final current = agentMap(detail['proposal']);
-    if ([
-          'rejected',
-          'expired',
-          'cancelled',
-          'conflicted',
-        ].contains(current['status']) ||
-        (current['status'] == 'applied' && current['receipt'] is Map)) {
-      for (final entry in entries) {
-        _operations.remove(entry.key);
-        _operationBodies.remove(entry.key);
-        _decisionPayloads.remove(entry.key);
-      }
-    }
-    return detail;
-  }
+  }) => _decisions.check(proposal, reconcile: reconcile);
 
   Future<void> cancelTask(Map<String, dynamic> task) async {
     final taskId = task['id'];
@@ -1092,61 +938,14 @@ class AgentController extends ChangeNotifier {
     }
   }
 
-  Future<Map<String, dynamic>> proposal(String id) async =>
-      agentMap(await api.get('/api/v1/agent/proposals/$id'));
+  Future<Map<String, dynamic>> proposal(String id) => _decisions.read(id);
+
   Future<bool> decide(
     Map<String, dynamic> proposal,
     String action, {
     List<Map<String, dynamic>>? answers,
     bool skipped = false,
-  }) async {
-    final id = proposal['id'] as String, digest = proposal['digest'] as String;
-    final key = '$id:$action:$digest';
-    final fingerprint = jsonEncode({'skipped': skipped, 'answers': answers});
-    if (_operationBodies.containsKey(key) &&
-        _operationBodies[key] != fingerprint) {
-      error = '上一次操作结果未知，请先核实原操作，不能用不同答案重试。';
-      _notify();
-      return false;
-    }
-    final op = _operations.putIfAbsent(key, _uuid.v4);
-    _operationBodies[key] = fingerprint;
-    _decisionPayloads[key] = {
-      'operationId': op,
-      'digest': digest,
-      if (action == 'respond') ...{
-        'skipped': skipped,
-        'answers': answers ?? [],
-      },
-    };
-    try {
-      final result = agentMap(
-        await api.post(
-          '/api/v1/agent/proposals/$id/$action',
-          data: _decisionPayloads[key],
-        ),
-      );
-      final applied = result['status'] == 'applied' && result['receipt'] is Map;
-      if (applied ||
-          [
-            'rejected',
-            'expired',
-            'cancelled',
-            'conflicted',
-          ].contains(result['status'])) {
-        _operations.remove(key);
-        _operationBodies.remove(key);
-        _decisionPayloads.remove(key);
-      }
-      error = null;
-      _notify();
-      return applied;
-    } catch (e) {
-      error = '操作结果可能未知，请重新打开提案核实后重试：$e';
-    }
-    _notify();
-    return false;
-  }
+  }) => _decisions.decide(proposal, action, answers: answers, skipped: skipped);
 
   Future<void> loadHistory(Map<String, dynamic> task) async {
     final original = snapshot;

@@ -37,25 +37,14 @@ import { AgentPresenceSpark } from '../messages/agent-presence-spark';
 import { MaterialViewer } from '../messages/material-viewer';
 import { StandaloneMessageRow } from '../messages/standalone-message';
 import { TaskRow } from '../messages/task-row';
-import {
-  clearFrozenRequest,
-  type PendingMessage,
-  pendingStorageScope,
-  readPendingMessages,
-  removePendingMessage,
-  writePendingMessage,
-} from '../runtime/pending-messages';
-import {
-  type ConversationMessage,
-  type PersonalTask,
-  type WorkRef,
-  type WorkRefSummary,
-  workRefKey,
-} from '../runtime/task-stream';
+import { clearFrozenRequest } from '../runtime/pending-messages';
+import type { PersonalTask, WorkRef } from '../runtime/task-stream';
 import type { usePersonalAgent } from '../runtime/use-personal-agent';
 import { AgentMessagesSkeleton } from './agent-route-loading';
 import type { AgentDocumentWorkflow, AgentSelection } from './agent-selection';
 import type { ConversationFocusTarget } from './conversation-location';
+import { useConversationTimeline } from './use-conversation-timeline';
+import { usePendingConversationMessages } from './use-pending-conversation-messages';
 
 export interface ExternalStarterPayload {
   id: string;
@@ -146,159 +135,16 @@ function AgentConversationContent({
   const tasks = agent.snapshot?.tasks ?? [];
   const activeConversationKey = agent.conversationId ?? '__new__';
   const composerScope = JSON.stringify([agent.origin, agent.owner, activeConversationKey]);
-  const [pendingByScope, setPendingByScope] = useState<Record<string, PendingMessage[]>>({});
-  const pendingRef = useRef(pendingByScope);
-  function pendingFor(scope: string): PendingMessage[] {
-    if (!(scope in pendingRef.current)) {
-      pendingRef.current = { ...pendingRef.current, [scope]: readPendingMessages(scope) };
-    }
-    return pendingRef.current[scope]!;
-  }
-  function changePending(scope: string, update: (entries: PendingMessage[]) => PendingMessage[]) {
-    const before = pendingFor(scope);
-    const next = update(before);
-    for (const item of next) {
-      const previous = before.find(value => value.operationId === item.operationId);
-      if (!previous || JSON.stringify(previous) !== JSON.stringify(item)) writePendingMessage(scope, item);
-    }
-    for (const item of before) {
-      if (!next.some(value => value.operationId === item.operationId)) removePendingMessage(scope, item.operationId);
-    }
-    pendingRef.current = { ...pendingRef.current, [scope]: next };
-    setPendingByScope(pendingRef.current);
-  }
-  useEffect(() => {
-    const refresh = (event: StorageEvent) => {
-      if (event.key === null) {
-        pendingRef.current = {};
-      } else {
-        const changedScope = pendingStorageScope(event.key);
-        if (changedScope === null) return;
-        const next = { ...pendingRef.current };
-        delete next[changedScope];
-        pendingRef.current = next;
-      }
-      setPendingByScope(pendingRef.current);
-    };
-    window.addEventListener('storage', refresh);
-    return () => window.removeEventListener('storage', refresh);
-  }, [composerScope]);
-  const pendingMessages = pendingFor(composerScope);
-  const messages = agent.snapshot?.messages ?? [];
-  const observedOperations = new Set(
-    messages.flatMap(message => {
-      const operation = 'operationId' in message ? message.operationId : undefined;
-      return message.role === 'user' && typeof operation === 'string' ? [operation] : [];
-    }),
+  const { visiblePending, pendingFor, changePending, operationScopes } = usePendingConversationMessages(
+    composerScope,
+    agent.snapshot?.messages,
   );
-  const visiblePending = pendingMessages.filter(item => !observedOperations.has(item.operationId));
-  useEffect(() => {
-    if (!pendingMessages.some(item => observedOperations.has(item.operationId))) return;
-    try {
-      for (const item of pendingMessages)
-        if (observedOperations.has(item.operationId)) clearFrozenRequest(composerScope, item.operationId);
-      changePending(composerScope, items => items.filter(item => !observedOperations.has(item.operationId)));
-    } catch {
-      /* An observed message remains hidden even if storage is unavailable. */
-    }
-  }, [composerScope, agent.snapshot?.messages, pendingByScope]);
-  const standaloneMessages = useMemo(() => {
-    const triggerIds = new Set(tasks.map(task => task.triggerMessageId).filter(Boolean));
-    const taskIds = new Set(tasks.map(task => task.id));
-    return messages.filter(msg => !(msg.linkedTaskId && taskIds.has(msg.linkedTaskId)) && !triggerIds.has(msg.id));
-  }, [agent.snapshot?.messages, tasks]);
-  const referencesByKey = useMemo(() => {
-    const map = new Map<string, WorkRefSummary>();
-    for (const summary of agent.snapshot?.references ?? []) {
-      map.set(workRefKey(summary.ref), summary);
-    }
-    for (const task of tasks) {
-      if (task.sourceRef) {
-        const key = workRefKey(task.sourceRef.ref);
-        if (!map.has(key)) map.set(key, task.sourceRef);
-      }
-      for (const output of task.workspaceOutputs ?? []) {
-        const ref: WorkRef = {
-          refType: 'output',
-          sourceTaskId: task.id,
-          outputId: output.id,
-          version: output.version ?? 1,
-          sha256: output.sha256,
-          relativePath: output.relativePath,
-        };
-        const key = workRefKey(ref);
-        if (!map.has(key)) {
-          map.set(key, {
-            ref,
-            title: output.fileName,
-            versionLabel: `v${output.version ?? 1}`,
-            status: output.role,
-            sourceTaskId: task.id,
-            goalRevision: task.goalRevision,
-            touchedAt: output.updatedAt,
-          });
-        }
-      }
-      for (const delivery of task.deliveries ?? []) {
-        if (delivery.ref) {
-          const key = workRefKey(delivery.ref);
-          if (!map.has(key)) {
-            map.set(key, {
-              ref: delivery.ref,
-              title: delivery.label,
-              versionLabel: delivery.ref.refType === 'output' ? `v${delivery.ref.version}` : null,
-              status: delivery.status,
-              sourceTaskId: task.id,
-              goalRevision: task.goalRevision,
-              touchedAt: task.updatedAt,
-            });
-          }
-        }
-      }
-    }
-    return map;
-  }, [agent.snapshot?.references, tasks]);
-  const timelineEntries = useMemo(() => {
-    type Entry =
-      | { kind: 'task'; id: string; time: number; rank: number; order: number; task: PersonalTask; taskIndex: number }
-      | { kind: 'message'; id: string; time: number; rank: number; order: number; message: ConversationMessage }
-      | { kind: 'pending'; id: string; time: number; rank: number; order: number; pending: PendingMessage };
-    const entries: Entry[] = [
-      ...visiblePending.map((pending, index) => ({
-        kind: 'pending' as const,
-        id: pending.operationId,
-        time: Date.parse(pending.createdAt),
-        rank: 0,
-        order: index,
-        pending,
-      })),
-      ...tasks.map((task, index) => {
-        const parsed = Date.parse(task.createdAt);
-        return {
-          kind: 'task' as const,
-          id: task.id,
-          time: Number.isFinite(parsed) ? parsed : index,
-          rank: 1,
-          order: index,
-          task,
-          taskIndex: index,
-        };
-      }),
-      ...standaloneMessages.map((message, index) => {
-        const parsed = Date.parse(message.createdAt);
-        return {
-          kind: 'message' as const,
-          id: message.id,
-          time: Number.isFinite(parsed) ? parsed : tasks.length + index,
-          rank: message.role === 'user' ? 0 : 2,
-          order: index,
-          message,
-        };
-      }),
-    ];
-    entries.sort((a, b) => a.time - b.time || a.rank - b.rank || a.order - b.order);
-    return entries;
-  }, [tasks, standaloneMessages, visiblePending]);
+  const { timelineEntries, referencesByKey } = useConversationTimeline(
+    tasks,
+    agent.snapshot?.messages,
+    agent.snapshot?.references,
+    visiblePending,
+  );
   const hasTimelineContent = timelineEntries.length > 0;
   const [openedMaterialRef, setOpenedMaterialRef] = useState<{ taskId: string; materialId: string } | null>(null);
   const available = agent.catalog?.data?.items.some(model => model.enabled && !model.archived) || false;
@@ -991,18 +837,7 @@ function AgentConversationContent({
     } catch {
       outcome = false;
     }
-    const destinations = Object.keys(pendingRef.current).filter(scope => {
-      try {
-        const [origin, owner] = JSON.parse(scope) as [string, string];
-        return (
-          origin === agent.origin &&
-          owner === agent.owner &&
-          pendingFor(scope).some(item => item.operationId === operationId)
-        );
-      } catch {
-        return false;
-      }
-    });
+    const destinations = operationScopes(agent.origin, agent.owner, operationId);
     for (const scope of new Set([sourceScope, ...destinations])) {
       try {
         changePending(scope, entries =>

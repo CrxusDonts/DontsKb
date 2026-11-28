@@ -37,7 +37,7 @@ void main() {
   const workspaceOutputOnly = bool.fromEnvironment(
     'DONTS_TEST_WORKSPACE_OUTPUT_ONLY',
   );
-  if (workspaceOutputOnly) FlutterSecureStorage.setMockInitialValues({});
+  FlutterSecureStorage.setMockInitialValues({});
   testWidgets(
     workspaceOutputOnly
         ? 'writes selected workspace outputs to articles after approval on macOS'

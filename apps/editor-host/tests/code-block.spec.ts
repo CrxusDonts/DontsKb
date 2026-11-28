@@ -122,3 +122,50 @@ test('code body remains editable and undoable without losing its node identity',
   await expect(code).toHaveText('const x = 1;');
   await expect(block).toHaveAttribute('data-blockid', blockId);
 });
+
+test('dontskb-chart renders interactive SVG/table preview without mermaid or external requests', async ({ page }) => {
+  const remote: string[] = [];
+  page.on('request', request => { if (/^https?:/.test(request.url())) remote.push(request.url()); });
+  const payload = JSON.stringify({
+    type: 'bar',
+    title: '月度留存对比',
+    unit: '%',
+    data: [
+      { label: '一月', value: 64 },
+      { label: '二月', value: 72 },
+    ],
+  });
+  await open(page, 'dontskb-chart', payload, true);
+  const block = page.getByRole('group', { name: '代码块' });
+  await expect(block).toHaveAttribute('data-blockid', blockId);
+  await expect(block).toHaveAttribute('data-rich', 'true');
+  await expect(block.locator('.rich-chart-svg')).toBeVisible();
+  await expect(block.getByRole('heading', { name: '月度留存对比' })).toBeVisible();
+  await expect(page.locator('script[src$="mermaid.js"]')).toHaveCount(0);
+  expect(remote).toEqual([]);
+
+  await block.getByRole('button', { name: '数据表' }).click();
+  await expect(block.locator('.rich-chart-table')).toBeVisible();
+  await expect(block.getByRole('cell', { name: '一月' })).toBeVisible();
+
+  await block.getByRole('button', { name: '查看源码' }).click();
+  await expect(block.locator('code')).toContainText('月度留存对比');
+  await block.getByRole('button', { name: '查看视图' }).click();
+  await expect(block.locator('.rich-chart-svg')).toBeVisible();
+  expect(remote).toEqual([]);
+});
+
+test('dontskb-tabs switches panels inside native editor without blocking pointer events', async ({ page }) => {
+  const payload = JSON.stringify({
+    title: '实施路线',
+    tabs: [
+      { label: '架构视角', summary: '共享纯 DOM 渲染逻辑。', items: ['零 innerHTML', 'CSP 兼容'] },
+      { label: '验证视角', body: '通过 Playwright 端到端检验。' },
+    ],
+  });
+  await open(page, 'dontskb-tabs', payload, false);
+  const block = page.getByRole('group', { name: '代码块' });
+  await expect(block.locator('.rich-tab-summary')).toHaveText('共享纯 DOM 渲染逻辑。');
+  await block.getByRole('tab', { name: '验证视角' }).click();
+  await expect(block.locator('.rich-tab-body')).toHaveText('通过 Playwright 端到端检验。');
+});

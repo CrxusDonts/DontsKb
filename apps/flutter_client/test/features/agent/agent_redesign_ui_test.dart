@@ -15,6 +15,7 @@ import 'package:dontskb_client/app/workspace_theme.dart';
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/features/agent/agent_composer_card.dart';
 import 'package:dontskb_client/features/agent/agent_conversation_list.dart';
+import 'package:dontskb_client/features/agent/agent_hero_empty_state.dart';
 import 'package:dontskb_client/features/agent/agent_message_stream.dart';
 import 'package:dontskb_client/features/agent/agent_screen.dart';
 import 'package:dontskb_client/features/agent/agent_task_card.dart';
@@ -371,6 +372,50 @@ void main() {
       await tester.pump(const Duration(seconds: 31));
     },
   );
+
+  testWidgets('a rejected retry restores the submitted draft', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 860));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _HeroRedesignApi();
+    final first = Completer<void>();
+    api.messageGate = first;
+    await tester.pumpWidget(
+      buildWorkspaceShadApp(
+        themeMode: ThemeMode.light,
+        appBuilder: (_) => MaterialApp(
+          theme: workspaceTheme(Brightness.light),
+          home: Scaffold(body: AgentScreen(api: api)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final composer = find.byWidgetPredicate(
+      (w) =>
+          w is TextField &&
+          (w.decoration?.hintText?.startsWith('向 Agent 提问') ?? false),
+    );
+    await tester.enterText(composer, '可以重新编辑的内容');
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+    first.completeError(const ApiException(message: 'offline'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(composer).controller!.text, isEmpty);
+
+    final retry = Completer<void>();
+    api.messageGate = retry;
+    await tester.tap(find.byTooltip('核实并重试'));
+    await tester.pumpAndSettle();
+    expect(api.submittedMessages, hasLength(2));
+    expect(api.submittedMessages.last, api.submittedMessages.first);
+    retry.completeError(
+      const ApiException(message: 'rejected', statusCode: 400),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(composer).controller!.text, '可以重新编辑的内容');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await api.events.close();
+    await tester.pump(const Duration(seconds: 31));
+  });
 
   testWidgets('sending while model change is pending waits for its receipt', (
     tester,

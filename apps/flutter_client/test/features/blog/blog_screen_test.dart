@@ -14,6 +14,7 @@ import 'package:dontskb_client/ui/core/kb_tokens.dart';
 class BlogFixtureApi extends ApiClient {
   BlogFixtureApi() : super(origin: Uri.parse('https://example.test'));
   Map<String, dynamic>? saved;
+  Map<String, dynamic>? savedSite;
   bool published = false;
   @override
   Future<Object?> get(
@@ -78,6 +79,20 @@ class BlogFixtureApi extends ApiClient {
           {'name': '写作', 'slug': 'writing'},
         ],
       };
+    }
+    throw StateError(path);
+  }
+
+  @override
+  Future<Object?> put(
+    String path, {
+    Object? data,
+    Map<String, dynamic>? query,
+    CancelToken? cancelToken,
+  }) async {
+    if (path == '/api/v1/publishing/site') {
+      savedSite = Map<String, dynamic>.from(data as Map);
+      return {'revision': 1, 'draft': savedSite!['draft']};
     }
     throw StateError(path);
   }
@@ -157,6 +172,53 @@ class BlogPostListFixture extends BlogFixtureApi {
 }
 
 void main() {
+  testWidgets('saving site details keeps the unsaved article draft', (
+    tester,
+  ) async {
+    final api = BlogFixtureApi();
+    final screen = GlobalKey<BlogScreenState>();
+    await tester.binding.setSurfaceSize(const Size(420, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BlogScreen(key: screen, api: api, documentId: 'doc'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final articleTitle = find.byKey(const ValueKey('blog-post-title'));
+    await tester.ensureVisible(articleTitle);
+    await tester.enterText(articleTitle, '文章草稿输入');
+    await tester.tap(find.byKey(const ValueKey('blog-tab-site')));
+    await tester.pumpAndSettle();
+
+    final siteKey = find.byKey(const ValueKey('blog-site-key'));
+    await tester.ensureVisible(siteKey);
+    await tester.enterText(siteKey, 'my-notes');
+    final siteName = find.byKey(const ValueKey('blog-site-name'));
+    await tester.ensureVisible(siteName);
+    await tester.enterText(siteName, '站点草稿输入');
+    await tester.tap(find.text('保存资料'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('确认'));
+    await tester.pumpAndSettle();
+    expect(api.savedSite!['baseRevision'], 0);
+    expect((api.savedSite!['draft'] as Map)['name'], '站点草稿输入');
+    expect(find.text('未保存站点修改'), findsNothing);
+    expect(find.text('有未保存修改'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('blog-tab-posts')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ShadInput>(articleTitle).controller?.text, '文章草稿输入');
+    final leave = screen.currentState!.canLeave();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('返回'));
+    expect(await leave, isFalse);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets(
     'filters blog posts and retries a list withdrawal for the same record',
     (tester) async {

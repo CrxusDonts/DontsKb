@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:dontskb_client/app/dontskb_app.dart';
 import 'package:dontskb_client/data/session.dart';
 import 'package:dontskb_client/features/captures/capture_repository.dart';
+import 'package:dontskb_client/features/captures/capture_widgets.dart';
 import 'package:dontskb_client/features/captures/captures_screen.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -95,11 +96,11 @@ void main() {
     await tester.pumpAndSettle();
     await _wait(tester, randomView.hitTestable());
     await tester.tap(randomView.hitTestable());
-    final reroll = find.ancestor(
-      of: find.text('换一批'),
-      matching: find.byWidgetPredicate(
-        (widget) => widget is TextButton && widget.onPressed != null,
-      ),
+    final reroll = find.byWidgetPredicate(
+      (widget) =>
+          widget is CaptureEditorialButton &&
+          widget.label == '换一批' &&
+          widget.onPressed != null,
     );
     await _wait(tester, reroll.hitTestable());
     await _wait(tester, find.text('验收漫步第一张'));
@@ -126,8 +127,8 @@ void main() {
     );
     await tester.enterText(quick, body);
     await tester.tap(find.byTooltip('标题、追记与图片'));
-    await tester.pumpAndSettle();
     final dialog = find.byType(AlertDialog);
+    await _wait(tester, dialog);
     Future<void> enter(String label, String value) async {
       final field = find.descendant(
         of: dialog,

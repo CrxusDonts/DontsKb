@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:dio/dio.dart' show CancelToken;
 // Shares Flutter Material types with the workspace.
@@ -9,7 +8,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:provider/provider.dart';
-import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:uuid/uuid.dart';
 
 import '../data/api_client.dart';
@@ -17,13 +15,12 @@ import '../data/asset_service.dart';
 import '../data/session.dart';
 import '../features/agent/agent_excerpt.dart';
 import '../features/documents/document_reference.dart';
-import '../ui/core/ui_core.dart';
+import '../ui/core/ui_core.dart' show KbTokensBuildContext;
 import 'drawio_dialog.dart';
 import 'editor_asset_transfers.dart';
+import 'editor_attachment_actions.dart';
 import 'editor_messages.g.dart';
-import 'file_saver.dart';
 import 'html_editor_dialog.dart';
-import 'html_runtime_preview.dart';
 import 'platform_view_helper.dart';
 
 class EditorAppearance extends InheritedWidget {
@@ -788,139 +785,20 @@ class _EditorViewState extends State<EditorView> {
     bool sourceOnly = false,
   }) async {
     final id = request['assetId'];
-    final title = request['title'];
-    final height = request['height'];
     final assets = context.read<AssetService?>();
     if (assets == null || id is! String || !_uuid.hasMatch(id)) return;
     final session = _session;
-    final authentication = context.read<SessionController?>();
-    final owner = authentication?.account;
-    bool authenticated() =>
-        authentication == null ||
-        (owner != null &&
-            identical(authentication.account, owner) &&
-            !authentication.reauthenticationRequired);
-    if (!authenticated()) return;
-    try {
-      final result = await assets.readWithLimit(id, 5 * 1024 * 1024);
-      final html = utf8.decode(result);
-      if (!mounted || session != _session || !authenticated()) return;
-      await showKbDialog<void>(
-        context: context,
-        builder: (context) {
-          final kb = context.kb;
-          final viewport = MediaQuery.sizeOf(context);
-          final targetHeight = height is int
-              ? height.clamp(280, 960).toDouble() + 56
-              : 620.0;
-          final dialog = Dialog(
-            backgroundColor: kb.surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: kb.borderRadiusDialog,
-              side: BorderSide(color: kb.line),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: (viewport.width - 48).clamp(360.0, 850.0),
-                maxHeight: (viewport.height * 0.86).clamp(320.0, targetHeight),
-              ),
-              child: Column(
-                children: [
-                  Container(
-                    height: 46,
-                    color: kb.surface,
-                    padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
-                    child: Row(
-                      children: [
-                        Icon(LucideIcons.code, size: 15, color: kb.fgMuted),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            title is String && title.isNotEmpty
-                                ? title
-                                : sourceOnly
-                                ? 'HTML 源码'
-                                : 'HTML 预览',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: kb.uiTextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
-                              color: kb.fg,
-                            ),
-                          ),
-                        ),
-                        if (sourceOnly)
-                          ShadButton.outline(
-                            size: ShadButtonSize.sm,
-                            onPressed: () {
-                              Clipboard.setData(ClipboardData(text: html));
-                              showKbToast(context, '已复制源码');
-                            },
-                            child: const Text('复制源码'),
-                          ),
-                        const SizedBox(width: 4),
-                        IconButton(
-                          onPressed: () => Navigator.pop(context),
-                          tooltip: '关闭',
-                          icon: Icon(
-                            LucideIcons.x,
-                            size: 16,
-                            color: kb.fgMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Divider(height: 1, color: kb.line),
-                  Expanded(
-                    child: sourceOnly
-                        ? SingleChildScrollView(
-                            padding: const EdgeInsets.all(18),
-                            child: SelectableText(
-                              html,
-                              style: kb.monoTextStyle(
-                                fontSize: 12,
-                                color: kb.fg,
-                              ),
-                            ),
-                          )
-                        : HtmlRuntimePreview(
-                            html: html,
-                            externalResources:
-                                request['externalResources'] == true,
-                            excludedOrigins: [assets.api.origin],
-                          ),
-                  ),
-                ],
-              ),
-            ),
-          );
-          if (authentication == null) return dialog;
-          return ListenableBuilder(
-            listenable: authentication,
-            child: dialog,
-            builder: (context, child) => authenticated()
-                ? child!
-                : AlertDialog(
-                    title: const Text('登录已结束'),
-                    actions: [
-                      ShadButton.outline(
-                        size: ShadButtonSize.sm,
-                        onPressed: () => Navigator.pop(context),
-                        child: const Text('关闭'),
-                      ),
-                    ],
-                  ),
-          );
-        },
-      );
-    } on Exception {
-      if (mounted) {
-        showKbToast(context, '无法载入 HTML 预览。', tone: KbStatusTone.danger);
-      }
-    }
+    await showEditorHtmlPreview(
+      context: context,
+      assets: assets,
+      assetId: id,
+      authentication: context.read<SessionController?>(),
+      isCurrent: () => session == _session,
+      title: request['title'],
+      height: request['height'],
+      externalResources: request['externalResources'] == true,
+      sourceOnly: sourceOnly,
+    );
   }
 
   Future<void> _authorHtml(Map<String, dynamic> message) async {
@@ -1045,24 +923,7 @@ class _EditorViewState extends State<EditorView> {
         name is! String) {
       return;
     }
-    try {
-      final suggestedName = name.split(RegExp(r'[/\\]')).last;
-      if (Platform.isAndroid) {
-        final bytes = await assets.read(id);
-        if (!mounted) return;
-        await saveUserFile(suggestedName: suggestedName, bytes: bytes);
-        return;
-      }
-      final location = await getSaveLocation(suggestedName: suggestedName);
-      if (location == null || !mounted) return;
-      final bytes = await assets.read(id);
-      await XFile.fromData(bytes, name: name).saveTo(location.path);
-    } on Exception {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('下载附件失败。')));
-      }
-    }
+    await downloadEditorAttachment(context, assets, id, name);
   }
 
   void _assetNotice(String message) {

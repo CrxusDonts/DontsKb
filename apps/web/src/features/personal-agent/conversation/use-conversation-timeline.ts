@@ -1,0 +1,117 @@
+import { useMemo } from 'react';
+import type { PendingMessage } from '../runtime/pending-messages';
+import {
+  type ConversationMessage,
+  type PersonalTask,
+  type WorkRef,
+  type WorkRefSummary,
+  workRefKey,
+} from '../runtime/task-stream';
+
+const EMPTY_MESSAGES: ConversationMessage[] = [];
+
+export function useConversationTimeline(
+  tasks: PersonalTask[],
+  messages: ConversationMessage[] = EMPTY_MESSAGES,
+  references: WorkRefSummary[] | undefined,
+  visiblePending: PendingMessage[],
+) {
+  const standaloneMessages = useMemo(() => {
+    const triggerIds = new Set(tasks.map(task => task.triggerMessageId).filter(Boolean));
+    const taskIds = new Set(tasks.map(task => task.id));
+    return messages.filter(msg => !(msg.linkedTaskId && taskIds.has(msg.linkedTaskId)) && !triggerIds.has(msg.id));
+  }, [messages, tasks]);
+  const referencesByKey = useMemo(() => {
+    const map = new Map<string, WorkRefSummary>();
+    for (const summary of references ?? []) {
+      map.set(workRefKey(summary.ref), summary);
+    }
+    for (const task of tasks) {
+      if (task.sourceRef) {
+        const key = workRefKey(task.sourceRef.ref);
+        if (!map.has(key)) map.set(key, task.sourceRef);
+      }
+      for (const output of task.workspaceOutputs ?? []) {
+        const ref: WorkRef = {
+          refType: 'output',
+          sourceTaskId: task.id,
+          outputId: output.id,
+          version: output.version ?? 1,
+          sha256: output.sha256,
+          relativePath: output.relativePath,
+        };
+        const key = workRefKey(ref);
+        if (!map.has(key)) {
+          map.set(key, {
+            ref,
+            title: output.fileName,
+            versionLabel: `v${output.version ?? 1}`,
+            status: output.role,
+            sourceTaskId: task.id,
+            goalRevision: task.goalRevision,
+            touchedAt: output.updatedAt,
+          });
+        }
+      }
+      for (const delivery of task.deliveries ?? []) {
+        if (delivery.ref) {
+          const key = workRefKey(delivery.ref);
+          if (!map.has(key)) {
+            map.set(key, {
+              ref: delivery.ref,
+              title: delivery.label,
+              versionLabel: delivery.ref.refType === 'output' ? `v${delivery.ref.version}` : null,
+              status: delivery.status,
+              sourceTaskId: task.id,
+              goalRevision: task.goalRevision,
+              touchedAt: task.updatedAt,
+            });
+          }
+        }
+      }
+    }
+    return map;
+  }, [references, tasks]);
+  const timelineEntries = useMemo(() => {
+    type Entry =
+      | { kind: 'task'; id: string; time: number; rank: number; order: number; task: PersonalTask; taskIndex: number }
+      | { kind: 'message'; id: string; time: number; rank: number; order: number; message: ConversationMessage }
+      | { kind: 'pending'; id: string; time: number; rank: number; order: number; pending: PendingMessage };
+    const entries: Entry[] = [
+      ...visiblePending.map((pending, index) => ({
+        kind: 'pending' as const,
+        id: pending.operationId,
+        time: Date.parse(pending.createdAt),
+        rank: 0,
+        order: index,
+        pending,
+      })),
+      ...tasks.map((task, index) => {
+        const parsed = Date.parse(task.createdAt);
+        return {
+          kind: 'task' as const,
+          id: task.id,
+          time: Number.isFinite(parsed) ? parsed : index,
+          rank: 1,
+          order: index,
+          task,
+          taskIndex: index,
+        };
+      }),
+      ...standaloneMessages.map((message, index) => {
+        const parsed = Date.parse(message.createdAt);
+        return {
+          kind: 'message' as const,
+          id: message.id,
+          time: Number.isFinite(parsed) ? parsed : tasks.length + index,
+          rank: message.role === 'user' ? 0 : 2,
+          order: index,
+          message,
+        };
+      }),
+    ];
+    entries.sort((a, b) => a.time - b.time || a.rank - b.rank || a.order - b.order);
+    return entries;
+  }, [tasks, standaloneMessages, visiblePending]);
+  return { timelineEntries, referencesByKey };
+}

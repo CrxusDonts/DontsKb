@@ -446,3 +446,57 @@ it('preserves explicit links, marked URLs and inline code while guarding plain a
     }),
   ]);
 });
+
+describe('GitHub alert blockquote import', () => {
+  it.each([
+    ['NOTE', 'note'],
+    ['TIP', 'tip'],
+    ['WARNING', 'warning'],
+    ['IMPORTANT', 'tip'],
+    ['CAUTION', 'warning'],
+  ] as const)('imports > [!%s] as a native callout node of kind %s', (marker, expectedKind) => {
+    const imported = fromMarkdown(`> [!${marker}]\n> First line\n>\n> - Bullet item`);
+    expect(parseEditorDocument(imported.content)).toEqual(imported.content);
+    expect(imported.content.content).toHaveLength(1);
+    const callout = imported.content.content![0]!;
+    expect(callout.type).toBe('callout');
+    expect(callout.attrs?.kind).toBe(expectedKind);
+    expect(callout.content?.map(child => child.type)).toEqual(['paragraph', 'bulletList']);
+    expect(callout.content?.[0]?.content).toEqual([{ type: 'text', text: 'First line' }]);
+    expect(extractPlainText(imported.content)).toContain('First line');
+    expect(extractPlainText(imported.content)).toContain('Bullet item');
+  });
+
+  it('supports inline body on the marker line and bold text following the marker', () => {
+    const inline = fromMarkdown('> [!TIP] Inline hint\n> Second line');
+    expect(inline.content.content?.[0]).toMatchObject({
+      type: 'callout',
+      attrs: { kind: 'tip' },
+    });
+    expect(extractPlainText(inline.content)).toContain('Inline hint');
+
+    const boldAfter = fromMarkdown('> [!NOTE]\n> **Important** detail');
+    expect(boldAfter.content.content?.[0]).toMatchObject({
+      type: 'callout',
+      attrs: { kind: 'note' },
+    });
+    expect(extractPlainText(boldAfter.content)).toBe('Important detail');
+  });
+
+  it('handles marker-only alert blockquotes without violating block+ schema', () => {
+    const imported = fromMarkdown('> [!WARNING]');
+    expect(parseEditorDocument(imported.content)).toEqual(imported.content);
+    expect(imported.content.content?.[0]).toMatchObject({
+      type: 'callout',
+      attrs: { kind: 'warning' },
+      content: [{ type: 'paragraph' }],
+    });
+  });
+
+  it('keeps [note] and normal blockquotes as blockquote nodes', () => {
+    const imported = fromMarkdown('> [note]\n>\n> Legacy label\n\n> Regular quote');
+    expect(imported.content.content?.map(node => node.type)).toEqual(['blockquote', 'blockquote']);
+    expect(extractPlainText(imported.content)).toContain('[note]');
+    expect(extractPlainText(imported.content)).toContain('Regular quote');
+  });
+});

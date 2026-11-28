@@ -1,11 +1,9 @@
 import 'dart:async';
 
-import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_selector/file_selector.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -20,7 +18,11 @@ import 'package:dontskb_client/ui/core/ui_core.dart';
 
 import 'capture_batch_bar.dart';
 import 'capture_card_tile.dart';
+import 'capture_composer_controller.dart';
 import 'capture_detail_pane.dart';
+import 'capture_detail_requests.dart';
+import 'capture_inbox_controller.dart';
+import 'capture_inbox_views.dart';
 import 'capture_markdown.dart';
 import 'capture_models.dart';
 import 'capture_quick_bar.dart';
@@ -69,30 +71,25 @@ class CapturesScreenState extends State<CapturesScreen> {
   late final AssetService assets;
   final Map<String, Future<Uint8List>> assetReads = {};
 
-  final quickText = TextEditingController();
-  final quickTagInput = TextEditingController();
-  final manualQuickTags = <String>[];
-  final dismissedQuickTags = <String>{};
-  String _quickTextValue = '';
-  final quickFocus = FocusNode();
-  final quickFiles = <CaptureDraftFile>[];
-  String? _quickConfirmation;
-  Timer? _quickConfirmTimer;
+  late final CaptureComposerController _composer;
 
-  bool get hasQuickDraft =>
-      quickText.text.trim().isNotEmpty ||
-      quickFiles.isNotEmpty ||
-      manualQuickTags.isNotEmpty ||
-      quickTagInput.text.trim().isNotEmpty;
+  TextEditingController get quickText => _composer.text;
+  TextEditingController get quickTagInput => _composer.tagInput;
+  List<CaptureDraftFile> get quickFiles => _composer.files;
+  String? get quickError => _composer.error;
+  FocusNode get quickFocus => _composer.focus;
+  bool get quickSaving => _composer.saving;
+  bool get quickReading => _composer.reading;
+  bool get hasQuickDraft => _composer.hasDraft;
 
-  final search = TextEditingController();
-  final _searchFocus = FocusNode();
-  Timer? _searchDelay;
-  (String, bool) _observedSearch = ('', false);
-  String _appliedSearch = '';
-  static const _maxSearchCodePoints = 200;
+  static final _noScopeProvider = Object();
+  Object? _currentScope() {
+    final scope = widget.authenticatedScope;
+    return scope == null ? _noScopeProvider : scope();
+  }
 
-  final tagFilter = TextEditingController();
+  late final CaptureInboxController _inbox;
+
   final entry = TextEditingController();
   final tag = TextEditingController();
   final _tagFocus = FocusNode();
@@ -114,39 +111,23 @@ class CapturesScreenState extends State<CapturesScreen> {
   bool get _hasDetailInput =>
       _titleDirty || entry.text.trim().isNotEmpty || tag.text.trim().isNotEmpty;
 
-  List<dynamic> items = [];
   Map<String, dynamic>? detail;
-  final Set<String> _selectedIds = <String>{};
-
-  String view = 'all', kind = '';
   static const _layoutKey = 'captures.masonry';
   late final _layoutPreferences =
       widget.layoutPreferences ?? SharedPreferencesAsync();
   bool _masonry = true, _layoutChanged = false;
-  Map<String, dynamic>? _nextPageQuery;
 
   String? error;
-  bool loading = false,
-      busy = false,
-      entrySaving = false,
-      quickSaving = false,
-      quickReading = false,
-      dragging = false;
-  String? quickError;
+  bool busy = false, entrySaving = false;
   bool linkReader = false;
   String? _activeImageId;
   bool _confirmingDiscard = false;
 
-  Timer? _detailPoll;
-  Timer? _listPoll;
-  String? _openingCaptureId;
-  static const _pollInterval = Duration(milliseconds: 2500);
+  late final CaptureDetailRequests _detailRequests;
 
   CaptureToastNotice? _activeToast;
   Timer? _toastTimer;
   int _toastSeq = 0;
-
-  int generation = 0, detailGeneration = 0;
 
   Future<bool> canLeave() async {
     if (quickSaving ||
@@ -218,14 +199,13 @@ class CapturesScreenState extends State<CapturesScreen> {
   }
 
   void _clearDetail() {
-    _detailPoll?.cancel();
     setState(() {
-      detailGeneration++;
+      _detailRequests.invalidate();
       detail = null;
       _activeImageId = null;
       _resetTitle('');
     });
-    _startListPolling();
+    _inbox.startPolling();
   }
 
   static bool _isComposing(TextEditingController controller) {
@@ -389,14 +369,8 @@ class CapturesScreenState extends State<CapturesScreen> {
     }
   }
 
-  String? _neighbour(int offset) {
-    final id = detail?['id'];
-    if (id == null) return null;
-    final index = items.indexWhere((row) => row['id'] == id);
-    final target = index + offset;
-    if (index < 0 || target < 0 || target >= items.length) return null;
-    return items[target]['id'] as String;
-  }
+  String? _neighbour(int offset) =>
+      _inbox.neighbour(detail?['id'] as String?, offset);
 
   KeyEventResult _captureKeys(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent ||
@@ -409,9 +383,9 @@ class CapturesScreenState extends State<CapturesScreen> {
     }
     if ([
       quickText,
-      quickTagInput,
-      search,
-      tagFilter,
+      _composer.tagInput,
+      _inbox.search,
+      _inbox.tagFilter,
       entry,
       tag,
       _title,
@@ -452,8 +426,8 @@ class CapturesScreenState extends State<CapturesScreen> {
     }
     if (key == LogicalKeyboardKey.escape &&
         current == null &&
-        _selectedIds.isNotEmpty) {
-      setState(() => _selectedIds.clear());
+        _inbox.selectedIds.isNotEmpty) {
+      _inbox.clearSelection();
       return KeyEventResult.handled;
     }
     if (current == null || busy || widget.agentOpen?.call() == true) {
@@ -644,11 +618,9 @@ class CapturesScreenState extends State<CapturesScreen> {
         _dismissToast();
       }
       setState(() {
-        items = items.where((row) => row['id'] != id).toList();
-        _selectedIds.remove(id);
+        _inbox.removeCard(id);
         if (detail?['id'] == id) {
-          _detailPoll?.cancel();
-          detailGeneration++;
+          _detailRequests.invalidate();
           detail = null;
           _resetTitle('');
           entry.clear();
@@ -666,8 +638,6 @@ class CapturesScreenState extends State<CapturesScreen> {
   void initState() {
     super.initState();
     assets = widget.assetService ?? AssetService(widget.api);
-    quickText.addListener(_quickTextChanged);
-    search.addListener(_searchChanged);
     _titleFocus.addListener(_onTitleFocus);
     _tagFocus.addListener(_onTagFocus);
     repo = CaptureRepository(
@@ -686,11 +656,42 @@ class CapturesScreenState extends State<CapturesScreen> {
         }
       },
     );
+    _detailRequests = CaptureDetailRequests(
+      repository: repo,
+      currentScope: _currentScope,
+      currentApi: () => widget.api,
+      currentDetail: () => detail,
+      isBusy: () => busy,
+    );
+    _inbox = CaptureInboxController(
+      repository: repo,
+      currentApi: () => widget.api,
+      currentScope: _currentScope,
+      detailActivity: () => (
+        openedId: detail?['id'] as String?,
+        openingId: _detailRequests.openingId,
+        busy: busy,
+      ),
+      reportError: (message) => setState(() => error = message),
+      onCardChanged: _refreshSidebarAfterCardChange,
+    )..addListener(_rebuild);
+    _composer = CaptureComposerController(
+      repository: repo,
+      assets: assets,
+      currentScope: _currentScope,
+      refreshInbox: () {
+        _refreshSidebar();
+        return load();
+      },
+      openCapture: select,
+    )..addListener(_rebuild);
     unawaited(_restoreLayout());
     _refreshSidebar();
     load();
     if (widget.initialCaptureId case final id?) select(id);
   }
+
+  void _rebuild() => setState(() {});
 
   void _refreshSidebar() {
     if (widget.sidebarHeader == null) return;
@@ -735,13 +736,12 @@ class CapturesScreenState extends State<CapturesScreen> {
       if (!mounted || widget.authenticatedScope?.call() != scope) return;
       if (detail != null) _clearDetail();
       widget.onCloseAgent?.call();
-      setState(() {
-        if (nextView != null) view = nextView;
-        if (nextKind != null) kind = nextKind;
-        if (nextTag != null) tagFilter.text = nextTag;
-        _selectedIds.clear();
-      });
-      _applySearch(refresh: true);
+      _inbox.setFilters(
+        view: nextView,
+        kind: nextKind,
+        tag: nextTag,
+        clearSelection: true,
+      );
     } finally {
       if (mounted) setState(() => _changingSidebar = false);
     }
@@ -749,20 +749,11 @@ class CapturesScreenState extends State<CapturesScreen> {
 
   @override
   void dispose() {
-    _detailPoll?.cancel();
-    _listPoll?.cancel();
+    _detailRequests.dispose();
     _sidebarRefresh?.cancel();
     _toastTimer?.cancel();
-    _quickConfirmTimer?.cancel();
-    quickText.removeListener(_quickTextChanged);
-    quickText.dispose();
-    quickTagInput.dispose();
-    quickFocus.dispose();
-    _searchDelay?.cancel();
-    search.removeListener(_searchChanged);
-    search.dispose();
-    _searchFocus.dispose();
-    tagFilter.dispose();
+    _composer.dispose();
+    _inbox.dispose();
     entry.dispose();
     tag.dispose();
     _tagFocus.removeListener(_onTagFocus);
@@ -795,101 +786,7 @@ class CapturesScreenState extends State<CapturesScreen> {
     }
   }
 
-  void _searchChanged() {
-    final current = (search.text.trim(), _isComposing(search));
-    if (current == _observedSearch) return;
-    _observedSearch = current;
-    _searchDelay?.cancel();
-    final (query, composing) = current;
-    if (composing ||
-        query == _appliedSearch ||
-        query.runes.length > _maxSearchCodePoints) {
-      return;
-    }
-    _searchDelay = Timer(const Duration(milliseconds: 220), _applySearch);
-  }
-
-  void _applySearch({bool refresh = false}) {
-    _searchDelay?.cancel();
-    final input = search.text.trim();
-    final ready =
-        !_isComposing(search) && input.runes.length <= _maxSearchCodePoints;
-    if (!refresh && (!ready || input == _appliedSearch)) return;
-    if (ready) _appliedSearch = input;
-    unawaited(load());
-  }
-
-  void _clearSearch() {
-    search.clear();
-    _applySearch();
-    _searchFocus.requestFocus();
-  }
-
-  KeyEventResult _searchKeys(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent ||
-        event.logicalKey != LogicalKeyboardKey.escape ||
-        search.text.isEmpty ||
-        _isComposing(search)) {
-      return KeyEventResult.ignored;
-    }
-    _clearSearch();
-    return KeyEventResult.handled;
-  }
-
-  Future<void> load({bool more = false}) async {
-    final next = _nextPageQuery;
-    if (more && (next == null || loading)) return;
-    final scope = widget.authenticatedScope?.call();
-    if (widget.authenticatedScope != null && scope == null) return;
-    final token = ++generation;
-    final api = widget.api;
-    bool current() =>
-        mounted &&
-        token == generation &&
-        widget.api == api &&
-        widget.authenticatedScope?.call() == scope;
-    _listPoll?.cancel();
-    final query = more
-        ? next!
-        : <String, dynamic>{
-            'view': view,
-            'limit': 24,
-            if (kind.isNotEmpty) 'kind': kind,
-            if (_appliedSearch.isNotEmpty) 'q': _appliedSearch,
-            if (tagFilter.text.trim().isNotEmpty) 'tag': tagFilter.text.trim(),
-          };
-    setState(() {
-      loading = true;
-      error = null;
-      if (!more) _nextPageQuery = null;
-    });
-    try {
-      final page = await repo.list(query);
-      if (!current()) return;
-      final nextItems = more
-          ? [...items, ...page['items'] as List]
-          : List.from(page['items'] as List);
-      final validIds = {
-        for (final row in nextItems.whereType<Map>())
-          if (row['id'] is String) row['id'] as String,
-      };
-      setState(() {
-        items = nextItems;
-        _selectedIds.removeWhere((id) => !validIds.contains(id));
-        final cursor = page['nextCursor'];
-        _nextPageQuery = query['view'] == 'random' || cursor is! String
-            ? null
-            : {...query, 'cursor': cursor};
-      });
-    } catch (e) {
-      if (current()) setState(() => error = '加载失败：$e');
-    } finally {
-      if (mounted && token == generation) {
-        setState(() => loading = false);
-        if (current()) _startListPolling();
-      }
-    }
-  }
+  Future<void> load({bool more = false}) => _inbox.load(more: more);
 
   Future<void> select(String id) async {
     if (detail?['id'] == id && (_hasDetailInput || busy)) return;
@@ -898,204 +795,66 @@ class CapturesScreenState extends State<CapturesScreen> {
         !await _allowDetailDeparture()) {
       return;
     }
-    final scope = widget.authenticatedScope?.call();
-    if (!mounted || (widget.authenticatedScope != null && scope == null)) {
-      return;
-    }
-    _detailPoll?.cancel();
-    if (detail?['id'] != id) _activeImageId = null;
-    final token = ++detailGeneration;
-    _openingCaptureId = id;
-    setState(() {
-      detail = null;
-      _resetTitle('');
-      error = null;
-    });
-    try {
-      final value = await repo.get(id);
-      if (mounted &&
-          token == detailGeneration &&
-          widget.authenticatedScope?.call() == scope) {
+    if (!mounted) return;
+    await _detailRequests.open(
+      id,
+      onOpening: () {
+        if (detail?['id'] != id) _activeImageId = null;
+        setState(() {
+          detail = null;
+          _resetTitle('');
+          error = null;
+        });
+      },
+      onOpened: (value) {
         setState(() {
           detail = value;
-          _replaceListedCard(value);
+          _inbox.replaceCard(value);
           _resetTitle(_serverTitle(value));
           linkReader = captureHasReadableSnapshot(value);
         });
         _startDetailPolling();
         if (value['trashedAt'] == null) unawaited(_loadCaptureTags());
-      }
-    } catch (e) {
-      if (mounted &&
-          token == detailGeneration &&
-          widget.authenticatedScope?.call() == scope) {
-        setState(() => error = '读取失败：$e');
-      }
-    } finally {
-      if (mounted && token == detailGeneration) {
-        _openingCaptureId = null;
-        _startListPolling();
+      },
+      onError: (failure) => setState(() => error = '读取失败：$failure'),
+      onSettled: _inbox.startPolling,
+    );
+  }
+
+  void _refreshSidebarAfterCardChange(
+    Map<String, dynamic> before,
+    Map<String, dynamic> fresh,
+  ) {
+    if (widget.sidebarHeader == null) return;
+    final tags = _captureTagNames(fresh);
+    final oldTags = _captureTagNames(before);
+    final inventoryChanged = [
+      'pinned',
+      'archived',
+      'trashedAt',
+    ].any((key) => before[key] != fresh[key]);
+    if (inventoryChanged ||
+        tags.length != oldTags.length ||
+        !tags.containsAll(oldTags)) {
+      if (!(_sidebarRefresh?.isActive ?? false)) {
+        _sidebarRefresh = Timer(
+          const Duration(milliseconds: 150),
+          _refreshSidebar,
+        );
       }
     }
   }
 
-  Iterable<Map> _pendingListCards() => items.whereType<Map>().where(
-    (card) =>
-        card['id'] is String &&
-        card['id'] != detail?['id'] &&
-        card['id'] != _openingCaptureId &&
-        captureIsPending(card),
-  );
-
-  void _startListPolling() {
-    final scope = widget.authenticatedScope?.call();
-    if ((_listPoll?.isActive ?? false) ||
-        loading ||
-        (widget.authenticatedScope != null && scope == null) ||
-        _pendingListCards().isEmpty) {
-      return;
-    }
-    final api = widget.api;
-    final token = generation;
-    final reading = <String>{};
-    _listPoll = Timer.periodic(_pollInterval, (timer) {
-      bool current() =>
-          mounted &&
-          timer.isActive &&
-          generation == token &&
-          widget.api == api &&
-          widget.authenticatedScope?.call() == scope;
-      final pending = _pendingListCards().take(5).toList();
-      if (!current() || pending.isEmpty || timer.tick > 16) {
-        timer.cancel();
-        return;
+  void _startDetailPolling() => _detailRequests.poll((before, fresh) {
+    setState(() {
+      _applyDetail(fresh);
+      if (!captureHasReadableSnapshot(before) &&
+          captureHasReadableSnapshot(fresh)) {
+        linkReader = true;
       }
-      if (busy) return;
-      for (final before in pending) {
-        final id = before['id'] as String;
-        if (!reading.add(id)) continue;
-        unawaited(() async {
-          try {
-            final fresh = await repo.get(id);
-            if (current() &&
-                !busy &&
-                fresh['id'] == id &&
-                detail?['id'] != id &&
-                _openingCaptureId != id &&
-                items.any((card) => identical(card, before))) {
-              setState(() => _replaceListedCard(fresh));
-            }
-          } catch (_) {
-            // Retry pending cards within the current polling window.
-          } finally {
-            reading.remove(id);
-          }
-        }());
-      }
+      _inbox.replaceCard(fresh);
     });
-  }
-
-  void _replaceListedCard(Map<String, dynamic> fresh) {
-    final id = fresh['id'];
-    final index = items.indexWhere((card) => card['id'] == id);
-    if (index < 0 ||
-        (fresh['revision'] as int) < (items[index]['revision'] as int)) {
-      return;
-    }
-    if (widget.sidebarHeader != null) {
-      final before = items[index] as Map<String, dynamic>;
-      final tags = _captureTagNames(fresh);
-      final oldTags = _captureTagNames(before);
-      final inventoryChanged = [
-        'pinned',
-        'archived',
-        'trashedAt',
-      ].any((key) => before[key] != fresh[key]);
-      if (inventoryChanged ||
-          tags.length != oldTags.length ||
-          !tags.containsAll(oldTags)) {
-        if (!(_sidebarRefresh?.isActive ?? false)) {
-          _sidebarRefresh = Timer(
-            const Duration(milliseconds: 150),
-            _refreshSidebar,
-          );
-        }
-      }
-    }
-    final trashed = fresh['trashedAt'] != null;
-    final archived = fresh['archived'] == true;
-    final visible = switch (view) {
-      'trashed' => trashed,
-      'archived' => !trashed && archived,
-      'pinned' => !trashed && !archived && fresh['pinned'] == true,
-      _ => !trashed && !archived,
-    };
-    if (!visible) {
-      items = [...items]..removeAt(index);
-      _selectedIds.remove(id);
-      return;
-    }
-    final summary = Map<String, dynamic>.of(fresh);
-    if (summary.remove('entries') case final List entries) {
-      summary['latestEntry'] = entries.lastOrNull;
-    }
-    if (summary['snapshot'] case final Map snapshot) {
-      summary['snapshot'] = {...snapshot}..remove('readableMarkdown');
-    }
-    items = [...items]..[index] = summary;
-  }
-
-  void _startDetailPolling() {
-    _detailPoll?.cancel();
-    final id = detail?['id'] as String?;
-    final scope = widget.authenticatedScope?.call();
-    if (id == null ||
-        !captureIsPending(detail) ||
-        (widget.authenticatedScope != null && scope == null)) {
-      return;
-    }
-    final token = detailGeneration;
-    final api = widget.api;
-    var inFlight = false;
-    _detailPoll = Timer.periodic(_pollInterval, (timer) async {
-      bool current() =>
-          mounted &&
-          timer.isActive &&
-          detailGeneration == token &&
-          widget.api == api &&
-          widget.authenticatedScope?.call() == scope;
-      final before = detail;
-      if (!current() || !captureIsPending(before) || timer.tick > 24) {
-        timer.cancel();
-        return;
-      }
-      if (busy || inFlight || before == null) return;
-      inFlight = true;
-      try {
-        final fresh = await repo.get(id);
-        if (!current() ||
-            busy ||
-            !identical(detail, before) ||
-            fresh['id'] != id ||
-            (fresh['revision'] as int) < (before['revision'] as int)) {
-          return;
-        }
-        setState(() {
-          _applyDetail(fresh);
-          if (!captureHasReadableSnapshot(before) &&
-              captureHasReadableSnapshot(fresh)) {
-            linkReader = true;
-          }
-          _replaceListedCard(fresh);
-        });
-        if (!captureIsPending(fresh)) timer.cancel();
-      } catch (_) {
-        // Background reads retry within the same polling window.
-      } finally {
-        inFlight = false;
-      }
-    });
-  }
+  });
 
   Future<void> action(
     Future<Map<String, dynamic>> Function(String) run, {
@@ -1176,10 +935,11 @@ class CapturesScreenState extends State<CapturesScreen> {
   }
 
   Future<void> _runBatchAction(CaptureCardAction selection) async {
-    if (busy || _selectedIds.isEmpty) return;
+    final selected = _inbox.selectedIds;
+    if (busy || selected.isEmpty) return;
     final targets = [
-      for (final row in items.whereType<Map>())
-        if (_selectedIds.contains(row['id'])) Map<String, dynamic>.from(row),
+      for (final row in _inbox.items.whereType<Map>())
+        if (selected.contains(row['id'])) Map<String, dynamic>.from(row),
     ];
     if (targets.isEmpty) return;
     setState(() {
@@ -1212,7 +972,7 @@ class CapturesScreenState extends State<CapturesScreen> {
         succeeded++;
       }
       if (!mounted) return;
-      setState(() => _selectedIds.clear());
+      _inbox.clearSelection();
       _refreshSidebar();
       await load();
       if (!mounted) return;
@@ -1231,9 +991,10 @@ class CapturesScreenState extends State<CapturesScreen> {
   }
 
   void _organizeSelectedWithAgent() {
-    if (_selectedIds.isEmpty || _selectedIds.length > 5) return;
-    final firstId = _selectedIds.first;
-    setState(() => _selectedIds.clear());
+    final selected = _inbox.selectedIds;
+    if (selected.isEmpty || selected.length > 5) return;
+    final firstId = selected.first;
+    _inbox.clearSelection();
     widget.onOpenAgent(firstId);
   }
 
@@ -1335,274 +1096,7 @@ class CapturesScreenState extends State<CapturesScreen> {
     );
   }
 
-  Future<void> addQuickFiles(List<XFile> files) async {
-    if (quickSaving || quickReading || files.isEmpty) return;
-    setState(() => quickReading = true);
-    try {
-      await _stageQuickFiles(files);
-    } finally {
-      if (mounted) setState(() => quickReading = false);
-    }
-  }
-
-  Future<void> _stageQuickFiles(List<XFile> files) async {
-    if (quickFiles.length + files.length > 20) {
-      if (mounted) setState(() => quickError = '最多添加 20 个附件');
-      return;
-    }
-    try {
-      final next = <CaptureDraftFile>[];
-      for (final file in files) {
-        final size = await file.length();
-        if (size <= 0 || size > 6 * 1024 * 1024) {
-          throw StateError('请选择不超过 6 MiB 的非空附件');
-        }
-        final bytes = await file.readAsBytes();
-        if (bytes.isEmpty || bytes.length > 6 * 1024 * 1024) {
-          throw StateError('请选择不超过 6 MiB 的非空附件');
-        }
-        next.add(CaptureDraftFile(file)..bytes = bytes);
-      }
-      if (mounted) {
-        setState(() {
-          quickFiles.addAll(next);
-          quickError = null;
-        });
-      }
-    } catch (e) {
-      if (mounted) setState(() => quickError = '无法读取附件：$e');
-    }
-  }
-
-  Future<void> _pasteQuick() async {
-    if (quickSaving || quickReading) return;
-    setState(() => quickReading = true);
-    try {
-      final bytes = await (widget.clipboardImage ?? readClipboardImage)();
-      if (!mounted) return;
-      if (bytes != null) {
-        await _stageQuickFiles([
-          XFile.fromData(
-            bytes,
-            name: '截图.png',
-            path: '截图.png',
-            mimeType: 'image/png',
-          ),
-        ]);
-      } else {
-        final data = await Clipboard.getData(Clipboard.kTextPlain);
-        if (!mounted || data?.text == null || !quickFocus.hasFocus) return;
-        final value = quickText.value;
-        final selection = value.selection.isValid
-            ? value.selection
-            : TextSelection.collapsed(offset: value.text.length);
-        final content = value.text.replaceRange(
-          selection.start,
-          selection.end,
-          data!.text!,
-        );
-        quickText.value = TextEditingValue(
-          text: content,
-          selection: TextSelection.collapsed(
-            offset: selection.start + data.text!.length,
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) setState(() => quickError = '无法读取剪贴板图片：$e');
-    } finally {
-      if (mounted) setState(() => quickReading = false);
-    }
-  }
-
-  Future<void> _dropQuick(DropDoneDetails details) async {
-    if (!mounted || quickSaving || quickReading) return;
-    setState(() {
-      dragging = false;
-      quickReading = true;
-    });
-    if (details.files.any((file) => file is DropItemDirectory)) {
-      if (mounted) {
-        setState(() {
-          quickError = '请拖入文件，暂不支持文件夹';
-          quickReading = false;
-        });
-      }
-      return;
-    }
-    final bookmarks = <Uint8List>[];
-    try {
-      for (final file in details.files) {
-        final bookmark = file.extraAppleBookmark;
-        if (bookmark != null && bookmark.isNotEmpty) {
-          if (!await DesktopDrop.instance.startAccessingSecurityScopedResource(
-            bookmark: bookmark,
-          )) {
-            throw StateError('无法访问拖入的文件');
-          }
-          bookmarks.add(bookmark);
-        }
-      }
-      await _stageQuickFiles(details.files);
-    } catch (e) {
-      if (mounted) setState(() => quickError = '无法读取拖入的文件：$e');
-    } finally {
-      for (final bookmark in bookmarks) {
-        try {
-          await DesktopDrop.instance.stopAccessingSecurityScopedResource(
-            bookmark: bookmark,
-          );
-        } catch (_) {
-          // Each scope must be released independently, even if another fails.
-        }
-      }
-      if (mounted) setState(() => quickReading = false);
-    }
-  }
-
-  List<String> get quickTags => mergeCaptureTags(
-    extractInlineTags(quickText.text),
-    dismissedQuickTags,
-    manualQuickTags,
-  );
-
-  void _quickTextChanged() {
-    if (quickText.text == _quickTextValue) return;
-    _quickTextValue = quickText.text;
-    if (mounted) setState(() {});
-  }
-
-  void _addQuickTag([String? explicitTag]) {
-    if (explicitTag == null && _isComposing(quickTagInput)) return;
-    final name = normalizeCaptureTag(explicitTag ?? quickTagInput.text);
-    if (name == null) {
-      setState(() => quickError = '标签不能包含空格且最多 50 个字符。');
-      return;
-    }
-    final lower = name.toLowerCase();
-    if (quickTags.length >= 20 &&
-        !quickTags.any((tag) => tag.toLowerCase() == lower)) {
-      setState(() => quickError = '每张卡片最多添加 20 个标签。');
-      return;
-    }
-    setState(() {
-      dismissedQuickTags.remove(lower);
-      if (!extractInlineTags(quickText.text)
-              .any((tag) => tag.toLowerCase() == lower) &&
-          !manualQuickTags.any((tag) => tag.toLowerCase() == lower)) {
-        manualQuickTags.add(name);
-      }
-      if (explicitTag == null) quickTagInput.clear();
-      quickError = null;
-    });
-  }
-
-  void _removeQuickTag(String value) {
-    final lower = value.toLowerCase();
-    setState(() {
-      manualQuickTags.removeWhere((tag) => tag.toLowerCase() == lower);
-      if (extractInlineTags(quickText.text)
-          .any((tag) => tag.toLowerCase() == lower)) {
-        dismissedQuickTags.add(lower);
-      }
-    });
-  }
-
-  Future<void> _submitQuick() async {
-    final input = quickText.text;
-    final tags = quickTags;
-    if (quickTagInput.text.trim().isNotEmpty) {
-      setState(() => quickError = '请先添加或清空标签输入。');
-      return;
-    }
-    if ((input.trim().isEmpty && quickFiles.isEmpty) ||
-        quickSaving ||
-        quickReading) {
-      return;
-    }
-    if (_captureLengthError(input) case final problem?) {
-      setState(() => quickError = problem);
-      return;
-    }
-    final scope = widget.authenticatedScope?.call();
-    if (widget.authenticatedScope != null && scope == null) return;
-    bool current() => mounted && widget.authenticatedScope?.call() == scope;
-    setState(() {
-      quickSaving = true;
-      quickError = null;
-    });
-    try {
-      final assetIds = await _uploadCaptureFiles(quickFiles, current);
-      if (assetIds == null) return;
-      await repo.create(rawText: input, assetIds: assetIds, tags: tags);
-      if (!current()) return;
-      _clearQuickDraft();
-      _flashQuickConfirmation('已收集到收集箱');
-      _refreshSidebar();
-      await load();
-      if (mounted) quickFocus.requestFocus();
-    } catch (e) {
-      if (current()) setState(() => quickError = '保存结果未确认，请保留内容并重试：$e');
-    } finally {
-      if (mounted) setState(() => quickSaving = false);
-    }
-  }
-
-  void _flashQuickConfirmation(String message) {
-    _quickConfirmTimer?.cancel();
-    setState(() => _quickConfirmation = message);
-    _quickConfirmTimer = Timer(const Duration(seconds: 3), () {
-      if (mounted) setState(() => _quickConfirmation = null);
-    });
-  }
-
-  static String? _captureLengthError(
-    String raw, {
-    String title = '',
-    String entry = '',
-  }) {
-    if (raw.runes.length > 20000) return '正文最多 20000 字。';
-    if (title.runes.length > 300) return '自定义标题最多 300 字。';
-    if (entry.runes.length > 10000) return '首条追记最多 10000 字。';
-    return null;
-  }
-
-  Future<List<String>?> _uploadCaptureFiles(
-    List<CaptureDraftFile> files,
-    bool Function() current,
-  ) async {
-    for (final file in files) {
-      if (!current()) return null;
-      if (file.assetId != null) continue;
-      final bytes = file.bytes ??= await file.file.readAsBytes();
-      if (!current()) return null;
-      if (bytes.isEmpty || bytes.length > 6 * 1024 * 1024) {
-        throw StateError('请选择不超过 6 MiB 的非空附件');
-      }
-      final mime = file.resolvedMimeType;
-      final uploaded = await assets.upload(
-        filename: file.file.name,
-        mimeType: mime,
-        bytes: bytes,
-        kind: mime.startsWith('image/') ? 'image' : 'attachment',
-        operationId: file.operationId,
-      );
-      if (!current()) return null;
-      file.assetId = uploaded['id'] as String;
-    }
-    return current() ? [for (final file in files) file.assetId!] : null;
-  }
-
-  void _clearQuickDraft() {
-    quickText.clear();
-    setState(() {
-      quickFiles.clear();
-      manualQuickTags.clear();
-      dismissedQuickTags.clear();
-      quickTagInput.clear();
-      quickError = null;
-    });
-  }
+  Future<void> addQuickFiles(List<XFile> files) => _composer.addFiles(files);
 
   Future<T?> _showDialog<T>({
     required BuildContext context,
@@ -1622,312 +1116,8 @@ class CapturesScreenState extends State<CapturesScreen> {
 
   Future<void> openQuickCapture() => createDialog();
 
-  Future<void> createDialog({bool fromQuick = false}) async {
-    if (!(ModalRoute.of(context)?.isCurrent ?? true) ||
-        (fromQuick &&
-            (quickSaving ||
-                quickReading ||
-                _isComposing(quickText) ||
-                _isComposing(quickTagInput)))) {
-      return;
-    }
-    final scope = widget.authenticatedScope?.call();
-    if (widget.authenticatedScope != null && scope == null) return;
-    final initialQuick = fromQuick ? quickText.text : '';
-    final text = TextEditingController(text: initialQuick),
-        url = TextEditingController(),
-        title = TextEditingController(),
-        firstEntry = TextEditingController(),
-        formTag = TextEditingController(
-          text: fromQuick ? quickTagInput.text : '',
-        );
-    final manualTags = <String>[if (fromQuick) ...manualQuickTags];
-    final dismissedTags = <String>{if (fromQuick) ...dismissedQuickTags};
-    List<String> formTags() => mergeCaptureTags(
-      extractInlineTags(text.text),
-      dismissedTags,
-      manualTags,
-    );
-    var saving = false;
-    String? problem;
-    final files = <CaptureDraftFile>[if (fromQuick) ...quickFiles];
-
-    void addFormTag(StateSetter update) {
-      if (_isComposing(formTag)) return;
-      final name = normalizeCaptureTag(formTag.text);
-      if (name == null) {
-        update(() => problem = '标签不能包含空格且最多 50 个字符。');
-        return;
-      }
-      final lower = name.toLowerCase();
-      if (formTags().length >= 20 &&
-          !formTags().any((tag) => tag.toLowerCase() == lower)) {
-        update(() => problem = '每张卡片最多添加 20 个标签。');
-        return;
-      }
-      update(() {
-        dismissedTags.remove(lower);
-        if (!extractInlineTags(text.text)
-                .any((tag) => tag.toLowerCase() == lower) &&
-            !manualTags.any((tag) => tag.toLowerCase() == lower)) {
-          manualTags.add(name);
-        }
-        formTag.clear();
-        problem = null;
-      });
-    }
-
-    await _showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, update) {
-          final kb = context.kb;
-          return AlertDialog(
-            title: Text(
-              '快速收集',
-              style: kb.uiTextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-            ),
-            scrollable: true,
-            content: SizedBox(
-              width: 520,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextField(
-                    controller: text,
-                    maxLines: 5,
-                    minLines: 3,
-                    readOnly: saving,
-                    onChanged: (_) => update(() {}),
-                    decoration: const InputDecoration(labelText: '文字'),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: url,
-                    readOnly: saving,
-                    decoration: const InputDecoration(labelText: '链接（可选）'),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: title,
-                    readOnly: saving,
-                    decoration: const InputDecoration(labelText: '自定义标题'),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: firstEntry,
-                    readOnly: saving,
-                    minLines: 2,
-                    maxLines: 4,
-                    decoration: const InputDecoration(labelText: '首条追记'),
-                  ),
-                  const SizedBox(height: 12),
-                  if (formTags().isNotEmpty) ...[
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final name in formTags())
-                          CaptureTagChip(
-                            label: name,
-                            active: true,
-                            deleteTooltip: '移除标签：$name',
-                            onDelete: saving
-                                ? null
-                                : () => update(() {
-                                    final lower = name.toLowerCase();
-                                    manualTags.removeWhere(
-                                      (tag) => tag.toLowerCase() == lower,
-                                    );
-                                    if (extractInlineTags(text.text).any(
-                                      (tag) => tag.toLowerCase() == lower,
-                                    )) {
-                                      dismissedTags.add(lower);
-                                    }
-                                  }),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: formTag,
-                          enabled: !saving,
-                          textInputAction: TextInputAction.done,
-                          decoration: const InputDecoration(
-                            labelText: '添加表单标签',
-                          ),
-                          onSubmitted: (_) => addFormTag(update),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      IconButton(
-                        onPressed: saving ? null : () => addFormTag(update),
-                        icon: const Icon(LucideIcons.plus, size: 16),
-                        tooltip: '添加表单标签',
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      for (final file in files)
-                        CaptureTagChip(
-                          label: file.file.name,
-                          prefix: '',
-                          deleteTooltip: '移除附件 ${file.file.name}',
-                          onDelete: saving
-                              ? null
-                              : () => update(() => files.remove(file)),
-                        ),
-                      TextButton.icon(
-                        onPressed: saving
-                            ? null
-                            : () async {
-                                final selected = await openFiles();
-                                if (!dialogContext.mounted) return;
-                                update(() {
-                                  final exceedsLimit =
-                                      selected.length + files.length > 20;
-                                  for (final f in selected) {
-                                    if (files.length < 20) {
-                                      files.add(CaptureDraftFile(f));
-                                    }
-                                  }
-                                  if (exceedsLimit) {
-                                    problem = '最多添加 20 个附件';
-                                  }
-                                });
-                              },
-                        icon: const Icon(LucideIcons.paperclip, size: 14),
-                        label: const Text('添加图片或文件'),
-                      ),
-                    ],
-                  ),
-                  if (problem != null) ...[
-                    const SizedBox(height: 10),
-                    CaptureInlineAlert(message: problem!),
-                  ],
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: saving ? null : () => Navigator.pop(dialogContext),
-                child: const Text('取消'),
-              ),
-              FilledButton(
-                onPressed: saving
-                    ? null
-                    : () async {
-                        if (saving ||
-                            [
-                              text,
-                              url,
-                              title,
-                              firstEntry,
-                              formTag,
-                            ].any(_isComposing)) {
-                          return;
-                        }
-                        if (formTag.text.trim().isNotEmpty) {
-                          update(() => problem = '请先添加或清空标签输入。');
-                          return;
-                        }
-                        final raw = text.text;
-                        final source = url.text.trim();
-                        final customTitle = title.text;
-                        final entryBody = firstEntry.text;
-                        final tags = formTags();
-                        if (raw.trim().isEmpty &&
-                            source.isEmpty &&
-                            files.isEmpty) {
-                          update(() => problem = '请输入文字、链接或选择文件');
-                          return;
-                        }
-                        final validation = _captureLengthError(
-                          raw,
-                          title: customTitle,
-                          entry: entryBody,
-                        );
-                        if (validation != null ||
-                            (source.isNotEmpty &&
-                                (source.length > 4096 ||
-                                    captureHttpUri(source) == null))) {
-                          update(
-                            () => problem =
-                                validation ?? '请输入有效的 HTTP 或 HTTPS 链接。',
-                          );
-                          return;
-                        }
-                        bool current() =>
-                            mounted &&
-                            dialogContext.mounted &&
-                            (ModalRoute.of(dialogContext)?.isCurrent ??
-                                false) &&
-                            widget.authenticatedScope?.call() == scope;
-                        if (!current()) return;
-                        update(() {
-                          saving = true;
-                          problem = null;
-                        });
-                        try {
-                          final assetIds = await _uploadCaptureFiles(
-                            files,
-                            current,
-                          );
-                          if (assetIds == null) return;
-                          final result = await repo.create(
-                            rawText: raw,
-                            sourceUrl: source,
-                            title: customTitle.trim(),
-                            entry: entryBody.trim(),
-                            assetIds: assetIds,
-                            tags: tags,
-                          );
-                          if (!dialogContext.mounted || !current()) return;
-                          Navigator.pop(dialogContext);
-                          if (fromQuick && quickText.text == initialQuick) {
-                            _clearQuickDraft();
-                          }
-                          _refreshSidebar();
-                          await load();
-                          final id = result['id'];
-                          if (mounted &&
-                              widget.authenticatedScope?.call() == scope &&
-                              id is String) {
-                            await select(id);
-                          }
-                        } catch (e) {
-                          if (current()) {
-                            update(() {
-                              saving = false;
-                              problem = '保存结果未确认，请重试：$e';
-                            });
-                          }
-                        }
-                      },
-                child: Text(saving ? '保存中…' : '保存'),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-    text.dispose();
-    url.dispose();
-    title.dispose();
-    firstEntry.dispose();
-    formTag.dispose();
-  }
+  Future<void> createDialog({bool fromQuick = false}) =>
+      _composer.openForm(context, fromQuick: fromQuick);
 
   Future<void> promote() async {
     final id = detail?['id'] as String?;
@@ -2094,6 +1284,7 @@ class CapturesScreenState extends State<CapturesScreen> {
     final sidebarVisible = !widget.hideSidebar && hasSidebarSlot;
     final scope = widget.authenticatedScope?.call();
     final stats = _captureCounts;
+    final selected = _inbox.selectedIds;
     final enabled =
         !_changingSidebar &&
         !busy &&
@@ -2113,11 +1304,11 @@ class CapturesScreenState extends State<CapturesScreen> {
               duration: KbMotion.overlayOf(context),
               switchInCurve: KbMotion.curve,
               switchOutCurve: KbMotion.curve,
-              child: _selectedIds.isEmpty
+              child: selected.isEmpty
                   ? const SizedBox.shrink()
                   : CaptureBatchBar(
-                      selectedCount: _selectedIds.length,
-                      trashedView: view == 'trashed',
+                      selectedCount: selected.length,
+                      trashedView: _inbox.view == 'trashed',
                       busy: busy,
                       onOrganizeWithAgent: _organizeSelectedWithAgent,
                       onArchiveSelected: () =>
@@ -2126,7 +1317,7 @@ class CapturesScreenState extends State<CapturesScreen> {
                           _runBatchAction(CaptureCardAction.trash),
                       onRestoreSelected: () =>
                           _runBatchAction(CaptureCardAction.restore),
-                      onClear: () => setState(() => _selectedIds.clear()),
+                      onClear: _inbox.clearSelection,
                     ),
             ),
           ),
@@ -2155,9 +1346,9 @@ class CapturesScreenState extends State<CapturesScreen> {
                 widget.sidebarHeader!,
                 Expanded(
                   child: CaptureSidebar(
-                    view: view,
-                    kind: kind,
-                    tag: tagFilter.text,
+                    view: _inbox.view,
+                    kind: _inbox.kind,
+                    tag: _inbox.tagFilter.text,
                     counts: stats != null && stats.$1 == scope
                         ? stats.$2
                         : const {},
@@ -2206,29 +1397,28 @@ class CapturesScreenState extends State<CapturesScreen> {
               constraints: BoxConstraints(maxWidth: _masonry ? 1080.0 : 760.0),
               child: CaptureQuickBar(
                 textController: quickText,
-                tagController: quickTagInput,
+                tagController: _composer.tagInput,
                 focusNode: quickFocus,
-                files: quickFiles,
-                tags: quickTags,
+                files: _composer.files,
+                tags: _composer.tags,
                 availableTags: _scopedTags,
                 saving: quickSaving,
                 reading: quickReading,
-                dragging: dragging,
+                dragging: _composer.dragging,
                 dropEnabled: ModalRoute.of(context)?.isCurrent ?? true,
-                error: quickError,
-                confirmationMessage: _quickConfirmation,
-                onDragChanged: (active) => setState(() => dragging = active),
-                onDropDone: _dropQuick,
-                onPaste: _pasteQuick,
-                onSubmit: _submitQuick,
-                onPickFiles: () async {
-                  final selected = await openFiles();
-                  if (mounted) await addQuickFiles(selected);
-                },
-                onRemoveFile: (file) => setState(() => quickFiles.remove(file)),
-                onAddTag: _addQuickTag,
-                onPickTag: (name) => _addQuickTag(name),
-                onRemoveTag: _removeQuickTag,
+                error: _composer.error,
+                confirmationMessage: _composer.confirmation,
+                onDragChanged: _composer.setDragging,
+                onDropDone: _composer.drop,
+                onPaste: () => _composer.paste(
+                  widget.clipboardImage ?? readClipboardImage,
+                ),
+                onSubmit: _composer.submit,
+                onPickFiles: _composer.pickFiles,
+                onRemoveFile: _composer.removeFile,
+                onAddTag: _composer.addTag,
+                onPickTag: _composer.addTag,
+                onRemoveTag: _composer.removeTag,
                 onExpandFullForm: () => createDialog(fromQuick: true),
               ),
             ),
@@ -2243,7 +1433,15 @@ class CapturesScreenState extends State<CapturesScreen> {
               onDismiss: () => setState(() => error = null),
             ),
           ),
-        Expanded(child: _captureList()),
+        Expanded(
+          child: CaptureInboxList(
+            controller: _inbox,
+            masonry: _masonry,
+            reserveBottomSpace:
+                _inbox.selectedIds.isNotEmpty || _activeToast != null,
+            buildCard: _buildCaptureCard,
+          ),
+        ),
       ],
     );
 
@@ -2279,11 +1477,14 @@ class CapturesScreenState extends State<CapturesScreen> {
   }
 
   Widget _topbar(BuildContext context) {
+    final view = _inbox.view;
+    final kind = _inbox.kind;
     final kb = context.kb;
     final viewTitle = captureViewTitle(view);
     final activeFilterLabels = [
       if (kind.isNotEmpty) captureKindLabel(kind),
-      if (tagFilter.text.trim().isNotEmpty) '#${tagFilter.text.trim()}',
+      if (_inbox.tagFilter.text.trim().isNotEmpty)
+        '#${_inbox.tagFilter.text.trim()}',
     ];
 
     return WindowDragArea(
@@ -2329,21 +1530,18 @@ class CapturesScreenState extends State<CapturesScreen> {
                     label: '换一批',
                     icon: LucideIcons.shuffle,
                     compact: true,
-                    onPressed: loading
+                    onPressed: _inbox.loading
                         ? null
-                        : () => _applySearch(refresh: true),
+                        : () => _inbox.applySearch(refresh: true),
                   )
                 else if (!compact)
                   CaptureEditorialButton(
                     label: '随便看看',
                     icon: LucideIcons.shuffle,
                     compact: true,
-                    onPressed: loading
+                    onPressed: _inbox.loading
                         ? null
-                        : () {
-                            setState(() => view = 'random');
-                            _applySearch(refresh: true);
-                          },
+                        : () => _inbox.setFilters(view: 'random'),
                   ),
                 const SizedBox(width: 8),
                 CaptureSegmentedControl<bool>(
@@ -2367,12 +1565,12 @@ class CapturesScreenState extends State<CapturesScreen> {
                 IconButton(
                   onPressed: () {
                     _refreshSidebar();
-                    _applySearch(refresh: true);
+                    _inbox.applySearch(refresh: true);
                   },
                   icon: Icon(
                     LucideIcons.refreshCw,
                     size: 15,
-                    color: loading ? kb.primary : kb.fgMuted,
+                    color: _inbox.loading ? kb.primary : kb.fgMuted,
                   ),
                   tooltip: '刷新',
                   visualDensity: VisualDensity.compact,
@@ -2411,7 +1609,7 @@ class CapturesScreenState extends State<CapturesScreen> {
             _dropdownPill(
               context,
               child: DropdownButton<String>(
-                value: view,
+                value: _inbox.view,
                 isDense: true,
                 style: kb.uiTextStyle(fontSize: 12.5, color: kb.fg),
                 dropdownColor: kb.surface,
@@ -2424,11 +1622,7 @@ class CapturesScreenState extends State<CapturesScreen> {
                 ],
                 onChanged: (v) {
                   if (v != null) {
-                    setState(() {
-                      view = v;
-                      _selectedIds.clear();
-                    });
-                    _applySearch(refresh: true);
+                    _inbox.setFilters(view: v, clearSelection: true);
                   }
                 },
               ),
@@ -2437,7 +1631,7 @@ class CapturesScreenState extends State<CapturesScreen> {
             _dropdownPill(
               context,
               child: DropdownButton<String>(
-                value: kind,
+                value: _inbox.kind,
                 isDense: true,
                 style: kb.uiTextStyle(fontSize: 12.5, color: kb.fg),
                 dropdownColor: kb.surface,
@@ -2448,19 +1642,16 @@ class CapturesScreenState extends State<CapturesScreen> {
                   DropdownMenuItem(value: 'quote', child: Text('引用')),
                   DropdownMenuItem(value: 'image', child: Text('图片')),
                 ],
-                onChanged: (v) {
-                  setState(() => kind = v ?? '');
-                  _applySearch(refresh: true);
-                },
+                onChanged: (v) => _inbox.setFilters(kind: v ?? ''),
               ),
             ),
-          _searchField(),
+          CaptureInboxSearchField(controller: _inbox),
           if (!sidebar)
             SizedBox(
               width: 136,
               child: TextField(
-                controller: tagFilter,
-                onSubmitted: (_) => _applySearch(refresh: true),
+                controller: _inbox.tagFilter,
+                onSubmitted: (_) => _inbox.applySearch(refresh: true),
                 style: kb.uiTextStyle(fontSize: 12.5),
                 decoration: InputDecoration(
                   labelText: '标签',
@@ -2476,7 +1667,7 @@ class CapturesScreenState extends State<CapturesScreen> {
             ),
           if (!sidebar)
             IconButton(
-              onPressed: () => _applySearch(refresh: true),
+              onPressed: () => _inbox.applySearch(refresh: true),
               icon: Icon(LucideIcons.search, size: 15, color: kb.fgMuted),
               tooltip: '应用筛选',
               visualDensity: VisualDensity.compact,
@@ -2503,204 +1694,23 @@ class CapturesScreenState extends State<CapturesScreen> {
     );
   }
 
-  Widget _searchField() {
-    final kb = context.kb;
-    return SizedBox(
-      width: 224,
-      child: Focus(
-        canRequestFocus: false,
-        onKeyEvent: _searchKeys,
-        child: ValueListenableBuilder<TextEditingValue>(
-          valueListenable: search,
-          builder: (context, value, _) => TextField(
-            controller: search,
-            focusNode: _searchFocus,
-            textInputAction: TextInputAction.search,
-            onSubmitted: (_) => _applySearch(),
-            style: kb.uiTextStyle(fontSize: 12.5),
-            decoration: InputDecoration(
-              labelText: '搜索',
-              isDense: true,
-              filled: true,
-              fillColor: kb.surface,
-              prefixIcon: Icon(LucideIcons.search, size: 14, color: kb.fgFaint),
-              prefixIconConstraints: const BoxConstraints(
-                minWidth: 32,
-                minHeight: 28,
-              ),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: 7,
-              ),
-              errorText: !value.composing.isValid || value.composing.isCollapsed
-                  ? (value.text.trim().runes.length > _maxSearchCodePoints
-                        ? '搜索最多 200 字。'
-                        : null)
-                  : null,
-              suffixIcon: value.text.isEmpty
-                  ? null
-                  : IconButton(
-                      icon: Icon(LucideIcons.x, size: 14, color: kb.fgMuted),
-                      tooltip: '清空搜索',
-                      onPressed: _clearSearch,
-                      visualDensity: VisualDensity.compact,
-                      constraints: const BoxConstraints(
-                        minWidth: 26,
-                        minHeight: 26,
-                      ),
-                      padding: EdgeInsets.zero,
-                    ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _captureList() => LayoutBuilder(
-    key: const ValueKey('capture-list'),
-    builder: (context, constraints) {
-      final width = (constraints.maxWidth - 32)
-          .clamp(0.0, _masonry ? 1080.0 : 760.0)
-          .toDouble();
-      final inset = (constraints.maxWidth - width) / 2;
-      return CustomScrollView(
-        key: const PageStorageKey('capture-card-scroll'),
-        slivers: [
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(
-              inset,
-              12,
-              inset,
-              _selectedIds.isNotEmpty || _activeToast != null ? 84 : 28,
-            ),
-            sliver: _captureCards(width),
-          ),
-          if (_nextPageQuery != null)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 24),
-                child: Center(
-                  child: CaptureEditorialButton(
-                    label: loading ? '加载中…' : '加载更多',
-                    busy: loading,
-                    onPressed: loading ? null : () => load(more: true),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      );
-    },
-  );
-
-  Widget _captureCards(double width) {
-    final kb = context.kb;
-    if (items.isEmpty) {
-      if (loading) {
-        return SliverToBoxAdapter(
-          child: CaptureLoadingSkeleton(masonry: _masonry, width: width),
-        );
-      }
-      final filtered =
-          _appliedSearch.isNotEmpty ||
-          kind.isNotEmpty ||
-          tagFilter.text.trim().isNotEmpty;
-      return SliverToBoxAdapter(
-        child: KbEmptyState(
-          icon: filtered
-              ? LucideIcons.search
-              : view == 'random'
-              ? LucideIcons.shuffle
-              : LucideIcons.inbox,
-          title: filtered
-              ? '没有匹配的收藏'
-              : view == 'random'
-              ? '暂无可供漫步的收藏'
-              : '这里还没有收集',
-          description: filtered ? '试试其他关键词、类型或标签。' : '记录文字、链接或文件，稍后再整理',
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 64),
-        ),
-      );
-    }
-
-    Widget buildCard(Map<String, dynamic> card) {
-      final id = card['id'] as String;
-      return CaptureCardTile(
-        item: card,
-        opened: detail?['id'] == id,
-        multiSelected: _selectedIds.contains(id),
-        selectionMode: _selectedIds.isNotEmpty,
-        busy: busy,
-        loadAsset: _readAsset,
-        onTap: () => select(id),
-        onToggleSelect: () => setState(() {
-          if (!_selectedIds.remove(id)) {
-            _selectedIds.add(id);
-          }
-        }),
-        onAction: (action) => _runCardAction(card, action),
-        onOpenLink: _openCaptureLink,
-        onOpenDocument: widget.onOpenDocument,
-        onFilterTag: (name) {
-          tagFilter.text =
-              tagFilter.text.trim().toLowerCase() == name.toLowerCase()
-              ? ''
-              : name;
-          _applySearch(refresh: true);
-        },
-        onRemoveTag: (name) => _removeCaptureTag(id, name),
-      );
-    }
-
-    if (_masonry) {
-      return SliverMasonryGrid.count(
-        crossAxisCount: width >= 840 ? 3 : (width >= 540 ? 2 : 1),
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 2,
-        childCount: items.length,
-        itemBuilder: (context, index) =>
-            buildCard(Map<String, dynamic>.from(items[index] as Map)),
-      );
-    }
-
-    final now = DateTime.now();
-    final rows = <(String?, Map<String, dynamic>)>[];
-    String? previous;
-    for (final item in items) {
-      final card = Map<String, dynamic>.from(item as Map);
-      final label = captureTimeGroup('${card['createdAt'] ?? ''}', now);
-      rows.add((label == previous ? null : label, card));
-      previous = label;
-    }
-
-    return SliverList.builder(
-      itemCount: rows.length,
-      itemBuilder: (context, index) {
-        final (label, card) = rows[index];
-        final tile = buildCard(card);
-        if (label == null) return tile;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(2, 12, 2, 8),
-              child: Semantics(
-                header: true,
-                child: Text(
-                  label,
-                  style: kb.uiTextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: kb.fgFaint,
-                  ),
-                ),
-              ),
-            ),
-            tile,
-          ],
-        );
-      },
+  Widget _buildCaptureCard(Map<String, dynamic> card) {
+    final id = card['id'] as String;
+    final selected = _inbox.selectedIds;
+    return CaptureCardTile(
+      item: card,
+      opened: detail?['id'] == id,
+      multiSelected: selected.contains(id),
+      selectionMode: selected.isNotEmpty,
+      busy: busy,
+      loadAsset: _readAsset,
+      onTap: () => select(id),
+      onToggleSelect: () => _inbox.toggleSelection(id),
+      onAction: (action) => _runCardAction(card, action),
+      onOpenLink: _openCaptureLink,
+      onOpenDocument: widget.onOpenDocument,
+      onFilterTag: _inbox.toggleTagFilter,
+      onRemoveTag: (name) => _removeCaptureTag(id, name),
     );
   }
 

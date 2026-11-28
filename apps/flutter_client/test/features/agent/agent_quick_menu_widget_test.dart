@@ -645,6 +645,45 @@ class LiveExecutionApi extends OutputActionApi {
   }
 }
 
+class _DelayedProposalApi extends QuickApi {
+  _DelayedProposalApi() : super(two: true);
+
+  final detail = Completer<Object?>();
+  int detailReads = 0;
+
+  @override
+  Future<Object?> get(
+    String path, {
+    Map<String, dynamic>? query,
+    CancelToken? cancelToken,
+  }) async {
+    if (path.endsWith('/proposals/late-review')) {
+      detailReads++;
+      return detail.future;
+    }
+    final result = await super.get(
+      path,
+      query: query,
+      cancelToken: cancelToken,
+    );
+    if (!path.endsWith('/conversations')) return result;
+    return [
+      for (final conversation in result as List<Map<String, dynamic>>)
+        {
+          ...conversation,
+          if (conversation['id'] == 'c')
+            'attention': [
+              {
+                'kind': 'approval',
+                'taskId': 'late-task',
+                'proposalId': 'late-review',
+              },
+            ],
+        },
+    ];
+  }
+}
+
 class WorkspaceReviewApi extends OutputActionApi {
   WorkspaceReviewApi({
     this.reviewStatus = 'pending',
@@ -1515,6 +1554,29 @@ void main() {
       await tester.pump(const Duration(seconds: 31));
     },
   );
+
+  testWidgets('a failed proposal read stays in its original conversation', (
+    tester,
+  ) async {
+    final api = _DelayedProposalApi();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: AgentScreen(api: api)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('待确认'));
+    await tester.pumpAndSettle();
+    expect(api.detailReads, 1);
+    await tapLabel(tester, '第二会话');
+    api.detail.completeError(const ApiException(message: '请求失败'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('无法加载提案'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await api.events.close();
+    await tester.pump(const Duration(seconds: 31));
+  });
 
   testWidgets(
     'document proposals open and keep their receipt inside the task workspace',

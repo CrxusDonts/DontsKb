@@ -75,3 +75,13 @@ HTML 原有 `height` 仍表示自动布局中的预览高度（280–960，默�
 ## 未命名页面的导航摘要
 
 公开页面树与导航列表可返回 `previewText`，它是现有持久化正文文本投影的有界前缀（最多 512 字符），按文档和工作区匹配，仅用于未命名页面的显示标签。Web 优先使用已有正文缓存中的首个非空文本块，否则从摘要首个非空行提取首句并将显示长度限制为 40 码点；无投影或正文为空时仍显示“未命名页面”。树、最近访问、收藏与父路径均复用列表摘要，不为每个页面额外请求完整正文。正式 `title`、树排序、正文 JSON 与历史不受显示标签影响。
+
+## 受控可视化块与 GitHub 提示块导入
+
+在不升级 Tiptap 正文 schema 版本或数据库表结构的前提下，复用 `codeBlock`（`language` 为 `dontskb-chart` / `dontskb-metrics` / `dontskb-timeline` / `dontskb-tabs`）承载 v1 严格 JSON 可视化负载：
+- `dontskb-chart`：`type` 为 `bar` / `horizontal-bar` / `line` / `pie`，可选 `title` / `subtitle` / `unit`，支持单系列 `data`（1–24 项）或多系列 `categories` + `series`（1–6 组，仅 `bar`/`line`）。
+- `dontskb-metrics`：可选 `title` / `subtitle` / `columns`（2/3/4）及 `items`（1–12 项，含 `label`、`value`、可选 `delta` / `trend` / `note`）。
+- `dontskb-timeline`：可选 `title` / `subtitle` 及 `items`（1–20 项，含 `title`、可选 `time` / `summary` / `tag` / `status`）。
+- `dontskb-tabs`：可选 `title` 及 `tabs`（1–8 项，含 `label`、可选 `summary` / `items` / `body`）。
+
+Web 编辑器/只读正文、个人助手对话及公开博客（`backend/blog/frontend/src/lib/rich-blocks.ts`）均采用受控纯 React/DOM/SVG 渲染，不执行任意 HTML 或脚本；JSON 无效时保留可读源码与格式提示。Markdown 导入（Java `NativeMarkdownImport` 与 `@dontskb/editor`）同时识别块引用首段的 GitHub Alert 语法 `> [!NOTE]`、`> [!TIP]`、`> [!WARNING]`（以及 `[!IMPORTANT]` → `tip`、`[!CAUTION]` → `warning`）并转换为原生 `callout` 节点，普通引用保持不变；公开博客样式同步兼容 `aside[data-kind]`。

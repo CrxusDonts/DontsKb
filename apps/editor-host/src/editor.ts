@@ -18,6 +18,7 @@ import { EDITOR_AI_INTENTS, type EditorAiIntent } from '../../web/src/features/e
 import { isImeComposing } from '../../web/src/ui/ime';
 import { AgentAnswerBridge, type AgentInsertMode } from './agent-answer';
 import { createNativeAssets } from './asset-node-view';
+import { createAssetPreview } from './asset-preview';
 import { bindBlockToolbar } from './block-toolbar';
 import { NativeCodeBlock } from './code-block';
 import { DiagramBridge } from './diagram-block';
@@ -97,9 +98,8 @@ let baselineTitle = '';
 let lastPublishedDoc: ProseMirrorNode | undefined;
 let hasPublishedEdit = false;
 let lastEmittedTitle = '';
-let assetRequest = 0;
 const TITLE_LINE_BREAKS = /[\r\n]+/g;
-const assetReceivers = new Map<number, (bytes?: string) => void>();
+const assetPreview = createAssetPreview(emit);
 const agentAnswer = new AgentAnswerBridge();
 const htmlBridge = new HtmlEmbedBridge(emit, () => isComposing);
 const NativeHtml = htmlBridge.nodeExtension();
@@ -685,71 +685,9 @@ window.addEventListener(
   true,
 );
 
-function assetImage(dom: HTMLElement, assetId: string, mime: string, alt: string | (() => string)): () => void {
-  if (!assetId || !['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif'].includes(mime)) return () => {};
-  let active = true;
-  let pending: number | undefined;
+const nativeAssets = createNativeAssets(assetPreview.renderImage, emit, imagePaste);
 
-  function showFailure(message: string) {
-    if (!active || !dom.isConnected) return;
-    const feedback = document.createElement('div');
-    feedback.className = 'native-asset-preview-status';
-    feedback.setAttribute('role', 'alert');
-    const text = document.createElement('span');
-    text.textContent = message;
-    const retry = document.createElement('button');
-    retry.type = 'button';
-    retry.textContent = '重试';
-    retry.setAttribute('aria-label', '重试加载图片');
-    retry.addEventListener('click', load, { once: true });
-    feedback.append(text, retry);
-    dom.replaceChildren(feedback);
-  }
-
-  function load() {
-    const requestId = ++assetRequest;
-    pending = requestId;
-    const status = document.createElement('span');
-    status.className = 'native-asset-preview-status';
-    status.setAttribute('role', 'status');
-    status.textContent = '正在加载图片…';
-    dom.replaceChildren(status);
-    assetReceivers.set(requestId, bytes => {
-      pending = undefined;
-      if (!active || !dom.isConnected) return;
-      if (!bytes) {
-        showFailure('图片暂时无法加载。');
-        return;
-      }
-      const image = document.createElement('img');
-      image.addEventListener(
-        'load',
-        () => {
-          if (!active || !dom.isConnected) return;
-          image.alt = typeof alt === 'function' ? alt() : alt;
-          dom.replaceChildren(image);
-        },
-        { once: true },
-      );
-      image.addEventListener('error', () => showFailure('图片无法解码。'), { once: true });
-      image.src = `data:${mime};base64,${bytes}`;
-    });
-    // The first load can start before the node view has been attached.
-    queueMicrotask(() => {
-      if (assetReceivers.has(requestId)) emit('assetRead', { assetId, requestId });
-    });
-  }
-
-  load();
-  return () => {
-    active = false;
-    if (pending !== undefined) assetReceivers.delete(pending);
-  };
-}
-
-const nativeAssets = createNativeAssets(assetImage, emit, imagePaste);
-
-const diagramBridge = new DiagramBridge(emit, assetImage);
+const diagramBridge = new DiagramBridge(emit, assetPreview.renderImage);
 const NativeDiagram = diagramBridge.extension();
 
 format?.addEventListener('mousedown', event => event.preventDefault());
@@ -845,7 +783,7 @@ window.dontskbReceive = message => {
       imagePaste.reset();
       agentAnswer.reset();
       closeMenu();
-      assetReceivers.clear();
+      assetPreview.reset();
       const openedSession = message.session;
       session = openedSession;
       imagePaste.setScope(message.workspaceId, message.origin);
@@ -1074,8 +1012,7 @@ window.dontskbReceive = message => {
     return;
   }
   if (message.type === 'asset' && typeof message.requestId === 'number') {
-    assetReceivers.get(message.requestId)?.(message.bytes);
-    assetReceivers.delete(message.requestId);
+    assetPreview.receive(message.requestId, message.bytes);
     return;
   }
   if (message.type === 'snapshot') {

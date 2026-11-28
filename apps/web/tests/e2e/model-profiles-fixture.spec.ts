@@ -102,7 +102,8 @@ test('can send and compose the next draft before the model switch is acknowledge
   const input = page.getByRole('textbox', { name: '给 Agent 发送消息' });
   await input.fill('切模型时发送的问题');
   await page.getByRole('button', { name: '发送', exact: true }).click();
-  const echo = page.getByText('切模型时发送的问题', { exact: true });
+  const log = page.getByRole('log', { name: 'Agent 对话' });
+  const echo = log.getByRole('paragraph').and(log.getByText('切模型时发送的问题', { exact: true }));
   await expect(echo).toHaveCount(1);
   await input.fill('下一条草稿');
   await expect(page.getByLabel('消息请求次数')).toHaveText('0');

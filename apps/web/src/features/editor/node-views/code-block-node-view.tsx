@@ -18,6 +18,7 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isImeComposing } from '../../../ui/ime';
 import { ImagePresentationFrame } from '../../assets/image-controls';
+import { isDontskbRichBlockLanguage, RichBlockView, richBlockKindLabel } from '../../rich-blocks';
 import { useEditorEditable } from '../editability-context';
 import { BlockOptionsMenu } from '../menus/block-options-menu';
 import { MermaidPreview } from './mermaid-preview';
@@ -43,8 +44,11 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
   const language = normalizeSyntaxLanguage(node.attrs.language);
   const knownLanguage = syntaxLanguages.some(item => item.value === language);
   const isMermaid = language.toLowerCase() === 'mermaid';
+  const isRichBlock = isDontskbRichBlockLanguage(language);
+  const isVisualBlock = isMermaid || isRichBlock;
+  const visualKindLabel = isMermaid ? 'Mermaid' : isRichBlock ? richBlockKindLabel(language) : '代码块';
   const [view, setView] = useState<'source' | 'diagram'>(() => (node.textContent.trim() ? 'diagram' : 'source'));
-  const showDiagram = isMermaid && view === 'diagram';
+  const showDiagram = isVisualBlock && view === 'diagram';
   const [svgUrl, setSvgUrl] = useState<string | null>(null);
   const [sourceDrawer, setSourceDrawer] = useState(false);
   const focusSource = useRef(false);
@@ -73,7 +77,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
         selection.from < position + node.nodeSize
       ) {
         setCollapsed(false);
-        if (isMermaid && !sourceDrawer) setView('source');
+        if (isVisualBlock && !sourceDrawer) setView('source');
       }
     };
     editor.on('selectionUpdate', revealSelection);
@@ -82,7 +86,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
       editor.off('selectionUpdate', revealSelection);
       editor.off('focus', revealSelection);
     };
-  }, [editor, getPos, isMermaid, node.nodeSize, sourceDrawer]);
+  }, [editor, getPos, isVisualBlock, node.nodeSize, sourceDrawer]);
 
   const changeView = (next: 'source' | 'diagram') => {
     focusSource.current = next === 'source';
@@ -133,7 +137,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
     >
       <ImagePresentationFrame
         gestureKey={`${node.attrs.blockId}:${language}`}
-        label={isMermaid ? 'Mermaid' : '代码块'}
+        label={visualKindLabel}
         width={node.attrs.widthPercent ?? 100}
         alignment={node.attrs.alignment ?? 'left'}
         height={node.attrs.blockHeight}
@@ -156,14 +160,14 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
         }}
       >
         <div
-          className={`code-block overflow-hidden rounded-kb-card border border-solid ${isMermaid ? 'mermaid-block border-kb-line bg-kb-surface text-kb-fg' : 'border-kb-line-strong bg-kb-code-bg text-kb-code-fg'}`}
+          className={`code-block overflow-hidden rounded-kb-card border border-solid ${isVisualBlock ? 'mermaid-block border-kb-line bg-kb-surface text-kb-fg' : 'border-kb-line-strong bg-kb-code-bg text-kb-code-fg'}`}
           data-collapsed={isCollapsed}
           data-wrap={wrap}
           data-language={language || undefined}
         >
           <div
             className={`code-block-toolbar flex min-w-0 items-center justify-end gap-1 border-b px-2.5 py-1.5 font-kb-ui text-[12px] [&_button]:h-7 [&_button]:rounded-kb-menu-item [&_button]:text-[12px] ${
-              isMermaid
+              isVisualBlock
                 ? 'border-kb-line bg-kb-sidebar text-kb-fg-muted'
                 : 'border-kb-line-strong/40 bg-kb-code-head text-kb-code-muted'
             }`}
@@ -174,9 +178,16 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                 <span className="sr-only">代码语言</span>
                 <Select
                   value={language || plainTextOption}
-                  onValueChange={language =>
-                    updateAttributes({ language: language === plainTextOption ? null : language })
-                  }
+                  onValueChange={nextLanguage => {
+                    const resolved = nextLanguage === plainTextOption ? null : nextLanguage;
+                    const normalizedNext = normalizeSyntaxLanguage(resolved);
+                    const nextIsVisual = normalizedNext === 'mermaid' || isDontskbRichBlockLanguage(normalizedNext);
+                    updateAttributes({ language: resolved });
+                    const position = getPos();
+                    if (nextIsVisual && view === 'diagram' && editor.isEditable && typeof position === 'number') {
+                      editor.commands.setNodeSelection(position);
+                    }
+                  }}
                 >
                   <SelectTrigger
                     size="sm"
@@ -188,7 +199,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                     }}
                     aria-label="代码语言"
                     className={`ml-auto h-7 max-w-full border-transparent bg-transparent px-2 text-[12px] font-kb-mono ${
-                      isMermaid ? 'text-kb-fg hover:bg-kb-hover' : 'text-kb-code-fg hover:bg-kb-float-fg/10'
+                      isVisualBlock ? 'text-kb-fg hover:bg-kb-hover' : 'text-kb-code-fg hover:bg-kb-float-fg/10'
                     }`}
                   >
                     <SelectValue />
@@ -203,12 +214,12 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                   </SelectContent>
                 </Select>
               </label>
-            ) : !isMermaid ? (
+            ) : !isVisualBlock ? (
               <span className="code-block-language ml-auto font-kb-mono font-medium text-kb-code-fg">
                 {syntaxLanguageLabel(language)}
               </span>
             ) : null}
-            {isMermaid ? (
+            {isVisualBlock ? (
               <div
                 className="code-block-view-switch"
                 onKeyDownCapture={event => {
@@ -219,13 +230,20 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                 }}
               >
                 <Segmented
-                  aria-label="Mermaid 显示方式"
+                  aria-label={isMermaid ? 'Mermaid 显示方式' : `${visualKindLabel}显示方式`}
                   size="sm"
                   value={showDiagram ? 'diagram' : 'source'}
-                  options={[
-                    { value: 'diagram', label: '查看图表' },
-                    { value: 'source', label: '查看源码' },
-                  ]}
+                  options={
+                    isMermaid
+                      ? [
+                          { value: 'diagram', label: '查看图表' },
+                          { value: 'source', label: '查看源码' },
+                        ]
+                      : [
+                          { value: 'diagram', label: '视图' },
+                          { value: 'source', label: '源码' },
+                        ]
+                  }
                   onValueChange={changeView}
                 />
               </div>
@@ -250,7 +268,9 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                 <DownloadSimpleIcon size={15} aria-hidden="true" />
               </Button>
             ) : null}
-            <BlockOptionsMenu label={isMermaid ? 'Mermaid 更多操作' : '代码块更多操作'}>
+            <BlockOptionsMenu
+              label={isMermaid ? 'Mermaid 更多操作' : isRichBlock ? `${visualKindLabel}更多操作` : '代码块更多操作'}
+            >
               {isMermaid ? (
                 <MenuItem
                   disabled={!svgUrl}
@@ -270,10 +290,16 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                 <CopyIcon size={16} aria-hidden="true" />
                 复制代码
               </MenuItem>
-              {isMermaid ? (
+              {isVisualBlock ? (
                 <MenuItem onSelect={() => changeView(showDiagram ? 'source' : 'diagram')}>
                   {showDiagram ? <CodeIcon size={16} aria-hidden="true" /> : <GraphIcon size={16} aria-hidden="true" />}
-                  {showDiagram ? '查看 Mermaid 源码' : '查看 Mermaid 图表'}
+                  {isMermaid
+                    ? showDiagram
+                      ? '查看 Mermaid 源码'
+                      : '查看 Mermaid 图表'
+                    : showDiagram
+                      ? '查看源码'
+                      : '查看视图'}
                 </MenuItem>
               ) : (
                 <MenuItem aria-pressed={wrap} onSelect={() => setWrap(value => !value)}>
@@ -281,7 +307,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                   {wrap ? '关闭自动换行' : '开启自动换行'}
                 </MenuItem>
               )}
-              {isMermaid && showDiagram ? (
+              {isVisualBlock && showDiagram ? (
                 <MenuItem
                   aria-expanded={sourceDrawer}
                   onSelect={() => {
@@ -292,10 +318,16 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                   }}
                 >
                   <CodeIcon size={16} aria-hidden="true" />
-                  {sourceDrawer ? '收起 Mermaid DSL 片段' : '查看嵌入式 Mermaid DSL 片段'}
+                  {isMermaid
+                    ? sourceDrawer
+                      ? '收起 Mermaid DSL 片段'
+                      : '查看嵌入式 Mermaid DSL 片段'
+                    : sourceDrawer
+                      ? '收起源码片段'
+                      : '编辑源码片段'}
                 </MenuItem>
               ) : null}
-              {!isMermaid && canCollapse ? (
+              {!isVisualBlock && canCollapse ? (
                 <MenuItem onSelect={toggleCollapsed}>{isCollapsed ? '展开代码' : '收起代码'}</MenuItem>
               ) : null}
             </BlockOptionsMenu>
@@ -305,7 +337,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                 size="sm"
                 type="button"
                 className={`code-block-wrap ${
-                  isMermaid
+                  isVisualBlock
                     ? 'text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg aria-pressed:bg-kb-tint aria-pressed:text-kb-tint-fg'
                     : 'text-kb-code-muted hover:bg-kb-float-fg/12 hover:text-kb-code-fg aria-pressed:bg-kb-primary aria-pressed:text-kb-on-primary'
                 }`}
@@ -318,13 +350,13 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                 <span>自动换行</span>
               </Button>
             ) : null}
-            {!showDiagram ? (
+            {!showDiagram || isRichBlock ? (
               <Button
                 variant="ghost"
                 size="sm"
                 type="button"
                 className={`code-block-copy ${
-                  isMermaid
+                  isVisualBlock
                     ? 'text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg data-[copied=true]:bg-kb-success-tint data-[copied=true]:text-kb-success'
                     : 'text-kb-code-muted hover:bg-kb-float-fg/12 hover:text-kb-code-fg data-[copied=true]:bg-kb-success-tint data-[copied=true]:text-kb-success'
                 }`}
@@ -355,7 +387,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
               复制失败，请手动选择代码
             </p>
           ) : null}
-          {isMermaid ? (
+          {isVisualBlock ? (
             <div
               className="state-switch-panel media-block-viewport"
               contentEditable={false}
@@ -364,10 +396,14 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
               // stopEvent. Keep their mousedown out of ProseMirror's selection handling.
               onMouseDownCapture={event => event.stopPropagation()}
             >
-              <MermaidPreview source={node.textContent} active={showDiagram} onRendered={setSvgUrl} />
+              {isMermaid ? (
+                <MermaidPreview source={node.textContent} active={showDiagram} onRendered={setSvgUrl} />
+              ) : (
+                <RichBlockView language={language} source={node.textContent} />
+              )}
             </div>
           ) : null}
-          {isMermaid && (!showDiagram || sourceDrawer) ? (
+          {(isMermaid && (!showDiagram || sourceDrawer)) || isRichBlock ? (
             <div className="mermaid-source-footer" contentEditable={false}>
               <Button
                 variant="ghost"
@@ -390,25 +426,31 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                   aria-hidden="true"
                   className="transition-transform duration-150 ease-(--kb-ease-out) motion-reduce:transition-none"
                 />
-                {showDiagram
-                  ? sourceDrawer
-                    ? '收起 Mermaid DSL 片段'
-                    : '查看嵌入式 Mermaid DSL 片段'
-                  : '返回图表预览'}
+                {isMermaid
+                  ? showDiagram
+                    ? sourceDrawer
+                      ? '收起 Mermaid DSL 片段'
+                      : '查看嵌入式 Mermaid DSL 片段'
+                    : '返回图表预览'
+                  : showDiagram
+                    ? sourceDrawer
+                      ? '收起源码片段'
+                      : '编辑源码'
+                    : '返回视图预览'}
               </Button>
-              <span>{lineCount} 行指令</span>
+              <span>{isMermaid ? `${lineCount} 行指令` : `${lineCount} 行 JSON`}</span>
             </div>
           ) : null}
           <pre
             className="state-switch-panel media-block-viewport"
-            hidden={(showDiagram && !sourceDrawer) || (!isMermaid && isCollapsed)}
+            hidden={(showDiagram && !sourceDrawer) || (!isVisualBlock && isCollapsed)}
           >
             <NodeViewContent<'code'>
               as="code"
               style={{ whiteSpace: wrap ? 'pre-wrap' : 'pre', overflowWrap: wrap ? 'anywhere' : 'normal' }}
             />
           </pre>
-          {!isMermaid ? (
+          {!isVisualBlock ? (
             <div
               className="code-block-footer flex min-w-0 items-center justify-between gap-1 border-t border-kb-line-strong/40 bg-kb-code-head/70 px-3 py-1 font-kb-ui text-[11px] text-kb-code-muted [&_button]:text-kb-code-fg [&_button:hover]:bg-kb-float-fg/12 [&_button:hover]:text-kb-code-fg"
               contentEditable={false}

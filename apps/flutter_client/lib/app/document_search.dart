@@ -10,28 +10,17 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../data/api_client.dart';
 import '../features/documents/document_reference.dart';
 import '../ui/core/ui_core.dart';
+import 'workspace_search_controller.dart';
 import 'workspace_shell.dart';
 
-typedef WorkspaceSearchChoice = ({String kind, String id, String? blockId});
-typedef WorkspaceSearchCommand = ({
-  String id,
-  String label,
-  IconData icon,
-  List<String> keywords,
+export 'workspace_search_controller.dart'
+    show WorkspaceSearchChoice, WorkspaceSearchCommand;
+
+typedef _ListRow = ({
+  String? header,
+  WorkspaceSearchEntry? entry,
+  int? entryIndex,
 });
-
-enum _SearchGroup { results, recent, commands }
-
-typedef _SearchEntry = ({
-  WorkspaceSearchChoice choice,
-  String label,
-  String? snippet,
-  DateTime? updatedAt,
-  IconData icon,
-  _SearchGroup group,
-});
-
-typedef _ListRow = ({String? header, _SearchEntry? entry, int? entryIndex});
 
 class DocumentSearchDialog extends StatefulWidget {
   const DocumentSearchDialog({
@@ -57,57 +46,20 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
 
   final _input = TextEditingController();
   final _scroll = ScrollController();
-  Timer? _debounce;
-  CancelToken? _request;
-  int _generation = 0;
+  late final _search = WorkspaceSearchController(
+    currentApi: () => widget.api,
+    loadTree: () => widget.loadTree?.call(),
+  );
   int _selected = 0;
-  bool _loading = false;
   bool _interruptedByComposition = false;
-  String? _error;
-  String? _cursor;
-  String _scope = 'all';
-  String _query = '';
-  String _tag = '';
-  String _rootDocumentId = '';
-  int _updatedWithinDays = 0;
-  String? _dateFloor;
   bool _showFilters = false;
-  bool _loadingFilters = false;
-  bool _filterOptionsUnavailable = false;
-  bool _loadedFilters = false;
-  List<String> _tags = const [];
-  Map<String, String> _rootTitles = const {};
-  List<_SearchEntry> _recent = const [];
-  List<_SearchEntry> _results = const [];
 
   @override
   void initState() {
     super.initState();
     _input.addListener(_inputChanged);
-    unawaited(_loadRecent());
-  }
-
-  Future<void> _loadRecent() async {
-    try {
-      final data = await widget.api.get('/api/v1/navigation');
-      if (!mounted || data is! Map || data['recent'] is! List) return;
-      setState(() {
-        _recent = [
-          for (final item in (data['recent'] as List).take(6))
-            if (item case {'id': final String id, 'title': final String title})
-              (
-                choice: (kind: 'document', id: id, blockId: null),
-                label: title.trim().isEmpty ? '无标题' : title,
-                snippet: null,
-                updatedAt: null,
-                icon: LucideIcons.fileText,
-                group: _SearchGroup.recent,
-              ),
-        ];
-      });
-    } on Exception {
-      // Recent activity can fail independently of search.
-    }
+    _search.addListener(_onSearchChanged);
+    unawaited(_search.loadRecent());
   }
 
   bool get _isComposing {
@@ -117,174 +69,43 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
 
   void _inputChanged() {
     if (_isComposing) {
-      if (_loading) _interruptedByComposition = true;
-      _debounce?.cancel();
-      _request?.cancel();
+      if (_search.loading) _interruptedByComposition = true;
+      _search.cancelPendingRequest();
       return;
     }
     final query = _input.text.trim();
-    if (query != _query || _interruptedByComposition) {
+    if (query != _search.query || _interruptedByComposition) {
       _interruptedByComposition = false;
-      _resetSearch(query);
+      _resetSearch();
     }
   }
 
-  void _resetSearch(String query) {
-    _debounce?.cancel();
-    _request?.cancel();
-    _request = null;
-    final generation = ++_generation;
-    setState(() {
-      _query = query;
-      _dateFloor = _updatedWithinDays == 0 ? null : _updatedAfter();
-      _loading = query.isNotEmpty;
-      _error = null;
-      _cursor = null;
-      _results = const [];
-      _selected = 0;
-    });
-    if (_scroll.hasClients) _scroll.jumpTo(0);
-    if (query.isNotEmpty) {
-      _debounce = Timer(
-        const Duration(milliseconds: 180),
-        () => _search(generation, query),
-      );
-    }
-  }
+  void _onSearchChanged() => setState(() {});
 
-  Future<void> _search(int generation, String query, {String? cursor}) async {
-    final request = CancelToken();
-    _request = request;
-    try {
-      final page = await widget.api.get(
-        '/api/v1/search',
-        query: {
-          'q': query,
-          'scope': _scope,
-          'cursor': ?cursor,
-          if (_scope != 'captures' && _tag.isNotEmpty) 'tag': _tag,
-          if (_scope != 'captures' && _rootDocumentId.isNotEmpty)
-            'rootDocumentId': _rootDocumentId,
-          'updatedAfter': ?_dateFloor,
-        },
-        cancelToken: request,
-      );
-      if (!mounted || generation != _generation || request.isCancelled) return;
-      if (page is! Map || page['items'] is! List) {
-        throw const FormatException('无效的搜索结果。');
-      }
-      final results = (page['items'] as List)
-          .whereType<Map>()
-          .map(_fromApi)
-          .nonNulls;
-      setState(() {
-        final seen = _results
-            .map((item) => (item.choice.kind, item.choice.id))
-            .toSet();
-        _results = [
-          ..._results,
-          for (final item in results)
-            if (seen.add((item.choice.kind, item.choice.id))) item,
-        ];
-        final next = page['nextCursor'];
-        _cursor = next is String && next.isNotEmpty && next != cursor
-            ? next
-            : null;
-        _loading = false;
-        _error = null;
-      });
-    } on Exception {
-      if (!mounted || generation != _generation || request.isCancelled) return;
-      setState(() {
-        _loading = false;
-        _error = '搜索失败，请重试。';
-      });
-    }
-  }
-
-  String _updatedAfter() {
-    final today = DateTime.now();
-    return DateTime(
-      today.year,
-      today.month,
-      today.day - _updatedWithinDays,
-    ).toUtc().toIso8601String();
-  }
-
-  Future<void> _loadFilterOptions() async {
-    if (_loadingFilters || _loadedFilters) return;
-    setState(() {
-      _loadingFilters = true;
-      _filterOptionsUnavailable = false;
-    });
-    try {
-      final values = await Future.wait([
-        widget.api.get('/api/v1/tags', query: {'limit': 100}),
-        widget.loadTree?.call() ?? widget.api.get('/api/v1/document-tree'),
-      ]);
-      if (!mounted) return;
-      final tagRows = values.first;
-      final tree = values.last;
-      if (tagRows is! List || tree is! List) {
-        throw const FormatException('无效的筛选选项。');
-      }
-      final names = <String>{
-        for (final row in tagRows)
-          if (row case {'name': final String name} when name.isNotEmpty) name,
-      };
-      setState(() {
-        _tags = names.toList();
-        _rootTitles = {
-          for (final row in tree)
-            if (row case {'id': final String id, 'title': final String title})
-              id: title.isEmpty ? '无标题' : title,
-        };
-        _loadedFilters = true;
-      });
-    } on Exception {
-      if (mounted) setState(() => _filterOptionsUnavailable = true);
-    } finally {
-      if (mounted) setState(() => _loadingFilters = false);
-    }
-  }
-
-  _SearchEntry? _fromApi(Map item) {
-    final kind = item['type'];
-    if (kind != 'document' && kind != 'capture') return null;
-    final id = item[kind == 'document' ? 'documentId' : 'captureId'];
-    if (id is! String || id.isEmpty) return null;
-    final title = item['title'];
-    final snippet = item['snippet'];
-    final block = item['sourceBlockId'];
-    final updatedAt = item['updatedAt'];
-    final sourceUrl = item['sourceUrl'];
-    return (
-      choice: (
-        kind: kind as String,
-        id: id,
-        blockId: block is String ? block : null,
-      ),
-      label: title is String && title.trim().isNotEmpty ? title : '无标题',
-      snippet: snippet is String && snippet.isNotEmpty
-          ? snippet
-          : kind == 'capture' && sourceUrl is String
-          ? sourceUrl
-          : null,
-      updatedAt: updatedAt is String
-          ? DateTime.tryParse(updatedAt)?.toLocal()
-          : null,
-      icon: kind == 'capture' ? LucideIcons.inbox : LucideIcons.fileText,
-      group: _SearchGroup.results,
+  void _resetSearch({
+    String? scope,
+    String? tag,
+    String? rootDocumentId,
+    int? updatedWithinDays,
+  }) {
+    _selected = 0;
+    _search.reset(
+      _input.text.trim(),
+      scope: scope,
+      tag: tag,
+      rootDocumentId: rootDocumentId,
+      updatedWithinDays: updatedWithinDays,
     );
+    if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
-  List<_SearchEntry> get _entries {
-    final lower = _query.toLowerCase();
+  List<WorkspaceSearchEntry> get _entries {
+    final lower = _search.query.toLowerCase();
     return [
-      if (_query.isNotEmpty)
-        ..._results
-      else if (_scope != 'captures')
-        ..._recent,
+      if (_search.query.isNotEmpty)
+        ..._search.results
+      else if (_search.scope != 'captures')
+        ..._search.recent,
       for (final command in widget.commands)
         if ([
           command.label,
@@ -296,22 +117,22 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
             snippet: null,
             updatedAt: null,
             icon: command.icon,
-            group: _SearchGroup.commands,
+            group: WorkspaceSearchGroup.commands,
           ),
     ];
   }
 
-  List<_ListRow> _buildRows(List<_SearchEntry> entries) {
+  List<_ListRow> _buildRows(List<WorkspaceSearchEntry> entries) {
     final rows = <_ListRow>[];
-    _SearchGroup? currentGroup;
+    WorkspaceSearchGroup? currentGroup;
     for (var i = 0; i < entries.length; i++) {
       final entry = entries[i];
       if (entry.group != currentGroup) {
         currentGroup = entry.group;
         final label = switch (entry.group) {
-          _SearchGroup.results => '搜索结果',
-          _SearchGroup.recent => '最近访问',
-          _SearchGroup.commands => '快捷命令',
+          WorkspaceSearchGroup.results => '搜索结果',
+          WorkspaceSearchGroup.recent => '最近访问',
+          WorkspaceSearchGroup.commands => '快捷命令',
         };
         rows.add((header: label, entry: null, entryIndex: null));
       }
@@ -326,7 +147,7 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
     _choose(entries[_selected.clamp(0, entries.length - 1)]);
   }
 
-  void _choose(_SearchEntry item, {bool preview = false}) {
+  void _choose(WorkspaceSearchEntry item, {bool preview = false}) {
     if (_isComposing) return;
     final choice = item.choice;
     Navigator.pop(
@@ -378,12 +199,6 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
     return KeyEventResult.handled;
   }
 
-  void _loadMore() {
-    if (_loading) return;
-    setState(() => _loading = true);
-    unawaited(_search(_generation, _query, cursor: _cursor));
-  }
-
   Widget _scopeSegmented(KbTokens kb) {
     const segments = [('all', '全部'), ('documents', '页面'), ('captures', '收集')];
     return Container(
@@ -399,11 +214,10 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
             _ScopePill(
               key: ValueKey('search-scope-$value'),
               label: label,
-              selected: _scope == value,
+              selected: _search.scope == value,
               onTap: () {
-                if (_scope == value) return;
-                _scope = value;
-                _resetSearch(_input.text.trim());
+                if (_search.scope == value) return;
+                _resetSearch(scope: value);
               },
             ),
         ],
@@ -467,20 +281,19 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
       children: <Widget>[
         Row(
           children: <Widget>[
-            if (_scope != 'captures') ...<Widget>[
+            if (_search.scope != 'captures') ...<Widget>[
               Expanded(
                 child: _filterDropdown<String>(
                   kb: kb,
-                  value: _tag,
+                  value: _search.tag,
                   icon: LucideIcons.tag,
                   items: <DropdownMenuItem<String>>[
                     const DropdownMenuItem(value: '', child: Text('全部标签')),
-                    for (final name in _tags)
+                    for (final name in _search.tags)
                       DropdownMenuItem(value: name, child: Text(name)),
                   ],
                   onChanged: (value) {
-                    _tag = value ?? '';
-                    _resetSearch(_input.text.trim());
+                    _resetSearch(tag: value ?? '');
                   },
                 ),
               ),
@@ -488,11 +301,11 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
               Expanded(
                 child: _filterDropdown<String>(
                   kb: kb,
-                  value: _rootDocumentId,
+                  value: _search.rootDocumentId,
                   icon: LucideIcons.folder,
                   items: <DropdownMenuItem<String>>[
                     const DropdownMenuItem(value: '', child: Text('全部位置')),
-                    for (final entry in _rootTitles.entries)
+                    for (final entry in _search.rootTitles.entries)
                       DropdownMenuItem(
                         value: entry.key,
                         child: Text(
@@ -502,8 +315,7 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
                       ),
                   ],
                   onChanged: (value) {
-                    _rootDocumentId = value ?? '';
-                    _resetSearch(_input.text.trim());
+                    _resetSearch(rootDocumentId: value ?? '');
                   },
                 ),
               ),
@@ -512,7 +324,7 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
             Expanded(
               child: _filterDropdown<int>(
                 kb: kb,
-                value: _updatedWithinDays,
+                value: _search.updatedWithinDays,
                 icon: LucideIcons.calendar,
                 items: const <DropdownMenuItem<int>>[
                   DropdownMenuItem(value: 0, child: Text('任意时间')),
@@ -520,21 +332,20 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
                   DropdownMenuItem(value: 30, child: Text('最近 30 天')),
                 ],
                 onChanged: (value) {
-                  _updatedWithinDays = value ?? 0;
-                  _resetSearch(_input.text.trim());
+                  _resetSearch(updatedWithinDays: value ?? 0);
                 },
               ),
             ),
           ],
         ),
-        if (_filterOptionsUnavailable)
+        if (_search.filterOptionsUnavailable)
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Align(
               alignment: Alignment.centerLeft,
               child: ShadButton.ghost(
                 size: ShadButtonSize.sm,
-                onPressed: _loadFilterOptions,
+                onPressed: _search.loadFilterOptions,
                 child: const Text('重试加载标签与位置'),
               ),
             ),
@@ -545,10 +356,10 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
 
   Widget _resultsList(
     KbTokens kb,
-    List<_SearchEntry> entries, {
+    List<WorkspaceSearchEntry> entries, {
     required bool wide,
   }) {
-    if (_loading && entries.isEmpty) {
+    if (_search.loading && entries.isEmpty) {
       return KbSkeleton(
         enabled: true,
         child: ListView(
@@ -564,18 +375,18 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
     }
 
     if (entries.isEmpty) {
-      if (_error != null) {
+      if (_search.error != null) {
         return KbEmptyState(
           icon: LucideIcons.circleAlert,
-          title: _error!,
+          title: _search.error!,
           action: ShadButton.outline(
             size: ShadButtonSize.sm,
-            onPressed: _loadMore,
+            onPressed: _search.loadMore,
             child: const Text('重新搜索'),
           ),
         );
       }
-      if (_query.isEmpty) {
+      if (_search.query.isEmpty) {
         return const SizedBox.shrink();
       }
       return const KbEmptyState(
@@ -632,7 +443,7 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
     );
   }
 
-  Widget _resultPanel(KbTokens kb, _SearchEntry? item) {
+  Widget _resultPanel(KbTokens kb, WorkspaceSearchEntry? item) {
     if (item == null) {
       return Center(
         child: Padding(
@@ -671,17 +482,19 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
         : _selected.clamp(0, entries.length - 1);
     final showQuickCreate =
         widget.canCreatePage &&
-        _query.isNotEmpty &&
-        _scope != 'captures' &&
-        !_loading &&
-        _error == null &&
-        !_results.any(
+        _search.query.isNotEmpty &&
+        _search.scope != 'captures' &&
+        !_search.loading &&
+        _search.error == null &&
+        !_search.results.any(
           (item) =>
               item.choice.kind == 'document' &&
-              item.label.trim().toLowerCase() == _query.toLowerCase(),
+              item.label.trim().toLowerCase() == _search.query.toLowerCase(),
         );
     final hasActiveFilters =
-        _tag.isNotEmpty || _rootDocumentId.isNotEmpty || _updatedWithinDays > 0;
+        _search.tag.isNotEmpty ||
+        _search.rootDocumentId.isNotEmpty ||
+        _search.updatedWithinDays > 0;
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -756,14 +569,16 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
                       iconSize: 14,
                       onPressed: () {
                         setState(() => _showFilters = !_showFilters);
-                        if (_showFilters) unawaited(_loadFilterOptions());
+                        if (_showFilters) {
+                          unawaited(_search.loadFilterOptions());
+                        }
                       },
                     ),
                   ],
                 ),
               ),
               if (_showFilters) _filterRow(kb),
-              if (_loading || (_showFilters && _loadingFilters))
+              if (_search.loading || (_showFilters && _search.loadingFilters))
                 KbMotion.shouldAnimateAmbient(context)
                     ? const LinearProgressIndicator(minHeight: 2)
                     : Container(
@@ -800,9 +615,9 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
                   },
                 ),
               ),
-              if (!_loading &&
-                  _query.isNotEmpty &&
-                  (_cursor != null || _error != null))
+              if (!_search.loading &&
+                  _search.query.isNotEmpty &&
+                  (_search.cursor != null || _search.error != null))
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(
@@ -816,8 +631,8 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
                     alignment: Alignment.centerLeft,
                     child: ShadButton.ghost(
                       size: ShadButtonSize.sm,
-                      onPressed: _loadMore,
-                      child: Text(_error == null ? '加载更多' : '重新搜索'),
+                      onPressed: _search.loadMore,
+                      child: Text(_search.error == null ? '加载更多' : '重新搜索'),
                     ),
                   ),
                 ),
@@ -832,12 +647,12 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: _QuickCreateRow(
-                      query: _query,
+                      query: _search.query,
                       onTap: () {
                         if (!_isComposing) {
                           Navigator.pop<WorkspaceSearchChoice>(context, (
                             kind: 'createDocument',
-                            id: _query,
+                            id: _search.query,
                             blockId: null,
                           ));
                         }
@@ -887,8 +702,7 @@ class _DocumentSearchDialogState extends State<DocumentSearchDialog> {
 
   @override
   void dispose() {
-    _debounce?.cancel();
-    _request?.cancel();
+    _search.dispose();
     _input.dispose();
     _scroll.dispose();
     super.dispose();
@@ -963,7 +777,7 @@ class _CommandPaletteRow extends StatefulWidget {
     this.onHover,
   });
 
-  final _SearchEntry item;
+  final WorkspaceSearchEntry item;
   final bool selected;
   final bool showInlinePreview;
   final VoidCallback onTap;
@@ -1169,7 +983,7 @@ class _SearchDocumentSummary extends StatefulWidget {
     required this.onPreview,
   });
 
-  final _SearchEntry item;
+  final WorkspaceSearchEntry item;
   final ApiClient api;
   final Future<List<dynamic>> Function()? loadTree;
   final VoidCallback onPreview;

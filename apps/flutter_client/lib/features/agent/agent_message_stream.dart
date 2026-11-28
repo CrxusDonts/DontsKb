@@ -8,7 +8,9 @@ import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../ui/core/ui_core.dart';
+import 'agent_message_projection.dart';
 import 'agent_protocol.dart';
+import 'agent_task_answer_footer.dart';
 import 'agent_task_card.dart';
 import 'agent_ui_kit.dart';
 
@@ -34,63 +36,6 @@ class AgentMessageStreamController {
     _onScrollToTask = null;
     _onScrollToBottom = null;
   }
-}
-
-sealed class _StreamEntry {
-  const _StreamEntry(this.id);
-  final String id;
-}
-
-class _GoalEntry extends _StreamEntry {
-  const _GoalEntry(
-    super.id,
-    this.text, {
-    this.taskId,
-    this.sourceRef,
-    this.isActiveTask = false,
-    this.pending = false,
-    this.failed = false,
-    this.waiting = false,
-  });
-  final bool pending;
-  final bool failed;
-  final bool waiting;
-  final String text;
-  final String? taskId;
-  final Map<String, dynamic>? sourceRef;
-  final bool isActiveTask;
-}
-
-class _AssistantEntry extends _StreamEntry {
-  const _AssistantEntry(
-    super.id,
-    this.text, {
-    required this.isStreaming,
-    this.isProcessNote = false,
-    this.references = const [],
-  });
-  final String text;
-  final bool isStreaming;
-  final bool isProcessNote;
-  final List<Map<String, dynamic>> references;
-}
-
-class _TaskEntry extends _StreamEntry {
-  const _TaskEntry(
-    super.id,
-    this.taskId,
-    this.task, {
-    this.hasAnswerFollowing = false,
-  });
-  final String taskId;
-  final Map<String, dynamic> task;
-  final bool hasAnswerFollowing;
-}
-
-class _TaskFooterEntry extends _StreamEntry {
-  const _TaskFooterEntry(super.id, this.taskId, this.task);
-  final String taskId;
-  final Map<String, dynamic> task;
 }
 
 /// Native Flutter scrollable message stream reading directly from
@@ -129,7 +74,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
   void initState() {
     super.initState();
     _attachController();
-    _lastContentDigest = _computeDigest(widget.snapshot);
+    _lastContentDigest = agentMessageStreamDigest(widget.snapshot);
     WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToBottomNow());
   }
 
@@ -143,7 +88,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
     final conversationChanged =
         oldWidget.snapshot.conversation['id'] !=
         widget.snapshot.conversation['id'];
-    final digest = _computeDigest(widget.snapshot);
+    final digest = agentMessageStreamDigest(widget.snapshot);
     if (conversationChanged) {
       _taskKeys.clear();
       _pinnedToBottom = true;
@@ -172,38 +117,6 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
       onScrollToTask: _scrollToTask,
       onScrollToBottom: _scrollToBottomSmooth,
     );
-  }
-
-  int _computeDigest(AgentSnapshot snapshot) {
-    var hash = snapshot.sequence;
-    for (final message in snapshot.messages) {
-      hash = Object.hash(
-        hash,
-        message['id'],
-        message['role'],
-        message['kind'],
-        message['linkedTaskId'],
-        (message['content'] as String?)?.length,
-        agentList(message['references']).length,
-      );
-    }
-    for (final task in snapshot.tasks) {
-      hash = Object.hash(
-        hash,
-        task['id'],
-        task['status'],
-        task['goal'],
-        task['currentMessageId'],
-        (task['currentText'] as String?)?.length,
-        (task['answer'] as String?)?.length,
-        agentList(task['closedMessages']).length,
-        agentList(agentMap(task['messageHistory'])['items']).length,
-        agentList(task['proposals']).length,
-        agentList(task['deliveries']).length,
-        agentMap(task['sourceRef'])['title'],
-      );
-    }
-    return hash;
   }
 
   GlobalKey _keyForTask(String taskId) => _taskKeys.putIfAbsent(
@@ -277,205 +190,10 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
     return false;
   }
 
-  List<_StreamEntry> _buildEntries() {
-    final linkedTriggerIds = <String>{
-      for (final task in widget.snapshot.tasks)
-        if (task['triggerMessageId'] is String &&
-            (task['triggerMessageId'] as String).isNotEmpty)
-          task['triggerMessageId'] as String,
-    };
-
-    final timeline =
-        <
-          ({
-            int timestampMicros,
-            int bucket,
-            int index,
-            Map<String, dynamic>? task,
-            Map<String, dynamic>? message,
-          })
-        >[];
-
-    int parseTimestamp(Object? raw) {
-      if (raw is! String || raw.isEmpty) return 0;
-      return DateTime.tryParse(raw)?.microsecondsSinceEpoch ?? 0;
-    }
-
-    for (var i = 0; i < widget.snapshot.tasks.length; i++) {
-      final task = widget.snapshot.tasks[i];
-      timeline.add((
-        timestampMicros: parseTimestamp(task['createdAt']),
-        bucket: 0,
-        index: i,
-        task: task,
-        message: null,
-      ));
-    }
-
-    for (var i = 0; i < widget.snapshot.messages.length; i++) {
-      final message = widget.snapshot.messages[i];
-      final linkedTaskId = message['linkedTaskId'];
-      final id = message['id'];
-      final isLinked =
-          (linkedTaskId is String &&
-              widget.snapshot.tasks.any(
-                (task) => task['id'] == linkedTaskId,
-              )) ||
-          (id is String && linkedTriggerIds.contains(id));
-      if (isLinked) continue;
-      timeline.add((
-        timestampMicros: parseTimestamp(message['createdAt']),
-        bucket: 1,
-        index: i,
-        task: null,
-        message: message,
-      ));
-    }
-
-    timeline.sort((a, b) {
-      final timeCmp = a.timestampMicros.compareTo(b.timestampMicros);
-      if (timeCmp != 0) return timeCmp;
-      final bucketCmp = a.bucket.compareTo(b.bucket);
-      if (bucketCmp != 0) return bucketCmp;
-      return a.index.compareTo(b.index);
-    });
-
-    final entries = <_StreamEntry>[];
-    for (final item in timeline) {
-      if (item.message case final message?) {
-        final msgId = '${message['id'] ?? item.index}';
-        final content = '${message['content'] ?? ''}';
-        if (message['role'] == 'user') {
-          final isFailed = message['_localFailed'] == true;
-          final isWaiting = message['_localQueued'] == true;
-          final isPending = message['_localPending'] == true || isFailed;
-          entries.add(
-            _GoalEntry(
-              'cmsg:$msgId',
-              content,
-              pending: isPending,
-              failed: isFailed,
-              waiting: isWaiting,
-            ),
-          );
-        } else {
-          entries.add(
-            _AssistantEntry(
-              'cmsg:$msgId',
-              content,
-              isStreaming: false,
-              references: agentList(message['references']),
-            ),
-          );
-        }
-        continue;
-      }
-
-      final task = item.task!;
-      final id = '${task['id']}';
-      final status = task['status'];
-      final running = status == 'running';
-      final waitingConfirmation =
-          status == 'waiting_confirmation' &&
-          agentList(task['proposals'])
-              .any((proposal) => proposal['status'] == 'pending');
-      final isActive = const {
-        'queued',
-        'running',
-        'stopping',
-        'waiting_confirmation',
-      }.contains(status);
-      final sourceRef = agentMap(task['sourceRef']);
-      // Step 1: User Goal Bubble.
-      entries.add(
-        _GoalEntry(
-          'goal:$id',
-          '${task['goal'] ?? ''}',
-          taskId: id,
-          sourceRef: sourceRef.isEmpty ? null : sourceRef,
-          isActiveTask: isActive,
-        ),
-      );
-      final seen = <String>{};
-      final closed = <Map<String, dynamic>>[];
-      for (final message in <Map<String, dynamic>>[
-        ...agentList(agentMap(task['messageHistory'])['items']),
-        ...agentList(task['closedMessages']),
-      ]) {
-        if (message['id'] is String && seen.add(message['id'] as String)) {
-          closed.add(message);
-        }
-      }
-      final currentId = task['currentMessageId'];
-      final hasCurrent = currentId is String && seen.add(currentId);
-      final processNotes = <Map<String, dynamic>>[];
-      Map<String, dynamic>? finalClosedAnswer;
-      for (var i = 0; i < closed.length; i++) {
-        final message = closed[i];
-        final isProcessNote =
-            hasCurrent ||
-            running ||
-            waitingConfirmation ||
-            i < closed.length - 1;
-        if (isProcessNote) {
-          processNotes.add(message);
-        } else {
-          finalClosedAnswer = message;
-        }
-      }
-      final answerText = task['answer'];
-      final hasStandaloneAnswer =
-          seen.isEmpty && answerText is String && answerText.isNotEmpty;
-      final hasFinalAnswer =
-          finalClosedAnswer != null || hasCurrent || hasStandaloneAnswer;
-
-      // Step 2: Process & Thought Flow (interim notes + execution timeline,
-      // interactive ASK/proposal cards, deliverables, and gap/resume banners).
-      for (final message in processNotes) {
-        entries.add(
-          _AssistantEntry(
-            'msg:${message['id']}',
-            '${message['text'] ?? ''}',
-            isStreaming: false,
-            isProcessNote: true,
-          ),
-        );
-      }
-      entries.add(
-        _TaskEntry('task:$id', id, task, hasAnswerFollowing: hasFinalAnswer),
-      );
-
-      // Step 3: Final Assistant Markdown Response -> quiet answer footer.
-      if (finalClosedAnswer != null) {
-        entries.add(
-          _AssistantEntry(
-            'msg:${finalClosedAnswer['id']}',
-            '${finalClosedAnswer['text'] ?? ''}',
-            isStreaming: false,
-          ),
-        );
-      } else if (hasCurrent) {
-        entries.add(
-          _AssistantEntry(
-            'msg:$currentId',
-            '${task['currentText'] ?? ''}',
-            isStreaming: running,
-          ),
-        );
-      } else if (hasStandaloneAnswer) {
-        entries.add(
-          _AssistantEntry('answer:$id', answerText, isStreaming: false),
-        );
-      }
-      entries.add(_TaskFooterEntry('footer:$id', id, task));
-    }
-    return entries;
-  }
-
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final entries = _buildEntries();
+    final entries = projectAgentMessageStream(widget.snapshot);
     final hasActiveTask = widget.snapshot.tasks.any(
       (task) => const {
         'running',
@@ -674,14 +392,14 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
 
   Widget _buildEntry(
     BuildContext context,
-    _StreamEntry entry,
+    AgentStreamEntry entry,
     double contentWidth, {
     bool isLastEntry = false,
     bool hasActiveTask = false,
   }) {
     final kb = context.kb;
     return switch (entry) {
-      _GoalEntry(
+      AgentStreamGoal(
         :final text,
         :final taskId,
         :final sourceRef,
@@ -771,7 +489,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
             ],
           ),
         ),
-      _AssistantEntry(
+      AgentStreamAssistant(
         :final text,
         :final isStreaming,
         :final isProcessNote,
@@ -835,7 +553,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
                   ),
           ),
         ),
-      _TaskEntry(:final taskId, :final task, :final hasAnswerFollowing) =>
+      AgentStreamTask(:final taskId, :final task, :final hasAnswerFollowing) =>
         Padding(
           padding: EdgeInsets.only(top: 2, bottom: hasAnswerFollowing ? 8 : 6),
           child: AgentStreamTaskLayoutScope(
@@ -846,7 +564,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
             ),
           ),
         ),
-      _TaskFooterEntry(:final task) => Builder(
+      AgentStreamTaskFooter(:final task) => Builder(
         builder: (context) {
           final card = widget.taskCardBuilder(context, task);
           final materials = agentList(task['materials']);

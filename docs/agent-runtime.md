@@ -308,3 +308,7 @@ Composer 支持 `+` 菜单与拖拽上传本地文件（单文件上限 6 MiB、
 任务正常结束或等待审批暂停时，后端将活动 E2B 实例转入 `idle` 热保活（最长 5 分钟，不超过原实例期限，仍受单账号唯一槽位约束）。同会话内且 `templateId`、`credentialVersion`、`allowInternet` 一致的后续任务直接复用远端实例免重建；切换会话、变更配置或超时则主动驱逐并由回收器清理。沙箱 `UserSkillRepository` 直接注入完整 `SKILL.md` 正文与目录提示，`TaskExecutionMiddleware` 在派发 `load_skill_through_path` 前预激活沙箱挂载；`execute` 默认 60s（上限 180s），超时按可恢复退出码 `124` 记录而非锁定未知命令；检查点经 `snapshot_if_changed.py` 按指纹条件打包并跨已终态命令复用物理归档。
 
 前端工作台 E2E 位于 `apps/web/tests/e2e/redesign/agent-workspace.spec.ts`（全 Mock API，覆盖 1440px 分栏、富预览器、提案内联审阅、本地上传、暗色模式与 375px 抽屉）；需要 PostgreSQL/MinIO 容器的集成测试及需 `TEST_REAL_E2B=true` 的真实 E2B 远端验收需单独启动对应环境执行，详见[E2B 代码执行与可复用作品](../backend/docs/features/agent-sandbox.md)。
+
+## 对话与文档中的富视觉表达
+
+个人助手内置提示词（`personal-agent-v2.md` 与 `capabilities/document.md`）约定在对话回复及 `prepare_document_create` / `prepare_document_edit` 编写 Markdown 时保持克制：仅当结构化展示确实提升可读性时按需使用 `Mermaid` 代码块、GFM 表格、`> [!NOTE|TIP|WARNING]`（导入为原生 `callout` 块）以及严格合法 JSON 的 4 种受控 `dontskb-*` 代码块（`dontskb-chart`、`dontskb-metrics`、`dontskb-timeline`、`dontskb-tabs`，具体 schema 见[内容契约](content-contracts.md#受控可视化块与-github-提示块导入)）。

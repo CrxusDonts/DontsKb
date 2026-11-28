@@ -12,6 +12,28 @@ import 'agent_protocol.dart';
 import 'agent_ui_kit.dart';
 import 'agent_workspace_data.dart';
 
+String agentMaterialSourceTaskId(
+  String fallbackTaskId,
+  Map<String, dynamic> material,
+  List<Map<String, dynamic>> visibleRefs,
+) {
+  final direct = material['sourceTaskId'];
+  if (direct is String && direct.isNotEmpty) return direct;
+  final materialId = material['id'];
+  if (materialId is String) {
+    for (final summary in visibleRefs) {
+      final ref = agentMap(summary['ref']);
+      if (ref['refType'] == 'material' &&
+          ref['materialId'] == materialId &&
+          ref['sourceTaskId'] is String &&
+          (ref['sourceTaskId'] as String).isNotEmpty) {
+        return ref['sourceTaskId'] as String;
+      }
+    }
+  }
+  return fallbackTaskId;
+}
+
 Future<void> showAgentMaterial(
   BuildContext context, {
   required AgentWorkspaceRepository repository,

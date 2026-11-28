@@ -1,13 +1,13 @@
 // Shares Flutter Material primitives with workspace screens.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/workspace_theme.dart';
 import '../../ui/core/ui_core.dart';
+import 'rich_blocks/rich_blocks.dart';
 
 /// Ensures [ShadTheme] is present in the widget tree even when a feature screen
 /// or dialog is pumped in isolation inside a bare [MaterialApp] in tests.
@@ -42,8 +42,8 @@ Future<bool> launchSafeExternalLink(
 }
 
 /// Warm Editorial Markdown renderer powered by [GptMarkdown] with LaTeX,
-/// custom dark-header code blocks (language label + copy button), and safe
-/// external link launching.
+/// custom rich/code blocks (charts, metrics, timelines, tabs, prose soft-wrap,
+/// and copy button), GitHub-style alert callouts, and safe external links.
 class AgentMarkdownView extends StatelessWidget {
   const AgentMarkdownView({
     super.key,
@@ -103,8 +103,22 @@ class AgentMarkdownView extends StatelessWidget {
           '[图片]',
           style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
         ),
-        codeBuilder: (context, name, code, closed) =>
-            _AgentCodeBlock(language: name, code: code, closed: closed),
+        alertBuilder: (context, details) => AgentCalloutCard(
+          kind: switch (details.type) {
+            MarkdownAlertType.tip ||
+            MarkdownAlertType.important => AgentCalloutKind.tip,
+            MarkdownAlertType.warning ||
+            MarkdownAlertType.caution => AgentCalloutKind.warning,
+            MarkdownAlertType.note => AgentCalloutKind.note,
+          },
+          child: details.content,
+        ),
+        codeBuilder: (context, name, code, closed) => AgentRichCodeBlock(
+          language: name,
+          code: code,
+          closed: closed,
+          streaming: isStreaming,
+        ),
       ),
     );
     if (!isStreaming) return markdown;
@@ -169,124 +183,6 @@ class _StreamingPulseDotState extends State<_StreamingPulseDot>
         width: 7,
         height: 7,
         decoration: BoxDecoration(color: widget.color, shape: BoxShape.circle),
-      ),
-    );
-  }
-}
-
-class _AgentCodeBlock extends StatefulWidget {
-  const _AgentCodeBlock({
-    required this.language,
-    required this.code,
-    required this.closed,
-  });
-
-  final String language;
-  final String code;
-  final bool closed;
-
-  @override
-  State<_AgentCodeBlock> createState() => _AgentCodeBlockState();
-}
-
-class _AgentCodeBlockState extends State<_AgentCodeBlock> {
-  bool _copied = false;
-
-  Future<void> _copy() async {
-    try {
-      await Clipboard.setData(ClipboardData(text: widget.code));
-      if (!mounted) return;
-      setState(() => _copied = true);
-      Future<void>.delayed(const Duration(seconds: 2), () {
-        if (mounted) setState(() => _copied = false);
-      });
-    } on PlatformException {
-      // Clipboard errors stay silent inside passive code blocks.
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final kb = context.kb;
-    final label = widget.language.trim().isEmpty
-        ? 'text'
-        : widget.language.trim();
-
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 10),
-      decoration: BoxDecoration(
-        color: kb.codeBg,
-        borderRadius: kb.borderRadiusSurface,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Container(
-            color: kb.codeHead,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            child: Row(
-              children: <Widget>[
-                Text(
-                  label,
-                  style: kb.monoTextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w500,
-                    color: kb.codeMuted,
-                  ),
-                ),
-                const Spacer(),
-                Tooltip(
-                  message: _copied ? '已复制代码' : '复制代码',
-                  child: MouseRegion(
-                    cursor: SystemMouseCursors.click,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _copy,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            Icon(
-                              _copied ? LucideIcons.check : LucideIcons.copy,
-                              size: 13,
-                              color: _copied ? kb.success : kb.codeMuted,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              _copied ? '已复制' : '复制',
-                              style: kb.uiTextStyle(
-                                fontSize: 11.5,
-                                color: _copied ? kb.success : kb.codeMuted,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.all(14),
-            child: Text(
-              widget.code,
-              style: kb.monoTextStyle(
-                fontSize: 13,
-                height: 1.6,
-                color: kb.codeFg,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -620,4 +516,76 @@ class _AgentPresenceSparkPainter extends CustomPainter {
   @override
   bool shouldRepaint(_AgentPresenceSparkPainter oldDelegate) =>
       oldDelegate.color != color;
+}
+
+class AgentMenuOption extends StatefulWidget {
+  const AgentMenuOption({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<AgentMenuOption> createState() => _AgentMenuOptionState();
+}
+
+class _AgentMenuOptionState extends State<AgentMenuOption> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    final bg = widget.selected
+        ? kb.tint
+        : _hovered
+        ? kb.hover
+        : Colors.transparent;
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 30),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: kb.borderRadiusMenuItem,
+          ),
+          child: Row(
+            children: <Widget>[
+              SizedBox(
+                width: 18,
+                child: widget.selected
+                    ? Icon(LucideIcons.check, size: 14, color: kb.primary)
+                    : null,
+              ),
+              Expanded(
+                child: Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: kb.uiTextStyle(
+                    fontSize: 13,
+                    fontWeight: widget.selected
+                        ? FontWeight.w600
+                        : FontWeight.w400,
+                    color: widget.selected ? kb.tintFg : kb.fg,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

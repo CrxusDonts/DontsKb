@@ -72,6 +72,10 @@ const definitions: Record<string, [string, LanguageFn]> = {
   diff: ['Diff / Patch', common.diff!],
   http: ['HTTP', http],
   mermaid: ['Mermaid', mermaid],
+  'dontskb-chart': ['图表', common.json!],
+  'dontskb-metrics': ['指标卡', common.json!],
+  'dontskb-timeline': ['时间线', common.json!],
+  'dontskb-tabs': ['分栏视图', common.json!],
 };
 const aliases: Record<string, string[]> = {
   bash: ['sh', 'shell', 'zsh'],

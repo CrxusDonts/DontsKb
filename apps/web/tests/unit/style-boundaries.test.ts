@@ -19,7 +19,13 @@ describe('Web 样式归属', () => {
       cssFiles(source)
         .map(file => file.slice(source.length + 1))
         .sort(),
-    ).toEqual(['features/editor/editor-content.css', 'styles/base.css', 'styles/tailwind.css']);
+    ).toEqual([
+      'features/editor/editor-content.css',
+      'features/editor/editor-media.css',
+      'features/editor/editor-prosemirror.css',
+      'styles/base.css',
+      'styles/tailwind.css',
+    ]);
   });
 
   it('CSS 总行数低于 1500 行', () => {

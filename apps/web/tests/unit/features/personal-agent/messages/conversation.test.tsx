@@ -1,14 +1,35 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AgentConversation } from '../../../../../src/features/personal-agent/conversation/agent-conversation';
 import {
   removePendingMessage,
   writePendingMessage,
 } from '../../../../../src/features/personal-agent/runtime/pending-messages';
-import type { WorkRefSummary } from '../../../../../src/features/personal-agent/runtime/task-stream';
 
+const renderDiagram = vi.hoisted(() => vi.fn());
+vi.mock('../../../../../src/features/editor/node-views/mermaid-renderer', () => ({
+  renderMermaid: renderDiagram,
+}));
 vi.mock('../../../../../src/app/providers', () => ({ useBackendClient: () => ({}) }));
 vi.mock('../../../../../src/features/personal-agent/messages/task-row', () => ({ TaskRow: () => <p>消息</p> }));
+
+beforeEach(() => {
+  renderDiagram
+    .mockReset()
+    .mockResolvedValue('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><text>diagram</text></svg>');
+  vi.stubGlobal(
+    'URL',
+    Object.assign(URL, {
+      createObjectURL: vi.fn(() => 'blob:mermaid-standalone'),
+      revokeObjectURL: vi.fn(),
+    }),
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 const agent = {
   owner: 'owner',
   origin: 'http://localhost',
@@ -282,4 +303,154 @@ it('renders fenced markdown blocks inside standalone assistant messages with wra
   expect(pre).toHaveAttribute('data-wrapped', 'true');
   fireEvent.click(screen.getByRole('button', { name: '复制代码' }));
   await waitFor(() => expect(writeText).toHaveBeenCalledWith('# 角色与任务\n请展开调研分析。'));
+});
+
+it('renders Mermaid, callout alerts, and table cards inside standalone assistant messages', async () => {
+  const writeText = vi.fn(async () => {});
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  render(
+    <AgentConversation
+      layout="page"
+      agent={
+        {
+          ...agent,
+          snapshot: {
+            conversation: { id: 'c', title: '富内容消息', sequence: 2, attention: [] },
+            tasks: [],
+            references: [],
+            messages: [
+              {
+                id: 'msg-rich',
+                conversationId: 'c',
+                role: 'assistant',
+                kind: 'status_reply',
+                content: [
+                  '> [!TIP] 推荐先核对核心指标。',
+                  '',
+                  '| 阶段 | 耗时 |',
+                  '| --- | --- |',
+                  '| 检索 | 120ms |',
+                  '',
+                  '```mermaid',
+                  'flowchart LR',
+                  '  A --> B',
+                  '```',
+                ].join('\n'),
+                action: null,
+                linkedTaskId: null,
+                targetTaskId: null,
+                targetGoalRevision: null,
+                references: [],
+                createdAt: '2026-11-24T00:00:02Z',
+              },
+            ],
+            sequence: 2,
+          },
+        } as any
+      }
+    />,
+  );
+
+  const answer = screen.getByLabelText('Agent 回答');
+  const callout = answer.querySelector('aside[data-callout-kind="tip"]') as HTMLElement;
+  expect(callout).toBeInTheDocument();
+  expect(callout).toHaveTextContent('推荐先核对核心指标。');
+
+  const tableCard = answer.querySelector('[data-slot="markdown-table-card"]') as HTMLElement;
+  expect(tableCard).toBeInTheDocument();
+  fireEvent.click(within(tableCard).getByRole('button', { name: '复制表格' }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith('阶段\t耗时\n检索\t120ms'));
+
+  expect(await within(answer).findByRole('img', { name: 'Mermaid 图表' })).toBeVisible();
+});
+
+it('renders all four dontskb-* rich blocks inside standalone assistant messages', async () => {
+  const user = userEvent.setup();
+  const writeText = vi.fn(async () => {});
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  const chartJson = JSON.stringify({
+    type: 'line',
+    title: '周活跃趋势',
+    data: [
+      { label: '周一', value: 40 },
+      { label: '周二', value: 65 },
+    ],
+  });
+  const metricsJson = JSON.stringify({
+    title: '质量概览',
+    items: [{ label: '完成率', value: '98%' }],
+  });
+  const timelineJson = JSON.stringify({
+    title: '发布节奏',
+    items: [{ time: 'Day 1', title: '内测开启', status: 'done' }],
+  });
+  const tabsJson = JSON.stringify({
+    title: '视角切换',
+    tabs: [
+      { label: '研发', body: '接口已稳定' },
+      { label: '产品', body: '交互已验证' },
+    ],
+  });
+
+  render(
+    <AgentConversation
+      layout="page"
+      agent={
+        {
+          ...agent,
+          snapshot: {
+            conversation: { id: 'c', title: '富块独立消息', sequence: 2, attention: [] },
+            tasks: [],
+            references: [],
+            messages: [
+              {
+                id: 'msg-rich-blocks',
+                conversationId: 'c',
+                role: 'assistant',
+                kind: 'status_reply',
+                content: [
+                  '```dontskb-chart',
+                  chartJson,
+                  '```',
+                  '',
+                  '```dontskb-metrics',
+                  metricsJson,
+                  '```',
+                  '',
+                  '```dontskb-timeline',
+                  timelineJson,
+                  '```',
+                  '',
+                  '```dontskb-tabs',
+                  tabsJson,
+                  '```',
+                ].join('\n'),
+                action: null,
+                linkedTaskId: null,
+                targetTaskId: null,
+                targetGoalRevision: null,
+                references: [],
+                createdAt: '2026-11-24T00:00:02Z',
+              },
+            ],
+            sequence: 2,
+          },
+        } as any
+      }
+    />,
+  );
+
+  const answer = screen.getByLabelText('Agent 回答');
+  expect(answer.querySelector('[data-block-variant="dontskb-chart"]')).toHaveTextContent('周活跃趋势');
+  expect(answer.querySelector('[data-block-variant="dontskb-metrics"]')).toHaveTextContent('98%');
+  expect(answer.querySelector('[data-block-variant="dontskb-timeline"]')).toHaveTextContent('内测开启');
+  const tabsCard = answer.querySelector('[data-block-variant="dontskb-tabs"]') as HTMLElement;
+  expect(tabsCard).toHaveTextContent('接口已稳定');
+  await user.click(within(tabsCard).getByRole('tab', { name: '产品' }));
+  expect(tabsCard).toHaveTextContent('交互已验证');
+
+  fireEvent.click(within(tabsCard).getByRole('radio', { name: '源码' }));
+  expect(tabsCard.querySelector('pre')).toHaveTextContent(tabsJson);
+  fireEvent.click(within(tabsCard).getByRole('button', { name: '复制代码' }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(tabsJson));
 });

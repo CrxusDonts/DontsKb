@@ -1,20 +1,17 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math';
 
-import 'package:file_selector/file_selector.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../app/responsive_layout.dart';
 import '../../app/workspace_shell.dart';
 import '../../data/api_client.dart';
-import '../../data/asset_service.dart';
 import '../../platform/editor_view.dart';
-import '../../platform/html_editor_dialog.dart';
 import '../../platform/window_chrome.dart';
 import '../../ui/core/ui_core.dart';
 import '../agent/agent_excerpt.dart';
@@ -23,22 +20,21 @@ import '../settings/shortcuts_settings.dart';
 import '../settings/trash_settings.dart';
 import '../settings/workspace_export_dialog.dart';
 import 'all_documents_view.dart';
+import 'document_attachments.dart';
 import 'document_conflict_dialog.dart';
 import 'document_history_dialog.dart';
 import 'document_outline_panel.dart';
 import 'document_reference.dart';
 import 'document_reference_dialog.dart';
 import 'document_session.dart';
-import 'document_tree_drop_row.dart';
-import 'document_tree_move.dart';
-import 'document_tree_row.dart';
+import 'document_transfers.dart';
+import 'document_tree_controller.dart';
+import 'document_tree_move_dialog.dart';
+import 'document_tree_sidebar.dart';
 import 'document_ui_helpers.dart';
-import 'html_page_creation.dart';
 import 'workspace_home.dart';
 
 enum DocumentWorkspaceCommand { create, importMarkdown, trash }
-
-enum _PageTreeAction { open, createChild, move, copyLink }
 
 bool _containsAgentDiagram(Object? node, String blockId) {
   if (node is! Map) return false;
@@ -106,18 +102,13 @@ class DocumentsScreenState extends State<DocumentsScreen> {
   bool favorite = false;
   bool _focusMode = false;
   bool _outlineOpen = false;
-  final search = TextEditingController();
-  List<dynamic> nodes = [];
-  final _treeScroll = ScrollController();
-  final _treeFocus = <String, FocusNode>{};
-  static const _treeRowHeight = 32.0;
-  String? _keyboardDragId;
-  TreeDropIntent? _keyboardDrop;
-  int _treeGeneration = 0;
-  bool _draggingTree = false;
-  bool _movingTree = false;
-  final Map<String, bool> _dragPlans = {};
-  final Set<String> collapsedNodes = {};
+  late final DocumentTreeController _tree;
+  late final _transfers = DocumentTransfers(
+    canLeave: canLeave,
+    refreshDocuments: refreshDocumentList,
+    onOpenDocument: (id) => widget.onOpenDocument(id),
+    onError: _showError,
+  );
   String? error;
   bool loading = false;
   int generation = 0;
@@ -125,10 +116,19 @@ class DocumentsScreenState extends State<DocumentsScreen> {
       <({Object? account, String? parent, String title}), String>{};
   String? _focusCreatedDocument;
   bool _creating = false;
-  bool _uploading = false;
-  bool _importing = false;
+  late final _documentAttachments = DocumentAttachments(
+    context: context,
+    currentApi: () => widget.api,
+    currentDocumentId: () => widget.documentId,
+    onError: _showError,
+  );
+
+  Future<void> _attachments() async {
+    final id = widget.documentId;
+    if (id != null) await _documentAttachments.show(id);
+  }
+
   bool _editingLocked = false;
-  Map<String, dynamic>? _pendingImport;
 
   Future<void> runWorkspaceCommand(
     DocumentWorkspaceCommand command, {
@@ -159,13 +159,21 @@ class DocumentsScreenState extends State<DocumentsScreen> {
   @override
   void initState() {
     super.initState();
-    _tree();
+    _tree = DocumentTreeController(
+      api: widget.api,
+      authenticatedScope: widget.authenticatedScope,
+      onError: (message) => setState(() => error = message),
+      onMoveUnavailable: () =>
+          showKbToast(context, '页面位置已变化，无法执行此次移动。', tone: KbStatusTone.warning),
+    )..addListener(_treeChanged);
+    _tree.refresh();
     _open();
   }
 
   @override
   void didUpdateWidget(covariant DocumentsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _tree.updateSource(widget.api, widget.authenticatedScope);
     if (oldWidget.documentId != widget.documentId ||
         oldWidget.api != widget.api) {
       _focusMode = false;
@@ -174,36 +182,13 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     }
     if (oldWidget.api != widget.api) {
       _createOperations.clear();
-      _tree();
+      _tree.refresh();
     }
   }
 
-  Future<void> refreshDocumentList() => _tree();
+  Future<void> refreshDocumentList() => _tree.refresh();
 
-  Future<void> _tree({String? reveal}) async {
-    final request = ++_treeGeneration;
-    try {
-      final query = search.text.trim();
-      final result = query.isEmpty
-          ? await widget.api.get('/api/v1/document-tree')
-          : await widget.api.get(
-              '/api/v1/documents/search',
-              query: {'q': query},
-            );
-      if (mounted && request == _treeGeneration) {
-        setState(() {
-          nodes = result as List<dynamic>;
-          if (reveal != null) _revealTreeItem(reveal, expand: true);
-          _dragPlans.clear();
-          error = null;
-        });
-      }
-    } catch (e) {
-      if (mounted && request == _treeGeneration) {
-        setState(() => error = '加载页面列表失败：$e');
-      }
-    }
-  }
+  void _treeChanged() => setState(() {});
 
   Future<void> _open() async {
     final token = ++generation;
@@ -243,8 +228,8 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     if (_focusCreatedDocument != null && _focusCreatedDocument != next.id) {
       _focusCreatedDocument = null;
     }
+    if (!_tree.filtered) _tree.reveal(next.id);
     setState(() {
-      if (search.text.trim().isEmpty) _revealTreeItem(next.id);
       session = next;
       loading = false;
       _editingLocked = false;
@@ -288,7 +273,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
         _installDocument(server);
       } else if (resolution?.copy case final id?) {
         widget.onOpenDocument(id);
-        unawaited(_tree());
+        unawaited(_tree.refresh());
       }
     } finally {
       if (mounted && current == session) await resumeEditing();
@@ -312,23 +297,11 @@ class DocumentsScreenState extends State<DocumentsScreen> {
 
   void _changed() {
     if (!mounted) return;
-    setState(() {
-      final current = session;
-      if (current == null || current.status != SaveStatus.saved) return;
-      final index = nodes.indexWhere((node) => node['id'] == current.id);
-      if (index < 0 || nodes[index]['title'] == current.confirmed.title) return;
-      nodes = [...nodes];
-      nodes[index] = {...nodes[index] as Map, 'title': current.confirmed.title};
-    });
-  }
-
-  String _uuid() {
-    final random = Random.secure();
-    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
-    bytes[6] = (bytes[6] & 15) | 64;
-    bytes[8] = (bytes[8] & 63) | 128;
-    final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
-    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+    final current = session;
+    if (current != null && current.status == SaveStatus.saved) {
+      _tree.confirmTitle(current.id, current.confirmed.title);
+    }
+    setState(() {});
   }
 
   Future<void> _loadFavorite() async {
@@ -421,7 +394,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
       if (mounted) {
         Navigator.of(context).pop();
         await _open();
-        await _tree();
+        await _tree.refresh();
       }
     } catch (e) {
       await _showError('恢复版本失败，请重新读取后核对', e);
@@ -542,62 +515,22 @@ class DocumentsScreenState extends State<DocumentsScreen> {
   }
 
   Future<void> _exportMarkdown() async {
-    final s = session;
-    if (s == null) return;
-    await s.save();
-    if (s.dirty || s.status != SaveStatus.saved) return;
+    final current = session;
+    if (current == null) return;
+    final api = widget.api;
+    final account = widget.authenticatedScope?.call();
+    bool isCurrent() => session == current && _isWorkspaceScope(api, account);
     try {
-      final data = Map<String, dynamic>.from(
-        await widget.api.get('/api/v1/documents/${widget.documentId}/markdown')
-            as Map,
-      );
-      final warnings = (data['warnings'] as List)
-          .map((w) => w['desc'])
-          .join('\n');
-      if (!mounted) return;
-      if (warnings.isNotEmpty) {
-        await showKbDialog<void>(
-          context: context,
-          builder: (context) => DocumentDialogFrame(
-            title: '导出提示',
-            width: 440,
-            body: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Text(
-                warnings,
-                style: context.kb.uiTextStyle(fontSize: 13, height: 1.55),
-              ),
-            ),
-            actions: [
-              ShadButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('继续'),
-              ),
-            ],
-          ),
-        );
-      }
-      final location = await getSaveLocation(
-        suggestedName: 'document.md',
-        acceptedTypeGroups: [
-          const XTypeGroup(label: 'Markdown', extensions: ['md']),
-        ],
-      );
-      if (location != null) {
-        await XFile.fromData(
-          utf8.encode(data['markdown'] as String),
-          mimeType: 'text/markdown',
-        ).saveTo(location.path);
-      }
-    } catch (e) {
-      await _showError('导出失败', e);
+      await exportDocumentMarkdown(context, current, isCurrent: isCurrent);
+    } catch (error) {
+      if (isCurrent()) await _showError('导出失败', error);
     }
   }
 
   Future<void> _exportPage(DocumentSession current) async {
     final api = widget.api;
     final account = widget.authenticatedScope?.call();
-    if (session != current || !_isTreeScope(api, account)) return;
+    if (session != current || !_isWorkspaceScope(api, account)) return;
     await showKbDialog<void>(
       context: context,
       builder: (context) => WorkspaceExportDialog(
@@ -606,10 +539,10 @@ class DocumentsScreenState extends State<DocumentsScreen> {
         authenticatedScope: widget.authenticatedScope,
         beforeExport: (ids) async {
           if (!ids.contains(current.id)) return null;
-          if (session != current || !_isTreeScope(api, account)) {
+          if (session != current || !_isWorkspaceScope(api, account)) {
             return '当前页面已切换，请重新打开导出。';
           }
-          if (_uploading ||
+          if (_documentAttachments.uploading ||
               _editingLocked ||
               current.composing ||
               editorController.operationInProgress) {
@@ -617,7 +550,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
           }
           await current.save();
           if (session != current ||
-              !_isTreeScope(api, account) ||
+              !_isWorkspaceScope(api, account) ||
               current.dirty ||
               current.status != SaveStatus.saved) {
             return '当前页面尚未保存，请处理修改后重试。';
@@ -628,195 +561,21 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     );
   }
 
-  Future<void> _importHtml() async {
-    if (_importing || !await canLeave()) return;
-    final scope = widget.authenticatedScope?.call();
-    if (widget.authenticatedScope != null && scope == null) return;
-    bool sameScope() =>
-        mounted &&
-        (widget.authenticatedScope == null ||
-            widget.authenticatedScope!() == scope);
-    _importing = true;
-    try {
-      final tree = await widget.api.get('/api/v1/document-tree') as List;
-      if (!sameScope()) return;
-      if (!mounted) return;
-      final destinations = <String, Map>{
-        for (final item in tree)
-          if (item is Map && item['id'] is String) item['id'] as String: item,
-      };
-      String destinationTitle(Map item) {
-        final parts = <String>[];
-        final seen = <String>{};
-        Map? current = item;
-        while (current != null) {
-          final id = current['id'];
-          if (id is! String || !seen.add(id)) break;
-          final title = current['title'];
-          parts.insert(0, title is String && title.isNotEmpty ? title : '无标题');
-          current = destinations[current['parentId']];
-        }
-        return parts.join(' / ');
-      }
+  Future<void> _importHtml() => _importDocument(DocumentImportFormat.html);
 
-      String? parentId;
-      final choice = await showKbDialog<bool>(
-        context: context,
-        builder: (context) => DocumentDialogFrame(
-          title: '选择保存位置',
-          width: 460,
-          body: Padding(
-            padding: const EdgeInsets.all(20),
-            child: DropdownButtonFormField<String>(
-              initialValue: '',
-              decoration: const InputDecoration(labelText: '保存位置'),
-              items: [
-                const DropdownMenuItem(value: '', child: Text('根目录')),
-                for (final item in tree)
-                  if (item is Map && item['id'] is String)
-                    DropdownMenuItem(
-                      value: item['id'] as String,
-                      child: Text(
-                        destinationTitle(item),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-              ],
-              onChanged: (value) =>
-                  parentId = value?.isEmpty == true ? null : value,
-            ),
-          ),
-          actions: [
-            ShadButton.outline(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消'),
-            ),
-            ShadButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('继续'),
-            ),
-          ],
-        ),
-      );
-      if (choice != true || !sameScope() || !mounted) return;
-      final creation = HtmlPageCreation(
-        api: widget.api,
-        operationId: _uuid(),
-        parentId: parentId,
-        sameScope: sameScope,
-      );
-      String? createdId;
-      await showKbDialog<Map<String, dynamic>>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => HtmlEditorDialog(
-          assets: AssetService(widget.api),
-          isCurrent: sameScope,
-          onSubmit: (attrs) async {
-            createdId = await creation.submit(attrs);
-          },
-        ),
-      );
-      if (createdId == null || !sameScope()) return;
-      await _tree();
-      _importing = false;
-      if (sameScope() && await canLeave(keepLocked: true) && mounted) {
-        widget.onOpenDocument(createdId!);
-      }
-    } catch (e) {
-      if (sameScope()) await _showError('导入 HTML 失败', e);
-    } finally {
-      _importing = false;
-    }
-  }
+  Future<void> _importMarkdown() =>
+      _importDocument(DocumentImportFormat.markdown);
 
-  Future<void> _importMarkdown() async {
-    if (!await canLeave()) return;
-    _importing = true;
-    try {
-      if (_pendingImport != null) {
-        final result = Map<String, dynamic>.from(
-          await widget.api.post('/api/v1/documents', data: _pendingImport)
-              as Map,
-        );
-        _pendingImport = null;
-        await _tree();
-        _importing = false;
-        if (await canLeave(keepLocked: true) && mounted) {
-          widget.onOpenDocument(result['id'] as String);
-        }
-        return;
-      }
-      final file = await openFile(
-        acceptedTypeGroups: [
-          const XTypeGroup(
-            label: 'Markdown',
-            extensions: ['md', 'markdown', 'txt'],
-          ),
-        ],
-      );
-      if (file == null) return;
-      final markdown = await file.readAsString();
-      final preview = Map<String, dynamic>.from(
-        await widget.api.post(
-          '/api/v1/documents/markdown/preview',
-          data: {'markdown': markdown},
-        ) as Map,
-      );
-      if (!mounted) return;
-      final warnings = (preview['warnings'] as List)
-          .map((w) => w['desc'])
-          .join('\n');
-      final accept = await showKbDialog<bool>(
-        context: context,
-        builder: (context) => DocumentDialogFrame(
-          title: '导入 Markdown',
-          width: 440,
-          body: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Text(
-              warnings.isEmpty ? '将创建一篇新文档。' : '将创建一篇新文档。转换提示：\n$warnings',
-              style: context.kb.uiTextStyle(fontSize: 13.5, height: 1.55),
-            ),
-          ),
-          actions: [
-            ShadButton.outline(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消'),
-            ),
-            ShadButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('创建文档'),
-            ),
-          ],
-        ),
-      );
-      if (accept != true) return;
-      // Keep the same operation and payload on an uncertain create outcome.
-      final operation = _uuid();
-      final body = {
-        'operationId': operation,
-        'title': file.name.replaceFirst(RegExp(r'\.[^.]+$'), ''),
-        'content': preview['content'],
-      };
-      _pendingImport = body;
-      final doc = Map<String, dynamic>.from(
-        await widget.api.post('/api/v1/documents', data: body) as Map,
-      );
-      _pendingImport = null;
-      await _tree();
-      _importing = false;
-      if (await canLeave(keepLocked: true) && mounted) {
-        widget.onOpenDocument(doc['id'] as String);
-      }
-    } catch (e) {
-      await _showError(
-        _pendingImport == null ? '导入失败' : '导入结果未知，再次选择导入以核对重试',
-        e,
-      );
-    } finally {
-      _importing = false;
-    }
+  Future<void> _importDocument(DocumentImportFormat format) {
+    final api = widget.api;
+    final account = widget.authenticatedScope?.call();
+    return _transfers.importDocument(
+      context,
+      api: api,
+      account: account,
+      format: format,
+      isCurrent: () => _isWorkspaceScope(api, account),
+    );
   }
 
   Future<void> _trashCurrent() async {
@@ -855,7 +614,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
       );
       s.dispose();
       session = null;
-      await _tree();
+      await _tree.refresh();
       if (mounted) setState(() {});
     } catch (e) {
       await _showError('移到回收站失败，请刷新后核对', e);
@@ -875,7 +634,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
         child: TrashSettings(
           api: widget.api,
           onRestored: (captures) {
-            if (mounted && !captures) unawaited(_tree());
+            if (mounted && !captures) unawaited(_tree.refresh());
           },
         ),
       ),
@@ -888,197 +647,16 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     ),
   );
 
-  bool _canDrop(TreeDropIntent intent) {
-    if (_movingTree || search.text.trim().isNotEmpty) return false;
-    final key = '${intent.documentId}:${intent.targetId}:${intent.kind.name}';
-    return _dragPlans.putIfAbsent(
-      key,
-      () => resolveTreeMove(nodes, intent) != null,
-    );
-  }
-
-  bool _isTreeScope(ApiClient api, Object? account) =>
+  bool _isWorkspaceScope(ApiClient api, Object? account) =>
       mounted &&
       widget.api == api &&
       (widget.authenticatedScope == null ||
           (account != null && widget.authenticatedScope?.call() == account));
 
-  Future<void> _moveTree(
-    TreeDropIntent intent, {
-    bool chooseParent = false,
-  }) async {
-    if (_movingTree) return;
-    final api = widget.api;
-    final account = widget.authenticatedScope?.call();
-    if (!_isTreeScope(api, account)) return;
-    setState(() {
-      _movingTree = true;
-      _draggingTree = false;
-      _dragPlans.clear();
-    });
-    try {
-      final fresh = await api.get('/api/v1/document-tree') as List;
-      if (!_isTreeScope(api, account)) return;
-      var plan = resolveTreeMove(fresh, intent);
-      if (chooseParent && plan != null) {
-        final current = fresh.whereType<Map>().firstWhere(
-          (item) => item['id'] == intent.documentId,
-        );
-        if (current['parentId'] == plan.parentId) plan = null;
-      }
-      if (plan == null) {
-        if (mounted) {
-          showKbToast(context, '页面位置已变化，无法执行此次移动。', tone: KbStatusTone.warning);
-        }
-      } else {
-        await api.put(
-          '/api/v1/document-tree/${Uri.encodeComponent(intent.documentId)}/position',
-          data: {'parentId': plan.parentId, 'position': plan.position},
-        );
-        if (!_isTreeScope(api, account)) return;
-      }
-      await _tree(reveal: plan?.parentId);
-    } catch (e) {
-      if (_isTreeScope(api, account)) {
-        await _tree();
-        if (_isTreeScope(api, account)) {
-          await _showError('移动结果未确认，已尝试重新读取页面树', e);
-        }
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _movingTree = false;
-          _dragPlans.clear();
-        });
-      }
-    }
-  }
-
-  Future<void> _move(String id) async {
-    if (_movingTree) return;
-    final api = widget.api;
-    final account = widget.authenticatedScope?.call();
-    if (!_isTreeScope(api, account)) return;
-    try {
-      final tree = await api.get('/api/v1/document-tree') as List;
-      if (!mounted || !_isTreeScope(api, account)) return;
-      final items = flattenDocumentTree(tree, const {});
-      final index = items.indexWhere((item) => item.id == id);
-      if (index < 0) return;
-      final parent = items[index].parentId;
-      final excluded = excludedTreeParents(tree, id);
-      final destination = await showKbDialog<String>(
-        context: context,
-        builder: (context) {
-          final kb = context.kb;
-          Widget option({
-            required Key key,
-            required String label,
-            required bool enabled,
-            required double indent,
-            required IconData icon,
-            required String value,
-          }) => Material(
-            color: Colors.transparent,
-            child: Semantics(
-              enabled: enabled,
-              button: true,
-              child: InkWell(
-                key: key,
-                borderRadius: kb.borderRadiusMenuItem,
-                hoverColor: kb.hover,
-                splashFactory: NoSplash.splashFactory,
-                onTap: enabled ? () => Navigator.pop(context, value) : null,
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(12 + indent, 8, 12, 8),
-                  child: Row(
-                    children: [
-                      Icon(
-                        icon,
-                        size: 14,
-                        color: enabled ? kb.fgMuted : kb.fgFaint,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: kb.uiTextStyle(
-                            fontSize: 13,
-                            color: enabled ? kb.fg : kb.fgFaint,
-                          ),
-                        ),
-                      ),
-                      if (!enabled)
-                        Text(
-                          '当前位置',
-                          style: kb.uiTextStyle(
-                            fontSize: 11,
-                            color: kb.fgFaint,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          );
-
-          return DocumentDialogFrame(
-            key: const ValueKey('move-document-dialog'),
-            title: '移动「${items[index].title}」',
-            subtitle: '选择新的上级位置',
-            width: 440,
-            height: 400,
-            body: ListView(
-              padding: const EdgeInsets.all(10),
-              children: [
-                option(
-                  key: const ValueKey('move-target-root'),
-                  label: '工作区顶层',
-                  enabled: parent != null,
-                  indent: 0,
-                  icon: LucideIcons.folderRoot,
-                  value: '',
-                ),
-                for (final item in items)
-                  if (!excluded.contains(item.id))
-                    option(
-                      key: ValueKey('move-target-${item.id}'),
-                      label: item.title,
-                      enabled: parent != item.id,
-                      indent: min(item.depth, 8) * 14.0,
-                      icon: item.hasChildren
-                          ? LucideIcons.folder
-                          : LucideIcons.fileText,
-                      value: item.id,
-                    ),
-              ],
-            ),
-            actions: [
-              ShadButton.outline(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('取消'),
-              ),
-            ],
-          );
-        },
-      );
-      if (destination == null || !_isTreeScope(api, account)) return;
-      await _moveTree(
-        TreeDropIntent(
-          documentId: id,
-          targetId: destination.isEmpty ? null : destination,
-          kind: destination.isEmpty ? TreeDropKind.root : TreeDropKind.inside,
-        ),
-        chooseParent: true,
-      );
-    } catch (e) {
-      if (_isTreeScope(api, account)) await _showError('读取移动目标失败', e);
-    }
-  }
+  Future<void> _move(String id) => _tree.chooseParent(
+    id,
+    (tree) => showDocumentTreeMoveDialog(context, tree, id),
+  );
 
   Future<void> _copyPageLink(
     String id, {
@@ -1088,7 +666,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     final api = widget.api;
     final account = widget.authenticatedScope?.call();
     bool current() =>
-        _isTreeScope(api, account) &&
+        _isWorkspaceScope(api, account) &&
         (linkedDocument == null || linkedDocument == session);
     if (!current()) return;
     final label = blockId == null ? '页面链接' : '块链接';
@@ -1108,228 +686,16 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     }
   }
 
-  Future<void> _showTreeMenu(DocumentTreeItem item, Offset anchor) async {
-    final kb = context.kb;
-    final overlay =
-        Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final position = overlay.globalToLocal(anchor);
-    PopupMenuItem<_PageTreeAction> menuItem({
-      required _PageTreeAction value,
-      required IconData icon,
-      required String label,
-      bool enabled = true,
-    }) => PopupMenuItem<_PageTreeAction>(
-      value: value,
-      enabled: enabled,
-      height: 34,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: enabled ? kb.fgMuted : kb.fgFaint),
-          const SizedBox(width: 8),
-          Text(
-            label,
-            style: kb.uiTextStyle(
-              fontSize: 13,
-              color: enabled ? kb.fg : kb.fgFaint,
-            ),
-          ),
-        ],
-      ),
-    );
-    final action = await showMenu<_PageTreeAction>(
-      context: context,
-      color: kb.surface,
-      surfaceTintColor: Colors.transparent,
-      elevation: 6,
-      shape: RoundedRectangleBorder(borderRadius: kb.borderRadiusCard),
-      semanticLabel: '页面操作：${item.title}',
-      position: RelativeRect.fromSize(position & Size.zero, overlay.size),
-      items: [
-        PopupMenuItem<_PageTreeAction>(
-          enabled: false,
-          height: 28,
-          child: Text(
-            item.title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: kb.uiTextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w500,
-              color: kb.fgMuted,
-            ),
-          ),
-        ),
-        menuItem(
-          value: _PageTreeAction.open,
-          icon: LucideIcons.fileText,
-          label: '打开页面',
-        ),
-        menuItem(
-          value: _PageTreeAction.createChild,
-          icon: LucideIcons.filePlus2,
-          label: '新建子页面',
-          enabled: !_creating,
-        ),
-        menuItem(
-          value: _PageTreeAction.move,
-          icon: LucideIcons.folderInput,
-          label: '移动页面',
-          enabled: !_movingTree,
-        ),
-        menuItem(
-          value: _PageTreeAction.copyLink,
-          icon: LucideIcons.link2,
-          label: '复制页面链接',
-        ),
-      ],
-    );
-    if (!mounted) return;
-    switch (action) {
-      case _PageTreeAction.open:
-        await _navigate(item.id);
-      case _PageTreeAction.createChild:
-        await _create(parentId: item.id);
-      case _PageTreeAction.move:
-        await _move(item.id);
-      case _PageTreeAction.copyLink:
-        await _copyPageLink(item.id);
-      case null:
-        break;
-    }
-  }
-
-  Future<void> _attachments() async {
-    final id = widget.documentId;
-    if (id == null) return;
-    try {
-      final assets =
-          await widget.api.get('/api/v1/documents/$id/attachments') as List;
-      if (!mounted) return;
-      await showKbDialog<void>(
-        context: context,
-        builder: (dialogContext) {
-          final kb = dialogContext.kb;
-          return DocumentDialogFrame(
-            title: '文档附件',
-            subtitle: assets.isEmpty ? null : '共 ${assets.length} 个附件',
-            width: 480,
-            height: 380,
-            body: assets.isEmpty
-                ? const KbEmptyState(
-                    icon: LucideIcons.paperclip,
-                    title: '暂无附件',
-                    description: '可上传不超过 6 MiB 的文档附件。',
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.all(12),
-                    itemCount: assets.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 6),
-                    itemBuilder: (context, index) {
-                      final asset = assets[index] as Map;
-                      return Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: kb.surface,
-                          borderRadius: kb.borderRadiusCard,
-                          boxShadow: kb.shadowCard,
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              LucideIcons.paperclip,
-                              size: 14,
-                              color: kb.fgMuted,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                '${asset['fileName']}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: kb.uiTextStyle(fontSize: 13),
-                              ),
-                            ),
-                            DocumentIconButton(
-                              tooltip: '下载',
-                              icon: LucideIcons.download,
-                              onPressed: () async {
-                                try {
-                                  final location = await getSaveLocation(
-                                    suggestedName: asset['fileName'] as String,
-                                  );
-                                  if (location == null) return;
-                                  final bytes = await AssetService(widget.api)
-                                      .read(asset['id'] as String);
-                                  await XFile.fromData(bytes)
-                                      .saveTo(location.path);
-                                } catch (e) {
-                                  await _showError('下载附件失败', e);
-                                }
-                              },
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-            actions: [
-              ShadButton.outline(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: const Text('关闭'),
-              ),
-              ShadButton(
-                onPressed: () async {
-                  Navigator.pop(dialogContext);
-                  _uploading = true;
-                  try {
-                    final file = await openFile();
-                    if (file == null || !mounted) return;
-                    final length = await file.length();
-                    if (length == 0 || length > AssetService.maxUploadBytes) {
-                      throw const FormatException('请选择不超过 6 MiB 的非空附件。');
-                    }
-                    final asset = await AssetService(widget.api).upload(
-                      filename: file.name,
-                      mimeType: file.mimeType ?? 'application/octet-stream',
-                      bytes: await file.readAsBytes(),
-                      kind: 'attachment',
-                    );
-                    await widget.api.post(
-                      '/api/v1/documents/$id/attachments',
-                      data: {'assetId': asset['id']},
-                    );
-                    if (mounted) await _attachments();
-                  } catch (e) {
-                    await _showError('添加附件失败', e);
-                  } finally {
-                    _uploading = false;
-                  }
-                },
-                child: const Text('添加附件'),
-              ),
-            ],
-          );
-        },
-      );
-    } catch (e) {
-      await _showError('加载附件失败', e);
-    }
-  }
-
   Future<void> _create({String? parentId, String initialTitle = ''}) async {
     final api = widget.api;
     final account = widget.authenticatedScope?.call();
     final previous = session;
     if (_creating ||
-        !_isTreeScope(api, account) ||
+        !_isWorkspaceScope(api, account) ||
         !await canLeave(keepLocked: true)) {
       return;
     }
-    if (!_isTreeScope(api, account) || _creating) {
+    if (!_isWorkspaceScope(api, account) || _creating) {
       if (mounted && session == previous && _editingLocked) {
         await resumeEditing();
       }
@@ -1338,7 +704,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     setState(() => _creating = true);
     final title = String.fromCharCodes(initialTitle.trim().runes.take(200));
     final key = (account: account, parent: parentId, title: title);
-    final operationId = _createOperations.putIfAbsent(key, _uuid);
+    final operationId = _createOperations.putIfAbsent(key, const Uuid().v4);
     try {
       final doc = Map<String, dynamic>.from(
         await api.post(
@@ -1363,15 +729,15 @@ class DocumentsScreenState extends State<DocumentsScreen> {
         ) as Map,
       );
       final id = doc['id'] as String;
-      if (!_isTreeScope(api, account)) return;
+      if (!_isWorkspaceScope(api, account)) return;
       _createOperations.remove(key);
-      if (parentId != null) _revealTreeItem(parentId, expand: true);
-      if (search.text.isNotEmpty) search.clear();
+      if (parentId != null) _tree.reveal(parentId, expand: true);
+      if (_tree.search.text.isNotEmpty) _tree.search.clear();
       _focusCreatedDocument = id;
       widget.onOpenDocument(id);
-      unawaited(_tree(reveal: parentId));
+      unawaited(_tree.refresh(reveal: parentId));
     } catch (e) {
-      if (mounted && _isTreeScope(api, account)) {
+      if (mounted && _isWorkspaceScope(api, account)) {
         final code = e is ApiException ? e.statusCode : null;
         final rejected =
             code != null &&
@@ -1398,7 +764,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
   Future<bool> prepareExternalWrite(String documentId) async {
     final current = session;
     if (current == null || widget.documentId != documentId) return true;
-    if (_uploading ||
+    if (_documentAttachments.uploading ||
         current.composing ||
         editorController.operationInProgress) {
       return false;
@@ -1416,7 +782,9 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     AgentInsertMode mode,
     AgentExcerpt? excerpt,
   ) async {
-    if (session?.id != documentId || _editingLocked || _uploading) {
+    if (session?.id != documentId ||
+        _editingLocked ||
+        _documentAttachments.uploading) {
       return AgentInsertResult.unavailable;
     }
     return editorController.insertAgentAnswer(markdown, mode, excerpt);
@@ -1473,7 +841,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
 
   Future<bool> canLeave({bool keepLocked = false}) async {
     if (_editingLocked) return false;
-    if (_uploading || _creating || _importing) {
+    if (_documentAttachments.uploading || _creating || _transfers.importing) {
       if (mounted) {
         showKbToast(context, '请等待当前操作完成', tone: KbStatusTone.warning);
       }
@@ -1582,7 +950,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     final api = widget.api;
     final scope = widget.authenticatedScope;
     final account = scope?.call();
-    if (!_isTreeScope(api, account) ||
+    if (!_isWorkspaceScope(api, account) ||
         _editingLocked ||
         session?.composing == true ||
         ModalRoute.of(context)?.isCurrent == false) {
@@ -1593,13 +961,13 @@ class DocumentsScreenState extends State<DocumentsScreen> {
       builder: (_) => DocumentReferenceDialog(
         api: api,
         target: (documentId: id, blockId: block),
-        pathFor: (id) => documentLocationLabel(nodes, id),
+        pathFor: (id) => documentLocationLabel(_tree.nodes, id),
         authenticatedScope: scope == null
             ? null
-            : () => _isTreeScope(api, account) ? account : null,
+            : () => _isWorkspaceScope(api, account) ? account : null,
       ),
     );
-    if (target != null && _isTreeScope(api, account)) {
+    if (target != null && _isWorkspaceScope(api, account)) {
       await _navigate(target.documentId, blockId: target.blockId);
     }
   }
@@ -2054,259 +1422,33 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     generation++;
     session?.dispose();
     _moreMenuController.dispose();
-    search.dispose();
-    _treeScroll.dispose();
-    for (final focus in _treeFocus.values) {
-      focus.dispose();
-    }
+    _tree.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final s = session;
-    final treeItems = flattenDocumentTree(
-      nodes,
-      collapsedNodes,
-      filtered: search.text.trim().isNotEmpty,
-    );
-    final ancestors = documentAncestors(nodes, widget.documentId);
+    final ancestors = documentAncestors(_tree.nodes, widget.documentId);
     final visibleAncestors = ancestors.length > 2
         ? ancestors.sublist(ancestors.length - 2)
         : ancestors;
     final kb = context.kb;
 
-    final sidebarWidget = Material(
-      color: kb.sidebar,
-      child: Column(
-        children: [
-          if (widget.sidebarHeader != null) widget.sidebarHeader!,
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 8, 8, 6),
-            child: Row(
-              children: [
-                Expanded(
-                  child: widget.sidebarHeader != null
-                      ? Padding(
-                          padding: const EdgeInsets.only(left: 6),
-                          child: Text(
-                            '页面',
-                            style: kb.uiTextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w500,
-                              color: kb.fgMuted,
-                            ),
-                          ),
-                        )
-                      : Container(
-                          height: 30,
-                          decoration: BoxDecoration(
-                            color: kb.surface,
-                            borderRadius: kb.borderRadiusControl,
-                            boxShadow: kb.shadowCard,
-                          ),
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          child: Row(
-                            children: [
-                              Icon(
-                                LucideIcons.search,
-                                size: 13.5,
-                                color: kb.fgFaint,
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: TextField(
-                                  controller: search,
-                                  decoration: InputDecoration(
-                                    hintText: '搜索文档',
-                                    hintStyle: kb.uiTextStyle(
-                                      fontSize: 12.5,
-                                      color: kb.fgFaint,
-                                    ),
-                                    isDense: true,
-                                    filled: false,
-                                    border: InputBorder.none,
-                                    enabledBorder: InputBorder.none,
-                                    focusedBorder: InputBorder.none,
-                                    contentPadding: EdgeInsets.zero,
-                                  ),
-                                  style: kb.uiTextStyle(fontSize: 12.5),
-                                  onSubmitted: (_) => _tree(),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                ),
-                if (widget.onShowAllDocuments != null)
-                  ShadButton.ghost(
-                    size: ShadButtonSize.sm,
-                    padding: const EdgeInsets.symmetric(horizontal: 7),
-                    onPressed: widget.onShowAllDocuments,
-                    child: Text(
-                      '全部',
-                      style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
-                    ),
-                  ),
-                PopupMenuButton<String>(
-                  tooltip: '文档操作',
-                  color: kb.surface,
-                  surfaceTintColor: Colors.transparent,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: kb.borderRadiusCard,
-                  ),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints.tightFor(
-                    width: 28,
-                    height: 28,
-                  ),
-                  icon: Icon(LucideIcons.ellipsis, size: 15, color: kb.fgMuted),
-                  onSelected: (value) {
-                    if (value == 'import') _importMarkdown();
-                    if (value == 'importHtml') _importHtml();
-                    if (value == 'trash') _trash();
-                  },
-                  itemBuilder: (context) => [
-                    PopupMenuItem(
-                      value: 'import',
-                      height: 34,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(LucideIcons.fileUp, size: 14, color: kb.fgMuted),
-                          const SizedBox(width: 8),
-                          const Text('导入 Markdown'),
-                        ],
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'importHtml',
-                      height: 34,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(LucideIcons.code, size: 14, color: kb.fgMuted),
-                          const SizedBox(width: 8),
-                          const Text('导入 HTML'),
-                        ],
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'trash',
-                      height: 34,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(LucideIcons.trash2, size: 14, color: kb.fgMuted),
-                          const SizedBox(width: 8),
-                          const Text('回收站'),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                DocumentIconButton(
-                  onPressed: _creating ? null : _create,
-                  icon: _creating ? LucideIcons.loaderCircle : LucideIcons.plus,
-                  size: 28,
-                  iconSize: 15,
-                  tooltip: _creating ? '正在新建页面' : '新建文档',
-                ),
-              ],
-            ),
-          ),
-          if (widget.sidebarHeader == null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 12, 5),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  '页面',
-                  style: kb.uiTextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    color: kb.fgMuted,
-                  ),
-                ),
-              ),
-            ),
-          Expanded(
-            child: Semantics(
-              container: true,
-              label: '页面树滚动区域',
-              child: ListView(
-                controller: _treeScroll,
-                itemExtent: _treeRowHeight,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                children: _treeWidgets(treeItems),
-              ),
-            ),
-          ),
-          if (_keyboardDragId != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  _keyboardMoveHint(treeItems),
-                  style: kb.uiTextStyle(fontSize: 11.5, color: kb.fgMuted),
-                ),
-              ),
-            ),
-          if (_draggingTree && search.text.trim().isEmpty)
-            DragTarget<String>(
-              onWillAcceptWithDetails: (details) => _canDrop(
-                TreeDropIntent(
-                  documentId: details.data,
-                  kind: TreeDropKind.root,
-                ),
-              ),
-              onAcceptWithDetails: (details) => _moveTree(
-                TreeDropIntent(
-                  documentId: details.data,
-                  kind: TreeDropKind.root,
-                ),
-              ),
-              builder: (context, candidates, rejected) {
-                final active = candidates.isNotEmpty;
-                return Container(
-                  margin: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 6,
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    borderRadius: kb.borderRadiusMenuItem,
-                    color: active ? kb.subtle : kb.surface,
-                    border: active ? Border.all(color: kb.primary) : null,
-                    boxShadow: kb.shadowCard,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        LucideIcons.folderUp,
-                        size: 14,
-                        color: active ? kb.fg : kb.fgMuted,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '移到根目录',
-                        style: kb.uiTextStyle(
-                          fontSize: 12,
-                          color: active ? kb.fg : kb.fgMuted,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-          if (widget.sidebarFooter != null) widget.sidebarFooter!,
-        ],
-      ),
+    final sidebarWidget = DocumentTreeSidebar(
+      tree: _tree,
+      selectedDocumentId: widget.documentId,
+      creating: _creating,
+      header: widget.sidebarHeader,
+      footer: widget.sidebarFooter,
+      onShowAllDocuments: widget.onShowAllDocuments,
+      onOpen: _navigate,
+      onCreate: (id) => _create(parentId: id),
+      onMove: _move,
+      onCopyLink: _copyPageLink,
+      onImportMarkdown: _importMarkdown,
+      onImportHtml: _importHtml,
+      onTrash: _trash,
     );
 
     final compact = isCompactViewport(context);
@@ -2323,7 +1465,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
                 ShadButton.outline(
                   size: ShadButtonSize.sm,
                   onPressed: () {
-                    _tree();
+                    _tree.refresh();
                     if (session == null) _open();
                   },
                   child: const Text('重试'),
@@ -2336,7 +1478,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
             Expanded(
               child: AllDocumentsView(
                 api: widget.api,
-                tree: nodes,
+                tree: _tree.nodes,
                 onOpenDocument: _navigate,
                 onPeekDocument: _peekReference,
                 onCreate: _create,
@@ -2531,260 +1673,5 @@ class DocumentsScreenState extends State<DocumentsScreen> {
               ),
       ),
     );
-  }
-
-  void _revealTreeItem(String id, {bool expand = false}) {
-    final parents = <String, String?>{
-      for (final node in nodes.whereType<Map>())
-        node['id'] as String: node['parentId'] as String?,
-    };
-    final seen = <String>{};
-    var cursor = expand ? id : parents[id];
-    while (cursor != null && seen.add(cursor)) {
-      collapsedNodes.remove(cursor);
-      cursor = parents[cursor];
-    }
-  }
-
-  void _toggleTreeItem(String id) => setState(() {
-    if (!collapsedNodes.add(id)) collapsedNodes.remove(id);
-  });
-
-  void _clearKeyboardDrop() {
-    if (_keyboardDragId == null) return;
-    setState(() {
-      _keyboardDragId = null;
-      _keyboardDrop = null;
-    });
-  }
-
-  void _showTreeItem(
-    List<DocumentTreeItem> items,
-    int index, {
-    required bool focus,
-  }) {
-    if (!_treeScroll.hasClients) return;
-    final position = _treeScroll.position;
-    final top = index * _treeRowHeight;
-    final low = top + _treeRowHeight - position.viewportDimension;
-    final offset = position.pixels
-        .clamp(low, top)
-        .clamp(0.0, position.maxScrollExtent);
-    if (offset != position.pixels) _treeScroll.jumpTo(offset);
-    if (!focus) return;
-    final target = _treeFocus[items[index].id];
-    if (target?.context != null) {
-      target!.requestFocus();
-    } else {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _treeFocus[items[index].id]?.requestFocus();
-      });
-    }
-  }
-
-  KeyEventResult _stepKeyboardDrop(
-    List<DocumentTreeItem> items,
-    int index,
-    LogicalKeyboardKey key,
-  ) {
-    final source = items[index];
-    final destination = items.indexWhere(
-      (item) => item.id == _keyboardDrop?.targetId,
-    );
-    final cursor = destination == -1 ? index : destination;
-    if (key == LogicalKeyboardKey.arrowUp ||
-        key == LogicalKeyboardKey.arrowDown) {
-      final step = key == LogicalKeyboardKey.arrowUp ? -1 : 1;
-      for (
-        var next = cursor + step;
-        next >= 0 && next < items.length;
-        next += step
-      ) {
-        final intent = TreeDropIntent(
-          documentId: source.id,
-          targetId: items[next].id,
-          kind: step < 0 ? TreeDropKind.before : TreeDropKind.after,
-        );
-        if (!_canDrop(intent)) continue;
-        setState(() => _keyboardDrop = intent);
-        _showTreeItem(items, next, focus: false);
-        break;
-      }
-    } else {
-      final inside = key == LogicalKeyboardKey.arrowRight;
-      final target = inside
-          ? (destination >= 0
-                ? items[destination].id
-                : (index > 0 ? items[index - 1].id : null))
-          : (destination >= 0 && _keyboardDrop?.kind == TreeDropKind.inside
-                ? items[destination].id
-                : items[cursor].parentId);
-      if (target != null) {
-        final intent = TreeDropIntent(
-          documentId: source.id,
-          targetId: target,
-          kind: inside ? TreeDropKind.inside : TreeDropKind.after,
-        );
-        if (_canDrop(intent)) setState(() => _keyboardDrop = intent);
-      }
-    }
-    return KeyEventResult.handled;
-  }
-
-  KeyEventResult _treeKey(
-    List<DocumentTreeItem> items,
-    int index,
-    KeyEvent event,
-  ) {
-    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
-      return KeyEventResult.ignored;
-    }
-    final item = items[index];
-    final key = event.logicalKey;
-    final keyboard = HardwareKeyboard.instance;
-    if (key == LogicalKeyboardKey.contextMenu ||
-        (keyboard.isShiftPressed && key == LogicalKeyboardKey.f10)) {
-      final box = _treeFocus[item.id]?.context?.findRenderObject();
-      if (box is RenderBox && box.hasSize && event is KeyDownEvent) {
-        _clearKeyboardDrop();
-        unawaited(
-          _showTreeMenu(
-            item,
-            box.localToGlobal(box.size.bottomLeft(const Offset(24, 0))),
-          ),
-        );
-      }
-      return KeyEventResult.handled;
-    }
-    if (keyboard.isAltPressed ||
-        keyboard.isControlPressed ||
-        keyboard.isMetaPressed ||
-        keyboard.isShiftPressed) {
-      return KeyEventResult.ignored;
-    }
-    if (_keyboardDragId == item.id) {
-      if (key == LogicalKeyboardKey.space || key == LogicalKeyboardKey.escape) {
-        if (event is KeyDownEvent) {
-          final drop = _keyboardDrop;
-          _clearKeyboardDrop();
-          if (key == LogicalKeyboardKey.space && drop != null) {
-            unawaited(_moveTree(drop));
-          }
-        }
-        return KeyEventResult.handled;
-      }
-      if (key == LogicalKeyboardKey.arrowUp ||
-          key == LogicalKeyboardKey.arrowDown ||
-          key == LogicalKeyboardKey.arrowRight ||
-          key == LogicalKeyboardKey.arrowLeft) {
-        return _stepKeyboardDrop(items, index, key);
-      }
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.space &&
-        search.text.trim().isEmpty &&
-        !_movingTree &&
-        !_creating) {
-      if (event is KeyDownEvent) setState(() => _keyboardDragId = item.id);
-      return KeyEventResult.handled;
-    }
-    final target = switch (key) {
-      LogicalKeyboardKey.arrowUp => index - 1,
-      LogicalKeyboardKey.arrowDown => index + 1,
-      LogicalKeyboardKey.home => 0,
-      LogicalKeyboardKey.end => items.length - 1,
-      _ => null,
-    };
-    if (target != null) {
-      if (target >= 0 && target < items.length) {
-        _showTreeItem(items, target, focus: true);
-      }
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.arrowRight) {
-      if (item.hasChildren) {
-        if (collapsedNodes.contains(item.id)) {
-          _toggleTreeItem(item.id);
-        } else if (index + 1 < items.length) {
-          _showTreeItem(items, index + 1, focus: true);
-        }
-      }
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.arrowLeft) {
-      if (item.hasChildren && !collapsedNodes.contains(item.id)) {
-        _toggleTreeItem(item.id);
-      } else if (item.parentId != null) {
-        final parent = items.indexWhere((row) => row.id == item.parentId);
-        if (parent >= 0) _showTreeItem(items, parent, focus: true);
-      }
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
-  }
-
-  String _keyboardMoveHint(List<DocumentTreeItem> items) {
-    final drop = _keyboardDrop;
-    if (drop == null) return '用方向键选择位置，空格确认，Esc 取消。';
-    final index = items.indexWhere((item) => item.id == drop.targetId);
-    if (index < 0) return '用方向键选择位置，空格确认，Esc 取消。';
-    final direction = switch (drop.kind) {
-      TreeDropKind.before => '之前',
-      TreeDropKind.after => '之后',
-      TreeDropKind.inside => '下',
-      TreeDropKind.root => '',
-    };
-    return '移到「${items[index].title}」$direction，空格确认。';
-  }
-
-  List<Widget> _treeWidgets(List<DocumentTreeItem> items) {
-    final account = widget.authenticatedScope?.call();
-    return [
-      for (final (index, item) in items.indexed)
-        DocumentTreeDropRow(
-          key: ValueKey('tree-drop-${item.id}'),
-          documentId: item.id,
-          title: item.title,
-          canDrop: _canDrop,
-          onDrop: _moveTree,
-          dragEnabled: search.text.trim().isEmpty && !_movingTree && !_creating,
-          onDraggingChanged: (dragging) {
-            if (!mounted) return;
-            _clearKeyboardDrop();
-            setState(() {
-              _draggingTree = dragging;
-              _dragPlans.clear();
-            });
-          },
-          child: DocumentTreeRow(
-            item: item,
-            agentReference: account == null
-                ? null
-                : (
-                    id: item.id,
-                    title: item.title,
-                    origin: widget.api.origin,
-                    account: account,
-                  ),
-            focus: _treeFocus.putIfAbsent(
-              item.id,
-              () => FocusNode(debugLabel: item.id),
-            ),
-            selected: item.id == widget.documentId,
-            expanded: !collapsedNodes.contains(item.id),
-            keyboardDrop: _keyboardDrop?.targetId == item.id
-                ? _keyboardDrop?.kind
-                : null,
-            onOpen: () => _navigate(item.id),
-            onToggle: () => _toggleTreeItem(item.id),
-            onCreateChild: _creating ? null : () => _create(parentId: item.id),
-            onMenu: (anchor) => _showTreeMenu(item, anchor),
-            onKey: (event) => _treeKey(items, index, event),
-            onBlur: () {
-              if (mounted && _keyboardDragId == item.id) _clearKeyboardDrop();
-            },
-          ),
-        ),
-    ];
   }
 }

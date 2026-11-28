@@ -91,6 +91,8 @@ bool captureHasReadableSnapshot(Map<String, dynamic> card) {
       (snapshot['readableMarkdown'] as String).trim().isNotEmpty;
 }
 
+const capturePollInterval = Duration(milliseconds: 2500);
+
 bool captureIsPending(Map? card) =>
     (card?['snapshot'] as Map?)?['status'] == 'pending' ||
     (card?['enrichment'] as Map?)?['status'] == 'pending';

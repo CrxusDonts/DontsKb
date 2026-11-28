@@ -5,6 +5,9 @@ import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../ui/core/ui_core.dart';
+import 'agent_ask_answers.dart';
+import 'agent_ask_decision.dart';
+import 'agent_ask_receipt.dart';
 import 'agent_controller.dart';
 import 'agent_protocol.dart';
 import 'agent_ui_kit.dart';
@@ -36,22 +39,14 @@ class AgentUserInputCard extends StatefulWidget {
 }
 
 class _AgentUserInputCardState extends State<AgentUserInputCard> {
-  final _selections = <String, Set<String>>{};
-  final _customTexts = <String, String>{};
+  final _answers = AgentAskAnswers();
   final _customControllers = <String, TextEditingController>{};
   final _customFocusNodes = <String, FocusNode>{};
   final _cardFocusNode = FocusNode(debugLabel: 'agent-ask-card');
-  Map<String, dynamic>? _detail;
-  String? _loadError, _actionError, _validationError;
-  bool _loading = false, _busy = false;
+  late final AgentAskDecision _decision;
+  String? _validationError;
   bool _showAll = false;
   int _currentStep = 0;
-  int _readGeneration = 0;
-
-  Map<String, dynamic> get _proposal =>
-      _detail == null ? widget.proposal : agentMap(_detail!['proposal']);
-  String get _id => widget.proposal['id'] as String;
-  bool get _pending => widget.controller.hasPendingDecision(_id);
 
   bool get _isEditingCustomInput =>
       _customFocusNodes.values.any((node) => node.hasFocus);
@@ -59,24 +54,28 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
   @override
   void initState() {
     super.initState();
-    _detail = widget.initialDetail;
-    if (_detail == null) _load();
+    _decision = AgentAskDecision(
+      widget.controller,
+      widget.proposal,
+      detail: widget.initialDetail,
+      onActionStarted: () => _validationError = null,
+    )..addListener(_decisionChanged);
+    if (_decision.detail == null) _decision.load();
   }
 
   @override
   void didUpdateWidget(covariant AgentUserInputCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_busy) return;
-    final latest = widget.proposal;
-    if ((latest['status'] != oldWidget.proposal['status'] &&
-            latest['status'] != _proposal['status']) ||
-        latest['digest'] != oldWidget.proposal['digest']) {
-      _load();
-    }
+    _decision.update(widget.controller, widget.proposal);
+  }
+
+  void _decisionChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    _decision.dispose();
     for (final controller in _customControllers.values) {
       controller.dispose();
     }
@@ -90,7 +89,7 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
   TextEditingController _controllerFor(String questionId) =>
       _customControllers.putIfAbsent(
         questionId,
-        () => TextEditingController(text: _customTexts[questionId] ?? ''),
+        () => TextEditingController(text: _answers.customText(questionId)),
       );
 
   FocusNode _focusNodeFor(String questionId) =>
@@ -102,130 +101,28 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
         return node;
       });
 
-  Future<void> _load() async {
-    final generation = ++_readGeneration;
-    setState(() {
-      _loading = true;
-      _loadError = null;
-    });
-    try {
-      final detail = await widget.controller.proposal(_id);
-      if (!mounted || generation != _readGeneration) return;
-      setState(() => _detail = detail);
-    } catch (e) {
-      if (!mounted || generation != _readGeneration) return;
-      setState(() => _loadError = '无法读取确认问题：$e');
-    } finally {
-      if (mounted && generation == _readGeneration) {
-        setState(() => _loading = false);
-      }
-    }
-  }
-
-  Future<void> _run(Future<Map<String, dynamic>?> Function() operation) async {
-    if (_loading || _busy) return;
-    setState(() {
-      _busy = true;
-      _actionError = null;
-      _validationError = null;
-    });
-    try {
-      final updated = await operation();
-      if (!mounted) return;
-      setState(() {
-        if (updated != null) _detail = updated;
-        if (_pending) _actionError = '尚无正式回执，请核实原操作。';
-      });
-    } catch (e) {
-      if (mounted) setState(() => _actionError = '无法核实结果：$e');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  void _decide(
-    String action, {
-    bool skipped = false,
-    List<Map<String, dynamic>>? answers,
-  }) {
-    if (_pending || _proposal['status'] != 'pending') return;
-    _run(() async {
-      final proposal = _proposal;
-      await widget.controller.decide(
-        proposal,
-        action,
-        skipped: skipped,
-        answers: answers,
-      );
-      if (_pending) return null;
-      try {
-        return await widget.controller.proposal(_id);
-      } catch (e) {
-        if (mounted) setState(() => _loadError = '无法读取确认回执：$e');
-        return null;
-      }
-    });
-  }
-
-  bool _isQuestionAnswered(Map<String, dynamic> question) {
-    final id = question['id'] as String;
-    final selected = _selections[id] ?? const <String>{};
-    final custom = _customTexts[id]?.trim() ?? '';
-    return selected.isNotEmpty || custom.isNotEmpty;
-  }
-
   void _toggleOption(
     Map<String, dynamic> question,
     String optionId, {
     bool requestCardFocus = true,
   }) {
-    final id = question['id'] as String;
-    final multiple = question['selectionMode'] == 'multiple';
     setState(() {
-      final selected = _selections.putIfAbsent(id, () => <String>{});
+      _answers.toggleOption(question, optionId);
       _validationError = null;
-      if (selected.contains(optionId)) {
-        selected.remove(optionId);
-      } else {
-        if (!multiple) selected.clear();
-        selected.add(optionId);
-      }
     });
-    if (requestCardFocus) {
-      _cardFocusNode.requestFocus();
-    }
+    if (requestCardFocus) _cardFocusNode.requestFocus();
   }
 
   void _submit(List<Map<String, dynamic>> questions) {
-    final answers = <Map<String, dynamic>>[];
-    for (final (index, question) in questions.indexed) {
-      final id = question['id'] as String;
-      final selected = _selections[id] ?? const <String>{};
-      final custom = _customTexts[id]?.trim() ?? '';
-      if (custom.length > 1000) {
+    switch (_answers.prepare(questions)) {
+      case AgentAskValidationFailure(:final questionIndex, :final message):
         setState(() {
-          if (!_showAll && questions.length > 1) _currentStep = index;
-          _validationError = '第 ${index + 1} 题的补充说明超过长度限制。';
+          if (!_showAll && questions.length > 1) _currentStep = questionIndex;
+          _validationError = message;
         });
-        return;
-      }
-      if (selected.isEmpty && custom.isEmpty) {
-        if (question['required'] == true) {
-          setState(() {
-            if (!_showAll && questions.length > 1) _currentStep = index;
-            _validationError = '请先完成第 ${index + 1} 题，或点击“跳过，由助手决定”。';
-          });
-          return;
-        }
-        continue;
-      }
-      answers.add({
-        'questionId': id,
-        'selectedOptionIds': selected.toList(),
-        if (custom.isNotEmpty) 'customText': custom,
-      });
+      case AgentAskPreparedAnswers(:final answers):
+        _decision.decide('respond', answers: answers);
     }
-    _decide('respond', answers: answers);
   }
 
   KeyEventResult _handleKeyEvent(
@@ -289,14 +186,18 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
 
   Widget _buildBody(BuildContext context) {
     final kb = context.kb;
-    final proposal = _proposal;
-    final input = agentMap(_detail?['userInput']);
+    final proposal = _decision.proposal;
+    final input = agentMap(_decision.detail?['userInput']);
     final questions = agentList(input['questions']);
     final response = agentMap(input['response']);
     final status = proposal['status'];
     final interactive =
         status == 'pending' && response.isEmpty && questions.isNotEmpty;
-    final canEdit = !_busy && !_loading && !_pending && _loadError == null;
+    final canEdit =
+        !_decision.busy &&
+        !_decision.loading &&
+        !_decision.pending &&
+        _decision.loadError == null;
     final multiQuestion = questions.length > 1;
     final stepMode = interactive && multiQuestion && !_showAll;
     final activeStep = questions.isEmpty
@@ -492,7 +393,7 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
                             color: kb.fgMuted,
                           ),
                         ),
-                      if (_loading)
+                      if (_decision.loading)
                         Padding(
                           padding: EdgeInsets.only(
                             top: contextText.isNotEmpty ? 8 : 0,
@@ -507,23 +408,25 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
                             ),
                           ),
                         ),
-                      if (_loadError case final error?)
+                      if (_decision.loadError case final error?)
                         AgentStatusBanner(
                           message: error,
                           tone: KbStatusTone.danger,
                           margin: EdgeInsets.only(
-                            top: contextText.isNotEmpty || _loading ? 8 : 0,
+                            top: contextText.isNotEmpty || _decision.loading
+                                ? 8
+                                : 0,
                           ),
                           action: ShadButton.outline(
                             size: ShadButtonSize.sm,
-                            onPressed: _busy ? null : _load,
+                            onPressed: _decision.busy ? null : _decision.load,
                             child: const Text('重新读取'),
                           ),
                         ),
                       if (response.isNotEmpty)
-                        _response(
-                          questions,
-                          response,
+                        AgentAskReceipt(
+                          questions: questions,
+                          response: response,
                           topSpacing: contextText.isNotEmpty ? 8 : 0,
                         )
                       else if (interactive) ...<Widget>[
@@ -569,7 +472,7 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
                           activeStep: activeStep,
                         ),
                       ],
-                      if (_actionError case final error?)
+                      if (_decision.actionError case final error?)
                         Semantics(
                           liveRegion: true,
                           child: AgentStatusBanner(
@@ -578,7 +481,7 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
                             margin: const EdgeInsets.only(top: 10),
                           ),
                         ),
-                      if (_pending ||
+                      if (_decision.pending ||
                           status == 'unknown' ||
                           status == 'executing')
                         Padding(
@@ -589,25 +492,17 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
                             children: <Widget>[
                               ShadButton.outline(
                                 size: ShadButtonSize.sm,
-                                onPressed: _busy || _loading
+                                onPressed: _decision.busy || _decision.loading
                                     ? null
-                                    : () => _run(
-                                        () => widget.controller.checkDecision(
-                                          proposal,
-                                        ),
-                                      ),
+                                    : _decision.check,
                                 child: const Text('核实结果'),
                               ),
-                              if (_pending && status == 'pending')
+                              if (_decision.pending && status == 'pending')
                                 ShadButton.outline(
                                   size: ShadButtonSize.sm,
-                                  onPressed: _busy || _loading
+                                  onPressed: _decision.busy || _decision.loading
                                       ? null
-                                      : () => _run(
-                                          () => widget.controller.retryDecision(
-                                            proposal,
-                                          ),
-                                        ),
+                                      : _decision.retry,
                                   child: const Text('重试原操作'),
                                 ),
                             ],
@@ -647,7 +542,7 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
                 decoration: BoxDecoration(
                   color: i == activeStep
                       ? kb.primary
-                      : _isQuestionAnswered(questions[i])
+                      : _answers.isAnswered(questions[i])
                       ? kb.success
                       : kb.lineStrong,
                   borderRadius: BorderRadius.circular(999),
@@ -682,7 +577,7 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
             ShadButton.ghost(
               size: ShadButtonSize.sm,
               onPressed: canEdit
-                  ? () => _decide('respond', skipped: true)
+                  ? () => _decision.decide('respond', skipped: true)
                   : null,
               child: Text(
                 '跳过，由助手决定',
@@ -695,7 +590,7 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
             ),
             ShadButton.ghost(
               size: ShadButtonSize.sm,
-              onPressed: canEdit ? () => _decide('reject') : null,
+              onPressed: canEdit ? () => _decision.decide('reject') : null,
               child: Text(
                 '取消任务',
                 style: kb.uiTextStyle(
@@ -862,7 +757,7 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
                   ),
                 _OptionTile(
                   option: option,
-                  checked: _selections[id]?.contains(option['id']) ?? false,
+                  checked: _answers.isSelected(id, option['id']),
                   enabled: enabled,
                   multiple: multiple,
                   shortcutLabel: showShortcuts && optionIndex < 9
@@ -952,7 +847,7 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
                 contentPadding: const EdgeInsets.symmetric(vertical: 6),
               ),
               onChanged: (value) => setState(() {
-                _customTexts[questionId] = value;
+                _answers.setCustomText(questionId, value);
                 _validationError = null;
               }),
             ),
@@ -990,88 +885,6 @@ class _AgentUserInputCardState extends State<AgentUserInputCard> {
       ),
       padding: EdgeInsets.symmetric(horizontal: 8, vertical: active ? 5 : 3),
       child: field,
-    );
-  }
-
-  Widget _response(
-    List<Map<String, dynamic>> questions,
-    Map<String, dynamic> response, {
-    double topSpacing = 0,
-  }) {
-    final kb = context.kb;
-    final answers = {
-      for (final answer in agentList(response['answers']))
-        answer['questionId']: answer,
-    };
-    return Padding(
-      padding: EdgeInsets.only(top: topSpacing),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          if (response['skipped'] == true)
-            Text(
-              '已跳过确认，交由助手结合上下文自行决定。',
-              style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
-            )
-          else
-            for (final (index, question) in questions.indexed) ...<Widget>[
-              if (index > 0)
-                Divider(height: 14, color: kb.line.withValues(alpha: 0.65)),
-              _recordedAnswer(question, agentMap(answers[question['id']])),
-            ],
-        ],
-      ),
-    );
-  }
-
-  Widget _recordedAnswer(
-    Map<String, dynamic> question,
-    Map<String, dynamic> answer,
-  ) {
-    final kb = context.kb;
-    final labels = {
-      for (final option in agentList(question['options']))
-        option['id']: '${option['label']}',
-    };
-    final selected = answer['selectedOptionIds'];
-    final custom = (answer['customText'] as String?)?.trim();
-    final text = <String>[
-      if (selected is List && selected.isNotEmpty)
-        selected.map((id) => labels[id] ?? '$id').join('、'),
-      if (custom != null && custom.isNotEmpty) custom,
-    ];
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.baseline,
-      textBaseline: TextBaseline.alphabetic,
-      children: <Widget>[
-        Expanded(
-          flex: 2,
-          child: Text(
-            '${question['prompt']}',
-            style: kb.uiTextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: kb.fgMuted,
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          flex: 3,
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: SelectableText(
-              text.isEmpty ? '未作答' : text.join(' · '),
-              textAlign: TextAlign.right,
-              style: kb.uiTextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w500,
-                color: kb.fg,
-              ),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

@@ -46,7 +46,7 @@ class AgentPromptComposerTest {
     assertThat(prompt.indexOf("## 文档作品")).isLessThan(prompt.indexOf("## 图形检查"));
     assertThat(prompt.indexOf("## 执行环境")).isLessThan(prompt.indexOf("## 可用技能（Agent Skills）"));
     assertThat(prompt.indexOf("## 可用技能（Agent Skills）")).isLessThan(prompt.indexOf("## 结果恢复"));
-    assertThat(prompt.codePointCount(0, prompt.length())).isLessThanOrEqualTo(3800);
+    assertThat(prompt.codePointCount(0, prompt.length())).isLessThanOrEqualTo(4450);
     List<String> reversed = new ArrayList<>(snapshot.toolNames());
     Collections.reverse(reversed);
     CapabilitySnapshot reordered =
@@ -78,7 +78,7 @@ class AgentPromptComposerTest {
     String all =
         AgentPromptComposer.compose(
             snapshot(Set.of("mermaid", "drawio", "html"), false, false, true));
-    assertThat(all.codePointCount(0, all.length())).isLessThanOrEqualTo(3000);
+    assertThat(all.codePointCount(0, all.length())).isLessThanOrEqualTo(3750);
   }
 
   @Test

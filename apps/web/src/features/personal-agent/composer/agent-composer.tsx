@@ -23,10 +23,9 @@ import {
   TextQuote,
   X,
 } from 'lucide-react';
-import { type ClipboardEvent, type DragEvent, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { isImeComposing } from '../../../ui/ime';
 import type { AssetApi } from '../../assets/asset-api';
-import { AssetUploadController, type AssetUploadSnapshot } from '../../assets/asset-upload-controller';
 import type { AgentDocumentWorkflow } from '../conversation/agent-selection';
 import { type AgentSkillsApi, agentSkillsQueryKey } from '../skills/agent-skills-api';
 import { MAX_SELECTED_SKILLS } from '../skills/skill-frontmatter';
@@ -55,54 +54,15 @@ import {
   removeQuickMenuToken,
   useComposerQuickMenu,
 } from './composer-quick-menu';
-import { ComposerDropOverlay, ComposerFileChips, type ComposerInputAsset } from './file-upload-bar';
+import { ComposerDropOverlay, ComposerFileChips } from './file-upload-bar';
+import { useComposerAttachments } from './use-composer-attachments';
 
-export const DONTSKB_DOCUMENT_DRAG_MIME = 'application/x-dontskb-document';
-
-function parseDraggedDocument(data: DataTransfer | null | undefined): Attachment | null {
-  if (!data) return null;
-  const raw = data.getData?.(DONTSKB_DOCUMENT_DRAG_MIME);
-  if (!raw) return null;
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (
-      typeof parsed === 'object' &&
-      parsed !== null &&
-      'id' in parsed &&
-      typeof parsed.id === 'string' &&
-      parsed.id.trim().length > 0
-    ) {
-      const title =
-        'title' in parsed && typeof parsed.title === 'string' && parsed.title.trim().length > 0
-          ? parsed.title.trim()
-          : '未命名页面';
-      return { id: parsed.id.trim(), title };
-    }
-  } catch {
-    /* Ignore malformed drag payload. */
-  }
-  return null;
-}
-
-function dataTransferTypes(data: DataTransfer | null | undefined): string[] {
-  return Array.from(data?.types ?? []);
-}
-
-type ExecutionInputs = BackendComponents['schemas']['AgentExecutionInputs'];
+export { DONTSKB_DOCUMENT_DRAG_MIME } from './use-composer-attachments';
 
 function articleDraftPrompt(kind: DocumentDraftRequest['kind'] | undefined): string {
   if (kind === 'create') return '请根据所附产物撰写一篇新文章草稿，供我确认。';
   if (kind === 'insert') return '请将所附产物插入选定文章，并生成修改提案供我确认。';
   return '';
-}
-
-function mergeExecutionInputs(
-  current: ExecutionInputs | undefined,
-  patch: Partial<ExecutionInputs>,
-): ExecutionInputs | undefined {
-  const next: ExecutionInputs = { ...current, ...patch };
-  if (!next.inputAssetIds?.length) delete next.inputAssetIds;
-  return next.inputAssetIds?.length ? next : undefined;
 }
 
 function parseScopeParts(scope: string): { prefix: string; conversationKey: string } {
@@ -254,25 +214,46 @@ export function AgentComposer({
   const [skillPicker, setSkillPicker] = useState(false);
   const [picker, setPicker] = useState<'page' | 'capture' | null>(null);
   const [articleTargetSource, setArticleTargetSource] = useState<OutputContext>();
-  const [uploadError, setUploadError] = useState<string | null>(null);
-  const [dragMode, setDragMode] = useState<'file' | 'document' | null>(null);
-  const dragDepth = useRef(0);
-  const fileInput = useRef<HTMLInputElement>(null);
   const appliedInitialCaptures = useRef<string | null>(null);
-  const uploadController = useMemo(() => (assetApi ? new AssetUploadController(assetApi) : null), [assetApi]);
-  const [pendingUploads, setPendingUploads] = useState<readonly AssetUploadSnapshot[]>([]);
-  useEffect(() => {
-    if (!uploadController) {
-      setPendingUploads([]);
-      return;
-    }
-    setPendingUploads(uploadController.all());
-    const unsubscribe = uploadController.subscribe(() => setPendingUploads(uploadController.all()));
-    return () => {
-      unsubscribe();
-      uploadController.dispose();
-    };
-  }, [uploadController]);
+  const frozenInput = !!draft.operationId || (!onStage && (sending || externalSending));
+  const contexts = draft.options?.contexts ?? [];
+  const captures = draft.options?.captures ?? [];
+  const inputAssets = draft.inputAssets ?? [];
+  const selectedSkills = draft.selectedSkills ?? [];
+  const full = contexts.length + captures.length >= 5;
+  const sendMode = draft.sendMode ?? (draft.options?.steer ? 'steer' : 'queue');
+  const steering = !!activeTask && sendMode === 'steer';
+  const executionInputs = draft.options?.executionInputs;
+  const workflow = draft.options?.workflow;
+  const {
+    attachmentError,
+    setAttachmentError,
+    dragMode,
+    fileInput,
+    pendingUploads,
+    canUpload,
+    resetAttachments,
+    removeUploadedFile,
+    startFileUploads,
+    retryPendingUpload,
+    removePendingUpload,
+    handleDragEnter,
+    handleDragOver,
+    handleDragLeave,
+    handlePaste,
+    handleDrop,
+  } = useComposerAttachments({
+    assetApi,
+    draftRef,
+    persist,
+    focusInput: () => input.current?.focus({ preventScroll: true }),
+    contexts,
+    full,
+    frozenInput,
+    blocked: frozenInput || steering || !!workflow,
+    maxInputAssets,
+    maxFileBytes,
+  });
   const prevScope = useRef(scope);
   const prevSyncSeq = useRef(draftSyncSeq);
   useEffect(() => {
@@ -291,19 +272,14 @@ export function AgentComposer({
         setAdjustmentTooLong(false);
         setStorageError(false);
         setSelectionError(false);
-        setUploadError(null);
         setDismissedTrigger(null);
         setSkillPicker(false);
         setPicker(null);
         setArticleTargetSource(undefined);
-        dragDepth.current = 0;
-        setDragMode(null);
         consumedStarter.current = undefined;
         autoSendStarter.current = null;
         appliedInitialCaptures.current = null;
-        for (const pendingUpload of uploadController?.all() ?? []) {
-          uploadController?.remove(pendingUpload.id);
-        }
+        resetAttachments();
         setCaret(restored.text.length);
       } else {
         if (appliedInitialCaptures.current?.startsWith(`${previousScope}:`)) {
@@ -318,18 +294,8 @@ export function AgentComposer({
       draftRef.current = restored;
       setDraft(restored);
     }
-  }, [draftSyncSeq, scope, uploadController]);
-  const frozenInput = !!draft.operationId || (!onStage && (sending || externalSending));
-  const contexts = draft.options?.contexts ?? [];
-  const captures = draft.options?.captures ?? [];
-  const inputAssets = draft.inputAssets ?? [];
-  const selectedSkills = draft.selectedSkills ?? [];
-  const full = contexts.length + captures.length >= 5;
+  }, [draftSyncSeq, scope, resetAttachments]);
   const filesFull = inputAssets.length + pendingUploads.length >= maxInputAssets;
-  const sendMode = draft.sendMode ?? (draft.options?.steer ? 'steer' : 'queue');
-  const steering = !!activeTask && sendMode === 'steer';
-  const executionInputs = draft.options?.executionInputs;
-  const workflow = draft.options?.workflow;
   const targetRef = draft.options?.targetRef;
   const targetRefMeta = draft.options?.targetRefMeta;
   const outputContext = draft.options?.outputContext;
@@ -393,161 +359,6 @@ export function AgentComposer({
   }
   function removeSelectedSkill(id: string) {
     updateSelectedSkills(prev => prev.filter(item => item.id !== id));
-  }
-  function removeUploadedFile(id: string) {
-    if (frozenInput) return;
-    persist(prev => {
-      const nextAssets = (prev.inputAssets ?? []).filter(item => item.id !== id);
-      const nextIds = nextAssets.map(item => item.id);
-      return {
-        ...prev,
-        inputAssets: nextAssets,
-        options: {
-          ...prev.options,
-          executionInputs: mergeExecutionInputs(prev.options?.executionInputs, {
-            inputAssetIds: nextIds,
-          }),
-        },
-      };
-    });
-  }
-  function startFileUploads(fileList: FileList | File[]) {
-    if (!uploadController || frozenInput || steering || !!workflow) return;
-    const incoming = Array.from(fileList);
-    if (!incoming.length) return;
-    setUploadError(null);
-    const existingCount = (draftRef.current.inputAssets ?? []).length + uploadController.all().length;
-    let remaining = maxInputAssets - existingCount;
-    const errors: string[] = [];
-
-    for (const file of incoming) {
-      if (remaining <= 0) {
-        errors.push(`单次任务最多附加 ${maxInputAssets} 个本地文件。`);
-        break;
-      }
-      if (file.size <= 0) {
-        errors.push(`「${file.name}」为空文件，无法上传。`);
-        continue;
-      }
-      if (file.size > maxFileBytes) {
-        const limitMb = Math.round((maxFileBytes / (1024 * 1024)) * 10) / 10;
-        errors.push(`「${file.name}」超过 ${limitMb} MB 上限。`);
-        continue;
-      }
-      remaining--;
-      const kind = file.type.startsWith('image/') ? 'image' : 'attachment';
-      uploadController.start(file, kind, (_uploadId, asset) => {
-        persist(latest => {
-          if (latest.operationId) return latest;
-          const currentAssets = latest.inputAssets ?? [];
-          if (currentAssets.some(item => item.id === asset.id)) return latest;
-          const nextAssets: ComposerInputAsset[] = [
-            ...currentAssets,
-            {
-              id: asset.id,
-              fileName: asset.filename,
-              contentType: asset.mimeType,
-              size: asset.size,
-              sha256: asset.sha256,
-            },
-          ];
-          return {
-            ...latest,
-            inputAssets: nextAssets,
-            options: {
-              ...latest.options,
-              executionInputs: mergeExecutionInputs(latest.options?.executionInputs, {
-                inputAssetIds: nextAssets.map(item => item.id),
-              }),
-            },
-          };
-        });
-      });
-    }
-    if (errors.length) setUploadError(errors[0]!);
-  }
-  function handleDragEnter(event: DragEvent<HTMLFormElement>) {
-    if (frozenInput || steering || !!workflow) return;
-    const types = dataTransferTypes(event.dataTransfer);
-    const isDocument = types.includes(DONTSKB_DOCUMENT_DRAG_MIME);
-    const isFiles = Boolean(uploadController) && types.includes('Files');
-    if (!isDocument && !isFiles) return;
-    event.preventDefault();
-    dragDepth.current++;
-    setDragMode(isDocument ? 'document' : 'file');
-  }
-  function handleDragOver(event: DragEvent<HTMLFormElement>) {
-    if (frozenInput || steering || !!workflow) return;
-    const types = dataTransferTypes(event.dataTransfer);
-    const isDocument = types.includes(DONTSKB_DOCUMENT_DRAG_MIME);
-    const isFiles = Boolean(uploadController) && types.includes('Files');
-    if (!isDocument && !isFiles) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'copy';
-    setDragMode(isDocument ? 'document' : 'file');
-  }
-  function handleDragLeave(event: DragEvent<HTMLFormElement>) {
-    if (!dragDepth.current) return;
-    event.preventDefault();
-    dragDepth.current = Math.max(0, dragDepth.current - 1);
-    if (dragDepth.current === 0) setDragMode(null);
-  }
-  function extractClipboardFiles(data: DataTransfer | null | undefined): File[] {
-    if (!data) return [];
-    if (data.files?.length) return Array.from(data.files);
-    const fromItems: File[] = [];
-    for (const item of Array.from(data.items ?? [])) {
-      if (item.kind === 'file') {
-        const file = item.getAsFile();
-        if (file) fromItems.push(file);
-      }
-    }
-    return fromItems;
-  }
-  function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>) {
-    const files = extractClipboardFiles(event.clipboardData);
-    if (!files.length) return;
-    if (!uploadController || frozenInput || steering || !!workflow) return;
-    event.preventDefault();
-    startFileUploads(files);
-  }
-  function handleDrop(event: DragEvent<HTMLFormElement>) {
-    dragDepth.current = 0;
-    setDragMode(null);
-    if (frozenInput || steering || !!workflow) return;
-    const draggedDoc = parseDraggedDocument(event.dataTransfer);
-    if (draggedDoc) {
-      event.preventDefault();
-      setUploadError(null);
-      if (contexts.some(item => item.id === draggedDoc.id)) {
-        input.current?.focus({ preventScroll: true });
-        return;
-      }
-      if (full) {
-        setUploadError('最多挂载 5 个页面或收集卡片。');
-        return;
-      }
-      persist(prev => {
-        const prevContexts = prev.options?.contexts ?? [];
-        const prevCaptures = prev.options?.captures ?? [];
-        if (prevContexts.some(item => item.id === draggedDoc.id) || prevContexts.length + prevCaptures.length >= 5) {
-          return prev;
-        }
-        return {
-          ...prev,
-          options: {
-            ...prev.options,
-            contexts: [...prevContexts, draggedDoc],
-          },
-        };
-      });
-      input.current?.focus({ preventScroll: true });
-      return;
-    }
-    if (!uploadController) return;
-    if (!event.dataTransfer?.files?.length) return;
-    event.preventDefault();
-    startFileUploads(event.dataTransfer.files);
   }
   const initialCapturesKey = initialCaptures?.length ? initialCaptures.map(item => item.id).join(',') : '';
   useEffect(() => {
@@ -931,13 +742,13 @@ export function AgentComposer({
   function selectQuickMenuItem(item: QuickMenuItem) {
     if (frozenInput || !quickTrigger) return;
     if ((item.kind === 'page' || item.kind === 'capture') && !item.attached && full) {
-      setUploadError('最多挂载 5 个页面或收集卡片。');
+      setAttachmentError('最多挂载 5 个页面或收集卡片。');
       setDismissedTrigger(`${quickTrigger.mode}:${quickTrigger.start}`);
       input.current?.focus({ preventScroll: true });
       return;
     }
     if (item.kind === 'skill' && !item.attached && selectedSkills.length >= MAX_SELECTED_SKILLS) {
-      setUploadError(`最多挂载 ${MAX_SELECTED_SKILLS} 个技能。`);
+      setAttachmentError(`最多挂载 ${MAX_SELECTED_SKILLS} 个技能。`);
       setDismissedTrigger(`${quickTrigger.mode}:${quickTrigger.start}`);
       input.current?.focus({ preventScroll: true });
       return;
@@ -1282,8 +1093,8 @@ export function AgentComposer({
                 pending={pendingUploads}
                 disabled={frozenInput}
                 onRemoveUploaded={removeUploadedFile}
-                onRetryPending={id => uploadController?.retry(id)}
-                onRemovePending={id => uploadController?.remove(id)}
+                onRetryPending={retryPendingUpload}
+                onRemovePending={removePendingUpload}
               />
             </div>
           )}
@@ -1386,7 +1197,7 @@ export function AgentComposer({
                   }}
                 >
                   <DropdownMenuItem
-                    disabled={!!workflow || filesFull || !uploadController}
+                    disabled={!!workflow || filesFull || !canUpload}
                     onSelect={() => fileInput.current?.click()}
                   >
                     <Paperclip aria-hidden />
@@ -1567,9 +1378,9 @@ export function AgentComposer({
             onRestoreFocus={() => input.current?.focus({ preventScroll: true })}
           />
         )}
-        {uploadError && (
+        {attachmentError && (
           <p role="alert" className="mt-2 text-xs text-kb-danger">
-            {uploadError}
+            {attachmentError}
           </p>
         )}
         {adjustmentTooLong && (

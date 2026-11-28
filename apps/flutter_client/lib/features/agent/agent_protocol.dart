@@ -591,3 +591,8 @@ void _appendThinkingSummary(Map<String, dynamic> task, String text) {
   task['thinkingSummary'] = '${task['thinkingSummary'] ?? ''}$chunk';
   task['thinkingSummaryBytes'] = overflow ? budget : previous + length;
 }
+
+String? agentTaskBlockerCode(Map<String, dynamic> task) {
+  final blocker = task['blocker'];
+  return blocker is String && blocker.trim().isNotEmpty ? blocker.trim() : null;
+}

@@ -1,6 +1,11 @@
 import { type EditorBlock, type EditorDocument, extractPlainText, isEditorColor } from '@dontskb/editor';
-import { FileText, Paperclip } from 'lucide-react';
-import { type ReactNode, useEffect, useRef } from 'react';
+import { Button } from '@dontskb/ui/kit/button';
+import { Segmented } from '@dontskb/ui/kit/segmented';
+import { Check, Copy, FileText, Paperclip } from 'lucide-react';
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
+import { normalizeSyntaxLanguage, syntaxLanguageLabel } from '../../ui/syntax-languages';
+import { MermaidPreview } from '../editor/node-views/mermaid-preview';
+import { isDontskbRichBlockLanguage, RichBlockView, richBlockKindLabel } from '../rich-blocks';
 
 function isSafeExternalHref(href: string): boolean {
   try {
@@ -77,6 +82,146 @@ function renderInlineMarks(node: EditorBlock, key: string): ReactNode {
     }
   }
   return <span key={key}>{content}</span>;
+}
+
+function ReadOnlyCodeBlock({
+  node,
+  blockId,
+  children,
+}: {
+  node: EditorBlock;
+  blockId?: string | undefined;
+  children: ReactNode;
+}) {
+  const rawLanguage = typeof node.attrs?.language === 'string' && node.attrs.language ? node.attrs.language : undefined;
+  const language = normalizeSyntaxLanguage(rawLanguage);
+  const isMermaid = language === 'mermaid';
+  const isRichBlock = isDontskbRichBlockLanguage(language);
+  const isVisualBlock = isMermaid || isRichBlock;
+  const text = (node.content ?? []).map(child => child.text ?? '').join('');
+  const [view, setView] = useState<'visual' | 'source'>(() => (text.trim() ? 'visual' : 'source'));
+  const [copyStatus, setCopyStatus] = useState<'copied' | 'failed' | null>(null);
+
+  useEffect(() => {
+    setCopyStatus(null);
+  }, [text]);
+
+  useEffect(() => {
+    if (copyStatus !== 'copied') return;
+    const timer = setTimeout(() => setCopyStatus(null), 2500);
+    return () => clearTimeout(timer);
+  }, [copyStatus]);
+
+  const widthPercent =
+    typeof node.attrs?.widthPercent === 'number' && Number.isFinite(node.attrs.widthPercent)
+      ? Math.max(20, Math.min(100, Math.round(node.attrs.widthPercent)))
+      : 100;
+  const alignment =
+    node.attrs?.alignment === 'center' || node.attrs?.alignment === 'right' ? node.attrs.alignment : 'left';
+  const blockHeight =
+    typeof node.attrs?.blockHeight === 'number' && Number.isFinite(node.attrs.blockHeight)
+      ? Math.max(160, Math.min(1600, Math.round(node.attrs.blockHeight)))
+      : undefined;
+  const alignClass = alignment === 'center' ? 'mx-auto' : alignment === 'right' ? 'ml-auto' : '';
+  const frameStyle: CSSProperties = {
+    ...(widthPercent < 100 ? { width: `${widthPercent}%` } : {}),
+    ...(blockHeight != null ? { height: blockHeight } : {}),
+  };
+
+  if (!isVisualBlock) {
+    return (
+      <pre
+        data-blockid={blockId}
+        data-language={language || undefined}
+        style={frameStyle}
+        className={`my-3 max-w-full overflow-auto rounded-kb-card border border-kb-line-strong bg-kb-code-bg p-4 font-kb-mono text-[13px] leading-relaxed text-kb-code-fg ${alignClass}`}
+      >
+        {rawLanguage && (
+          <div className="mb-2 text-[11px] uppercase tracking-wider text-kb-code-muted">{rawLanguage}</div>
+        )}
+        <code>{children}</code>
+      </pre>
+    );
+  }
+
+  const kindLabel = isMermaid ? 'Mermaid' : richBlockKindLabel(language);
+  const copySource = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyStatus('copied');
+    } catch {
+      setCopyStatus('failed');
+    }
+  };
+
+  return (
+    <div
+      data-blockid={blockId}
+      data-language={language}
+      data-alignment={alignment}
+      style={frameStyle}
+      className={`my-3 flex max-w-full flex-col overflow-hidden rounded-kb-card border border-kb-line bg-kb-surface text-kb-fg ${alignClass}`}
+    >
+      <div className="flex min-w-0 shrink-0 items-center justify-between gap-2 border-b border-kb-line bg-kb-sidebar px-3 py-1.5 font-kb-ui text-[12px] text-kb-fg-muted">
+        <Segmented
+          size="sm"
+          aria-label={isMermaid ? 'Mermaid 显示方式' : `${kindLabel}显示方式`}
+          value={view}
+          onValueChange={setView}
+          options={
+            isMermaid
+              ? [
+                  { value: 'visual', label: '查看图表' },
+                  { value: 'source', label: '查看源码' },
+                ]
+              : [
+                  { value: 'visual', label: '视图' },
+                  { value: 'source', label: '源码' },
+                ]
+          }
+        />
+        <div className="flex items-center gap-1.5">
+          <span className="font-kb-mono text-[11px] text-kb-fg-faint">
+            {isMermaid ? 'Mermaid' : syntaxLanguageLabel(language)}
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-label="复制源码"
+            className="h-7 gap-1 px-2 text-[12px] text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg"
+            onClick={() => void copySource()}
+          >
+            {copyStatus === 'copied' ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+            <span>{copyStatus === 'copied' ? '已复制' : '复制'}</span>
+          </Button>
+        </div>
+      </div>
+      {copyStatus === 'failed' ? (
+        <p
+          className="m-0 border-b border-kb-danger/30 bg-kb-danger-tint px-3 py-1.5 text-xs text-kb-danger"
+          role="alert"
+        >
+          复制失败，请切换到源码后手动复制
+        </p>
+      ) : null}
+      <div className={`min-h-0 flex-1 ${blockHeight != null ? 'overflow-auto' : ''}`}>
+        {view === 'visual' ? (
+          isMermaid ? (
+            <div className="p-3">
+              <MermaidPreview source={text} />
+            </div>
+          ) : (
+            <RichBlockView language={language} source={text} />
+          )
+        ) : (
+          <pre className="m-0 overflow-x-auto bg-kb-code-bg p-4 font-kb-mono text-[13px] leading-relaxed text-kb-code-fg">
+            <code>{text}</code>
+          </pre>
+        )}
+      </div>
+    </div>
+  );
 }
 
 function renderBlock(
@@ -212,20 +357,12 @@ function renderBlock(
         </div>
       );
     }
-    case 'codeBlock': {
-      const language =
-        typeof node.attrs?.language === 'string' && node.attrs.language ? node.attrs.language : undefined;
+    case 'codeBlock':
       return (
-        <pre
-          key={key}
-          data-blockid={blockId}
-          className="my-3 overflow-x-auto rounded-kb-card border border-kb-line-strong bg-kb-code-bg p-4 font-kb-mono text-[13px] leading-relaxed text-kb-code-fg"
-        >
-          {language && <div className="mb-2 text-[11px] uppercase tracking-wider text-kb-code-muted">{language}</div>}
-          <code>{children}</code>
-        </pre>
+        <ReadOnlyCodeBlock key={key} node={node} blockId={blockId}>
+          {children}
+        </ReadOnlyCodeBlock>
       );
-    }
     case 'horizontalRule':
       return <hr key={key} className="my-6 border-0 border-t border-kb-line" />;
     case 'table':

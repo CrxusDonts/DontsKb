@@ -167,9 +167,10 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('workspace search can choose a matching capture', (tester) async {
+  testWidgets('search selects a capture after composition', (tester) async {
     KbMotion.disableContinuousAnimations = true;
     final dio = Dio();
+    final queries = <Map<String, dynamic>>[];
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) {
@@ -177,8 +178,7 @@ void main() {
           if (options.uri.path == '/api/v1/navigation') {
             data = {'recent': <Object>[]};
           } else {
-            expect(options.uri.path, '/api/v1/search');
-            expect(options.queryParameters, {'q': '读书笔记', 'scope': 'all'});
+            queries.add(options.queryParameters);
             data = {
               'items': [
                 {
@@ -211,7 +211,10 @@ void main() {
             onPressed: () async {
               selection = await showDialog<Object>(
                 context: context,
-                builder: (_) => DocumentSearchDialog(api: api),
+                builder: (context) => ensureKbShadTheme(
+                  context,
+                  child: DocumentSearchDialog(api: api),
+                ),
               );
             },
             child: const Text('打开'),
@@ -221,9 +224,28 @@ void main() {
     );
     await tester.tap(find.text('打开'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '读书笔记');
+    final searchInput = find.byType(TextField);
+    await tester.showKeyboard(searchInput);
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: '读书笔记',
+        selection: TextSelection.collapsed(offset: 4),
+        composing: TextRange(start: 0, end: 4),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(queries, isEmpty);
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: '读书笔记',
+        selection: TextSelection.collapsed(offset: 4),
+      ),
+    );
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
+    expect(queries, [
+      {'q': '读书笔记', 'scope': 'all'},
+    ]);
     await tester.tap(
       find.byKey(const ValueKey('search-item-capture-found-capture-')),
     );

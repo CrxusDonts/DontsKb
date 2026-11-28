@@ -2,7 +2,9 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dontskb_client/data/api_client.dart';
+import 'package:dontskb_client/features/blog/blog_api.dart';
 import 'package:dontskb_client/features/blog/blog_preview.dart';
+import 'package:dontskb_client/features/blog/blog_publication.dart';
 
 const previewId = '00000000-0000-4000-8000-000000000001';
 const imageId = '00000000-0000-4000-8000-000000000002';
@@ -18,6 +20,15 @@ class PreviewApi extends ApiClient {
     expect(maxBytes, 8);
     return bytes;
   }
+}
+
+class PublishedBlogApi extends BlogApi {
+  PublishedBlogApi()
+    : super(ApiClient(origin: Uri.parse('https://example.test')));
+
+  @override
+  Future<String?> publishedSiteName(String siteKey) async =>
+      siteKey == 'my-site' ? '公开站点' : null;
 }
 
 Map<String, dynamic> preview({
@@ -40,6 +51,59 @@ Map<String, dynamic> preview({
   },
 };
 void main() {
+  test(
+    'republish preview carries the original date only for the saved revision',
+    () async {
+      final api = PublishedBlogApi();
+      final response = {
+        'html': '<p>当前草稿</p>',
+        'preview': {
+          'id': previewId,
+          'kind': 'post',
+          'postId': 'post-1',
+          'baseRevision': 7,
+          'resources': <Object>[],
+          'metadata': {'title': '当前发布标题'},
+          'projection': {
+            'warnings': ['resource_not_public'],
+          },
+        },
+      };
+      final site = {
+        'draft': {'siteKey': 'my-site'},
+        'currentVersionId': 'site-v1',
+      };
+      final post = {
+        'id': 'post-1',
+        'revision': 7,
+        'publishedAt': '2026-01-02T03:15:00+08:00',
+      };
+      final prepared = await prepareBlogPublicationPreview(
+        api,
+        response,
+        isSite: false,
+        site: site,
+        post: post,
+      );
+      expect(prepared.id, previewId);
+      expect(prepared.warnings, '部分私有资源不会公开');
+      expect(prepared.rendered.content['siteName'], '公开站点');
+      expect(
+        prepared.rendered.content['firstPublishedAt'],
+        '2026-01-01T19:15:00.000Z',
+      );
+
+      final stale = await prepareBlogPublicationPreview(
+        api,
+        response,
+        isSite: false,
+        site: site,
+        post: {...post, 'revision': 8},
+      );
+      expect(stale.rendered.content.containsKey('firstPublishedAt'), isFalse);
+    },
+  );
+
   test('published context keeps the original UTC date and stays scoped by preview kind', () {
     const post = PreparedBlogPreview(
       html: '<p>当前文章草稿</p>',

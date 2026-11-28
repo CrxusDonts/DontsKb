@@ -134,6 +134,42 @@ Future<void> _openTree(
 }
 
 void main() {
+  testWidgets('sidebar remembers collapsed branches when hidden and restored', (
+    tester,
+  ) async {
+    final api = TreeActionsApi();
+    await tester.binding.setSurfaceSize(const Size(1200, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    Widget workspace({bool hidden = false}) => MaterialApp(
+      home: Scaffold(
+        body: DocumentsScreen(
+          api: api,
+          hideSidebar: hidden,
+          onOpenDocument: (_) {},
+          onOpenAgent: (_) {},
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(workspace());
+    await tester.pumpAndSettle();
+    expect(find.text('甲的子页面'), findsOneWidget);
+    await tester.tap(find.byTooltip('折叠页面：页面甲'));
+    await tester.pumpAndSettle();
+    expect(find.text('甲的子页面'), findsNothing);
+
+    await tester.pumpWidget(workspace(hidden: true));
+    await tester.pumpAndSettle();
+    expect(find.text('页面甲'), findsNothing);
+    await tester.pumpWidget(workspace());
+    await tester.pumpAndSettle();
+    expect(find.text('甲的子页面'), findsNothing);
+    await tester.tap(find.byTooltip('展开页面：页面甲'));
+    await tester.pumpAndSettle();
+    expect(find.text('甲的子页面'), findsOneWidget);
+  });
+
   testWidgets('row menu creates children and binds retries to each parent', (
     tester,
   ) async {

@@ -367,7 +367,11 @@ class MemorySettingsApi extends SettingsApi {
   }
 }
 
-Future<void> openMemory(WidgetTester tester, SettingsApi api) async {
+Future<void> openMemory(
+  WidgetTester tester,
+  SettingsApi api, {
+  List<AgentSettingsTab> tabs = const [AgentSettingsTab.memory],
+}) async {
   await tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
@@ -376,7 +380,7 @@ Future<void> openMemory(WidgetTester tester, SettingsApi api) async {
             api: api,
             conversationId: 'source-conversation',
             inline: true,
-            tabs: const [AgentSettingsTab.memory],
+            tabs: tabs,
           ),
         ),
       ),
@@ -464,6 +468,24 @@ void main() {
       expect(find.text('我要保留的更正'), findsOneWidget);
     },
   );
+
+  testWidgets('a memory draft stays with its tab when another tab loads', (
+    tester,
+  ) async {
+    final api = MemorySettingsApi();
+    await openMemory(
+      tester,
+      api,
+      tabs: const [AgentSettingsTab.memory, AgentSettingsTab.skills],
+    );
+    await tapMemory(tester, '添加记忆');
+    await tester.enterText(find.byType(TextField), '保留在记忆页');
+    await tapMemory(tester, '技能');
+    expect(find.text('保留在记忆页'), findsNothing);
+    await tapMemory(tester, '记忆');
+    expect(find.text('保留在记忆页'), findsOneWidget);
+    expect(api.saves, isEmpty);
+  });
 
   testWidgets('skill editor creates, revises and deletes a personal bundle', (
     tester,

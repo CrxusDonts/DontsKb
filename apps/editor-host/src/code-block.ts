@@ -3,6 +3,7 @@ import { Plugin, PluginKey, NodeSelection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import type { Editor } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import { isDontskbRichBlockLanguage, renderRichBlockElement } from '../../../backend/blog/frontend/src/lib/rich-blocks';
 import { copyEditorText } from './copy-text';
 
 type SyntaxNode = { value?: string; children?: SyntaxNode[]; properties?: { className?: string[] } };
@@ -97,12 +98,17 @@ export const NativeCodeBlock = CodeBlock.configure({ enableTabIndentation: true,
   },
 });
 
+function isVisualLanguage(language: string): boolean {
+  return language === 'mermaid' || isDontskbRichBlockLanguage(language);
+}
+
 function makeCodeView(initial: ProseMirrorNode, editor: Editor, getPos: () => number | undefined) {
   let node = initial;
   let destroyed = false;
   let collapsed = false;
   let wrap = false;
-  let diagram = String(node.attrs.language ?? '').toLowerCase() === 'mermaid' && !!node.textContent.trim();
+  const initLanguage = String(node.attrs.language ?? '').trim().toLowerCase();
+  let previewMode = isVisualLanguage(initLanguage) && !!node.textContent.trim();
   let renderGeneration = 0;
   let svgUrl: string | undefined;
   let renderTimer: ReturnType<typeof setTimeout> | undefined;
@@ -119,14 +125,21 @@ function makeCodeView(initial: ProseMirrorNode, editor: Editor, getPos: () => nu
   dom.append(toolbar, notice, preview, pre, footer);
   function currentLanguage(): string { return window.dontskbCodeSyntax?.normalize(node.attrs.language) ?? String(node.attrs.language ?? '').trim().toLowerCase(); }
   function clearPreview(): void { renderGeneration++; clearTimeout(renderTimer); if (svgUrl) URL.revokeObjectURL(svgUrl); svgUrl = undefined; preview.replaceChildren(); }
-  function renderDiagram(): void {
+  function renderPreview(): void {
     clearPreview();
-    if (!diagram || currentLanguage() !== 'mermaid') return;
+    const current = currentLanguage();
+    if (!previewMode || !isVisualLanguage(current)) return;
     const source = node.textContent;
+    if (isDontskbRichBlockLanguage(current)) {
+      if (!source.trim()) { preview.textContent = '在源码中输入 JSON 数据，再切换到视图。'; return; }
+      const rendered = renderRichBlockElement(current, source);
+      preview.replaceChildren(rendered.element);
+      return;
+    }
     if (!source.trim()) { preview.textContent = '在源码中输入 Mermaid 语法，再切换到图表。'; return; }
     const version = renderGeneration; preview.textContent = '正在绘制图表…';
     renderTimer = setTimeout(() => { void mermaid().then(render => render(source)).then(svg => {
-      if (destroyed || version !== renderGeneration || !diagram) return;
+      if (destroyed || version !== renderGeneration || !previewMode || currentLanguage() !== 'mermaid') return;
       svgUrl = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
       const image = document.createElement('img'); image.alt = 'Mermaid 图表'; image.src = svgUrl;
       image.onerror = () => { if (!destroyed && version === renderGeneration) preview.textContent = '无法显示图表，请查看源码。'; };
@@ -140,7 +153,7 @@ function makeCodeView(initial: ProseMirrorNode, editor: Editor, getPos: () => nu
     }
   }
   function showSource(): void {
-    diagram = false; collapsed = false; clearPreview(); refresh();
+    previewMode = false; collapsed = false; clearPreview(); refresh();
     const position = getPos(); if (editor.isEditable && typeof position === 'number') editor.chain().focus().setTextSelection(position + 1).run();
   }
   function fillLanguages(): void {
@@ -153,10 +166,13 @@ function makeCodeView(initial: ProseMirrorNode, editor: Editor, getPos: () => nu
     languageLabel.textContent = options.find(option => option.value === value)?.label ?? (value || '纯文本');
   }
   function refresh(): void {
-    const current = currentLanguage(); const isMermaid = current === 'mermaid';
+    const current = currentLanguage();
+    const isMermaid = current === 'mermaid';
+    const isRich = isDontskbRichBlockLanguage(current);
+    const isVisual = isMermaid || isRich;
     if (typeof node.attrs.blockId === 'string') dom.dataset.blockid = node.attrs.blockId;
     else delete dom.dataset.blockid;
-    dom.dataset.language = current; dom.dataset.mermaid = String(isMermaid); dom.dataset.collapsed = String(collapsed); dom.dataset.wrap = String(wrap);
+    dom.dataset.language = current; dom.dataset.mermaid = String(isMermaid); dom.dataset.rich = String(isRich); dom.dataset.collapsed = String(collapsed); dom.dataset.wrap = String(wrap);
     const width = Number(node.attrs.widthPercent); dom.style.width = Number.isFinite(width) && width >= 20 && width <= 100 ? `${width}%` : '100%';
     const height = node.attrs.blockHeight;
     const fixed = typeof height === 'number' && Number.isInteger(height) && height >= 160 && height <= 1600;
@@ -164,12 +180,15 @@ function makeCodeView(initial: ProseMirrorNode, editor: Editor, getPos: () => nu
     dom.style.marginLeft = node.attrs.alignment === 'center' || node.attrs.alignment === 'right' ? 'auto' : '';
     dom.style.marginRight = node.attrs.alignment === 'center' ? 'auto' : '';
     fillLanguages(); language.hidden = !editor.isEditable; languageLabel.hidden = editor.isEditable;
-    viewToggle.hidden = !isMermaid; viewToggle.textContent = diagram ? '查看源码' : '查看图表'; viewToggle.setAttribute('aria-label', viewToggle.textContent);
-    wrapToggle.hidden = isMermaid && diagram; wrapToggle.setAttribute('aria-pressed', String(wrap));
-    copy.hidden = isMermaid && diagram;
+    viewToggle.hidden = !isVisual;
+    viewToggle.textContent = previewMode ? '查看源码' : (isRich ? '查看视图' : '查看图表');
+    viewToggle.setAttribute('aria-label', viewToggle.textContent);
+    wrapToggle.hidden = isVisual && previewMode; wrapToggle.setAttribute('aria-pressed', String(wrap));
+    copy.hidden = isVisual && previewMode;
     const count = node.textContent.split('\n').length;
-    collapse.hidden = isMermaid || count <= 16; collapse.textContent = collapsed ? '展开代码' : '收起代码'; collapse.setAttribute('aria-label', collapse.textContent); collapse.setAttribute('aria-expanded', String(!collapsed));
-    pre.hidden = (isMermaid && diagram) || (!isMermaid && collapsed); preview.hidden = !(isMermaid && diagram);
+    collapse.hidden = isVisual || count <= 16; collapse.textContent = collapsed ? '展开代码' : '收起代码'; collapse.setAttribute('aria-label', collapse.textContent); collapse.setAttribute('aria-expanded', String(!collapsed));
+    pre.hidden = (isVisual && previewMode) || (!isVisual && collapsed);
+    preview.hidden = !(isVisual && previewMode);
     footer.textContent = `${count} 行代码 · ${new TextEncoder().encode(node.textContent).length} 字节 · UTF-8`;
   }
   language.addEventListener('change', () => {
@@ -178,11 +197,14 @@ function makeCodeView(initial: ProseMirrorNode, editor: Editor, getPos: () => nu
     if (!current || current.type.name !== 'codeBlock' || current.attrs.blockId !== node.attrs.blockId) return;
     const value = language.value || null;
     editor.view.dispatch(editor.state.tr.setNodeMarkup(position, undefined, { ...current.attrs, language: value }));
-    diagram = value === 'mermaid' && !!node.textContent.trim(); refresh(); if (diagram) renderDiagram();
+    const normalized = String(value ?? '').trim().toLowerCase();
+    previewMode = isVisualLanguage(normalized) && !!node.textContent.trim(); refresh();
+    if (previewMode) renderPreview();
+    else clearPreview();
   });
   viewToggle.addEventListener('click', () => {
     if (editor.view.composing) return;
-    if (diagram) { showSource(); } else { selectNode(); diagram = true; refresh(); renderDiagram(); }
+    if (previewMode) { showSource(); } else { selectNode(); previewMode = true; refresh(); renderPreview(); }
   });
   wrapToggle.addEventListener('click', () => { wrap = !wrap; refresh(); });
   collapse.addEventListener('click', () => { if (editor.view.composing) return; if (!collapsed) selectNode(); collapsed = !collapsed; refresh(); if (!collapsed && editor.isEditable) { const position = getPos(); if (typeof position === 'number') editor.chain().focus().setTextSelection(position + 1).run(); } });
@@ -190,20 +212,27 @@ function makeCodeView(initial: ProseMirrorNode, editor: Editor, getPos: () => nu
   const reveal = () => {
     const position = getPos(); if (!editor.isEditable || typeof position !== 'number' || !editor.view.hasFocus()) return;
     const selection = editor.state.selection;
-    if (selection.$from.parent.type.name === 'codeBlock' && selection.from > position && selection.from < position + node.nodeSize && (collapsed || diagram)) {
-      collapsed = false; diagram = false; clearPreview(); refresh();
+    if (selection.$from.parent.type.name === 'codeBlock' && selection.from > position && selection.from < position + node.nodeSize && (collapsed || previewMode)) {
+      collapsed = false; previewMode = false; clearPreview(); refresh();
     }
   };
   editor.on('selectionUpdate', reveal); editor.on('focus', reveal); editor.on('update', refresh);
   refresh();
   void syntax().then(() => { if (!destroyed && !editor.isDestroyed) { refresh(); editor.view.dispatch(editor.state.tr.setMeta(syntaxKey, true)); } }).catch(() => { if (!destroyed) notice.textContent = '代码高亮不可用，正文仍可编辑。'; });
-  if (diagram) renderDiagram();
+  if (previewMode) renderPreview();
   return {
     dom, contentDOM,
     update(next: ProseMirrorNode) {
       if (next.type !== node.type) return false;
-      const changed = next.textContent !== node.textContent || next.attrs.language !== node.attrs.language;
-      node = next; refresh(); if (changed && diagram) renderDiagram(); return true;
+      const languageChanged = next.attrs.language !== node.attrs.language;
+      const changed = next.textContent !== node.textContent || languageChanged;
+      node = next;
+      if (languageChanged) {
+        const normalized = currentLanguage();
+        previewMode = isVisualLanguage(normalized) && !!next.textContent.trim();
+        if (!previewMode) clearPreview();
+      }
+      refresh(); if (changed && previewMode) renderPreview(); return true;
     },
     stopEvent(event: Event) { return event.target instanceof Node && !contentDOM.contains(event.target); },
     ignoreMutation(mutation: MutationRecord | { type: 'selection'; target: Node }) { return mutation.type === 'selection' ? false : !contentDOM.contains(mutation.target); },

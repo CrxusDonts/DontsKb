@@ -109,6 +109,45 @@ class NativeMarkdownFlowTest {
         .allSatisfy(warning -> assertThat(warning.desc()).doesNotContain("1111-4111", "work.html"));
   }
 
+  @Test
+  void githubAlertBlockquotesConvertToNativeCalloutsWhileRegularBlockquotesStayUntouched() {
+    String input =
+        "> [!NOTE] 默认说明\n\n"
+            + "> [!TIP]\n> 建议先检查配置\n\n"
+            + "> [!IMPORTANT] **重要**：保留行内格式\n\n"
+            + "> [!WARNING]\n>\n> 警告第二段\n\n"
+            + "> [!caution] 谨慎操作\n\n"
+            + "> [!NOTE]紧贴文本不转换\n\n"
+            + "> 普通引用保持不变\n";
+    MarkdownImportResult imported = codec.parse(input);
+    assertThat(imported.warnings()).isEmpty();
+    List<EditorNode> nodes = imported.content().editor().children();
+    assertThat(nodes)
+        .extracting(EditorNode::type)
+        .containsExactly(
+            EditorNodeType.CALLOUT,
+            EditorNodeType.CALLOUT,
+            EditorNodeType.CALLOUT,
+            EditorNodeType.CALLOUT,
+            EditorNodeType.CALLOUT,
+            EditorNodeType.BLOCKQUOTE,
+            EditorNodeType.BLOCKQUOTE);
+    assertThat(nodes.subList(0, 5))
+        .extracting(node -> TiptapNodes.attributes(node).get("kind"))
+        .containsExactly("note", "tip", "tip", "warning", "warning");
+    assertThat(nodes.get(0).children().getFirst().children().getFirst().text()).isEqualTo("默认说明");
+    assertThat(nodes.get(1).children().getFirst().children().getFirst().text())
+        .isEqualTo("建议先检查配置");
+    assertThat(nodes.get(2).children().getFirst().children().getFirst().text()).isEqualTo("重要");
+    assertThat(nodes.get(3).children()).hasSize(1);
+    assertThat(nodes.get(3).children().getFirst().children().getFirst().text()).isEqualTo("警告第二段");
+    assertThat(nodes.get(4).children().getFirst().children().getFirst().text()).isEqualTo("谨慎操作");
+    assertThat(nodes.get(5).children().getFirst().children().getFirst().text())
+        .isEqualTo("[!NOTE]紧贴文本不转换");
+    assertThat(nodes.get(6).children().getFirst().children().getFirst().text())
+        .isEqualTo("普通引用保持不变");
+  }
+
   private AssetView asset(String id, String name, String type, long size) {
     return AssetView.builder()
         .id(id)

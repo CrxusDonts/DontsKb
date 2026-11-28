@@ -25,6 +25,48 @@ const htmlDirectiveSchema = htmlEmbedAttributesSchema
 
 const text = (value: string): JSONContent[] => (value ? [{ type: 'text', text: value }] : []);
 
+const ALERT_MARKER_RE = /^\[!(NOTE|TIP|WARNING|IMPORTANT|CAUTION)\](?:[ \t]*\r?\n|[ \t]+|$)/i;
+const ALERT_KIND_MAP: Record<string, 'note' | 'tip' | 'warning'> = {
+  NOTE: 'note',
+  TIP: 'tip',
+  WARNING: 'warning',
+  IMPORTANT: 'tip',
+  CAUTION: 'warning',
+};
+
+function convertAlertBlockquote(
+  children: JSONContent[],
+): { kind: 'note' | 'tip' | 'warning'; content: JSONContent[] } | null {
+  const first = children[0];
+  if (!first || first.type !== 'paragraph' || !first.content?.length) return null;
+  const firstInline = first.content[0];
+  if (
+    !firstInline ||
+    firstInline.type !== 'text' ||
+    firstInline.marks?.length ||
+    typeof firstInline.text !== 'string'
+  ) {
+    return null;
+  }
+  const match = ALERT_MARKER_RE.exec(firstInline.text);
+  if (!match) return null;
+  const kind = ALERT_KIND_MAP[match[1]!.toUpperCase()];
+  if (!kind) return null;
+
+  const remainingText = firstInline.text.slice(match[0].length);
+  let restInline = first.content.slice(1);
+  if (!remainingText && restInline[0]?.type === 'hardBreak') {
+    restInline = restInline.slice(1);
+  }
+  const nextFirstContent = remainingText ? [{ ...firstInline, text: remainingText }, ...restInline] : restInline;
+  const nextChildren =
+    nextFirstContent.length > 0 ? [{ ...first, content: nextFirstContent }, ...children.slice(1)] : children.slice(1);
+  return {
+    kind,
+    content: nextChildren.length > 0 ? nextChildren : [{ type: 'paragraph' }],
+  };
+}
+
 function escapeParagraphLines(markdown: string): string {
   return markdown
     .split('\n')
@@ -58,7 +100,19 @@ const ExchangeStarterKit = StarterKit.extend({
               // 显式换行能保留段首、段尾和连续换行；CommonMark 的双空格写法在段落边界会丢失。
               renderMarkdown: () => '<br>',
             })
-          : extension,
+          : extension.name === 'blockquote'
+            ? extension.extend({
+                parseMarkdown(token, helpers) {
+                  const parseBlockChildren = helpers.parseBlockChildren ?? helpers.parseChildren;
+                  const children = parseBlockChildren(token.tokens || []);
+                  const alert = convertAlertBlockquote(children);
+                  if (alert) {
+                    return helpers.createNode('callout', { kind: alert.kind }, alert.content);
+                  }
+                  return helpers.createNode('blockquote', undefined, children);
+                },
+              })
+            : extension,
     );
   },
 });
