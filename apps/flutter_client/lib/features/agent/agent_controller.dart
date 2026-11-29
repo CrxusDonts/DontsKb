@@ -126,15 +126,21 @@ class AgentController extends ChangeNotifier {
     }
   }
 
-  Future<void> select(String conversationId) async {
-    final generation = ++_generation;
-    final goalScope = _goalScope(conversationId);
+  void clearSelection() {
+    _generation++;
     _observation?.cancel();
     snapshot = null;
     _selectedGoalScope = null;
+    recoveringSubmissions = false;
     _modelSelection.resetConversation();
     error = null;
     _notify();
+  }
+
+  Future<void> select(String conversationId) async {
+    clearSelection();
+    final generation = _generation;
+    final goalScope = _goalScope(conversationId);
     try {
       final fresh = AgentSnapshot.fromJson(
         await api.get('/api/v1/agent/conversations/$conversationId/snapshot'),

@@ -26,11 +26,12 @@ export function AgentHistory({
   error = false,
   retry,
   scope,
+  fullHistory = false,
 }: {
   conversations: Conversation[];
   selectedId: string | null;
   onSelect: (id: string) => void;
-  onLocate: (id: string, target: Conversation['attention'][number]) => void;
+  onLocate?: ((id: string, target: Conversation['attention'][number]) => void) | undefined;
   onCreate: () => void;
   now?: Date;
   busy?: boolean;
@@ -38,6 +39,7 @@ export function AgentHistory({
   error?: boolean;
   retry?: () => void;
   scope?: string;
+  fullHistory?: boolean;
 }) {
   const [query, setQuery] = useState('');
   const [searchGroups, setSearchGroups] = useState<Record<number, boolean>>({});
@@ -64,7 +66,7 @@ export function AgentHistory({
       setPreferences(previous => ({ ...previous, open: { ...previous.open, [selectedGroup]: true } }));
   }, [storageKey, selectedId, selectedGroup]);
   function toggleGroup(index: number) {
-    if (query) {
+    if (query || fullHistory) {
       setSearchGroups(previous => ({ ...previous, [index]: !(previous[index] ?? true) }));
       return;
     }
@@ -79,7 +81,13 @@ export function AgentHistory({
     }
   }
   return (
-    <nav aria-label="Agent 会话" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-1 text-[13px]">
+    <nav
+      aria-label="Agent 会话"
+      className={cn(
+        'flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-1 text-[13px]',
+        fullHistory && 'overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))]',
+      )}
+    >
       <Button
         variant="ghost"
         disabled={busy}
@@ -128,7 +136,7 @@ export function AgentHistory({
       )}
       {groups.map((label, i) => {
         const entries = visible.filter(c => groupIndex(c) === i);
-        const expanded = query ? (searchGroups[i] ?? true) : !!preferences.open[i];
+        const expanded = query || fullHistory ? (searchGroups[i] ?? true) : !!preferences.open[i];
         return entries.length ? (
           <section key={label} aria-label={label}>
             <Button
@@ -165,6 +173,7 @@ export function AgentHistory({
                     variant="ghost"
                     className={cn(
                       'h-8 min-w-0 flex-1 justify-start rounded-kb-menu-item px-2.5 text-[13px] hover:bg-transparent',
+                      fullHistory && 'min-h-11',
                       selectedId === c.id ? 'font-medium text-kb-fg' : 'font-normal text-kb-fg/90',
                     )}
                     aria-current={selectedId === c.id ? 'page' : undefined}
@@ -172,14 +181,15 @@ export function AgentHistory({
                   >
                     <span className="min-w-0 flex-1 truncate text-left">{c.title}</span>
                   </Button>
-                  {(['task', 'approval'] as const).map(kind => (
-                    <AttentionHint
-                      key={kind}
-                      targets={c.attention.filter(a => a.kind === kind)}
-                      kind={kind}
-                      onLocate={target => onLocate(c.id, target)}
-                    />
-                  ))}
+                  {onLocate &&
+                    (['task', 'approval'] as const).map(kind => (
+                      <AttentionHint
+                        key={kind}
+                        targets={c.attention.filter(a => a.kind === kind)}
+                        kind={kind}
+                        onLocate={target => onLocate(c.id, target)}
+                      />
+                    ))}
                 </div>
               ))}
             </div>

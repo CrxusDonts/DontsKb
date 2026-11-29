@@ -80,7 +80,7 @@ test.beforeEach(async ({ page, baseURL }) => {
 });
 test.afterEach(() => expect(unexpectedApi, 'All API calls must be scripted; no Java backend is used').toEqual([]));
 
-async function fixture(page: Page, running = false) {
+async function fixture(page: Page, running = false, olderConversations = 0) {
   const now = new Date().toISOString();
   const conversation = (id: string, name: string) => ({
     id,
@@ -90,7 +90,15 @@ async function fixture(page: Page, running = false) {
     createdAt: now,
     updatedAt: now,
   });
-  const conversations = [conversation(firstId, '05-02 整理阅读笔记'), conversation(secondId, '05-02 最近对话')];
+  const olderDate = new Date(Date.now() - 14 * 86400_000).toISOString();
+  const conversations = [
+    conversation(firstId, '05-02 整理阅读笔记'),
+    conversation(secondId, '05-02 最近对话'),
+    ...Array.from({ length: olderConversations }, (_, index) => ({
+      ...conversation(`05020000-0000-4000-8000-${String(index + 100).padStart(12, '0')}`, `历史会话 ${index + 1}`),
+      updatedAt: olderDate,
+    })),
+  ];
   const task = (id: string) => ({
     id: 'task-' + id,
     conversationId: id,
@@ -323,6 +331,66 @@ test('full page screenshots at desktop, dark, and mobile sizes', async ({ page }
   await expect(page.getByRole('textbox', { name: '给 Agent 发送消息' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ animations: 'disabled', path: `${shots}/agent-page-375-light.png` });
+});
+
+test('phone Agent history can browse old conversations and keeps new chat local until send', async ({ page }) => {
+  const { creates, submissions } = await fixture(page, false, 32);
+  await page.setViewportSize({ width: 390, height: 720 });
+  await agentPage(page);
+  const open = page.getByRole('button', { name: '会话历史', exact: true });
+  const history = page.getByRole('dialog', { name: '会话历史' });
+  await open.click();
+  const list = history.getByRole('navigation', { name: 'Agent 会话' });
+  await expect(list).toBeVisible();
+  expect((await list.boundingBox())?.height).toBeGreaterThan(520);
+  await list.evaluate(element => {
+    element.scrollTop = element.scrollHeight;
+  });
+  const older = list.getByRole('button', { name: '历史会话 31', exact: true });
+  await expect(older).toBeInViewport();
+  await older.click();
+  await expect(history).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: '历史会话 31' })).toBeVisible();
+
+  await open.click();
+  await history.getByRole('button', { name: '新对话' }).click();
+  await expect(history).toHaveCount(0);
+  const input = page.getByRole('textbox', { name: '给 Agent 发送消息' });
+  await input.fill('窄屏草稿');
+  await open.click();
+  await history.getByRole('searchbox', { name: '搜索会话' }).fill('阅读笔记');
+  await history.getByRole('button', { name: '05-02 整理阅读笔记' }).click();
+  await expect(page.getByRole('heading', { name: '05-02 整理阅读笔记' })).toBeVisible();
+  await open.click();
+  await history.getByRole('button', { name: '新对话' }).click();
+  await expect(input).toHaveValue('窄屏草稿');
+  expect(creates()).toBe(0);
+  await input.press('Enter');
+  await expect.poll(creates).toBe(1);
+  await expect.poll(() => submissions[0]?.content).toBe('窄屏草稿');
+});
+
+test('phone context Agent opens complete searchable history and returns to the same panel', async ({ page }) => {
+  await fixture(page, false, 32);
+  await page.setViewportSize({ width: 390, height: 720 });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: /早上好|下午好|晚上好/ })).toBeVisible();
+  await page.keyboard.press('Meta+j');
+  const panel = page.getByRole('region', { name: 'Agent 面板' });
+  await expect(panel).toBeVisible();
+  const trigger = panel.getByRole('button', { name: /会话历史$/ });
+  const history = page.getByRole('dialog', { name: '会话历史' });
+  await trigger.click();
+  await expect(history.getByRole('button', { name: '历史会话 31', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(history).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await history.getByRole('searchbox', { name: '搜索会话' }).fill('历史会话 31');
+  await history.getByRole('button', { name: '历史会话 31', exact: true }).click();
+  await expect(history).toHaveCount(0);
+  await expect(panel).toBeVisible();
+  await expect(trigger).toHaveText('历史会话 31');
 });
 
 test('global panel opens on home and inbox, shares drafts when expanded, and excludes settings', async ({ page }) => {

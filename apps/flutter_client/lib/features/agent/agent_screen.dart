@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../app/responsive_layout.dart';
 import '../../app/workspace_shell.dart';
 import '../../data/api_client.dart';
 import '../../data/asset_service.dart';
@@ -110,7 +111,6 @@ class _AgentScreenState extends State<AgentScreen> {
   final search = TextEditingController();
   late final AgentInputFiles _inputFiles;
   bool get selectingFiles => _inputFiles.selecting;
-  bool _creatingConversation = false;
   String? _loadingConversationId;
   late final AgentComposerRequests _composerRequests;
   late final AgentWorkspaceArticleFlow _workspaceArticle;
@@ -220,7 +220,9 @@ class _AgentScreenState extends State<AgentScreen> {
           _workspaceArticle.selectingDocument ||
           uploads.entries.isNotEmpty,
       hasArticleDraft: () => _scopedArticleDraft != null,
-      createConversation: _createConversation,
+      canStage: () =>
+          _loadingConversationId == null &&
+          _draft.matches(vm.id, widget.authenticatedScope?.call()),
       send: _send,
       focusComposer: composerFocus.requestFocus,
       onNotice: _workflowNotice,
@@ -234,9 +236,7 @@ class _AgentScreenState extends State<AgentScreen> {
       skillCache: skillCache,
     );
     vm.loadList();
-    if (widget.onClose == null) {
-      unawaited(_model.loadHeroCatalog());
-    }
+    unawaited(_model.loadHeroCatalog());
     _scheduleExcerpt();
     _scheduleWorkflow();
   }
@@ -367,8 +367,9 @@ class _AgentScreenState extends State<AgentScreen> {
 
   Widget _buildWorkspace(BuildContext context) {
     final kb = context.kb;
-    final sidebarVisible = !widget.hideSidebar && showHistory;
-    final unifiedSidebar = widget.sidebarHeader != null;
+    final compact = isCompactViewport(context);
+    final sidebarVisible = !compact && !widget.hideSidebar && showHistory;
+    final unifiedSidebar = !compact && widget.sidebarHeader != null;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -396,7 +397,8 @@ class _AgentScreenState extends State<AgentScreen> {
         final workspaceAccount = scope.owner;
         final heroEmpty = _isStandaloneHeroEmpty;
         final streamSnapshot = _submission.streamSnapshot;
-        final showComposer = heroEmpty || streamSnapshot != null;
+        final showComposer =
+            _loadingConversationId == null || streamSnapshot != null;
 
         final sidebarWidget = AgentConversationList(
           conversations: vm.conversations,
@@ -404,7 +406,7 @@ class _AgentScreenState extends State<AgentScreen> {
           searchController: search,
           expandedGroups: expandedGroups,
           collapsedSearchGroups: collapsedSearchGroups,
-          onCreateConversation: _createConversation,
+          onCreateConversation: _startNewConversation,
           onSelectConversation: _selectConversation,
           onLocateAttention: _locateAttention,
           onSearchChanged: (_) => setState(() => collapsedSearchGroups.clear()),
@@ -434,13 +436,14 @@ class _AgentScreenState extends State<AgentScreen> {
                 unifiedSidebar: unifiedSidebar,
                 heroEmpty: heroEmpty,
                 workspaceOpen: taskId != null,
+                onOpenHistory: compact ? _openHistory : null,
                 onToggleSidebar: () =>
                     setState(() => showHistory = !showHistory),
                 onToggleWorkspace: taskId != null
                     ? _closeWorkspace
                     : _workspacePane.reopen,
                 onSelectConversation: _selectConversation,
-                onCreateConversation: _createConversation,
+                onCreateConversation: _startNewConversation,
                 onSettings: _openSettings,
                 onExpand:
                     widget.onClose != null && _canExpandToFullPage(context)
@@ -765,14 +768,8 @@ class _AgentScreenState extends State<AgentScreen> {
     return KbEmptyState(
       iconWidget: Icon(LucideIcons.sparkles, size: 18, color: kb.primary),
       title: '今天想完成什么？',
-      description: '新建对话，或从会话列表继续之前的任务。',
-      action: ShadButton(
-        size: ShadButtonSize.sm,
-        onPressed: _createConversation,
-        leading: const Icon(LucideIcons.plus, size: 14),
-        child: const Text('新对话'),
-      ),
-      secondaryAction: widget.captureId == null
+      description: '输入消息开始新对话，或从历史会话继续。',
+      action: widget.captureId == null
           ? null
           : ShadButton.outline(
               size: ShadButtonSize.sm,
@@ -902,7 +899,8 @@ class _AgentScreenState extends State<AgentScreen> {
   }
 
   bool get _canRemoveContext =>
-      (vm.snapshot != null || widget.onClose == null) &&
+      _loadingConversationId == null &&
+      _draft.matches(vm.id, widget.authenticatedScope?.call()) &&
       _draft.workflow == null &&
       !_submission.preparing &&
       (!vm.busy || vm.canQueueSubmission) &&
@@ -1029,8 +1027,8 @@ class _AgentScreenState extends State<AgentScreen> {
   );
 
   bool _canSwitchConversation() {
-    if (_creatingConversation ||
-        _submission.preparing ||
+    if (_submission.preparing ||
+        vm.recoveringSubmissions ||
         selectingFiles ||
         uploads.entries.isNotEmpty ||
         vm.hasPendingTaskSubmission ||
@@ -1084,39 +1082,42 @@ class _AgentScreenState extends State<AgentScreen> {
     }
   }
 
-  void _selectConversation(String id) {
-    WorkspaceMobileDrawerScope.maybeOf(context)?.closeDrawer();
-    _switchConversation(id);
+  void _selectConversation(String id) => unawaited(_switchConversation(id));
+
+  void _startNewConversation() {
+    final owner = widget.authenticatedScope?.call();
+    if (vm.id == null &&
+        _loadingConversationId == null &&
+        _draft.matches(null, owner)) {
+      return;
+    }
+    if (!_canSwitchConversation()) return;
+    quick.dismiss();
+    _draft.remember(vm.id, owner);
+    _loadingConversationId = null;
+    _submission.clearOptimisticMessage();
+    _draft.restore(null, owner);
+    vm.clearSelection();
+    unawaited(_model.loadHeroCatalog());
   }
 
-  Future<void> _createConversation() async {
-    WorkspaceMobileDrawerScope.maybeOf(context)?.closeDrawer();
-    if (!_canSwitchConversation()) return;
-    final old = vm.id;
+  Future<void> _openHistory() async {
     final owner = widget.authenticatedScope?.call();
-    _draft.remember(old, owner);
-    _submission.clearOptimisticMessage();
-    final beforeValue = input.value;
-    _creatingConversation = true;
-    try {
-      await vm.create();
-      if (mounted &&
-          vm.id != null &&
-          vm.id != old &&
-          widget.authenticatedScope?.call() == owner) {
-        final typedDuringCreate = input.value != beforeValue;
-        final keepHeroDraft = old == null && input.text.isNotEmpty;
-        if (_draft.belongsTo(owner) && (typedDuringCreate || keepHeroDraft)) {
-          _draft.adopt(vm.id!, owner);
-          _draft.steerMode = false;
-          _refresh();
-        } else {
-          _restoreDraft(vm.id!);
-        }
-        _composerRequests.applyPending();
-      }
-    } finally {
-      _creatingConversation = false;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final selection = await showAgentConversationHistory(context, vm);
+    if (!mounted ||
+        selection == null ||
+        widget.authenticatedScope?.call() != owner) {
+      return;
+    }
+    final id = selection.id;
+    final attention = selection.attention;
+    if (id == null) {
+      _startNewConversation();
+    } else if (attention != null) {
+      await _locateAttention(id, attention);
+    } else {
+      await _switchConversation(id);
     }
   }
 

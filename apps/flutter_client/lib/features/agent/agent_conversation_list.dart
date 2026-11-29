@@ -4,8 +4,84 @@ import 'package:flutter/material.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../ui/core/ui_core.dart';
+import 'agent_controller.dart';
 import 'agent_protocol.dart';
 import 'agent_quick_menu.dart';
+import 'agent_ui_kit.dart';
+
+typedef AgentHistorySelection = ({String? id, Map<String, dynamic>? attention});
+
+Future<AgentHistorySelection?> showAgentConversationHistory(
+  BuildContext context,
+  AgentController controller,
+) => Navigator.of(context).push(
+  MaterialPageRoute<AgentHistorySelection>(
+    fullscreenDialog: true,
+    builder: (context) => ensureAgentShadTheme(
+      context,
+      child: _AgentConversationHistory(controller: controller),
+    ),
+  ),
+);
+
+class _AgentConversationHistory extends StatefulWidget {
+  const _AgentConversationHistory({required this.controller});
+
+  final AgentController controller;
+
+  @override
+  State<_AgentConversationHistory> createState() =>
+      _AgentConversationHistoryState();
+}
+
+class _AgentConversationHistoryState extends State<_AgentConversationHistory> {
+  final _search = TextEditingController();
+  final _collapsedGroups = <String>{};
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _select(String? id, [Map<String, dynamic>? attention]) =>
+      Navigator.of(context).pop((id: id, attention: attention));
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    return Scaffold(
+      backgroundColor: kb.sidebar,
+      appBar: AppBar(
+        backgroundColor: kb.sidebar,
+        foregroundColor: kb.fg,
+        leading: const BackButton(),
+        title: Text('会话历史', style: kb.uiTextStyle(fontSize: 17)),
+      ),
+      body: SafeArea(
+        top: false,
+        child: ListenableBuilder(
+          listenable: widget.controller,
+          builder: (context, _) => AgentConversationList(
+            conversations: widget.controller.conversations,
+            selectedId: widget.controller.id,
+            searchController: _search,
+            expandedGroups: const {},
+            collapsedSearchGroups: _collapsedGroups,
+            fullHistory: true,
+            onCreateConversation: () => _select(null),
+            onSelectConversation: _select,
+            onLocateAttention: _select,
+            onSearchChanged: (_) => setState(_collapsedGroups.clear),
+            onToggleGroup: (label) => setState(() {
+              if (!_collapsedGroups.remove(label)) _collapsedGroups.add(label);
+            }),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// Warm Editorial conversation sidebar supporting local calendar date groups,
 /// compact search, entity-card "新对话" action, and optional [header]/[footer]
@@ -23,6 +99,7 @@ class AgentConversationList extends StatelessWidget {
     required this.onLocateAttention,
     required this.onSearchChanged,
     required this.onToggleGroup,
+    this.fullHistory = false,
     this.header,
     this.footer,
   });
@@ -40,12 +117,14 @@ class AgentConversationList extends StatelessWidget {
   final ValueChanged<String> onToggleGroup;
   final Widget? header;
   final Widget? footer;
+  final bool fullHistory;
 
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
     final query = searchController.text;
     final searching = query.isNotEmpty;
+    final expandedByDefault = searching || fullHistory;
     final entries =
         conversations
             .where(
@@ -95,22 +174,26 @@ class AgentConversationList extends StatelessWidget {
                     ),
                   )
                 : ListView(
+                    keyboardDismissBehavior: fullHistory
+                        ? ScrollViewKeyboardDismissBehavior.onDrag
+                        : ScrollViewKeyboardDismissBehavior.manual,
                     padding: const EdgeInsets.fromLTRB(8, 2, 8, 12),
                     children: <Widget>[
                       for (final group in groups) ...<Widget>[
                         _DateGroupHeader(
                           label: group.label,
                           count: group.items.length,
-                          expanded: searching
+                          expanded: expandedByDefault
                               ? !collapsedSearchGroups.contains(group.label)
                               : expandedGroups.contains(group.label),
                           onTap: () => onToggleGroup(group.label),
                         ),
-                        if (searching
+                        if (expandedByDefault
                             ? !collapsedSearchGroups.contains(group.label)
                             : expandedGroups.contains(group.label))
                           for (final conversation in group.items)
                             _ConversationTile(
+                              touch: fullHistory,
                               conversation: conversation,
                               selected: conversation['id'] == selectedId,
                               onSelect: () =>
@@ -323,6 +406,7 @@ class _DateGroupHeaderState extends State<_DateGroupHeader> {
 
 class _ConversationTile extends StatefulWidget {
   const _ConversationTile({
+    required this.touch,
     required this.conversation,
     required this.selected,
     required this.onSelect,
@@ -330,7 +414,7 @@ class _ConversationTile extends StatefulWidget {
   });
 
   final Map<String, dynamic> conversation;
-  final bool selected;
+  final bool selected, touch;
   final VoidCallback onSelect;
   final ValueChanged<Map<String, dynamic>> onLocateAttention;
 
@@ -397,7 +481,11 @@ class _ConversationTileState extends State<_ConversationTile> {
               ? InkWell(
                   borderRadius: kb.borderRadiusMenuItem,
                   onTap: () => widget.onLocateAttention(singleItem),
-                  child: Padding(
+                  child: Container(
+                    alignment: Alignment.centerLeft,
+                    constraints: BoxConstraints(
+                      minHeight: widget.touch ? 48 : 0,
+                    ),
                     padding: isApproval
                         ? EdgeInsets.zero
                         : const EdgeInsets.all(4),

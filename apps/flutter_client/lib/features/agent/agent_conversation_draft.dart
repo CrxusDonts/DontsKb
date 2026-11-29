@@ -48,7 +48,8 @@ class AgentConversationDraft {
 
   Object? _owner;
   String? _conversation;
-  final _saved = <({Object? owner, String conversation}), AgentDraftSnapshot>{};
+  final _saved =
+      <({Object? owner, String? conversation}), AgentDraftSnapshot>{};
 
   AgentArticleDraft? articleFor(String? conversation, Object? owner) {
     final draft = article;
@@ -78,20 +79,22 @@ class AgentConversationDraft {
       _conversation == conversation && belongsTo(owner);
 
   void adopt(String conversation, Object? owner) {
+    _saved.remove((owner: owner, conversation: null));
     _conversation = conversation;
     _owner = owner;
   }
 
   void remember(String? conversation, Object? owner) {
-    if (conversation == null || !matches(conversation, owner)) return;
+    if (!matches(conversation, owner)) return;
     _saved[(owner: owner, conversation: conversation)] = snapshot(
       conversation,
       owner,
     );
   }
 
-  void restore(String conversation, Object? owner, {String? pendingSteer}) {
-    adopt(conversation, owner);
+  void restore(String? conversation, Object? owner, {String? pendingSteer}) {
+    _conversation = conversation;
+    _owner = owner;
     final saved = _saved[(owner: owner, conversation: conversation)];
     steerMode = pendingSteer != null || saved?.steerMode == true;
     input.value = pendingSteer == null

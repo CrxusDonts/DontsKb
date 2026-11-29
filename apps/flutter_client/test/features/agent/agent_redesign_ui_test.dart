@@ -744,13 +744,24 @@ void main() {
   );
 
   testWidgets(
-    'typing into hero composer while 新对话 creation is in flight preserves the draft',
+    'new chat stays local until sending and keeps drafts when switching',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(1200, 860));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       final createGate = Completer<void>();
-      final api = _HeroRedesignApi()..createGate = createGate;
+      final api = _HeroRedesignApi(
+        conversations: [
+          {
+            'id': 'existing',
+            'title': '之前的对话',
+            'updatedAt': DateTime.now().toUtc().toIso8601String(),
+          },
+        ],
+        messages: const [
+          {'id': 'previous', 'role': 'assistant', 'content': '之前的回答'},
+        ],
+      )..createGate = createGate;
       await tester.pumpWidget(
         MaterialApp(
           theme: workspaceTheme(Brightness.light),
@@ -759,29 +770,140 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Click 新对话 and type immediately before POST /conversations returns.
-      await tester.tap(find.byTooltip('新对话'));
-      await tester.pump();
-      expect(api.createCount, 1);
-
       final composer = find.byWidgetPredicate(
         (w) =>
             w is TextField &&
             (w.decoration?.hintText?.startsWith('向 Agent 提问') ?? false),
       );
-      await tester.enterText(composer, '切换设置后保留的输入');
-      await tester.pump();
+      await tester.tap(find.text('之前的对话'));
+      await tester.pumpAndSettle();
+      await tester.enterText(composer, '旧会话草稿');
+      await tester.tap(find.byTooltip('新对话'));
+      await tester.pumpAndSettle();
 
-      // Complete conversation creation and verify the typed draft is not wiped.
+      expect(api.createCount, 0);
+      expect(tester.widget<TextField>(composer).controller!.text, isEmpty);
+      await tester.enterText(composer, '尚未发送的新会话草稿');
+      await tester.tap(find.byTooltip('新对话'));
+      await tester.pumpAndSettle();
+      expect(api.createCount, 0);
+
+      await tester.tap(find.text('之前的对话'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(composer).controller!.text, '旧会话草稿');
+      await tester.tap(find.byTooltip('新对话'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(composer).controller!.text, '尚未发送的新会话草稿');
+      expect(api.createCount, 0);
+
+      await tester.tap(find.byTooltip('发送'));
+      await tester.pump();
+      expect(api.createCount, 1);
+      expect(api.submittedMessages, isEmpty);
       createGate.complete();
       await tester.pumpAndSettle();
-      expect(tester.widget<TextField>(composer).controller!.text, '切换设置后保留的输入');
+      expect(api.submittedMessages.single['content'], '尚未发送的新会话草稿');
+      await tester.tap(find.byTooltip('新对话'));
+      await tester.pumpAndSettle();
+      expect(api.createCount, 1);
+      expect(tester.widget<TextField>(composer).controller!.text, isEmpty);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await api.events.close();
       await tester.pump(const Duration(seconds: 31));
     },
   );
+
+  for (final companion in [false, true]) {
+    testWidgets(
+      'phone history uses the viewport and closes when choosing a conversation (companion: $companion)',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(390, 720);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+
+        final yesterday = DateTime.now()
+            .subtract(const Duration(days: 1))
+            .toUtc()
+            .toIso8601String();
+        final api = _HeroRedesignApi(
+          conversations: [
+            for (var i = 0; i < 32; i++)
+              {'id': 'chat-$i', 'title': '历史会话 $i', 'updatedAt': yesterday},
+          ],
+          messages: const [
+            {'id': 'existing', 'role': 'assistant', 'content': '历史回答正文'},
+          ],
+        );
+        await tester.pumpWidget(
+          buildWorkspaceShadApp(
+            themeMode: ThemeMode.light,
+            appBuilder: (_) => MaterialApp(
+              theme: workspaceTheme(Brightness.light),
+              home: Scaffold(
+                body: AgentScreen(api: api, onClose: companion ? () {} : null),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('会话历史'));
+        await tester.pumpAndSettle();
+
+        final list = find.descendant(
+          of: find.byType(AgentConversationList),
+          matching: find.byType(ListView),
+        );
+        expect(tester.getSize(list).height, greaterThan(480));
+        await tester.scrollUntilVisible(
+          find.text('历史会话 30'),
+          300,
+          scrollable: find.descendant(
+            of: list,
+            matching: find.byType(Scrollable),
+          ),
+        );
+        await tester.tap(find.text('历史会话 30'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AgentConversationList), findsNothing);
+        expect(find.text('历史回答正文'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('会话历史'));
+        await tester.pumpAndSettle();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('历史回答正文'), findsOneWidget);
+        expect(find.byType(AgentConversationList), findsNothing);
+
+        await tester.tap(find.byTooltip('会话历史'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('新对话'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AgentConversationList), findsNothing);
+        expect(api.createCount, 0);
+
+        final composer = find.byWidgetPredicate(
+          (w) =>
+              w is TextField &&
+              (w.decoration?.hintText?.startsWith('向 Agent 提问') ?? false),
+        );
+        await tester.enterText(composer, '手机上的首条消息');
+        await tester.tap(find.byTooltip('新对话'));
+        await tester.pumpAndSettle();
+        expect(api.createCount, 0);
+        expect(tester.widget<TextField>(composer).controller!.text, '手机上的首条消息');
+        await tester.tap(find.byTooltip('发送'));
+        await tester.pumpAndSettle();
+        expect(api.createCount, 1);
+        expect(api.submittedMessages.single['content'], '手机上的首条消息');
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await api.events.close();
+        await tester.pump(const Duration(seconds: 31));
+      },
+    );
+  }
 
   testWidgets(
     'Warm Editorial markdown theme, visible skeleton containers, and truncated settings description',

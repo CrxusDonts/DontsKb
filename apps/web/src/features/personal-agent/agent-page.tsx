@@ -5,7 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover
 import { Sheet, SheetContent, SheetTitle } from '@dontskb/ui/kit/sheet';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useNavigate } from '@tanstack/react-router';
-import { Clock, Cpu, FilePenLine, FolderOpen, Info, Layers, Wrench } from 'lucide-react';
+import { Clock, Cpu, FilePenLine, FolderOpen, History, Info, Layers, Wrench } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { isImeComposing } from '../../ui/ime';
@@ -16,6 +16,7 @@ import { WorkspaceShell } from '../workspace/workspace-shell';
 import type { ExternalReviewHost } from './approval/review-host';
 import type { ExternalStarterPayload } from './conversation/agent-conversation';
 import { AgentHistory } from './conversation/agent-history';
+import { AgentHistoryDialog } from './conversation/agent-history-dialog';
 import { AgentRouteLoading } from './conversation/agent-route-loading';
 import { type ConversationAttention, conversationAttention } from './conversation/conversation-attention';
 import type { AgentSearch } from './conversation/conversation-location';
@@ -460,43 +461,40 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
     />
   );
 
-  const history = (closeSidebar: () => void) => (
-    <AgentHistory
-      scope={agent.approvalScope}
-      conversations={(agent.list.data ?? []).map(item =>
-        item.id === agent.snapshot?.conversation.id ? { ...item, attention: conversationAttention(tasks) } : item,
-      )}
-      selectedId={agent.conversationId}
-      onSelect={id => {
-        closeSidebar();
-        agent.select(id);
-      }}
-      onLocate={(id: string, target: ConversationAttention) => {
-        closeSidebar();
-        setLocationRequest(value => value + 1);
-        void navigate({
-          to: '/agent',
-          search: { c: id, task: target.taskId, ...(target.proposalId ? { proposal: target.proposalId } : {}) },
-        });
-      }}
-      onCreate={() => {
-        closeSidebar();
-        agent.select(null);
-        void navigate({ to: '/agent', search: {} });
-      }}
-      busy={agent.busy}
-      loading={agent.list.isPending}
-      error={agent.list.isError}
-      retry={() => void agent.list.refetch()}
-    />
-  );
+  const history = {
+    scope: agent.approvalScope,
+    conversations: (agent.list.data ?? []).map(item =>
+      item.id === agent.snapshot?.conversation.id ? { ...item, attention: conversationAttention(tasks) } : item,
+    ),
+    selectedId: agent.conversationId,
+    onSelect: agent.select,
+    onLocate: (id: string, target: ConversationAttention) => {
+      setLocationRequest(value => value + 1);
+      void navigate({
+        to: '/agent',
+        search: { c: id, task: target.taskId, ...(target.proposalId ? { proposal: target.proposalId } : {}) },
+      });
+    },
+    onCreate: () => {
+      agent.select(null);
+      void navigate({ to: '/agent', search: {} });
+    },
+    busy: agent.busy,
+    loading: agent.list.isPending,
+    error: agent.list.isError,
+    retry: () => void agent.list.refetch(),
+  };
 
   const isEmptyConversation = tasks.length === 0 && messages.length === 0 && (!agent.conversationId || !!agent.snapshot);
 
   return (
     <WorkspaceShell
       contentLayout="agent"
-      sidebarContext={history}
+      sidebarContext={
+        <div className="hidden min-h-0 flex-1 flex-col md:flex">
+          <AgentHistory {...history} />
+        </div>
+      }
       pageTopBar={
         <TooltipProvider>
           <header
@@ -505,6 +503,10 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
               isEmptyConversation ? 'border-transparent' : 'border-kb-line/70',
             )}
           >
+            <AgentHistoryDialog
+              history={history}
+              trigger={<IconButton label="会话历史" icon={<History aria-hidden />} className="md:hidden" />}
+            />
             <h1
               className={cn(
                 'min-w-0 flex-1 truncate text-[13.5px]',

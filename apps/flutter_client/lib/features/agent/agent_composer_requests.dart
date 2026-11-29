@@ -20,7 +20,7 @@ class AgentComposerRequests extends ChangeNotifier {
     required this.isPreparingSend,
     required this.hasOtherContext,
     required this.hasArticleDraft,
-    required this.createConversation,
+    required this.canStage,
     required this.send,
     required this.focusComposer,
     required this.onNotice,
@@ -30,17 +30,16 @@ class AgentComposerRequests extends ChangeNotifier {
   final AgentConversationDraft draft;
   final Object? Function() account;
   final bool Function() isPreparingSend, hasOtherContext, hasArticleDraft;
-  final Future<void> Function() createConversation, send;
+  final bool Function() canStage;
+  final Future<void> Function() send;
   final VoidCallback focusComposer;
   final ValueChanged<String> onNotice;
 
-  ({AgentExcerpt excerpt, Object? account})? _pendingExcerpt;
-  ({AgentWorkflow workflow, String? prompt, bool autoSend, Object? account})?
-  _pendingWorkflow;
   bool loadingCaptureSource = false;
   bool _disposed = false;
 
   bool get _sending =>
+      !canStage() ||
       controller.busy ||
       controller.hasUnresolvedSubmission ||
       isPreparingSend();
@@ -52,7 +51,6 @@ class AgentComposerRequests extends ChangeNotifier {
       draft.captures.isEmpty &&
       draft.skills.isEmpty &&
       draft.excerpt == null &&
-      (_pendingExcerpt == null || _pendingExcerpt!.account != account()) &&
       !hasArticleDraft() &&
       draft.target == null;
 
@@ -65,33 +63,26 @@ class AgentComposerRequests extends ChangeNotifier {
       onNotice('请先完成当前发送，或移除已附加的选区、上下文和文件。');
       return;
     }
-    _pendingWorkflow = (
-      workflow: workflow,
-      prompt: prompt,
-      autoSend: autoSend,
-      account: account(),
-    );
-    _selectConversation();
+    final canFill = _fillPrompt(prompt);
+    draft.steerMode = false;
+    draft.workflow = workflow;
+    notifyListeners();
+    focusComposer();
+    if (canFill && autoSend) unawaited(send());
   }
 
   void attachExcerpt(AgentExcerpt excerpt) {
-    final owner = account();
-    if (_sending ||
-        draft.workflow != null ||
-        (_pendingWorkflow != null && _pendingWorkflow!.account == owner)) {
+    if (_sending || draft.workflow != null) {
       onNotice('请先完成当前发送，再附加新选区。');
       return;
     }
-    _pendingExcerpt = (excerpt: excerpt, account: owner);
-    _selectConversation();
-  }
-
-  void _selectConversation() {
-    if (controller.id == null) {
-      unawaited(createConversation());
-    } else {
-      applyPending();
-    }
+    final prompt = excerpt.prompt?.trim() ?? '';
+    final canFill = prompt.isNotEmpty && _fillPrompt(prompt);
+    if (canFill && excerpt.autoSend) draft.steerMode = false;
+    draft.excerpt = excerpt.text.trim().isEmpty ? null : excerpt;
+    notifyListeners();
+    focusComposer();
+    if (canFill && excerpt.autoSend && !hasArticleDraft()) unawaited(send());
   }
 
   bool _fillPrompt(String? prompt) {
@@ -104,34 +95,6 @@ class AgentComposerRequests extends ChangeNotifier {
       selection: TextSelection.collapsed(offset: prompt.length),
     );
     return true;
-  }
-
-  void applyPending() {
-    if (controller.id == null) return;
-    final owner = account();
-    final pendingExcerpt = _pendingExcerpt;
-    final pendingWorkflow = _pendingWorkflow;
-    _pendingExcerpt = null;
-    _pendingWorkflow = null;
-
-    if (pendingExcerpt != null && pendingExcerpt.account == owner) {
-      final excerpt = pendingExcerpt.excerpt;
-      final prompt = excerpt.prompt?.trim() ?? '';
-      final canFill = prompt.isNotEmpty && _fillPrompt(prompt);
-      if (canFill && excerpt.autoSend) draft.steerMode = false;
-      draft.excerpt = excerpt.text.trim().isEmpty ? null : excerpt;
-      notifyListeners();
-      focusComposer();
-      if (canFill && excerpt.autoSend && !hasArticleDraft()) unawaited(send());
-    }
-    if (pendingWorkflow != null && pendingWorkflow.account == owner) {
-      final canFill = _fillPrompt(pendingWorkflow.prompt);
-      draft.steerMode = false;
-      draft.workflow = pendingWorkflow.workflow;
-      notifyListeners();
-      focusComposer();
-      if (canFill && pendingWorkflow.autoSend) unawaited(send());
-    }
   }
 
   Future<void> organizeCapture(

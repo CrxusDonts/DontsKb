@@ -25,6 +25,7 @@ class AgentConversationHeader extends StatefulWidget {
     required this.onSelectConversation,
     required this.onCreateConversation,
     required this.onSettings,
+    this.onOpenHistory,
     this.onExpand,
     this.onClose,
   });
@@ -41,7 +42,7 @@ class AgentConversationHeader extends StatefulWidget {
       onCreateConversation,
       onSettings;
   final ValueChanged<String> onSelectConversation;
-  final VoidCallback? onExpand, onClose;
+  final VoidCallback? onExpand, onClose, onOpenHistory;
 
   @override
   State<AgentConversationHeader> createState() =>
@@ -125,6 +126,7 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
   Widget _buildCompanionHeader(BuildContext context) {
     final kb = context.kb;
     final currentTitle = '${widget.snapshot?.conversation['title'] ?? 'Agent'}';
+    final openHistory = widget.onOpenHistory;
     final conversations = List<Map<String, dynamic>>.of(widget.conversations)
       ..sort(
         (a, b) =>
@@ -143,107 +145,142 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
               Expanded(
                 child: Align(
                   alignment: Alignment.centerLeft,
-                  child: ShadPopover(
-                    controller: _companionConversationPopover,
-                    padding: const EdgeInsets.all(4),
-                    decoration: ShadDecoration(
-                      color: kb.surface,
-                      shadows: kb.shadowOverlay,
-                      border: ShadBorder.all(
-                        radius: kb.borderRadiusCard,
-                        color: Colors.transparent,
-                        width: 0,
-                      ),
-                    ),
-                    popover: (_) => ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minWidth: 196,
-                        maxWidth: popoverMaxWidth,
-                        maxHeight: 288,
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          if (conversations.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
-                              child: Text(
-                                '最近会话',
-                                style: kb.uiTextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: kb.fgMuted,
-                                ),
-                              ),
+                  child: openHistory != null
+                      ? SizedBox(
+                          height: _topbarHeight,
+                          child: _CompanionConversationTrigger(
+                            key: const ValueKey(
+                              'agent-companion-conversation-trigger',
                             ),
-                          if (conversations.isEmpty)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 8,
-                              ),
-                              child: Text(
-                                '暂无历史会话',
-                                style: kb.uiTextStyle(
-                                  fontSize: 12,
-                                  color: kb.fgFaint,
-                                ),
-                              ),
-                            )
-                          else
-                            Flexible(
-                              child: ListView(
-                                shrinkWrap: true,
-                                children: <Widget>[
-                                  for (final conv in conversations.take(20))
-                                    AgentMenuOption(
-                                      label: '${conv['title'] ?? '未命名会话'}',
-                                      selected:
-                                          conv['id'] ==
-                                          widget.snapshot?.conversation['id'],
-                                      onTap: () {
-                                        _companionConversationPopover.hide();
-                                        final id = conv['id'];
-                                        if (id is String) {
-                                          widget.onSelectConversation(id);
-                                        }
-                                      },
+                            title: currentTitle,
+                            tooltip: '会话历史',
+                            onTap: openHistory,
+                          ),
+                        )
+                      : ShadPopover(
+                          controller: _companionConversationPopover,
+                          padding: const EdgeInsets.all(4),
+                          decoration: ShadDecoration(
+                            color: kb.surface,
+                            shadows: kb.shadowOverlay,
+                            border: ShadBorder.all(
+                              radius: kb.borderRadiusCard,
+                              color: Colors.transparent,
+                              width: 0,
+                            ),
+                          ),
+                          popover: (_) => ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minWidth: 196,
+                              maxWidth: popoverMaxWidth,
+                              maxHeight: 288,
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: <Widget>[
+                                if (conversations.isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      8,
+                                      4,
+                                      8,
+                                      4,
                                     ),
-                                ],
-                              ),
+                                    child: Text(
+                                      '最近会话',
+                                      style: kb.uiTextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: kb.fgMuted,
+                                      ),
+                                    ),
+                                  ),
+                                if (conversations.isEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 8,
+                                    ),
+                                    child: Text(
+                                      '暂无历史会话',
+                                      style: kb.uiTextStyle(
+                                        fontSize: 12,
+                                        color: kb.fgFaint,
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  Flexible(
+                                    child: ListView(
+                                      shrinkWrap: true,
+                                      children: <Widget>[
+                                        for (final conv in conversations.take(
+                                          20,
+                                        ))
+                                          AgentMenuOption(
+                                            label:
+                                                '${conv['title'] ?? '未命名会话'}',
+                                            selected:
+                                                conv['id'] ==
+                                                widget
+                                                    .snapshot
+                                                    ?.conversation['id'],
+                                            onTap: () {
+                                              _companionConversationPopover
+                                                  .hide();
+                                              final id = conv['id'];
+                                              if (id is String) {
+                                                widget.onSelectConversation(id);
+                                              }
+                                            },
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                Divider(
+                                  height: 8,
+                                  thickness: 1,
+                                  color: kb.line,
+                                ),
+                                _CompanionMenuAction(
+                                  icon: LucideIcons.plus,
+                                  label: '新对话',
+                                  onTap: () {
+                                    _companionConversationPopover.hide();
+                                    widget.onCreateConversation();
+                                  },
+                                ),
+                                _CompanionMenuAction(
+                                  icon: LucideIcons.slidersHorizontal,
+                                  label: 'Agent 设置',
+                                  onTap: () {
+                                    _companionConversationPopover.hide();
+                                    widget.onSettings();
+                                  },
+                                ),
+                              ],
                             ),
-                          Divider(height: 8, thickness: 1, color: kb.line),
-                          _CompanionMenuAction(
-                            icon: LucideIcons.plus,
-                            label: '新对话',
-                            onTap: () {
-                              _companionConversationPopover.hide();
-                              widget.onCreateConversation();
-                            },
                           ),
-                          _CompanionMenuAction(
-                            icon: LucideIcons.slidersHorizontal,
-                            label: 'Agent 设置',
-                            onTap: () {
-                              _companionConversationPopover.hide();
-                              widget.onSettings();
-                            },
+                          child: _CompanionConversationTrigger(
+                            key: const ValueKey(
+                              'agent-companion-conversation-trigger',
+                            ),
+                            title: currentTitle,
+                            onTap: _companionConversationPopover.toggle,
                           ),
-                        ],
-                      ),
-                    ),
-                    child: _CompanionConversationTrigger(
-                      key: const ValueKey(
-                        'agent-companion-conversation-trigger',
-                      ),
-                      title: currentTitle,
-                      onTap: _companionConversationPopover.toggle,
-                    ),
-                  ),
+                        ),
                 ),
               ),
               const SizedBox(width: 6),
+              if (openHistory != null)
+                WorkspaceIconButton(
+                  tooltip: 'Agent 设置',
+                  icon: LucideIcons.slidersHorizontal,
+                  size: 32,
+                  iconSize: 15,
+                  onPressed: widget.onSettings,
+                ),
               WorkspaceIconButton(
                 tooltip: '展开为完整页',
                 icon: LucideIcons.maximize2,
@@ -282,6 +319,7 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
     }
     final tasks = widget.snapshot?.tasks ?? const <Map<String, dynamic>>[];
     final canvasMeta = _canvasToggleMeta(tasks);
+    final openHistory = widget.onOpenHistory;
 
     return Container(
       height: _topbarHeight,
@@ -289,8 +327,15 @@ class _AgentConversationHeaderState extends State<AgentConversationHeader> {
       padding: const EdgeInsets.symmetric(horizontal: 10),
       child: Row(
         children: <Widget>[
-          const WorkspaceMobileDrawerButton(),
-          if (widget.unifiedSidebar && widget.hideSidebar) ...<Widget>[
+          if (openHistory != null)
+            WorkspaceIconButton(
+              tooltip: '会话历史',
+              icon: LucideIcons.panelLeftOpen,
+              size: 44,
+              iconSize: 19,
+              onPressed: openHistory,
+            )
+          else if (widget.unifiedSidebar && widget.hideSidebar) ...<Widget>[
             const MacTrafficLightSpacer(),
             const SizedBox(width: 40),
           ] else if (!widget.hideSidebar && !widget.unifiedSidebar) ...<Widget>[
@@ -547,9 +592,11 @@ class _CompanionConversationTrigger extends StatefulWidget {
     super.key,
     required this.title,
     required this.onTap,
+    this.tooltip = '切换会话',
   });
 
   final String title;
+  final String tooltip;
   final VoidCallback onTap;
 
   @override
@@ -565,7 +612,7 @@ class _CompanionConversationTriggerState
   Widget build(BuildContext context) {
     final kb = context.kb;
     return Tooltip(
-      message: '切换会话',
+      message: widget.tooltip,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hovered = true),

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { AgentPanel } from '../../../../src/features/personal-agent/agent-panel';
 import { useShellShortcuts } from '../../../../src/features/shell/use-shell-shortcuts';
@@ -9,7 +9,7 @@ vi.mock('../../../../src/features/personal-agent/runtime/use-personal-agent', ()
   usePersonalAgent: () => ({
     conversationId: 'shared',
     snapshot: { conversation: { title: '共享会话' } },
-    list: { data: [{ id: 'recent', title: '最近会话' }] },
+    list: { data: [{ id: 'recent', title: '最近会话', updatedAt: '2026-01-01T00:00:00Z', attention: [] }] },
     select,
     create,
   }),
@@ -24,15 +24,18 @@ it('expands with the same c and closes the panel', () => {
   expect(navigate).toHaveBeenCalledWith({ to: '/agent', search: { c: 'shared' } });
   expect(close).toHaveBeenCalledOnce();
 });
-it('switches recent conversations from the header menu and starts a new conversation from the header button', async () => {
+it('switches from complete history and opens a local draft from the header button', async () => {
   select.mockClear();
   render(<AgentPanel onClose={vi.fn()} />);
-  fireEvent.pointerDown(screen.getByRole('button', { name: /共享会话/ }), { button: 0, ctrlKey: false });
-  fireEvent.click(await screen.findByRole('menuitem', { name: '最近会话' }));
+  fireEvent.click(screen.getByRole('button', { name: '共享会话，会话历史' }));
+  const history = await screen.findByRole('dialog', { name: '会话历史' });
+  fireEvent.click(within(history).getByRole('button', { name: '最近会话' }));
   expect(select).toHaveBeenCalledWith('recent');
+  expect(screen.queryByRole('dialog', { name: '会话历史' })).not.toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('button', { name: '新对话' }));
   expect(select).toHaveBeenCalledWith(null);
+  expect(create).not.toHaveBeenCalled();
 });
 it('handles global command J while ignoring composing events', () => {
   const toggle = vi.fn();

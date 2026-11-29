@@ -1,0 +1,57 @@
+import { IconButton } from '@dontskb/ui/kit/button';
+import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '@dontskb/ui/kit/dialog';
+import { X } from 'lucide-react';
+import { type ComponentProps, type ReactElement, useState } from 'react';
+import { isImeComposing } from '../../../ui/ime';
+import { AgentHistory } from './agent-history';
+
+export function AgentHistoryDialog({
+  trigger,
+  history,
+}: {
+  trigger: ReactElement;
+  history: ComponentProps<typeof AgentHistory>;
+}) {
+  const [open, setOpen] = useState(false);
+  const { onSelect, onCreate, onLocate } = history;
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogContent
+        aria-describedby={undefined}
+        showCloseButton={false}
+        onEscapeKeyDown={event => {
+          if (isImeComposing(event)) event.preventDefault();
+        }}
+        className="flex h-[min(720px,calc(100dvh-2rem))] flex-col gap-2 overflow-hidden bg-kb-paper p-0 max-md:inset-0 max-md:h-dvh max-md:max-h-dvh max-md:w-full max-md:max-w-none max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-none max-md:border-0"
+      >
+        <header className="flex shrink-0 items-center justify-between border-b border-kb-line/70 px-4 pt-[env(safe-area-inset-top)]">
+          <DialogTitle>会话历史</DialogTitle>
+          <DialogClose asChild>
+            <IconButton label="关闭会话历史" icon={<X aria-hidden />} className="min-h-11 min-w-11" />
+          </DialogClose>
+        </header>
+        <AgentHistory
+          {...history}
+          fullHistory
+          onSelect={id => {
+            setOpen(false);
+            onSelect(id);
+          }}
+          onCreate={() => {
+            setOpen(false);
+            onCreate();
+          }}
+          onLocate={
+            onLocate &&
+            ((id, target) => {
+              setOpen(false);
+              onLocate(id, target);
+            })
+          }
+        />
+      </DialogContent>
+    </Dialog>
+  );
+}
