@@ -51,11 +51,16 @@ try {
   await expect(page.getByRole('switch', { name: '代码沙箱' })).toHaveCount(0);
 
   await page.getByRole('button', { name: '添加附件' }).click();
-  await page.getByRole('menuitem', { name: /使用技能/ }).click();
-  await expect(page.getByRole('dialog', { name: '选择本次任务使用的技能' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: /使用技能/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: '选择技能' })).toHaveCount(0);
+  const previousDraft = await input.inputValue();
+  await input.fill('/');
+  await expect(page.getByRole('listbox', { name: '快捷选择技能' })).toBeVisible();
   await snap('skills-picker');
   await page.keyboard.press('Escape');
-  checks.push('composer exposes Agent Skills picker with no legacy code artifact entry');
+  await input.fill(previousDraft);
+  checks.push('composer exposes Agent Skills through the inline slash picker');
 
   for (const dark of [false, true]) {
     await page.evaluate(dark => {

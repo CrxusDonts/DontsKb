@@ -6,35 +6,22 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../../data/api_client.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_protocol.dart';
-import 'agent_quick_menu.dart';
 import 'agent_ui_kit.dart';
 
 Future<Map<String, dynamic>?> showAgentContextPicker(
   BuildContext context, {
   required ApiClient api,
   required String type,
-  required AgentSkillCache skillCache,
   String? title,
 }) => showDialog<Map<String, dynamic>>(
   context: context,
-  builder: (_) => _ContextPicker(
-    api: api,
-    type: type,
-    skillCache: skillCache,
-    title: title,
-  ),
+  builder: (_) => _ContextPicker(api: api, type: type, title: title),
 );
 
 class _ContextPicker extends StatefulWidget {
-  const _ContextPicker({
-    required this.api,
-    required this.type,
-    required this.skillCache,
-    this.title,
-  });
+  const _ContextPicker({required this.api, required this.type, this.title});
   final ApiClient api;
   final String type;
-  final AgentSkillCache skillCache;
   final String? title;
 
   @override
@@ -90,12 +77,7 @@ class _ContextPickerState extends State<_ContextPicker> {
             if (more && cursor != null) 'cursor': cursor,
           },
         ),
-        _ => (await widget.skillCache.list()).where((item) {
-          final q = value.toLowerCase();
-          return q.isEmpty ||
-              '${item['name'] ?? ''}'.toLowerCase().contains(q) ||
-              '${item['description'] ?? ''}'.toLowerCase().contains(q);
-        }).toList(),
+        _ => throw ArgumentError.value(widget.type, 'type'),
       };
       if (!mounted || request != generation) return;
       final page = agentMap(result);
@@ -122,19 +104,12 @@ class _ContextPickerState extends State<_ContextPicker> {
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final isSkill = widget.type == 'skill';
-    final builtinSkills = isSkill
-        ? items.where((item) => item['builtin'] == true).toList()
-        : const <Map<String, dynamic>>[];
-    final personalSkills = isSkill
-        ? items.where((item) => item['builtin'] != true).toList()
-        : const <Map<String, dynamic>>[];
+    final isCapture = widget.type == 'capture';
 
     Widget row(Map<String, dynamic> item) {
       final title =
           '${item['title'] ?? item['displayTitle'] ?? item['name'] ?? '未命名'}';
       final desc = '${item['snippet'] ?? item['description'] ?? ''}'.trim();
-      final tempEnable = isSkill && item['enabled'] == false;
       return InkWell(
         borderRadius: kb.borderRadiusMenuItem,
         onTap: () => Navigator.pop(context, item),
@@ -143,13 +118,9 @@ class _ContextPickerState extends State<_ContextPicker> {
           child: Row(
             children: <Widget>[
               Icon(
-                isSkill
-                    ? LucideIcons.sparkles
-                    : widget.type == 'capture'
-                    ? LucideIcons.inbox
-                    : LucideIcons.fileText,
+                isCapture ? LucideIcons.inbox : LucideIcons.fileText,
                 size: 15,
-                color: isSkill ? kb.primary : kb.fgMuted,
+                color: kb.fgMuted,
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -176,10 +147,6 @@ class _ContextPickerState extends State<_ContextPicker> {
                   ],
                 ),
               ),
-              if (tempEnable) ...<Widget>[
-                const SizedBox(width: 8),
-                const KbStatusPill(label: '本次临时启用', tone: KbStatusTone.warning),
-              ],
             ],
           ),
         ),
@@ -190,14 +157,7 @@ class _ContextPickerState extends State<_ContextPicker> {
     return ensureAgentShadTheme(
       context,
       child: AlertDialog(
-        title: Text(
-          widget.title ??
-              switch (widget.type) {
-                'document' => '添加页面',
-                'capture' => '添加收集卡片',
-                _ => '使用技能',
-              },
-        ),
+        title: Text(widget.title ?? (isCapture ? '添加收集卡片' : '添加页面')),
         content: SizedBox(
           width: (viewport.width - 48).clamp(320.0, 480.0),
           height: (viewport.height * 0.72).clamp(280.0, 420.0),
@@ -237,17 +197,7 @@ class _ContextPickerState extends State<_ContextPicker> {
               Expanded(
                 child: ListView(
                   children: <Widget>[
-                    if (isSkill) ...<Widget>[
-                      if (builtinSkills.isNotEmpty) ...<Widget>[
-                        _sectionLabel(kb, '内置技能'),
-                        for (final item in builtinSkills) row(item),
-                      ],
-                      if (personalSkills.isNotEmpty) ...<Widget>[
-                        _sectionLabel(kb, '我的技能'),
-                        for (final item in personalSkills) row(item),
-                      ],
-                    ] else
-                      for (final item in items) row(item),
+                    for (final item in items) row(item),
                     if (cursor != null)
                       Center(
                         child: ShadButton.ghost(
@@ -278,16 +228,4 @@ class _ContextPickerState extends State<_ContextPicker> {
       ),
     );
   }
-
-  Widget _sectionLabel(KbTokens kb, String label) => Padding(
-    padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
-    child: Text(
-      label,
-      style: kb.uiTextStyle(
-        fontSize: 11.5,
-        fontWeight: FontWeight.w600,
-        color: kb.fgMuted,
-      ),
-    ),
-  );
 }

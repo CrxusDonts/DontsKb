@@ -710,7 +710,6 @@ Future<void> _exerciseWorkspaceOutput(
       findsOneWidget,
     );
     await _tap(tester, find.text('写入文章'));
-    await tester.pumpAndSettle();
     await _tap(tester, find.text(action));
     final inserting = kind == 'document_edit';
     if (inserting) {

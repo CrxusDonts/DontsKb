@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AssetApi } from '../../../../../src/features/assets/asset-api';
 import { AgentComposer } from '../../../../../src/features/personal-agent/composer/agent-composer';
@@ -137,20 +137,13 @@ describe('AgentComposer local file upload', () => {
         onSend={onSend}
         assetApi={assetApi}
         skillsApi={skillsApi as never}
-        starter={{
-          id: 'st-1',
-          text: '使用分析技能处理新文件',
-        }}
       />,
     );
 
-    const plus = screen.getByRole('button', { name: '添加附件' });
-    fireEvent.pointerDown(plus);
-    fireEvent.click(plus);
-    fireEvent.click(await screen.findByRole('menuitem', { name: /使用技能/ }));
-    const dialog = await screen.findByRole('dialog', { name: '选择本次任务使用的技能' });
-    fireEvent.click(await within(dialog).findByText('data-analysis-chart'));
-    fireEvent.click(within(dialog).getByRole('button', { name: '完成' }));
+    const input = screen.getByRole('textbox', { name: '给 Agent 发送消息' });
+    fireEvent.change(input, { target: { value: '/data' } });
+    fireEvent.click(await screen.findByRole('option', { name: /data-analysis-chart/ }));
+    fireEvent.change(input, { target: { value: '使用分析技能处理新文件' } });
 
     const fileInput = screen.getByLabelText('选择本地文件') as HTMLInputElement;
     fireEvent.change(fileInput, {

@@ -565,113 +565,73 @@ class _AgentComposerCardState extends State<AgentComposerCard> {
     required bool showSendModeControl,
   }) {
     final kb = context.kb;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final compact =
-            constraints.maxWidth < (showSendModeControl ? 420 : 360);
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: <Widget>[
-              AgentComposerContextMenu(
-                enabled: widget.canAttachContext,
-                onOrganizeCapture: widget.captureId == null
-                    ? null
-                    : widget.onOrganizeCapture,
-                onPickFiles: widget.onPickFiles,
-                onPasteImage: widget.onPasteImage,
-                onPickContext: widget.onPickContext,
-              ),
-              const SizedBox(width: 4),
-              Tooltip(
-                message: '使用技能',
-                child: ShadButton.ghost(
-                  size: ShadButtonSize.sm,
-                  padding: EdgeInsets.symmetric(
-                    horizontal: compact ? 6 : 9,
-                    vertical: 4,
-                  ),
-                  onPressed: widget.canAttachContext
-                      ? () => widget.onPickContext('skill')
-                      : null,
-                  leading: Icon(
-                    LucideIcons.sparkles,
-                    size: 14,
-                    color: widget.canAttachContext ? kb.fgMuted : kb.fgFaint,
-                  ),
-                  child: compact
-                      ? null
-                      : Text(
-                          '技能',
-                          style: kb.uiTextStyle(
-                            fontSize: 12.5,
-                            color: widget.canAttachContext
-                                ? kb.fgMuted
-                                : kb.fgFaint,
-                          ),
-                        ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Wrap(
-                  alignment: WrapAlignment.end,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: <Widget>[
-                    widget.modelControl,
-                    if (showSendModeControl) _buildSendModePill(context),
-                    if (widget.activeRunningTask &&
-                        widget.onStopRunningTask != null)
-                      IconButton(
-                        tooltip: '停止当前任务',
-                        style: IconButton.styleFrom(
-                          fixedSize: const Size(32, 32),
-                          minimumSize: const Size(32, 32),
-                          padding: EdgeInsets.zero,
-                          backgroundColor: kb.dangerTint,
-                          foregroundColor: kb.danger,
-                          shape: const CircleBorder(),
-                        ),
-                        onPressed: widget.onStopRunningTask,
-                        icon: const Icon(LucideIcons.square, size: 13),
-                      ),
-                    IconButton.filled(
-                      tooltip: widget.sendLabel,
-                      style: IconButton.styleFrom(
-                        fixedSize: const Size(32, 32),
-                        minimumSize: const Size(32, 32),
-                        padding: EdgeInsets.zero,
-                        backgroundColor: kb.primary,
-                        foregroundColor: kb.onPrimary,
-                        disabledBackgroundColor: kb.subtle,
-                        disabledForegroundColor: kb.fgFaint,
-                        shape: const CircleBorder(),
-                      ),
-                      onPressed: widget.canSend ? widget.onSend : null,
-                      icon:
-                          widget.preparingSend ||
-                              (widget.busy && !widget.canSend)
-                          ? SizedBox(
-                              width: 15,
-                              height: 15,
-                              child: KbMotion.shouldAnimateAmbient(context)
-                                  ? const CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    )
-                                  : KbBreathingDot(color: kb.primary, size: 7),
-                            )
-                          : const Icon(LucideIcons.arrowUp, size: 16),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: <Widget>[
+          AgentComposerContextMenu(
+            enabled: widget.canAttachContext,
+            onOrganizeCapture: widget.captureId == null
+                ? null
+                : widget.onOrganizeCapture,
+            onPickFiles: widget.onPickFiles,
+            onPasteImage: widget.onPasteImage,
+            onPickContext: widget.onPickContext,
           ),
-        );
-      },
+          const SizedBox(width: 6),
+          Expanded(
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 6,
+              runSpacing: 6,
+              children: <Widget>[
+                widget.modelControl,
+                if (showSendModeControl) _buildSendModePill(context),
+                if (widget.activeRunningTask &&
+                    widget.onStopRunningTask != null)
+                  IconButton(
+                    tooltip: '停止当前任务',
+                    style: IconButton.styleFrom(
+                      fixedSize: const Size(32, 32),
+                      minimumSize: const Size(32, 32),
+                      padding: EdgeInsets.zero,
+                      backgroundColor: kb.dangerTint,
+                      foregroundColor: kb.danger,
+                      shape: const CircleBorder(),
+                    ),
+                    onPressed: widget.onStopRunningTask,
+                    icon: const Icon(LucideIcons.square, size: 13),
+                  ),
+                IconButton.filled(
+                  tooltip: widget.sendLabel,
+                  style: IconButton.styleFrom(
+                    fixedSize: const Size(32, 32),
+                    minimumSize: const Size(32, 32),
+                    padding: EdgeInsets.zero,
+                    backgroundColor: kb.primary,
+                    foregroundColor: kb.onPrimary,
+                    disabledBackgroundColor: kb.subtle,
+                    disabledForegroundColor: kb.fgFaint,
+                    shape: const CircleBorder(),
+                  ),
+                  onPressed: widget.canSend ? widget.onSend : null,
+                  icon: widget.preparingSend || (widget.busy && !widget.canSend)
+                      ? SizedBox(
+                          width: 15,
+                          height: 15,
+                          child: KbMotion.shouldAnimateAmbient(context)
+                              ? const CircularProgressIndicator(strokeWidth: 2)
+                              : KbBreathingDot(color: kb.primary, size: 7),
+                        )
+                      : const Icon(LucideIcons.arrowUp, size: 16),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

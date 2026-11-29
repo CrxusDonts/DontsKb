@@ -3035,7 +3035,7 @@ void main() {
     },
   );
   testWidgets(
-    'slash selects enabled skill and Escape dismisses without editing',
+    'slash alone picks a skill and leaves the caret in the current draft',
     (tester) async {
       final api = QuickApi();
       await tester.pumpWidget(
@@ -3046,6 +3046,14 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('测试会话'));
       await tester.pump(const Duration(milliseconds: 200));
+      expect(find.byTooltip('使用技能'), findsNothing);
+      final attachments = find.byTooltip('添加上下文');
+      await tester.tap(attachments);
+      await tester.pumpAndSettle();
+      expect(find.text('添加本地文件'), findsOneWidget);
+      expect(find.text('使用技能'), findsNothing);
+      await tester.tap(attachments);
+      await tester.pumpAndSettle();
       final field = find.byWidgetPredicate(
         (w) =>
             w is TextField &&
@@ -3099,10 +3107,28 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pump();
       expect(find.text('write-skill'), findsOneWidget);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.tap(find.text('write-skill'));
       await tester.pump();
-      expect(tester.widget<TextField>(field).controller!.text, '请 保留');
+      final input = tester.widget<TextField>(field);
+      expect(input.focusNode!.hasFocus, isTrue);
+      expect(input.controller!.text, '请 保留');
+      expect(
+        input.controller!.selection,
+        const TextSelection.collapsed(offset: 2),
+      );
       expect(find.text('write-skill'), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(api.taskBodies, isEmpty);
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: '请 先保留',
+          selection: TextSelection.collapsed(offset: 3),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.byTooltip('发送'));
+      await tester.pump();
+      expect(api.taskBodies.single, containsPair('skillIds', ['skill']));
       await tester.pumpWidget(const SizedBox.shrink());
       await api.events.close();
       await tester.pump(const Duration(seconds: 31));

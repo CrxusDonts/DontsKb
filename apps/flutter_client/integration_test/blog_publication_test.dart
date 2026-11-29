@@ -152,8 +152,9 @@ void main() {
     }
 
     await tester.pumpWidget(DontsKbApp(session: session));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('nav-blog')));
+    final openBlog = find.byKey(const ValueKey('nav-blog')).hitTestable();
+    await _wait(tester, openBlog);
+    await tester.tap(openBlog);
     await _wait(tester, find.text(_siteTitle));
     Finder scrollOf(Finder field) => find.ancestor(
       of: field,
@@ -188,7 +189,6 @@ void main() {
       if (Scrollable.maybeOf(element) != null) {
         await tester.scrollUntilVisible(button, 180, scrollable: scroll);
         await Scrollable.ensureVisible(tester.element(button), alignment: .5);
-        await tester.pumpAndSettle();
       }
       await _wait(tester, button.hitTestable());
       await tester.tap(button);

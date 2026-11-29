@@ -19,6 +19,7 @@ import 'package:dontskb_client/ui/core/ui_core.dart';
 import 'capture_batch_bar.dart';
 import 'capture_card_tile.dart';
 import 'capture_composer_controller.dart';
+import 'capture_detail_editor.dart';
 import 'capture_detail_pane.dart';
 import 'capture_detail_requests.dart';
 import 'capture_inbox_controller.dart';
@@ -90,40 +91,27 @@ class CapturesScreenState extends State<CapturesScreen> {
 
   late final CaptureInboxController _inbox;
 
-  final entry = TextEditingController();
-  final tag = TextEditingController();
-  final _tagFocus = FocusNode();
-  final _title = TextEditingController();
-  final _titleFocus = FocusNode();
-
-  String _confirmedTitle = '';
-  String? _titleProblem;
-  bool _titleConflict = false, _titleSaved = false;
-  Future<bool>? _titleWrite;
-
   (Object?, List<CaptureTagSummary>)? _tagCatalog;
   (Object?, Map<String, int>)? _captureCounts;
   int _tagRequest = 0, _statsRequest = 0;
   bool _changingSidebar = false;
   Timer? _sidebarRefresh;
 
-  bool get _titleDirty => _title.text.trim() != _confirmedTitle;
-  bool get _hasDetailInput =>
-      _titleDirty || entry.text.trim().isNotEmpty || tag.text.trim().isNotEmpty;
-
-  Map<String, dynamic>? detail;
   static const _layoutKey = 'captures.masonry';
   late final _layoutPreferences =
       widget.layoutPreferences ?? SharedPreferencesAsync();
   bool _masonry = true, _layoutChanged = false;
 
   String? error;
-  bool busy = false, entrySaving = false;
-  bool linkReader = false;
-  String? _activeImageId;
+  bool _actionBusy = false;
+  bool get busy => _detailEditor.busy;
+  bool get entrySaving => _detailEditor.entrySaving;
+  CaptureCard? get detail => _detailEditor.card;
+  TextEditingController get entry => _detailEditor.entry;
+  TextEditingController get tag => _detailEditor.tag;
   bool _confirmingDiscard = false;
 
-  late final CaptureDetailRequests _detailRequests;
+  late final CaptureDetailEditor _detailEditor;
 
   CaptureToastNotice? _activeToast;
   Timer? _toastTimer;
@@ -136,8 +124,10 @@ class CapturesScreenState extends State<CapturesScreen> {
         !(ModalRoute.of(context)?.isCurrent ?? true)) {
       return false;
     }
-    if (!await _saveTitleBeforeDeparture() || !mounted) return false;
-    if (!hasQuickDraft && !_hasDetailInput) {
+    if (!await _detailEditor.saveTitleBeforeDeparture() || !mounted) {
+      return false;
+    }
+    if (!hasQuickDraft && !_detailEditor.hasInput) {
       return true;
     }
     return _confirmDiscard();
@@ -182,191 +172,14 @@ class CapturesScreenState extends State<CapturesScreen> {
     }
   }
 
-  Future<bool> _allowDetailDeparture({bool clearInput = true}) async {
-    if (!await _saveTitleBeforeDeparture() || !mounted || busy) return false;
-    if (!_hasDetailInput) return true;
-    if (!await _confirmDiscard() || !mounted) return false;
-    if (clearInput) {
-      entry.clear();
-      tag.clear();
-    }
-    return true;
-  }
-
   Future<void> _closeDetail() async {
-    if (!await _allowDetailDeparture() || !mounted) return;
+    if (!await _detailEditor.allowDeparture() || !mounted) return;
     _clearDetail();
   }
 
   void _clearDetail() {
-    setState(() {
-      _detailRequests.invalidate();
-      detail = null;
-      _activeImageId = null;
-      _resetTitle('');
-    });
+    _detailEditor.clear();
     _inbox.startPolling();
-  }
-
-  static bool _isComposing(TextEditingController controller) {
-    final range = controller.value.composing;
-    return range.isValid && !range.isCollapsed;
-  }
-
-  static String _serverTitle(Map<String, dynamic> card) =>
-      (card['title'] as String? ?? '').trim();
-
-  void _resetTitle(String confirmed, {bool saved = false}) {
-    _confirmedTitle = confirmed;
-    if (_title.text != confirmed || _isComposing(_title)) {
-      _title.value = TextEditingValue(
-        text: confirmed,
-        selection: TextSelection.collapsed(offset: confirmed.length),
-      );
-    }
-    _titleProblem = null;
-    _titleConflict = false;
-    _titleSaved = saved;
-  }
-
-  void _applyDetail(Map<String, dynamic> card) {
-    if (!_titleDirty &&
-        !_isComposing(_title) &&
-        !_titleFocus.hasFocus &&
-        _confirmedTitle != _serverTitle(card)) {
-      _resetTitle(_serverTitle(card));
-    }
-    detail = card;
-  }
-
-  void _onTitleFocus() {
-    if (_titleFocus.hasFocus || _isComposing(_title)) return;
-    final card = detail;
-    if (card != null && !_titleDirty && _confirmedTitle != _serverTitle(card)) {
-      setState(() => _resetTitle(_serverTitle(card)));
-    } else if (_titleProblem == null) {
-      unawaited(_saveTitle());
-    }
-  }
-
-  void _commitTitle() {
-    if (_isComposing(_title)) return;
-    _titleFocus.unfocus();
-    unawaited(_saveTitle());
-  }
-
-  void _cancelTitleEdit() {
-    _titleFocus.unfocus();
-    setState(() => _resetTitle(_confirmedTitle));
-  }
-
-  Future<bool> _saveTitleBeforeDeparture() async {
-    if (_titleWrite case final write?) return write;
-    if (_isComposing(_title)) return false;
-    if (!_titleDirty || _titleProblem != null) return true;
-    return _saveTitle();
-  }
-
-  Future<bool> _saveTitle() {
-    if (_titleWrite case final write?) return write;
-    final card = detail;
-    if (!mounted || card == null || !_titleDirty) return Future.value(true);
-    if (busy ||
-        _titleConflict ||
-        _isComposing(_title) ||
-        card['trashedAt'] != null) {
-      return Future.value(false);
-    }
-    if (_serverTitle(card) != _confirmedTitle) {
-      _markTitleConflict();
-      return Future.value(false);
-    }
-    final scope = widget.authenticatedScope?.call();
-    if (widget.authenticatedScope != null && scope == null) {
-      return Future.value(false);
-    }
-    final value = _title.text.trim();
-    return _titleWrite = _writeTitle(
-      card,
-      value,
-      scope,
-    ).whenComplete(() => _titleWrite = null);
-  }
-
-  void _markTitleConflict() => setState(() {
-    _titleConflict = true;
-    _titleProblem = '卡片标题已更新，请读取最新版本后重试。';
-  });
-
-  Future<bool> _writeTitle(
-    Map<String, dynamic> card,
-    String value,
-    Object? scope,
-  ) async {
-    final id = card['id'] as String;
-    bool current() =>
-        mounted &&
-        detail?['id'] == id &&
-        widget.authenticatedScope?.call() == scope;
-    setState(() {
-      busy = true;
-      _titleSaved = false;
-      _titleProblem = null;
-    });
-    try {
-      final result = await repo.mutate('PATCH', id, '', {
-        if (value.isEmpty) 'clearTitle': true else 'title': value,
-        'baseRevision': card['revision'],
-      });
-      if (!current()) return false;
-      setState(() {
-        detail = result;
-        _resetTitle(_serverTitle(result), saved: true);
-      });
-      await load();
-      return current();
-    } catch (failure) {
-      if (current()) {
-        if (failure is ApiException && failure.statusCode == 409) {
-          _markTitleConflict();
-        } else {
-          setState(() => _titleProblem = '标题保存失败，请重试。');
-        }
-      }
-      return false;
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  Future<void> _readLatestTitle() async {
-    final id = detail?['id'] as String?;
-    final scope = widget.authenticatedScope?.call();
-    if (id == null ||
-        busy ||
-        (widget.authenticatedScope != null && scope == null)) {
-      return;
-    }
-    setState(() => busy = true);
-    try {
-      final latest = await repo.get(id);
-      if (!mounted ||
-          detail?['id'] != id ||
-          widget.authenticatedScope?.call() != scope) {
-        return;
-      }
-      setState(() {
-        detail = latest;
-        _confirmedTitle = _serverTitle(latest);
-        _titleConflict = false;
-        _titleProblem = _titleDirty ? '已读取最新版本，输入已保留，请确认后保存。' : null;
-      });
-      _startDetailPolling();
-    } catch (_) {
-      if (mounted) setState(() => _titleProblem = '读取最新版本失败，请重试。');
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
   }
 
   String? _neighbour(int offset) =>
@@ -388,8 +201,8 @@ class CapturesScreenState extends State<CapturesScreen> {
       _inbox.tagFilter,
       entry,
       tag,
-      _title,
-    ].any(_isComposing)) {
+      _detailEditor.title,
+    ].any(CaptureDetailEditor.isComposing)) {
       return KeyEventResult.ignored;
     }
     final key = event.logicalKey;
@@ -406,11 +219,11 @@ class CapturesScreenState extends State<CapturesScreen> {
     }
     if (key == LogicalKeyboardKey.enter ||
         key == LogicalKeyboardKey.numpadEnter) {
-      if (_titleFocus.hasPrimaryFocus) {
-        _commitTitle();
+      if (_detailEditor.titleFocus.hasPrimaryFocus) {
+        _detailEditor.commitTitle();
         return KeyEventResult.handled;
       }
-      if (_tagFocus.hasPrimaryFocus) {
+      if (_detailEditor.tagFocus.hasPrimaryFocus) {
         unawaited(_addDetailTag(tag.text));
         return KeyEventResult.handled;
       }
@@ -515,7 +328,7 @@ class CapturesScreenState extends State<CapturesScreen> {
             (scope != null && widget.authenticatedScope?.call() == scope));
     if (!sameScope()) return;
     final id = item['id'] as String;
-    setState(() => busy = true);
+    setState(() => _actionBusy = true);
     var deleting = false;
     String? failure;
     try {
@@ -620,17 +433,14 @@ class CapturesScreenState extends State<CapturesScreen> {
       setState(() {
         _inbox.removeCard(id);
         if (detail?['id'] == id) {
-          _detailRequests.invalidate();
-          detail = null;
-          _resetTitle('');
-          entry.clear();
-          tag.clear();
+          _detailEditor.clear();
+          _detailEditor.clearInputDraft();
         }
       });
       _refreshSidebar();
       await load();
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) setState(() => _actionBusy = false);
     }
   }
 
@@ -638,8 +448,6 @@ class CapturesScreenState extends State<CapturesScreen> {
   void initState() {
     super.initState();
     assets = widget.assetService ?? AssetService(widget.api);
-    _titleFocus.addListener(_onTitleFocus);
-    _tagFocus.addListener(_onTagFocus);
     repo = CaptureRepository(
       request: (method, path, {data, query}) {
         switch (method) {
@@ -656,20 +464,29 @@ class CapturesScreenState extends State<CapturesScreen> {
         }
       },
     );
-    _detailRequests = CaptureDetailRequests(
+    _detailEditor = CaptureDetailEditor(
       repository: repo,
       currentScope: _currentScope,
       currentApi: () => widget.api,
-      currentDetail: () => detail,
-      isBusy: () => busy,
-    );
+      isInboxBusy: () => _actionBusy,
+      confirmDiscard: _confirmDiscard,
+      reportError: (message) => setState(() => error = message),
+      refreshInbox: load,
+      onOpened: (card) {
+        _inbox.replaceCard(card);
+        if (card['trashedAt'] == null) unawaited(_loadCaptureTags());
+      },
+      onUpdated: (card) => _inbox.replaceCard(card),
+      onSettled: () => _inbox.startPolling(),
+    )..addListener(_rebuild);
+    _detailEditor.tagFocus.addListener(_onTagFocus);
     _inbox = CaptureInboxController(
       repository: repo,
       currentApi: () => widget.api,
       currentScope: _currentScope,
       detailActivity: () => (
         openedId: detail?['id'] as String?,
-        openingId: _detailRequests.openingId,
+        openingId: _detailEditor.openingId,
         busy: busy,
       ),
       reportError: (message) => setState(() => error = message),
@@ -732,7 +549,7 @@ class CapturesScreenState extends State<CapturesScreen> {
     if (widget.authenticatedScope != null && scope == null) return;
     setState(() => _changingSidebar = true);
     try {
-      if (detail != null && !await _allowDetailDeparture()) return;
+      if (detail != null && !await _detailEditor.allowDeparture()) return;
       if (!mounted || widget.authenticatedScope?.call() != scope) return;
       if (detail != null) _clearDetail();
       widget.onCloseAgent?.call();
@@ -749,18 +566,12 @@ class CapturesScreenState extends State<CapturesScreen> {
 
   @override
   void dispose() {
-    _detailRequests.dispose();
+    _detailEditor.tagFocus.removeListener(_onTagFocus);
+    _detailEditor.dispose();
     _sidebarRefresh?.cancel();
     _toastTimer?.cancel();
     _composer.dispose();
     _inbox.dispose();
-    entry.dispose();
-    tag.dispose();
-    _tagFocus.removeListener(_onTagFocus);
-    _tagFocus.dispose();
-    _titleFocus.removeListener(_onTitleFocus);
-    _titleFocus.dispose();
-    _title.dispose();
     super.dispose();
   }
 
@@ -788,38 +599,7 @@ class CapturesScreenState extends State<CapturesScreen> {
 
   Future<void> load({bool more = false}) => _inbox.load(more: more);
 
-  Future<void> select(String id) async {
-    if (detail?['id'] == id && (_hasDetailInput || busy)) return;
-    if (detail != null &&
-        detail?['id'] != id &&
-        !await _allowDetailDeparture()) {
-      return;
-    }
-    if (!mounted) return;
-    await _detailRequests.open(
-      id,
-      onOpening: () {
-        if (detail?['id'] != id) _activeImageId = null;
-        setState(() {
-          detail = null;
-          _resetTitle('');
-          error = null;
-        });
-      },
-      onOpened: (value) {
-        setState(() {
-          detail = value;
-          _inbox.replaceCard(value);
-          _resetTitle(_serverTitle(value));
-          linkReader = captureHasReadableSnapshot(value);
-        });
-        _startDetailPolling();
-        if (value['trashedAt'] == null) unawaited(_loadCaptureTags());
-      },
-      onError: (failure) => setState(() => error = '读取失败：$failure'),
-      onSettled: _inbox.startPolling,
-    );
-  }
+  Future<void> select(String id) => _detailEditor.open(id);
 
   void _refreshSidebarAfterCardChange(
     Map<String, dynamic> before,
@@ -845,17 +625,6 @@ class CapturesScreenState extends State<CapturesScreen> {
     }
   }
 
-  void _startDetailPolling() => _detailRequests.poll((before, fresh) {
-    setState(() {
-      _applyDetail(fresh);
-      if (!captureHasReadableSnapshot(before) &&
-          captureHasReadableSnapshot(fresh)) {
-        linkReader = true;
-      }
-      _inbox.replaceCard(fresh);
-    });
-  });
-
   Future<void> action(
     Future<Map<String, dynamic>> Function(String) run, {
     String? captureId,
@@ -864,20 +633,20 @@ class CapturesScreenState extends State<CapturesScreen> {
     final id = captureId ?? detail?['id'] as String?;
     if (id == null || busy) return;
     setState(() {
-      busy = true;
+      _actionBusy = true;
       error = null;
     });
     try {
       final result = await run(id);
       if (!mounted) return;
-      if (detail?['id'] == id) setState(() => _applyDetail(result));
+      if (detail?['id'] == id) _detailEditor.apply(result);
       onSuccess?.call(id, result);
       _refreshSidebar();
       await load();
     } catch (e) {
       if (mounted) setState(() => error = '操作失败，请重试：$e');
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) setState(() => _actionBusy = false);
     }
   }
 
@@ -908,7 +677,7 @@ class CapturesScreenState extends State<CapturesScreen> {
         );
       case CaptureCardAction.trash:
         if (detail?['id'] == id &&
-            !await _allowDetailDeparture(clearInput: false)) {
+            !await _detailEditor.allowDeparture(clearInput: false)) {
           return;
         }
         if (!mounted) return;
@@ -917,8 +686,7 @@ class CapturesScreenState extends State<CapturesScreen> {
           captureId: id,
           onSuccess: (id, result) {
             if (detail?['id'] == id) {
-              entry.clear();
-              tag.clear();
+              _detailEditor.clearInputDraft();
               _clearDetail();
             }
             _undoNotice(id, result, trash: true);
@@ -943,7 +711,7 @@ class CapturesScreenState extends State<CapturesScreen> {
     ];
     if (targets.isEmpty) return;
     setState(() {
-      busy = true;
+      _actionBusy = true;
       error = null;
     });
     var succeeded = 0;
@@ -959,8 +727,7 @@ class CapturesScreenState extends State<CapturesScreen> {
           case CaptureCardAction.trash:
             await repo.mutate('POST', id, '/trash');
             if (detail?['id'] == id) {
-              entry.clear();
-              tag.clear();
+              _detailEditor.clearInputDraft();
               _clearDetail();
             }
           case CaptureCardAction.restore:
@@ -986,7 +753,7 @@ class CapturesScreenState extends State<CapturesScreen> {
     } catch (e) {
       if (mounted) setState(() => error = '批量操作部分失败，请刷新确认：$e');
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) setState(() => _actionBusy = false);
     }
   }
 
@@ -1007,7 +774,7 @@ class CapturesScreenState extends State<CapturesScreen> {
   );
 
   void _onTagFocus() {
-    if (_tagFocus.hasFocus) unawaited(_loadCaptureTags());
+    if (_detailEditor.tagFocus.hasFocus) unawaited(_loadCaptureTags());
   }
 
   Future<void> _loadCaptureTags() async {
@@ -1033,7 +800,7 @@ class CapturesScreenState extends State<CapturesScreen> {
         card['trashedAt'] != null ||
         name == null ||
         busy ||
-        _isComposing(tag)) {
+        CaptureDetailEditor.isComposing(tag)) {
       return;
     }
     if (_captureTagNames(card).contains(name.toLowerCase())) {
@@ -1073,7 +840,7 @@ class CapturesScreenState extends State<CapturesScreen> {
       onAction: () async {
         if (!mounted || busy) return;
         setState(() {
-          busy = true;
+          _actionBusy = true;
           error = null;
         });
         try {
@@ -1084,13 +851,13 @@ class CapturesScreenState extends State<CapturesScreen> {
                   'baseRevision': confirmed['revision'],
                 });
           if (!mounted) return;
-          if (detail?['id'] == id) setState(() => _applyDetail(result));
+          if (detail?['id'] == id) _detailEditor.apply(result);
           _refreshSidebar();
           await load();
         } catch (e) {
           if (mounted) setState(() => error = '撤销失败，请刷新后重试：$e');
         } finally {
-          if (mounted) setState(() => busy = false);
+          if (mounted) setState(() => _actionBusy = false);
         }
       },
     );
@@ -1123,7 +890,7 @@ class CapturesScreenState extends State<CapturesScreen> {
     final id = detail?['id'] as String?;
     if (id == null || busy) return;
     setState(() {
-      busy = true;
+      _actionBusy = true;
       error = null;
     });
     try {
@@ -1136,7 +903,7 @@ class CapturesScreenState extends State<CapturesScreen> {
     } catch (e) {
       if (mounted) setState(() => error = '转正结果未确认，请重试：$e');
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) setState(() => _actionBusy = false);
     }
   }
 
@@ -1148,35 +915,6 @@ class CapturesScreenState extends State<CapturesScreen> {
     }
     if (!mounted) return;
     _showToast(message: '无法打开原链接。');
-  }
-
-  Future<void> _addEntry() async {
-    final id = detail?['id'] as String?;
-    final value = entry.text.trim();
-    if (id == null || value.isEmpty || busy) return;
-    setState(() {
-      busy = true;
-      entrySaving = true;
-      error = null;
-    });
-    try {
-      final result = await repo.mutate('POST', id, '/entries', {'body': value});
-      if (!mounted) return;
-      if (detail?['id'] == id) {
-        setState(() => _applyDetail(result));
-        if (entry.text.trim() == value) entry.clear();
-      }
-      await load();
-    } catch (e) {
-      if (mounted) setState(() => error = '追记结果未确认，请刷新核对后重试：$e');
-    } finally {
-      if (mounted) {
-        setState(() {
-          busy = false;
-          entrySaving = false;
-        });
-      }
-    }
   }
 
   Future<Uint8List> _readAsset(String id) =>
@@ -1244,7 +982,7 @@ class CapturesScreenState extends State<CapturesScreen> {
                           );
                           if (!dialogContext.mounted) return;
                           if (mounted && detail?['id'] == id) {
-                            setState(() => _applyDetail(result));
+                            _detailEditor.apply(result);
                           }
                           await load();
                           if (dialogContext.mounted) {
@@ -1722,42 +1460,35 @@ class CapturesScreenState extends State<CapturesScreen> {
       card: card,
       busy: busy,
       entrySaving: entrySaving,
-      linkReader: linkReader,
+      linkReader: _detailEditor.linkReader,
       showBackButton: showBackButton,
       hasPrevious: previous != null,
       hasNext: next != null,
-      activeImageId: _activeImageId,
-      titleController: _title,
-      titleFocus: _titleFocus,
-      titleDirty: _titleDirty,
-      titleProblem: _titleProblem,
-      titleConflict: _titleConflict,
-      titleSaved: _titleSaved,
-      titleSaving: _titleWrite != null,
+      activeImageId: _detailEditor.activeImageId,
+      titleController: _detailEditor.title,
+      titleFocus: _detailEditor.titleFocus,
+      titleDirty: _detailEditor.titleDirty,
+      titleProblem: _detailEditor.titleProblem,
+      titleConflict: _detailEditor.titleConflict,
+      titleSaved: _detailEditor.titleSaved,
+      titleSaving: _detailEditor.titleSaving,
       tagController: tag,
-      tagFocus: _tagFocus,
+      tagFocus: _detailEditor.tagFocus,
       tagSuggestions: _scopedTags,
       entryController: entry,
       loadAsset: _readAsset,
       onRetryAsset: (id) => setState(() => assetReads.remove(id)),
-      onSelectImage: (id) => setState(() => _activeImageId = id),
+      onSelectImage: _detailEditor.selectImage,
       onClose: _closeDetail,
       onPrevious: previous == null ? null : () => select(previous),
       onNext: next == null ? null : () => select(next),
       onCopyMarkdown: () => _copyMarkdown(card),
-      onToggleLinkReader: (value) => setState(() => linkReader = value),
-      onTitleChanged: () {
-        if (!_titleConflict && (_titleSaved || _titleProblem != null)) {
-          setState(() {
-            _titleSaved = false;
-            _titleProblem = null;
-          });
-        }
-      },
-      onCommitTitle: _commitTitle,
-      onCancelTitleEdit: _cancelTitleEdit,
-      onSaveTitle: _saveTitle,
-      onReadLatestTitle: _readLatestTitle,
+      onToggleLinkReader: _detailEditor.toggleLinkReader,
+      onTitleChanged: _detailEditor.titleChanged,
+      onCommitTitle: _detailEditor.commitTitle,
+      onCancelTitleEdit: _detailEditor.cancelTitleEdit,
+      onSaveTitle: _detailEditor.saveTitle,
+      onReadLatestTitle: _detailEditor.readLatestTitle,
       onOpenLink: _openCaptureLink,
       onOpenDocument: widget.onOpenDocument,
       onOpenAgent: () => widget.onOpenAgent(card['id'] as String),
@@ -1765,15 +1496,15 @@ class CapturesScreenState extends State<CapturesScreen> {
       onCardAction: (selection) => _runCardAction(card, selection),
       onRefreshSnapshot: () => action(
         (id) => repo.mutate('POST', id, '/refresh-snapshot'),
-        onSuccess: (_, _) => _startDetailPolling(),
+        onSuccess: (_, _) => _detailEditor.startPolling(),
       ),
       onReEnrich: () => action(
         (id) => repo.mutate('POST', id, '/re-enrich'),
-        onSuccess: (_, _) => _startDetailPolling(),
+        onSuccess: (_, _) => _detailEditor.startPolling(),
       ),
       onAddTag: (raw) => unawaited(_addDetailTag(raw)),
       onRemoveTag: (name) => _removeCaptureTag(card['id'] as String, name),
-      onAddEntry: _addEntry,
+      onAddEntry: _detailEditor.addEntry,
       onEditEntry: editEntry,
       onDeleteEntry: (entryId) => action(
         (id) => repo.mutate(

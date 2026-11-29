@@ -114,26 +114,40 @@ test('can send and compose the next draft before the model switch is acknowledge
   await expect(input).toHaveValue('下一条草稿');
 });
 
-test('the skill toolbar and slash menu share one catalog on a narrow screen', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto('/tests/e2e/fixtures/agent-model.html?holdSkills');
-  await expect(page.getByLabel('技能请求次数')).toHaveText('1');
-  const skills = page.getByRole('button', { name: '选择技能' });
-  await skills.click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: '完成' }).click();
-  const input = page.getByRole('textbox', { name: '给 Agent 发送消息' });
-  await input.fill('/weekly');
-  await page.getByRole('button', { name: '完成技能目录读取' }).click();
-  await input.focus();
-  await expect(page.getByText('weekly-report', { exact: true })).toBeVisible();
-  await page.getByText('weekly-report', { exact: true }).click();
-  await expect(page.getByRole('button', { name: '移除技能 weekly-report' })).toBeVisible();
-  await skills.click();
-  await expect(dialog.getByText('已选 1 / 5 个技能')).toBeVisible();
-  await dialog.getByText('weekly-report').click();
-  await dialog.getByRole('button', { name: '完成' }).click();
-  await expect(page.getByRole('button', { name: '移除技能 weekly-report' })).toHaveCount(0);
-  await expect(page.getByLabel('技能请求次数')).toHaveText('1');
+test.describe('narrow touch composer', () => {
+  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
+
+  test('slash is the only skill picker and keeps the caret in the draft', async ({ page }, info) => {
+    await page.goto('/tests/e2e/fixtures/agent-model.html?holdSkills');
+    await expect(page.getByLabel('技能请求次数')).toHaveText('1');
+    await expect(page.getByRole('button', { name: '选择技能' })).toHaveCount(0);
+    await page.getByRole('button', { name: '添加附件' }).click();
+    await expect(page.getByRole('menuitem', { name: '上传本地文件' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: '使用技能' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: '完成技能目录读取' }).click();
+    const input = page.getByRole('textbox', { name: '给 Agent 发送消息' });
+    await input.fill('请 /weekly 保留后文');
+    for (let i = 0; i < ' 保留后文'.length; i += 1) await input.press('ArrowLeft');
+    const menu = page.getByRole('listbox', { name: '快捷选择技能' });
+    const option = menu.getByRole('option', { name: /weekly-report/ });
+    await expect(option).toBeVisible();
+    await expect(menu.getByText(/Enter 挂载/)).toBeHidden();
+    await menu.screenshot({ path: info.outputPath('slash-suggestions.png') });
+    await option.tap();
+    await expect(menu).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '移除技能 weekly-report' })).toBeVisible();
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('请 保留后文');
+    await expect.poll(() => input.evaluate((field: HTMLTextAreaElement) => field.selectionStart)).toBe(2);
+    await page.keyboard.insertText('先');
+    await expect(input).toHaveValue('请 先保留后文');
+    await expect(page.getByLabel('消息请求次数')).toHaveText('0');
+    await page.getByRole('button', { name: '发送', exact: true }).click();
+    await expect(page.getByLabel('消息请求次数')).toHaveText('1');
+    await expect(page.getByLabel('消息绑定的技能')).toHaveText('skill-a');
+    await expect(page.getByLabel('技能请求次数')).toHaveText('1');
+  });
 });

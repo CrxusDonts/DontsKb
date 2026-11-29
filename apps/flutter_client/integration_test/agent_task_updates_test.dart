@@ -8,6 +8,7 @@ import 'package:dontskb_client/features/agent/agent_screen.dart';
 import 'package:dontskb_client/features/agent/agent_ui_kit.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -17,7 +18,7 @@ import 'support/memory_session_store.dart';
 
 const _agent = '/api/v1/agent';
 const _uuid = Uuid();
-const _firstGoal = '原生确认验收：任务引导';
+const _firstGoal = '原生验收：任务引导';
 const _secondGoal = '排队原目标：保留同一个任务';
 const _editedGoal = '排队新目标：按章节列清单';
 const _instruction = '只给出一句总结';
@@ -25,12 +26,14 @@ const _instruction = '只给出一句总结';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   const configPath = String.fromEnvironment('DONTS_TEST_CONFIG');
+  FlutterSecureStorage.setMockInitialValues({});
 
-  testWidgets('edits a queued task and steers the waiting task on macOS', (
+  testWidgets('edits a queued task and steers the running task on macOS', (
     tester,
   ) async {
     late final SessionController session;
-    late final String conversationId, firstId, secondId, approvalId;
+    late final Uri modelOrigin;
+    late final String conversationId, firstId, secondId;
     late final String conversationTitle;
     Future<List<Map<String, dynamic>>> readTasks() async => agentList(
       agentMap(
@@ -44,6 +47,7 @@ void main() {
       final origin = Uri.parse(config['origin'] as String);
       expect(origin.scheme, 'http');
       expect(origin.host, '127.0.0.1');
+      modelOrigin = Uri.parse(config['modelOrigin'] as String);
       session = SessionController(origin: origin, store: MemorySessionStore());
       await session.signIn(
         config['username'] as String,
@@ -57,7 +61,7 @@ void main() {
             'operationId': _uuid.v4(),
             'baseRevision': 0,
             'name': '隔离模型服务',
-            'baseUrl': config['modelOrigin'],
+            'baseUrl': modelOrigin.toString(),
             'apiKey': 'synthetic-contract-only',
             'apiStyle': 'responses',
             'useProxy': false,
@@ -118,12 +122,11 @@ void main() {
       Map<String, dynamic> first;
       do {
         first = (await readTasks()).single;
-        if (first['status'] == 'waiting_confirmation') break;
+        if (first['status'] == 'running') break;
         await Future<void>.delayed(const Duration(milliseconds: 150));
       } while (DateTime.now().isBefore(deadline));
-      expect(first['status'], 'waiting_confirmation');
+      expect(first['status'], 'running');
       expect(first['goalRevision'], 1);
-      approvalId = agentList(first['proposals']).single['id'] as String;
 
       final second = await enqueue(_secondGoal);
       expect(second['status'], 'queued');
@@ -170,7 +173,7 @@ void main() {
     await _tap(tester, find.text('关闭'));
     await _wait(tester, () => queuedGoal.evaluate().isEmpty, '返回任务会话');
 
-    await _tap(tester, find.text('插入引导'));
+    await _tap(tester, find.text('引导'));
     await _wait(tester, () => composer.evaluate().length == 1, '引导输入框已打开');
     await tester.enterText(composer, _instruction);
     await _tap(tester, find.byTooltip('发送引导'));
@@ -182,9 +185,34 @@ void main() {
       '显式引导已提交',
     );
     await tester.runAsync(() async {
-      final deadline = DateTime.now().add(const Duration(seconds: 15));
+      final receiptDeadline = DateTime.now().add(const Duration(seconds: 15));
+      Map<String, dynamic> first;
+      do {
+        first = (await readTasks()).singleWhere(
+          (task) => task['id'] == firstId,
+        );
+        if (first['goalRevision'] == 2) break;
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+      } while (DateTime.now().isBefore(receiptDeadline));
+      expect(first['goalRevision'], 2);
+
+      final client = HttpClient();
+      try {
+        final request = await client.getUrl(
+          modelOrigin.replace(path: '/__test/task-update-release'),
+        );
+        final response = await request.close();
+        await response.drain<void>();
+        expect(response.statusCode, HttpStatus.noContent);
+      } finally {
+        client.close();
+      }
+
+      final completionDeadline = DateTime.now().add(
+        const Duration(seconds: 15),
+      );
       List<Map<String, dynamic>> tasks;
-      Map<String, dynamic> first, second;
+      Map<String, dynamic> second;
       do {
         tasks = await readTasks();
         first = tasks.singleWhere((task) => task['id'] == firstId);
@@ -193,17 +221,15 @@ void main() {
           break;
         }
         await Future<void>.delayed(const Duration(milliseconds: 150));
-      } while (DateTime.now().isBefore(deadline));
+      } while (DateTime.now().isBefore(completionDeadline));
       expect(tasks, hasLength(2));
       expect(first['status'], 'completed');
       expect(second['status'], 'completed');
       expect(first['goal'], '$_firstGoal\n\n用户引导：$_instruction');
       expect(first['goalRevision'], 2);
+      expect(first['answer'], contains('已按新引导继续。'));
       expect(second['goal'], _editedGoal);
       expect(second['goalRevision'], 2);
-      final formerApproval = agentList(first['proposals'])
-          .singleWhere((proposal) => proposal['id'] == approvalId);
-      expect(formerApproval['status'], 'rejected');
     });
     await tester.pumpWidget(const SizedBox.shrink());
     session.dispose();

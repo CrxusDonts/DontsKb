@@ -29,7 +29,6 @@ import type { AssetApi } from '../../assets/asset-api';
 import type { AgentDocumentWorkflow } from '../conversation/agent-selection';
 import { type AgentSkillsApi, agentSkillsQueryKey } from '../skills/agent-skills-api';
 import { MAX_SELECTED_SKILLS } from '../skills/skill-frontmatter';
-import { type SelectedSkill, SkillPickerPopover } from '../skills/skill-picker-popover';
 import {
   type AgentDraft,
   type ArticleAction,
@@ -211,7 +210,6 @@ export function AgentComposer({
     workflow?: AgentDocumentWorkflow | undefined;
     selectionId?: string | undefined;
   } | null>(null);
-  const [skillPicker, setSkillPicker] = useState(false);
   const [picker, setPicker] = useState<'page' | 'capture' | null>(null);
   const [articleTargetSource, setArticleTargetSource] = useState<OutputContext>();
   const appliedInitialCaptures = useRef<string | null>(null);
@@ -273,7 +271,6 @@ export function AgentComposer({
         setStorageError(false);
         setSelectionError(false);
         setDismissedTrigger(null);
-        setSkillPicker(false);
         setPicker(null);
         setArticleTargetSource(undefined);
         consumedStarter.current = undefined;
@@ -341,24 +338,20 @@ export function AgentComposer({
       };
     });
   }
-  function updateSelectedSkills(next: SelectedSkill[] | ((prev: SelectedSkill[]) => SelectedSkill[])) {
+  function removeSelectedSkill(id: string) {
     if (frozenInput) return;
     persist(prev => {
-      const resolved = typeof next === 'function' ? next(prev.selectedSkills ?? []) : next;
-      const bounded = resolved.slice(0, MAX_SELECTED_SKILLS);
-      const nextSkillIds = bounded.map(item => item.id);
+      const remaining = (prev.selectedSkills ?? []).filter(item => item.id !== id);
+      const nextSkillIds = remaining.map(item => item.id);
       const nextOptions: SendOptions = { ...prev.options };
       if (nextSkillIds.length) nextOptions.skillIds = nextSkillIds;
       else delete nextOptions.skillIds;
       return {
         ...prev,
-        selectedSkills: bounded,
+        selectedSkills: remaining,
         options: nextOptions,
       };
     });
-  }
-  function removeSelectedSkill(id: string) {
-    updateSelectedSkills(prev => prev.filter(item => item.id !== id));
   }
   const initialCapturesKey = initialCaptures?.length ? initialCaptures.map(item => item.id).join(',') : '';
   useEffect(() => {
@@ -1121,7 +1114,7 @@ export function AgentComposer({
                   ? '补充当前任务的要求…'
                   : running
                     ? '当前任务结束后，再处理这个问题…'
-                    : '给 Agent 发送消息…（输入 @ 引用页面，/ 调用技能）')
+                    : '给 Agent 发送消息…（@ 引用页面，/ 选择技能）')
             }
             onPaste={handlePaste}
             onChange={event => {
@@ -1193,7 +1186,7 @@ export function AgentComposer({
                 <DropdownMenuContent
                   align="start"
                   onCloseAutoFocus={event => {
-                    if (picker || skillPicker) event.preventDefault();
+                    if (picker) event.preventDefault();
                   }}
                 >
                   <DropdownMenuItem
@@ -1215,47 +1208,8 @@ export function AgentComposer({
                     <Inbox aria-hidden />
                     添加收集卡片{full && <small className="ml-auto text-kb-fg-muted">最多 5 个</small>}
                   </DropdownMenuItem>
-                  <DropdownMenuItem disabled={!!workflow || !skillsApi} onSelect={() => setSkillPicker(true)}>
-                    <Sparkles aria-hidden />
-                    使用技能
-                    {selectedSkills.length > 0 && (
-                      <small className="ml-auto tabular-nums text-kb-fg-muted">
-                        {selectedSkills.length}/{MAX_SELECTED_SKILLS}
-                      </small>
-                    )}
-                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
-              {skillsApi && !workflow && !steering && (
-                <Tooltip
-                  content={
-                    selectedSkills.length > 0
-                      ? `已挂载 ${selectedSkills.length}/${MAX_SELECTED_SKILLS} 个技能`
-                      : '为本次任务挂载技能'
-                  }
-                >
-                  <button
-                    type="button"
-                    aria-label="选择技能"
-                    disabled={frozenInput}
-                    onClick={() => setSkillPicker(true)}
-                    className={cn(
-                      'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border-0 px-2.5 text-xs transition-colors duration-(--kb-dur-fast) focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-kb-ring disabled:pointer-events-none disabled:opacity-50 pointer-coarse:min-h-11 pointer-coarse:min-w-11',
-                      selectedSkills.length > 0
-                        ? 'bg-kb-tint font-medium text-kb-tint-fg hover:bg-kb-tint/85'
-                        : 'bg-transparent text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg',
-                    )}
-                  >
-                    <Sparkles aria-hidden className="size-3.5 shrink-0" />
-                    <span className="hidden @[360px]:inline">技能</span>
-                    {selectedSkills.length > 0 && (
-                      <span className="tabular-nums text-[11px]">
-                        {selectedSkills.length}/{MAX_SELECTED_SKILLS}
-                      </span>
-                    )}
-                  </button>
-                </Tooltip>
-              )}
             </div>
             <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5">
               {activeTask && !workflow && (
@@ -1365,18 +1319,6 @@ export function AgentComposer({
           <p role="status" className="mt-1.5 px-1 text-[11.5px] text-kb-warning">
             引导当前任务不能新增材料，请切换为「加入队列」，或移除新增内容。
           </p>
-        )}
-        {skillPicker && skillsApi && (
-          <SkillPickerPopover
-            items={skillCatalog.data ?? []}
-            loading={skillCatalog.isLoading}
-            failed={skillCatalog.isError && !skillCatalog.data}
-            onRetry={() => void skillCatalog.refetch()}
-            selected={selectedSkills}
-            onChange={updateSelectedSkills}
-            onClose={() => setSkillPicker(false)}
-            onRestoreFocus={() => input.current?.focus({ preventScroll: true })}
-          />
         )}
         {attachmentError && (
           <p role="alert" className="mt-2 text-xs text-kb-danger">

@@ -5,8 +5,39 @@ import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../../ui/core/ui_core.dart';
+import 'agent_controller.dart';
 import 'agent_goal_operation.dart';
 import 'agent_ui_kit.dart';
+
+Future<void> showAgentQueuedGoalEditor(
+  BuildContext context, {
+  required AgentController controller,
+  required Map<String, dynamic> task,
+  required Object? account,
+  required bool Function(String?, Object?) isCurrent,
+  required bool canChooseSendMode,
+}) async {
+  final pending = controller.pendingEdit('${task['id']}');
+  final target = pending?.target ?? agentGoalTarget(task);
+  final conversation = controller.id;
+  bool current() => isCurrent(conversation, account);
+  if (target == null ||
+      !current() ||
+      !canChooseSendMode ||
+      (pending == null && !controller.canEditGoal(task))) {
+    return;
+  }
+  await showDialog<void>(
+    context: context,
+    builder: (_) => AgentQueuedGoalEditor(
+      goal: pending?.instruction ?? '${task['goal'] ?? ''}',
+      pending: pending != null,
+      save: (text) => current()
+          ? controller.changeGoal(AgentGoalKind.edit, target, text)
+          : Future.value(AgentGoalOutcome.rejected),
+    ),
+  );
+}
 
 class AgentQueuedGoalEditor extends StatefulWidget {
   const AgentQueuedGoalEditor({

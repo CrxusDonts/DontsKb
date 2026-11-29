@@ -240,6 +240,7 @@ function Fixture() {
         </button>
         <output aria-label="技能请求次数">{skillRequests}</output>
         <output aria-label="消息请求次数">{messages.length}</output>
+        <output aria-label="消息绑定的技能">{messages.at(-1)?.skillIds?.join(', ')}</output>
         <output aria-label="消息绑定的模型修订">{messages.at(-1)?.expectedSelectionRevision}</output>
         <output aria-label="切换请求次数">{requests.length}</output>
         <output aria-label="末两次请求相同">{same ? '相同' : '不同'}</output>

@@ -34,6 +34,7 @@ export type QuickMenuItem =
       name: string;
       description: string;
       builtin?: boolean | undefined;
+      enabled: boolean;
       attached: boolean;
     };
 
@@ -205,6 +206,7 @@ export function useComposerQuickMenu({
           name: skill.name,
           description: skill.description,
           builtin: skill.builtin,
+          enabled: skill.enabled,
           attached: attachedSkillIds.has(skill.id),
         }));
     }
@@ -382,6 +384,7 @@ export function ComposerQuickMenu({
                   key={`skill:${item.id}`}
                   type="button"
                   role="option"
+                  tabIndex={-1}
                   aria-selected={active}
                   data-active={active ? 'true' : undefined}
                   disabled={disabled}
@@ -420,6 +423,10 @@ export function ComposerQuickMenu({
                       <Check aria-hidden className="size-3" />
                       已挂载
                     </span>
+                  ) : !item.enabled ? (
+                    <span className={cn('shrink-0 text-[10.5px]', active ? 'text-kb-tint-fg' : 'text-kb-fg-muted')}>
+                      本次临时启用
+                    </span>
                   ) : null}
                 </button>
               );
@@ -427,8 +434,13 @@ export function ComposerQuickMenu({
           </div>
         )}
       </div>
-      <div className="flex items-center justify-between gap-2 border-t border-kb-line/55 bg-kb-subtle/50 px-3 py-1.5 text-[11px] text-kb-fg-faint">
-        <span>↑↓ 选择 · Enter 挂载 · Esc 关闭</span>
+      <div
+        className={cn(
+          'flex items-center justify-between gap-2 border-t border-kb-line/55 bg-kb-subtle/50 px-3 py-1.5 text-[11px] text-kb-fg-faint',
+          mode === 'skill' && !skillLimitReached && 'pointer-coarse:hidden',
+        )}
+      >
+        <span className={mode === 'skill' ? 'pointer-coarse:hidden' : undefined}>↑↓ 选择 · Enter 挂载 · Esc 关闭</span>
         {mode === 'mention' && contextLimitReached ? (
           <span className="text-kb-warning">已达 5 个上下文上限</span>
         ) : mode === 'skill' && skillLimitReached ? (

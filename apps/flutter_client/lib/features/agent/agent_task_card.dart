@@ -14,6 +14,76 @@ import 'agent_task_proposal_summary.dart';
 import 'agent_ui_kit.dart';
 import 'agent_user_input_card.dart';
 
+String? agentWorkflowTaskProgress(Map<String, dynamic> task) {
+  if (!['queued', 'running'].contains(task['status'])) return null;
+  final workflow = agentMap(task['workflow']);
+  return switch (workflow['step']) {
+    'read_source' => '正在读取来源',
+    'draft' => workflow['type'] == 'organize_capture' ? '正在起草内容' : '正在生成新图',
+    'render' => '正在渲染新图',
+    'visual_review' => '正在检查图表预览',
+    'prepare_review' => '正在准备待确认的修改',
+    _ => null,
+  };
+}
+
+List<Widget> agentWorkflowTaskRecovery(
+  Map<String, dynamic> task, {
+  required bool loadingCaptureSource,
+  required void Function(String captureId, {required bool supplement})
+  onReadCapture,
+  required void Function(String documentId, String? blockId)? onReviewDocument,
+}) {
+  if (task['status'] != 'blocked') return const [];
+  final workflow = agentMap(task['workflow']);
+  final blocker = agentTaskBlockerCode(task);
+  final capture = workflow['captureId'];
+  final document = workflow['documentId'];
+  if (workflow['type'] == 'organize_capture' &&
+      capture is String &&
+      [
+        'capture_source_unavailable',
+        'tavily_not_configured',
+        'scope_required',
+        'proposal_rejected',
+      ].contains(blocker)) {
+    return [
+      ShadButton.outline(
+        size: ShadButtonSize.sm,
+        onPressed: loadingCaptureSource
+            ? null
+            : () => onReadCapture(capture, supplement: false),
+        child: const Text('重新读取并生成'),
+      ),
+      if (blocker != 'proposal_rejected')
+        ShadButton.ghost(
+          size: ShadButtonSize.sm,
+          onPressed: loadingCaptureSource
+              ? null
+              : () => onReadCapture(capture, supplement: true),
+          child: const Text('补充正文'),
+        ),
+    ];
+  }
+  if (workflow['type'] == 'replace_article_diagram' &&
+      document is String &&
+      onReviewDocument != null &&
+      ['revision_conflict', 'proposal_rejected'].contains(blocker)) {
+    final blockId = workflow['blockId'];
+    return [
+      ShadButton.outline(
+        size: ShadButtonSize.sm,
+        onPressed: () => onReviewDocument(
+          document,
+          blocker == 'proposal_rejected' && blockId is String ? blockId : null,
+        ),
+        child: Text(blocker == 'revision_conflict' ? '查看最新版本' : '回到文章重新选图'),
+      ),
+    ];
+  }
+  return const [];
+}
+
 /// Scope allowing [AgentMessageStream] to defer [AgentTaskAnswerFooter] until
 /// after the final assistant Markdown answer while preserving standalone
 /// [AgentTaskCard] rendering when used directly.

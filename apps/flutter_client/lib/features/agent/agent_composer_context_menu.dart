@@ -95,19 +95,11 @@ class _AgentComposerContextMenuState extends State<AgentComposerContextMenu> {
                 widget.onPickContext('capture');
               },
             ),
-            _ComposerContextOption(
-              icon: LucideIcons.sparkles,
-              label: '使用技能',
-              onTap: () {
-                _contextPopover.hide();
-                widget.onPickContext('skill');
-              },
-            ),
           ],
         ),
       ),
       child: Tooltip(
-        message: '添加上下文或技能',
+        message: '添加上下文',
         child: MouseRegion(
           cursor: widget.enabled
               ? SystemMouseCursors.click

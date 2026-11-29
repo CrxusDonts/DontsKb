@@ -21,7 +21,7 @@ import '../settings/trash_settings.dart';
 import '../settings/workspace_export_dialog.dart';
 import 'all_documents_view.dart';
 import 'document_attachments.dart';
-import 'document_conflict_dialog.dart';
+import 'document_editor_session.dart';
 import 'document_history_dialog.dart';
 import 'document_outline_panel.dart';
 import 'document_reference.dart';
@@ -96,8 +96,10 @@ class DocumentsScreen extends StatefulWidget {
 }
 
 class DocumentsScreenState extends State<DocumentsScreen> {
-  DocumentSession? session;
-  final editorController = EditorController();
+  static final _noScopeProvider = Object();
+  late final DocumentEditorSession _editor;
+  DocumentSession? get session => _editor.session;
+  EditorController get editorController => _editor.editorController;
   final _moreMenuController = ShadPopoverController();
   bool favorite = false;
   bool _focusMode = false;
@@ -110,8 +112,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     onError: _showError,
   );
   String? error;
-  bool loading = false;
-  int generation = 0;
+  bool get loading => _editor.loading;
   final _createOperations =
       <({Object? account, String? parent, String title}), String>{};
   String? _focusCreatedDocument;
@@ -128,7 +129,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     if (id != null) await _documentAttachments.show(id);
   }
 
-  bool _editingLocked = false;
+  bool get _editingLocked => _editor.editingLocked;
 
   Future<void> runWorkspaceCommand(
     DocumentWorkspaceCommand command, {
@@ -166,6 +167,24 @@ class DocumentsScreenState extends State<DocumentsScreen> {
       onMoveUnavailable: () =>
           showKbToast(context, '页面位置已变化，无法执行此次移动。', tone: KbStatusTone.warning),
     )..addListener(_treeChanged);
+    _editor = DocumentEditorSession(
+      context: () => context,
+      source: () => (api: widget.api, documentId: widget.documentId),
+      authenticatedScope: () {
+        final scope = widget.authenticatedScope;
+        return scope == null ? _noScopeProvider : scope();
+      },
+      attachmentUploading: () => _documentAttachments.uploading,
+      pageOperationPending: () =>
+          _documentAttachments.uploading || _creating || _transfers.importing,
+      onOpenError: (message) => error = message,
+      onInstalled: _documentInstalled,
+      onSavedTitle: _tree.confirmTitle,
+      onOpenConflictCopy: (id) {
+        widget.onOpenDocument(id);
+        unawaited(_tree.refresh());
+      },
+    )..addListener(_treeChanged);
     _tree.refresh();
     _open();
   }
@@ -190,94 +209,18 @@ class DocumentsScreenState extends State<DocumentsScreen> {
 
   void _treeChanged() => setState(() {});
 
-  Future<void> _open() async {
-    final token = ++generation;
-    _editingLocked = false;
-    session?.dispose();
-    session = null;
-    if (widget.documentId == null) {
-      _focusCreatedDocument = null;
-      if (mounted) setState(() => loading = false);
-      return;
-    }
-    setState(() {
-      loading = true;
-      error = null;
-    });
-    try {
-      final doc = Map<String, dynamic>.from(
-        await widget.api.get('/api/v1/documents/${widget.documentId}') as Map,
-      );
-      if (!mounted || token != generation) return;
-      _installDocument(DocumentSession(widget.api, widget.documentId!, doc));
-    } catch (e) {
-      if (mounted && token == generation) {
-        setState(() {
-          loading = false;
-          error = '打开文档失败：$e';
-        });
-      }
-    }
+  Future<void> _open() {
+    if (widget.documentId == null) _focusCreatedDocument = null;
+    return _editor.open();
   }
 
-  void _installDocument(DocumentSession next) {
-    session?.dispose();
-    session = null;
-    next.requestDocumentSnapshot = editorController.requestDocumentSnapshot;
-    next.addListener(_changed);
+  void _documentInstalled(DocumentSession next) {
     if (_focusCreatedDocument != null && _focusCreatedDocument != next.id) {
       _focusCreatedDocument = null;
     }
     if (!_tree.filtered) _tree.reveal(next.id);
-    setState(() {
-      session = next;
-      loading = false;
-      _editingLocked = false;
-    });
     unawaited(_loadFavorite());
     unawaited(_recordVisit(next.id));
-  }
-
-  Future<void> _resolveConflict(DocumentSession current) async {
-    if (_editingLocked || current.composing || current != session) return;
-    final scope = widget.authenticatedScope?.call();
-    bool isCurrent() =>
-        mounted &&
-        current == session &&
-        (widget.authenticatedScope == null ||
-            (scope != null && widget.authenticatedScope?.call() == scope));
-    if (!isCurrent()) return;
-    setState(() => _editingLocked = true);
-    try {
-      final snapshot = await editorController.requestDocumentSnapshot(
-        freeze: true,
-      );
-      if (!mounted || !isCurrent()) return;
-      if (snapshot == null) {
-        showKbToast(context, '请等待正文编辑器或附件操作完成', tone: KbStatusTone.warning);
-        return;
-      }
-      current.change(title: snapshot.title, editor: snapshot.content);
-      final resolution = await showKbDialog<DocumentConflictResolution>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) =>
-            DocumentConflictDialog(session: current, isCurrent: isCurrent),
-      );
-      final server = resolution?.server;
-      if (!isCurrent()) {
-        server?.dispose();
-        return;
-      }
-      if (server != null) {
-        _installDocument(server);
-      } else if (resolution?.copy case final id?) {
-        widget.onOpenDocument(id);
-        unawaited(_tree.refresh());
-      }
-    } finally {
-      if (mounted && current == session) await resumeEditing();
-    }
   }
 
   Future<void> _recordVisit(String id) async {
@@ -286,22 +229,6 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     } on Exception {
       // Recent activity is independent of the document edit.
     }
-  }
-
-  void _editorCompositionChanged(bool composing) {
-    final current = session;
-    if (current != null && current.composing != composing) {
-      current.setComposing(composing);
-    }
-  }
-
-  void _changed() {
-    if (!mounted) return;
-    final current = session;
-    if (current != null && current.status == SaveStatus.saved) {
-      _tree.confirmTitle(current.id, current.confirmed.title);
-    }
-    setState(() {});
   }
 
   Future<void> _loadFavorite() async {
@@ -539,23 +466,10 @@ class DocumentsScreenState extends State<DocumentsScreen> {
         authenticatedScope: widget.authenticatedScope,
         beforeExport: (ids) async {
           if (!ids.contains(current.id)) return null;
-          if (session != current || !_isWorkspaceScope(api, account)) {
-            return '当前页面已切换，请重新打开导出。';
-          }
-          if (_documentAttachments.uploading ||
-              _editingLocked ||
-              current.composing ||
-              editorController.operationInProgress) {
-            return '请先完成输入或附件操作。';
-          }
-          await current.save();
-          if (session != current ||
-              !_isWorkspaceScope(api, account) ||
-              current.dirty ||
-              current.status != SaveStatus.saved) {
-            return '当前页面尚未保存，请处理修改后重试。';
-          }
-          return null;
+          return _editor.prepareExport(
+            current,
+            isCurrent: () => _isWorkspaceScope(api, account),
+          );
         },
       ),
     );
@@ -612,8 +526,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
         '/api/v1/documents/${widget.documentId}/trash',
         data: {'baseRevision': s.revision},
       );
-      s.dispose();
-      session = null;
+      _editor.clear(s);
       await _tree.refresh();
       if (mounted) setState(() {});
     } catch (e) {
@@ -761,34 +674,15 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     }
   }
 
-  Future<bool> prepareExternalWrite(String documentId) async {
-    final current = session;
-    if (current == null || widget.documentId != documentId) return true;
-    if (_documentAttachments.uploading ||
-        current.composing ||
-        editorController.operationInProgress) {
-      return false;
-    }
-    await current.save();
-    if (!mounted || session != current) return false;
-    if (!current.dirty && current.status == SaveStatus.saved) return true;
-    showKbToast(context, '请先处理当前文档未保存的修改。', tone: KbStatusTone.warning);
-    return false;
-  }
+  Future<bool> prepareExternalWrite(String documentId) =>
+      _editor.prepareExternalWrite(documentId);
 
   Future<AgentInsertResult> insertAgentAnswer(
     String documentId,
     String markdown,
     AgentInsertMode mode,
     AgentExcerpt? excerpt,
-  ) async {
-    if (session?.id != documentId ||
-        _editingLocked ||
-        _documentAttachments.uploading) {
-      return AgentInsertResult.unavailable;
-    }
-    return editorController.insertAgentAnswer(markdown, mode, excerpt);
-  }
+  ) => _editor.insertAgentAnswer(documentId, markdown, mode, excerpt);
 
   Future<void> _askAgentDiagram(DocumentSession current, String blockId) async {
     if (_editingLocked ||
@@ -806,125 +700,13 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     );
   }
 
-  Future<void> refreshAfterAgent(String documentId) async {
-    if (!mounted ||
-        widget.documentId != documentId ||
-        _editingLocked ||
-        session?.dirty != false) {
-      return;
-    }
-    final current = session;
-    if (current == null || current.composing) return;
-    setState(() => _editingLocked = true);
-    try {
-      final snapshot = await editorController.requestDocumentSnapshot(
-        freeze: true,
-      );
-      if (!mounted ||
-          widget.documentId != documentId ||
-          session != current ||
-          snapshot == null) {
-        return;
-      }
-      current.change(title: snapshot.title, editor: snapshot.content);
-      if (!current.dirty) await _open();
-    } finally {
-      if (mounted && session == current) await resumeEditing();
-    }
-  }
+  Future<void> refreshAfterAgent(String documentId) =>
+      _editor.refreshAfterAgent(documentId);
 
-  /// Called by the workspace before changing route, closing the window or quitting.
-  Future<void> resumeEditing() async {
-    await editorController.resumeEditing();
-    if (mounted) setState(() => _editingLocked = false);
-  }
+  Future<void> resumeEditing() => _editor.resumeEditing();
 
-  Future<bool> canLeave({bool keepLocked = false}) async {
-    if (_editingLocked) return false;
-    if (_documentAttachments.uploading || _creating || _transfers.importing) {
-      if (mounted) {
-        showKbToast(context, '请等待当前操作完成', tone: KbStatusTone.warning);
-      }
-      return false;
-    }
-    final s = session;
-    if (s == null) return true;
-    if (s.composing) {
-      if (mounted) {
-        showKbToast(context, '请先完成输入法组合输入', tone: KbStatusTone.warning);
-      }
-      return false;
-    }
-    if (mounted) setState(() => _editingLocked = true);
-    var leave = false;
-    try {
-      final snapshot = await editorController.requestDocumentSnapshot(
-        freeze: true,
-      );
-      if (snapshot != null) {
-        if (snapshot.dirty != false || s.dirty) {
-          s.change(title: snapshot.title, editor: snapshot.content);
-        }
-      } else if (editorController.isOpen ||
-          editorController.operationInProgress ||
-          s.composing) {
-        if (mounted) {
-          showKbToast(context, '请等待正文编辑器或附件操作完成', tone: KbStatusTone.warning);
-        }
-        return false;
-      }
-      if (s.status == SaveStatus.saving) await s.save();
-      if (!mounted) return false;
-      if (!s.dirty && !s.composing) {
-        leave = true;
-        return true;
-      }
-      if (s.composing) {
-        if (mounted) {
-          showKbToast(context, '请先完成输入法组合输入', tone: KbStatusTone.warning);
-        }
-        return false;
-      }
-      final choice = await showKbDialog<String>(
-        context: context,
-        builder: (context) => DocumentDialogFrame(
-          title: '文档尚未保存',
-          width: 440,
-          body: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Text(
-              '保存后继续，或放弃当前窗口中的修改。',
-              style: context.kb.uiTextStyle(fontSize: 13.5, height: 1.55),
-            ),
-          ),
-          actions: [
-            ShadButton.outline(
-              onPressed: () => Navigator.pop(context, 'cancel'),
-              child: const Text('返回编辑'),
-            ),
-            ShadButton.ghost(
-              onPressed: () => Navigator.pop(context, 'discard'),
-              child: const Text('放弃修改'),
-            ),
-            ShadButton(
-              onPressed: () => Navigator.pop(context, 'save'),
-              child: const Text('保存并继续'),
-            ),
-          ],
-        ),
-      );
-      if (choice == 'discard') {
-        leave = true;
-        return true;
-      }
-      if (choice != 'save') return false;
-      await s.save();
-      leave = !s.dirty && s.status == SaveStatus.saved;
-      return leave;
-    } finally {
-      if (!leave || !keepLocked) await resumeEditing();
-    }
-  }
+  Future<bool> canLeave({bool keepLocked = false}) =>
+      _editor.canLeave(keepLocked: keepLocked);
 
   Future<void> _navigate(String id, {String? blockId}) async {
     WorkspaceMobileDrawerScope.maybeOf(context)?.closeDrawer();
@@ -1026,7 +808,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     };
     VoidCallback? onTap = switch (s.status) {
       SaveStatus.dirty || SaveStatus.error || SaveStatus.unknown => s.save,
-      SaveStatus.conflict => () => _resolveConflict(s),
+      SaveStatus.conflict => () => _editor.resolveConflict(s),
       _ => null,
     };
     final tooltip = switch (s.status) {
@@ -1419,8 +1201,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
 
   @override
   void dispose() {
-    generation++;
-    session?.dispose();
+    _editor.dispose();
     _moreMenuController.dispose();
     _tree.dispose();
     super.dispose();
@@ -1536,7 +1317,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
                   if (s.status == SaveStatus.conflict)
                     ShadButton(
                       size: ShadButtonSize.sm,
-                      onPressed: () => _resolveConflict(s),
+                      onPressed: () => _editor.resolveConflict(s),
                       child: const Text('查看并解决冲突'),
                     ),
                 ],
@@ -1554,7 +1335,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
                 ),
                 onTitleChanged: (value) => s.change(title: value),
                 onChanged: (value) => s.change(editor: value),
-                onComposingChanged: _editorCompositionChanged,
+                onComposingChanged: _editor.compositionChanged,
                 onOpenedBaseline: (baseline) => s.syncEditorBaseline(
                   title: baseline.title,
                   editor: baseline.content,

@@ -39,7 +39,7 @@ WORKSPACE_FIXTURE_SOURCE = 'native-workspace-source.txt'
 WORKSPACE_CREATE_GOAL = '原生验收：基于研究产物起草新文章'
 WORKSPACE_INSERT_GOAL = '原生验收：把研究产物插入原有文章'
 WORKSPACE_DRAFT_TITLE = '基于产物的原生验收文章'
-TASK_UPDATE_FIXTURE_GOAL = '原生确认验收：任务引导'
+TASK_UPDATE_FIXTURE_GOAL = '原生验收：任务引导'
 
 
 def seed_workspace_output(runtime, postgres):
@@ -106,6 +106,13 @@ def seed_workspace_output(runtime, postgres):
 
 
 class WorkspaceModel(SyntheticModel):
+    def do_GET(self):
+        if self.path != '/__test/task-update-release':
+            return super().do_GET()
+        self.server.task_update_release.set()
+        self.send_response(204)
+        self.end_headers()
+
     def do_POST(self):
         raw = self.rfile.read(int(self.headers['Content-Length']))
         payload = json.loads(raw)
@@ -132,6 +139,16 @@ class WorkspaceModel(SyntheticModel):
                 return self.emit(text='研究产物已放入工作台。')
             if goal in {WORKSPACE_CREATE_GOAL, WORKSPACE_INSERT_GOAL}:
                 return self.workspace_article(goal, messages)
+            if goal == TASK_UPDATE_FIXTURE_GOAL:
+                self.sequence = 0
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/event-stream')
+                self.end_headers()
+                self.response_event('response.reasoning_summary_text.delta',
+                                    delta='正在准备原目标。', item_id='rs_1',
+                                    output_index=0, summary_index=0)
+                self.server.task_update_release.wait(60)
+                return
             if goal.startswith(TASK_UPDATE_FIXTURE_GOAL + '\n\n用户引导：'):
                 self.sequence = 0
                 return self.emit(text='已按新引导继续。')
@@ -254,7 +271,7 @@ def main():
     mode.add_argument('--agent-workspace-output', action='store_true',
                       help='Run the macOS workspace output preview and article approval test.')
     mode.add_argument('--agent-task-updates', action='store_true',
-                      help='Edit a queued task and steer the waiting task from macOS.')
+                      help='Edit a queued task and steer the running task from macOS.')
     mode.add_argument('--blog', action='store_true',
                       help='Run the macOS blog publication and withdrawal test.')
     mode.add_argument('--capture-inbox', action='store_true',
@@ -283,6 +300,7 @@ def main():
         exchange = None
         model = ThreadingHTTPServer(('127.0.0.1', 0), WorkspaceModel)
         model.history_release = threading.Event()
+        model.task_update_release = threading.Event()
         threading.Thread(target=model.serve_forever, daemon=True).start()
         mcp = ThreadingHTTPServer(('127.0.0.1', 0), SyntheticMcp)
         threading.Thread(target=mcp.serve_forever, daemon=True).start()
@@ -388,6 +406,7 @@ def main():
         except KeyboardInterrupt:
             return 130
         finally:
+            model.task_update_release.set()
             runtime.close()
             config.unlink(missing_ok=True)
             if exchange is not None:

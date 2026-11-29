@@ -60,7 +60,7 @@ afterEach(() => {
 });
 
 describe('AgentComposer with Agent Skills', () => {
-  it('selects skills from the + menu, renders chips, submits skillIds and clears on success', async () => {
+  it('selects multiple skills with slash, submits skillIds and clears the chips on success', async () => {
     const skillsApi = {
       list: vi.fn(async () => sampleSkills),
     } as unknown as AgentSkillsApi;
@@ -77,31 +77,18 @@ describe('AgentComposer with Agent Skills', () => {
       />,
     );
 
-    const plus = screen.getByRole('button', { name: '添加附件' });
-    fireEvent.pointerDown(plus);
-    fireEvent.click(plus);
-
-    const skillItem = await screen.findByRole('menuitem', { name: /使用技能/ });
-    expect(screen.queryByRole('menuitem', { name: /添加代码作品/ })).not.toBeInTheDocument();
-    fireEvent.click(skillItem);
-
-    const dialog = await screen.findByRole('dialog', { name: '选择本次任务使用的技能' });
-    expect(await within(dialog).findByText('knowledge-synthesis')).toBeVisible();
-    expect(within(dialog).getByText('本次临时启用')).toBeVisible();
-
-    fireEvent.click(within(dialog).getByText('knowledge-synthesis'));
-    fireEvent.click(within(dialog).getByText('weekly-report'));
-    expect(within(dialog).getByText('已选 2 / 5 个技能')).toBeVisible();
-
-    fireEvent.click(within(dialog).getByRole('button', { name: '完成' }));
+    const input = screen.getByRole('textbox', { name: '给 Agent 发送消息' });
+    fireEvent.change(input, { target: { value: '/' } });
+    expect(await screen.findByRole('option', { name: /data-analysis-chart.*本次临时启用/ })).toBeVisible();
+    fireEvent.click(screen.getByRole('option', { name: /knowledge-synthesis/ }));
+    fireEvent.change(input, { target: { value: '/weekly' } });
+    fireEvent.click(await screen.findByRole('option', { name: /weekly-report/ }));
 
     const chips = screen.getByLabelText('已附加上下文');
     expect(within(chips).getByText('knowledge-synthesis')).toBeVisible();
     expect(within(chips).getByText('weekly-report')).toBeVisible();
 
-    fireEvent.change(screen.getByRole('textbox', { name: '给 Agent 发送消息' }), {
-      target: { value: '请帮我整理本周综述' },
-    });
+    fireEvent.change(input, { target: { value: '请帮我整理本周综述' } });
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
 
     await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
@@ -111,7 +98,7 @@ describe('AgentComposer with Agent Skills', () => {
     await waitFor(() => expect(screen.queryByLabelText('已附加上下文')).not.toBeInTheDocument());
   });
 
-  it('shares an in-flight catalog between the toolbar and slash menu and isolates the next account', async () => {
+  it('reuses the prefetched catalog for slash and isolates the next account', async () => {
     let finish!: (items: AgentSkillSummary[]) => void;
     const list = vi.fn(
       () =>
@@ -132,23 +119,17 @@ describe('AgentComposer with Agent Skills', () => {
     );
     const view = render(component('owner-a'));
     expect(list).toHaveBeenCalledTimes(1);
-    const open = () => fireEvent.click(screen.getByRole('button', { name: '选择技能' }));
-    open();
-    const dialog = await screen.findByRole('dialog');
-    fireEvent.click(within(dialog).getByRole('button', { name: '完成' }));
     const input = screen.getByRole('textbox', { name: '给 Agent 发送消息' });
     fireEvent.change(input, { target: { value: '/weekly' } });
     expect(list).toHaveBeenCalledTimes(1);
     await act(async () => finish(sampleSkills));
-    expect(await screen.findByText('weekly-report')).toBeVisible();
-    fireEvent.change(input, { target: { value: '' } });
-    open();
-    fireEvent.click(await within(screen.getByRole('dialog')).findByText('weekly-report'));
+    fireEvent.click(await screen.findByRole('option', { name: /weekly-report/ }));
+    fireEvent.change(input, { target: { value: '/weekly' } });
+    expect(screen.getByRole('option', { name: /weekly-report/ })).toBeVisible();
     expect(list).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: '完成' }));
     view.rerender(component('owner-b'));
-    open();
-    expect(within(screen.getByRole('dialog')).queryByText('weekly-report')).toBeNull();
+    fireEvent.change(input, { target: { value: '/weekly' } });
+    expect(screen.queryByRole('option', { name: /weekly-report/ })).not.toBeInTheDocument();
     expect(list).toHaveBeenCalledTimes(2);
     await act(async () => finish([]));
   });
@@ -171,48 +152,15 @@ describe('AgentComposer with Agent Skills', () => {
       />,
     );
 
-    const plus = screen.getByRole('button', { name: '添加附件' });
-    fireEvent.pointerDown(plus);
-    fireEvent.click(plus);
-    fireEvent.click(await screen.findByRole('menuitem', { name: /使用技能/ }));
-
-    const dialog = await screen.findByRole('dialog', { name: '选择本次任务使用的技能' });
-    fireEvent.click(await within(dialog).findByText('weekly-report'));
-    fireEvent.click(within(dialog).getByRole('button', { name: '完成' }));
+    fireEvent.change(screen.getByRole('textbox', { name: '给 Agent 发送消息' }), {
+      target: { value: '/weekly' },
+    });
+    fireEvent.click(await screen.findByRole('option', { name: /weekly-report/ }));
 
     fireEvent.click(screen.getByRole('button', { name: '插入引导' }));
     expect(screen.getByText(/引导当前任务不能新增材料/)).toBeVisible();
 
     fireEvent.click(screen.getByRole('button', { name: '移除技能 weekly-report' }));
     expect(screen.queryByText(/引导当前任务不能新增材料/)).not.toBeInTheDocument();
-  });
-
-  it('opens the skill picker directly from the toolbar quick button and shows selected count', async () => {
-    const skillsApi = {
-      list: vi.fn(async () => sampleSkills),
-    } as unknown as AgentSkillsApi;
-    const onSend = vi.fn(async (_opId: string, _goal: string, _options?: unknown) => true as const);
-
-    render(
-      <AgentComposer
-        scope="skills-quick-btn-test"
-        presentation="hero"
-        running={false}
-        available
-        busy={false}
-        onSend={onSend}
-        skillsApi={skillsApi}
-      />,
-    );
-
-    const quickButton = screen.getByRole('button', { name: '选择技能' });
-    fireEvent.click(quickButton);
-
-    const dialog = await screen.findByRole('dialog', { name: '选择本次任务使用的技能' });
-    fireEvent.click(await within(dialog).findByText('knowledge-synthesis'));
-    fireEvent.click(within(dialog).getByRole('button', { name: '完成' }));
-
-    expect(quickButton).toHaveTextContent('1/5');
-    expect(within(screen.getByLabelText('已附加上下文')).getByText('knowledge-synthesis')).toBeVisible();
   });
 });

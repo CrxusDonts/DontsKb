@@ -15,26 +15,23 @@ import '../../data/asset_service.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_answer_actions.dart';
 import 'agent_composer_card.dart';
+import 'agent_composer_interaction.dart';
 import 'agent_composer_model.dart';
 import 'agent_composer_requests.dart';
 import 'agent_composer_submission.dart';
-import 'agent_context_picker.dart';
 import 'agent_controller.dart';
 import 'agent_conversation_draft.dart';
+import 'agent_conversation_navigation.dart';
 import 'agent_conversation_list.dart';
 import 'agent_conversation_header.dart';
 import 'agent_excerpt.dart';
-import 'agent_goal_operation.dart';
 import 'agent_hero_empty_state.dart';
 import 'agent_input_files.dart';
 import 'agent_input_uploads.dart';
-import 'agent_material_viewer.dart';
 import 'agent_message_stream.dart';
-import 'agent_page_reference.dart';
 import 'agent_proposal_flow.dart';
-import 'agent_protocol.dart';
 import 'agent_queued_goal_editor.dart';
-import 'agent_quick_menu.dart';
+import 'agent_reference_navigation.dart';
 import 'agent_submission_store.dart';
 import 'agent_settings.dart';
 import 'agent_task_card.dart';
@@ -42,7 +39,6 @@ import 'agent_ui_kit.dart';
 import 'agent_workflow.dart';
 import 'agent_workspace.dart';
 import 'agent_workspace_article_flow.dart';
-import 'agent_workspace_data.dart';
 import 'agent_workspace_pane.dart';
 
 class AgentScreen extends StatefulWidget {
@@ -96,22 +92,16 @@ class AgentScreen extends StatefulWidget {
 }
 
 class _AgentScreenState extends State<AgentScreen> {
-  late AgentController vm;
-  late AgentInputUploads uploads;
-  late AgentQuickMenu quick;
-  late AgentSkillCache skillCache;
-  late final FocusNode composerFocus = FocusNode(onKeyEvent: _composerKey);
+  late final AgentController vm;
+  late final AgentInputUploads uploads;
+  late final AgentComposerInteraction _composer;
+  late final AgentConversationNavigation _navigation;
+  late final AgentReferenceNavigation _references;
   final AgentMessageStreamController _streamController =
       AgentMessageStreamController();
-  final expandedGroups = <String>{'今天'};
-  final collapsedSearchGroups = <String>{};
   late final AgentConversationDraft _draft;
   late final AgentComposerSubmission _submission;
-  TextEditingController get input => _draft.input;
-  final search = TextEditingController();
   late final AgentInputFiles _inputFiles;
-  bool get selectingFiles => _inputFiles.selecting;
-  String? _loadingConversationId;
   late final AgentComposerRequests _composerRequests;
   late final AgentWorkspaceArticleFlow _workspaceArticle;
   late final AgentProposalFlow _proposalFlow;
@@ -142,7 +132,7 @@ class _AgentScreenState extends State<AgentScreen> {
       goalOwner: widget.authenticatedScope == null
           ? null
           : () => widget.authenticatedScope?.call(),
-    )..addListener(_changed);
+    );
     _model = AgentComposerModel(vm)..addListener(_refresh);
     final service = AssetService(widget.api);
     uploads = AgentInputUploads(
@@ -164,41 +154,55 @@ class _AgentScreenState extends State<AgentScreen> {
       controller: vm,
       uploads: uploads,
       account: () => widget.authenticatedScope?.call(),
-      canAttach: () => _canAttachContext,
-      onNotice: _workflowNotice,
+      canAttach: () => _composer.canAttachContext,
+      onNotice: _showNotice,
     )..addListener(_refresh);
     _submission = AgentComposerSubmission(
       controller: vm,
       draft: _draft,
       uploads: uploads,
-      onNotice: _workflowNotice,
-      onReadyForInput: composerFocus.requestFocus,
+      onNotice: _showNotice,
+      onReadyForInput: () => _composer.focus.requestFocus(),
     )..addListener(_refresh);
     _answers = AgentAnswerActions(widget.api, _submission)
       ..addListener(_refresh);
-    skillCache = AgentSkillCache(
-      widget.api,
-      owner: widget.authenticatedScope == null
-          ? null
-          : () => widget.authenticatedScope?.call(),
-    );
+    _navigation = AgentConversationNavigation(
+      controller: vm,
+      draft: _draft,
+      submission: _submission,
+      files: _inputFiles,
+      model: _model,
+      account: () => widget.authenticatedScope?.call(),
+      dismissQuickMenu: () => _composer.dismissQuickMenu(),
+      onNotice: _showNotice,
+    )..addListener(_refresh);
     _workspaceArticle = AgentWorkspaceArticleFlow(
       api: widget.api,
       draft: _draft,
-      composerBlocked: () =>
-          _submission.preparing ||
-          vm.busy ||
-          vm.hasUnresolvedSubmission ||
-          selectingFiles,
-      isScopeCurrent: _matchesWorkspaceScope,
-      chooseDocument: () => _chooseContext('document', title: '选择目标文章'),
-      onNotice: _workflowNotice,
-      onStaged: composerFocus.requestFocus,
+      composerBlocked: () => _composer.workspaceOutputBlocked,
+      isScopeCurrent: _navigation.matchesScope,
+      chooseDocument: () =>
+          _composer.chooseContext(context, 'document', title: '选择目标文章'),
+      onNotice: _showNotice,
+      onStaged: () => _composer.focus.requestFocus(),
     )..addListener(_refresh);
+    _composer = AgentComposerInteraction(
+      api: () => widget.api,
+      submission: _submission,
+      navigation: _navigation,
+      inputFiles: _inputFiles,
+      workspaceArticle: _workspaceArticle,
+      model: _model,
+      contextIds: () =>
+          (documentId: widget.documentId, captureId: widget.captureId),
+      beforeSend: () => widget.beforeSend,
+      onChanged: _refresh,
+      onNotice: _showNotice,
+    );
     _proposalFlow = AgentProposalFlow(
       controller: vm,
       draft: _draft,
-      isScopeCurrent: _matchesWorkspaceScope,
+      isScopeCurrent: _navigation.matchesScope,
       openInWorkspace: (taskId, proposalId) =>
           _openTaskWorkspace(taskId, proposalId: proposalId),
       reviewActions: () => (
@@ -207,34 +211,31 @@ class _AgentScreenState extends State<AgentScreen> {
         onBusinessApplied: widget.onBusinessApplied,
       ),
       canAdjust: () => _workspaceArticle.canUseOutput,
-      onNotice: _workflowNotice,
-      focusComposer: composerFocus.requestFocus,
+      onNotice: _showNotice,
+      focusComposer: _composer.focus.requestFocus,
+    );
+    _references = AgentReferenceNavigation(
+      api: () => widget.api,
+      controller: vm,
+      navigation: _navigation,
+      proposals: _proposalFlow,
+      openWorkspace: _openTaskWorkspace,
+      openDocument: () => widget.onOpenDocument,
+      scrollToTask: _streamController.scrollToTask,
     );
     _composerRequests = AgentComposerRequests(
       controller: vm,
       draft: _draft,
-      account: () => widget.authenticatedScope?.call(),
+      account: _navigation.account,
       isPreparingSend: () => _submission.preparing,
-      hasOtherContext: () =>
-          selectingFiles ||
-          _workspaceArticle.selectingDocument ||
-          uploads.entries.isNotEmpty,
-      hasArticleDraft: () => _scopedArticleDraft != null,
-      canStage: () =>
-          _loadingConversationId == null &&
-          _draft.matches(vm.id, widget.authenticatedScope?.call()),
-      send: _send,
-      focusComposer: composerFocus.requestFocus,
-      onNotice: _workflowNotice,
+      hasOtherContext: () => _composer.hasOtherContext,
+      hasArticleDraft: () => _composer.articleDraft != null,
+      canStage: () => _navigation.editingCurrentDraft,
+      send: _composer.send,
+      focusComposer: _composer.focus.requestFocus,
+      onNotice: _showNotice,
     )..addListener(_refresh);
-    quick = AgentQuickMenu(
-      widget.api,
-      input,
-      canTrigger: () =>
-          !_draft.steerMode &&
-          (!vm.hasUnresolvedSubmission || vm.canQueueSubmission),
-      skillCache: skillCache,
-    );
+    vm.addListener(_changed);
     vm.loadList();
     unawaited(_model.loadHeroCatalog());
     _scheduleExcerpt();
@@ -261,7 +262,7 @@ class _AgentScreenState extends State<AgentScreen> {
     });
   }
 
-  void _workflowNotice(String message) =>
+  void _showNotice(String message) =>
       ScaffoldMessenger.maybeOf(context)
           ?.showSnackBar(SnackBar(content: Text(message)));
 
@@ -281,29 +282,26 @@ class _AgentScreenState extends State<AgentScreen> {
 
   void _changed() {
     if (!mounted) return;
-    _submission.observeSnapshot();
+    _composer.observeSnapshot();
     final workspaceCurrent = vm.hasCurrentConversation;
     _workspacePane.updateConversation(
       workspaceCurrent ? vm.id : null,
       widget.authenticatedScope?.call(),
       workspaceCurrent ? vm.snapshot!.tasks : const [],
     );
-    if (_draft.steerMode &&
-        !_hasActiveSendModeTask &&
-        vm.pendingSteer == null) {
-      _draft.steerMode = false;
-    }
     _model.rememberCatalog();
     setState(() {});
   }
 
   @override
   void dispose() {
-    quick.dispose();
     _model
       ..removeListener(_refresh)
       ..dispose();
-    composerFocus.dispose();
+    _composer.dispose();
+    _navigation
+      ..removeListener(_refresh)
+      ..dispose();
     _workspacePane
       ..removeListener(_refresh)
       ..dispose();
@@ -323,35 +321,13 @@ class _AgentScreenState extends State<AgentScreen> {
     vm.removeListener(_changed);
     vm.dispose();
     _draft.dispose();
-    search.dispose();
     super.dispose();
-  }
-
-  Map<String, dynamic>? get _activeRunningTask {
-    final tasks = vm.snapshot?.tasks;
-    if (tasks == null) return null;
-    for (final task in tasks.reversed) {
-      if (['running', 'queued'].contains(task['status'])) {
-        return task;
-      }
-    }
-    return null;
-  }
-
-  bool get _hasActiveSendModeTask {
-    final tasks = vm.snapshot?.tasks;
-    if (tasks == null) return false;
-    return tasks.any(
-      (task) =>
-          task['workflow'] == null &&
-          const {'running', 'stopping'}.contains(task['status']),
-    );
   }
 
   bool get _isStandaloneHeroEmpty {
     if (widget.onClose != null) return false;
     if (_submission.hasOptimisticMessage) return false;
-    if (_loadingConversationId != null && vm.snapshot == null) return false;
+    if (_navigation.switching && vm.snapshot == null) return false;
     final snapshot = vm.snapshot;
     return snapshot == null ||
         (snapshot.tasks.isEmpty && snapshot.messages.isEmpty);
@@ -388,7 +364,7 @@ class _AgentScreenState extends State<AgentScreen> {
         final paneWidth = pane.width;
         final scope = _workspacePane.scope;
         final selection =
-            _matchesWorkspaceScope(scope.conversation, scope.owner)
+            _navigation.matchesScope(scope.conversation, scope.owner)
             ? pane.selection
             : null;
         final taskId = selection?.taskId;
@@ -397,29 +373,19 @@ class _AgentScreenState extends State<AgentScreen> {
         final workspaceAccount = scope.owner;
         final heroEmpty = _isStandaloneHeroEmpty;
         final streamSnapshot = _submission.streamSnapshot;
-        final showComposer =
-            _loadingConversationId == null || streamSnapshot != null;
+        final showComposer = !_navigation.switching || streamSnapshot != null;
 
         final sidebarWidget = AgentConversationList(
           conversations: vm.conversations,
           selectedId: vm.id,
-          searchController: search,
-          expandedGroups: expandedGroups,
-          collapsedSearchGroups: collapsedSearchGroups,
-          onCreateConversation: _startNewConversation,
-          onSelectConversation: _selectConversation,
+          searchController: _navigation.search,
+          expandedGroups: _navigation.expandedGroups,
+          collapsedSearchGroups: _navigation.collapsedSearchGroups,
+          onCreateConversation: _navigation.startNew,
+          onSelectConversation: _navigation.select,
           onLocateAttention: _locateAttention,
-          onSearchChanged: (_) => setState(() => collapsedSearchGroups.clear()),
-          onToggleGroup: (label) => setState(() {
-            final groups = search.text.isNotEmpty
-                ? collapsedSearchGroups
-                : expandedGroups;
-            if (groups.contains(label)) {
-              groups.remove(label);
-            } else {
-              groups.add(label);
-            }
-          }),
+          onSearchChanged: _navigation.searchChanged,
+          onToggleGroup: _navigation.toggleGroup,
           header: widget.sidebarHeader,
           footer: widget.sidebarFooter,
         );
@@ -442,8 +408,8 @@ class _AgentScreenState extends State<AgentScreen> {
                 onToggleWorkspace: taskId != null
                     ? _closeWorkspace
                     : _workspacePane.reopen,
-                onSelectConversation: _selectConversation,
-                onCreateConversation: _startNewConversation,
+                onSelectConversation: _navigation.select,
+                onCreateConversation: _navigation.startNew,
                 onSettings: _openSettings,
                 onExpand:
                     widget.onClose != null && _canExpandToFullPage(context)
@@ -508,11 +474,11 @@ class _AgentScreenState extends State<AgentScreen> {
                       : streamSnapshot == null
                       ? KeyedSubtree(
                           key: ValueKey(
-                            _loadingConversationId != null
+                            _navigation.switching
                                 ? 'agent-loading-stage'
                                 : 'agent-panel-empty-stage',
                           ),
-                          child: _loadingConversationId != null
+                          child: _navigation.switching
                               ? const Center(
                                   child: Padding(
                                     padding: EdgeInsets.all(24),
@@ -556,7 +522,7 @@ class _AgentScreenState extends State<AgentScreen> {
                           child: Align(
                             alignment: Alignment.topCenter,
                             child: AgentHeroStarterPills(
-                              onFillSuggestion: _fillDraftPrompt,
+                              onFillSuggestion: _composer.fillPrompt,
                               onOrganizeCapture: widget.captureId == null
                                   ? null
                                   : () => _composerRequests.organizeCapture(
@@ -645,7 +611,7 @@ class _AgentScreenState extends State<AgentScreen> {
                         initialTaskId: taskId,
                         selection: selection,
                         onSelectionChanged: (selection) {
-                          if (_matchesWorkspaceScope(
+                          if (_navigation.matchesScope(
                             workspaceConversation,
                             workspaceAccount,
                           )) {
@@ -653,7 +619,7 @@ class _AgentScreenState extends State<AgentScreen> {
                           }
                         },
                         onReviewProposal: _showProposal,
-                        isMaterialScopeCurrent: () => _matchesWorkspaceScope(
+                        isMaterialScopeCurrent: () => _navigation.matchesScope(
                           workspaceConversation,
                           workspaceAccount,
                         ),
@@ -672,13 +638,13 @@ class _AgentScreenState extends State<AgentScreen> {
                         allowArticleActions: _workspaceArticle.canUseOutput,
                         onClose: () => _closeWorkspace(restoreComposer: modal),
                         onModifyOutput: (task, output) {
-                          if (!_matchesWorkspaceScope(
+                          if (!_navigation.matchesScope(
                             workspaceConversation,
                             workspaceAccount,
                           )) {
                             return;
                           }
-                          _selectOutputAsTargetRef(task, output);
+                          _composer.selectOutputAsTarget(task, output);
                           if (modal) _closeWorkspace(restoreComposer: true);
                         },
                         onArticleRequest: (request) async {
@@ -689,7 +655,7 @@ class _AgentScreenState extends State<AgentScreen> {
                           );
                           if (staged &&
                               modal &&
-                              _matchesWorkspaceScope(
+                              _navigation.matchesScope(
                                 workspaceConversation,
                                 workspaceAccount,
                               )) {
@@ -751,16 +717,8 @@ class _AgentScreenState extends State<AgentScreen> {
         builder: (_) => AgentSettings(api: widget.api, conversationId: vm.id),
       );
     }
-    skillCache.invalidate();
+    _composer.invalidateSkillCache();
     if (mounted && vm.id != null) vm.loadModels();
-  }
-
-  void _fillDraftPrompt(String prompt) {
-    input.value = TextEditingValue(
-      text: prompt,
-      selection: TextSelection.collapsed(offset: prompt.length),
-    );
-    composerFocus.requestFocus();
   }
 
   Widget _panelEmptyState(BuildContext context) {
@@ -784,97 +742,19 @@ class _AgentScreenState extends State<AgentScreen> {
     );
   }
 
-  Widget _buildComposer({required AgentComposerMode mode}) {
-    final running = _activeRunningTask;
-    final article = _scopedArticleDraft;
-    final articleTarget = article?.target;
-    final canSend =
-        _loadingConversationId == null &&
-        _draft.matches(vm.id, widget.authenticatedScope?.call()) &&
-        !_submission.preparing &&
-        !_workspaceArticle.selectingDocument &&
-        !vm.recoveringSubmissions &&
-        (!vm.busy || vm.canQueueSubmission) &&
-        !selectingFiles &&
-        !uploads.hasUnfinished &&
-        (!_draft.steerMode || _canSendSteer);
-
-    return AgentComposerCard(
-      mode: mode,
-      inputController: input,
-      focusNode: composerFocus,
-      quickMenu: quick,
-      uploads: uploads,
-      selectedDocuments: _draft.documents,
-      selectedCaptures: _draft.captures,
-      selectedSkills: _draft.skills,
-      documentId: widget.documentId,
-      captureId: widget.captureId,
-      attachedExcerpt: _draft.excerpt,
-      workflow: _draft.workflow,
-      steerMode: _draft.steerMode,
-      showSendModeControl: _hasActiveSendModeTask,
-      steerableGoalAvailable:
-          _hasActiveSendModeTask && vm.steerableGoal != null,
-      hasPendingSteer: vm.pendingSteer != null,
-      hasSteerAttachments: _hasSteerAttachments,
-      canChooseSendMode: _canChooseSendMode,
-      canAttachContext: _canAttachContext,
-      canRemoveContext: _canRemoveContext,
-      acceptsPageReference: _acceptsPageReference,
-      onDropPageReference: _dropPageReference,
-      onDropFiles: _inputFiles.receive,
-      busy: vm.busy,
-      preparingSend: _submission.preparing,
-      selectingFiles: selectingFiles,
-      hasUnresolvedSubmission: vm.hasUnresolvedSubmission,
-      canSend: canSend,
-      sendLabel: _sendLabel,
-      onSend: _send,
-      activeRunningTask: running != null,
-      onStopRunningTask: running == null ? null : () => vm.cancelTask(running),
-      onSteerModeChanged: (steer) {
-        if (steer) quick.dismiss();
-        setState(() => _draft.steerMode = steer);
-      },
-      targetRefLabel: _draft.target == null
-          ? null
-          : '修改《${_draft.target!.title}》${_draft.target!.versionLabel ?? ''}',
-      onRemoveTargetRef: () => setState(() => _draft.target = null),
-      articleSourceLabel: article == null
-          ? null
-          : '来源 · ${article.source.fileName} · v${article.source.version}',
-      articleTargetLabel: articleTarget == null
-          ? null
-          : articleTarget.documentId == null
-          ? '目标 · 新文章草稿'
-          : '目标 · ${article!.documentTitle} · r${articleTarget.baseRevision}',
-      onRemoveArticleSource: _workspaceArticle.removeSource,
-      onRemoveArticleTarget: () => _workspaceArticle.removeTarget(
-        vm.id,
-        widget.authenticatedScope?.call(),
-      ),
-      onRemoveWorkflow: () => setState(() => _draft.workflow = null),
-      onRemoveExcerpt: () => setState(() => _draft.excerpt = null),
-      onRemoveDocument: (id) => setState(() => _draft.documents.remove(id)),
-      onRemoveCapture: (id) => setState(() => _draft.captures.remove(id)),
-      onRemoveSkill: (id) => setState(() => _draft.skills.remove(id)),
-      onPickFiles: _inputFiles.pick,
-      onPasteImage: _inputFiles.pasteImage,
-      onOrganizeCapture: widget.captureId == null
-          ? null
-          : () => _composerRequests.organizeCapture(context, widget.captureId!),
-      onPickContext: _pickContext,
-      onSelectQuickItem: _selectQuick,
-      modelControl: AgentModelPicker(model: _model),
-    );
-  }
+  Widget _buildComposer({required AgentComposerMode mode}) => _composer.build(
+    context: context,
+    mode: mode,
+    onOrganizeCapture: widget.captureId == null
+        ? null
+        : () => _composerRequests.organizeCapture(context, widget.captureId!),
+  );
 
   void _closeWorkspace({bool restoreComposer = false}) {
     _workspacePane.close();
     if (restoreComposer) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !_workspacePane.isOpen) composerFocus.requestFocus();
+        if (mounted && !_workspacePane.isOpen) _composer.focus.requestFocus();
       });
     }
   }
@@ -882,375 +762,10 @@ class _AgentScreenState extends State<AgentScreen> {
   Future<void> _locateAttention(
     String conversationId,
     Map<String, dynamic> target,
-  ) async {
-    if (vm.id != conversationId) {
-      if (!await _switchConversation(conversationId)) return;
-    }
-    if (!mounted || vm.id != conversationId) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || vm.id != conversationId) return;
-      if (target['taskId'] case final String taskId) {
-        _streamController.scrollToTask(taskId);
-      }
-      if (target['kind'] == 'approval' && target['proposalId'] is String) {
-        _showProposal({'id': target['proposalId']});
-      }
-    });
-  }
+  ) => _references.locateAttention(context, conversationId, target);
 
-  bool get _canRemoveContext =>
-      _loadingConversationId == null &&
-      _draft.matches(vm.id, widget.authenticatedScope?.call()) &&
-      _draft.workflow == null &&
-      !_submission.preparing &&
-      (!vm.busy || vm.canQueueSubmission) &&
-      (!vm.hasUnresolvedSubmission || vm.canQueueSubmission) &&
-      !_workspaceArticle.selectingDocument &&
-      !selectingFiles;
-
-  bool get _canAttachContext => !_draft.steerMode && _canRemoveContext;
-
-  bool _acceptsPageReference(AgentPageReference page) =>
-      _canAttachContext &&
-      page.id.isNotEmpty &&
-      page.origin == widget.api.origin &&
-      page.account == widget.authenticatedScope?.call();
-
-  void _dropPageReference(AgentPageReference page) {
-    if (!_acceptsPageReference(page)) return;
-    if (_draft.documents.containsKey(page.id) ||
-        _addContext('document', {'id': page.id, 'title': page.title})) {
-      composerFocus.requestFocus();
-    }
-  }
-
-  bool get _hasSteerAttachments =>
-      _draft.documents.isNotEmpty ||
-      _draft.captures.isNotEmpty ||
-      _draft.skills.isNotEmpty ||
-      uploads.entries.isNotEmpty ||
-      _draft.excerpt != null ||
-      _draft.workflow != null ||
-      _scopedArticleDraft != null ||
-      _draft.target != null;
-
-  bool get _canChooseSendMode =>
-      !_submission.preparing &&
-      !_workspaceArticle.selectingDocument &&
-      !vm.busy &&
-      !vm.hasUnresolvedSubmission &&
-      !selectingFiles;
-
-  bool get _canSendSteer =>
-      vm.pendingSteer != null ||
-      (_hasActiveSendModeTask &&
-          vm.steerableGoal != null &&
-          !_hasSteerAttachments);
-
-  String get _sendLabel => vm.canQueueSubmission
-      ? '排队发送'
-      : vm.hasPendingTaskSubmission && !vm.busy
-      ? '核实并重试'
-      : vm.pendingSteer != null
-      ? '核实并重试'
-      : _draft.steerMode
-      ? '发送引导'
-      : _hasActiveSendModeTask
-      ? '排队发送'
-      : '发送';
-
-  KeyEventResult _composerKey(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
-      return KeyEventResult.ignored;
-    }
-    final composing = input.value.composing;
-    if (composing.isValid && !composing.isCollapsed) {
-      return KeyEventResult.ignored;
-    }
-    if ((vm.busy && !vm.canQueueSubmission) || selectingFiles) {
-      return KeyEventResult.ignored;
-    }
-    if (vm.hasUnresolvedSubmission) {
-      if (event.logicalKey == LogicalKeyboardKey.enter &&
-          !HardwareKeyboard.instance.isShiftPressed) {
-        _send();
-        return KeyEventResult.handled;
-      }
-      return KeyEventResult.ignored;
-    }
-    if (_draft.workflow == null && !_draft.steerMode && quick.trigger != null) {
-      if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
-        quick.move(1);
-        return KeyEventResult.handled;
-      }
-      if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
-        quick.move(-1);
-        return KeyEventResult.handled;
-      }
-      if (event.logicalKey == LogicalKeyboardKey.escape) {
-        quick.dismiss();
-        return KeyEventResult.handled;
-      }
-      if ((event.logicalKey == LogicalKeyboardKey.enter &&
-                  !HardwareKeyboard.instance.isShiftPressed ||
-              event.logicalKey == LogicalKeyboardKey.tab) &&
-          quick.items.isNotEmpty) {
-        _selectQuick(quick.items[quick.active]);
-        return KeyEventResult.handled;
-      }
-    }
-    if (event.logicalKey == LogicalKeyboardKey.enter &&
-        !HardwareKeyboard.instance.isShiftPressed) {
-      _send();
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
-  }
-
-  void _selectQuick(QuickItem item) {
-    if (!_canAttachContext || quick.trigger == null) return;
-    if (!_addContext(item.kind, {'id': item.id, 'title': item.title})) return;
-    quick.consume();
-    composerFocus.requestFocus();
-  }
-
-  Future<void> _send() => _submission.send(
-    blocked:
-        _loadingConversationId != null ||
-        _workspaceArticle.selectingDocument ||
-        selectingFiles,
-    canSendSteer: _canSendSteer,
-    documentId: widget.documentId,
-    captureId: widget.captureId,
-    beforeSend: widget.beforeSend,
-    initialModelSelection: _model.initialSelection,
-  );
-
-  bool _canSwitchConversation() {
-    if (_submission.preparing ||
-        vm.recoveringSubmissions ||
-        selectingFiles ||
-        uploads.entries.isNotEmpty ||
-        vm.hasPendingTaskSubmission ||
-        vm.busy) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('请先发送或移除附件，并完成待确认的发送。')));
-      return false;
-    }
-    return true;
-  }
-
-  void _restoreDraft(String id) {
-    _draft.restore(
-      id,
-      widget.authenticatedScope?.call(),
-      pendingSteer: vm.pendingSteer?.instruction,
-    );
-    _refresh();
-  }
-
-  Future<bool> _switchConversation(String id) async {
-    final owner = widget.authenticatedScope?.call();
-    if (id == vm.id && _draft.matches(id, owner)) return true;
-    if (!_canSwitchConversation()) return false;
-    _draft.remember(vm.id, owner);
-    setState(() {
-      _loadingConversationId = id;
-      _submission.clearOptimisticMessage();
-    });
-    for (final group in groupAgentConversations(
-      vm.conversations,
-      DateTime.now(),
-    )) {
-      if (group.items.any((c) => c['id'] == id)) {
-        expandedGroups.add(group.label);
-      }
-    }
-    try {
-      await vm.select(id);
-      if (!mounted ||
-          vm.id != id ||
-          widget.authenticatedScope?.call() != owner) {
-        return false;
-      }
-      _restoreDraft(id);
-      return true;
-    } finally {
-      if (mounted && _loadingConversationId == id) {
-        setState(() => _loadingConversationId = null);
-      }
-    }
-  }
-
-  void _selectConversation(String id) => unawaited(_switchConversation(id));
-
-  void _startNewConversation() {
-    final owner = widget.authenticatedScope?.call();
-    if (vm.id == null &&
-        _loadingConversationId == null &&
-        _draft.matches(null, owner)) {
-      return;
-    }
-    if (!_canSwitchConversation()) return;
-    quick.dismiss();
-    _draft.remember(vm.id, owner);
-    _loadingConversationId = null;
-    _submission.clearOptimisticMessage();
-    _draft.restore(null, owner);
-    vm.clearSelection();
-    unawaited(_model.loadHeroCatalog());
-  }
-
-  Future<void> _openHistory() async {
-    final owner = widget.authenticatedScope?.call();
-    FocusManager.instance.primaryFocus?.unfocus();
-    final selection = await showAgentConversationHistory(context, vm);
-    if (!mounted ||
-        selection == null ||
-        widget.authenticatedScope?.call() != owner) {
-      return;
-    }
-    final id = selection.id;
-    final attention = selection.attention;
-    if (id == null) {
-      _startNewConversation();
-    } else if (attention != null) {
-      await _locateAttention(id, attention);
-    } else {
-      await _switchConversation(id);
-    }
-  }
-
-  Future<Map<String, dynamic>?> _chooseContext(String type, {String? title}) =>
-      showAgentContextPicker(
-        context,
-        api: widget.api,
-        type: type,
-        skillCache: skillCache,
-        title: title,
-      );
-
-  Future<void> _pickContext(String type) async {
-    final chosen = await _chooseContext(type);
-    if (!mounted || chosen == null) return;
-    _addContext(type, chosen);
-  }
-
-  bool _addContext(String type, Map<String, dynamic> chosen) {
-    if (!_canAttachContext || chosen['id'] is! String) return false;
-    final id = chosen['id'] as String;
-    if ((type == 'document' && id == widget.documentId) ||
-        (type == 'capture' && id == widget.captureId)) {
-      return true;
-    }
-    final target = type == 'document'
-        ? _draft.documents
-        : type == 'capture'
-        ? _draft.captures
-        : _draft.skills;
-    final count =
-        _draft.documents.length +
-        _draft.captures.length +
-        (widget.documentId == null ? 0 : 1) +
-        (widget.captureId == null ? 0 : 1);
-    if (!target.containsKey(id) &&
-        ((type == 'skill' && target.length >= 5) ||
-            (type != 'skill' && count >= 5))) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('最多添加 5 个页面或收集，以及 5 个技能。')));
-      return false;
-    }
-    setState(
-      () => target[id] =
-          '${chosen['title'] ?? chosen['displayTitle'] ?? chosen['name'] ?? '未命名'}',
-    );
-    return true;
-  }
-
-  String? _workflowProgress(Map<String, dynamic> task) {
-    if (!['queued', 'running'].contains(task['status'])) return null;
-    final workflow = agentMap(task['workflow']);
-    return switch (workflow['step']) {
-      'read_source' => '正在读取来源',
-      'draft' => workflow['type'] == 'organize_capture' ? '正在起草内容' : '正在生成新图',
-      'render' => '正在渲染新图',
-      'visual_review' => '正在检查图表预览',
-      'prepare_review' => '正在准备待确认的修改',
-      _ => null,
-    };
-  }
-
-  List<Widget> _workflowRecovery(Map<String, dynamic> task) {
-    if (task['status'] != 'blocked') return const [];
-    final workflow = agentMap(task['workflow']);
-    final blocker = agentTaskBlockerCode(task);
-    final capture = workflow['captureId'];
-    final document = workflow['documentId'];
-    if (workflow['type'] == 'organize_capture' &&
-        capture is String &&
-        [
-          'capture_source_unavailable',
-          'tavily_not_configured',
-          'scope_required',
-          'proposal_rejected',
-        ].contains(blocker)) {
-      return [
-        ShadButton.outline(
-          size: ShadButtonSize.sm,
-          onPressed: _composerRequests.loadingCaptureSource
-              ? null
-              : () => _composerRequests.organizeCapture(
-                  context,
-                  capture,
-                  restart: task,
-                ),
-          child: const Text('重新读取并生成'),
-        ),
-        if (blocker != 'proposal_rejected')
-          ShadButton.ghost(
-            size: ShadButtonSize.sm,
-            onPressed: _composerRequests.loadingCaptureSource
-                ? null
-                : () => _composerRequests.organizeCapture(
-                    context,
-                    capture,
-                    restart: task,
-                    supplement: true,
-                  ),
-            child: const Text('补充正文'),
-          ),
-      ];
-    }
-    if (workflow['type'] == 'replace_article_diagram' &&
-        document is String &&
-        (widget.onReviewWorkflowDocument != null ||
-            widget.onOpenDocument != null) &&
-        ['revision_conflict', 'proposal_rejected'].contains(blocker)) {
-      return [
-        ShadButton.outline(
-          size: ShadButtonSize.sm,
-          onPressed: () {
-            final blockId = workflow['blockId'];
-            if (widget.onReviewWorkflowDocument case final review?) {
-              unawaited(
-                review(
-                  document,
-                  blocker == 'proposal_rejected' && blockId is String
-                      ? blockId
-                      : null,
-                ),
-              );
-            } else {
-              widget.onOpenDocument?.call(document);
-            }
-          },
-          child: Text(blocker == 'revision_conflict' ? '查看最新版本' : '回到文章重新选图'),
-        ),
-      ];
-    }
-    return const [];
-  }
+  Future<void> _openHistory() =>
+      _navigation.openHistory(context, locateAttention: _locateAttention);
 
   Future<void> _openTaskWorkspace(
     String taskId, {
@@ -1284,7 +799,7 @@ class _AgentScreenState extends State<AgentScreen> {
           onSelectionChanged: (next) => setDialogState(() => selection = next),
           onReviewProposal: _showProposal,
           isMaterialScopeCurrent: () =>
-              _matchesWorkspaceScope(conversationId, account),
+              _navigation.matchesScope(conversationId, account),
           buildProposalReview: (proposal, close) => _proposalFlow.buildReview(
             proposal,
             close,
@@ -1296,29 +811,18 @@ class _AgentScreenState extends State<AgentScreen> {
           onOpenDocument: widget.onOpenDocument,
           allowArticleActions: _workspaceArticle.canUseOutput,
           onModifyOutput: (task, output) {
-            if (_matchesWorkspaceScope(conversationId, account)) {
+            if (_navigation.matchesScope(conversationId, account)) {
               Navigator.pop(context);
-              _selectOutputAsTargetRef(task, output);
+              _composer.selectOutputAsTarget(task, output);
             }
           },
         ),
       ),
     );
-    if (request != null && _matchesWorkspaceScope(conversationId, account)) {
+    if (request != null && _navigation.matchesScope(conversationId, account)) {
       await _stageWorkspaceArticle(request, conversationId, account);
     }
   }
-
-  bool _matchesWorkspaceScope(String? conversationId, Object? account) =>
-      mounted &&
-      conversationId != null &&
-      vm.hasCurrentConversation &&
-      vm.id == conversationId &&
-      (widget.authenticatedScope == null ||
-          (account != null && widget.authenticatedScope?.call() == account));
-
-  AgentArticleDraft? get _scopedArticleDraft =>
-      _draft.articleFor(vm.id, widget.authenticatedScope?.call());
 
   Future<bool> _stageWorkspaceArticle(
     AgentWorkspaceArticleRequest request,
@@ -1339,10 +843,25 @@ class _AgentScreenState extends State<AgentScreen> {
       controller: vm,
       task: task,
       canEditQueuedGoal: vm.canEditGoal(task) || vm.pendingEdit(taskId) != null,
-      canChooseSendMode: _canChooseSendMode,
+      canChooseSendMode: _composer.canChooseSendMode,
       standaloneMode: widget.onClose == null,
-      workflowProgress: _workflowProgress(task),
-      workflowRecovery: _workflowRecovery(task),
+      workflowProgress: agentWorkflowTaskProgress(task),
+      workflowRecovery: agentWorkflowTaskRecovery(
+        task,
+        loadingCaptureSource: _composerRequests.loadingCaptureSource,
+        onReadCapture: (captureId, {required supplement}) =>
+            _composerRequests.organizeCapture(
+              context,
+              captureId,
+              restart: task,
+              supplement: supplement,
+            ),
+        onReviewDocument:
+            widget.onReviewWorkflowDocument == null &&
+                widget.onOpenDocument == null
+            ? null
+            : _reviewWorkflowDocument,
+      ),
       completedAnswerActions: _answers.build(
         context,
         task,
@@ -1359,176 +878,35 @@ class _AgentScreenState extends State<AgentScreen> {
       onCancelTask: () => vm.cancelTask(task),
       onResumeTask: () => vm.resumeTask(task),
       onShowProposal: _showProposal,
-      onShowMaterial: (material) => _showMaterial(taskId, material),
+      onShowMaterial: (material) =>
+          _references.openMaterial(context, taskId, material),
       onOpenWorkRef: _openWorkRef,
       onModifyOutput: _workspaceArticle.canUseOutput
-          ? (output) => _selectOutputAsTargetRef(task, output)
+          ? (output) => _composer.selectOutputAsTarget(task, output)
           : null,
     );
   }
 
-  void _selectTargetRef(
-    Map<String, dynamic> ref,
-    String title,
-    String? versionLabel,
-  ) {
-    if (!_workspaceArticle.canUseOutput) {
-      _workflowNotice('请先完成当前输入或发送，再选择修改目标。');
-      return;
+  void _reviewWorkflowDocument(String document, String? blockId) {
+    if (widget.onReviewWorkflowDocument case final review?) {
+      unawaited(review(document, blockId));
+    } else {
+      widget.onOpenDocument?.call(document);
     }
-    if (_scopedArticleDraft?.target != null) {
-      _workflowNotice('请先移除文章目标，再选择修改目标。');
-      return;
-    }
-    setState(() {
-      _draft.steerMode = false;
-      _draft.workflow = null;
-      _draft.target = (
-        ref: Map<String, dynamic>.from(ref),
-        title: title,
-        versionLabel: versionLabel,
+  }
+
+  void _openWorkRef(Map<String, dynamic> ref) => _references.open(context, ref);
+
+  Future<void> _editQueuedGoal(Map<String, dynamic> task) =>
+      showAgentQueuedGoalEditor(
+        context,
+        controller: vm,
+        task: task,
+        account: _navigation.account(),
+        isCurrent: _navigation.matchesScope,
+        canChooseSendMode: _composer.canChooseSendMode,
       );
-    });
-    composerFocus.requestFocus();
-  }
-
-  void _selectOutputAsTargetRef(
-    Map<String, dynamic> task,
-    Map<String, dynamic> output,
-  ) {
-    final taskId = task['id'];
-    final outputId = output['id'];
-    if (taskId is! String ||
-        taskId.isEmpty ||
-        outputId is! String ||
-        outputId.isEmpty) {
-      return;
-    }
-    final version = output['version'] is int && (output['version'] as int) >= 1
-        ? output['version'] as int
-        : 1;
-    final fileName = '${output['fileName'] ?? output['relativePath'] ?? '产物'}';
-    final ref = <String, dynamic>{
-      'refType': 'output',
-      'sourceTaskId': taskId,
-      'outputId': outputId,
-      'version': version,
-      if (output['sha256'] is String) 'sha256': output['sha256'],
-      if (output['relativePath'] is String)
-        'relativePath': output['relativePath'],
-    };
-    _selectTargetRef(ref, fileName, 'v$version');
-  }
-
-  void _openWorkRef(Map<String, dynamic> ref) {
-    final type = ref['refType'];
-    switch (type) {
-      case 'output':
-        final sourceTaskId = ref['sourceTaskId'];
-        final outputId = ref['outputId'];
-        if (sourceTaskId is String && sourceTaskId.isNotEmpty) {
-          unawaited(
-            _openTaskWorkspace(
-              sourceTaskId,
-              outputId: outputId is String ? outputId : null,
-              filePath: outputId == null && ref['relativePath'] is String
-                  ? ref['relativePath'] as String
-                  : null,
-            ),
-          );
-        }
-      case 'document':
-        final documentId = ref['documentId'];
-        if (documentId is String && documentId.isNotEmpty) {
-          widget.onOpenDocument?.call(documentId);
-        }
-      case 'material':
-        final sourceTaskId = ref['sourceTaskId'];
-        final materialId = ref['materialId'];
-        if (sourceTaskId is String &&
-            sourceTaskId.isNotEmpty &&
-            materialId is String &&
-            materialId.isNotEmpty) {
-          Map<String, dynamic>? matched;
-          for (final task
-              in vm.snapshot?.tasks ?? const <Map<String, dynamic>>[]) {
-            for (final item in agentList(task['materials'])) {
-              if (item['id'] == materialId) {
-                matched = item;
-                break;
-              }
-            }
-            if (matched != null) break;
-          }
-          unawaited(
-            _showMaterial(
-              sourceTaskId,
-              matched ?? {'id': materialId, 'title': '参考材料'},
-            ),
-          );
-        }
-      case 'proposal':
-        final proposalId = ref['proposalId'];
-        if (proposalId is String && proposalId.isNotEmpty) {
-          unawaited(_showProposal({'id': proposalId}));
-        }
-      case 'task':
-        final taskId = ref['taskId'];
-        if (taskId is String && taskId.isNotEmpty) {
-          _streamController.scrollToTask(taskId);
-        }
-      default:
-        break;
-    }
-  }
-
-  Future<void> _editQueuedGoal(Map<String, dynamic> task) async {
-    final pending = vm.pendingEdit('${task['id']}');
-    final target = pending?.target ?? agentGoalTarget(task);
-    final conversation = vm.id;
-    final account = widget.authenticatedScope?.call();
-    bool current() => _matchesWorkspaceScope(conversation, account);
-    if (target == null ||
-        !current() ||
-        !_canChooseSendMode ||
-        (pending == null && !vm.canEditGoal(task))) {
-      return;
-    }
-    await showDialog<void>(
-      context: context,
-      builder: (_) => AgentQueuedGoalEditor(
-        goal: pending?.instruction ?? '${task['goal'] ?? ''}',
-        pending: pending != null,
-        save: (text) => current()
-            ? vm.changeGoal(AgentGoalKind.edit, target, text)
-            : Future.value(AgentGoalOutcome.rejected),
-      ),
-    );
-  }
-
-  Future<void> _showMaterial(String taskId, Map<String, dynamic> material) {
-    final conversation = vm.id;
-    final account = widget.authenticatedScope?.call();
-    final sourceTaskId = agentMaterialSourceTaskId(
-      taskId,
-      material,
-      vm.snapshot?.visibleRefs ?? const [],
-    );
-    return showAgentMaterial(
-      context,
-      repository: AgentWorkspaceRepository(widget.api),
-      taskId: sourceTaskId,
-      material: material,
-      isScopeCurrent: () => _matchesWorkspaceScope(conversation, account),
-      onOpenDocument: widget.onOpenDocument,
-    );
-  }
 
   Future<void> _showProposal(Map<String, dynamic> proposal) =>
-      _proposalFlow.open(
-        context,
-        proposal,
-        conversationId: vm.id,
-        account: widget.authenticatedScope?.call(),
-      );
+      _references.openProposal(context, proposal);
 }

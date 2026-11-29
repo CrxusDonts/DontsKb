@@ -1,6 +1,5 @@
 import type { BackendComponents } from '@dontskb/api-client';
 import type { AgentDocumentWorkflow } from '../conversation/agent-selection';
-import type { SelectedSkill } from '../skills/skill-picker-popover';
 import type { Attachment } from './attachment-picker';
 import type { ComposerInputAsset } from './file-upload-bar';
 
@@ -50,6 +49,12 @@ export interface AgentDraftSelection {
   id: string;
   text: string;
   documentId: string;
+}
+
+interface SelectedSkill {
+  id: string;
+  name: string;
+  builtin?: boolean | undefined;
 }
 
 export interface AgentDraft {

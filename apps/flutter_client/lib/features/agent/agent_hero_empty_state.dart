@@ -166,7 +166,7 @@ class AgentHeroStarterPills extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            '输入 @ 引用页面或收集 · 输入 / 调用技能 · 支持拖入文章与本地文件',
+            '输入 @ 引用页面或收集 · 输入 / 选择技能 · 支持拖入文章与本地文件',
             textAlign: TextAlign.center,
             style: kb.uiTextStyle(fontSize: 11.5, color: kb.fgFaint),
           ),

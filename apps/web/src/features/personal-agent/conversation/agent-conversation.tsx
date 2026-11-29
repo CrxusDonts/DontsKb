@@ -1200,7 +1200,7 @@ function AgentConversationContent({
                   ))}
                 </div>
                 <p className="mb-0 mt-4 text-center text-[11.5px] text-kb-fg-faint sm:mt-5">
-                  支持粘贴截图、拖入本地文件，或输入 @ 引用页面、/ 调用技能
+                  支持粘贴截图、拖入本地文件，或输入 @ 引用页面、/ 选择技能
                 </p>
               </div>
             ) : (

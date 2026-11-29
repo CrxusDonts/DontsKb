@@ -20,6 +20,7 @@ import 'blog_post_catalog.dart';
 import 'blog_post_pane.dart';
 import 'blog_preview_dialog.dart';
 import 'blog_publication.dart';
+import 'blog_publication_flow.dart';
 import 'blog_site_pane.dart';
 import 'blog_tag_manager.dart';
 
@@ -47,7 +48,32 @@ class BlogScreenState extends State<BlogScreen> {
   String? _sourceId;
   final _siteDraft = BlogSiteDraft();
   final _postDraft = BlogPostDraft();
-  BlogPublicationOperation? _pendingPublication;
+  late final _publication = BlogPublicationFlow(
+    api: () => _service,
+    isPublished: (isSite) =>
+        (isSite ? _site : _post)?['currentVersionId'] != null,
+    onPostWithdrawn: (id, receipt) {
+      if (_post?['id'] == id) {
+        _post = {
+          ..._post!,
+          'currentVersionId': null,
+          'revision': receipt['revision'],
+        };
+      }
+    },
+    onSiteRefreshed: (site) => setState(() {
+      _site = site;
+      _error = null;
+    }),
+    refreshCatalog: _catalog.reload,
+    refreshPost: () async {
+      if (_sourceId case final id? when !_postDraft.dirty) {
+        await _loadSource(id);
+      }
+    },
+    onError: (message) => setState(() => _error = message),
+    onPublished: _showPublicationResult,
+  );
   BlogDraftWrite? _pendingDraft;
   BlogImageUpload? _pendingUpload;
   bool _aboutEditorOpen = false;
@@ -58,7 +84,7 @@ class BlogScreenState extends State<BlogScreen> {
 
   bool get _dirty => _siteDraft.dirty || _postDraft.dirty;
   bool get _hasPending =>
-      _pendingPublication != null ||
+      _publication.hasPending ||
       _pendingDraft != null ||
       _pendingUpload != null;
   bool get _editable => !_busy && !_hasPending && !_tagNeedsRefresh;
@@ -97,7 +123,7 @@ class BlogScreenState extends State<BlogScreen> {
     final apiChanged = oldWidget.api != widget.api;
     final sourceChanged = oldWidget.documentId != widget.documentId;
     if (!apiChanged && !sourceChanged) return;
-    if (apiChanged) _pendingPublication = null;
+    if (apiChanged) _publication.reset();
     if (sourceChanged && widget.documentId != null) _activeTab = 1;
     _service = BlogApi(widget.api);
     _catalog.replaceApi(_service, resetFilters: apiChanged);
@@ -558,11 +584,9 @@ class BlogScreenState extends State<BlogScreen> {
         ),
       );
       if (publish != true || !mounted || _service != request) return;
-      _pendingPublication = BlogPublish(
-        previewId: prepared.id,
-        isSite: prepared.isSite,
+      await _publication.submit(
+        BlogPublish(previewId: prepared.id, isSite: prepared.isSite),
       );
-      await _performPending();
     });
   }
 
@@ -580,72 +604,12 @@ class BlogScreenState extends State<BlogScreen> {
       return;
     }
     await _run(() async {
-      _pendingPublication = article == null
-          ? BlogWithdrawSite(revision)
-          : BlogWithdrawPost(articleId as String, revision);
-      await _performPending();
+      await _publication.submit(
+        article == null
+            ? BlogWithdrawSite(revision)
+            : BlogWithdrawPost(articleId as String, revision),
+      );
     });
-  }
-
-  Future<void> _performPending() async {
-    final request = _service;
-    final operation = _pendingPublication!;
-    bool current() => mounted && request == _service;
-    Map<String, dynamic>? publication;
-    final isSite = operation is BlogPublish && operation.isSite;
-    final isUpdate = (isSite ? _site : _post)?['currentVersionId'] != null;
-    try {
-      switch (operation) {
-        case BlogPublish():
-          publication = await operation.submit(request);
-        case BlogWithdrawSite():
-          await operation.submit(request);
-        case BlogWithdrawPost(:final postId):
-          final receipt = await operation.submit(request);
-          if (current() && _post?['id'] == postId) {
-            _post = {
-              ..._post!,
-              'currentVersionId': null,
-              'revision': receipt['revision'],
-            };
-          }
-      }
-      if (!current()) return;
-      _pendingPublication = null;
-      final refreshedSite = await request.site();
-      if (!current()) return;
-      setState(() {
-        _site = refreshedSite;
-        _error = null;
-      });
-      await _catalog.reload();
-      if (current() &&
-          publication != null &&
-          !isSite &&
-          _sourceId != null &&
-          !_postDraft.dirty) {
-        await _loadSource(_sourceId!);
-      }
-    } catch (e) {
-      if (!current()) return;
-      final completed = _pendingPublication == null;
-      final definite = isDefinitiveBlogWriteFailure(e);
-      if (definite) _pendingPublication = null;
-      setState(
-        () => _error = completed
-            ? '操作已完成，但刷新状态失败：$e'
-            : definite
-            ? '操作被拒绝，请重新加载后检查：$e'
-            : '操作未确认，请使用原操作重试：$e',
-      );
-    }
-    if (current() && publication != null) {
-      await _showPublicationResult(
-        publication,
-        isSite: isSite,
-        isUpdate: isUpdate,
-      );
-    }
   }
 
   Widget _publicActions(String path, {required bool isSite}) => Wrap(
@@ -773,10 +737,10 @@ class BlogScreenState extends State<BlogScreen> {
   }
 
   Future<void> _retry() async {
-    if (_busy || _pendingPublication == null) return;
+    if (_busy || !_publication.hasPending) return;
     setState(() => _busy = true);
     try {
-      await _performPending();
+      await _publication.retry();
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -784,6 +748,7 @@ class BlogScreenState extends State<BlogScreen> {
 
   @override
   void dispose() {
+    _publication.dispose();
     _catalog.dispose();
     _siteDraft.dispose();
     _postDraft.dispose();
@@ -896,7 +861,7 @@ class BlogScreenState extends State<BlogScreen> {
             ),
           ),
           const SizedBox(width: 10),
-          if (_pendingPublication != null)
+          if (_publication.hasPending)
             ShadButton.outline(
               size: ShadButtonSize.sm,
               onPressed: _retry,
