@@ -24,6 +24,7 @@ import '../features/captures/captures_screen.dart';
 import '../features/documents/document_reference.dart';
 import '../features/documents/document_reference_dialog.dart';
 import '../features/documents/documents_screen.dart';
+import '../features/settings/android_update_notice.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/settings/shortcuts_settings.dart';
 import '../features/tool/tool_workspace.dart';
@@ -245,6 +246,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
                 onClose: _router.canPop() ? _router.pop : null,
                 onOpenAgent: () => _navigate('/agent'),
                 androidUpdaterBridge: widget.androidUpdaterBridge,
+                androidUpdateVersion: state.uri.queryParameters['update'],
               ),
             ),
             GoRoute(
@@ -1152,13 +1154,20 @@ class _DontsKbAppState extends State<DontsKbApp> {
             child: EditorAppearance(
               serif: values?['documentFont'] == 'serif',
               wide: values?['documentWidth'] == 'wide',
-              child: AndroidShareInbox(
+              child: AndroidUpdateNotice(
                 session: widget.session,
-                assets: _assets,
-                bridge: widget.androidShareBridge,
-                navigatorKey: _navigator,
-                onSaved: () => unawaited(_captures.currentState?.load()),
-                child: child ?? const SizedBox.shrink(),
+                bridge: widget.androidUpdaterBridge,
+                onOpenSettings: (version) => unawaited(
+                  _navigate(_location('/settings', {'update': version})),
+                ),
+                child: AndroidShareInbox(
+                  session: widget.session,
+                  assets: _assets,
+                  bridge: widget.androidShareBridge,
+                  navigatorKey: _navigator,
+                  onSaved: () => unawaited(_captures.currentState?.load()),
+                  child: child ?? const SizedBox.shrink(),
+                ),
               ),
             ),
           ),

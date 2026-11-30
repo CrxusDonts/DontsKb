@@ -1,0 +1,3 @@
+// Applied explicitly by the signed macOS release workflow.
+DONTSKB_SPARKLE_FEED_URL = https:/$()/raw.githubusercontent.com/CrxusDonts/DontsKb/macos-updates/appcast.xml
+DONTSKB_SPARKLE_PUBLIC_KEY = SdTadFfKfX49j0eJzyGs2m1vqNjBAfOK/bKsfNv02GQ=

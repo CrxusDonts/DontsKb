@@ -95,6 +95,8 @@ scripts/sign_macos.sh "build/macos/Build/Products/Release/DontsKb Flutter.app" \
   ../../.local/flutter-macos/DontsKb-Flutter-preview.dmg 'Developer ID Application'
 ```
 
-当前安装版身份是 `com.ddonts.dontskb.flutter`。公证和正式 Sparkle 更新渠道使用独立的发布流程。
+## macOS 正式版更新
 
-Sparkle 从构建设置 `DONTSKB_SPARKLE_FEED_URL` 与 `DONTSKB_SPARKLE_PUBLIC_KEY` 读取 HTTPS 更新源和 Ed25519 公钥。试用包默认留空。用户可以从 macOS 应用菜单手动检查，更新安装导致的退出也经过正文未保存检查。
+正式版由 Sparkle 在启动后按其调度周期自动检查更新。「设置 → 通用 → 应用更新」和 macOS 的「DontsKb → 检查更新…」也可手动检查。发现新版时由用户确认下载和安装，安装导致的退出仍经过未保存正文检查。0.2.14 及更早的 Flutter macOS 正式版需要先从 Release 安装一次带更新源的版本。
+
+正式标签 `flutter-macos-vX.Y.Z` 由 [macOS 发布工作流](../../.github/workflows/build-flutter-macos.yml) 构建并公证。工作流使用 `SparkleRelease.xcconfig` 的 HTTPS 更新源与 Ed25519 公钥，使用仓库 Secret `DONTSKB_SPARKLE_PRIVATE_KEY` 签署 ZIP 与 appcast。校验 GitHub Release 资产后，才将签名 appcast 发布到 `macos-updates` 分支的 `appcast.xml`。发布时递增 `pubspec.yaml` 中的 macOS 构建号。试用包默认不接入正式更新源。

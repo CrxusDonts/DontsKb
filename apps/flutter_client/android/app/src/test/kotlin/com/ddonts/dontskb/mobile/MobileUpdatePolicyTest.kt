@@ -41,4 +41,11 @@ class MobileUpdatePolicyTest {
 
         MobileUpdatePolicy.manifest(manifest, "android-v0.2.10", "com.ddonts.dontskb.mobile")
     }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `rejects a release declaring a different signing certificate`() {
+        val manifest = JSONObject().put("certificateSha256", "b".repeat(64))
+
+        MobileUpdatePolicy.requireInstalledCertificate(manifest, setOf("a".repeat(64)))
+    }
 }

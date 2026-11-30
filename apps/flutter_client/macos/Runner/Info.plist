@@ -35,7 +35,7 @@
 	<key>SUPublicEDKey</key>
 	<string>$(DONTSKB_SPARKLE_PUBLIC_KEY)</string>
 	<key>SUEnableAutomaticChecks</key>
-	<false/>
+	<true/>
 	<key>SUAutomaticallyUpdate</key>
 	<false/>
 	<key>SUAllowsAutomaticUpdates</key>
@@ -43,6 +43,8 @@
 	<key>SUEnableInstallerLauncherService</key>
 	<true/>
 	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
+	<key>SURequireSignedFeed</key>
 	<true/>
 </dict>
 </plist>

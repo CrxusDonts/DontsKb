@@ -19,6 +19,12 @@ class _FakeUpdaterBridge implements AndroidUpdaterBridge {
   bool get supported => true;
 
   @override
+  bool get automaticChecksSupported => false;
+
+  @override
+  Future<AndroidUpdateStatus?> automaticCheck() async => null;
+
+  @override
   Future<AndroidUpdateStatus> status() async => currentStatus;
 
   @override

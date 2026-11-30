@@ -5,7 +5,6 @@ import ImageIO
 
 class MainFlutterWindow: NSWindow, NSWindowDelegate {
   static var lifecycle: FlutterMethodChannel?
-  private let updater = UpdaterController()
   private let mermaidRenderer = MermaidRenderer()
   private var quickCaptureHotKey: QuickCaptureHotKey?
   private var windowChannel: FlutterMethodChannel?
@@ -85,8 +84,8 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
       binaryMessenger: registrar.messenger
     )
     Self.lifecycle?.setMethodCallHandler { [weak self] call, result in
-      if call.method == "checkForUpdates", let self {
-        if let message = self.updater.checkForUpdates() {
+      if call.method == "checkForUpdates", let self, let app = NSApp.delegate as? AppDelegate {
+        if let message = app.updater.checkForUpdates() {
           let alert = NSAlert()
           alert.messageText = "检查更新"
           alert.informativeText = message

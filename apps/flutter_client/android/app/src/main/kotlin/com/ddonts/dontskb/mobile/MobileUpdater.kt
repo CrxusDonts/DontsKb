@@ -26,6 +26,9 @@ internal class MobileUpdater(
     private var failure: String? = null
     private var generation = 0
     private val productionRepository = repository is GithubMobileUpdateRepository
+    private var automaticSource: MobileUpdateRepository? = null
+
+    private data class Candidate(val release: JSONObject, val manifest: JSONObject, val size: Long)
 
     @Synchronized fun status(): JSONObject = JSONObject()
         .put("installedVersion", installed.versionName).put("installedCode", installed.longVersionCode)
@@ -35,41 +38,98 @@ internal class MobileUpdater(
 
     @Synchronized fun check(): JSONObject {
         if (phase in listOf("checking", "downloading")) return status()
-        if (productionRepository) repository = GithubMobileUpdateRepository()
+        val token = startManualOperation()
         val source = repository
-        val token = ++generation
         release = null; manifest = null; failure = null; received = 0; size = 0
         phase = "checking"
         worker.execute {
             try {
                 apk.delete(); partial.delete()
-                val latest = MobileUpdatePolicy.latest(source.releases()) ?: error("暂未找到正式 Android 发布，请稍后重试。")
-                val tag = latest.getString("tag_name")
-                val data = MobileUpdatePolicy.manifest(source.metadata(tag), tag,
-                    if (productionRepository) "com.ddonts.dontskb.mobile" else context.packageName)
-                val assets = latest.getJSONArray("assets")
-                val matches = (0 until assets.length()).map { assets.getJSONObject(it) }.filter { it.getString("name") == data.getString("filename") }
-                require(matches.size == 1)
-                val bytes = matches.single().getLong("size")
-                require(bytes in 1..100L * 1024 * 1024)
+                val candidate = findCandidate(source)
                 synchronized(this) {
-                    if (token == generation) {
-                        if (data.getLong("versionCode") <= installed.longVersionCode) phase = "current"
-                        else { release = latest; manifest = data; size = bytes; phase = "available" }
-                    }
+                    if (token == generation) applyCandidate(candidate)
                 }
             } catch (error: Exception) { fail(token, error, "检查更新失败，请检查网络或稍后重试。") }
         }
         return status()
     }
 
+    @Synchronized fun automaticCheck(complete: (JSONObject?) -> Unit) {
+        if (automaticSource != null || phase in listOf("checking", "downloading", "ready")) {
+            complete(null)
+            return
+        }
+        val token = generation
+        val source = if (productionRepository) GithubMobileUpdateRepository() else repository
+        automaticSource = source
+        worker.execute {
+            val candidate = try {
+                findCandidate(source).also {
+                    if (it.manifest.getLong("versionCode") > installed.longVersionCode) {
+                        MobileUpdatePolicy.requireInstalledCertificate(it.manifest, MobileUpdatePolicy.signingCertificates(installed))
+                    }
+                }
+            } catch (_: Exception) {
+                null
+            }
+            val updated = synchronized(this) {
+                automaticSource = null
+                if (token != generation || candidate == null) {
+                    null
+                } else {
+                    applyCandidate(candidate)
+                    status()
+                }
+            }
+            complete(updated)
+        }
+    }
+
+    private fun findCandidate(source: MobileUpdateRepository): Candidate {
+        val latest = MobileUpdatePolicy.latest(source.releases()) ?: error("暂未找到正式 Android 发布，请稍后重试。")
+        val tag = latest.getString("tag_name")
+        val data = MobileUpdatePolicy.manifest(
+            source.metadata(tag), tag,
+            if (productionRepository) "com.ddonts.dontskb.mobile" else context.packageName
+        )
+        val assets = latest.getJSONArray("assets")
+        val matches = (0 until assets.length()).map { assets.getJSONObject(it) }.filter { it.getString("name") == data.getString("filename") }
+        require(matches.size == 1)
+        val bytes = matches.single().getLong("size")
+        require(bytes in 1..100L * 1024 * 1024)
+        return Candidate(latest, data, bytes)
+    }
+
+    private fun applyCandidate(candidate: Candidate) {
+        failure = null
+        received = 0
+        if (candidate.manifest.getLong("versionCode") <= installed.longVersionCode) {
+            release = null
+            manifest = null
+            size = 0
+            phase = "current"
+        } else {
+            release = candidate.release
+            manifest = candidate.manifest
+            size = candidate.size
+            phase = "available"
+        }
+    }
+
+    private fun startManualOperation(): Int {
+        if (productionRepository) {
+            automaticSource?.cancel()
+            repository = GithubMobileUpdateRepository()
+        }
+        return ++generation
+    }
+
     @Synchronized fun download(): JSONObject {
         if (phase == "downloading" || phase == "checking") return status()
         val data = manifest ?: error("请先检查更新。")
         val tag = release!!.getString("tag_name")
-        if (productionRepository) repository = GithubMobileUpdateRepository()
+        val token = startManualOperation()
         val source = repository
-        val token = ++generation
         phase = "downloading"; failure = null; received = 0
         worker.execute {
             try {

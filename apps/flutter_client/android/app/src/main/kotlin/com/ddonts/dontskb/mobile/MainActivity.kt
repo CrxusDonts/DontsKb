@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -118,6 +119,15 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "status" -> result.success(updater.status().toString())
                     "check" -> result.success(updater.check().toString())
+                    "automaticCheck" -> {
+                        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+                            result.success(null)
+                        } else {
+                            updater.automaticCheck { status ->
+                                runOnUiThread { result.success(status?.toString()) }
+                            }
+                        }
+                    }
                     "download" -> result.success(updater.download().toString())
                     "cancel" -> result.success(updater.cancel().toString())
                     "install" -> {

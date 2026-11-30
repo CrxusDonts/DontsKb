@@ -32,6 +32,14 @@ internal object MobileUpdatePolicy {
     }
 
     fun digest(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    fun signingCertificates(info: PackageInfo): Set<String> =
+        info.signingInfo?.apkContentsSigners.orEmpty().map { digest(it.toByteArray()) }.toSet()
+
+    fun requireInstalledCertificate(manifest: JSONObject, installedCertificates: Set<String>) {
+        require(installedCertificates == setOf(manifest.getString("certificateSha256")))
+    }
+
     fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input ->
@@ -47,8 +55,8 @@ internal object MobileUpdatePolicy {
         require(archive != null && archive.packageName == installed.packageName)
         require(archive.longVersionCode == manifest.getLong("versionCode") && archive.longVersionCode > installed.longVersionCode)
         require(archive.versionName == manifest.getString("versionName"))
-        val current = installed.signingInfo?.apkContentsSigners?.map { digest(it.toByteArray()) }?.toSet()
-        val incoming = archive.signingInfo?.apkContentsSigners?.map { digest(it.toByteArray()) }?.toSet()
-        require(!current.isNullOrEmpty() && incoming == current && incoming == setOf(manifest.getString("certificateSha256")))
+        val current = signingCertificates(installed)
+        requireInstalledCertificate(manifest, current)
+        require(signingCertificates(archive) == current)
     }
 }

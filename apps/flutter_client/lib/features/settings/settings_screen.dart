@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 // ignore: deprecated_member_use
@@ -48,6 +49,7 @@ class SettingsScreen extends StatefulWidget {
     this.onImported,
     this.onTrashRestored,
     this.androidUpdaterBridge,
+    this.androidUpdateVersion,
   });
   final ApiClient api;
   final SettingsCategory initialCategory;
@@ -58,6 +60,7 @@ class SettingsScreen extends StatefulWidget {
   final ValueChanged<bool>? onTrashRestored;
   final AccountPreferences? accountPreferences;
   final AndroidUpdaterBridge? androidUpdaterBridge;
+  final String? androidUpdateVersion;
   @override
   State<SettingsScreen> createState() => SettingsScreenState();
 }
@@ -108,6 +111,7 @@ class SettingsScreenState extends State<SettingsScreen> {
   final _tools = GlobalKey();
   final _mcp = GlobalKey();
   final _capture = GlobalKey();
+  final _androidUpdate = GlobalKey();
   late final _preferences =
       widget.accountPreferences ?? AccountPreferences(widget.api);
   List<Map<String, dynamic>> devices = [];
@@ -120,6 +124,7 @@ class SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     _loadCategory(_category);
+    if (widget.androidUpdateVersion != null) _revealAndroidUpdate();
   }
 
   @override
@@ -136,6 +141,25 @@ class SettingsScreenState extends State<SettingsScreen> {
     if (oldWidget.initialCategory != widget.initialCategory) {
       showCategory(widget.initialCategory);
     }
+    if (widget.androidUpdateVersion != null &&
+        oldWidget.androidUpdateVersion != widget.androidUpdateVersion) {
+      showCategory(SettingsCategory.general);
+      _revealAndroidUpdate();
+    }
+  }
+
+  void _revealAndroidUpdate() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _category != SettingsCategory.general) return;
+      if (_androidUpdate.currentContext case final context?) {
+        unawaited(
+          Scrollable.ensureVisible(
+            context,
+            duration: const Duration(milliseconds: 180),
+          ),
+        );
+      }
+    });
   }
 
   void showCategory(SettingsCategory next) {
@@ -384,7 +408,31 @@ class SettingsScreenState extends State<SettingsScreen> {
             if (Platform.isAndroid ||
                 widget.androidUpdaterBridge != null) ...<Widget>[
               const SizedBox(height: 16),
-              AndroidUpdateCard(bridge: widget.androidUpdaterBridge),
+              KeyedSubtree(
+                key: _androidUpdate,
+                child: AndroidUpdateCard(
+                  key: ValueKey(widget.androidUpdateVersion),
+                  bridge: widget.androidUpdaterBridge,
+                ),
+              ),
+            ] else if (Platform.isMacOS) ...<Widget>[
+              const SizedBox(height: 16),
+              SettingsGroup(
+                title: '应用更新',
+                children: <Widget>[
+                  SettingsRow(
+                    title: 'macOS 更新',
+                    description: '正式版会自动检查更新，发现新版本后由你确认安装。',
+                    trailing: ShadButton.outline(
+                      size: ShadButtonSize.sm,
+                      onPressed: () =>
+                          const MethodChannel('dontskb/lifecycle')
+                              .invokeMethod<void>('checkForUpdates'),
+                      child: const Text('检查更新'),
+                    ),
+                  ),
+                ],
+              ),
             ],
           ],
         );

@@ -63,8 +63,10 @@ class AndroidUpdateStatus {
 
 abstract interface class AndroidUpdaterBridge {
   bool get supported;
+  bool get automaticChecksSupported;
   Future<AndroidUpdateStatus> status();
   Future<AndroidUpdateStatus> check();
+  Future<AndroidUpdateStatus?> automaticCheck();
   Future<AndroidUpdateStatus> download();
   Future<AndroidUpdateStatus> cancel();
   Future<String> install();
@@ -82,8 +84,10 @@ class MethodChannelAndroidUpdaterBridge implements AndroidUpdaterBridge {
   @override
   bool get supported => !kIsWeb && Platform.isAndroid;
 
-  Future<AndroidUpdateStatus> _invokeStatus(String method) async {
-    final raw = await _channel.invokeMethod<String>(method);
+  @override
+  bool get automaticChecksSupported => kReleaseMode && supported;
+
+  AndroidUpdateStatus _decodeStatus(String? raw) {
     if (raw == null || raw.isEmpty) {
       throw const FormatException('无法读取更新状态。');
     }
@@ -95,8 +99,17 @@ class MethodChannelAndroidUpdaterBridge implements AndroidUpdaterBridge {
   @override
   Future<AndroidUpdateStatus> status() => _invokeStatus('status');
 
+  Future<AndroidUpdateStatus> _invokeStatus(String method) async =>
+      _decodeStatus(await _channel.invokeMethod<String>(method));
+
   @override
   Future<AndroidUpdateStatus> check() => _invokeStatus('check');
+
+  @override
+  Future<AndroidUpdateStatus?> automaticCheck() async {
+    final raw = await _channel.invokeMethod<String>('automaticCheck');
+    return raw == null ? null : _decodeStatus(raw);
+  }
 
   @override
   Future<AndroidUpdateStatus> download() => _invokeStatus('download');
