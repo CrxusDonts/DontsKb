@@ -18,25 +18,16 @@ import { AgentSettingsSurface } from './agent-settings-surface';
 type Memory = Awaited<ReturnType<PersonalAgentApi['memories']>>[number];
 type Intent = {
   operationId: string;
-  kind: 'save' | 'revoke' | 'settings' | 'clear';
+  kind: 'correct' | 'revoke' | 'settings' | 'clear';
   id?: string;
   revision: number;
   content?: string;
   enabled?: boolean;
-  source?: string;
 };
-export function MemorySettingsPanel({
-  api,
-  scope,
-  conversation,
-}: {
-  api: PersonalAgentApi;
-  scope: string;
-  conversation: string | null;
-}) {
-  const key = JSON.stringify(['dontskb:memory-intent:v1', scope]);
+export function MemorySettingsPanel({ api, scope }: { api: PersonalAgentApi; scope: string }) {
+  const key = JSON.stringify(['dontskb:memory-intent:v2', scope]);
   const [rows, setRows] = useState<Memory[]>([]),
-    [settings, setSettings] = useState({ enabled: false, revision: 1 });
+    [settings, setSettings] = useState({ enabled: true, revision: 1 });
   const [text, setText] = useState(''),
     [selected, setSelected] = useState<Memory | null>(null),
     [error, setError] = useState(''),
@@ -55,6 +46,8 @@ export function MemorySettingsPanel({
     }
   });
   const mounted = useRef(true);
+  const focusCorrection = useRef(false);
+  const correctionInput = useRef<HTMLTextAreaElement>(null);
   function clearIntent(operationId: string) {
     const saved = localStorage.getItem(key);
     if (saved && (JSON.parse(saved) as Intent).operationId === operationId) localStorage.removeItem(key);
@@ -93,8 +86,8 @@ export function MemorySettingsPanel({
     try {
       localStorage.setItem(key, JSON.stringify(intent));
       setPending(intent);
-      if (intent.kind === 'save')
-        await api.saveMemory(intent.operationId, intent.content ?? '', intent.source, intent.id, intent.revision);
+      if (intent.kind === 'correct' && intent.id)
+        await api.correctMemory(intent.id, intent.revision, intent.content ?? '', intent.operationId);
       else if (intent.kind === 'revoke' && intent.id)
         await api.revokeMemory(intent.id, intent.operationId, intent.revision);
       else if (intent.kind === 'clear') await api.clearMemories(intent.operationId);
@@ -127,14 +120,13 @@ export function MemorySettingsPanel({
       if (mounted.current) setBusy(false);
     }
   }
-  const editor = (
+  const editor = selected && (
     <div className="space-y-2">
-      {
-        <label className="block text-[12px] text-kb-fg-muted" htmlFor="agent-memory-content">
-          {selected ? '纠正内容' : '新增记忆'}
-        </label>
-      }
+      <label className="block text-[12px] text-kb-fg-muted" htmlFor="agent-memory-content">
+        纠正内容
+      </label>
       <Textarea
+        ref={correctionInput}
         id="agent-memory-content"
         autoFocus
         value={text}
@@ -150,37 +142,34 @@ export function MemorySettingsPanel({
           onClick={() =>
             void perform({
               operationId: crypto.randomUUID(),
-              kind: 'save',
-              ...(selected ? { id: selected.id } : {}),
-              revision: selected?.revision ?? 0,
+              kind: 'correct',
+              id: selected.id,
+              revision: selected.revision,
               content: text,
-              ...(!selected && conversation ? { source: conversation } : {}),
             })
           }
         >
           确认保存记忆
         </Button>
-        {
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={busy || !!pending}
-            onClick={() => {
-              setSelected(null);
-              setText('');
-              setEditing(false);
-            }}
-          >
-            {selected ? '取消纠正' : '取消'}
-          </Button>
-        }
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={busy || !!pending}
+          onClick={() => {
+            setSelected(null);
+            setText('');
+            setEditing(false);
+          }}
+        >
+          取消纠正
+        </Button>
       </div>
     </div>
   );
   return (
     <AgentSettingsSurface
       title="长期记忆"
-      description="让 Agent 记住你的偏好，供之后的对话使用。关闭后已保存的记忆仍会保留。"
+      description="Agent 可在聊天中记住你的长期偏好，并在你询问往事时查找以前的任务。"
     >
       <SettingsRow
         label="启用长期记忆"
@@ -199,7 +188,7 @@ export function MemorySettingsPanel({
                 })
               }
             />
-            {ready && rows.length > 0 && (
+            {ready && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" size="sm" aria-label="更多记忆操作">
@@ -233,29 +222,14 @@ export function MemorySettingsPanel({
           }
         />
       )}
-      {ready && !rows.length && !editing && (
-        <SettingsRow
-          label="还没有记忆"
-          description="添加偏好后，Agent 会在之后的对话中参考使用。"
-          control={
-            <Button
-              size="sm"
-              disabled={busy || !!pending}
-              onClick={() => {
-                setSelected(null);
-                setText('');
-                setEditing(true);
-              }}
-            >
-              添加记忆
-            </Button>
-          }
-        />
+      {ready && !rows.length && (
+        <SettingsRow label="还没有记忆" description="直接在聊天里告诉 Agent，例如“以后写周报时先列风险”。" />
       )}
       {rows.map(m => (
         <SettingsRow
           key={m.id}
           label={m.content}
+          {...(m.scope ? { description: `适用于${m.scope}` } : {})}
           control={
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -263,9 +237,18 @@ export function MemorySettingsPanel({
                   更多
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent>
+              <DropdownMenuContent
+                onCloseAutoFocus={event => {
+                  if (focusCorrection.current) {
+                    event.preventDefault();
+                    focusCorrection.current = false;
+                    correctionInput.current?.focus();
+                  }
+                }}
+              >
                 <DropdownMenuItem
                   onSelect={() => {
+                    focusCorrection.current = true;
                     setSelected(m);
                     setText(m.content);
                     setEditing(true);
@@ -280,6 +263,14 @@ export function MemorySettingsPanel({
             </DropdownMenu>
           }
         >
+          {m.sourceConversationId && (
+            <a
+              className="text-xs text-kb-fg-muted underline"
+              href={`/agent?${new URLSearchParams({ c: m.sourceConversationId, ...(m.sourceTaskId ? { task: m.sourceTaskId } : {}) })}`}
+            >
+              查看来源对话
+            </a>
+          )}
           {editing && selected?.id === m.id ? editor : null}
           {remove?.id === m.id && (
             <div className="space-y-2 text-xs text-kb-fg-muted">
@@ -303,29 +294,10 @@ export function MemorySettingsPanel({
           )}
         </SettingsRow>
       ))}
-      {ready && rows.length > 0 && !editing && (
-        <SettingsRow
-          label="添加记忆"
-          control={
-            <Button
-              size="sm"
-              disabled={busy || !!pending}
-              onClick={() => {
-                setSelected(null);
-                setText('');
-                setEditing(true);
-              }}
-            >
-              添加记忆
-            </Button>
-          }
-        />
-      )}
-      {editing && !selected && <SettingsRow label="新增记忆">{editor}</SettingsRow>}
       {confirmClear && (
         <SettingsRow
-          label={`清空全部 ${rows.length} 条记忆？`}
-          description="之后的对话将不再使用这些记忆，历史回答保留。"
+          label={rows.length ? `清空全部 ${rows.length} 条记忆？` : '清除尚未生效的偏好观察？'}
+          description="同时清除尚未生效的偏好观察，历史回答保留。"
           control={
             <div className="flex flex-wrap gap-2">
               <Button

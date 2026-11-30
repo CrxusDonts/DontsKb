@@ -15,6 +15,8 @@ import lombok.Builder;
  * @param createdAt            创建时刻，对外采用 ISO 8601 UTC 字符串
  * @param updatedAt            最近更新时刻，对外采用 ISO 8601 UTC 字符串
  * @param revokedAt            撤销时刻，尚未撤销时为 null
+ * @param sourceTaskId        来源用户消息关联的任务，可为空
+ * @param scope               可复用的应用范围，可为空
  */
 @JsonInclude(Include.ALWAYS)
 @Builder
@@ -25,4 +27,6 @@ public record PersonalMemory(
     long revision,
     Instant createdAt,
     Instant updatedAt,
-    Instant revokedAt) {}
+    Instant revokedAt,
+    String sourceTaskId,
+    String scope) {}

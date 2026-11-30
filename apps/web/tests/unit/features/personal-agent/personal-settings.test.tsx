@@ -19,32 +19,36 @@ it.each(['success', 'rejected'] as const)(
       reject = fail;
     });
     const api = {
-      memories: vi.fn().mockResolvedValue([]),
+      memories: vi.fn().mockResolvedValue([{ id: 'm', content: '原有偏好', revision: 1 }]),
       memorySettings: vi.fn().mockResolvedValue({ enabled: false, revision: 1 }),
-      saveMemory: vi
+      correctMemory: vi
         .fn()
         .mockReturnValueOnce(response)
         .mockResolvedValueOnce({})
         .mockRejectedValueOnce(new TypeError('offline')),
     } as unknown as PersonalAgentApi;
-    const props = { api, scope: 'owner-origin', conversation: null };
+    const props = { api, scope: 'owner-origin' };
     async function add(content: string) {
-      fireEvent.click(await screen.findByRole('button', { name: '添加记忆' }));
-      fireEvent.change(screen.getByRole('textbox', { name: '新增记忆' }), { target: { value: content } });
+      fireEvent.pointerDown(await screen.findByRole('button', { name: '管理记忆 原有偏好' }), {
+        button: 0,
+        ctrlKey: false,
+      });
+      fireEvent.click(await screen.findByRole('menuitem', { name: '纠正' }));
+      fireEvent.change(screen.getByRole('textbox', { name: '纠正内容' }), { target: { value: content } });
       const save = screen.getByRole('button', { name: '确认保存记忆' });
       await waitFor(() => expect(save).toBeEnabled());
       fireEvent.click(save);
     }
     const first = render(<MemorySettingsPanel {...props} />);
     await add('第一条');
-    await waitFor(() => expect(api.saveMemory).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api.correctMemory).toHaveBeenCalledTimes(1));
     first.unmount();
     render(<MemorySettingsPanel {...props} />);
     fireEvent.click(await screen.findByRole('button', { name: '按原操作核实重试' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: '按原操作核实重试' })).not.toBeInTheDocument());
     await add('第二条');
     await screen.findByText('操作结果尚未确认。');
-    const key = JSON.stringify(['dontskb:memory-intent:v1', props.scope]);
+    const key = JSON.stringify(['dontskb:memory-intent:v2', props.scope]);
     const newest = localStorage.getItem(key);
     expect(newest).toContain('第二条');
     if (outcome === 'success') settle({});
@@ -55,24 +59,28 @@ it.each(['success', 'rejected'] as const)(
 );
 it('keeps an unknown memory decision immutable across remount and retries the original operation', async () => {
   const api = {
-    memories: vi.fn().mockResolvedValue([]),
+    memories: vi.fn().mockResolvedValue([{ id: 'm', content: '原有偏好', revision: 1 }]),
     memorySettings: vi.fn().mockResolvedValue({ enabled: false, revision: 1 }),
-    saveMemory: vi.fn().mockRejectedValue(new TypeError('offline')),
+    correctMemory: vi.fn().mockRejectedValue(new TypeError('offline')),
   } as unknown as PersonalAgentApi;
-  const props = { api, scope: 'owner-origin', conversation: 'conversation' };
+  const props = { api, scope: 'owner-origin' };
   const first = render(<MemorySettingsPanel {...props} />);
-  fireEvent.click(await screen.findByRole('button', { name: '添加记忆' }));
-  const input = screen.getByRole('textbox', { name: '新增记忆' });
+  fireEvent.pointerDown(await screen.findByRole('button', { name: '管理记忆 原有偏好' }), {
+    button: 0,
+    ctrlKey: false,
+  });
+  fireEvent.click(await screen.findByRole('menuitem', { name: '纠正' }));
+  const input = screen.getByRole('textbox', { name: '纠正内容' });
   fireEvent.change(input, { target: { value: '偏好中文' } });
   await waitFor(() => expect(screen.getByRole('button', { name: '确认保存记忆' })).toBeEnabled());
   fireEvent.click(screen.getByRole('button', { name: '确认保存记忆' }));
-  await waitFor(() => expect(api.saveMemory).toHaveBeenCalledTimes(1));
-  const call = vi.mocked(api.saveMemory).mock.calls[0];
+  await waitFor(() => expect(api.correctMemory).toHaveBeenCalledTimes(1));
+  const call = vi.mocked(api.correctMemory).mock.calls[0];
   first.unmount();
   render(<MemorySettingsPanel {...props} />);
   fireEvent.click(screen.getByRole('button', { name: '按原操作核实重试' }));
-  await waitFor(() => expect(api.saveMemory).toHaveBeenCalledTimes(2));
-  expect(vi.mocked(api.saveMemory).mock.calls[1]).toEqual(call);
+  await waitFor(() => expect(api.correctMemory).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(api.correctMemory).mock.calls[1]).toEqual(call);
 });
 it('never puts a connection credential into durable draft storage while retaining its original creation id', async () => {
   const api = {
@@ -125,9 +133,9 @@ it('toggles long-term memory with the current revision and expands correction un
     memories: vi.fn().mockResolvedValue([memory]),
     memorySettings: vi.fn().mockResolvedValue({ enabled: false, revision: 2 }),
     setMemorySettings: vi.fn().mockResolvedValue({}),
-    saveMemory: vi.fn().mockResolvedValue({}),
+    correctMemory: vi.fn().mockResolvedValue({}),
   } as unknown as PersonalAgentApi;
-  render(<MemorySettingsPanel api={api} scope="scope" conversation={null} />);
+  render(<MemorySettingsPanel api={api} scope="scope" />);
   const toggle = screen.getByRole('switch', { name: '长期记忆' });
   await waitFor(() => expect(toggle).toBeEnabled());
   fireEvent.click(toggle);
@@ -140,12 +148,10 @@ it('toggles long-term memory with the current revision and expands correction un
   fireEvent.change(input, { target: { value: '偏好简体中文' } });
   fireEvent.compositionStart(input);
   fireEvent.keyDown(input, { key: 'Enter', keyCode: 229, isComposing: true });
-  expect(api.saveMemory).not.toHaveBeenCalled();
+  expect(api.correctMemory).not.toHaveBeenCalled();
   fireEvent.compositionEnd(input);
   fireEvent.click(screen.getByRole('button', { name: '确认保存记忆' }));
-  await waitFor(() =>
-    expect(api.saveMemory).toHaveBeenCalledWith(expect.any(String), '偏好简体中文', undefined, 'memory', 3),
-  );
+  await waitFor(() => expect(api.correctMemory).toHaveBeenCalledWith('memory', 3, '偏好简体中文', expect.any(String)));
 });
 
 it('expands tool permissions and preserves an unknown grant operation for retry', async () => {
@@ -271,9 +277,9 @@ it('keeps a memory correction inside its own row and cancels without writing', a
       .fn()
       .mockResolvedValue([{ id: 'm', content: '待纠正的记忆', revision: 1, updatedAt: '2026-11-08T00:00:00Z' }]),
     memorySettings: vi.fn().mockResolvedValue({ enabled: true, revision: 1 }),
-    saveMemory: vi.fn(),
+    correctMemory: vi.fn(),
   } as unknown as PersonalAgentApi;
-  render(<MemorySettingsPanel api={api} scope="scope" conversation={null} />);
+  render(<MemorySettingsPanel api={api} scope="scope" />);
   fireEvent.pointerDown(await screen.findByRole('button', { name: '管理记忆 待纠正的记忆' }), {
     button: 0,
     ctrlKey: false,
@@ -283,7 +289,7 @@ it('keeps a memory correction inside its own row and cancels without writing', a
   fireEvent.click(screen.getByRole('button', { name: '取消纠正' }));
   expect(screen.queryByRole('textbox', { name: '纠正内容' })).not.toBeInTheDocument();
   expect(screen.queryByRole('textbox', { name: '新增记忆' })).not.toBeInTheDocument();
-  expect(api.saveMemory).not.toHaveBeenCalled();
+  expect(api.correctMemory).not.toHaveBeenCalled();
 });
 
 it('shows memory list before opening one editor and offers reload only after failure', async () => {
@@ -293,12 +299,11 @@ it('shows memory list before opening one editor and offers reload only after fai
       .mockResolvedValue([{ id: 'm', content: '偏好中文', revision: 1, updatedAt: '2026-11-08T00:00:00Z' }]),
     memorySettings: vi.fn().mockResolvedValue({ enabled: true, revision: 1 }),
   } as unknown as PersonalAgentApi;
-  render(<MemorySettingsPanel api={api} scope="scope" conversation={null} />);
+  render(<MemorySettingsPanel api={api} scope="scope" />);
   expect(await screen.findByText('偏好中文')).toBeInTheDocument();
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   expect(screen.queryByRole('button', { name: '重新读取记忆' })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '添加记忆' }));
-  expect(screen.getByRole('textbox', { name: '新增记忆' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '添加记忆' })).not.toBeInTheDocument();
 });
 
 it('recovers an initial memory load failure without showing an empty state', async () => {
@@ -306,7 +311,7 @@ it('recovers an initial memory load failure without showing an empty state', asy
     memories: vi.fn().mockRejectedValueOnce(Error('offline')).mockResolvedValue([]),
     memorySettings: vi.fn().mockResolvedValue({ enabled: true, revision: 1 }),
   } as unknown as PersonalAgentApi;
-  render(<MemorySettingsPanel api={api} scope="failure" conversation={null} />);
+  render(<MemorySettingsPanel api={api} scope="failure" />);
   expect(await screen.findByText('个人记忆尚未读取，请重试。')).toBeVisible();
   expect(screen.queryByText('还没有记忆')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '重试' }));
@@ -321,12 +326,12 @@ it('preserves a correction on conflict and saves against the newly loaded revisi
       .mockResolvedValueOnce([row])
       .mockResolvedValue([{ ...row, content: '新内容', revision: 2 }]),
     memorySettings: vi.fn().mockResolvedValue({ enabled: true, revision: 1 }),
-    saveMemory: vi
+    correctMemory: vi
       .fn()
       .mockRejectedValueOnce(new BackendApiError(409, 'conflict', 'conflict'))
       .mockResolvedValue({}),
   } as unknown as PersonalAgentApi;
-  render(<MemorySettingsPanel api={api} scope="conflict" conversation={null} />);
+  render(<MemorySettingsPanel api={api} scope="conflict" />);
   fireEvent.pointerDown(await screen.findByRole('button', { name: '管理记忆 旧内容' }), { button: 0, ctrlKey: false });
   fireEvent.click(await screen.findByRole('menuitem', { name: '纠正' }));
   fireEvent.change(screen.getByRole('textbox', { name: '纠正内容' }), { target: { value: '我的草稿' } });
@@ -335,9 +340,7 @@ it('preserves a correction on conflict and saves against the newly loaded revisi
   await screen.findByText('新内容');
   expect(screen.getByRole('textbox', { name: '纠正内容' })).toHaveValue('我的草稿');
   fireEvent.click(screen.getByRole('button', { name: '确认保存记忆' }));
-  await waitFor(() =>
-    expect(api.saveMemory).toHaveBeenLastCalledWith(expect.any(String), '我的草稿', undefined, 'm', 2),
-  );
+  await waitFor(() => expect(api.correctMemory).toHaveBeenLastCalledWith('m', 2, '我的草稿', expect.any(String)));
 });
 
 it('asks before clearing memories and preserves them when memory is switched off', async () => {
@@ -348,7 +351,7 @@ it('asks before clearing memories and preserves them when memory is switched off
     setMemorySettings: vi.fn().mockResolvedValue({}),
     clearMemories: vi.fn().mockResolvedValue({}),
   } as unknown as PersonalAgentApi;
-  render(<MemorySettingsPanel api={api} scope="clear" conversation={null} />);
+  render(<MemorySettingsPanel api={api} scope="clear" />);
   fireEvent.pointerDown(await screen.findByRole('button', { name: '更多记忆操作' }), { button: 0, ctrlKey: false });
   fireEvent.click(await screen.findByRole('menuitem', { name: '清空全部' }));
   expect(screen.getByText(/清空全部 1 条记忆/)).toBeVisible();
@@ -367,7 +370,7 @@ it('keeps the saved list and reports refresh failure after an acknowledged write
     memorySettings: vi.fn().mockResolvedValue({ enabled: true, revision: 1 }),
     setMemorySettings: vi.fn().mockResolvedValue({}),
   } as unknown as PersonalAgentApi;
-  render(<MemorySettingsPanel api={api} scope="refresh" conversation={null} />);
+  render(<MemorySettingsPanel api={api} scope="refresh" />);
   await screen.findByText('偏好中文');
   fireEvent.click(screen.getByRole('switch', { name: '长期记忆' }));
   expect(await screen.findByText('记忆已保存，但列表未能更新。')).toBeVisible();
@@ -393,8 +396,8 @@ it('ignores a late memory response from the previous account', async () => {
       .mockResolvedValue([{ id: 'new', content: '新账号记忆', revision: 1, updatedAt: '2026-11-08T00:00:00Z' }]),
     memorySettings: vi.fn().mockResolvedValue({ enabled: true, revision: 1 }),
   } as unknown as PersonalAgentApi;
-  const view = render(<MemorySettingsPanel api={oldApi} scope="old" conversation={null} />);
-  view.rerender(<MemorySettingsPanel api={newApi} scope="new" conversation={null} />);
+  const view = render(<MemorySettingsPanel api={oldApi} scope="old" />);
+  view.rerender(<MemorySettingsPanel api={newApi} scope="new" />);
   await screen.findByText('新账号记忆');
   resolveOld([{ id: 'old', content: '旧账号记忆', revision: 1, updatedAt: '2026-11-08T00:00:00Z' }]);
   await waitFor(() => expect(screen.queryByText('旧账号记忆')).not.toBeInTheDocument());
@@ -408,7 +411,7 @@ it('confirms the effect before removing a memory', async () => {
     memorySettings: vi.fn().mockResolvedValue({ enabled: true, revision: 1 }),
     revokeMemory: vi.fn().mockResolvedValue({}),
   } as unknown as PersonalAgentApi;
-  render(<MemorySettingsPanel api={api} scope="remove" conversation={null} />);
+  render(<MemorySettingsPanel api={api} scope="remove" />);
   fireEvent.pointerDown(await screen.findByRole('button', { name: '管理记忆 偏好中文' }), {
     button: 0,
     ctrlKey: false,
@@ -425,7 +428,7 @@ it('shows an accessible memory list skeleton while the initial request is pendin
     memories: vi.fn().mockReturnValue(new Promise(() => {})),
     memorySettings: vi.fn().mockReturnValue(new Promise(() => {})),
   } as unknown as PersonalAgentApi;
-  render(<MemorySettingsPanel api={api} scope="loading" conversation={null} />);
+  render(<MemorySettingsPanel api={api} scope="loading" />);
   expect(screen.getByRole('status', { name: '正在读取记忆' })).toHaveAttribute('aria-busy', 'true');
   expect(screen.queryByText('还没有记忆')).not.toBeInTheDocument();
 });
@@ -438,7 +441,7 @@ it('does not replace an unknown clear intent with a new operation', async () => 
     memorySettings: vi.fn().mockResolvedValue({ enabled: true, revision: 1 }),
     clearMemories,
   } as unknown as PersonalAgentApi;
-  render(<MemorySettingsPanel api={api} scope="unknown-clear" conversation={null} />);
+  render(<MemorySettingsPanel api={api} scope="unknown-clear" />);
   fireEvent.pointerDown(await screen.findByRole('button', { name: '更多记忆操作' }), { button: 0, ctrlKey: false });
   fireEvent.click(await screen.findByRole('menuitem', { name: '清空全部' }));
   const confirm = screen.getByRole('button', { name: '确认清空全部记忆' });

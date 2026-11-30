@@ -31,6 +31,8 @@ public enum AgentPrompt {
   AGENT_SKILLS("capabilities/agent-skills.md"),
   /** capabilities/result-recovery.md。 */
   RESULT_RECOVERY("capabilities/result-recovery.md"),
+  /** capabilities/memory.md。 */
+  LAYERED_MEMORY("capabilities/memory.md"),
   /** capabilities/user-input.md。 */
   USER_INPUT("capabilities/user-input.md"),
   /** completion/settlement-feedback.md。 */
@@ -49,6 +51,8 @@ public enum AgentPrompt {
   PINNED_SKILLS("context/pinned-skills.md", "pinned_skills"),
   /** context/requested-outputs.md。 */
   REQUESTED_OUTPUTS("context/requested-outputs.md", "requested_outputs"),
+  /** context/history-recap.md。 */
+  HISTORY_RECAP("context/history-recap.md", "history_recap"),
   /** context/working-set.md。 */
   WORKING_SET("context/working-set.md", "working_set"),
   /** context/personal-memory.md。 */

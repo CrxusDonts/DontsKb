@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.memory.service.PersonalMemoryPolicy;
 import com.donts.backend.agent.infrastructure.engine.memory.PersonalMemoryContext;
 import io.agentscope.core.message.Msg;
@@ -16,6 +17,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class PersonalMemoryAuditTest {
+  private static final RunLease LEASE = RunLease.builder().ownerId("owner").build();
+
   @ParameterizedTest
   @ValueSource(ints = {11, 50})
   void everyLegalMultilineMemoryReachesProviderWithoutSilentLineTruncation(int count) {
@@ -26,9 +29,9 @@ class PersonalMemoryAuditTest {
       text.append("[memory-").append(i).append(" r1] ").append(content).append('\n');
     }
     var memories = mock(PersonalMemoryStore.class);
-    when(memories.context("owner")).thenReturn(text.toString());
+    when(memories.recall(LEASE, null)).thenReturn(text.toString());
     var requests = new ArrayList<List<Msg>>();
-    var model = new PersonalMemoryContext(memories, "owner");
+    var model = new PersonalMemoryContext(memories, LEASE, null);
     var input = List.<Msg>of(new UserMessage("user", "问题"));
     requests.add(model.messages(input));
     assertThat(requests).hasSize(1);
@@ -43,9 +46,9 @@ class PersonalMemoryAuditTest {
   @Test
   void resubscriptionReadsAuthorityAgainSoRevocationNeverLeaksPreviousRequest() {
     var memories = mock(PersonalMemoryStore.class);
-    when(memories.context("owner")).thenReturn("已确认偏好", "");
+    when(memories.recall(LEASE, null)).thenReturn("已确认偏好", "");
     var requests = new ArrayList<List<Msg>>();
-    var model = new PersonalMemoryContext(memories, "owner");
+    var model = new PersonalMemoryContext(memories, LEASE, null);
     var input = List.<Msg>of(new UserMessage("user", "问题"));
     requests.add(model.messages(input));
     requests.add(model.messages(input));

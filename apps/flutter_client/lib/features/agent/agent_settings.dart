@@ -57,10 +57,7 @@ class _AgentSettingsState extends State<AgentSettings> {
     sections = {
       AgentSettingsTab.skills: AgentSkillSettings(api),
       AgentSettingsTab.models: AgentModelSettings(api),
-      AgentSettingsTab.memory: AgentMemorySettings(
-        api,
-        () => widget.conversationId,
-      ),
+      AgentSettingsTab.memory: AgentMemorySettings(api),
       AgentSettingsTab.connections: AgentConnectionSettings(api),
       AgentSettingsTab.budget: AgentBudgetSettings(api, widget.conversationId),
     };

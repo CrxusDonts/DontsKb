@@ -48,18 +48,14 @@ async function shot(name) {
 const card = id => page.locator(`[data-proposal-id="${id}"]`);
 const task = id => page.locator(`[data-row-key="${id}"]`);
 async function openHistory() {
-  const button = page.getByRole('button', { name: '打开侧栏', exact: true });
-  if (page.viewportSize().width < 768) {
-    await expect(button).toBeVisible();
-    if (
-      !(await page
-        .getByRole('dialog', { name: '侧栏导航' })
-        .isVisible()
-        .catch(() => false))
-    )
-      await button.click();
+  const history = page.getByRole('navigation', { name: 'Agent 会话', exact: true });
+  if (page.viewportSize().width >= 768) return history;
+  const dialog = page.getByRole('dialog', { name: '会话历史', exact: true });
+  if (!(await dialog.isVisible())) {
+    await page.getByRole('button', { name: '会话历史', exact: true }).click();
   }
-  return page.getByRole('navigation', { name: 'Agent 会话', exact: true });
+  await expect(dialog).toBeVisible();
+  return dialog.getByRole('navigation', { name: 'Agent 会话', exact: true });
 }
 async function composerVisible() {
   await expect(page.getByRole('textbox', { name: '给 Agent 发送消息' })).toBeVisible();
@@ -141,13 +137,13 @@ try {
     await history.getByRole('button', { name: '2 项待你确认' }).click();
     await page.getByRole('menuitem').filter({ hasText: '历史定位条目 0' }).click();
     await expect(card(fixture.proposals[0])).toBeFocused();
-    await expect(page.getByRole('dialog', { name: '侧栏导航' })).toHaveCount(0);
+    await expect(page.getByRole('dialog', { name: '会话历史', exact: true })).toHaveCount(0);
     await expect(card(fixture.proposals[0])).toBeInViewport({ ratio: 1 });
     await composerVisible();
     await shot(name);
   }
   checks.push(
-    'desktop/mobile light/dark; navigation sheet closes before exact approval focus, no horizontal overflow, composer remains available',
+    'desktop/mobile light/dark; history dialog closes before exact approval focus, no horizontal overflow, composer remains available',
   );
   await card(fixture.proposals[0]).getByRole('button', { name: '保存到收集箱', exact: true }).click();
   await expect(card(fixture.proposals[0])).toHaveAttribute('data-state', 'applied');

@@ -10,7 +10,7 @@ public final class PersonalMemoryPolicy {
    */
   private static final Pattern SECRET =
       Pattern.compile(
-          "(?i)(bearer\\s+|sk-[a-z0-9_-]+|(?:password|secret|token|api[_-]?key)\\s*[:=]|[?&](?:x-amz-|x-goog-|signature|sig=|token=|access_token=)|eyJ[a-zA-Z0-9_-]+\\.[a-zA-Z0-9_-]+\\.)");
+          "(?i)(bearer\\s+|sk-[a-z0-9_-]+|(?:password|secret|token|api[ _-]?key)\\s*(?:[:=：]|\\bis\\b)|(?:密码|口令|验证码|密钥|令牌)\\s*(?:[=：:]|为|是)|-----BEGIN [A-Z ]*PRIVATE KEY-----|[?&](?:x-amz-|x-goog-|signature|sig=|token=|access_token=)|eyJ[a-zA-Z0-9_-]+\\.[a-zA-Z0-9_-]+\\.)");
 
   private PersonalMemoryPolicy() {}
 

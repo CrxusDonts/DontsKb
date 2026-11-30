@@ -154,6 +154,7 @@ public class CapabilityAdmission implements TaskCapabilityAdmission {
     names.add(AgentToolNames.DISCARD_DOCUMENT_CANDIDATE);
     names.add(AgentToolNames.READ_EXECUTION_RESULT);
     names.add(AgentToolNames.ASK_USER);
+    names.addAll(AgentToolNames.MEMORY_NAMES);
     return names;
   }
 }

@@ -57,6 +57,7 @@ public final class TaskToolCatalog {
         || !completeGroup(names, READ)
         || !completeGroup(names, ACTION)
         || !completeGroup(names, TavilyOperation.NAMES)
+        || !completeGroup(names, AgentToolNames.MEMORY_NAMES)
         || (snapshot.mcpScopes().isEmpty() && (!disjoint(names, READ) || !disjoint(names, ACTION)))
         || !Set.copyOf(ArtifactKind.CODES).containsAll(snapshot.artifactKinds())
         || (snapshot.artifactKinds().isEmpty()

@@ -8,10 +8,17 @@ import java.util.List;
  *
  * @param exchanges 保留的完整历史问答，按发生顺序排列
  * @param omitted   未纳入窗口的完整历史问答数量
+ * @param recap 未进入原文窗口的旧轮次摘要，按发生顺序排列
  */
-public record HistoryWindow(List<ConversationExchange> exchanges, int omitted) {
+public record HistoryWindow(
+    List<ConversationExchange> exchanges, int omitted, List<ConversationDigest> recap) {
+  public HistoryWindow(List<ConversationExchange> exchanges, int omitted) {
+    this(exchanges, omitted, List.of());
+  }
+
   public HistoryWindow {
     exchanges = List.copyOf(exchanges);
+    recap = recap == null ? List.of() : List.copyOf(recap);
   }
 
   public static HistoryWindow freeze(List<ConversationExchange> history) {
@@ -24,10 +31,11 @@ public record HistoryWindow(List<ConversationExchange> exchanges, int omitted) {
           (entry.question() == null ? 0 : entry.question().length())
               + (entry.answer() == null ? 0 : entry.answer().length())
               + (entry.reason() == null ? 0 : entry.reason().length());
-      if (selected.size() < 12 && characters + size <= 24000) {
-        selected.addFirst(entry);
-        characters += size;
+      if (selected.size() >= 12 || characters + size > 24000) {
+        break;
       }
+      selected.addFirst(entry);
+      characters += size;
     }
     // 公开被省略的轮数，避免模型或用户把有限窗口误认为完整历史。
     return new HistoryWindow(selected, history.size() - selected.size());

@@ -2,8 +2,13 @@ package com.donts.backend.agent.infrastructure.persistence.memory;
 
 import com.donts.backend.agent.application.memory.dto.MemorySettings;
 import com.donts.backend.agent.application.memory.dto.PersonalMemory;
+import com.donts.backend.agent.application.memory.dto.PreferenceEvidence;
+import com.donts.backend.agent.application.memory.dto.PreferenceOutcome;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.memory.service.PersonalMemoryPolicy;
+import com.donts.backend.agent.domain.memory.service.PreferenceEvidencePolicy;
+import com.donts.backend.agent.domain.memory.service.PreferenceRecallScope;
 import com.donts.backend.agent.infrastructure.persistence.conversation.ConversationMapper;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -12,11 +17,12 @@ import com.donts.backend.identity.api.OwnerLockApi;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -72,32 +78,24 @@ public class MybatisPersonalMemoryStore implements PersonalMemoryStore {
 
   @Override
   @Transactional
-  public PersonalMemory save(
-      String owner, String operation, String id, long revision, String content, String source) {
-    // 1. 规范化内容与操作标识，在账号锁内核对完整输入的幂等指纹。
+  public PersonalMemory correct(
+      String owner, String operation, String id, long revision, String content) {
     String text = PersonalMemoryPolicy.content(content);
     String op = uuid(operation);
-    String target = id == null ? op : uuid(id);
+    String target = uuid(id);
     lock(owner);
-    String hash = hash(JsonUtils.toJson(Arrays.asList("save", target, revision, text, source)));
-    PersonalMemory previous = result(owner, op, hash, PersonalMemory.class);
+    String fingerprint = hash(JsonUtils.toJson(List.of("correct", target, revision, text)));
+    PersonalMemory previous = result(owner, op, fingerprint, PersonalMemory.class);
     if (previous != null) {
       return previous;
     }
-    if (source != null && conversations.conversation(owner, source) == null) {
-      throw new BusinessException(ErrorCode.NOT_FOUND);
-    }
-    // 2. 新增受数量限制；更正使用修订 CAS，记忆与操作回执一起提交。
-    if (revision == 0 && id == null) {
-      if (list(owner).size() >= 50) {
-        throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
-      }
-      mapper.insert(owner, target, text, source);
-    } else if (mapper.update(owner, target, revision, text) != 1) {
+    if (mapper.update(owner, target, revision, text) != 1) {
       throw new BusinessException(ErrorCode.REVISION_CONFLICT);
     }
+    invalidateAllEvidence(owner, null);
     PersonalMemory saved = mapper.get(owner, target);
-    mapper.record(owner, op, hash, JsonUtils.toJson(saved));
+    mapper.redact(owner, target, JsonUtils.toJson(saved));
+    mapper.record(owner, op, fingerprint, JsonUtils.toJson(saved));
     return saved;
   }
 
@@ -112,6 +110,7 @@ public class MybatisPersonalMemoryStore implements PersonalMemoryStore {
     if (previous != null) {
       return previous;
     }
+    invalidateAllEvidence(owner, null);
     if (mapper.revoke(owner, target, revision) != 1) {
       throw new BusinessException(ErrorCode.REVISION_CONFLICT);
     }
@@ -133,6 +132,7 @@ public class MybatisPersonalMemoryStore implements PersonalMemoryStore {
       return previous;
     }
     // 在账号锁内撤销全部当前记忆并脱敏旧回执，任一 CAS 失败整体回滚。
+    invalidateAllEvidence(owner, null);
     List<PersonalMemory> entries = list(owner);
     for (PersonalMemory m : entries) {
       if (mapper.revoke(owner, m.id(), m.revision()) != 1) {
@@ -149,7 +149,7 @@ public class MybatisPersonalMemoryStore implements PersonalMemoryStore {
   @Override
   public MemorySettings settings(String owner) {
     MemorySettings settings = mapper.settings(owner);
-    return settings == null ? new MemorySettings(false, 1) : settings;
+    return settings == null ? new MemorySettings(true, 1) : settings;
   }
 
   @Override
@@ -167,21 +167,278 @@ public class MybatisPersonalMemoryStore implements PersonalMemoryStore {
     if (mapper.updateSettings(owner, revision, enabled) != 1) {
       throw new BusinessException(ErrorCode.REVISION_CONFLICT);
     }
+    invalidateAllEvidence(owner, null);
     MemorySettings saved = mapper.settings(owner);
     mapper.record(owner, op, hash, JsonUtils.toJson(saved));
     return saved;
   }
 
   @Override
-  public String context(String owner) {
+  @Transactional
+  public String recall(RunLease lease, String frozenPreviousGoal) {
+    MemoryEvidenceSource source = lockRun(lease);
+    String owner = lease.ownerId();
     if (!settings(owner).enabled()) {
       return "";
     }
-    // 每次从权威记忆生成上下文，不保留独立框架副本，确保更正和撤销即时生效。
-    List<PersonalMemory> memories = list(owner);
-    return memories.stream()
-        .map(m -> "[" + m.id() + " r" + m.revision() + "] " + m.content())
-        .collect(Collectors.joining("\n"));
+    List<PersonalMemory> active =
+        list(owner).stream()
+            .filter(
+                memory ->
+                    PreferenceRecallScope.matches(
+                        source.recallText(), frozenPreviousGoal, memory.scope(), memory.id()))
+            .sorted(
+                Comparator.<PersonalMemory, Boolean>comparing(memory -> memory.scope() == null)
+                    .thenComparing(PersonalMemory::updatedAt, Comparator.reverseOrder())
+                    .thenComparing(PersonalMemory::id))
+            .toList();
+    StringBuilder context = new StringBuilder();
+    int entries = 0;
+    for (PersonalMemory memory : active) {
+      String scope = memory.scope() == null ? "" : " (" + memory.scope() + ")";
+      String line =
+          "[" + memory.id() + " r" + memory.revision() + "]" + scope + " " + memory.content();
+      if (context.length() + line.length() + 1 <= 4000) {
+        if (++entries > 12) {
+          break;
+        }
+        context.append(line).append('\n');
+      }
+    }
+    return context.toString().stripTrailing();
+  }
+
+  @Override
+  @Transactional
+  public PreferenceOutcome observe(RunLease lease, PreferenceEvidence evidence) {
+    MemoryEvidenceSource source = lockRun(lease);
+    String owner = lease.ownerId();
+    if (!settings(owner).enabled()) {
+      return PreferenceOutcome.DISABLED;
+    }
+    PreparedPreference preference = prepare(source, evidence);
+    if (preference == null || !freshForOwner(source, owner)) {
+      return PreferenceOutcome.REJECTED;
+    }
+    PreferenceEvidencePolicy.Observation kind =
+        PreferenceEvidencePolicy.observation(preference.quote(), preference.scope());
+    if (kind == PreferenceEvidencePolicy.Observation.INELIGIBLE) {
+      return PreferenceOutcome.REJECTED;
+    }
+    String key = preferenceKey(preference.topic(), preference.scope());
+    if (mapper.activePreference(owner, key) != null) {
+      return PreferenceOutcome.UNCHANGED;
+    }
+    if (!fresh(source, mapper.lastPreferenceChange(owner, key))) {
+      return PreferenceOutcome.REJECTED;
+    }
+    if (kind == PreferenceEvidencePolicy.Observation.REPEATED) {
+      if (!source.independent() || preference.assertion() == null) {
+        return PreferenceOutcome.REJECTED;
+      }
+      mapper.pruneEvidence(owner);
+      String assertion =
+          hash(PreferenceEvidencePolicy.negated(preference.quote()) + ":" + preference.assertion());
+      PendingPreference prior = mapper.pendingPreference(owner, key);
+      if (prior != null && lease.taskId().equals(prior.taskId())) {
+        return PreferenceOutcome.OBSERVED;
+      }
+      if (prior == null || !prior.assertionHash().equals(assertion)) {
+        if (prior == null && mapper.evidenceCount(owner) >= 100) {
+          return PreferenceOutcome.REJECTED;
+        }
+        mapper.recordEvidence(lease, key, assertion);
+        return PreferenceOutcome.OBSERVED;
+      }
+    }
+    if (list(owner).size() >= 50) {
+      return PreferenceOutcome.REJECTED;
+    }
+    mapper.insertPreference(
+        lease,
+        UUID.randomUUID().toString(),
+        preference.quote(),
+        key,
+        preference.topic(),
+        preference.scope());
+    mapper.clearPreferenceEvidence(owner, key);
+    return PreferenceOutcome.SAVED;
+  }
+
+  @Override
+  @Transactional
+  public PreferenceOutcome correct(
+      RunLease lease, String id, long revision, PreferenceEvidence evidence) {
+    MemoryEvidenceSource source = lockRun(lease);
+    String owner = lease.ownerId();
+    if (!settings(owner).enabled()) {
+      return PreferenceOutcome.DISABLED;
+    }
+    String quote = evidence == null ? null : evidenceQuote(source, evidence.quote());
+    if (quote == null
+        || (!PreferenceEvidencePolicy.correction(quote)
+            && PreferenceEvidencePolicy.observation(quote, null)
+                != PreferenceEvidencePolicy.Observation.EXPLICIT)) {
+      return PreferenceOutcome.REJECTED;
+    }
+    String target = uuid(id);
+    String op = taskOperation(source, "correct", target);
+    String fingerprint = hash(JsonUtils.toJson(List.of(revision, quote)));
+    PreferenceOutcome previous = result(owner, op, fingerprint, PreferenceOutcome.class);
+    if (previous != null) {
+      return previous;
+    }
+    PersonalMemory memory = mapper.get(owner, target);
+    if (!mutable(source, owner, memory, revision)) {
+      return PreferenceOutcome.REJECTED;
+    }
+    String topic = mapper.preferenceTopic(owner, target);
+    if (topic == null || !addresses(quote, memory, topic)) {
+      return PreferenceOutcome.REJECTED;
+    }
+    String key = preferenceKey(topic, memory.scope());
+    if (mapper.updatePreference(lease, target, revision, quote, key, topic, memory.scope()) != 1) {
+      throw new BusinessException(ErrorCode.REVISION_CONFLICT);
+    }
+    PersonalMemory saved = mapper.get(owner, target);
+    mapper.redact(owner, target, JsonUtils.toJson(saved));
+    invalidateAllEvidence(owner, source.id());
+    mapper.record(owner, op, fingerprint, JsonUtils.toJson(PreferenceOutcome.SAVED));
+    return PreferenceOutcome.SAVED;
+  }
+
+  @Override
+  @Transactional
+  public PreferenceOutcome forget(RunLease lease, String id, long revision, String quote) {
+    MemoryEvidenceSource source = lockRun(lease);
+    String owner = lease.ownerId();
+    if (!settings(owner).enabled()) {
+      return PreferenceOutcome.DISABLED;
+    }
+    String text = evidenceQuote(source, quote);
+    if (text == null || !PreferenceEvidencePolicy.forget(text)) {
+      return PreferenceOutcome.REJECTED;
+    }
+    String target = uuid(id);
+    String op = taskOperation(source, "forget", target);
+    String fingerprint = hash(JsonUtils.toJson(List.of(revision, text)));
+    PreferenceOutcome previous = result(owner, op, fingerprint, PreferenceOutcome.class);
+    if (previous != null) {
+      return previous;
+    }
+    PersonalMemory memory = mapper.get(owner, target);
+    if (!mutable(source, owner, memory, revision)) {
+      return PreferenceOutcome.REJECTED;
+    }
+    String topic = mapper.preferenceTopic(owner, target);
+    if (!addresses(text, memory, topic)) {
+      return PreferenceOutcome.REJECTED;
+    }
+    invalidateAllEvidence(owner, source.id());
+    if (mapper.revoke(owner, target, revision) != 1) {
+      throw new BusinessException(ErrorCode.REVISION_CONFLICT);
+    }
+    mapper.redact(owner, target, JsonUtils.toJson(mapper.get(owner, target)));
+    mapper.record(owner, op, fingerprint, JsonUtils.toJson(PreferenceOutcome.FORGOTTEN));
+    return PreferenceOutcome.FORGOTTEN;
+  }
+
+  private MemoryEvidenceSource lockRun(RunLease lease) {
+    if (lease == null
+        || conversations.lockConversation(lease.ownerId(), lease.conversationId()) == null) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
+    lock(lease.ownerId());
+    MemoryEvidenceSource source = mapper.lockActiveSource(lease);
+    if (source == null) {
+      throw new BusinessException(ErrorCode.AGENT_LEASE_LOST);
+    }
+    return source;
+  }
+
+  private static PreparedPreference prepare(
+      MemoryEvidenceSource source, PreferenceEvidence evidence) {
+    if (evidence == null) {
+      return null;
+    }
+    String quote = evidenceQuote(source, evidence.quote());
+    String topic = evidenceLabel(evidence.topic(), 80);
+    String scope = evidenceLabel(evidence.scope(), 100);
+    String assertion = evidenceLabel(evidence.assertion(), 180);
+    if (quote == null
+        || topic == null
+        || topic.codePointCount(0, topic.length()) < 2
+        || !PreferenceEvidencePolicy.mentions(quote, topic)
+        || (scope == null && PreferenceEvidencePolicy.needsScope(quote))
+        || (evidence.scope() != null
+            && (scope == null || !PreferenceEvidencePolicy.mentions(quote, scope)))) {
+      return null;
+    }
+    return new PreparedPreference(topic, scope, assertion, quote);
+  }
+
+  private static String evidenceQuote(MemoryEvidenceSource source, String value) {
+    try {
+      String quote = PersonalMemoryPolicy.content(value);
+      return PreferenceEvidencePolicy.contains(source.content(), quote) ? quote : null;
+    } catch (BusinessException ignored) {
+      return null;
+    }
+  }
+
+  private static String evidenceLabel(String value, int limit) {
+    try {
+      String label = PreferenceEvidencePolicy.normalize(PersonalMemoryPolicy.content(value));
+      return label.length() <= limit ? label : null;
+    } catch (BusinessException ignored) {
+      return null;
+    }
+  }
+
+  private static boolean fresh(MemoryEvidenceSource source, Instant after) {
+    return source.createdAt() != null && (after == null || source.createdAt().isAfter(after));
+  }
+
+  private boolean mutable(
+      MemoryEvidenceSource source, String owner, PersonalMemory memory, long revision) {
+    return memory != null
+        && memory.revokedAt() == null
+        && memory.revision() == revision
+        && fresh(source, memory.updatedAt())
+        && freshForOwner(source, owner);
+  }
+
+  private static boolean addresses(String quote, PersonalMemory memory, String topic) {
+    String target = PreferenceEvidencePolicy.targetPhrase(quote);
+    return PreferenceEvidencePolicy.mentions(target, memory.id())
+        || topic != null
+            && PreferenceEvidencePolicy.mentions(target, topic)
+            && (memory.scope() == null
+                ? !PreferenceEvidencePolicy.needsScope(target)
+                : PreferenceEvidencePolicy.mentions(target, memory.scope()));
+  }
+
+  private static String preferenceKey(String topic, String scope) {
+    return hash(JsonUtils.toJson(Arrays.asList(topic, scope)));
+  }
+
+  private static String taskOperation(MemoryEvidenceSource source, String action, String target) {
+    return UUID.nameUUIDFromBytes(
+            (source.id() + ":" + action + ":" + target).getBytes(StandardCharsets.UTF_8))
+        .toString();
+  }
+
+  private boolean freshForOwner(MemoryEvidenceSource source, String owner) {
+    MemoryEvidenceWatermark watermark = mapper.evidenceWatermark(owner);
+    return watermark == null
+        || source.id().equals(watermark.evidenceMessageId())
+        || fresh(source, watermark.evidenceAfter());
+  }
+
+  private void invalidateAllEvidence(String owner, String currentMessage) {
+    mapper.initialize(owner);
+    mapper.invalidateEvidence(owner, currentMessage);
+    mapper.clearEvidence(owner);
   }
 
   private void lock(String owner) {

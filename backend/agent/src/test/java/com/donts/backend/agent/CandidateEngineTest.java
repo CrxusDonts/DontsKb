@@ -246,7 +246,6 @@ class CandidateEngineTest {
     AgentModelFactory factory = mock(AgentModelFactory.class);
     when(factory.createBound(any())).thenReturn(model);
     PersonalMemoryStore memory = mock(PersonalMemoryStore.class);
-    when(memory.context("owner")).thenReturn("");
     var names = new HashSet<>(AgentToolCatalog.CORE_NAMES);
     names.removeAll(
         Set.of(

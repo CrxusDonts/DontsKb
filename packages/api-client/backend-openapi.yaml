@@ -5675,25 +5675,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AgentMemoryListResponse'
-    post:
-      operationId: createAgentMemory
-      tags:
-        - Agent
-      security:
-        - bearerAuth: [ ]
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AgentMemoryResponse'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AgentMemoryMutation'
     delete:
       operationId: clearAgentMemories
       tags:
@@ -13697,6 +13678,8 @@ components:
         - id
         - content
         - sourceConversationId
+        - sourceTaskId
+        - scope
         - revision
         - createdAt
         - updatedAt
@@ -13712,6 +13695,15 @@ components:
             - string
             - 'null'
           format: uuid
+        sourceTaskId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+        scope:
+          type:
+            - string
+            - 'null'
         revision:
           type: integer
           format: int64
@@ -13756,9 +13748,6 @@ components:
         content:
           type: string
           maxLength: 1024
-        sourceConversationId:
-          type: string
-          format: uuid
     AgentMemorySettingsMutation:
       type: object
       additionalProperties: false

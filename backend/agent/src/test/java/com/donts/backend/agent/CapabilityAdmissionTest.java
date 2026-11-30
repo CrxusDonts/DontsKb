@@ -53,6 +53,7 @@ class CapabilityAdmissionTest {
     verify(store).insert(eq("owner"), captured.capture());
     assertThat(captured.getValue().sandboxEnabled()).isFalse();
     assertThat(captured.getValue().toolNames())
+        .contains("memory_save", "memory_correct", "memory_forget", "recall_episodes")
         .doesNotContain("execute", "tavily_search", "tavily_research");
   }
 

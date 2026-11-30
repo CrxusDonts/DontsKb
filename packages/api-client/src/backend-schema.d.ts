@@ -2333,7 +2333,7 @@ export interface paths {
         };
         get: operations["listAgentMemories"];
         put?: never;
-        post: operations["createAgentMemory"];
+        post?: never;
         delete: operations["clearAgentMemories"];
         options?: never;
         head?: never;
@@ -5430,6 +5430,9 @@ export interface components {
             content: string;
             /** Format: uuid */
             sourceConversationId: string | null;
+            /** Format: uuid */
+            sourceTaskId: string | null;
+            scope: string | null;
             /** Format: int64 */
             revision: number;
             /** Format: date-time */
@@ -5450,8 +5453,6 @@ export interface components {
             /** Format: int64 */
             baseRevision?: number;
             content?: string;
-            /** Format: uuid */
-            sourceConversationId?: string;
         };
         AgentMemorySettingsMutation: {
             /** Format: uuid */
@@ -11246,30 +11247,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentMemoryListResponse"];
-                };
-            };
-        };
-    };
-    createAgentMemory: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AgentMemoryMutation"];
-            };
-        };
-        responses: {
-            /** @description 成功 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AgentMemoryResponse"];
                 };
             };
         };

@@ -288,6 +288,7 @@ public class AgentScopeEngine implements AgentEngine {
           RuntimeContext.builder().userId(lease.ownerId()).sessionId(lease.runId()).build();
       SettlementFeedback.Signal settlementFeedback = new SettlementFeedback.Signal();
       ctx.put(SettlementFeedback.Signal.class, settlementFeedback);
+      ctx.put(FrozenPreferenceScope.class, FrozenPreferenceScope.from(runInput.history()));
       if (session != null) {
         SandboxContext sandboxContext = SandboxContext.builder().externalSandbox(session).build();
         ctx.put(SandboxContext.class, sandboxContext);
@@ -466,6 +467,15 @@ public class AgentScopeEngine implements AgentEngine {
 
   private void addInitialContext(List<Msg> input, RunInput runInput) {
     if (runInput.history() != null) {
+      if (!runInput.history().recap().isEmpty()) {
+        Msg recap =
+            Msg.builder()
+                .role(MsgRole.USER)
+                .textContent(
+                    PromptContextData.render(AgentPrompt.HISTORY_RECAP, runInput.history().recap()))
+                .build();
+        input.add(recap);
+      }
       for (ConversationExchange exchange : runInput.history().exchanges()) {
         Msg question = Msg.builder().role(MsgRole.USER).textContent(exchange.question()).build();
         input.add(question);

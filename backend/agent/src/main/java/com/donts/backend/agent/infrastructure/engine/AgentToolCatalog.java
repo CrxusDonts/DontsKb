@@ -83,7 +83,11 @@ public final class AgentToolCatalog {
               DISCARD_DOCUMENT_CANDIDATE,
               DISCARD_DOCUMENT_ARTIFACT,
               LOAD_SKILL,
-              ASK_USER));
+              ASK_USER,
+              MEMORY_SAVE,
+              MEMORY_CORRECT,
+              MEMORY_FORGET,
+              RECALL_EPISODES));
 
   /** 固定最大基础目录；Tavily 五工具按服务端配置整体启用或整体缺省。 */
   public static final Set<String> NAMES = codes(union(CORE, TAVILY));

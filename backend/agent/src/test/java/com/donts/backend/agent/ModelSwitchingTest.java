@@ -302,7 +302,6 @@ class ModelSwitchingTest {
     var factory = mock(AgentModelFactory.class);
     var tasks = mock(TaskBudgetStore.class);
     var memory = mock(com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class);
-    when(memory.context("owner")).thenReturn("");
     var lease = lease();
     var binding =
         currentBinding()

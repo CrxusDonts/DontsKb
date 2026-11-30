@@ -4,13 +4,19 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/features/agent/agent_skill_import.dart';
+import 'package:dontskb_client/features/agent/agent_workspace_data.dart';
+import 'package:dontskb_client/features/agent/agent_workspace_skill.dart';
 import 'package:file_selector/file_selector.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class SkillImportApi extends ApiClient {
-  SkillImportApi() : super(origin: Uri.parse('http://localhost'));
+  SkillImportApi()
+    : super(
+        origin: Uri.parse('http://localhost'),
+        bearer: () => 'test-account',
+      );
 
   String? uploadedName;
   List<int>? uploadedBytes;
@@ -75,6 +81,19 @@ class SkillImportApi extends ApiClient {
   }
 }
 
+class OutputRepository extends AgentWorkspaceRepository {
+  OutputRepository(super.api, this.bytes);
+
+  final Uint8List bytes;
+  String? requestedAsset;
+
+  @override
+  Future<Uint8List> asset(Map<String, dynamic> item) async {
+    requestedAsset = item['assetId'] as String?;
+    return bytes;
+  }
+}
+
 Future<void> openImport(
   WidgetTester tester,
   SkillImportApi api, {
@@ -100,6 +119,56 @@ Future<void> openImport(
 }
 
 void main() {
+  testWidgets(
+    'workspace skill uses the selected version and waits for confirmation',
+    (tester) async {
+      final api = SkillImportApi();
+      final bytes = Uint8List.fromList(
+        utf8.encode(
+          '---\nname: weekly-review\ndescription: 周报复核\n---\n\n核对每项风险。',
+        ),
+      );
+      final repository = OutputRepository(api, bytes);
+      final output = {
+        'assetId': 'skill-v3',
+        'fileName': 'SKILL.md',
+        'version': 3,
+        'size': bytes.length,
+        'sha256': 'a' * 64,
+      };
+      expect(canSaveWorkspaceSkill(output), isTrue);
+      expect(
+        canSaveWorkspaceSkill({...output, 'fileName': 'skill.md'}),
+        isFalse,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) {
+                return TextButton(
+                  onPressed: () =>
+                      previewWorkspaceSkill(context, repository, output),
+                  child: const Text('保存为技能'),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('保存为技能'));
+      await tester.pumpAndSettle();
+      expect(find.text('SKILL.md · v3'), findsOneWidget);
+      expect(find.text('weekly-review'), findsOneWidget);
+      expect(repository.requestedAsset, 'skill-v3');
+      expect(api.uploadedName, isNull);
+      await tester.tap(find.text('确认保存'));
+      await tester.pumpAndSettle();
+      expect(api.uploadedName, 'SKILL.md');
+      expect(api.uploadedBytes, bytes);
+    },
+  );
+
   testWidgets(
     'skill file import sends the original bytes as a multipart file',
     (tester) async {

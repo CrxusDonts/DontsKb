@@ -13,13 +13,7 @@ import { ExecutionSettingsPanel } from './execution-settings';
 import { createExecutionSettingsApi } from './execution-settings-api';
 import { MemorySettingsPanel } from './memory-settings';
 
-export function PersonalAgentSettings({
-  conversation,
-  tab,
-}: {
-  conversation?: string | undefined;
-  tab?: 'memory' | 'skills' | undefined;
-}) {
+export function PersonalAgentSettings({ tab }: { tab?: 'memory' | 'skills' | undefined }) {
   const client = useBackendClient();
   const owner = useAccountId();
   const origin = getPlatform().apiOrigin;
@@ -75,7 +69,7 @@ export function PersonalAgentSettings({
         </Button>
       </nav>
       <div ref={memoryRef}>
-        <MemorySettingsPanel key={scope} api={api} scope={scope} conversation={conversation ?? null} />
+        <MemorySettingsPanel key={scope} api={api} scope={scope} />
       </div>
       <div ref={skills}>
         <AgentSkillsSettings key={`skills:${scope}`} api={skillsApi} scope={scope} />

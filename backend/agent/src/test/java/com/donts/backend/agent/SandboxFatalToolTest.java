@@ -164,7 +164,6 @@ class SandboxFatalToolTest {
     doAnswer(record).when(state).save(any(), any(), any(), any(State.class));
     doAnswer(record).when(state).saveIfVersion(any(), any(), any(), any(State.class), anyLong());
     var memory = mock(PersonalMemoryStore.class);
-    when(memory.context("owner")).thenReturn("");
     var knowledge =
         mock(com.donts.backend.agent.infrastructure.engine.research.KnowledgeTools.class);
     var currentCore = CurrentEngineFixtures.core(fixture.lease, false);

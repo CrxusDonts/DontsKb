@@ -14,6 +14,7 @@ import 'agent_workspace_data.dart';
 import 'agent_workspace_inspection.dart';
 import 'agent_workspace_output_actions.dart';
 import 'agent_workspace_selection.dart';
+import 'agent_workspace_skill.dart';
 import 'agent_workspace_text.dart';
 
 class AgentWorkspaceHeader extends StatefulWidget {
@@ -62,6 +63,17 @@ class AgentWorkspaceHeader extends StatefulWidget {
 class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
   static const double _primaryHeaderHeight = 44;
   final _taskPopover = ShadPopoverController();
+  bool _savingSkill = false;
+
+  Future<void> _saveSkill(Map<String, dynamic> output) async {
+    if (_savingSkill) return;
+    setState(() => _savingSkill = true);
+    try {
+      await previewWorkspaceSkill(context, widget.asset.repository, output);
+    } finally {
+      if (mounted) setState(() => _savingSkill = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -314,6 +326,18 @@ class _AgentWorkspaceHeaderState extends State<AgentWorkspaceHeader> {
                   ),
                   const SizedBox(width: 4),
                 ],
+                if (isOutput &&
+                    activeItem != null &&
+                    canSaveWorkspaceSkill(activeItem))
+                  WorkspaceIconButton(
+                    tooltip: '保存为技能',
+                    icon: LucideIcons.bookmarkPlus,
+                    size: 26,
+                    iconSize: 14,
+                    onPressed: _savingSkill
+                        ? null
+                        : () => unawaited(_saveSkill(activeItem)),
+                  ),
                 if (showCopyButton) ...<Widget>[
                   WorkspaceIconButton(
                     tooltip: widget.asset.copiedRecently ? '已复制' : '复制',

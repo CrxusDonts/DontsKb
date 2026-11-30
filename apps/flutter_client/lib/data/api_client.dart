@@ -36,6 +36,12 @@ class ApiClient {
 
   String get origin => _origin.origin;
 
+  /// Lets a confirmation flow verify that its preview and write use the same session.
+  bool Function() sessionGuard() {
+    final token = _bearer?.call();
+    return () => token != null && token == _bearer?.call();
+  }
+
   Future<Uri> readWebOrigin() async {
     final data = await get('/api/v1/application');
     final raw = data is Map ? data['webOrigin'] : null;

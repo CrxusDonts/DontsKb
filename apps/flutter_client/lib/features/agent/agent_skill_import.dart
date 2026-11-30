@@ -21,7 +21,11 @@ int? _skillUploadLimit(String name) {
   return null;
 }
 
-Future<void> uploadAgentSkillFile(ApiClient api, XFile file) async {
+Future<void> uploadAgentSkillFile(
+  ApiClient api,
+  XFile file, {
+  bool Function()? sessionCurrent,
+}) async {
   final length = await file.length();
   final limit = _skillUploadLimit(file.name);
   if (limit == null || length <= 0 || length > limit) {
@@ -34,6 +38,9 @@ Future<void> uploadAgentSkillFile(ApiClient api, XFile file) async {
   final form = FormData.fromMap({
     'file': MultipartFile.fromBytes(bytes, filename: file.name),
   });
+  if (sessionCurrent?.call() == false) {
+    throw const ApiException(message: '登录已变更，请重新打开这版技能。');
+  }
   await api.post('$agentSkillsPath/import', data: form);
 }
 
@@ -155,8 +162,9 @@ class _AgentSkillImportState extends State<AgentSkillImport> {
     final raw = _url.text.trim();
     final uri = Uri.tryParse(raw);
     final repo =
-        RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}/[a-zA-Z0-9_.-]{1,100}$')
-            .hasMatch(raw) &&
+        RegExp(
+          r'^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}/[a-zA-Z0-9_.-]{1,100}$',
+        ).hasMatch(raw) &&
         !raw.split('/').any((part) => part == '.' || part == '..');
     if (raw.length > 1024 ||
         (!repo &&

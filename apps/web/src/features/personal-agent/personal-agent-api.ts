@@ -182,17 +182,13 @@ export function createPersonalAgentApi(
         await client.PUT('/api/v1/agent/memory-settings', { body: { operationId, baseRevision, enabled } }),
       );
     },
-    async saveMemory(
-      operationId: string,
-      content: string,
-      sourceConversationId?: string,
-      id?: string,
-      baseRevision = 0,
-    ) {
-      const body = { operationId, content, baseRevision, ...(sourceConversationId ? { sourceConversationId } : {}) };
-      return id
-        ? backendData(await client.PATCH('/api/v1/agent/memories/{id}', { params: { path: { id } }, body }))
-        : backendData(await client.POST('/api/v1/agent/memories', { body }));
+    async correctMemory(id: string, baseRevision: number, content: string, operationId: string) {
+      return backendData(
+        await client.PATCH('/api/v1/agent/memories/{id}', {
+          params: { path: { id } },
+          body: { operationId, baseRevision, content },
+        }),
+      );
     },
     async revokeMemory(id: string, operationId: string, baseRevision: number) {
       return backendData(

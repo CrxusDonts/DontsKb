@@ -15,6 +15,11 @@ public interface ToolHandler<I, O> {
     return accessMode() == ToolAccessMode.READ_ONLY;
   }
 
+  /** Allow tools that handle personal data to omit model arguments from durable traces. */
+  default boolean traceArguments() {
+    return true;
+  }
+
   /** 成功值已经包含向模型提供的完整工具结果时，直接传递该值。 */
   default boolean unwrappedResult() {
     return false;

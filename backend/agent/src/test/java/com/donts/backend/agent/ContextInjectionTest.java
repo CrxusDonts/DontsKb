@@ -7,9 +7,11 @@ import static org.mockito.Mockito.*;
 import com.donts.backend.agent.application.conversation.dto.VisibleWorkRef;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.task.dto.RunInput;
+import com.donts.backend.agent.domain.task.model.ConversationDigest;
 import com.donts.backend.agent.domain.task.model.ConversationExchange;
 import com.donts.backend.agent.domain.task.model.DocumentRef;
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
+import com.donts.backend.agent.domain.task.model.TaskRef;
 import com.donts.backend.agent.infrastructure.engine.AgentScopeEngine;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
@@ -75,7 +77,11 @@ class ContextInjectionTest {
     var fixture = new UnifiedHarnessTest();
     var history =
         new HistoryWindow(
-            List.of(new ConversationExchange("old", "上次问题", "已停止解释", "blocked", "实际原因")), 3);
+            List.of(new ConversationExchange("old", "上次问题", "已停止解释", "blocked", "实际原因")),
+            3,
+            List.of(
+                new ConversationDigest(
+                    new TaskRef("earlier", 2), "周报归档", "completed", null, List.of("旧图表"))));
     RunInput runInput =
         RunInput.builder()
             .lease(fixture.lease)
@@ -96,6 +102,9 @@ class ContextInjectionTest {
     @SuppressWarnings("unchecked")
     List<Msg> input = (List<Msg>) method.invoke(engine, runInput, null);
     assertThat(input.getLast().getTextContent()).isEqualTo("精简刚才那篇");
+    assertThat(input.getFirst().getTextContent())
+        .contains("history_recap", "earlier", "周报归档", "旧图表", "open_reference");
+    assertThat(input.get(1).getTextContent()).isEqualTo("上次问题");
     assertThat(input)
         .filteredOn(message -> message.getRole() == MsgRole.USER)
         .extracting(Msg::getTextContent)
@@ -113,7 +122,11 @@ class ContextInjectionTest {
     var fixture = new UnifiedHarnessTest();
     var history =
         new HistoryWindow(
-            List.of(new ConversationExchange("old", "上次问题", "已停止解释", "blocked", "实际原因")), 3);
+            List.of(new ConversationExchange("old", "上次问题", "已停止解释", "blocked", "实际原因")),
+            3,
+            List.of(
+                new ConversationDigest(
+                    new TaskRef("earlier", 2), "周报归档", "completed", null, List.of("旧图表"))));
     RunInput runInput =
         RunInput.builder()
             .lease(fixture.lease)

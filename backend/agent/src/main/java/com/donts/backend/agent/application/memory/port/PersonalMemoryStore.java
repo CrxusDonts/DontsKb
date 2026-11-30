@@ -2,18 +2,15 @@ package com.donts.backend.agent.application.memory.port;
 
 import com.donts.backend.agent.application.memory.dto.MemorySettings;
 import com.donts.backend.agent.application.memory.dto.PersonalMemory;
+import com.donts.backend.agent.application.memory.dto.PreferenceEvidence;
+import com.donts.backend.agent.application.memory.dto.PreferenceOutcome;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import java.util.List;
 
 public interface PersonalMemoryStore {
   List<PersonalMemory> list(String owner);
 
-  PersonalMemory save(
-      String owner,
-      String operation,
-      String id,
-      long revision,
-      String content,
-      String sourceConversation);
+  PersonalMemory correct(String owner, String operation, String id, long revision, String content);
 
   PersonalMemory revoke(String owner, String operation, String id, long revision);
 
@@ -23,5 +20,11 @@ public interface PersonalMemoryStore {
 
   MemorySettings settings(String owner, String operation, long revision, boolean enabled);
 
-  String context(String owner);
+  String recall(RunLease lease, String frozenPreviousGoal);
+
+  PreferenceOutcome observe(RunLease lease, PreferenceEvidence evidence);
+
+  PreferenceOutcome correct(RunLease lease, String id, long revision, PreferenceEvidence evidence);
+
+  PreferenceOutcome forget(RunLease lease, String id, long revision, String quote);
 }

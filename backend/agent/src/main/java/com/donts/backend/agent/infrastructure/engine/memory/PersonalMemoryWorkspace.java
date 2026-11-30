@@ -1,6 +1,7 @@
 package com.donts.backend.agent.infrastructure.engine.memory;
 
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.harness.agent.workspace.WorkspaceManager;
 import java.nio.file.Path;
@@ -21,30 +22,43 @@ public final class PersonalMemoryWorkspace extends WorkspaceManager {
   /**
    * 从执行租约传入的可信账号标识。
    */
-  private final String owner;
+  private final RunLease lease;
 
-  public PersonalMemoryWorkspace(PersonalMemoryStore memories, String owner) {
+  /** 同会话冻结的上轮目标，仅用于作用域读取。 */
+  private final String previousGoal;
+
+  public PersonalMemoryWorkspace(
+      PersonalMemoryStore memories, RunLease lease, String previousGoal) {
     super(Path.of("/dontskb-agent-virtual-memory"), null, null);
     this.memories = memories;
-    this.owner = owner;
+    this.lease = lease;
+    this.previousGoal = previousGoal;
   }
 
   @Override
   public List<String> listMemoryFilePaths(RuntimeContext c) {
-    return c != null && owner.equals(c.getUserId()) ? List.of(MEMORY_FILE) : List.of();
+    return c != null && lease.ownerId().equals(c.getUserId()) ? List.of(MEMORY_FILE) : List.of();
   }
 
   @Override
   public String readMemoryFileUtf8(RuntimeContext c, String path) {
-    return c != null && owner.equals(c.getUserId()) && MEMORY_FILE.equals(path)
-        ? memories.context(owner)
+    return c != null && lease.ownerId().equals(c.getUserId()) && MEMORY_FILE.equals(path)
+        ? memories.recall(lease, previousGoal)
         : "";
   }
 
   @Override
+  public void appendMemoryFileUtf8(RuntimeContext context, String path, String content) {
+    throw new UnsupportedOperationException("Read-only personal memory projection");
+  }
+
+  @Override
+  public void writeMemoryFileUtf8(RuntimeContext context, String path, String content) {
+    throw new UnsupportedOperationException("Read-only personal memory projection");
+  }
+
+  @Override
   public String readManagedWorkspaceFileUtf8(RuntimeContext c, String path) {
-    return c != null && owner.equals(c.getUserId()) && MEMORY_FILE.equals(path)
-        ? memories.context(owner)
-        : "";
+    return readMemoryFileUtf8(c, path);
   }
 }

@@ -10,6 +10,7 @@ import { Check, Copy, Download, FilePenLine, FilePlus2, FileUp, RotateCcw } from
 import { useEffect, useRef, useState } from 'react';
 import { downloadAssetById, triggerBytesDownload } from './previewers/file-loader';
 import type { PreviewLoadedPayload } from './previewers/preview-router';
+import { canSaveOutputSkill, SaveOutputSkill } from './save-output-skill';
 import type { WorkspaceOutputItem } from './workspace-types';
 
 export interface DownloadableCanvasItem {
@@ -178,6 +179,13 @@ export function OutputActionBar({
           />
         </Tooltip>
 
+        {'taskId' in output && canSaveOutputSkill(output) && (
+          <SaveOutputSkill
+            key={`${output.id}:${output.assetId}:${output.sha256}`}
+            output={output}
+            onSaved={() => setStatus('已保存技能')}
+          />
+        )}
         <Tooltip content="下载">
           <IconButton
             size="sm"

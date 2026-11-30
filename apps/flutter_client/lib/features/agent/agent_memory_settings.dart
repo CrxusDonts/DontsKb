@@ -22,9 +22,8 @@ typedef _MemoryWrite = ({
 });
 
 class AgentMemorySettings extends AgentSettingsSection {
-  AgentMemorySettings(super.api, this._conversationId);
+  AgentMemorySettings(super.api);
 
-  final String? Function() _conversationId;
   final _uuid = const Uuid();
   var _memories = <Map<String, dynamic>>[];
   Map<String, dynamic> _memorySettings = {};
@@ -59,16 +58,7 @@ class AgentMemorySettings extends AgentSettingsSection {
         context,
         layout,
         '长期记忆',
-        '让 Agent 在之后的对话中参考你的偏好。关闭后已保存的记忆仍会保留。',
-        actions: <Widget>[
-          if (!_memoryEditing)
-            ShadButton.outline(
-              size: ShadButtonSize.sm,
-              onPressed: _canChangeMemory ? () => _editMemory(null) : null,
-              leading: const Icon(LucideIcons.plus, size: 14),
-              child: const Text('添加记忆'),
-            ),
-        ],
+        'Agent 可在聊天中记住你的长期偏好，并在你询问往事时查找以前的任务。',
       ),
       if (_memorySettings['revision'] is int)
         SettingsGroup(
@@ -79,24 +69,23 @@ class AgentMemorySettings extends AgentSettingsSection {
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  if (_memories.isNotEmpty)
-                    PopupMenuButton<String>(
-                      tooltip: '更多记忆操作',
-                      enabled: canToggle,
-                      color: kb.surface,
-                      icon: Icon(
-                        LucideIcons.ellipsis,
-                        size: 16,
-                        color: kb.fgMuted,
-                      ),
-                      onSelected: (_) => _clearMemories(context),
-                      itemBuilder: (_) => const <PopupMenuEntry<String>>[
-                        PopupMenuItem<String>(
-                          value: 'clear',
-                          child: Text('清空全部'),
-                        ),
-                      ],
+                  PopupMenuButton<String>(
+                    tooltip: '更多记忆操作',
+                    enabled: canToggle,
+                    color: kb.surface,
+                    icon: Icon(
+                      LucideIcons.ellipsis,
+                      size: 16,
+                      color: kb.fgMuted,
                     ),
+                    onSelected: (_) => _clearMemories(context),
+                    itemBuilder: (_) => const <PopupMenuEntry<String>>[
+                      PopupMenuItem<String>(
+                        value: 'clear',
+                        child: Text('清空全部'),
+                      ),
+                    ],
+                  ),
                   ShadSwitch(
                     key: const ValueKey('agent-memory-enabled-switch'),
                     value: _memorySettings['enabled'] == true,
@@ -133,7 +122,7 @@ class AgentMemorySettings extends AgentSettingsSection {
                 )
               : null,
         ),
-      if (_memoryEditing && (editingId == null || missing))
+      if (_memoryEditing && missing)
         SettingsGroup(
           title: '编辑记忆',
           children: <Widget>[
@@ -147,7 +136,7 @@ class AgentMemorySettings extends AgentSettingsSection {
         const KbEmptyState(
           icon: LucideIcons.brain,
           title: '还没有记忆',
-          description: '点击上方“添加记忆”记录常用写作要求。',
+          description: '直接在聊天里告诉 Agent，例如“以后写周报时先列风险”。',
         )
       else if (_memories.isNotEmpty)
         SettingsGroup(
@@ -156,6 +145,9 @@ class AgentMemorySettings extends AgentSettingsSection {
             for (final memory in _memories)
               SettingsRow(
                 title: '${memory['content']}',
+                description: memory['scope'] == null
+                    ? null
+                    : '适用于${memory['scope']}',
                 onTap: canToggle ? () => _editMemory(memory) : null,
                 trailing: IconButton(
                   tooltip: '撤销记忆',
@@ -187,7 +179,7 @@ class AgentMemorySettings extends AgentSettingsSection {
           maxLines: 5,
           maxLength: 1024,
           decoration: InputDecoration(
-            labelText: _editingMemory == null ? '新增记忆' : '纠正内容',
+            labelText: '纠正内容',
             helperText: '请勿保存密码或密钥等敏感信息。',
           ),
           onChanged: (_) => update(() {
@@ -254,11 +246,11 @@ class AgentMemorySettings extends AgentSettingsSection {
     }
   }
 
-  void _editMemory(Map<String, dynamic>? memory) {
+  void _editMemory(Map<String, dynamic> memory) {
     update(() {
       _memoryEditing = true;
       _editingMemory = memory;
-      _memoryDraft.text = memory?['content'] as String? ?? '';
+      _memoryDraft.text = memory['content'] as String? ?? '';
       _memoryError = null;
     });
   }
@@ -271,20 +263,16 @@ class AgentMemorySettings extends AgentSettingsSection {
 
   void _saveMemory() {
     final memory = _editingMemory;
+    if (memory == null) return;
     final content = _memoryDraft.text.trim();
     if (content.runes.length > 1024) {
       update(() => _memoryError = '记忆内容最多 1024 个字符。');
       return;
     }
-    _writeMemory(
-      memory == null ? 'POST' : 'PATCH',
-      memory == null ? _memoryPath : '$_memoryPath/${memory['id']}',
-      {
-        'baseRevision': memory?['revision'] ?? 0,
-        'content': content,
-        if (memory == null) 'sourceConversationId': ?_conversationId(),
-      },
-    );
+    _writeMemory('PATCH', '$_memoryPath/${memory['id']}', {
+      'baseRevision': memory['revision'],
+      'content': content,
+    });
   }
 
   Future<void> _writeMemory(
@@ -310,7 +298,6 @@ class AgentMemorySettings extends AgentSettingsSection {
     try {
       final (method: method, path: path, body: body) = intent;
       await switch (method) {
-        'POST' => api.post(path, data: body),
         'PATCH' => api.patch(path, data: body),
         'PUT' => api.put(path, data: body),
         'DELETE' => api.delete(path, data: body),
@@ -339,8 +326,10 @@ class AgentMemorySettings extends AgentSettingsSection {
   Future<void> _clearMemories(BuildContext context) async {
     final confirmed = await _confirmMemoryRemoval(
       context,
-      title: '清空全部 ${_memories.length} 条记忆？',
-      description: '之后的对话将不再使用这些记忆，历史回答保留。',
+      title: _memories.isEmpty
+          ? '清除尚未生效的偏好观察？'
+          : '清空全部 ${_memories.length} 条记忆？',
+      description: '同时清除尚未生效的偏好观察，历史回答保留。',
       action: '确认清空全部记忆',
     );
     if (confirmed && active) await _writeMemory('DELETE', _memoryPath, {});

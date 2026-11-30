@@ -1,7 +1,7 @@
 import { IconButton } from '@dontskb/ui/kit/button';
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '@dontskb/ui/kit/dialog';
 import { X } from 'lucide-react';
-import { type ComponentProps, type ReactElement, useState } from 'react';
+import { type ComponentProps, type ReactElement, useRef, useState } from 'react';
 import { isImeComposing } from '../../../ui/ime';
 import { AgentHistory } from './agent-history';
 
@@ -13,14 +13,24 @@ export function AgentHistoryDialog({
   history: ComponentProps<typeof AgentHistory>;
 }) {
   const [open, setOpen] = useState(false);
+  const locating = useRef(false);
   const { onSelect, onCreate, onLocate } = history;
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={next => {
+        if (next) locating.current = false;
+        setOpen(next);
+      }}
+    >
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent
         aria-describedby={undefined}
         showCloseButton={false}
+        onCloseAutoFocus={event => {
+          if (locating.current) event.preventDefault();
+        }}
         onEscapeKeyDown={event => {
           if (isImeComposing(event)) event.preventDefault();
         }}
@@ -46,6 +56,7 @@ export function AgentHistoryDialog({
           onLocate={
             onLocate &&
             ((id, target) => {
+              locating.current = true;
               setOpen(false);
               onLocate(id, target);
             })

@@ -1,9 +1,11 @@
 package com.donts.backend.agent.application.conversation;
 
 import com.donts.backend.agent.application.task.dto.TaskView;
+import com.donts.backend.agent.domain.task.model.ConversationDigest;
 import com.donts.backend.agent.domain.task.model.ConversationExchange;
 import com.donts.backend.agent.domain.task.model.DeliveryItem;
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
+import com.donts.backend.agent.domain.task.model.TaskRef;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -12,6 +14,21 @@ import java.util.stream.Collectors;
 public final class ConversationHistory {
   /** 允许进入历史上下文窗口的终态任务状态集合。 */
   private static final Set<String> TERMINAL_STATUSES = Set.of("completed", "blocked", "cancelled");
+
+  /** 旧轮摘要最多覆盖距离原文窗口最近的十个任务。 */
+  private static final int MAX_RECAP_TURNS = 10;
+
+  /** 目标摘要最多保留的 Unicode 码点数。 */
+  private static final int MAX_GOAL_EXCERPT = 120;
+
+  /** 阻塞说明最多保留的 Unicode 码点数。 */
+  private static final int MAX_REASON_EXCERPT = 64;
+
+  /** 单个任务最多显示的已确认交付项数。 */
+  private static final int MAX_DELIVERIES = 3;
+
+  /** 每项交付名称最多显示的 Unicode 码点数。 */
+  private static final int MAX_DELIVERY_LABEL = 48;
 
   private ConversationHistory() {}
 
@@ -23,17 +40,50 @@ public final class ConversationHistory {
    */
   public static HistoryWindow freeze(List<TaskView> tasks) {
     // 1. 仅纳入终态且目标非空的任务，避免把未确认流式半成品带入后续轮次。
-    List<ConversationExchange> exchanges =
+    List<TaskView> terminal =
         tasks.stream()
             .filter(task -> TERMINAL_STATUSES.contains(task.status()))
             .filter(task -> task.goal() != null)
+            .toList();
+    List<ConversationExchange> exchanges =
+        terminal.stream()
             .map(
                 task ->
                     new ConversationExchange(
                         task.id(), task.goal(), explanation(task), task.status(), task.blocker()))
             .toList();
-    // 2. 由领域历史窗口按轮数与字符预算做裁剪和省略计数。
-    return HistoryWindow.freeze(exchanges);
+    // 2. 保留近期完整原文，紧接原文窗口之前的任务压缩为带版本号的稀疏事实。
+    HistoryWindow raw = HistoryWindow.freeze(exchanges);
+    List<ConversationDigest> recap =
+        terminal.subList(Math.max(0, raw.omitted() - MAX_RECAP_TURNS), raw.omitted()).stream()
+            .map(ConversationHistory::digest)
+            .toList();
+    return new HistoryWindow(raw.exchanges(), raw.omitted(), recap);
+  }
+
+  private static ConversationDigest digest(TaskView task) {
+    List<String> deliveredLabels =
+        task.deliveries() == null
+            ? List.of()
+            : task.deliveries().stream()
+                .filter(DeliveryItem::isDelivered)
+                .limit(MAX_DELIVERIES)
+                .map(delivery -> excerpt(delivery.label(), MAX_DELIVERY_LABEL))
+                .toList();
+    TaskRef source = new TaskRef(task.id(), Math.max(1, task.goalRevision()));
+    return new ConversationDigest(
+        source,
+        excerpt(task.goal(), MAX_GOAL_EXCERPT),
+        task.status(),
+        excerpt(task.blocker(), MAX_REASON_EXCERPT),
+        deliveredLabels);
+  }
+
+  private static String excerpt(String text, int maximum) {
+    if (text == null || text.codePointCount(0, text.length()) <= maximum) {
+      return text;
+    }
+    return text.substring(0, text.offsetByCodePoints(0, maximum - 1)) + "…";
   }
 
   private static String explanation(TaskView task) {

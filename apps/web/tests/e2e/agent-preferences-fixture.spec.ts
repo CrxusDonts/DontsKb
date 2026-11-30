@@ -16,8 +16,9 @@ test('synthetic settings render in light, dark and narrow viewports', async ({ p
   await page.screenshot({ path: shot('task-16-dark.png', info.outputPath('dark.png')) });
   await page.setViewportSize({ width: 375, height: 812 });
   await page.screenshot({ path: shot('task-16-narrow.png', info.outputPath('narrow.png')), fullPage: true });
-  await page.getByRole('button', { name: '添加记忆' }).click();
-  await expect(page.getByRole('textbox', { name: '新增记忆' })).toBeFocused();
+  await page.getByRole('button', { name: '管理记忆 偏好简体中文，回答简洁清楚。' }).click();
+  await page.getByRole('menuitem', { name: '纠正' }).click();
+  await expect(page.getByRole('textbox', { name: '纠正内容' })).toBeFocused();
 });
 
 test('synthetic initial failure recovers and empty skill opens create dialog', async ({ page }, info) => {

@@ -192,7 +192,6 @@ class PromptSnapshotHarnessTest {
   private static TaskExecutionMiddleware middleware(
       UnifiedHarnessTest fixture, CapabilitySnapshot snapshot) {
     PersonalMemoryStore memory = mock(PersonalMemoryStore.class);
-    when(memory.context("owner")).thenReturn("");
     return new TaskExecutionMiddleware(
         fixture.budgets,
         fixture.history,

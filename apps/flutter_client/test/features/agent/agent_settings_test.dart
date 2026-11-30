@@ -326,20 +326,6 @@ class MemorySettingsApi extends SettingsApi {
   }
 
   @override
-  Future<Object?> post(
-    String path, {
-    Object? data,
-    Map<String, dynamic>? query,
-    CancelToken? cancelToken,
-  }) async {
-    expect(path, '/api/v1/agent/memories');
-    final body = Map<String, dynamic>.from(data as Map);
-    saves.add(body);
-    memoryRows.add({'id': 'new', 'content': body['content'], 'revision': 1});
-    return memoryRows.last;
-  }
-
-  @override
   Future<Object?> patch(
     String path, {
     Object? data,
@@ -441,33 +427,29 @@ void main() {
     },
   );
 
-  testWidgets(
-    'memory creation carries the active conversation and correction keeps input on conflict',
-    (tester) async {
-      final api = MemorySettingsApi()..changeBeforeSave = true;
-      await openMemory(tester, api);
+  testWidgets('saved memory correction keeps input on conflict', (
+    tester,
+  ) async {
+    final api = MemorySettingsApi()..changeBeforeSave = true;
+    await openMemory(tester, api);
 
-      await tapMemory(tester, '添加记忆');
-      await tester.enterText(find.byType(TextField), '新偏好');
-      await tapMemory(tester, '确认保存记忆');
-      expect(api.saves.single['sourceConversationId'], 'source-conversation');
-      expect(api.saves.single['baseRevision'], 0);
-      expect(find.text('新偏好'), findsOneWidget);
-
-      await tapMemory(tester, '原有偏好甲');
-      await tester.enterText(find.byType(TextField), '我要保留的更正');
-      await tapMemory(tester, '确认保存记忆');
-      expect(find.text('我要保留的更正'), findsOneWidget);
-      await tapMemory(tester, '载入最新内容');
-      expect(find.text('另一台设备改过的偏好'), findsOneWidget);
-      expect(find.text('我要保留的更正'), findsOneWidget);
-      await tapMemory(tester, '确认保存记忆');
-      expect(api.saves.last, containsPair('baseRevision', 2));
-      expect(api.saves.last.containsKey('sourceConversationId'), isFalse);
-      expect(api.saves.last['operationId'], isNot(api.saves[1]['operationId']));
-      expect(find.text('我要保留的更正'), findsOneWidget);
-    },
-  );
+    expect(find.text('添加记忆'), findsNothing);
+    await tapMemory(tester, '原有偏好甲');
+    await tester.enterText(find.byType(TextField), '我要保留的更正');
+    await tapMemory(tester, '确认保存记忆');
+    expect(find.text('我要保留的更正'), findsOneWidget);
+    await tapMemory(tester, '载入最新内容');
+    expect(find.text('另一台设备改过的偏好'), findsOneWidget);
+    expect(find.text('我要保留的更正'), findsOneWidget);
+    await tapMemory(tester, '确认保存记忆');
+    expect(api.saves.last, containsPair('baseRevision', 2));
+    expect(api.saves.last.containsKey('sourceConversationId'), isFalse);
+    expect(
+      api.saves.last['operationId'],
+      isNot(api.saves.first['operationId']),
+    );
+    expect(find.text('我要保留的更正'), findsOneWidget);
+  });
 
   testWidgets('a memory draft stays with its tab when another tab loads', (
     tester,
@@ -478,7 +460,7 @@ void main() {
       api,
       tabs: const [AgentSettingsTab.memory, AgentSettingsTab.skills],
     );
-    await tapMemory(tester, '添加记忆');
+    await tapMemory(tester, '原有偏好甲');
     await tester.enterText(find.byType(TextField), '保留在记忆页');
     await tapMemory(tester, '技能');
     expect(find.text('保留在记忆页'), findsNothing);

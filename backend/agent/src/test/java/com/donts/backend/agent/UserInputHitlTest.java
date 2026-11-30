@@ -407,7 +407,6 @@ class UserInputHitlTest {
     TavilyTools tavily = mock(TavilyTools.class);
     when(tavily.toolkit(any(), any())).thenReturn(new Toolkit());
     PersonalMemoryStore memory = mock(PersonalMemoryStore.class);
-    when(memory.context("owner")).thenReturn("");
     TaskModelSelections selections = mock(TaskModelSelections.class);
     when(selections.beginRequest(any(), anyString(), anyBoolean()))
         .thenAnswer(

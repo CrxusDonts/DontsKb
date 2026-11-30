@@ -358,6 +358,49 @@ class UnifiedHarnessTest {
   }
 
   @Test
+  void executionUsesOnlyTheMostRecentFrozenGoalToReadScopedPreferences() {
+    var factory = mock(AgentModelFactory.class);
+    var memory = mock(PersonalMemoryStore.class);
+    String previousGoal = "请起草团队周报";
+    when(memory.recall(lease, previousGoal)).thenReturn("承接任务偏好样本");
+    when(factory.createBound(any()))
+        .thenReturn(
+            model(
+                (messages, tools) -> {
+                  assertThat(messages)
+                      .extracting(Msg::getTextContent)
+                      .anySatisfy(text -> assertThat(text).contains("承接任务偏好样本"));
+                  return text();
+                }));
+    var history =
+        HistoryWindow.freeze(
+            List.of(
+                new com.donts.backend.agent.domain.task.model.ConversationExchange(
+                    "old", "更早的产品方案", "产品方案"),
+                new com.donts.backend.agent.domain.task.model.ConversationExchange(
+                    "previous", previousGoal, "一份周报"),
+                new com.donts.backend.agent.domain.task.model.ConversationExchange(
+                    "continued", "沿用刚才那份", "周报新版本")));
+    var input = runInput(currentSnapshot()).toBuilder().history(history).goal("接着写。").build();
+    var engine =
+        engine(
+            factory,
+            mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
+            memory,
+            currentCandidateTools(),
+            ArtifactFixtures.tools());
+
+    assertThat(
+            engine.execute(
+                input,
+                textOnlySink(ignored -> {}),
+                () -> true,
+                CurrentEngineFixtures.completeDelivery()))
+        .isInstanceOf(EngineRunResult.Completed.class);
+    verify(memory).recall(lease, previousGoal);
+  }
+
+  @Test
   void engineReadsFrozenCatalogAndNeverStartsUnadmittedSandbox() {
     Set<String> frozen = new HashSet<>(EXPECTED);
     frozen.removeAll(
@@ -398,7 +441,6 @@ class UnifiedHarnessTest {
                   return text();
                 }));
     var memory = mock(PersonalMemoryStore.class);
-    when(memory.context("owner")).thenReturn("");
     var engine = engine(factory, sandbox, memory, currentCandidateTools(), currentArtifactTools());
     RunInput input = runInput(snapshot);
     EngineRunResult result =
@@ -659,7 +701,6 @@ class UnifiedHarnessTest {
     var factory = mock(AgentModelFactory.class);
     when(factory.createBound(any())).thenReturn(model((messages, tools) -> text()));
     var memory = mock(PersonalMemoryStore.class);
-    when(memory.context("owner")).thenReturn("");
     var engine =
         engine(
             factory,
@@ -694,7 +735,6 @@ class UnifiedHarnessTest {
                   return text();
                 }));
     var memory = mock(PersonalMemoryStore.class);
-    when(memory.context("owner")).thenReturn("");
     var engine =
         engine(
             factory,
@@ -735,7 +775,6 @@ class UnifiedHarnessTest {
                   return text();
                 }));
     var memory = mock(PersonalMemoryStore.class);
-    when(memory.context("owner")).thenReturn("");
     var engine =
         engine(
             factory,
@@ -798,7 +837,6 @@ class UnifiedHarnessTest {
                             .build()
                         : text()));
     var memory = mock(PersonalMemoryStore.class);
-    when(memory.context("owner")).thenReturn("");
     var engine =
         engine(
             factory,
@@ -847,7 +885,6 @@ class UnifiedHarnessTest {
         };
     when(factory.createBound(any())).thenReturn(scripted);
     var memory = mock(PersonalMemoryStore.class);
-    when(memory.context("owner")).thenReturn("");
     var engine =
         engine(
             factory,
@@ -908,7 +945,6 @@ class UnifiedHarnessTest {
                         .finishReason("stop")
                         .build()));
     var memory = mock(PersonalMemoryStore.class);
-    when(memory.context("owner")).thenReturn("");
     var engine =
         engine(
             factory,

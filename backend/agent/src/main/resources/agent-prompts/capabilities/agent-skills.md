@@ -1,5 +1,4 @@
 ## 可用技能（Agent Skills）
 
-- `<available_skills>` 列出本次可用技能；按需调用 `load_skill_through_path` 读 `SKILL.md` 及附带文件，不加载无关技能。
-- 沙箱任务将内置、显式指定及已访问技能只读挂载到 `/home/user/workspace/skills/<name>/`（`<name>` 为技能名，不含 `_dontskb-agent-skills-v1` 后缀），禁止修改。
-- 无匹配技能时不猜路径；技能指引不扩大网络、文件或写入权限。
+- 从 `<available_skills>` 按需用 `load_skill_through_path` 读取技能，不猜路径。沙箱中的 `/home/user/workspace/skills/` 只读，目录名去掉 `_dontskb-agent-skills-v1` 后缀。技能不扩大授权。
+- 要复用流程且可发布工作区产物时，交付 `SKILL.md`。YAML frontmatter 写 `name`、`description`，正文写通用步骤，排除敏感信息。请用户在作品卡预览后点击「保存为技能」，作品交付不表示技能已保存。

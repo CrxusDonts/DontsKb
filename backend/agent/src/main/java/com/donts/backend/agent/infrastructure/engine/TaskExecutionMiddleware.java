@@ -141,9 +141,13 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
               if (policy == null) {
                 return Flux.error(new IllegalStateException("Missing current execution policy"));
               }
+              FrozenPreferenceScope scope =
+                  ctx == null ? null : ctx.get(FrozenPreferenceScope.class);
+              PersonalMemoryContext memory =
+                  new PersonalMemoryContext(
+                      memories, lease, scope == null ? null : scope.previousGoal());
               // 1. SelectedTaskModel 内部自行完成按请求模型选择、预留与结算，此处仅注入实时个人记忆。
               if (input.model() instanceof SelectedTaskModel) {
-                PersonalMemoryContext memory = new PersonalMemoryContext(memories, lease.ownerId());
                 List<Msg> messages = memory.messages(input.messages());
                 ModelCallInput request =
                     messages == input.messages()
@@ -171,7 +175,6 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
                   GenerateOptions.mergeOptions(requestOptions, input.options());
               String operation = UUID.randomUUID().toString();
               budgets.reserveModel(lease, operation, selected.maxOutputTokens());
-              PersonalMemoryContext memory = new PersonalMemoryContext(memories, lease.ownerId());
               List<Msg> messages = memory.messages(input.messages());
               ModelCallInput request =
                   messages == input.messages() && options == input.options()

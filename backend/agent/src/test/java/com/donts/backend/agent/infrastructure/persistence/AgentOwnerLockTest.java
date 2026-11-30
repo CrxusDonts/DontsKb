@@ -35,7 +35,13 @@ class AgentOwnerLockTest {
     when(ownerLocks.lockOwner("agent.memory", "missing")).thenReturn(false);
 
     assertThatThrownBy(
-            () -> store.save("missing", UUID.randomUUID().toString(), null, 0, "记住这条偏好", null))
+            () ->
+                store.correct(
+                    "missing",
+                    UUID.randomUUID().toString(),
+                    UUID.randomUUID().toString(),
+                    1,
+                    "记住这条偏好"))
         .isInstanceOfSatisfying(
             BusinessException.class, e -> assertThat(e.getCode()).isEqualTo(ErrorCode.NOT_FOUND));
     verify(ownerLocks).lockOwner("agent.memory", "missing");

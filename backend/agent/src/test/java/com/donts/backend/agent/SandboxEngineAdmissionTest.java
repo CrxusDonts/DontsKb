@@ -174,7 +174,6 @@ class SandboxEngineAdmissionTest {
                       .build();
                 }));
     var memory = mock(PersonalMemoryStore.class);
-    when(memory.context("owner")).thenReturn("");
     var snapshot =
         CapabilitySnapshot.builder()
             .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)
@@ -256,7 +255,6 @@ class SandboxEngineAdmissionTest {
                       .build();
                 }));
     var memory = mock(PersonalMemoryStore.class);
-    when(memory.context("owner")).thenReturn("");
     Set<String> frozenNames = new HashSet<>(UnifiedHarnessTest.EXPECTED);
     frozenNames.addAll(AgentToolCatalog.SANDBOX_NAMES);
     frozenNames.addAll(

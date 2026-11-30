@@ -264,7 +264,7 @@ function AgentConversationContent({
       frame = requestAnimationFrame(() => {
         if (
           document.querySelector(
-            '[data-slot="sheet-content"][data-state="open"], [data-slot="dropdown-menu-content"][data-state="open"]',
+            '[data-slot="sheet-content"][data-state="open"], [data-slot="dialog-content"][data-state="open"], [data-slot="dropdown-menu-content"][data-state="open"]',
           )
         )
           return;

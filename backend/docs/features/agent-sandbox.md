@@ -11,7 +11,7 @@ Agent 根据任务需要调用远端文件与执行工具，首次实际使用�
 3. 命令检查点与任务收尾自动扫描 `outputs/` 及工作区脚本（单文件 ≤6 MiB、每任务 ≤32 个，按 `sha256` 去重入库私有 S3 资产）并推送 `workspace_output` / `sandbox_command` SSE 事件；模型也可调用 `publish_workspace_output` 主动发布文件到右侧工作台。用户可从工作台通过 `POST /api/v1/agent/tasks/{id}/promote-code-artifact` 一键固化为正式代码作品（缺环境文件时自动合成 `requirements.txt`）；正式代码作品链路仍保留 `prepare_code_artifact` 冻结清单、逐文件 `deliver_artifact` 与 `commit_code_artifact`，上传和命令退出成功都不代表已发布，只有产品回执代表已保存。
 4. 右侧任务工作台与作品卡统一展示工作区产物、正式版本、输入与终端日志，支持 HTML 隔离预览/源码切换、PNG/JPEG/WebP/GIF 与惰性 `<img>` SVG 预览、Markdown、CSV/TSV 有界表格、代码高亮及原字节下载。沙箱文件还可通过 `prepare_document_artifact(kind=image|html|..., sandboxPath=...)`、`prepare_document_create(format=markdown, markdownSandboxPath=...)` 与 `prepare_document_edit` 的 `insert_markdown_from_sandbox` 桥接至文章提案（正式写入仍须用户审批）。
 5. “再次使用”“继续修改”或作品选择器固定 `artifactId/version`，准备新的排队任务。草稿、网络未知重试均保留同一版本，不随另一设备的新版本自动变化。继续修改使用新版本，不覆盖旧字节。
-6. 用户可从作品卡或工作台显式发布个人代码技能，在统一 Agent 设置中查看、撤销。技能绑定已发布固定版本，不自动学习，也由Agent按需使用，材料不会扩大连接、网络或正式写入权限。同名发布先精确查询当前修订，明确显示更新或重新启用；409 必须手动重新核对，未知结果固定原 operationId 与 baseRevision 重试。
+6. 用户可请 Agent 把可复用流程写成单文件 `SKILL.md`，在 Web 或 Flutter 的对应产物预览中选择「保存为技能」，查看名称、简介和原文后确认。客户端读取所选版本的私有附件，校验字节和指纹，再沿用 Markdown 技能导入。同名且原文和文件集合一致的重复导入视为已保存；其他重名需要更改名称。保存后的技能在 Agent 设置中管理，并由后续任务按准入加载。
 
 ## 正式 API
 

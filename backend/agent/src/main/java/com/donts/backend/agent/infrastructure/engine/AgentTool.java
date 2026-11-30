@@ -170,7 +170,19 @@ public enum AgentTool {
   /**
    * 向用户发起结构化确认或补充信息请求。
    */
-  ASK_USER("ask_user", "向用户确认");
+  ASK_USER("ask_user", "向用户确认"),
+
+  /** 观察长期个人偏好。 */
+  MEMORY_SAVE(AgentToolNames.MEMORY_SAVE, "记住个人偏好"),
+
+  /** 修正长期个人偏好。 */
+  MEMORY_CORRECT(AgentToolNames.MEMORY_CORRECT, "修正个人偏好"),
+
+  /** 撤回长期个人偏好。 */
+  MEMORY_FORGET(AgentToolNames.MEMORY_FORGET, "忘记个人偏好"),
+
+  /** 召回本人其他会话的任务经历。 */
+  RECALL_EPISODES(AgentToolNames.RECALL_EPISODES, "回查以往任务");
 
   /**
    * 原有模型工具协议编码，复用能力端定义，不向SDK发送枚举名或序号。

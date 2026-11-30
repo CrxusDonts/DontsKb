@@ -51,6 +51,9 @@ public final class AgentPromptComposer {
     if (names.contains(AgentTool.ASK_USER.getCode())) {
       sections.add(AgentPrompt.USER_INPUT.text());
     }
+    if (names.contains(AgentTool.MEMORY_SAVE.getCode())) {
+      sections.add(AgentPrompt.LAYERED_MEMORY.text());
+    }
     sections.add(AgentPrompt.RESULT_RECOVERY.text());
     return String.join("\n\n", sections);
   }

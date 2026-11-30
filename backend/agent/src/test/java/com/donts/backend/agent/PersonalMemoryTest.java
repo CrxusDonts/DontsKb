@@ -3,20 +3,23 @@ package com.donts.backend.agent;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.domain.memory.service.PersonalMemoryPolicy;
 import com.donts.backend.common.error.BusinessException;
 import org.junit.jupiter.api.Test;
 
 class PersonalMemoryTest {
+  private static final RunLease LEASE = RunLease.builder().ownerId("owner").build();
+
   @Test
   void rememberedFactsAreDataAfterStaticSystemRulesAndBeforeTheCurrentGoal() {
     var store =
         org.mockito.Mockito.mock(
             com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class);
-    org.mockito.Mockito.when(store.context("owner")).thenReturn("偏好中文");
+    org.mockito.Mockito.when(store.recall(LEASE, null)).thenReturn("偏好中文");
     var context =
         new com.donts.backend.agent.infrastructure.engine.memory.PersonalMemoryContext(
-            store, "owner");
+            store, LEASE, null);
     var rules =
         io.agentscope.core.message.Msg.builder()
             .role(io.agentscope.core.message.MsgRole.SYSTEM)
@@ -43,6 +46,10 @@ class PersonalMemoryTest {
             "sk-proj-sensitive",
             "https://example.com/a?X-Amz-Signature=abc",
             "password=private",
+            "记住我的登录密码是示例口令",
+            "记住我的验证码：123456",
+            "Please remember my API key is demo-test-value",
+            "-----BEGIN PRIVATE KEY-----",
             "",
             "x".repeat(1025))) {
       assertThatThrownBy(() -> PersonalMemoryPolicy.content(value))
@@ -55,11 +62,11 @@ class PersonalMemoryTest {
     var store =
         org.mockito.Mockito.mock(
             com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class);
-    org.mockito.Mockito.when(store.context("owner")).thenReturn("偏好简洁", "偏好详细", "");
+    org.mockito.Mockito.when(store.recall(LEASE, null)).thenReturn("偏好简洁", "偏好详细", "");
     var requests = new java.util.ArrayList<java.util.List<io.agentscope.core.message.Msg>>();
     var context =
         new com.donts.backend.agent.infrastructure.engine.memory.PersonalMemoryContext(
-            store, "owner");
+            store, LEASE, null);
     var input =
         java.util.List.of(
             io.agentscope.core.message.Msg.builder()
@@ -78,10 +85,10 @@ class PersonalMemoryTest {
     var store =
         org.mockito.Mockito.mock(
             com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class);
-    org.mockito.Mockito.when(store.context("owner")).thenReturn("偏好中文");
+    org.mockito.Mockito.when(store.recall(LEASE, null)).thenReturn("偏好中文");
     var memory =
         new com.donts.backend.agent.infrastructure.engine.memory.PersonalMemoryContext(
-            store, "owner");
+            store, LEASE, null);
     var goal =
         io.agentscope.core.message.Msg.builder()
             .role(io.agentscope.core.message.MsgRole.USER)
@@ -108,10 +115,11 @@ class PersonalMemoryTest {
     var store =
         org.mockito.Mockito.mock(
             com.donts.backend.agent.application.memory.port.PersonalMemoryStore.class);
-    org.mockito.Mockito.when(store.context("owner-a")).thenReturn("仅甲可见");
+    RunLease lease = LEASE.toBuilder().ownerId("owner-a").build();
+    org.mockito.Mockito.when(store.recall(lease, null)).thenReturn("仅甲可见");
     try (var workspace =
         new com.donts.backend.agent.infrastructure.engine.memory.PersonalMemoryWorkspace(
-            store, "owner-a")) {
+            store, lease, null)) {
       var tool = new io.agentscope.harness.agent.tool.MemoryGetTool(workspace);
       var owner = io.agentscope.core.agent.RuntimeContext.builder().userId("owner-a").build();
       var other = io.agentscope.core.agent.RuntimeContext.builder().userId("owner-b").build();
@@ -119,7 +127,7 @@ class PersonalMemoryTest {
       assertThat(tool.memoryGet(other, "MEMORY.md", 1, 100)).startsWith("Error:");
       assertThat(tool.memoryGet(null, "MEMORY.md", 1, 100)).startsWith("Error:");
       assertThat(tool.memoryGet(owner, "memory/other.md", 1, 100)).startsWith("Error:");
-      org.mockito.Mockito.verify(store, org.mockito.Mockito.times(1)).context("owner-a");
+      org.mockito.Mockito.verify(store, org.mockito.Mockito.times(1)).recall(lease, null);
     }
   }
 }

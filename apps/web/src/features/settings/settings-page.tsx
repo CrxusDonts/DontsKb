@@ -91,10 +91,7 @@ export function SettingsPage({
             <div className="@container mx-auto w-full max-w-[720px]">
               <SettingsSectionHeader title={category.label} description={category.description} />
               {section === 'Agent' && (
-                <PersonalAgentSettings
-                  tab={agentTab === 'memory' || agentTab === 'skills' ? agentTab : undefined}
-                  conversation={conversation}
-                />
+                <PersonalAgentSettings tab={agentTab === 'memory' || agentTab === 'skills' ? agentTab : undefined} />
               )}
               {section === '连接与授权' && (
                 <ConnectionsSettings conversation={conversation} focusPermissions={agentTab === 'permissions'} />

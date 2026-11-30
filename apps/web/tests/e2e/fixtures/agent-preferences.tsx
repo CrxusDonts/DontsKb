@@ -26,7 +26,7 @@ const memoryApi = {
   },
   memorySettings: async () => ({ enabled: true, revision: 1 }),
   setMemorySettings: async () => ({}),
-  saveMemory: async () => ({}),
+  correctMemory: async () => ({}),
   clearMemories: async (operation: string) => {
     if (mode === 'clear-unknown') {
       sessionStorage.setItem('clear-operation', operation);
@@ -125,7 +125,7 @@ createRoot(document.getElementById('root')!).render(
   <main className="min-h-dvh bg-kb-surface p-8 text-kb-fg">
     <div className="mx-auto max-w-[640px]">
       <h1>Agent 设置（合成数据）</h1>
-      <MemorySettingsPanel api={memoryApi} scope="fixture" conversation={null} />
+      <MemorySettingsPanel api={memoryApi} scope="fixture" />
       <AgentSkillsSettings api={skillsApi} scope="fixture" />
     </div>
   </main>,

@@ -74,8 +74,7 @@ AgentScope 2.0.5 的 `agentscope-harness`、`agentscope-extensions-jdbc`、`agen
 
 2026-11-15经用户明确允许，将单一`agentscope.version`升级为正式2.0.5，未使用main、预发布、补丁JAR或覆盖类。[官方发布说明](https://github.com/agentscope-ai/agentscope-java/releases/tag/v2.0.5)记录可选Responses用量字段修复。OpenAI SDK仍为4.52.0，MCP SDK仍为0.17.2。实际使用的JDBC session-state DDL保持session_id/state_key为255；发布说明中item_key扩容属于未使用的通用KV Store，不重写V21或为此增加迁移。
 
-本轮再次核对Maven Central的2.0.5 sources：旧core `LongTermMemory`已废弃，当前使用Harness `MemoryGetTool`与只读虚拟
-`WorkspaceManager`读取产品确认的PG记忆；不打开本地文件或SQLite。MCP使用正式`McpAsyncClientWrapper/McpTool`
+AgentScope 2.0.5 的 Harness 提供 MemoryGetTool 和 MemorySaveTool。DontsKb 把两者的工作区读写端口接到受账号、来源与任务租约约束的 PostgreSQL 记忆服务。情景检索复用持久任务和交付。参见[记忆设计](../../docs/designs/agent-layered-memory.md)。MCP使用正式`McpAsyncClientWrapper/McpTool`
 ，其实际传递SDK为0.17.2，参数、工具schema和流式HTTP API均以该版本sources核实。未采用上游main/预发布示例。
 
 SDK默认JDK HttpClient不能固定DNS到socket，Agent对其标准HttpClient接口提供有界适配，底层复用已选Apache HttpClient5

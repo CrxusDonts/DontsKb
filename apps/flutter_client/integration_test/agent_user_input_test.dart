@@ -260,7 +260,7 @@ void main() {
             '重开会话时读回确认答复',
           );
           expect(find.text('提交回复并继续'), findsNothing);
-          await _exerciseMemorySettings(tester, session, id);
+          await _exerciseMemorySettings(tester, session, id, composer);
           await tester.runAsync(() async {
             final task = await _readTask(session, id, goal);
             expect(task['answer'], message);
@@ -858,6 +858,7 @@ Future<void> _exerciseMemorySettings(
   WidgetTester tester,
   SessionController session,
   String conversationId,
+  Finder composer,
 ) async {
   final settings = find.byType(SettingsScreen);
   await _tap(tester, find.byTooltip('Agent 设置'));
@@ -865,35 +866,45 @@ Future<void> _exerciseMemorySettings(
   await _wait(tester, () => memoryTab.evaluate().isNotEmpty, '记忆设置分类可选择');
   await _tap(tester, memoryTab);
   final toggle = find.byKey(const ValueKey('agent-memory-enabled-switch'));
-  await _tap(tester, toggle);
   await _wait(tester, () {
     final control = toggle.evaluate().singleOrNull?.widget;
     return control is ShadSwitch && control.value && control.enabled;
   }, '长期记忆已启用');
 
-  for (final content in ['验收偏好甲', '验收偏好乙']) {
-    await _tap(tester, find.text('添加记忆'));
-    final editor = find.widgetWithText(TextField, '新增记忆');
-    await _wait(tester, () => editor.evaluate().isNotEmpty, '新增记忆输入框');
-    await tester.enterText(editor, content);
-    await tester.pump();
-    await _tap(tester, find.text('确认保存记忆'));
-    await _wait(
-      tester,
-      () =>
-          editor.evaluate().isEmpty &&
-          find.text(content).evaluate().isNotEmpty &&
-          (toggle.evaluate().singleOrNull?.widget is ShadSwitch &&
-              (toggle.evaluate().single.widget as ShadSwitch).enabled),
-      content,
-    );
+  await _tap(
+    tester,
+    find.descendant(of: settings, matching: find.byTooltip('返回工作区')),
+  );
+  const goals = ['以后我的周报先写进展。', '以后我的月报要列出风险。'];
+  for (final goal in goals) {
+    await _tap(tester, composer);
+    await tester.enterText(composer, goal);
+    await _tap(tester, find.byTooltip('发送'));
+    await tester.runAsync(() async {
+      final until = DateTime.now().add(const Duration(seconds: 30));
+      while (DateTime.now().isBefore(until)) {
+        final entries = agentList(
+          await session.api.get('$_agentPath/memories'),
+        );
+        if (entries.any((row) => goal.contains(row['content'] as String))) {
+          return;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      fail('对话没有保存对应偏好');
+    });
+    await tester.pumpAndSettle();
   }
+  await _tap(tester, find.byTooltip('Agent 设置'));
+  await _tap(tester, memoryTab);
+  await _wait(
+    tester,
+    () => find.byTooltip('更多记忆操作').evaluate().isNotEmpty,
+    '对话记忆可管理',
+  );
   await tester.runAsync(() async {
     final entries = agentList(await session.api.get('$_agentPath/memories'));
-    expect(
-      entries.map((row) => row['content']),
-      unorderedEquals(['验收偏好甲', '验收偏好乙']),
-    );
+    expect(entries.length, 2);
     expect(entries.map((row) => row['sourceConversationId']).toSet(), {
       conversationId,
     });

@@ -28,8 +28,8 @@ class TaskModelCallTest {
   void nativeHookRefreshesMemoryWithoutChangingOriginalInputOrModel() {
     var budgets = mock(TaskBudgetStore.class);
     var memories = mock(PersonalMemoryStore.class);
-    when(memories.context("owner")).thenReturn("偏好简洁", "");
     var lease = currentLease();
+    when(memories.recall(lease, null)).thenReturn("偏好简洁", "");
     when(budgets.remaining(lease)).thenReturn(new ExecutionBudgetRemaining(600000, 128));
     var middleware =
         new TaskExecutionMiddleware(

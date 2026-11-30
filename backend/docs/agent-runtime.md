@@ -20,6 +20,11 @@
 UTF-16 安全分页；稳定材料 ID、上传及实际阅读记录仍由材料用例协调。
 
 `AgentScopeEngine` 通过纯构造注入装配模型与能力端口（无 `@Autowired` setter），统一使用 `TaskKind.AGENT` 单轨运行与断点/审批恢复。`SelectedTaskModel` 经 `SessionModelAdmission` 端口在每次模型请求前核对当前会话选择、绑定不可变模型版本并预留预算；`TaskExecutionMiddleware` 仍承担活动检查和临时记忆装配，准入事务中的能力由 `application.capability.CapabilityAdmission` 与 `TaskCapabilityAdmission` 端口冻结。`PersonalMemoryContext` 只生成请求上下文，不写框架历史；`CompletionReviewer`、`RubricCheck`、`EditTools`、`ResearchPlanMode`、`PlanFilesystem`、`TrustedSkills` 与旧阶段 prompt 均已删除，不再执行独立复核模型调用。
+
+新任务准入把 `memory_save`、`memory_correct`、`memory_forget` 与 `recall_episodes` 成组冻结，统一由 `ToolDispatcher` 检查设备会话、任务权限并预留工具预算。偏好读取使用 AgentScope 2.0.5 的 `MemoryGetTool` 读取受租约约束的有界投影，每次模型调用重新读取。带范围的偏好优先匹配当前用户原话，明示承接任务时也检查冻结的上轮目标。这项匹配仅用于读取。个人记忆首次使用默认开启。保存时将 `MemorySaveTool` 的主文件追加映射为 PostgreSQL 偏好观察；偏好服务校验当前用户消息、记忆开关与写入条件并返回回执。AgentScope 的每日写入副本由虚拟工作区消化，权威证据保留在数据库。同会话工作集和已冻结技能继续使用原有入口，其他会话的历史按本人授权范围定向检索。
+
+领取任务时冻结同一会话的工作记忆。最近至多 12 轮、合计 24,000 字符的问答保留连续原文。再往前最多保留 10 个已结束任务的目标摘录、状态、受阻原因及至多三个已核验交付名称。每项携带任务 ID 和目标版本，原始问答可通过工作集或 `open_reference` 搜索并打开。该压缩不额外调用模型，只在首次输入时放入冻结上下文。等待审批和恢复执行沿用活动 AgentScope 检查点。AgentScope 2.0.5 的默认压缩和溢出恢复会改写工作消息，溢出恢复还会启用默认 flush 与原文卸载，因此正式任务保持这两个流程关闭。
+
 `ConversationEvents` 统一事件序号与载荷追加，强制加入原业务事务；`AgentEventsController` 通过 `ConversationEventObserver` 应用端口订阅唤醒通知，不再直接依赖 `EventSignal` 基础设施实现。
 
 存储实现以 `Mybatis<Store端口名>` 命名。`MybatisPersonalMemoryStore`（`"agent.memory"`）与 `MybatisMcpConnectionStore`（`"agent.mcp"`）均委托 `OwnerLockApi` 获取账号咨询锁，删除 `identity_accounts` 跨模块 SQL；`MybatisTaskStore` 保留事务与围栏边界，配合 `AgentMapper.TASK` 从 `agent_workspace_checkpoints` 读取最新有效检查点的 `temporary_object_id`（已移除 `asset_ephemeral_objects` 跨模块 `JOIN`），并通过可选注入的 `ObjectProvider<AssetMaintenanceApi>` 批量调用 `filterStoredTemporaryIds` 精确判定 `sandbox.resumable`（缺省 Bean 时返回 `false`）。`TaskLifecycle` 接收状态、完成判定与 fencing 职责，`BudgetReservations` 接收模型/工具预留；SQL、锁顺序和事件共同提交保持。
@@ -130,9 +135,7 @@ Permission/HITL 把提案工具暂停到 ASK；提案保存来源完整原生正
 MCP使用2.0.4正式`McpAsyncClientWrapper/McpTool`及其0.17.2
 SDK；传输沿用Apache5安全连接策略，为实际socket固定已校验IP，保留Host/SNI/证书验证，拒绝私网、跨源、代理及重定向。原始响应每次最多512KiB、最终文字/目录64KiB、参数16KiB、网络绝对期限20秒；阻塞网络与鉴权/JDBC在有界虚拟线程/专用scheduler隔离。SDK和框架原始日志关闭，只记录产品安全状态。MCP证据进入冻结材料与S3，同一callId绑定规范输入，恢复重用原材料；不能混用旧SHA与新响应。
 
-个人记忆默认关闭，只保存用户主动确认的稳定事实和偏好。支持查看来源会话/时间、纠正、撤销和清空；CAS与操作UUID处理冲突和未知响应。服务端拒绝常见凭据与签名URL，撤销同时清除正文及旧操作回执中的正文。2.0.4已废弃旧
-`LongTermMemory`接口；实现使用原生Harness `MemoryGetTool`和只读虚拟`WorkspaceManager`
-，不打开宿主文件或SQLite。每次provider请求实时读取PG确认内容，临时注入而不写入框架checkpoint；纠正/撤销不会由旧框架记忆副本重新注入。已经生成的回答及用户自己写过的历史消息仍属于会话历史，删除记忆不会删除这些业务记录。
+个人偏好由用户任务原话和 AgentScope 工具回执写入，默认开启。程序在每次模型调用前按可信账号和目标范围临时装入有限的偏好条目。情景检索从 PostgreSQL 的会话、终态任务与交付构造结果。设置关闭后禁止模型写入、召回与情景检索。权限、来源、修订与事务围栏以服务端为准。详见[分层记忆设计](../../docs/designs/agent-layered-memory.md)。
 
 共享Web客户端提供桌面及移动视口的发送、排队、引导、停止、材料、审批及设置。原生桥复用同一认证fetch、流式Response和AbortSignal，生产开关仍关闭；本地Vite可用
 当前一级入口验证。Android debug构建与不同浏览器登录会话的共享快照不等于真机、物理输入法、原生软键盘或屏幕阅读器验收。
@@ -275,7 +278,7 @@ HTTP均使用同一固定IP、无代理/重定向、字节预算和实际派发�
 
 新增公开API为`GET /connection-profiles`、`GET/POST /connections`、`POST /connections/{id}/probe`、
 `DELETE /connections/{id}`、`GET/PUT /connections/{id}/grants`、`DELETE /connection-grants/{id}`；记忆使用
-`GET/POST/DELETE /memories`、`PATCH/DELETE /memories/{id}`与`GET/PUT /memory-settings`；收集授权使用
+`GET/DELETE /memories`、`PATCH/DELETE /memories/{id}`与`GET/PUT /memory-settings`；收集授权使用
 `GET/POST /conversations/{id}/capture-grants`和`DELETE /capture-grants/{id}`
 。JSON仍统一包裹ApiResponse，probe通过有界scheduler返回MVC异步结果，不在Servlet请求上执行Agent循环。
 
@@ -385,7 +388,7 @@ Web 保留标题搜索、最近活动排序及今天/昨天/过去 7 天/更早�
 
 预算耗尽留下的全 PENDING 断点以空输入交给框架继续权限流程；ASK 与外部执行分别核对。
 正式 2.0.4 的真实外部暂停为 ALLOWED 调用加 assistant 外部请求标记，必须匹配产品正式回执后续接；不能仅凭
-SUBMITTED 枚举名判断。孤立 ALLOWED、矛盾混合阶段或未知结果拒绝自动重放。用户确认的合法个人记忆按完整产品规模读取，撤销在下次模型请求生效。
+SUBMITTED 枚举名判断。孤立 ALLOWED、矛盾混合阶段或未知结果拒绝自动重放。适用的个人偏好按模型请求预算读取，撤销在下次模型请求生效。
 
 MCP 初始化只握手。显式目录发现最多20页（空页同样计数）、20工具、所有页累计64KiB，整体15秒，另保留单响应512KiB限制；
 循环cursor、超量和超时失败。目录变更通知不触发 SDK 隐式目录预取，query/perform 不额外全量 listTools。

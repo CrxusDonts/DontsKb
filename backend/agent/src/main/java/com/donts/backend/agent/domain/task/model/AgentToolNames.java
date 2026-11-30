@@ -111,6 +111,22 @@ public final class AgentToolNames {
   /** 按服务端签发的可见短引用统一只读打开材料、文档、收集、产物、提案或任务。 */
   public static final String OPEN_REFERENCE = "open_reference";
 
+  /** 从本轮用户原话观察稳定偏好。 */
+  public static final String MEMORY_SAVE = "memory_save";
+
+  /** 用本轮用户原话修正指定版本的偏好。 */
+  public static final String MEMORY_CORRECT = "memory_correct";
+
+  /** 按本轮用户明确要求撤回指定版本的偏好。 */
+  public static final String MEMORY_FORGET = "memory_forget";
+
+  /** 有界检索其他会话的已结束任务。 */
+  public static final String RECALL_EPISODES = "recall_episodes";
+
+  /** 新任务成组冻结的分层记忆工具。 */
+  public static final Set<String> MEMORY_NAMES =
+      Set.of(MEMORY_SAVE, MEMORY_CORRECT, MEMORY_FORGET, RECALL_EPISODES);
+
   /** 框架在远端文件系统上注册的七个工具。 */
   public static final Set<String> SANDBOX_FILESYSTEM_NAMES =
       Set.of(READ_FILE, WRITE_FILE, EDIT_FILE, GREP_FILES, GLOB_FILES, LIST_FILES, EXECUTE);

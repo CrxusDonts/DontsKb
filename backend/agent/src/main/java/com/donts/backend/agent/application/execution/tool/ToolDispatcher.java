@@ -238,11 +238,7 @@ public class ToolDispatcher {
     // 4. 在预算预留和执行之前落库 RUNNING 轨迹，并按 Schema 一次性解码强类型参数。
     Instant startedAt = clock.instant();
     String itemId = deterministicItemId(lease, normalizedCallId);
-    Object cleanedArgs = TraceText.clean(safeArgs);
-    TraceInput historyInput =
-        new TraceInput(
-            TraceText.scrub(JsonUtils.toJson(cleanedArgs)),
-            ToolTracePreview.inputPreview(toolName, cleanedArgs));
+    TraceInput historyInput = traceInput(handler, safeArgs);
     recordRunning(lease, itemId, normalizedCallId, toolName, historyInput, startedAt);
 
     Object decoded;
@@ -299,6 +295,13 @@ public class ToolDispatcher {
     recordTerminal(
         lease, itemId, normalizedCallId, toolName, historyInput, startedAt, finalOutcome);
     return finalOutcome;
+  }
+
+  private static TraceInput traceInput(ToolHandler<?, ?> handler, Map<String, Object> arguments) {
+    Object cleaned = handler.traceArguments() ? TraceText.clean(arguments) : Map.of();
+    return new TraceInput(
+        TraceText.scrub(JsonUtils.toJson(cleaned)),
+        ToolTracePreview.inputPreview(handler.name(), cleaned));
   }
 
   private Optional<ToolOutcome<?>> checkApprovalReplay(RunLease lease, String callId) {

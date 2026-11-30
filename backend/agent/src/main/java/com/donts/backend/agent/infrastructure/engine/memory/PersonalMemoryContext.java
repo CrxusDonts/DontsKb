@@ -1,6 +1,7 @@
 package com.donts.backend.agent.infrastructure.engine.memory;
 
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
+import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.agent.infrastructure.engine.prompt.PromptContextData;
 import io.agentscope.core.agent.RuntimeContext;
@@ -24,13 +25,17 @@ public class PersonalMemoryContext {
   /**
    * 从执行租约传入的可信账号标识。
    */
-  private final String owner;
+  private final RunLease lease;
+
+  /** 同会话冻结的上轮目标，仅用于作用域读取。 */
+  private final String previousGoal;
 
   public List<Msg> messages(List<Msg> messages) {
-    try (PersonalMemoryWorkspace workspace = new PersonalMemoryWorkspace(memories, owner)) {
+    try (PersonalMemoryWorkspace workspace =
+        new PersonalMemoryWorkspace(memories, lease, previousGoal)) {
       MemoryGetTool memoryTool = new MemoryGetTool(workspace);
-      RuntimeContext runtimeContext = RuntimeContext.builder().userId(owner).build();
-      // 记忆大小在保存时校验；这里读取全部内容，避免截断多行记忆。
+      RuntimeContext runtimeContext = RuntimeContext.builder().userId(lease.ownerId()).build();
+      // 持久层按租约与预算选择完整条目，原生工具读取该投影。
       String memory = memoryTool.memoryGet(runtimeContext, "MEMORY.md", 1, Integer.MAX_VALUE);
       if (memory.startsWith("Error:") || memory.isBlank()) {
         return messages;

@@ -5,6 +5,7 @@ import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.skill.dto.FrozenSkill;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.tavily.dto.TavilyOperation;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.AgentToolCatalog;
 import io.agentscope.core.tool.Toolkit;
 import java.util.*;
@@ -16,6 +17,7 @@ public final class PromptFixtures {
   public static CapabilitySnapshot snapshot(
       Set<String> kinds, boolean sandbox, boolean skills, boolean external) {
     Set<String> names = new HashSet<>(AgentToolCatalog.ALL_NAMES);
+    names.removeAll(AgentToolNames.MEMORY_NAMES);
     if (kinds.isEmpty()) {
       names.removeAll(
           Set.of(

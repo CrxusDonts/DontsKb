@@ -42,32 +42,13 @@ public class PersonalMemoryController {
     return ApiResponse.success(personalMemories);
   }
 
-  @PostMapping("/memories")
-  public ApiResponse<PersonalMemory> create(@RequestBody MemoryMutation request) {
-    SessionReference session = identity.capture();
-    PersonalMemory memory =
-        memories.save(
-            session.ownerId(),
-            request.operationId(),
-            null,
-            0,
-            request.content(),
-            request.sourceConversationId());
-    return ApiResponse.success(memory);
-  }
-
   @PatchMapping("/memories/{id}")
   public ApiResponse<PersonalMemory> correct(
       @PathVariable String id, @RequestBody MemoryMutation request) {
     SessionReference session = identity.capture();
     PersonalMemory memory =
-        memories.save(
-            session.ownerId(),
-            request.operationId(),
-            id,
-            revision(request),
-            request.content(),
-            null);
+        memories.correct(
+            session.ownerId(), request.operationId(), id, revision(request), request.content());
     return ApiResponse.success(memory);
   }
 
