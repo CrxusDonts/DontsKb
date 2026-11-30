@@ -68,6 +68,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
   final Map<String, GlobalKey> _taskKeys = <String, GlobalKey>{};
   bool _pinnedToBottom = true;
   bool _showJumpToBottom = false;
+  bool _jumpVisibilityScheduled = false;
   int _lastContentDigest = 0;
 
   @override
@@ -172,7 +173,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
     final metrics = notification.metrics;
     final distanceFromBottom = metrics.maxScrollExtent - metrics.pixels;
     final nearBottom = distanceFromBottom <= 48;
-    final showPill = distanceFromBottom > 140 && metrics.maxScrollExtent > 140;
+
     final userScrolledUp =
         (notification is UserScrollNotification &&
             notification.direction == ScrollDirection.forward) ||
@@ -184,11 +185,22 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
     } else if (userScrolledUp) {
       _pinnedToBottom = false;
     }
-    if (showPill != _showJumpToBottom) {
-      setState(() => _showJumpToBottom = showPill);
+    if (!_jumpVisibilityScheduled &&
+        _showJumpFor(metrics) != _showJumpToBottom) {
+      _jumpVisibilityScheduled = true;
+      // Scroll corrections can arrive during layout. Read the final metrics after the frame.
+      WidgetsBinding.instance.endOfFrame.then((_) {
+        _jumpVisibilityScheduled = false;
+        if (!mounted || !_scrollController.hasClients) return;
+        final show = _showJumpFor(_scrollController.position);
+        if (_showJumpToBottom != show) setState(() => _showJumpToBottom = show);
+      });
     }
     return false;
   }
+
+  static bool _showJumpFor(ScrollMetrics metrics) =>
+      metrics.extentAfter > 140 && metrics.maxScrollExtent > 140;
 
   @override
   Widget build(BuildContext context) {
