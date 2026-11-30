@@ -128,7 +128,7 @@ class _AgentScreenState extends State<AgentScreen> {
           widget.submissionStore ??
           (widget.authenticatedScope == null
               ? null
-              : const KeychainAgentSubmissionStore()),
+              : const LocalAgentSubmissionStore()),
       goalOwner: widget.authenticatedScope == null
           ? null
           : () => widget.authenticatedScope?.call(),

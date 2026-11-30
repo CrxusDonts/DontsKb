@@ -1211,6 +1211,7 @@ void main() {
               api: api,
               authenticatedScope: () =>
                   session.reauthenticationRequired ? null : session.account?.id,
+              submissionStore: _TestSubmissionStore(),
               onOpenDocument: (_) {},
             ),
           ),
@@ -1264,6 +1265,7 @@ void main() {
             body: AgentScreen(
               api: api,
               authenticatedScope: () => account,
+              submissionStore: _TestSubmissionStore(),
               onOpenDocument: opened.add,
             ),
           ),

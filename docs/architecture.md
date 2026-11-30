@@ -47,7 +47,7 @@ flowchart LR
 
 ## Flutter Agent 状态归属
 
-`AgentConversationDraft` 按账号和会话暂存输入、选区和上下文。`AgentComposerSubmission` 协调发送前检查、草稿快照和被拒绝后的恢复。`AgentController` 管理已保存的待确认请求，核实并重试时沿用原请求和操作 ID。
+`AgentConversationDraft` 按账号和会话暂存输入、选区和上下文。`AgentComposerSubmission` 协调发送前检查、草稿快照和被拒绝后的恢复。`AgentController` 管理已保存的待确认请求，核实并重试时沿用原请求和操作 ID。Flutter 客户端将已点击发送、仍待回执的请求保存在应用私有数据目录，按服务地址、账号和会话隔离。收到服务端回执后移除对应请求。升级时首次建立旧记录索引，打开对应会话时先将请求写入私有目录，再清理已迁移的安全存储条目。
 
 Flutter 的「新对话」打开本地草稿。发送第一条消息时才创建服务端会话，切换到历史会话时保留未发送的草稿。手机上的 Agent 主页面和上下文面板共用独立的会话历史页，用户可以滚动、搜索或直接选中会话返回聊天。
 

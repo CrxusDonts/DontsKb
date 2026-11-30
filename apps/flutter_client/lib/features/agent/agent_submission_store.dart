@@ -1,7 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:path_provider/path_provider.dart';
+
+import 'legacy_agent_submissions.dart';
 
 abstract interface class AgentSubmissionStore {
   Future<void> write(
@@ -23,18 +27,62 @@ abstract interface class AgentSubmissionStore {
   );
 }
 
-class KeychainAgentSubmissionStore implements AgentSubmissionStore {
-  const KeychainAgentSubmissionStore();
+class LocalAgentSubmissionStore implements AgentSubmissionStore {
+  const LocalAgentSubmissionStore({
+    this.supportDirectory = getApplicationSupportDirectory,
+  });
 
-  static const _storage = FlutterSecureStorage(
-    mOptions: MacOsOptions(
-      accountName: 'com.ddonts.dontskb.flutter.agent-submissions',
-      usesDataProtectionKeychain: false,
-    ),
-  );
+  final Future<Directory> Function() supportDirectory;
+  static Future<void> _lastAccess = Future.value();
 
-  String _prefix(String origin, String owner, String conversation) =>
-      'agent-submission.v1:${sha256.convert(utf8.encode(jsonEncode([origin, owner, conversation])))}:';
+  // Dart file locks coordinate processes. Serialize callers in this isolate too.
+  Future<T> _access<T>(Future<T> Function(Directory) action) async {
+    final previous = _lastAccess;
+    final done = Completer<void>();
+    _lastAccess = done.future;
+    try {
+      await previous;
+      final base = await supportDirectory();
+      final root = await Directory('${base.path}/agent-outbox-v1')
+          .create(recursive: true);
+      final lock = await File('${root.path}/outbox.lock')
+          .open(mode: FileMode.append);
+      try {
+        await lock.lock(FileLock.blockingExclusive);
+        return await action(root);
+      } finally {
+        await lock.close();
+      }
+    } finally {
+      done.complete();
+    }
+  }
+
+  String _scope(String origin, String owner, String conversation) => sha256
+      .convert(utf8.encode(jsonEncode([origin, owner, conversation])))
+      .toString();
+
+  Future<void> _replace(File file, Object data) async {
+    final temp = File('${file.path}.tmp');
+    await temp.writeAsString(jsonEncode(data), flush: true);
+    await temp.rename(file.path);
+  }
+
+  Map<String, dynamic> _record(String id, Object? value) {
+    if (id.isEmpty ||
+        value is! Map<String, dynamic> ||
+        value['operationId'] != id ||
+        value['content'] is! String) {
+      throw const FormatException('待发送消息无效');
+    }
+    return value;
+  }
+
+  Future<Map<String, Map<String, dynamic>>> _read(File file) async {
+    if (!await file.exists()) return {};
+    final raw = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+    return raw.map((id, value) => MapEntry(id, _record(id, value)));
+  }
 
   @override
   Future<void> write(
@@ -42,41 +90,76 @@ class KeychainAgentSubmissionStore implements AgentSubmissionStore {
     String owner,
     String conversation,
     Map<String, dynamic> body,
-  ) => _storage.write(
-    key: '${_prefix(origin, owner, conversation)}${body['operationId']}',
-    value: jsonEncode(body),
-  );
+  ) => _access((root) async {
+    final file = File(
+      '${root.path}/${_scope(origin, owner, conversation)}.json',
+    );
+    final records = await _read(file);
+    final id = body['operationId'] as String;
+    records[id] = _record(id, body);
+    await _replace(file, records);
+  });
 
   @override
   Future<List<Map<String, dynamic>>> list(
     String origin,
     String owner,
     String conversation,
-  ) async {
-    final prefix = _prefix(origin, owner, conversation);
-    final entries = (await _storage.readAll()).entries.where(
-      (entry) => entry.key.startsWith(prefix),
+  ) => _access((root) async {
+    final scope = _scope(origin, owner, conversation);
+    final file = File('${root.path}/$scope.json');
+    final records = await _read(file);
+    await _importLegacy(
+      File('${root.path}/legacy-keys.json'),
+      scope,
+      file,
+      records,
     );
-    final result = <Map<String, dynamic>>[];
-    for (final entry in entries) {
-      try {
-        final value = jsonDecode(entry.value);
-        if (value is! Map ||
-            value['operationId'] is! String ||
-            value['content'] is! String) {
-          throw const FormatException('待发送消息无效');
-        }
-        result.add(Map<String, dynamic>.from(value));
-      } catch (_) {
-        throw const FormatException('待发送消息无法读取');
-      }
-    }
-    result.sort(
+    return records.values.toList()..sort(
       (a, b) => '${a['_localCreatedAt'] ?? ''}'.compareTo(
         '${b['_localCreatedAt'] ?? ''}',
       ),
     );
-    return result;
+  });
+
+  Future<void> _importLegacy(
+    File index,
+    String scope,
+    File file,
+    Map<String, Map<String, dynamic>> records,
+  ) async {
+    // Discover old key names once per installation. Only read the active scope's payloads.
+    final List<String> keys;
+    if (await index.exists()) {
+      keys = List<String>.from(jsonDecode(await index.readAsString()) as List);
+    } else {
+      keys = await LegacyAgentSubmissions.keys();
+      await _replace(index, keys);
+    }
+    final prefix = '${LegacyAgentSubmissions.prefix}$scope:';
+    final matched = keys.where((key) => key.startsWith(prefix)).toSet();
+    if (matched.isEmpty) return;
+
+    final copied = <String>[];
+    for (final key in matched) {
+      final raw = await LegacyAgentSubmissions.read(key);
+      if (raw == null) continue;
+      final id = key.substring(prefix.length);
+      final record = _record(id, jsonDecode(raw));
+      final existing = records[id];
+      if (existing != null && jsonEncode(existing) != jsonEncode(record)) {
+        throw const FormatException('同一待发送操作的本地记录不一致');
+      }
+      records[id] = record;
+      copied.add(key);
+    }
+    if (copied.isNotEmpty) {
+      await _replace(file, records);
+      for (final key in copied) {
+        await LegacyAgentSubmissions.remove(key);
+      }
+    }
+    await _replace(index, keys.where((key) => !matched.contains(key)).toList());
   }
 
   @override
@@ -85,7 +168,16 @@ class KeychainAgentSubmissionStore implements AgentSubmissionStore {
     String owner,
     String conversation,
     String operationId,
-  ) => _storage.delete(
-    key: '${_prefix(origin, owner, conversation)}$operationId',
-  );
+  ) => _access((root) async {
+    final file = File(
+      '${root.path}/${_scope(origin, owner, conversation)}.json',
+    );
+    final records = await _read(file);
+    if (records.remove(operationId) == null) return;
+    if (records.isEmpty) {
+      await file.delete();
+    } else {
+      await _replace(file, records);
+    }
+  });
 }
