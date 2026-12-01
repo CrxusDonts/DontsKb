@@ -33,6 +33,7 @@ import com.donts.backend.knowledge.domain.content.editor.model.text.DocNode;
 import com.donts.backend.knowledge.domain.content.editor.model.text.ParagraphNode;
 import com.donts.backend.knowledge.domain.content.editor.model.text.TextNode;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -40,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.jsoup.Jsoup;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
@@ -477,6 +479,169 @@ class PublishingFlowTest {
   }
 
   @Test
+  void htmlWorksAreFrozenInPlaceWithoutGrantingOriginalDownloads() {
+    String source =
+        "<!doctype html><html lang='zh-CN'><head><style>svg{color:red}</style></head>"
+            + "<body><svg viewBox='0 0 40 20'><text>图 &amp; 线</text></svg>"
+            + "<button onclick='this.textContent=42'>切换</button>"
+            + "<script>const quoted = '\"</iframe><aside>still inside</aside>';</script></body>";
+    String assetId = setupHtmlEmbed(source, 2);
+    PublicationSnapshot preview = previewService.preparePost("owner", "post", 1, 1);
+    var projection = Jsoup.parse(preview.projection().html());
+    var frames = projection.select("figure > iframe");
+    assertThat(frames).hasSize(2);
+    for (var frame : frames) {
+      assertThat(frame.attr("sandbox")).isEqualTo("allow-scripts");
+      assertThat(frame.attr("referrerpolicy")).isEqualTo("no-referrer");
+      assertThat(frame.attr("title")).isEqualTo("交互图");
+      assertThat(frame.attr("height")).isEqualTo("680");
+      assertThat(frame.hasAttr("src")).isFalse();
+      var embedded = Jsoup.parse(frame.attr("srcdoc"));
+      assertThat(embedded.selectFirst("svg text").text()).isEqualTo("图 & 线");
+      assertThat(embedded.selectFirst("button").attr("onclick")).isEqualTo("this.textContent=42");
+      assertThat(embedded.selectFirst("script").data()).contains("</iframe><aside>");
+      assertThat(embedded.head().child(0).attr("content"))
+          .contains("default-src 'none'", "script-src 'unsafe-inline'", "form-action 'none'");
+    }
+    assertThat(projection.select("script, aside, a[download]")).isEmpty();
+    assertThat(projection.select("figcaption").eachText()).containsExactly("交互图", "交互图");
+    assertThat(preview.projection().html()).doesNotContain(assetId);
+    assertThat(preview.projection().warnings()).isEmpty();
+    assertThat(preview.resources().getFirst().key()).isNull();
+    verify(assets).read("owner", assetId);
+
+    PostMetadata metadata =
+        new PostMetadata("公开标题", "article", "", List.of(), false, null, List.of(assetId));
+    when(store.post("owner", "post"))
+        .thenReturn(
+            Optional.of(
+                new PostRecord("post", "owner", "site-id", "doc", 1, metadata, null, null, null)));
+    PublicationSnapshot withDownload = previewService.preparePost("owner", "post", 1, 1);
+    var downloadable = Jsoup.parse(withDownload.projection().html());
+    assertThat(downloadable.select("iframe")).hasSize(2);
+    assertThat(downloadable.selectFirst("a[download]").attr("href"))
+        .endsWith(withDownload.resources().getFirst().key());
+    when(store.preview("owner", withDownload.id())).thenReturn(Optional.of(withDownload));
+    when(store.consumePreview("owner", withDownload.id())).thenReturn(true);
+    publicationService.publish("owner", withDownload.id(), "11111111-1111-4111-8111-111111111111");
+    verify(store).saveVersion(withDownload, clock.instant());
+  }
+
+  @Test
+  void repeatedHtmlWorksExceedingTheProjectionBudgetFailBeforeReadingBytes() {
+    setupHtmlEmbed("x".repeat(3 * 1024 * 1024), 3);
+    assertCode(
+        ErrorCode.PAYLOAD_TOO_LARGE, () -> previewService.preparePost("owner", "post", 1, 1));
+    verify(assets, never()).read(any(), any());
+    verify(store, never()).savePreview(any());
+  }
+
+  @Test
+  void htmlProjectionBudgetIncludesAttributeEscaping() {
+    setupHtmlEmbed("<p>" + "&amp;".repeat(700000) + "</p>", 2);
+    assertCode(
+        ErrorCode.PAYLOAD_TOO_LARGE, () -> previewService.preparePost("owner", "post", 1, 1));
+    verify(store, never()).savePreview(any());
+  }
+
+  @Test
+  void mislabeledHtmlAssetsCannotBecomeEmbeddedDocuments() {
+    String assetId = setupHtmlEmbed("<b>private</b>", 1);
+    AssetView invalid =
+        AssetView.builder()
+            .id(assetId)
+            .fileName("graph.html")
+            .contentType("text/plain")
+            .size(14)
+            .build();
+    when(assets.requireOwned("owner", List.of(assetId))).thenReturn(Map.of(assetId, invalid));
+    assertCode(ErrorCode.INVALID_INPUT, () -> previewService.preparePost("owner", "post", 1, 1));
+    verify(assets, never()).read(any(), any());
+  }
+
+  @Test
+  void externalResourceWorksWarnTheAuthorBeforeOfflinePublication() {
+    setupHtmlEmbed("<script src='https://static.example/graph.js'></script>", 1, true);
+    var preview = previewService.preparePost("owner", "post", 1, 1);
+    assertThat(preview.projection().warnings()).containsExactly("html_external_resources_blocked");
+  }
+
+  @Test
+  void selfContainedWorksWithResourcePermissionPreserveEmbeddedStylesAndDocumentMode() {
+    String source =
+        "<html><head><meta http-equiv='Content-Security-Policy' content=\"script-src 'none'\"><link rel='stylesheet' href='data:text/css,svg%7Bcolor%3Ared%7D'>"
+            + "<style>svg{fill:url(#local)}</style></head><body><svg></svg></body></html>";
+    setupHtmlEmbed(source, 1, true);
+    var preview = previewService.preparePost("owner", "post", 1, 1);
+    var frame = Jsoup.parse(preview.projection().html()).selectFirst("iframe");
+    assertThat(frame.attr("srcdoc")).doesNotContainIgnoringCase("<!doctype");
+    assertThat(
+            Jsoup.parse(frame.attr("srcdoc"))
+                .select("meta[http-equiv=Content-Security-Policy]")
+                .eachAttr("content"))
+        .contains("script-src 'none'");
+    assertThat(Jsoup.parse(frame.attr("srcdoc")).selectFirst("link[rel=stylesheet]").attr("href"))
+        .startsWith("data:text/css");
+    assertThat(preview.projection().warnings()).isEmpty();
+  }
+
+  private String setupHtmlEmbed(String source, int copies) {
+    return setupHtmlEmbed(source, copies, false);
+  }
+
+  private String setupHtmlEmbed(String source, int copies, boolean externalResources) {
+    setup();
+    String assetId = "33333333-3333-4333-8333-333333333333";
+    byte[] bytes = source.getBytes(StandardCharsets.UTF_8);
+    var blocks = new java.util.ArrayList<EditorNode>();
+    for (int i = 0; i < copies; i++) {
+      var attrs =
+          Map.<String, Object>of(
+              "blockId",
+              "graph-" + i,
+              "assetId",
+              assetId,
+              "filename",
+              "graph.html",
+              "mimeType",
+              "text/html",
+              "size",
+              (long) bytes.length,
+              "title",
+              "交互图",
+              "caption",
+              "说明",
+              "height",
+              680,
+              "externalResources",
+              externalResources);
+      blocks.add(TiptapNodes.node("htmlEmbed", attrs, null, null, null));
+    }
+    var content = new DocumentContent(4, new DocNode(blocks));
+    var snapshot =
+        DocumentSnapshot.builder()
+            .id("doc")
+            .title("私人")
+            .content(content)
+            .revision(1)
+            .updatedAt(clock.instant())
+            .tags(List.of())
+            .build();
+    when(knowledge.readSnapshot("owner", "doc")).thenReturn(snapshot);
+    AssetView asset =
+        AssetView.builder()
+            .id(assetId)
+            .fileName("graph.html")
+            .contentType("text/html")
+            .size(bytes.length)
+            .build();
+    when(provider.getIfAvailable()).thenReturn(assets);
+    when(assets.requireOwned("owner", List.of(assetId))).thenReturn(Map.of(assetId, asset));
+    when(assets.read("owner", assetId)).thenReturn(new AssetDownload(asset, bytes));
+    return assetId;
+  }
+
+  @Test
   void sitePreviewIsExplicitAndExpiredPreviewOrUnownedResourcesCannotBeCommitted() {
     setup();
     when(store.nextVersion("owner", "site-id")).thenReturn(1L);
@@ -651,7 +816,7 @@ class PublishingFlowTest {
             DocumentContent.class);
 
     ContentProjection projection =
-        new BlogRenderer().render(content, "/media/", List.of(), List.of(), "test");
+        new BlogRenderer().render(content, "/media/", List.of(), List.of(), "test", Map.of());
 
     assertThat(projection.html())
         .contains(
@@ -689,7 +854,7 @@ class PublishingFlowTest {
             null);
     DocumentContent content = new DocumentContent(4, new DocNode(List.of(heading)));
     ContentProjection projection =
-        new BlogRenderer().render(content, "/media/", List.of(), List.of(), "test");
+        new BlogRenderer().render(content, "/media/", List.of(), List.of(), "test", Map.of());
 
     assertThat(projection.html()).contains("<h1", "默认一级标题", "</h1>");
     assertThat(projection.headings()).hasSize(1);
@@ -747,7 +912,7 @@ class PublishingFlowTest {
 
     assertThat(renderer.internalTargets(content)).containsExactly(publishedId, privateId);
     ContentProjection projection =
-        renderer.render(content, "/media/", List.of(), List.of(target), "test");
+        renderer.render(content, "/media/", List.of(), List.of(target), "test", Map.of());
 
     assertThat(projection.html())
         .contains(

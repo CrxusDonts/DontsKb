@@ -20,9 +20,11 @@ public enum ProjectionWarning {
    */
   RESOURCE_NOT_PUBLIC("resource_not_public", "未公开资源降级为文本"),
   /**
-   * 内嵌 HTML 作品仅提供安全下载链接，不在公开页直接渲染。
+   * 历史投影使用的下载提示，保留已冻结快照的告警语义。
    */
-  HTML_DOWNLOAD_ONLY("html_download_only", "HTML作品仅开放下载");
+  HTML_DOWNLOAD_ONLY("html_download_only", "HTML作品仅开放下载"),
+  /** 离线公开作品引用了原文中允许加载的外部资源。 */
+  HTML_EXTERNAL_RESOURCES_BLOCKED("html_external_resources_blocked", "HTML作品的外部资源不会加载");
 
   /**
    * 协议与快照中序列化的稳定小写编码。

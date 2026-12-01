@@ -48,6 +48,7 @@ public interface PublishingRepository {
 
   boolean publicPageExists(String siteKey, String slug);
 
+  /** 摘要分页保留计算阅读时间和封面所需的数据，省略投影 HTML。详情由 publicPost 读取。 */
   Page<Published> publicPosts(
       String siteKey, String query, String tag, boolean chronological, int page, int pageSize);
 

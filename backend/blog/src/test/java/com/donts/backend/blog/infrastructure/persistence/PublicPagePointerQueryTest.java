@@ -3,6 +3,7 @@ package com.donts.backend.blog.infrastructure.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.HashMap;
+import java.util.Map;
 import org.apache.ibatis.session.Configuration;
 import org.junit.jupiter.api.Test;
 
@@ -31,5 +32,17 @@ class PublicPagePointerQueryTest {
     assertThat(site)
         .contains("s.current_version_id")
         .doesNotContain("publishing_posts", "snapshot");
+  }
+
+  @Test
+  void paginatedSummariesOmitRenderedBodiesBeforeTransferWhileDetailsKeepTheFullSnapshot() {
+    var configuration = new Configuration();
+    configuration.addMapper(PublishingMapper.class);
+    String mapper = PublishingMapper.class.getName() + ".";
+    var listing = configuration.getMappedStatement(mapper + "publicPosts");
+    String listSql = listing.getBoundSql(Map.of("chronological", true)).getSql();
+    assertThat(listSql).contains("{projection,html}").doesNotContain("SELECT v.snapshot::text");
+    var detail = configuration.getMappedStatement(mapper + "publicPost");
+    assertThat(detail.getBoundSql(Map.of()).getSql()).contains("SELECT v.snapshot::text");
   }
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { expect as baseExpect, chromium } from '@playwright/test';
+import { expect as baseExpect, chromium, webkit } from '@playwright/test';
 
 // Called only by scripts/test_blog.py against its fresh account and dedicated middleware.
 // No dotenv, trace, HAR, stored credentials, real model or production resources.
@@ -83,6 +83,49 @@ async function upload(bytes, fileName, contentType) {
   assert.ok(response.ok || response.status === 412, 'Fixture upload failed');
   return call('POST', `/api/v1/assets/uploads/${ticket.asset.id}/complete`, undefined, token, 201);
 }
+const workTitle = '正文交互图';
+async function inspectInlineWork(host) {
+  const selector = 'figure > iframe[title="' + workTitle + '"]';
+  const frame = host.locator(selector);
+  await expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
+  await expect(frame).toHaveAttribute('referrerpolicy', 'no-referrer');
+  const bounds = await frame.boundingBox();
+  assert.ok(bounds && bounds.width > 250 && bounds.height === 520, 'Authored frame height is visible');
+  const fixedFrame = host.locator('figure > iframe[title="定高对齐图"]');
+  const layout = await fixedFrame.evaluate(element => {
+    const figure = element.parentElement.getBoundingClientRect();
+    const diagram = element.getBoundingClientRect();
+    const prose = element.parentElement.parentElement.getBoundingClientRect();
+    return {
+      height: figure.height,
+      childHeight: diagram.height,
+      width: figure.width / prose.width,
+      rightOffset: Math.abs(figure.right - prose.right),
+    };
+  });
+  assert.equal(layout.height, 400);
+  assert.ok(layout.childHeight > 250 && layout.childHeight < layout.height);
+  assert.ok(Math.abs(layout.width - 0.7) < 0.005 && layout.rightOffset < 1, 'Fixed work fits its aligned wrapper');
+  const work = host.frameLocator(selector);
+  const svg = work.locator('svg');
+  await expect(svg).toBeVisible();
+  assert.equal(await svg.getAttribute('viewBox'), '0 0 920 512');
+  assert.equal(await svg.locator('rect').evaluate(rect => getComputedStyle(rect).fill), 'rgb(22, 61, 90)');
+  await work.getByRole('button', { name: '切换图例' }).click();
+  await expect(svg.locator('text')).toHaveText('已切换 & 已保存');
+  const environment = await svg.evaluate(() => ({
+    origin: self.origin,
+    blockedImage: document.querySelector('#external').naturalWidth === 0,
+    parentReadable: (() => {
+      try {
+        return !!parent.document;
+      } catch {
+        return false;
+      }
+    })(),
+  }));
+  assert.deepEqual(environment, { origin: 'null', blockedImage: true, parentReadable: false });
+}
 async function screenshot(name, target = reader, prepare = true) {
   // Enter lazy reading sections before a full-page capture; finish transient reveal animations.
   if (prepare)
@@ -144,6 +187,15 @@ try {
     'base64',
   );
   const image = await upload(png, 'blog-test.png', 'image/png');
+  const workBytes = Buffer.from(`<!doctype html><html lang="zh-CN"><head>
+    <style>svg{width:100%;max-height:400px}</style>
+    <link rel="stylesheet" href="data:text/css,rect%7Bfill%3Argb(22%2C61%2C90)%7D"></head><body>
+    <button>切换图例</button>
+    <svg viewBox="0 0 920 512"><rect width="100%" height="100%"/><text x="40" y="100">初始图例</text></svg>
+    <script>document.querySelector('button').addEventListener('click', () => {
+      document.querySelector('text').textContent = '已切换 & 已保存';
+    });</script><img id="external" src="${origin}/blog-assets/apple-touch-icon.png" hidden></body></html>`);
+  const workAsset = await upload(workBytes, 'diagram.html', 'text/html');
   const hidden = await upload(Buffer.from('PRIVATE-ATTACHMENT-NEEDLE'), 'private.txt', 'text/plain');
   const download = await upload(Buffer.from('PUBLIC-DOWNLOAD-NEEDLE'), 'manual.txt', 'text/plain');
   const siteKey = 'static-' + randomUUID().slice(0, 8);
@@ -196,6 +248,15 @@ try {
   assert.equal((await fetch(origin + '/blog')).status, 404);
   assert.equal((await fetch(origin + '/blog-preview/')).status, 200);
   checks.push('confirmed site is immediately available as complete HTML directly from Java');
+  const workAttributes = {
+    assetId: workAsset.id,
+    filename: 'diagram.html',
+    mimeType: 'text/html',
+    size: workBytes.length,
+    title: workTitle,
+    height: 520,
+    externalResources: true,
+  };
   const content = {
     schemaVersion: 4,
     editor: {
@@ -230,6 +291,26 @@ try {
             alignment: 'center',
           },
         },
+        {
+          type: 'htmlEmbed',
+          attrs: {
+            blockId: randomUUID(),
+            ...workAttributes,
+            caption: '图中的图例可以切换',
+          },
+        },
+        {
+          type: 'htmlEmbed',
+          attrs: {
+            ...workAttributes,
+            blockId: randomUUID(),
+            title: '定高对齐图',
+            caption: '固定高度包含这行说明',
+            blockHeight: 400,
+            widthPercent: 70,
+            alignment: 'right',
+          },
+        },
         ...Array.from({ length: 55 }, (_, i) => paragraph(`长文第 ${i + 1} 段：公开快照与静态页面保持一致。`)),
       ],
     },
@@ -254,6 +335,7 @@ try {
     sourceRevision: doc.revision,
   });
   assert.equal((await fetch(origin + base + '/static-article')).status, 404);
+  assert.ok(preview.preview.projection.warnings.includes('html_external_resources_blocked'));
   const previewImage = preview.preview.resources.find(value => ['image', 'cover'].includes(value.role));
   assert.ok(previewImage?.key);
   await call(
@@ -279,6 +361,10 @@ try {
   const frame = page.frameLocator('iframe[title="博客发布预览"]');
   await expect(frame.getByText('StaticBlogNeedle 完整正文 <script>普通文字</script>', { exact: true })).toBeVisible();
   await expect(frame.locator('.mermaid-figure img')).toBeVisible();
+  await inspectInlineWork(frame);
+  await expect(
+    wizard.getByText('部分 HTML 作品引用了外部资源。请将所需脚本、样式或图片嵌入作品后再发布。'),
+  ).toBeVisible();
   await expect(wizard.getByRole('button', { name: '确认发布这个版本', exact: true })).toBeEnabled();
   const child = await (await iframe.elementHandle()).contentFrame();
   await child.evaluate(() => {
@@ -331,6 +417,24 @@ try {
     assert.ok(response.headers.get('content-type')?.includes(path.endsWith('.css') ? 'text/css' : 'javascript'));
   }
   const publicPost = await call('GET', `/api/v1/public/blog/${siteKey}/posts/static-article`, undefined, null);
+  assert.ok(!html.includes(workAsset.id));
+  assert.ok(publicPost.downloads.every(file => file.filename !== 'diagram.html'));
+  await reader.goto(origin + base + '/static-article');
+  await inspectInlineWork(reader);
+  const webkitReader = await webkit.launch();
+  try {
+    const mobile = await webkitReader.newPage({ viewport: { width: 390, height: 844 } });
+    await mobile.goto(origin + base + '/static-article');
+    await inspectInlineWork(mobile);
+    await mobile.locator('figure > iframe[title="' + workTitle + '"]').screenshot({
+      path: join(evidence, 'article-inline-work-webkit.png'),
+    });
+  } finally {
+    await webkitReader.close();
+  }
+  checks.push(
+    'HTML/SVG work renders and responds in the article and isolated preview without a public file grant; Chromium and mobile-width WebKit',
+  );
   const publicImage = publicPost.summary.cover;
   assert.equal((await fetch(origin + publicImage)).status, 200);
   assert.equal((await fetch(origin + publicPost.downloads[0].url)).status, 200);

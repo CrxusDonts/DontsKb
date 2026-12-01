@@ -1,6 +1,7 @@
 package com.donts.backend.blog.application;
 
 import com.donts.backend.blog.application.dto.*;
+import com.donts.backend.blog.application.render.BlogHtmlEmbed;
 import com.donts.backend.blog.application.render.BlogRenderer;
 import com.donts.backend.blog.domain.model.*;
 import com.donts.backend.blog.domain.repository.PublishingRepository;
@@ -63,8 +64,10 @@ public class PreviewService {
     DocumentContent content = source.content();
     String prefix = PublicationMedia.mediaPrefix(site.draft().siteKey(), id);
     List<PostRecord> publishedTargets = store.publishedTargets(owner, targets);
+    Map<String, BlogHtmlEmbed> inlineHtml = this.media.inlineHtml(owner, content, media);
     ContentProjection projection =
-        renderer.render(content, prefix, media, publishedTargets, site.draft().siteKey());
+        renderer.render(
+            content, prefix, media, publishedTargets, site.draft().siteKey(), inlineHtml);
     PublicationSnapshot.PublicationSnapshotBuilder builder =
         PublicationSnapshot.builder()
             .id(id)
@@ -101,8 +104,10 @@ public class PreviewService {
     String prefix = PublicationMedia.mediaPrefix(site.draft().siteKey(), id);
     List<String> targets = renderer.internalTargets(site.draft().about());
     List<PostRecord> publishedTargets = store.publishedTargets(owner, targets);
+    Map<String, BlogHtmlEmbed> inlineHtml = this.media.inlineHtml(owner, content, media);
     ContentProjection projection =
-        renderer.render(content, prefix, media, publishedTargets, site.draft().siteKey());
+        renderer.render(
+            content, prefix, media, publishedTargets, site.draft().siteKey(), inlineHtml);
     PublicationSnapshot.PublicationSnapshotBuilder builder =
         PublicationSnapshot.builder()
             .id(id)

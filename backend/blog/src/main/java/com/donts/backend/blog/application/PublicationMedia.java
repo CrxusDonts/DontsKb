@@ -4,11 +4,14 @@ import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetApi.AssetDownload;
 import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.blog.application.dto.*;
+import com.donts.backend.blog.application.render.BlogHtmlEmbed;
 import com.donts.backend.blog.domain.model.*;
 import com.donts.backend.blog.domain.repository.PublishingRepository;
 import com.donts.backend.blog.domain.repository.PublishingRepository.Published;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
+import com.donts.backend.knowledge.domain.content.editor.model.EditorAssetReference;
+import com.donts.backend.knowledge.domain.content.editor.model.EditorAssetUsage;
 import com.donts.backend.knowledge.domain.content.editor.model.EditorMediaTypes;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import java.util.*;
@@ -51,13 +54,17 @@ public class PublicationMedia {
             .filter(resource -> resource.key() != null && resource.key().equals(publicKey))
             .findFirst()
             .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-    AssetDownload download = assetApi().read(snapshot.ownerId(), binding.assetId());
+    return new PublicMedia(binding, readBinding(snapshot.ownerId(), binding));
+  }
+
+  private byte[] readBinding(String owner, MediaBinding binding) {
+    AssetDownload download = assetApi().read(owner, binding.assetId());
     if (!binding.filename().equals(download.metadata().fileName())
         || !binding.mimeType().equals(download.metadata().contentType())
         || binding.size() != download.metadata().size()) {
       throw new BusinessException(ErrorCode.INTERNAL_ERROR);
     }
-    return new PublicMedia(binding, download.bytes());
+    return download.bytes();
   }
 
   public List<MediaBinding> manifest(
@@ -86,6 +93,39 @@ public class PublicationMedia {
           mediaBinding(metadata.get(entry.getKey()), entry.getValue(), cover, downloads, avatar));
     }
     return List.copyOf(bindings);
+  }
+
+  /** 只读取本次正文 HTML 块匹配且已校验归属的附件，复用重复出现的同一作品。 */
+  public Map<String, BlogHtmlEmbed> inlineHtml(
+      String owner, DocumentContent content, List<MediaBinding> resources) {
+    Map<String, MediaBinding> manifest = new HashMap<>();
+    for (MediaBinding binding : resources) {
+      manifest.put(binding.assetId(), binding);
+    }
+    Map<String, MediaBinding> works = new LinkedHashMap<>();
+    long total = 0;
+    for (EditorAssetReference reference : content.nativeAssetReferences()) {
+      if (reference.usage() != EditorAssetUsage.HTML_EMBED) {
+        continue;
+      }
+      MediaBinding binding = manifest.get(reference.assetId());
+      if (binding == null
+          || !EditorMediaTypes.HTML_MIME_TYPE.equals(binding.mimeType())
+          || !binding.filename().equals(reference.filename())
+          || binding.size() != reference.size()) {
+        throw new BusinessException(ErrorCode.INVALID_INPUT);
+      }
+      total += binding.size();
+      if (total > PublishingRules.MAX_EMBEDDED_PROJECTION_BYTES) {
+        throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
+      }
+      works.put(binding.assetId(), binding);
+    }
+    Map<String, BlogHtmlEmbed> documents = new HashMap<>();
+    for (MediaBinding work : works.values()) {
+      documents.put(work.assetId(), BlogHtmlEmbed.fromBytes(readBinding(owner, work)));
+    }
+    return Map.copyOf(documents);
   }
 
   private MediaBinding mediaBinding(

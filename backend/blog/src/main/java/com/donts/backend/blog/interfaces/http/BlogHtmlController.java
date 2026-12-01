@@ -208,7 +208,8 @@ public class BlogHtmlController {
     model.addAttribute("blogAssets", assets);
     response.setHeader(
         "Content-Security-Policy",
-        "frame-ancestors " + String.join(" ", JsonUtils.fromJson(origins, String[].class)));
+        "frame-src 'none'; frame-ancestors "
+            + String.join(" ", JsonUtils.fromJson(origins, String[].class)));
     model.addAttribute("origins", origins);
     model.addAttribute("year", java.time.Year.now().getValue());
     return "blog/preview";

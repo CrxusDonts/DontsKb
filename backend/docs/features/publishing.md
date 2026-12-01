@@ -37,18 +37,20 @@
 匿名GET路径统一为`/api/v1/public/blog/{siteKey}`：
 
 - `/site`、`/posts`、`/posts/{slug}`、`/tags`、`/archive`、`/search`、`/feed`返回统一ApiResponse。列表采用PageResult
-  (items,total,page,pageSize)，page从1开始，每页1–100，筛选后在SQL分页。空搜索返回空页。
+  (items,total,page,pageSize)，page从1开始，每页1–100，筛选后在SQL分页。空搜索返回空页。列表及搜索读取摘要时，由数据库省略正文 HTML，详情返回完整投影。
 - `/feed.xml`返回RSS最新50篇；`/sitemap.xml`返回索引，`/sitemap/{page}.xml`每片100篇。XML由安全JDK
   DOM与Transformer构造，不加载外部实体或样式表。公开文章链接使用`/blog/{siteKey}/{slug}`，不同账号的相同slug不会冲突。
 - `/media/{versionId}/{key}`只接受当前公开版本的独立清单key，key与私人assetId不同。不提供私人资源ID直读、重定向、签名地址或公开桶。当前指针替换、文章撤回或站点关闭后，旧媒体路径404。
 
-正文图片、图表PNG预览、封面和头像按安全图片元数据白名单开放。普通附件、HTML作品和图表源文件必须在metadata.downloadAssetIds中明确选择才开放下载；未选择资源仍被版本FK保留，但没有公开key。HTML作品不会作为iframe或原始HTML插入博客；投影保留标题、说明及经明确选择的下载入口。预览会显示resource_not_public、html_download_only等固定告警，不能把投影当作所有资源都已对外开放。
+正文图片、图表 PNG 预览、封面和头像按安全图片元数据白名单开放。每个 `htmlEmbed` 在正文原位置显示作品、标题和说明。预览和公开页使用同一份 `iframe srcdoc`，沿用作品高度，支持内联 SVG、CSS、JavaScript 和用户交互。普通附件、HTML 原文件和图表源文件的独立下载入口仍由 `metadata.downloadAssetIds` 控制。
+
+公开作品采用独立沙箱来源，只启用 `allow-scripts` 并使用 `no-referrer`。子文档策略允许内联脚本、样式和内嵌媒体。父页策略限制框架导航，作品在隔离来源下离线运行。若作品开启 `externalResources` 且静态声明了外部脚本、样式、图片等资源，预览会显示 `html_external_resources_blocked` 提示，作者可在源码中内嵌所需资源后重新预览。旧快照仍可带有 `html_download_only` 提示。
 
 媒体清单的 `downloadAllowed` 表示显式下载授权，`download` 只表示 HTTP
 是否强制附件下载。同一资源同时作为安全图片和附件时，图片可以内联展示，明确选择后也保留下载入口；公开图片本身不自动增加附件下载入口。
 `MediaBinding` 封装两种用途的判断，并拒绝无公开键却声明下载授权、强制下载却未授权的矛盾状态。
 
-每份预览最多100个唯一资源，包含正文引用、封面/头像和下载集合。元数据一次listOwned归属查询，缺失或他人资源统一404；普通无资源发布不要求启用附件模块。发布确认不读取S3。只有已完成清单授权的媒体请求才调用AssetApi.read，仍验证不可变字节及快照元数据。安全图片可以inline；其他内容始终attachment/application/octet-stream，并设置nosniff和no-store。原始二进制及XML是业务JSON包装的明确例外。
+每份预览最多 100 个唯一资源，包含正文引用、封面、头像和下载集合。服务通过 `AssetApi.requireOwned` 一次核实归属，缺失或他人资源统一返回 404。准备预览时按 HTML 块声明核对文件名、类型和大小，再以当前账号读取不可变字节。重复作品只读一次。含 HTML 作品的正文投影上限是 8 MiB UTF-8，重复图按出现次数计入，超过上限返回 413。发布确认直接冻结预览。后续独立媒体请求仍按清单检查，并通过 `AssetApi.read` 验证相应资源。安全图片可以inline；其他内容始终attachment/application/octet-stream，并设置nosniff和no-store。原始二进制及XML是业务JSON包装的明确例外。
 
 ## 内容投影与存储
 
@@ -75,7 +77,7 @@ UPDATE，使发布资料、确认、关闭与撤回串行化；不自写分布�
 
 Java 基于已确认的公开快照和存储的正文 HTML 渲染页面、分页、RSS 与 sitemap，发布和撤回无需启动外部构建器。Caddy 将公开路径转发 Java，并移除应用凭据。预览父页面来源由 Java 配置。
 
-公开HTML使用已有Redis/Redisson的独立缓存，全应用最多20页LRU、10分钟TTL，单页UTF-8最大1MiB。命中直接返回完整HTML，不查数据库、不执行模板；未命中才进入原MVC查询、渲染并写回缓存。
+公开HTML使用已有Redis/Redisson的独立缓存，全应用最多20页LRU、10分钟TTL，单页UTF-8最大1MiB。超过缓存上限的文章正常完整返回，由 Java 在请求时渲染。命中直接返回完整HTML，不查数据库、不执行模板；未命中才进入原MVC查询、渲染并写回缓存。
 
 发布、更新、文章撤回和站点撤回在事务提交后统一清空这20页缓存，回滚不清理。缓存使用本地标记隔离清理前的在途响应，没有额外数据库或Redis版本查询。当前按单Java实例运行，没有新增跨实例失效协议。预览、搜索、JSON/XML、错误、非GET及携带Authorization/Cookie的直接请求不缓存；HTML继续no-store。
 

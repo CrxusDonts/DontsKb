@@ -23,6 +23,9 @@ public final class PublishingRules {
    */
   public static final String PUBLIC_BLOG_API_PREFIX = PublicBlogPaths.PUBLIC_BLOG_API_PREFIX;
 
+  /** 原生发布预览与公开快照共用的正文 HTML UTF-8 字节预算。 */
+  public static final int MAX_EMBEDDED_PROJECTION_BYTES = 8 * 1024 * 1024;
+
   public static String text(String value, int max, boolean empty) {
     if (value == null
         || value.length() > max

@@ -44,7 +44,7 @@ import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 
 /**
- * 只用JDK DOM构造受控HTML，不解析输入HTML/XML，不读取HTML作品字节或外部实体。
+ * 用 JDK DOM 构造公开正文；已隔离的 HTML 作品只写入沙箱框架的属性。
  */
 @Component
 public class BlogRenderer {
@@ -120,7 +120,7 @@ public class BlogRenderer {
     if (attrs.get(TiptapAttributes.WIDTH_PERCENT) != null) {
       style.append("width:").append(attrs.get(TiptapAttributes.WIDTH_PERCENT)).append("%;");
     }
-    if (attrs.get(TiptapAttributes.BLOCK_HEIGHT) != null) {
+    if (type != EditorNodeType.HTML_EMBED && attrs.get(TiptapAttributes.BLOCK_HEIGHT) != null) {
       style
           .append("max-height:")
           .append(attrs.get(TiptapAttributes.BLOCK_HEIGHT))
@@ -239,7 +239,8 @@ public class BlogRenderer {
       String mediaPrefix,
       List<MediaBinding> resources,
       List<PostRecord> targets,
-      String siteKey) {
+      String siteKey,
+      Map<String, BlogHtmlEmbed> inlineHtml) {
     try {
       Document document = document();
       Element root = document.createElement("article");
@@ -256,9 +257,20 @@ public class BlogRenderer {
       }
       Context context =
           new Context(
-              document, mediaPrefix, media, links, new ArrayList<>(), new LinkedHashSet<>());
+              document,
+              mediaPrefix,
+              media,
+              links,
+              inlineHtml,
+              new ArrayList<>(),
+              new LinkedHashSet<>());
       nativeNode(content.editor(), root, context);
       String html = serialize(document, true);
+      if (!inlineHtml.isEmpty()
+          && html.getBytes(StandardCharsets.UTF_8).length
+              > PublishingRules.MAX_EMBEDDED_PROJECTION_BYTES) {
+        throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
+      }
       List<String> warningCodes =
           context.warnings().stream().map(ProjectionWarning::getCode).toList();
       return new ContentProjection(html, content.plainText(), context.headings(), warningCodes);
@@ -525,17 +537,23 @@ public class BlogRenderer {
           figure,
           context);
     } else if (node instanceof HtmlEmbedNode embed) {
+      String id = embed.attributes().assetId().value();
+      BlogHtmlEmbed work = context.inlineHtml().get(id);
+      if (work == null) {
+        throw new BusinessException(ErrorCode.INVALID_INPUT);
+      }
+      work.append(figure, embed.attributes());
+      if (embed.attributes().externalResources().value() && work.requiresNetwork()) {
+        context.warnings().add(ProjectionWarning.HTML_EXTERNAL_RESOURCES_BLOCKED);
+      }
       element(context, "figcaption", figure).setTextContent(embed.attributes().title().value());
       String caption = embed.attributes().caption().value();
       if (caption != null) {
         element(context, "p", figure).setTextContent(caption);
       }
-      download(
-          embed.attributes().assetId().value(),
-          embed.attributes().filename().value(),
-          figure,
-          context);
-      context.warnings().add(ProjectionWarning.HTML_DOWNLOAD_ONLY);
+      if (context.media().get(id).canDownload()) {
+        download(id, embed.attributes().filename().value(), figure, context);
+      }
     } else if (node instanceof AttachmentNode attachment) {
       download(
           attachment.attributes().assetId().value(),
@@ -578,6 +596,7 @@ public class BlogRenderer {
    * @param prefix   已验证资源路由前缀
    * @param media    显式资源清单
    * @param links    已公开来源的映射
+   * @param inlineHtml 已隔离的 HTML 文档，键为当前正文资源 ID
    * @param headings 目录
    * @param warnings 转换警告编码
    */
@@ -586,6 +605,7 @@ public class BlogRenderer {
       String prefix,
       Map<String, MediaBinding> media,
       Map<String, String> links,
+      Map<String, BlogHtmlEmbed> inlineHtml,
       List<Heading> headings,
       Set<ProjectionWarning> warnings) {}
 }

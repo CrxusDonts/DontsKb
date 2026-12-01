@@ -3962,7 +3962,7 @@ export interface components {
             html: string;
             text: string;
             headings: components["schemas"]["PublishingHeading"][];
-            warnings: ("private_link_as_text" | "resource_not_public" | "html_download_only")[];
+            warnings: ("private_link_as_text" | "resource_not_public" | "html_download_only" | "html_external_resources_blocked")[];
         };
         PublishingMediaBinding: {
             key?: string | null;
@@ -8501,6 +8501,15 @@ export interface operations {
                     "application/json": components["schemas"]["PublishingError"];
                 };
             };
+            /** @description 含 HTML 作品的正文投影超过 8 MiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishingError"];
+                };
+            };
             /** @description 附件能力暂不可用 */
             503: {
                 headers: {
@@ -8874,6 +8883,15 @@ export interface operations {
             };
             /** @description 修订/幂等输入冲突、预览过期或已消费 */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishingError"];
+                };
+            };
+            /** @description 含 HTML 作品的正文投影超过 8 MiB */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

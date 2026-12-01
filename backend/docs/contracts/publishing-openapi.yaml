@@ -404,6 +404,16 @@
               }
             }
           },
+          "413": {
+            "description": "含 HTML 作品的正文投影超过 8 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
           "503": {
             "description": "附件能力暂不可用",
             "content": {
@@ -878,6 +888,16 @@
           },
           "409": {
             "description": "修订/幂等输入冲突、预览过期或已消费",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishingError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "含 HTML 作品的正文投影超过 8 MiB",
             "content": {
               "application/json": {
                 "schema": {
@@ -3089,7 +3109,8 @@
               "enum": [
                 "private_link_as_text",
                 "resource_not_public",
-                "html_download_only"
+                "html_download_only",
+                "html_external_resources_blocked"
               ]
             }
           }

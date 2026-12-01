@@ -60,6 +60,6 @@ class BlogPublicRoutesTest {
         .isInstanceOf(IllegalArgumentException.class);
     assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
     assertThat(response.getHeader("Content-Security-Policy"))
-        .contains("frame-ancestors https://app.example");
+        .contains("frame-ancestors https://app.example", "frame-src 'none'");
   }
 }

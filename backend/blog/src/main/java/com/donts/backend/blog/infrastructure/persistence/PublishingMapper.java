@@ -203,7 +203,8 @@ public interface PublishingMapper {
   long publicCount(@Param("site") String site, @Param("q") String q, @Param("tag") String tag);
 
   @Select(
-      "<script>SELECT v.snapshot::text,v.published_at,p.published_at AS first_published_at "
+      "<script>SELECT jsonb_set(v.snapshot,'{projection,html}',to_jsonb(''::text))::text AS snapshot,"
+          + "v.published_at,p.published_at AS first_published_at "
           + PUBLIC_FILTER
           + " ORDER BY <if test='!chronological'>CAST(v.snapshot->'metadata'->>'pinned' AS boolean)"
           + " DESC,</if> p.published_at DESC,p.id DESC LIMIT #{limit} OFFSET #{offset}</script>")
