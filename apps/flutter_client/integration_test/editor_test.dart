@@ -59,15 +59,15 @@ void main() {
       expect(condition(), isTrue);
     }
 
-    bool canZoom() => find
-        .byWidgetPredicate(
-          (widget) =>
-              widget is IconButton &&
-              widget.tooltip == '放大' &&
-              widget.onPressed != null,
-        )
-        .evaluate()
-        .isNotEmpty;
+    final enabledZoom = find.byWidgetPredicate(
+      (widget) =>
+          widget is Semantics &&
+          widget.properties.button == true &&
+          widget.properties.label == '放大' &&
+          widget.properties.enabled == true,
+      description: '可用的放大按钮',
+    );
+    bool canZoom() => enabledZoom.evaluate().isNotEmpty;
 
     try {
       await show(source, const ValueKey('offline-svg'));

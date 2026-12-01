@@ -9,7 +9,7 @@ import { CaptureInlineTitleField } from '../../../../src/features/captures/detai
 import { captureApiMock, captureDetailFixture, captureFixture } from './capture-fixture';
 
 it('renders link readable markdown reader, inline auto-save title, tags, AI card and flomo entries CRUD', async () => {
-  const initialDetail = captureDetailFixture({
+  let detail = captureDetailFixture({
     id: 'cap-1',
     title: null,
     displayTitle: '默认网页标题',
@@ -18,6 +18,7 @@ it('renders link readable markdown reader, inline auto-save title, tags, AI card
       { name: '手打标签', origin: 'user' },
       { name: 'AI归类', origin: 'ai' },
     ],
+    entryCount: 1,
     entries: [
       {
         id: 'entry-1',
@@ -28,47 +29,54 @@ it('renders link readable markdown reader, inline auto-save title, tags, AI card
     ],
   });
 
+  function saveEdit(fields: Partial<typeof detail>) {
+    detail = { ...detail, ...fields, revision: detail.revision + 1 };
+    return detail;
+  }
+
   const api = captureApiMock({
-    get: vi.fn(async () => initialDetail),
-    patch: vi.fn(async (_id, input) => ({
-      ...initialDetail,
-      title: input.title ?? initialDetail.title,
-      revision: 3,
-    })),
-    addTag: vi.fn(async (_id, name) => ({
-      ...initialDetail,
-      tags: [...initialDetail.tags, { name, origin: 'user' as const }],
-    })),
-    removeTag: vi.fn(async (_id, name) => ({
-      ...initialDetail,
-      tags: initialDetail.tags.filter(t => t.name !== name),
-    })),
-    addEntry: vi.fn(async (_id, body) => ({
-      ...initialDetail,
-      entries: [
-        ...initialDetail.entries,
-        { id: 'entry-2', body, createdAt: '2026-09-13T02:00:00Z', updatedAt: '2026-09-13T02:00:00Z' },
-      ],
-    })),
-    updateEntry: vi.fn(async (_id, entryId, body) => ({
-      ...initialDetail,
-      entries: initialDetail.entries.map(e => (e.id === entryId ? { ...e, body } : e)),
-    })),
-    deleteEntry: vi.fn(async (_id, entryId) => ({
-      ...initialDetail,
-      entries: initialDetail.entries.filter(e => e.id !== entryId),
-    })),
-    reEnrich: vi.fn(async () => ({
-      ...initialDetail,
-      enrichment: {
-        status: 'ready' as const,
-        summary: '更新后的 AI 摘要',
-        imageCaption: null,
-        modelName: 'gpt-v2',
-        errorCode: null,
-        enrichedAt: '2026-09-13T03:00:00Z',
-      },
-    })),
+    get: vi.fn(async () => {
+      if (detail.enrichment?.status === 'pending') {
+        detail = {
+          ...detail,
+          enrichment: {
+            ...detail.enrichment,
+            status: 'ready',
+            summary: '更新后的 AI 摘要',
+            modelName: 'gpt-v2',
+            enrichedAt: '2026-09-13T03:00:00Z',
+          },
+        };
+      }
+      return detail;
+    }),
+    patch: vi.fn(async (_id, input) =>
+      saveEdit({ title: input.title ?? null, displayTitle: input.title ?? '默认网页标题' }),
+    ),
+    addTag: vi.fn(async (_id, name) => saveEdit({ tags: [...detail.tags, { name, origin: 'user' }] })),
+    removeTag: vi.fn(async (_id, name) => saveEdit({ tags: detail.tags.filter(tag => tag.name !== name) })),
+    addEntry: vi.fn(async (_id, body) =>
+      saveEdit({
+        entries: [
+          ...detail.entries,
+          { id: 'entry-2', body, createdAt: '2026-09-13T02:00:00Z', updatedAt: '2026-09-13T02:00:00Z' },
+        ],
+        entryCount: detail.entries.length + 1,
+      }),
+    ),
+    updateEntry: vi.fn(async (_id, entryId, body) =>
+      saveEdit({
+        entries: detail.entries.map(entry => (entry.id === entryId ? { ...entry, body } : entry)),
+      }),
+    ),
+    deleteEntry: vi.fn(async (_id, entryId) => {
+      const entries = detail.entries.filter(entry => entry.id !== entryId);
+      return saveEdit({ entries, entryCount: entries.length });
+    }),
+    reEnrich: vi.fn(async () => {
+      detail = { ...detail, enrichment: { ...detail.enrichment!, status: 'pending' } };
+      return detail;
+    }),
   });
 
   const onAskAgent = vi.fn();
@@ -106,7 +114,11 @@ it('renders link readable markdown reader, inline auto-save title, tags, AI card
   // 重新 AI 理解
   fireEvent.click(screen.getByRole('button', { name: '重新生成 AI 摘要' }));
   await waitFor(() => expect(api.reEnrich).toHaveBeenCalledWith('cap-1'));
-  expect(await screen.findByText('更新后的 AI 摘要')).toBeVisible();
+  expect(await screen.findByText('正在分析内容并生成摘要与标签…')).toBeVisible();
+  expect(await screen.findByText('更新后的 AI 摘要', {}, { timeout: 4000 })).toBeVisible();
+  expect(titleInput).toHaveValue('我的自定义标题');
+  expect(screen.getByRole('button', { name: '删除标签 系统设计' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: '删除标签 AI归类' })).toBeNull();
 
   // flomo 追记：IME 与 Shift+Enter 不发送，Enter 直接发送
   const entryComposer = screen.getByRole('textbox', { name: '添加追记' });
