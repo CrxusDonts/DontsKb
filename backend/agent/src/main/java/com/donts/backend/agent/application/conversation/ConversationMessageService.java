@@ -16,6 +16,7 @@ import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialView;
+import com.donts.backend.agent.application.memory.port.MemoryReviewSubmissions;
 import com.donts.backend.agent.application.sandbox.SandboxAdmissions;
 import com.donts.backend.agent.application.sandbox.WorkspaceOutputs;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
@@ -93,6 +94,9 @@ public class ConversationMessageService {
 
   /** 将显式动作及常规消息直接转换为已校验的提交计划。 */
   private final ConversationMessageRouter router;
+
+  /** 仅在真实用户消息与独立任务关联完成后登记偏好回顾。 */
+  private final MemoryReviewSubmissions reviews;
 
   /** 合并本实例同时收到的同一消息重试；数据库会话锁校验跨实例最终写入。 */
   private final ConcurrentHashMap<MessageOperation, PendingMessage> operations =
@@ -281,6 +285,9 @@ public class ConversationMessageService {
     ConversationMessageView user =
         appendUserMessage(
             owner, req, req.action(), req.targetTaskId(), expectedRevision, task.id());
+    if (resolution == PostMessageResolution.TASK_STEERED) {
+      reviews.enqueue(owner, user.id());
+    }
     long sequence = conversations.currentSequence(owner, req.conversationId());
     return new MessageAcceptedView(resolution.getCode(), user, null, task, sequence);
   }
@@ -313,6 +320,7 @@ public class ConversationMessageService {
             .initialDeliveries(DocumentDraftRequest.deliveries(req.documentDraft(), 1))
             .build();
     TaskView created = tasks.enqueue(enqueue);
+    reviews.enqueue(session.ownerId(), user.id());
     referenceService.recordAll(
         session.ownerId(), req.conversationId(), prepared.referencesToIndex());
     ConversationMessageView linked = user.toBuilder().linkedTaskId(created.id()).build();

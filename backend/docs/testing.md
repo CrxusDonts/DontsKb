@@ -214,6 +214,8 @@ python3 scripts/test_agent.py --client-root /absolute/path/to/DontsKb --scenario
 
 用 `python3 scripts/test_agent.py --scenario memory --skip-browser` 验证聊天内形成偏好、跨会话使用、更正、忘记及关闭后的行为。脚本启动真实 Java 和专用 PostgreSQL、Redis、对象存储，模型采用合成传输。规则见[分层记忆](../../docs/designs/agent-layered-memory.md)。
 
+用 `python3 scripts/test_agent.py --scenario memory-consolidation --skip-browser` 验证后台归并。脚本从聊天入口提交合成用户消息，在模型处理期间暂停返回，通过设置 API 观察归并前后的变化。场景覆盖独立任务中的同义偏好、更正和忘记、来源隔离、前后台去重、在途结果遇到撤销或关闭，以及重启后的去重。脚本在本次隔离库中构造过期观察和存量重复条目，验证无新消息时的物理清理，以及去重后仍能看到用户手改的原条目。
+
 `python3 scripts/test_agent.py --scenario conversation --skip-browser` 运行统一审批流程和会话 HTTP 回归，覆盖普通回答、自然进度追问、并发重放、同时查询和开工、执行器承接首轮计划、文件交付及选择文章旧版本。自由文本通过脚本模型返回结构化结果，断言使用实际消息、任务、材料及交付记录。省略 `--skip-browser` 会继续用 Chromium 从输入框发送追问，并检查刷新后仍能看到独立答复。
 
 模型按请求工具名识别统一入口，依次调用 `search_knowledge`、`prepare_document_create`，确认恢复后检查正式回执再返回文本。

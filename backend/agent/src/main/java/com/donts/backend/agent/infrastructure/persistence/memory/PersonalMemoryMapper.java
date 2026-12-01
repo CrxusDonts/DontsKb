@@ -24,12 +24,12 @@ public interface PersonalMemoryMapper {
   PersonalMemory get(String owner, String id);
 
   @Update(
-      "UPDATE agent_memories SET content=#{content},revision=revision+1,updated_at=clock_timestamp() WHERE owner_id=#{owner} AND id=#{id} AND revision=#{revision} AND revoked_at IS NULL")
+      "UPDATE agent_memories SET content=#{content},evidence_at=NULL,revision=revision+1,updated_at=clock_timestamp() WHERE owner_id=#{owner} AND id=#{id} AND revision=#{revision} AND revoked_at IS NULL")
   int update(String owner, String id, long revision, String content);
 
   @Update(
-      "UPDATE agent_memories SET content='',preference_topic=NULL,scope=NULL,source_task_id=NULL,revoked_at=clock_timestamp(),revision=revision+1,updated_at=clock_timestamp() WHERE owner_id=#{owner} AND id=#{id} AND revision=#{revision} AND revoked_at IS NULL")
-  int revoke(String owner, String id, long revision);
+      "UPDATE agent_memories SET content='',evidence_at=#{evidenceAt},preference_topic=NULL,scope=NULL,source_task_id=NULL,revoked_at=clock_timestamp(),revision=revision+1,updated_at=clock_timestamp() WHERE owner_id=#{owner} AND id=#{id} AND revision=#{revision} AND revoked_at IS NULL")
+  int revoke(String owner, String id, long revision, Instant evidenceAt);
 
   @Select(
       "SELECT result::text FROM agent_memory_operations WHERE owner_id=#{owner} AND operation_id=#{operation} AND fingerprint=#{fingerprint}")
@@ -62,11 +62,14 @@ public interface PersonalMemoryMapper {
       """
       SELECT message.id,message.content, message.created_at,
              (t.parent_task_id IS NULL AND t.rework_of_task_id IS NULL) AS independent,
-             CASE WHEN message.action='resume' AND message.content='继续执行' THEN t.goal END AS resumed_goal
+             CASE WHEN message.action='resume' AND message.content='继续执行' THEN t.goal END AS resumed_goal,
+             t.owner_id,t.conversation_id,t.id AS task_id,
+             (message.request_fingerprint IS NOT NULL AND NOT EXISTS (
+               SELECT 1 FROM agent_schedule_occurrences o WHERE o.task_id=t.id)) AS user_authored
       FROM agent_tasks t
       JOIN agent_runs r ON r.task_id=t.id
       LEFT JOIN LATERAL (
-        SELECT m.id,m.content,m.created_at,m.action
+        SELECT m.id,m.content,m.created_at,m.action,m.request_fingerprint
         FROM agent_conversation_messages m
         WHERE m.owner_id=t.owner_id AND m.conversation_id=t.conversation_id
           AND m.role='user' AND m.kind='user_input'
@@ -100,32 +103,52 @@ public interface PersonalMemoryMapper {
 
   @Select(
       """
-      SELECT updated_at FROM agent_memories
+      SELECT max(coalesce(evidence_at,updated_at)) FROM agent_memories
       WHERE owner_id=#{owner} AND preference_key=#{key}
-      ORDER BY updated_at DESC LIMIT 1
       """)
   Instant lastPreferenceChange(String owner, String key);
+
+  @Select(
+      "SELECT coalesce(evidence_at,updated_at) FROM agent_memories WHERE owner_id=#{owner} AND id=#{id}")
+  Instant evidenceAt(String owner, String id);
+
+  @Select(
+      """
+      SELECT EXISTS(SELECT 1 FROM agent_memories WHERE owner_id=#{owner} AND revoked_at IS NULL
+        AND scope IS NOT DISTINCT FROM CAST(#{scope} AS varchar)
+        AND rtrim(btrim(content),'。！!；;.')=#{quote})
+      """)
+  boolean hasSameQuote(String owner, String scope, String quote);
+
+  @Delete(
+      "DELETE FROM agent_preference_observations WHERE owner_id=#{owner} AND preference_key=#{key} AND task_id=#{task}")
+  void clearTaskEvidence(String owner, String key, String task);
 
   @Select("SELECT preference_topic FROM agent_memories WHERE owner_id=#{owner} AND id=#{id}")
   String preferenceTopic(String owner, String id);
 
   @Insert(
       """
-      INSERT INTO agent_memories(id,owner_id,content,source_conversation_id,source_task_id,preference_key,preference_topic,scope)
-      VALUES(#{id},#{lease.ownerId},#{content},#{lease.conversationId},#{lease.taskId},#{key},#{topic},#{scope})
+      INSERT INTO agent_memories(id,owner_id,content,source_conversation_id,source_task_id,preference_key,preference_topic,scope,evidence_at)
+      VALUES(#{id},#{source.ownerId},#{content},#{source.conversationId},#{source.taskId},#{key},#{topic},#{scope},#{source.createdAt})
       """)
   void insertPreference(
-      RunLease lease, String id, String content, String key, String topic, String scope);
+      MemoryEvidenceSource source,
+      String id,
+      String content,
+      String key,
+      String topic,
+      String scope);
 
   @Update(
       """
       UPDATE agent_memories
-      SET content=#{content},source_conversation_id=#{lease.conversationId},source_task_id=#{lease.taskId},
+      SET content=#{content},evidence_at=#{source.createdAt},source_conversation_id=#{source.conversationId},source_task_id=#{source.taskId},
           preference_key=#{key},preference_topic=#{topic},scope=#{scope},revision=revision+1,updated_at=clock_timestamp()
-      WHERE owner_id=#{lease.ownerId} AND id=#{id} AND revision=#{revision} AND revoked_at IS NULL
+      WHERE owner_id=#{source.ownerId} AND id=#{id} AND revision=#{revision} AND revoked_at IS NULL
       """)
   int updatePreference(
-      RunLease lease,
+      MemoryEvidenceSource source,
       String id,
       long revision,
       String content,
@@ -138,11 +161,12 @@ public interface PersonalMemoryMapper {
   MemoryEvidenceWatermark evidenceWatermark(String owner);
 
   @Update(
-      "UPDATE agent_memory_settings SET evidence_after=clock_timestamp(),evidence_message_id=#{message} WHERE owner_id=#{owner}")
-  void invalidateEvidence(String owner, String message);
+      "UPDATE agent_memory_settings SET evidence_after=coalesce(#{after},clock_timestamp()),evidence_message_id=#{message} WHERE owner_id=#{owner}")
+  void invalidateEvidence(String owner, String message, Instant after);
 
-  @Delete("DELETE FROM agent_preference_observations WHERE owner_id=#{owner}")
-  void clearEvidence(String owner);
+  @Delete(
+      "DELETE FROM agent_preference_observations WHERE owner_id=#{owner} AND observed_at <= coalesce(#{after},clock_timestamp())")
+  void clearEvidence(String owner, Instant after);
 
   @Delete(
       "DELETE FROM agent_preference_observations WHERE owner_id=#{owner} AND preference_key=#{key}")
@@ -160,17 +184,28 @@ public interface PersonalMemoryMapper {
 
   @Select(
       """
-      SELECT task_id,assertion_hash FROM agent_preference_observations
+      SELECT task_id,assertion_hash,observed_at FROM agent_preference_observations
       WHERE owner_id=#{owner} AND preference_key=#{key}
       """)
   PendingPreference pendingPreference(String owner, String key);
 
   @Insert(
       """
-      INSERT INTO agent_preference_observations(owner_id,preference_key,assertion_hash,task_id)
-      VALUES(#{lease.ownerId},#{key},#{assertion},#{lease.taskId})
+      INSERT INTO agent_preference_observations(owner_id,preference_key,assertion_hash,task_id,observed_at,
+          source_message_id,preference_topic,scope,quote_start,quote_length)
+      VALUES(#{source.ownerId},#{key},#{assertion},#{source.taskId},#{source.createdAt},
+          #{source.id},#{topic},#{scope},strpos(#{source.content},#{quote}),char_length(#{quote}))
       ON CONFLICT(owner_id,preference_key) DO UPDATE
-        SET assertion_hash=excluded.assertion_hash,task_id=excluded.task_id,observed_at=excluded.observed_at
+        SET assertion_hash=excluded.assertion_hash,task_id=excluded.task_id,observed_at=excluded.observed_at,
+            source_message_id=excluded.source_message_id,preference_topic=excluded.preference_topic,
+            scope=excluded.scope,quote_start=excluded.quote_start,quote_length=excluded.quote_length
+        WHERE excluded.observed_at >= agent_preference_observations.observed_at
       """)
-  void recordEvidence(RunLease lease, String key, String assertion);
+  void recordEvidence(
+      MemoryEvidenceSource source,
+      String key,
+      String assertion,
+      String topic,
+      String scope,
+      String quote);
 }

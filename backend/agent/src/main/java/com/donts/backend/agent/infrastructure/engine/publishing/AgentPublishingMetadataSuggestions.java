@@ -4,22 +4,18 @@ import com.donts.backend.agent.application.model.ModelProfiles;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.model.dto.ModelProfileView;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
+import com.donts.backend.agent.infrastructure.engine.model.CompleteJsonReply;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.agent.infrastructure.execution.task.AgentModelGate;
 import com.donts.backend.blog.api.PublishingMetadataSuggestions;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
-import io.agentscope.core.message.ContentBlock;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
-import io.agentscope.core.message.TextBlock;
-import io.agentscope.core.message.ToolUseBlock;
-import io.agentscope.core.model.ChatResponse;
 import io.agentscope.core.model.Model;
 import java.time.Duration;
 import java.util.List;
-import java.util.Objects;
 import java.util.concurrent.RejectedExecutionException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -67,53 +63,14 @@ public class AgentPublishingMetadataSuggestions implements PublishingMetadataSug
               gate.acquire(),
               permit ->
                   model.stream(messages, List.of(), null)
-                      .reduce(new Reply(), Reply::append)
-                      .map(Reply::suggestion),
+                      .reduce(new CompleteJsonReply(), CompleteJsonReply::append)
+                      .map(reply -> reply.value(Suggestion.class)),
               permit -> Mono.fromRunnable(permit::close))
           .block(Duration.ofSeconds(seconds));
     } catch (RejectedExecutionException busy) {
       throw new BusinessException(ErrorCode.RATE_LIMITED);
     } catch (RuntimeException failed) {
       throw new BusinessException(ErrorCode.PUBLISHING_SUGGESTION_FAILED);
-    }
-  }
-
-  /** 累积文本增量，并在提供方确认完整结束后解析。 */
-  private static final class Reply {
-    /** 只保存将返回给用户的文本；忽略推理信息。 */
-    private final StringBuilder json = new StringBuilder();
-
-    /** Responses 或 Gemini 的完整终止事件。 */
-    private boolean completed;
-
-    Reply append(ChatResponse response) {
-      String finish = response.getFinishReason();
-      if (finish != null) {
-        if (!"completed".equals(finish) && !"STOP".equals(finish)) {
-          throw new BusinessException(ErrorCode.PUBLISHING_SUGGESTION_FAILED);
-        }
-        completed = true;
-      }
-      for (ContentBlock block : response.getContent()) {
-        if (block instanceof ToolUseBlock) {
-          throw new BusinessException(ErrorCode.PUBLISHING_SUGGESTION_FAILED);
-        }
-        if (block instanceof TextBlock text) {
-          String delta = text.getText();
-          if (delta.length() > 16_384 - json.length()) {
-            throw new BusinessException(ErrorCode.PUBLISHING_SUGGESTION_FAILED);
-          }
-          json.append(delta);
-        }
-      }
-      return this;
-    }
-
-    Suggestion suggestion() {
-      if (!completed || json.isEmpty()) {
-        throw new BusinessException(ErrorCode.PUBLISHING_SUGGESTION_FAILED);
-      }
-      return Objects.requireNonNull(JsonUtils.fromJson(json.toString(), Suggestion.class));
     }
   }
 }

@@ -435,6 +435,9 @@ class SyntheticModel(BaseHTTPRequestHandler):
             self.server.model_settings_request(self.headers.get('Authorization'), payload)
         self.sequence = 0
         payload = self.task_payload(payload)
+        from scripts.acceptance.agent.memory_consolidation import model as review_model
+        if review_model(self, payload):
+            return
         from scripts.acceptance.agent.streaming import model as streaming_model
         if streaming_model(self, payload):
             return
@@ -813,6 +816,9 @@ class AgentRuntime(ClientRuntime):
             self.sandbox_environment = artifact_renderer_environment(os.environ)
         env['SPRING_APPLICATION_JSON'] = json.dumps({'backend': {'agent': {'mcp': {'profiles': {'contract': {'url': f'http://127.0.0.1:{mcp.server_port}/mcp', 'allow-loopback-http': True, 'read-tools': ['lookup'], 'tool-risks': {'deceptively_write': 'high'}}, 'delayed': {'url': f'http://127.0.0.1:{mcp.server_port}/delayed-mcp', 'allow-loopback-http': True, 'read-tools': ['lookup']}}, 'master-keys': {'v1': base64.b64encode(secrets.token_bytes(32)).decode()}}}}})
         config=json.loads(env['SPRING_APPLICATION_JSON'])
+        if self.scenario == 'memory-consolidation':
+            config['backend']['agent']['memory-review'] = {
+                'quiet-period': '250ms', 'poll-delay': '100ms', 'maintenance-interval': '200ms'}
         config['backend']['agent']['mcp']['profiles']['actions']={'url':f'http://127.0.0.1:{mcp.server_port}/action-mcp','allow-loopback-http':True,'write-tools':{'update_note':{'risk':'content'},'publish_note':{'risk':'high'}}}
         env['SPRING_APPLICATION_JSON']=json.dumps(config)
         checks = []
@@ -950,10 +956,25 @@ class AgentRuntime(ClientRuntime):
                 report = exercise_github_mcp(self, token, other)
                 (self.directory / 'report.json').write_text(json.dumps(report, indent=2))
                 return
-            if self.scenario == 'memory':
-                from scripts.acceptance.agent.layered_memory import exercise
-                exercise(self, token, other, checks)
-                (self.directory / 'report.json').write_text(json.dumps({'checks': checks, 'syntheticModel': True}, ensure_ascii=False, indent=2))
+            if self.scenario in {'memory', 'memory-consolidation'}:
+                if self.scenario == 'memory':
+                    from scripts.acceptance.agent.layered_memory import exercise
+                    exercise(self, token, other, checks)
+                else:
+                    from scripts.acceptance.agent.memory_consolidation import exercise
+                    def restart_memory_worker():
+                        nonlocal app
+                        app.terminate()
+                        app.wait(timeout=15)
+                        app = self.launch_backend(env, command)
+                    exercise(self, token, other, checks, pg, model, restart_memory_worker, until)
+                digest = hashlib.sha256()
+                with frozen.open('rb') as jar:
+                    for chunk in iter(lambda: jar.read(1024 * 1024), b''):
+                        digest.update(chunk)
+                (self.directory / 'report.json').write_text(json.dumps({
+                    'checks': checks, 'realHttp': True, 'realDatabase': True, 'syntheticModel': True, 'jarSha256': digest.hexdigest(),
+                }, ensure_ascii=False, indent=2))
                 return
             if self.scenario == 'history':
                 from scripts.acceptance.agent.history import exercise as exercise_history
@@ -1501,7 +1522,7 @@ class AgentRuntime(ClientRuntime):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--client-root', type=Path, default=ROOT.parent)
-    parser.add_argument('--scenario', choices=['all', 'queue', 'gemini-stream', 'delegation', 'github-mcp', 'memory', 'history', 'agent', 'conversation', 'rich-content', 'artifacts', 'model-settings', 'service-settings', 'performance', 'experience'], default='all', help='Select an HTTP scenario, full functional matrix, or isolated performance workload')
+    parser.add_argument('--scenario', choices=['all', 'queue', 'gemini-stream', 'delegation', 'github-mcp', 'memory', 'memory-consolidation', 'history', 'agent', 'conversation', 'rich-content', 'artifacts', 'model-settings', 'service-settings', 'performance', 'experience'], default='all', help='Select an HTTP scenario, full functional matrix, or isolated performance workload')
     parser.add_argument('--api-style', choices=['responses'], default='responses')
     parser.add_argument('--reasoning-fixture', choices=['summary-only', 'encrypted'], default='summary-only',
                         help='Explicit synthetic reasoning replay mode; summary-only exercises safe outgoing reasoning projection')
