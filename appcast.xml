@@ -5,15 +5,15 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <title>DontsKb macOS 更新</title>
     <link>https://github.com/CrxusDonts/DontsKb/releases</link>
     <item>
-      <title>DontsKb 0.2.25</title>
-      <link>https://github.com/CrxusDonts/DontsKb/releases/tag/flutter-macos-v0.2.25</link>
-      <sparkle:version>27</sparkle:version>
-      <sparkle:shortVersionString>0.2.25</sparkle:shortVersionString>
+      <title>DontsKb 0.2.26</title>
+      <link>https://github.com/CrxusDonts/DontsKb/releases/tag/flutter-macos-v0.2.26</link>
+      <sparkle:version>28</sparkle:version>
+      <sparkle:shortVersionString>0.2.26</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.4</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/CrxusDonts/DontsKb/releases/download/flutter-macos-v0.2.25/DontsKb-Flutter-0.2.25-macos.zip" length="36475396" type="application/octet-stream" sparkle:edSignature="Ykw+milxuGQqSVY9DSi0JFXvkafgIzmlOGcODQcgH4xcEwpPIjJ5EkJSDF1Donm/HXS07cjbnok7GGihk/1dBA=="></enclosure>
+      <enclosure url="https://github.com/CrxusDonts/DontsKb/releases/download/flutter-macos-v0.2.26/DontsKb-Flutter-0.2.26-macos.zip" length="36482183" type="application/octet-stream" sparkle:edSignature="G6fpZX/W6ffnxEnhw6gS0r0rZDwNsSYqCqJ41LLPNYdi/Aufq3jrp+SI43zSKYT7yCc+O+uVxC29NX6ocACgDg=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: ZDtZpF4fHe17jA5IOkhhF84ll2lrgcVoDGBhxcT7qt+M8ArbXlggZiv+lvnz/j8m14JO6NK3l8sL+jk3yMn5Ag==
+edSignature: GCLzrEM3Y3KHDz4YRjwjby+Wj6CI1ZsQh7mome4RqIQ78pBFXhyQsfRzSjx6UtDrLeJ7u/AhLinNM/bQXUYIAQ==
 length: 1159
 -->
