@@ -11,7 +11,7 @@ import org.springframework.stereotype.Repository;
 /** 在队列提交事务内复用前台写入的证据校验与权限判定。 */
 @Repository
 @RequiredArgsConstructor
-public class MybatisPreferenceReview implements PreferenceReviewStore {
+public class MybatisPreferenceReviewStore implements PreferenceReviewStore {
   /** 对比用的当前生效记忆及临时候选。 */
   private final PreferenceReviewMapper reviews;
 

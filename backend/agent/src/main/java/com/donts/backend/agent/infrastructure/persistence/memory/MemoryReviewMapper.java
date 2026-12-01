@@ -118,8 +118,12 @@ public interface MemoryReviewMapper {
   MemoryReviewBackfill backfill();
 
   @Select(
-      "SELECT id FROM identity_accounts WHERE id>#{afterOwner} AND created_at<=#{cutoff} ORDER BY"
-          + " id LIMIT 8")
+      """
+      SELECT DISTINCT owner_id FROM agent_conversations
+      WHERE owner_id>#{afterOwner} AND created_at<=#{cutoff}
+        AND updated_at>=CAST(#{cutoff} AS timestamptz)-interval '90 days'
+      ORDER BY owner_id LIMIT 8
+      """)
   List<String> nextOwners(MemoryReviewBackfill cursor);
 
   @Insert(
