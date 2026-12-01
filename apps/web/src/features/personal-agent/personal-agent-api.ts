@@ -65,6 +65,14 @@ export function createPersonalAgentApi(
         }),
       );
     },
+    async fork(id: string, body: BackendComponents['schemas']['AgentConversationForkRequest']) {
+      return backendData(
+        await client.POST('/api/v1/agent/conversations/{id}/forks', {
+          params: { path: { id } },
+          body,
+        }),
+      );
+    },
     async renameConversation(id: string, title: string) {
       return backendData(
         await client.PUT('/api/v1/agent/conversations/{id}/title', {

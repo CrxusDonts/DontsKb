@@ -152,7 +152,7 @@ class UnifiedAgentIT extends BackendTestSupport {
           } else {
             if (thinking) {
               try {
-                if (!streamingGate.await(10, TimeUnit.SECONDS))
+                if (!streamingGate.await(60, TimeUnit.SECONDS))
                   throw new IOException("SSE observer not ready");
               } catch (InterruptedException error) {
                 Thread.currentThread().interrupt();
@@ -711,6 +711,479 @@ class UnifiedAgentIT extends BackendTestSupport {
               assertThat(payload.path("input").toString() + payload.path("instructions").toString())
                   .contains("发起本次任务的设备时区为 Asia/Shanghai");
             });
+
+    // 从已经执行过工具的回答另开，原定时任务和调度执行记录仍只属于来源会话。
+    int modelCalls = requests.size();
+    var branch =
+        responseData(
+            request(
+                "POST",
+                path + "/forks",
+                token,
+                Map.of(
+                    "operationId",
+                    UUID.randomUUID(),
+                    "anchor",
+                    Map.of("kind", "task_answer", "id", creator, "goalRevision", 1))));
+    String branchPath = base + "/" + branch.get("id").asString();
+    var branchSnapshot = responseData(request("GET", branchPath + "/snapshot", token, null));
+    assertThat(branchSnapshot.path("messages").size()).isGreaterThanOrEqualTo(2);
+    assertThat(branchSnapshot.path("tasks").size()).isZero();
+    assertThat(responseData(request("GET", branchPath + "/schedules", token, null)).size())
+        .isZero();
+    assertThat(responseData(request("GET", path + "/schedules", token, null)).size()).isOne();
+    assertThat(requests).hasSize(modelCalls);
+  }
+
+  @Test
+  void forksVisibleTextAtEachAnchorAndContinuesWithoutReplayingSourceWork() throws Exception {
+    String token = login("alice");
+    String base = "/api/v1/agent/conversations";
+    String source =
+        responseData(request("POST", base, token, Map.of("operationId", UUID.randomUUID())))
+            .get("id")
+            .asString();
+    String path = base + "/" + source;
+    String goal = "分支验收的原始问题";
+    var accepted =
+        responseData(
+            request(
+                "POST",
+                path + "/messages",
+                token,
+                Map.of("operationId", UUID.randomUUID(), "content", goal)));
+    String task = accepted.get("task").get("id").asString();
+    await()
+        .atMost(Duration.ofSeconds(30))
+        .untilAsserted(
+            () -> {
+              var current =
+                  responseData(request("GET", path + "/snapshot", token, null)).get("tasks").get(0);
+              assertThat(current.get("status").asString()).isEqualTo("completed");
+            });
+    var snapshot = responseData(request("GET", path + "/snapshot", token, null));
+    var completed = snapshot.get("tasks").get(0);
+    String stream = completed.get("messageHistory").get("items").get(0).get("id").asString();
+    String answer = completed.get("answer").asString();
+    var later =
+        responseData(
+            request(
+                "POST",
+                path + "/messages",
+                token,
+                Map.of(
+                    "operationId",
+                    UUID.randomUUID(),
+                    "content",
+                    "分支后不应出现",
+                    "action",
+                    "status_query")));
+    String operation = UUID.randomUUID().toString();
+    var anchor = Map.of("kind", "task_answer", "id", task, "goalRevision", 1);
+    var input = Map.of("operationId", operation, "anchor", anchor);
+    var created = request("POST", path + "/forks", token, input);
+    assertThat(created.statusCode()).isEqualTo(201);
+    JsonNode branch = responseData(created);
+    String branchPath = base + "/" + branch.get("id").asString();
+    assertThat(branch.get("title").asString()).contains("分支");
+    assertThat(responseData(request("POST", path + "/forks", token, input)).get("id"))
+        .isEqualTo(branch.get("id"));
+    var frozen = responseData(request("GET", branchPath + "/snapshot", token, null));
+    assertThat(frozen.get("tasks").size()).isZero();
+    assertThat(frozen.get("references").size()).isZero();
+    var messages = frozen.get("messages").valueStream().toList();
+    assertThat(messages).extracting(m -> m.get("content").asString()).containsExactly(goal, answer);
+    assertThat(messages)
+        .extracting(m -> m.get("role").asString())
+        .containsExactly("user", "assistant");
+    assertThat(messages)
+        .allSatisfy(
+            m -> {
+              assertThat(m.get("kind").asString()).isEqualTo("fork_history");
+              assertThat(m.get("references").size()).isZero();
+              assertThat(m.path("linkedTaskId").isString()).isFalse();
+              assertThat(m.path("operationId").isString()).isFalse();
+            });
+    var goalAnchor = Map.of("kind", "task_goal", "id", task, "goalRevision", 1);
+    for (var test :
+        List.of(
+            Map.entry(goalAnchor, List.of(goal)),
+            Map.entry(
+                Map.of("kind", "message", "id", accepted.get("userMessage").get("id").asString()),
+                List.of(goal)),
+            Map.entry(Map.of("kind", "task_message", "id", stream), List.of(goal, answer)),
+            Map.entry(
+                Map.of("kind", "message", "id", later.get("userMessage").get("id").asString()),
+                List.of(goal, answer, "分支后不应出现")))) {
+      var other =
+          responseData(
+              request(
+                  "POST",
+                  path + "/forks",
+                  token,
+                  Map.of("operationId", UUID.randomUUID(), "anchor", test.getKey())));
+      var rows =
+          responseData(
+                  request(
+                      "GET", base + "/" + other.get("id").asString() + "/snapshot", token, null))
+              .get("messages")
+              .valueStream()
+              .toList();
+      assertThat(rows)
+          .extracting(m -> m.get("content").asString())
+          .containsExactlyElementsOf(test.getValue());
+    }
+    var nestedAnchor = Map.of("kind", "message", "id", messages.get(0).get("id").asString());
+    var nestedInput = Map.of("operationId", UUID.randomUUID(), "anchor", nestedAnchor);
+    var nested = responseData(request("POST", branchPath + "/forks", token, nestedInput));
+    var nestedRows =
+        responseData(
+                request("GET", base + "/" + nested.get("id").asString() + "/snapshot", token, null))
+            .get("messages");
+    assertThat(nestedRows.size()).isOne();
+    assertThat(nestedRows.get(0).get("content").asString()).isEqualTo(goal);
+    assertThat(request("POST", path + "/forks", token, nestedInput).statusCode()).isEqualTo(409);
+    assertThat(
+            request(
+                    "POST",
+                    path + "/forks",
+                    token,
+                    Map.of("operationId", UUID.randomUUID(), "anchor", nestedAnchor))
+                .statusCode())
+        .isEqualTo(404);
+    for (var invalid :
+        List.of(
+            Map.of("kind", "task_goal", "id", task),
+            Map.of("kind", "task_answer", "id", task, "goalRevision", 0),
+            Map.of("kind", "task_message", "id", stream, "goalRevision", 1),
+            Map.of("kind", "tool", "id", task))) {
+      assertThat(
+              request(
+                      "POST",
+                      path + "/forks",
+                      token,
+                      Map.of("operationId", UUID.randomUUID(), "anchor", invalid))
+                  .statusCode())
+          .isEqualTo(400);
+    }
+    assertThat(
+            request(
+                    "POST",
+                    path + "/forks",
+                    token,
+                    Map.of("operationId", "0-0-0-0-1", "anchor", anchor))
+                .statusCode())
+        .isEqualTo(400);
+    assertThat(
+            request(
+                    "POST",
+                    path + "/forks",
+                    token,
+                    Map.of(
+                        "operationId",
+                        UUID.randomUUID(),
+                        "anchor",
+                        Map.of("kind", "task_goal", "id", task, "goalRevision", 999)))
+                .statusCode())
+        .isEqualTo(404);
+    assertThat(responseData(request("GET", branchPath + "/schedules", token, null)).size())
+        .isZero();
+    assertThat(request("POST", path + "/forks", login("bob"), input).statusCode()).isEqualTo(404);
+    assertThat(
+            request(
+                    "POST",
+                    path + "/forks",
+                    token,
+                    Map.of("operationId", operation, "anchor", goalAnchor))
+                .statusCode())
+        .isEqualTo(409);
+    assertThat(request("POST", base, token, Map.of("operationId", operation)).statusCode())
+        .isEqualTo(409);
+    String followUp = "在分支里继续提问";
+    responseData(
+        request(
+            "POST",
+            branchPath + "/messages",
+            token,
+            Map.of("operationId", UUID.randomUUID(), "content", followUp)));
+    await()
+        .atMost(Duration.ofSeconds(30))
+        .untilAsserted(
+            () ->
+                assertThat(requests)
+                    .anySatisfy(
+                        payload -> {
+                          var inputMessages = payload.path("input");
+                          assertThat(inputMessages.toString()).doesNotContain("分支后不应出现");
+                          var dialogue = new java.util.ArrayList<String>();
+                          for (var item : inputMessages) {
+                            String role = item.path("role").asString();
+                            var content = item.path("content");
+                            if (content.isString()) {
+                              dialogue.add(role + "/" + content.asString());
+                            } else {
+                              for (var part : content) {
+                                dialogue.add(role + "/" + part.path("text").asString());
+                              }
+                            }
+                          }
+                          assertThat(dialogue)
+                              .containsSubsequence(
+                                  "user/" + goal, "assistant/" + answer, "user/" + followUp);
+                        }));
+    assertThat(responseData(request("GET", path + "/snapshot", token, null)).get("tasks").size())
+        .isOne();
+  }
+
+  @Test
+  void forkUsesGoalAndWithdrawalStateAtTheAnchorWhileAnotherTaskRuns() throws Exception {
+    String token = login("alice");
+    String base = "/api/v1/agent/conversations";
+    var source =
+        responseData(request("POST", base, token, Map.of("operationId", UUID.randomUUID())));
+    String path = base + "/" + source.get("id").asString();
+    String running = "流式思考验收：让另一项工作排队";
+    String initial = "稍后编辑的初稿";
+    String edited = "替换后的排队目标";
+    String checkpoint = "在修改前询问进度";
+    streamingGate = new CountDownLatch(1);
+    try {
+      var first =
+          responseData(
+              request(
+                  "POST",
+                  path + "/messages",
+                  token,
+                  Map.of("operationId", UUID.randomUUID(), "content", running)));
+      await()
+          .atMost(Duration.ofSeconds(60))
+          .until(
+              () ->
+                  requests.stream()
+                      .anyMatch(payload -> payload.path("input").toString().contains(running)));
+      var queued =
+          responseData(
+              request(
+                  "POST",
+                  path + "/messages",
+                  token,
+                  Map.of("operationId", UUID.randomUUID(), "content", initial)));
+      String task = queued.get("task").get("id").asString();
+      var before =
+          responseData(
+              request(
+                  "POST",
+                  path + "/messages",
+                  token,
+                  Map.of(
+                      "operationId",
+                      UUID.randomUUID(),
+                      "content",
+                      checkpoint,
+                      "action",
+                      "status_query")));
+      String taskPath = "/api/v1/agent/tasks/" + task;
+      assertThat(
+              request(
+                      "PATCH",
+                      taskPath,
+                      token,
+                      Map.of(
+                          "operationId",
+                          UUID.randomUUID(),
+                          "baseRevision",
+                          1,
+                          "instruction",
+                          edited))
+                  .statusCode())
+          .isEqualTo(200);
+      assertThat(
+              request(
+                      "POST",
+                      taskPath + "/queue-action",
+                      token,
+                      Map.of(
+                          "operationId",
+                          UUID.randomUUID(),
+                          "goalRevision",
+                          2,
+                          "action",
+                          "withdraw"))
+                  .statusCode())
+          .isEqualTo(200);
+      var after =
+          responseData(
+              request(
+                  "POST",
+                  path + "/messages",
+                  token,
+                  Map.of(
+                      "operationId",
+                      UUID.randomUUID(),
+                      "content",
+                      "撤回之后",
+                      "action",
+                      "status_query")));
+      var earlier =
+          forkContents(
+              token,
+              base,
+              path,
+              Map.of("kind", "message", "id", before.get("userMessage").get("id").asString()));
+      assertThat(earlier).containsExactly(running, initial, checkpoint);
+      var original =
+          forkContents(
+              token, base, path, Map.of("kind", "task_goal", "id", task, "goalRevision", 1));
+      assertThat(original).containsExactly(running, initial);
+      var revised =
+          forkContents(
+              token, base, path, Map.of("kind", "task_goal", "id", task, "goalRevision", 2));
+      assertThat(revised).containsExactly(running, edited);
+      var withdrawn =
+          forkContents(
+              token,
+              base,
+              path,
+              Map.of("kind", "message", "id", after.get("userMessage").get("id").asString()));
+      assertThat(withdrawn).doesNotContain(initial, edited).endsWith("撤回之后");
+      var resume =
+          responseData(
+              request(
+                  "POST",
+                  path + "/messages",
+                  token,
+                  Map.of(
+                      "operationId",
+                      UUID.randomUUID(),
+                      "action",
+                      "resume",
+                      "content",
+                      "继续当前工作",
+                      "targetTaskId",
+                      first.get("task").get("id").asString(),
+                      "expectedGoalRevision",
+                      1)));
+      assertThat(resume.get("userMessage").get("linkedTaskId").asString())
+          .isEqualTo(first.get("task").get("id").asString());
+      var hidden = Map.of("kind", "message", "id", resume.get("userMessage").get("id").asString());
+      assertThat(
+              request(
+                      "POST",
+                      path + "/forks",
+                      token,
+                      Map.of("operationId", UUID.randomUUID(), "anchor", hidden))
+                  .statusCode())
+          .isEqualTo(404);
+      // B 和独立消息先于 A 的回答提交，但在客户端排于 A 的整个任务条目之后。
+      var next =
+          responseData(
+              request(
+                  "POST",
+                  path + "/messages",
+                  token,
+                  Map.of("operationId", UUID.randomUUID(), "content", "排在 A 之后的任务 B")));
+      String firstTask = first.get("task").get("id").asString();
+      String nextTask = next.get("task").get("id").asString();
+      streamingGate.countDown();
+      await()
+          .atMost(Duration.ofSeconds(30))
+          .untilAsserted(
+              () -> {
+                var tasks =
+                    responseData(request("GET", path + "/snapshot", token, null)).get("tasks");
+                assertThat(tasks.valueStream().toList())
+                    .anySatisfy(
+                        t -> {
+                          assertThat(t.get("id").asString()).isEqualTo(nextTask);
+                          assertThat(t.get("status").asString()).isEqualTo("completed");
+                        });
+              });
+      var firstAnswer =
+          forkContents(
+              token, base, path, Map.of("kind", "task_answer", "id", firstTask, "goalRevision", 1));
+      assertThat(firstAnswer).containsExactly(running, "直接完成的回答");
+      var nextAnswer =
+          forkContents(
+              token, base, path, Map.of("kind", "task_answer", "id", nextTask, "goalRevision", 1));
+      assertThat(nextAnswer)
+          .startsWith(running, "直接完成的回答", checkpoint)
+          .endsWith("排在 A 之后的任务 B", "直接完成的回答");
+    } finally {
+      streamingGate.countDown();
+    }
+  }
+
+  @Test
+  void concurrentForkBeyondTheSnapshotMessageLimitFreezesAllEarlierTextOnlyOnce() throws Exception {
+    String token = login("alice");
+    String base = "/api/v1/agent/conversations";
+    String source =
+        responseData(request("POST", base, token, Map.of("operationId", UUID.randomUUID())))
+            .get("id")
+            .asString();
+    String path = base + "/" + source;
+    try (var conn = database();
+        var seed =
+            conn.prepareStatement(
+                """
+        WITH src AS (
+          UPDATE agent_conversations SET sequence=502 WHERE id=? RETURNING id,owner_id
+        ), messages AS (
+          INSERT INTO agent_conversation_messages(id,owner_id,conversation_id,role,kind,content)
+          SELECT gen_random_uuid()::text,src.owner_id,src.id,'user','user_input',n::text
+          FROM src CROSS JOIN generate_series(1,502) n
+          RETURNING *
+        )
+        INSERT INTO agent_events(event_id,conversation_id,sequence,kind,payload,occurred_at)
+        SELECT gen_random_uuid()::text,conversation_id,content::bigint,'message',
+          jsonb_build_object('message',jsonb_build_object('id',id,'role',role,'content',content)),
+          now() - content::bigint * interval '1 second' FROM messages
+        """)) {
+      seed.setString(1, source);
+      assertThat(seed.executeUpdate()).isEqualTo(502);
+    }
+    String id;
+    try (var conn = database();
+        var query =
+            conn.prepareStatement(
+                "SELECT id FROM agent_conversation_messages WHERE conversation_id=? AND content='501'")) {
+      query.setString(1, source);
+      try (var rows = query.executeQuery()) {
+        assertThat(rows.next()).isTrue();
+        id = rows.getString(1);
+      }
+    }
+    var input =
+        Map.of("operationId", UUID.randomUUID(), "anchor", Map.of("kind", "message", "id", id));
+    var post = buildRequest("POST", path + "/forks", token, input);
+    var first = HTTP.sendAsync(post, HttpResponse.BodyHandlers.ofString());
+    var second = HTTP.sendAsync(post, HttpResponse.BodyHandlers.ofString());
+    String branch = responseData(first.get()).get("id").asString();
+    assertThat(responseData(second.get()).get("id").asString()).isEqualTo(branch);
+    var frozen = responseData(request("GET", base + "/" + branch + "/snapshot", token, null));
+    var messages = frozen.get("messages").valueStream().toList();
+    assertThat(messages).hasSize(501);
+    for (int index = 0; index < messages.size(); index++) {
+      assertThat(messages.get(index).get("content").asString())
+          .isEqualTo(String.valueOf(index + 1));
+    }
+  }
+
+  private static List<String> forkContents(
+      String token, String base, String sourcePath, Map<String, ?> anchor) throws Exception {
+    var response =
+        request(
+            "POST",
+            sourcePath + "/forks",
+            token,
+            Map.of("operationId", UUID.randomUUID(), "anchor", anchor));
+    assertThat(response.statusCode()).isEqualTo(201);
+    var id = responseData(response).get("id").asString();
+    return responseData(request("GET", base + "/" + id + "/snapshot", token, null))
+        .get("messages")
+        .valueStream()
+        .map(m -> m.get("content").asString())
+        .toList();
   }
 
   @Test

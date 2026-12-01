@@ -56,6 +56,10 @@ McpGateway保留原公开签名，目录和部署契约由CatalogProbes处理，
 
 `kind_resolved` 已退役；当前事件只接受正式消息 ID 与 sequence 协议。
 
+## 从消息另开对话
+
+`POST /api/v1/agent/conversations/{id}/forks` 接受一次操作的 `operationId` 和包含 `kind`、`id` 的消息锚点。普通会话消息和已闭合的流消息使用消息 ID，任务目标与最终回答使用任务 ID 和显示时的 `goalRevision`。创建时冻结截止位置的可见对话文字，生成属于新会话的 `fork_history` 消息。重试同一操作返回原结果。分支首次领取任务时把这些文字按原角色放入历史窗口，和分支以后的任务共用既有轮次与字符预算。源会话的任务引用、提案、附件权限与执行回执只留在源会话。
+
 ## 原会话定时执行
 
 主 Agent 使用 `manage_schedule` 创建、列出和变更计划。每项计划保存原会话、创建任务、执行指令、IANA 时区、单次时刻或五段 cron。用户请求中的设备时区随提交冻结，指定时区优先。客户端在原会话读取 `GET /api/v1/agent/conversations/{id}/schedules`，通过 `POST /api/v1/agent/conversations/{id}/schedules/{scheduleId}/changes` 携带读取到的版本提交变更。服务端同事务追加 `schedule_changed` 会话事件，在线客户端收到后重新读取计划。

@@ -7,7 +7,10 @@ import 'agent_composer_submission.dart';
 import 'agent_controller.dart';
 import 'agent_conversation_draft.dart';
 import 'agent_conversation_list.dart';
+import 'agent_feedback.dart';
 import 'agent_input_files.dart';
+import 'agent_message_projection.dart';
+import 'agent_protocol.dart';
 import 'agent_quick_menu.dart' show groupAgentConversations;
 
 /// Coordinates selecting a conversation with parking and restoring its draft.
@@ -37,9 +40,11 @@ class AgentConversationNavigation extends ChangeNotifier {
   final collapsedSearchGroups = <String>{};
   String? _loadingId;
   int _selection = 0;
+  int? _forkSelection;
   bool _disposed = false;
 
   bool get switching => _loadingId != null;
+  bool get forking => _forkSelection == _selection;
   bool get editingCurrentDraft =>
       !switching && _draft.matches(_controller.id, account());
 
@@ -77,7 +82,7 @@ class AgentConversationNavigation extends ChangeNotifier {
     return true;
   }
 
-  Future<bool> select(String id) async {
+  Future<bool> select(String id, {AgentSnapshot? initialSnapshot}) async {
     final owner = account();
     if (id == _controller.id && _draft.matches(id, owner)) return !_disposed;
     if (!_canSwitch()) return false;
@@ -95,22 +100,65 @@ class AgentConversationNavigation extends ChangeNotifier {
     }
     notifyListeners();
     try {
-      await _controller.select(id);
-      if (_disposed ||
-          request != _selection ||
-          _controller.id != id ||
-          account() != owner) {
-        return false;
-      }
-      _draft.restore(
+      bool current() =>
+          !_disposed &&
+          request == _selection &&
+          _controller.id == id &&
+          account() == owner;
+      await _controller.select(
         id,
-        owner,
-        pendingSteer: _controller.pendingSteer?.instruction,
+        initialSnapshot: initialSnapshot,
+        onSnapshotSelected: () {
+          // The composer becomes editable with the snapshot, before outbox recovery finishes.
+          if (!current()) return;
+          _draft.restore(
+            id,
+            owner,
+            pendingSteer: _controller.pendingSteer?.instruction,
+          );
+        },
       );
-      return true;
+      return current();
     } finally {
       if (!_disposed && request == _selection) {
         _loadingId = null;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> fork(
+    String source,
+    Object? owner,
+    AgentForkAnchor anchor,
+  ) async {
+    if (!matchesScope(source, owner) || forking || switching || !_canSwitch()) {
+      return;
+    }
+    final request = _selection;
+    _forkSelection = request;
+    _controller.feedback.set(AgentFeedbackSource.fork, null);
+    notifyListeners();
+    bool current() => request == _selection && matchesScope(source, owner);
+    try {
+      final child = await _controller.forkConversation(source, anchor);
+      if (current()) {
+        await select(
+          child.conversation['id'] as String,
+          initialSnapshot: child,
+        );
+      }
+    } catch (error) {
+      if (current()) {
+        _controller.feedback.set(
+          AgentFeedbackSource.fork,
+          '另开对话失败。$error',
+          retry: () => fork(source, owner, anchor),
+        );
+      }
+    } finally {
+      if (!_disposed && _forkSelection == request) {
+        _forkSelection = null;
         notifyListeners();
       }
     }

@@ -3,6 +3,7 @@ package com.donts.backend.agent.application.task;
 import com.donts.backend.agent.application.conversation.ConversationReferences;
 import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.conversation.dto.ConversationView;
+import com.donts.backend.agent.application.conversation.dto.ForkAnchor;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
@@ -106,6 +107,17 @@ public class AgentService {
     SessionReference session = identity.capture();
     String clientOperationId = operation(operationId);
     return conversations.createConversation(session, clientOperationId, initialSelection);
+  }
+
+  /** 只接受可信设备下的稳定锚点，冻结文本时重新检查来源归属。 */
+  public ConversationView forkConversation(String source, String operationId, ForkAnchor anchor) {
+    SessionReference session = identity.capture();
+    String operation = operation(operationId);
+    if (!operation.equalsIgnoreCase(operationId) || anchor == null) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    anchor.validate();
+    return conversations.forkConversation(session, source, operation, anchor);
   }
 
   /**

@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
   backend: {},
   postMessage: vi.fn(),
   queueAction: vi.fn(),
+  fork: vi.fn(),
   create: vi.fn(),
   observe: vi.fn<(_id: string, _after: number) => AsyncGenerator<any, void, unknown>>(async function* () {
     await new Promise(() => {});
@@ -31,6 +32,7 @@ vi.mock('../../../../src/features/personal-agent/personal-agent-api', () => ({
     create: state.create,
     postMessage: (...args: unknown[]) => state.postMessage(...args),
     queueAction: state.queueAction,
+    fork: state.fork,
     listReferences: vi.fn(),
     observe: (id: string, after: number) => state.observe(id, after),
   }),
@@ -53,6 +55,7 @@ beforeEach(() => {
   state.owner = 'first';
   state.snapshot.mockReset();
   state.create.mockReset();
+  state.fork.mockReset();
   state.queueAction.mockReset();
   state.observe.mockReset();
   state.observe.mockImplementation(async function* () {
@@ -646,4 +649,64 @@ it('replays the same queued action after a transport failure even if both observ
     [source.id, intent],
   ]);
   expect(second.result.current.pendingQueueAction(source.id)).toBeNull();
+});
+
+it('reuses a fork request after a lost reply and ignores late navigation away from its source', async () => {
+  state.snapshot.mockImplementation(async id => ({ conversation: { id }, tasks: [], messages: [], sequence: 1 }));
+  const select = vi.fn();
+  const anchor = { kind: 'task_answer' as const, id: 't', goalRevision: 2 };
+  const mount = () => renderHook(({ id }) => usePersonalAgent(id, select), { initialProps: { id: 'source' } });
+  const first = mount();
+  await waitFor(() => expect(first.result.current.connected).toBe(true));
+  state.fork.mockRejectedValueOnce(Error('network interrupted'));
+  await act(async () => {
+    await expect(first.result.current.fork(anchor)).rejects.toThrow();
+  });
+  expect(select).not.toHaveBeenCalled();
+  const request = state.fork.mock.calls[0]!;
+  expect(request).toEqual(['source', { operationId: expect.stringMatching(/^[0-9a-f-]{36}$/), anchor }]);
+  first.unmount();
+
+  const retry = mount();
+  await waitFor(() => expect(retry.result.current.connected).toBe(true));
+  let acknowledge!: (value: { id: string }) => void;
+  state.fork.mockImplementationOnce(
+    () =>
+      new Promise(resolve => {
+        acknowledge = resolve;
+      }),
+  );
+  let response!: Promise<void>;
+  act(() => {
+    response = retry.result.current.fork(anchor);
+    void retry.result.current.fork(anchor);
+  });
+  expect(state.fork.mock.calls).toEqual([request, request]);
+  retry.rerender({ id: 'elsewhere' });
+  await act(async () => {
+    acknowledge({ id: 'branch' });
+    await response;
+  });
+  expect(select).not.toHaveBeenCalled();
+  retry.rerender({ id: 'source' });
+  state.fork.mockResolvedValueOnce({ id: 'branch' });
+  await act(async () => retry.result.current.fork(anchor));
+  expect(state.fork.mock.calls[2]).toEqual(request);
+  expect(select).toHaveBeenCalledWith('branch');
+  expect(state.queryClient.invalidateQueries).toHaveBeenCalled();
+});
+
+it('keeps a successful fork locked while a controlled route is still committing its navigation', async () => {
+  state.snapshot.mockImplementation(async id => ({ conversation: { id }, tasks: [], messages: [], sequence: 1 }));
+  state.fork.mockResolvedValue({ id: 'branch' });
+  const select = vi.fn();
+  const view = renderHook(({ id }) => usePersonalAgent(id, select), { initialProps: { id: 'source' } });
+  await waitFor(() => expect(view.result.current.connected).toBe(true));
+  const anchor = { kind: 'message' as const, id: 'message' };
+  await act(async () => view.result.current.fork(anchor));
+  expect(select).toHaveBeenCalledWith('branch');
+  await act(async () => view.result.current.fork(anchor));
+  expect(state.fork).toHaveBeenCalledTimes(1);
+  view.rerender({ id: 'branch' });
+  expect(view.result.current.forking).toBe(false);
 });

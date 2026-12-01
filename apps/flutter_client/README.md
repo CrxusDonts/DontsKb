@@ -83,6 +83,8 @@ macOS 和 Android 可在 Agent 对话中用自然语言安排单次或重复任�
 
 可加 `--agent-rename` 验收 Web 和 macOS 先后为同一个隔离会话改名。macOS 从对话标题旁打开重命名，检查取消、空白和长度限制、保存失败重试、列表搜索同步、离开后重新打开，以及首次发送后为新对话改名。
 
+macOS 和 Android 的 Agent 消息菜单提供「从这里另开对话」。新对话带入截至所选消息的文字，原对话的输入草稿会在返回时恢复。运行 `flutter test -d macos integration_test/agent_conversation_fork_test.dart`，可用合成 API 响应验证失败重试、切换、在新会话继续发送和恢复原草稿。Android 模拟器可运行同一用例。
+
 可加 `--cross-client` 启动 Web 和 macOS，由两个客户端先后编辑同一篇文章。安装仓库依赖和 Chromium 后，从本目录执行下列命令。
 
 ```sh

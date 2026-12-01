@@ -82,8 +82,12 @@ public class ConversationWorkingSet implements TaskContextFreezer {
   }
 
   @Override
-  public HistoryWindow freezeHistory(List<TaskView> tasks) {
-    return ConversationHistory.freeze(tasks);
+  public HistoryWindow freezeHistory(String owner, String conversation, List<TaskView> tasks) {
+    ConversationStore conversationStore =
+        conversations == null ? null : conversations.getIfAvailable();
+    return ConversationHistory.freeze(
+        conversationStore == null ? List.of() : conversationStore.forkHistory(owner, conversation),
+        tasks);
   }
 
   /**

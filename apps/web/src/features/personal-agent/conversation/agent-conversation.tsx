@@ -26,6 +26,7 @@ import { type ArticleAction, resolveModelSettingsHref, type TargetRefMeta } from
 import { groupModelChoices } from '../composer/agent-model-control';
 import { AgentPresenceSpark } from '../messages/agent-presence-spark';
 import { MaterialViewer } from '../messages/material-viewer';
+import { ConversationForkContext } from '../messages/conversation-fork-menu';
 import { StandaloneMessageRow } from '../messages/standalone-message';
 import { TaskRow } from '../messages/task-row';
 import type { PersonalTask, WorkRef } from '../runtime/task-stream';
@@ -75,13 +76,25 @@ export interface AgentConversationProps {
   hasActiveSelection?: boolean | undefined;
 }
 export function AgentConversation(props: AgentConversationProps) {
+  const { fork, forking } = props.agent;
+  const currentFork = useRef(fork);
+  currentFork.current = fork;
+  const forkContext = useMemo(
+    () => ({
+      fork: (anchor: BackendComponents['schemas']['AgentConversationForkAnchor']) => currentFork.current(anchor),
+      busy: forking,
+    }),
+    [forking],
+  );
   return (
     <ReviewHost
       embedded={props.embeddedReview}
       externalHost={props.externalReviewHost}
       scope={JSON.stringify([props.agent.origin, props.agent.owner, props.agent.conversationId])}
     >
-      <AgentConversationContent {...props} />
+      <ConversationForkContext.Provider value={typeof fork === 'function' ? forkContext : null}>
+        <AgentConversationContent {...props} />
+      </ConversationForkContext.Provider>
     </ReviewHost>
   );
 }

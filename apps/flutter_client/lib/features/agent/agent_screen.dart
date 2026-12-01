@@ -397,6 +397,8 @@ class _AgentScreenState extends State<AgentScreen> {
         final workspaceAccount = scope.owner;
         final heroEmpty = _isStandaloneHeroEmpty;
         final streamSnapshot = vm.streamSnapshot;
+        final streamConversation = vm.id;
+        final streamOwner = _navigation.account();
         final queue = vm.hasCurrentConversation && !_navigation.switching
             ? agentWaitingQueue(vm.snapshot!.tasks)
             : const <Map<String, dynamic>>[];
@@ -541,6 +543,19 @@ class _AgentScreenState extends State<AgentScreen> {
                             snapshot: streamSnapshot,
                             controller: _streamController,
                             compact: widget.onClose != null,
+                            forkEnabled: !_navigation.forking,
+                            onFork:
+                                streamConversation == null ||
+                                    !_navigation.matchesScope(
+                                      streamConversation,
+                                      streamOwner,
+                                    )
+                                ? null
+                                : (anchor) => _navigation.fork(
+                                    streamConversation,
+                                    streamOwner,
+                                    anchor,
+                                  ),
                             onOpenWorkRef: _openWorkRef,
                             taskCardBuilder: (context, task) =>
                                 _buildTaskCard(task),

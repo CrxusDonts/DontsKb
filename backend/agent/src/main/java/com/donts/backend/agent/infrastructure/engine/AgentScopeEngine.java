@@ -745,8 +745,10 @@ public class AgentScopeEngine implements AgentEngine {
         input.add(recap);
       }
       for (ConversationExchange exchange : runInput.history().exchanges()) {
-        Msg question = Msg.builder().role(MsgRole.USER).textContent(exchange.question()).build();
-        input.add(question);
+        if (exchange.question() != null) {
+          Msg question = Msg.builder().role(MsgRole.USER).textContent(exchange.question()).build();
+          input.add(question);
+        }
         if (exchange.answer() != null && !exchange.answer().isBlank()) {
           Msg answer = Msg.builder().role(MsgRole.ASSISTANT).textContent(exchange.answer()).build();
           input.add(answer);
@@ -769,7 +771,7 @@ public class AgentScopeEngine implements AgentEngine {
         Msg omitted =
             Msg.builder()
                 .role(MsgRole.USER)
-                .textContent("历史窗口省略 " + runInput.history().omitted() + " 轮完整问答（数量或字符上限）。")
+                .textContent("历史窗口省略 " + runInput.history().omitted() + " 轮对话（数量或字符上限）。")
                 .build();
         input.add(omitted);
       }

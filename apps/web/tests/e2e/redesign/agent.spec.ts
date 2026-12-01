@@ -2905,3 +2905,89 @@ test('conversation schedule explains a system pause and offers recovery for the 
   await expired.getByRole('button', { name: '编辑' }).click();
   await expect(dialog.getByRole('button', { name: '恢复计划' })).toBeEnabled();
 });
+
+for (const width of [1280, 390]) {
+  test.describe(`${width}px fork menu`, () => {
+    const touch = width === 390;
+    test.use({ hasTouch: touch, viewport: { width, height: 850 } });
+    test('forks a settled answer and restores the original draft on back', async ({ page }) => {
+      const { conversations, task } = await fixture(page);
+      const child = { ...conversations[0]!, id: newId, title: '阅读笔记的分支' };
+      const sourceTask = task(firstId);
+      const requests: Record<string, unknown>[] = [];
+      await page.route(`**/conversations/${firstId}/forks`, async route => {
+        requests.push(route.request().postDataJSON());
+        if (requests.length === 1) {
+          conversations.unshift(child);
+          return route.abort();
+        }
+        return route.fulfill({ json: { code: 'success', desc: '', data: child } });
+      });
+      await page.route(`**/conversations/${newId}/snapshot`, route =>
+        route.fulfill({
+          json: {
+            code: 'success',
+            desc: '',
+            data: {
+              conversation: child,
+              sequence: 2,
+              tasks: [],
+              references: [],
+              messages: [
+                { role: 'user', content: sourceTask.goal },
+                { role: 'assistant', content: sourceTask.answer },
+              ].map(message => ({
+                ...message,
+                id: `copy-${message.role}`,
+                conversationId: newId,
+                kind: 'fork_history',
+                references: [],
+                createdAt: child.createdAt,
+              })),
+            },
+          },
+        }),
+      );
+      await agentPage(page);
+      const input = page.getByRole('textbox', { name: '给 Agent 发送消息' });
+      await input.fill('留在原对话的草稿');
+      const source = page.getByRole('article', { name: /任务：请整理/ });
+      const menu = source.getByRole('button', { name: '消息操作' }).last();
+      const forkAnswer = async () => {
+        const item = page.getByRole('menuitem', { name: '从这里另开对话' });
+        if (touch) {
+          await menu.tap();
+          await item.tap();
+        } else {
+          await source.getByLabel('Agent 回答').hover();
+          await menu.click();
+          await item.click();
+        }
+      };
+      await forkAnswer();
+      await expect(page.getByRole('alert').filter({ hasText: /未能另开对话/ })).toBeVisible();
+      await expect(input).toHaveValue('留在原对话的草稿');
+      await page.reload();
+      await forkAnswer();
+      await expect(page).toHaveURL(new RegExp('c=' + newId));
+      await expect(page.getByRole('heading', { name: child.title, exact: true })).toBeVisible();
+      await expect(page.locator('[data-message-kind="fork_history"]')).toHaveCount(2);
+      await expect(page.getByRole('button', { name: '执行详情' })).toHaveCount(0);
+      await expect(input).toHaveValue('');
+      expect(requests).toHaveLength(2);
+      expect(requests[0]).toEqual({
+        operationId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        anchor: { kind: 'task_answer', id: sourceTask.id, goalRevision: 1 },
+      });
+      expect(requests[1]).toEqual(requests[0]);
+      if (touch) await page.getByRole('button', { name: '会话历史' }).tap();
+      await expect(
+        page.getByRole('navigation', { name: 'Agent 会话' }).getByRole('button', { name: child.title }),
+      ).toBeVisible();
+      if (touch) await page.keyboard.press('Escape');
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp('c=' + firstId));
+      await expect(input).toHaveValue('留在原对话的草稿');
+    });
+  });
+}

@@ -2034,6 +2034,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent/conversations/{id}/forks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 从指定消息另开对话，保留截至该消息的对话文字 */
+        post: operations["forkAgentConversation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent/conversations/{id}/schedules": {
         parameters: {
             query?: never;
@@ -5050,6 +5067,22 @@ export interface components {
             nextAction?: string | null;
             receiptOperationId?: string | null;
         };
+        AgentConversationForkRequest: {
+            /** Format: uuid */
+            operationId: string;
+            anchor: components["schemas"]["AgentConversationForkAnchor"];
+        };
+        AgentConversationForkAnchor: {
+            /** @enum {string} */
+            kind: "message" | "task_goal" | "task_answer" | "task_message";
+            /** @description 会话消息 ID、目标或回答所属任务 ID，或已闭合的流消息 ID。 */
+            id: string;
+            /**
+             * Format: int64
+             * @description 选择任务目标或最终回答时必填，取界面展示的目标版本。
+             */
+            goalRevision?: number;
+        };
         AgentConversationMessage: {
             /** Format: uuid */
             id: string;
@@ -5063,7 +5096,7 @@ export interface components {
             /** @enum {string} */
             role: "user" | "assistant";
             /** @enum {string} */
-            kind: "user_input" | "status_reply";
+            kind: "user_input" | "status_reply" | "fork_history";
             content: string;
             /** @enum {string|null} */
             action?: "auto" | "new_task" | "steer" | "resume" | "status_query" | null;
@@ -11054,6 +11087,34 @@ export interface operations {
         responses: {
             /** @description 更新后的会话 */
             200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentConversationResponse"];
+                };
+            };
+            default: components["responses"]["Failure"];
+        };
+    };
+    forkAgentConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentConversationForkRequest"];
+            };
+        };
+        responses: {
+            /** @description 新建的独立对话。同一操作重复提交返回同一对话。 */
+            201: {
                 headers: {
                     "Cache-Control": components["headers"]["NoStore"];
                     [name: string]: unknown;

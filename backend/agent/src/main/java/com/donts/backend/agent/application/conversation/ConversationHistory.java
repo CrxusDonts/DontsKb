@@ -1,11 +1,13 @@
 package com.donts.backend.agent.application.conversation;
 
+import com.donts.backend.agent.application.conversation.dto.ConversationMessageView;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.domain.task.model.ConversationDigest;
 import com.donts.backend.agent.domain.task.model.ConversationExchange;
 import com.donts.backend.agent.domain.task.model.DeliveryItem;
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
 import com.donts.backend.agent.domain.task.model.TaskRef;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -39,26 +41,59 @@ public final class ConversationHistory {
    * @return 不可变历史窗口
    */
   public static HistoryWindow freeze(List<TaskView> tasks) {
+    return freeze(List.of(), tasks);
+  }
+
+  /**
+   * 将分支继承的对话文字与本会话自己的终态任务放在同一个历史窗口中。
+   *
+   * @param prefix 按显示顺序冻结的用户和助手消息
+   * @param tasks 本会话的任务
+   * @return 可供本轮模型使用的上下文
+   */
+  public static HistoryWindow freeze(List<ConversationMessageView> prefix, List<TaskView> tasks) {
     // 1. 仅纳入终态且目标非空的任务，避免把未确认流式半成品带入后续轮次。
     List<TaskView> terminal =
         tasks.stream()
             .filter(task -> TERMINAL_STATUSES.contains(task.status()))
             .filter(task -> task.goal() != null)
             .toList();
-    List<ConversationExchange> exchanges =
-        terminal.stream()
-            .map(
-                task ->
-                    new ConversationExchange(
-                        task.id(), task.goal(), explanation(task), task.status(), task.blocker()))
-            .toList();
+    List<ConversationExchange> exchanges = inheritedExchanges(prefix);
+    int inheritedTurns = exchanges.size();
+    for (TaskView task : terminal) {
+      exchanges.add(
+          new ConversationExchange(
+              task.id(), task.goal(), explanation(task), task.status(), task.blocker()));
+    }
     // 2. 保留近期完整原文，紧接原文窗口之前的任务压缩为带版本号的稀疏事实。
     HistoryWindow raw = HistoryWindow.freeze(exchanges);
+    int omittedTasks = Math.max(0, raw.omitted() - inheritedTurns);
     List<ConversationDigest> recap =
-        terminal.subList(Math.max(0, raw.omitted() - MAX_RECAP_TURNS), raw.omitted()).stream()
+        terminal.subList(Math.max(0, omittedTasks - MAX_RECAP_TURNS), omittedTasks).stream()
             .map(ConversationHistory::digest)
             .toList();
     return new HistoryWindow(raw.exchanges(), raw.omitted(), recap);
+  }
+
+  private static List<ConversationExchange> inheritedExchanges(
+      List<ConversationMessageView> prefix) {
+    List<ConversationExchange> turns = new ArrayList<>();
+    String question = null;
+    for (ConversationMessageView message : prefix) {
+      if ("user".equals(message.role())) {
+        if (question != null) {
+          turns.add(ConversationExchange.inherited(question, null));
+        }
+        question = message.content();
+      } else if ("assistant".equals(message.role())) {
+        turns.add(ConversationExchange.inherited(question, message.content()));
+        question = null;
+      }
+    }
+    if (question != null) {
+      turns.add(ConversationExchange.inherited(question, null));
+    }
+    return turns;
   }
 
   private static ConversationDigest digest(TaskView task) {

@@ -51,6 +51,8 @@ class AgentMessageStream extends StatefulWidget {
     this.controller,
     this.compact = false,
     this.onOpenWorkRef,
+    this.onFork,
+    this.forkEnabled = true,
   });
 
   final AgentSnapshot snapshot;
@@ -59,6 +61,8 @@ class AgentMessageStream extends StatefulWidget {
   final AgentMessageStreamController? controller;
   final bool compact;
   final ValueChanged<Map<String, dynamic>>? onOpenWorkRef;
+  final ValueChanged<AgentForkAnchor>? onFork;
+  final bool forkEnabled;
 
   @override
   State<AgentMessageStream> createState() => _AgentMessageStreamState();
@@ -436,6 +440,19 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
     bool hasActiveTask = false,
   }) {
     final kb = context.kb;
+    final anchor = entry.forkAnchor;
+    final onFork = widget.onFork;
+    final menu = anchor == null || onFork == null
+        ? null
+        : PopupMenuButton<AgentForkAnchor>(
+            tooltip: '消息操作',
+            enabled: widget.forkEnabled,
+            icon: Icon(LucideIcons.ellipsis, size: 16, color: kb.fgMuted),
+            onSelected: onFork,
+            itemBuilder: (_) => [
+              PopupMenuItem(value: anchor, child: const Text('从这里另开对话')),
+            ],
+          );
     return switch (entry) {
       AgentStreamGoal(
         :final text,
@@ -489,6 +506,7 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
                       const SizedBox(height: 6),
                     ],
                     _UserGoalBubble(
+                      menu: menu,
                       text: text,
                       compact: widget.compact,
                       maxBubbleWidth: (contentWidth * 0.82).clamp(180.0, 608.0),
@@ -540,8 +558,12 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
           ),
           child: Align(
             alignment: Alignment.centerLeft,
-            child: isProcessNote
-                ? Container(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (isProcessNote)
+                  Container(
                     padding: const EdgeInsets.only(left: 11),
                     decoration: BoxDecoration(
                       border: Border(
@@ -555,40 +577,39 @@ class _AgentMessageStreamState extends State<AgentMessageStream> {
                       muted: true,
                     ),
                   )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      AgentMarkdownView(
-                        data: text,
-                        isStreaming: isStreaming,
-                        compact: widget.compact,
-                      ),
-                      if (references.isNotEmpty) ...<Widget>[
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: <Widget>[
-                            for (final ref in references)
-                              Builder(
-                                builder: (context) {
-                                  final info = _describeWorkRef(ref);
-                                  return _MessageWorkRefPill(
-                                    ref: ref,
-                                    title: info.title,
-                                    versionLabel: info.versionLabel,
-                                    onTap: widget.onOpenWorkRef == null
-                                        ? null
-                                        : () => widget.onOpenWorkRef!(ref),
-                                  );
-                                },
-                              ),
-                          ],
-                        ),
-                      ],
-                    ],
+                else ...[
+                  AgentMarkdownView(
+                    data: text,
+                    isStreaming: isStreaming,
+                    compact: widget.compact,
                   ),
+                  if (references.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: <Widget>[
+                        for (final ref in references)
+                          Builder(
+                            builder: (context) {
+                              final info = _describeWorkRef(ref);
+                              return _MessageWorkRefPill(
+                                ref: ref,
+                                title: info.title,
+                                versionLabel: info.versionLabel,
+                                onTap: widget.onOpenWorkRef == null
+                                    ? null
+                                    : () => widget.onOpenWorkRef!(ref),
+                              );
+                            },
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+                ?menu,
+              ],
+            ),
           ),
         ),
       AgentStreamTask(:final taskId, :final task, :final hasAnswerFollowing) =>
@@ -660,12 +681,14 @@ class _FollowLatestPhysics extends ScrollPhysics {
 
 class _UserGoalBubble extends StatefulWidget {
   const _UserGoalBubble({
+    required this.menu,
     required this.text,
     required this.compact,
     required this.maxBubbleWidth,
     required this.allowCopy,
   });
 
+  final Widget? menu;
   final String text;
   final bool compact;
   final double maxBubbleWidth;
@@ -732,6 +755,7 @@ class _UserGoalBubbleState extends State<_UserGoalBubble> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: <Widget>[
+          ?widget.menu,
           AnimatedOpacity(
             opacity: showCopy ? 1 : 0,
             duration: KbMotion.fastOf(context),

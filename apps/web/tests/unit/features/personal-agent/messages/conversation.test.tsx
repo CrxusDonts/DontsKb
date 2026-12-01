@@ -124,6 +124,7 @@ it('renders calm left-aligned presence spark for optimistic pending submissions 
           {
             ...agent,
             conversationId: 'c-pending-only',
+            fork: vi.fn(),
             snapshot: {
               conversation: { id: 'c-pending-only', title: '安静等待', sequence: 1, attention: [] },
               tasks: [],
@@ -136,6 +137,7 @@ it('renders calm left-aligned presence spark for optimistic pending submissions 
       />,
     );
     expect(screen.getByText('PiAgent的整体架构是什么样的')).toBeVisible();
+    expect(screen.queryByRole('button', { name: '消息操作' })).not.toBeInTheDocument();
     expect(screen.queryByText('正在处理…')).not.toBeInTheDocument();
     expect(screen.queryByText('发送中…')).not.toBeInTheDocument();
     expect(document.querySelector('[data-slot="agent-presence-spark"]')).toBeInTheDocument();
@@ -453,4 +455,29 @@ it('renders all four dontskb-* rich blocks inside standalone assistant messages'
   expect(tabsCard.querySelector('pre')).toHaveTextContent(tabsJson);
   fireEvent.click(within(tabsCard).getByRole('button', { name: '复制代码' }));
   await waitFor(() => expect(writeText).toHaveBeenCalledWith(tabsJson));
+});
+
+it('preserves the inherited prefix order ahead of new turns and forks an inherited answer by its own ID', async () => {
+  const fork = vi.fn().mockResolvedValue(undefined);
+  const message = (id: string, role: string, kind: string, createdAt: string) => ({
+    id,
+    role,
+    kind,
+    content: id,
+    createdAt,
+    conversationId: 'c',
+    references: [],
+  });
+  const messages = [
+    message('先前提问', 'user', 'fork_history', '2026-12-01T01:00:00Z'),
+    message('先前答复', 'assistant', 'fork_history', '2026-12-01T00:00:00Z'),
+    message('继续提问', 'user', 'user_input', '2026-12-01T00:05:00Z'),
+  ];
+  render(<AgentConversation agent={{ ...agent, fork, snapshot: { tasks: [], messages } } as any} />);
+  const rows = within(screen.getByRole('log')).getAllByRole('article');
+  expect(rows.map(row => row.dataset.standaloneMessage)).toEqual(['先前提问', '先前答复', '继续提问']);
+  const user = userEvent.setup();
+  await user.click(within(rows[1]!).getByRole('button', { name: '消息操作' }));
+  await user.click(screen.getByRole('menuitem', { name: '从这里另开对话' }));
+  expect(fork).toHaveBeenCalledWith({ kind: 'message', id: '先前答复' });
 });

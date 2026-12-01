@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.donts.backend.agent.application.conversation.ConversationHistory;
+import com.donts.backend.agent.application.conversation.dto.ConversationMessageView;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.domain.task.model.ConversationExchange;
 import com.donts.backend.agent.domain.task.model.DeliveryItem;
@@ -13,6 +14,42 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class HistoryWindowTest {
+  @Test
+  void preservesForkMessageRolesAndOrderWithinTheSameHistoryBudget() {
+    var prefix =
+        List.of(
+            historyMessage("assistant", "独立的进度说明"),
+            historyMessage("user", "早期问题"),
+            historyMessage("assistant", "早期回答"),
+            historyMessage("assistant", "补充回答"),
+            historyMessage("user", "最后一个问题"));
+    var task =
+        TaskView.builder().id("local").goal("分支问题").answer("分支回答").status("completed").build();
+    var frozen = ConversationHistory.freeze(prefix, List.of(task));
+    assertThat(frozen.exchanges())
+        .extracting(ConversationExchange::question)
+        .containsExactly(null, "早期问题", null, "最后一个问题", "分支问题");
+    assertThat(frozen.exchanges())
+        .extracting(ConversationExchange::answer)
+        .containsExactly("独立的进度说明", "早期回答", "补充回答", null, "分支回答");
+    assertThat(frozen.exchanges())
+        .extracting(ConversationExchange::taskId)
+        .containsExactly(null, null, null, null, "local");
+    var longPrefix = java.util.Collections.nCopies(13, historyMessage("user", "历史"));
+    var limited = ConversationHistory.freeze(longPrefix, List.of(task));
+    assertThat(limited.exchanges()).hasSize(12);
+    assertThat(limited.omitted()).isEqualTo(2);
+    assertThat(limited.recap()).isEmpty();
+  }
+
+  private static ConversationMessageView historyMessage(String role, String content) {
+    return ConversationMessageView.builder()
+        .kind("fork_history")
+        .role(role)
+        .content(content)
+        .build();
+  }
+
   @Test
   void keepsUpToTwelveWholeTurnsAndReportsTheRemainder() {
     var history =

@@ -113,7 +113,13 @@ export function useConversationTimeline(
         };
       }),
     ];
-    entries.sort((a, b) => a.time - b.time || a.rank - b.rank || a.order - b.order);
+    entries.sort((a, b) => {
+      // The server orders the inherited prefix by its frozen turn order.
+      const aInherited = a.kind === 'message' && a.message.kind === 'fork_history';
+      const bInherited = b.kind === 'message' && b.message.kind === 'fork_history';
+      if (aInherited || bInherited) return aInherited && bInherited ? a.order - b.order : aInherited ? -1 : 1;
+      return a.time - b.time || a.rank - b.rank || a.order - b.order;
+    });
     return entries;
   }, [tasks, standaloneMessages, visiblePending, queuedTaskIds]);
   return { timelineEntries, referencesByKey };

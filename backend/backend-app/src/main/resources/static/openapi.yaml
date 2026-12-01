@@ -5131,6 +5131,34 @@ paths:
                 $ref: '#/components/schemas/AgentConversationResponse'
         default:
           $ref: '#/components/responses/Failure'
+  /api/v1/agent/conversations/{id}/forks:
+    post:
+      tags: [Agent]
+      operationId: forkAgentConversation
+      summary: 从指定消息另开对话，保留截至该消息的对话文字
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentConversationForkRequest'
+      responses:
+        '201':
+          description: 新建的独立对话。同一操作重复提交返回同一对话。
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentConversationResponse'
+        default:
+          $ref: '#/components/responses/Failure'
   /api/v1/agent/conversations/{id}/schedules:
     get:
       tags: [Agent]
@@ -12653,6 +12681,41 @@ components:
           description: 建议处理交付项的内部动作标识，不代表允许继续原任务
         receiptOperationId:
           type: [string, 'null']
+    AgentConversationForkRequest:
+      type: object
+      additionalProperties: false
+      required: [operationId, anchor]
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        anchor:
+          $ref: '#/components/schemas/AgentConversationForkAnchor'
+    AgentConversationForkAnchor:
+      type: object
+      additionalProperties: false
+      required: [kind, id]
+      if:
+        properties:
+          kind: {enum: [task_goal, task_answer]}
+      then:
+        required: [goalRevision]
+      else:
+        not: {required: [goalRevision]}
+      properties:
+        kind:
+          type: string
+          enum: [message, task_goal, task_answer, task_message]
+        id:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: 会话消息 ID、目标或回答所属任务 ID，或已闭合的流消息 ID。
+        goalRevision:
+          type: integer
+          format: int64
+          minimum: 1
+          description: 选择任务目标或最终回答时必填，取界面展示的目标版本。
     AgentConversationMessage:
       type: object
       additionalProperties: false
@@ -12685,6 +12748,7 @@ components:
           enum:
             - user_input
             - status_reply
+            - fork_history
         content:
           type: string
         action:

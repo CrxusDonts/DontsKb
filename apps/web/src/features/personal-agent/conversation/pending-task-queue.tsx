@@ -2,6 +2,7 @@ import { IconButton } from '@dontskb/ui/kit/button';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { MessageSquarePlus, Pencil, RotateCcw, X } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { ConversationForkMenu } from '../messages/conversation-fork-menu';
 import { QueuedTaskEditor } from '../messages/task-banner';
 import type { PersonalTask } from '../runtime/task-stream';
 import type { usePersonalAgent } from '../runtime/use-personal-agent';
@@ -85,6 +86,7 @@ function PendingTaskRow({
           {task.goal}
         </p>
         <div className="flex shrink-0 items-center">
+          <ConversationForkMenu anchor={{ kind: 'task_goal', id: task.id, goalRevision: task.goalRevision }} />
           {pending ? (
             <Tooltip content={pending.action === 'apply' ? '核实补充' : '核实移除'}>
               <IconButton

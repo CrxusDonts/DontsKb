@@ -14,6 +14,7 @@ import com.donts.backend.agent.application.task.dto.QueueAction;
 import com.donts.backend.agent.application.task.dto.StreamMessagePage;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.interfaces.http.conversation.dto.CreateConversationRequest;
+import com.donts.backend.agent.interfaces.http.conversation.dto.ForkConversationRequest;
 import com.donts.backend.agent.interfaces.http.conversation.dto.PostMessageRequest;
 import com.donts.backend.agent.interfaces.http.conversation.dto.RenameConversationRequest;
 import com.donts.backend.agent.interfaces.http.conversation.dto.TaskActionRequest;
@@ -49,6 +50,15 @@ public class AgentController {
     ConversationView conversation =
         agent.create(request.operationId(), request.initialModelSelection());
     return ApiResponse.success(conversation);
+  }
+
+  /** 从已持久化的消息锚点创建独立分支。 */
+  @PostMapping("/conversations/{id}/forks")
+  @ResponseStatus(HttpStatus.CREATED)
+  public ApiResponse<ConversationView> fork(
+      @PathVariable String id, @RequestBody ForkConversationRequest request) {
+    ConversationView branch = agent.forkConversation(id, request.operationId(), request.anchor());
+    return ApiResponse.success(branch);
   }
 
   /**

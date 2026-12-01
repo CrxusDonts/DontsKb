@@ -3,6 +3,7 @@ typedef AgentNotice = ({String message, Future<void> Function()? retry});
 enum AgentFeedbackSource {
   list,
   selection,
+  fork,
   stream,
   schedules,
   modelCatalog,

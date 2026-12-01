@@ -6,6 +6,7 @@ import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { readableParagraphs } from '../../../ui/readable-paragraphs';
 import { type ConversationMessage, type WorkRef, type WorkRefSummary, workRefKey } from '../runtime/task-stream';
+import { ConversationForkMenu } from './conversation-fork-menu';
 import { MarkdownCodeBlock } from './markdown-code-block';
 import { MarkdownBlockquote, MarkdownTable } from './markdown-rich-elements';
 
@@ -151,6 +152,7 @@ export const StandaloneMessageRow = memo(function StandaloneMessageRow({
         </p>
         <div className="pointer-events-none absolute right-0 top-full z-10 flex items-center gap-0.5 pt-0.5 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 pointer-coarse:static pointer-coarse:pointer-events-auto pointer-coarse:mt-1 pointer-coarse:opacity-100">
           <CopyButton text={message.content} label="复制消息" compact />
+          <ConversationForkMenu anchor={{ kind: 'message', id: message.id }} />
         </div>
       </article>
     );
@@ -200,6 +202,7 @@ export const StandaloneMessageRow = memo(function StandaloneMessageRow({
           )}
         >
           <CopyButton text={message.content} label="复制回答" />
+          <ConversationForkMenu anchor={{ kind: 'message', id: message.id }} />
         </div>
       )}
     </article>

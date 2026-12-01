@@ -1,15 +1,19 @@
 import 'agent_goal_operation.dart';
 import 'agent_protocol.dart';
 
+typedef AgentForkAnchor = ({String kind, String id, int? goalRevision});
+
 sealed class AgentStreamEntry {
-  const AgentStreamEntry(this.id);
+  const AgentStreamEntry(this.id, {this.forkAnchor});
   final String id;
+  final AgentForkAnchor? forkAnchor;
 }
 
 class AgentStreamGoal extends AgentStreamEntry {
   const AgentStreamGoal(
     super.id,
     this.text, {
+    super.forkAnchor,
     this.taskId,
     this.sourceRef,
     this.isActiveTask = false,
@@ -30,6 +34,7 @@ class AgentStreamAssistant extends AgentStreamEntry {
   const AgentStreamAssistant(
     super.id,
     this.text, {
+    super.forkAnchor,
     required this.isStreaming,
     this.isProcessNote = false,
     this.references = const [],
@@ -154,6 +159,11 @@ List<AgentStreamEntry> projectAgentMessageStream(AgentSnapshot snapshot) {
   }
 
   timeline.sort((a, b) {
+    // The server orders inherited turns by the source conversation's transcript.
+    final aInherited = a.message?['kind'] == 'fork_history';
+    final bInherited = b.message?['kind'] == 'fork_history';
+    if (aInherited && bInherited) return a.index.compareTo(b.index);
+    if (aInherited != bInherited) return aInherited ? -1 : 1;
     final timeCmp = a.timestampMicros.compareTo(b.timestampMicros);
     if (timeCmp != 0) return timeCmp;
     final bucketCmp = a.bucket.compareTo(b.bucket);
@@ -166,6 +176,17 @@ List<AgentStreamEntry> projectAgentMessageStream(AgentSnapshot snapshot) {
     if (item.message case final message?) {
       final msgId = '${message['id'] ?? item.index}';
       final content = '${message['content'] ?? ''}';
+      final persistedId = message['id'];
+      final anchor =
+          persistedId is String &&
+              persistedId.isNotEmpty &&
+              content.trim().isNotEmpty &&
+              const {'user', 'assistant'}.contains(message['role']) &&
+              message['_localPending'] != true &&
+              message['_localFailed'] != true &&
+              message['_localQueued'] != true
+          ? (kind: 'message', id: persistedId, goalRevision: null)
+          : null;
       if (message['role'] == 'user') {
         final isFailed = message['_localFailed'] == true;
         final isWaiting = message['_localQueued'] == true;
@@ -174,6 +195,7 @@ List<AgentStreamEntry> projectAgentMessageStream(AgentSnapshot snapshot) {
           AgentStreamGoal(
             'cmsg:$msgId',
             content,
+            forkAnchor: anchor,
             pending: isPending,
             failed: isFailed,
             waiting: isWaiting,
@@ -185,7 +207,10 @@ List<AgentStreamEntry> projectAgentMessageStream(AgentSnapshot snapshot) {
             'cmsg:$msgId',
             content,
             isStreaming: false,
-            references: agentList(message['references']),
+            forkAnchor: anchor,
+            references: message['kind'] == 'fork_history'
+                ? const []
+                : agentList(message['references']),
           ),
         );
       }
@@ -203,11 +228,18 @@ List<AgentStreamEntry> projectAgentMessageStream(AgentSnapshot snapshot) {
       'waiting_confirmation',
     }.contains(status);
     final sourceRef = agentMap(task['sourceRef']);
+    final target = agentGoalTarget(task);
+    AgentForkAnchor? taskAnchor(String kind, String text) =>
+        target == null || text.trim().isEmpty
+        ? null
+        : (kind: kind, id: target.taskId, goalRevision: target.revision);
+    final goal = '${task['goal'] ?? ''}';
     // Step 1: User Goal Bubble.
     entries.add(
       AgentStreamGoal(
         'goal:$id',
-        '${task['goal'] ?? ''}',
+        goal,
+        forkAnchor: taskAnchor('task_goal', goal),
         taskId: id,
         sourceRef: sourceRef.isEmpty ? null : sourceRef,
         isActiveTask: isActive,
@@ -245,10 +277,18 @@ List<AgentStreamEntry> projectAgentMessageStream(AgentSnapshot snapshot) {
     // Step 2: Process & Thought Flow (interim notes + execution timeline,
     // interactive ASK/proposal cards, deliverables, and gap/resume banners).
     for (final message in closed) {
+      final messageId = message['id'] as String;
+      final text = '${message['text'] ?? ''}';
       entries.add(
         AgentStreamAssistant(
-          'msg:${message['id']}',
-          '${message['text'] ?? ''}',
+          'msg:$messageId',
+          text,
+          forkAnchor:
+              seen.contains(messageId) &&
+                  messageId.isNotEmpty &&
+                  text.trim().isNotEmpty
+              ? (kind: 'task_message', id: messageId, goalRevision: null)
+              : null,
           isStreaming: false,
           isProcessNote: true,
         ),
@@ -269,6 +309,7 @@ List<AgentStreamEntry> projectAgentMessageStream(AgentSnapshot snapshot) {
         AgentStreamAssistant(
           finalMessage != null ? 'msg:${finalMessage['id']}' : 'answer:$id',
           answer,
+          forkAnchor: taskAnchor('task_answer', answer),
           isStreaming: false,
         ),
       );

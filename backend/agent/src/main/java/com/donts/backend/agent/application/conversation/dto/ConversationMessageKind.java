@@ -19,7 +19,10 @@ public enum ConversationMessageKind {
   /**
    * 助手针对进度或现状查询生成的独立答复，不改动任何任务状态或预算。
    */
-  STATUS_REPLY("status_reply", "状态答复");
+  STATUS_REPLY("status_reply", "状态答复"),
+
+  /** 分支在锚点冻结的历史文字。 */
+  FORK_HISTORY("fork_history", "分支历史");
 
   /**
    * 数据库与公开接口沿用的稳定小写编码。

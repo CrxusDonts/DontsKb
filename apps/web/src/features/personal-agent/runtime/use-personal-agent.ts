@@ -230,8 +230,11 @@ export function usePersonalAgent(
     const action = ++currentScope.current.action;
     return () => currentScope.current.generation === generation && currentScope.current.action === action;
   }, []);
+  const forkFlight = useRef<{ generation: number } | null>(null);
+  const [forkingGeneration, setForkingGeneration] = useState<number | null>(null);
   useLayoutEffect(
     () => () => {
+      forkFlight.current = null;
       currentScope.current.action++;
     },
     [],
@@ -248,6 +251,50 @@ export function usePersonalAgent(
     }
     select(id);
     if (id) onSelect?.(id);
+  }
+  async function fork(anchor: BackendComponents['schemas']['AgentConversationForkAnchor']) {
+    if (!owner || !conversationId || forkFlight.current?.generation === scopeGeneration) return;
+    const flight = { generation: scopeGeneration };
+    const key = JSON.stringify([
+      'dontskb:agent-fork:v1',
+      origin,
+      owner,
+      conversationId,
+      anchor.kind,
+      anchor.id,
+      anchor.goalRevision,
+    ]);
+    const isCurrent = () =>
+      forkFlight.current === flight &&
+      currentScope.current.generation === scopeGeneration &&
+      selection.current === conversationId;
+    forkFlight.current = flight;
+    setForkingGeneration(scopeGeneration);
+    let operationId: string | null = null;
+    let navigating = false;
+    try {
+      operationId = localStorage.getItem(key) ?? crypto.randomUUID();
+      localStorage.setItem(key, operationId);
+      const result = await api.fork(conversationId, { operationId, anchor });
+      void cache.invalidateQueries({ queryKey: conversationsQueryKey });
+      if (!isCurrent()) return;
+      selectConversation(result.id);
+      navigating = true;
+      if (localStorage.getItem(key) === operationId) localStorage.removeItem(key);
+    } catch (error) {
+      if (!isCurrent()) return;
+      if (definitelyRejected(error)) {
+        if (localStorage.getItem(key) === operationId) localStorage.removeItem(key);
+        throw new Error('未能另开对话，请刷新后重新选择消息。');
+      }
+      throw new Error('未能另开对话，请重试。');
+    } finally {
+      // A controlled route can still show the source until navigation commits.
+      if (!navigating && forkFlight.current === flight) {
+        forkFlight.current = null;
+        setForkingGeneration(null);
+      }
+    }
   }
   useEffect(() => {
     if (routeConversationId && owner) {
@@ -889,6 +936,8 @@ export function usePersonalAgent(
     conversationId,
     conversation,
     renameConversation,
+    fork,
+    forking: forkingGeneration === scopeGeneration,
     selectionReady: restoredSelectionKey === selectionKey,
     select: selectConversation,
     snapshot: selectedSnapshot,

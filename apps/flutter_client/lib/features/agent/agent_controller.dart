@@ -287,6 +287,75 @@ class AgentController extends ChangeNotifier {
   ) async =>
       agentMap(await api.post('/api/v1/agent/conversations', data: body));
 
+  final _forkOperations = <(_GoalScope, AgentForkAnchor), String>{};
+
+  Future<AgentSnapshot> forkConversation(
+    String source,
+    AgentForkAnchor anchor,
+  ) async {
+    final scope = _goalScope(source);
+    if (_disposed || id != source || !hasCurrentConversation || scope == null) {
+      throw StateError('会话已切换');
+    }
+    final key = (scope, anchor);
+    final owner = scope.owner;
+    final store = submissionStore;
+    final localKey = owner is String
+        ? (
+            origin: scope.origin,
+            owner: owner,
+            anchor: jsonEncode([
+              source,
+              anchor.kind,
+              anchor.id,
+              anchor.goalRevision,
+            ]),
+          )
+        : null;
+    final operation = localKey != null && store is LocalAgentSubmissionStore
+        ? await store.prepareFork(localKey, _uuid.v4)
+        : _forkOperations.putIfAbsent(key, _uuid.v4);
+    if (_disposed || id != source || _goalScope(source) != scope) {
+      throw StateError('会话已切换');
+    }
+    final child = agentMap(
+      await api.post(
+        '/api/v1/agent/conversations/${Uri.encodeComponent(source)}/forks',
+        data: {
+          'operationId': operation,
+          'anchor': {
+            'kind': anchor.kind,
+            'id': anchor.id,
+            'goalRevision': ?anchor.goalRevision,
+          },
+        },
+      ),
+    );
+    final childId = child['id'];
+    if (childId is! String || childId.isEmpty || childId == source) {
+      throw const FormatException('另开对话响应不完整');
+    }
+    if (_disposed || _goalScope(source) != scope) throw StateError('会话已切换');
+    final snapshot = await _readSnapshot(childId);
+    if (snapshot.conversation['id'] != childId) {
+      throw const FormatException('新会话快照与响应不一致');
+    }
+    if (localKey != null && store is LocalAgentSubmissionStore) {
+      await store.confirmFork(localKey, operation);
+    } else if (_forkOperations[key] == operation) {
+      _forkOperations.remove(key);
+    }
+    if (!_disposed && _goalScope(source) == scope) {
+      conversations = [
+        child,
+        ...conversations.where((row) => row['id'] != childId),
+      ];
+      _notify();
+      unawaited(loadList());
+    }
+    return snapshot;
+  }
+
   Future<void> create({Map<String, Object?>? initialModelSelection}) async {
     final current = _conversationScope(id).isCurrent;
     try {
@@ -436,12 +505,16 @@ class AgentController extends ChangeNotifier {
     _notify();
   }
 
-  Future<void> select(String conversationId) async {
+  Future<void> select(
+    String conversationId, {
+    AgentSnapshot? initialSnapshot,
+    VoidCallback? onSnapshotSelected,
+  }) async {
     clearSelection();
     final generation = _generation;
     final goalScope = _goalScope(conversationId);
     try {
-      final fresh = await _readSnapshot(conversationId);
+      final fresh = initialSnapshot ?? await _readSnapshot(conversationId);
       if (generation != _generation ||
           _goalScope(conversationId) != goalScope) {
         return;
@@ -449,6 +522,7 @@ class AgentController extends ChangeNotifier {
       _selectedGoalScope = goalScope;
       snapshot = fresh;
       if (hasCurrentConversation) {
+        onSnapshotSelected?.call();
         final scope = _conversationScope(conversationId);
         schedules = AgentConversationSchedules(
           api: api,
@@ -471,7 +545,8 @@ class AgentController extends ChangeNotifier {
         feedback.set(
           AgentFeedbackSource.selection,
           '$e',
-          retry: () => select(conversationId),
+          retry: () =>
+              select(conversationId, onSnapshotSelected: onSnapshotSelected),
         );
         _notify();
       }

@@ -7,9 +7,11 @@ import com.donts.backend.agent.application.conversation.dto.ConversationMessageV
 import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.conversation.dto.ConversationView;
 import com.donts.backend.agent.application.conversation.dto.EventPayload;
+import com.donts.backend.agent.application.conversation.dto.ForkAnchor;
 import com.donts.backend.agent.application.conversation.dto.IndexedWorkRef;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
+import com.donts.backend.agent.application.model.dto.ConversationModelSelection;
 import com.donts.backend.agent.application.model.dto.ModelSelection;
 import com.donts.backend.agent.application.model.port.SessionModelAdmission;
 import com.donts.backend.agent.application.task.dto.StreamMessagePage;
@@ -93,7 +95,7 @@ public class MybatisConversationStore implements ConversationStore {
   public ConversationView createConversation(String ownerId, String operationId) {
     // 同一账号与操作键仅创建一个会话，并发冲突时返回已存在记录。
     conversations.createConversation(UUID.randomUUID().toString(), ownerId, operationId);
-    return conversations.byOperation(ownerId, operationId).view();
+    return ordinaryCreation(ownerId, operationId);
   }
 
   @Override
@@ -105,8 +107,7 @@ public class MybatisConversationStore implements ConversationStore {
     int inserted =
         conversations.createConversationWithSelection(
             UUID.randomUUID().toString(), session.ownerId(), operationId, encoded);
-    ConversationView conversation =
-        conversations.byOperation(session.ownerId(), operationId).view();
+    ConversationView conversation = ordinaryCreation(session.ownerId(), operationId);
     SessionModelAdmission selections = modelSelections.getObject();
     // 2. 首次创建初始化模型选择；重放请求核对原始初始选择是否一致，冲突返回 OPERATION_CONFLICT。
     if (inserted == 1) {
@@ -121,6 +122,60 @@ public class MybatisConversationStore implements ConversationStore {
       }
     }
     return conversation;
+  }
+
+  private ConversationView ordinaryCreation(String owner, String operation) {
+    ConversationRow row = conversations.byOperation(owner, operation);
+    if (row == null) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+    return row.view();
+  }
+
+  @Override
+  @Transactional
+  public ConversationView forkConversation(
+      SessionReference session, String source, String operationId, ForkAnchor anchor) {
+    String owner = session.ownerId();
+    // 既有设备/来源授权检查也持有源会话锁，所有事件生产者按同一把锁分配序号。
+    SessionModelAdmission models = modelSelections.getObject();
+    ConversationModelSelection selection = models.getForSession(session, source);
+    String origin = JsonUtils.toJson(List.of(source, anchor));
+    String destination = UUID.randomUUID().toString();
+    if (conversations.createFork(destination, owner, source, operationId, origin) == 0) {
+      String existing = conversations.sameFork(owner, operationId, origin);
+      if (existing == null) {
+        throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+      }
+      return requireConversation(owner, existing);
+    }
+
+    Long ordinal =
+        "message".equals(anchor.kind())
+            ? conversations.inheritedOrdinal(owner, source, anchor.id())
+            : null;
+    if (ordinal != null) {
+      conversations.copyInherited(owner, source, destination, ordinal);
+    } else {
+      Long cutoff = conversations.anchorSequence(owner, source, anchor);
+      if (cutoff == null) {
+        throw new BusinessException(ErrorCode.NOT_FOUND);
+      }
+      int inherited = conversations.copyInherited(owner, source, destination, null);
+      if (conversations.copyVisible(owner, source, destination, cutoff, anchor.kind(), inherited)
+          == 0) {
+        throw new BusinessException(ErrorCode.NOT_FOUND);
+      }
+    }
+    models.initializeForkForSession(session, destination, selection);
+    return requireConversation(owner, destination);
+  }
+
+  @Override
+  public List<ConversationMessageView> forkHistory(String ownerId, String conversationId) {
+    return conversations.forkHistory(ownerId, conversationId).stream()
+        .map(ConversationMessageRow::view)
+        .toList();
   }
 
   @Override
@@ -141,10 +196,10 @@ public class MybatisConversationStore implements ConversationStore {
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public ConversationSnapshot snapshot(String ownerId, String conversationId) {
     ConversationView conversation = requireConversation(ownerId, conversationId);
-    List<ConversationMessageView> messages =
-        conversations.listMessages(ownerId, conversationId).stream()
-            .map(ConversationMessageRow::view)
-            .toList();
+    List<ConversationMessageView> messages = new ArrayList<>(forkHistory(ownerId, conversationId));
+    conversations.listMessages(ownerId, conversationId).stream()
+        .map(ConversationMessageRow::view)
+        .forEach(messages::add);
     List<TaskRow> rows = tasks.tasks(conversationId);
     List<TaskView> resolved = TaskRow.resolveViews(ownerId, rows, temporaryAssets, ownedAssets);
     StreamMessagePages pages = new StreamMessagePages(streams);

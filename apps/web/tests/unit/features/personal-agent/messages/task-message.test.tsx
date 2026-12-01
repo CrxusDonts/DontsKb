@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { ConversationForkContext } from '../../../../../src/features/personal-agent/messages/conversation-fork-menu';
 import { TaskMessage } from '../../../../../src/features/personal-agent/messages/task-message';
 import type { PersonalTask } from '../../../../../src/features/personal-agent/runtime/task-stream';
 
@@ -1419,4 +1420,38 @@ it('renders all four dontskb-* rich blocks in TaskMessage with view/source toggl
   expect(chartCard.querySelector('pre')).toHaveTextContent(chartJson);
   fireEvent.click(within(chartCard).getByRole('button', { name: '复制代码' }));
   await waitFor(() => expect(writeText).toHaveBeenCalledWith(chartJson));
+});
+
+it('targets the displayed goal revision and closed stream ID, excluding unclosed fallback text', async () => {
+  const user = userEvent.setup();
+  const fork = vi.fn().mockResolvedValue(undefined);
+  const renderMessages = (task: PersonalTask) => (
+    <ConversationForkContext.Provider value={{ fork, busy: false }}>
+      <TaskMessage {...props} task={task} />
+    </ConversationForkContext.Provider>
+  );
+  const { answer: _previousAnswer, ...taskWithoutAnswer } = task;
+  const blocked = {
+    ...taskWithoutAnswer,
+    goalRevision: 4,
+    status: 'blocked' as const,
+    closedMessages: [{ id: 'closed', text: '已闭合的说明' }],
+    currentMessageId: 'open',
+    currentText: '还没闭合的文本',
+  };
+  const view = render(renderMessages(blocked));
+  expect(screen.getByText('还没闭合的文本')).toBeVisible();
+  const actions = screen.getAllByRole('button', { name: '消息操作' });
+  expect(actions).toHaveLength(2);
+  for (const menu of actions) {
+    await user.click(menu);
+    await user.click(screen.getByRole('menuitem', { name: '从这里另开对话' }));
+  }
+  expect(fork.mock.calls).toEqual([
+    [{ kind: 'task_goal', id: 't', goalRevision: 4 }],
+    [{ kind: 'task_message', id: 'closed' }],
+  ]);
+  view.rerender(renderMessages({ ...blocked, status: 'running' }));
+  expect(screen.getByLabelText('Agent 回答')).toHaveTextContent('还没闭合的文本');
+  expect(screen.getAllByRole('button', { name: '消息操作' })).toHaveLength(1);
 });

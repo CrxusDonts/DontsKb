@@ -5,6 +5,7 @@ import com.donts.backend.agent.application.conversation.dto.ConversationMessageC
 import com.donts.backend.agent.application.conversation.dto.ConversationMessageView;
 import com.donts.backend.agent.application.conversation.dto.ConversationSnapshot;
 import com.donts.backend.agent.application.conversation.dto.ConversationView;
+import com.donts.backend.agent.application.conversation.dto.ForkAnchor;
 import com.donts.backend.agent.application.conversation.dto.IndexedWorkRef;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.model.dto.ModelSelection;
@@ -37,6 +38,13 @@ public interface ConversationStore {
    */
   ConversationView createConversation(
       SessionReference session, String operationId, ModelSelection initialSelection);
+
+  /** 在本人会话的稳定消息位置冻结文字前缀，幂等创建独立会话。 */
+  ConversationView forkConversation(
+      SessionReference session, String source, String operationId, ForkAnchor anchor);
+
+  /** 按原始对话顺序读取分支冻结的只读文字，用于快照与模型上下文。 */
+  List<ConversationMessageView> forkHistory(String ownerId, String conversationId);
 
   /**
    * 列出当前账号最近活跃的会话列表。

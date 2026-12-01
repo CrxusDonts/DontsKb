@@ -27,6 +27,8 @@ abstract interface class AgentSubmissionStore {
   );
 }
 
+typedef AgentForkStorageKey = ({String origin, String owner, String anchor});
+
 class LocalAgentSubmissionStore implements AgentSubmissionStore {
   const LocalAgentSubmissionStore({
     this.supportDirectory = getApplicationSupportDirectory,
@@ -61,6 +63,33 @@ class LocalAgentSubmissionStore implements AgentSubmissionStore {
   String _scope(String origin, String owner, String conversation) => sha256
       .convert(utf8.encode(jsonEncode([origin, owner, conversation])))
       .toString();
+
+  // Fork receipts share the outbox lock, but only message files are replayed.
+  File _forkFile(Directory root, AgentForkStorageKey key) => File(
+    '${root.path}/fork-${_scope(key.origin, key.owner, key.anchor)}.json',
+  );
+
+  Future<String> prepareFork(
+    AgentForkStorageKey key,
+    String Function() createId,
+  ) => _access((root) async {
+    final file = _forkFile(root, key);
+    if (await file.exists()) {
+      return jsonDecode(await file.readAsString()) as String;
+    }
+    final id = createId();
+    await _replace(file, id);
+    return id;
+  });
+
+  Future<void> confirmFork(AgentForkStorageKey key, String operation) =>
+      _access((root) async {
+        final file = _forkFile(root, key);
+        if (await file.exists() &&
+            jsonDecode(await file.readAsString()) == operation) {
+          await file.delete();
+        }
+      });
 
   Future<void> _replace(File file, Object data) async {
     final temp = File('${file.path}.tmp');

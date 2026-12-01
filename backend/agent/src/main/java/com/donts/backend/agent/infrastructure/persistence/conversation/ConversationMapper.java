@@ -10,7 +10,7 @@ import org.apache.ibatis.annotations.Update;
 
 /** 会话元数据、会话消息、增量事件与会话级工作对象引用索引的专属 MyBatis Mapper。 */
 @Mapper
-public interface ConversationMapper {
+public interface ConversationMapper extends ConversationForkStatements {
   /** 按真实账号归属汇总任务与待确认提案的会话公开投影查询。 */
   String CONVERSATION_SELECT =
       """
@@ -62,7 +62,9 @@ public interface ConversationMapper {
           + " id=#{id}")
   String initialModelSelection(String owner, String id);
 
-  @Select(CONVERSATION_SELECT + "WHERE c.owner_id=#{owner} AND c.operation_id=#{operation}")
+  @Select(
+      CONVERSATION_SELECT
+          + "WHERE c.owner_id=#{owner} AND c.operation_id=#{operation} AND c.fork_origin IS NULL")
   ConversationRow byOperation(String owner, String operation);
 
   @Select(CONVERSATION_SELECT + "WHERE c.owner_id=#{owner} AND c.id=#{id}")

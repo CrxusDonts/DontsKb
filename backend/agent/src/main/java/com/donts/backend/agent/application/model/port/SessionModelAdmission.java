@@ -10,6 +10,9 @@ import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 public interface SessionModelAdmission {
   void initializeForSession(SessionReference session, String conversation, ModelSelection initial);
 
+  void initializeForkForSession(
+      SessionReference session, String destination, ConversationModelSelection sourceSelection);
+
   ConversationModelSelection getForSession(SessionReference session, String conversation);
 
   void requireSelectionRevision(String owner, String conversation, Long expected);

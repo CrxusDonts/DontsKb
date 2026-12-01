@@ -232,6 +232,21 @@ public class TaskModelSelections implements SessionModelAdmission {
     }
   }
 
+  /** 继承本人已确认的模型选择。模型可用性继续在后续请求准入和派发时复验。 */
+  @Override
+  @Transactional
+  public void initializeForkForSession(
+      com.donts.backend.identity.api.ExecutionIdentity.SessionReference session,
+      String destination,
+      ConversationModelSelection sourceSelection) {
+    getForSession(session, destination);
+    if (sourceSelection != null) {
+      ConversationModelSelection initial =
+          new ConversationModelSelection(1, sourceSelection.selection());
+      store.save(session.ownerId(), destination, initial);
+    }
+  }
+
   /** 持有会话锁时校验提交基于用户确认的选择修订。 */
   public void requireSelectionRevision(String owner, String conversation, Long expected) {
     if (expected == null) {

@@ -576,7 +576,12 @@ void _upsertMessage(
     }
     final merged = Map<String, dynamic>.from(messages[existing])
       ..addAll(incoming);
-    if (incoming['_localPending'] != true) merged.remove('_localPending');
+    if (incoming['_localPending'] != true) {
+      merged
+        ..remove('_localPending')
+        ..remove('_localFailed')
+        ..remove('_localQueued');
+    }
     if (incoming['linkedTaskId'] == null &&
         messages[existing]['linkedTaskId'] != null) {
       merged['linkedTaskId'] = messages[existing]['linkedTaskId'];

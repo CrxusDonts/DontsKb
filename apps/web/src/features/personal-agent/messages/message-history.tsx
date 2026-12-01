@@ -6,6 +6,7 @@ import remarkGfm from 'remark-gfm';
 import { readableParagraphs } from '../../../ui/readable-paragraphs';
 import type { PersonalTask } from '../runtime/task-stream';
 import type { ExecutionApi } from './execution-item';
+import { ConversationForkMenu } from './conversation-fork-menu';
 import { MarkdownCodeBlock } from './markdown-code-block';
 import { MarkdownBlockquote, MarkdownTable } from './markdown-rich-elements';
 
@@ -33,6 +34,19 @@ export function InterimMarkdown({ text }: { text: string }) {
     [text],
   );
   return <div className={INTERIM_PROSE_CLASSNAME}>{rendered}</div>;
+}
+
+export function ClosedMessage({ message }: { message: Message }) {
+  return (
+    <div className="group/message">
+      <InterimMarkdown text={message.text} />
+      {message.text.trim() && (
+        <div className="flex items-center opacity-0 transition-opacity group-hover/message:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
+          <ConversationForkMenu anchor={{ kind: 'task_message', id: message.id }} />
+        </div>
+      )}
+    </div>
+  );
 }
 
 /** Merge by stable server identity while keeping the order of the first appearance. */
@@ -118,7 +132,7 @@ export function MessageHistory({ task, api }: { task: PersonalTask; api?: Execut
       )}
       <div className="space-y-2.5">
         {visible.map(message => (
-          <InterimMarkdown key={message.id} text={message.text} />
+          <ClosedMessage key={message.id} message={message} />
         ))}
       </div>
     </section>

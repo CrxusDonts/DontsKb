@@ -1177,7 +1177,7 @@ public class MybatisTaskStore implements TaskStore {
             .toList();
     HistoryWindow history =
         contextFreezer != null
-            ? contextFreezer.freezeHistory(historyViews)
+            ? contextFreezer.freezeHistory(row.getOwnerId(), conversationId, historyViews)
             : HistoryWindow.freeze(List.of());
     if (contextFreezer != null) {
       FrozenConversationContext context =

@@ -41,7 +41,8 @@ import type { ExecutionApi } from './execution-item';
 import { MarkdownCodeBlock, MarkdownStreamingContext } from './markdown-code-block';
 import { MarkdownBlockquote, MarkdownTable } from './markdown-rich-elements';
 import { MaterialViewer, materialCardIcon } from './material-viewer';
-import { InterimMarkdown, mergeMessages } from './message-history';
+import { ConversationForkMenu } from './conversation-fork-menu';
+import { ClosedMessage, InterimMarkdown, mergeMessages } from './message-history';
 import { AnswerReflowActions, CopyButton } from './task-answer-actions';
 import { QueuedTaskEditor, TaskBanner } from './task-banner';
 import { TaskProgress } from './task-progress';
@@ -400,17 +401,18 @@ export const TaskMessage = memo(function TaskMessage({
   const hasSegmentedMessages = task.messageHistory !== undefined || task.closedMessages !== undefined;
   const text =
     task.answer ?? (active && (task.currentMessageId || !hasSegmentedMessages) ? (task.currentText ?? '') : '');
-  const interimMessages = useMemo(() => {
+  const closedMessages = useMemo(() => {
     if (text) return [];
     const merged = mergeMessages(task.messageHistory?.items ?? [], task.closedMessages ?? []);
-    const hasUnclosedText = task.currentMessageId
-      ? !merged.some(item => item.id === task.currentMessageId)
-      : merged.length === 0;
-    if (!active && task.currentText && hasUnclosedText) {
-      merged.push({ id: task.currentMessageId ?? task.id, text: task.currentText });
-    }
     return merged.filter(item => item.text.trim().length > 0);
-  }, [text, active, task.id, task.currentText, task.currentMessageId, task.messageHistory?.items, task.closedMessages]);
+  }, [text, task.messageHistory?.items, task.closedMessages]);
+  const unclosedText =
+    !text &&
+    !active &&
+    task.currentText &&
+    (task.currentMessageId ? !closedMessages.some(item => item.id === task.currentMessageId) : !closedMessages.length)
+      ? task.currentText
+      : '';
   const { content, numbers, ordered } = useMemo(() => {
     const nextNumbers = new Map<string, number>();
     const materialIds = new Set(task.materials.map(m => m.id));
@@ -602,6 +604,9 @@ export const TaskMessage = memo(function TaskMessage({
             </Button>
           )}
           <CopyButton text={task.goal} label="复制消息" compact />
+          {!editing && (
+            <ConversationForkMenu anchor={{ kind: 'task_goal', id: task.id, goalRevision: task.goalRevision }} />
+          )}
         </div>
       </div>
       {task.status === 'queued' && (
@@ -626,11 +631,12 @@ export const TaskMessage = memo(function TaskMessage({
         onOpenWorkspaceFile={onOpenWorkspaceFile}
       />
       <div className="group min-w-0">
-        {interimMessages.length > 0 && (
+        {(closedMessages.length > 0 || unclosedText) && (
           <div data-slot="interim-prose" className="my-2 space-y-2.5">
-            {interimMessages.map(message => (
-              <InterimMarkdown key={message.id} text={message.text} />
+            {closedMessages.map(message => (
+              <ClosedMessage key={message.id} message={message} />
             ))}
+            {unclosedText && <InterimMarkdown text={unclosedText} />}
           </div>
         )}
         {text ? (
@@ -842,6 +848,9 @@ export const TaskMessage = memo(function TaskMessage({
               )}
             >
               {text && <CopyButton text={text} label="复制回答" />}
+              {!active && task.answer?.trim() && (
+                <ConversationForkMenu anchor={{ kind: 'task_answer', id: task.id, goalRevision: task.goalRevision }} />
+              )}
               {text && !active && task.status === 'completed' && (onInsertToDocument || onCreatePageFromAnswer) && (
                 <AnswerReflowActions
                   markdown={text}
