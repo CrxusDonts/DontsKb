@@ -7,6 +7,7 @@ import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.dto.MaterialPage;
 import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.capture.api.CaptureAgentApi;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -30,12 +31,12 @@ public class CaptureTools {
   /**
    * 读取本人收集卡片并冻结为材料的工具名称。
    */
-  public static final String READ = "read_capture";
+  public static final String READ = AgentToolNames.READ_CAPTURE;
 
   /**
    * 创建收集条目提案的工具名称，执行仍由产品授权控制。
    */
-  public static final String CREATE = "create_capture_note";
+  public static final String CREATE = AgentToolNames.CREATE_CAPTURE_NOTE;
 
   /**
    * 收集卡片标识字段名。

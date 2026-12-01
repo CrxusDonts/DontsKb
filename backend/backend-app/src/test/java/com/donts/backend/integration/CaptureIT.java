@@ -248,6 +248,62 @@ class CaptureIT extends BackendTestSupport {
   }
 
   @Test
+  void listsOnlyLatestEntryPerCardInDetailTimelineOrder() throws Exception {
+    String token = login("features");
+    String marker = "capture-timeline-" + UUID.randomUUID();
+    String captureId =
+        responseData(request("POST", "/api/v1/captures", token, createInput(marker)))
+            .get("id")
+            .asString();
+    request("POST", "/api/v1/captures", token, createInput(marker + "-empty"));
+    Map<String, Object> single = new HashMap<>(createInput(marker + "-single"));
+    single.put("entry", "单条追记");
+    request("POST", "/api/v1/captures", token, single);
+    assertThat(request("POST", "/api/v1/captures", login("bob"), single).statusCode())
+        .isEqualTo(201);
+
+    // 构造同一创建时刻的两条追记；更旧的一条最后编辑且 ID 最大。
+    String prefix = UUID.randomUUID().toString().substring(0, 35);
+    try (Connection conn = database();
+        PreparedStatement insert =
+            conn.prepareStatement(
+                """
+                INSERT INTO capture_entries (id, owner_id, capture_id, body, created_at, updated_at)
+                SELECT ? || suffix, c.owner_id, c.id, body, created_at_utc, updated_at_utc
+                FROM captures c CROSS JOIN (VALUES
+                  ('3', '最早', TIMESTAMPTZ '2026-01-01 00:00Z', TIMESTAMPTZ '2026-01-03 00:00Z'),
+                  ('2', '末条', TIMESTAMPTZ '2026-01-02 00:00Z', TIMESTAMPTZ '2026-01-02 00:00Z'),
+                  ('1', '中间', TIMESTAMPTZ '2026-01-02 00:00Z', TIMESTAMPTZ '2026-01-02 00:00Z')
+                ) e(suffix, body, created_at_utc, updated_at_utc)
+                WHERE c.id = ?
+                """)) {
+      insert.setString(1, prefix);
+      insert.setString(2, captureId);
+      assertThat(insert.executeUpdate()).isEqualTo(3);
+    }
+
+    JsonNode detail = responseData(request("GET", "/api/v1/captures/" + captureId, token, null));
+    assertThat(detail.get("entryCount").asInt()).isEqualTo(3);
+    assertThat(detail.get("entries"))
+        .extracting(entry -> entry.get("body").asString())
+        .containsExactly("最早", "中间", "末条");
+    JsonNode cards =
+        responseData(request("GET", "/api/v1/captures?q=" + marker, token, null)).get("items");
+    assertThat(cards).hasSize(3);
+    Map<String, JsonNode> byText = new HashMap<>();
+    cards.forEach(card -> byText.put(card.get("rawText").asString(), card));
+    JsonNode summary = byText.get(marker);
+    assertThat(summary.get("entryCount").asInt()).isEqualTo(3);
+    assertThat(summary.has("entries")).isFalse();
+    assertThat(summary.get("latestEntry")).isEqualTo(detail.get("entries").get(2));
+    assertThat(byText.get(marker + "-empty").get("entryCount").asInt()).isZero();
+    assertThat(byText.get(marker + "-empty").get("latestEntry").isNull()).isTrue();
+    assertThat(byText.get(marker + "-single").get("entryCount").asInt()).isOne();
+    assertThat(byText.get(marker + "-single").get("latestEntry").get("body").asString())
+        .isEqualTo("单条追记");
+  }
+
+  @Test
   void supportsImageAssetDimensionsUserVsAiTagsEntriesTimelineAndPromoteToDocument()
       throws Exception {
     String token = login("alice");
@@ -272,7 +328,7 @@ class CaptureIT extends BackendTestSupport {
                         "rawText",
                         "资源越权",
                         "assetIds",
-                        List.of(foreignAsset)))
+                        List.of(ownImageAsset, foreignAsset)))
                 .statusCode())
         .isEqualTo(404);
     assertThat(creationCount(failedOp)).isZero();

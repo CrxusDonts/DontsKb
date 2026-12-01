@@ -2,6 +2,7 @@ package com.donts.backend.agent.infrastructure.skill;
 
 import com.donts.backend.agent.application.skill.SkillContentValidator;
 import com.donts.backend.agent.application.skill.port.SkillUrlFetcher;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.infrastructure.mcp.transport.McpEndpointPolicy;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -14,9 +15,6 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -127,7 +125,13 @@ public class PinnedSkillUrlFetcher implements SkillUrlFetcher {
       bearerToken = token.strip();
       addresses = resolveApprovedAddresses(cleanEndpoint, allowLocal);
       requestUri = buildProxyFetchUri(cleanEndpoint, target.fetchUrl());
-      cacheKey = "proxy:" + cleanEndpoint + ":" + sha256Hex(bearerToken) + ":" + target.fetchUrl();
+      cacheKey =
+          "proxy:"
+              + cleanEndpoint
+              + ":"
+              + ContentDigests.sha256(bearerToken)
+              + ":"
+              + target.fetchUrl();
     }
 
     if (target.archive() && !allowLocal) {
@@ -452,16 +456,6 @@ public class PinnedSkillUrlFetcher implements SkillUrlFetcher {
 
   private static boolean hasUnsafeHeaderChars(String token) {
     return token.codePoints().anyMatch(Character::isISOControl);
-  }
-
-  private static String sha256Hex(String value) {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException impossible) {
-      throw new IllegalStateException(impossible);
-    }
   }
 
   /**

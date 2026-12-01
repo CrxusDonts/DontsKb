@@ -14,6 +14,7 @@ import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.task.dto.*;
 import com.donts.backend.agent.application.task.port.*;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.content.source.*;
 import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.engine.contentedit.*;
@@ -44,7 +45,7 @@ class ArtifactHarnessTest {
     }
     Set<String> names = Set.copyOf(toolkit.getToolNames());
     Set<String> asks = new HashSet<>(names);
-    asks.retainAll(AgentToolCatalog.WRITES);
+    asks.retainAll(AgentToolNames.WRITES);
     return CapabilitySnapshot.builder()
         .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)
         .taskId("task")
@@ -136,7 +137,7 @@ class ArtifactHarnessTest {
             .goalRevision(1)
             .build();
     var toolkit = tools.toolkit(lease, () -> true, Set.of("html", "mermaid", "drawio"));
-    for (String name : AgentToolCatalog.CORE_NAMES) {
+    for (String name : AgentToolNames.CORE_NAMES) {
       if (!toolkit.getToolNames().contains(name))
         toolkit.registerTool(
             new SchemaOnlyTool(
@@ -297,7 +298,7 @@ class ArtifactHarnessTest {
             .goalRevision(1)
             .build();
     var toolkit = tools.toolkit(lease, () -> true, Set.of("html", "mermaid", "drawio"));
-    for (String name : AgentToolCatalog.CORE_NAMES) {
+    for (String name : AgentToolNames.CORE_NAMES) {
       if (!toolkit.getToolNames().contains(name))
         toolkit.registerTool(
             new SchemaOnlyTool(

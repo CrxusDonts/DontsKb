@@ -170,238 +170,155 @@ public class ConversationMessageService {
     return commitRoute(session, route);
   }
 
-  MessageAcceptedView commitRoute(SessionReference session, ConversationMessageRoute route) {
-    ConversationMessageRequest routed = route.request();
+  private MessageAcceptedView commitRoute(
+      SessionReference session, ConversationMessageRoute route) {
     String owner = session.ownerId();
-    return switch (route.plan()) {
-      case Plan.StatusQuery statusQuery ->
-          commitStatusQuery(owner, routed, statusQuery.targetTaskId());
-      case Plan.AlreadyRunning running -> commitAlreadyRunning(owner, routed, running.task());
-      case Plan.UnresolvedExternal unresolved ->
-          commitUnresolvedExternal(owner, routed, unresolved.task());
-      case Plan.Resume resume ->
-          commitResume(session, routed, resume.taskId(), resume.expectedGoalRevision());
-      case Plan.Steer steer ->
-          commitSteer(session, routed, steer.taskId(), steer.expectedGoalRevision());
-      case Plan.NewTask newTask -> prepareAndCommitNewTask(session, routed, newTask);
-    };
-  }
+    ConversationMessageRequest req = route.request();
+    Plan plan = route.plan();
+    // 冻结材料和校验沙箱输入可能涉及外部读取，不占用会话行锁。
+    PreparedNewTask prepared =
+        plan instanceof Plan.NewTask newTask
+            ? prepareNewTaskInputs(owner, req, newTask.sourceRef())
+            : null;
 
-  private Optional<ConversationMessageView> lockedReplay(
-      String owner, ConversationMessageRequest req) {
-    conversations.lockForMessage(owner, req.conversationId());
-    return conversations.findMessageByOperationWithFingerprint(
-        owner, req.conversationId(), req.operationId(), req.fingerprint());
-  }
-
-  private MessageAcceptedView commitStatusQuery(
-      String ownerId, ConversationMessageRequest req, String targetTaskId) {
     return transactions.execute(
         status -> {
-          Optional<ConversationMessageView> duplicate = lockedReplay(ownerId, req);
+          conversations.lockForMessage(owner, req.conversationId());
+          Optional<ConversationMessageView> duplicate =
+              conversations.findMessageByOperationWithFingerprint(
+                  owner, req.conversationId(), req.operationId(), req.fingerprint());
           if (duplicate.isPresent()) {
-            return replayAccepted(ownerId, req.conversationId(), duplicate.get());
+            return replayAccepted(owner, req.conversationId(), duplicate.get());
           }
-          // 零副作用只读生成状态答复，并在同一事务写入用户提问与独立 status_reply 消息。
-          StatusReply reply =
-              statusResponder.buildReply(ownerId, req.conversationId(), targetTaskId);
-          ConversationMessageView userMsg =
-              appendUserMessage(
-                  ownerId,
+          return switch (plan) {
+            case Plan.StatusQuery query -> {
+              StatusReply reply =
+                  statusResponder.buildReply(owner, req.conversationId(), query.targetTaskId());
+              yield appendImmediateReply(owner, req, reply, null, null);
+            }
+            case Plan.AlreadyRunning running -> {
+              TaskView task = running.task();
+              StatusReply reply = statusResponder.buildAlreadyRunningReply(owner, task);
+              yield appendImmediateReply(owner, req, reply, task, task.id());
+            }
+            case Plan.UnresolvedExternal unresolved -> {
+              TaskView task = unresolved.task();
+              StatusReply reply = statusResponder.buildUnresolvedExternalReply(task);
+              yield appendImmediateReply(owner, req, reply, task, null);
+            }
+            case Plan.Resume resume -> {
+              requireConversationTask(owner, req.conversationId(), resume.taskId());
+              TaskView task =
+                  tasks.resume(
+                      session, resume.taskId(), req.operationId(), resume.expectedGoalRevision());
+              yield appendTaskAction(
+                  owner,
                   req,
-                  ConversationMessageAction.STATUS_QUERY,
-                  reply.targetTaskId(),
-                  reply.targetGoalRevision(),
-                  null);
-          ConversationMessageView assistantMsg =
-              appendAssistantReply(
-                  ownerId,
-                  req.conversationId(),
-                  replyIdFor(userMsg.id()),
-                  ConversationMessageKind.STATUS_REPLY,
-                  reply.content(),
-                  reply.targetTaskId(),
-                  reply.targetGoalRevision(),
-                  reply.references());
-          long seq = conversations.currentSequence(ownerId, req.conversationId());
-          return new MessageAcceptedView(
-              PostMessageResolution.REPLIED.getCode(), userMsg, assistantMsg, null, seq);
+                  task,
+                  resume.expectedGoalRevision(),
+                  PostMessageResolution.TASK_RESUMED);
+            }
+            case Plan.Steer steer -> {
+              requireConversationTask(owner, req.conversationId(), steer.taskId());
+              TaskView task =
+                  tasks.steer(
+                      session,
+                      steer.taskId(),
+                      req.operationId(),
+                      steer.expectedGoalRevision(),
+                      req.content(),
+                      List.of());
+              yield appendTaskAction(
+                  owner,
+                  req,
+                  task,
+                  steer.expectedGoalRevision(),
+                  PostMessageResolution.TASK_STEERED);
+            }
+            case Plan.NewTask newTask -> enqueue(session, req, newTask, prepared);
+          };
         });
   }
 
-  private MessageAcceptedView commitAlreadyRunning(
-      String ownerId, ConversationMessageRequest req, TaskView runningTask) {
-    return transactions.execute(
-        status -> {
-          Optional<ConversationMessageView> duplicate = lockedReplay(ownerId, req);
-          if (duplicate.isPresent()) {
-            return replayAccepted(ownerId, req.conversationId(), duplicate.get());
-          }
-          StatusReply reply = statusResponder.buildAlreadyRunningReply(ownerId, runningTask);
-          ConversationMessageView userMsg =
-              appendUserMessage(
-                  ownerId,
-                  req,
-                  ConversationMessageAction.RESUME,
-                  runningTask.id(),
-                  runningTask.goalRevision(),
-                  runningTask.id());
-          ConversationMessageView assistantMsg =
-              appendAssistantReply(
-                  ownerId,
-                  req.conversationId(),
-                  replyIdFor(userMsg.id()),
-                  ConversationMessageKind.STATUS_REPLY,
-                  reply.content(),
-                  runningTask.id(),
-                  runningTask.goalRevision(),
-                  reply.references());
-          long seq = conversations.currentSequence(ownerId, req.conversationId());
-          return new MessageAcceptedView(
-              PostMessageResolution.REPLIED.getCode(), userMsg, assistantMsg, runningTask, seq);
-        });
+  private MessageAcceptedView appendImmediateReply(
+      String owner,
+      ConversationMessageRequest req,
+      StatusReply reply,
+      TaskView responseTask,
+      String linkedTaskId) {
+    ConversationMessageView user =
+        appendUserMessage(
+            owner,
+            req,
+            req.action(),
+            reply.targetTaskId(),
+            reply.targetGoalRevision(),
+            linkedTaskId);
+    ConversationMessageCommand assistant =
+        ConversationMessageCommand.builder()
+            .id(replyIdFor(user.id()))
+            .conversationId(req.conversationId())
+            .ownerId(owner)
+            .role(ConversationMessageRole.ASSISTANT)
+            .kind(ConversationMessageKind.STATUS_REPLY)
+            .content(reply.content())
+            .targetTaskId(reply.targetTaskId())
+            .targetGoalRevision(reply.targetGoalRevision())
+            .references(reply.references())
+            .build();
+    ConversationMessageView saved = conversations.appendMessage(assistant);
+    long sequence = conversations.currentSequence(owner, req.conversationId());
+    return new MessageAcceptedView(
+        PostMessageResolution.REPLIED.getCode(), user, saved, responseTask, sequence);
   }
 
-  private MessageAcceptedView commitUnresolvedExternal(
-      String ownerId, ConversationMessageRequest req, TaskView blockedTask) {
-    return transactions.execute(
-        status -> {
-          Optional<ConversationMessageView> duplicate = lockedReplay(ownerId, req);
-          if (duplicate.isPresent()) {
-            return replayAccepted(ownerId, req.conversationId(), duplicate.get());
-          }
-          StatusReply reply = statusResponder.buildUnresolvedExternalReply(blockedTask);
-          ConversationMessageView userMsg =
-              appendUserMessage(
-                  ownerId,
-                  req,
-                  ConversationMessageAction.RESUME,
-                  blockedTask.id(),
-                  blockedTask.goalRevision(),
-                  null);
-          ConversationMessageView assistantMsg =
-              appendAssistantReply(
-                  ownerId,
-                  req.conversationId(),
-                  replyIdFor(userMsg.id()),
-                  ConversationMessageKind.STATUS_REPLY,
-                  reply.content(),
-                  blockedTask.id(),
-                  blockedTask.goalRevision(),
-                  reply.references());
-          long seq = conversations.currentSequence(ownerId, req.conversationId());
-          return new MessageAcceptedView(
-              PostMessageResolution.REPLIED.getCode(), userMsg, assistantMsg, blockedTask, seq);
-        });
+  private MessageAcceptedView appendTaskAction(
+      String owner,
+      ConversationMessageRequest req,
+      TaskView task,
+      long expectedRevision,
+      PostMessageResolution resolution) {
+    ConversationMessageView user =
+        appendUserMessage(
+            owner, req, req.action(), req.targetTaskId(), expectedRevision, task.id());
+    long sequence = conversations.currentSequence(owner, req.conversationId());
+    return new MessageAcceptedView(resolution.getCode(), user, null, task, sequence);
   }
 
-  private MessageAcceptedView commitResume(
+  private MessageAcceptedView enqueue(
       SessionReference session,
       ConversationMessageRequest req,
-      String targetTaskId,
-      long expectedGoalRevision) {
-    return transactions.execute(
-        status -> {
-          Optional<ConversationMessageView> duplicate = lockedReplay(session.ownerId(), req);
-          if (duplicate.isPresent()) {
-            return replayAccepted(session.ownerId(), req.conversationId(), duplicate.get());
-          }
-          // 先核对目标任务属于当前会话，再在同一事务中落库用户消息并恢复任务。
-          requireConversationTask(session.ownerId(), req.conversationId(), targetTaskId);
-          TaskView resumed =
-              tasks.resume(session, targetTaskId, req.operationId(), expectedGoalRevision);
-          ConversationMessageView userMsg =
-              appendUserMessage(
-                  session.ownerId(),
-                  req,
-                  ConversationMessageAction.RESUME,
-                  targetTaskId,
-                  expectedGoalRevision,
-                  resumed.id());
-          long seq = conversations.currentSequence(session.ownerId(), req.conversationId());
-          return new MessageAcceptedView(
-              PostMessageResolution.TASK_RESUMED.getCode(), userMsg, null, resumed, seq);
-        });
-  }
-
-  private MessageAcceptedView commitSteer(
-      SessionReference session,
-      ConversationMessageRequest req,
-      String targetTaskId,
-      long expectedGoalRevision) {
-    return transactions.execute(
-        status -> {
-          Optional<ConversationMessageView> duplicate = lockedReplay(session.ownerId(), req);
-          if (duplicate.isPresent()) {
-            return replayAccepted(session.ownerId(), req.conversationId(), duplicate.get());
-          }
-          // 先核对目标任务属于当前会话，再在同一事务推进目标修订、作废旧提案并关联发起消息。
-          requireConversationTask(session.ownerId(), req.conversationId(), targetTaskId);
-          TaskView steered =
-              tasks.steer(
-                  session,
-                  targetTaskId,
-                  req.operationId(),
-                  expectedGoalRevision,
-                  req.content(),
-                  List.of());
-          ConversationMessageView userMsg =
-              appendUserMessage(
-                  session.ownerId(),
-                  req,
-                  ConversationMessageAction.STEER,
-                  targetTaskId,
-                  expectedGoalRevision,
-                  steered.id());
-          long seq = conversations.currentSequence(session.ownerId(), req.conversationId());
-          return new MessageAcceptedView(
-              PostMessageResolution.TASK_STEERED.getCode(), userMsg, null, steered, seq);
-        });
-  }
-
-  private MessageAcceptedView prepareAndCommitNewTask(
-      SessionReference session, ConversationMessageRequest req, Plan.NewTask plan) {
-    // 1. 事务外准备：核验沙箱输入、工作流源或强类型上下文引用，并冻结文档/收集材料。
-    PreparedNewTask prepared = prepareNewTaskInputs(session.ownerId(), req, plan.sourceRef());
-
-    // 2. 在单一数据库事务内再次核对幂等、写入用户消息、入队任务并登记会话引用索引。
-    return transactions.execute(
-        status -> {
-          Optional<ConversationMessageView> duplicate = lockedReplay(session.ownerId(), req);
-          if (duplicate.isPresent()) {
-            return replayAccepted(session.ownerId(), req.conversationId(), duplicate.get());
-          }
-          ConversationMessageView userMsg =
-              appendUserMessage(
-                  session.ownerId(), req, ConversationMessageAction.NEW_TASK, null, null, null);
-          EnqueueTaskCommand enqueue =
-              EnqueueTaskCommand.builder()
-                  .session(session)
-                  .conversationId(req.conversationId())
-                  .operationId(req.operationId())
-                  .goal(prepared.effectiveGoal())
-                  .contextMaterials(prepared.materials())
-                  .executionInputs(prepared.executionInputs())
-                  .inputOutputs(prepared.inputOutputs())
-                  .documentDraft(req.documentDraft())
-                  .expectedSelectionRevision(req.expectedSelectionRevision())
-                  .workflow(prepared.workflowSource())
-                  .skillIds(req.skillIds())
-                  .triggerMessageId(userMsg.id())
-                  .parentTaskId(plan.parentTaskId())
-                  .sourceRef(prepared.sourceRef())
-                  .reworkOfTaskId(plan.reworkOfTaskId())
-                  .initialDeliveries(DocumentDraftRequest.deliveries(req.documentDraft(), 1))
-                  .build();
-          TaskView created = tasks.enqueue(enqueue);
-          referenceService.recordAll(
-              session.ownerId(), req.conversationId(), prepared.referencesToIndex());
-          ConversationMessageView linkedUserMsg =
-              userMsg.toBuilder().linkedTaskId(created.id()).build();
-          long seq = conversations.currentSequence(session.ownerId(), req.conversationId());
-          return new MessageAcceptedView(
-              PostMessageResolution.TASK_CREATED.getCode(), linkedUserMsg, null, created, seq);
-        });
+      Plan.NewTask plan,
+      PreparedNewTask prepared) {
+    ConversationMessageView user =
+        appendUserMessage(
+            session.ownerId(), req, ConversationMessageAction.NEW_TASK, null, null, null);
+    EnqueueTaskCommand enqueue =
+        EnqueueTaskCommand.builder()
+            .session(session)
+            .conversationId(req.conversationId())
+            .operationId(req.operationId())
+            .goal(prepared.effectiveGoal())
+            .contextMaterials(prepared.materials())
+            .executionInputs(prepared.executionInputs())
+            .inputOutputs(prepared.inputOutputs())
+            .documentDraft(req.documentDraft())
+            .expectedSelectionRevision(req.expectedSelectionRevision())
+            .workflow(prepared.workflowSource())
+            .skillIds(req.skillIds())
+            .triggerMessageId(user.id())
+            .parentTaskId(plan.parentTaskId())
+            .sourceRef(prepared.sourceRef())
+            .reworkOfTaskId(plan.reworkOfTaskId())
+            .initialDeliveries(DocumentDraftRequest.deliveries(req.documentDraft(), 1))
+            .build();
+    TaskView created = tasks.enqueue(enqueue);
+    referenceService.recordAll(
+        session.ownerId(), req.conversationId(), prepared.referencesToIndex());
+    ConversationMessageView linked = user.toBuilder().linkedTaskId(created.id()).build();
+    long sequence = conversations.currentSequence(session.ownerId(), req.conversationId());
+    return new MessageAcceptedView(
+        PostMessageResolution.TASK_CREATED.getCode(), linked, null, created, sequence);
   }
 
   private PreparedNewTask prepareNewTaskInputs(
@@ -530,30 +447,6 @@ public class ConversationMessageService {
     return conversations.appendMessage(command);
   }
 
-  private ConversationMessageView appendAssistantReply(
-      String ownerId,
-      String conversationId,
-      String messageId,
-      ConversationMessageKind kind,
-      String content,
-      String targetTaskId,
-      Long targetGoalRevision,
-      List<WorkRef> references) {
-    ConversationMessageCommand command =
-        ConversationMessageCommand.builder()
-            .id(messageId)
-            .conversationId(conversationId)
-            .ownerId(ownerId)
-            .role(ConversationMessageRole.ASSISTANT)
-            .kind(kind)
-            .content(content)
-            .targetTaskId(targetTaskId)
-            .targetGoalRevision(targetGoalRevision)
-            .references(references)
-            .build();
-    return conversations.appendMessage(command);
-  }
-
   private MessageAcceptedView replayAccepted(
       String ownerId, String conversationId, ConversationMessageView userMessage) {
     String expectedReplyId = replyIdFor(userMessage.id());
@@ -562,10 +455,14 @@ public class ConversationMessageService {
             .filter(msg -> expectedReplyId.equals(msg.id()))
             .findFirst()
             .orElse(null);
+    // “继续”的即时答复展示目标任务；消息在时间线中的归属独立由 linkedTaskId 决定。
+    String responseTaskId =
+        assistantMessage != null
+                && ConversationMessageAction.RESUME.getCode().equals(userMessage.action())
+            ? userMessage.targetTaskId()
+            : userMessage.linkedTaskId();
     TaskView task =
-        userMessage.linkedTaskId() == null
-            ? null
-            : tasks.findView(ownerId, userMessage.linkedTaskId()).orElse(null);
+        responseTaskId == null ? null : tasks.findView(ownerId, responseTaskId).orElse(null);
     PostMessageResolution resolution = resolveReplayResolution(userMessage, assistantMessage, task);
     long seq = conversations.currentSequence(ownerId, conversationId);
     return new MessageAcceptedView(resolution.getCode(), userMessage, assistantMessage, task, seq);

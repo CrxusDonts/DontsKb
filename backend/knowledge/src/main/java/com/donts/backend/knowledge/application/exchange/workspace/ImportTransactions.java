@@ -2,7 +2,8 @@ package com.donts.backend.knowledge.application.exchange.workspace;
 
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
-import com.donts.backend.knowledge.api.KnowledgeApi;
+import com.donts.backend.knowledge.application.exchange.batch.KnowledgeImportService;
+import com.donts.backend.knowledge.application.exchange.dto.ImportDocument;
 import com.donts.backend.knowledge.application.exchange.dto.ImportReservation;
 import com.donts.backend.knowledge.domain.exchange.model.ImportOperation;
 import com.donts.backend.knowledge.domain.exchange.model.ImportOperation.ImportedDocument;
@@ -31,7 +32,7 @@ public class ImportTransactions {
   /**
    * 完整新页面的原子写入。
    */
-  private final KnowledgeApi knowledge;
+  private final KnowledgeImportService imports;
 
   /**
    * 登记真实操作时刻。
@@ -68,11 +69,7 @@ public class ImportTransactions {
 
   @Transactional
   public ImportOperation complete(
-      String owner,
-      String id,
-      ImportPlan plan,
-      List<KnowledgeApi.ImportDocument> input,
-      List<String> uploaded) {
+      String owner, String id, ImportPlan plan, List<ImportDocument> input, List<String> uploaded) {
     lock(owner);
     ImportOperation current = get(owner, id);
     if (!current.digest().equals(plan.digest())) {
@@ -84,7 +81,7 @@ public class ImportTransactions {
     }
     ImportOperation receipt = current.complete(uploaded, documents);
     // 页面、首个历史、树、标签与完成回执同事务提交；任一失败都回滚页面集合。
-    knowledge.importDocuments(owner, input);
+    imports.create(owner, input);
     operations.update(owner, receipt);
     return receipt;
   }

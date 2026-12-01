@@ -18,8 +18,8 @@ import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.application.task.port.TaskStreamStore;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.AgentScopeEngine;
-import com.donts.backend.agent.infrastructure.engine.AgentToolCatalog;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalResumption;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
 import com.donts.backend.agent.infrastructure.execution.task.AgentLeaseKeeper;
@@ -97,7 +97,7 @@ class AgentWorkerReactorCancellationTest {
         AgentLeaseKeeper keeper = new AgentLeaseKeeper(tasks, budgets, identity)) {
       var scheduler = Schedulers.fromExecutorService(io);
       try {
-        var names = new java.util.HashSet<String>(AgentToolCatalog.CORE_NAMES);
+        var names = new java.util.HashSet<String>(AgentToolNames.CORE_NAMES);
         names.removeAll(
             java.util.Set.of(
                 "prepare_document_artifact",
@@ -112,7 +112,7 @@ class AgentWorkerReactorCancellationTest {
                 "discard_document_candidate",
                 "read_execution_result"));
         var asks = new java.util.HashSet<String>(names);
-        asks.retainAll(AgentToolCatalog.WRITES);
+        asks.retainAll(AgentToolNames.WRITES);
         var snapshot =
             CapabilitySnapshot.builder()
                 .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)

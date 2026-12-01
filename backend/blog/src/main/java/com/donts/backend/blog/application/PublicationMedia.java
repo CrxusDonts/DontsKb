@@ -78,7 +78,8 @@ public class PublicationMedia {
     if (requested.isEmpty()) {
       return List.of();
     }
-    Map<String, AssetView> metadata = ownedMetadata(owner, List.copyOf(requested.keySet()));
+    Map<String, AssetView> metadata =
+        assetApi().requireOwned(owner, List.copyOf(requested.keySet()));
     List<MediaBinding> bindings = new ArrayList<>();
     for (Map.Entry<String, Boolean> entry : requested.entrySet()) {
       bindings.add(
@@ -118,7 +119,11 @@ public class PublicationMedia {
       return;
     }
     Map<String, AssetView> owned =
-        ownedMetadata(owner, resources.stream().map(MediaBinding::assetId).toList());
+        assetApi().requireOwned(owner, resources.stream().map(MediaBinding::assetId).toList());
+    // 每份发布清单只能为一个附件登记一条授权。
+    if (owned.size() != resources.size()) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
+    }
     for (MediaBinding resource : resources) {
       AssetView asset = owned.get(resource.assetId());
       if (!asset.fileName().equals(resource.filename())
@@ -127,20 +132,6 @@ public class PublicationMedia {
         throw new BusinessException(ErrorCode.REVISION_CONFLICT);
       }
     }
-  }
-
-  private Map<String, AssetView> ownedMetadata(String owner, List<String> ids) {
-    List<AssetView> result = assetApi().listOwned(owner, ids);
-    Map<String, AssetView> byId = new HashMap<>();
-    for (AssetView asset : result) {
-      byId.put(asset.id(), asset);
-    }
-    if (byId.size() != ids.size()
-        || result.size() != ids.size()
-        || !byId.keySet().containsAll(ids)) {
-      throw new BusinessException(ErrorCode.NOT_FOUND);
-    }
-    return byId;
   }
 
   private AssetApi assetApi() {

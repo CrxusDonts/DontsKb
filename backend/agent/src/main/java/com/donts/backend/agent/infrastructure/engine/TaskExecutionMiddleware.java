@@ -1,5 +1,6 @@
 package com.donts.backend.agent.infrastructure.engine;
 
+import com.donts.backend.agent.application.capability.TaskToolCatalog;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
@@ -8,6 +9,7 @@ import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
 import com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.memory.PersonalMemoryContext;
 import com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel;
 import com.donts.backend.agent.infrastructure.engine.skill.UserSkillRepository;
@@ -239,7 +241,7 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
                 if (!active.getAsBoolean()) {
                   return Flux.error(new CancellationException());
                 }
-                if (!AgentToolCatalog.allows(call.getName())
+                if (!TaskToolCatalog.allows(call.getName())
                     || (snapshot != null && !snapshot.toolNames().contains(call.getName()))) {
                   return Flux.error(new IllegalStateException("Tool ACL denied"));
                 }
@@ -247,7 +249,7 @@ public class TaskExecutionMiddleware implements MiddlewareBase {
                   return Flux.error(new IllegalStateException("Missing current execution policy"));
                 }
                 boolean dispatched = dispatchedToolNames.contains(call.getName());
-                boolean ask = AgentToolCatalog.WRITES.contains(call.getName());
+                boolean ask = AgentToolNames.WRITES.contains(call.getName());
                 if (dispatched && !ask) {
                   continue;
                 }

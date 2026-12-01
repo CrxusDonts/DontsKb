@@ -89,7 +89,7 @@ public class AssetService implements AssetApi {
       }
       throw original;
     }
-    return view(created);
+    return AssetViews.from(created);
   }
 
   @Override
@@ -98,7 +98,7 @@ public class AssetService implements AssetApi {
         assets
             .findOwned(ownerId, assetId)
             .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
-    return view(owned);
+    return AssetViews.from(owned);
   }
 
   @Override
@@ -114,7 +114,7 @@ public class AssetService implements AssetApi {
         || !Asset.sha256(bytes).equals(owned.sha256())) {
       throw new BusinessException(ErrorCode.INTERNAL_ERROR);
     }
-    return new AssetDownload(view(owned), bytes);
+    return new AssetDownload(AssetViews.from(owned), bytes);
   }
 
   @Override
@@ -141,6 +141,16 @@ public class AssetService implements AssetApi {
 
   @Override
   public List<AssetView> listOwned(String ownerId, List<String> assetIds) {
+    return List.copyOf(ownedMetadata(ownerId, assetIds, false).values());
+  }
+
+  @Override
+  public Map<String, AssetView> requireOwned(String ownerId, List<String> assetIds) {
+    return ownedMetadata(ownerId, assetIds, true);
+  }
+
+  private Map<String, AssetView> ownedMetadata(
+      String ownerId, List<String> assetIds, boolean requireAll) {
     // 输入本身有界且只接受标识，元数据通过一次归属 SQL 获取，不访问原始对象。
     if (ownerId == null
         || ownerId.isBlank()
@@ -151,20 +161,22 @@ public class AssetService implements AssetApi {
     }
     List<String> distinct = new ArrayList<>(new LinkedHashSet<>(assetIds));
     if (distinct.isEmpty()) {
-      return List.of();
+      return Map.of();
     }
     Map<String, Asset> owned = new LinkedHashMap<>();
     for (Asset asset : assets.listOwned(ownerId, distinct)) {
       owned.put(asset.id(), asset);
     }
-    List<AssetView> ordered = new ArrayList<>();
+    Map<String, AssetView> ordered = new LinkedHashMap<>();
     for (String id : distinct) {
       Asset asset = owned.get(id);
       if (asset != null) {
-        ordered.add(view(asset));
+        ordered.put(id, AssetViews.from(asset));
+      } else if (requireAll) {
+        throw new BusinessException(ErrorCode.NOT_FOUND);
       }
     }
-    return List.copyOf(ordered);
+    return Collections.unmodifiableMap(ordered);
   }
 
   @Override
@@ -184,16 +196,5 @@ public class AssetService implements AssetApi {
         log.warn("孤儿附件对象补偿删除未完成，附件标识={}，异常={}", assetId, cleanupFailed.getClass().getSimpleName());
       }
     }
-  }
-
-  private AssetView view(Asset asset) {
-    return AssetView.builder()
-        .id(asset.id())
-        .fileName(asset.fileName())
-        .contentType(asset.contentType())
-        .size(asset.size())
-        .sha256(asset.sha256())
-        .createdAt(asset.createdAt())
-        .build();
   }
 }

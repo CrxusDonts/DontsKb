@@ -17,6 +17,7 @@ import com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.application.task.port.TaskFence;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentReadTools;
 import com.donts.backend.common.json.JsonUtils;
@@ -144,7 +145,7 @@ class CandidateHarnessTest {
             mock(com.donts.backend.agent.application.task.CorrectionProgress.class),
             ModelToolCallFixtures.memory());
     Toolkit toolkit = currentTools.toolkit(lease, () -> true);
-    Set<String> extra = new HashSet<>(AgentToolCatalog.CORE_NAMES);
+    Set<String> extra = new HashSet<>(AgentToolNames.CORE_NAMES);
     extra.removeAll(
         Set.of(
             "prepare_document_artifact",
@@ -162,7 +163,7 @@ class CandidateHarnessTest {
       }
     }
     var asks = new HashSet<>(toolkit.getToolNames());
-    asks.retainAll(AgentToolCatalog.WRITES);
+    asks.retainAll(AgentToolNames.WRITES);
     CapabilitySnapshot snapshot =
         CapabilitySnapshot.builder()
             .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)

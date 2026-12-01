@@ -3,13 +3,16 @@ package com.donts.backend.capture.domain.repository;
 import com.donts.backend.capture.domain.model.Capture;
 import com.donts.backend.capture.domain.model.CaptureCreationReceipt;
 import com.donts.backend.capture.domain.model.CaptureEntry;
+import com.donts.backend.capture.domain.model.CaptureEntrySummary;
 import com.donts.backend.capture.domain.model.CaptureListQuery;
 import com.donts.backend.capture.domain.model.CapturePageCursor;
 import com.donts.backend.capture.domain.model.CaptureStats;
 import com.donts.backend.capture.domain.model.CaptureTag;
 import com.donts.backend.capture.domain.model.CaptureTagCount;
+import com.donts.backend.capture.domain.model.CaptureWithEntries;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -38,9 +41,14 @@ public interface CaptureRepository {
   void insert(Capture capture);
 
   /**
-   * 按归属和标识查询卡片（含附件与标签，可选是否包含回收站）。
+   * 按归属读取卡片主体、附件与标签。
    */
   Optional<Capture> findOwned(String ownerId, String captureId);
+
+  /**
+   * 按归属读取卡片及其完整追记时间线。
+   */
+  Optional<CaptureWithEntries> findOwnedWithEntries(String ownerId, String captureId);
 
   /**
    * 基于基准修订原子更新卡片主表字段（标题/置顶/归档/回收状态/修订）。
@@ -88,9 +96,9 @@ public interface CaptureRepository {
   List<CaptureTagCount> listTagCounts(String ownerId, int limit);
 
   /**
-   * 批量读取指定卡片的有序追记列表。
+   * 批量读取列表卡片的追记总数及末条追记，返回值以卡片标识为键，无追记的卡片没有对应项。
    */
-  List<CaptureEntry> listEntriesByCaptureIds(String ownerId, List<String> captureIds);
+  Map<String, CaptureEntrySummary> entrySummaries(String ownerId, List<String> captureIds);
 
   /**
    * 插入单条轻追记。

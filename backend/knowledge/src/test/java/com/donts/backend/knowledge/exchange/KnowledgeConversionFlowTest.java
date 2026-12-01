@@ -17,8 +17,7 @@ class KnowledgeConversionFlowTest {
   @Test
   void sharedBatchMetadataIsFilteredPerRealMarkdownPlanAndRequiredAssetsStayStrict() {
     KnowledgeApi knowledge =
-        new KnowledgeFacade(
-            null, null, null, null, new CommonMarkMarkdownCodec(), null, null, null);
+        new KnowledgeFacade(null, null, null, null, new CommonMarkMarkdownCodec(), null);
     AssetView html =
         AssetView.builder()
             .id(UUID.randomUUID().toString())

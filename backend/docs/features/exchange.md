@@ -4,8 +4,7 @@
 
 导入导出归 `knowledge`，统一位于 `application/domain/infrastructure` 下的 `exchange` 功能包树（`application.exchange.{batch,markdown,workspace,dto,port}`、`domain.exchange`、`infrastructure.exchange.{archive,persistence}`）及
 `interfaces.http.exchange.WorkspaceExchangeController`，启用附件功能时注册入口。HTTP继续使用 `/api/v1/exchange/**`
-，操作状态、幂等回执和事务规则保持不变。所有接口要求登录，归属只取服务端账号。通过 KnowledgeApi 读取一致快照与批量创建，文件仅通过
-AssetApi 上传/读取，不访问其他业务的持久化实现。
+，操作状态、幂等回执和事务规则保持不变。所有接口要求登录，归属只取服务端账号。模块内的 KnowledgeExportService 在一致读事务中读取页面，KnowledgeImportService 在确认事务中批量创建页面。导出先用 AssetApi.requireOwned 批量确认全部附件归属，再读取原始字节。
 
 ## 预览、确认与不确定结果
 

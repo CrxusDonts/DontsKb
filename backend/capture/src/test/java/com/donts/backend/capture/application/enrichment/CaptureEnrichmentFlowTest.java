@@ -28,6 +28,7 @@ import com.donts.backend.capture.domain.model.CaptureEntry;
 import com.donts.backend.capture.domain.model.CaptureKind;
 import com.donts.backend.capture.domain.model.CaptureTag;
 import com.donts.backend.capture.domain.model.CaptureTagCount;
+import com.donts.backend.capture.domain.model.CaptureWithEntries;
 import com.donts.backend.capture.domain.model.TagOrigin;
 import com.donts.backend.capture.domain.repository.CaptureRepository;
 import com.donts.backend.capture.domain.snapshot.model.CaptureSnapshot;
@@ -141,11 +142,11 @@ class CaptureEnrichmentFlowTest {
             NOW,
             NOW,
             List.of(new CaptureAsset(imageAssetId, 0, 120, 80)),
-            List.of(new CaptureTag("架构", TagOrigin.USER)),
-            List.of());
-    when(captures.findOwned(ownerId, captureId)).thenReturn(Optional.of(capture));
-    when(captures.listEntriesByCaptureIds(ownerId, List.of(captureId)))
-        .thenReturn(List.of(new CaptureEntry("e-1", ownerId, captureId, "追记一", NOW, NOW)));
+            List.of(new CaptureTag("架构", TagOrigin.USER)));
+    CaptureWithEntries detail =
+        new CaptureWithEntries(
+            capture, List.of(new CaptureEntry("e-1", ownerId, captureId, "追记一", NOW, NOW)));
+    when(captures.findOwnedWithEntries(ownerId, captureId)).thenReturn(Optional.of(detail));
     when(captures.listTagCounts(ownerId, 50))
         .thenReturn(List.of(new CaptureTagCount("架构", 12), new CaptureTagCount("后端", 5)));
 
@@ -261,7 +262,6 @@ class CaptureEnrichmentFlowTest {
                     NOW,
                     NOW,
                     List.of(),
-                    List.of(),
                     List.of())));
     when(enrichments.scheduleReEnrich("owner-1", id, NOW)).thenReturn(false);
 
@@ -269,6 +269,11 @@ class CaptureEnrichmentFlowTest {
         .isInstanceOfSatisfying(
             BusinessException.class,
             err -> assertThat(err.getCode()).isEqualTo(ErrorCode.OPERATION_CONFLICT));
+    verify(signal, never()).signalEnrichmentAfterCommit();
+
+    when(enrichments.scheduleReEnrich("owner-1", id, NOW)).thenReturn(true);
+    service.reEnrich("owner-1", id);
+    verify(signal).signalEnrichmentAfterCommit();
   }
 
   @Test
@@ -301,28 +306,26 @@ class CaptureEnrichmentFlowTest {
     String captureId = "00000000-0000-4000-8000-000000000010";
     EnrichmentJob job = new EnrichmentJob(captureId, "owner-1", 1, "worker-interrupt");
     when(enrichments.claim(any(), eq(NOW), any())).thenReturn(Optional.of(job));
-    when(captures.findOwned("owner-1", captureId))
-        .thenReturn(
-            Optional.of(
-                new Capture(
-                    captureId,
-                    "owner-1",
-                    CaptureKind.NOTE,
-                    "测试中断退回租约",
-                    null,
-                    null,
-                    null,
-                    false,
-                    false,
-                    1L,
-                    null,
-                    NOW,
-                    NOW,
-                    List.of(),
-                    List.of(),
-                    List.of())));
+    Capture capture =
+        new Capture(
+            captureId,
+            "owner-1",
+            CaptureKind.NOTE,
+            "测试中断退回租约",
+            null,
+            null,
+            null,
+            false,
+            false,
+            1L,
+            null,
+            NOW,
+            NOW,
+            List.of(),
+            List.of());
+    when(captures.findOwnedWithEntries("owner-1", captureId))
+        .thenReturn(Optional.of(new CaptureWithEntries(capture, List.of())));
     when(snapshots.findOwned("owner-1", captureId)).thenReturn(Optional.empty());
-    when(captures.listEntriesByCaptureIds("owner-1", List.of(captureId))).thenReturn(List.of());
     when(captures.listTagCounts(eq("owner-1"), anyInt())).thenReturn(List.of());
     when(enricher.enrich(any()))
         .thenAnswer(

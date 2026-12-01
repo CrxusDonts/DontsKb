@@ -32,7 +32,7 @@ HTTP与JSONB仍使用唯一不可变`JsonUtils`配置；`ContentJsonModule`
 v4预算单独为根深度0至64、50000节点、1048576个UTF16文字单元与100个唯一资源，能够容纳100×100每格带段落和文字的真实表格。文字预算包含text及alt/filename/title/caption/label/language，不包含资源或块身份。请求JSON预算8MiB由HTTP层另行约束。text及文字属性拒绝NUL/孤立surrogate。校验采用显式有界栈，表格占用图先限定100×100再分配。
 
 `nativeAssetReferences()`
-保留每次引用的assetId、来源blockId、用途与声明元数据。用途为image、attachment、html_embed、diagram_source、diagram_preview；应用保存入口只做一次listOwned批量归属查询，然后校验每个引用声明的filename/MIME/size与不可变资源元数据一致。图片沿安全图片白名单，HTML必须text/html且不超过5MiB，图表源必须text/plain、预览必须image/png。没有S3读取进入数据库事务。
+保留每次引用的assetId、来源blockId、用途与声明元数据。用途为image、attachment、html_embed、diagram_source、diagram_preview；应用保存入口调用一次 `AssetApi.requireOwned` 批量校验归属，然后校验每个引用声明的filename/MIME/size与不可变资源元数据一致。图片沿安全图片白名单，HTML必须text/html且不超过5MiB，图表源必须text/plain、预览必须image/png。没有S3读取进入数据库事务。
 `assetReferences()`继续生成首现ID去重列表，图片和图表预览映射image=true，因此现有当前/历史资源FK投影继续保护所有用途。
 
 v4文本投影包含内部链接label、图片alt（为空回退filename）、附件filename、HTML的title/caption/filename和图表title；表格格间tab、块间换行，不索引资源ID、对象地址或MIME。此投影不替代原生树；Markdown是另行适配的交换格式。

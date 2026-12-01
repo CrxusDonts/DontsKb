@@ -5,7 +5,7 @@ import static com.donts.backend.agent.infrastructure.engine.AgentTool.EXECUTE;
 import static com.donts.backend.agent.infrastructure.engine.AgentTool.WRITE_FILE;
 
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailureCode;
-import com.donts.backend.agent.infrastructure.engine.AgentToolCatalog;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.sandbox.*;
 import com.donts.backend.agent.infrastructure.sandbox.shared.WorkspacePaths;
 import io.agentscope.core.agent.RuntimeContext;
@@ -51,7 +51,7 @@ public final class SandboxToolBindings {
       Consumer<Throwable> fatal,
       Runnable checkFatal) {
     Runnable fatalCheck = checkFatal == null ? () -> {} : checkFatal;
-    for (String name : AgentToolCatalog.SANDBOX_FILESYSTEM_NAMES) {
+    for (String name : AgentToolNames.SANDBOX_FILESYSTEM_NAMES) {
       AgentTool original = toolkit.getTool(name);
       Map<String, Object> schema =
           EXECUTE.getCode().equals(name)

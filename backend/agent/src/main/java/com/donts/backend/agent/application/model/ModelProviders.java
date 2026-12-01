@@ -2,13 +2,11 @@ package com.donts.backend.agent.application.model;
 
 import com.donts.backend.agent.application.model.dto.*;
 import com.donts.backend.agent.application.model.port.*;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.common.error.*;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -54,7 +52,7 @@ public class ModelProviders {
     long catalogRevision = lock(session);
     String owner = session.ownerId();
     String operation = id(command.operationId());
-    String hash = hash(owner + ":create:" + JsonUtils.toCanonicalJson(command));
+    String hash = ContentDigests.sha256(owner + ":create:" + JsonUtils.toCanonicalJson(command));
     ModelProviderView replay = replay(owner, operation, hash);
     if (replay != null) {
       return replay;
@@ -94,7 +92,9 @@ public class ModelProviders {
     String owner = session.ownerId();
     id(providerId);
     String operation = id(command.operationId());
-    String hash = hash(owner + ":update:" + providerId + ":" + JsonUtils.toCanonicalJson(command));
+    String hash =
+        ContentDigests.sha256(
+            owner + ":update:" + providerId + ":" + JsonUtils.toCanonicalJson(command));
     ModelProviderView replay = replay(owner, operation, hash);
     if (replay != null) {
       return replay;
@@ -200,7 +200,9 @@ public class ModelProviders {
     String owner = session.ownerId();
     id(providerId);
     String operation = id(command.operationId());
-    String hash = hash(owner + ":archive:" + providerId + ":" + JsonUtils.toCanonicalJson(command));
+    String hash =
+        ContentDigests.sha256(
+            owner + ":archive:" + providerId + ":" + JsonUtils.toCanonicalJson(command));
     ModelProviderView replay = replay(owner, operation, hash);
     if (replay != null) {
       return replay;
@@ -330,16 +332,6 @@ public class ModelProviders {
       return UUID.fromString(value).toString();
     } catch (RuntimeException invalid) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-  }
-
-  private static String hash(String value) {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException impossible) {
-      throw new IllegalStateException(impossible);
     }
   }
 }

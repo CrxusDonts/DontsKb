@@ -14,8 +14,10 @@ import com.donts.backend.capture.domain.enrichment.model.EnrichmentStatus;
 import com.donts.backend.capture.domain.model.Capture;
 import com.donts.backend.capture.domain.model.CaptureAsset;
 import com.donts.backend.capture.domain.model.CaptureEntry;
+import com.donts.backend.capture.domain.model.CaptureEntrySummary;
 import com.donts.backend.capture.domain.model.CaptureKind;
 import com.donts.backend.capture.domain.model.CaptureTag;
+import com.donts.backend.capture.domain.model.CaptureWithEntries;
 import com.donts.backend.capture.domain.snapshot.model.CaptureSnapshot;
 import java.util.List;
 import org.springframework.stereotype.Component;
@@ -29,9 +31,8 @@ public class CaptureViewAssembler {
       Capture capture,
       CaptureSnapshot snapshot,
       CaptureEnrichment enrichment,
-      List<CaptureEntry> entries) {
-    List<CaptureEntry> safeEntries = entries == null ? capture.entries() : entries;
-    CaptureEntry latest = safeEntries.isEmpty() ? null : safeEntries.getLast();
+      CaptureEntrySummary entrySummary) {
+    CaptureEntry latest = entrySummary.latest();
     CaptureEntryView latestView = latest == null ? null : toEntryView(latest);
     List<CaptureAssetView> assetViews =
         capture.assets().stream().map(CaptureViewAssembler::toAssetView).toList();
@@ -55,7 +56,7 @@ public class CaptureViewAssembler {
         .tags(tagViews)
         .snapshot(snapshotSummary)
         .enrichment(enrichmentView)
-        .entryCount(safeEntries.size())
+        .entryCount(entrySummary.count())
         .latestEntry(latestView)
         .trashedAt(capture.trashedAt())
         .createdAt(capture.createdAt())
@@ -64,17 +65,14 @@ public class CaptureViewAssembler {
   }
 
   public CaptureDetailView toDetailView(
-      Capture capture,
-      CaptureSnapshot snapshot,
-      CaptureEnrichment enrichment,
-      List<CaptureEntry> entries) {
-    List<CaptureEntry> safeEntries = entries == null ? capture.entries() : entries;
+      CaptureWithEntries detail, CaptureSnapshot snapshot, CaptureEnrichment enrichment) {
+    Capture capture = detail.capture();
     List<CaptureAssetView> assetViews =
         capture.assets().stream().map(CaptureViewAssembler::toAssetView).toList();
     List<CaptureTagView> tagViews =
         capture.tags().stream().map(CaptureViewAssembler::toTagView).toList();
     List<CaptureEntryView> entryViews =
-        safeEntries.stream().map(CaptureViewAssembler::toEntryView).toList();
+        detail.entries().stream().map(CaptureViewAssembler::toEntryView).toList();
     CaptureSnapshotDetailView snapshotDetail = toSnapshotDetail(snapshot);
     CaptureEnrichmentView enrichmentView = toEnrichmentView(enrichment, capture.kind());
     String displayTitle = capture.displayTitle(snapshot == null ? null : snapshot.title());

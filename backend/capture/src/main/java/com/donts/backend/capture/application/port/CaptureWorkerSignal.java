@@ -16,6 +16,12 @@ public interface CaptureWorkerSignal {
    */
   void signalEnrichment();
 
+  /** 当前事务提交后唤醒快照线程，无事务时立即唤醒。 */
+  void signalSnapshotAfterCommit();
+
+  /** 当前事务提交后唤醒理解线程，无事务时立即唤醒。 */
+  void signalEnrichmentAfterCommit();
+
   /**
    * 等待快照唤醒信号或超时。
    *

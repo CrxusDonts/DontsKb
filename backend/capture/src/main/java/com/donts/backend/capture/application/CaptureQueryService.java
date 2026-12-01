@@ -9,12 +9,13 @@ import com.donts.backend.capture.application.dto.CaptureTagSummary;
 import com.donts.backend.capture.domain.enrichment.model.CaptureEnrichment;
 import com.donts.backend.capture.domain.enrichment.repository.CaptureEnrichmentRepository;
 import com.donts.backend.capture.domain.model.Capture;
-import com.donts.backend.capture.domain.model.CaptureEntry;
+import com.donts.backend.capture.domain.model.CaptureEntrySummary;
 import com.donts.backend.capture.domain.model.CaptureListQuery;
 import com.donts.backend.capture.domain.model.CapturePageCursor;
 import com.donts.backend.capture.domain.model.CaptureStats;
 import com.donts.backend.capture.domain.model.CaptureValidation;
 import com.donts.backend.capture.domain.model.CaptureViewType;
+import com.donts.backend.capture.domain.model.CaptureWithEntries;
 import com.donts.backend.capture.domain.repository.CaptureRepository;
 import com.donts.backend.capture.domain.snapshot.model.CaptureSnapshot;
 import com.donts.backend.capture.domain.snapshot.repository.CaptureSnapshotRepository;
@@ -25,7 +26,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.HexFormat;
@@ -77,14 +77,13 @@ public class CaptureQueryService {
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public CaptureDetailView get(String ownerId, String captureId) {
     String id = CaptureValidation.id(captureId);
-    Capture capture =
+    CaptureWithEntries detail =
         captures
-            .findOwned(ownerId, id)
+            .findOwnedWithEntries(ownerId, id)
             .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     CaptureSnapshot snapshot = snapshots.findOwned(ownerId, id).orElse(null);
     CaptureEnrichment enrichment = enrichments.findOwned(ownerId, id).orElse(null);
-    List<CaptureEntry> entries = captures.listEntriesByCaptureIds(ownerId, List.of(id));
-    return assembler.toDetailView(capture, snapshot, enrichment, entries);
+    return assembler.toDetailView(detail, snapshot, enrichment);
   }
 
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -112,10 +111,7 @@ public class CaptureQueryService {
     for (CaptureEnrichment enrichment : enrichments.listOwned(ownerId, captureIds)) {
       enrichmentMap.put(enrichment.captureId(), enrichment);
     }
-    Map<String, List<CaptureEntry>> entryMap = new HashMap<>();
-    for (CaptureEntry entry : captures.listEntriesByCaptureIds(ownerId, captureIds)) {
-      entryMap.computeIfAbsent(entry.captureId(), _ -> new ArrayList<>()).add(entry);
-    }
+    Map<String, CaptureEntrySummary> entrySummaries = captures.entrySummaries(ownerId, captureIds);
 
     List<CaptureCardView> cards =
         pageItems.stream()
@@ -125,7 +121,7 @@ public class CaptureQueryService {
                         capture,
                         snapshotMap.get(capture.id()),
                         enrichmentMap.get(capture.id()),
-                        entryMap.getOrDefault(capture.id(), List.of())))
+                        entrySummaries.getOrDefault(capture.id(), CaptureEntrySummary.EMPTY)))
             .toList();
 
     String nextCursor = null;

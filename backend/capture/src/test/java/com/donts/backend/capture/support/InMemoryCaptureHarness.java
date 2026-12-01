@@ -13,7 +13,6 @@ import com.donts.backend.capture.application.CaptureQueryService;
 import com.donts.backend.capture.application.CaptureViewAssembler;
 import com.donts.backend.capture.application.enrichment.CaptureEnrichmentService;
 import com.donts.backend.capture.application.enrichment.EnrichmentOutcomeRecorder;
-import com.donts.backend.capture.application.port.CaptureWorkerSignal;
 import com.donts.backend.capture.application.snapshot.CaptureSnapshotService;
 import com.donts.backend.capture.application.snapshot.port.WebPageFetcher;
 import com.donts.backend.capture.domain.enrichment.model.CaptureEnrichment;
@@ -23,12 +22,14 @@ import com.donts.backend.capture.domain.enrichment.repository.CaptureEnrichmentR
 import com.donts.backend.capture.domain.model.Capture;
 import com.donts.backend.capture.domain.model.CaptureCreationReceipt;
 import com.donts.backend.capture.domain.model.CaptureEntry;
+import com.donts.backend.capture.domain.model.CaptureEntrySummary;
 import com.donts.backend.capture.domain.model.CaptureListQuery;
 import com.donts.backend.capture.domain.model.CapturePageCursor;
 import com.donts.backend.capture.domain.model.CaptureStats;
 import com.donts.backend.capture.domain.model.CaptureTag;
 import com.donts.backend.capture.domain.model.CaptureTagCount;
 import com.donts.backend.capture.domain.model.CaptureViewType;
+import com.donts.backend.capture.domain.model.CaptureWithEntries;
 import com.donts.backend.capture.domain.model.TagOrigin;
 import com.donts.backend.capture.domain.repository.CaptureRepository;
 import com.donts.backend.capture.domain.snapshot.model.CaptureSnapshot;
@@ -38,7 +39,10 @@ import com.donts.backend.capture.domain.snapshot.model.SnapshotStatus;
 import com.donts.backend.capture.domain.snapshot.repository.CaptureSnapshotRepository;
 import com.donts.backend.capture.infrastructure.media.ImageInspector;
 import com.donts.backend.capture.infrastructure.web.JsoupReadableExtractor;
+import com.donts.backend.capture.infrastructure.worker.InMemoryCaptureWorkerSignal;
 import com.donts.backend.capture.interfaces.http.CaptureController;
+import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.identity.api.CurrentActor;
 import com.donts.backend.knowledge.api.KnowledgeApi;
 import com.donts.backend.knowledge.api.KnowledgeApi.DocumentSnapshot;
@@ -62,7 +66,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.beans.factory.ObjectProvider;
@@ -182,7 +185,7 @@ public final class InMemoryCaptureHarness {
     }
   }
 
-  public static final class RecordingSignal implements CaptureWorkerSignal {
+  public static final class RecordingSignal extends InMemoryCaptureWorkerSignal {
     public final AtomicInteger snapshotSignals = new AtomicInteger();
     public final AtomicInteger enrichmentSignals = new AtomicInteger();
 
@@ -225,10 +228,23 @@ public final class InMemoryCaptureHarness {
     @Override
     public List<AssetView> listOwned(String ownerId, List<String> assetIds) {
       return assetIds.stream()
+          .distinct()
           .map(store::get)
           .filter(a -> a != null && ownerId.equals(a.ownerId()))
           .map(InMemoryAssetApi::toAssetView)
           .toList();
+    }
+
+    @Override
+    public Map<String, AssetView> requireOwned(String ownerId, List<String> assetIds) {
+      Map<String, AssetView> result = new LinkedHashMap<>();
+      for (AssetView asset : listOwned(ownerId, assetIds)) {
+        result.put(asset.id(), asset);
+      }
+      if (!result.keySet().containsAll(assetIds)) {
+        throw new BusinessException(ErrorCode.NOT_FOUND);
+      }
+      return Collections.unmodifiableMap(result);
     }
 
     @Override
@@ -331,17 +347,6 @@ public final class InMemoryCaptureHarness {
     }
 
     @Override
-    public List<DocumentSnapshot> importDocuments(String ownerId, List<ImportDocument> documents) {
-      return List.of();
-    }
-
-    @Override
-    public List<ExportDocument> readExportSnapshot(
-        String ownerId, List<String> documentIds, boolean includeDescendants) {
-      return List.of();
-    }
-
-    @Override
     public MarkdownConversion parseMarkdown(String markdown, List<AssetView> availableAssets) {
       ParagraphNode p =
           new ParagraphNode(
@@ -397,29 +402,14 @@ public final class InMemoryCaptureHarness {
 
     @Override
     public Optional<Capture> findOwned(String ownerId, String captureId) {
-      Capture stored = captures.get(captureId);
-      if (stored == null || !ownerId.equals(stored.ownerId())) {
-        return Optional.empty();
-      }
-      List<CaptureEntry> ownEntries = listEntriesByCaptureIds(ownerId, List.of(captureId));
-      return Optional.of(
-          new Capture(
-              stored.id(),
-              stored.ownerId(),
-              stored.kind(),
-              stored.rawText(),
-              stored.sourceUrl(),
-              stored.sourceHostname(),
-              stored.title(),
-              stored.pinned(),
-              stored.archived(),
-              stored.revision(),
-              stored.trashedAt(),
-              stored.createdAt(),
-              stored.updatedAt(),
-              stored.assets(),
-              stored.tags(),
-              ownEntries));
+      return Optional.ofNullable(captures.get(captureId))
+          .filter(capture -> ownerId.equals(capture.ownerId()));
+    }
+
+    @Override
+    public Optional<CaptureWithEntries> findOwnedWithEntries(String ownerId, String captureId) {
+      return findOwned(ownerId, captureId)
+          .map(capture -> new CaptureWithEntries(capture, listEntries(ownerId, captureId)));
     }
 
     @Override
@@ -529,8 +519,7 @@ public final class InMemoryCaptureHarness {
       if (c.tags().stream().anyMatch(t -> contains(t.name(), needle))) {
         return true;
       }
-      if (listEntriesByCaptureIds(ownerId, List.of(c.id())).stream()
-          .anyMatch(e -> contains(e.body(), needle))) {
+      if (listEntries(ownerId, c.id()).stream().anyMatch(e -> contains(e.body(), needle))) {
         return true;
       }
       CaptureSnapshot snap = snapshotRepo.findOwned(ownerId, c.id()).orElse(null);
@@ -642,8 +631,7 @@ public final class InMemoryCaptureHarness {
               current.createdAt(),
               current.updatedAt(),
               current.assets(),
-              tags,
-              current.entries()));
+              tags));
     }
 
     @Override
@@ -665,10 +653,21 @@ public final class InMemoryCaptureHarness {
     }
 
     @Override
-    public List<CaptureEntry> listEntriesByCaptureIds(String ownerId, List<String> captureIds) {
-      Set<String> ids = Set.copyOf(captureIds);
+    public Map<String, CaptureEntrySummary> entrySummaries(
+        String ownerId, List<String> captureIds) {
+      Map<String, CaptureEntrySummary> summaries = new HashMap<>();
+      for (String captureId : captureIds) {
+        List<CaptureEntry> timeline = listEntries(ownerId, captureId);
+        if (!timeline.isEmpty()) {
+          summaries.put(captureId, new CaptureEntrySummary(timeline.size(), timeline.getLast()));
+        }
+      }
+      return summaries;
+    }
+
+    private List<CaptureEntry> listEntries(String ownerId, String captureId) {
       return entries.values().stream()
-          .filter(e -> ownerId.equals(e.ownerId()) && ids.contains(e.captureId()))
+          .filter(e -> ownerId.equals(e.ownerId()) && captureId.equals(e.captureId()))
           .sorted(Comparator.comparing(CaptureEntry::createdAt).thenComparing(CaptureEntry::id))
           .toList();
     }
@@ -729,8 +728,7 @@ public final class InMemoryCaptureHarness {
               current.createdAt(),
               updatedAt,
               current.assets(),
-              current.tags(),
-              current.entries()));
+              current.tags()));
       return true;
     }
   }

@@ -34,7 +34,7 @@
 
 ## 归属与读取
 
-普通创建、整篇保存和历史恢复均走统一DocumentService。先校验文档/修订/标题，再一次性查询AssetApi.listOwned验证全部资源，任何缺失或他人资源都404，不能保存部分正文。图片只接受元数据类型image/png、image/jpeg、image/gif、image/webp和image/avif；SVG/HTML等可以作为普通文件，作为图片时400。附件关闭且正文引用资源时503，无资源的文档不调用附件边界。
+普通创建、整篇保存和历史恢复均走统一DocumentService。先校验文档/修订/标题，再调用一次 `AssetApi.requireOwned` 验证全部资源，任何缺失或他人资源都404，不能保存部分正文。图片只接受元数据类型image/png、image/jpeg、image/gif、image/webp和image/avif；SVG/HTML等可以作为普通文件，作为图片时400。附件关闭且正文引用资源时503，无资源的文档不调用附件边界。
 
 媒体类型来自已登记元数据，此检查不等于图像解码、像素预算或实际文件格式鉴定。本轮仍使用已有私有下载接口，先校验归属、长度与摘要，再用octet-stream、attachment、nosniff和no-store输出；不开放受信HTML或SVG内联执行。
 

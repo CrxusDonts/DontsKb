@@ -35,8 +35,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 网页正文快照与封面图安全抓取服务。
@@ -119,7 +117,7 @@ public class CaptureSnapshotService implements CaptureSnapshotWorkerPort {
     if (!snapshots.scheduleRefresh(ownerId, id, now)) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
-    afterCommit(workerSignal::signalSnapshot);
+    workerSignal.signalSnapshotAfterCommit();
     return queries.get(ownerId, id);
   }
 
@@ -338,20 +336,6 @@ public class CaptureSnapshotService implements CaptureSnapshotWorkerPort {
 
   private static String firstNonBlank(String primary, String fallback) {
     return primary != null && !primary.isBlank() ? primary : fallback;
-  }
-
-  private static void afterCommit(Runnable callback) {
-    if (TransactionSynchronizationManager.isSynchronizationActive()) {
-      TransactionSynchronizationManager.registerSynchronization(
-          new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-              callback.run();
-            }
-          });
-    } else {
-      callback.run();
-    }
   }
 
   /**

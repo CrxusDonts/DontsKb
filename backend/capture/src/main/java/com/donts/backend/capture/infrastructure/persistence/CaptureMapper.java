@@ -181,18 +181,39 @@ public interface CaptureMapper {
 
   @Select(
       """
-      <script>
       SELECT id, owner_id, capture_id, body, created_at, updated_at
       FROM public.capture_entries
-      WHERE owner_id = #{ownerId}
-        AND capture_id IN
-        <foreach item="id" collection="captureIds" open="(" separator="," close=")">
-          #{id}
-        </foreach>
+      WHERE owner_id = #{ownerId} AND capture_id = #{captureId}
       ORDER BY created_at ASC, id ASC
+      """)
+  List<CaptureEntryRow> listEntries(
+      @Param("ownerId") String ownerId, @Param("captureId") String captureId);
+
+  @Select(
+      """
+      <script>
+      SELECT latest.id, latest.owner_id, totals.capture_id, latest.body, latest.created_at,
+             latest.updated_at, totals.entry_count
+      FROM (
+        SELECT capture_id, count(*) AS entry_count
+        FROM public.capture_entries
+        WHERE owner_id = #{ownerId}
+          AND capture_id IN
+          <foreach item="id" collection="captureIds" open="(" separator="," close=")">
+            #{id}
+          </foreach>
+        GROUP BY capture_id
+      ) totals
+      CROSS JOIN LATERAL (
+        SELECT id, owner_id, body, created_at, updated_at
+        FROM public.capture_entries
+        WHERE owner_id = #{ownerId} AND capture_id = totals.capture_id
+        ORDER BY created_at DESC, id DESC
+        LIMIT 1
+      ) latest
       </script>
       """)
-  List<CaptureEntryRow> listEntriesByCaptureIds(
+  List<CaptureEntrySummaryRow> listEntrySummaries(
       @Param("ownerId") String ownerId, @Param("captureIds") List<String> captureIds);
 
   @Update(

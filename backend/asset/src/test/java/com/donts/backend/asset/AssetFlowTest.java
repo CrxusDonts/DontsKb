@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -230,8 +231,33 @@ class AssetFlowTest {
   }
 
   @Test
+  void requiredMetadataIsCompleteOrderedAndImmutableOrRejectsTheWholeBatch() {
+    Asset first = Asset.create("alice", "first.bin", null, new byte[] {1}, clock.instant());
+    Asset second = Asset.create("alice", "second.bin", null, new byte[] {2}, clock.instant());
+    List<String> distinct = List.of(first.id(), second.id());
+    when(repository.listOwned("alice", distinct)).thenReturn(List.of(second, first));
+    Map<String, AssetView> metadata =
+        service.requireOwned("alice", List.of(first.id(), second.id(), first.id()));
+    assertThat(metadata.keySet()).containsExactly(first.id(), second.id());
+    assertThat(metadata.get(second.id()).fileName()).isEqualTo("second.bin");
+    assertThatThrownBy(metadata::clear).isInstanceOf(UnsupportedOperationException.class);
+    verify(repository).listOwned("alice", distinct);
+
+    List<String> missing = List.of(first.id(), "unowned");
+    when(repository.listOwned("alice", missing)).thenReturn(List.of(first));
+    assertError(ErrorCode.NOT_FOUND, () -> service.requireOwned("alice", missing));
+    verify(repository).listOwned("alice", missing);
+    verifyNoMoreInteractions(repository, storage);
+  }
+
+  @Test
   void emptyOrInvalidBatchNeverMakesUnboundedMetadataQueries() {
     assertThat(service.listOwned("alice", List.of())).isEmpty();
+    assertThat(service.requireOwned("alice", List.of())).isEmpty();
+    assertError(
+        ErrorCode.INVALID_INPUT,
+        () -> service.requireOwned("alice", Collections.nCopies(101, "one-id")));
+    assertError(ErrorCode.INVALID_INPUT, () -> service.requireOwned("alice", List.of(" ")));
     assertError(
         ErrorCode.INVALID_INPUT,
         () -> service.listOwned("alice", Collections.nCopies(101, "one-id")));

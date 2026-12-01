@@ -1,8 +1,8 @@
 package com.donts.backend.agent.infrastructure.engine.prompt;
 
+import com.donts.backend.agent.application.capability.TaskToolCatalog;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.infrastructure.engine.AgentTool;
-import com.donts.backend.agent.infrastructure.engine.TaskToolCatalog;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;

@@ -343,7 +343,6 @@ class WebMetadataAndSnapshotFlowTest {
                     NOW,
                     NOW,
                     List.of(),
-                    List.of(),
                     List.of())));
     when(snapshots.scheduleRefresh("owner-1", id, NOW)).thenReturn(false);
 
@@ -351,6 +350,11 @@ class WebMetadataAndSnapshotFlowTest {
         .isInstanceOfSatisfying(
             BusinessException.class,
             err -> assertThat(err.getCode()).isEqualTo(ErrorCode.OPERATION_CONFLICT));
+    verify(signal, never()).signalSnapshotAfterCommit();
+
+    when(snapshots.scheduleRefresh("owner-1", id, NOW)).thenReturn(true);
+    service.refreshSnapshot("owner-1", id);
+    verify(signal).signalSnapshotAfterCommit();
   }
 
   @Test

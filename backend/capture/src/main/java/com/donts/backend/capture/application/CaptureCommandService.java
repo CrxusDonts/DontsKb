@@ -16,6 +16,7 @@ import com.donts.backend.capture.domain.model.CaptureCreationReceipt;
 import com.donts.backend.capture.domain.model.CaptureEntry;
 import com.donts.backend.capture.domain.model.CapturePatch;
 import com.donts.backend.capture.domain.model.CaptureValidation;
+import com.donts.backend.capture.domain.model.CaptureWithEntries;
 import com.donts.backend.capture.domain.model.ClientSnapshotDraft;
 import com.donts.backend.capture.domain.repository.CaptureRepository;
 import com.donts.backend.capture.domain.snapshot.model.CaptureSnapshot;
@@ -34,7 +35,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
@@ -47,8 +47,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionOperations;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -195,9 +193,7 @@ public class CaptureCommandService {
     // 2. 仅持短事务与账号行锁执行幂等判断与本地落库。
     return transactions.execute(
         status -> {
-          if (!captures.lockOwner(ownerId)) {
-            throw new BusinessException(ErrorCode.NOT_FOUND);
-          }
+          lockOwner(ownerId);
           Optional<CaptureCreationReceipt> existing =
               captures.findCreation(ownerId, input.clientOperationId());
           if (existing.isPresent()) {
@@ -226,14 +222,11 @@ public class CaptureCommandService {
           captures.recordCreation(
               ownerId, input.clientOperationId(), requestHash, created.id(), now);
 
-          afterCommit(
-              () -> {
-                if (needsSnapshotWorker) {
-                  workerSignal.signalSnapshot();
-                } else {
-                  workerSignal.signalEnrichment();
-                }
-              });
+          if (needsSnapshotWorker) {
+            workerSignal.signalSnapshotAfterCommit();
+          } else {
+            workerSignal.signalEnrichmentAfterCommit();
+          }
 
           CaptureDetailView detail = queries.get(ownerId, created.id());
           return new CaptureCreateResult(detail.id(), detail.revision(), detail);
@@ -354,11 +347,15 @@ public class CaptureCommandService {
     if (position != null && (position < 0 || position > 10_000)) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
-    Capture current = lockedActiveCapture(ownerId, captureId);
-    CaptureSnapshot snapshot = snapshots.findOwned(ownerId, current.id()).orElse(null);
-    List<CaptureEntry> entries = captures.listEntriesByCaptureIds(ownerId, List.of(current.id()));
-    return promoter.promote(
-        ownerId, current, snapshot, entries, validOpId, title, validParentId, position);
+    String id = CaptureValidation.id(captureId);
+    lockOwner(ownerId);
+    CaptureWithEntries detail =
+        captures
+            .findOwnedWithEntries(ownerId, id)
+            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
+    detail.capture().requireNotTrashed();
+    CaptureSnapshot snapshot = snapshots.findOwned(ownerId, id).orElse(null);
+    return promoter.promote(ownerId, detail, snapshot, validOpId, title, validParentId, position);
   }
 
   private List<CaptureAsset> resolveOwnedAssets(String ownerId, List<String> assetIds) {
@@ -369,14 +366,7 @@ public class CaptureCommandService {
     if (api == null) {
       throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
     }
-    List<AssetView> owned = api.listOwned(ownerId, assetIds);
-    Map<String, AssetView> byId = new HashMap<>();
-    for (AssetView view : owned) {
-      byId.put(view.id(), view);
-    }
-    if (owned.size() != assetIds.size() || !byId.keySet().containsAll(assetIds)) {
-      throw new BusinessException(ErrorCode.NOT_FOUND);
-    }
+    Map<String, AssetView> byId = api.requireOwned(ownerId, assetIds);
     List<CaptureAsset> resolved = new ArrayList<>(assetIds.size());
     for (int position = 0; position < assetIds.size(); position++) {
       String assetId = assetIds.get(position);
@@ -448,25 +438,15 @@ public class CaptureCommandService {
 
   private Capture lockedCapture(String ownerId, String captureId) {
     String id = CaptureValidation.id(captureId);
-    if (!captures.lockOwner(ownerId)) {
-      throw new BusinessException(ErrorCode.NOT_FOUND);
-    }
+    lockOwner(ownerId);
     return captures
         .findOwned(ownerId, id)
         .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
   }
 
-  private static void afterCommit(Runnable callback) {
-    if (TransactionSynchronizationManager.isSynchronizationActive()) {
-      TransactionSynchronizationManager.registerSynchronization(
-          new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-              callback.run();
-            }
-          });
-    } else {
-      callback.run();
+  private void lockOwner(String ownerId) {
+    if (!captures.lockOwner(ownerId)) {
+      throw new BusinessException(ErrorCode.NOT_FOUND);
     }
   }
 

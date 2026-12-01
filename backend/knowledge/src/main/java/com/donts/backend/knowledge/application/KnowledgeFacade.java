@@ -7,8 +7,6 @@ import com.donts.backend.knowledge.api.KnowledgeApi;
 import com.donts.backend.knowledge.application.document.CreateDocumentCommand;
 import com.donts.backend.knowledge.application.document.DocumentCreationService;
 import com.donts.backend.knowledge.application.document.DocumentService;
-import com.donts.backend.knowledge.application.exchange.batch.KnowledgeExportService;
-import com.donts.backend.knowledge.application.exchange.batch.KnowledgeImportService;
 import com.donts.backend.knowledge.application.exchange.dto.MarkdownExportResult;
 import com.donts.backend.knowledge.application.exchange.dto.MarkdownImportPlan;
 import com.donts.backend.knowledge.application.exchange.dto.MarkdownImportResult;
@@ -20,7 +18,6 @@ import com.donts.backend.knowledge.domain.document.model.Document;
 import com.donts.backend.knowledge.domain.history.model.DocumentVersion;
 import com.donts.backend.knowledge.domain.tag.model.Tag;
 import com.donts.backend.knowledge.infrastructure.persistence.reference.KnowledgeReferences;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -58,16 +55,6 @@ public class KnowledgeFacade implements KnowledgeApi {
    */
   private final MarkdownCodec markdown;
 
-  /**
-   * 跨文档一致导出快照。
-   */
-  private final KnowledgeExportService exports;
-
-  /**
-   * 单事务批量新建及原生投影。
-   */
-  private final KnowledgeImportService imports;
-
   private final HistoryService history;
 
   @Override
@@ -76,22 +63,14 @@ public class KnowledgeFacade implements KnowledgeApi {
     if (metadata == null) {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
-    // 一批离线文件共享元数据；每篇转换只接收其真实AST要求的精确子集。
+    // 多个离线文件共享一批元数据；每份 AST 只读取自身声明的资源。
     Map<String, AssetView> available = new HashMap<>();
     for (AssetView asset : metadata) {
       if (asset == null || available.putIfAbsent(asset.id(), asset) != null) {
         throw new BusinessException(ErrorCode.NOT_FOUND);
       }
     }
-    List<AssetView> selected = new ArrayList<>();
-    for (String id : plan.assetIds()) {
-      AssetView asset = available.get(id);
-      if (asset == null) {
-        throw new BusinessException(ErrorCode.NOT_FOUND);
-      }
-      selected.add(asset);
-    }
-    MarkdownImportResult result = plan.resolve(selected);
+    MarkdownImportResult result = plan.resolve(available);
     List<ConversionWarning> warnings =
         result.warnings().stream()
             .map(warning -> new ConversionWarning(warning.code(), warning.desc()))
@@ -107,17 +86,6 @@ public class KnowledgeFacade implements KnowledgeApi {
             .map(warning -> new ConversionWarning(warning.code(), warning.desc()))
             .toList();
     return new MarkdownText(result.markdown(), warnings);
-  }
-
-  @Override
-  public List<ExportDocument> readExportSnapshot(
-      String ownerId, List<String> ids, boolean descendants) {
-    return exports.read(ownerId, ids, descendants);
-  }
-
-  @Override
-  public List<DocumentSnapshot> importDocuments(String ownerId, List<ImportDocument> batch) {
-    return imports.create(ownerId, batch);
   }
 
   @Override

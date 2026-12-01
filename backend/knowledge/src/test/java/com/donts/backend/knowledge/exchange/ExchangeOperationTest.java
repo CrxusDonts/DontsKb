@@ -12,6 +12,9 @@ import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.KnowledgeApi;
 import com.donts.backend.knowledge.api.content.TiptapNodes;
+import com.donts.backend.knowledge.application.exchange.batch.KnowledgeExportService;
+import com.donts.backend.knowledge.application.exchange.batch.KnowledgeImportService;
+import com.donts.backend.knowledge.application.exchange.dto.ExportDocument;
 import com.donts.backend.knowledge.application.exchange.dto.ImportReceipt;
 import com.donts.backend.knowledge.application.exchange.workspace.ImportTransactions;
 import com.donts.backend.knowledge.application.exchange.workspace.WorkspaceExporter;
@@ -35,9 +38,11 @@ import org.junit.jupiter.api.Test;
 
 class ExchangeOperationTest {
   /**
-   * 模拟知识模块 API，用于检查导入时的调用顺序。
+   * 交换文件的 Markdown 转换边界。
    */
   private final KnowledgeApi knowledge = mock(KnowledgeApi.class);
+
+  private final KnowledgeImportService imports = mock(KnowledgeImportService.class);
 
   /**
    * 模拟私有附件 API。
@@ -63,7 +68,7 @@ class ExchangeOperationTest {
    * 直接调用导入事务类的方法，不经过 Spring 事务代理。
    */
   private final ImportTransactions transactions =
-      new ImportTransactions(repository, knowledge, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+      new ImportTransactions(repository, imports, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
 
   /**
    * 被测上传与确认流程。
@@ -124,7 +129,7 @@ class ExchangeOperationTest {
     assertThat(result.documents()).hasSize(1);
     assertThat(result.uploadedAssetIds()).hasSize(1);
     verify(assets, times(1)).upload(anyString(), anyString(), anyString(), any());
-    verify(knowledge, times(1)).importDocuments(anyString(), anyList());
+    verify(imports, times(1)).create(anyString(), anyList());
     assertThatThrownBy(
             () -> importer.confirm("owner", files, "0".repeat(64), UUID.randomUUID().toString()))
         .isInstanceOf(BusinessException.class);
@@ -158,7 +163,7 @@ class ExchangeOperationTest {
     assertThat(failed.state()).isEqualTo(ImportState.FAILED);
     assertThat(failed.uploadedAssetIds()).containsExactly(uploaded);
     assertThat(failed.documents()).isEmpty();
-    verify(knowledge, never()).importDocuments(anyString(), anyList());
+    verify(imports, never()).create(anyString(), anyList());
     assertThatThrownBy(() -> importer.confirm("owner", files, plan.digest(), operation))
         .isInstanceOf(BusinessException.class);
     verify(assets, times(2)).upload(anyString(), anyString(), anyString(), any());
@@ -261,11 +266,13 @@ class ExchangeOperationTest {
             .updatedAt(Instant.EPOCH)
             .tags(List.of(new KnowledgeApi.TagReference("tag", "标签")))
             .build();
-    when(knowledge.readExportSnapshot("owner", List.of(id), false))
-        .thenReturn(List.of(new KnowledgeApi.ExportDocument(document, null, 0)));
+    KnowledgeExportService exports = mock(KnowledgeExportService.class);
+    when(exports.read("owner", List.of(id), false))
+        .thenReturn(List.of(new ExportDocument(document, null, 0, List.of())));
     when(knowledge.renderMarkdown(content))
         .thenReturn(new KnowledgeApi.MarkdownText("正文\n", List.of()));
-    byte[] exported = new WorkspaceExporter(knowledge, assets).export("owner", List.of(id), false);
+    byte[] exported =
+        new WorkspaceExporter(knowledge, exports, assets).export("owner", List.of(id), false);
     Map<String, byte[]> entries = ZipArchives.read(exported);
     assertThat(entries)
         .containsKeys("manifest.json", "README.md", "warnings.json", "documents/" + id + ".md");

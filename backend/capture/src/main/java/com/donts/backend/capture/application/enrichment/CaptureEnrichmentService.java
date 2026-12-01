@@ -22,6 +22,7 @@ import com.donts.backend.capture.domain.model.CaptureAsset;
 import com.donts.backend.capture.domain.model.CaptureEntry;
 import com.donts.backend.capture.domain.model.CaptureTagCount;
 import com.donts.backend.capture.domain.model.CaptureValidation;
+import com.donts.backend.capture.domain.model.CaptureWithEntries;
 import com.donts.backend.capture.domain.repository.CaptureRepository;
 import com.donts.backend.capture.domain.snapshot.model.CaptureSnapshot;
 import com.donts.backend.capture.domain.snapshot.model.ImageMetadata;
@@ -46,8 +47,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 收集卡片后台 AI 理解编排服务：通过可选 {@link CaptureAiEnricher} SPI 执行摘要、多模态图片说明与自动标签生成。
@@ -161,7 +160,7 @@ public class CaptureEnrichmentService implements CaptureEnrichmentWorkerPort {
     if (!enrichments.scheduleReEnrich(ownerId, id, now)) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
-    afterCommit(workerSignal::signalEnrichment);
+    workerSignal.signalEnrichmentAfterCommit();
     return queries.get(ownerId, id);
   }
 
@@ -189,23 +188,22 @@ public class CaptureEnrichmentService implements CaptureEnrichmentWorkerPort {
         return true;
       }
 
-      Optional<Capture> loaded = captures.findOwned(job.ownerId(), job.captureId());
-      if (loaded.isEmpty() || loaded.get().trashedAt() != null) {
+      Optional<CaptureWithEntries> loaded =
+          captures.findOwnedWithEntries(job.ownerId(), job.captureId());
+      if (loaded.isEmpty() || loaded.get().capture().trashedAt() != null) {
         markSkipped(job, null);
         return true;
       }
-      Capture capture = loaded.get();
+      CaptureWithEntries detail = loaded.get();
       CaptureSnapshot snapshot = snapshots.findOwned(job.ownerId(), job.captureId()).orElse(null);
-      List<CaptureEntry> entries =
-          captures.listEntriesByCaptureIds(job.ownerId(), List.of(job.captureId()));
       List<String> existingTagNames =
           captures.listTagCounts(job.ownerId(), MAX_EXISTING_TAG_VOCAB).stream()
               .map(CaptureTagCount::name)
               .toList();
-      List<ImageSample> imageSamples = collectImageSamples(job.ownerId(), capture, snapshot);
+      List<ImageSample> imageSamples =
+          collectImageSamples(job.ownerId(), detail.capture(), snapshot);
 
-      EnrichmentRequest request =
-          buildRequest(capture, snapshot, entries, existingTagNames, imageSamples);
+      EnrichmentRequest request = buildRequest(detail, snapshot, existingTagNames, imageSamples);
       EnrichmentResult result = enricher.enrich(request);
       if (Thread.currentThread().isInterrupted()) {
         releaseLeaseOnInterrupt(job);
@@ -319,11 +317,11 @@ public class CaptureEnrichmentService implements CaptureEnrichmentWorkerPort {
   }
 
   private EnrichmentRequest buildRequest(
-      Capture capture,
+      CaptureWithEntries detail,
       CaptureSnapshot snapshot,
-      List<CaptureEntry> entries,
       List<String> existingTagNames,
       List<ImageSample> imageSamples) {
+    Capture capture = detail.capture();
     String boundedMarkdown = null;
     if (snapshot != null && snapshot.hasReadableContent()) {
       boundedMarkdown =
@@ -331,7 +329,7 @@ public class CaptureEnrichmentService implements CaptureEnrichmentWorkerPort {
               ? snapshot.readableMarkdown().substring(0, MAX_ENRICHMENT_MARKDOWN_CHARS)
               : snapshot.readableMarkdown();
     }
-    List<String> entryTexts = entries.stream().map(CaptureEntry::body).toList();
+    List<String> entryTexts = detail.entries().stream().map(CaptureEntry::body).toList();
     return EnrichmentRequest.builder()
         .ownerId(capture.ownerId())
         .captureId(capture.id())
@@ -456,19 +454,5 @@ public class CaptureEnrichmentService implements CaptureEnrichmentWorkerPort {
     }
     String trimmed = errorCode.strip();
     return trimmed.length() <= 64 ? trimmed : trimmed.substring(0, 64);
-  }
-
-  private static void afterCommit(Runnable callback) {
-    if (TransactionSynchronizationManager.isSynchronizationActive()) {
-      TransactionSynchronizationManager.registerSynchronization(
-          new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-              callback.run();
-            }
-          });
-    } else {
-      callback.run();
-    }
   }
 }

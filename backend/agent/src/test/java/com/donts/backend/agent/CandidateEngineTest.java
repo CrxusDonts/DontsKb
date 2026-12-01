@@ -15,6 +15,7 @@ import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.memory.port.*;
 import com.donts.backend.agent.application.task.dto.*;
 import com.donts.backend.agent.application.task.port.*;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.HistoryWindow;
 import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.engine.capture.*;
@@ -58,6 +59,11 @@ class CandidateEngineTest {
   @Test
   void missingCandidateReferenceIsDeniedBeforeValidApproval() {
     runV2ToolLoop("missing");
+  }
+
+  @Test
+  void approvalInSameSdkStreamAsSystemCorrectionReturnsTheSpecificProposalBeforeResuming() {
+    runV2ToolLoop("mixed");
   }
 
   @Test
@@ -230,6 +236,29 @@ class CandidateEngineTest {
                   }
                   assertThat(round).isEqualTo(3);
                   refs[1] = ref;
+                  if ("mixed".equals(invalidMode)) {
+                    Map<String, Object> staleInput = Map.of("candidateRef", refs[0]);
+                    Map<String, Object> readyInput = Map.of("candidateRef", ref);
+                    ToolUseBlock stale =
+                        ToolUseBlock.builder()
+                            .id("invalid-ask")
+                            .name("apply_document_candidate")
+                            .input(staleInput)
+                            .content(JsonUtils.toJson(staleInput))
+                            .build();
+                    ToolUseBlock ready =
+                        ToolUseBlock.builder()
+                            .id("ask-v2")
+                            .name("apply_document_candidate")
+                            .input(readyInput)
+                            .content(JsonUtils.toJson(readyInput))
+                            .build();
+                    return Flux.just(
+                        ChatResponse.builder()
+                            .content(List.of(stale, ready))
+                            .finishReason("tool_calls")
+                            .build());
+                  }
                   String requested =
                       invalidMode == null || invalidMode.equals("receipt")
                           ? ref
@@ -246,7 +275,7 @@ class CandidateEngineTest {
     AgentModelFactory factory = mock(AgentModelFactory.class);
     when(factory.createBound(any(), any())).thenReturn(model);
     PersonalMemoryStore memory = mock(PersonalMemoryStore.class);
-    var names = new HashSet<>(AgentToolCatalog.CORE_NAMES);
+    var names = new HashSet<>(AgentToolNames.CORE_NAMES);
     names.removeAll(
         Set.of(
             "prepare_document_artifact",
@@ -259,7 +288,7 @@ class CandidateEngineTest {
     names.add("discard_document_candidate");
     names.add("read_execution_result");
     var asks = new HashSet<>(names);
-    asks.retainAll(AgentToolCatalog.WRITES);
+    asks.retainAll(AgentToolNames.WRITES);
     var snapshot =
         CapabilitySnapshot.builder()
             .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)
@@ -385,7 +414,11 @@ class CandidateEngineTest {
     EngineRunResult paused =
         engine.execute(runInput, noopSink(), () -> true, CurrentEngineFixtures.completeDelivery());
     assertThat(paused).isInstanceOf(EngineRunResult.PausedForDecision.class);
-    assertThat(rounds).hasValue(invalidMode == null || "receipt".equals(invalidMode) ? 3 : 5);
+    if ("mixed".equals(invalidMode)) {
+      assertThat(((EngineRunResult.PausedForDecision) paused).proposalId()).isEqualTo("proposal");
+    }
+    boolean needsAnotherRound = "missing".equals(invalidMode) || "stale".equals(invalidMode);
+    assertThat(rounds).hasValue(needsAnotherRound ? 5 : 3);
     if ("receipt".equals(invalidMode)) {
       var receipt =
           OperationReceipt.builder()

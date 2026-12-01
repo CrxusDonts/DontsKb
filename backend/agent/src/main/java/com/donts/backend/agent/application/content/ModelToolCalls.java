@@ -4,11 +4,11 @@ import com.donts.backend.agent.application.content.dto.ModelToolCall;
 import com.donts.backend.agent.application.content.port.ModelToolCallStore;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.common.error.*;
 import com.donts.backend.common.json.JsonUtils;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
-import java.util.HexFormat;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -32,7 +32,7 @@ public class ModelToolCalls {
     if (canonical.getBytes(StandardCharsets.UTF_8).length > 65536) {
       throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
     }
-    ModelToolCall expected = new ModelToolCall(tool, hash(canonical));
+    ModelToolCall expected = new ModelToolCall(tool, ContentDigests.sha256(canonical));
     // 2. 在任务租约围栏内原子写入并回查，确保相同 callId 只能对应同一份工具名与入参指纹。
     fence.fenced(
         lease,
@@ -47,15 +47,5 @@ public class ModelToolCalls {
           }
           return true;
         });
-  }
-
-  private static String hash(String value) {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException impossible) {
-      throw new IllegalStateException(impossible);
-    }
   }
 }

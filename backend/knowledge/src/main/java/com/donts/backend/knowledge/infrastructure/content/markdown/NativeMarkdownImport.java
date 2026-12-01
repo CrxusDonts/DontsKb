@@ -484,14 +484,8 @@ final class NativeMarkdownImport {
   private record Plan(Node parsed, String source, List<String> assetIds)
       implements MarkdownImportPlan {
     @Override
-    public MarkdownImportResult resolve(List<AssetView> metadata) {
-      Map<String, AssetView> assets = new HashMap<>();
-      for (AssetView asset : metadata) {
-        assets.put(asset.id(), asset);
-      }
-      if (assets.size() != assetIds.size()
-          || metadata.size() != assetIds.size()
-          || !assets.keySet().containsAll(assetIds)) {
+    public MarkdownImportResult resolve(Map<String, AssetView> assets) {
+      if (!assets.keySet().containsAll(assetIds)) {
         throw new BusinessException(ErrorCode.NOT_FOUND);
       }
       Context context = new Context(source, assets, new LinkedHashMap<>());

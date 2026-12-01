@@ -22,7 +22,7 @@
 | blog        | publishing改名，当前明确服务博客；公开快照、媒体授权与撤回不随私有文档编辑自动变化                     |
 | backend-app | 启动组装及少量跨业务应用编排；全局搜索置于application.search/http.search，只调用知识和收集公开查询API  |
 
-跨业务只能依赖公开API或已明确公开的原生正文纯值契约。导入导出仍通过KnowledgeApi复用一致快照和原子创建入口，不因合并工程复制保存规则。common.error只允许JDK、本包和编译期Lombok依赖；domain不能访问common.json/common.dto或框架。
+跨业务只能依赖公开API或已明确公开的原生正文纯值契约。模块合并初期，工作区交换经 KnowledgeApi 转发一致快照读取与原子批量创建。两项能力现仅由 knowledge 自身使用，交换流程直接调用 `application.exchange.batch` 下的批量服务，批量请求和结果类型归 `application.exchange.dto`。一致读与原子导入的事务边界由对应服务持有。common.error只允许JDK、本包和编译期Lombok依赖；domain不能访问common.json/common.dto或框架。
 
 仅修改模块、包和依赖归属。既有HTTP中的settings/publishing/exchange路径、数据库表和增量迁移、响应JSON及业务类型名称保持原样，没有旧Java包兼容门面。未来出现新的实际应用或独立索引生命周期时再评估拆分，不以七个作为永久数量目标。
 

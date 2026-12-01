@@ -7,6 +7,7 @@ import com.donts.backend.agent.application.model.port.TaskModelSelectionStore;
 import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.common.error.*;
 import com.donts.backend.common.json.JsonUtils;
 import java.nio.charset.StandardCharsets;
@@ -337,7 +338,7 @@ public class TaskModelSelections implements SessionModelAdmission {
         lease.ownerId(),
         lease.conversationId(),
         kind,
-        digest(JsonUtils.toCanonicalJson(value)),
+        ContentDigests.sha256(JsonUtils.toCanonicalJson(value)),
         binding.contextSource());
   }
 
@@ -350,18 +351,8 @@ public class TaskModelSelections implements SessionModelAdmission {
         lease.ownerId(),
         lease.conversationId(),
         kind,
-        digest(JsonUtils.toCanonicalJson(value)),
+        ContentDigests.sha256(JsonUtils.toCanonicalJson(value)),
         binding.contextSource());
-  }
-
-  private String digest(String value) {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException impossible) {
-      throw new IllegalStateException(impossible);
-    }
   }
 
   private String fingerprint(ModelSelectionCommand command) {

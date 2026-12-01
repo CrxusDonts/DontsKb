@@ -11,7 +11,7 @@ import com.donts.backend.knowledge.application.exchange.dto.MarkdownImportPlan;
 import com.donts.backend.knowledge.application.exchange.dto.MarkdownImportResult;
 import com.donts.backend.knowledge.application.exchange.port.MarkdownCodec;
 import com.donts.backend.knowledge.domain.document.model.Document;
-import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
@@ -37,13 +37,13 @@ public class MarkdownExchangeService {
   public MarkdownImportResult preview(String ownerId, String markdown) {
     MarkdownImportPlan plan = codec.prepare(markdown);
     if (plan.assetIds().isEmpty()) {
-      return plan.resolve(List.of());
+      return plan.resolve(Map.of());
     }
     AssetApi api = assets.getIfAvailable();
     if (api == null) {
       throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
     }
-    List<AssetView> metadata = api.listOwned(ownerId, plan.assetIds());
+    Map<String, AssetView> metadata = api.requireOwned(ownerId, plan.assetIds());
     return plan.resolve(metadata);
   }
 

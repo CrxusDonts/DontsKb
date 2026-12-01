@@ -70,8 +70,7 @@ public class CapabilityAdmission implements TaskCapabilityAdmission {
     // 2. 基于统一工具目录裁剪本次允许的工具集合，并锁定须审批的正式写入工具子集。
     Set<String> names =
         admittedTools(search.isPresent(), sandboxEnabled, artifactKinds, frozenSkills);
-    Set<String> asks = new HashSet<>(AgentToolNames.WRITES);
-    asks.retainAll(names);
+    Set<String> asks = AgentToolNames.approvalsFor(names);
 
     // 3. 写入 V2 不可变能力快照，确保恢复与引导期间不隐式扩权。
     CapabilitySnapshot snapshot =
@@ -119,12 +118,8 @@ public class CapabilityAdmission implements TaskCapabilityAdmission {
       Set<String> artifactKinds,
       List<FrozenSkill> frozenSkills) {
     // 新任务可申请范围；实际调用每次按已授予的业务范围与工具风险核验。
-    Set<String> names = new HashSet<>(AgentToolNames.CORE_NAMES);
-    names.add(AgentToolNames.REQUEST_MCP_ACCESS);
-    names.add(AgentToolNames.DELEGATE_TASKS);
-    if (!searchEnabled) {
-      names.removeAll(TavilyOperation.NAMES);
-    } else {
+    Set<String> names = new HashSet<>(AgentToolNames.STANDARD_NAMES);
+    if (searchEnabled) {
       names.addAll(TavilyOperation.NAMES);
     }
     if (sandboxEnabled) {
@@ -134,16 +129,8 @@ public class CapabilityAdmission implements TaskCapabilityAdmission {
       names.add(AgentToolNames.LOAD_SKILL_THROUGH_PATH);
     }
     if (artifactKinds.isEmpty()) {
-      names.removeAll(AgentToolNames.DOCUMENT_ARTIFACT_BASE_NAMES);
-    } else {
-      names.add(AgentToolNames.REVISE_DOCUMENT_ARTIFACT);
-      names.add(AgentToolNames.DISCARD_DOCUMENT_ARTIFACT);
+      names.removeAll(AgentToolNames.DOCUMENT_ARTIFACT_NAMES);
     }
-    names.add(AgentToolNames.REVISE_DOCUMENT_CANDIDATE);
-    names.add(AgentToolNames.DISCARD_DOCUMENT_CANDIDATE);
-    names.add(AgentToolNames.READ_EXECUTION_RESULT);
-    names.add(AgentToolNames.ASK_USER);
-    names.addAll(AgentToolNames.MEMORY_NAMES);
     return names;
   }
 }

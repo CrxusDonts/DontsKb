@@ -31,6 +31,7 @@ import com.donts.backend.knowledge.interfaces.http.exchange.MarkdownExchangeCont
 import com.donts.backend.knowledge.interfaces.http.exchange.dto.MarkdownPreviewRequest;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.springframework.beans.factory.ObjectProvider;
@@ -83,7 +84,7 @@ class MarkdownExchangeFlowTest {
       }
 
       @Override
-      public MarkdownImportResult resolve(List<AssetView> metadata) {
+      public MarkdownImportResult resolve(Map<String, AssetView> metadata) {
         return result;
       }
     };
@@ -214,9 +215,10 @@ class MarkdownExchangeFlowTest {
     String id = "11111111-1111-4111-8111-111111111111";
     AssetApi api = mock(AssetApi.class);
     when(assets.getIfAvailable()).thenReturn(api);
-    when(api.listOwned("alice", List.of(id)))
+    when(api.requireOwned("alice", List.of(id)))
         .thenReturn(
-            List.of(
+            Map.of(
+                id,
                 AssetView.builder()
                     .id(id)
                     .fileName("image.png")
@@ -232,9 +234,10 @@ class MarkdownExchangeFlowTest {
     assertThat(
             TiptapNodes.attributes(result.content().editor().children().getFirst()).get("filename"))
         .isEqualTo("image.png");
-    verify(api).listOwned("alice", List.of(id));
+    verify(api).requireOwned("alice", List.of(id));
     verifyNoInteractions(documents);
-    when(api.listOwned("bob", List.of(id))).thenReturn(List.of());
+    when(api.requireOwned("bob", List.of(id)))
+        .thenThrow(new BusinessException(ErrorCode.NOT_FOUND));
     assertThatThrownBy(() -> service.preview("bob", "![说明](asset:" + id + ")"))
         .isInstanceOfSatisfying(
             BusinessException.class,

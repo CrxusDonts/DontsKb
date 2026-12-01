@@ -3,6 +3,7 @@ package com.donts.backend.agent;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import com.donts.backend.agent.application.capability.TaskToolCatalog;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
@@ -10,6 +11,7 @@ import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
 import com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.*;
 import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.middleware.ActingInput;
@@ -117,7 +119,7 @@ class AgentToolPolicyTest {
     Set<String> allowed = new HashSet<>(CORE);
     allowed.addAll(TAVILY);
     allowed.addAll(SKILL);
-    allowed.addAll(com.donts.backend.agent.infrastructure.engine.AgentToolCatalog.SANDBOX_NAMES);
+    allowed.addAll(AgentToolNames.SANDBOX_NAMES);
     allowed.addAll(
         List.of(
             "revise_document_candidate",
@@ -126,7 +128,7 @@ class AgentToolPolicyTest {
             "discard_document_artifact",
             "ask_user"));
     Set<String> asks = new HashSet<>(allowed);
-    asks.retainAll(AgentToolCatalog.WRITES);
+    asks.retainAll(AgentToolNames.WRITES);
     CapabilitySnapshot snapshot =
         CapabilitySnapshot.builder()
             .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)
@@ -207,11 +209,9 @@ class AgentToolPolicyTest {
 
   @Test
   void nativeApprovalAndOptionalCatalogHaveExactToolNames() {
-    assertThat(AgentToolCatalog.CORE_NAMES).containsExactlyInAnyOrderElementsOf(CORE);
-    Set<String> all = new HashSet<>(CORE);
-    all.addAll(TAVILY);
-    assertThat(AgentToolCatalog.NAMES).containsExactlyInAnyOrderElementsOf(all);
-    Set<String> v2 = new HashSet<>(all);
+    assertThat(AgentToolNames.CORE_NAMES).containsExactlyInAnyOrderElementsOf(CORE);
+    Set<String> v2 = new HashSet<>(CORE);
+    v2.addAll(TAVILY);
     v2.addAll(SKILL);
     v2.add("read_execution_result");
     v2.add("revise_document_candidate");
@@ -222,8 +222,12 @@ class AgentToolPolicyTest {
     v2.add("request_mcp_access");
     v2.add("delegate_tasks");
     v2.addAll(Set.of("memory_save", "memory_correct", "memory_forget", "recall_episodes"));
-    assertThat(AgentToolCatalog.ALL_NAMES).containsExactlyInAnyOrderElementsOf(v2);
-    assertThat(AgentToolCatalog.WRITES)
+    assertThat(TaskToolCatalog.NON_SANDBOX_TOOLS).containsExactlyInAnyOrderElementsOf(v2);
+    Set<String> implemented = new HashSet<>(v2);
+    implemented.addAll(AgentToolNames.SANDBOX_NAMES);
+    assertThat(Arrays.stream(AgentTool.values()).map(AgentTool::getCode))
+        .containsExactlyInAnyOrderElementsOf(implemented);
+    assertThat(AgentToolNames.WRITES)
         .containsExactlyInAnyOrder(
             "apply_document_candidate",
             "create_capture_note",

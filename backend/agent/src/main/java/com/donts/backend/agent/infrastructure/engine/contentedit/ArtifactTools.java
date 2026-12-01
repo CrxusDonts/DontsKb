@@ -24,6 +24,7 @@ import com.donts.backend.agent.application.task.CorrectionProgress;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.agent.infrastructure.sandbox.ManagedSandbox;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -37,10 +38,7 @@ import io.agentscope.core.tool.ToolBase;
 import io.agentscope.core.tool.ToolCallParam;
 import io.agentscope.core.tool.Toolkit;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -771,7 +769,7 @@ public class ArtifactTools {
             ARTIFACT_KIND,
             id,
             current.requestHash(),
-            hash(JsonUtils.toCanonicalJson(current.issues())),
+            ContentDigests.sha256(JsonUtils.toCanonicalJson(current.issues())),
             call.getToolUseBlock().getId())) {
       return false;
     }
@@ -795,16 +793,6 @@ public class ArtifactTools {
     boolean ready = "ready".equals(data.get(FIELD_STATUS));
     boolean hasPages = data.get("pages") instanceof List<?> pages && !pages.isEmpty();
     data.put("previewable", ready && hasPages);
-  }
-
-  private static String hash(String value) {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException impossible) {
-      throw new IllegalStateException(impossible);
-    }
   }
 
   private ToolResultBlock error(ToolCallParam call, String code, String path) {

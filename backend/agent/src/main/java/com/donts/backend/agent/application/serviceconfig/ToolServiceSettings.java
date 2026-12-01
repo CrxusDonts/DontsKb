@@ -10,14 +10,11 @@ import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnect
 import com.donts.backend.agent.application.serviceconfig.port.ToolServiceConnections;
 import com.donts.backend.agent.application.serviceconfig.port.ToolServiceCredentials;
 import com.donts.backend.agent.application.serviceconfig.port.ToolServiceSettingsStore;
+import com.donts.backend.agent.domain.task.service.ContentDigests;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.ExecutionIdentity;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -73,7 +70,8 @@ public class ToolServiceSettings implements ToolServiceConnections {
     }
     String owner = session.ownerId();
     long revision = verify(session, provider);
-    String hash = hash(owner + ":" + code + ":" + JsonUtils.toCanonicalJson(command));
+    String hash =
+        ContentDigests.sha256(owner + ":" + code + ":" + JsonUtils.toCanonicalJson(command));
     Optional<ToolServiceReceipt> previous = store.operation(owner, provider, operation);
     if (previous.isPresent()) {
       if (!previous.get().requestHash().equals(hash)) {
@@ -288,15 +286,5 @@ public class ToolServiceSettings implements ToolServiceConnections {
         version.templateId(),
         version.allowInternet(),
         version.endpointUrl());
-  }
-
-  private static String hash(String value) {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException impossible) {
-      throw new IllegalStateException(impossible);
-    }
   }
 }

@@ -15,18 +15,24 @@ import com.donts.backend.capture.domain.model.CapturePatch;
 import com.donts.backend.capture.domain.model.CaptureViewType;
 import com.donts.backend.capture.domain.model.ClientSnapshotDraft;
 import com.donts.backend.capture.domain.model.TagOrigin;
+import com.donts.backend.capture.domain.snapshot.model.CaptureSnapshot;
+import com.donts.backend.capture.domain.snapshot.model.SnapshotOrigin;
+import com.donts.backend.capture.domain.snapshot.model.SnapshotStatus;
 import com.donts.backend.capture.support.InMemoryCaptureHarness;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.knowledge.domain.content.editor.model.media.AssetImageNode;
 import com.donts.backend.knowledge.domain.content.editor.model.text.BlockquoteNode;
 import com.donts.backend.knowledge.domain.content.editor.model.text.HeadingNode;
+import com.donts.backend.knowledge.domain.content.model.ContentAssetReference;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
@@ -306,7 +312,45 @@ class CaptureCommandAndQueryFlowTest {
   }
 
   @Test
-  void createReadsAndInspectsAssetsOutsideTransactionAndBeforeLockOwner() {
+  void promotionAllowsAnUnavailableCoverButRequiresEverySelectedAttachment() {
+    InMemoryCaptureHarness harness = new InMemoryCaptureHarness();
+    String assetId = harness.assetApi.seed(OWNER, "notes.txt", "text/plain", new byte[] {42});
+    CaptureCreationInput input =
+        CaptureCreationInput.builder()
+            .clientOperationId(UUID.randomUUID().toString())
+            .sourceUrl("https://example.com/notes")
+            .assetIds(List.of(assetId))
+            .build();
+    String captureId = harness.commands.create(OWNER, input).id();
+    CaptureSnapshot snapshot =
+        CaptureSnapshot.builder()
+            .ownerId(OWNER)
+            .captureId(captureId)
+            .status(SnapshotStatus.READY)
+            .origin(SnapshotOrigin.SERVER)
+            .coverAssetId(UUID.randomUUID().toString())
+            .updatedAt(harness.clock.instant())
+            .build();
+    harness.snapshotRepo.upsertInitial(snapshot);
+
+    harness.commands.promoteToDocument(
+        OWNER, captureId, UUID.randomUUID().toString(), null, null, null);
+    assertThat(harness.knowledgeApi.lastCreatedContent.assetReferences())
+        .extracting(ContentAssetReference::assetId)
+        .containsExactly(assetId);
+
+    harness.assetApi.discardUnreferenced(OWNER, assetId);
+    assertThatThrownBy(
+            () ->
+                harness.commands.promoteToDocument(
+                    OWNER, captureId, UUID.randomUUID().toString(), null, null, null))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            err -> assertThat(err.getCode()).isEqualTo(ErrorCode.NOT_FOUND));
+  }
+
+  @Test
+  void createReadsAssetsBeforeLockAndSignalsOnlyAfterCommit() {
     com.donts.backend.capture.domain.repository.CaptureRepository captures =
         org.mockito.Mockito.mock(
             com.donts.backend.capture.domain.repository.CaptureRepository.class);
@@ -328,9 +372,7 @@ class CaptureCommandAndQueryFlowTest {
     com.donts.backend.capture.application.port.CaptureAssetInspector inspector =
         org.mockito.Mockito.mock(
             com.donts.backend.capture.application.port.CaptureAssetInspector.class);
-    com.donts.backend.capture.application.port.CaptureWorkerSignal signal =
-        org.mockito.Mockito.mock(
-            com.donts.backend.capture.application.port.CaptureWorkerSignal.class);
+    var signal = new InMemoryCaptureHarness.RecordingSignal();
 
     @SuppressWarnings("unchecked")
     org.springframework.beans.factory.ObjectProvider<
@@ -351,7 +393,9 @@ class CaptureCommandAndQueryFlowTest {
 
           @Override
           protected void doCommit(
-              org.springframework.transaction.support.DefaultTransactionStatus status) {}
+              org.springframework.transaction.support.DefaultTransactionStatus status) {
+            assertThat(signal.enrichmentSignals.get()).isZero();
+          }
 
           @Override
           protected void doRollback(
@@ -371,7 +415,8 @@ class CaptureCommandAndQueryFlowTest {
             .sha256("a".repeat(64))
             .createdAt(now)
             .build();
-    org.mockito.Mockito.when(assetApi.listOwned(OWNER, List.of(assetId))).thenReturn(List.of(view));
+    org.mockito.Mockito.when(assetApi.requireOwned(OWNER, List.of(assetId)))
+        .thenReturn(Map.of(assetId, view));
     java.util.concurrent.atomic.AtomicBoolean readInsideTx =
         new java.util.concurrent.atomic.AtomicBoolean(true);
     org.mockito.Mockito.when(assetApi.read(OWNER, assetId))
@@ -433,8 +478,17 @@ class CaptureCommandAndQueryFlowTest {
     service.create(OWNER, input);
 
     assertThat(readInsideTx.get()).isFalse();
+    assertThat(signal.enrichmentSignals.get()).isOne();
     org.mockito.InOrder order = org.mockito.Mockito.inOrder(assetApi, captures);
+    order.verify(assetApi).requireOwned(OWNER, List.of(assetId));
     order.verify(assetApi).read(OWNER, assetId);
     order.verify(captures).lockOwner(OWNER);
+
+    org.mockito.Mockito.doThrow(new IllegalStateException("abort capture"))
+        .when(queries)
+        .get(org.mockito.ArgumentMatchers.eq(OWNER), org.mockito.ArgumentMatchers.anyString());
+    assertThatThrownBy(() -> service.create(OWNER, input))
+        .isInstanceOf(IllegalStateException.class);
+    assertThat(signal.enrichmentSignals.get()).isOne();
   }
 }

@@ -3,7 +3,7 @@ package com.donts.backend.agent;
 import static org.assertj.core.api.Assertions.*;
 
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
-import com.donts.backend.agent.infrastructure.engine.AgentToolCatalog;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.sandbox.SandboxToolBindings;
 import io.agentscope.core.message.*;
 import io.agentscope.core.tool.*;
@@ -42,7 +42,7 @@ class WorkspaceMutationCheckpointTest {
 
   private Toolkit tools(AtomicReference<String> workspace) {
     var toolkit = new Toolkit();
-    for (String name : AgentToolCatalog.SANDBOX_FILESYSTEM_NAMES) {
+    for (String name : AgentToolNames.SANDBOX_FILESYSTEM_NAMES) {
       var definition =
           ToolBase.builder().name(name).description(name).inputSchema(Map.of("type", "object"));
       toolkit.registerTool(

@@ -6,6 +6,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 基于互斥锁与条件变量的后台抓取与 AI 理解工作线程唤醒器；记录待消费信号避免竞态丢失唤醒。
@@ -62,6 +64,30 @@ public class InMemoryCaptureWorkerSignal implements CaptureWorkerSignal {
     } finally {
       enrichmentLock.unlock();
     }
+  }
+
+  @Override
+  public void signalSnapshotAfterCommit() {
+    afterCommit(this::signalSnapshot);
+  }
+
+  @Override
+  public void signalEnrichmentAfterCommit() {
+    afterCommit(this::signalEnrichment);
+  }
+
+  private static void afterCommit(Runnable signal) {
+    if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+      signal.run();
+      return;
+    }
+    TransactionSynchronizationManager.registerSynchronization(
+        new TransactionSynchronization() {
+          @Override
+          public void afterCommit() {
+            signal.run();
+          }
+        });
   }
 
   @Override

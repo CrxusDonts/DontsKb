@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.approval.ApprovalService;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
+import com.donts.backend.agent.application.capability.TaskToolCatalog;
 import com.donts.backend.agent.application.content.DocumentCandidates;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
@@ -636,7 +637,7 @@ class UnifiedHarnessTest {
     try (var harness =
         HarnessFactory.agent(
             model, new InMemoryAgentStateStore(), toolkit(), middleware, snapshot)) {
-      assertThat(AgentToolCatalog.ALL_NAMES)
+      assertThat(TaskToolCatalog.NON_SANDBOX_TOOLS)
           .containsAll(currentNames())
           .containsAll(TavilyOperation.NAMES);
       assertThat(harness.getToolkit().getToolNames())
