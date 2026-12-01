@@ -113,40 +113,35 @@ class BlogStickyFooter extends StatelessWidget {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760),
-          child: Row(
-            children: <Widget>[
-              if (dirty)
-                Flexible(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      KbBreathingDot(color: kb.warning, size: 7),
-                      const SizedBox(width: 7),
-                      Flexible(
-                        child: Text(
-                          unsavedLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: kb.uiTextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w500,
-                            color: kb.warning,
-                          ),
-                        ),
-                      ),
-                    ],
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final status = Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  KbBreathingDot(color: kb.warning, size: 7),
+                  const SizedBox(width: 7),
+                  Text(
+                    unsavedLabel,
+                    style: kb.uiTextStyle(fontSize: 12.5, color: kb.warning),
                   ),
-                ),
-              const Spacer(),
-              Flexible(
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  alignment: WrapAlignment.end,
-                  children: actions,
-                ),
-              ),
-            ],
+                ],
+              );
+              final compact = constraints.maxWidth < 480;
+              final buttons = Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [if (compact && dirty) status, ...actions],
+              );
+              if (compact) return buttons;
+              return Row(
+                children: [
+                  if (dirty) status,
+                  Expanded(child: buttons),
+                ],
+              );
+            },
           ),
         ),
       ),

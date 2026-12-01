@@ -109,6 +109,9 @@ export function createBlogApi(api: ReturnType<typeof createBackendClient>, optio
     return resolvedOrigin;
   };
   return {
+    suggestMetadata(body: Schemas['PublishingMetadataSuggestionInput'], signal: AbortSignal) {
+      return read(api.POST('/api/v1/publishing/metadata-suggestions', { body, signal }));
+    },
     async source(id: string) {
       const [source, site] = await Promise.all([
         read(api.GET('/api/v1/publishing/sources/{id}', { params: { path: { id } } })),
@@ -137,9 +140,10 @@ export function createBlogApi(api: ReturnType<typeof createBackendClient>, optio
         nextCursor: page.page * page.pageSize < page.total ? String(page.page + 1) : null,
       };
     },
-    async tags(query: { q?: string; cursor?: string } = {}): Promise<BlogTagPage> {
+    async tags(query: { q?: string; cursor?: string } = {}, signal?: AbortSignal): Promise<BlogTagPage> {
       const page = await read(
         api.GET('/api/v1/publishing/tags', {
+          ...(signal ? { signal } : {}),
           params: {
             query: { ...(query.q === undefined ? {} : { q: query.q }), page: pageNumber(query.cursor), pageSize: 50 },
           },

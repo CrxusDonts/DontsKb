@@ -10,6 +10,8 @@
 
 ## 草稿、预览和确认
 
+发布表单可调用 `POST /api/v1/publishing/metadata-suggestions`，以当前账号的 Bearer 会话提交 `{title, text}`。标题可为空，最多 200 个 UTF-16 码元；正文需包含可读文本，最多 16000 个码元。服务使用该账号的默认模型，返回可编辑的 `{title, summary, slug, tags}`，其中标签为最多五个名称。此调用只生成建议。草稿写入、预览和公开发布分别使用下面的接口。默认模型不可用、达到并发上限或生成失败时，客户端允许继续手动填写。
+
 1. `GET/PUT /api/v1/publishing/site`
    读取或CAS保存完整站点资料，首次baseRevision为0。资料包含siteKey、名称、标语、身份说明、简介、版本化About正文、可选头像和外链。siteKey作为稳定公开路由，创建后不能改名；名称和其余资料可以继续保存草稿。
 2. `POST /site/previews {baseRevision}`生成10分钟有效的独立站点快照。`POST /publications {previewId,operationId}`

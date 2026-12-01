@@ -9,6 +9,8 @@ import lombok.Getter;
 public enum AgentPrompt {
   /** personal-agent-v2.md。 */
   PERSONAL_AGENT_V2("personal-agent-v2.md"),
+  /** 只读生成博客发布资料。 */
+  PUBLISHING_METADATA("publishing-metadata.md"),
   /** 按实际目录装配的跨工具指导。 */
   KNOWLEDGE("capabilities/knowledge.md"),
   /** capabilities/document.md。 */

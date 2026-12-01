@@ -16,6 +16,7 @@ import {
   Globe as GlobeIcon,
   Image as ImageIcon,
   Plus as PlusIcon,
+  Sparkles,
   Upload as UploadSimpleIcon,
   X as XIcon,
 } from 'lucide-react';
@@ -34,6 +35,7 @@ import { PublicationResult } from './publication-result';
 import { publicationStorage } from './publication-storage';
 import { PublicationCover, PublicationSummary } from './publication-summary';
 import { PublishFlow } from './publish-flow';
+import { useMetadataSuggestion } from './use-metadata-suggestion';
 
 type PublishStep = 'information' | 'scope' | 'preview' | 'complete';
 const publishSteps = [
@@ -78,13 +80,13 @@ export function PublishAction({
   const [metadata, setMetadata] = useState<BlogMetadata>(() => initialBlogMetadata(title, content));
   const [loaded, setLoaded] = useState(false);
   const [knownTags, setKnownTags] = useState<BlogMetadata['tags']>([]);
-  const tagCatalog = useRef(knownTags);
-  tagCatalog.current = knownTags;
+  const article = useRef({ documentId, title, content });
+  article.current = { documentId, title, content };
+  const suggestion = useMetadataSuggestion(api, article, setMetadata);
   const coverInput = useRef<HTMLInputElement>(null);
   const titleInput = useRef<HTMLInputElement>(null);
   const slugInput = useRef<HTMLInputElement>(null);
   const [previewReady, setPreviewReady] = useState(false);
-  const [previewError, setPreviewError] = useState('');
   const [preview, setPreview] = useState<BlogPreview | null>(null);
   const [unknown, setUnknown] = useState(false);
   const [resultUrl, setResultUrl] = useState<string | null>(null);
@@ -136,6 +138,7 @@ export function PublishAction({
     else if (focusStep) stepHeading.current?.focus();
   }, [step, focusStep]);
   const moveTo = (value: PublishStep, focus = true) => {
+    if (value !== 'information') suggestion.reset();
     setNotice('');
     setFocusStep(focus);
     setStep(value);
@@ -179,19 +182,20 @@ export function PublishAction({
     if (flow.pending) return;
     setStep('information');
     setFocusStep(false);
-
+    suggestion.reset();
     setLoaded(false);
     setKnownTags([]);
 
     void run(async () => {
       const source = await api.source(documentId);
-      const value = source.post?.metadata ?? initialBlogMetadata(title, content);
+      const value = source.post?.metadata ?? initialBlogMetadata(article.current.title, article.current.content);
       setOrigin(source.origin);
       setSiteKey(source.siteKey);
       setPost(source.post);
       setIsUpdate(source.post?.status === 'published');
       setMetadata(value);
       setLoaded(true);
+      if (!source.post) suggestion.generate(value, false);
       void api
         .tags()
         .then(page => setKnownTags(page.items.map(({ name, slug }) => ({ name, slug }))))
@@ -199,6 +203,10 @@ export function PublishAction({
           /* Existing tags are optional; typing a new tag remains available. */
         });
     });
+  };
+  const close = () => {
+    suggestion.reset();
+    setOpen(false);
   };
   const next = () => {
     if (!metadata.title.trim()) {
@@ -211,8 +219,8 @@ export function PublishAction({
   };
   const prepare = () => {
     if (!loaded) return;
-    if (!origin) {
-      setNotice('博客地址尚未配置，请先到设置 → 博客中完成站点设置。');
+    if (!origin || !siteKey) {
+      setNotice('博客地址尚未配置，请先在「博客管理」保存站点资料。');
       return;
     }
     if (!metadata.title.trim()) {
@@ -230,12 +238,12 @@ export function PublishAction({
     void run(async () => {
       const value = await flow.prepare(() => inputs.current.beforePublish());
       setPreviewReady(false);
-      setPreviewError('');
       setPreview(value);
       moveTo('preview');
     }, '正在保存并生成预览…');
   };
   const uniqueAttachments = [...new Map(attachments.map(value => [value.id, value])).values()];
+  const articleUrl = origin && siteKey ? `${origin}/blog/${siteKey}/${metadata.slug}` : '尚未配置博客地址';
   const terminal = step === 'complete' || unknown;
   const confirm = () =>
     void run(async () => {
@@ -268,7 +276,7 @@ export function PublishAction({
         open={open}
         onOpenChange={value => {
           if (!busy && !unknown) {
-            if (!value) setOpen(value);
+            if (!value) close();
           }
         }}
       >
@@ -317,9 +325,7 @@ export function PublishAction({
                     className="self-start"
                     icon={<XIcon size={16} aria-hidden="true" />}
                     disabled={busy || unknown}
-                    onClick={() => {
-                      setOpen(false);
-                    }}
+                    onClick={close}
                   />
                 </Tooltip>
               </div>
@@ -406,6 +412,20 @@ export function PublishAction({
                     className="min-w-0 rounded-[16px] border-0 bg-kb-surface p-5 shadow-kb-card"
                   >
                     <fieldset disabled={busy || unknown} className="m-0 grid min-w-0 gap-3 border-0 p-0">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="gap-1.5"
+                          busy={suggestion.generating}
+                          onClick={() => suggestion.generate(metadata, Boolean(post?.slug))}
+                        >
+                          <Sparkles size={15} aria-hidden="true" /> AI 整理发布信息
+                        </Button>
+                        <span role="status" className="text-xs leading-relaxed text-kb-fg-muted">
+                          {suggestion.notice}
+                        </span>
+                      </div>
                       <Field
                         label="公开标题"
                         className="gap-1.5 [&>label]:text-[13px] [&>label]:text-kb-fg [&_p]:text-kb-fg-muted"
@@ -582,7 +602,7 @@ export function PublishAction({
                                   onChange={e => setMetadata({ ...metadata, slug: e.target.value })}
                                 />
                                 <span className="m-0 break-all font-kb-mono text-xs leading-relaxed text-kb-fg-muted">
-                                  {origin ?? '博客域名'}/blog/{metadata.slug}
+                                  {articleUrl}
                                 </span>
                                 {!post?.slug && (
                                   <Button
@@ -618,26 +638,18 @@ export function PublishAction({
                       <h3 ref={stepHeading} tabIndex={-1} className="m-0 text-base font-semibold outline-none">
                         博客发布预览
                       </h3>
-                      <p className="m-0 text-xs leading-relaxed text-kb-fg-muted" role="status">
-                        {previewError
-                          ? '预览加载失败，请返回修改并重新预览。'
-                          : previewReady
-                            ? '预览已加载，可以确认发布。'
-                            : '正在加载真实预览，完成后才能确认发布。'}
-                      </p>
+                      {previewReady && (
+                        <p className="text-sm text-kb-fg-muted" role="status">
+                          预览已加载，可以确认发布。
+                        </p>
+                      )}
                       {preview.warnings.map((warning, index) => (
                         <InlineNotice key={`${preview.id}-${index}`} tone="info">
                           {warning.message}
                         </InlineNotice>
                       ))}
                       <div className="overflow-hidden rounded-[16px] border-0 bg-kb-surface shadow-kb-card [&_iframe]:block [&_iframe]:h-[min(430px,54dvh)] [&_iframe]:w-full [&_iframe]:rounded-none [&_iframe]:border-0 [&>p[role=alert]]:m-0 [&>p[role=alert]]:p-3 [&>p[role=alert]]:text-kb-danger">
-                        <PreviewFrame
-                          key={preview.id}
-                          origin={origin}
-                          preview={preview}
-                          onReady={setPreviewReady}
-                          onError={setPreviewError}
-                        />
+                        <PreviewFrame key={preview.id} origin={origin} preview={preview} onReady={setPreviewReady} />
                       </div>
                       {preview.previousHtml && (
                         <details className="rounded-kb-card border border-kb-line bg-kb-panel px-4 py-3">
@@ -655,7 +667,7 @@ export function PublishAction({
               )}
               {loaded && !terminal && (
                 <PublicationSummary
-                  siteKey={siteKey}
+                  articleUrl={articleUrl}
                   metadata={metadata}
                   origin={origin}
                   attachments={uniqueAttachments.length}
@@ -667,7 +679,7 @@ export function PublishAction({
               {step === 'complete' ? (
                 <>
                   <span className="text-xs text-kb-fg-muted">发布完成</span>
-                  <Button ref={doneButton} onClick={() => setOpen(false)}>
+                  <Button ref={doneButton} onClick={close}>
                     完成
                   </Button>
                 </>

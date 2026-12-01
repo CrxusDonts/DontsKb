@@ -8,6 +8,8 @@ import 'package:dontskb_client/data/asset_service.dart';
 import 'package:dontskb_client/data/session.dart';
 import 'package:dontskb_client/features/blog/blog_api.dart';
 import 'package:dontskb_client/features/blog/blog_preview_dialog.dart';
+import 'package:dontskb_client/features/documents/document_tree_row.dart';
+import 'package:dontskb_client/features/documents/documents_screen.dart';
 import 'package:dontskb_client/ui/core/ui_core.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -120,15 +122,6 @@ void main() {
         },
       ) as Map;
       articleId = document['id'] as String;
-      await blog.savePost(articleId, 0, {
-        'title': _postTitle,
-        'slug': _postSlug,
-        'summary': '原生文章公开摘要',
-        'tags': [],
-        'pinned': false,
-        'coverAssetId': null,
-        'downloadAssetIds': [],
-      });
     });
 
     final http = HttpClient();
@@ -167,6 +160,9 @@ void main() {
     final articleScroll = scrollOf(
       find.byKey(const ValueKey('blog-post-slug')),
     );
+    final catalogScroll = scrollOf(
+      find.byKey(const ValueKey('blog-post-search')),
+    );
     Finder postRowNamed(String title) => find.descendant(
       of: find.byWidgetPredicate(
         (widget) => widget is SettingsGroup && widget.title == '文章列表',
@@ -194,8 +190,12 @@ void main() {
       await tester.tap(button);
     }
 
-    Future<void> preview(Finder scroll, String label) async {
-      await tapAction('预览并发布', scroll);
+    Future<void> preview(
+      Finder scroll,
+      String label, {
+      bool save = false,
+    }) async {
+      await tapAction(save ? '保存并预览' : '预览并发布', scroll);
       await _wait(tester, inDialog(find.text(label)));
       await _wait(
         tester,
@@ -250,12 +250,42 @@ void main() {
       expect((await readPublic(_postPage)).$1, 404);
     });
 
-    await tester.tap(find.byKey(const ValueKey('blog-tab-posts')));
+    await tester.tap(find.byKey(const ValueKey('nav-documents')).hitTestable());
+    final sourceRow = find
+        .byWidgetPredicate(
+          (widget) => widget is DocumentTreeRow && widget.item.id == articleId,
+        )
+        .hitTestable();
+    await _wait(tester, sourceRow);
+    await tester.tap(sourceRow);
+    final editor = find.byElementPredicate(
+      (element) =>
+          element is StatefulElement &&
+          element.state is DocumentsScreenState &&
+          (element.state as DocumentsScreenState).session?.id == articleId &&
+          (element.state as DocumentsScreenState).editorController.isOpen,
+    );
+    await _wait(tester, editor);
+    await tester.tap(find.byTooltip('更多操作'));
     await tester.pumpAndSettle();
-    final articleRow = postRowNamed(_postTitle).hitTestable();
-    await _wait(tester, articleRow);
-    await tester.tap(articleRow);
-    await _wait(tester, find.text('发布资料'));
+    await tester.tap(find.text('发布到博客'));
+    final title = find.byKey(const ValueKey('blog-post-title'));
+    final slug = find.byKey(const ValueKey('blog-post-slug'));
+    await _wait(tester, find.text(_postTitle));
+    expect(tester.widget<ShadInput>(title).controller!.text, _postTitle);
+    expect(
+      tester.widget<ShadInput>(slug).controller!.text,
+      startsWith('native-post-'),
+    );
+    expect(find.text('根据文档整理的原生文章摘要'), findsOneWidget);
+    expect(
+      tester.widget<ShadInput>(slug).controller!.text,
+      isNot(contains(articleId)),
+    );
+    expect(find.byKey(const ValueKey('blog-post-search')), findsNothing);
+    expect(find.byKey(const ValueKey('blog-tab-site')), findsNothing);
+    await tester.ensureVisible(slug);
+    await tester.enterText(slug, _postSlug);
     final allowed = find.byKey(ValueKey('blog-attachment-$allowedId'));
     await tester.scrollUntilVisible(allowed, 180, scrollable: articleScroll);
     await Scrollable.ensureVisible(tester.element(allowed), alignment: .5);
@@ -274,11 +304,7 @@ void main() {
           .value,
       isFalse,
     );
-    await tapAction('保存资料', articleScroll);
-    await _wait(tester, inDialog(find.text('确认')));
-    await tester.tap(inDialog(find.text('确认')));
-    await tester.pumpAndSettle();
-    await preview(articleScroll, '文章发布预览');
+    await preview(articleScroll, '文章发布预览', save: true);
     expect(previewContent()['siteName'], _siteTitle);
     expect(previewContent().containsKey('firstPublishedAt'), isFalse);
     await publish(_postPage);
@@ -318,7 +344,10 @@ void main() {
       firstPublishedAt,
     );
     await closePreview();
-    await tester.tap(find.byKey(const ValueKey('blog-tab-site')));
+    await tester.tap(find.text('返回文档'));
+    await _wait(tester, editor);
+    await tester.tap(openBlog);
+    await _wait(tester, find.byKey(const ValueKey('blog-site-name')));
     await tester.pumpAndSettle();
     await preview(siteScroll, '站点发布预览');
     final homepage = previewContent()['homepage'] as List;
@@ -330,6 +359,13 @@ void main() {
     await closePreview();
     await tester.tap(find.byKey(const ValueKey('blog-tab-posts')));
     await tester.pumpAndSettle();
+    final articleRow = postRowNamed(_postTitle).hitTestable();
+    await _wait(tester, articleRow);
+    await tester.tap(articleRow);
+    await _wait(tester, title);
+    expect(tester.widget<ShadInput>(slug).readOnly, isTrue);
+    await tester.tap(find.text('返回文章列表'));
+    await _wait(tester, articleRow);
 
     await tester.runAsync(() async {
       final current =
@@ -364,7 +400,7 @@ void main() {
     await selectPostStatus('已发布');
     await _wait(tester, postRowNamed(_postTitle));
     await _wait(tester, find.text('打开公开页面'));
-    await tapAction('撤回', articleScroll);
+    await tapAction('撤回', catalogScroll);
     await _wait(tester, inDialog(find.text('确认')));
     await tester.tap(inDialog(find.text('确认')));
     await _wait(tester, find.text('没有符合当前条件的文章。'));

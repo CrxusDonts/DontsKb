@@ -15,6 +15,7 @@ public enum ErrorCode {
    */
   AGENT_DOCUMENT_DRAFT_SCOPE("agent_document_draft_scope", "请按选定的文章草稿类型、目标和修订准备候选", 409),
   AGENT_VISION_REQUIRED("agent_vision_required", "此任务包含图片，请选择支持图片输入的模型", 409),
+  PUBLISHING_SUGGESTION_FAILED("publishing_suggestion_failed", "模型未能生成有效的发布资料，请重试", 502),
   AGENT_MODEL_UNAVAILABLE("agent_model_unavailable", "请先配置并验证 Agent 模型", 503),
   /**
    * 当前任务或回合执行预算已用尽。

@@ -287,7 +287,10 @@ class ApiClient {
           method: method,
           followRedirects: false,
           validateStatus: (_) => true,
-          receiveTimeout: Duration(seconds: streamed ? 45 : 20),
+          // Metadata suggestions can use up to 45 seconds of server-side model time.
+          receiveTimeout: path == '/api/v1/publishing/metadata-suggestions'
+              ? const Duration(seconds: 55)
+              : Duration(seconds: streamed ? 45 : 20),
           responseType: streamed
               ? ResponseType.stream
               : binary

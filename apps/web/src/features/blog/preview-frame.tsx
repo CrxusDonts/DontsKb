@@ -1,3 +1,4 @@
+import { Button } from '@dontskb/ui/kit/button';
 import { useEffect, useRef, useState } from 'react';
 import { getPlatform } from '../../platform/runtime';
 import { assetAccess } from '../assets/asset-access';
@@ -7,26 +8,26 @@ export function PreviewFrame({
   origin,
   preview,
   onReady,
-  onError,
 }: {
   origin: string;
   preview: BlogPreview;
   onReady: (ready: boolean) => void;
-  onError?: (message: string) => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
-  const [nonce] = useState(() => crypto.randomUUID());
+  const [nonce, setNonce] = useState(() => crypto.randomUUID());
   const [error, setError] = useState('');
-  useEffect(() => onError?.(error), [error, onError]);
+  const [ready, setReady] = useState(false);
   useEffect(() => {
     const abort = new AbortController();
     const signal = assetAccess.scope(abort.signal);
     let sending = false;
     let rendered = false;
+    setReady(false);
+    setError('');
     onReady(false);
     const timeout = setTimeout(() => {
       if (!rendered) {
-        setError('预览未能加载，请重新预览。');
+        setError('预览未能加载。');
         onReady(false);
       }
     }, 15000);
@@ -37,6 +38,7 @@ export function PreviewFrame({
         rendered = true;
         clearTimeout(timeout);
         setError('');
+        setReady(true);
         onReady(true);
         return;
       }
@@ -73,7 +75,7 @@ export function PreviewFrame({
           media.map(file => file.bytes),
         );
       } catch {
-        if (!signal.aborted) setError('无法加载预览资源，请重新预览。');
+        if (!signal.aborted) setError('无法加载预览资源。');
       }
     };
     const listener = (event: MessageEvent) => {
@@ -88,8 +90,24 @@ export function PreviewFrame({
   }, [origin, preview, nonce, onReady]);
   return (
     <>
-      {error && <p role="alert">{error}</p>}
+      {error ? (
+        <div className="flex items-center gap-2 p-2">
+          <span role="alert" className="text-sm text-kb-danger">
+            {error}
+          </span>
+          <Button size="sm" onClick={() => setNonce(crypto.randomUUID())}>
+            重新加载预览
+          </Button>
+        </div>
+      ) : (
+        !ready && (
+          <p role="status" className="m-2 text-sm text-kb-fg-muted">
+            正在加载博客预览…
+          </p>
+        )
+      )}
       <iframe
+        key={nonce}
         ref={frame}
         title="博客发布预览"
         src={`${origin}/blog-preview#${nonce}`}

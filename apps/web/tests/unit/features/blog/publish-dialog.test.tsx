@@ -1,19 +1,18 @@
 import type { EditorDocument } from '@dontskb/editor';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { BlogApiError } from '../../../../src/features/blog/blog-api';
+import { PublicationCover } from '../../../../src/features/blog/publication-summary';
 import { PublishAction } from '../../../../src/features/blog/publish-dialog';
 
-const mocks = vi.hoisted(() => ({ generate: vi.fn(), cancel: vi.fn(), GET: vi.fn() }));
-vi.mock('../../../../src/app/providers', () => ({ useBackendClient: () => mocks }));
-vi.mock('../../../../src/features/blog/blog-metadata-assistant', () => ({
-  BlogMetadataAssistant: class {
-    generate = mocks.generate;
-    cancel = mocks.cancel;
-  },
+const mocks = vi.hoisted(() => ({
+  generate: vi.fn(),
+  GET: vi.fn(),
+  image: vi.fn(() => ({ url: undefined, error: undefined as string | undefined, retry: vi.fn(), onError: vi.fn() })),
 }));
+vi.mock('../../../../src/app/providers', () => ({ useBackendClient: () => mocks }));
 vi.mock('../../../../src/features/assets/asset-content', () => ({
-  useProtectedImage: () => ({ url: undefined, onError: vi.fn() }),
+  useProtectedImage: mocks.image,
 }));
 vi.mock('../../../../src/features/blog/preview-frame', () => ({
   PreviewFrame: ({ onReady }: { onReady: (ready: boolean) => void }) => (
@@ -28,17 +27,19 @@ const content: EditorDocument = {
     { type: 'paragraph', attrs: { blockId: 'p' }, content: [{ type: 'text', text: '这是正在编辑的最新正文。' }] },
   ],
 };
-function fixture(post: unknown = null, sourceError?: Error, knownPosts: unknown[] = []) {
+function fixture(post: unknown = null, sourceError?: Error, knownPosts: unknown[] = [], sourceWait?: Promise<void>) {
   const api = {
+    suggestMetadata: mocks.generate,
     posts: vi.fn(async () => ({ items: knownPosts, total: knownPosts.length, nextCursor: null })),
-    tags: vi.fn(async () => ({
+    tags: vi.fn(async (_query?: { q?: string; cursor?: string }, _signal?: AbortSignal) => ({
       items: knownPosts.flatMap(
         value => (value as { metadata: { tags: { name: string; slug: string }[] } }).metadata.tags,
       ),
       total: knownPosts.length,
-      nextCursor: null,
+      nextCursor: null as string | null,
     })),
     source: vi.fn(async () => {
+      if (sourceWait) await sourceWait;
       if (sourceError) throw sourceError;
       return { origin: 'https://blog.example.test', siteKey: 'alice', post, sourceRevision: 2 };
     }),
@@ -57,23 +58,150 @@ function fixture(post: unknown = null, sourceError?: Error, knownPosts: unknown[
     })),
   };
   const beforePublish = vi.fn(async () => 3);
-  render(
+  const action = (article: EditorDocument) => (
     <PublishAction
       documentId={id}
       title="中文文章"
-      content={content}
+      content={article}
       beforePublish={beforePublish}
       apiOverride={api as never}
-    />,
+    />
   );
+  const view = render(action(content));
   fireEvent.click(screen.getByRole('button', { name: '发布到博客' }));
-  return { api, beforePublish };
+  return { api, beforePublish, changeContent: (article: EditorDocument) => view.rerender(action(article)) };
 }
 beforeEach(() => {
   sessionStorage.clear();
-  mocks.cancel.mockReset().mockResolvedValue(undefined);
   mocks.generate.mockReset().mockRejectedValue(new Error('AI 暂时不可用'));
   mocks.GET.mockReset().mockResolvedValue({ data: { defaultModelId: null, connections: [] } });
+});
+const suggestion = { title: '思考与写作', summary: '写作实践摘要', slug: 'thinking', tags: ['写作'] };
+it('automatically suggests public metadata only from the current plain text and keeps edits made while waiting', async () => {
+  let resolve!: (value: typeof suggestion) => void;
+  mocks.generate.mockImplementation(
+    () =>
+      new Promise(done => {
+        resolve = done;
+      }),
+  );
+  const { api } = fixture(null, undefined, [{ metadata: { tags: [{ name: '写作', slug: 'writing' }] } }]);
+  await screen.findByLabelText('公开标题');
+  expect(mocks.generate).toHaveBeenCalledWith(
+    { title: '中文文章', text: '这是正在编辑的最新正文。' },
+    expect.any(AbortSignal),
+  );
+  fireEvent.change(screen.getByLabelText('公开标题'), { target: { value: '作者修改' } });
+  await act(async () => resolve(suggestion));
+  expect(screen.getByLabelText('公开标题')).toHaveValue('作者修改');
+  expect(screen.getByLabelText('摘要')).toHaveValue(suggestion.summary);
+  expect(api.posts).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+  const address = screen.getByLabelText<HTMLInputElement>('文章网址');
+  expect(address.parentElement).toHaveTextContent(`https://blog.example.test/blog/alice/${address.value}`);
+  fireEvent.click(screen.getByRole('button', { name: '保存文章并预览' }));
+  await waitFor(() => expect(api.savePost).toHaveBeenCalled());
+  expect(api.savePost.mock.calls[0]?.[2]).toMatchObject({
+    title: '作者修改',
+    summary: suggestion.summary,
+    slug: expect.stringMatching(/^thinking-/),
+    tags: [{ name: '写作', slug: 'writing' }],
+  });
+});
+it('reuses a managed tag address across aliases and later search pages', async () => {
+  let resolve!: (value: typeof suggestion) => void;
+  mocks.generate.mockImplementation(
+    () =>
+      new Promise(done => {
+        resolve = done;
+      }),
+  );
+  const { api } = fixture();
+  await screen.findByLabelText('公开标题');
+  api.tags.mockImplementation(async query => {
+    if (query?.q !== '写作') return { items: [], total: 0, nextCursor: null };
+    if (query.cursor === '2')
+      return {
+        items: [{ name: '文字', names: ['文字', '写作'], count: 2, slug: 'published-tag' }],
+        total: 51,
+        nextCursor: null,
+      };
+    return { items: [], total: 51, nextCursor: '2' };
+  });
+  await act(async () => resolve(suggestion));
+  fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+  fireEvent.click(screen.getByRole('button', { name: '保存文章并预览' }));
+  await waitFor(() => expect(api.savePost).toHaveBeenCalled());
+  expect((api.savePost.mock.calls[0]?.[2] as { tags: unknown[] }).tags).toEqual([
+    { name: '文字', slug: 'published-tag' },
+  ]);
+});
+it('uses the latest document snapshot if it changes before publication information has loaded', async () => {
+  let loaded!: () => void;
+  const sourceWait = new Promise<void>(resolve => {
+    loaded = resolve;
+  });
+  mocks.generate.mockResolvedValue(suggestion);
+  const { changeContent } = fixture(null, undefined, [], sourceWait);
+  changeContent({
+    type: 'doc',
+    content: [
+      { type: 'paragraph', attrs: { blockId: 'updated' }, content: [{ type: 'text', text: '读取期间同步的正文' }] },
+    ],
+  });
+  await act(async () => loaded());
+  expect(mocks.generate).toHaveBeenCalledWith(
+    { title: '中文文章', text: '读取期间同步的正文' },
+    expect.any(AbortSignal),
+  );
+  expect(screen.getByLabelText('公开标题')).toHaveValue(suggestion.title);
+});
+it('only regenerates an existing publication on demand and keeps its fixed address', async () => {
+  mocks.generate.mockResolvedValue(suggestion);
+  const { api } = fixture({
+    revision: 3,
+    slug: 'old-path',
+    status: 'published',
+    metadata: {
+      title: '既有标题',
+      summary: '既有摘要',
+      slug: 'old-path',
+      tags: [],
+      pinned: false,
+      coverAssetId: null,
+      downloadAssetIds: [],
+    },
+  });
+  await screen.findByDisplayValue('既有标题');
+  expect(mocks.generate).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'AI 整理发布信息' }));
+  await screen.findByDisplayValue(suggestion.title);
+  fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+  fireEvent.click(screen.getByRole('button', { name: '保存文章并预览' }));
+  await waitFor(() => expect(api.savePost).toHaveBeenCalled());
+  expect(api.savePost.mock.calls[0]?.[2]).toMatchObject({ slug: 'old-path' });
+});
+it.each(['scope', 'content', 'close'] as const)('discards delayed suggestions after %s changes', async change => {
+  let resolve!: (value: typeof suggestion) => void;
+  mocks.generate.mockImplementationOnce(
+    () =>
+      new Promise(done => {
+        resolve = done;
+      }),
+  );
+  const { changeContent } = fixture();
+  await screen.findByLabelText('公开标题');
+  const signal = mocks.generate.mock.calls[0]?.[1];
+  expect(signal).toBeInstanceOf(AbortSignal);
+  if (change === 'scope') fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+  if (change === 'content') changeContent({ type: 'doc', content: [] });
+  if (change === 'close') fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+  expect(signal.aborted).toBe(true);
+  await act(async () => resolve(suggestion));
+  if (change === 'scope') fireEvent.click(screen.getByRole('button', { name: '上一步' }));
+  if (change === 'close') fireEvent.click(screen.getByRole('button', { name: '发布到博客' }));
+  await screen.findByDisplayValue('中文文章');
+  expect(screen.getByLabelText('摘要')).toHaveValue('这是正在编辑的最新正文。');
 });
 it('prefills metadata and permits preview without typing an address, summary or tags', async () => {
   const { api, beforePublish } = fixture();
@@ -322,4 +450,16 @@ it('uses a modal dialog, preserves composition Escape and changes pinning only o
   fireEvent.click(screen.getByRole('button', { name: '保存文章并预览' }));
   await waitFor(() => expect(api.savePost).toHaveBeenCalled());
   expect(api.savePost.mock.calls[0]?.[2]).toMatchObject({ pinned: true });
+});
+
+it('replaces cover loading with a retry when protected image loading fails', () => {
+  const view = render(<PublicationCover assetId="cover" />);
+  expect(screen.getByLabelText('封面正在加载')).toBeVisible();
+  const retry = vi.fn();
+  mocks.image.mockReturnValueOnce({ url: undefined, error: '无法加载图片，请重试。', onError: vi.fn(), retry });
+  view.rerender(<PublicationCover assetId="cover" />);
+  expect(screen.queryByLabelText('封面正在加载')).not.toBeInTheDocument();
+  expect(screen.getByRole('alert')).toHaveTextContent('封面加载失败');
+  fireEvent.click(screen.getByRole('button', { name: '重试加载封面' }));
+  expect(retry).toHaveBeenCalledOnce();
 });

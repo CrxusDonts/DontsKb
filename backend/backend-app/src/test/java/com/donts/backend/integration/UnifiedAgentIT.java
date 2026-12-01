@@ -152,12 +152,16 @@ class UnifiedAgentIT extends BackendTestSupport {
                             0)));
               }
             }
+            String answer =
+                serialized.contains("只供测试的博客正文")
+                    ? "{\"title\":\"测试标题\",\"summary\":\"测试摘要\",\"slug\":\"demo-post\",\"tags\":[\"测试\"]}"
+                    : "直接完成的回答";
             stream.append(
                 sseEvent(
                     "response.output_text.delta",
                     Map.of(
                         "delta",
-                        "直接完成的回答",
+                        answer,
                         "item_id",
                         "msg-unified",
                         "output_index",
@@ -176,8 +180,7 @@ class UnifiedAgentIT extends BackendTestSupport {
                     "completed",
                     "content",
                     List.of(
-                        Map.of(
-                            "type", "output_text", "text", "直接完成的回答", "annotations", List.of())));
+                        Map.of("type", "output_text", "text", answer, "annotations", List.of())));
             stream.append(completedResponse(List.of(message)));
           }
           stream.append("data: [DONE]\n\n");
@@ -337,6 +340,61 @@ class UnifiedAgentIT extends BackendTestSupport {
   @BeforeEach
   void clearRequests() {
     requests.clear();
+  }
+
+  @Test
+  void publishingMetadataUsesOnlyTheOwnersModelAndReturnsAnUnsavedSuggestion() throws Exception {
+    String path = "/api/v1/publishing/metadata-suggestions";
+    Map<String, String> input = Map.of("title", "原题", "text", "只供测试的博客正文");
+    String token = login("alice");
+    int[] counts = publishingAndChatCounts();
+    assertThat(request("POST", path, null, input).statusCode()).isEqualTo(401);
+    var missing = request("POST", path, login("outsider"), input);
+    assertThat(missing.statusCode()).isEqualTo(503);
+    assertThat(JSON.readTree(missing.body()).get("code").asString())
+        .isEqualTo("agent_model_unavailable");
+    for (String invalidText : List.of("  ", "字".repeat(16_001))) {
+      var invalid = request("POST", path, token, Map.of("title", "原题", "text", invalidText));
+      assertThat(invalid.statusCode()).isEqualTo(400);
+    }
+    assertThat(requests).isEmpty();
+    var success = request("POST", path, token, input);
+    assertThat(success.statusCode()).isEqualTo(200);
+    assertThat(success.headers().firstValue("Cache-Control")).contains("no-store");
+    assertThat(responseData(success))
+        .isEqualTo(
+            JSON.readTree(
+                """
+            {"title":"测试标题","summary":"测试摘要","slug":"demo-post","tags":["测试"]}
+            """));
+    assertThat(requests)
+        .singleElement()
+        .satisfies(
+            payload -> {
+              assertThat(payload.path("tools").size()).isZero();
+              assertThat(payload.path("model").asString()).isEqualTo("unified-contract");
+              assertThat(payload.path("input").toString()).contains("只供测试的博客正文", "原题");
+            });
+    var badOutput = request("POST", path, token, Map.of("title", "原题", "text", "返回无效格式"));
+    assertThat(badOutput.statusCode()).isEqualTo(502);
+    assertThat(JSON.readTree(badOutput.body()).get("code").asString())
+        .isEqualTo("publishing_suggestion_failed");
+    assertThat(badOutput.body()).doesNotContain("直接完成的回答", "返回无效格式");
+    assertThat(publishingAndChatCounts()).containsExactly(counts);
+  }
+
+  private int[] publishingAndChatCounts() throws Exception {
+    try (var connection = database();
+        var sql = connection.createStatement();
+        var rows =
+            sql.executeQuery(
+                """
+            SELECT (SELECT count(*) FROM publishing_posts), (SELECT count(*) FROM publishing_versions),
+                   (SELECT count(*) FROM publishing_previews), (SELECT count(*) FROM agent_conversations)
+            """)) {
+      rows.next();
+      return new int[] {rows.getInt(1), rows.getInt(2), rows.getInt(3), rows.getInt(4)};
+    }
   }
 
   @Test

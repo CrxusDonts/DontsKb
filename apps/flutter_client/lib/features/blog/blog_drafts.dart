@@ -78,13 +78,19 @@ class BlogPostDraft {
 
   void load(
     Map<String, dynamic> source,
-    List<Map<String, String>> attachments,
-  ) {
-    final metadata = (source['post'] as Map?)?['metadata'] as Map?;
+    List<Map<String, String>> attachments, {
+    String sourceText = '',
+  }) {
+    final post = source['post'] as Map?;
+    final metadata = post?['metadata'] as Map?;
     title.text =
-        metadata?['title'] as String? ?? source['sourceTitle'] as String;
-    slug.text = metadata?['slug'] as String? ?? '';
-    summary.text = metadata?['summary'] as String? ?? '';
+        metadata?['title'] as String? ??
+        blogTitle(source['sourceTitle'] as String);
+    slug.text =
+        post?['fixedSlug'] as String? ??
+        metadata?['slug'] as String? ??
+        automaticBlogSlug(title.text);
+    summary.text = metadata?['summary'] as String? ?? blogSummary(sourceText);
     pinned = metadata?['pinned'] as bool? ?? false;
     tags = (metadata?['tags'] as List? ?? [])
         .whereType<Map>()
@@ -101,6 +107,48 @@ class BlogPostDraft {
   Iterable<String> get orphanedDownloadIds => downloadAssetIds.where(
     (id) => !attachments.any((item) => item['id'] == id),
   );
+
+  BlogMetadataFields snapshotMetadataFields() => (
+    title: title.text,
+    summary: summary.text,
+    slug: slug.text,
+    tags: tags.map((tag) => Map<String, dynamic>.of(tag)).toList(),
+  );
+
+  bool applyMetadataSuggestion(
+    BlogMetadataSuggestion suggestion,
+    BlogMetadataFields original, {
+    required bool fixedSlug,
+    Iterable<Map> knownTags = const [],
+  }) {
+    var changed = false;
+    void apply(TextEditingController field, String previous, String proposed) {
+      if (field.text == previous &&
+          field.text != proposed &&
+          !field.value.isComposingRangeValid) {
+        field.text = proposed;
+        changed = true;
+      }
+    }
+
+    apply(title, original.title, suggestion.title);
+    apply(summary, original.summary, suggestion.summary);
+    if (!fixedSlug && slug.text == original.slug) {
+      apply(
+        slug,
+        original.slug,
+        automaticBlogSlug(suggestion.slug, original.slug),
+      );
+    }
+    if (blogValuesEqual(tags, original.tags)) {
+      final resolved = suggestion.resolveTags([...original.tags, ...knownTags]);
+      if (!blogValuesEqual(tags, resolved)) {
+        tags = resolved;
+        changed = true;
+      }
+    }
+    return changed;
+  }
 
   String? get validationError {
     if (title.text.trim().isEmpty || !validBlogSlug(slug.text.trim())) {

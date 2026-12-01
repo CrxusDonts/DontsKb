@@ -4,6 +4,7 @@
     "features/editor/editability-context.ts",
     "features/editor/editor-content.css",
     "features/editor/menus/internal-link-items.ts",
+    "features/editor/node-views/mermaid-preview.tsx",
     "features/editor/selection/ask-agent-context.ts",
     "features/editor/toolbars/format-toolbar.tsx"
   ],
@@ -53,6 +54,7 @@
     "features/personal-agent/settings/connection-settings.tsx"
   ],
   "settings": [
+    "features/settings/model-catalog-snapshot.ts",
     "features/settings/model-intent-storage.ts",
     "features/settings/model-profiles-api.ts",
     "features/settings/settings-layout.tsx",

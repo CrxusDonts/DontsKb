@@ -226,8 +226,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
                 key: _blog,
                 api: widget.session.api,
                 documentId: state.uri.queryParameters['document'],
-                onOpenDocument: (id) =>
-                    _navigate(_location('/documents', {'id': id})),
+                onOpenDocument: _openDocument,
               ),
             ),
             GoRoute(
@@ -955,6 +954,10 @@ class _DontsKbAppState extends State<DontsKbApp> {
   Future<void> _handleBackNavigation(String path) async {
     if (_agentContext.value != null) {
       _agentContext.value = null;
+      return;
+    }
+    if (path == '/blog' &&
+        (await _blog.currentState?.closePostEditor() ?? false)) {
       return;
     }
     if (path != '/documents') {

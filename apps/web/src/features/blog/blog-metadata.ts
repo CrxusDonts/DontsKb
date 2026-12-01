@@ -1,4 +1,4 @@
-import { type EditorDocument, extractPlainText } from '@dontskb/editor';
+import { type EditorDocument, extractPlainText, extractSearchBlocks } from '@dontskb/editor';
 import type { BlogMetadata } from './blog-api';
 
 function slugWords(value: string) {
@@ -39,49 +39,66 @@ export function initialBlogMetadata(title: string, content: EditorDocument): Blo
     downloadAssetIds: [],
   };
 }
+function sliceText(text: string, start: number, end: number) {
+  if (start > 0 && /[\uDC00-\uDFFF]/.test(text.charAt(start))) start++;
+  if (end < text.length && /[\uD800-\uDBFF]/.test(text.charAt(end - 1))) end--;
+  return text.slice(start, end);
+}
+
+export function metadataSuggestionInput(title: string, content: EditorDocument) {
+  const text = extractSearchBlocks(content)
+    .map(block => block.text)
+    .join('\n')
+    .trim();
+  const excerpted = text.length > 16000;
+  const middle = Math.floor((text.length - 5000) / 2);
+  const excerpt = excerpted
+    ? [
+        sliceText(text, 0, 5000),
+        sliceText(text, middle, middle + 5000),
+        sliceText(text, text.length - 5000, text.length),
+      ].join('\n[…]\n')
+    : text;
+  return { input: { title: sliceText(title.trim(), 0, 200), text: excerpt }, excerpted };
+}
+
 export type MetadataSuggestion = Pick<BlogMetadata, 'title' | 'summary' | 'tags'> & { slug: string };
-export function parseMetadataSuggestion(text: string): MetadataSuggestion {
-  const fail = () => new Error('AI 返回的发布信息不完整，请重新整理。现有内容已保留。');
-  if (text.length > 16000) throw fail();
-  let value: unknown;
-  try {
-    value = JSON.parse(
-      text
-        .trim()
-        .replace(/^```(?:json)?\s*/i, '')
-        .replace(/\s*```$/, ''),
-    );
-  } catch {
-    throw fail();
-  }
+function validSuggestionText(value: unknown, max: number): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= max &&
+    Boolean(value.trim()) &&
+    !value.includes('\0') &&
+    !/\p{Surrogate}/u.test(value)
+  );
+}
+
+export function parseMetadataSuggestion(value: unknown): MetadataSuggestion {
   if (
     !value ||
     typeof value !== 'object' ||
+    Object.keys(value).length !== 4 ||
     !('title' in value) ||
-    typeof value.title !== 'string' ||
-    !value.title.trim() ||
-    value.title.length > 200 ||
+    !validSuggestionText(value.title, 200) ||
     !('summary' in value) ||
-    typeof value.summary !== 'string' ||
-    value.summary.length > 1000 ||
+    !validSuggestionText(value.summary, 1000) ||
+    !('slug' in value) ||
+    typeof value.slug !== 'string' ||
+    value.slug.length > 100 ||
+    value.slug !== value.slug.trim() ||
+    !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value.slug) ||
     !('tags' in value) ||
     !Array.isArray(value.tags) ||
-    value.tags.length > 20 ||
-    value.tags.some(name => typeof name !== 'string' || !name.trim() || name.length > 50)
+    value.tags.length > 5 ||
+    !value.tags.every(name => validSuggestionText(name, 50)) ||
+    new Set(value.tags.map(name => name.trim())).size !== value.tags.length
   )
-    throw fail();
-  const tags = [
-    ...new Map(
-      value.tags.map(name => {
-        const tag = tagFromName(name);
-        return [tag.slug, tag] as const;
-      }),
-    ).values(),
-  ];
+    throw new Error('AI 返回的发布信息不完整，请重新整理。');
+
   return {
     title: value.title.trim(),
     summary: value.summary.trim(),
-    tags,
-    slug: 'slug' in value && typeof value.slug === 'string' ? slugWords(value.slug).slice(0, 60) : '',
+    slug: value.slug,
+    tags: value.tags.map(tagFromName),
   };
 }

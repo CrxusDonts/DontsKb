@@ -2,23 +2,25 @@ import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires isolated Vite fixture');
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    const origin = location.origin;
+    localStorage.setItem(
+      `dontskb:backend:session:v1:${encodeURIComponent(origin)}`,
+      JSON.stringify({
+        protocol: 'opaque-bearer-v1',
+        origin,
+        token: 'fixture-only',
+        expiresAt: '2099-01-01T00:00:00Z',
+        user: { id: 'fixture-owner', username: 'fixture' },
+        sessionId: 'fixture-session',
+      }),
+    );
+  });
+});
 for (const width of [1280, 360]) {
   test(`legacy route, safe departure and saved draft at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 800 });
-    await page.addInitScript(() => {
-      const origin = location.origin;
-      localStorage.setItem(
-        `dontskb:backend:session:v1:${encodeURIComponent(origin)}`,
-        JSON.stringify({
-          protocol: 'opaque-bearer-v1',
-          origin,
-          token: 'fixture-only',
-          expiresAt: '2099-01-01T00:00:00Z',
-          user: { id: 'fixture-owner', username: 'fixture' },
-          sessionId: 'fixture-session',
-        }),
-      );
-    });
     let name = '原站点';
     await page.route('**/api/v1/**', async route => {
       const url = new URL(route.request().url());
@@ -87,5 +89,86 @@ for (const width of [1280, 360]) {
     await expect(page.getByRole('dialog', { name: '站点资料尚未保存' })).toHaveCount(0);
     await page.evaluate(() => (window as any).fixtureRouter.history.back());
     await expect(page.getByLabel('站点名称')).toHaveValue('已保存草稿');
+  });
+}
+
+for (const width of [1280, 390]) {
+  test(`publishes the current document directly with editable AI suggestions and a private preview at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const requests: string[] = [];
+    let suggestionInput: unknown;
+    let metadata: Record<string, unknown> = {};
+    // The document shell also reads the current account and sidebar resources on mount.
+    await page.route('**/api/v1/**', async route => {
+      const data =
+        new URL(route.request().url()).pathname === '/api/v1/auth/me'
+          ? { id: 'fixture-owner', username: 'fixture' }
+          : { items: [], total: 0, page: 1, pageSize: 20 };
+      await route.fulfill({ json: { code: 'success', desc: '', data } });
+    });
+    await page.route('**/api/v1/publishing/**', async route => {
+      const path = new URL(route.request().url()).pathname.replace('/api/v1/publishing/', '');
+      requests.push(path);
+      let data: unknown;
+      if (path === 'site') data = { draft: { siteKey: 'fixture' } };
+      else if (path === 'sources/fixture-parent') data = { post: null, sourceRevision: 1 };
+      else if (path === 'tags') data = { items: [], total: 0, page: 1, pageSize: 50 };
+      else if (path === 'metadata-suggestions') {
+        suggestionInput = route.request().postDataJSON();
+        data = { title: '公开写作笔记', summary: '本次正文的摘要', slug: 'writing-notes', tags: ['写作'] };
+      } else if (path === 'posts/drafts') {
+        const body = route.request().postDataJSON();
+        expect(body.sourceDocumentId).toBe('fixture-parent');
+        metadata = body.metadata;
+        data = { id: 'post', sourceDocumentId: body.sourceDocumentId, revision: 1, metadata };
+      } else if (path === 'previews') {
+        data = {
+          preview: { id: 'preview', projection: { warnings: [] }, resources: [] },
+          html: '<article>已编辑的公开标题</article>',
+        };
+      } else throw new Error('Unexpected publishing request ' + path);
+      await route.fulfill({ json: { code: 'success', desc: '', data } });
+    });
+    await page.route('**/blog-preview', route =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: `<script>
+    const nonce = location.hash.slice(1);
+    addEventListener('message', event => {
+      if (event.data.type === 'blog-preview' && event.data.nonce === nonce) {
+        document.body.innerHTML = event.data.html;
+        parent.postMessage({ type: 'blog-preview-rendered', nonce }, '*');
+      }
+    });
+    parent.postMessage({ type: 'blog-preview-ready', nonce }, '*');
+  </script>`,
+      }),
+    );
+    await page.goto('/tests/e2e/fixtures/page-creation.html');
+    const editor = page
+      .getByRole('textbox', { name: '正文编辑器', exact: true })
+      .and(page.locator('[contenteditable="true"]'));
+    await editor.fill('当前文档的正文。');
+    const more = page.getByRole('button', { name: '更多页面操作', exact: true });
+    await more.click();
+    await page.getByRole('button', { name: '发布到博客', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: '发布到博客' });
+    await expect(dialog.getByLabel('公开标题')).toHaveValue('公开写作笔记');
+    expect(suggestionInput).toEqual({ title: '原页面', text: '当前文档的正文。' });
+    await expect(dialog.getByLabel('摘要', { exact: true })).toHaveValue('本次正文的摘要');
+    await expect(dialog.getByRole('button', { name: '移除标签 写作' })).toBeVisible();
+    await expect(page.getByRole('list', { name: '博客文章' })).toHaveCount(0);
+    await dialog.getByLabel('公开标题').fill('已编辑的公开标题');
+    await dialog.getByRole('button', { name: '下一步' }).click();
+    await dialog.getByRole('button', { name: '保存文章并预览' }).click();
+    await expect(dialog.getByRole('button', { name: '确认发布这个版本' })).toBeEnabled();
+    await expect(page.frameLocator('iframe[title="博客发布预览"]').getByText('已编辑的公开标题')).toBeVisible();
+    expect(metadata).toMatchObject({ title: '已编辑的公开标题', slug: expect.stringMatching(/^writing-notes-/) });
+    expect(requests).not.toContain('posts');
+    expect(requests).not.toContain('publications');
+    await dialog.getByRole('button', { name: '关闭', exact: true }).click();
+    await expect(more).toBeFocused();
   });
 }

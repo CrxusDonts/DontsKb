@@ -39,6 +39,8 @@ flowchart LR
 
 跨 feature 使用的具体模块列在 `apps/web/feature-boundaries.json`，内部实现不能自动成为新的公开入口。直接模块入口限制跨 feature 耦合，也避免文案等轻量逻辑经由组件文件引入无关运行时依赖。例如 `AgentSelection` 独立于会话组件，收集卡片文案独立于卡片 UI；不使用全量聚合导出。
 
+只读文档正文和 Agent 的 Markdown 代码块复用编辑器的 `MermaidPreview` 组件显示图表。Agent 的模型选择器和设置页复用 `readAllModelCatalog` 读取同一修订下的模型目录。
+
 ## 平台与应用装配
 
 `platform` 提供传输、存储、原生生命周期和应用动作通道，不导入 `app` 或业务 feature。启动仍先完成平台初始化，再加载应用；会话客户端因此获得正确的 origin 与安全存储。

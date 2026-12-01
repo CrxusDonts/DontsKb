@@ -1,5 +1,6 @@
 package com.donts.backend.blog.interfaces.http;
 
+import com.donts.backend.blog.api.PublishingMetadataSuggestions;
 import com.donts.backend.blog.application.*;
 import com.donts.backend.blog.application.dto.PublicMedia;
 import com.donts.backend.blog.application.dto.SourceView;
@@ -30,6 +31,7 @@ public class PublishingController {
   private final PreviewService previewService;
   private final PublicationService publicationService;
   private final PublicationMedia media;
+  private final PublishingMetadataSuggestions metadataSuggestions;
 
   /** 服务端可信账号，任何管理请求都不能自报owner。 */
   private final CurrentActor actor;
@@ -85,6 +87,12 @@ public class PublishingController {
     PageResult<PostRecord> posts =
         draftService.posts(actor.requireUserId(), q.trim(), status, tag, page, pageSize);
     return ApiResponse.success(posts);
+  }
+
+  @PostMapping("/metadata-suggestions")
+  public ApiResponse<PublishingMetadataSuggestions.Suggestion> suggestMetadata(
+      @RequestBody PublishingMetadataSuggestions.Article article) {
+    return ApiResponse.success(metadataSuggestions.suggest(actor.requireUserId(), article));
   }
 
   @PostMapping("/posts/drafts")

@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart' show CancelToken;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
@@ -17,6 +20,7 @@ import 'blog_editor_dialogs.dart';
 import 'blog_metadata.dart';
 import 'blog_pending_writes.dart';
 import 'blog_post_catalog.dart';
+import 'blog_post_editor.dart';
 import 'blog_post_pane.dart';
 import 'blog_preview_dialog.dart';
 import 'blog_publication.dart';
@@ -45,7 +49,12 @@ class BlogScreenState extends State<BlogScreen> {
   Map<String, dynamic>? _site;
   Map<String, dynamic>? _post;
   Map<String, dynamic>? _source;
-  String? _sourceId;
+  late String? _sourceId = widget.documentId;
+  int _sourceRequest = 0;
+  String? _sourceFailure;
+  String _sourceText = '';
+  CancelToken? _suggestionRequest;
+  String? _suggestionNotice;
   final _siteDraft = BlogSiteDraft();
   final _postDraft = BlogPostDraft();
   late final _publication = BlogPublicationFlow(
@@ -65,7 +74,9 @@ class BlogScreenState extends State<BlogScreen> {
       _site = site;
       _error = null;
     }),
-    refreshCatalog: _catalog.reload,
+    refreshCatalog: () async {
+      if (widget.documentId == null) await _catalog.reload();
+    },
     refreshPost: () async {
       if (_sourceId case final id? when !_postDraft.dirty) {
         await _loadSource(id);
@@ -123,7 +134,12 @@ class BlogScreenState extends State<BlogScreen> {
     final apiChanged = oldWidget.api != widget.api;
     final sourceChanged = oldWidget.documentId != widget.documentId;
     if (!apiChanged && !sourceChanged) return;
-    if (apiChanged) _publication.reset();
+    _publication.reset();
+    _pendingDraft = null;
+    _pendingUpload = null;
+    _postDraft.dirty = false;
+    _siteDraft.dirty = false;
+    _sourceId = widget.documentId;
     if (sourceChanged && widget.documentId != null) _activeTab = 1;
     _service = BlogApi(widget.api);
     _catalog.replaceApi(_service, resetFilters: apiChanged);
@@ -133,68 +149,151 @@ class BlogScreenState extends State<BlogScreen> {
   Future<void> _load() async {
     final request = _service;
     setState(() {
+      _sourceRequest++;
+      _cancelSuggestion();
+      _source = null;
+      _post = null;
+      _sourceFailure = null;
       _loading = true;
       _error = null;
     });
+    final id = _sourceId;
     try {
-      final values = await (request.site(), _catalog.reload()).wait;
+      final values = await (
+        request.site(),
+        id == null ? _catalog.reload() : _loadSource(id),
+      ).wait;
       if (!mounted || _service != request) return;
       _site = values.$1;
       _siteDraft.load(_site);
-      if (widget.documentId != null) await _loadSource(widget.documentId!);
-      if (mounted && _service == request) setState(() => _loading = false);
     } catch (e) {
-      if (mounted && _service == request) {
-        setState(() {
-          _loading = false;
-          _error = '加载博客失败：$e';
-        });
-      }
+      if (mounted && _service == request) _error = '加载博客失败：$e';
+    } finally {
+      if (mounted && _service == request) setState(() => _loading = false);
     }
   }
 
   Future<void> _loadSource(String id) async {
     final request = _service;
-    final results = await Future.wait([
-      request.source(id),
-      request.document(id),
-    ]);
-    final value = results[0];
-    final doc = results[1];
-    if (doc['revision'] != value['sourceRevision']) {
-      throw const ApiException(message: '源文档已更新，请重新读取。');
-    }
-    final envelope = doc['content'] as Map;
-    final foundAttachments = collectPublishableAttachments(envelope['editor']);
-    if (!mounted || request != _service) return;
+    final token = ++_sourceRequest;
+    bool current() => mounted && request == _service && token == _sourceRequest;
     setState(() {
+      _cancelSuggestion();
       _sourceId = id;
-      _source = value;
-      _post = value['post'] == null
-          ? null
-          : Map<String, dynamic>.from(value['post'] as Map);
-      _postDraft.load(value, foundAttachments);
+      _source = null;
+      _sourceText = '';
+      _post = null;
+      _sourceFailure = null;
     });
-  }
-
-  Future<void> _selectSource(String id) async {
-    if (!await canLeave()) return;
     try {
-      await _loadSource(id);
-    } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      final (value, doc) = await (
+        request.source(id),
+        request.document(id),
+      ).wait;
+      if (!current()) return;
+      if (doc['revision'] != value['sourceRevision']) {
+        throw const ApiException(message: '源文档已更新，请重新读取。');
+      }
+      final editor = (doc['content'] as Map)['editor'];
+      final attachments = collectPublishableAttachments(editor);
+      final text = blogDocumentText(editor).trim();
+      setState(() {
+        _sourceText = text;
+        _source = value;
+        _post = value['post'] == null
+            ? null
+            : Map<String, dynamic>.from(value['post'] as Map);
+        _postDraft.load(value, attachments, sourceText: text);
+      });
+      if (_post == null && text.isNotEmpty) unawaited(_suggestMetadata());
+    } catch (failure) {
+      if (current()) setState(() => _sourceFailure = '读取文章资料失败：$failure');
     }
   }
 
-  Future<void> _openSelectedDocument() async {
-    if (await canLeave()) {
-      widget.onOpenDocument!(_sourceId!);
+  void _cancelSuggestion() {
+    _suggestionRequest?.cancel();
+    _suggestionRequest = null;
+    _suggestionNotice = null;
+  }
+
+  Future<void> _suggestMetadata() async {
+    if (_suggestionRequest != null || _sourceText.isEmpty || !_editable) return;
+    final service = _service;
+    final request = CancelToken();
+    final original = _postDraft.snapshotMetadataFields();
+    bool current() => mounted && identical(_suggestionRequest, request);
+    setState(() {
+      _suggestionRequest = request;
+      _suggestionNotice = null;
+    });
+    try {
+      final suggested = await service.suggestMetadata(
+        _source?['sourceTitle'] as String? ?? '',
+        _sourceText,
+        cancelToken: request,
+      );
+      if (!current()) return;
+      final tags = await service.suggestionTags(
+        suggested.tags,
+        cancelToken: request,
+      );
+      if (!current()) return;
+      setState(() {
+        if (_postDraft.applyMetadataSuggestion(
+          suggested,
+          original,
+          fixedSlug: _post?['fixedSlug'] != null,
+          knownTags: tags,
+        )) {
+          _postDraft.dirty = true;
+        }
+      });
+    } catch (_) {
+      if (current()) setState(() => _suggestionNotice = 'AI 整理暂时不可用，可手动填写或重试。');
+    } finally {
+      if (current()) setState(() => _suggestionRequest = null);
     }
   }
 
-  Future<bool> canLeave() async {
+  Future<void> _openDocument(String id) async {
+    if (await canLeave() && mounted) {
+      _cancelSuggestion();
+      widget.onOpenDocument?.call(id);
+    }
+  }
+
+  /// Returns whether the article editor handled the workspace back action.
+  Future<bool> closePostEditor() async {
+    final id = _sourceId;
+    if (id == null) return false;
+    if (widget.documentId != null) {
+      await _openDocument(id);
+      return true;
+    }
+    if (!await canLeave(postOnly: true) || !mounted) return true;
+    setState(() {
+      ++_sourceRequest;
+      _cancelSuggestion();
+      _sourceId = null;
+      _source = null;
+      _post = null;
+      _sourceFailure = null;
+      _postDraft.dirty = false;
+      _pendingDraft = null;
+      _pendingUpload = null;
+      _publication.reset();
+      _error = null;
+    });
+    await _catalog.reload();
+    return true;
+  }
+
+  Future<bool> canLeave({bool postOnly = false}) async {
     if (_busy || _aboutEditorOpen) return false;
-    if (!_dirty && !_tagNeedsRefresh && !_hasPending) {
+    if (!(postOnly ? _postDraft.dirty : _dirty) &&
+        !_tagNeedsRefresh &&
+        !_hasPending) {
       return true;
     }
     final kb = context.kb;
@@ -205,7 +304,7 @@ class BlogScreenState extends State<BlogScreen> {
           builder: (dialogContext) => wrapBlogShad(
             dialogContext,
             ShadDialog.alert(
-              title: const Text('离开博客管理？'),
+              title: Text(_sourceId == null ? '离开博客管理？' : '离开文章发布？'),
               description: Text(
                 hasUncertain ? '上次操作结果未知；离开后将失去本窗口的重试标识，请先重试核对。' : '当前表单尚未保存。',
               ),
@@ -337,15 +436,18 @@ class BlogScreenState extends State<BlogScreen> {
       setState(() => _error = message);
       return;
     }
-    if (!await _confirm('保存此文章的发布资料草稿？')) return;
-    await _run(() async {
-      _pendingDraft = BlogDraftWrite(
-        isSite: false,
-        baseRevision: _post?['revision'] as int? ?? 0,
-        value: _postDraft.payload(_post),
-      );
-      await _submitDraft();
-    });
+    setState(_cancelSuggestion);
+    if (!await _confirm('保存此文章的发布资料草稿？') || !mounted) return;
+    await _run(_writePostDraft);
+  }
+
+  Future<void> _writePostDraft() async {
+    _pendingDraft = BlogDraftWrite(
+      isSite: false,
+      baseRevision: _post?['revision'] as int? ?? 0,
+      value: _postDraft.payload(_post),
+    );
+    await _submitDraft();
   }
 
   void _acceptDraft(Map<String, dynamic> saved, {required bool isSite}) {
@@ -363,9 +465,13 @@ class BlogScreenState extends State<BlogScreen> {
     final draft = _pendingDraft!;
     try {
       final saved = await draft.submit(_service, sourceId: _sourceId);
-      if (mounted) setState(() => _acceptDraft(saved, isSite: draft.isSite));
+      if (mounted && identical(draft, _pendingDraft)) {
+        setState(() => _acceptDraft(saved, isSite: draft.isSite));
+      }
     } catch (e) {
-      if (isDefinitiveBlogWriteFailure(e)) _pendingDraft = null;
+      if (identical(draft, _pendingDraft) && isDefinitiveBlogWriteFailure(e)) {
+        _pendingDraft = null;
+      }
       rethrow;
     }
   }
@@ -548,12 +654,21 @@ class BlogScreenState extends State<BlogScreen> {
   }
 
   Future<void> _preview(bool isSite) async {
-    if (isSite ? _siteDraft.dirty : _postDraft.dirty) {
+    if (isSite && _siteDraft.dirty) {
       setState(() => _error = '请先保存当前资料草稿。');
+      return;
+    }
+    if ((!isSite ? _postDraft.validationError : null) case final message?) {
+      setState(() => _error = message);
       return;
     }
     await _run(() async {
       final request = _service;
+      if (!isSite) {
+        _cancelSuggestion();
+        if (_post == null || _postDraft.dirty) await _writePostDraft();
+        if (!mounted || _service != request) return;
+      }
       final currentSite = _site;
       final currentPost = _post;
       final preview = isSite
@@ -748,6 +863,7 @@ class BlogScreenState extends State<BlogScreen> {
 
   @override
   void dispose() {
+    _cancelSuggestion();
     _publication.dispose();
     _catalog.dispose();
     _siteDraft.dispose();
@@ -757,7 +873,7 @@ class BlogScreenState extends State<BlogScreen> {
 
   Widget _buildTopbar(BuildContext context) {
     final kb = context.kb;
-    final hasUnsaved = _dirty;
+    final hasUnsaved = _sourceId == null && _dirty;
     final sidebarCollapsed = WorkspaceSidebarChromeScope.isCollapsedOf(context);
     final compact = isCompactViewport(context);
     return WindowDragArea(
@@ -782,8 +898,19 @@ class BlogScreenState extends State<BlogScreen> {
               const MacTrafficLightSpacer(),
               const SizedBox(width: 40),
             ],
+            if (_sourceId != null &&
+                (widget.documentId == null ||
+                    widget.onOpenDocument != null)) ...[
+              ShadButton.ghost(
+                size: ShadButtonSize.sm,
+                onPressed: closePostEditor,
+                leading: const Icon(LucideIcons.arrowLeft, size: 14),
+                child: Text(widget.documentId == null ? '返回文章列表' : '返回文档'),
+              ),
+              const SizedBox(width: 8),
+            ],
             Text(
-              '博客管理',
+              _sourceId == null ? '博客管理' : '发布到博客',
               style: kb.serifTextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w600,
@@ -931,12 +1058,54 @@ class BlogScreenState extends State<BlogScreen> {
     ),
   );
 
+  Widget _buildPostEditor(String id) {
+    if (_sourceFailure case final message?) {
+      return KbEmptyState(
+        title: '无法打开文章资料',
+        description: message,
+        action: ShadButton.outline(
+          onPressed: () => _loadSource(id),
+          child: const Text('重试'),
+        ),
+      );
+    }
+    if (_source == null || _loading) {
+      return const Center(child: Text('正在读取文章资料…'));
+    }
+    final published = _publishedPostPath(_post);
+    return BlogPostEditor(
+      key: ValueKey(id),
+      post: _post,
+      draft: _postDraft,
+      editable: _editable,
+      suggesting: _suggestionRequest != null,
+      onSuggest: _sourceText.isEmpty || _suggestionRequest != null
+          ? null
+          : _suggestMetadata,
+      suggestionNotice: [
+        if (_sourceText.length > blogMetadataTextLimit) '长文取开头、中段和结尾整理。',
+        ?_suggestionNotice,
+      ].join(' ').trim(),
+      publicActions: published == null
+          ? null
+          : _publicActions(published, isSite: false),
+      onOpenDocument: widget.documentId == null && widget.onOpenDocument != null
+          ? () => _openDocument(id)
+          : null,
+      onWithdraw: (article) => _withdraw(article: article),
+      onPreview: () => _preview(false),
+      onSave: _savePost,
+      onDraftChanged: () => _mark(false),
+      onSelectTag: _selectExistingTag,
+      onAddTag: _addTag,
+      onPickImage: () => _pickImage(false),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
     final publishedSite = _publishedSitePath;
-    final publishedPost = _publishedPostPath(_post);
-
     return wrapBlogShad(
       context,
       ColoredBox(
@@ -945,9 +1114,11 @@ class BlogScreenState extends State<BlogScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             _buildTopbar(context),
-            _buildUnderlineTabs(context),
+            if (_sourceId == null) _buildUnderlineTabs(context),
             if (_error != null) _buildErrorBanner(context),
-            if (_loading)
+            if (_sourceId case final id?)
+              Expanded(child: _buildPostEditor(id))
+            else if (_loading)
               Expanded(child: _buildLoadingSkeleton())
             else
               Expanded(
@@ -971,28 +1142,15 @@ class BlogScreenState extends State<BlogScreen> {
                     ),
                     BlogPostPane(
                       catalog: _catalog,
-                      post: _post,
-                      sourceId: _sourceId,
-                      draft: _postDraft,
                       editable: _editable,
                       publicPath: _publishedPostPath,
-                      publicActions: publishedPost == null
-                          ? null
-                          : _publicActions(publishedPost, isSite: false),
                       onOpenPublicPage: (path) =>
                           _usePublicLink(path, copy: false),
-                      onOpenDocument: widget.onOpenDocument,
-                      onOpenSelectedDocument: widget.onOpenDocument == null
+                      onOpenDocument: widget.onOpenDocument == null
                           ? null
-                          : _openSelectedDocument,
-                      onSelectSource: _selectSource,
+                          : _openDocument,
+                      onSelectSource: _loadSource,
                       onWithdraw: (article) => _withdraw(article: article),
-                      onPreview: () => _preview(false),
-                      onSave: _savePost,
-                      onDraftChanged: () => _mark(false),
-                      onSelectTag: _selectExistingTag,
-                      onAddTag: _addTag,
-                      onPickImage: () => _pickImage(false),
                     ),
                     BlogTagManager(
                       api: _service,
@@ -1003,12 +1161,7 @@ class BlogScreenState extends State<BlogScreen> {
                       onNeedsRefreshChanged: (value) {
                         if (mounted) setState(() => _tagNeedsRefresh = value);
                       },
-                      onChanged: () async {
-                        await _catalog.reload();
-                        if (_sourceId != null && !_postDraft.dirty) {
-                          await _loadSource(_sourceId!);
-                        }
-                      },
+                      onChanged: _catalog.reload,
                     ),
                   ],
                 ),

@@ -9,6 +9,7 @@ import java.security.*;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 命名模型版本的账号内事务。 */
@@ -352,6 +353,20 @@ public class ModelProfiles {
   @Transactional
   public Optional<ModelSelection> defaultSelection(String owner) {
     long revision = store.lock(owner);
+    return defaultProfile(owner)
+        .map(
+            profile ->
+                new ModelSelection(
+                    PERSONAL,
+                    profile.id(),
+                    profile.configurationVersionId(),
+                    profile.revision(),
+                    revision));
+  }
+
+  /** 读取同一目录快照的活动默认模型；独立请求无需初始化目录行或锁定写入。 */
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  public Optional<ModelProfileView> defaultProfile(String owner) {
     ModelCatalogHead head = store.head(owner);
     if (head.profileId() == null) {
       return Optional.empty();
@@ -363,13 +378,7 @@ public class ModelProfiles {
     if (profile.archived() || !profile.enabled()) {
       throw new BusinessException(ErrorCode.AGENT_MODEL_UNAVAILABLE);
     }
-    return Optional.of(
-        new ModelSelection(
-            PERSONAL,
-            profile.id(),
-            profile.configurationVersionId(),
-            profile.revision(),
-            revision));
+    return Optional.of(profile);
   }
 
   /** 受理时重新校验目录与确认过的不可变版本。 */

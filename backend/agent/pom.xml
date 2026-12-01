@@ -39,6 +39,10 @@
     </dependency>
     <dependency>
       <groupId>com.donts</groupId>
+      <artifactId>blog</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.donts</groupId>
       <artifactId>capture</artifactId>
     </dependency>
     <dependency>

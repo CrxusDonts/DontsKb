@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart' show CancelToken;
+
 import '../../data/api_client.dart';
 import 'blog_metadata.dart';
 
@@ -108,23 +110,52 @@ class BlogApi {
       },
     ) as Map,
   );
-  Future<List<dynamic>> tags(String query) async {
-    final data = await api.get(
-      '/api/v1/publishing/tags',
-      query: {'q': query, 'page': 1, 'pageSize': 50},
-    ) as Map;
-    return data['items'] as List;
-  }
+  Future<List<dynamic>> tags(String query) async =>
+      (await tagPage(query: query))['items'] as List;
 
   Future<Map<String, dynamic>> tagPage({
     String query = '',
     int page = 1,
+    CancelToken? cancelToken,
   }) async => Map<String, dynamic>.from(
     await api.get(
       '/api/v1/publishing/tags',
       query: {'q': query, 'page': page, 'pageSize': 50},
+      cancelToken: cancelToken,
     ) as Map,
   );
+
+  Future<List<Map>> suggestionTags(
+    Iterable<String> names, {
+    CancelToken? cancelToken,
+  }) async {
+    Future<List<Map>> matches(String name) async {
+      final result = <Map>[];
+      for (var page = 1; ; page++) {
+        final catalog = await tagPage(
+          query: name,
+          page: page,
+          cancelToken: cancelToken,
+        );
+        final items = (catalog['items'] as List).whereType<Map>().toList();
+        result.addAll(items);
+        final found = items.any(
+          (item) => [item['name'], ...?item['names'] as List?]
+              .whereType<String>()
+              .any((alias) => alias.toLowerCase() == name.toLowerCase()),
+        );
+        if (found ||
+            items.isEmpty ||
+            result.length >= (catalog['total'] as int)) {
+          return result;
+        }
+      }
+    }
+
+    final catalogs = await Future.wait(names.map(matches));
+    return catalogs.expand((items) => items).toList();
+  }
+
   Future<List<dynamic>> changeTags({
     required String slug,
     required Map<String, String>? replacement,
@@ -141,6 +172,19 @@ class BlogApi {
       Map<String, dynamic>.from(
         await api.get('/api/v1/publishing/sources/$id') as Map,
       );
+
+  Future<BlogMetadataSuggestion> suggestMetadata(
+    String title,
+    String text, {
+    CancelToken? cancelToken,
+  }) async => BlogMetadataSuggestion.fromJson(
+    await api.post(
+      '/api/v1/publishing/metadata-suggestions',
+      data: {'title': blogTitle(title), 'text': blogModelText(text)},
+      cancelToken: cancelToken,
+    ),
+  );
+
   Future<Map<String, dynamic>> saveSite(
     int baseRevision,
     Map<String, dynamic> draft,

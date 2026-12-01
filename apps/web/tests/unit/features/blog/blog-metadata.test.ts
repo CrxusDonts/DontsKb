@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import {
   automaticPostSlug,
+  metadataSuggestionInput,
   initialBlogMetadata,
   parseMetadataSuggestion,
   tagFromName,
@@ -25,15 +26,27 @@ it('prefills publishable metadata from a Chinese article without requiring URLs 
   expect(changed).toMatch(/^better-title-/);
   expect(value.slug).not.toBe(automaticPostSlug('中文文章'));
 });
+const validSuggestion = { title: '公开标题', summary: '简短摘要', slug: 'pi-agent', tags: ['架构', 'AI'] };
 it('accepts structured AI suggestions and creates stable URLs for Chinese tags', () => {
-  const value = parseMetadataSuggestion(
-    '```json\n{"title":"公开标题","summary":"简短摘要","slug":"pi-agent","tags":["架构","AI","架构"]}\n```',
-  );
+  const value = parseMetadataSuggestion(validSuggestion);
   expect(value.tags).toEqual([tagFromName('架构'), tagFromName('AI')]);
   expect(value.tags[0]?.slug).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
-  expect(() => parseMetadataSuggestion('{"title":"假的","summary":42,"tags":[]}')).toThrow();
 });
 
+it('rejects suggestions outside the publishing response contract', () => {
+  for (const value of [
+    JSON.stringify(validSuggestion),
+    { ...validSuggestion, summary: ' ' },
+    { ...validSuggestion, slug: undefined },
+    { ...validSuggestion, slug: 'a--b' },
+    { ...validSuggestion, slug: 'a'.repeat(101) },
+    { ...validSuggestion, title: 'a\u0000b' },
+    { ...validSuggestion, tags: ['a', 'b', 'c', 'd', 'e', 'f'] },
+    { ...validSuggestion, tags: ['重复', '重复'] },
+    { ...validSuggestion, unexpected: 'other' },
+  ])
+    expect(() => parseMetadataSuggestion(value)).toThrow();
+});
 it('keeps distinct mixed Chinese and symbol names distinct instead of dropping tags', () => {
   for (const [left, right] of [
     ['React 入门', 'React 进阶'],
@@ -42,6 +55,46 @@ it('keeps distinct mixed Chinese and symbol names distinct instead of dropping t
     expect(tagFromName(left!).slug).not.toBe(tagFromName(right!).slug);
   }
   expect(
-    parseMetadataSuggestion('{"title":"标题","summary":"摘要","tags":["React 入门","React 进阶","C++","C#"]}').tags,
+    parseMetadataSuggestion({ ...validSuggestion, tags: ['React 入门', 'React 进阶', 'C++', 'C#'] }).tags,
   ).toHaveLength(4);
+});
+
+it('samples readable text from the beginning, middle and end of long documents without splitting surrogate pairs', () => {
+  const source = '开'.repeat(4999) + '🪴' + '中'.repeat(10000) + '🪴' + '尾'.repeat(4999);
+  const content = {
+    type: 'doc' as const,
+    content: [
+      {
+        type: 'paragraph',
+        attrs: { blockId: 'private-id' },
+        content: [
+          { type: 'text', text: source, marks: [{ type: 'link', attrs: { href: 'https://private.example/token' } }] },
+        ],
+      },
+    ],
+  };
+  const { input, excerpted } = metadataSuggestionInput('标'.repeat(199) + '🪴', content);
+  expect(excerpted).toBe(true);
+  expect(input.title).toBe('标'.repeat(199));
+  expect(input.text.split('\n[…]\n')).toEqual(['开'.repeat(4999), '中'.repeat(5000), '尾'.repeat(4999)]);
+  expect(input.text).not.toContain('private');
+});
+
+it('includes only visible link labels, line breaks and block text in suggestions', () => {
+  const { input } = metadataSuggestionInput('笔记', {
+    type: 'doc',
+    content: [
+      {
+        type: 'paragraph',
+        attrs: { blockId: 'internal' },
+        content: [
+          { type: 'text', text: '见' },
+          { type: 'internalLink', attrs: { targetDocumentId: id, targetBlockId: null, label: '目录' } },
+          { type: 'hardBreak' },
+          { type: 'text', text: '下文' },
+        ],
+      },
+    ],
+  });
+  expect(input.text).toBe('见目录\n下文');
 });

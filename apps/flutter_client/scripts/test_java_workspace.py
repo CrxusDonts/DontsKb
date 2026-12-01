@@ -124,6 +124,16 @@ class WorkspaceModel(SyntheticModel):
     def do_POST(self):
         raw = self.rfile.read(int(self.headers['Content-Length']))
         payload = json.loads(raw)
+        if self.server.blog_metadata:
+            messages = self.task_payload(payload)['messages']
+            article = json.loads(next(item['content'] for item in messages if item['role'] == 'user'))
+            assert not payload.get('tools') and article['title'] == '原生博客发布来源'
+            assert '原生文章公开正文' in article['text']
+            self.sequence = 0
+            return self.emit(text=json.dumps({
+                'title': '原生博客发布验收文章', 'slug': 'native-post',
+                'summary': '根据文档整理的原生文章摘要', 'tags': ['原生验收'],
+            }, ensure_ascii=False))
         choice = payload.get('tool_choice')
         tool = choice.get('name') if isinstance(choice, dict) else None
         if tool in {'draft_capture_article', 'draft_replacement_diagram'}:
@@ -371,7 +381,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix='dontskb-flutter-java-') as temp:
         directory = Path(temp)
         directory.chmod(0o700)
-        runtime_type = AgentRuntime if args.agent_delegation or args.agent_rename else module.ClientRuntime
+        needs_model_profile = args.blog or args.agent_delegation or args.agent_rename
+        runtime_type = AgentRuntime if needs_model_profile else module.ClientRuntime
         runtime = runtime_type(directory, REPO, run_id)
         # The sandboxed test process can access its own container; the file contains
         # only the temporary account and is created exclusively with mode 0600.
@@ -380,6 +391,7 @@ def main():
         config = config_dir / f'dontskb-java-test-{run_id}.json'
         exchange = None
         model = ThreadingHTTPServer(('127.0.0.1', 0), WorkspaceModel)
+        model.blog_metadata = args.blog
         model.history_release = threading.Event()
         model.task_update_release = threading.Event()
         threading.Thread(target=model.serve_forever, daemon=True).start()
@@ -433,7 +445,7 @@ def main():
             runtime.wait_http(origin + '/health/ready', backend)
             settings = {'origin': origin, 'username': 'client-test', 'password': password,
                         'modelOrigin': f'http://127.0.0.1:{model.server_port}/v1'}
-            if args.agent_delegation or args.agent_rename:
+            if needs_model_profile:
                 token = set_test_agent_model(runtime, model, origin, password)
                 if args.agent_delegation:
                     settings['delegation'] = seed_native_delegation(runtime, model, token)

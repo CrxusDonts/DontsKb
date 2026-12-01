@@ -134,6 +134,11 @@ test('remaining pages preserve dialog focus, step edits and reference navigation
     await page.route('**/api/v1/publishing/tags*', route =>
       route.fulfill({ json: { code: 'success', desc: '成功', data: { items: [], total: 0, page: 1, pageSize: 20 } } }),
     );
+    await page.route('**/api/v1/publishing/metadata-suggestions', route =>
+      route.fulfill({
+        json: { code: 'success', desc: '', data: { title: '公开笔记', summary: '文章摘要', slug: 'notes', tags: [] } },
+      }),
+    );
     const more = page.getByRole('button', { name: '更多页面操作', exact: true });
     await more.click();
     await page.getByRole('button', { name: '发布到博客', exact: true }).click();

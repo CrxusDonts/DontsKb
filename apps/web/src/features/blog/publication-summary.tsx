@@ -1,3 +1,4 @@
+import { Button } from '@dontskb/ui/kit/button';
 import { ArrowUpRight, Check, Globe, Image } from 'lucide-react';
 import { useProtectedImage } from '../assets/asset-content';
 import type { BlogMetadata } from './blog-api';
@@ -5,18 +6,17 @@ import type { BlogMetadata } from './blog-api';
 /** Form illustration only; the actual public rendering comes from PreviewFrame. */
 export function PublicationSummary({
   metadata,
-  siteKey,
+  articleUrl,
   origin,
   attachments,
   confirmation = false,
 }: {
   metadata: BlogMetadata;
-  siteKey: string | null;
+  articleUrl: string;
   origin: string | null;
   attachments: number;
   confirmation?: boolean;
 }) {
-  const url = origin && siteKey ? `${origin}/blog/${siteKey}/${metadata.slug}` : '尚未配置博客地址';
   return (
     <aside className="grid min-w-0 gap-3.5" aria-label={confirmation ? '公开信息与许可' : '文章卡片示意'}>
       <div className="flex items-center justify-between gap-2 [&_h3]:m-0 [&_h3]:text-sm [&_h3]:font-semibold [&_h4]:m-0 [&_h4]:text-sm [&_h4]:font-semibold [&>span]:text-[11px] [&>span]:text-kb-fg-muted">
@@ -50,8 +50,8 @@ export function PublicationSummary({
         </div>
       </article>
       {confirmation && (
-        <p className="m-0 break-all text-xs leading-relaxed text-kb-fg-muted" title={url}>
-          {url}
+        <p className="m-0 break-all text-xs leading-relaxed text-kb-fg-muted" title={articleUrl}>
+          {articleUrl}
         </p>
       )}
       <section
@@ -89,6 +89,15 @@ export function PublicationSummary({
 
 export function PublicationCover({ assetId, label = '当前封面' }: { assetId: string; label?: string }) {
   const image = useProtectedImage(assetId);
+  if (image.error)
+    return (
+      <div className="grid gap-1 text-xs text-kb-fg-muted">
+        <span role="alert">封面加载失败</span>
+        <Button size="sm" variant="ghost" onClick={image.retry}>
+          重试加载封面
+        </Button>
+      </div>
+    );
   return image.url ? (
     <img
       src={image.url}

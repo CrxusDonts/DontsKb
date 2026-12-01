@@ -1179,6 +1179,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/publishing/metadata-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 使用账号默认模型建议博客发布资料
+         * @description 向已配置的个人模型发送当前文章标题和纯文本节选。用户检查并编辑建议后可另行保存草稿或发布文章。
+         */
+        post: operations["publishingSuggestMetadata"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/publishing/posts/drafts": {
         parameters: {
             query?: never;
@@ -2785,7 +2805,7 @@ export interface components {
              * @description 稳定错误编码；客户端据此分支
              * @enum {string}
              */
-            code: "authorization_pending" | "slow_down" | "device_authorization_denied" | "device_authorization_expired" | "device_authorization_consumed" | "device_authorization_decided" | "tag_exists" | "method_not_allowed" | "unsupported_media_type" | "invalid_input" | "unauthenticated" | "invalid_credentials" | "not_found" | "document_revision_conflict" | "revision_conflict" | "operation_conflict" | "account_exists" | "rate_limited" | "payload_too_large" | "dependency_unavailable" | "internal_error" | "preview_mismatch" | "agent_document_draft_scope" | "agent_vision_required" | "agent_model_unavailable" | "agent_sandbox_unavailable" | "agent_budget_exhausted" | "agent_lease_lost" | "scope_required" | "agent_result_expired" | "agent_resync_required";
+            code: "authorization_pending" | "slow_down" | "device_authorization_denied" | "device_authorization_expired" | "device_authorization_consumed" | "device_authorization_decided" | "tag_exists" | "method_not_allowed" | "unsupported_media_type" | "invalid_input" | "unauthenticated" | "invalid_credentials" | "not_found" | "document_revision_conflict" | "revision_conflict" | "operation_conflict" | "account_exists" | "rate_limited" | "payload_too_large" | "dependency_unavailable" | "internal_error" | "preview_mismatch" | "agent_document_draft_scope" | "agent_vision_required" | "publishing_suggestion_failed" | "agent_model_unavailable" | "agent_sandbox_unavailable" | "agent_budget_exhausted" | "agent_lease_lost" | "scope_required" | "agent_result_expired" | "agent_resync_required";
             /** @description 中文错误含义，不用作客户端分支判断 */
             desc: string;
             /** @description 所有错误显式为 null，不省略 */
@@ -4055,6 +4075,18 @@ export interface components {
             total: number;
             page: number;
             pageSize: number;
+        };
+        PublishingMetadataSuggestionInput: {
+            /** @description 当前标题，允许空字符串，最多 200 个 UTF-16 单元。 */
+            title: string;
+            /** @description 当前文章的非空白纯文本节选，最多 16000 个 UTF-16 单元。 */
+            text: string;
+        };
+        PublishingMetadataSuggestion: {
+            title: string;
+            summary: string;
+            slug: string;
+            tags: string[];
         };
         PublishingError: {
             code: string;
@@ -8503,6 +8535,82 @@ export interface operations {
                 };
             };
             /** @description 附件能力暂不可用 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishingError"];
+                };
+            };
+        };
+    };
+    publishingSuggestMetadata: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishingMetadataSuggestionInput"];
+            };
+        };
+        responses: {
+            /** @description 待用户检查的发布资料 */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        code: "success";
+                        /** @constant */
+                        desc: "成功";
+                        data: components["schemas"]["PublishingMetadataSuggestion"];
+                    };
+                };
+            };
+            /** @description 标题或正文格式非法、正文为空白或超过长度限制 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishingError"];
+                };
+            };
+            /** @description 需要登录 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishingError"];
+                };
+            };
+            /** @description 模型请求队列已满 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishingError"];
+                };
+            };
+            /** @description 模型请求失败、超时或输出不符合发布资料格式 */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishingError"];
+                };
+            };
+            /** @description 账号默认模型未配置或配置不可用 */
             503: {
                 headers: {
                     [name: string]: unknown;

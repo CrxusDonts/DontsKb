@@ -2829,6 +2829,75 @@ paths:
             type: string
             maxLength: 100
             default: ''
+  /api/v1/publishing/metadata-suggestions:
+    post:
+      operationId: publishingSuggestMetadata
+      tags:
+        - publishing
+      summary: 使用账号默认模型建议博客发布资料
+      description: 向已配置的个人模型发送当前文章标题和纯文本节选。用户检查并编辑建议后可另行保存草稿或发布文章。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublishingMetadataSuggestionInput"
+      responses:
+        "200":
+          description: 待用户检查的发布资料
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - code
+                  - desc
+                  - data
+                properties:
+                  code:
+                    type: string
+                    const: success
+                  desc:
+                    type: string
+                    const: 成功
+                  data:
+                    $ref: "#/components/schemas/PublishingMetadataSuggestion"
+        "400":
+          description: 标题或正文格式非法、正文为空白或超过长度限制
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishingError"
+        "401":
+          description: 需要登录
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishingError"
+        "429":
+          description: 模型请求队列已满
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishingError"
+        "502":
+          description: 模型请求失败、超时或输出不符合发布资料格式
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishingError"
+        "503":
+          description: 账号默认模型未配置或配置不可用
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishingError"
   "/api/v1/publishing/posts/drafts":
     post:
       operationId: publishingSaveDraft
@@ -6661,6 +6730,7 @@ components:
             - preview_mismatch
             - agent_document_draft_scope
             - agent_vision_required
+            - publishing_suggestion_failed
             - agent_model_unavailable
             - agent_sandbox_unavailable
             - agent_budget_exhausted
@@ -10557,6 +10627,51 @@ components:
         - total
         - page
         - pageSize
+    PublishingMetadataSuggestionInput:
+      type: object
+      additionalProperties: false
+      required:
+        - title
+        - text
+      properties:
+        title:
+          type: string
+          maxLength: 200
+          description: 当前标题，允许空字符串，最多 200 个 UTF-16 单元。
+        text:
+          type: string
+          minLength: 1
+          maxLength: 16000
+          description: 当前文章的非空白纯文本节选，最多 16000 个 UTF-16 单元。
+    PublishingMetadataSuggestion:
+      type: object
+      additionalProperties: false
+      required:
+        - title
+        - summary
+        - slug
+        - tags
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        slug:
+          type: string
+          maxLength: 100
+          pattern: ^[a-z0-9]+(?:-[a-z0-9]+)*$
+        tags:
+          type: array
+          maxItems: 5
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+            maxLength: 50
     PublishingError:
       type: object
       additionalProperties: false
