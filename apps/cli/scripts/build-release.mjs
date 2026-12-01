@@ -19,7 +19,12 @@ function readOptions(argv) {
 }
 
 async function run(command) {
-  const child = Bun.spawn(command, { stdout: 'inherit', stderr: 'inherit' });
+  // macOS tar otherwise adds AppleDouble metadata files that appear on Linux.
+  const child = Bun.spawn(command, {
+    env: { ...process.env, COPYFILE_DISABLE: '1' },
+    stdout: 'inherit',
+    stderr: 'inherit',
+  });
   const exitCode = await child.exited;
   if (exitCode !== 0) throw new Error(`${command[0]} exited with status ${exitCode}.`);
 }

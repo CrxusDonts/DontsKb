@@ -73,8 +73,17 @@ test('every release archive includes the portable Skill with safe file modes', {
   const names = (await readdir(sourceRoot)).sort();
   for (const { platform } of releaseTargets) {
     const archive = join(releaseDirectory, 'assets', `dontskb-${platform}.tar.gz`);
-    const { stdout } = await execFileAsync('tar', ['-tzf', archive]);
-    const entries = stdout.trim().split('\n');
+    // Read the raw member names. The macOS tar listing hides AppleDouble files.
+    const { stdout } = await execFileAsync('python3', [
+      '-c',
+      'import json,sys,tarfile; print(json.dumps(tarfile.open(sys.argv[1]).getnames()))',
+      archive,
+    ]);
+    const entries = JSON.parse(stdout);
+    assert.ok(
+      entries.every(entry => !entry.split('/').some(part => part.startsWith('._'))),
+      platform,
+    );
     assert.ok(entries.includes('dontskb'), platform);
     for (const name of names) assert.ok(entries.includes(`skills/${name}/SKILL.md`), platform);
     assert.ok(
