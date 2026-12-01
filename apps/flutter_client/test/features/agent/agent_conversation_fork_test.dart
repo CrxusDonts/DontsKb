@@ -233,10 +233,11 @@ void registerForkInteraction([Size? size]) {
       final api = _ForkApi()..failNextFork = true;
       LocalAgentSubmissionStore? store;
       if (size == null) {
-        // enterText drives the test keyboard; a simultaneous platform IME can
-        // send its old editing value back when the field loses focus.
-        tester.testTextInput.register();
-        addTearDown(tester.testTextInput.unregister);
+        if (Platform.isMacOS) {
+          // A live macOS IME can overwrite test keyboard input on focus loss.
+          tester.testTextInput.register();
+          addTearDown(tester.testTextInput.unregister);
+        }
         final temp = await Directory.systemTemp.createTemp(
           'dontskb-fork-device-',
         );
