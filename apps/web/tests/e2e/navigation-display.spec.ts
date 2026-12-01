@@ -7,14 +7,14 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     const scroll = page.getByRole('region', { name: '页面树滚动区域' });
     const editor = page.getByRole('textbox', { name: '正文编辑区' });
     const target = scroll.locator('[data-page-id="target"]');
-    await expect(target.getByRole('button', { name: '缓存的新页面首句。', exact: true })).toHaveCount(1);
-    await scroll.getByRole('button', { name: '折叠页面：末尾目录' }).click();
+    await expect(scroll.getByRole('button', { name: '展开页面：末尾目录' })).toHaveAttribute('aria-expanded', 'false');
     await expect(target).toHaveCount(0);
     await scroll.evaluate(element => {
       element.scrollTop = 0;
     });
     const before = await page.evaluate(() => window.scrollY);
     await page.getByRole('button', { name: '定位新页面' }).click();
+    await expect(target.getByRole('button', { name: '缓存的新页面首句。', exact: true })).toHaveCount(1);
     await expect(target).toBeVisible();
     await expect(editor).toBeFocused();
     await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBeGreaterThan(0);

@@ -26,8 +26,8 @@ typedef DocumentTreeItem = ({
 });
 
 List<DocumentTreeItem> flattenDocumentTree(
-  List<dynamic> rawTree,
-  Set<String> collapsed, {
+  List<dynamic> rawTree, {
+  Set<String>? expanded,
   bool filtered = false,
 }) {
   final groups = <String?, List<Map>>{};
@@ -67,7 +67,9 @@ List<DocumentTreeItem> flattenDocumentTree(
         depth: depth,
         hasChildren: hasChildren,
       ));
-      if (hasChildren && !collapsed.contains(id)) append(id, depth + 1);
+      if (hasChildren && (expanded == null || expanded.contains(id))) {
+        append(id, depth + 1);
+      }
     }
   }
 

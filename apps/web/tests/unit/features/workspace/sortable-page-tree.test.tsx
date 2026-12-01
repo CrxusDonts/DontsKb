@@ -207,6 +207,7 @@ it.each([
     const beta = { ...treeItem('beta', 'workspace-1', 'b'), parentId };
     const moveDocument = vi.fn(async () => undefined);
     render(<SortablePageTree items={[alpha, beta]} onMoveDocument={moveDocument} />);
+    if (parentId) await userEvent.click(screen.getByRole('button', { name: '展开页面：alpha' }));
     const handle = screen.getByRole('treeitem', { name: 'beta' });
     const rows = screen.getByRole('tree', { name: '工作区页面' }).querySelectorAll('li');
     vi.spyOn(rows[0]!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 32));
@@ -387,6 +388,9 @@ it('reveals newly current descendants without taking focus from the editor', asy
   const items = [
     treeItem('alpha', 'workspace-1', 'a'),
     { ...treeItem('child', 'workspace-1', 'b'), parentId: 'alpha' },
+    { ...treeItem('grandchild', 'workspace-1', 'c'), parentId: 'child' },
+    treeItem('beta', 'workspace-1', 'd'),
+    { ...treeItem('other', 'workspace-1', 'e'), parentId: 'beta' },
   ];
   const tree = (currentDocumentId: string) => (
     <>
@@ -397,12 +401,13 @@ it('reveals newly current descendants without taking focus from the editor', asy
     </>
   );
   const view = render(tree('alpha'));
-  await userEvent.click(screen.getByRole('button', { name: '折叠页面：alpha' }));
   expect(screen.queryByRole('button', { name: 'child' })).not.toBeInTheDocument();
   screen.getByRole('textbox', { name: '正文' }).focus();
   view.rerender(tree('child'));
   await screen.findByRole('button', { name: 'child' });
   expect(screen.getByRole('button', { name: '折叠页面：alpha' })).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.queryByRole('button', { name: 'grandchild' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'other' })).not.toBeInTheDocument();
   expect(screen.getByRole('textbox', { name: '正文' })).toHaveFocus();
 });
 

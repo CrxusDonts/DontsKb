@@ -81,6 +81,7 @@ it('keeps the same sidebar and collapsed branches while another document loads',
   );
   const rendered = render(view('doc-1'));
   await screen.findByRole('textbox', { name: '正文编辑器' });
+  await userEvent.click(await screen.findByRole('button', { name: '展开页面：Today' }));
   await userEvent.click(await screen.findByRole('button', { name: '折叠页面：Today' }));
   const sidebar = screen.getByRole('region', { name: '页面' });
   const scroll = screen.getByRole('region', { name: '页面树滚动区域' });
@@ -1485,6 +1486,7 @@ describe('DocumentPage', () => {
       onTrashed,
     });
     await waitForEditorText('Server content');
+    await userEvent.click(await screen.findByRole('button', { name: /^展开页面：/ }));
     await screen.findByText('Visited child');
 
     await requestTrash();

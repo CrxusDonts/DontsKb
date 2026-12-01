@@ -1,6 +1,12 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires the in-memory Vite fixture.');
+
+async function expandDesignBranch(page: Page) {
+  for (const name of ['产品与设计', '知识工作区', '侧栏与导航']) {
+    await page.getByRole('button', { name: `展开页面：${name}`, exact: true }).click();
+  }
+}
 
 for (const width of [1440, 375, 667]) {
   test(`deep tree scrolls both ways with fixed actions and thin native scrollbars at ${width}px`, async ({ page }) => {
@@ -84,6 +90,7 @@ for (const width of [1440, 833]) {
     await sidebar.evaluate(el => {
       el.dataset.mountMarker = 'original';
     });
+    await expandDesignBranch(page);
     const scroll = page.getByRole('region', { name: '页面树滚动区域' });
     await scroll.evaluate(el => {
       el.scrollLeft = 60;
@@ -176,13 +183,14 @@ test('pointer dragging reparents a leaf and sidebar collapse retains branches', 
   await expect(page.getByRole('textbox', { name: '页面标题', includeHidden: true })).toHaveValue('开始使用 DontsKb');
   const tree = page.getByRole('tree', { name: '工作区页面', exact: true });
   const row = tree.getByRole('treeitem', { name: '工程笔记', exact: true });
+  await expandDesignBranch(page);
+  await row.hover();
   const scroll = page.getByRole('region', { name: '页面树滚动区域' });
   await scroll.evaluate(el => {
     el.scrollLeft = 40;
   });
   const horizontalPosition = await scroll.evaluate(el => el.scrollLeft);
   expect(horizontalPosition).toBeGreaterThan(0);
-  await row.hover();
   const handle = row.getByRole('button', { name: '工程笔记', exact: true });
   const box = (await handle.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

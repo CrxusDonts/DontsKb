@@ -13,7 +13,7 @@ Future<String?> showDocumentTreeMoveDialog(
   List<dynamic> tree,
   String id,
 ) async {
-  final items = flattenDocumentTree(tree, const {});
+  final items = flattenDocumentTree(tree);
   final index = items.indexWhere((item) => item.id == id);
   if (index < 0) return null;
   final parent = items[index].parentId;

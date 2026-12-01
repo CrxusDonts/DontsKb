@@ -175,6 +175,7 @@ const exportApi: WorkspaceExportApi = {
 };
 function Fixture() {
   const parameters = new URLSearchParams(location.search);
+  const documentId = parameters.has('deep-tree') ? 'tree-8' : 'fixture';
   const exposesExportDialog = parameters.has('export-dialog');
   const [exportOpen, setExportOpen] = useState(false);
   const [targetBlockId, setTargetBlockId] = useState<string>();
@@ -225,7 +226,7 @@ function Fixture() {
           setTargetBlockId(blockId);
           setNavigationToken(value => value + 1);
         }}
-        currentDocumentId="fixture"
+        currentDocumentId={documentId}
         tagsApi={tagsApi}
         api={treeApi}
         onCreatePage={parentId => setCreatedAt(parentId === null ? '工作区顶层' : '当前页面下')}
@@ -236,7 +237,7 @@ function Fixture() {
               targetBlockId={targetBlockId}
               blockNavigationToken={String(navigationToken)}
               workspaceId="fixture-workspace"
-              documentId="fixture"
+              documentId={documentId}
               content={content}
               onChange={setContent}
               editable={!parameters.has('readonly')}

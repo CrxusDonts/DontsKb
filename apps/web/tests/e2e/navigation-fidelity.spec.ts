@@ -1,5 +1,5 @@
-import { openDetails } from './support/shell';
 import { expect, test } from '@playwright/test';
+import { openDetails } from './support/shell';
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires the isolated in-memory Vite fixture.');
 
@@ -13,17 +13,17 @@ for (const width of [1280, 375]) {
     const parent = navigation.getByRole('treeitem', { name: '产品与设计', exact: true });
     const child = navigation.getByRole('treeitem', { name: '知识工作区', exact: true });
     await expect(parent).toHaveAttribute('data-folder', 'true');
-    await expect(child).toHaveAttribute('aria-level', '2');
     await parent.focus();
-    await page.keyboard.press('ArrowLeft');
     await expect(child).toHaveCount(0);
     await expect(navigation.getByRole('treeitem')).not.toHaveCount(0);
     await page.keyboard.press('ArrowRight');
     await expect(child).toBeVisible();
+    await expect(child).toHaveAttribute('aria-level', '2');
     await child.locator('.page-link').click();
     await expect(page.getByRole('textbox', { name: '页面标题' })).toHaveValue('知识工作区');
     if (width < 720) await page.getByRole('button', { name: '打开侧栏', exact: true }).click();
     await expect(child).toHaveAttribute('aria-selected', 'true');
+    await expect(navigation.getByRole('treeitem', { name: '侧栏与导航' })).toHaveCount(0);
 
     await child.locator('.page-more-actions').click();
     await expect(page.getByRole('menuitem', { name: '新建子页面', exact: true })).toBeVisible();

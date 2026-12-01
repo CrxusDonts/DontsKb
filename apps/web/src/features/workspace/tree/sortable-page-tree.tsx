@@ -27,7 +27,7 @@ import { useTree } from '@headless-tree/react';
 import { ChevronRight, Ellipsis, Folder, FolderOpen, GripVertical } from 'lucide-react';
 import { type CSSProperties, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { isImeComposing } from '../../../ui/ime';
-import { formatDocumentAncestorPath } from '../../documents/document-contract';
+import { collectDocumentAncestors, formatDocumentAncestorPath } from '../../documents/document-contract';
 import { isUnnamedDocument } from '../../navigation/document-display-title';
 import { PageNameButton } from '../navigation/page-name-button';
 import {
@@ -111,6 +111,12 @@ function optimisticTreeItems(
 function pageLabel(item: { title: string; displayTitle?: string }): string {
   return item.displayTitle ?? (item.title || '未命名页面');
 }
+
+function expandPages(previous: string[], ids: string[]): string[] {
+  const next = new Set([...previous, ...ids]);
+  return next.size === previous.length ? previous : [...next];
+}
+
 function parentPath(item: DocumentTreeNode, byId: ReadonlyMap<string, DocumentTreeItem>): string {
   const path = formatDocumentAncestorPath(byId, item.id, pageLabel);
   return path ? `工作区 / ${path}` : '工作区顶层';
@@ -297,7 +303,7 @@ function SortablePageRow({
   currentDocumentId?: string | undefined;
   onOpenDocument?: ((documentId: string) => void | Promise<void>) | undefined;
   onPrefetchDocument?: ((documentId: string) => void) | undefined;
-  onToggle: (documentId: string) => void;
+  onToggle: () => void;
   onOpenMenu: (item: DocumentTreeNode, anchor: HTMLElement, x: number, y: number) => void;
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
@@ -372,7 +378,7 @@ function SortablePageRow({
               className="page-collapse-button inline-grid h-8 w-[18px] shrink-0 cursor-pointer place-items-center rounded-kb-menu-item border-0 bg-transparent p-0 text-kb-fg-muted hover:bg-kb-hover hover:text-kb-fg focus-visible:ring-[3px] focus-visible:ring-kb-ring pointer-coarse:min-h-11 pointer-coarse:min-w-6"
               aria-label={`${collapsed ? '展开' : '折叠'}页面：${title}`}
               aria-expanded={!collapsed}
-              onClick={() => onToggle(item.id)}
+              onClick={onToggle}
             >
               <ChevronRight
                 aria-hidden="true"
@@ -448,27 +454,23 @@ export function SortablePageTree({
   const rootRef = useRef<HTMLDivElement>(null);
   const revealed = useRef('');
   const located = useRef('');
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
+  const [expandedItems, setExpandedItems] = useState<string[]>([]);
   const [horizontalOffset, setHorizontalOffset] = useState(0);
   const [dropProjection, setDropProjection] = useState<ReturnType<typeof projectDocumentDrop>>(null);
   const [menu, setMenu] = useState<PageMenuState | null>(null);
   const [dragging, setDragging] = useState(false);
-  const flattened = useMemo(() => flattenDocumentTree(items, collapsed), [collapsed, items]);
   const parentIds = useMemo(() => new Set(items.map(item => item.parentId).filter(id => id !== null)), [items]);
+  const collapsed = useMemo(() => {
+    const ids = new Set(parentIds);
+    for (const id of expandedItems) ids.delete(id);
+    return ids;
+  }, [parentIds, expandedItems]);
+  const flattened = useMemo(() => flattenDocumentTree(items, collapsed), [collapsed, items]);
   const byId = useMemo(() => new Map(items.map(item => [item.id, item])), [items]);
-  const ancestry = useMemo(() => {
-    const result: string[] = [];
-    const visited = new Set<string>();
-    let id = currentDocumentId;
-    while (id && !visited.has(id)) {
-      visited.add(id);
-      const parent = byId.get(id)?.parentId;
-      if (!parent) break;
-      result.push(parent);
-      id = parent;
-    }
-    return result;
-  }, [byId, currentDocumentId]);
+  const ancestry = useMemo(
+    () => collectDocumentAncestors(byId, currentDocumentId).map(item => item.id),
+    [byId, currentDocumentId],
+  );
   const locationKey =
     currentDocumentId && byId.has(currentDocumentId) ? `${currentDocumentId}:${ancestry.join('/')}` : '';
   useLayoutEffect(() => {
@@ -478,11 +480,7 @@ export function SortablePageTree({
     }
     if (revealed.current === locationKey) return;
     revealed.current = locationKey;
-    setCollapsed(previous => {
-      const next = new Set(previous);
-      for (const id of ancestry) next.delete(id);
-      return next.size === previous.size ? previous : next;
-    });
+    setExpandedItems(previous => expandPages(previous, ancestry));
   }, [ancestry, locationKey]);
   const currentRowVisible = flattened.some(item => item.id === currentDocumentId);
   useLayoutEffect(() => {
@@ -530,7 +528,6 @@ export function SortablePageTree({
     }
     return result;
   }, [byId, items]);
-  const expandedItems = useMemo(() => [...parentIds].filter(id => !collapsed.has(id)), [parentIds, collapsed]);
   const rootId = '__workspace_root__';
   const keyboardNavigationEnabled = () =>
     !dragging && !document.activeElement?.closest('.page-collapse-button, .page-more-actions');
@@ -542,15 +539,9 @@ export function SortablePageTree({
     },
     getItemName: item => (item.getItemData() ? pageLabel(item.getItemData()) : '未命名页面'),
     isItemFolder: item => parentIds.has(item.getId()),
-    initialState: { focusedItem: items[0]?.id ?? null },
+    initialState: { focusedItem: flattened[0]?.id ?? null },
     state: { expandedItems },
-    setExpandedItems: updater => {
-      setCollapsed(previous => {
-        const expanded = [...parentIds].filter(id => !previous.has(id));
-        const next = typeof updater === 'function' ? updater(expanded) : updater;
-        return new Set([...parentIds].filter(id => !next.includes(id)));
-      });
-    },
+    setExpandedItems,
     onPrimaryAction: item => {
       void onOpenDocument?.(item.getId());
     },
@@ -642,16 +633,10 @@ export function SortablePageTree({
     }),
   );
 
-  const toggle = (documentId: string) => {
-    setCollapsed(current => {
-      const next = new Set(current);
-      if (next.has(documentId)) {
-        next.delete(documentId);
-      } else {
-        next.add(documentId);
-      }
-      return next;
-    });
+  const expandDestination = (parentId: string | null) => {
+    if (parentId === null) return;
+    const path = collectDocumentAncestors(byId, parentId).map(item => item.id);
+    setExpandedItems(previous => expandPages(previous, [...path, parentId]));
   };
   const closeMenu = (restoreFocus = true) => {
     const anchor = menu?.anchor;
@@ -683,6 +668,7 @@ export function SortablePageTree({
     if (active === undefined) {
       return;
     }
+    if (projection.targetParentId !== active.parentId) expandDestination(projection.targetParentId);
     void onMoveDocument({
       documentId: active.id,
       ...projection,
@@ -748,7 +734,7 @@ export function SortablePageTree({
                   currentDocumentId={currentDocumentId}
                   onOpenDocument={onOpenDocument}
                   onPrefetchDocument={onPrefetchDocument}
-                  onToggle={toggle}
+                  onToggle={() => (treeItem.isExpanded() ? treeItem.collapse() : treeItem.expand())}
                   onOpenMenu={(target, anchor, x, y) => setMenu({ item: target, anchor, x, y })}
                 />
               );
@@ -771,7 +757,7 @@ export function SortablePageTree({
               if (targetParentId === menu.item.parentId) return;
               const active = menu.item;
               closeMenu();
-              if (targetParentId && collapsed.has(targetParentId)) toggle(targetParentId);
+              expandDestination(targetParentId);
               void onMoveDocument({
                 documentId: active.id,
                 targetParentId,
@@ -785,7 +771,7 @@ export function SortablePageTree({
             onCreate={
               onCreatePage
                 ? parentId => {
-                    if (parentId && collapsed.has(parentId)) toggle(parentId);
+                    expandDestination(parentId);
                     onCreatePage(parentId);
                   }
                 : undefined

@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 
 import '../../data/api_client.dart';
+import 'document_reference.dart';
 import 'document_tree_move.dart';
 
 /// Holds workspace tree data even when the sidebar is hidden.
@@ -17,10 +19,13 @@ class DocumentTreeController extends ChangeNotifier {
   final ValueChanged<String?> onError;
   final VoidCallback onMoveUnavailable;
   final search = TextEditingController();
-  final _collapsed = <String>{};
+  final _expanded = <String>{};
+  String? _selectedDocumentId;
+  List<String> _revealedAncestors = [];
   final _dropPlans = <(String, String?, TreeDropKind), bool>{};
   List<dynamic> _nodes = [];
   int _generation = 0;
+  String? _loadedQuery;
   bool _moving = false;
   bool _disposed = false;
 
@@ -31,14 +36,21 @@ class DocumentTreeController extends ChangeNotifier {
   Object? get account => _authenticatedScope?.call();
 
   List<DocumentTreeItem> get visibleItems =>
-      flattenDocumentTree(_nodes, _collapsed, filtered: filtered);
+      flattenDocumentTree(_nodes, expanded: _expanded, filtered: filtered);
 
   void updateSource(ApiClient api, Object? Function()? authenticatedScope) {
+    if (_api != api) {
+      _loadedQuery = null;
+      _nodes = [];
+      _expanded.clear();
+      _selectedDocumentId = null;
+      _revealedAncestors = [];
+    }
     _api = api;
     _authenticatedScope = authenticatedScope;
   }
 
-  Future<void> refresh({String? reveal}) async {
+  Future<void> refresh({String? expandParent}) async {
     final request = ++_generation;
     bool isCurrent() => !_disposed && request == _generation;
     try {
@@ -48,7 +60,14 @@ class DocumentTreeController extends ChangeNotifier {
           : await api.get('/api/v1/documents/search', query: {'q': query});
       if (!isCurrent()) return;
       _nodes = result as List<dynamic>;
-      if (reveal != null) _reveal(reveal, expand: true);
+      _loadedQuery = query;
+      if (query.isEmpty) {
+        _revealSelection();
+        if (expandParent != null) {
+          _expanded.addAll(_ancestorIds(expandParent));
+          _expanded.add(expandParent);
+        }
+      }
       _dropPlans.clear();
       onError(null);
       notifyListeners();
@@ -65,30 +84,33 @@ class DocumentTreeController extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool isExpanded(String id) => !_collapsed.contains(id);
+  bool isExpanded(String id) => _expanded.contains(id);
 
   void toggle(String id) {
-    if (!_collapsed.add(id)) _collapsed.remove(id);
+    if (!_expanded.add(id)) _expanded.remove(id);
     notifyListeners();
   }
 
-  void reveal(String id, {bool expand = false}) {
-    if (_reveal(id, expand: expand)) notifyListeners();
+  void selectDocument(String? id) {
+    if (_selectedDocumentId == id) return;
+    _selectedDocumentId = id;
+    _revealedAncestors = [];
+    if (_revealSelection()) notifyListeners();
   }
 
-  bool _reveal(String id, {required bool expand}) {
-    final parents = <String, String?>{
-      for (final node in _nodes.whereType<Map>())
-        node['id'] as String: node['parentId'] as String?,
-    };
-    final seen = <String>{};
-    var cursor = expand ? id : parents[id];
-    var changed = false;
-    while (cursor != null && seen.add(cursor)) {
-      if (_collapsed.remove(cursor)) changed = true;
-      cursor = parents[cursor];
-    }
-    return changed;
+  List<String> _ancestorIds(String id) => [
+    for (final node in documentAncestors(_nodes, id)) node['id'] as String,
+  ];
+
+  bool _revealSelection() {
+    final id = _selectedDocumentId;
+    if (id == null || _loadedQuery != '') return false;
+    final ancestors = _ancestorIds(id);
+    if (listEquals(ancestors, _revealedAncestors)) return false;
+    _revealedAncestors = ancestors;
+    final previousSize = _expanded.length;
+    _expanded.addAll(ancestors);
+    return _expanded.length != previousSize;
   }
 
   bool canDrop(TreeDropIntent intent) {
@@ -133,7 +155,7 @@ class DocumentTreeController extends ChangeNotifier {
         );
         if (!_isCurrent(api, account)) return;
       }
-      await refresh(reveal: plan?.parentId);
+      await refresh(expandParent: plan?.parentId);
     } catch (error) {
       if (_isCurrent(api, account)) {
         await refresh();

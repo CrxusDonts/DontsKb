@@ -1,3 +1,5 @@
+import 'dart:async';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
@@ -59,6 +61,7 @@ class MoveFailureApi extends ApiClient {
 class TreeActionsApi extends ApiClient {
   TreeActionsApi() : super(origin: Uri.parse('https://api.example.test'));
 
+  Completer<List<dynamic>>? pendingTree;
   final creates = <Map<String, dynamic>>[];
   final moves = <({String path, Object? data})>[];
   final List<Map<String, dynamic>> pages = [
@@ -73,7 +76,8 @@ class TreeActionsApi extends ApiClient {
     Map<String, dynamic>? query,
     CancelToken? cancelToken,
   }) async => switch (path) {
-    '/api/v1/document-tree' => pages.map((page) => {...page}).toList(),
+    '/api/v1/document-tree' =>
+      pendingTree?.future ?? pages.map((page) => {...page}).toList(),
     '/api/v1/application' => {'webOrigin': 'https://web.example.test'},
     '/api/v1/navigation' => {'recent': [], 'favorites': []},
     _ => throw StateError(path),
@@ -134,7 +138,7 @@ Future<void> _openTree(
 }
 
 void main() {
-  testWidgets('sidebar remembers collapsed branches when hidden and restored', (
+  testWidgets('sidebar remembers expanded branches when hidden and restored', (
     tester,
   ) async {
     final api = TreeActionsApi();
@@ -154,20 +158,61 @@ void main() {
 
     await tester.pumpWidget(workspace());
     await tester.pumpAndSettle();
-    expect(find.text('甲的子页面'), findsOneWidget);
-    await tester.tap(find.byTooltip('折叠页面：页面甲'));
-    await tester.pumpAndSettle();
     expect(find.text('甲的子页面'), findsNothing);
+    await tester.tap(find.byTooltip('展开页面：页面甲'));
+    await tester.pumpAndSettle();
+    expect(find.text('甲的子页面'), findsOneWidget);
 
     await tester.pumpWidget(workspace(hidden: true));
     await tester.pumpAndSettle();
     expect(find.text('页面甲'), findsNothing);
     await tester.pumpWidget(workspace());
     await tester.pumpAndSettle();
-    expect(find.text('甲的子页面'), findsNothing);
-    await tester.tap(find.byTooltip('展开页面：页面甲'));
-    await tester.pumpAndSettle();
     expect(find.text('甲的子页面'), findsOneWidget);
+  });
+
+  testWidgets('late tree data reveals only the selected page ancestors', (
+    tester,
+  ) async {
+    final api = TreeActionsApi();
+    api.pages.addAll([
+      {'id': 'grand', 'title': '孙页面', 'parentId': 'child', 'position': 0},
+      {'id': 'other', 'title': '乙的子页面', 'parentId': 'b', 'position': 0},
+    ]);
+    final pending = api.pendingTree = Completer();
+    await tester.binding.setSurfaceSize(const Size(1200, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    Widget workspace(String id) => MaterialApp(
+      home: Scaffold(
+        body: DocumentsScreen(
+          api: api,
+          documentId: id,
+          onOpenDocument: (_) {},
+          onOpenAgent: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpWidget(workspace('child'));
+    await tester.pump();
+    pending.complete(api.pages);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('tree-drop-child')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tree-drop-grand')), findsNothing);
+    expect(find.byKey(const ValueKey('tree-drop-other')), findsNothing);
+
+    await tester.tap(find.byTooltip('折叠页面：页面甲'));
+    await tester.pumpAndSettle();
+    await tester
+        .state<DocumentsScreenState>(find.byType(DocumentsScreen))
+        .refreshDocumentList();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('tree-drop-child')), findsNothing);
+    await tester.tap(find.byTooltip('展开页面：页面乙'));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(workspace('grand'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('tree-drop-grand')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tree-drop-other')), findsOneWidget);
   });
 
   testWidgets('row menu creates children and binds retries to each parent', (

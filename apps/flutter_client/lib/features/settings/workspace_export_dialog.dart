@@ -100,7 +100,7 @@ class _WorkspaceExportDialogState extends State<WorkspaceExportDialog> {
         cancelToken: _request,
       ) as List;
       if (!_current) return;
-      final rows = flattenDocumentTree(raw, const {});
+      final rows = flattenDocumentTree(raw);
       setState(() {
         _rows
           ..clear()

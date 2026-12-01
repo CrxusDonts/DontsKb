@@ -210,6 +210,7 @@ class DocumentsScreenState extends State<DocumentsScreen> {
   void _treeChanged() => setState(() {});
 
   Future<void> _open() {
+    _tree.selectDocument(widget.documentId);
     if (widget.documentId == null) _focusCreatedDocument = null;
     return _editor.open();
   }
@@ -218,7 +219,6 @@ class DocumentsScreenState extends State<DocumentsScreen> {
     if (_focusCreatedDocument != null && _focusCreatedDocument != next.id) {
       _focusCreatedDocument = null;
     }
-    if (!_tree.filtered) _tree.reveal(next.id);
     unawaited(_loadFavorite());
     unawaited(_recordVisit(next.id));
   }
@@ -644,11 +644,10 @@ class DocumentsScreenState extends State<DocumentsScreen> {
       final id = doc['id'] as String;
       if (!_isWorkspaceScope(api, account)) return;
       _createOperations.remove(key);
-      if (parentId != null) _tree.reveal(parentId, expand: true);
       if (_tree.search.text.isNotEmpty) _tree.search.clear();
       _focusCreatedDocument = id;
       widget.onOpenDocument(id);
-      unawaited(_tree.refresh(reveal: parentId));
+      unawaited(_tree.refresh(expandParent: parentId));
     } catch (e) {
       if (mounted && _isWorkspaceScope(api, account)) {
         final code = e is ApiException ? e.statusCode : null;
