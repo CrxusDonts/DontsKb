@@ -1026,7 +1026,7 @@ void main() {
     await _waitForWidget(tester, cardTitle);
     await tester.enterText(cardTitle, '原生行内标题');
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await _waitForWidget(tester, find.text('标题已保存'));
+    await _waitForWidget(tester, find.byTooltip('标题已保存'));
     final detailScroll = find
         .descendant(
           of: find.byKey(
