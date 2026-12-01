@@ -42,16 +42,7 @@ public class DocumentAssetValidator {
 
     // 2. 一次批量读取完整归属，缺失和非归属统一拒绝，不发起逐项查询。
     List<String> ids = references.stream().map(ContentAssetReference::assetId).toList();
-    List<AssetView> metadata = api.listOwned(ownerId, ids);
-    Map<String, AssetView> byId = new HashMap<>();
-    for (AssetView asset : metadata) {
-      byId.put(asset.id(), asset);
-    }
-    if (metadata.size() != references.size()
-        || byId.size() != references.size()
-        || !byId.keySet().containsAll(ids)) {
-      throw new BusinessException(ErrorCode.NOT_FOUND);
-    }
+    Map<String, AssetView> byId = api.requireOwned(ownerId, ids);
 
     // 3. 全部归属通过后校验图片用途，按正文首现顺序返回不可变元数据。
     List<AssetView> ordered = new ArrayList<>(references.size());

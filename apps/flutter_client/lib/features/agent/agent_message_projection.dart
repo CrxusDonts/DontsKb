@@ -196,10 +196,6 @@ List<AgentStreamEntry> projectAgentMessageStream(AgentSnapshot snapshot) {
     final id = '${task['id']}';
     final status = task['status'];
     final running = status == 'running';
-    final waitingConfirmation =
-        status == 'waiting_confirmation' &&
-        agentList(task['proposals'])
-            .any((proposal) => proposal['status'] == 'pending');
     final isActive = const {
       'queued',
       'running',
@@ -227,29 +223,28 @@ List<AgentStreamEntry> projectAgentMessageStream(AgentSnapshot snapshot) {
         closed.add(message);
       }
     }
+    final answer = task['answer'];
+    final hasAnswer = answer is String && answer.isNotEmpty;
     final currentId = task['currentMessageId'];
-    final hasCurrent = currentId is String && seen.add(currentId);
-    final processNotes = <Map<String, dynamic>>[];
-    Map<String, dynamic>? finalClosedAnswer;
-    for (var i = 0; i < closed.length; i++) {
-      final message = closed[i];
-      final isProcessNote =
-          hasCurrent || running || waitingConfirmation || i < closed.length - 1;
-      if (isProcessNote) {
-        processNotes.add(message);
-      } else {
-        finalClosedAnswer = message;
-      }
+    final currentText = task['currentText'];
+    final hasCurrent =
+        currentId is String &&
+        !seen.contains(currentId) &&
+        currentText is String &&
+        currentText.isNotEmpty;
+    final streaming =
+        (running || status == 'stopping') && !hasAnswer && hasCurrent;
+    if (hasCurrent && !streaming) {
+      closed.add({'id': currentId, 'text': currentText});
     }
-    final answerText = task['answer'];
-    final hasStandaloneAnswer =
-        seen.isEmpty && answerText is String && answerText.isNotEmpty;
-    final hasFinalAnswer =
-        finalClosedAnswer != null || hasCurrent || hasStandaloneAnswer;
+    final last = closed.lastOrNull;
+    final finalMessage = hasAnswer && last?['text'] == answer
+        ? closed.removeLast()
+        : null;
 
     // Step 2: Process & Thought Flow (interim notes + execution timeline,
     // interactive ASK/proposal cards, deliverables, and gap/resume banners).
-    for (final message in processNotes) {
+    for (final message in closed) {
       entries.add(
         AgentStreamAssistant(
           'msg:${message['id']}',
@@ -260,29 +255,26 @@ List<AgentStreamEntry> projectAgentMessageStream(AgentSnapshot snapshot) {
       );
     }
     entries.add(
-      AgentStreamTask('task:$id', id, task, hasAnswerFollowing: hasFinalAnswer),
+      AgentStreamTask(
+        'task:$id',
+        id,
+        task,
+        hasAnswerFollowing: hasAnswer || streaming,
+      ),
     );
 
     // Step 3: Final Assistant Markdown Response -> quiet answer footer.
-    if (finalClosedAnswer != null) {
+    if (hasAnswer) {
       entries.add(
         AgentStreamAssistant(
-          'msg:${finalClosedAnswer['id']}',
-          '${finalClosedAnswer['text'] ?? ''}',
+          finalMessage != null ? 'msg:${finalMessage['id']}' : 'answer:$id',
+          answer,
           isStreaming: false,
         ),
       );
-    } else if (hasCurrent) {
+    } else if (streaming) {
       entries.add(
-        AgentStreamAssistant(
-          'msg:$currentId',
-          '${task['currentText'] ?? ''}',
-          isStreaming: running,
-        ),
-      );
-    } else if (hasStandaloneAnswer) {
-      entries.add(
-        AgentStreamAssistant('answer:$id', answerText, isStreaming: false),
+        AgentStreamAssistant('msg:$currentId', currentText, isStreaming: true),
       );
     }
     entries.add(AgentStreamTaskFooter('footer:$id', id, task));

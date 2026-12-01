@@ -9,6 +9,7 @@ import com.donts.backend.agent.application.sandbox.dto.*;
 import com.donts.backend.agent.application.sandbox.port.SandboxCommandStore;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.sandbox.*;
 import com.donts.backend.agent.infrastructure.sandbox.e2b.E2bExecutionSession;
 import com.donts.backend.agent.infrastructure.sandbox.workspace.SandboxSkillProjector;
@@ -451,8 +452,7 @@ class SandboxCommandWorkspaceConsistencyTest {
             .readOnly(false)
             .concurrencySafe(false);
     AtomicReference<Object> seenTimeout = new AtomicReference<>();
-    for (String toolName :
-        com.donts.backend.agent.infrastructure.engine.AgentToolCatalog.SANDBOX_FILESYSTEM_NAMES) {
+    for (String toolName : AgentToolNames.SANDBOX_FILESYSTEM_NAMES) {
       if ("execute".equals(toolName)) {
         toolkit.registerTool(
             new ToolBase(builder) {

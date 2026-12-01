@@ -640,14 +640,14 @@ class ApprovalResumptionAuditTest {
     var aCalls = new AtomicInteger();
     var bCalls = new AtomicInteger();
     var writes = new AtomicInteger();
-    when(factory.createBound(a))
+    when(factory.createBound(eq(a), any()))
         .thenReturn(
             model(
                 messages -> {
                   aCalls.incrementAndGet();
                   return toolResponse(write);
                 }));
-    when(factory.createBound(b))
+    when(factory.createBound(eq(b), any()))
         .thenReturn(
             model(
                 messages -> {

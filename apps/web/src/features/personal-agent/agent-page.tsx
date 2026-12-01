@@ -17,6 +17,7 @@ import type { ExternalReviewHost } from './approval/review-host';
 import type { ExternalStarterPayload } from './conversation/agent-conversation';
 import { AgentHistory } from './conversation/agent-history';
 import { AgentHistoryDialog } from './conversation/agent-history-dialog';
+import { AgentRenameDialog } from './conversation/agent-rename-dialog';
 import { AgentRouteLoading } from './conversation/agent-route-loading';
 import { type ConversationAttention, conversationAttention } from './conversation/conversation-attention';
 import type { AgentSearch } from './conversation/conversation-location';
@@ -488,6 +489,7 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
   };
 
   const isEmptyConversation = tasks.length === 0 && messages.length === 0 && (!agent.conversationId || !!agent.snapshot);
+  const conversation = agent.conversation;
 
   return (
     <WorkspaceShell
@@ -509,16 +511,23 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
               history={history}
               trigger={<IconButton label="会话历史" icon={<History aria-hidden />} className="md:hidden" />}
             />
-            <h1
-              className={cn(
-                'min-w-0 flex-1 truncate text-[13.5px]',
-                isEmptyConversation ? 'font-normal text-kb-fg-muted' : 'font-medium text-kb-fg',
+            <div className="flex min-w-0 flex-1 items-center gap-1">
+              <h1
+                className={cn(
+                  'min-w-0 truncate text-[13.5px]',
+                  isEmptyConversation ? 'font-normal text-kb-fg-muted' : 'font-medium text-kb-fg',
+                )}
+              >
+                {conversation?.title ?? 'Agent'}
+              </h1>
+              {conversation && (
+                <AgentRenameDialog
+                  key={JSON.stringify([agent.approvalScope, conversation.id])}
+                  title={conversation.title}
+                  onSave={title => agent.renameConversation(conversation.id, title)}
+                />
               )}
-            >
-              {agent.snapshot?.conversation.title ??
-                (c ? agent.list.data?.find(item => item.id === c)?.title : undefined) ??
-                'Agent'}
-            </h1>
+            </div>
             {topbarToggleSummary && (() => {
               const ToggleIcon =
                 topbarToggleSummary.kind === 'review'

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.donts.backend.agent.application.capability.TaskToolCatalog;
 import com.donts.backend.agent.application.model.TaskModelSelections;
 import com.donts.backend.agent.application.sandbox.WorkspaceOutputs;
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
@@ -11,7 +12,6 @@ import com.donts.backend.agent.application.sandbox.dto.SandboxFailureCode;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.infrastructure.engine.AgentTool;
-import com.donts.backend.agent.infrastructure.engine.TaskToolCatalog;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPromptComposer;
 import com.donts.backend.agent.infrastructure.engine.sandbox.WorkspaceSandboxTools;
 import com.donts.backend.agent.infrastructure.sandbox.DemandSandbox;

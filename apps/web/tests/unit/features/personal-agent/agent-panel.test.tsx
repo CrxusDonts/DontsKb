@@ -8,6 +8,7 @@ vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate }));
 vi.mock('../../../../src/features/personal-agent/runtime/use-personal-agent', () => ({
   usePersonalAgent: () => ({
     conversationId: 'shared',
+    conversation: { id: 'shared', title: '共享会话' },
     snapshot: { conversation: { title: '共享会话' } },
     list: { data: [{ id: 'recent', title: '最近会话', updatedAt: '2026-01-01T00:00:00Z', attention: [] }] },
     select,

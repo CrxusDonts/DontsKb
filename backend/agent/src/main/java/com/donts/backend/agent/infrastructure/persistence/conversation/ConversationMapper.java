@@ -80,13 +80,26 @@ public interface ConversationMapper {
   String lockConversation(String owner, String id);
 
   @Update(
-      "UPDATE agent_conversations SET title=CASE WHEN sequence=0 THEN left(#{title},80) ELSE title"
-          + " END,updated_at=now() WHERE id=#{conversation}")
+      """
+      UPDATE agent_conversations
+      SET title=#{title}, title_manually_set=true,
+          updated_at=CASE WHEN title_manually_set AND title=#{title} THEN updated_at ELSE clock_timestamp() END
+      WHERE owner_id=#{owner} AND id=#{conversation}
+      """)
+  int renameConversation(String owner, String conversation, String title);
+
+  @Update(
+      """
+      UPDATE agent_conversations
+      SET title=CASE WHEN sequence=0 AND NOT title_manually_set THEN left(#{title},80) ELSE title END,
+          updated_at=GREATEST(updated_at,now())
+      WHERE id=#{conversation}
+      """)
   void updateTitle(String conversation, String title);
 
   @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
   @Select(
-      "UPDATE agent_conversations SET sequence=sequence+1,updated_at=now() WHERE id=#{conversation}"
+      "UPDATE agent_conversations SET sequence=sequence+1,updated_at=GREATEST(updated_at,now()) WHERE id=#{conversation}"
           + " RETURNING sequence")
   long nextSequence(String conversation);
 

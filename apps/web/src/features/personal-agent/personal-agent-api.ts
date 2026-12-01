@@ -65,6 +65,14 @@ export function createPersonalAgentApi(
         }),
       );
     },
+    async renameConversation(id: string, title: string) {
+      return backendData(
+        await client.PUT('/api/v1/agent/conversations/{id}/title', {
+          params: { path: { id } },
+          body: { title },
+        }),
+      );
+    },
     async conversationModel(conversation: string, signal?: AbortSignal) {
       return backendData(
         await client.GET('/api/v1/agent/conversations/{conversation}/model', {

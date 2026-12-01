@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 
 import com.donts.backend.agent.application.approval.ApprovalService;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
+import com.donts.backend.agent.application.capability.TaskToolCatalog;
 import com.donts.backend.agent.application.content.DocumentCandidates;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
@@ -138,6 +139,7 @@ class UnifiedHarnessTest {
           .build();
 
   {
+    when(budgets.canReserveOutputTokens(any(), anyInt())).thenReturn(true);
     when(budgets.remaining(any())).thenReturn(new ExecutionBudgetRemaining(600000, 128));
     when(tavily.toolkit(any(), any())).thenAnswer(ignored -> new Toolkit());
     when(materialStore.materialViews(any())).thenReturn(List.of());
@@ -235,7 +237,19 @@ class UnifiedHarnessTest {
       PersonalMemoryStore memory,
       CandidateToolFixtures candidates,
       ArtifactTools artifacts) {
+    return engine(factory, sandbox, memory, candidates, artifacts, new InMemoryAgentStateStore());
+  }
+
+  private AgentScopeEngine engine(
+      AgentModelFactory factory,
+      com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution sandbox,
+      PersonalMemoryStore memory,
+      CandidateToolFixtures candidates,
+      ArtifactTools artifacts,
+      InMemoryAgentStateStore checkpoint) {
     var selections = mock(com.donts.backend.agent.application.model.TaskModelSelections.class);
+    when(selections.initialOptions(any(), any()))
+        .thenReturn(com.donts.backend.agent.application.model.dto.ModelExecutionOptions.defaults());
     when(selections.beginRequest(any(), anyString(), anyBoolean()))
         .thenAnswer(
             invocation ->
@@ -268,7 +282,7 @@ class UnifiedHarnessTest {
         capture,
         tavily,
         new ApprovalResumption(approvals),
-        new InMemoryAgentStateStore(),
+        checkpoint,
         fence,
         budgets,
         streams,
@@ -381,7 +395,7 @@ class UnifiedHarnessTest {
     var memory = mock(PersonalMemoryStore.class);
     String previousGoal = "请起草团队周报";
     when(memory.recall(lease, previousGoal)).thenReturn("承接任务偏好样本");
-    when(factory.createBound(any()))
+    when(factory.createBound(any(), any()))
         .thenReturn(
             model(
                 (messages, tools) -> {
@@ -448,7 +462,7 @@ class UnifiedHarnessTest {
     var sandbox =
         mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class);
     var factory = mock(AgentModelFactory.class);
-    when(factory.createBound(any()))
+    when(factory.createBound(any(), any()))
         .thenReturn(
             model(
                 (messages, tools) -> {
@@ -623,7 +637,7 @@ class UnifiedHarnessTest {
     try (var harness =
         HarnessFactory.agent(
             model, new InMemoryAgentStateStore(), toolkit(), middleware, snapshot)) {
-      assertThat(AgentToolCatalog.ALL_NAMES)
+      assertThat(TaskToolCatalog.NON_SANDBOX_TOOLS)
           .containsAll(currentNames())
           .containsAll(TavilyOperation.NAMES);
       assertThat(harness.getToolkit().getToolNames())
@@ -718,7 +732,7 @@ class UnifiedHarnessTest {
   @Test
   void awaitingDecisionDeliveryCheckReturnsPausedForDecision() {
     var factory = mock(AgentModelFactory.class);
-    when(factory.createBound(any())).thenReturn(model((messages, tools) -> text()));
+    when(factory.createBound(any(), any())).thenReturn(model((messages, tools) -> text()));
     var memory = mock(PersonalMemoryStore.class);
     var engine =
         engine(
@@ -743,7 +757,7 @@ class UnifiedHarnessTest {
     var requests = new AtomicInteger();
     var factory = mock(AgentModelFactory.class);
     String retryHint = "请调用 apply_document_candidate 提交修改。";
-    when(factory.createBound(any()))
+    when(factory.createBound(any(), any()))
         .thenReturn(
             model(
                 (messages, tools) -> {
@@ -783,7 +797,7 @@ class UnifiedHarnessTest {
   void directModelAnswerUsesOneRequest() {
     var count = new AtomicInteger();
     var factory = mock(AgentModelFactory.class);
-    when(factory.createBound(any()))
+    when(factory.createBound(any(), any()))
         .thenReturn(
             model(
                 (messages, tools) -> {
@@ -816,6 +830,276 @@ class UnifiedHarnessTest {
         .contains("model");
   }
 
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({
+    "true,true,true,complete",
+    "true,false,true,complete",
+    "false,false,true,complete",
+    "true,false,false,complete",
+    "true,true,false,complete",
+    "true,false,true,unknown",
+    "true,false,true,approval",
+    "true,false,true,budget",
+    "true,false,true,time",
+    "true,false,true,tokens",
+    "false,true,false,complete",
+    "false,false,false,missing",
+    "false,false,false,output"
+  })
+  void replansOneTruncatedResponseOnlyAfterCompletedWork(
+      boolean priorWork, boolean secondAttemptCompletes, boolean toolOutput, String recoveryGate) {
+    when(search.search(anyString(), any())).thenReturn(List.of());
+    var factory = mock(AgentModelFactory.class);
+    var gemini = mock(io.agentscope.extensions.model.gemini.GeminiChatModel.class);
+    when(factory.createBound(any(), any())).thenReturn(gemini);
+    var requests = new ArrayList<List<Msg>>();
+    var truncated =
+        ToolUseBlock.builder()
+            .id("truncated")
+            .name("search_knowledge")
+            .input(Map.of("q", "never-dispatch"))
+            .content("{\"q\":\"never-dispatch\"}")
+            .build();
+    var searchCall =
+        ToolUseBlock.builder()
+            .id("completed")
+            .name("search_knowledge")
+            .input(Map.of("q", "topic"))
+            .content("{\"q\":\"topic\"}")
+            .build();
+    when(gemini.stream(anyList(), anyList(), any()))
+        .thenAnswer(
+            invocation -> {
+              List<Msg> messages = invocation.getArgument(0);
+              requests.add(messages);
+              if (priorWork && requests.size() == 1) {
+                return Flux.just(new ChatResponse(null, List.of(searchCall), null, null, "STOP"));
+              }
+              if (secondAttemptCompletes && requests.size() == (priorWork ? 3 : 2)) {
+                return Flux.just(
+                    new ChatResponse(
+                        null,
+                        List.of(TextBlock.builder().text("完成回答").build()),
+                        null,
+                        null,
+                        "STOP"));
+              }
+              return Flux.just(
+                  new ChatResponse(
+                      null,
+                      toolOutput
+                          ? List.of(truncated)
+                          : List.of(TextBlock.builder().text("截断的回答").build()),
+                      null,
+                      null,
+                      null),
+                  new ChatResponse(null, List.of(), null, null, "MAX_TOKENS"));
+            });
+    var checkpoint = spy(new InMemoryAgentStateStore());
+    if ("missing".equals(recoveryGate)) {
+      doReturn(java.util.Optional.empty())
+          .when(checkpoint)
+          .get(
+              anyString(),
+              anyString(),
+              eq("agent_state"),
+              eq(io.agentscope.core.state.AgentState.class));
+    }
+    var engine =
+        engine(
+            factory,
+            mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
+            mock(PersonalMemoryStore.class),
+            currentCandidateTools(),
+            currentArtifactTools(),
+            checkpoint);
+    var progress =
+        switch (recoveryGate) {
+          case "unknown" ->
+              new com.donts.backend.agent.domain.task.model.DeliveryAssessment(
+                  com.donts.backend.agent.domain.task.model.DeliveryVerdict.BLOCKED,
+                  List.of(),
+                  null,
+                  null,
+                  "external_outcome_unknown");
+          case "approval" ->
+              new com.donts.backend.agent.domain.task.model.DeliveryAssessment(
+                  com.donts.backend.agent.domain.task.model.DeliveryVerdict.AWAITING_DECISION,
+                  List.of(),
+                  null,
+                  null,
+                  null);
+          default -> CurrentEngineFixtures.completeDelivery().get();
+        };
+    if ("budget".equals(recoveryGate)) {
+      when(budgets.remaining(any()))
+          .thenAnswer(ignored -> new ExecutionBudgetRemaining(600000, requests.size() < 2 ? 2 : 0));
+    }
+    if ("time".equals(recoveryGate)) {
+      when(budgets.remaining(any()))
+          .thenAnswer(
+              ignored -> new ExecutionBudgetRemaining(requests.size() < 2 ? 600000 : 29999, 2));
+    }
+    if ("tokens".equals(recoveryGate)) {
+      when(budgets.canReserveOutputTokens(eq(lease), eq(16384))).thenReturn(false);
+    }
+    var input = runInput(currentSnapshot());
+    var execution =
+        "output".equals(recoveryGate)
+            ? input.toBuilder()
+                .deliveryRequirements(
+                    List.of(
+                        new com.donts.backend.agent.domain.task.model.OutputRequirement(
+                            "requested", 1L, "report.html", "report.html", true)))
+                .build()
+            : input;
+    Supplier<EngineRunResult> execute =
+        () -> engine.execute(execution, textOnlySink(ignored -> {}), () -> true, () -> progress);
+
+    if ("unknown".equals(recoveryGate)) {
+      assertThat(execute.get())
+          .isInstanceOfSatisfying(
+              EngineRunResult.Failed.class,
+              blocked -> assertThat(blocked.blockerCode()).isEqualTo("external_outcome_unknown"));
+    } else if ("approval".equals(recoveryGate)) {
+      assertThat(execute.get()).isInstanceOf(EngineRunResult.PausedForDecision.class);
+    } else if (secondAttemptCompletes) {
+      assertThat(execute.get())
+          .isInstanceOfSatisfying(
+              EngineRunResult.Completed.class,
+              completed -> assertThat(completed.candidateAnswer()).isEqualTo("完成回答"));
+    } else {
+      assertThatThrownBy(execute::get)
+          .isInstanceOf(
+              com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException
+                  .class);
+    }
+    int expectedRequests =
+        priorWork ? ("complete".equals(recoveryGate) ? 3 : 2) : secondAttemptCompletes ? 2 : 1;
+    assertThat(requests).hasSize(expectedRequests);
+    if (!priorWork && secondAttemptCompletes) {
+      List<Msg> replan = requests.getLast();
+      assertThat(replan)
+          .extracting(Msg::getTextContent)
+          .noneMatch("截断的回答"::equals)
+          .anyMatch(text -> text.contains("上一轮文字答复因输出长度限制未完成"));
+      assertThat(
+              replan.stream()
+                  .filter(msg -> msg.getRole() == MsgRole.USER)
+                  .map(Msg::getTextContent)
+                  .filter(execution.goal()::equals))
+          .hasSize(1);
+      verify(streams).retryAnswer(lease);
+    }
+    verify(search, times(priorWork ? 1 : 0)).search(eq("owner"), any());
+    var bindings =
+        org.mockito.ArgumentCaptor.forClass(
+            com.donts.backend.agent.application.model.dto.ModelRequestBinding.class);
+    verify(factory, times(requests.size())).createBound(bindings.capture(), any());
+    assertThat(bindings.getAllValues())
+        .extracting(com.donts.backend.agent.application.model.dto.ModelRequestBinding::requestId)
+        .doesNotHaveDuplicates();
+    if (priorWork && toolOutput && "complete".equals(recoveryGate)) {
+      List<Msg> recovery = requests.getLast();
+      assertThat(recovery)
+          .extracting(Msg::getTextContent)
+          .anySatisfy(text -> assertThat(text).contains("上一轮工具调用因输出长度限制被截断，尚未执行"));
+      assertThat(recovery.stream().flatMap(msg -> msg.getContent().stream()))
+          .filteredOn(ToolResultBlock.class::isInstance)
+          .singleElement()
+          .satisfies(block -> assertThat(((ToolResultBlock) block).getId()).isEqualTo("completed"));
+      assertThat(recovery.stream().flatMap(msg -> msg.getContent().stream()))
+          .filteredOn(ToolUseBlock.class::isInstance)
+          .singleElement()
+          .satisfies(block -> assertThat(((ToolUseBlock) block).getId()).isEqualTo("completed"));
+    }
+  }
+
+  @org.junit.jupiter.params.ParameterizedTest
+  @org.junit.jupiter.params.provider.CsvSource({
+    "gemini,max,MAX_TOKENS",
+    "gemini,eof,MISSING_TERMINAL",
+    "gemini,io,TRANSPORT_INTERRUPTED",
+    "gemini,filter,CONTENT_FILTERED",
+    "gemini,late,PROVIDER_INCOMPLETE",
+    "gemini,duplicate,PROVIDER_INCOMPLETE",
+    "responses,max,MAX_TOKENS",
+    "responses,eof,MISSING_TERMINAL",
+    "responses,io,TRANSPORT_INTERRUPTED",
+    "responses,filter,CONTENT_FILTERED",
+    "responses,late,PROVIDER_INCOMPLETE",
+    "responses,duplicate,PROVIDER_INCOMPLETE"
+  })
+  void unfinishedModelRoundCannotDispatchEitherParseableTool(
+      String protocol, String ending, String expectedReason) {
+    var factory = mock(AgentModelFactory.class);
+    Model provider =
+        "gemini".equals(protocol)
+            ? mock(io.agentscope.extensions.model.gemini.GeminiChatModel.class)
+            : mock(io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel.class);
+    when(factory.createBound(any(), any())).thenReturn(provider);
+    var first =
+        ToolUseBlock.builder()
+            .id("first")
+            .name("search_knowledge")
+            .content("{\"q\":\"first\"}")
+            .build();
+    var second =
+        ToolUseBlock.builder()
+            .id("second")
+            .name("search_knowledge")
+            .content("{\"q\":\"second\"}")
+            .build();
+    var fragments =
+        Flux.just(
+            new ChatResponse(null, List.of(first), null, null, null),
+            new ChatResponse(null, List.of(second), null, null, null));
+    String stop = "gemini".equals(protocol) ? "STOP" : "completed";
+    var normal = new ChatResponse(null, List.of(), null, null, stop);
+    var end =
+        switch (ending) {
+          case "late" ->
+              Flux.just(normal, new ChatResponse(null, List.of(second), null, null, null));
+          case "duplicate" -> Flux.just(normal, normal);
+          case "eof" -> Flux.<ChatResponse>empty();
+          case "io" -> Flux.<ChatResponse>error(new java.io.EOFException("socket closed"));
+          case "max", "filter" -> {
+            String geminiFinish = "max".equals(ending) ? "MAX_TOKENS" : "SAFETY";
+            String responsesReason = "max".equals(ending) ? "max_output_tokens" : "content_filter";
+            yield Flux.just(
+                "gemini".equals(protocol)
+                    ? new ChatResponse(null, List.of(), null, null, geminiFinish)
+                    : new ChatResponse(
+                        null,
+                        List.of(),
+                        null,
+                        Map.of("openai.response.incomplete_reason", responsesReason),
+                        "incomplete"));
+          }
+          default -> throw new AssertionError(ending);
+        };
+    when(provider.stream(anyList(), anyList(), any())).thenReturn(fragments.concatWith(end));
+    var engine =
+        engine(
+            factory,
+            mock(com.donts.backend.agent.infrastructure.engine.sandbox.SandboxExecution.class),
+            mock(PersonalMemoryStore.class),
+            currentCandidateTools(),
+            currentArtifactTools());
+    var failure =
+        org.junit.jupiter.api.Assertions.assertThrows(
+            com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException.class,
+            () ->
+                engine.execute(
+                    runInput(currentSnapshot()),
+                    textOnlySink(ignored -> {}),
+                    () -> true,
+                    CurrentEngineFixtures.completeDelivery()));
+    assertThat(failure.getReason().name()).isEqualTo(expectedReason);
+    verify(provider, times(1)).stream(anyList(), anyList(), any());
+    verifyNoInteractions(search);
+  }
+
   @Test
   void nativeToolPreparationIsVisibleBeforeTheActingBudgetIsReserved() {
     when(search.search(anyString(), any())).thenReturn(List.of());
@@ -838,7 +1122,7 @@ class UnifiedHarnessTest {
             anyBoolean());
     var calls = new AtomicInteger();
     var factory = mock(AgentModelFactory.class);
-    when(factory.createBound(any()))
+    when(factory.createBound(any(), any()))
         .thenReturn(
             model(
                 (messages, tools) ->
@@ -902,7 +1186,7 @@ class UnifiedHarnessTest {
                 text());
           }
         };
-    when(factory.createBound(any())).thenReturn(scripted);
+    when(factory.createBound(any(), any())).thenReturn(scripted);
     var memory = mock(PersonalMemoryStore.class);
     var engine =
         engine(
@@ -952,7 +1236,7 @@ class UnifiedHarnessTest {
   void nativeReasoningSummaryBecomesAThinkingEvent() {
     var thinking = new ArrayList<String>();
     var factory = mock(AgentModelFactory.class);
-    when(factory.createBound(any()))
+    when(factory.createBound(any(), any()))
         .thenReturn(
             model(
                 (messages, tools) ->

@@ -89,62 +89,7 @@ final class ListEdits {
             .orElseThrow(() -> error(DraftIssueCode.UNSUPPORTED_ACTION, ACTION_PATH, "不支持该列表操作。"));
     EditorNode result = null;
     switch (action) {
-      case CONVERT -> {
-        fields(input, TiptapAttributes.BLOCK_ID, ACTION_FIELD, KIND_FIELD, TiptapAttributes.START);
-        EditorNodeType targetType =
-            EditorNodeType.findByCode(text(input, KIND_FIELD))
-                .filter(
-                    type ->
-                        type == EditorNodeType.BULLET_LIST
-                            || type == EditorNodeType.ORDERED_LIST
-                            || type == EditorNodeType.TASK_LIST)
-                .orElseThrow(
-                    () -> error(DraftIssueCode.LIST_KIND_INVALID, KIND_PATH, "仅支持三种原生列表。"));
-        Map<String, Object> attrs = new LinkedHashMap<>();
-        attrs.put(TiptapAttributes.BLOCK_ID, list.blockId());
-        if (targetType == EditorNodeType.ORDERED_LIST) {
-          int existingStart =
-              list.type() == EditorNodeType.ORDERED_LIST
-                      && TiptapNodes.attributes(list).get(TiptapAttributes.START)
-                          instanceof Number n
-                  ? n.intValue()
-                  : 1;
-          attrs.put(
-              TiptapAttributes.START,
-              integer(input, TiptapAttributes.START, existingStart, 1, 999999999));
-          if (list.type() == EditorNodeType.ORDERED_LIST
-              && TiptapNodes.attributes(list).containsKey(TiptapAttributes.LIST_TYPE)) {
-            attrs.put(
-                TiptapAttributes.LIST_TYPE,
-                TiptapNodes.attributes(list).get(TiptapAttributes.LIST_TYPE));
-          }
-        }
-        boolean targetTask = targetType == EditorNodeType.TASK_LIST;
-        List<EditorNode> items = new ArrayList<>();
-        for (EditorNode item : list.children()) {
-          Map<String, Object> itemAttrs = new LinkedHashMap<>();
-          itemAttrs.put(TiptapAttributes.BLOCK_ID, item.blockId());
-          if (targetTask) {
-            itemAttrs.put(
-                TiptapAttributes.CHECKED,
-                list.type() == EditorNodeType.TASK_LIST
-                    ? TiptapNodes.attributes(item).get(TiptapAttributes.CHECKED)
-                    : false);
-          }
-          items.add(
-              TiptapNodes.node(
-                  targetTask ? EditorNodeType.TASK_ITEM : EditorNodeType.LIST_ITEM,
-                  itemAttrs,
-                  null,
-                  item.content(),
-                  item.marks()));
-        }
-        if (list.type() == EditorNodeType.TASK_LIST && !targetTask) {
-          warnings.add(
-              MarkdownWarningCode.TASK_CHECKED_STATE_REMOVED.toWarning(TASK_CONVERT_WARNING_DESC));
-        }
-        result = TiptapNodes.node(targetType, attrs, null, items, list.marks());
-      }
+      case CONVERT -> result = convert(list, input, warnings);
       case SET_START -> {
         fields(input, TiptapAttributes.BLOCK_ID, ACTION_FIELD, TiptapAttributes.START);
         if (list.type() != EditorNodeType.ORDERED_LIST) {
@@ -214,41 +159,95 @@ final class ListEdits {
         }
         result = withItems(list, items);
       }
-      case INDENT_ITEM -> {
-        fields(input, TiptapAttributes.BLOCK_ID, ACTION_FIELD, ITEM_ID_FIELD);
-        int index = itemIndex(list, text(input, ITEM_ID_FIELD));
-        if (index == 0) {
-          throw error(DraftIssueCode.LIST_INDENT_INVALID, ITEM_ID_PATH, "第一个项目没有可缩进的前项。");
-        }
-        List<EditorNode> items = new ArrayList<>(list.children());
-        EditorNode item = items.remove(index);
-        EditorNode previous = items.get(index - 1);
-        List<EditorNode> content = new ArrayList<>(previous.children());
-        if (!content.isEmpty() && content.getLast().type() == list.type()) {
-          EditorNode nested = content.removeLast();
-          List<EditorNode> nestedItems = new ArrayList<>(nested.children());
-          nestedItems.add(item);
-          content.add(withItems(nested, nestedItems));
-        } else {
-          Map<String, Object> attrs = StructureEdits.attrs(list);
-          attrs.put(TiptapAttributes.BLOCK_ID, ids.get());
-          content.add(TiptapNodes.node(list.type(), attrs, null, List.of(item), null));
-        }
-        items.set(
-            index - 1,
-            TiptapNodes.node(
-                previous.type(),
-                TiptapNodes.attributes(previous),
-                null,
-                content,
-                previous.marks()));
-        result = withItems(list, items);
-      }
+      case INDENT_ITEM -> result = indent(list, input);
       case OUTDENT_ITEM -> {
         return outdent(root, list, input);
       }
     }
     return List.of(new ContentEditOperation.Replace(list.blockId(), result));
+  }
+
+  private static EditorNode convert(
+      EditorNode list, Map<String, Object> input, List<MarkdownWarning> warnings) {
+    fields(input, TiptapAttributes.BLOCK_ID, ACTION_FIELD, KIND_FIELD, TiptapAttributes.START);
+    EditorNodeType targetType =
+        EditorNodeType.findByCode(text(input, KIND_FIELD))
+            .filter(
+                type ->
+                    type == EditorNodeType.BULLET_LIST
+                        || type == EditorNodeType.ORDERED_LIST
+                        || type == EditorNodeType.TASK_LIST)
+            .orElseThrow(() -> error(DraftIssueCode.LIST_KIND_INVALID, KIND_PATH, "仅支持三种原生列表。"));
+    Map<String, Object> attrs = new LinkedHashMap<>();
+    attrs.put(TiptapAttributes.BLOCK_ID, list.blockId());
+    if (targetType == EditorNodeType.ORDERED_LIST) {
+      int existingStart =
+          list.type() == EditorNodeType.ORDERED_LIST
+                  && TiptapNodes.attributes(list).get(TiptapAttributes.START) instanceof Number n
+              ? n.intValue()
+              : 1;
+      attrs.put(
+          TiptapAttributes.START,
+          integer(input, TiptapAttributes.START, existingStart, 1, 999999999));
+      if (list.type() == EditorNodeType.ORDERED_LIST
+          && TiptapNodes.attributes(list).containsKey(TiptapAttributes.LIST_TYPE)) {
+        attrs.put(
+            TiptapAttributes.LIST_TYPE,
+            TiptapNodes.attributes(list).get(TiptapAttributes.LIST_TYPE));
+      }
+    }
+    boolean targetTask = targetType == EditorNodeType.TASK_LIST;
+    List<EditorNode> items = new ArrayList<>();
+    for (EditorNode item : list.children()) {
+      Map<String, Object> itemAttrs = new LinkedHashMap<>();
+      itemAttrs.put(TiptapAttributes.BLOCK_ID, item.blockId());
+      if (targetTask) {
+        itemAttrs.put(
+            TiptapAttributes.CHECKED,
+            list.type() == EditorNodeType.TASK_LIST
+                ? TiptapNodes.attributes(item).get(TiptapAttributes.CHECKED)
+                : false);
+      }
+      items.add(
+          TiptapNodes.node(
+              targetTask ? EditorNodeType.TASK_ITEM : EditorNodeType.LIST_ITEM,
+              itemAttrs,
+              null,
+              item.content(),
+              item.marks()));
+    }
+    if (list.type() == EditorNodeType.TASK_LIST && !targetTask) {
+      warnings.add(
+          MarkdownWarningCode.TASK_CHECKED_STATE_REMOVED.toWarning(TASK_CONVERT_WARNING_DESC));
+    }
+    return TiptapNodes.node(targetType, attrs, null, items, list.marks());
+  }
+
+  private EditorNode indent(EditorNode list, Map<String, Object> input) {
+    fields(input, TiptapAttributes.BLOCK_ID, ACTION_FIELD, ITEM_ID_FIELD);
+    int index = itemIndex(list, text(input, ITEM_ID_FIELD));
+    if (index == 0) {
+      throw error(DraftIssueCode.LIST_INDENT_INVALID, ITEM_ID_PATH, "第一个项目没有可缩进的前项。");
+    }
+    List<EditorNode> items = new ArrayList<>(list.children());
+    EditorNode item = items.remove(index);
+    EditorNode previous = items.get(index - 1);
+    List<EditorNode> content = new ArrayList<>(previous.children());
+    if (!content.isEmpty() && content.getLast().type() == list.type()) {
+      EditorNode nested = content.removeLast();
+      List<EditorNode> nestedItems = new ArrayList<>(nested.children());
+      nestedItems.add(item);
+      content.add(withItems(nested, nestedItems));
+    } else {
+      Map<String, Object> attrs = StructureEdits.attrs(list);
+      attrs.put(TiptapAttributes.BLOCK_ID, ids.get());
+      content.add(TiptapNodes.node(list.type(), attrs, null, List.of(item), null));
+    }
+    items.set(
+        index - 1,
+        TiptapNodes.node(
+            previous.type(), TiptapNodes.attributes(previous), null, content, previous.marks()));
+    return withItems(list, items);
   }
 
   private List<ContentEditOperation> outdent(

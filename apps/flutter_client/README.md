@@ -77,7 +77,9 @@ python3 scripts/test_java_workspace.py \
 
 可加 `--agent-task-updates` 单独验收 Agent 任务更新。合成模型保持第一个任务运行，方便在输入区上方编辑、移除和补充排队任务，并从输入框发送一次性补充。用例从隔离 Java 回读任务 ID、目标、修订和队列处理结果，并核对保留的独立任务启动后回到会话时间线。合成模型继续分块输出长 Markdown，验收贴底和手动阅读时的位置稳定性。
 
-可加 `--agent-first-send` 单独延迟首次发送的创建、快照和消息请求，核对输入框位置、焦点和下一条草稿。独立的 `flutter test -d macos integration_test/agent_progress_test.dart` 使用合成任务验证过程列表的顺序、折叠状态及恢复运行时的交付提示。
+可加 `--agent-first-send` 单独延迟首次发送的创建、快照和消息请求，核对输入框位置、焦点和下一条草稿。在本目录运行 `flutter test -d macos integration_test/agent_progress_test.dart`，可从原生 Agent 入口验证合成的 27 步任务，包括过程摘要、早期记录分页及重试、翻页时保持阅读位置、窄窗口下查看命令详情，以及待确认和失败后的继续操作。
+
+可加 `--agent-rename` 验收 Web 和 macOS 先后为同一个隔离会话改名。macOS 从对话标题旁打开重命名，检查取消、空白和长度限制、保存失败重试、列表搜索同步、离开后重新打开，以及首次发送后为新对话改名。
 
 可加 `--cross-client` 启动 Web 和 macOS，由两个客户端先后编辑同一篇文章。安装仓库依赖和 Chromium 后，从本目录执行下列命令。
 

@@ -26,13 +26,14 @@ class AgentTaskDeliveries {
     }.contains(status);
     final rawDeliveries = agentList(task['deliveries']);
     final deliverables =
-        agentList(
-          task['workspaceOutputs'],
-        ).where(isWorkspaceDeliverable).toList()..sort((a, b) {
-          final ca = classifyWorkspaceOutput(a, deliveries: rawDeliveries);
-          final cb = classifyWorkspaceOutput(b, deliveries: rawDeliveries);
-          return ca.index.compareTo(cb.index);
-        });
+        agentList(task['workspaceOutputs'])
+            .where(isWorkspaceDeliverable)
+            .toList()
+          ..sort((a, b) {
+            final ca = classifyWorkspaceOutput(a, deliveries: rawDeliveries);
+            final cb = classifyWorkspaceOutput(b, deliveries: rawDeliveries);
+            return ca.index.compareTo(cb.index);
+          });
     final deliverableIds = {
       for (final output in deliverables)
         if (output['id'] is String) output['id'] as String,
@@ -78,6 +79,7 @@ class AgentTaskDeliveries {
       canResume: task['canResume'] == true,
       gapIsDanger:
           status == 'cancelled' ||
+          (status == 'blocked' && blockerCode == 'model_execution_failed') ||
           gapDeliveries.any((delivery) => delivery['status'] == 'failed'),
     );
   }
@@ -108,7 +110,11 @@ class AgentTaskDeliveries {
         () {
           final label = '${item['label'] ?? '交付项'}';
           final status = agentDeliveryStatusMeta(item['status']).label;
-          final reason = agentKnownBlockerLabel(item['reason']);
+          final reason =
+              item['kind'] == 'answer' &&
+                  item['reason'] == 'model_output_incomplete'
+              ? null
+              : agentKnownBlockerLabel(item['reason']);
           return '• $label（$status）${reason != null && reason != headline ? '：$reason' : ''}';
         }(),
     ];

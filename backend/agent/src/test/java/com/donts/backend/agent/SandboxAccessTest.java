@@ -8,6 +8,7 @@ import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.sandbox.port.SandboxAvailability;
 import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 
@@ -28,7 +29,8 @@ class SandboxAccessTest {
     var admissions =
         new SandboxAdmissions(SandboxFixtures.provider(AssetApi.class, assets), availability);
     var input = new ExecutionInputs(List.of(UUID.randomUUID().toString()));
-    when(assets.listOwned("owner", input.inputAssetIds())).thenReturn(List.of());
+    when(assets.requireOwned("owner", input.inputAssetIds()))
+        .thenThrow(new BusinessException(ErrorCode.NOT_FOUND));
     assertThatThrownBy(() -> admissions.validate("owner", input))
         .isInstanceOf(BusinessException.class);
   }

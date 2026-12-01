@@ -137,7 +137,7 @@ class SandboxFatalToolTest {
                         .build()
                     : fixture.text());
     var factory = mock(AgentModelFactory.class);
-    when(factory.createBound(any())).thenReturn(model);
+    when(factory.createBound(any(), any())).thenReturn(model);
     var state = spy(new InMemoryAgentStateStore());
     var fabricated = new AtomicBoolean();
     var diagnosis = new AtomicReference<String>("");

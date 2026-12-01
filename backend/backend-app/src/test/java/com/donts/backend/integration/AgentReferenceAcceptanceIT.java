@@ -51,6 +51,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
@@ -287,9 +288,10 @@ class AgentReferenceAcceptanceIT {
 
     var imageMetadata = assets.read(owner, picture.assetId()).metadata();
     var htmlMetadata = assets.read(owner, html.assetId()).metadata();
-    when(assets.listOwned(
-            owner, List.of(picture.assetId(), html.assetId()).stream().sorted().toList()))
-        .thenReturn(List.of(imageMetadata, htmlMetadata));
+    var inputIds = List.of(picture.assetId(), html.assetId()).stream().sorted().toList();
+    when(assets.listOwned(owner, inputIds)).thenReturn(List.of(imageMetadata, htmlMetadata));
+    when(assets.requireOwned(owner, inputIds))
+        .thenReturn(Map.of(picture.assetId(), imageMetadata, html.assetId(), htmlMetadata));
     var command =
         PostMessageCommand.builder()
             .conversationId(conversation)

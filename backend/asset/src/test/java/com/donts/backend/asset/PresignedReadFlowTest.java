@@ -34,6 +34,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -103,6 +104,11 @@ class PresignedReadFlowTest {
           @Override
           public List<AssetView> listOwned(String ownerId, List<String> assetIds) {
             return List.of();
+          }
+
+          @Override
+          public Map<String, AssetView> requireOwned(String ownerId, List<String> assetIds) {
+            throw new UnsupportedOperationException();
           }
 
           @Override

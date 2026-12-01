@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
+import com.donts.backend.agent.application.capability.TaskToolCatalog;
 import com.donts.backend.agent.application.execution.LoopProgressGuard;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemDetail;
 import com.donts.backend.agent.application.execution.tool.ToolDispatcher;
@@ -23,7 +24,6 @@ import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.infrastructure.engine.AgentScopeToolBridge;
 import com.donts.backend.agent.infrastructure.engine.HarnessFactory;
 import com.donts.backend.agent.infrastructure.engine.TaskExecutionMiddleware;
-import com.donts.backend.agent.infrastructure.engine.TaskToolCatalog;
 import com.donts.backend.agent.infrastructure.engine.memory.MemoryToolHandlers;
 import com.donts.backend.agent.infrastructure.engine.memory.NativePreferenceSave;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPromptComposer;

@@ -7,6 +7,7 @@ import com.donts.backend.agent.application.capability.port.CapabilityStore;
 import com.donts.backend.agent.application.content.DocumentCandidates;
 import com.donts.backend.agent.application.execution.tool.ToolDispatcher;
 import com.donts.backend.agent.application.task.dto.*;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.DeliveryAssessment;
 import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
 import com.donts.backend.agent.infrastructure.engine.*;
@@ -21,7 +22,7 @@ final class CurrentEngineFixtures {
   private CurrentEngineFixtures() {}
 
   static CapabilitySnapshot snapshot(RunLease lease, boolean sandbox, boolean tavily) {
-    Set<String> names = new HashSet<>(AgentToolCatalog.CORE_NAMES);
+    Set<String> names = new HashSet<>(AgentToolNames.CORE_NAMES);
     names.removeAll(
         Set.of(
             "prepare_document_artifact",
@@ -34,11 +35,11 @@ final class CurrentEngineFixtures {
         Set.of("revise_document_candidate", "discard_document_candidate", "read_execution_result"));
     if (tavily) names.addAll(com.donts.backend.agent.application.tavily.dto.TavilyOperation.NAMES);
     if (sandbox) {
-      names.addAll(AgentToolCatalog.SANDBOX_NAMES);
+      names.addAll(AgentToolNames.SANDBOX_NAMES);
       names.remove("load_skill_through_path");
     }
     Set<String> asks = new HashSet<>(names);
-    asks.retainAll(AgentToolCatalog.WRITES);
+    asks.retainAll(AgentToolNames.WRITES);
     return CapabilitySnapshot.builder()
         .schemaVersion(CapabilitySnapshot.CURRENT_SCHEMA_VERSION)
         .taskId(lease.taskId())

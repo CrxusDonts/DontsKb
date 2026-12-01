@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium, expect as playwrightExpect } from '@playwright/test';
 import { assertDiagramRendered } from './agent-diagram-evidence.mjs';
-import { assertToolDetailLoaded } from './agent-execution-evidence.mjs';
+import { assertToolDetailLoaded, openExecutionRecord } from './agent-execution-evidence.mjs';
 
 const expect = playwrightExpect.configure({ timeout: 25000 });
 const origin = new URL(process.env.DONTS_TEST_ORIGIN);
@@ -135,13 +135,11 @@ try {
     report.beforeModelRequests = before.modelRequests;
     if (caseName === 'link') {
       report.stage = 'execution_details';
-      const steps = row.getByRole('group', { name: '执行步骤', exact: true });
-      await steps.locator('summary').first().click();
-      const extract = steps.locator('details details').filter({ hasText: '提取网页' });
-      await extract.locator('summary').click();
+      const { inspector, detail: extract } = await openExecutionRecord(page, row, '提取网页');
       await assertToolDetailLoaded(extract);
       await expect(extract.locator('pre').first()).toContainText('https://usemagpie.ai/zh/');
       await page.screenshot({ path: join(screenshots, `${name}-extract.png`), animations: 'disabled' });
+      await inspector.getByRole('button', { name: '关闭', exact: true }).click();
     }
     report.stage = 'review';
     await row.getByRole('button', { name: capture ? '审阅草稿' : '审阅图表', exact: true }).click();

@@ -17,6 +17,9 @@ public final class StructuredModelOutput {
   /** 只由本地工厂派发路径设置，不来自用户输入。 */
   public static final String MODEL_API_STYLE = "dontskb.model.api_style";
 
+  /** AgentScope 2.0.5 ResponsesHelper 投影的提供方 incomplete_details.reason。 */
+  private static final String RESPONSES_INCOMPLETE_REASON = "openai.response.incomplete_reason";
+
   /** 该步骤唯一可接受的结果名称。 */
   private final String name;
 
@@ -53,16 +56,14 @@ public final class StructuredModelOutput {
   private boolean terminalGemini;
 
   public static ChatResponse geminiResponse(ChatResponse response) {
+    return geminiResponse(response, false);
+  }
+
+  static ChatResponse geminiResponse(ChatResponse response, boolean toolOutput) {
     String finish = response.getFinishReason();
-    if (finish != null && !"STOP".equals(finish)) {
-      throw switch (finish) {
-        case "MAX_TOKENS" -> new IncompleteModelOutputException(Reason.MAX_TOKENS);
-        case "MALFORMED_FUNCTION_CALL" ->
-            new IncompleteModelOutputException(Reason.MALFORMED_FUNCTION_CALL);
-        case "UNEXPECTED_TOOL_CALL" ->
-            new IncompleteModelOutputException(Reason.UNEXPECTED_TOOL_CALL);
-        default -> new IllegalStateException("Gemini response did not complete");
-      };
+    Reason failure = geminiFailure(finish);
+    if (failure != null) {
+      throw new IncompleteModelOutputException(failure, toolOutput);
     }
     java.util.Map<String, Object> metadata =
         response.getMetadata() == null
@@ -71,6 +72,51 @@ public final class StructuredModelOutput {
     metadata.put(MODEL_API_STYLE, "gemini");
     return new ChatResponse(
         response.getId(), response.getContent(), response.getUsage(), metadata, finish);
+  }
+
+  /** STOP 和无结束码的中间包都没有终止错误，未知结束码一律拒绝派发。 */
+  static Reason geminiFailure(String finish) {
+    return switch (finish) {
+      case null -> null;
+      case "STOP" -> null;
+      case "MAX_TOKENS" -> Reason.MAX_TOKENS;
+      case "MALFORMED_FUNCTION_CALL" -> Reason.MALFORMED_FUNCTION_CALL;
+      case "UNEXPECTED_TOOL_CALL" -> Reason.UNEXPECTED_TOOL_CALL;
+      case "SAFETY",
+          "RECITATION",
+          "BLOCKLIST",
+          "PROHIBITED_CONTENT",
+          "SPII",
+          "IMAGE_SAFETY",
+          "IMAGE_PROHIBITED_CONTENT",
+          "IMAGE_RECITATION" ->
+          Reason.CONTENT_FILTERED;
+      default -> Reason.PROVIDER_INCOMPLETE;
+    };
+  }
+
+  static String responsesIncompleteReason(ChatResponse response) {
+    if (response.getMetadata() == null) {
+      return null;
+    }
+    return response.getMetadata().get(RESPONSES_INCOMPLETE_REASON) instanceof String reason
+        ? reason
+        : null;
+  }
+
+  static void validateResponsesFinish(ChatResponse response, boolean toolOutput) {
+    String finish = response.getFinishReason();
+    if (finish == null || "completed".equals(finish)) {
+      return;
+    }
+    String details = responsesIncompleteReason(response);
+    if ("incomplete".equals(finish) && "max_output_tokens".equals(details)) {
+      throw new IncompleteModelOutputException(Reason.MAX_TOKENS, toolOutput);
+    }
+    if ("incomplete".equals(finish) && "content_filter".equals(details)) {
+      throw new IncompleteModelOutputException(Reason.CONTENT_FILTERED);
+    }
+    throw new IncompleteModelOutputException(Reason.PROVIDER_INCOMPLETE);
   }
 
   public void accept(ChatResponse response) {

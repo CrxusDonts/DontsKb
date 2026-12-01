@@ -7,7 +7,7 @@ import com.donts.backend.asset.api.AssetApi;
 import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
-import java.util.List;
+import java.util.Collection;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
@@ -35,17 +35,14 @@ public class SandboxAdmissions implements SandboxTemplateResolver {
     if (options.inputAssetIds().size() > MAX_TASK_FILES) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
+    if (options.inputAssetIds().isEmpty()) {
+      return;
+    }
     AssetApi api = assets.getIfAvailable();
-    if (api == null && !options.inputAssetIds().isEmpty()) {
+    if (api == null) {
       throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
     }
-    List<AssetView> inputs =
-        options.inputAssetIds().isEmpty()
-            ? List.of()
-            : api.listOwned(owner, options.inputAssetIds());
-    if (inputs.size() != options.inputAssetIds().size()) {
-      throw new BusinessException(ErrorCode.NOT_FOUND);
-    }
+    Collection<AssetView> inputs = api.requireOwned(owner, options.inputAssetIds()).values();
     if (inputs.stream().anyMatch(f -> f.size() > 6291456)
         || inputs.stream().mapToLong(AssetView::size).sum() > 33554432) {
       throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);

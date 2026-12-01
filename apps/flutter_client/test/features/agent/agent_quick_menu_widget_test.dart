@@ -1644,6 +1644,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('agent-execution-toggle')));
       await tester.pumpAndSettle();
+      await tapLabel(tester, '查看完整记录');
       expect(find.text('正在思考…'), findsOneWidget);
       expect(find.text('整理资料'), findsOneWidget);
       await tapLabel(tester, '正在思考…');
@@ -1667,7 +1668,7 @@ void main() {
   );
 
   testWidgets(
-    'one disclosure shows the complete running timeline and stays open at completion',
+    'execution summary stays compact and its open timeline survives completion',
     (tester) async {
       final api = LiveExecutionApi()..history.complete({'items': []});
       final items = [
@@ -1700,6 +1701,7 @@ void main() {
       expect(api.historyCursors, isEmpty);
       await tester.tap(toggle);
       await tester.pumpAndSettle();
+      await tapLabel(tester, '查看完整记录');
       for (var index = 1; index <= 6; index++) {
         expect(find.text('work/step-$index.txt'), findsOneWidget);
       }
@@ -1707,8 +1709,11 @@ void main() {
 
       await show('completed');
       await tester.pumpAndSettle();
-      expect(find.text('已思考'), findsOneWidget);
       expect(find.text('work/step-1.txt'), findsOneWidget);
+      await tester.tap(find.byTooltip('关闭执行记录'));
+      await tester.pumpAndSettle();
+      expect(find.text('处理完成'), findsOneWidget);
+      expect(find.text('阅读资料 · 6 次'), findsOneWidget);
       await tester.tap(toggle);
       await tester.pumpAndSettle();
       expect(find.text('work/step-6.txt'), findsNothing);
@@ -1744,10 +1749,7 @@ void main() {
       });
       await tester.pumpAndSettle();
       expect(tester.getTopLeft(toggle).dy, closeTo(before, 1));
-      expect(
-        find.byKey(const ValueKey('agent-jump-to-latest')),
-        findsOneWidget,
-      );
+      expect(find.text('work/step-16.txt'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
       await api.events.close();
       await tester.pump(const Duration(seconds: 31));
@@ -1781,6 +1783,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('agent-execution-toggle')));
     await tester.pumpAndSettle();
+    await tapLabel(tester, '查看完整记录');
     await tester.tap(find.byTooltip('查看执行详情'));
     await tester.pump();
     api.details.single.response.complete({
@@ -1920,6 +1923,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('agent-execution-toggle')));
       await tester.pumpAndSettle();
+      await tapLabel(tester, '查看完整记录');
       await tester.tap(find.byTooltip('查看执行详情'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
@@ -2002,12 +2006,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(find.byKey(const ValueKey('agent-execution-toggle')));
       await tester.pumpAndSettle();
+      await tapLabel(tester, '查看完整记录');
       expect(find.text('work/current.txt'), findsOneWidget);
       expect(
-        find.descendant(
-          of: find.byType(AgentTaskExecution),
-          matching: find.text('执行中'),
-        ),
+        find.descendant(of: find.byType(Dialog), matching: find.text('执行中')),
         findsOneWidget,
       );
 
@@ -2021,7 +2023,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('work/old-version.txt'), findsNothing);
       expect(find.text('work/saved.txt'), findsOneWidget);
-      await tapLabel(tester, '加载更早记录');
+      await tapLabel(tester, '查看更早步骤');
       expect(find.text('work/earlier.txt'), findsOneWidget);
       expect(
         tester.getTopLeft(find.text('work/earlier.txt')).dy,
@@ -2050,6 +2052,8 @@ void main() {
       expect(find.text('work/old-version.txt'), findsNothing);
       expect(api.historyCursors, [null, 'earlier-page']);
 
+      await tester.tap(find.byTooltip('关闭执行记录'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('agent-execution-toggle')));
       await tester.pumpAndSettle();
       api.addEvent(4, 'activity', {
@@ -2059,6 +2063,8 @@ void main() {
       expect(find.text('work/new.txt'), findsNothing);
       await tester.tap(find.byKey(const ValueKey('agent-execution-toggle')));
       await tester.pumpAndSettle();
+      expect(find.text('work/new.txt'), findsNothing);
+      await tapLabel(tester, '查看完整记录');
       expect(find.text('work/new.txt'), findsOneWidget);
 
       api.addEvent(5, 'result', {
@@ -2070,9 +2076,9 @@ void main() {
         },
       });
       await tester.pumpAndSettle();
-      expect(find.text('已思考'), findsOneWidget);
+      expect(find.text('处理完成'), findsOneWidget);
       expect(find.text('work/earlier.txt'), findsOneWidget);
-      expect(find.text('加载更早记录'), findsNothing);
+      expect(find.text('查看更早步骤'), findsNothing);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await api.events.close();
@@ -2093,13 +2099,14 @@ void main() {
       );
       await tester.pump();
       await tapLabel(tester, '测试会话');
-      expect(find.text('已思考'), findsOneWidget);
-      expect(find.text('2'), findsOneWidget);
+      expect(find.text('处理完成'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('agent-execution-toggle')));
       await tester.pumpAndSettle();
+      await tapLabel(tester, '查看完整记录');
       await tapLabel(tester, 'workspace/source.txt');
       expect(find.text(OutputActionApi.sourceText), findsOneWidget);
       expect(api.assetReads.last, '/api/v1/assets/source-asset/content');
+      await tapLabel(tester, '查看完整记录');
       await tapLabel(tester, 'outputs/research.md');
       expect(find.text(OutputActionApi.sourceText), findsNothing);
       expect(find.text('研究产物', findRichText: true), findsOneWidget);
@@ -3431,14 +3438,15 @@ void main() {
       expect(find.text('工作台'), findsNothing);
 
       // Auto-collapsed single-line Thought & Action trigger.
-      expect(find.text('已思考 · 4s'), findsOneWidget);
-      expect(find.text('2'), findsOneWidget);
+      expect(find.text('处理完成 · 4 秒'), findsOneWidget);
       expect(find.text('python render.py'), findsNothing);
       await tester.tap(find.byKey(const ValueKey('agent-execution-toggle')));
       await tester.pumpAndSettle();
+      expect(find.text('运行命令 · 1 次'), findsOneWidget);
+      expect(find.text('修改内容 · 1 次'), findsOneWidget);
+      await tapLabel(tester, '查看完整记录');
       expect(find.text('执行命令'), findsOneWidget);
-      expect(find.text(r'$ python render.py'), findsOneWidget);
-      expect(find.text('exit 0'), findsOneWidget);
+      expect(find.text(r'$ python render.py'), findsNothing);
       expect(find.text('写入文件'), findsOneWidget);
       expect(find.text('查看文件'), findsOneWidget);
       await tapLabel(tester, '查看文件');

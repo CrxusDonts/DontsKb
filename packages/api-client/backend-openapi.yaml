@@ -5032,6 +5032,36 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/AgentCreateConversation'
+  /api/v1/agent/conversations/{id}/title:
+    put:
+      tags:
+        - Agent
+      operationId: renameAgentConversation
+      summary: 修改本人会话的标题
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentRenameConversation'
+      responses:
+        '200':
+          description: 更新后的会话
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentConversationResponse'
+        default:
+          $ref: '#/components/responses/Failure'
   /api/v1/agent/conversations/{id}/snapshot:
     get:
       tags:
@@ -11644,6 +11674,7 @@ components:
       properties:
         reasoningEffort: {type: [string, 'null']}
         maxOutputTokens: {type: integer, minimum: 1}
+        outputCapSource: {type: string, enum: [explicit, model_default, legacy]}
         requestTimeoutSeconds: {type: integer, minimum: 30, maximum: 600}
     AgentModelProvider:
       type: object
@@ -12259,6 +12290,7 @@ components:
           properties:
             reasoningEffort: {type: [string, 'null']}
             maxOutputTokens: {type: integer}
+            outputCapSource: {type: string, enum: [explicit, model_default, legacy]}
             requestTimeoutSeconds: {type: integer}
     AgentExecutionUsage:
       type: object
@@ -12534,6 +12566,7 @@ components:
           $ref: '#/components/schemas/AgentStreamMessagePage'
         blocker:
           type: string
+          description: 任务暂停原因。model_output_limit 表示提供方明确报告达到单次生成上限，model_stream_interrupted 表示模型连接提前结束，external_outcome_unknown 表示写入结果待核对，model_output_incomplete 表示其他不完整输出。
         modelRequests:
           type: integer
         activeMillis:
@@ -12844,6 +12877,16 @@ components:
         initialModelSelection:
           $ref: '#/components/schemas/AgentModelSelection'
           description: 可选用户确认的初始选择，与会话创建及操作回执原子提交
+    AgentRenameConversation:
+      type: object
+      additionalProperties: false
+      required:
+        - title
+      properties:
+        title:
+          type: string
+          minLength: 1
+          description: 去除首尾空白后须为 1 到 80 个 Unicode 字符，手动标题优先于自动标题
     AgentDocumentWorkflowInput:
       oneOf:
         - type: object

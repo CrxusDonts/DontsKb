@@ -1,15 +1,13 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { expect, type BrowserContext, type Page } from '@playwright/test';
+import { type BrowserContext, expect, type Page } from '@playwright/test';
 
 type StorageState = Awaited<ReturnType<BrowserContext['storageState']>>;
 const sessionPrefix = 'dontskb:backend:session:v1:';
 
 /** Submit and clear within one browser task, before Playwright can take a snapshot. */
-export async function submitOwnerLogin(page: Page): Promise<void> {
-  const password = process.env.DONTSKB_TEST_PASSWORD;
-  if (!password) throw new Error('Requires DONTSKB_TEST_PASSWORD.');
-  await page.getByLabel('用户名', { exact: true }).fill('owner');
+export async function submitTestLogin(page: Page, username: string, password: string): Promise<void> {
+  await page.getByLabel('用户名', { exact: true }).fill(username);
   await page.getByLabel('密码', { exact: true }).waitFor();
   await page.evaluate(secret => {
     const input = document.querySelector<HTMLInputElement>('#login-password')!;
@@ -23,6 +21,12 @@ export async function submitOwnerLogin(page: Page): Promise<void> {
       input.dispatchEvent(new Event('input', { bubbles: true }));
     }
   }, password);
+}
+
+export async function submitOwnerLogin(page: Page): Promise<void> {
+  const password = process.env.DONTSKB_TEST_PASSWORD;
+  if (!password) throw new Error('Requires DONTSKB_TEST_PASSWORD.');
+  await submitTestLogin(page, 'owner', password);
 }
 
 /** One owner login per Playwright run; only expiry or HTTP 401 permits renewal. */

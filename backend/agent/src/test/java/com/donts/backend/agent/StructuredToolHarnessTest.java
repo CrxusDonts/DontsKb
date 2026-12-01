@@ -22,8 +22,8 @@ import com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.application.task.port.TaskFence;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.ExecutionLimits;
-import com.donts.backend.agent.infrastructure.engine.AgentToolCatalog;
 import com.donts.backend.agent.infrastructure.engine.HarnessFactory;
 import com.donts.backend.agent.infrastructure.engine.TaskExecutionMiddleware;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
@@ -293,7 +293,7 @@ class StructuredToolHarnessTest {
       names.addAll(Set.of(McpTools.LIST, McpTools.QUERY));
     }
     Set<String> asks = new HashSet<>(names);
-    asks.retainAll(AgentToolCatalog.WRITES);
+    asks.retainAll(AgentToolNames.WRITES);
     CapabilitySnapshot snapshot =
         base.toBuilder()
             .toolNames(names)

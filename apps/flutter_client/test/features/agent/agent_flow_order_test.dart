@@ -238,6 +238,7 @@ void main() {
             'goal': '请梳理架构并输出图表',
             'goalRevision': 1,
             'status': 'completed',
+            'answer': '已完成梳理，核心结论如下。',
             'toolCalls': 2,
             'activeMillis': 3200,
             'createdAt': '2026-11-26T09:01:00Z',

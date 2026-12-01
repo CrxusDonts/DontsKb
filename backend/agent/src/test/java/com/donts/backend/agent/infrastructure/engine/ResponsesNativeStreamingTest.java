@@ -4,6 +4,7 @@ import static com.donts.backend.agent.infrastructure.engine.AgentModelFactoryTes
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException;
 import com.donts.backend.agent.infrastructure.engine.model.*;
 import com.donts.backend.common.json.JsonUtils;
 import io.agentscope.core.message.*;
@@ -13,10 +14,117 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.context.properties.bind.*;
 import reactor.core.scheduler.Schedulers;
 
 class ResponsesNativeStreamingTest {
+  @ParameterizedTest
+  @CsvSource({
+    "completed,completed",
+    "eof,MISSING_TERMINAL",
+    "broken_socket,TRANSPORT_INTERRUPTED",
+    "max_output_tokens,MAX_TOKENS",
+    "content_filter,CONTENT_FILTERED",
+    "late_tool,PROVIDER_INCOMPLETE",
+    "duplicate_terminal,PROVIDER_INCOMPLETE"
+  })
+  void officialSseMustConfirmCompletionAfterTwoCompleteToolCalls(String ending, String expected)
+      throws Exception {
+    var server = server();
+    String fragments = toolEvents(0) + toolEvents(1);
+    String tail =
+        switch (ending) {
+          case "late_tool" -> terminal("completed", List.of()) + toolEvents(2);
+          case "duplicate_terminal" ->
+              terminal("completed", List.of()) + terminal("completed", List.of());
+          case "completed" -> terminal("completed", List.of());
+          case "eof", "broken_socket" -> "";
+          default ->
+              event(
+                  "response.incomplete",
+                  Map.of(
+                      "response",
+                      Map.of(
+                          "id",
+                          "resp_1",
+                          "object",
+                          "response",
+                          "created_at",
+                          1,
+                          "model",
+                          "synthetic-model",
+                          "status",
+                          "incomplete",
+                          "output",
+                          List.of(),
+                          "incomplete_details",
+                          Map.of("reason", ending))));
+        };
+    byte[] bytes = (fragments + tail).getBytes(StandardCharsets.UTF_8);
+    server.createContext(
+        "/",
+        exchange -> {
+          exchange.getRequestBody().readAllBytes();
+          exchange.getResponseHeaders().add("Content-Type", "text/event-stream");
+          int advertisedLength = "broken_socket".equals(ending) ? bytes.length + 128 : bytes.length;
+          exchange.sendResponseHeaders(200, advertisedLength);
+          try {
+            exchange.getResponseBody().write(bytes);
+            exchange.getResponseBody().flush();
+          } finally {
+            exchange.close();
+          }
+        });
+    server.start();
+    try {
+      var raw = ModelTestFactory.create(ModelTestFactory.factory(base(server)));
+      var selected = SelectedTaskModelBoundaryTest.selected(raw);
+      var result = selected.stream(messages(), List.of(), null).collectList();
+      if ("completed".equals(expected)) {
+        assertThat(result.block(java.time.Duration.ofSeconds(5)).getLast().getFinishReason())
+            .isEqualTo("completed");
+      } else {
+        assertThatThrownBy(() -> result.block(java.time.Duration.ofSeconds(5)))
+            .isInstanceOfSatisfying(
+                IncompleteModelOutputException.class,
+                failure -> assertThat(failure.getReason().name()).isEqualTo(expected));
+      }
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  private static String toolEvents(int index) {
+    return event(
+            "response.output_item.added",
+            Map.of(
+                "output_index",
+                index,
+                "item",
+                Map.of(
+                    "id",
+                    "item_" + index,
+                    "type",
+                    "function_call",
+                    "call_id",
+                    "call_" + index,
+                    "name",
+                    "write_file",
+                    "arguments",
+                    "")))
+        + event(
+            "response.function_call_arguments.delta",
+            Map.of(
+                "output_index",
+                index,
+                "item_id",
+                "item_" + index,
+                "delta",
+                "{\"path\":\"synthetic.html\"}"));
+  }
+
   @Test
   void configuredSummaryAndToolFragmentsReachSubscriberBeforeUpstreamCanFinish() throws Exception {
     var request = new AtomicReference<Map<?, ?>>();

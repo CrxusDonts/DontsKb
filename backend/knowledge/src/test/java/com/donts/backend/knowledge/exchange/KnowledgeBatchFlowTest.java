@@ -13,6 +13,8 @@ import com.donts.backend.knowledge.application.content.DocumentAssetValidator;
 import com.donts.backend.knowledge.application.document.DocumentService;
 import com.donts.backend.knowledge.application.exchange.batch.KnowledgeExportService;
 import com.donts.backend.knowledge.application.exchange.batch.KnowledgeImportService;
+import com.donts.backend.knowledge.application.exchange.dto.ExportDocument;
+import com.donts.backend.knowledge.application.exchange.dto.ImportDocument;
 import com.donts.backend.knowledge.application.tag.TagService;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import com.donts.backend.knowledge.domain.document.model.Document;
@@ -75,9 +77,8 @@ class KnowledgeBatchFlowTest {
   private final KnowledgeImportService imports =
       new KnowledgeImportService(documents, navigation, tags, assets, clock, attachmentProvider);
 
-  private static KnowledgeApi.ImportDocument input(
-      String id, String parent, int position, List<String> tags) {
-    return KnowledgeApi.ImportDocument.builder()
+  private static ImportDocument input(String id, String parent, int position, List<String> tags) {
+    return ImportDocument.builder()
         .id(id)
         .title("导入")
         .content(content())
@@ -117,22 +118,15 @@ class KnowledgeBatchFlowTest {
     String child = UUID.randomUUID().toString();
     Tag reused = Tag.create("owner", "已有", clock.instant());
     when(tags.findOwnedByName("owner", "已有")).thenReturn(Optional.of(reused));
-    List<KnowledgeApi.DocumentSnapshot> result =
-        imports.create(
-            "owner",
-            List.of(input(parent, null, 0, List.of("已有")), input(child, parent, 0, List.of("已有"))));
-    assertThat(result).hasSize(2);
-    assertThat(result)
-        .allSatisfy(
-            page -> {
-              assertThat(page.revision()).isEqualTo(1);
-              assertThat(page.tags())
-                  .extracting(KnowledgeApi.TagReference::id)
-                  .containsExactly(reused.id());
-            });
+    imports.create(
+        "owner",
+        List.of(input(parent, null, 0, List.of("已有")), input(child, parent, 0, List.of("已有"))));
+    verify(tags).replaceDocumentTags("owner", parent, List.of(reused.id()));
+    verify(tags).replaceDocumentTags("owner", child, List.of(reused.id()));
     ArgumentCaptor<Document> versions = ArgumentCaptor.forClass(Document.class);
     verify(documents, times(2)).appendVersion(versions.capture());
     assertThat(versions.getAllValues()).extracting(Document::id).containsExactly(parent, child);
+    assertThat(versions.getAllValues()).extracting(Document::revision).containsExactly(1L, 1L);
     ArgumentCaptor<List<NavigationNode>> tree = ArgumentCaptor.captor();
     verify(navigation).saveOwned(eq("owner"), tree.capture());
     assertThat(tree.getValue()).contains(new NavigationNode(child, "导入", parent, 0));
@@ -143,20 +137,18 @@ class KnowledgeBatchFlowTest {
   void restoresManualAttachmentCollectionWithinTheSameRevisionOneCreation() {
     String id = UUID.randomUUID().toString();
     String resource = UUID.randomUUID().toString();
-    List<KnowledgeApi.DocumentSnapshot> result =
-        imports.create(
-            "owner",
-            List.of(
-                KnowledgeApi.ImportDocument.builder()
-                    .id(id)
-                    .title("附件页")
-                    .content(content())
-                    .parentId(null)
-                    .position(0)
-                    .tags(List.of())
-                    .attachmentIds(List.of(resource))
-                    .build()));
-    assertThat(result.getFirst().revision()).isEqualTo(1);
+    imports.create(
+        "owner",
+        List.of(
+            ImportDocument.builder()
+                .id(id)
+                .title("附件页")
+                .content(content())
+                .parentId(null)
+                .position(0)
+                .tags(List.of())
+                .attachmentIds(List.of(resource))
+                .build()));
     verify(manualAttachments).bindBatch("owner", Map.of(id, List.of(resource)));
     verify(documents).appendVersion(any());
   }
@@ -165,7 +157,7 @@ class KnowledgeBatchFlowTest {
   void rejectsEntireBatchBeforeAnyWritesForBadParentCycleOrSiblingPosition() {
     String a = UUID.randomUUID().toString();
     String b = UUID.randomUUID().toString();
-    for (List<KnowledgeApi.ImportDocument> batch :
+    for (List<ImportDocument> batch :
         List.of(
             List.of(input(a, b, 0, List.of()), input(b, a, 0, List.of())),
             List.of(input(a, "outside", 0, List.of())),
@@ -191,7 +183,7 @@ class KnowledgeBatchFlowTest {
                     "owner",
                     List.of(
                         input(a, null, 0, List.of()),
-                        KnowledgeApi.ImportDocument.builder()
+                        ImportDocument.builder()
                             .id(b)
                             .title("bad")
                             .content(second)
@@ -244,7 +236,7 @@ class KnowledgeBatchFlowTest {
     KnowledgeExportService exports =
         new KnowledgeExportService(
             service, new TagService(tags, service, clock), navigation, attachmentProvider);
-    List<KnowledgeApi.ExportDocument> result = exports.read("owner", List.of("child"), false);
+    List<ExportDocument> result = exports.read("owner", List.of("child"), false);
     assertThat(result).hasSize(1);
     assertThat(result.getFirst().parentId()).isNull();
     assertThat(result.getFirst().attachmentIds()).containsExactly("manual");

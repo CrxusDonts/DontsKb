@@ -2,11 +2,9 @@ package com.donts.backend.knowledge.application.exchange.batch;
 
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
-import com.donts.backend.knowledge.api.KnowledgeApi.DocumentSnapshot;
-import com.donts.backend.knowledge.api.KnowledgeApi.ImportDocument;
-import com.donts.backend.knowledge.api.KnowledgeApi.TagReference;
 import com.donts.backend.knowledge.application.attachment.DocumentAttachmentService;
 import com.donts.backend.knowledge.application.content.DocumentAssetValidator;
+import com.donts.backend.knowledge.application.exchange.dto.ImportDocument;
 import com.donts.backend.knowledge.domain.document.model.Document;
 import com.donts.backend.knowledge.domain.document.repository.DocumentRepository;
 import com.donts.backend.knowledge.domain.tag.model.Tag;
@@ -93,7 +91,7 @@ public class KnowledgeImportService {
   }
 
   @Transactional
-  public List<DocumentSnapshot> create(String owner, List<ImportDocument> input) {
+  public void create(String owner, List<ImportDocument> input) {
     if (input == null || input.isEmpty() || input.size() > 100) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
@@ -117,7 +115,7 @@ public class KnowledgeImportService {
     }
     navigation.saveOwned(owner, finalTree);
     restoreManualAttachments(owner, input);
-    return associateTagsAndSnapshots(owner, input, batch);
+    associateTags(owner, input, batch.normalizedTags());
   }
 
   private PreparedBatch prepareBatch(String owner, List<ImportDocument> input) {
@@ -175,15 +173,13 @@ public class KnowledgeImportService {
     }
   }
 
-  private List<DocumentSnapshot> associateTagsAndSnapshots(
-      String owner, List<ImportDocument> input, PreparedBatch batch) {
+  private void associateTags(
+      String owner, List<ImportDocument> input, Map<String, List<String>> normalizedTags) {
     // 3. owner锁同时覆盖普通标签创建；同名复用，不覆盖既有标签身份。
     Map<String, Tag> knownTags = new HashMap<>();
-    List<DocumentSnapshot> result = new ArrayList<>();
     for (ImportDocument item : input) {
-      List<TagReference> selected = new ArrayList<>();
       List<String> ids = new ArrayList<>();
-      for (String name : batch.normalizedTags().get(item.id())) {
+      for (String name : normalizedTags.get(item.id())) {
         String key = name.toLowerCase(Locale.ROOT);
         Tag tag = knownTags.get(key);
         if (tag == null) {
@@ -195,24 +191,11 @@ public class KnowledgeImportService {
           knownTags.put(key, tag);
         }
         ids.add(tag.id());
-        selected.add(new TagReference(tag.id(), tag.name()));
       }
       if (!ids.isEmpty()) {
         tags.replaceDocumentTags(owner, item.id(), ids);
       }
-      Document document = batch.documents().get(item.id());
-      DocumentSnapshot snapshot =
-          DocumentSnapshot.builder()
-              .id(document.id())
-              .title(document.title())
-              .content(document.content())
-              .revision(document.revision())
-              .updatedAt(document.updatedAt())
-              .tags(selected)
-              .build();
-      result.add(snapshot);
     }
-    return List.copyOf(result);
   }
 
   /**

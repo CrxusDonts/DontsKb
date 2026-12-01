@@ -215,7 +215,14 @@ class GeminiModelTransportTest {
   }
 
   @ParameterizedTest
-  @EnumSource(IncompleteModelOutputException.Reason.class)
+  @EnumSource(
+      value = IncompleteModelOutputException.Reason.class,
+      names = {
+        "MAX_TOKENS",
+        "MALFORMED_FUNCTION_CALL",
+        "UNEXPECTED_TOOL_CALL",
+        "PROVIDER_INCOMPLETE"
+      })
   void reportsKnownIncompleteToolStreamWithoutLeakingContent(
       IncompleteModelOutputException.Reason reason) throws Exception {
     String content = "private-argument\n" + "合成正文，用于验证大参数。\n".repeat(2_100);
@@ -357,7 +364,7 @@ class GeminiModelTransportTest {
             .remaining(new ExecutionBudgetRemaining(60_000, 512))
             .build();
     when(selections.beginRequest(eq(lease), anyString(), anyBoolean())).thenReturn(binding);
-    when(factory.createBound(binding)).thenReturn(raw);
+    when(factory.createBound(eq(binding), any())).thenReturn(raw);
     var model = new SelectedTaskModel(selections, factory, lease);
     model.setModelGate(new AgentModelGate());
     return model;

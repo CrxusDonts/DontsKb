@@ -39,7 +39,7 @@ Map<String, dynamic> _pendingMessage(
 typedef _GoalScope = ({String origin, Object? owner, String conversation});
 
 class _PendingAgentSubmission {
-  const _PendingAgentSubmission({
+  _PendingAgentSubmission({
     required this.fingerprint,
     required this.body,
     required this.conversation,
@@ -47,6 +47,8 @@ class _PendingAgentSubmission {
     this.onAcceptedTask,
     this.onRejected,
     this.storageScope,
+    this.createdAt,
+    this.defaultModelParent,
   });
 
   final String fingerprint, conversation;
@@ -54,7 +56,8 @@ class _PendingAgentSubmission {
   final Map<String, dynamic> body;
   final ValueChanged<String>? onAcceptedTask;
   final VoidCallback? onRejected;
-  final String? storageScope;
+  final String? storageScope, createdAt;
+  String? defaultModelParent;
 
   String get storedIn => storageScope ?? conversation;
 
@@ -111,6 +114,9 @@ class AgentController extends ChangeNotifier {
     _modelSelection.conversationModel = model;
   }
 
+  int _conversationListRequest = 0;
+  // A snapshot or list started before a rename can finish after its response.
+  final _renamedConversations = <_GoalScope, Map<String, dynamic>>{};
   bool _disposed = false;
   int _generation = 0;
   CancelToken? _observation;
@@ -186,13 +192,83 @@ class AgentController extends ChangeNotifier {
   }
 
   Future<void> loadList() async {
+    final request = ++_conversationListRequest;
+    final owner = goalOwner?.call();
+    bool current() =>
+        !_disposed &&
+        request == _conversationListRequest &&
+        goalOwner?.call() == owner;
     try {
-      conversations = agentList(await api.get('/api/v1/agent/conversations'));
+      final fresh = agentList(await api.get('/api/v1/agent/conversations'));
+      if (!current()) return;
+      conversations = fresh.map(_retainNewerTitle).toList();
       error = null;
     } catch (e) {
+      if (!current()) return;
       error = '$e';
     }
     _notify();
+  }
+
+  Map<String, dynamic> _retainNewerTitle(Map<String, dynamic> conversation) {
+    final id = conversation['id'];
+    if (id is! String) return conversation;
+    final renamed = _renamedConversations[_goalScope(id)];
+    if (renamed == null) return conversation;
+    final updatedAt = DateTime.tryParse('${conversation['updatedAt']}');
+    final renamedAt = DateTime.tryParse('${renamed['updatedAt']}');
+    if (updatedAt != null &&
+        renamedAt != null &&
+        !updatedAt.isBefore(renamedAt)) {
+      return conversation;
+    }
+    return {
+      ...conversation,
+      'title': renamed['title'],
+      'updatedAt': renamed['updatedAt'],
+    };
+  }
+
+  Future<AgentSnapshot> _readSnapshot(String conversationId) async {
+    final fresh = AgentSnapshot.fromJson(
+      await api.get(
+        '/api/v1/agent/conversations/${Uri.encodeComponent(conversationId)}/snapshot',
+      ),
+    );
+    return fresh.withConversation(_retainNewerTitle(fresh.conversation));
+  }
+
+  Future<void> renameConversation(String conversationId, String title) async {
+    final scope = _goalScope(conversationId);
+    if (scope == null ||
+        !hasCurrentConversation ||
+        id != conversationId ||
+        _disposed) {
+      throw StateError('会话已切换');
+    }
+    final renamed = agentMap(
+      await api.put(
+        '/api/v1/agent/conversations/${Uri.encodeComponent(conversationId)}/title',
+        data: {'title': title},
+      ),
+    );
+    if (renamed['id'] != conversationId || renamed['title'] is! String) {
+      throw const FormatException('标题响应不完整');
+    }
+    if (_disposed || _goalScope(conversationId) != scope) return;
+    _renamedConversations[scope] = renamed;
+    conversations = [
+      for (final item in conversations) _retainNewerTitle(item),
+      if (!conversations.any((item) => item['id'] == conversationId)) renamed,
+    ];
+    final current = snapshot;
+    if (current != null && id == conversationId && hasCurrentConversation) {
+      snapshot = current.withConversation(
+        _retainNewerTitle(current.conversation),
+      );
+    }
+    _notify();
+    unawaited(loadList());
   }
 
   Future<Map<String, dynamic>> _createConversation(
@@ -338,9 +414,7 @@ class AgentController extends ChangeNotifier {
     final generation = _generation;
     final goalScope = _goalScope(conversationId);
     try {
-      final fresh = AgentSnapshot.fromJson(
-        await api.get('/api/v1/agent/conversations/$conversationId/snapshot'),
-      );
+      final fresh = await _readSnapshot(conversationId);
       if (generation != _generation ||
           _goalScope(conversationId) != goalScope) {
         return;
@@ -399,6 +473,7 @@ class AgentController extends ChangeNotifier {
       for (final record in records) {
         final body = Map<String, dynamic>.from(record)
           ..remove('_localCreatedAt');
+        final modelParent = body.remove('_localDefaultModelParent') as String?;
         final operation = body['operationId'] as String;
         if (snapshot!.messages.any(
           (m) => m['operationId'] == operation && m['_localPending'] != true,
@@ -411,6 +486,8 @@ class AgentController extends ChangeNotifier {
           body: body,
           conversation: conversation,
           owner: owner,
+          createdAt: record['_localCreatedAt'] as String?,
+          defaultModelParent: modelParent,
         );
         snapshot = snapshot!.withPendingMessage(
           _pendingMessage(
@@ -506,11 +583,7 @@ class AgentController extends ChangeNotifier {
         if (_disposed || generation != _generation) return;
         if (e is ResyncRequired || (e is ApiException && e.statusCode == 409)) {
           try {
-            final fresh = AgentSnapshot.fromJson(
-              await api.get(
-                '/api/v1/agent/conversations/$conversationId/snapshot',
-              ),
-            );
+            final fresh = await _readSnapshot(conversationId);
             if (generation != _generation) return;
             snapshot = fresh.retainingActivityFrom(snapshot!);
             _confirmObservedSubmission();
@@ -660,6 +733,15 @@ class AgentController extends ChangeNotifier {
       if (assets.isNotEmpty) 'executionInputs': {'inputAssetIds': assets},
     };
     final owner = goalOwner?.call();
+    final previous = _pendingSubmission;
+    final modelParent =
+        queueing &&
+            body['expectedSelectionRevision'] == 0 &&
+            previous != null &&
+            _isCurrentSubmission(previous) &&
+            previous.body['expectedSelectionRevision'] == 0
+        ? previous.defaultModelParent ?? previous.operation
+        : null;
     final createBody = creating
         ? <String, dynamic>{
             'operationId': _uuid.v4(),
@@ -680,6 +762,7 @@ class AgentController extends ChangeNotifier {
           ...body,
           '_localCreate': ?createBody,
           '_localCreatedAt': createdAt,
+          '_localDefaultModelParent': ?modelParent,
         });
       } catch (_) {
         error = '无法保存待发送消息，内容仍保留在输入框。';
@@ -712,6 +795,8 @@ class AgentController extends ChangeNotifier {
       body: body,
       conversation: conversationId!,
       owner: owner,
+      createdAt: createdAt,
+      defaultModelParent: modelParent,
       onAcceptedTask: onAcceptedTask,
       onRejected: onRejected,
     );
@@ -774,6 +859,52 @@ class AgentController extends ChangeNotifier {
     return _sendPending(pending);
   }
 
+  Future<void> _confirmQueuedModel(_PendingAgentSubmission pending) async {
+    final parent = pending.defaultModelParent;
+    if (parent == null) return;
+    if (conversationModel == null) {
+      _modelSelection.invalidate();
+      await loadModels();
+    }
+    if (!_isCurrentSubmission(pending)) return;
+    final confirmedParent = snapshot!.messages.any(
+      (message) =>
+          message['operationId'] == parent &&
+          message['_localPending'] != true &&
+          message['linkedTaskId'] is String,
+    );
+    final revision = conversationModel?['revision'];
+    if (!modelLoaded || (confirmedParent && revision == null)) {
+      throw StateError('未能读取会话模型，请重试原消息');
+    }
+    if (modelBusy ||
+        hasPendingModel ||
+        (confirmedParent ? revision != 1 : revision != null)) {
+      throw const ApiException(
+        message: '发送前无法确认会话的首次模型选择',
+        statusCode: 409,
+        code: 'revision_conflict',
+      );
+    }
+    final frozen = {
+      ...pending.body,
+      'expectedSelectionRevision': confirmedParent ? 1 : 0,
+    };
+    // The queued intent has not been sent. Persist its final body before giving
+    // the operation ID to the server, and retry exactly that body afterwards.
+    if (submissionStore != null && pending.owner is String) {
+      await submissionStore!.write(
+        api.origin,
+        pending.owner as String,
+        pending.storedIn,
+        {...frozen, '_localCreatedAt': ?pending.createdAt},
+      );
+    }
+    pending.body['expectedSelectionRevision'] =
+        frozen['expectedSelectionRevision'];
+    pending.defaultModelParent = null;
+  }
+
   Future<bool> _sendPending(_PendingAgentSubmission pending) async {
     final conversationId = pending.conversation;
     final owner = pending.owner;
@@ -783,6 +914,10 @@ class AgentController extends ChangeNotifier {
     busy = true;
     _notify();
     try {
+      if (pending.defaultModelParent != null) {
+        await _confirmQueuedModel(pending);
+        if (!current()) return false;
+      }
       final path =
           '/api/v1/agent/conversations/${Uri.encodeComponent(conversationId)}/messages';
       final accepted = agentMap(await api.post(path, data: body));
@@ -1045,11 +1180,7 @@ class AgentController extends ChangeNotifier {
     bool Function() current,
   ) async {
     try {
-      final fresh = AgentSnapshot.fromJson(
-        await api.get(
-          '/api/v1/agent/conversations/${Uri.encodeComponent(conversation)}/snapshot',
-        ),
-      );
+      final fresh = await _readSnapshot(conversation);
       final previous = snapshot;
       if (current() &&
           previous != null &&

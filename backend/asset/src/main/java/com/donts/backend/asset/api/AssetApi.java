@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.Builder;
@@ -18,6 +19,12 @@ public interface AssetApi {
    * 一次查询最多 100 个附件元数据，按输入标识去重并保序，忽略不存在或非归属附件。
    */
   List<AssetView> listOwned(String ownerId, List<String> assetIds);
+
+  /**
+   * 与 listOwned 共用 100 个输入标识的上限。按输入首现顺序返回不可变映射，
+   * 任一附件缺失或不属于该账号时整批以 NOT_FOUND 失败。
+   */
+  Map<String, AssetView> requireOwned(String ownerId, List<String> assetIds);
 
   AssetDownload read(String ownerId, String assetId);
 

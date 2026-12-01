@@ -56,7 +56,7 @@ class SelectedTaskModelBoundaryTest {
     when(selections.beginRequest(eq(lease), anyString(), anyBoolean()))
         .thenReturn(original, original, switched);
     var raw = mock(Model.class);
-    when(factory.createBound(any())).thenReturn(raw);
+    when(factory.createBound(any(), any())).thenReturn(raw);
     String field = ToolUseBlock.METADATA_THOUGHT_SIGNATURE;
     var incoming =
         ToolUseBlock.builder()
@@ -106,7 +106,7 @@ class SelectedTaskModelBoundaryTest {
             .build();
     when(selections.beginRequest(eq(lease), anyString(), anyBoolean())).thenReturn(binding);
     var raw = mock(io.agentscope.extensions.model.gemini.GeminiChatModel.class);
-    when(factory.createBound(binding)).thenReturn(raw);
+    when(factory.createBound(eq(binding), any())).thenReturn(raw);
     var firstUsage =
         io.agentscope.core.model.ChatUsage.builder()
             .inputTokens(100)
@@ -126,13 +126,14 @@ class SelectedTaskModelBoundaryTest {
     var truncated = new ChatResponse("response", List.of(), finalUsage, null, "MAX_TOKENS");
     when(raw.stream(anyList(), any(), any()))
         .thenReturn(
-            Flux.just(first, completed),
+            Flux.just(
+                first, completed, new ChatResponse("response", List.of(), finalUsage, null, null)),
             Flux.just(first, truncated),
             Flux.concat(
                 Flux.just(first), Flux.error(new IllegalStateException("upstream failed"))));
     var model = new SelectedTaskModel(selections, factory, lease);
     model.setModelGate(new AgentModelGate());
-    assertThat(model.stream(List.of(), List.of(), null).collectList().block()).hasSize(2);
+    assertThat(model.stream(List.of(), List.of(), null).collectList().block()).hasSize(3);
     assertThrows(
         IllegalStateException.class,
         () -> model.stream(List.of(), List.of(), null).collectList().block());
@@ -142,6 +143,70 @@ class SelectedTaskModelBoundaryTest {
             () -> model.stream(List.of(), List.of(), null).collectList().block());
     assertThat(failure).hasMessageContaining("upstream failed");
     verify(selections, never()).settle(any(), anyString(), any());
+  }
+
+  @Test
+  void geminiRejectsEndOfStreamWithoutStopEvenWhenArgumentsAreComplete() {
+    var raw = mock(io.agentscope.extensions.model.gemini.GeminiChatModel.class);
+    var tool =
+        ToolUseBlock.builder()
+            .id("write-1")
+            .name("write_file")
+            .content("{\"path\":\"artifact.html\"}")
+            .build();
+    when(raw.stream(anyList(), any(), any()))
+        .thenReturn(
+            Flux.just(new ChatResponse(null, List.of(tool), null, null, null)), Flux.empty());
+
+    var model = selected(raw);
+    assertThrows(
+        IllegalStateException.class,
+        () -> model.stream(List.of(), List.of(), null).collectList().block());
+    assertThrows(
+        IllegalStateException.class,
+        () -> model.stream(List.of(), List.of(), null).collectList().block());
+  }
+
+  @Test
+  void responsesRejectsIncompleteStatusEvenWithParseableToolOutput() {
+    var raw = mock(io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel.class);
+    var tool =
+        ToolUseBlock.builder()
+            .id("write-1")
+            .name("write_file")
+            .content("{\"path\":\"artifact.html\"}")
+            .build();
+    var metadata = Map.<String, Object>of("openai.response.incomplete_reason", "max_output_tokens");
+    when(raw.stream(anyList(), any(), any()))
+        .thenReturn(
+            Flux.just(
+                new ChatResponse(null, List.of(tool), null, null, null),
+                new ChatResponse(null, List.of(), null, metadata, "incomplete")));
+
+    var model = selected(raw);
+    var failure =
+        assertThrows(
+            com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException.class,
+            () -> model.stream(List.of(), List.of(), null).collectList().block());
+    assertThat(failure.getReason().name()).isEqualTo("MAX_TOKENS");
+    assertThat(failure.isToolOutput()).isTrue();
+  }
+
+  static SelectedTaskModel selected(Model raw) {
+    var selections = mock(TaskModelSelections.class);
+    var factory = mock(AgentModelFactory.class);
+    var binding =
+        ModelRequestBinding.builder()
+            .requestId("terminal-test")
+            .dispatchAllowed(true)
+            .options(new ModelExecutionOptions(null, 256, 30))
+            .remaining(new ExecutionBudgetRemaining(600000, 100))
+            .build();
+    when(selections.beginRequest(any(), anyString(), anyBoolean())).thenReturn(binding);
+    when(factory.createBound(eq(binding), any())).thenReturn(raw);
+    var model = new SelectedTaskModel(selections, factory, RunLease.builder().build());
+    model.setModelGate(new AgentModelGate());
+    return model;
   }
 
   @Test
@@ -164,7 +229,7 @@ class SelectedTaskModelBoundaryTest {
     var raw = mock(Model.class);
     when(raw.stream(anyList(), any(), any()))
         .thenReturn(Mono.delay(Duration.ofMillis(200)).map(ignored -> expected).flux());
-    when(factory.createBound(binding)).thenReturn(raw);
+    when(factory.createBound(eq(binding), any())).thenReturn(raw);
     var model = new SelectedTaskModel(selections, factory, RunLease.builder().build());
     model.setModelGate(new AgentModelGate());
     assertThat(model.stream(List.of(), List.of(), null).collectList().block(Duration.ofSeconds(3)))
@@ -185,7 +250,7 @@ class SelectedTaskModelBoundaryTest {
     when(selections.beginRequest(any(), anyString(), anyBoolean())).thenReturn(binding);
     var raw = mock(Model.class);
     when(raw.stream(anyList(), any(), any())).thenReturn(Flux.empty());
-    when(factory.createBound(binding)).thenReturn(raw);
+    when(factory.createBound(eq(binding), any())).thenReturn(raw);
     var model = new SelectedTaskModel(selections, factory, RunLease.builder().build());
     assertThrows(
         IllegalStateException.class, () -> model.stream(List.of(), List.of(), null).blockLast());
@@ -207,7 +272,7 @@ class SelectedTaskModelBoundaryTest {
       when(selections.beginRequest(any(), anyString(), anyBoolean())).thenReturn(binding);
       var raw = mock(Model.class);
       when(raw.stream(anyList(), any(), any())).thenReturn(Flux.empty());
-      when(factory.createBound(binding)).thenReturn(raw);
+      when(factory.createBound(eq(binding), any())).thenReturn(raw);
       var model = new SelectedTaskModel(selections, factory, RunLease.builder().build());
       model.setModelGate(new AgentModelGate());
       assertThrows(
@@ -240,7 +305,7 @@ class SelectedTaskModelBoundaryTest {
     var raw = mock(Model.class);
     when(raw.stream(anyList(), any(), any()))
         .thenReturn(Flux.just(expected).concatWith(Flux.never()));
-    when(factory.createBound(binding)).thenReturn(raw);
+    when(factory.createBound(eq(binding), any())).thenReturn(raw);
 
     var model =
         new SelectedTaskModel(selections, factory, RunLease.builder().taskId("task-1").build());

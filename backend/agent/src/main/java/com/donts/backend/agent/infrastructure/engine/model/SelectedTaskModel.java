@@ -1,6 +1,7 @@
 package com.donts.backend.agent.infrastructure.engine.model;
 
 import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException;
+import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException.Reason;
 import com.donts.backend.agent.application.model.TaskModelSelections;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.model.dto.ModelRequestBinding;
@@ -16,6 +17,9 @@ import io.agentscope.core.message.ThinkingBlock;
 import io.agentscope.core.message.ToolResultBlock;
 import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.model.*;
+import io.agentscope.extensions.model.gemini.GeminiChatModel;
+import io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
@@ -23,6 +27,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import reactor.core.publisher.Flux;
@@ -155,7 +160,10 @@ public class SelectedTaskModel implements Model {
     if (binding.options() == null || binding.remaining() == null) {
       throw new IllegalStateException("Current request policy binding is required");
     }
-    Model model = factory.createBound(binding);
+    ModelRequestObservation observation =
+        new ModelRequestObservation(
+            binding, usage -> selections.settle(lease, binding.requestId(), usage));
+    Model model = factory.createBound(binding, observation);
     java.util.Set<String> responseIds = new java.util.HashSet<>();
     java.util.Set<Object> reasoningItems = new java.util.HashSet<>();
     List<Msg> safeHistory = safeHistory(messages, binding);
@@ -178,32 +186,80 @@ public class SelectedTaskModel implements Model {
             com.donts.backend.common.error.ErrorCode.AGENT_SCOPE_REQUIRED);
       }
     }
-    GenerateOptions effective = safeOptions(options, binding);
     ModelExecutionOptions selected = binding.options();
     Duration total = selected.requestDeadline(binding.remaining().activeMillis());
     Duration idle = selected.idleDeadline(binding.remaining().activeMillis());
-    ExecutionConfig config = ExecutionConfig.builder().maxAttempts(1).timeout(total).build();
-    GenerateOptions.Builder builder =
-        GenerateOptions.builder().maxTokens(selected.maxOutputTokens()).executionConfig(config);
-    if (selected.reasoningEffort() != null) {
-      builder.reasoningEffort(selected.reasoningEffort());
+    GenerateOptions effective = requestOptions(options, binding, total);
+    Flux<ChatResponse> provider =
+        model.stream(safeHistory, tools, effective).doOnNext(observation::acceptResponse);
+    boolean gemini = model instanceof GeminiChatModel;
+    if (gemini || model instanceof OpenAIResponsesChatModel) {
+      provider = requireProviderTerminal(provider, gemini);
     }
-    GenerateOptions perRequest = builder.build();
-    effective = GenerateOptions.mergeOptions(perRequest, effective);
     Flux<ChatResponse> response =
-        model.stream(safeHistory, tools, effective)
-            .map(
-                part ->
-                    model instanceof io.agentscope.extensions.model.gemini.GeminiChatModel
-                        ? StructuredModelOutput.geminiResponse(part)
-                        : part)
+        provider
             .map(part -> tagReasoningSource(binding, part))
             .doOnNext(part -> observe(binding, part, responseIds, reasoningItems, model));
     Mono<Object> end =
         Mono.delay(total)
             .flatMap(
                 ignored -> Mono.error(new TimeoutException("Model request deadline exceeded")));
-    return response.timeout(Mono.delay(total), part -> Mono.delay(idle)).takeUntilOther(end);
+    return response
+        .timeout(Mono.delay(total), part -> Mono.delay(idle))
+        .takeUntilOther(end)
+        .onErrorMap(this::classifyTransportError)
+        .doOnComplete(observation::complete)
+        .doOnError(observation::fail)
+        .doOnCancel(observation::cancel);
+  }
+
+  private Flux<ChatResponse> requireProviderTerminal(Flux<ChatResponse> provider, boolean gemini) {
+    AtomicBoolean toolOutput = new AtomicBoolean();
+    AtomicBoolean completed = new AtomicBoolean();
+    return provider
+        .map(
+            part -> {
+              boolean hasContent = part.getContent() != null && !part.getContent().isEmpty();
+              if (completed.get() && (hasContent || part.getFinishReason() != null)) {
+                throw new IncompleteModelOutputException(Reason.PROVIDER_INCOMPLETE);
+              }
+              if (part.getContent() != null
+                  && part.getContent().stream().anyMatch(ToolUseBlock.class::isInstance)) {
+                toolOutput.set(true);
+              }
+              ChatResponse validated = part;
+              if (gemini) {
+                validated = StructuredModelOutput.geminiResponse(part, toolOutput.get());
+              } else {
+                StructuredModelOutput.validateResponsesFinish(part, toolOutput.get());
+              }
+              if (part.getFinishReason() != null) {
+                completed.set(true);
+              }
+              return validated;
+            })
+        // AgentScope finalizes accumulated tool calls only after normal Flux completion.
+        // An EOF, even following complete argument JSON, cannot grant permission to dispatch.
+        .concatWith(
+            Mono.defer(
+                () ->
+                    completed.get()
+                        ? Mono.empty()
+                        : Mono.error(
+                            new IncompleteModelOutputException(
+                                Reason.MISSING_TERMINAL, toolOutput.get()))));
+  }
+
+  private Throwable classifyTransportError(Throwable error) {
+    for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+      if (cause instanceof TimeoutException
+          || cause instanceof IOException
+          || cause instanceof com.google.genai.errors.GenAiIOException
+          || cause instanceof com.openai.errors.OpenAIIoException) {
+        return new IncompleteModelOutputException(Reason.TRANSPORT_INTERRUPTED);
+      }
+    }
+    return error;
   }
 
   private void recordStreamFailure(ModelRequestBinding binding, Throwable failure) {
@@ -310,9 +366,16 @@ public class SelectedTaskModel implements Model {
         && result.getOutput().stream().anyMatch(this::containsImage);
   }
 
-  private GenerateOptions safeOptions(GenerateOptions original, ModelRequestBinding binding) {
+  private GenerateOptions requestOptions(
+      GenerateOptions original, ModelRequestBinding binding, Duration deadline) {
+    ExecutionConfig execution = ExecutionConfig.builder().maxAttempts(1).timeout(deadline).build();
+    GenerateOptions.Builder options =
+        GenerateOptions.builder()
+            .maxTokens(binding.options().maxOutputTokens())
+            .reasoningEffort(binding.options().reasoningEffort())
+            .executionConfig(execution);
     if (original == null) {
-      return GenerateOptions.builder().build();
+      return options.build();
     }
     Map<String, Object> body =
         original.getAdditionalBodyParams() == null
@@ -324,16 +387,12 @@ public class SelectedTaskModel implements Model {
       body.remove("previous_response_id");
     }
     body.remove("encrypted_content");
-    return GenerateOptions.builder()
+    return options
         .temperature(original.getTemperature())
         .topP(original.getTopP())
-        .maxTokens(original.getMaxTokens())
-        .maxCompletionTokens(original.getMaxCompletionTokens())
         .frequencyPenalty(original.getFrequencyPenalty())
         .presencePenalty(original.getPresencePenalty())
         .thinkingBudget(original.getThinkingBudget())
-        .reasoningEffort(null)
-        .executionConfig(original.getExecutionConfig())
         .toolChoice(original.getToolChoice())
         .topK(original.getTopK())
         .seed(original.getSeed())
@@ -399,8 +458,7 @@ public class SelectedTaskModel implements Model {
       java.util.Set<String> responseIds,
       java.util.Set<Object> reasoningItems,
       Model model) {
-    if (!(model instanceof io.agentscope.extensions.model.openaiofficial.OpenAIResponsesChatModel)
-        && !(model instanceof io.agentscope.extensions.model.gemini.GeminiChatModel)) {
+    if (!(model instanceof GeminiChatModel) && !(model instanceof OpenAIResponsesChatModel)) {
       selections.settle(lease, binding.requestId(), toModelUsage(part.getUsage()));
     }
     if (part.getContent() != null) {

@@ -45,9 +45,12 @@
 | `POST /api/v1/captures/{id}/re-enrich` | 重新执行 AI 理解 | 200；重置 `capture_enrichments` 为 `pending` 并唤醒 AI 理解线程（已有未过期租约返回 409）；绝不改写 `user` 标签 |
 | `POST /api/v1/captures/{id}/promote-document` | 一步转正为知识库页面 | 201 + `Location: /api/v1/documents/{documentId}`；可选 `clientOperationId`、`title`、`parentId`、`position` |
 
+卡片主体 `Capture` 包含附件和标签。列表按当前页的卡片 ID 批量读取追记总数 `entryCount` 和末条追记 `latestEntry`。没有追记时分别返回 `0` 和 `null`。详情、转文章与 AI 理解通过 `findOwnedWithEntries` 读取卡片和完整时间线 `CaptureWithEntries`，追记按 `createdAt` 升序、同一时刻按 `id` 升序。编辑追记只更新正文和 `updatedAt`，保留它在时间线中的位置。
+
 ### 输入校验与分类规则
 
 - `rawText` 最多 20,000 码点，`title` 最多 300 码点，`entry` 最多 10,000 码点，`sourceUrl` 最多 4,096 字符且仅接受无 userinfo 的 `http`/`https` 地址，`tags` 单请求最多 20 个（单个 1..50 码点，禁止空白与控制符），`assetIds` 最多 20 个不重复 UUID。
+- 创建卡片时，`AssetApi.requireOwned` 批量校验所选附件。有任一附件缺失或属于其他账号时返回 404。转文章时仍逐一要求卡片附件存在，自动抓取的封面缺失时跳过封面。
 - 分类由 `Capture.create` 自动推导：若提供 `sourceUrl`（或 `rawText` 恰好为合法公开 URL），空白或与 URL 相同的输入记为 `link`，含额外摘录文字记为 `quote`；无 `sourceUrl` 且 `rawText` 空白且有附件记为 `image`，其余记为 `note`。
 - `ImageInspector` 按文件头魔数识别 PNG、JPEG、GIF、WebP、AVIF 并仅解析头部像素宽高（单边 ≤16,384 px，总像素 ≤64,000,000），避免全图解压引发内存膨胀。
 

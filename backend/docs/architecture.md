@@ -89,7 +89,7 @@ DocumentService 读取可信归属和活动状态，仅处理当前原生正文�
 JSON 的 ZIP manifest。
 
 业务 JSON HTTP 入口显式返回 `ApiResponse<T>`，统一 `code / desc / data`，保留真实 HTTP 状态；当前文档数据使用明确 JSON
-schema 的不可变 Document 状态。KnowledgeFacade 实现实际跨业务所需的公开 KnowledgeApi，负责可信快照、创建/保存、批量导入导出与
+schema 的不可变 Document 状态。KnowledgeFacade 实现实际跨业务所需的公开 KnowledgeApi，负责可信快照、创建/保存与
 Markdown 交换，不暴露知识仓储。私有附件、公开快照媒体及工作区 ZIP 显式以 void HttpServletResponse 输出二进制，公开
 feed/sitemap 可输出 XML，均为 JSON 包装的明确例外；不用 ResponseEntity 或 base64 JSON。健康和静态资源也不套业务响应。跨模块只使用明确公开
 API，架构测试约束知识不能依赖身份私有实现、领域不能依赖框架、模块不能循环。
@@ -149,12 +149,12 @@ blog通过 KnowledgeApi 读取完整可信快照，站点/文章草稿和可检�
 key；私有 assetId、旧版本、撤回文章或关闭站点不能旁路读取。公开标签/归档/搜索/feed/sitemap 只读当前公开快照；私有发布标签目录和批量
 CAS 变更只改草稿，不改已发布版本。见[发布](features/publishing.md)。
 
-knowledge各层 `exchange` 功能（含 `application.exchange.{batch,markdown,workspace,dto,port}`、`domain.exchange`、`infrastructure.exchange.{archive,persistence}` 与 `interfaces.http.exchange.WorkspaceExchangeController`）通过 KnowledgeApi 的有界 REPEATABLE_READ 快照与原子批量入口协作。多 Markdown/HTML 或 ZIP
+knowledge各层 `exchange` 功能（含 `application.exchange.{batch,markdown,workspace,dto,port}`、`domain.exchange`、`infrastructure.exchange.{archive,persistence}` 与 `interfaces.http.exchange.WorkspaceExchangeController`）由模块内的 KnowledgeExportService 提供有界 REPEATABLE_READ 快照，KnowledgeImportService 原子创建整批页面。多 Markdown/HTML 或 ZIP
 先无写入预检，确认绑定文件摘要和 operationId；对象上传在数据库事务外，随后页面、历史、投影、树、标签、手工附件和完成回执一次事务提交。失败可能保留已上传私有对象，不能自动删除或重试。ZIP
 v2 manifest 保存完整原生正文与手工附件，导入新建文档/块/资源标识并重映射内部链接，不覆盖已有页面；CommonMark、jsoup、Commons
 Compress 分别承担语法解析与归档读取，不执行输入 HTML 或访问导入链接。见[工作区交换](features/exchange.md)。
 
-公开KnowledgeApi提供批量页面关联与完整文档快照、幂等创建、CAS保存和原子导入。跨模块不得导入其他业务应用、仓储或基础设施。app内`configuration`、`http`与`application`层全量受相同公开契约约束，不能直接访问业务内部类或Mapper。content.model与content.editor.model中的DocumentContent、节点、marks及其资源引用/用途是明确公开的版本化纯值契约，收集、发布和交换可复用；不机械复制同构编辑器树。ArchUnit在零豁免前提下明确禁止跨业务依赖内部实现、禁止持久化与基础业务基础设施层反向依赖应用服务（`.port.`/`.dto.` 除外）、禁止 `..interfaces..` 依赖 `..infrastructure..`，并逐表校验业务模块 MyBatis SQL 仅访问本模块物理表（见[ADR 0015](decisions/0015-architecture-hardening-and-single-track-agent.md)）。
+公开KnowledgeApi提供批量页面关联与完整文档快照、幂等创建、CAS保存和 Markdown 转换。跨模块不得导入其他业务应用、仓储或基础设施。app内`configuration`、`http`与`application`层全量受相同公开契约约束，不能直接访问业务内部类或Mapper。content.model与content.editor.model中的DocumentContent、节点、marks及其资源引用/用途是明确公开的版本化纯值契约，收集、发布和交换可复用；不机械复制同构编辑器树。ArchUnit在零豁免前提下明确禁止跨业务依赖内部实现、禁止持久化与基础业务基础设施层反向依赖应用服务（`.port.`/`.dto.` 除外）、禁止 `..interfaces..` 依赖 `..infrastructure..`，并逐表校验业务模块 MyBatis SQL 仅访问本模块物理表（见[ADR 0015](decisions/0015-architecture-hardening-and-single-track-agent.md)）。
 
 当前正文协议收敛见 [ADR 0012](decisions/0012-native-content-only.md)，原型历史不会通过运行时适配继续解释。
 

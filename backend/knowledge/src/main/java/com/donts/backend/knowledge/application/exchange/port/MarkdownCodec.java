@@ -4,7 +4,7 @@ import com.donts.backend.knowledge.application.exchange.dto.MarkdownExportResult
 import com.donts.backend.knowledge.application.exchange.dto.MarkdownImportPlan;
 import com.donts.backend.knowledge.application.exchange.dto.MarkdownImportResult;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
-import java.util.List;
+import java.util.Map;
 
 /**
  * 转换 Markdown 与正文结构；调用此接口不会访问网络或写入存储。
@@ -13,7 +13,7 @@ public interface MarkdownCodec {
   MarkdownImportPlan prepare(String markdown);
 
   default MarkdownImportResult parse(String markdown) {
-    return prepare(markdown).resolve(List.of());
+    return prepare(markdown).resolve(Map.of());
   }
 
   MarkdownExportResult render(DocumentContent content);

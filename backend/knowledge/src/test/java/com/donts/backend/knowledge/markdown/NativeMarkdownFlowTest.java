@@ -19,6 +19,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class NativeMarkdownFlowTest {
@@ -61,12 +62,12 @@ class NativeMarkdownFlowTest {
     MarkdownImportPlan plan =
         codec.prepare("![图 \\[一\\]](asset:" + image + ")\n\n[文档](asset:" + file + ")");
     assertThat(plan.assetIds()).containsExactly(image, file);
-    assertThatThrownBy(() -> plan.resolve(List.of())).isInstanceOf(BusinessException.class);
-    MarkdownImportResult result =
-        plan.resolve(
-            List.of(
-                asset(file, "file.pdf", "application/pdf", 9),
-                asset(image, "image.png", "image/png", 3)));
+    assertThatThrownBy(() -> plan.resolve(Map.of())).isInstanceOf(BusinessException.class);
+    Map<String, AssetView> metadata =
+        Map.of(
+            file, asset(file, "file.pdf", "application/pdf", 9),
+            image, asset(image, "image.png", "image/png", 3));
+    MarkdownImportResult result = plan.resolve(metadata);
     assertThat(result.warnings()).isEmpty();
     assertThat(result.content().editor().children())
         .extracting(EditorNode::type)
@@ -80,13 +81,7 @@ class NativeMarkdownFlowTest {
         .containsEntry("filename", "file.pdf");
     MarkdownExportResult exported = codec.render(result.content());
     assertThat(exported.markdown()).contains("asset:" + image, "asset:" + file);
-    MarkdownImportResult reopened =
-        codec
-            .prepare(exported.markdown())
-            .resolve(
-                List.of(
-                    asset(file, "file.pdf", "application/pdf", 9),
-                    asset(image, "image.png", "image/png", 3)));
+    MarkdownImportResult reopened = codec.prepare(exported.markdown()).resolve(metadata);
     assertThat(reopened.content().assetReferences()).isEqualTo(result.content().assetReferences());
   }
 

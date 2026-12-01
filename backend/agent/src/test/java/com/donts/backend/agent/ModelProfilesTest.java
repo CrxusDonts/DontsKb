@@ -43,6 +43,16 @@ class ModelProfilesTest {
             .build();
     var created = service.create("owner", command);
     assertThat(created.providerId()).isEqualTo(id);
+    assertThat(created.options().maxOutputTokens()).isEqualTo(16_384);
+    assertThat(created.options().outputCapSource()).isEqualTo("model_default");
+    var explicit =
+        service.create(
+            "owner",
+            command.toBuilder()
+                .operationId(UUID.randomUUID().toString())
+                .maxOutputTokens(16_384)
+                .build());
+    assertThat(explicit.options().outputCapSource()).isEqualTo("explicit");
     verify(store, never()).selectDefault(anyString(), any(), anyLong());
     assertThatThrownBy(() -> service.create("other", command)).isInstanceOf(RuntimeException.class);
   }

@@ -58,17 +58,6 @@ public interface KnowledgeApi {
   MarkdownText renderMarkdown(DocumentContent content);
 
   /**
-   * 从一致快照读取选中页面及可选的后代；总数超过 100 个时拒绝请求，不截断结果。
-   */
-  List<ExportDocument> readExportSnapshot(
-      String ownerId, List<String> documentIds, boolean includeDescendants);
-
-  /**
-   * 只创建预分配新UUID的整批页面，正文/历史/导航/标签与调用方收据在一个事务中提交。
-   */
-  List<DocumentSnapshot> importDocuments(String ownerId, List<ImportDocument> documents);
-
-  /**
    * @param code 固定告警编码
    * @param desc 固定中文说明
    */
@@ -91,57 +80,6 @@ public interface KnowledgeApi {
   record MarkdownText(String markdown, List<ConversionWarning> warnings) {
     public MarkdownText {
       warnings = List.copyOf(warnings);
-    }
-  }
-
-  /**
-   * @param document      当前活动正文与标签的一致快照
-   * @param parentId      所选集合内父页面，null为根
-   * @param position      同级0基顺序
-   * @param attachmentIds 手工附件列表，按绑定顺序保留
-   */
-  record ExportDocument(
-      DocumentSnapshot document, String parentId, int position, List<String> attachmentIds) {
-    public ExportDocument {
-      attachmentIds = attachmentIds == null ? List.of() : List.copyOf(attachmentIds);
-    }
-
-    public ExportDocument(DocumentSnapshot document, String parentId, int position) {
-      this(document, parentId, position, List.of());
-    }
-  }
-
-  /**
-   * @param id            调用方预分配的新UUID，只能新建
-   * @param title         新页面标题
-   * @param content       完整正文
-   * @param parentId      本批内部父页面或null
-   * @param position      同批同级0基位置
-   * @param tags          标签名称，最多20个
-   * @param attachmentIds 要同事务绑定的私有手工附件，最多100个
-   */
-  @Builder
-  record ImportDocument(
-      String id,
-      String title,
-      DocumentContent content,
-      String parentId,
-      int position,
-      List<String> tags,
-      List<String> attachmentIds) {
-    public ImportDocument {
-      tags = tags == null ? null : List.copyOf(tags);
-      attachmentIds = attachmentIds == null ? List.of() : List.copyOf(attachmentIds);
-    }
-
-    public ImportDocument(
-        String id,
-        String title,
-        DocumentContent content,
-        String parentId,
-        int position,
-        List<String> tags) {
-      this(id, title, content, parentId, position, tags, List.of());
     }
   }
 

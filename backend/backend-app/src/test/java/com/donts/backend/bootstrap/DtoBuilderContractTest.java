@@ -78,7 +78,7 @@ class DtoBuilderContractTest {
         "com.donts.backend.blog.application.dto.PublicBlogSite",
         "com.donts.backend.knowledge.api.KnowledgeSearchApi$Query",
         "com.donts.backend.knowledge.api.KnowledgeSearchApi$SearchHit",
-        "com.donts.backend.knowledge.api.KnowledgeApi$ImportDocument",
+        "com.donts.backend.knowledge.application.exchange.dto.ImportDocument",
         "com.donts.backend.knowledge.api.KnowledgeApi$DocumentSnapshot",
         "com.donts.backend.knowledge.api.KnowledgeEditApi$EditReceipt",
         "com.donts.backend.knowledge.interfaces.http.navigationstate.dto.NavigationItemResponse",

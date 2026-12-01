@@ -184,6 +184,17 @@ Future<void> press(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
+  test('editing a model preserves automatic and historical output caps', () {
+    final profile = ModelSettingsApi.profile('a', '模型', true);
+    expect(agentModelProfileBody(null)['maxOutputTokens'], isNull);
+    expect(agentModelProfileBody(profile)['maxOutputTokens'], 3000);
+    profile['options'] = {
+      ...profile['options'],
+      'outputCapSource': 'model_default',
+    };
+    expect(agentModelProfileBody(profile)['maxOutputTokens'], isNull);
+  });
+
   test(
     'rereads both catalogs when provider and model revisions differ',
     () async {

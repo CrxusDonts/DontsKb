@@ -25,7 +25,6 @@ import java.util.UUID;
  * @param updatedAt      用户操作更新时间
  * @param assets         卡片附件列表（含图片尺寸）
  * @param tags           卡片标签列表（含 user/ai 来源）
- * @param entries        有序追记列表
  */
 public record Capture(
     String id,
@@ -42,8 +41,7 @@ public record Capture(
     Instant createdAt,
     Instant updatedAt,
     List<CaptureAsset> assets,
-    List<CaptureTag> tags,
-    List<CaptureEntry> entries) {
+    List<CaptureTag> tags) {
   /**
    * 卡片无用户标题、无网页标题且无正文首行时的默认显示标题。
    */
@@ -52,7 +50,6 @@ public record Capture(
   public Capture {
     assets = assets == null ? List.of() : List.copyOf(assets);
     tags = tags == null ? List.of() : List.copyOf(tags);
-    entries = entries == null ? List.of() : List.copyOf(entries);
   }
 
   public static Capture create(
@@ -83,8 +80,7 @@ public record Capture(
         now,
         now,
         resolvedAssets,
-        initialTags,
-        List.of());
+        initialTags);
   }
 
   public void requireNotTrashed() {
@@ -122,8 +118,7 @@ public record Capture(
         createdAt,
         now,
         assets,
-        tags,
-        entries);
+        tags);
   }
 
   public Capture trash(Instant now) {
@@ -145,8 +140,7 @@ public record Capture(
         createdAt,
         now,
         assets,
-        tags,
-        entries);
+        tags);
   }
 
   public Capture restore(Instant now) {
@@ -168,8 +162,7 @@ public record Capture(
         createdAt,
         now,
         assets,
-        tags,
-        entries);
+        tags);
   }
 
   public String displayTitle(String snapshotTitle) {

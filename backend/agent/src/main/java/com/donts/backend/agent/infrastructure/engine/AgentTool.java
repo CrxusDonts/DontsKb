@@ -23,31 +23,31 @@ public enum AgentTool {
   /**
    * 远端工作区读取。
    */
-  READ_FILE("read_file", "读取沙箱文件"),
+  READ_FILE(AgentToolNames.READ_FILE, "读取沙箱文件"),
   /**
    * 远端工作区写入。
    */
-  WRITE_FILE("write_file", "写入沙箱文件"),
+  WRITE_FILE(AgentToolNames.WRITE_FILE, "写入沙箱文件"),
   /**
    * 远端工作区局部编辑。
    */
-  EDIT_FILE("edit_file", "修正沙箱文件"),
+  EDIT_FILE(AgentToolNames.EDIT_FILE, "修正沙箱文件"),
   /**
    * 远端工作区检索。
    */
-  GREP_FILES("grep_files", "检索沙箱文件"),
+  GREP_FILES(AgentToolNames.GREP_FILES, "检索沙箱文件"),
   /**
    * 远端工作区路径匹配。
    */
-  GLOB_FILES("glob_files", "查找沙箱路径"),
+  GLOB_FILES(AgentToolNames.GLOB_FILES, "查找沙箱路径"),
   /**
    * 远端工作区目录。
    */
-  LIST_FILES("list_files", "列出沙箱文件"),
+  LIST_FILES(AgentToolNames.LIST_FILES, "列出沙箱文件"),
   /**
    * 明确授权的远端代码执行。
    */
-  EXECUTE("execute", "执行沙箱代码"),
+  EXECUTE(AgentToolNames.EXECUTE, "执行沙箱代码"),
 
   /**
    * 受控源码读取。
@@ -62,9 +62,9 @@ public enum AgentTool {
    */
   INSPECT_DOCUMENT_ARTIFACT(ArtifactTool.INSPECT.getCode(), "检查作品"),
   /** 根据精确引用修正作品。 */
-  REVISE_DOCUMENT_ARTIFACT("revise_document_artifact", "修正作品"),
+  REVISE_DOCUMENT_ARTIFACT(AgentToolNames.REVISE_DOCUMENT_ARTIFACT, "修正作品"),
   /** 显式放弃尚未绑定的作品。 */
-  DISCARD_DOCUMENT_ARTIFACT("discard_document_artifact", "放弃作品"),
+  DISCARD_DOCUMENT_ARTIFACT(AgentToolNames.DISCARD_DOCUMENT_ARTIFACT, "放弃作品"),
   /**
    * 搜索本人知识库。
    */
@@ -78,7 +78,7 @@ public enum AgentTool {
    */
   READ_CAPTURE(CaptureTools.READ, "读取收集条目"),
   /** 读取本任务内已持久化的原始只读结果。 */
-  READ_EXECUTION_RESULT("read_execution_result", "读取历史只读结果"),
+  READ_EXECUTION_RESULT(AgentToolNames.READ_EXECUTION_RESULT, "读取历史只读结果"),
   /**
    * 准备受控收集写入。
    */
@@ -118,9 +118,9 @@ public enum AgentTool {
    */
   PREPARE_DOCUMENT_CREATE(DocumentTool.CREATE.getCode(), "准备新建文章候选"),
   /** 根据精确引用修正文档候选。 */
-  REVISE_DOCUMENT_CANDIDATE("revise_document_candidate", "修正文档候选"),
+  REVISE_DOCUMENT_CANDIDATE(AgentToolNames.REVISE_DOCUMENT_CANDIDATE, "修正文档候选"),
   /** 显式放弃尚未提交的候选。 */
-  DISCARD_DOCUMENT_CANDIDATE("discard_document_candidate", "放弃文档候选"),
+  DISCARD_DOCUMENT_CANDIDATE(AgentToolNames.DISCARD_DOCUMENT_CANDIDATE, "放弃文档候选"),
   /**
    * 准备原生修改候选；历史编辑任务沿用相同协议名。
    */
@@ -156,19 +156,19 @@ public enum AgentTool {
   /**
    * 加载受信任的固定个人技能。
    */
-  LOAD_SKILL("load_skill_through_path", "加载可信技能"),
+  LOAD_SKILL(AgentToolNames.LOAD_SKILL_THROUGH_PATH, "加载可信技能"),
   /**
    * 主动推送工作区文件至右侧工作台产物区。
    */
-  PUBLISH_WORKSPACE_OUTPUT("publish_workspace_output", "发布工作区产物"),
+  PUBLISH_WORKSPACE_OUTPUT(AgentToolNames.PUBLISH_WORKSPACE_OUTPUT, "发布工作区产物"),
   /**
    * 按需将新读取的文章和收集材料同步进沙箱 inputs/。
    */
-  SYNC_MATERIALS_TO_SANDBOX("sync_materials_to_sandbox", "同步阅读材料进沙箱"),
+  SYNC_MATERIALS_TO_SANDBOX(AgentToolNames.SYNC_MATERIALS_TO_SANDBOX, "同步阅读材料进沙箱"),
   /**
    * 只读视觉检查沙箱工作区内的图片文件，不创建文档作品。
    */
-  INSPECT_SANDBOX_IMAGE("inspect_sandbox_image", "视觉检查沙箱图片"),
+  INSPECT_SANDBOX_IMAGE(AgentToolNames.INSPECT_SANDBOX_IMAGE, "视觉检查沙箱图片"),
   /**
    * 按服务端签发的短句柄统一只读打开或检索本会话中的工作对象。
    */
@@ -176,7 +176,7 @@ public enum AgentTool {
   /**
    * 向用户发起结构化确认或补充信息请求。
    */
-  ASK_USER("ask_user", "向用户确认"),
+  ASK_USER(AgentToolNames.ASK_USER, "向用户确认"),
 
   /** 观察长期个人偏好。 */
   MEMORY_SAVE(AgentToolNames.MEMORY_SAVE, "记住个人偏好"),

@@ -4,12 +4,14 @@ import com.donts.backend.capture.domain.model.Capture;
 import com.donts.backend.capture.domain.model.CaptureAsset;
 import com.donts.backend.capture.domain.model.CaptureCreationReceipt;
 import com.donts.backend.capture.domain.model.CaptureEntry;
+import com.donts.backend.capture.domain.model.CaptureEntrySummary;
 import com.donts.backend.capture.domain.model.CaptureKind;
 import com.donts.backend.capture.domain.model.CaptureListQuery;
 import com.donts.backend.capture.domain.model.CapturePageCursor;
 import com.donts.backend.capture.domain.model.CaptureStats;
 import com.donts.backend.capture.domain.model.CaptureTag;
 import com.donts.backend.capture.domain.model.CaptureTagCount;
+import com.donts.backend.capture.domain.model.CaptureWithEntries;
 import com.donts.backend.capture.domain.model.TagOrigin;
 import com.donts.backend.capture.domain.repository.CaptureRepository;
 import com.donts.backend.identity.api.OwnerLockApi;
@@ -95,8 +97,20 @@ public class MybatisCaptures implements CaptureRepository {
     List<String> ids = List.of(captureId);
     List<CaptureAssetRow> assetRows = mapper.listAssetsByCaptureIds(ownerId, ids);
     List<CaptureTagRow> tagRows = mapper.listTagsByCaptureIds(ownerId, ids);
-    List<CaptureEntryRow> entryRows = mapper.listEntriesByCaptureIds(ownerId, ids);
-    return Optional.of(toDomain(row, assetRows, tagRows, entryRows));
+    return Optional.of(toDomain(row, assetRows, tagRows));
+  }
+
+  @Override
+  public Optional<CaptureWithEntries> findOwnedWithEntries(String ownerId, String captureId) {
+    return findOwned(ownerId, captureId)
+        .map(
+            capture -> {
+              List<CaptureEntry> entries =
+                  mapper.listEntries(ownerId, captureId).stream()
+                      .map(MybatisCaptures::toEntry)
+                      .toList();
+              return new CaptureWithEntries(capture, entries);
+            });
   }
 
   @Override
@@ -148,8 +162,7 @@ public class MybatisCaptures implements CaptureRepository {
                 toDomain(
                     row,
                     assetMap.getOrDefault(row.getId(), List.of()),
-                    tagMap.getOrDefault(row.getId(), List.of()),
-                    List.of()))
+                    tagMap.getOrDefault(row.getId(), List.of())))
         .toList();
   }
 
@@ -196,11 +209,15 @@ public class MybatisCaptures implements CaptureRepository {
   }
 
   @Override
-  public List<CaptureEntry> listEntriesByCaptureIds(String ownerId, List<String> captureIds) {
-    if (captureIds == null || captureIds.isEmpty()) {
-      return List.of();
+  public Map<String, CaptureEntrySummary> entrySummaries(String ownerId, List<String> captureIds) {
+    if (captureIds.isEmpty()) {
+      return Map.of();
     }
-    return toEntries(mapper.listEntriesByCaptureIds(ownerId, captureIds));
+    Map<String, CaptureEntrySummary> summaries = new HashMap<>();
+    for (CaptureEntrySummaryRow row : mapper.listEntrySummaries(ownerId, captureIds)) {
+      summaries.put(row.getCaptureId(), new CaptureEntrySummary(row.getEntryCount(), toEntry(row)));
+    }
+    return summaries;
   }
 
   @Override
@@ -255,10 +272,7 @@ public class MybatisCaptures implements CaptureRepository {
   }
 
   private static Capture toDomain(
-      CaptureRow row,
-      List<CaptureAssetRow> assetRows,
-      List<CaptureTagRow> tagRows,
-      List<CaptureEntryRow> entryRows) {
+      CaptureRow row, List<CaptureAssetRow> assetRows, List<CaptureTagRow> tagRows) {
     return new Capture(
         row.getId(),
         row.getOwnerId(),
@@ -274,8 +288,7 @@ public class MybatisCaptures implements CaptureRepository {
         row.getCreatedAt(),
         row.getUpdatedAt(),
         toAssets(assetRows),
-        toTags(tagRows),
-        toEntries(entryRows));
+        toTags(tagRows));
   }
 
   private static List<CaptureAsset> toAssets(List<CaptureAssetRow> rows) {
@@ -293,17 +306,13 @@ public class MybatisCaptures implements CaptureRepository {
         .toList();
   }
 
-  private static List<CaptureEntry> toEntries(List<CaptureEntryRow> rows) {
-    return rows.stream()
-        .map(
-            row ->
-                new CaptureEntry(
-                    row.getId(),
-                    row.getOwnerId(),
-                    row.getCaptureId(),
-                    row.getBody(),
-                    row.getCreatedAt(),
-                    row.getUpdatedAt()))
-        .toList();
+  private static CaptureEntry toEntry(CaptureEntryRow row) {
+    return new CaptureEntry(
+        row.getId(),
+        row.getOwnerId(),
+        row.getCaptureId(),
+        row.getBody(),
+        row.getCreatedAt(),
+        row.getUpdatedAt());
   }
 }

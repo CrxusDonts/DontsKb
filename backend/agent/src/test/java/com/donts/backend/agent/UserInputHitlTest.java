@@ -401,7 +401,7 @@ class UserInputHitlTest {
                     .build());
           }
         };
-    when(factory.createBound(any())).thenReturn(scripted);
+    when(factory.createBound(any(), any())).thenReturn(scripted);
 
     KnowledgeMaterials materials = mock(KnowledgeMaterials.class);
     TavilyTools tavily = mock(TavilyTools.class);

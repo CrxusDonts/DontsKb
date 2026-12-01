@@ -128,10 +128,14 @@ class CaptureWorkerAndMapperSqlTest {
                 .getSql())
         .contains("public.capture_tag_links");
     assertThat(
-            cfg.getMappedStatement(CaptureMapper.class.getName() + ".listEntriesByCaptureIds")
+            cfg.getMappedStatement(CaptureMapper.class.getName() + ".listEntrySummaries")
                 .getBoundSql(batchParams)
                 .getSql())
-        .contains("public.capture_entries");
+        .contains(
+            "public.capture_entries",
+            "GROUP BY capture_id",
+            "ORDER BY created_at DESC, id DESC",
+            "LIMIT 1");
 
     CaptureRow row = new CaptureRow();
     row.setId("c1");

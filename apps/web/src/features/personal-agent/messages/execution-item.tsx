@@ -450,6 +450,8 @@ export function ExecutionItemView({
         {filePreview.extraText ? <span className="min-w-0 truncate">{filePreview.extraText}</span> : null}
       </span>
     )
+  ) : isExecute && preview && !failed ? (
+    <code className="min-w-0 truncate text-xs text-kb-fg-muted">{preview}</code>
   ) : isExecute && preview ? (
     <span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
       <code

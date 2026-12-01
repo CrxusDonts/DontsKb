@@ -1,9 +1,11 @@
+import { BackendApiError } from '@dontskb/api-client';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
   owner: 'owner-a',
   selectionCleared: false,
+  unbound: false,
   backend: {},
   select: vi.fn(),
   create: vi.fn(),
@@ -50,18 +52,21 @@ vi.mock('@tanstack/react-query', () => ({
       : input.queryKey.includes('conversation-model')
         ? ((state.modelQuery = input.queryFn ?? null),
           {
-            data: {
-              revision: 3,
-              selection: state.selectionCleared
-                ? null
-                : {
-                    source: 'personal',
-                    profileId: 'a',
-                    expectedModelVersion: 'va',
-                    expectedRevision: 2,
-                    catalogRevision: 5,
-                  },
-            },
+            refetch: vi.fn(),
+            data: state.unbound
+              ? null
+              : {
+                  revision: 3,
+                  selection: state.selectionCleared
+                    ? null
+                    : {
+                        source: 'personal',
+                        profileId: 'a',
+                        expectedModelVersion: 'va',
+                        expectedRevision: 2,
+                        catalogRevision: 5,
+                      },
+                },
           })
         : {},
   useQueryClient: () => ({
@@ -77,6 +82,8 @@ beforeEach(() => {
   localStorage.clear();
   state.owner = 'owner-a';
   state.selectionCleared = false;
+  state.unbound = false;
+  state.readModel.mockReset();
   state.snapshot.mockResolvedValue({ conversation: { id: 'c' }, messages: [], references: [], sequence: 1, tasks: [] });
   state.select.mockReset();
   state.create.mockReset();
@@ -216,6 +223,53 @@ it('orders rapid model switches around a message and pins its selection revision
   });
   expect(received).toEqual(['b', 'message:4', 'a']);
   expect(state.select.mock.calls[1]?.[1].baseSelectionRevision).toBe(4);
+});
+
+it.each([1, 2])(
+  'refreshes a default binding after enqueue without overriding a later model switch (revision %s)',
+  async revision => {
+    state.unbound = true;
+    const binding = { revision, selection: { source: 'personal', profileId: revision === 1 ? 'a' : 'b' } };
+    state.readModel.mockResolvedValue(binding);
+    state.setQueryData.mockImplementation((_key, update) => state.getQueryData.mockReturnValue(update(null)));
+    state.postMessage.mockResolvedValueOnce({ resolution: 'task_created' });
+    state.postMessage.mockImplementationOnce(async (_id, body) => {
+      if (body.expectedSelectionRevision !== revision) {
+        throw new BackendApiError(409, 'revision_conflict', '模型已切换');
+      }
+      return { resolution: 'task_created' };
+    });
+    const view = renderHook(() => usePersonalAgent('c'));
+    await act(async () => {
+      const first = view.result.current.send('first-op', '第一条', { expectedSelectionRevision: 0 });
+      const second = view.result.current.send('second-op', '第二条', { expectedSelectionRevision: 0 });
+      expect(await Promise.all([first, second])).toEqual([true, revision === 1 ? true : 'rejected']);
+    });
+    expect(state.readModel).toHaveBeenCalledWith('c');
+    expect(state.setQueryData).toHaveBeenCalled();
+    expect(state.postMessage.mock.calls.map(([, body]) => body.expectedSelectionRevision)).toEqual([
+      0,
+      revision === 1 ? 1 : 0,
+    ]);
+  },
+);
+
+it('queues against the confirmed default revision even when the model read fails', async () => {
+  state.unbound = true;
+  state.readModel.mockRejectedValueOnce(Error('offline'));
+  state.postMessage.mockResolvedValue({ resolution: 'task_created' });
+  const view = renderHook(() => usePersonalAgent('c'));
+  await act(async () => {
+    const first = view.result.current.send('first-op', '第一条', { expectedSelectionRevision: 0 });
+    const second = view.result.current.send('second-op', '第二条', { expectedSelectionRevision: 0 });
+    expect(await Promise.all([first, second])).toEqual([true, true]);
+  });
+  expect(state.readModel).toHaveBeenCalledOnce();
+  expect(state.setQueryData).not.toHaveBeenCalled();
+  expect(state.postMessage.mock.calls[1]![1]).toMatchObject({
+    operationId: 'second-op',
+    expectedSelectionRevision: 1,
+  });
 });
 
 it('does not apply a late choice response after changing owners', async () => {

@@ -152,6 +152,9 @@ class WorkspaceModel(SyntheticModel):
             if goal == '首次发送的安全暂存验收':
                 self.sequence = 0
                 return self.emit(text='首条消息已完成。')
+            if goal in {'跨端验收：读书会笔记', '原生验收：新对话重命名'}:
+                self.sequence = 0
+                return self.emit(text='读书会笔记已就绪。')
             if goal == TASK_UPDATE_FIXTURE_GOAL:
                 self.sequence = 0
                 self.send_response(200)
@@ -284,13 +287,13 @@ class WorkspaceModel(SyntheticModel):
         return self.emit(text='已按用户选择继续。')
 
 
-def seed_native_delegation(runtime, model, origin, password):
+def set_test_agent_model(runtime, model, origin, password):
     runtime.origin, runtime.password = origin, password
     token = runtime.login('client-test')
     provider = runtime.create_responses_provider(
-        token, '隔离原生协作端点', f'http://127.0.0.1:{model.server_port}/v1', 'synthetic-contract-only')
+        token, '隔离原生验收端点', f'http://127.0.0.1:{model.server_port}/v1', 'synthetic-contract-only')
     profile = runtime.call('POST', '/api/v1/agent/model-profiles', token, {
-        'operationId': str(uuid.uuid4()), 'baseRevision': 0, 'name': '隔离原生协作',
+        'operationId': str(uuid.uuid4()), 'baseRevision': 0, 'name': '隔离原生验收',
         'providerId': provider, 'modelName': 'contract-only', 'enabled': True,
     })
     catalog = runtime.call('GET', '/api/v1/agent/model-profiles', token)
@@ -301,6 +304,10 @@ def seed_native_delegation(runtime, model, origin, password):
                       'expectedRevision': profile['revision'],
                       'catalogRevision': catalog['revision']},
     })
+    return token
+
+
+def seed_native_delegation(runtime, model, token):
     fixture = seed_fixture(runtime, token)
     model.delegation_fixture = fixture
     return {'goal': DELEGATION_GOAL,
@@ -341,6 +348,8 @@ def main():
                       help='Run the macOS workspace output preview and article approval test.')
     mode.add_argument('--agent-first-send', action='store_true',
                       help='Verify first-send feedback through gated Java requests on macOS.')
+    mode.add_argument('--agent-rename', action='store_true',
+                      help='Rename one conversation from Web and macOS against the same isolated Java backend.')
     mode.add_argument('--agent-task-updates', action='store_true',
                       help='Edit a queued task and steer the running task from macOS.')
     mode.add_argument('--blog', action='store_true',
@@ -362,7 +371,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix='dontskb-flutter-java-') as temp:
         directory = Path(temp)
         directory.chmod(0o700)
-        runtime_type = AgentRuntime if args.agent_delegation else module.ClientRuntime
+        runtime_type = AgentRuntime if args.agent_delegation or args.agent_rename else module.ClientRuntime
         runtime = runtime_type(directory, REPO, run_id)
         # The sandboxed test process can access its own container; the file contains
         # only the temporary account and is created exclusively with mode 0600.
@@ -388,7 +397,7 @@ def main():
             _, redis_port = runtime.start_container('redis', 'redis:7.4.2-alpine', 6379, {}, [])
             port = module.free_port()
             origin = f'http://127.0.0.1:{port}'
-            web_port = module.free_port() if args.cross_client else None
+            web_port = module.free_port() if args.cross_client or args.agent_rename else None
             web_origin = f'http://127.0.0.1:{web_port}' if web_port else origin
             access, secret = 'client-' + secrets.token_hex(12), secrets.token_hex(24)
             _, s3_port = runtime.start_container('s3', 'chrislusf/seaweedfs:4.52', 8333, {'AWS_ACCESS_KEY_ID': access, 'AWS_SECRET_ACCESS_KEY': secret, 'S3_BUCKET': 'client-test'}, ['mini', '-dir=/data', '-s3.port=8333', '-s3.allowedOrigins=' + web_origin, '-webdav=false', '-admin.ui=false', '-s3.port.iceberg=0', '-s3.port.lance=0'])
@@ -424,12 +433,15 @@ def main():
             runtime.wait_http(origin + '/health/ready', backend)
             settings = {'origin': origin, 'username': 'client-test', 'password': password,
                         'modelOrigin': f'http://127.0.0.1:{model.server_port}/v1'}
-            if args.agent_delegation:
-                settings['delegation'] = seed_native_delegation(runtime, model, origin, password)
-            if args.cross_client:
+            if args.agent_delegation or args.agent_rename:
+                token = set_test_agent_model(runtime, model, origin, password)
+                if args.agent_delegation:
+                    settings['delegation'] = seed_native_delegation(runtime, model, token)
+            if args.cross_client or args.agent_rename:
                 exchange = Path(tempfile.mkdtemp(prefix='dontskb-cross-client-', dir=config_dir))
-                settings.update(webOrigin=web_origin, exchange=str(exchange),
-                                otherUsername='client-other', otherPassword=other_password)
+                settings.update(webOrigin=web_origin, exchange=str(exchange))
+            if args.cross_client:
+                settings.update(otherUsername='client-other', otherPassword=other_password)
             if args.document_export:
                 exchange = Path(tempfile.mkdtemp(prefix='dontskb-document-export-', dir=config_dir))
                 settings['exportFile'] = str(exchange / 'document-export.zip')
@@ -454,15 +466,18 @@ def main():
             elif args.workspace_search:
                 target = 'integration_test/workspace_search_test.dart'
             browser = None
-            if args.cross_client:
+            if args.cross_client or args.agent_rename:
                 client_env = {**runtime.environment, 'DONTS_BACKEND_ORIGIN': origin}
                 web = runtime.launch(['corepack', 'pnpm', '--filter', '@dontskb/web', 'exec', 'vite',
                                       '--host', '127.0.0.1', '--port', str(web_port), '--strictPort'],
                                      client_env, REPO, 'web')
                 runtime.wait_http(web_origin, web)
-                target = 'integration_test/cross_client_document_test.dart'
+                target = ('integration_test/agent_rename_test.dart' if args.agent_rename
+                          else 'integration_test/cross_client_document_test.dart')
+                script = ('scripts/agent-rename-acceptance.mjs' if args.agent_rename
+                          else 'scripts/macos-document-acceptance.mjs')
                 browser = runtime.launch(['corepack', 'pnpm', '--filter', '@dontskb/web', 'exec', 'node',
-                                          'scripts/macos-document-acceptance.mjs', str(config)],
+                                          script, str(config)],
                                          client_env, REPO, 'browser')
             print('Isolated backend ready; running ' + target, flush=True)
             workspace_defines = (

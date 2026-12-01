@@ -43,6 +43,10 @@ public enum AgentPrompt {
   USER_INPUT("capabilities/user-input.md"),
   /** completion/settlement-feedback.md。 */
   SETTLEMENT_FEEDBACK("completion/settlement-feedback.md"),
+  /** 工具参数输出达到上限后的单次改策指令。 */
+  TRUNCATED_TOOL_RECOVERY("completion/truncated-tool-recovery.md"),
+  /** 文字答复输出达到上限后的单次改策指令。 */
+  TRUNCATED_ANSWER_RECOVERY("completion/truncated-answer-recovery.md"),
   /** completion/response-language.md。 */
   RESPONSE_LANGUAGE("completion/response-language.md"),
   /** sandbox.md。 */

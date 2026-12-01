@@ -1,8 +1,10 @@
 package com.donts.backend.agent.infrastructure.engine;
 
+import com.donts.backend.agent.application.capability.TaskToolCatalog;
 import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPromptComposer;
 import com.donts.backend.agent.infrastructure.engine.sandbox.AdmissionSandboxFilesystem;
@@ -31,8 +33,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /**
  * 唯一的 HarnessAgent 装配工厂；正式运行路径强制以准入时冻结的 CapabilitySnapshot 为准，
@@ -124,38 +124,20 @@ public final class HarnessFactory {
     Objects.requireNonNull(snapshot, "CapabilitySnapshot is required");
     // 1. 校验能力快照目录合法性并组合对应系统提示词。
     Set<String> expected = TaskToolCatalog.expected(snapshot);
-    Set<String> asks = snapshot.askToolNames();
     String prompt = AgentPromptComposer.compose(snapshot);
     HarnessSkillMiddleware skills =
         repositories == null || repositories.isEmpty()
             ? null
             : new HarnessSkillMiddleware(repositories, toolkit);
-    Set<String> requiredAsks = new HashSet<>(expected);
-    requiredAsks.retainAll(AgentToolCatalog.WRITES);
-    if (!AgentToolCatalog.ALL_NAMES.containsAll(expected)
-        || !expected.equals(toolkit.getToolNames())
-        || !requiredAsks.equals(asks)) {
+    if (snapshot.sandboxEnabled() || !expected.equals(toolkit.getToolNames())) {
       throw new IllegalStateException(UNEXPECTED);
     }
     // 2. 逐项构建权限上下文（正式写入走 ASK，其余受控工具走 ALLOW），构建后移除隐式工具并二次核验。
-    Builder permissions = PermissionContextState.builder().mode(PermissionMode.DONT_ASK);
-    for (String tool : expected) {
-      if (asks.contains(tool)) {
-        permissions.addAskRule(
-            tool,
-            new PermissionRule(
-                tool, null, PermissionBehavior.ASK, "immutable-product-proposal-v1"));
-      } else {
-        permissions.addAllowRule(
-            tool,
-            new PermissionRule(tool, null, PermissionBehavior.ALLOW, "server-owner-tools-v2"));
-      }
-    }
     HarnessAgent.Builder agentBuilder = base(model, state, toolkit, false, execution);
     if (skills != null) {
       agentBuilder.skillsEnabled(true).middleware(skills);
     }
-    PermissionContextState permissionContext = permissions.build();
+    PermissionContextState permissionContext = permissions(snapshot);
     HarnessAgent agent =
         agentBuilder
             .permissionContext(permissionContext)
@@ -195,41 +177,19 @@ public final class HarnessFactory {
     Objects.requireNonNull(snapshot, "CapabilitySnapshot is required");
     // 1. 校验能力快照并确认预装业务工具集与 7 个远端文件系统工具严格互补，无多余或缺失。
     Set<String> expected = TaskToolCatalog.expected(snapshot);
-    Set<String> asks = snapshot.askToolNames();
     String prompt = AgentPromptComposer.compose(snapshot);
     HarnessSkillMiddleware skills =
         repositories == null || repositories.isEmpty()
             ? null
             : new HarnessSkillMiddleware(repositories, toolkit);
-    Set<String> allowed =
-        Stream.concat(AgentToolCatalog.ALL_NAMES.stream(), AgentToolCatalog.SANDBOX_NAMES.stream())
-            .collect(Collectors.toSet());
-    Set<String> actualAsks = new HashSet<>(expected);
-    actualAsks.retainAll(AgentToolCatalog.WRITES);
     Set<String> beforeBuild = new HashSet<>(expected);
-    beforeBuild.removeAll(AgentToolCatalog.SANDBOX_FILESYSTEM_NAMES);
-    if (!allowed.containsAll(expected)
-        || !actualAsks.equals(asks)
-        || !beforeBuild.equals(toolkit.getToolNames())) {
+    beforeBuild.removeAll(AgentToolNames.SANDBOX_FILESYSTEM_NAMES);
+    if (!snapshot.sandboxEnabled() || !beforeBuild.equals(toolkit.getToolNames())) {
       throw new IllegalStateException(UNEXPECTED);
     }
     // 2. 构建沙箱权限规则与远端文件系统适配，禁用一切宿主和隐式工具。
-    Builder permissions = PermissionContextState.builder().mode(PermissionMode.DONT_ASK);
-    for (String name : expected) {
-      PermissionRule rule =
-          new PermissionRule(
-              name,
-              null,
-              asks.contains(name) ? PermissionBehavior.ASK : PermissionBehavior.ALLOW,
-              "server-task-sandbox-v1");
-      if (asks.contains(name)) {
-        permissions.addAskRule(name, rule);
-      } else {
-        permissions.addAllowRule(name, rule);
-      }
-    }
     AdmissionSandboxFilesystem filesystem = new AdmissionSandboxFilesystem(sandbox);
-    PermissionContextState context = permissions.build();
+    PermissionContextState context = permissions(snapshot);
     HarnessAgent.Builder builder = base(model, state, toolkit, true, execution);
     if (skills != null) {
       builder.skillsEnabled(true).middleware(skills);
@@ -251,6 +211,29 @@ public final class HarnessFactory {
     SandboxToolBindings.bind(
         agent.getToolkit(), beforeMutation, sandbox::recordFatal, sandbox::throwIfFailed);
     return agent;
+  }
+
+  /** 将已核验的快照翻译成 SDK 权限，保留产品审批与沙箱规则标识。 */
+  private static PermissionContextState permissions(CapabilitySnapshot snapshot) {
+    Builder permissions = PermissionContextState.builder().mode(PermissionMode.DONT_ASK);
+    for (String name : snapshot.toolNames()) {
+      boolean requiresApproval = snapshot.askToolNames().contains(name);
+      String ruleId;
+      if (snapshot.sandboxEnabled()) {
+        ruleId = "server-task-sandbox-v1";
+      } else {
+        ruleId = requiresApproval ? "immutable-product-proposal-v1" : "server-owner-tools-v2";
+      }
+      PermissionBehavior behavior =
+          requiresApproval ? PermissionBehavior.ASK : PermissionBehavior.ALLOW;
+      PermissionRule rule = new PermissionRule(name, null, behavior, ruleId);
+      if (requiresApproval) {
+        permissions.addAskRule(name, rule);
+      } else {
+        permissions.addAllowRule(name, rule);
+      }
+    }
+    return permissions.build();
   }
 
   private static HarnessAgent.Builder base(

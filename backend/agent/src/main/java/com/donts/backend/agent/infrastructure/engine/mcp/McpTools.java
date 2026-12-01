@@ -15,6 +15,7 @@ import com.donts.backend.agent.application.mcp.dto.McpToolView;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.mcp.McpGateway;
 import com.donts.backend.agent.infrastructure.persistence.mcp.MybatisMcpConnectionStore;
 import com.donts.backend.common.error.BusinessException;
@@ -37,12 +38,12 @@ public class McpTools {
   /**
    * 列出已授权只读连接工具的稳定名称。
    */
-  public static final String LIST = "list_connection_tools";
+  public static final String LIST = AgentToolNames.LIST_CONNECTION_TOOLS;
 
   /**
    * 任务范围内只读远程查询工具的稳定名称。
    */
-  public static final String QUERY = "query_connection";
+  public static final String QUERY = AgentToolNames.QUERY_CONNECTION;
 
   /**
    * 工具输入中的连接标识字段名。

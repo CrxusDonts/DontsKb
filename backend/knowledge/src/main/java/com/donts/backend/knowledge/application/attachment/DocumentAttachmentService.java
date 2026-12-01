@@ -100,30 +100,12 @@ public class DocumentAttachmentService {
         throw new BusinessException(ErrorCode.INVALID_INPUT);
       }
     }
-    validateBatchAssets(ownerId, uniqueAssets);
+    if (!uniqueAssets.isEmpty()) {
+      assets.requireOwned(ownerId, List.copyOf(uniqueAssets));
+    }
     // 2. 已持有相同账号行锁；来源顺序使用微秒精度递增的绑定时间稳定恢复。
     for (DocumentAttachment attachment : additions) {
       attachments.bind(attachment);
-    }
-  }
-
-  /**
-   * 检查整批唯一资源预算，并通过一次元数据查询确认完整归属。
-   */
-  private void validateBatchAssets(String ownerId, Set<String> uniqueAssets) {
-    if (uniqueAssets.size() > 100) {
-      throw new BusinessException(ErrorCode.INVALID_INPUT);
-    }
-    List<AssetView> metadata =
-        uniqueAssets.isEmpty()
-            ? List.of()
-            : assets.listOwned(ownerId, new ArrayList<>(uniqueAssets));
-    Set<String> found = new HashSet<>();
-    for (AssetView asset : metadata) {
-      found.add(asset.id());
-    }
-    if (metadata.size() != uniqueAssets.size() || !found.equals(uniqueAssets)) {
-      throw new BusinessException(ErrorCode.NOT_FOUND);
     }
   }
 

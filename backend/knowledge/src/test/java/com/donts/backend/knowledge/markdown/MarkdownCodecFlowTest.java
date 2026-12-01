@@ -465,19 +465,20 @@ class MarkdownCodecFlowTest {
 
   private MarkdownImportResult parseOwned(String source) {
     MarkdownImportPlan plan = codec.prepare(source);
-    return plan.resolve(
-        plan.assetIds().stream()
-            .map(
-                id ->
-                    AssetView.builder()
-                        .id(id)
-                        .fileName(id + ".png")
-                        .contentType("image/png")
-                        .size(3)
-                        .sha256("a".repeat(64))
-                        .createdAt(Instant.parse("2026-11-07T00:00:00Z"))
-                        .build())
-            .toList());
+    Map<String, AssetView> metadata = new LinkedHashMap<>();
+    for (String id : plan.assetIds()) {
+      AssetView view =
+          AssetView.builder()
+              .id(id)
+              .fileName(id + ".png")
+              .contentType("image/png")
+              .size(3)
+              .sha256("a".repeat(64))
+              .createdAt(Instant.parse("2026-11-07T00:00:00Z"))
+              .build();
+      metadata.put(id, view);
+    }
+    return plan.resolve(metadata);
   }
 
   private void assertError(ThrowingCallable action) {

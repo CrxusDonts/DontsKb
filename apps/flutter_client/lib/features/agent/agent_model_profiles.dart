@@ -110,7 +110,9 @@ Map<String, Object?> agentModelProfileBody(Map<String, dynamic>? profile) {
     'enabled': profile?['enabled'] ?? true,
     'reasoningSummary': profile?['reasoningSummary'] ?? false,
     'reasoningEffort': options['reasoningEffort'],
-    'maxOutputTokens': options['maxOutputTokens'] ?? 16384,
+    'maxOutputTokens': options['outputCapSource'] == 'model_default'
+        ? null
+        : options['maxOutputTokens'],
     'requestTimeoutSeconds': options['requestTimeoutSeconds'] ?? 180,
     'supportedEfforts': profile?['supportedEfforts'] ?? const <String>[],
     'supportsVision': profile?['supportsVision'],

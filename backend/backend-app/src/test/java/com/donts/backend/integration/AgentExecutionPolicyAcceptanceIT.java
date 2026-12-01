@@ -119,6 +119,9 @@ class AgentExecutionPolicyAcceptanceIT {
     budgets.reserveModel(lease, operation, 16_384);
     budgets.reserveModel(lease, operation, 16_384);
     var reserved = conversations.snapshot(owner, conversation).tasks().getFirst();
+    int remainingOutput = reserved.executionPolicy().limits().outputTokens() - 16_384;
+    assertThat(budgets.canReserveOutputTokens(lease, remainingOutput)).isTrue();
+    assertThat(budgets.canReserveOutputTokens(lease, remainingOutput + 1)).isFalse();
     assertThat(reserved.executionPolicy().budgetEpoch()).isEqualTo(1);
     assertThat(reserved.executionUsage().outputTokensReserved()).isEqualTo(16_384);
     assertThat(reserved.executionUsage().outputUsageUnknownAttempts()).isEqualTo(1);

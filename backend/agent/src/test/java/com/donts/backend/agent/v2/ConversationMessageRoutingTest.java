@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -65,6 +67,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -327,22 +330,24 @@ class ConversationMessageRoutingTest {
     when(tasks.findView(OWNER_ID, BLOCKED_TASK_ID)).thenReturn(Optional.of(blocked));
     when(tasks.resume(session, BLOCKED_TASK_ID, OP_ONE, 2L)).thenReturn(resumed);
 
-    MessageAcceptedView accepted =
-        service.postMessage(
-            PostMessageCommand.builder()
-                .conversationId(CONVERSATION_ID)
-                .operationId(OP_ONE)
-                .content(null)
-                .action(ConversationMessageAction.RESUME)
-                .targetTaskId(BLOCKED_TASK_ID)
-                .expectedGoalRevision(2L)
-                .build());
+    PostMessageCommand resume =
+        PostMessageCommand.builder()
+            .conversationId(CONVERSATION_ID)
+            .operationId(OP_ONE)
+            .content(null)
+            .action(ConversationMessageAction.RESUME)
+            .targetTaskId(BLOCKED_TASK_ID)
+            .expectedGoalRevision(2L)
+            .build();
+    MessageAcceptedView accepted = service.postMessage(resume);
 
     assertThat(accepted.resolution()).isEqualTo(PostMessageResolution.TASK_RESUMED.getCode());
     assertThat(accepted.assistantMessage()).isNull();
     assertThat(accepted.task()).isEqualTo(resumed);
     assertThat(accepted.userMessage().linkedTaskId()).isEqualTo(BLOCKED_TASK_ID);
     assertThat(accepted.userMessage().content()).isEqualTo("继续执行");
+    when(tasks.findView(OWNER_ID, BLOCKED_TASK_ID)).thenReturn(Optional.of(resumed));
+    assertThat(service.postMessage(resume)).isEqualTo(accepted);
     verify(tasks).resume(session, BLOCKED_TASK_ID, OP_ONE, 2L);
     verify(tasks, never()).enqueue(any());
 
@@ -361,21 +366,27 @@ class ConversationMessageRoutingTest {
     TaskView blockedWithExternal = blocked.toBuilder().proposals(List.of(unknownProp)).build();
     stubSnapshot(List.of(blockedWithExternal));
 
-    MessageAcceptedView warning =
-        service.postMessage(
-            PostMessageCommand.builder()
-                .conversationId(CONVERSATION_ID)
-                .operationId(OP_TWO)
-                .content("继续")
-                .action(ConversationMessageAction.RESUME)
-                .targetTaskId(BLOCKED_TASK_ID)
-                .expectedGoalRevision(2L)
-                .build());
+    PostMessageCommand repeatResume =
+        PostMessageCommand.builder()
+            .conversationId(CONVERSATION_ID)
+            .operationId(OP_TWO)
+            .content("继续")
+            .action(ConversationMessageAction.RESUME)
+            .targetTaskId(BLOCKED_TASK_ID)
+            .expectedGoalRevision(2L)
+            .build();
+    MessageAcceptedView warning = service.postMessage(repeatResume);
     assertThat(warning.resolution()).isEqualTo(PostMessageResolution.REPLIED.getCode());
     assertThat(warning.assistantMessage().kind())
         .isEqualTo(ConversationMessageKind.STATUS_REPLY.getCode());
     assertThat(warning.assistantMessage().content()).contains("结果尚未核实");
+    assertThat(warning.userMessage().linkedTaskId()).isNull();
+    assertThat(warning.userMessage().targetTaskId()).isEqualTo(BLOCKED_TASK_ID);
+    assertThat(warning.task()).isEqualTo(blockedWithExternal);
+    when(tasks.findView(OWNER_ID, BLOCKED_TASK_ID)).thenReturn(Optional.of(blockedWithExternal));
+    assertThat(service.postMessage(repeatResume)).isEqualTo(warning);
     verify(tasks, never()).resume(eq(session), eq(BLOCKED_TASK_ID), eq(OP_TWO), anyLong());
+    verify(conversations, times(3)).appendMessage(any());
   }
 
   @Test
@@ -393,16 +404,16 @@ class ConversationMessageRoutingTest {
     when(executionHistory.executionItems(OWNER_ID, RUNNING_TASK_ID, null))
         .thenReturn(new ExecutionItemPage(List.of(), null));
 
-    MessageAcceptedView explicitResume =
-        service.postMessage(
-            PostMessageCommand.builder()
-                .conversationId(CONVERSATION_ID)
-                .operationId(OP_ONE)
-                .content(null)
-                .action(ConversationMessageAction.RESUME)
-                .targetTaskId(RUNNING_TASK_ID)
-                .expectedGoalRevision(1L)
-                .build());
+    PostMessageCommand resume =
+        PostMessageCommand.builder()
+            .conversationId(CONVERSATION_ID)
+            .operationId(OP_ONE)
+            .content(null)
+            .action(ConversationMessageAction.RESUME)
+            .targetTaskId(RUNNING_TASK_ID)
+            .expectedGoalRevision(1L)
+            .build();
+    MessageAcceptedView explicitResume = service.postMessage(resume);
     assertThat(explicitResume.resolution()).isEqualTo(PostMessageResolution.REPLIED.getCode());
     assertThat(explicitResume.userMessage().content()).isEqualTo("继续执行");
     assertThat(explicitResume.assistantMessage().kind())
@@ -410,6 +421,9 @@ class ConversationMessageRoutingTest {
     assertThat(explicitResume.assistantMessage().content()).contains("无需重复恢复");
     assertThat(explicitResume.task()).isEqualTo(running);
     verifyNoInteractions(tasks, sandboxes, materials);
+    when(tasks.findView(OWNER_ID, RUNNING_TASK_ID)).thenReturn(Optional.of(running));
+    assertThat(service.postMessage(resume)).isEqualTo(explicitResume);
+    verify(conversations, times(2)).appendMessage(any());
   }
 
   @Test
@@ -427,20 +441,23 @@ class ConversationMessageRoutingTest {
     when(tasks.steer(session, RUNNING_TASK_ID, OP_ONE, 1L, "加上回滚方案", List.of()))
         .thenReturn(steeredV2);
 
-    MessageAcceptedView explicitSteer =
-        service.postMessage(
-            PostMessageCommand.builder()
-                .conversationId(CONVERSATION_ID)
-                .operationId(OP_ONE)
-                .content("加上回滚方案")
-                .action(ConversationMessageAction.STEER)
-                .targetTaskId(RUNNING_TASK_ID)
-                .expectedGoalRevision(1L)
-                .build());
+    PostMessageCommand steer =
+        PostMessageCommand.builder()
+            .conversationId(CONVERSATION_ID)
+            .operationId(OP_ONE)
+            .content("加上回滚方案")
+            .action(ConversationMessageAction.STEER)
+            .targetTaskId(RUNNING_TASK_ID)
+            .expectedGoalRevision(1L)
+            .build();
+    MessageAcceptedView explicitSteer = service.postMessage(steer);
     assertThat(explicitSteer.resolution()).isEqualTo(PostMessageResolution.TASK_STEERED.getCode());
     assertThat(explicitSteer.assistantMessage()).isNull();
     assertThat(explicitSteer.task().goalRevision()).isEqualTo(2L);
     assertThat(explicitSteer.userMessage().linkedTaskId()).isEqualTo(RUNNING_TASK_ID);
+    when(tasks.findView(OWNER_ID, RUNNING_TASK_ID)).thenReturn(Optional.of(steeredV2));
+    assertThat(service.postMessage(steer)).isEqualTo(explicitSteer);
+    verify(tasks).steer(session, RUNNING_TASK_ID, OP_ONE, 1L, "加上回滚方案", List.of());
     verify(tasks, never()).enqueue(any());
   }
 
@@ -585,6 +602,27 @@ class ConversationMessageRoutingTest {
     assertThat(createdReplay.userMessage().id()).isEqualTo(createdFirst.userMessage().id());
     verify(tasks, times(1)).enqueue(any());
     verify(sandboxes, times(1)).validate(eq(OWNER_ID), any());
+
+    // 模拟另一个实例在本次事务外准备期间完成了同一操作。
+    StoredOperation winner = storedOperations.get(OP_TWO);
+    when(conversations.findMessageByOperationWithFingerprint(
+            OWNER_ID, CONVERSATION_ID, OP_TWO, winner.fingerprint()))
+        .thenReturn(Optional.empty(), Optional.of(winner.message()));
+    clearInvocations(conversations, sandboxes, tasks);
+    assertThat(service.postMessage(createCmd)).isEqualTo(createdReplay);
+    InOrder order = inOrder(conversations, sandboxes);
+    order
+        .verify(conversations)
+        .findMessageByOperationWithFingerprint(
+            OWNER_ID, CONVERSATION_ID, OP_TWO, winner.fingerprint());
+    order.verify(sandboxes).validate(eq(OWNER_ID), any());
+    order.verify(conversations).lockForMessage(OWNER_ID, CONVERSATION_ID);
+    order
+        .verify(conversations)
+        .findMessageByOperationWithFingerprint(
+            OWNER_ID, CONVERSATION_ID, OP_TWO, winner.fingerprint());
+    verify(tasks, never()).enqueue(any());
+    verify(conversations, never()).appendMessage(any());
   }
 
   private void wireConversationStoreMemory() {

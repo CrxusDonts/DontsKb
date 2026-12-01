@@ -121,8 +121,7 @@ public class TaskRunner {
       safeRun(discardStream);
       Exception unwrapped = unwrap(error);
       String code = classifyFailureCode(lease, stopReason, unwrapped);
-      if (TaskBlockerCode.MODEL_EXECUTION_FAILED.getCode().equals(code)
-          || TaskBlockerCode.MODEL_OUTPUT_INCOMPLETE.getCode().equals(code)) {
+      if (TaskBlockerCode.isModelFailure(code)) {
         // 第三方异常消息可能含请求地址或模型响应，仅记录可供关联的标识和异常类型。
         log.warn(
             "Agent 执行异常：taskId={}, runId={}, code={}, causes={}",
@@ -142,7 +141,7 @@ public class TaskRunner {
         }
       }
       try {
-        tasks.finish(lease, fallbackAssessment, code);
+        tasks.finish(lease, fallbackAssessment, preferCommittedBlocker(fallbackAssessment, code));
       } catch (Exception finishError) {
         log.warn("任务收尾提交未完成，等待持久租约恢复：taskId={}", lease.taskId());
       }
@@ -200,14 +199,17 @@ public class TaskRunner {
     if (isInterruptedFailure(error)) {
       return TaskBlockerCode.EXECUTION_STOPPED.getCode();
     }
-    Throwable cause = error;
-    for (int depth = 0; cause != null && depth < 8; depth++, cause = cause.getCause()) {
-      if (cause instanceof IncompleteModelOutputException) {
-        return TaskBlockerCode.MODEL_OUTPUT_INCOMPLETE.getCode();
-      }
-      if (cause.getCause() == cause) {
-        break;
-      }
+    IncompleteModelOutputException incomplete = IncompleteModelOutputException.findIn(error);
+    if (incomplete != null) {
+      return switch (incomplete.getReason()) {
+        case MAX_TOKENS -> TaskBlockerCode.MODEL_OUTPUT_LIMIT.getCode();
+        case MISSING_TERMINAL, TRANSPORT_INTERRUPTED ->
+            TaskBlockerCode.MODEL_STREAM_INTERRUPTED.getCode();
+        case CONTENT_FILTERED, PROVIDER_INCOMPLETE ->
+            TaskBlockerCode.MODEL_EXECUTION_FAILED.getCode();
+        case MALFORMED_FUNCTION_CALL, UNEXPECTED_TOOL_CALL ->
+            TaskBlockerCode.MODEL_OUTPUT_INCOMPLETE.getCode();
+      };
     }
     return TaskBlockerCode.MODEL_EXECUTION_FAILED.getCode();
   }
@@ -221,12 +223,25 @@ public class TaskRunner {
       return TaskBlockerCode.EXTERNAL_OUTCOME_UNKNOWN.getCode();
     }
     if (result instanceof EngineRunResult.Failed failed) {
-      return failed.blockerCode();
+      return preferCommittedBlocker(assessment, failed.blockerCode());
     }
     if (assessment != null && assessment.isAwaitingDecision()) {
       return TaskBlockerCode.APPROVAL_REQUIRED.getCode();
     }
     return null;
+  }
+
+  private static String preferCommittedBlocker(DeliveryAssessment assessment, String code) {
+    if (assessment == null || !TaskBlockerCode.isModelFailure(code)) {
+      return code;
+    }
+    if (assessment.isAwaitingDecision()) {
+      return TaskBlockerCode.APPROVAL_REQUIRED.getCode();
+    }
+    if (TaskBlockerCode.EXTERNAL_OUTCOME_UNKNOWN.getCode().equals(assessment.blockerCode())) {
+      return assessment.blockerCode();
+    }
+    return code;
   }
 
   private static Exception unwrap(Exception error) {

@@ -15,6 +15,7 @@ import com.donts.backend.agent.application.task.dto.StreamMessagePage;
 import com.donts.backend.agent.application.task.dto.TaskView;
 import com.donts.backend.agent.interfaces.http.conversation.dto.CreateConversationRequest;
 import com.donts.backend.agent.interfaces.http.conversation.dto.PostMessageRequest;
+import com.donts.backend.agent.interfaces.http.conversation.dto.RenameConversationRequest;
 import com.donts.backend.agent.interfaces.http.conversation.dto.TaskActionRequest;
 import com.donts.backend.common.dto.ApiResponse;
 import java.util.List;
@@ -59,6 +60,14 @@ public class AgentController {
   public ApiResponse<List<ConversationView>> list() {
     List<ConversationView> conversations = agent.conversations();
     return ApiResponse.success(conversations);
+  }
+
+  /** 更新本人会话标题并返回最新会话视图。 */
+  @PutMapping("/conversations/{id}/title")
+  public ApiResponse<ConversationView> rename(
+      @PathVariable String id, @RequestBody RenameConversationRequest request) {
+    ConversationView conversation = agent.renameConversation(id, request.title());
+    return ApiResponse.success(conversation);
   }
 
   /**

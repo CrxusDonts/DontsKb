@@ -274,10 +274,10 @@ class NativeEditorFlowTest {
             asset(ids.get(2), "work.html", "text/html", 5),
             asset(ids.get(3), "diagram.drawio", "text/plain", 10),
             asset(ids.get(4), "preview.png", "image/png", 11));
-    when(api.listOwned("alice", ids)).thenReturn(metadata);
+    when(api.requireOwned("alice", ids)).thenReturn(byId(metadata));
     assertThat(new DocumentAssetValidator(provider).validateOwned("alice", content))
         .isEqualTo(metadata);
-    verify(api).listOwned("alice", ids);
+    verify(api).requireOwned("alice", ids);
   }
 
   @Test
@@ -299,7 +299,7 @@ class NativeEditorFlowTest {
             asset(ids.get(3), "diagram.drawio", "text/plain", 10),
             asset(ids.get(4), "preview.png", "image/png", 11));
     DocumentAssetValidator validator = new DocumentAssetValidator(provider);
-    when(api.listOwned("alice", ids)).thenReturn(List.of());
+    when(api.requireOwned("alice", ids)).thenThrow(new BusinessException(ErrorCode.NOT_FOUND));
     assertCode(ErrorCode.NOT_FOUND, () -> validator.validateOwned("alice", content));
     // 声明元数据分别变更，防止只校验其中一个字段仍使整例通过。
     for (int index = 0; index < 3; index++) {
@@ -318,7 +318,7 @@ class NativeEditorFlowTest {
       for (AssetView replacement : replacements) {
         List<AssetView> wrong = new ArrayList<>(correct);
         wrong.set(index, replacement);
-        when(api.listOwned("alice", ids)).thenReturn(wrong);
+        doReturn(byId(wrong)).when(api).requireOwned("alice", ids);
         assertError(() -> validator.validateOwned("alice", content));
       }
     }
@@ -332,7 +332,7 @@ class NativeEditorFlowTest {
               original.fileName(),
               index == 3 ? "image/png" : "image/jpeg",
               original.size()));
-      when(api.listOwned("alice", ids)).thenReturn(wrong);
+      doReturn(byId(wrong)).when(api).requireOwned("alice", ids);
       assertError(() -> validator.validateOwned("alice", content));
     }
     @SuppressWarnings("unchecked")
@@ -365,6 +365,14 @@ class NativeEditorFlowTest {
 
   private DocumentContent body(List<EditorNode> blocks) {
     return new DocumentContent(4, TiptapNodes.node("doc", null, null, blocks, null));
+  }
+
+  private static Map<String, AssetView> byId(List<AssetView> assets) {
+    Map<String, AssetView> result = new LinkedHashMap<>();
+    for (AssetView asset : assets) {
+      result.put(asset.id(), asset);
+    }
+    return result;
   }
 
   private AssetView asset(String id, String filename, String mime, long size) {

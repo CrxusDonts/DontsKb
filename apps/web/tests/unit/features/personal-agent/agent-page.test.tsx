@@ -9,6 +9,7 @@ const { navigate, hook, state, conversationProps } = vi.hoisted(() => ({
   conversationProps: { current: null as Record<string, any> | null },
   state: {
     conversationId: 'url-id',
+    conversation: { id: 'url-id', title: '当前会话' },
     snapshot: {
       conversation: { id: 'url-id', title: '当前会话' },
       tasks: [

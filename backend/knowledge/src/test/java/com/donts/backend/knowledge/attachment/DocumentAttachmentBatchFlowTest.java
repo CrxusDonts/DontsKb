@@ -6,8 +6,8 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import com.donts.backend.asset.api.AssetApi;
-import com.donts.backend.asset.api.AssetApi.AssetView;
 import com.donts.backend.common.error.BusinessException;
+import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.knowledge.application.attachment.DocumentAttachmentService;
 import com.donts.backend.knowledge.application.document.DocumentService;
 import com.donts.backend.knowledge.domain.attachment.model.DocumentAttachment;
@@ -23,17 +23,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 class DocumentAttachmentBatchFlowTest {
-  private static AssetView asset(String id) {
-    return AssetView.builder()
-        .id(id)
-        .fileName("file.txt")
-        .contentType("text/plain")
-        .size(1)
-        .sha256("0".repeat(64))
-        .createdAt(Instant.EPOCH)
-        .build();
-  }
-
   @Test
   void validatesWholeResourceUnionOnceAndPreservesManualOrderWithoutBodyWrites() {
     DocumentService documents = mock(DocumentService.class);
@@ -42,8 +31,6 @@ class DocumentAttachmentBatchFlowTest {
     when(repository.lockOwner("owner")).thenReturn(true);
     String first = UUID.randomUUID().toString();
     String second = UUID.randomUUID().toString();
-    when(assets.listOwned("owner", List.of(first, second)))
-        .thenReturn(List.of(asset(first), asset(second)));
     DocumentAttachmentService service =
         new DocumentAttachmentService(
             documents, assets, repository, Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
@@ -58,7 +45,7 @@ class DocumentAttachmentBatchFlowTest {
         .containsExactly(first, second, first);
     assertThat(links.getAllValues().get(1).createdAt())
         .isAfter(links.getAllValues().getFirst().createdAt());
-    verify(assets).listOwned("owner", List.of(first, second));
+    verify(assets).requireOwned("owner", List.of(first, second));
     verify(assets, never()).get(anyString(), anyString());
     verify(documents, never()).save(anyString(), anyString(), anyLong(), anyString(), any());
   }
@@ -71,7 +58,8 @@ class DocumentAttachmentBatchFlowTest {
     when(repository.lockOwner("owner")).thenReturn(true);
     String first = UUID.randomUUID().toString();
     String second = UUID.randomUUID().toString();
-    when(assets.listOwned(anyString(), anyList())).thenReturn(List.of(asset(first)));
+    when(assets.requireOwned(anyString(), anyList()))
+        .thenThrow(new BusinessException(ErrorCode.NOT_FOUND));
     DocumentAttachmentService service =
         new DocumentAttachmentService(documents, assets, repository, Clock.systemUTC());
     assertThatThrownBy(

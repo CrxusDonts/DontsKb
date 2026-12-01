@@ -7,8 +7,9 @@ import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.knowledge.api.KnowledgeApi;
-import com.donts.backend.knowledge.api.KnowledgeApi.ExportDocument;
 import com.donts.backend.knowledge.api.KnowledgeApi.MarkdownText;
+import com.donts.backend.knowledge.application.exchange.batch.KnowledgeExportService;
+import com.donts.backend.knowledge.application.exchange.dto.ExportDocument;
 import com.donts.backend.knowledge.application.exchange.workspace.planning.ImportPlanner;
 import com.donts.backend.knowledge.domain.content.model.ContentAssetReference;
 import com.donts.backend.knowledge.domain.content.model.DocumentContent;
@@ -46,9 +47,12 @@ public class WorkspaceExporter {
           TaskListItemsExtension.create());
 
   /**
-   * 一致快照与转换的知识公开边界。
+   * 生成交换文件中的可读 Markdown。
    */
   private final KnowledgeApi knowledge;
+
+  /** 在同一数据库快照中读取活动页面与关联。 */
+  private final KnowledgeExportService exports;
 
   /**
    * 按实际账号读取不可变资源，不接受对象键或远程地址。
@@ -56,7 +60,7 @@ public class WorkspaceExporter {
   private final AssetApi assets;
 
   public byte[] export(String owner, List<String> ids, boolean descendants) {
-    List<ExportDocument> documents = knowledge.readExportSnapshot(owner, ids, descendants);
+    List<ExportDocument> documents = exports.read(owner, ids, descendants);
     if (documents.isEmpty() || documents.size() > 100) {
       throw ExchangeLimits.tooLarge();
     }
@@ -73,15 +77,8 @@ public class WorkspaceExporter {
     if (resourceIds.size() > 100) {
       throw ExchangeLimits.tooLarge();
     }
-    List<AssetView> metadata =
-        resourceIds.isEmpty() ? List.of() : assets.listOwned(owner, new ArrayList<>(resourceIds));
-    Map<String, AssetView> byId = new HashMap<>();
-    for (AssetView value : metadata) {
-      byId.put(value.id(), value);
-    }
-    if (!byId.keySet().equals(resourceIds)) {
-      throw new BusinessException(ErrorCode.NOT_FOUND);
-    }
+    Map<String, AssetView> byId =
+        resourceIds.isEmpty() ? Map.of() : assets.requireOwned(owner, List.copyOf(resourceIds));
     Map<String, byte[]> entries = new LinkedHashMap<>();
     Map<String, String> resourcePaths = new HashMap<>();
     List<ArchiveManifest.Resource> resources = new ArrayList<>();

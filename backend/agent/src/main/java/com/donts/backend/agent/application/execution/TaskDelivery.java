@@ -192,10 +192,10 @@ public class TaskDelivery {
     RequirementBundle bundle = collectRequirementsAndEvidence(input, facts, null, List.of());
     List<DeliveryItem> items = evaluateAll(bundle.requirements(), bundle.evidence());
 
-    // 1. 若存在待审批或结果未知的正式提案，不再要求模型重试，直接交由最终裁决处理。
-    boolean hasPendingApproval = items.stream().anyMatch(DeliveryItem::isPendingApproval);
-    if (hasPendingApproval) {
-      return new DeliveryAssessment(DeliveryVerdict.AWAITING_DECISION, items, null, null, null);
+    // 1. 已派发且结果未知的操作与待确认提案先行收口，禁止向模型继续发起补做。
+    DeliveryAssessment committed = committedStop(facts, items);
+    if (committed != null) {
+      return committed;
     }
     // 2. 联网研究仍在进行中时提示模型先查询结果，避免过早宣告完成。
     if (facts.researchJob().isPresent()
@@ -256,9 +256,7 @@ public class TaskDelivery {
 
     // 仅将实质性交付（工作区正式产物、已落地文档/摘录/外部动作回执）计为“部分已交付”，
     // 防止模型在后续阻塞或遗留未决作品时仅凭说明性文字误判为 PARTIAL_DELIVERED。
-    boolean hasDelivered =
-        items.stream()
-            .anyMatch(item -> item.isDelivered() && item.kindEnum() != DeliveryKind.ANSWER);
+    boolean hasDelivered = hasSubstantiveDelivery(items);
 
     // 2. 分支一：明确等待用户审批或澄清回复。
     if (engineResult instanceof EngineRunResult.PausedForDecision) {
@@ -270,10 +268,36 @@ public class TaskDelivery {
     }
     // 4. 分支三：后续执行失败；若有已交付产物或回执则进入 PARTIAL_DELIVERED，绝不抹除已完成成果。
     if (engineResult instanceof EngineRunResult.Failed failed) {
-      return failedAssessment(failed, items, candidateAnswer, hasDelivered);
+      DeliveryAssessment committed =
+          TaskBlockerCode.isModelFailure(failed.blockerCode()) ? committedStop(facts, items) : null;
+      return committed != null
+          ? committed
+          : failedAssessment(failed, items, candidateAnswer, hasDelivered);
     }
     // 5. 分支四：执行循环正常结束，按全部权威交付项与挂起约束做最终裁决。
     return completedAssessment(facts, items, candidateAnswer, hasDelivered);
+  }
+
+  private static DeliveryAssessment committedStop(
+      AuthoritativeFacts facts, List<DeliveryItem> items) {
+    boolean researchUnknown =
+        facts.researchJob().filter(job -> job.state() == TavilyResearchState.UNKNOWN).isPresent();
+    if (researchUnknown
+        || items.stream().anyMatch(item -> item.statusEnum() == DeliveryStatus.UNKNOWN)) {
+      return unknownAssessment(items, hasSubstantiveDelivery(items));
+    }
+    boolean pending =
+        facts.proposals().stream()
+            .anyMatch(proposal -> ProposalStatus.PENDING.getCode().equals(proposal.status()));
+    if (pending || items.stream().anyMatch(DeliveryItem::isPendingApproval)) {
+      return new DeliveryAssessment(DeliveryVerdict.AWAITING_DECISION, items, null, null, null);
+    }
+    return null;
+  }
+
+  private static boolean hasSubstantiveDelivery(List<DeliveryItem> items) {
+    return items.stream()
+        .anyMatch(item -> item.isDelivered() && item.kindEnum() != DeliveryKind.ANSWER);
   }
 
   private static DeliveryAssessment unknownAssessment(
@@ -309,11 +333,9 @@ public class TaskDelivery {
       List<DeliveryItem> items,
       String candidateAnswer,
       boolean hasDelivered) {
-    if (items.stream().anyMatch(DeliveryItem::isPendingApproval)) {
-      return new DeliveryAssessment(DeliveryVerdict.AWAITING_DECISION, items, null, null, null);
-    }
-    if (items.stream().anyMatch(i -> i.statusEnum() == DeliveryStatus.UNKNOWN)) {
-      return unknownAssessment(items, hasDelivered);
+    DeliveryAssessment committed = committedStop(facts, items);
+    if (committed != null) {
+      return committed;
     }
     String trailingBlocker = detectTrailingBlocker(facts, items);
     boolean allRequiredDelivered =
@@ -338,11 +360,7 @@ public class TaskDelivery {
   private AuthoritativeFacts loadFacts(RunLease lease) {
     List<ProposalSummary> goalProposals =
         approvals.listForTask(lease.ownerId(), lease.taskId()).stream()
-            .filter(
-                p ->
-                    p.goalRevision() == lease.goalRevision()
-                        && !ProposalKind.USER_INPUT.getCode().equals(p.kind())
-                        && !ProposalKind.MCP_ACCESS.getCode().equals(p.kind()))
+            .filter(p -> p.goalRevision() == lease.goalRevision())
             .toList();
     List<WorkspaceOutputView> outputs =
         workspaceOutputs.list(lease.ownerId(), lease.taskId(), lease.goalRevision());
@@ -489,7 +507,9 @@ public class TaskDelivery {
     for (ProposalSummary proposal : proposals) {
       ProposalKind kind = ProposalKind.fromCode(proposal.kind());
       ProposalStatus status = ProposalStatus.fromCode(proposal.status());
-      if (status == ProposalStatus.CANCELLED
+      if (kind == ProposalKind.USER_INPUT
+          || kind == ProposalKind.MCP_ACCESS
+          || status == ProposalStatus.CANCELLED
           || status == ProposalStatus.REJECTED
           || status == ProposalStatus.EXPIRED
           || status == ProposalStatus.CONFLICTED) {
@@ -805,7 +825,7 @@ public class TaskDelivery {
   /**
    * 评估阶段从持久化存储聚合的当前目标修订权威事实集合。
    *
-   * @param proposals 本目标修订下的非交互审批提案列表
+   * @param proposals 本目标修订下的审批及交互提案列表
    * @param outputs 本目标修订下已记录的工作区产物列表
    * @param candidates 本目标修订下的文档候选列表
    * @param artifacts 本目标修订下的受控作品列表

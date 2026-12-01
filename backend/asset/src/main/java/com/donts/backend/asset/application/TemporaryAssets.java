@@ -217,15 +217,7 @@ public class TemporaryAssets implements AssetMaintenanceApi {
     if (bytes.length != a.size() || !Asset.sha256(bytes).equals(a.sha256())) {
       throw new BusinessException(ErrorCode.INTERNAL_ERROR);
     }
-    AssetApi.AssetView metadata =
-        AssetApi.AssetView.builder()
-            .id(a.id())
-            .fileName(a.fileName())
-            .contentType(a.contentType())
-            .size(a.size())
-            .sha256(a.sha256())
-            .createdAt(a.createdAt())
-            .build();
+    AssetApi.AssetView metadata = AssetViews.from(a);
     return new AssetApi.AssetDownload(metadata, bytes);
   }
 

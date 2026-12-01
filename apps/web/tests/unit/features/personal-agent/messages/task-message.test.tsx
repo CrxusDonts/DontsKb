@@ -126,7 +126,7 @@ it('keeps processing details collapsed until explicitly opened', () => {
   expect(trigger).toHaveAttribute('aria-expanded', 'true');
   view.rerender(<TaskMessage {...props} />);
   expect(
-    screen.getByText('已思考 1 分 3 秒 · 检索了 2 篇知识库 · 2 步', {
+    screen.getByText('处理完成 · 1 分 3 秒', {
       selector: '[data-slot="chain-of-thought-trigger"] span',
     }),
   ).toBeVisible();
@@ -259,6 +259,7 @@ it('keeps thinking available inside collapsed processing details', () => {
   const outerTrigger = screen.getByText('正在回复', { selector: '[data-slot="chain-of-thought-trigger"] span' });
   expect(outerTrigger.closest('[data-slot="chain-of-thought-trigger"]')).toHaveAttribute('aria-expanded', 'false');
   fireEvent.click(outerTrigger);
+  fireEvent.click(screen.getByRole('button', { name: '查看完整记录' }));
   const thinkingTrigger = screen.getByText('思考过程').closest('[data-slot="reasoning-trigger"]')!;
   expect(thinkingTrigger).toHaveAttribute('aria-expanded', 'false');
   fireEvent.click(thinkingTrigger);
@@ -306,7 +307,7 @@ it.each([
   expect(screen.getByText(label, { exact: true })).toBeVisible();
 });
 
-it('shows thinking deltas immediately instead of still claiming it is waiting for the model', () => {
+it('streams thinking deltas in the independent record', () => {
   const active: PersonalTask = {
     ...task,
     status: 'running',
@@ -329,11 +330,9 @@ it('shows thinking deltas immediately instead of still claiming it is waiting fo
     payload: { text: '第一段正在到达。' },
   };
   view.rerender(<TaskMessage {...props} task={{ ...active, activityEvents: [first] }} />);
-  // Streaming thinking renders an immediate faded preview clickable to expand full reasoning
-  const fadedPreview = document.querySelector('[data-slot="thinking-preview"]') as HTMLButtonElement;
-  expect(fadedPreview).toBeInTheDocument();
-  expect(fadedPreview).toHaveTextContent('第一段正在到达。');
-  fireEvent.click(fadedPreview);
+  expect(screen.queryByText('正在思考…')).toBeNull();
+  fireEvent.click(screen.getByText('思考中'));
+  fireEvent.click(screen.getByRole('button', { name: '查看完整记录' }));
   expect(screen.getByText('正在思考…')).toHaveClass('kb-text-shimmer');
   expect(screen.getByText('第一段正在到达。')).toBeVisible();
   expect(screen.queryByText('等待模型响应…')).not.toBeInTheDocument();
@@ -359,6 +358,26 @@ it('breaks long Chinese paragraphs at sentence boundaries while preserving inlin
   expect(screen.getByLabelText('Agent 回答').textContent?.replaceAll('\n', '')).toBe(answer.replaceAll('`', ''));
   fireEvent.click(screen.getByRole('button', { name: '复制回答' }));
   await waitFor(() => expect(writeText).toHaveBeenCalledWith(answer));
+});
+
+it('keeps interrupted text in the process history until the task supplies an answer', () => {
+  const interrupted = { ...task };
+  delete interrupted.answer;
+  render(
+    <TaskMessage
+      {...props}
+      task={{
+        ...interrupted,
+        status: 'blocked',
+        blocker: 'model_stream_interrupted',
+        currentMessageId: 'partial',
+        currentText: '未完成的一句',
+      }}
+    />,
+  );
+  expect(screen.getByText('未完成的一句')).toBeVisible();
+  expect(screen.queryByLabelText('Agent 回答')).toBeNull();
+  expect(screen.queryByRole('button', { name: '复制回答' })).toBeNull();
 });
 
 it('keeps current response separate from earlier execution commentary', () => {

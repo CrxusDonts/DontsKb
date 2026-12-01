@@ -3,6 +3,7 @@ package com.donts.backend.agent.infrastructure.engine.research;
 import com.donts.backend.agent.application.execution.tool.ToolSchemas;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
@@ -27,12 +28,12 @@ public class KnowledgeTools {
   /**
    * 本人知识搜索工具名。
    */
-  public static final String SEARCH = "search_knowledge";
+  public static final String SEARCH = AgentToolNames.SEARCH_KNOWLEDGE;
 
   /**
    * 冻结文章读取工具名。
    */
-  public static final String READ = "read_document";
+  public static final String READ = AgentToolNames.READ_DOCUMENT;
 
   /**
    * 知识搜索查询词字段名。

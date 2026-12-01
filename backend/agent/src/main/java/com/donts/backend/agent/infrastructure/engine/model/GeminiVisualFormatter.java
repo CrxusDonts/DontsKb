@@ -1,18 +1,57 @@
 package com.donts.backend.agent.infrastructure.engine.model;
 
 import com.google.genai.types.Content;
+import com.google.genai.types.GenerateContentResponse;
 import io.agentscope.core.message.ContentBlock;
 import io.agentscope.core.message.ImageBlock;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.message.TextBlock;
 import io.agentscope.core.message.ToolResultBlock;
+import io.agentscope.core.model.ChatResponse;
 import io.agentscope.extensions.model.gemini.formatter.GeminiChatFormatter;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 
 /** Gemini 工具结果保留结构化回执，图片作为同轮的原生图片输入发送。 */
+@RequiredArgsConstructor
 final class GeminiVisualFormatter extends GeminiChatFormatter {
+  /** 可选的单次请求观测，配置探测不绑定任务。 */
+  private final ModelRequestObservation observation;
+
+  @Override
+  public ChatResponse parseResponse(GenerateContentResponse response, Instant startTime) {
+    String finish =
+        response
+            .candidates()
+            .filter(candidates -> !candidates.isEmpty())
+            .flatMap(candidates -> candidates.getFirst().finishReason())
+            .map(Object::toString)
+            .orElseGet(() -> promptBlockReason(response));
+    if (observation != null) {
+      observation.acceptGemini(response, finish);
+    }
+    ChatResponse parsed = super.parseResponse(response, startTime);
+    return parsed.getFinishReason() != null || finish == null
+        ? parsed
+        : new ChatResponse(
+            parsed.getId(), parsed.getContent(), parsed.getUsage(), parsed.getMetadata(), finish);
+  }
+
+  private static String promptBlockReason(GenerateContentResponse response) {
+    return response
+        .promptFeedback()
+        .flatMap(feedback -> feedback.blockReason())
+        .map(Object::toString)
+        .filter(
+            reason ->
+                !"BLOCKED_REASON_UNSPECIFIED".equals(reason)
+                    && !"BLOCK_REASON_UNSPECIFIED".equals(reason))
+        .orElse(null);
+  }
+
   @Override
   protected List<Content> doFormat(List<Msg> messages) {
     List<Msg> projected = new ArrayList<>(messages.size());

@@ -13,8 +13,8 @@ import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
 import com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.ExecutionLimits;
-import com.donts.backend.agent.infrastructure.engine.AgentToolCatalog;
 import com.donts.backend.agent.infrastructure.engine.HarnessFactory;
 import com.donts.backend.agent.infrastructure.engine.TaskExecutionMiddleware;
 import io.agentscope.core.agent.RuntimeContext;
@@ -58,7 +58,7 @@ class McpActionHarnessTest {
     Set<String> names = new HashSet<>(baseSnapshot.toolNames());
     names.addAll(Set.of("list_connection_actions", "prepare_connection_action"));
     Set<String> asks = new HashSet<>(names);
-    asks.retainAll(AgentToolCatalog.WRITES);
+    asks.retainAll(AgentToolNames.WRITES);
     CapabilitySnapshot snapshot =
         baseSnapshot.toBuilder()
             .toolNames(names)

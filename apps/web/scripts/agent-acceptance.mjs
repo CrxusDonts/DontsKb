@@ -338,10 +338,12 @@ try {
   const execution = research.getByRole('group', { name: '执行步骤' });
   const processTrigger = execution.locator('[data-slot="chain-of-thought-trigger"]');
   await expect(processTrigger).toHaveAttribute('aria-expanded', 'false');
-  await expect(processTrigger).toContainText('3 个来源');
+  await expect(processTrigger).toContainText('处理完成');
   await processTrigger.click();
   await expect(processTrigger).toHaveAttribute('aria-expanded', 'true');
   await expect(execution.locator('[data-slot="chain-of-thought-content"]')).toBeVisible();
+  const sourceList = research.getByRole('button', { name: /3 份参考来源/ });
+  if ((await sourceList.getAttribute('aria-expanded')) !== 'true') await sourceList.click();
   await research
     .getByRole('region', { name: '来源', exact: true })
     .getByRole('button', { name: /Agent研究验收 长文/ })
@@ -441,7 +443,8 @@ try {
   const wasOpen = (await completedTrigger.getAttribute('aria-expanded')) === 'true';
   if (!wasOpen) await completedTrigger.click();
   await expect(completedTrigger).toHaveAttribute('aria-expanded', 'true');
-  await expect(completedTrigger).toContainText(`${completedUsage.toolAttempts} 步`);
+  await expect(completedTrigger).not.toContainText('步');
+  await expect(completedSteps.getByRole('list', { name: '操作摘要' })).toBeVisible();
   await page.screenshot({ path: join(screenshots, 'execution-attempts-mobile.png') });
   if (!wasOpen) await completedTrigger.click();
   await completedEdit.getByRole('button', { name: '执行详情', exact: true }).click();
@@ -451,7 +454,9 @@ try {
   checks.push(
     'history approval hint locates pending proposal, full comparison, offline unknown approval persisted and original operation retried to receipt',
   );
-  checks.push('execution steps display real attempts while a resumed native ASK is charged only once');
+  checks.push(
+    'the work summary stays separate from current-round attempts and the deduplicated ASK charge in task details',
+  );
 
   await send('将审批原文改为审批新文。EDIT_DOCUMENT:' + conflictDocument);
   await state(rows(page).last(), 'waiting_confirmation');

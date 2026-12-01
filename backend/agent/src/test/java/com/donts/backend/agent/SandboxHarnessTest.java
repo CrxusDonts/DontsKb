@@ -9,6 +9,7 @@ import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.engine.*;
 import com.donts.backend.agent.infrastructure.sandbox.FencedSandbox;
 import io.agentscope.core.message.*;
@@ -29,7 +30,7 @@ class SandboxHarnessTest {
   private static Toolkit preSandboxToolkit(CapabilitySnapshot snapshot) {
     var toolkit = new Toolkit();
     Set<String> preNames = new HashSet<>(snapshot.toolNames());
-    preNames.removeAll(AgentToolCatalog.SANDBOX_FILESYSTEM_NAMES);
+    preNames.removeAll(AgentToolNames.SANDBOX_FILESYSTEM_NAMES);
     for (String name : preNames) {
       var definition =
           ToolBase.builder()

@@ -376,7 +376,6 @@ export const TaskMessage = memo(function TaskMessage({
 }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [sourcesOpen, setSourcesOpen] = useState(false);
-  const [progressExpanded, setProgressExpanded] = useState(false);
   const sourcesPanelId = useId();
   const [editing, setEditing] = useState(false);
   const editTrigger = useRef<HTMLButtonElement>(null);
@@ -400,13 +399,18 @@ export const TaskMessage = memo(function TaskMessage({
   const active = task.status === 'running' || task.status === 'stopping';
   const hasSegmentedMessages = task.messageHistory !== undefined || task.closedMessages !== undefined;
   const text =
-    task.answer ??
-    (task.currentMessageId ? (task.currentText ?? '') : hasSegmentedMessages ? '' : (task.currentText ?? ''));
+    task.answer ?? (active && (task.currentMessageId || !hasSegmentedMessages) ? (task.currentText ?? '') : '');
   const interimMessages = useMemo(() => {
-    if (text || progressExpanded) return [];
+    if (text) return [];
     const merged = mergeMessages(task.messageHistory?.items ?? [], task.closedMessages ?? []);
+    const hasUnclosedText = task.currentMessageId
+      ? !merged.some(item => item.id === task.currentMessageId)
+      : merged.length === 0;
+    if (!active && task.currentText && hasUnclosedText) {
+      merged.push({ id: task.currentMessageId ?? task.id, text: task.currentText });
+    }
     return merged.filter(item => item.text.trim().length > 0);
-  }, [text, progressExpanded, task.messageHistory?.items, task.closedMessages]);
+  }, [text, active, task.id, task.currentText, task.currentMessageId, task.messageHistory?.items, task.closedMessages]);
   const { content, numbers, ordered } = useMemo(() => {
     const nextNumbers = new Map<string, number>();
     const materialIds = new Set(task.materials.map(m => m.id));
@@ -620,7 +624,6 @@ export const TaskMessage = memo(function TaskMessage({
         scope={approvalScope}
         sources={task.workflow ? sources : undefined}
         onOpenWorkspaceFile={onOpenWorkspaceFile}
-        onExpandedChange={setProgressExpanded}
       />
       <div className="group min-w-0">
         {interimMessages.length > 0 && (

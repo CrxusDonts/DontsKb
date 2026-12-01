@@ -2944,6 +2944,65 @@ class AgentPersistenceAcceptanceIT {
   }
 
   @Test
+  void manualConversationTitleSurvivesBothFirstActivityPathsAndRemainsOwnerScoped() {
+    String messageConversation = conversation();
+    String taskConversation = conversation();
+    var renamed = conversations.renameConversation(owner, messageConversation, "新对话");
+    assertThat(renamed.sequence()).isZero();
+    assertThat(renamed.title()).isEqualTo("新对话");
+    assertThat(conversations.renameConversation(owner, messageConversation, "新对话"))
+        .isEqualTo(renamed);
+    conversations.renameConversation(owner, taskConversation, "手动标题");
+
+    var message =
+        ConversationMessageCommand.builder()
+            .conversationId(messageConversation)
+            .ownerId(owner)
+            .operationId(UUID.randomUUID().toString())
+            .role(ConversationMessageRole.USER)
+            .kind(ConversationMessageKind.USER_INPUT)
+            .content("这条消息不会改变已经手动设定的名称")
+            .action(ConversationMessageAction.STATUS_QUERY)
+            .build();
+    conversations.appendMessage(message);
+    var firstTask = submit(taskConversation, UUID.randomUUID().toString(), "这项任务也不会改变手动标题");
+
+    assertThat(conversations.snapshot(owner, messageConversation).conversation().title())
+        .isEqualTo("新对话");
+    assertThat(conversations.snapshot(owner, taskConversation).conversation().title())
+        .isEqualTo("手动标题");
+    assertThatThrownBy(
+            () -> conversations.renameConversation("another-owner", messageConversation, "越权"))
+        .isInstanceOfSatisfying(
+            BusinessException.class,
+            error -> assertThat(error.getCode()).isEqualTo(ErrorCode.NOT_FOUND));
+
+    assertThat(conversations.renameConversation(owner, messageConversation, "已有消息的对话").title())
+        .isEqualTo("已有消息的对话");
+    String automaticConversation = conversation();
+    var automaticTask = submit(automaticConversation, UUID.randomUUID().toString(), "首条任务自动标题");
+    assertThat(conversations.snapshot(owner, automaticConversation).conversation().title())
+        .isEqualTo("首条任务自动标题");
+    tasks.cancel(owner, firstTask.id());
+    tasks.cancel(owner, automaticTask.id());
+  }
+
+  @Test
+  void concurrentFirstTaskAndRenameAlwaysKeepTheManualTitle() throws Exception {
+    String id = conversation();
+    var start = new CompletableFuture<Void>();
+    var enqueue =
+        start.thenApplyAsync(ignored -> submit(id, UUID.randomUUID().toString(), "并发提交的首条任务"));
+    var rename =
+        start.thenApplyAsync(ignored -> conversations.renameConversation(owner, id, "并发手动标题"));
+    start.complete(null);
+    var task = enqueue.get(10, TimeUnit.SECONDS);
+    assertThat(rename.get(10, TimeUnit.SECONDS).title()).isEqualTo("并发手动标题");
+    assertThat(conversations.snapshot(owner, id).conversation().title()).isEqualTo("并发手动标题");
+    tasks.cancel(owner, task.id());
+  }
+
+  @Test
   void standaloneConversationMessagesAndTaskEventsShareMonotonicSequenceInSnapshot() {
     String c = conversation();
     var userAsk =

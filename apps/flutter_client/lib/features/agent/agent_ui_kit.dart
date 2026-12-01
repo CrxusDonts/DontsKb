@@ -348,6 +348,8 @@ String? agentKnownBlockerLabel(Object? code) {
     'research_check_failed' => '调研引用校验未通过',
     'document_candidate_pending' => '文章草稿候选待审阅',
     'model_output_incomplete' => '模型输出不完整，处理已暂停',
+    'model_stream_interrupted' => '模型连接在回复完成前中断。已完成的工作已保留。',
+    'model_output_limit' => '模型已达到单次输出上限。你可以继续任务，也可以直接发送新问题。',
     'model_execution_failed' => '模型未能完成回答',
     'agent_vision_required' => '此产物需要支持图片输入的模型，请切换模型后重新发送',
     'completion_check_failed' => '仍有必选交付项未完成',

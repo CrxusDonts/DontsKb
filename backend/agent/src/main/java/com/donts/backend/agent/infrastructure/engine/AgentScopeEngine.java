@@ -1,9 +1,11 @@
 package com.donts.backend.agent.infrastructure.engine;
 
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
+import com.donts.backend.agent.application.capability.TaskToolCatalog;
 import com.donts.backend.agent.application.content.DocumentCandidates;
 import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
+import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException;
 import com.donts.backend.agent.application.execution.dto.ToolFailureCategory;
 import com.donts.backend.agent.application.execution.dto.ToolOutcome;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
@@ -13,10 +15,12 @@ import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.model.TaskModelSelections;
+import com.donts.backend.agent.application.model.dto.ModelExecutionOptions;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.skill.AgentSkills;
 import com.donts.backend.agent.application.skill.dto.FrozenSkill;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
+import com.donts.backend.agent.application.task.dto.ExecutionBudgetRemaining;
 import com.donts.backend.agent.application.task.dto.RunInput;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.AgentEngine;
@@ -27,9 +31,11 @@ import com.donts.backend.agent.application.task.port.TaskStreamStore;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.ConversationExchange;
 import com.donts.backend.agent.domain.task.model.DeliveryAssessment;
+import com.donts.backend.agent.domain.task.model.DeliveryKind;
 import com.donts.backend.agent.domain.task.model.DeliveryRequirement;
 import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
 import com.donts.backend.agent.domain.task.model.OutputRequirement;
+import com.donts.backend.agent.domain.task.model.TaskBlockerCode;
 import com.donts.backend.agent.infrastructure.engine.approval.UserInputTools;
 import com.donts.backend.agent.infrastructure.engine.capture.CaptureTools;
 import com.donts.backend.agent.infrastructure.engine.checkpoint.ApprovalRequiredException;
@@ -69,12 +75,17 @@ import io.agentscope.core.event.RequireUserConfirmEvent;
 import io.agentscope.core.event.TextBlockDeltaEvent;
 import io.agentscope.core.event.ThinkingBlockDeltaEvent;
 import io.agentscope.core.event.ToolCallStartEvent;
+import io.agentscope.core.event.ToolResultEndEvent;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
+import io.agentscope.core.message.ToolResultBlock;
+import io.agentscope.core.message.ToolResultState;
 import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.skill.repository.AgentSkillRepository;
+import io.agentscope.core.state.AgentState;
 import io.agentscope.core.state.AgentStateStore;
 import io.agentscope.core.tool.Toolkit;
+import io.agentscope.core.util.MessageUtils;
 import io.agentscope.harness.agent.HarnessAgent;
 import io.agentscope.harness.agent.sandbox.SandboxContext;
 import java.time.Duration;
@@ -87,6 +98,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -275,131 +287,385 @@ public class AgentScopeEngine implements AgentEngine {
             snapshot.toolNames().contains(ResultReadTool.NAME));
     selected.setModelGate(modelGate);
 
-    // 1. 构造首次输入消息与租约隔离状态存储；断点恢复时跳过历史注入避免重复。
-    ArrayList<Msg> messages = initialInput(runInput, session);
-    AtomicReference<String> answerRef = new AtomicReference<>();
-    AtomicReference<EngineRunResult.PausedForDecision> pausedRef = new AtomicReference<>();
-    AtomicReference<ToolOutcome.AwaitingDecision<?>> bridgedPending = new AtomicReference<>();
-    AtomicReference<ToolOutcome.OutcomeUnknown<?>> bridgedUnknown = new AtomicReference<>();
-    AtomicBoolean external = new AtomicBoolean();
+    List<Msg> messages = initialInput(runInput, session);
     FencedAgentStateStore guarded = executionState(lease, session);
+    TruncationRecovery recovery = new TruncationRecovery(guarded, runInput, messages.getLast());
+    LeaseStream execution = new LeaseStream(runInput, stream, control, session, guarded);
+    SettlementFeedback.Signal feedback = new SettlementFeedback.Signal();
+    RuntimeContext context =
+        RuntimeContext.builder().userId(lease.ownerId()).sessionId(lease.runId()).build();
+    context.put(SettlementFeedback.Signal.class, feedback);
+    context.put(FrozenPreferenceScope.class, FrozenPreferenceScope.from(runInput.history()));
+    if (session != null) {
+      SandboxContext sandboxContext = SandboxContext.builder().externalSandbox(session).build();
+      context.put(SandboxContext.class, sandboxContext);
+    }
 
-    // 2. 仅装配能力快照授权的工具与权限，并把应用层 ToolDispatcher 通过桥接器注册进 Toolkit。
-    try (HarnessAgent harness =
-        harness(selected, runInput, control, guarded, session, bridgedPending, bridgedUnknown)) {
-      RuntimeContext ctx =
-          RuntimeContext.builder().userId(lease.ownerId()).sessionId(lease.runId()).build();
-      SettlementFeedback.Signal settlementFeedback = new SettlementFeedback.Signal();
-      ctx.put(SettlementFeedback.Signal.class, settlementFeedback);
-      ctx.put(FrozenPreferenceScope.class, FrozenPreferenceScope.from(runInput.history()));
-      if (session != null) {
-        SandboxContext sandboxContext = SandboxContext.builder().externalSandbox(session).build();
-        ctx.put(SandboxContext.class, sandboxContext);
+    try (HarnessAgent harness = execution.harness(selected)) {
+      int externalPhases = 0;
+      boolean deliveryRetried = false;
+      while (true) {
+        StreamResult phase = execution.runPhase(harness, messages, context, recovery);
+        if (phase.failure() != null) {
+          IncompleteModelOutputException incomplete =
+              IncompleteModelOutputException.findIn(phase.failure());
+          EngineRunResult stopped =
+              stoppedAfterFailure(incomplete != null, deliveryCheck, phase.stopped());
+          if (stopped != null) {
+            return stopped;
+          }
+          AgentPrompt instruction = recovery.replanInstruction(incomplete, phase.external());
+          if (instruction == null) {
+            throw phase.failure();
+          }
+          recovery.disable();
+          stream.boundary();
+          recovery.closePartialAnswer(streams);
+          feedback.request(instruction.text());
+          messages = List.of();
+          log.info("Agent 输出截断后重新规划：taskId={}, runId={}", lease.taskId(), lease.runId());
+          continue;
+        }
+
+        // 结果未知或需用户决策时，即使同一流还报告了可自动处理的外部请求，也必须先停下。
+        if (phase.stopped() != null) {
+          return phase.stopped();
+        }
+        if (phase.external()) {
+          if (++externalPhases >= 3) {
+            throw new IllegalStateException("Native external resolution did not settle");
+          }
+          continue;
+        }
+
+        if (phase.answer() != null && deliveryCheck != null) {
+          DeliveryAssessment progress = deliveryCheck.get();
+          EngineRunResult committed = stoppedForDeliveryOutcome(progress);
+          if (committed != null) {
+            return committed;
+          }
+          if (progress != null
+              && progress.verdict() == DeliveryVerdict.NEEDS_WORK
+              && !deliveryRetried) {
+            deliveryRetried = true;
+            externalPhases = 0;
+            recovery.disable();
+            streams.retryAnswer(lease);
+            feedback.request(progress.retryInstruction());
+            messages = List.of();
+            continue;
+          }
+        }
+        return new EngineRunResult.Completed(phase.answer(), List.of());
       }
+    }
+  }
+
+  /**
+   * 一次 SDK 订阅结束时的快照。异常流也可能已写入产品提案或记录外部操作结果未知。
+   *
+   * @param answer 本阶段完整候选答复
+   * @param stopped 已观察到的产品挂起或未知结果
+   * @param external 本阶段有可由权威回执接续的工具调用
+   * @param failure SDK 订阅异常，正常结束时为空
+   */
+  private record StreamResult(
+      String answer, EngineRunResult stopped, boolean external, RuntimeException failure) {}
+
+  /** 同一租约下的 SDK 流执行环境。桥接工具的停机信号单向写入，任一阶段观察到后立即交回调用者。 */
+  @RequiredArgsConstructor
+  private final class LeaseStream {
+    /** 当前任务与冻结的能力。 */
+    private final RunInput input;
+
+    /** 保存增量回答及事件边界。 */
+    private final StreamSink stream;
+
+    /** 租约存活与主动取消信号。 */
+    private final RunControl control;
+
+    /** 本次租约可选的沙箱。 */
+    private final DemandSandbox session;
+
+    /** 恢复和写入当前目标版本的检查点。 */
+    private final FencedAgentStateStore guarded;
+
+    /** 桥接工具在并行工作线程中产生的首个待决策操作。 */
+    private final AtomicReference<ToolOutcome.AwaitingDecision<?>> bridgedPending =
+        new AtomicReference<>();
+
+    /** 桥接工具在并行工作线程中产生的首个结果未知操作。 */
+    private final AtomicReference<ToolOutcome.OutcomeUnknown<?>> bridgedUnknown =
+        new AtomicReference<>();
+
+    private HarnessAgent harness(SelectedTaskModel model) {
+      RunLease lease = input.lease();
+      CapabilitySnapshot snapshot = input.capabilities();
+      Set<String> dispatchedNames =
+          toolDispatcher == null ? Set.of() : toolDispatcher.registeredNames();
+      TaskExecutionMiddleware execution =
+          new TaskExecutionMiddleware(
+              budgets,
+              history,
+              lease,
+              input.policy(),
+              snapshot,
+              control::keepRunning,
+              agentBlockingScheduler,
+              personalMemory,
+              dispatchedNames);
+      if (session != null) {
+        execution.onSkillAccessed(session::notifySkillAccessed);
+      }
+      List<AgentSkillRepository> skillRepositories = skillRepositories(lease, snapshot, session);
+      Toolkit toolkit =
+          unifiedToolkit(lease, control, snapshot, session, bridgedPending, bridgedUnknown);
+      if (snapshot.toolNames().contains(AgentToolNames.DELEGATE_TASKS)) {
+        toolkit.registerAgentTool(
+            delegateTasks.tool(lease, snapshot, control, model.forDelegation()));
+      }
+      if (session != null) {
+        return sandboxExecution.harness(
+            model,
+            guarded,
+            toolkit,
+            execution,
+            lease,
+            session,
+            control::keepRunning,
+            snapshot,
+            skillRepositories);
+      }
+      return HarnessFactory.agent(model, guarded, toolkit, execution, skillRepositories, snapshot);
+    }
+
+    private StreamResult runPhase(
+        HarnessAgent harness,
+        List<Msg> messages,
+        RuntimeContext context,
+        TruncationRecovery recovery) {
+      RunLease lease = input.lease();
+      List<Msg> nextInput;
+      try {
+        Map<String, String> systemDecisions = documentCandidates.systemDecisions(lease);
+        nextInput =
+            fence.fenced(
+                lease, () -> approvalResumption.input(lease, guarded, messages, systemDecisions));
+      } catch (ApprovalRequiredException stillPending) {
+        return new StreamResult(
+            null, new EngineRunResult.PausedForDecision(null, null, "等待用户确认挂起提案。"), false, null);
+      }
+      context.put(TrustedAskResumption.class, TrustedAskResumption.from(nextInput));
+      AtomicReference<String> answer = new AtomicReference<>();
+      AtomicReference<EngineRunResult.PausedForDecision> paused = new AtomicReference<>();
+      AtomicBoolean external = new AtomicBoolean();
       Mono<Object> cancellation =
           Flux.interval(Duration.ofSeconds(1))
               .publishOn(agentBlockingScheduler, 1)
               .filter(ignored -> !control.keepRunning())
               .next()
               .flatMap(ignored -> Mono.error(new CancellationException()));
-
-      // 3. 推进执行与断点恢复循环；如应用层交付检查返回 NEEDS_WORK 则回注精准缺口指令补做一次。
-      boolean deliveryRetried = false;
-      for (int attempt = 0; attempt < 3; attempt++) {
-        int phases = 0;
-        do {
-          if (++phases > 3) {
-            throw new IllegalStateException("Native external resolution did not settle");
-          }
-          answerRef.set(null);
-          pausedRef.set(null);
-          bridgedPending.set(null);
-          bridgedUnknown.set(null);
-          external.set(false);
-          List<Msg> nextInput;
-          try {
-            Map<String, String> systemDecisions = documentCandidates.systemDecisions(lease);
-            List<Msg> resumeInput = messages;
-            nextInput =
-                fence.fenced(
-                    lease,
-                    () -> approvalResumption.input(lease, guarded, resumeInput, systemDecisions));
-          } catch (ApprovalRequiredException stillPending) {
-            return new EngineRunResult.PausedForDecision(null, null, "等待用户确认挂起提案。");
-          }
-          ctx.put(TrustedAskResumption.class, TrustedAskResumption.from(nextInput));
-          Consumer<Throwable> droppedErrorHandler =
-              dropped -> {
-                if (dropped instanceof CancellationException) {
-                  log.debug("Agent stream cancelled and dropped signal: taskId={}", lease.taskId());
-                } else {
-                  log.warn(
-                      "Agent stream dropped error after termination: taskId={}, cause={}",
-                      lease.taskId(),
-                      dropped == null ? "unknown" : dropped.getClass().getSimpleName());
-                }
-              };
-          harness
-              .streamEvents(nextInput, ctx)
-              .subscribeOn(agentBlockingScheduler)
-              .publishOn(agentBlockingScheduler, 1)
-              .takeUntilOther(cancellation)
-              .doOnNext(
-                  guardedEvents(
-                      session,
-                      event ->
-                          consume(
-                              event, runInput, control, stream, answerRef, pausedRef, external)))
-              .contextWrite(Context.of("reactor.onErrorDropped.local", droppedErrorHandler))
-              .blockLast(phaseDeadline(lease));
-        } while (external.get());
-
-        // 4. 按优先级收敛结果：未知外部操作 > 挂起审批/澄清 > 阶段性交付检查 > 正常返回候选答复。
-        ToolOutcome.OutcomeUnknown<?> unknown = bridgedUnknown.get();
-        if (unknown != null) {
-          return new EngineRunResult.OutcomeUnknown(
-              null, unknown.operationId(), unknown.targetRef(), unknown.diagnostic());
+      Consumer<Throwable> droppedErrorHandler =
+          dropped -> {
+            if (dropped instanceof CancellationException) {
+              log.debug("Agent stream cancelled and dropped signal: taskId={}", lease.taskId());
+            } else {
+              log.warn(
+                  "Agent stream dropped error after termination: taskId={}, cause={}",
+                  lease.taskId(),
+                  dropped == null ? "unknown" : dropped.getClass().getSimpleName());
+            }
+          };
+      RuntimeException failure = null;
+      try {
+        harness
+            .streamEvents(nextInput, context)
+            .subscribeOn(agentBlockingScheduler)
+            .publishOn(agentBlockingScheduler, 1)
+            .takeUntilOther(cancellation)
+            .doOnNext(
+                event -> {
+                  if (session != null) {
+                    session.throwIfFailed();
+                  }
+                  recovery.observe(event);
+                  consume(event, input, control, stream, answer, paused, external);
+                })
+            .contextWrite(Context.of("reactor.onErrorDropped.local", droppedErrorHandler))
+            .blockLast(budgets.remaining(lease).phaseDeadline());
+      } catch (RuntimeException error) {
+        if (!control.keepRunning()) {
+          throw error;
         }
-        ToolOutcome.AwaitingDecision<?> bridgedAwait = bridgedPending.get();
-        if (bridgedAwait != null) {
-          return new EngineRunResult.PausedForDecision(
-              bridgedAwait.proposalId(), bridgedAwait.proposalKind(), bridgedAwait.summary());
-        }
-        if (pausedRef.get() != null) {
-          return pausedRef.get();
-        }
-        if (answerRef.get() != null && deliveryCheck != null) {
-          DeliveryAssessment progress = deliveryCheck.get();
-          if (progress != null && progress.verdict() == DeliveryVerdict.AWAITING_DECISION) {
-            return new EngineRunResult.PausedForDecision(null, null, "存在待用户确认的正式提案。");
-          }
-          if (progress != null
-              && progress.verdict() == DeliveryVerdict.NEEDS_WORK
-              && !deliveryRetried) {
-            deliveryRetried = true;
-            streams.retryAnswer(lease);
-            settlementFeedback.request(progress.retryInstruction());
-            messages = new ArrayList<>();
-            continue;
-          }
-        }
-        return new EngineRunResult.Completed(answerRef.get(), List.of());
+        failure = error;
       }
-      throw new IllegalStateException("Execution delivery loop did not settle");
+      EngineRunResult stopped =
+          stoppedForToolOutcome(paused.get(), bridgedPending.get(), bridgedUnknown.get());
+      return new StreamResult(answer.get(), stopped, external.get(), failure);
     }
   }
 
-  private Duration phaseDeadline(RunLease lease) {
-    return budgets.remaining(lease).phaseDeadline();
+  private static EngineRunResult stoppedForToolOutcome(
+      EngineRunResult.PausedForDecision paused,
+      ToolOutcome.AwaitingDecision<?> pending,
+      ToolOutcome.OutcomeUnknown<?> unknown) {
+    if (unknown != null) {
+      return new EngineRunResult.OutcomeUnknown(
+          null, unknown.operationId(), unknown.targetRef(), unknown.diagnostic());
+    }
+    if (pending != null) {
+      return new EngineRunResult.PausedForDecision(
+          pending.proposalId(), pending.proposalKind(), pending.summary());
+    }
+    return paused;
   }
 
-  private Consumer<AgentEvent> guardedEvents(DemandSandbox session, Consumer<AgentEvent> consumer) {
-    return event -> {
-      if (session != null) {
-        session.throwIfFailed();
+  private static EngineRunResult stoppedAfterFailure(
+      boolean modelInterrupted,
+      Supplier<DeliveryAssessment> deliveryCheck,
+      EngineRunResult toolOutcome) {
+    if (toolOutcome instanceof EngineRunResult.OutcomeUnknown
+        || !modelInterrupted
+        || deliveryCheck == null) {
+      return toolOutcome;
+    }
+    EngineRunResult committed = stoppedForDeliveryOutcome(deliveryCheck.get());
+    return toolOutcome != null && !(committed instanceof EngineRunResult.Failed)
+        ? toolOutcome
+        : committed;
+  }
+
+  private static EngineRunResult stoppedForDeliveryOutcome(DeliveryAssessment assessment) {
+    if (assessment == null) {
+      return null;
+    }
+    String unknown = TaskBlockerCode.EXTERNAL_OUTCOME_UNKNOWN.getCode();
+    if (unknown.equals(assessment.blockerCode())) {
+      return new EngineRunResult.Failed(unknown, null, null);
+    }
+    if (assessment.isAwaitingDecision()) {
+      return new EngineRunResult.PausedForDecision(null, null, "存在待用户确认的正式提案。");
+    }
+    return null;
+  }
+
+  private final class TruncationRecovery {
+    /** 当前目标修订对应的框架检查点。 */
+    private final FencedAgentStateStore guarded;
+
+    /** 用于检查点和流写入的当前租约。 */
+    private final RunLease lease;
+
+    /** 当前运行最近一次成功的工具调用 ID。 */
+    private final AtomicReference<String> completedTool = new AtomicReference<>();
+
+    /** 第一次调用可通过检查点中相同的最后一条用户消息验证，不重新添加输入。 */
+    private final String initialGoalId;
+
+    /** 只有本次首轮可使用初始目标检查点；其它回合必须有已经确认的工具回执。 */
+    private final AtomicInteger modelCalls = new AtomicInteger();
+
+    /** 截断回合是否推送过需要关闭的答复流。 */
+    private final AtomicBoolean streamingAnswer = new AtomicBoolean();
+
+    /** 已使用一次恢复，或当前执行不启用自动恢复。 */
+    private boolean disabled;
+
+    /** 纯文本重新规划只适用于没有其他必选交付项的普通会话。 */
+    private final boolean answerOnly;
+
+    private TruncationRecovery(FencedAgentStateStore guarded, RunInput input, Msg initialGoal) {
+      this.guarded = guarded;
+      this.initialGoalId = initialGoal.getId();
+      this.lease = input.lease();
+      this.disabled = input.workflow() != null;
+      this.answerOnly =
+          input.deliveryRequirements().stream()
+              .noneMatch(item -> item.required() && item.deliveryKind() != DeliveryKind.ANSWER);
+    }
+
+    private void observe(AgentEvent event) {
+      if (event instanceof ToolResultEndEvent tool && tool.getState() == ToolResultState.SUCCESS) {
+        completedTool.set(tool.getToolCallId());
+      } else if (event instanceof ModelCallStartEvent) {
+        modelCalls.incrementAndGet();
+        streamingAnswer.set(false);
+      } else if (event instanceof TextBlockDeltaEvent) {
+        streamingAnswer.set(true);
       }
-      consumer.accept(event);
-    };
+    }
+
+    private void disable() {
+      disabled = true;
+    }
+
+    private void closePartialAnswer(TaskStreamStore streams) {
+      if (streamingAnswer.get()) {
+        streams.retryAnswer(lease);
+      }
+    }
+
+    private AgentPrompt replanInstruction(
+        IncompleteModelOutputException incomplete, boolean awaitingExternalResult) {
+      if (awaitingExternalResult
+          || disabled
+          || incomplete == null
+          || !incomplete.canReplanAfterTruncation()) {
+        return null;
+      }
+      String completedToolId = completedTool.get();
+      AgentPrompt instruction = null;
+      if (incomplete.isToolOutput()) {
+        if (completedToolId != null) {
+          instruction = AgentPrompt.TRUNCATED_TOOL_RECOVERY;
+        }
+      } else if (answerOnly
+          && streamingAnswer.get()
+          && (completedToolId != null || modelCalls.get() == 1)) {
+        instruction = AgentPrompt.TRUNCATED_ANSWER_RECOVERY;
+      }
+      return instruction != null && safeReplanCheckpoint(completedToolId) && hasRecoveryBudget()
+          ? instruction
+          : null;
+    }
+
+    private boolean hasRecoveryBudget() {
+      ExecutionBudgetRemaining remaining = budgets.remaining(lease);
+      if (remaining.activeMillis() < ModelExecutionOptions.MIN_ACTIVE_MILLIS
+          || remaining.modelRequests() < 1) {
+        return false;
+      }
+      ModelExecutionOptions current =
+          modelSelections.initialOptions(lease.ownerId(), lease.conversationId());
+      return budgets.canReserveOutputTokens(lease, current.maxOutputTokens());
+    }
+
+    private boolean safeReplanCheckpoint(String completedToolId) {
+      return fence.fenced(
+          lease,
+          () ->
+              guarded
+                  .get(lease.ownerId(), lease.runId(), "agent_state", AgentState.class)
+                  .map(AgentState::getContext)
+                  .filter(
+                      context -> MessageUtils.extractPendingToolCalls(context, "DontsKb").isEmpty())
+                  .filter(context -> matchesCheckpoint(context, completedToolId))
+                  .isPresent());
+    }
+
+    private boolean matchesCheckpoint(List<Msg> context, String completedToolId) {
+      if (completedToolId == null) {
+        return !context.isEmpty()
+            && context.getLast().getRole() == MsgRole.USER
+            && initialGoalId.equals(context.getLast().getId());
+      }
+      return context.stream()
+          .flatMap(msg -> msg.getContentBlocks(ToolResultBlock.class).stream())
+          .anyMatch(
+              result ->
+                  completedToolId.equals(result.getId())
+                      && result.getState() == ToolResultState.SUCCESS);
+    }
   }
 
   private FencedAgentStateStore executionState(RunLease lease, DemandSandbox session) {
@@ -554,54 +820,6 @@ public class AgentScopeEngine implements AgentEngine {
     }
   }
 
-  private HarnessAgent harness(
-      SelectedTaskModel model,
-      RunInput runInput,
-      RunControl control,
-      FencedAgentStateStore guarded,
-      DemandSandbox session,
-      AtomicReference<ToolOutcome.AwaitingDecision<?>> bridgedPending,
-      AtomicReference<ToolOutcome.OutcomeUnknown<?>> bridgedUnknown) {
-    RunLease lease = runInput.lease();
-    CapabilitySnapshot snapshot = runInput.capabilities();
-    Set<String> dispatchedNames =
-        toolDispatcher == null ? Set.of() : toolDispatcher.registeredNames();
-    TaskExecutionMiddleware execution =
-        new TaskExecutionMiddleware(
-            budgets,
-            history,
-            lease,
-            runInput.policy(),
-            snapshot,
-            control::keepRunning,
-            agentBlockingScheduler,
-            personalMemory,
-            dispatchedNames);
-    if (session != null) {
-      execution.onSkillAccessed(session::notifySkillAccessed);
-    }
-    List<AgentSkillRepository> skillRepositories = skillRepositories(lease, snapshot, session);
-    Toolkit toolkit =
-        unifiedToolkit(lease, control, snapshot, session, bridgedPending, bridgedUnknown);
-    if (snapshot.toolNames().contains(AgentToolNames.DELEGATE_TASKS)) {
-      toolkit.registerAgentTool(
-          delegateTasks.tool(lease, snapshot, control, model.forDelegation()));
-    }
-    if (session != null) {
-      return sandboxExecution.harness(
-          model,
-          guarded,
-          toolkit,
-          execution,
-          lease,
-          session,
-          control::keepRunning,
-          snapshot,
-          skillRepositories);
-    }
-    return HarnessFactory.agent(model, guarded, toolkit, execution, skillRepositories, snapshot);
-  }
-
   private List<AgentSkillRepository> skillRepositories(
       RunLease lease, CapabilitySnapshot snapshot, DemandSandbox session) {
     if (snapshot.skills().isEmpty()) {
@@ -691,7 +909,7 @@ public class AgentScopeEngine implements AgentEngine {
     if (event instanceof ModelCallStartEvent) {
       history.progress(lease, "model");
     } else if (event instanceof ToolCallStartEvent tool
-        && AgentToolCatalog.allows(tool.getToolCallName())) {
+        && TaskToolCatalog.allows(tool.getToolCallName())) {
       history.progress(lease, "preparing:" + tool.getToolCallName());
     } else if (event instanceof ThinkingBlockDeltaEvent thinking) {
       stream.thinking(thinking.getDelta());

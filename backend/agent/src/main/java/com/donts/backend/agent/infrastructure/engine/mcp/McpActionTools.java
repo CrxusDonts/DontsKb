@@ -10,6 +10,7 @@ import com.donts.backend.agent.application.mcp.dto.McpConnectionData;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.mcp.McpGateway;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -33,12 +34,12 @@ public class McpActionTools {
   /**
    * 列出可申请审批的远程操作工具的稳定名称。
    */
-  public static final String LIST = "list_connection_actions";
+  public static final String LIST = AgentToolNames.LIST_CONNECTION_ACTIONS;
 
   /**
    * 准备不可变远程操作提案的工具名称，不授予正式写入权限。
    */
-  public static final String PREPARE = "prepare_connection_action";
+  public static final String PREPARE = AgentToolNames.PREPARE_CONNECTION_ACTION;
 
   /** 请求用户选择连接并授予本任务业务范围。 */
   public static final String REQUEST_ACCESS =

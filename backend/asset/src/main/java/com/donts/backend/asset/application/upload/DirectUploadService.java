@@ -1,6 +1,7 @@
 package com.donts.backend.asset.application.upload;
 
 import com.donts.backend.asset.api.AssetApi.AssetView;
+import com.donts.backend.asset.application.AssetViews;
 import com.donts.backend.asset.application.upload.dto.AssetUploadInput;
 import com.donts.backend.asset.application.upload.dto.AssetUploadTicket;
 import com.donts.backend.asset.domain.model.Asset;
@@ -96,7 +97,7 @@ public class DirectUploadService {
             .findOwned(ownerId, assetId)
             .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
     if (upload.status() == DirectUploadStatus.COMPLETED) {
-      return view(upload.prepared());
+      return AssetViews.from(upload.prepared());
     }
     upload.requirePending(clock.instant());
     // 在完整确认返回前持有名额，覆盖 HEAD、有限字节、摘要及数据库提交等待。
@@ -133,13 +134,13 @@ public class DirectUploadService {
       // 3. 短事务行锁再次校验状态和期限，与清理认领互斥后原子发布。
       try {
         DirectUpload completed = uploads.complete(ownerId, assetId, clock.instant());
-        return view(completed.prepared());
+        return AssetViews.from(completed.prepared());
       } catch (RuntimeException commitFailure) {
         // 提交结果未知只按原票据核实，永不删除可能已经发布的不可变对象。
         try {
           Optional<DirectUpload> persisted = uploads.findOwned(ownerId, assetId);
           if (persisted.isPresent() && persisted.get().status() == DirectUploadStatus.COMPLETED) {
-            return view(persisted.get().prepared());
+            return AssetViews.from(persisted.get().prepared());
           }
         } catch (RuntimeException verificationFailure) {
           commitFailure.addSuppressed(verificationFailure);
@@ -154,7 +155,7 @@ public class DirectUploadService {
   private AssetUploadTicket ticket(DirectUpload upload) {
     AssetUploadTicket.AssetUploadTicketBuilder builder =
         AssetUploadTicket.builder()
-            .asset(view(upload.prepared()))
+            .asset(AssetViews.from(upload.prepared()))
             .status(upload.status().getCode())
             .expiresAt(upload.expiresAt());
     if (upload.status() == DirectUploadStatus.COMPLETED) {
@@ -171,17 +172,6 @@ public class DirectUploadService {
         .method(HttpMethod.PUT.name())
         .url(signed.url())
         .headers(signed.headers())
-        .build();
-  }
-
-  private static AssetView view(Asset asset) {
-    return AssetView.builder()
-        .id(asset.id())
-        .fileName(asset.fileName())
-        .contentType(asset.contentType())
-        .size(asset.size())
-        .sha256(asset.sha256())
-        .createdAt(asset.createdAt())
         .build();
   }
 }

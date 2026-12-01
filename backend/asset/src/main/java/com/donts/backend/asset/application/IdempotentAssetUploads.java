@@ -85,7 +85,7 @@ public class IdempotentAssetUploads implements AssetUploadApi {
         || !prepared.contentType().equals(candidate.contentType()))
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     Optional<Asset> existing = assets.findOwned(owner, prepared.id());
-    if (existing.isPresent()) return view(existing.get());
+    if (existing.isPresent()) return AssetViews.from(existing.get());
     VerifiedAssetWrites.put(storage, requests, prepared, operation, bytes);
     try {
       if (placement == null) {
@@ -97,17 +97,6 @@ public class IdempotentAssetUploads implements AssetUploadApi {
       // 并发确认或提交响应未知时只核实原ID，永不删除或覆盖未知对象。
       if (assets.findOwned(owner, prepared.id()).isEmpty()) throw insertFailure;
     }
-    return view(prepared);
-  }
-
-  private static AssetApi.AssetView view(Asset asset) {
-    return AssetApi.AssetView.builder()
-        .id(asset.id())
-        .fileName(asset.fileName())
-        .contentType(asset.contentType())
-        .size(asset.size())
-        .sha256(asset.sha256())
-        .createdAt(asset.createdAt())
-        .build();
+    return AssetViews.from(prepared);
   }
 }

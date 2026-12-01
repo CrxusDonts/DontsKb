@@ -371,12 +371,12 @@ class PublishingFlowTest {
             .sha256("a".repeat(64))
             .createdAt(clock.instant())
             .build();
-    when(assets.listOwned("owner", List.of(assetId))).thenReturn(List.of(metadata));
+    when(assets.requireOwned("owner", List.of(assetId))).thenReturn(Map.of(assetId, metadata));
     PublicationSnapshot preview = previewService.preparePost("owner", "post", 1, 1);
     String key = preview.resources().getFirst().key();
     assertThat(key).isNotEqualTo(assetId);
     assertThat(preview.projection().html()).contains(key).doesNotContain(assetId);
-    verify(assets).listOwned("owner", List.of(assetId));
+    verify(assets).requireOwned("owner", List.of(assetId));
     verify(assets, never()).read(any(), any());
     when(store.publicVersion("site", preview.id()))
         .thenReturn(Optional.of(new Published(preview, clock.instant(), clock.instant())));
@@ -452,7 +452,7 @@ class PublishingFlowTest {
             .sha256("a".repeat(64))
             .createdAt(clock.instant())
             .build();
-    when(assets.listOwned("owner", List.of(assetId))).thenReturn(List.of(asset));
+    when(assets.requireOwned("owner", List.of(assetId))).thenReturn(Map.of(assetId, asset));
 
     // 图片公开不自动授权附件下载；显式选择前，附件只显示文字。
     PublicationSnapshot imageOnly = previewService.preparePost("owner", "post", 1, 1);
@@ -517,7 +517,8 @@ class PublishingFlowTest {
             Optional.of(
                 new PostRecord("post", "owner", "site-id", "doc", 1, metadata, null, null, null)));
     when(provider.getIfAvailable()).thenReturn(assets);
-    when(assets.listOwned(eq("owner"), anyList())).thenReturn(List.of());
+    when(assets.requireOwned(eq("owner"), anyList()))
+        .thenThrow(new BusinessException(ErrorCode.NOT_FOUND));
     assertCode(ErrorCode.NOT_FOUND, () -> previewService.preparePost("owner", "post", 1, 1));
   }
 

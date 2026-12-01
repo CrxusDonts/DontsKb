@@ -230,8 +230,15 @@ class RejectedTaskApi extends FakeApi {
 }
 
 class DefaultModelAdmissionApi extends FakeApi {
+  DefaultModelAdmissionApi(this.defaultBoundRevision);
+
+  final int defaultBoundRevision;
   final submittedRevisions = <Object?>[];
+  final firstPosted = Completer<void>();
+  final firstAdmission = Completer<void>();
   int revision = 0;
+  int modelReadFailures = 0;
+  void Function(Map body)? beforePost;
 
   @override
   Future<Object?> get(
@@ -240,6 +247,10 @@ class DefaultModelAdmissionApi extends FakeApi {
     CancelToken? cancelToken,
   }) async {
     if (path.endsWith('/model')) {
+      if (modelReadFailures > 0) {
+        modelReadFailures--;
+        throw StateError('model read disconnected');
+      }
       return revision == 0
           ? null
           : {
@@ -259,7 +270,9 @@ class DefaultModelAdmissionApi extends FakeApi {
   }) async {
     lastPath = path;
     lastBody = data;
-    final expected = (data as Map)['expectedSelectionRevision'];
+    final payload = data as Map;
+    beforePost?.call(payload);
+    final expected = payload['expectedSelectionRevision'];
     submittedRevisions.add(expected);
     if (expected != revision) {
       throw const ApiException(
@@ -268,7 +281,11 @@ class DefaultModelAdmissionApi extends FakeApi {
         statusCode: 409,
       );
     }
-    if (revision == 0) revision = 1;
+    if (revision == 0) {
+      firstPosted.complete();
+      await firstAdmission.future;
+      revision = defaultBoundRevision;
+    }
     final taskId = 'task-${submittedRevisions.length}';
     return {
       'resolution': 'task_created',
@@ -530,7 +547,128 @@ class FailingSubmissionStore extends MemorySubmissionStore {
   }
 }
 
+class RenameApi extends FakeApi {
+  static const oldConversation = {
+    'id': 'c1',
+    'title': '文章草稿',
+    'updatedAt': '2026-12-01T01:00:00Z',
+  };
+  static const renamedConversation = {
+    'id': 'c1',
+    'title': '文章定稿',
+    'updatedAt': '2026-12-01T01:01:00Z',
+  };
+  static const otherConversation = {
+    'id': 'c2',
+    'title': '另一条对话',
+    'updatedAt': '2026-12-01T01:00:00Z',
+  };
+
+  final rename = Completer<Object?>();
+  final events = StreamController<List<int>>.broadcast();
+
+  @override
+  Future<Object?> get(
+    String path, {
+    Map<String, dynamic>? query,
+    CancelToken? cancelToken,
+  }) async {
+    if (path.endsWith('/conversations')) {
+      return [
+        // Serve the old summary even after acknowledging a rename, as can
+        // happen when a read and the rename overlap.
+        oldConversation,
+        otherConversation,
+      ];
+    }
+    if (path.endsWith('/snapshot')) {
+      return {
+        'conversation': path.contains('/c1/')
+            ? oldConversation
+            : otherConversation,
+        'sequence': 1,
+        'tasks': const [],
+      };
+    }
+    return super.get(path, query: query, cancelToken: cancelToken);
+  }
+
+  @override
+  Stream<List<int>> stream(
+    String path, {
+    Map<String, dynamic>? query,
+    CancelToken? cancelToken,
+  }) => events.stream;
+
+  @override
+  Future<Object?> put(
+    String path, {
+    Object? data,
+    Map<String, dynamic>? query,
+    CancelToken? cancelToken,
+  }) {
+    lastPath = path;
+    lastBody = data;
+    return rename.future;
+  }
+}
+
 void main() {
+  test('interrupted prose stays a process note until an authoritative answer arrives', () {
+    final task = <String, dynamic>{
+      'id': 'task',
+      'status': 'blocked',
+      'currentMessageId': 'partial',
+      'currentText': '未完成的一句',
+      'closedMessages': [
+        {'id': 'intro', 'text': '前言'},
+      ],
+    };
+    List<AgentStreamAssistant> prose() =>
+        projectAgentMessageStream(AgentSnapshot({'id': 'c'}, [task], 1))
+            .whereType<AgentStreamAssistant>()
+            .toList();
+    expect(prose().map((entry) => entry.text), ['前言', '未完成的一句']);
+    expect(prose().every((entry) => entry.isProcessNote), isTrue);
+    task['status'] = 'completed';
+    task['answer'] = '核实后的答复';
+    expect(
+      prose().where((entry) => !entry.isProcessNote).single.text,
+      '核实后的答复',
+    );
+    task['currentText'] = task['answer'];
+    expect(
+      prose().where((entry) => entry.text == task['answer']).single.id,
+      'msg:partial',
+    );
+  });
+
+  test('an in-flight rename updates only its original conversation', () async {
+    final api = RenameApi();
+    final controller = AgentController(api);
+    addTearDown(() {
+      controller.dispose();
+      return api.events.close();
+    });
+
+    await controller.loadList();
+    await controller.select('c1');
+    final rename = controller.renameConversation('c1', '文章定稿');
+    expect(api.lastPath, '/api/v1/agent/conversations/c1/title');
+    expect(api.lastBody, {'title': '文章定稿'});
+    await controller.select('c2');
+    api.rename.complete(RenameApi.renamedConversation);
+    await rename;
+
+    expect(controller.snapshot?.conversation['title'], '另一条对话');
+    expect(controller.conversations.first['title'], '文章定稿');
+    await controller.loadList();
+    expect(controller.conversations.first['title'], '文章定稿');
+    await controller.select('c1');
+    expect(controller.snapshot?.conversation['title'], '文章定稿');
+    expect(controller.snapshot?.sequence, 1);
+  });
+
   test(
     'first send stores before network and restores both operation IDs',
     () async {
@@ -1008,18 +1146,85 @@ void main() {
     vm.dispose();
   });
 
+  for (final revision in [1, 2]) {
+    test(
+      'queued submission confirms the first model binding at revision $revision',
+      () async {
+        final api = DefaultModelAdmissionApi(revision);
+        final store = MemorySubmissionStore();
+        final controller = AgentController(
+          api,
+          goalOwner: () => 'owner',
+          submissionStore: store,
+        );
+        await controller.select('c');
+        await controller.loadModels();
+
+        final first = controller.submit('第一条任务');
+        await api.firstPosted.future;
+        expect(controller.canQueueSubmission, isTrue);
+        final staged = Completer<String>();
+        bool rejected = false;
+        final second = controller.submit(
+          '同一会话的第二条任务',
+          onQueued: staged.complete,
+          onRejected: () => rejected = true,
+        );
+        final operation = await staged.future;
+        final recordKey = store.key(api.origin, 'owner', 'c', operation);
+        final queued = store.records[recordKey]!;
+        expect(queued['expectedSelectionRevision'], 0);
+        expect(
+          queued['_localDefaultModelParent'],
+          (api.lastBody as Map)['operationId'],
+        );
+        expect(api.submittedRevisions, [0]);
+        api.beforePost = (body) {
+          expect(body['operationId'], operation);
+          expect(store.records[recordKey]?['expectedSelectionRevision'], 1);
+          expect(
+            store.records[recordKey],
+            isNot(contains('_localDefaultModelParent')),
+          );
+        };
+        api.firstAdmission.complete();
+        expect(await first, isTrue);
+        expect(await second, revision == 1);
+        expect(rejected, revision == 2);
+        expect(api.submittedRevisions, revision == 1 ? [0, 1] : [0]);
+        expect(controller.conversationModel?['revision'], revision);
+        controller.dispose();
+      },
+    );
+  }
+
   test(
-    'first task refreshes the Java-assigned default model revision',
+    'keeps a queued model dependency when the authoritative model read fails',
     () async {
-      final api = DefaultModelAdmissionApi();
-      final controller = AgentController(api);
+      final api = DefaultModelAdmissionApi(1);
+      final store = MemorySubmissionStore();
+      final controller = AgentController(
+        api,
+        goalOwner: () => 'owner',
+        submissionStore: store,
+      );
       await controller.select('c');
       await controller.loadModels();
-
-      expect(await controller.submit('第一条任务'), isTrue);
-      expect(api.lastPath, '/api/v1/agent/conversations/c/messages');
-      expect(await controller.submit('同一会话的第二条任务'), isTrue);
+      final first = controller.submit('第一条任务');
+      await api.firstPosted.future;
+      final staged = Completer<String>();
+      final next = controller.submit('第二条任务', onQueued: staged.complete);
+      final operation = await staged.future;
+      final recordKey = store.key(api.origin, 'owner', 'c', operation);
+      api.modelReadFailures = 2;
+      api.firstAdmission.complete();
+      expect(await first, isTrue);
+      expect(await next, isFalse);
+      expect(api.submittedRevisions, [0]);
+      expect(store.records[recordKey], contains('_localDefaultModelParent'));
+      expect(await controller.retryPendingSubmission(), isTrue);
       expect(api.submittedRevisions, [0, 1]);
+      expect((api.lastBody as Map)['operationId'], operation);
       controller.dispose();
     },
   );

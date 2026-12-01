@@ -80,14 +80,15 @@ class ContentAssetFlowTest {
   void createsWithOneOwnedMetadataQueryAndValidatesEveryImageUseBeforeWriting() {
     DocumentContent content = media();
     when(provider.getIfAvailable()).thenReturn(assets);
-    when(assets.listOwned("alice", List.of(FIRST, SECOND)))
-        .thenReturn(List.of(asset(SECOND, "image/png"), asset(FIRST, "application/pdf")));
+    when(assets.requireOwned("alice", List.of(FIRST, SECOND)))
+        .thenReturn(
+            Map.of(SECOND, asset(SECOND, "image/png"), FIRST, asset(FIRST, "application/pdf")));
 
     Document created = service.create("alice", "媒体文档", content);
 
     assertThat(created.content()).isEqualTo(content);
     InOrder order = inOrder(assets, documents);
-    order.verify(assets).listOwned("alice", List.of(FIRST, SECOND));
+    order.verify(assets).requireOwned("alice", List.of(FIRST, SECOND));
     order.verify(documents).insert(created);
     order.verify(documents).appendVersion(created);
     verify(assets, never()).read(anyString(), anyString());
@@ -105,8 +106,8 @@ class ContentAssetFlowTest {
   void unavailableAssetsAndMissingOwnershipFailBeforeAnyWrite() {
     assertError(ErrorCode.DEPENDENCY_UNAVAILABLE, () -> service.create("alice", "媒体", media()));
     when(provider.getIfAvailable()).thenReturn(assets);
-    when(assets.listOwned("alice", List.of(FIRST, SECOND)))
-        .thenReturn(List.of(asset(FIRST, "application/pdf")));
+    when(assets.requireOwned("alice", List.of(FIRST, SECOND)))
+        .thenThrow(new BusinessException(ErrorCode.NOT_FOUND));
     assertError(ErrorCode.NOT_FOUND, () -> service.create("alice", "媒体", media()));
     verifyNoInteractions(documents);
   }
@@ -116,8 +117,8 @@ class ContentAssetFlowTest {
     DocumentContent content =
         body(List.of(block("attachment", "file", FIRST), block("assetImage", "image", FIRST)));
     when(provider.getIfAvailable()).thenReturn(assets);
-    when(assets.listOwned("alice", List.of(FIRST)))
-        .thenReturn(List.of(asset(FIRST, "image/svg+xml")));
+    when(assets.requireOwned("alice", List.of(FIRST)))
+        .thenReturn(Map.of(FIRST, asset(FIRST, "image/svg+xml")));
     assertError(ErrorCode.INVALID_INPUT, () -> service.create("alice", "媒体", content));
     verifyNoInteractions(documents);
   }
@@ -141,7 +142,8 @@ class ContentAssetFlowTest {
     when(provider.getIfAvailable()).thenReturn(assets);
     AssetView first = asset(FIRST, "application/pdf");
     AssetView second = asset(SECOND, "image/png");
-    when(assets.listOwned("alice", List.of(FIRST, SECOND))).thenReturn(List.of(second, first));
+    when(assets.requireOwned("alice", List.of(FIRST, SECOND)))
+        .thenReturn(Map.of(SECOND, second, FIRST, first));
     CurrentActor actor = mock(CurrentActor.class);
     when(actor.requireUserId()).thenReturn("alice");
     ContentAssetController controller =
@@ -151,7 +153,7 @@ class ContentAssetFlowTest {
     InOrder order = inOrder(actor, documents, assets);
     order.verify(actor).requireUserId();
     order.verify(documents).findOwned("alice", current.id());
-    order.verify(assets).listOwned("alice", List.of(FIRST, SECOND));
+    order.verify(assets).requireOwned("alice", List.of(FIRST, SECOND));
     verify(documents, never()).update(any(), anyLong());
     verify(documents, never()).appendVersion(any());
   }

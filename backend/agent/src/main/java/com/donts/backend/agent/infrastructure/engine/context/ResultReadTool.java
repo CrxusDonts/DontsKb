@@ -4,6 +4,7 @@ import com.donts.backend.agent.application.execution.tool.ToolSchemas;
 import com.donts.backend.agent.application.material.ExecutionResults;
 import com.donts.backend.agent.application.material.dto.ExecutionResultPage;
 import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
 import com.donts.backend.common.json.JsonUtils;
@@ -28,7 +29,7 @@ public class ResultReadTool {
   private static final String STATUS = "status";
 
   /** 工具契约名，必须在任务受理快照中显式存在。 */
-  public static final String NAME = "read_execution_result";
+  public static final String NAME = AgentToolNames.READ_EXECUTION_RESULT;
 
   /** 不可变执行结果服务。 */
   private final ExecutionResults results;

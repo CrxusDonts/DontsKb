@@ -255,6 +255,41 @@ void main() {
   setUp(() => KbMotion.disableContinuousAnimations = true);
   tearDown(() => KbMotion.disableContinuousAnimations = false);
 
+  testWidgets('a saved conversation exposes a rename action', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 860));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _HeroRedesignApi(
+      conversations: [
+        {
+          'id': 'c1',
+          'title': '隔离会话',
+          'updatedAt': DateTime.now().toIso8601String(),
+        },
+      ],
+    );
+    await tester.pumpWidget(
+      buildWorkspaceShadApp(
+        themeMode: ThemeMode.light,
+        appBuilder: (context) => MaterialApp(
+          theme: workspaceTheme(Brightness.light),
+          home: Scaffold(body: AgentScreen(api: api)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('重命名对话'), findsNothing);
+    await tester.tap(find.text('隔离会话'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('重命名对话'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('agent-conversation-title-input')),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await api.events.close();
+  });
+
   testWidgets(
     'Hero empty state fills suggestions without auto-sending and auto-creates conversation on first send',
     (tester) async {
@@ -2146,9 +2181,8 @@ void main() {
       expect(bubbleDeco.border, isNull);
       expect(bubbleDeco.borderRadius, BorderRadius.circular(20));
 
-      // 2. Raycast single-line trigger + circular step pill.
-      expect(find.text('已思考 · 2s'), findsOneWidget);
-      expect(find.text('3'), findsOneWidget);
+      // 2. Collapsed execution status and duration.
+      expect(find.text('处理完成 · 2 秒'), findsOneWidget);
 
       // 3. Borderless pure-white deliverable card.
       final artifactCard = tester.widget<AnimatedContainer>(

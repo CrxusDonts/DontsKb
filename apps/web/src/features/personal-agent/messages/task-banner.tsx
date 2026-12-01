@@ -28,6 +28,8 @@ export const blockerReasons: Record<string, string> = {
   session_revoked: '登录已失效，请重新登录后继续。',
   execution_interrupted: '上次处理意外中断。',
   model_output_incomplete: '模型未能完整返回，本次处理已暂停。',
+  model_stream_interrupted: '模型连接在回复完成前中断。已完成的工作已保留。',
+  model_output_limit: '模型已达到单次输出上限。你可以继续任务，也可以直接发送新问题。',
   document_candidate_pending: '文章或作品尚未完成，当前结果已保留。',
   model_execution_failed: '模型未能完成回答。',
   edit_check_failed: '尚未完整覆盖修改目标，正式回执已保留。',
@@ -195,7 +197,10 @@ export function TaskBanner({
       {unfulfilled.length > 0 && (
         <ul aria-label="未完成交付项" className="m-0 mt-2 list-none space-y-1 border-t border-current/15 pt-2 pl-6">
           {unfulfilled.map(item => {
-            const itemReason = formatDeliveryReason(item.reason);
+            const itemReason =
+              item.kind === 'answer' && item.reason === 'model_output_incomplete'
+                ? undefined
+                : formatDeliveryReason(item.reason);
             return (
               <li key={item.deliveryId} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 leading-5">
                 <span className="font-medium text-kb-fg">{item.label}</span>

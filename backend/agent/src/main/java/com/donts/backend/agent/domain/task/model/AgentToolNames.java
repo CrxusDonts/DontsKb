@@ -1,6 +1,7 @@
 package com.donts.backend.agent.domain.task.model;
 
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
@@ -139,17 +140,9 @@ public final class AgentToolNames {
 
   /** 通用任务按需使用的受限远端工具目录。 */
   public static final Set<String> SANDBOX_NAMES =
-      Set.of(
-          READ_FILE,
-          WRITE_FILE,
-          EDIT_FILE,
-          GREP_FILES,
-          GLOB_FILES,
-          LIST_FILES,
-          EXECUTE,
-          PUBLISH_WORKSPACE_OUTPUT,
-          SYNC_MATERIALS_TO_SANDBOX,
-          INSPECT_SANDBOX_IMAGE);
+      union(
+          SANDBOX_FILESYSTEM_NAMES,
+          Set.of(PUBLISH_WORKSPACE_OUTPUT, SYNC_MATERIALS_TO_SANDBOX, INSPECT_SANDBOX_IMAGE));
 
   /** 需产品审批或授权边界确认的正式写入工具。 */
   public static final Set<String> WRITES =
@@ -201,7 +194,26 @@ public final class AgentToolNames {
           DISCARD_DOCUMENT_CANDIDATE,
           DISCARD_DOCUMENT_ARTIFACT);
 
+  /** 完整的作品候选工具组；未配置作品存储时整组省略。 */
+  public static final Set<String> DOCUMENT_ARTIFACT_NAMES =
+      union(
+          DOCUMENT_ARTIFACT_BASE_NAMES,
+          Set.of(REVISE_DOCUMENT_ARTIFACT, DISCARD_DOCUMENT_ARTIFACT));
+
+  /** 不依赖联网、技能或沙箱的当前产品工具目录，作品工具另按可用类型裁剪。 */
+  public static final Set<String> STANDARD_NAMES =
+      union(
+          union(CORE_NAMES, REFINEMENT_NAMES),
+          union(MEMORY_NAMES, Set.of(ASK_USER, REQUEST_MCP_ACCESS, DELEGATE_TASKS)));
+
   private AgentToolNames() {}
+
+  /** 取本次已授权工具中需要产品审批的子集。 */
+  public static Set<String> approvalsFor(Set<String> toolNames) {
+    Set<String> approvals = new HashSet<>(WRITES);
+    approvals.retainAll(toolNames);
+    return Set.copyOf(approvals);
+  }
 
   /** 合并两个不可变字符串集合。 */
   public static Set<String> union(Set<String> first, Set<String> second) {

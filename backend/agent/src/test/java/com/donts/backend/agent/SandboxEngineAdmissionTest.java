@@ -13,6 +13,7 @@ import com.donts.backend.agent.application.sandbox.dto.SandboxFailure;
 import com.donts.backend.agent.application.task.dto.CapabilitySnapshot;
 import com.donts.backend.agent.application.task.dto.RunInput;
 import com.donts.backend.agent.application.task.port.StreamSink;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.DeliveryAssessment;
 import com.donts.backend.agent.domain.task.model.DeliveryVerdict;
 import com.donts.backend.agent.infrastructure.engine.*;
@@ -132,7 +133,7 @@ class SandboxEngineAdmissionTest {
             mock(SandboxRunArchives.class));
     Set<String> frozenNames = new HashSet<>(UnifiedHarnessTest.EXPECTED);
     frozenNames.add(com.donts.backend.agent.domain.task.model.AgentToolNames.REQUEST_MCP_ACCESS);
-    frozenNames.addAll(AgentToolCatalog.SANDBOX_NAMES);
+    frozenNames.addAll(AgentToolNames.SANDBOX_NAMES);
     frozenNames.remove("load_skill_through_path");
     frozenNames.addAll(
         Set.of(
@@ -143,7 +144,7 @@ class SandboxEngineAdmissionTest {
             "read_execution_result"));
     var modelCalls = new java.util.concurrent.atomic.AtomicInteger();
     var models = mock(AgentModelFactory.class);
-    when(models.createBound(any()))
+    when(models.createBound(any(), any()))
         .thenReturn(
             fixture.model(
                 (messages, tools) -> {
@@ -182,7 +183,7 @@ class SandboxEngineAdmissionTest {
             .taskId("task")
             .admissionGoalRevision(1)
             .toolNames(frozenNames)
-            .askToolNames(AgentToolCatalog.WRITES)
+            .askToolNames(AgentToolNames.WRITES)
             .artifactKinds(
                 Set.copyOf(
                     com.donts.backend.agent.application.content.artifact.dto.ArtifactKind.CODES))
@@ -246,7 +247,7 @@ class SandboxEngineAdmissionTest {
             mock(SandboxRunArchives.class));
     var modelCalls = new java.util.concurrent.atomic.AtomicInteger();
     var models = mock(AgentModelFactory.class);
-    when(models.createBound(any()))
+    when(models.createBound(any(), any()))
         .thenReturn(
             fixture.model(
                 (messages, tools) -> {
@@ -259,7 +260,7 @@ class SandboxEngineAdmissionTest {
     var memory = mock(PersonalMemoryStore.class);
     Set<String> frozenNames = new HashSet<>(UnifiedHarnessTest.EXPECTED);
     frozenNames.add(com.donts.backend.agent.domain.task.model.AgentToolNames.REQUEST_MCP_ACCESS);
-    frozenNames.addAll(AgentToolCatalog.SANDBOX_NAMES);
+    frozenNames.addAll(AgentToolNames.SANDBOX_NAMES);
     frozenNames.addAll(
         Set.of(
             "revise_document_candidate",
@@ -273,7 +274,7 @@ class SandboxEngineAdmissionTest {
             .taskId("task")
             .admissionGoalRevision(1)
             .toolNames(frozenNames)
-            .askToolNames(AgentToolCatalog.WRITES)
+            .askToolNames(AgentToolNames.WRITES)
             .artifactKinds(
                 Set.copyOf(
                     com.donts.backend.agent.application.content.artifact.dto.ArtifactKind.CODES))

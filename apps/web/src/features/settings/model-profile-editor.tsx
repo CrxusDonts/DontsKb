@@ -14,6 +14,10 @@ import { type ProfileSaveIntent, profileIntentKey, readProfileIntents } from './
 import type { AgentModelProvider, ModelProfile, ModelProfileMutation, ModelProfilesApi } from './model-profiles-api';
 import { SettingsGroup, SettingsRow } from './settings-layout';
 
+function editableOutputCap(profile: ModelProfile | null) {
+  return profile && profile.options.outputCapSource !== 'model_default' ? String(profile.options.maxOutputTokens) : '';
+}
+
 export function ModelProfileEditor({
   api,
   profile: initialProfile,
@@ -64,7 +68,9 @@ export function ModelProfileEditor({
         ? 'unsupported'
         : 'unknown',
   );
-  const [maxTokens, setMaxTokens] = useState(savedBody?.maxOutputTokens ?? profile?.options.maxOutputTokens ?? 16384);
+  const [maxTokens, setMaxTokens] = useState(
+    savedBody ? String(savedBody.maxOutputTokens ?? '') : editableOutputCap(profile),
+  );
   const [timeout, setTimeout] = useState(
     savedBody?.requestTimeoutSeconds ?? profile?.options.requestTimeoutSeconds ?? 180,
   );
@@ -89,7 +95,7 @@ export function ModelProfileEditor({
     enabled !== (profile?.enabled ?? true) ||
     summary !== (profile?.reasoningSummary ?? false) ||
     effort !== (profile?.options.reasoningEffort ?? '') ||
-    maxTokens !== (profile?.options.maxOutputTokens ?? 16384) ||
+    maxTokens !== editableOutputCap(profile) ||
     timeout !== (profile?.options.requestTimeoutSeconds ?? 180) ||
     supportedEfforts !== (profile?.supportedEfforts.join(',') ?? '') ||
     vision !==
@@ -121,6 +127,14 @@ export function ModelProfileEditor({
   }
   async function save() {
     if (busy || composing.current || error === 'conflict') return;
+    if (
+      !pending.current &&
+      maxTokens !== '' &&
+      (!Number.isInteger(Number(maxTokens)) || Number(maxTokens) < 1 || Number(maxTokens) > 2147483647)
+    ) {
+      setError('invalid');
+      return;
+    }
     const input = pending.current
       ? pending.current
       : {
@@ -132,7 +146,7 @@ export function ModelProfileEditor({
           enabled,
           reasoningSummary: isGemini ? false : summary,
           reasoningEffort: isGemini ? null : effort || null,
-          maxOutputTokens: maxTokens,
+          maxOutputTokens: maxTokens === '' ? null : Number(maxTokens),
           requestTimeoutSeconds: timeout,
           supportedEfforts: isGemini
             ? []
@@ -220,7 +234,7 @@ export function ModelProfileEditor({
       setVision(
         current.supportsVision === true ? 'supported' : current.supportsVision === false ? 'unsupported' : 'unknown',
       );
-      setMaxTokens(current.options.maxOutputTokens);
+      setMaxTokens(editableOutputCap(current));
       setTimeout(current.options.requestTimeoutSeconds);
       pending.current = null;
       setError(null);
@@ -457,11 +471,12 @@ export function ModelProfileEditor({
                   id={`${id}-tokens`}
                   type="number"
                   min={1}
+                  placeholder="自动"
                   value={maxTokens}
                   disabled={inputDisabled}
                   onChange={e => {
                     edit();
-                    setMaxTokens(Number(e.target.value));
+                    setMaxTokens(e.target.value);
                   }}
                 />
               </SettingsRow>

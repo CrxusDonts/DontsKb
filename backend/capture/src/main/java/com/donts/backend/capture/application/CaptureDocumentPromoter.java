@@ -7,6 +7,7 @@ import com.donts.backend.capture.domain.model.Capture;
 import com.donts.backend.capture.domain.model.CaptureAsset;
 import com.donts.backend.capture.domain.model.CaptureEntry;
 import com.donts.backend.capture.domain.model.CaptureKind;
+import com.donts.backend.capture.domain.model.CaptureWithEntries;
 import com.donts.backend.capture.domain.snapshot.model.CaptureSnapshot;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -83,14 +84,14 @@ public class CaptureDocumentPromoter {
 
   public CapturePromoteResult promote(
       String ownerId,
-      Capture capture,
+      CaptureWithEntries detail,
       CaptureSnapshot snapshot,
-      List<CaptureEntry> entries,
       String clientOperationId,
       String requestedTitle,
       String parentId,
       Integer position) {
     // 1. 计算规范化的正式页面标题（≤200 码点且无控制字符）。
+    Capture capture = detail.capture();
     String snapshotTitle = snapshot == null ? null : snapshot.title();
     String candidateTitle =
         requestedTitle != null && !requestedTitle.isBlank()
@@ -108,7 +109,7 @@ public class CaptureDocumentPromoter {
     appendRawTextSection(blocks, capture);
     appendSnapshotSection(blocks, capture, snapshot);
     appendAssetSection(blocks, capture, assetMetadata);
-    appendEntriesSection(blocks, entries);
+    appendEntriesSection(blocks, detail.entries());
 
     if (blocks.isEmpty()) {
       blocks.add(literalParagraph(""));
@@ -263,7 +264,7 @@ public class CaptureDocumentPromoter {
   }
 
   private void appendEntriesSection(List<EditorNode> blocks, List<CaptureEntry> entries) {
-    if (entries == null || entries.isEmpty()) {
+    if (entries.isEmpty()) {
       return;
     }
     blocks.add(new HeadingNode(newBlockId(), 2, List.of(new TextNode("追记", List.of()))));
