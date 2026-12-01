@@ -13,7 +13,7 @@ import { readTextInput } from './input.js';
 import { isValidProfileName } from './paths.js';
 import { LockBusy, SESSION_LOCK_OPTIONS, withFileLock } from './session-store.js';
 
-export const CLI_VERSION = '0.4.1-java';
+export const CLI_VERSION = '0.5.0';
 
 interface Config {
   protocol: 'java-opaque-v1';

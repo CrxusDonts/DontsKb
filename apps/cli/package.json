@@ -1,6 +1,6 @@
 {
   "name": "@dontskb/cli",
-  "version": "0.4.1-java",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "engines": {

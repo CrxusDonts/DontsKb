@@ -17,7 +17,7 @@ async function makeRelease(
     corruptChecksum = false,
     skillText = 'test capture skill\n',
     includeSkill = true,
-    version = '0.4.0-java',
+    version = '0.5.0',
     protocol = true,
     legacyHelp = false,
   } = {},
@@ -52,7 +52,7 @@ async function makeRelease(
   return release;
 }
 
-async function makeFakeTools(root, release, version = '0.4.0-java') {
+async function makeFakeTools(root, release, version = '0.5.0') {
   const bin = join(root, 'fake-bin');
   await mkdir(bin, { recursive: true });
   const gh = join(bin, 'gh');
@@ -66,7 +66,7 @@ if [ "$1 $2" = "release view" ]; then
   exit 0
 fi
 if [ "$1" = api ]; then
-  printf '%s\\n' 'desktop-v99.0.0' 'browser-extension-v50.0.0' 'v${version}' 'v0.0.99'
+  printf '%s\\n' 'desktop-v99.0.0' 'browser-extension-v50.0.0' 'v9.0.0-java' 'v${version}' 'v0.0.99'
   exit 0
 fi
 destination=''
@@ -117,12 +117,12 @@ test('installer resolves one release tag, verifies the archive, and installs the
     assert.equal(result.code, 0, result.stderr);
     const installed = join(installDir, 'dontskb');
     const { stdout } = await execFileAsync(installed, ['--version']);
-    assert.equal(stdout.trim(), '0.4.0-java');
+    assert.equal(stdout.trim(), '0.5.0');
     const calls = await readFile(log, 'utf8');
     assert.match(calls, /api --paginate repos\/CrxusDonts\/DontsKb\/releases/);
-    assert.match(calls, /release download v0\.4\.0-java --repo CrxusDonts\/DontsKb/);
+    assert.match(calls, /release download v0\.5\.0 --repo CrxusDonts\/DontsKb/);
     assert.match(calls, /-p dontskb-linux-x64\.tar\.gz/);
-    assert.match(result.stdout, /Installed DontsKb CLI 0\.4\.0-java/);
+    assert.match(result.stdout, /Installed DontsKb CLI 0\.5\.0/);
     const installedSkill = join(installDir, 'dontskb-skills/dontskb-capture/SKILL.md');
     assert.equal(await readFile(installedSkill, 'utf8'), 'test capture skill\n');
     assert.equal((await stat(installedSkill)).mode & 0o777, 0o644);
@@ -223,9 +223,9 @@ for (const failure of ['staging', 'publication']) {
       assert.notEqual(result.code, 0);
       assert.doesNotMatch(result.stdout, /Installed DontsKb CLI/);
       const { stdout } = await execFileAsync(installed, ['--version']);
-      assert.equal(stdout.trim(), failure === 'staging' ? 'old' : '0.4.0-java');
+      assert.equal(stdout.trim(), failure === 'staging' ? 'old' : '0.5.0');
       if (failure === 'publication')
-        assert.match(result.stderr, /Partial installation: CLI 0.4.0-java is installed.*Skill could not be published/);
+        assert.match(result.stderr, /Partial installation: CLI 0.5.0 is installed.*Skill could not be published/);
       assert.equal(
         (await readdir(installDir)).some(name => name.startsWith('.dontskb.new.')),
         false,

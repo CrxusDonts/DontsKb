@@ -33,6 +33,7 @@ test('CLI package and executable report the same release version', async () => {
   const source = await readFile(resolve(repositoryRoot, 'apps/cli/src/cli.ts'), 'utf8');
   const match = source.match(/CLI_VERSION = '([^']+)'/);
   assert.ok(match, 'CLI_VERSION must be declared in cli.ts');
+  assert.match(packageJson.version, /^\d+\.\d+\.\d+$/);
   assert.equal(match[1], packageJson.version);
 });
 

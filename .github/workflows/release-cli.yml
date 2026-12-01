@@ -30,6 +30,7 @@ jobs:
         run: |
           set -euo pipefail
           cli_version=$(node -p "require('./apps/cli/package.json').version")
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           test "$GITHUB_REF_NAME" = "v$cli_version"
       - name: Build SDK for CLI release
         run: corepack pnpm exec turbo run build --filter=@dontskb/sdk

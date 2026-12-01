@@ -90,7 +90,7 @@ it('ships CLI help/version and leaves old config unclaimed', async () => {
     version: 1,
     profiles: { default: { baseUrl: 'https://legacy.example' } },
   });
-  expect((await run(['--version'])).stdout.trim()).toBe('0.4.1-java');
+  expect((await run(['--version'])).stdout.trim()).toBe('0.5.0');
   const help = await run(['--help']);
   expect(help.stdout).toContain('DontsKb CLI');
   for (const group of ['docs', 'changes', 'schema', 'captures']) expect(help.stdout).toContain(group);
