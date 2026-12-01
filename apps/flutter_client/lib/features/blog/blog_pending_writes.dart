@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../data/api_client.dart';
 import '../../data/asset_service.dart';
+import '../../platform/editor_asset_transfers.dart';
 import 'blog_api.dart';
 import 'blog_metadata.dart';
 
@@ -62,6 +63,16 @@ class BlogImageUpload {
   final String name;
   final String mime;
   final String _operationId = const Uuid().v4();
+
+  factory BlogImageUpload.cover(Uint8List bytes, String name) {
+    final input = editorFileInput(bytes, name, EditorFileKind.image);
+    return BlogImageUpload._(
+      isSite: false,
+      bytes: input.bytes,
+      name: input.filename,
+      mime: input.mimeType,
+    );
+  }
 
   static Future<BlogImageUpload?> pick({
     required bool isSite,

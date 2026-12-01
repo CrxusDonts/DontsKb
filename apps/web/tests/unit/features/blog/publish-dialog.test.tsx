@@ -246,11 +246,11 @@ async function readyPreview() {
 it('step navigation preserves edits and never saves or publishes before preview', async () => {
   const { api, beforePublish } = fixture();
   await screen.findByLabelText('公开标题');
-  expect(screen.queryByRole('button', { name: '上传封面' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: '文章封面' })).not.toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('公开标题'), { target: { value: '我检查过的标题' } });
   fireEvent.change(screen.getByLabelText('摘要'), { target: { value: '我检查过的摘要' } });
   fireEvent.click(screen.getByRole('button', { name: '下一步' }));
-  expect(screen.getByRole('button', { name: '上传封面' })).toBeInTheDocument();
+  expect(screen.getByRole('region', { name: '文章封面' })).toBeInTheDocument();
   expect(screen.getByLabelText('公开标题')).not.toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: '上一步' }));
   expect(screen.getByLabelText('公开标题')).toHaveValue('我检查过的标题');
@@ -388,7 +388,7 @@ it('keeps scope editable when preparing the preview fails', async () => {
   fireEvent.click(screen.getByRole('button', { name: '保存文章并预览' }));
   await screen.findByRole('alert');
   expect(screen.getByRole('alert')).toHaveTextContent('保存版本已过期');
-  expect(screen.getByRole('button', { name: '上传封面' })).toBeVisible();
+  expect(screen.getByRole('region', { name: '文章封面' })).toBeVisible();
   expect(screen.getByRole('button', { name: '保存文章并预览' })).toBeEnabled();
   expect(screen.queryByRole('button', { name: '确认发布这个版本' })).not.toBeInTheDocument();
   expect(api.publish).not.toHaveBeenCalled();

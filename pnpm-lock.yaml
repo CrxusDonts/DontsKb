@@ -198,6 +198,9 @@ importers:
       diff:
         specifier: 8.0.4
         version: 8.0.4
+      filepond:
+        specifier: 5.0.2
+        version: 5.0.2
       highlight.js:
         specifier: 11.11.2
         version: 11.11.2
@@ -2809,6 +2812,9 @@ packages:
 
   fflate@0.8.3:
     resolution: {integrity: sha512-tbZNuJrLwGUp3zshBtdy4W+ORxZuIh8a5ilyIEQDC5rY1f3U20JMry0Ll3WBzU58EZKsEuJFXhb5gwv8CsPvgA==}
+
+  filepond@5.0.2:
+    resolution: {integrity: sha512-6mn3RTo8dB4zmkPmc2dCRtgCbj0/fBMU9YXTIEL7+iqfOeLrMU/sIGIBFFNm1nuHlGRCzllEe2TDk03VA/K/9Q==}
 
   framer-motion@14.0.0:
     resolution: {integrity: sha512-QAtHmybrDFSliyW1sexMtSQTQd+1jw2ajibEmzpuI4XdPVzQkn+dAzJMm2sW3pl9MJuSS4xN51djQ7huhlP/VA==}
@@ -6172,6 +6178,8 @@ snapshots:
       picomatch: 4.0.7
 
   fflate@0.8.3: {}
+
+  filepond@5.0.2: {}
 
   framer-motion@14.0.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8):
     dependencies:

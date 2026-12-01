@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart' show CancelToken;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:flutter/services.dart'
+    show Clipboard, ClipboardData, PlatformException;
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -21,6 +23,7 @@ import 'blog_metadata.dart';
 import 'blog_pending_writes.dart';
 import 'blog_post_catalog.dart';
 import 'blog_post_editor.dart';
+import 'blog_post_cover.dart';
 import 'blog_post_pane.dart';
 import 'blog_preview_dialog.dart';
 import 'blog_publication.dart';
@@ -87,6 +90,9 @@ class BlogScreenState extends State<BlogScreen> {
   );
   BlogDraftWrite? _pendingDraft;
   BlogImageUpload? _pendingUpload;
+  Object? _imageRequest;
+  String? _coverError;
+  ({String id, Uint8List bytes})? _localCover;
   bool _aboutEditorOpen = false;
   bool _tagNeedsRefresh = false;
   bool _busy = false;
@@ -137,6 +143,10 @@ class BlogScreenState extends State<BlogScreen> {
     _publication.reset();
     _pendingDraft = null;
     _pendingUpload = null;
+    if (_imageRequest != null) {
+      _imageRequest = null;
+      _busy = false;
+    }
     _postDraft.dirty = false;
     _siteDraft.dirty = false;
     _sourceId = widget.documentId;
@@ -182,6 +192,8 @@ class BlogScreenState extends State<BlogScreen> {
       _sourceId = id;
       _source = null;
       _sourceText = '';
+      _coverError = null;
+      _localCover = null;
       _post = null;
       _sourceFailure = null;
     });
@@ -507,53 +519,74 @@ class BlogScreenState extends State<BlogScreen> {
     }
   }
 
-  Future<void> _pickImage(bool isSite) async {
-    if (_busy || _hasPending) {
-      return;
-    }
+  Future<void> _importImage({
+    required bool isSite,
+    Future<BlogImageUpload?> Function()? read,
+  }) async {
+    if (_busy || (read == null ? _pendingUpload == null : !_editable)) return;
+    final request = Object();
+    final generation = _sourceRequest;
+    bool current() =>
+        mounted &&
+        identical(_imageRequest, request) &&
+        generation == _sourceRequest;
     setState(() {
       _busy = true;
-      _error = null;
+      _imageRequest = request;
+      if (isSite) {
+        _error = null;
+      } else {
+        _coverError = null;
+      }
     });
     try {
-      final upload = await BlogImageUpload.pick(
-        isSite: isSite,
-        isCurrent: () => mounted,
-      );
-      if (upload == null || !mounted) return;
+      final upload = read == null ? _pendingUpload : await read();
+      if (!current() || upload == null) return;
       _pendingUpload = upload;
-    } catch (e) {
-      if (mounted) setState(() => _error = '无法读取图片：$e');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-    if (mounted && _pendingUpload != null) await _retryUpload();
-  }
-
-  Future<void> _retryUpload() async {
-    final upload = _pendingUpload;
-    if (_busy || upload == null) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
       final assetId = await upload.submit(AssetService(widget.api));
-      if (!mounted) return;
+      if (!current()) return;
       setState(() {
-        if (upload.isSite) {
+        if (isSite) {
           _siteDraft.avatarAssetId = assetId;
           _siteDraft.dirty = true;
         } else {
           _postDraft.coverAssetId = assetId;
+          _localCover = (id: assetId, bytes: upload.bytes);
           _postDraft.dirty = true;
         }
         _pendingUpload = null;
       });
-    } catch (e) {
-      if (mounted) setState(() => _error = '图片上传未完成，可使用同一操作重试：$e');
+    } catch (failure) {
+      if (!current()) return;
+      setState(() {
+        if (isSite) {
+          _error = _pendingUpload == null
+              ? '无法读取图片：$failure'
+              : '图片上传未完成，可使用同一操作重试：$failure';
+        } else {
+          final reason = switch (failure) {
+            FormatException(:final message) => message,
+            PlatformException(:final message) => message ?? '无法读取所选图片。',
+            ApiException(:final message) => message,
+            _ => '无法读取所选图片，请重新选择。',
+          };
+          if (isDefinitiveBlogWriteFailure(failure)) _pendingUpload = null;
+          _coverError = _pendingUpload != null ? '上传结果未确认。$reason' : reason;
+        }
+      });
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && identical(_imageRequest, request)) {
+        setState(() {
+          _busy = false;
+          _imageRequest = null;
+        });
+      }
+    }
+  }
+
+  void _retryUpload() {
+    if (_pendingUpload case final upload?) {
+      _importImage(isSite: upload.isSite);
     }
   }
 
@@ -1098,7 +1131,34 @@ class BlogScreenState extends State<BlogScreen> {
       onDraftChanged: () => _mark(false),
       onSelectTag: _selectExistingTag,
       onAddTag: _addTag,
-      onPickImage: () => _pickImage(false),
+      cover: BlogPostCover(
+        api: widget.api,
+        assetId: _postDraft.coverAssetId,
+        localBytes: _localCover?.id == _postDraft.coverAssetId
+            ? _localCover?.bytes
+            : null,
+        editable: _editable,
+        busy: _imageRequest != null,
+        error: _coverError,
+        onImport: (read) => _importImage(isSite: false, read: read),
+        onRetry: _pendingUpload?.isSite == false ? _retryUpload : null,
+        onDiscardUpload: () {
+          if (_busy || _pendingUpload?.isSite != false) return;
+          setState(() {
+            _pendingUpload = null;
+            _coverError = null;
+          });
+        },
+        onRemove: () {
+          if (!_editable) return;
+          setState(() {
+            _postDraft.coverAssetId = null;
+            _localCover = null;
+            _coverError = null;
+            _postDraft.dirty = true;
+          });
+        },
+      ),
     );
   }
 
@@ -1134,7 +1194,13 @@ class BlogScreenState extends State<BlogScreen> {
                           : _publicActions(publishedSite, isSite: true),
                       onDraftChanged: () => _mark(true),
                       onEditAbout: _editAbout,
-                      onPickImage: () => _pickImage(true),
+                      onPickImage: () => _importImage(
+                        isSite: true,
+                        read: () => BlogImageUpload.pick(
+                          isSite: true,
+                          isCurrent: () => mounted,
+                        ),
+                      ),
                       onAddLink: _addSiteLink,
                       onWithdraw: _withdraw,
                       onPreview: () => _preview(true),

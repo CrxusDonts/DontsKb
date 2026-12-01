@@ -14,10 +14,8 @@ import {
   File as FileIcon,
   Globe,
   Globe as GlobeIcon,
-  Image as ImageIcon,
   Plus as PlusIcon,
   Sparkles,
-  Upload as UploadSimpleIcon,
   X as XIcon,
 } from 'lucide-react';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -33,7 +31,8 @@ import { automaticPostSlug, initialBlogMetadata, tagFromName } from './blog-meta
 import { PreviewFrame } from './preview-frame';
 import { PublicationResult } from './publication-result';
 import { publicationStorage } from './publication-storage';
-import { PublicationCover, PublicationSummary } from './publication-summary';
+import { BlogCoverField } from './blog-cover-field';
+import { PublicationSummary } from './publication-summary';
 import { PublishFlow } from './publish-flow';
 import { useMetadataSuggestion } from './use-metadata-suggestion';
 
@@ -83,7 +82,7 @@ export function PublishAction({
   const article = useRef({ documentId, title, content });
   article.current = { documentId, title, content };
   const suggestion = useMetadataSuggestion(api, article, setMetadata);
-  const coverInput = useRef<HTMLInputElement>(null);
+  const [coverBusy, setCoverBusy] = useState(false);
   const titleInput = useRef<HTMLInputElement>(null);
   const slugInput = useRef<HTMLInputElement>(null);
   const [previewReady, setPreviewReady] = useState(false);
@@ -218,7 +217,7 @@ export function PublishAction({
     moveTo('scope');
   };
   const prepare = () => {
-    if (!loaded) return;
+    if (!loaded || coverBusy) return;
     if (!origin || !siteKey) {
       setNotice('博客地址尚未配置，请先在「博客管理」保存站点资料。');
       return;
@@ -490,56 +489,16 @@ export function PublishAction({
                       <InlineNotice tone="error">博客地址尚未配置，请到设置 → 博客中完成站点设置。</InlineNotice>
                     )}
                     <fieldset disabled={busy || unknown} className="m-0 grid min-w-0 gap-3 border-0 p-0">
-                      <Field
-                        label="封面（可选）"
-                        className="gap-1.5 [&>label]:text-[13px] [&>label]:text-kb-fg [&_p]:text-kb-fg-muted"
-                        description="支持 JPG、PNG、WebP、GIF 和 AVIF 图片。"
-                      >
-                        {props => (
-                          <div className="flex flex-wrap items-center gap-3 rounded-kb-card border border-dashed border-kb-control bg-kb-panel p-2.5">
-                            {metadata.coverAssetId ? (
-                              <PublicationCover assetId={metadata.coverAssetId} />
-                            ) : (
-                              <div className="grid h-14 w-24 shrink-0 place-items-center rounded-kb-control border border-kb-line bg-kb-surface text-kb-fg-muted">
-                                <ImageIcon size={24} aria-hidden="true" />
-                              </div>
-                            )}
-                            <div className="flex flex-wrap gap-2">
-                              <input
-                                {...props}
-                                ref={coverInput}
-                                hidden
-                                type="file"
-                                accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
-                                onChange={e => {
-                                  const file = e.currentTarget.files?.[0];
-                                  e.currentTarget.value = '';
-                                  if (file)
-                                    void run(async () => {
-                                      const result = await assets.upload(file);
-                                      setMetadata({ ...inputs.current.metadata, coverAssetId: result.id });
-                                    }, '正在上传封面…');
-                                }}
-                              />
-                              <Button
-                                onClick={() => coverInput.current?.click()}
-                                aria-describedby={props['aria-describedby']}
-                              >
-                                <UploadSimpleIcon size={16} aria-hidden="true" />
-                                {metadata.coverAssetId ? '更换封面' : '上传封面'}
-                              </Button>
-                              {metadata.coverAssetId && (
-                                <Button
-                                  variant="ghost"
-                                  onClick={() => setMetadata({ ...metadata, coverAssetId: null })}
-                                >
-                                  移除封面
-                                </Button>
-                              )}
-                            </div>
-                          </div>
-                        )}
-                      </Field>
+                      {step === 'scope' && (
+                        <BlogCoverField
+                          key={documentId}
+                          disabled={busy || unknown}
+                          assets={assets}
+                          assetId={metadata.coverAssetId}
+                          onBusy={setCoverBusy}
+                          onChange={coverAssetId => setMetadata(current => ({ ...current, coverAssetId }))}
+                        />
+                      )}
                       {uniqueAttachments.length > 0 && (
                         <section
                           className="grid gap-2 rounded-[16px] border-0 bg-kb-surface p-4 shadow-kb-card [&>p]:m-0 [&>p]:text-xs [&>p]:leading-relaxed [&>p]:text-kb-fg-muted"
@@ -704,7 +663,7 @@ export function PublishAction({
                     <ArrowLeftIcon size={16} aria-hidden="true" />
                     上一步
                   </Button>
-                  <Button variant="primary" aria-busy={busy} disabled={busy || !loaded} onClick={prepare}>
+                  <Button variant="primary" aria-busy={busy} disabled={busy || coverBusy || !loaded} onClick={prepare}>
                     {busy ? busyLabel : '保存文章并预览'}
                   </Button>
                 </>

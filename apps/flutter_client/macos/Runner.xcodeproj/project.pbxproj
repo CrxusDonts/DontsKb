@@ -27,6 +27,7 @@
 		D07A0C000000000000000004 /* EditorMessages.g.swift in Sources */ = {isa = PBXBuildFile; fileRef = D07A0C000000000000000003 /* EditorMessages.g.swift */; };
 		D07A0C000000000000000002 /* EditorHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = D07A0C000000000000000001 /* EditorHost.swift */; };
 		D07A0C000000000000000019 /* CodePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = D07A0C000000000000000018 /* CodePreview.swift */; };
+		D07A0C000000000000000081 /* CoverImageInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = D07A0C000000000000000080 /* CoverImageInput.swift */; };
 		D07A0C000000000000000021 /* LegacyAgentSubmissions.swift in Sources */ = {isa = PBXBuildFile; fileRef = D07A0C000000000000000020 /* LegacyAgentSubmissions.swift */; };
 		331C80D8294CF71000263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C80D7294CF71000263BE5 /* RunnerTests.swift */; };
 		335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */; };
@@ -73,6 +74,7 @@
 		D07A0C000000000000000003 /* EditorMessages.g.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorMessages.g.swift; sourceTree = "<group>"; };
 		D07A0C000000000000000001 /* EditorHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorHost.swift; sourceTree = "<group>"; };
 		D07A0C000000000000000018 /* CodePreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodePreview.swift; sourceTree = "<group>"; };
+		D07A0C000000000000000080 /* CoverImageInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoverImageInput.swift; sourceTree = "<group>"; };
 		D07A0C000000000000000020 /* LegacyAgentSubmissions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyAgentSubmissions.swift; sourceTree = "<group>"; };
 		331C80D5294CF71000263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		331C80D7294CF71000263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
@@ -185,6 +187,7 @@
 				D07A0C000000000000000003 /* EditorMessages.g.swift */,
 				D07A0C000000000000000001 /* EditorHost.swift */,
 				D07A0C000000000000000018 /* CodePreview.swift */,
+				D07A0C000000000000000080 /* CoverImageInput.swift */,
 				D07A0C000000000000000020 /* LegacyAgentSubmissions.swift */,
 				D07A0C000000000000000012 /* UpdaterConfiguration.swift */,
 				D07A0C000000000000000013 /* UpdaterController.swift */,
@@ -380,6 +383,7 @@
 				D07A0C000000000000000004 /* EditorMessages.g.swift in Sources */,
 				D07A0C000000000000000002 /* EditorHost.swift in Sources */,
 				D07A0C000000000000000019 /* CodePreview.swift in Sources */,
+				D07A0C000000000000000081 /* CoverImageInput.swift in Sources */,
 				D07A0C000000000000000021 /* LegacyAgentSubmissions.swift in Sources */,
 				D07A0C000000000000000010 /* UpdaterConfiguration.swift in Sources */,
 				D07A0C000000000000000011 /* UpdaterController.swift in Sources */,
@@ -426,7 +430,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.ddonts.dontskb.dontskbClient.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/dontskb_client.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/dontskb_client";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DontsKb Flutter.app/Contents/MacOS/DontsKb Flutter";
 			};
 			name = Debug;
 		};
@@ -440,7 +444,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.ddonts.dontskb.dontskbClient.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/dontskb_client.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/dontskb_client";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DontsKb Flutter.app/Contents/MacOS/DontsKb Flutter";
 			};
 			name = Release;
 		};
@@ -454,7 +458,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.ddonts.dontskb.dontskbClient.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/dontskb_client.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/dontskb_client";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DontsKb Flutter.app/Contents/MacOS/DontsKb Flutter";
 			};
 			name = Profile;
 		};

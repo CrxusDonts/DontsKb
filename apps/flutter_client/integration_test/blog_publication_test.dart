@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:dontskb_client/app/dontskb_app.dart';
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/data/asset_service.dart';
@@ -145,10 +146,20 @@ void main() {
     }
 
     await tester.pumpWidget(DontsKbApp(session: session));
+    final sourceRow = find
+        .byWidgetPredicate(
+          (widget) => widget is DocumentTreeRow && widget.item.id == articleId,
+        )
+        .hitTestable();
+    // Wait for the app's initial library load before leaving its workspace.
+    await _wait(tester, sourceRow);
+    await tester.pumpAndSettle();
     final openBlog = find.byKey(const ValueKey('nav-blog')).hitTestable();
     await _wait(tester, openBlog);
     await tester.tap(openBlog);
-    await _wait(tester, find.text(_siteTitle));
+    final siteName = find.byKey(const ValueKey('blog-site-name'));
+    await _wait(tester, siteName);
+    expect(tester.widget<ShadInput>(siteName).controller!.text, _siteTitle);
     Finder scrollOf(Finder field) => find.ancestor(
       of: field,
       matching: find.byWidgetPredicate(
@@ -251,11 +262,6 @@ void main() {
     });
 
     await tester.tap(find.byKey(const ValueKey('nav-documents')).hitTestable());
-    final sourceRow = find
-        .byWidgetPredicate(
-          (widget) => widget is DocumentTreeRow && widget.item.id == articleId,
-        )
-        .hitTestable();
     await _wait(tester, sourceRow);
     await tester.tap(sourceRow);
     final editor = find.byElementPredicate(
@@ -286,6 +292,32 @@ void main() {
     expect(find.byKey(const ValueKey('blog-tab-site')), findsNothing);
     await tester.ensureVisible(slug);
     await tester.enterText(slug, _postSlug);
+    final coverRegion = find.byKey(const ValueKey('blog-cover-area'));
+    final uploadedCover = find.byKey(const ValueKey('blog-cover-image'));
+    late final File coverFile;
+    await tester.runAsync(() async {
+      final directory = await Directory.systemTemp.createTemp('blog-cover-');
+      addTearDown(() => directory.delete(recursive: true));
+      coverFile = await File('${directory.path}/native-cover.png')
+          .writeAsBytes(imageBytes);
+    });
+    await tester.scrollUntilVisible(
+      coverRegion,
+      180,
+      scrollable: articleScroll,
+    );
+    final drop = find.ancestor(
+      of: coverRegion,
+      matching: find.byType(DropTarget),
+    );
+    tester.widget<DropTarget>(drop).onDragDone!(
+      DropDoneDetails(
+        files: [DropItemFile(coverFile.path)],
+        globalPosition: Offset.zero,
+        localPosition: Offset.zero,
+      ),
+    );
+    await _wait(tester, uploadedCover);
     final allowed = find.byKey(ValueKey('blog-attachment-$allowedId'));
     await tester.scrollUntilVisible(allowed, 180, scrollable: articleScroll);
     await Scrollable.ensureVisible(tester.element(allowed), alignment: .5);
@@ -306,6 +338,10 @@ void main() {
     );
     await preview(articleScroll, '文章发布预览', save: true);
     expect(previewContent()['siteName'], _siteTitle);
+    expect(
+      previewContent()['cover'],
+      startsWith('dontskb-blog-media://preview/'),
+    );
     expect(previewContent().containsKey('firstPublishedAt'), isFalse);
     await publish(_postPage);
     await tester.runAsync(() async {
@@ -314,6 +350,9 @@ void main() {
       expect(utf8.decode(page.$3), contains(_postTitle));
       final post = await anonymous.get('$_publicApi/posts/$_postSlug') as Map;
       final publicSummary = post['summary'] as Map;
+      final cover = await readPublic(publicSummary['cover'] as String);
+      expect(cover.$1, 200);
+      expect(cover.$3, orderedEquals(imageBytes));
       firstPublishedAt = DateTime.parse(publicSummary['publishedAt'] as String);
       final html = post['html'] as String;
       expect(html, contains('原生文章公开正文'));
@@ -363,6 +402,7 @@ void main() {
     await _wait(tester, articleRow);
     await tester.tap(articleRow);
     await _wait(tester, title);
+    await _wait(tester, uploadedCover);
     expect(tester.widget<ShadInput>(slug).readOnly, isTrue);
     await tester.tap(find.text('返回文章列表'));
     await _wait(tester, articleRow);

@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { exerciseBlogCover } from './support/blog-cover';
 import { expect, test } from '@playwright/test';
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires isolated Vite fixture');
@@ -162,10 +163,15 @@ for (const width of [1280, 390]) {
     await expect(page.getByRole('list', { name: '博客文章' })).toHaveCount(0);
     await dialog.getByLabel('公开标题').fill('已编辑的公开标题');
     await dialog.getByRole('button', { name: '下一步' }).click();
+    const coverAssetId = await exerciseBlogCover(page, dialog);
     await dialog.getByRole('button', { name: '保存文章并预览' }).click();
     await expect(dialog.getByRole('button', { name: '确认发布这个版本' })).toBeEnabled();
     await expect(page.frameLocator('iframe[title="博客发布预览"]').getByText('已编辑的公开标题')).toBeVisible();
-    expect(metadata).toMatchObject({ title: '已编辑的公开标题', slug: expect.stringMatching(/^writing-notes-/) });
+    expect(metadata).toMatchObject({
+      coverAssetId,
+      title: '已编辑的公开标题',
+      slug: expect.stringMatching(/^writing-notes-/),
+    });
     expect(requests).not.toContain('posts');
     expect(requests).not.toContain('publications');
     await dialog.getByRole('button', { name: '关闭', exact: true }).click();

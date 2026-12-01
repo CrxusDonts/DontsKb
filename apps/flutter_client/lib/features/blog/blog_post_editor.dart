@@ -22,7 +22,7 @@ class BlogPostEditor extends StatelessWidget {
     required this.onDraftChanged,
     required this.onSelectTag,
     required this.onAddTag,
-    required this.onPickImage,
+    required this.cover,
   });
 
   final Map<String, dynamic>? post;
@@ -32,12 +32,8 @@ class BlogPostEditor extends StatelessWidget {
   final Widget? publicActions;
   final VoidCallback? onSuggest, onOpenDocument;
   final void Function(Map) onWithdraw;
-  final VoidCallback onPreview,
-      onSave,
-      onDraftChanged,
-      onSelectTag,
-      onAddTag,
-      onPickImage;
+  final VoidCallback onPreview, onSave, onDraftChanged, onSelectTag, onAddTag;
+  final Widget cover;
 
   @override
   Widget build(BuildContext context) {
@@ -186,7 +182,7 @@ class BlogPostEditor extends StatelessWidget {
         ],
       ),
       SettingsGroup(
-        title: '标签与封面',
+        title: '文章标签',
         children: <Widget>[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
@@ -278,39 +274,9 @@ class BlogPostEditor extends StatelessWidget {
               ],
             ),
           ),
-          SettingsRow(
-            leading: Icon(LucideIcons.image, size: 16, color: kb.fgMuted),
-            title: '封面',
-            description: draft.coverAssetId == null ? '未设置封面图。' : '已上传文章封面图。',
-            trailing: Wrap(
-              spacing: 6,
-              children: <Widget>[
-                ShadButton.outline(
-                  size: ShadButtonSize.sm,
-                  enabled: editable,
-                  onPressed: editable ? onPickImage : null,
-                  leading: const Icon(LucideIcons.image, size: 13),
-                  child: Text(draft.coverAssetId == null ? '上传封面' : '更换封面'),
-                ),
-                if (draft.coverAssetId != null)
-                  ShadButton.ghost(
-                    size: ShadButtonSize.sm,
-                    enabled: editable,
-                    foregroundColor: kb.danger,
-                    hoverForegroundColor: kb.danger,
-                    onPressed: editable
-                        ? () {
-                            draft.coverAssetId = null;
-                            onDraftChanged();
-                          }
-                        : null,
-                    child: const Text('移除封面'),
-                  ),
-              ],
-            ),
-          ),
         ],
       ),
+      cover,
       SettingsGroup(
         title: '附件下载权限',
         footer: '正文中的图片与图表会公开；只有勾选的附件允许公开下载。',

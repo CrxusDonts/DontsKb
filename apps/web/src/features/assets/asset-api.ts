@@ -11,6 +11,7 @@ export interface AssetMetadata {
   createdAt: string;
 }
 export interface AssetUploadOptions {
+  operationId?: string;
   resumeAssetId?: string;
   onUploadStarted?: (assetId: string) => Promise<void>;
 }

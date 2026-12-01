@@ -24,6 +24,23 @@ const ok = (data: unknown, status = 200) => Response.json({ code: 'success', des
 const error = (status: number, code = 'conflict') => Response.json({ code, desc: '失败', data: null }, { status });
 
 describe('presigned backend upload', () => {
+  it('reuses a caller operation id when the prepare response is lost', async () => {
+    const operationId = crypto.randomUUID();
+    const operations: string[] = [];
+    const client = createBackendClient('https://kb.test', async input => {
+      const request = input as Request;
+      if (request.url.endsWith('/complete')) return ok(asset);
+      operations.push((await request.json()).operationId);
+      if (operations.length === 1) throw new TypeError('connection lost after prepare');
+      return ok(ticket);
+    });
+    const options = { operationId, fetch: vi.fn(async () => new Response()) };
+    await expect(uploadBackendAsset(client, file, options)).rejects.toThrow();
+    await expect(uploadBackendAsset(client, file, options)).resolves.toEqual(asset);
+    expect(operations).toEqual([operationId, operationId]);
+    expect(options.fetch).toHaveBeenCalledTimes(1);
+  });
+
   it.each([200, 412])(
     'persists the stable id before an isolated S3 PUT (%s), then confirms with JSON only',
     async status => {

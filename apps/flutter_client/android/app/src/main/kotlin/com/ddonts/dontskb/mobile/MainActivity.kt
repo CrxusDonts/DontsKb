@@ -9,13 +9,16 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.widget.Toast
 import androidx.core.view.WindowCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.StandardMethodCodec
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 
 class MainActivity : FlutterActivity() {
     companion object {
@@ -186,12 +189,17 @@ class MainActivity : FlutterActivity() {
             }
         }
 
-        MethodChannel(messenger, "dontskb/pasteboard").setMethodCallHandler { call, result ->
-            if (call.method != "readImage") {
-                result.notImplemented()
-                return@setMethodCallHandler
+        MethodChannel(
+            messenger,
+            "dontskb/pasteboard",
+            StandardMethodCodec.INSTANCE,
+            messenger.makeBackgroundTaskQueue(),
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "readImage" -> readClipboardImage(result)
+                "readCoverFile" -> readClipboardCoverFile(result)
+                else -> result.notImplemented()
             }
-            readClipboardImage(result)
         }
 
         MethodChannel(messenger, "dontskb/code-preview").setMethodCallHandler { call, result ->
@@ -238,6 +246,53 @@ class MainActivity : FlutterActivity() {
         super.onActivityResult(requestCode, resultCode, data)
     }
 
+    private fun readClipboardCoverFile(result: MethodChannel.Result) {
+        try {
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val clip = clipboard.primaryClip
+            var file: Uri? = null
+            if (clip != null) {
+                for (index in 0 until clip.itemCount) {
+                    val uri = clip.getItemAt(index).uri ?: continue
+                    if (uri.scheme != "content") continue
+                    if (file != null) {
+                        result.error("multiple_cover_files", "每次只能粘贴一张封面图片。", null)
+                        return
+                    }
+                    file = uri
+                }
+            }
+            if (file == null) {
+                result.success(null)
+                return
+            }
+            val displayName = try {
+                contentResolver.query(file, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { cursor ->
+                        val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
+                    }
+            } catch (_: RuntimeException) {
+                // An image provider may allow reading its bytes without exposing metadata.
+                null
+            }
+            val name = coverClipboardName(displayName, contentResolver.getType(file))
+            if (name == null) {
+                result.error("unsupported_cover_file", "封面支持 PNG、JPEG、WebP、GIF 或 AVIF 图片。", null)
+                return
+            }
+            val stream = contentResolver.openInputStream(file) ?: throw IOException()
+            val bytes = stream.use { it.readClipboardBytes(MAX_CLIPBOARD_IMAGE_BYTES) }
+            when {
+                bytes == null -> result.error("clipboard_image_too_large", "封面图片不能超过 6 MiB。", null)
+                bytes.isEmpty() -> result.error("empty_cover_file", "封面图片是空文件。", null)
+                else -> result.success(mapOf("filename" to name, "bytes" to bytes))
+            }
+        } catch (_: Exception) {
+            result.error("unreadable_cover_file", "无法读取剪贴板中的封面图片，请重新复制。", null)
+        }
+    }
+
     private fun readClipboardImage(result: MethodChannel.Result) {
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         val clip = clipboard?.primaryClip
@@ -257,20 +312,10 @@ class MainActivity : FlutterActivity() {
         }
         try {
             val raw = contentResolver.openInputStream(uri)?.use { stream ->
-                val out = ByteArrayOutputStream()
-                val buf = ByteArray(8192)
-                var total = 0
-                while (true) {
-                    val n = stream.read(buf)
-                    if (n < 0) break
-                    total += n
-                    if (total > MAX_CLIPBOARD_RAW_BYTES) {
-                        result.error("clipboard_image_too_large", "截图超过 6 MiB 上传限制。", null)
-                        return
-                    }
-                    out.write(buf, 0, n)
+                stream.readClipboardBytes(MAX_CLIPBOARD_RAW_BYTES) ?: run {
+                    result.error("clipboard_image_too_large", "截图超过 6 MiB 上传限制。", null)
+                    return
                 }
-                out.toByteArray()
             }
             if (raw == null || raw.isEmpty()) {
                 result.success(null)

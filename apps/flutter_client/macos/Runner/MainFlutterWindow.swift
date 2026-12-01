@@ -50,12 +50,14 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     CodePreview().register(messenger: registrar.messenger)
     mermaidRenderer.register(messenger: registrar.messenger)
     FlutterMethodChannel(name: "dontskb/pasteboard", binaryMessenger: registrar.messenger)
-      .setMethodCallHandler { call, result in
-        guard call.method == "readImage" else {
-          result(FlutterMethodNotImplemented)
-          return
+      .setMethodCallHandler { [weak self] call, result in
+        switch call.method {
+        case "readImage": readPasteboardImage(result)
+        case "readCoverFile": CoverImageInput.readClipboard(.general, window: self, result: result)
+        case "readCoverFileAtPath":
+          CoverImageInput.readPath(call.arguments as? String ?? "", window: self, result: result)
+        default: result(FlutterMethodNotImplemented)
         }
-        readPasteboardImage(result)
       }
     let windowChannel = FlutterMethodChannel(
       name: "dontskb/window",
@@ -161,8 +163,7 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
   }
 }
 
-private func readPasteboardImage(_ result: FlutterResult) {
-  let pasteboard = NSPasteboard.general
+func readPasteboardImage(_ result: FlutterResult, pasteboard: NSPasteboard = .general) {
   let limit = 6 * 1024 * 1024
   let tooLarge = FlutterError(code: "clipboard_image_too_large", message: "截图超过 6 MiB 上传限制。", details: nil)
   var image = pasteboard.data(forType: .png)

@@ -10,6 +10,8 @@ export interface BackendAssetUploadInput {
 }
 export interface BackendAssetUploadOptions {
   signal?: AbortSignal;
+  /** Identity of this file selection across retries, including a lost prepare response. */
+  operationId?: string;
   resumeAssetId?: string;
   onUploadStarted?: (assetId: string) => Promise<void>;
   /** Raw transport only: must never inject application authentication or middleware. */
@@ -62,7 +64,7 @@ export async function uploadBackendAsset(
     ticket = backendData(
       await client.POST('/api/v1/assets/uploads', {
         body: {
-          operationId: crypto.randomUUID(),
+          operationId: options.operationId ?? crypto.randomUUID(),
           fileName: input.fileName,
           contentType: input.contentType || 'application/octet-stream',
           size: input.bytes.size,
