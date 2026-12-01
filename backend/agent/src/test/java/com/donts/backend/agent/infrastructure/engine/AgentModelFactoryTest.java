@@ -16,8 +16,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -668,6 +668,7 @@ class AgentModelFactoryTest {
 
   @Test
   void timesOutAStalledStreamAndCancelsTheSubscription() throws Exception {
+    CountDownLatch connected = new CountDownLatch(1);
     CountDownLatch disconnected = new CountDownLatch(1);
     HttpServer server = server();
     server.createContext(
@@ -675,8 +676,9 @@ class AgentModelFactoryTest {
         e -> {
           e.getResponseHeaders().add("Content-Type", "text/event-stream");
           e.sendResponseHeaders(200, 0);
+          connected.countDown();
           try {
-            for (int i = 0; i < 200; i++) {
+            for (int i = 0; i < 500; i++) {
               e.getResponseBody().write(": waiting\n\n".getBytes(StandardCharsets.UTF_8));
               e.getResponseBody().flush();
               Thread.sleep(20);
@@ -693,17 +695,15 @@ class AgentModelFactoryTest {
     try {
       var factory = ModelTestFactory.factory(base(server));
       ExecutionConfig config =
-          ExecutionConfig.builder().maxAttempts(1).timeout(Duration.ofMillis(150)).build();
+          ExecutionConfig.builder().maxAttempts(1).timeout(Duration.ofSeconds(2)).build();
       GenerateOptions options = GenerateOptions.builder().executionConfig(config).build();
-      AtomicBoolean cancelled = new AtomicBoolean();
-      assertThatThrownBy(
-              () ->
-                  ModelTestFactory.create(factory).stream(messages(), List.of(), options)
-                      .doFinally(signal -> cancelled.set(true))
-                      .collectList()
-                      .block(Duration.ofSeconds(3)))
-          .isInstanceOf(RuntimeException.class);
-      assertThat(cancelled).isTrue();
+      var response =
+          ModelTestFactory.create(factory).stream(messages(), List.of(), options)
+              .collectList()
+              .toFuture();
+      assertThat(connected.await(5, TimeUnit.SECONDS)).as("provider received request").isTrue();
+      assertThatThrownBy(() -> response.get(6, TimeUnit.SECONDS))
+          .isInstanceOf(ExecutionException.class);
       assertThat(disconnected.await(3, TimeUnit.SECONDS))
           .as("timeout closes provider socket")
           .isTrue();
