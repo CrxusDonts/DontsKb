@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -35,6 +35,9 @@ async function makeRelease(
   const skillDir = join(staging, 'skills/dontskb-capture');
   await mkdir(skillDir, { recursive: true });
   await writeFile(join(skillDir, 'SKILL.md'), skillText, { mode: 0o644 });
+  const researchDir = join(staging, 'skills/dontskb-research');
+  await mkdir(researchDir, { recursive: true });
+  await writeFile(join(researchDir, 'SKILL.md'), 'research workflow');
   const archiveName = 'dontskb-linux-x64.tar.gz';
   await execFileAsync('tar', [
     '-czf',
@@ -123,11 +126,15 @@ test('installer resolves one release tag, verifies the archive, and installs the
     assert.match(calls, /release download v0\.5\.0 --repo CrxusDonts\/DontsKb/);
     assert.match(calls, /-p dontskb-linux-x64\.tar\.gz/);
     assert.match(result.stdout, /Installed DontsKb CLI 0\.5\.0/);
-    const installedSkill = join(installDir, 'dontskb-skills/dontskb-capture/SKILL.md');
+    const installedSkill = join(installDir, '.dontskb-cli/current/skills/dontskb-capture/SKILL.md');
     assert.equal(await readFile(installedSkill, 'utf8'), 'test capture skill\n');
     assert.equal((await stat(installedSkill)).mode & 0o777, 0o644);
-    assert.ok(result.stdout.includes(installedSkill));
-    assert.match(result.stdout, /manually/i);
+    const stableSkills = join(installDir, '.dontskb-cli/current/skills');
+    assert.ok(result.stdout.includes(stableSkills));
+    assert.equal(await readFile(join(stableSkills, 'dontskb-research/SKILL.md'), 'utf8'), 'research workflow');
+    const agentLink = join(root, 'activated');
+    await symlink(join(stableSkills, 'dontskb-capture'), agentLink);
+
     assert.deepEqual(await readdir(join(root, 'home')).catch(() => []), []);
     await makeRelease(root, { skillText: 'updated capture skill\n' });
     const updated = await runInstaller({
@@ -139,8 +146,8 @@ test('installer resolves one release tag, verifies the archive, and installs the
     });
     assert.equal(updated.code, 0, updated.stderr);
     assert.equal(await readFile(installedSkill, 'utf8'), 'updated capture skill\n');
-    assert.deepEqual((await readdir(installDir)).sort(), ['dontskb', 'dontskb-skills']);
-    assert.deepEqual(await readdir(join(installDir, 'dontskb-skills/dontskb-capture')), ['SKILL.md']);
+    assert.equal(await readFile(join(agentLink, 'SKILL.md'), 'utf8'), 'updated capture skill\n');
+    assert.deepEqual((await readdir(installDir)).sort(), ['.dontskb-cli', 'dontskb']);
     assert.deepEqual(await readdir(join(root, 'home')).catch(() => []), []);
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -187,8 +194,8 @@ test('installer can install older binary-only releases and reports no bundled Sk
       FAKE_GH_LOG: join(root, 'gh.log'),
     });
     assert.equal(result.code, 0, result.stderr);
-    assert.match(result.stdout, /does not bundle a capture Skill/);
-    assert.deepEqual(await readdir(installDir), ['dontskb']);
+    assert.match(result.stdout, /does not bundle Skills/);
+    assert.deepEqual((await readdir(installDir)).sort(), ['.dontskb-cli', 'dontskb']);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -205,13 +212,11 @@ for (const failure of ['staging', 'publication']) {
       const installed = join(installDir, 'dontskb');
       await writeFile(installed, '#!/bin/sh\nprintf "old\\n"\n', { mode: 0o755 });
       if (failure === 'staging') {
-        await writeFile(join(installDir, 'dontskb-skills'), 'directory blocked');
+        await writeFile(join(installDir, '.dontskb-cli'), 'directory blocked');
       } else {
-        await writeFile(
-          join(fakeBin, 'mv'),
-          '#!/bin/sh\ncase "$2" in */SKILL.md) exit 1 ;; esac\nexec /bin/mv "$@"\n',
-          { mode: 0o755 },
-        );
+        await writeFile(join(fakeBin, 'mv'), '#!/bin/sh\ncase "$3" in */current) exit 1 ;; esac\nexec /bin/mv "$@"\n', {
+          mode: 0o755,
+        });
       }
       const result = await runInstaller({
         ...process.env,
@@ -223,13 +228,7 @@ for (const failure of ['staging', 'publication']) {
       assert.notEqual(result.code, 0);
       assert.doesNotMatch(result.stdout, /Installed DontsKb CLI/);
       const { stdout } = await execFileAsync(installed, ['--version']);
-      assert.equal(stdout.trim(), failure === 'staging' ? 'old' : '0.5.0');
-      if (failure === 'publication')
-        assert.match(result.stderr, /Partial installation: CLI 0.5.0 is installed.*Skill could not be published/);
-      assert.equal(
-        (await readdir(installDir)).some(name => name.startsWith('.dontskb.new.')),
-        false,
-      );
+      assert.equal(stdout.trim(), 'old');
       assert.deepEqual(await readdir(join(root, 'home')).catch(() => []), []);
     } finally {
       await rm(root, { recursive: true, force: true });

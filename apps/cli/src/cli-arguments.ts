@@ -11,6 +11,16 @@ type Command = {
 
 // The parser and help use the same command paths, arguments and accepted options.
 const commands: Record<string, Command> = {
+  update: {
+    description: '检查并升级 CLI 和随包 Skills。--check 只查询当前版本、最新稳定版和更新指引。',
+    optional: ['check'],
+  },
+  'skills.list': { description: '列出随 CLI 交付的 Skills、用途和入口路径。' },
+  'skills.show': { description: '读取指定 Skill 的完整说明。', args: ['name'] },
+  'skills.install': {
+    description: '在选定的 Agent 中启用随包 Skills。--agent 和 --dir 二选一，已存在的自定义 Skill 保留。',
+    optional: ['agent', 'dir'],
+  },
   'auth.login': {
     description: '设备授权登录，返回账号与服务端地址。--no-browser 供无图形环境使用。',
     optional: ['name', 'no-browser'],
@@ -61,7 +71,7 @@ const commands: Record<string, Command> = {
     optional: ['title'],
   },
   'docs.create': {
-    description: '创建文章；--markdown-file 与 --file 互斥。超时沿用原操作号。',
+    description: '创建文章。--markdown-file 与 --file 互斥。需要可重试的写入时使用同一份原生 JSON 和操作号。',
     required: ['title'],
     optional: ['markdown-file', 'file', 'parent-id', 'position', 'operation-id'],
   },
@@ -147,7 +157,7 @@ const commands: Record<string, Command> = {
   'captures.refresh-snapshot': { description: '重新排队抓取原网页快照。', args: ['captureId'] },
   'captures.re-enrich': { description: '重新排队执行 AI 理解；完成状态由 captures get 核对。', args: ['captureId'] },
   'captures.promote': {
-    description: '将卡片转为正式文章。结果未知时保留同一 operationId。',
+    description: '将卡片转为正式文章。结果未知时按文章位置与来源核对转正结果。',
     args: ['captureId'],
     optional: ['title', 'parent-id', 'position', 'operation-id'],
   },
@@ -187,7 +197,7 @@ const commands: Record<string, Command> = {
 };
 const globalOptions = ['config-dir', 'profile', 'server', 'format', 'timeout', 'help', 'version'];
 const multiple = new Set(Object.values(commands).flatMap(command => command.repeatable ?? []));
-const booleans = ['clear-title', 'clear', 'help', 'version', 'no-browser', 'include-descendants'];
+const booleans = ['check', 'clear-title', 'clear', 'help', 'version', 'no-browser', 'include-descendants'];
 const allOptions = Object.fromEntries(
   [
     ...new Set([
@@ -210,6 +220,7 @@ const preferences = {
 } as const;
 const optionValues: Record<string, readonly string[]> = {
   ...preferences,
+  agent: ['codex', 'claude', 'pi'],
   pinned: ['true', 'false'],
   archived: ['true', 'false'],
   favorite: ['true', 'false'],

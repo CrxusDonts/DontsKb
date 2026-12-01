@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import { createHash } from 'node:crypto';
-import { chmod, copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { releaseTargets } from './release-targets.mjs';
@@ -38,6 +38,7 @@ await mkdir(assetDirectory, { recursive: true });
 // inside the disposable release directory instead of polluting the repository.
 process.chdir(outputDirectory);
 
+const installerSource = await readFile(resolve(repositoryRoot, 'scripts/install-cli.sh'), 'utf8');
 for (const { platform, bunTarget } of targets) {
   const platformDirectory = join(binaryDirectory, platform);
   const executable = join(platformDirectory, 'dontskb');
@@ -45,6 +46,7 @@ for (const { platform, bunTarget } of targets) {
   const result = await Bun.build({
     entrypoints: [join(cliRoot, 'src/bin.ts')],
     minify: true,
+    define: { DONTSKB_STANDALONE: 'true', DONTSKB_INSTALLER: JSON.stringify(installerSource) },
     sourcemap: 'none',
     compile: {
       target: bunTarget,
@@ -59,13 +61,7 @@ for (const { platform, bunTarget } of targets) {
     throw new Error(`Failed to compile ${platform}:\n${messages}`);
   }
   await chmod(executable, 0o755);
-  const skillDirectory = join(platformDirectory, 'skills', 'dontskb-capture');
-  await mkdir(skillDirectory, { recursive: true });
-  await chmod(join(platformDirectory, 'skills'), 0o755);
-  await chmod(skillDirectory, 0o755);
-  const skillPath = join(skillDirectory, 'SKILL.md');
-  await copyFile(join(cliRoot, 'skills', 'dontskb-capture', 'SKILL.md'), skillPath);
-  await chmod(skillPath, 0o644);
+  await cp(join(cliRoot, 'skills'), join(platformDirectory, 'skills'), { recursive: true });
   await run([
     'tar',
     '-czf',

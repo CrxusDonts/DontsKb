@@ -433,9 +433,13 @@ it('reports exit code 7 and endpoint-accurate nextAction for capture create and 
     }),
   ).toBe(7);
   const promotePayload = JSON.parse(promoteErr.errors.join('')).error;
-  expect(promotePayload).toMatchObject({ code: 'outcome_unknown', outcome: 'unknown', retryable: true });
-  expect(promotePayload.nextAction).toContain('captures promote cap-1');
-  expect(promotePayload.nextAction).toContain(opId);
+  expect(promotePayload).toMatchObject({
+    code: 'outcome_unknown',
+    outcome: 'unknown',
+    retryable: false,
+    operationId: opId,
+  });
+  expect(promotePayload.nextAction).toContain('docs read');
   expect(promotePayload.nextAction).not.toContain('changes commit');
 });
 

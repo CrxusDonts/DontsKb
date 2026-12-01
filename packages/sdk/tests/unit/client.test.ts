@@ -375,30 +375,35 @@ it('classifies transport, 5xx, post-send timeout/abort and malformed 2xx on comm
   const cases = [
     {
       name: 'captures.create',
+      replayable: true,
       hint: 'operationId',
       call: (sdk: ReturnType<typeof createClient>, signal?: AbortSignal) =>
         sdk.captures.create({ clientOperationId: opId, rawText: 'hello' }, { signal }),
     },
     {
       name: 'captures.addEntry',
+      replayable: false,
       hint: '核对追记',
       call: (sdk: ReturnType<typeof createClient>, signal?: AbortSignal) =>
         sdk.captures.addEntry('cap-1', 'note', { signal }),
     },
     {
       name: 'captures.promoteToDocument',
-      hint: '转正参数',
+      replayable: false,
+      hint: '是否已经转正',
       call: (sdk: ReturnType<typeof createClient>, signal?: AbortSignal) =>
         sdk.captures.promoteToDocument('cap-1', { clientOperationId: opId }, { signal }),
     },
     {
       name: 'documents.create',
+      replayable: true,
       hint: '文档内容',
       call: (sdk: ReturnType<typeof createClient>) =>
         sdk.documents.create({ title: 'Title', content: docContent, operationId: opId }),
     },
     {
       name: 'exchange.confirm',
+      replayable: true,
       hint: '摘要和文件',
       call: (sdk: ReturnType<typeof createClient>) => sdk.exchange.confirm([uploadFile], digest, opId),
     },
@@ -418,7 +423,7 @@ it('classifies transport, 5xx, post-send timeout/abort and malformed 2xx on comm
         code: 'outcome_unknown',
         message: expect.stringContaining(scenario.hint),
         recovery: {
-          retryable: scenario.name !== 'captures.addEntry',
+          retryable: scenario.replayable,
           nextAction: expect.stringContaining(scenario.hint),
         },
       });

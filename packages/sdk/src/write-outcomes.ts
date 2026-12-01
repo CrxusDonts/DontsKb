@@ -14,7 +14,7 @@ const postRecovery: ReadonlyMap<string, Recovery> = new Map<PostPath, Recovery>(
   ['/api/v1/captures', { retryable: true, nextAction: '请使用同一 operationId 和原始内容重试。' }],
   [
     '/api/v1/captures/{id}/promote-document',
-    { retryable: true, nextAction: '请使用同一 operationId 和转正参数重试。' },
+    { retryable: false, nextAction: '请检查目标文章的内容和来源，核对卡片是否已经转正。' },
   ],
   ['/api/v1/captures/{id}/entries', { retryable: false, nextAction: '请先打开收集卡片核对追记是否已保存。' }],
   ['/api/v1/exchange/imports/confirm', { retryable: true, nextAction: '请使用同一 operationId、摘要和文件重试。' }],

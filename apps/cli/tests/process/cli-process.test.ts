@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -90,7 +90,8 @@ it('ships CLI help/version and leaves old config unclaimed', async () => {
     version: 1,
     profiles: { default: { baseUrl: 'https://legacy.example' } },
   });
-  expect((await run(['--version'])).stdout.trim()).toBe('0.5.0');
+  const manifest = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'));
+  expect((await run(['--version'])).stdout.trim()).toBe(manifest.version);
   const help = await run(['--help']);
   expect(help.stdout).toContain('DontsKb CLI');
   for (const group of ['docs', 'changes', 'schema', 'captures']) expect(help.stdout).toContain(group);
@@ -100,6 +101,40 @@ it('ships CLI help/version and leaves old config unclaimed', async () => {
   const status = await run(['auth', 'status']);
   expect(JSON.parse(status.stdout).data.state).toBe('logged_out');
   expect(await readFile(join(dir, 'config.json'), 'utf8')).toContain('legacy.example');
+});
+it('discovers and enables bundled Skills offline, preserves local Skills and handles concurrent installs', async () => {
+  const catalog = await run(['skills', 'list']);
+  const names: string[] = JSON.parse(catalog.stdout).data.map((skill: { name: string }) => skill.name);
+  expect(names).toEqual([
+    'dontskb-capture',
+    'dontskb-documents',
+    'dontskb-inbox',
+    'dontskb-research',
+    'dontskb-transfer',
+  ]);
+  expect((await run(['skills', 'show', '../cli.ts'])).code).toBe(5);
+  const destination = join(dir, 'project skills');
+  await mkdir(destination);
+  await writeFile(join(destination, names[3]!), 'personal Skill');
+  const install = ['skills', 'install', '--dir', destination];
+  expect((await run([...install, '--agent', 'codex'])).code).toBe(2);
+  expect((await run(['skills', 'install', '--agent', 'unknown'])).code).toBe(2);
+  expect((await run(install)).code).toBe(6);
+  expect(await readFile(join(destination, names[3]!), 'utf8')).toBe('personal Skill');
+  expect(await readdir(destination)).toEqual([names[3]]);
+  await rm(join(destination, names[3]!));
+  await symlink(join(dir, 'unrelated-target'), join(destination, names[0]!));
+  expect((await run(install)).code).toBe(6);
+  await rm(join(destination, names[0]!));
+  const attempts = await Promise.all([run(install), run(install)]);
+  expect(attempts.map(result => result.code)).toEqual([0, 0]);
+  expect(attempts.flatMap(result => JSON.parse(result.stdout).data.installed).sort()).toEqual(names);
+  for (const name of names) {
+    const shown = await run(['skills', 'show', name]);
+    expect(JSON.parse(shown.stdout).data.content).toBe(await readFile(join(destination, name, 'SKILL.md'), 'utf8'));
+  }
+  expect(JSON.parse((await run(install)).stdout).data.installed).toEqual([]);
+  expect(await readdir(dir)).toEqual(['project skills']);
 });
 it('real process reads opaque Bearer and sends native save exactly once with CAS', async () => {
   const calls: { path: string; auth?: string; body: unknown }[] = [];
@@ -292,6 +327,27 @@ it('SIGINT after a sent commit reports unknown and identical prepared retries re
     { plan, digest: preview.digest },
   ]);
   expect(await readFile(prepared, 'utf8')).toBe(original);
+});
+
+it('only recommends replaying a document creation when its native input can be reused', async () => {
+  const content = { schemaVersion: 4, editor: { type: 'doc', content: [] } };
+  const origin = await start((req, res) => {
+    if (req.url?.endsWith('/markdown/preview')) return reply(res, { content, warnings: [] });
+    req.socket.destroy();
+  });
+  await session(origin);
+  const file = join(dir, 'content.json');
+  await writeJsonAtomic(file, content);
+  const op = crypto.randomUUID();
+  const create = ['docs', 'create', '--title', 'demo', '--operation-id', op];
+  for (const [args, retryable] of [
+    [[...create, '--file', file], true],
+    [[...create, '--markdown-file', '-'], false],
+  ] as const) {
+    const result = await run([...args], '# example');
+    expect(result.code).toBe(7);
+    expect(JSON.parse(result.stderr).error).toMatchObject({ code: 'outcome_unknown', retryable, operationId: op });
+  }
 });
 
 it('sends one atomic update and distinguishes unknown append from replayable create', async () => {
