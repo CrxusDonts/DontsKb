@@ -11,24 +11,20 @@ public interface ExternalActionMapper {
   void enqueue(String proposal, String owner, String task, String connection, String session);
 
   @Select(
-      "SELECT proposal_id,owner_id,task_id,connection_id,session_digest,fencing,mode FROM agent_external_operations WHERE status IN ('queued','checking') ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1")
+      "SELECT proposal_id,owner_id,task_id,connection_id,session_digest,fencing FROM agent_external_operations WHERE status='queued' AND mode='write' AND attempts=0 ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1")
   ExternalActionLease candidate();
 
   @Update(
-      "UPDATE agent_external_operations SET status='dispatching',fencing=fencing+1,lease_until=clock_timestamp()+interval '60 seconds',attempts=attempts+1,updated_at=clock_timestamp() WHERE proposal_id=#{id} AND attempts<20")
+      "UPDATE agent_external_operations SET status='dispatching',fencing=fencing+1,lease_until=clock_timestamp()+interval '60 seconds',attempts=attempts+1,updated_at=clock_timestamp() WHERE proposal_id=#{id} AND status='queued' AND mode='write' AND attempts=0")
   int claim(String id);
 
   @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
   @Select(
-      "SELECT proposal_id,owner_id,task_id,connection_id,session_digest,fencing,mode FROM agent_external_operations WHERE owner_id=#{l.ownerId} AND proposal_id=#{l.proposalId} AND fencing=#{l.fencing} AND status='dispatching' AND lease_until>clock_timestamp()")
+      "SELECT proposal_id,owner_id,task_id,connection_id,session_digest,fencing FROM agent_external_operations WHERE owner_id=#{l.ownerId} AND proposal_id=#{l.proposalId} AND fencing=#{l.fencing} AND status='dispatching' AND lease_until>clock_timestamp()")
   ExternalActionLease live(@Param("l") ExternalActionLease l);
 
-  @Update(
-      "UPDATE agent_external_operations SET status='checking',mode='lookup',session_digest=#{session},updated_at=clock_timestamp() WHERE owner_id=#{owner} AND proposal_id=#{id} AND status='unknown' AND attempts<20")
-  int reconcile(String owner, String id, String session);
-
   @Select(
-      "SELECT proposal_id,owner_id,task_id,connection_id,session_digest,fencing,mode FROM agent_external_operations WHERE status='dispatching' AND lease_until<=clock_timestamp() LIMIT 50")
+      "SELECT proposal_id,owner_id,task_id,connection_id,session_digest,fencing FROM agent_external_operations WHERE status='dispatching' AND lease_until<=clock_timestamp() LIMIT 50")
   List<ExternalActionLease> expiring();
 
   @Update(
@@ -72,8 +68,4 @@ public interface ExternalActionMapper {
   @Update(
       "UPDATE agent_runs SET active_millis=active_millis-#{refund} WHERE id=#{run} AND active_millis>=#{refund}")
   int refundWriteReservation(@Param("run") String run, @Param("refund") long refund);
-
-  @Update(
-      "UPDATE agent_external_operations SET verification_requests=verification_requests+1,verification_millis=verification_millis+60000 WHERE proposal_id=#{l.proposalId} AND owner_id=#{l.ownerId} AND fencing=#{l.fencing} AND status='dispatching' AND lease_until>clock_timestamp() AND verification_requests<20")
-  int reserveVerification(@Param("l") ExternalActionLease lease);
 }

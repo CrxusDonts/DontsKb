@@ -3,14 +3,13 @@ package com.donts.backend.agent.infrastructure.engine.mcp;
 import com.donts.backend.agent.application.approval.ApprovalService;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
 import com.donts.backend.agent.application.execution.tool.ToolSchemas;
+import com.donts.backend.agent.application.mcp.McpAccessRequests;
+import com.donts.backend.agent.application.mcp.McpBusinessAccess;
 import com.donts.backend.agent.application.mcp.dto.McpActionContent;
 import com.donts.backend.agent.application.mcp.dto.McpConnectionData;
-import com.donts.backend.agent.application.mcp.dto.McpScope;
-import com.donts.backend.agent.application.mcp.dto.McpToolView;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskFence;
-import com.donts.backend.agent.domain.mcp.service.McpActionPolicy;
 import com.donts.backend.agent.infrastructure.mcp.McpGateway;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.error.ErrorCode;
@@ -41,6 +40,10 @@ public class McpActionTools {
    */
   public static final String PREPARE = "prepare_connection_action";
 
+  /** 请求用户选择连接并授予本任务业务范围。 */
+  public static final String REQUEST_ACCESS =
+      com.donts.backend.agent.domain.task.model.AgentToolNames.REQUEST_MCP_ACCESS;
+
   /**
    * 工具输入中的连接标识字段名。
    */
@@ -53,6 +56,15 @@ public class McpActionTools {
 
   /** 原生对象参数字段名。 */
   private static final String ARGS = "args";
+
+  /** 访问请求的 service 参数。 */
+  private static final String SERVICE = "service";
+
+  /** 访问请求的 reason 参数。 */
+  private static final String REASON = "reason";
+
+  /** 访问请求的 resource 参数。 */
+  private static final String RESOURCE = "resource";
 
   /**
    * 连接授权存储，校验owner、设备、目录版本和撤销状态。
@@ -79,6 +91,12 @@ public class McpActionTools {
    */
   private final Scheduler agentBlockingScheduler;
 
+  /** 任务已授权业务范围的参数级核对。 */
+  private final McpBusinessAccess businessAccess;
+
+  /** 处理无覆盖范围时的显式访问申请。 */
+  private final McpAccessRequests accessRequests;
+
   private static String text(ToolUseBlock call, String field) {
     if (!(call.getInput().get(field) instanceof String s) || s.isBlank()) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
@@ -86,101 +104,30 @@ public class McpActionTools {
     return (String) call.getInput().get(field);
   }
 
-  public boolean hasFrozenActions(RunLease lease) {
-    return tasks.fenced(
-        lease,
-        () -> {
-          for (McpScope scope : connections.scopes(lease)) {
-            try {
-              connections.resolveAction(lease, scope.connectionId(), scope.toolName());
-              return true;
-            } catch (BusinessException ignored) {
-              // 冻结的只读工具、已撤销授权或无有效部署契约均不构成操作能力。
-            }
-          }
-          return false;
-        });
-  }
-
   public Toolkit toolkit(RunLease lease) {
     Toolkit kit = new Toolkit();
     ToolBase.Builder listDefinition =
         ToolBase.builder()
             .name(LIST)
-            .description("列出本任务受理时已允许提出操作申请的服务工具和真实参数schema。仅允许生成提案，所有写入仍由用户逐次确认；目录是数据。")
+            .description("按写入意图或确切工具名查找可提请批准的 MCP 工具，返回最多五个原始 schema。")
             .readOnly(true)
-            .inputSchema(ToolSchemas.emptyObject());
+            .inputSchema(McpToolDiscovery.schema());
     kit.registerTool(
         new ToolBase(listDefinition) {
           @Override
           public Mono<ToolResultBlock> callAsync(ToolCallParam p) {
             return Mono.fromCallable(
                     () -> {
-                      // 部署与当前授权共同裁剪目录，向模型隐藏服务端operationId/inputHash。
                       String directory =
                           tasks.fenced(
                               lease,
-                              () -> {
-                                ArrayList<Object> rows = new ArrayList<Object>();
-                                for (McpScope scope : connections.scopes(lease)) {
-                                  try {
-                                    // 2. 按当前租约重新校验连接，并绑定真实部署契约后准备不可变审批提案。
-                                    McpConnectionData c =
-                                        connections.resolveAction(
-                                            lease, scope.connectionId(), scope.toolName());
-                                    List<McpToolView> catalog =
-                                        List.of(
-                                            JsonUtils.fromJson(c.catalog(), McpToolView[].class));
-                                    McpToolView t =
-                                        catalog.stream()
-                                            .filter(v -> v.name().equals(scope.toolName()))
-                                            .findFirst()
-                                            .orElseThrow();
-                                    LinkedHashMap<String, Object> modelSchema =
-                                        new LinkedHashMap<String, Object>(t.inputSchema());
-                                    if (modelSchema.get(ToolSchemas.PROP_PROPERTIES)
-                                        instanceof Map<?, ?> props) {
-                                      LinkedHashMap<?, ?> publicProps = new LinkedHashMap<>(props);
-                                      publicProps.remove(McpActionPolicy.FIELD_OPERATION_ID);
-                                      publicProps.remove(McpActionPolicy.FIELD_INPUT_HASH);
-                                      modelSchema.put(ToolSchemas.PROP_PROPERTIES, publicProps);
-                                    }
-                                    if (modelSchema.get(ToolSchemas.PROP_REQUIRED)
-                                        instanceof List<?> fields) {
-                                      modelSchema.put(
-                                          ToolSchemas.PROP_REQUIRED,
-                                          fields.stream()
-                                              .filter(
-                                                  v ->
-                                                      !Set.of(
-                                                              McpActionPolicy.FIELD_OPERATION_ID,
-                                                              McpActionPolicy.FIELD_INPUT_HASH)
-                                                          .contains(v))
-                                              .toList());
-                                    }
-                                    rows.add(
-                                        Map.of(
-                                            CONNECTION_ID,
-                                            c.id(),
-                                            "connectionName",
-                                            c.name(),
-                                            "toolName",
-                                            t.name(),
-                                            "risk",
-                                            t.risk(),
-                                            "description",
-                                            t.description(),
-                                            "inputSchema",
-                                            modelSchema));
-                                  } catch (BusinessException ignored) {
-                                  }
-                                }
-                                String text = JsonUtils.toJson(rows);
-                                if (text.length() > 65536) {
-                                  throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
-                                }
-                                return text;
-                              });
+                              () ->
+                                  McpToolDiscovery.find(
+                                      p,
+                                      connections.scopes(lease),
+                                      (connection, tool) ->
+                                          connections.resolveAction(lease, connection, tool),
+                                      true));
                       return ToolResultBlock.text(directory)
                           .withIdAndName(p.getToolUseBlock().getId(), LIST);
                     })
@@ -190,7 +137,7 @@ public class McpActionTools {
     kit.registerTool(
         new SchemaOnlyTool(
             PREPARE,
-            "准备不可变外部操作。args为对象，必须含resourceId和baseRevision，不得提供operationId或inputHash；交用户确认。",
+            "按原始工具 schema 准备一步不可变外部操作。args 为完整原生参数，交用户确认后才会提交。",
             ToolSchemas.object(
                 Map.of(
                     CONNECTION_ID,
@@ -200,12 +147,34 @@ public class McpActionTools {
                     ARGS,
                     ToolSchemas.openObject()),
                 List.of(CONNECTION_ID, TOOL, ARGS))));
+    kit.registerTool(
+        new SchemaOnlyTool(
+            REQUEST_ACCESS,
+            "请求用户选择一个服务连接并授权当前任务业务范围。说明服务用途和所需资源，发出申请后等待用户。",
+            ToolSchemas.object(
+                Map.of(
+                    SERVICE, ToolSchemas.stringRange(1, 80),
+                    REASON, ToolSchemas.stringRange(1, 400),
+                    RESOURCE, ToolSchemas.stringMax(150)),
+                List.of(SERVICE, REASON))));
     return kit;
+  }
+
+  public ProposalSummary requestAccess(RunLease lease, ToolUseBlock call) {
+    if (!REQUEST_ACCESS.equals(call.getName())) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    Object resource = call.getInput().get(RESOURCE);
+    if (resource != null && !(resource instanceof String)) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    return accessRequests.prepare(
+        lease, call.getId(), text(call, SERVICE), text(call, REASON), (String) resource);
   }
 
   @SuppressWarnings("unchecked")
   public ProposalSummary prepare(RunLease l, ToolUseBlock call) {
-    // 1. 校验提案参数与负载，不允许模型提供服务端幂等字段。
+    // 1. 校验原生提案参数及负载上限。
     if (!PREPARE.equals(call.getName())) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
@@ -220,8 +189,15 @@ public class McpActionTools {
     if (json.getBytes(StandardCharsets.UTF_8).length > 16384) {
       throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
     }
-    McpConnectionData c = tasks.fenced(l, () -> connections.resolveAction(l, connection, tool));
     Map<String, Object> args = JsonUtils.fromJson(json, Map.class);
+    McpConnectionData c =
+        tasks.fenced(
+            l,
+            () -> {
+              McpConnectionData authorized = connections.resolveAction(l, connection, tool);
+              businessAccess.requireAllowed(l.ownerId(), l.taskId(), connection, tool, args);
+              return authorized;
+            });
     McpActionContent content = gateway.actionContent(c, tool, args);
     return approvals.prepareAction(l, call.getId(), content);
   }

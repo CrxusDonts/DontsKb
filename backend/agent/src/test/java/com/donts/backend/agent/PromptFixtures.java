@@ -18,6 +18,7 @@ public final class PromptFixtures {
       Set<String> kinds, boolean sandbox, boolean skills, boolean external) {
     Set<String> names = new HashSet<>(AgentToolCatalog.ALL_NAMES);
     names.removeAll(AgentToolNames.MEMORY_NAMES);
+    names.remove(AgentToolNames.REQUEST_MCP_ACCESS);
     if (kinds.isEmpty()) {
       names.removeAll(
           Set.of(

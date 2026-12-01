@@ -53,15 +53,6 @@ public class ApprovalController {
     return ApiResponse.success(proposal);
   }
 
-  @PostMapping("/proposals/{id}/reconcile")
-  public ApiResponse<ProposalSummary> reconcile(
-      @PathVariable String id, @RequestBody ProposalDecisionRequest request) {
-    SessionReference session = identity.capture();
-    ProposalSummary proposal =
-        approvals.reconcile(session, id, request.operationId(), request.digest());
-    return ApiResponse.success(proposal);
-  }
-
   @PostMapping("/proposals/{id}/reject")
   public ApiResponse<ProposalSummary> reject(
       @PathVariable String id, @RequestBody ProposalDecisionRequest request) {

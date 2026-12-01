@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.donts.backend.agent.domain.mcp.model.ExternalReceipt;
+import com.donts.backend.agent.domain.mcp.model.McpToolResult;
 import com.donts.backend.agent.domain.mcp.service.McpActionPolicy;
 import com.donts.backend.common.error.BusinessException;
 import java.util.List;
@@ -13,35 +14,40 @@ import org.junit.jupiter.api.Test;
 
 class McpActionPolicyTest {
   @Test
-  void modelCannotSupplyOperationIdentityOrCredentials() {
-    for (String field : List.of("operationId", "inputHash", "password", "authorization"))
-      assertThatThrownBy(() -> McpActionPolicy.arguments(Map.of(field, "value")))
-          .isInstanceOf(BusinessException.class);
+  void standardToolParametersDoNotNeedAProductContract() {
+    assertThatCode(
+            () -> McpActionPolicy.arguments(Map.of("owner", "org", "repo", "test", "title", "事项")))
+        .doesNotThrowAnyException();
+    assertThatCode(() -> McpActionPolicy.arguments(Map.of())).doesNotThrowAnyException();
     assertThatThrownBy(
             () -> McpActionPolicy.arguments(Map.of("payload", Map.of("apiKey", "private"))))
         .isInstanceOf(BusinessException.class);
-    assertThatCode(
-            () ->
-                McpActionPolicy.arguments(
-                    Map.of("resourceId", "note-1", "baseRevision", 3, "text", "新正文")))
-        .doesNotThrowAnyException();
   }
 
   @Test
-  void authoritativeReceiptMustMatchTheExactApprovedOperationAndResource() {
+  void authoritativeReceiptMustMatchTheExactApprovedOperationAndConnection() {
     String operation = UUID.randomUUID().toString(), hash = "a".repeat(64);
-    var receipt = new ExternalReceipt(operation, "applied", hash, "note-1", 4L, "b".repeat(64));
-    assertThatCode(() -> McpActionPolicy.receipt(receipt, operation, hash, "note-1", 3))
+    var result = new McpToolResult(List.of("created"), List.of(), Map.of("id", 123));
+    var receipt =
+        ExternalReceipt.builder()
+            .operationId(operation)
+            .status("applied")
+            .inputHash(hash)
+            .targetId("connection")
+            .revision(0L)
+            .resultHash("b".repeat(64))
+            .result(result)
+            .build();
+    assertThatCode(() -> McpActionPolicy.receipt(receipt, operation, hash, "connection"))
         .doesNotThrowAnyException();
     assertThatThrownBy(
-            () -> McpActionPolicy.receipt(receipt, UUID.randomUUID().toString(), hash, "note-1", 3))
+            () ->
+                McpActionPolicy.receipt(receipt, UUID.randomUUID().toString(), hash, "connection"))
         .isInstanceOf(BusinessException.class);
     assertThatThrownBy(
-            () -> McpActionPolicy.receipt(receipt, operation, "c".repeat(64), "note-1", 3))
+            () -> McpActionPolicy.receipt(receipt, operation, "c".repeat(64), "connection"))
         .isInstanceOf(BusinessException.class);
-    assertThatThrownBy(() -> McpActionPolicy.receipt(receipt, operation, hash, "other", 3))
-        .isInstanceOf(BusinessException.class);
-    assertThatThrownBy(() -> McpActionPolicy.receipt(receipt, operation, hash, "note-1", 5))
+    assertThatThrownBy(() -> McpActionPolicy.receipt(receipt, operation, hash, "other"))
         .isInstanceOf(BusinessException.class);
   }
 }

@@ -22,6 +22,7 @@ import lombok.Builder;
  * @param warnings        预览产生的内容损失或限制说明
  * @param artifacts       与提案绑定的完整作品及预览报告
  * @param userInput       向用户确认的问题及已提交回复（仅user_input）
+ * @param mcpAccess       等待用户确认的连接访问请求（仅 mcp_access）
  */
 @JsonInclude(Include.ALWAYS)
 @Builder(toBuilder = true)
@@ -36,4 +37,5 @@ public record ProposalDetail(
     List<String> changedBlockIds,
     List<MarkdownWarning> warnings,
     List<ArtifactReport> artifacts,
-    UserInputDetail userInput) {}
+    UserInputDetail userInput,
+    McpAccessDetail mcpAccess) {}

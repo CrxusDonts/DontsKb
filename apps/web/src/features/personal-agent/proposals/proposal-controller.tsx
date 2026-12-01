@@ -21,6 +21,7 @@ import { useReviewHost } from '../approval/review-host';
 import { ReviewPanel } from '../approval/review-panel';
 import { publishAgentWrite } from '../approval/write-recovery';
 import type { PersonalAgentApi } from '../personal-agent-api';
+import { McpAccessCard } from './mcp-access-card';
 import { ProposalCard } from './proposal-card';
 import { proposalDiffStats } from './proposal-diff';
 import { DiffStatPills } from './proposal-diff-view';
@@ -102,15 +103,17 @@ function ProposalViewerInstance({
   );
   const inline = presentation === 'inline' || (presentation === 'responsive' && wide);
   const label =
-    proposal.kind === 'user_input'
-      ? '待你确认的问题'
-      : proposal.kind === 'mcp_action'
-        ? '服务操作提案'
-        : proposal.kind === 'capture_note'
-          ? '收集条目提案'
-          : proposal.kind === 'document_create'
-            ? '新建页面提案'
-            : '文章修改提案';
+    proposal.kind === 'mcp_access'
+      ? '服务访问授权'
+      : proposal.kind === 'user_input'
+        ? '待你确认的问题'
+        : proposal.kind === 'mcp_action'
+          ? '服务操作提案'
+          : proposal.kind === 'capture_note'
+            ? '收集条目提案'
+            : proposal.kind === 'document_create'
+              ? '新建页面提案'
+              : '文章修改提案';
   const owner = useAccountId();
   const origin = getPlatform().apiOrigin;
   const key = JSON.stringify(['dontskb:agent-approval:v1', scope, proposal.id]);
@@ -133,14 +136,11 @@ function ProposalViewerInstance({
       return null;
     }
   });
-  const reconcileKey = key + ':reconcile';
-  const [reconciled, setReconciled] = useState<Proposal | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const current = reconciled?.receipt
-    ? reconciled
-    : detail?.proposal &&
-        (proposal.status === 'pending' || (detail.proposal.status === 'applied' && detail.proposal.receipt))
+  const current =
+    detail?.proposal &&
+    (proposal.status === 'pending' || (detail.proposal.status === 'applied' && detail.proposal.receipt))
       ? detail.proposal
       : proposal;
   useEffect(() => {
@@ -267,10 +267,7 @@ function ProposalViewerInstance({
       setBusy(false);
     }
   }
-  async function respond(
-    skipped: boolean,
-    answers: BackendComponents['schemas']['AgentUserInputAnswer'][],
-  ) {
+  async function respond(skipped: boolean, answers: BackendComponents['schemas']['AgentUserInputAnswer'][]) {
     const reviewSession = reviewHost?.session;
     setBusy(true);
     setError(null);
@@ -326,31 +323,6 @@ function ProposalViewerInstance({
     } catch {
       if (!canDispatch(current.digest)) return;
       setError('未能提交你的回复，请重试。');
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function reconcile() {
-    setBusy(true);
-    setError(null);
-    try {
-      const stored = localStorage.getItem(reconcileKey);
-      const intent = stored
-        ? (JSON.parse(stored) as { operationId: string; digest: string })
-        : { operationId: crypto.randomUUID(), digest: current.digest };
-      if (intent.digest !== current.digest || !/^[0-9a-f-]{36}$/i.test(intent.operationId))
-        throw new Error('原核实操作无效');
-      localStorage.setItem(reconcileKey, JSON.stringify(intent));
-      const result = await api.reconcile(current.id, intent.operationId, intent.digest);
-      if (!isCurrent()) return;
-      localStorage.removeItem(reconcileKey);
-      setReconciled(result);
-      setDetail(value =>
-        value?.proposal.receipt && !result.receipt ? value : value ? { ...value, proposal: result } : value,
-      );
-      refresh();
-    } catch {
-      setError('核实请求尚未确认，原操作号已保留。不会重新发送写入。');
     } finally {
       setBusy(false);
     }
@@ -530,10 +502,14 @@ function ProposalViewerInstance({
                   <Button
                     ref={reviewTrigger}
                     size="sm"
-                    variant={open ? 'secondary' : status === 'pending' && requiresSplitVerification ? 'primary' : 'secondary'}
+                    variant={
+                      open ? 'secondary' : status === 'pending' && requiresSplitVerification ? 'primary' : 'secondary'
+                    }
                     aria-pressed={open}
                     className={cn(open && 'border-kb-primary/40 bg-kb-tint text-kb-tint-fg hover:bg-kb-tint')}
-                    onClick={event => (reviewHost ? reviewHost.open(proposal.id, event.currentTarget) : setLocalReview(true))}
+                    onClick={event =>
+                      reviewHost ? reviewHost.open(proposal.id, event.currentTarget) : setLocalReview(true)
+                    }
                   >
                     {open ? (
                       <>
@@ -587,7 +563,23 @@ function ProposalViewerInstance({
   }
   const content = (
     <>
-      {current.kind === 'user_input' ? (
+      {current.kind === 'mcp_access' ? (
+        <McpAccessCard
+          api={api}
+          scope={JSON.stringify([origin, owner, scope])}
+          proposal={current}
+          access={detail?.mcpAccess}
+          status={status}
+          busy={busy}
+          canDispatch={canDispatch}
+          onReject={() => void decide('reject')}
+          onDecision={value => {
+            if (!isCurrent()) return;
+            setDetail(prev => (prev ? { ...prev, proposal: value } : prev));
+            acknowledged(value, undefined);
+          }}
+        />
+      ) : current.kind === 'user_input' ? (
         <UserInputCard
           proposal={current}
           detail={detail}
@@ -609,9 +601,7 @@ function ProposalViewerInstance({
           onVerify={() =>
             void (pending && proposal.status === 'pending' && current.status === 'pending'
               ? decide(pending.action)
-              : current.kind === 'mcp_action'
-                ? reconcile()
-                : reload())
+              : reload())
           }
         />
       )}

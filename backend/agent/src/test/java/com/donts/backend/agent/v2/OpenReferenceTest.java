@@ -201,7 +201,7 @@ class OpenReferenceTest {
     MaterialContentReader materialReader =
         new MaterialContentReader(assetProvider, materialStoreProvider);
     knowledgeMaterials =
-        new KnowledgeMaterials(knowledge, captures, materialReader, taskMaterials, null);
+        new KnowledgeMaterials(knowledge, captures, materialReader, taskMaterials, null, null);
 
     openReference =
         new OpenReference(

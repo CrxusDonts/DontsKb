@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 // Shares Flutter Material primitives with workspace screens.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -181,11 +183,7 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
     }
   }
 
-  Future<void> _decide(
-    String action, {
-    bool retry = false,
-    bool reconcile = false,
-  }) async {
+  Future<void> _decide(String action, {bool retry = false}) async {
     if (_busy || !_current || _reading || _detail == null) return;
     final proposal = _proposal;
     final request = ++_request;
@@ -214,10 +212,7 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
       } else {
         detail = retry
             ? await widget.controller.retryDecision(proposal)
-            : await widget.controller.checkDecision(
-                proposal,
-                reconcile: reconcile,
-              );
+            : await widget.controller.checkDecision(proposal);
       }
       if (!_current || request != _request) return;
       if (!_accepts(detail)) throw StateError('提案已变更');
@@ -259,6 +254,7 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
     final detail = _detail;
     final create = proposal['kind'] == 'document_create';
     final edit = proposal['kind'] == 'document_edit';
+    final mcpAction = proposal['kind'] == 'mcp_action';
     final status = proposal['status'];
     final pending = status == 'pending';
     final unknown = widget.controller.hasPendingDecision(_id);
@@ -439,6 +435,8 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
                 ? _artifactReports(reports)
                 : _section == _ReviewSection.difference && diagram != null
                 ? _originalDiagram(detail, diagram)
+                : mcpAction
+                ? _mcpAction(detail, receipt)
                 : _section == _ReviewSection.difference || (!create && !edit)
                 ? _difference(detail)
                 : _preview(detail, native),
@@ -461,7 +459,9 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: SelectableText(
-                          '回执：${receipt['action']} · ${receipt['targetId']} · 修订 ${receipt['revision']}',
+                          mcpAction
+                              ? '已收到外部服务回执'
+                              : '回执：${receipt['action']} · ${receipt['targetId']} · 修订 ${receipt['revision']}',
                           style: kb.monoTextStyle(
                             fontSize: 11.5,
                             color: kb.fgMuted,
@@ -471,6 +471,11 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
                     ],
                   ],
                 ),
+                if (mcpAction && status == 'unknown')
+                  const Padding(
+                    padding: EdgeInsets.only(top: 6),
+                    child: Text('请到外部服务核对结果。'),
+                  ),
                 if (pending && edit && widget.beforeDocumentWrite == null)
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
@@ -534,21 +539,15 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
                             onPressed: enabled ? () => _decide('check') : null,
                             child: const Text('核实结果'),
                           ),
-                        if (pending && unknown)
+                        if (pending &&
+                            unknown &&
+                            proposal['kind'] != 'mcp_action')
                           ShadButton.outline(
                             size: ShadButtonSize.sm,
                             onPressed: enabled
                                 ? () => _decide('check', retry: true)
                                 : null,
                             child: const Text('重试原操作'),
-                          ),
-                        if (status == 'unknown')
-                          ShadButton.outline(
-                            size: ShadButtonSize.sm,
-                            onPressed: enabled
-                                ? () => _decide('check', reconcile: true)
-                                : null,
-                            child: const Text('请求服务端对账'),
                           ),
                       ],
                     ),
@@ -686,6 +685,38 @@ class _AgentProposalReviewState extends State<AgentProposalReview> {
             }
           },
   );
+
+  Widget _mcpAction(Map<String, dynamic> detail, Map<String, dynamic> receipt) {
+    final result = agentMap(receipt['externalResult']);
+    final text = result['text'];
+    final structured = result['structuredContent'];
+    return ListView(
+      padding: const EdgeInsets.all(14),
+      children: [
+        if (detail['beforeTitle'] case final String service) Text(service),
+        if (detail['afterMarkdown'] case final String args) ...[
+          const SizedBox(height: 8),
+          const Text('待批准的参数'),
+          SelectableText(args),
+        ],
+        if (result.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          const Text('服务返回'),
+          if (text is List)
+            for (final block in text.whereType<String>()) SelectableText(block),
+          if (structured != null)
+            SelectableText(
+              const JsonEncoder.withIndent('  ').convert(structured),
+            ),
+          for (final resource in agentList(result['resources']))
+            if (resource['uri'] case final String uri)
+              SelectableText(
+                '${resource['title'] ?? resource['name'] ?? ''} · $uri',
+              ),
+        ],
+      ],
+    );
+  }
 
   Widget _difference(Map<String, dynamic> detail) {
     final kb = context.kb;

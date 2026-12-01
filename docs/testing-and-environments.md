@@ -68,3 +68,5 @@ python3 backend/scripts/test_agent_sandbox.py --client-root "$PWD" \
 客户端 Dockerfile 不包含 apps/api。工具测试用本次专用临时镜像/容器验证非 root Caddy、静态资源权限、Java 公开博客与业务 API 代理边界；只删除自己的资源。根 Compose 需显式 JAVA_API_UPSTREAM，--env-file /dev/null 可避免加载旧 .env。生产切换、公开发行和实际备份/恢复分别需要授权。
 
 当前版本清理测试覆盖：编辑器仅接受版本 10；旧文档 drafts 表不再读取，当前 sessions 可恢复；收集旧库与旧格式行保留，未来版本拒绝覆盖。旧缓存迁移测试随路径退役，当前未决操作恢复、账号隔离、附件恢复与明确拒绝后的事务保护继续验证。
+
+GitHub 官方 MCP 的真实仓库验收须显式选择仓库并提供测试凭据；用法及外部写入范围见[远程 MCP 连接](designs/agent-mcp-connections.md)。

@@ -17,6 +17,12 @@ import lombok.Builder;
  * @param errorCode   最近探测失败的稳定错误码，无错误时为 null
  * @param revokedAt   撤销时刻，尚未撤销时为 null
  * @param fingerprint 连接名称、档案和原始凭据组成的输入摘要，用于创建请求幂等比较
+ * @param endpoint configured MCP resource endpoint
+ * @param authMode none, bearer or oauth
+ * @param credentialExpiresAt expiration of an OAuth access token, when supplied
+ * @param refreshCredential encrypted OAuth refresh token
+ * @param oauthIssuer exact issuer registered for this resource
+ * @param oauthTokenEndpoint issuer-bound token endpoint discovered at authorization
  */
 @Builder
 public record McpConnectionData(
@@ -30,7 +36,13 @@ public record McpConnectionData(
     Instant testedAt,
     String errorCode,
     Instant revokedAt,
-    String fingerprint) {
+    String fingerprint,
+    String endpoint,
+    String authMode,
+    Instant credentialExpiresAt,
+    String refreshCredential,
+    String oauthIssuer,
+    String oauthTokenEndpoint) {
   @Override
   public String toString() {
     return "McpConnectionData[id=" + id + ", credential=<redacted>]";

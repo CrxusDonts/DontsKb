@@ -29,7 +29,7 @@ UTF-16 安全分页；稳定材料 ID、上传及实际阅读记录仍由材料�
 
 存储实现以 `Mybatis<Store端口名>` 命名。`MybatisPersonalMemoryStore`（`"agent.memory"`）与 `MybatisMcpConnectionStore`（`"agent.mcp"`）均委托 `OwnerLockApi` 获取账号咨询锁，删除 `identity_accounts` 跨模块 SQL；`MybatisTaskStore` 保留事务与围栏边界，配合 `AgentMapper.TASK` 从 `agent_workspace_checkpoints` 读取最新有效检查点的 `temporary_object_id`（已移除 `asset_ephemeral_objects` 跨模块 `JOIN`），并通过可选注入的 `ObjectProvider<AssetMaintenanceApi>` 批量调用 `filterStoredTemporaryIds` 精确判定 `sandbox.resumable`（缺省 Bean 时返回 `false`）。`TaskLifecycle` 接收状态、完成判定与 fencing 职责，`BudgetReservations` 接收模型/工具预留；SQL、锁顺序和事件共同提交保持。
 
-McpGateway保留原公开签名，目录和部署契约由CatalogProbes处理，执行/核实/查询由ActionExecutor处理，CredentialCodec在构建传输时解密并装配请求头，实际每次派发前仍重新授权。三个网络实现类已在infrastructure/mcp/transport，不属于应用端口。审批、外部操作、收集授权和记忆决策尚未上移，后置逐切片演进。
+McpGateway保留原公开签名，目录和部署契约由CatalogProbes处理，执行与查询由ActionExecutor处理，CredentialCodec在构建传输时解密并装配请求头，实际每次派发前仍重新授权。三个网络实现类已在infrastructure/mcp/transport，不属于应用端口。审批、外部操作、收集授权和记忆决策尚未上移，后置逐切片演进。
 
 ## 统一任务入口
 
@@ -126,14 +126,9 @@ Permission/HITL 把提案工具暂停到 ASK；提案保存来源完整原生正
 
 ## 服务连接与个人记忆
 
-设置支持创建连接、探测目录、查看风险分类、逐项授权、撤销工具授权及撤销连接。目标只来自部署侧配置的精确profile，默认HTTPS；只有显式本地测试profile可用回环HTTP，不启用STDIO或宿主程序执行。密钥使用独立、带版本的AES-256-GCM主密钥加密，AAD绑定owner与连接，仅返回是否配置。浏览器不持久保存连接凭据。
+聊天中的 `mcp_access` 提案写明服务、理由和资源。用户可选已有连接或就地添加 GitHub / 自定义 HTTPS 服务。已批准的范围绑定账号，原任务按任务 ID 与目标修订恢复。GitHub 查询和写入都按实际参数检查批准的仓库，自定义服务器授权整个连接。查询证据落库前再次核验连接和权限。
 
-研究仅可执行部署侧`read-tools`明确列举的只读MCP工具。服务操作另需`write-tools`部署契约、设备提案权限和每次独立审批；未满足者在目录中可见但禁止启用，不以
-`readOnlyHint`
-降级。收集低风险授权是独立的本地业务能力。连接授权绑定设备、工具和一小时有效期，任务受理时冻结允许范围和目录摘要；执行前、初始化后及HTTP实际派发前重新校验；只读证据写回亦复核权限，外部写入的既成回执按事实保存。目录向模型提供真实description和inputSchema。初始化探测成功不代表全部工具已实测。
-
-MCP使用2.0.4正式`McpAsyncClientWrapper/McpTool`及其0.17.2
-SDK；传输沿用Apache5安全连接策略，为实际socket固定已校验IP，保留Host/SNI/证书验证，拒绝私网、跨源、代理及重定向。原始响应每次最多512KiB、最终文字/目录64KiB、参数16KiB、网络绝对期限20秒；阻塞网络与鉴权/JDBC在有界虚拟线程/专用scheduler隔离。SDK和框架原始日志关闭，只记录产品安全状态。MCP证据进入冻结材料与S3，同一callId绑定规范输入，恢复重用原材料；不能混用旧SHA与新响应。
+AgentScope Java 的 MCP 客户端通过有界传输访问服务器，解析地址后为实际连接固定公开 IP，并验证原域名证书。目录支持分页，检索一次最多给模型五个匹配工具的真实定义。服务端识别的 GitHub 仓库只读能力及部署声明的只读工具可直接执行，未知工具逐次提案。详见[连接与授权设计](../../docs/designs/agent-mcp-connections.md)。
 
 个人偏好由用户任务原话和 AgentScope 工具回执写入，默认开启。程序在每次模型调用前按可信账号和目标范围临时装入有限的偏好条目。情景检索从 PostgreSQL 的会话、终态任务与交付构造结果。设置关闭后禁止模型写入、召回与情景检索。权限、来源、修订与事务围栏以服务端为准。详见[分层记忆设计](../../docs/designs/agent-layered-memory.md)。
 
@@ -142,30 +137,11 @@ SDK；传输沿用Apache5安全连接策略，为实际socket固定已校验IP�
 
 ## 经审批的外部服务操作
 
-选择「服务操作」（`kind=action`）才装载 `list_connection_actions` 和原生 ASK 的 `prepare_connection_action`
-。当前操作任务仅列目录与准备提案，资源身份和基准版本须来自明确输入；尚未在同一操作任务中开放外部资源只读查询。部署侧必须在
-`write-tools` 声明工具风险及 `receipt-tool`，后者必须位于只读白名单；探测目录还须具有所需操作、输入摘要、资源与版本字段。只有契约满足时目录才出现服务端标记
-`x-dontskb-action`。设备授权范围为 `proposal-only-connection`，仅允许提出申请；低风险、内容修改和高风险远程操作均逐项展示不可变提案并由用户确认。远端
-`readOnlyHint` 不参与授权，研究工具仍只读。
+任务按意图调用 `list_connection_tools` 或 `list_connection_actions`，从当前已授权的范围中获取至多五个原生 MCP 工具定义。缺少范围时，`request_mcp_access` 暂停原任务，由用户选择连接与业务范围。查询与写提案均按服务器公布的 schema 提交原生参数；标准 GitHub 只读名单和部署配置可信只读工具可以查询，通用连接的未知工具按写入处理，远端注解只提供提示。
 
-批准内容包含连接、工具、风险、资源、`baseRevision`
-、全部参数及目录/部署契约摘要。模型参数最多12KiB，整个提案最多16KiB并内联PG；超限拒绝，不在审批事务内调用S3或MCP。参数不得夹带操作ID、输入摘要或凭据字段。服务端以提案UUID作为稳定远程
-`operationId`，以规范输入计算 `inputHash`，客户端确认UUID只用于本地确认幂等，不替换远程操作身份。
+每次写入都单独向用户展示连接、工具名称和完整参数。提案本地冻结端点和工具契约及完整参数，哈希用来检测篡改；远端只收到获准的原生参数。写入前至少在确认、后台领取及实际 HTTP 派发边界重新核对权限、连接、目标与租约。一次后台派发从原任务预留一项工具调用及最多 60 秒，明确未派发才释放对应的时间预留。
 
-确认接口仅提交本地操作并返回 `executing`；独立、有界后台worker领取PG租约和fencing后，使用2.0.4正式 `McpTool`
-派发已批准参数。外部网络调用不跨数据库事务。等待会话锁后重新读取任务与租约，实际HTTP派发前再次鉴权；不能凭锁等待前或MyBatis一级缓存中的旧状态继续写入。首次外部执行从原任务预留一次工具及最多60秒；可信已决写入在同一数据库事务按实际数据库时间结算，明确未派发时退还本次时间预留。结果未知、租约丢失或仅经后续查询确认时，原派发时长无法可靠证明，保守保留预留。后台同时最多2项，外部操作租约60秒。
-
-远程适配器必须提供按 `operationId` 幂等、按 `baseRevision` 原子冲突检查及权威回执查询。执行和查询返回文本JSON：
-`operationId,status,inputHash,targetId,revision,resultHash`；状态为 `applied/rejected/pending/not_found`
-。应用校验原操作与输入摘要，成功还须匹配目标、结果修订和SHA256。此部署契约需要真实服务单独验收，不能让任意MCP工具因字段齐全就被视为拥有原子提交保证。
-
-工具写请求进入实际HTTP派发边界后丢响应、超时或进程/租约中断进入 `unknown`。派发前预算耗尽、身份/连接/授权拒绝或初始化失败则持久化为
-`rejected`，保存无凭据原因，并把当前等待任务置为可继续的 `blocked`
-；不得伪造未知远端结果。对已拒绝提案核实只返回终态，不派发、不消耗核实预算；可单独拒绝并显式申请新预算。已发生写入的只读核实失败仍保留unknown，不能误称远端未执行。用户「按原操作核实服务结果」调用
-`POST /proposals/{id}/reconcile`，只查询原操作，绝不重新派发写入；`not_found`
-仍保持未知。核实请求UUID及digest在浏览器持久化，断网后沿用原ID。每次显式核实授权一个独立、最多60秒的只读请求预算，不清零原任务用量；累计核实用量可在任务快照查看，每项操作最多20次外部派发。原任务预算不足时，已核实回执仍保留，后续模型执行需既有「继续任务（新预算）」授权。
-
-执行中或未知的提案阻止目标引导与任务续跑，避免另起命令掩盖未决操作。停止在派发前阻止写入，远端已提交后到达的真实回执仍保存，已取消任务不会因此重新排队。回执只证明该项操作，任务仍需原生外部结果恢复和当前目标完成检查。连接撤销、权限变化、目录或部署契约变化会阻止新的派发，不能自动降级或重试写入。
+应用用官方 SDK 接收标准 MCP 返回，将文本、结构化数据和资源链接记录在回执，并绑定到原提案和已批准参数。GitHub 官方连接的 `issue_write` 未提供标准资源链接时，只能把实际返回且与批准仓库及目标匹配的 Issue URL 映射为可打开链接。查询结果写入材料与会话事件前在一个事务内复核连接和业务范围。已发请求若丢失响应、返回工具错误或执行中断，则保留未知状态。MCP 通用协议没有操作状态查询；应在外部服务人工核实，原提案不会重新派发。停止任务前已经提交的有效回执仍可保存，任务不会因此重新排队。
 
 ## 排队、引导、停止与恢复
 
@@ -206,7 +182,7 @@ scheduler隔离JDBC，Servlet不等待模型循环。30秒租约/fencing保护�
 | GET `/tasks/{id}/materials/{materialId}?offset=…` | 归属隔离的冻结材料分页                                                  |
 | GET `/proposals/{id}`                             | 归属隔离的不可变完整候选与回执                                          |
 | POST `/proposals/{id}/confirm`                    | digest与operationId确认；不接收客户端重构操作                           |
-| POST `/proposals/{id}/reconcile`                  | digest与幂等操作UUID；仅核实原外部操作回执                              |
+| POST `/proposals/{id}/authorize-mcp`               | digest、幂等操作 UUID、连接及业务范围，确认后恢复原任务                     |
 | POST `/proposals/{id}/reject`                     | 拒绝不可变提案                                                          |
 | GET `/operations/{operationId}`                   | 按原确认操作核实权威结果                                                |
 | GET `/conversations/{id}/events?after=…`          | authenticated fetch SSE，凭据只在头部                                   |
@@ -250,41 +226,11 @@ provider 为明确合成 HTTP/SSE 服务，应用和框架真实运行；真实�
 
 ## MCP部署配置与密钥
 
-`McpProperties`默认没有连接profile和主密钥，不自动接入外部服务。由部署者通过独立秘密配置提供下列结构；示例值均为占位符，禁止提交真实值：
+内置 GitHub 连接指向官方托管服务。自定义连接允许公开 HTTPS Streamable HTTP 端点。部署还可在 `backend.agent.mcp.profiles` 中固定服务并以 `read-tools` 明确可直接查询的工具名。未配置 OAuth 客户端时，GitHub 可用访问令牌接入。
 
-```yaml
-backend:
-  agent:
-    mcp:
-      key-version: v1
-      master-keys:
-        v1: ${BACKEND_AGENT_MCP_MASTER_KEY_V1:}
-      profiles:
-        approved-service:
-          url: https://approved.example/mcp
-          transport: streamable-http
-          read-tools: [ search, operation_receipt ]
-          write-tools:
-            update_note:
-              risk: content
-              receipt-tool: operation_receipt
-            publish_note:
-              risk: high
-              receipt-tool: operation_receipt
-```
+`BACKEND_AGENT_MCP_MASTER_KEY_V1` 为 Base64 编码的 32 字节加密主密钥，默认沿用持久化的 `BACKEND_AGENT_CREDENTIAL_MASTER_KEY`。轮换时保留现存密文引用的密钥版本。OAuth 按注册的发行方与资源绑定客户端，使用一次性 state、PKCE S256 与短时回调，支持供应商签发的 refresh token。GitHub OAuth App 默认申请 `public_repo`，私库访问由部署者显式配置 `BACKEND_AGENT_MCP_GITHUB_OAUTH_SCOPES`。公网回调和客户端注册方式见[连接部署说明](../../docs/designs/agent-mcp-connections.md)。
 
-主密钥为Base64编码的32随机字节，不能复用模型/API密钥。轮换后保留仍被密文引用的旧版本；备份数据库/S3时另行安全保存恢复所需主密钥版本，不把明文或密钥写入任务、记忆或报告。STDIO未启用。SSE与Streamable
-HTTP均使用同一固定IP、无代理/重定向、字节预算和实际派发授权边界；真实外部SSE服务尚未验收。
-
-新增公开API为`GET /connection-profiles`、`GET/POST /connections`、`POST /connections/{id}/probe`、
-`DELETE /connections/{id}`、`GET/PUT /connections/{id}/grants`、`DELETE /connection-grants/{id}`；记忆使用
-`GET/DELETE /memories`、`PATCH/DELETE /memories/{id}`与`GET/PUT /memory-settings`；收集授权使用
-`GET/POST /conversations/{id}/capture-grants`和`DELETE /capture-grants/{id}`
-。JSON仍统一包裹ApiResponse，probe通过有界scheduler返回MVC异步结果，不在Servlet请求上执行Agent循环。
-
-V25新增设备会话授权与独立卡片材料来源；V26新增个人记忆/设置/操作回执；V27新增连接、工具授权、任务权限快照和调用审计；V28绑定规范调用输入指纹。新表均由Flyway增量迁移；没有框架运行时自动DDL，也不在Redis存权威资料。
-
-本地合成MCP协议服务不是实际外部MCP验收，真实模型、外部服务及原生设备须单独配置验证，生产Web开关继续关闭。
+账号可通过 `GET /connection-options` 查看可用服务与认证方式，`POST /connections` 添加连接，`POST /connections/{id}/oauth/start` 发起浏览器授权，`POST /connections/{id}/probe` 探测目录。原任务在 `POST /proposals/{id}/authorize-mcp` 批准资源后恢复。资源授权可通过 `GET /connections/{id}/grants` 查看并由 `DELETE /connection-grants/{id}` 撤销。以上账号接口均位于 `/api/v1/agent`。V13 与 V14 负责连接认证状态、账号资源授权和任务范围快照。
 
 ## 会话目录事项投影
 
@@ -390,7 +336,7 @@ Web 保留标题搜索、最近活动排序及今天/昨天/过去 7 天/更早�
 正式 2.0.4 的真实外部暂停为 ALLOWED 调用加 assistant 外部请求标记，必须匹配产品正式回执后续接；不能仅凭
 SUBMITTED 枚举名判断。孤立 ALLOWED、矛盾混合阶段或未知结果拒绝自动重放。适用的个人偏好按模型请求预算读取，撤销在下次模型请求生效。
 
-MCP 初始化只握手。显式目录发现最多20页（空页同样计数）、20工具、所有页累计64KiB，整体15秒，另保留单响应512KiB限制；
+MCP 初始化只握手。显式目录发现最多20页（空页同样计数）、256工具、所有页累计1MiB，整体15秒，另保留单响应512KiB限制；
 循环cursor、超量和超时失败。目录变更通知不触发 SDK 隐式目录预取，query/perform 不额外全量 listTools。
 
 只读研究复用原生 PlanModeManager、PlanWriteTool 与状态断点，提示中不再要求不存在的 plan_exit。

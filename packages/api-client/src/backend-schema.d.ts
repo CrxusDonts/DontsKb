@@ -2241,6 +2241,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent/proposals/{id}/authorize-mcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** authorizeAgentMcpAccess */
+        post: operations["authorizeAgentMcpAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent/proposals/{id}/reject": {
         parameters: {
             query?: never;
@@ -2372,14 +2389,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/agent/connection-profiles": {
+    "/api/v1/agent/mcp/oauth/callback": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["listAgentMcpProfiles"];
+        /** 在浏览器中完成一次性服务授权 */
+        get: operations["completeAgentMcpOAuth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/connection-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAgentMcpOptions"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2420,6 +2454,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent/connections/{id}/oauth/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["startAgentMcpOAuth"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent/connections/{id}": {
         parameters: {
             query?: never;
@@ -2444,7 +2494,7 @@ export interface paths {
             cookie?: never;
         };
         get: operations["listAgentMcpGrants"];
-        put: operations["grantAgentMcpTool"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -2463,23 +2513,6 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["revokeAgentMcpGrant"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/agent/proposals/{id}/reconcile": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** 核实原外部操作的权威回执（不重发写入） */
-        post: operations["reconcileAgentProposal"];
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4839,7 +4872,7 @@ export interface components {
         AgentDeliveryItem: {
             deliveryId: string;
             /** @enum {string} */
-            kind: "answer" | "output" | "document_edit" | "document_create" | "capture_note" | "mcp_action";
+            kind: "answer" | "output" | "document_edit" | "document_create" | "capture_note" | "mcp_action" | "mcp_access";
             label: string;
             required: boolean;
             /** @enum {string} */
@@ -5247,19 +5280,28 @@ export interface components {
         };
         AgentOperationReceipt: {
             /** @enum {string} */
-            action: "document_edit" | "document_create" | "capture_note" | "mcp_action" | "user_input";
+            action: "document_edit" | "document_create" | "capture_note" | "mcp_action" | "mcp_access" | "user_input";
             targetId: string;
             operationId: string;
             /** Format: int64 */
             revision: number;
             resultHash: string;
+            externalResult?: {
+                text?: string[];
+                resources?: {
+                    uri?: string;
+                    name?: string | null;
+                    title?: string | null;
+                }[];
+                structuredContent?: unknown;
+            } | null;
             changedBlockIds: string[];
         };
         AgentProposal: {
             id: string;
             taskId: string;
             /** @enum {string} */
-            kind: "document_edit" | "document_create" | "capture_note" | "mcp_action" | "user_input";
+            kind: "document_edit" | "document_create" | "capture_note" | "mcp_action" | "mcp_access" | "user_input";
             /** @description 新建页面提案为服务端创建操作UUID，实际页面ID见确认回执的targetId；其他类型沿用目标资源标识。 */
             targetId: string;
             /** Format: int64 */
@@ -5280,6 +5322,7 @@ export interface components {
             deliveryId?: string | null;
         };
         AgentProposalDetail: {
+            mcpAccess?: components["schemas"]["AgentMcpAccess"] | null;
             proposal: components["schemas"]["AgentProposal"];
             beforeTitle: string;
             beforeMarkdown: string;
@@ -5482,6 +5525,31 @@ export interface components {
             desc: "成功";
             data: components["schemas"]["AgentMemorySettings"];
         };
+        AgentMcpAccessDecision: {
+            /** Format: uuid */
+            operationId: string;
+            digest: string;
+            /** Format: uuid */
+            connectionId: string;
+            resource: string;
+        };
+        AgentMcpAccess: {
+            service: string;
+            reason: string;
+            suggestedResource?: string | null;
+        };
+        AgentMcpOption: {
+            profile: string;
+            endpoint?: string | null;
+            oauthAvailable: boolean;
+            oauthUnavailableReason?: string | null;
+        };
+        AgentMcpOAuth: {
+            /** Format: uri */
+            authorizationUrl: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
         AgentMcpTool: {
             name: string;
             description: string;
@@ -5498,6 +5566,10 @@ export interface components {
             name: string;
             profile: string;
             endpoint: string;
+            /** @enum {string} */
+            authMode: "none" | "bearer" | "oauth";
+            /** @enum {string} */
+            authorizationStatus: "not_required" | "pending" | "authorized" | "expired" | "required";
             credentialConfigured: boolean;
             tools: components["schemas"]["AgentMcpTool"][];
             /** Format: date-time */
@@ -5511,29 +5583,22 @@ export interface components {
             id: string;
             /** Format: uuid */
             connectionId: string;
-            toolName: string;
-            /** @enum {string} */
-            resourceScope: "read-only-connection" | "proposal-only-connection";
+            resource: string;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
-            expiresAt: string;
-            /** Format: date-time */
-            revokedAt: string | null;
-            currentDevice: boolean;
+            revokedAt?: string | null;
         };
         AgentMcpCreate: {
             /** Format: uuid */
             operationId: string;
             name: string;
             profile: string;
+            /** Format: uri */
+            endpoint?: string;
+            /** @enum {string} */
+            authMode: "none" | "bearer" | "oauth";
             credential?: string;
-        };
-        AgentMcpGrantRequest: {
-            /** Format: uuid */
-            operationId: string;
-            tool: string;
-            seconds: number;
         };
         AgentMcpConnectionResponse: {
             /** @constant */
@@ -5549,12 +5614,12 @@ export interface components {
             desc: "成功";
             data: components["schemas"]["AgentMcpConnection"][];
         };
-        AgentMcpGrantResponse: {
+        AgentMcpOAuthResponse: {
             /** @constant */
             code: "success";
             /** @constant */
             desc: "成功";
-            data: components["schemas"]["AgentMcpGrant"];
+            data: components["schemas"]["AgentMcpOAuth"];
         };
         AgentMcpGrantListResponse: {
             /** @constant */
@@ -5563,12 +5628,12 @@ export interface components {
             desc: "成功";
             data: components["schemas"]["AgentMcpGrant"][];
         };
-        AgentMcpProfilesResponse: {
+        AgentMcpOptionsResponse: {
             /** @constant */
             code: "success";
             /** @constant */
             desc: "成功";
-            data: string[];
+            data: components["schemas"]["AgentMcpOption"][];
         };
         AgentNullResponse: {
             /** @constant */
@@ -11069,6 +11134,36 @@ export interface operations {
             409: components["responses"]["Failure"];
         };
     };
+    authorizeAgentMcpAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentMcpAccessDecision"];
+            };
+        };
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentProposalResponse"];
+                };
+            };
+            400: components["responses"]["Failure"];
+            401: components["responses"]["Failure"];
+            404: components["responses"]["Failure"];
+            409: components["responses"]["Failure"];
+        };
+    };
     agentRejectProposal: {
         parameters: {
             query?: never;
@@ -11371,7 +11466,41 @@ export interface operations {
             };
         };
     };
-    listAgentMcpProfiles: {
+    completeAgentMcpOAuth: {
+        parameters: {
+            query: {
+                state: string;
+                code?: string;
+                iss?: string;
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已完成授权，可返回原任务 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description 授权未完成 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+        };
+    };
+    listAgentMcpOptions: {
         parameters: {
             query?: never;
             header?: never;
@@ -11386,7 +11515,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AgentMcpProfilesResponse"];
+                    "application/json": components["schemas"]["AgentMcpOptionsResponse"];
                 };
             };
         };
@@ -11457,6 +11586,28 @@ export interface operations {
             };
         };
     };
+    startAgentMcpOAuth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 成功 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentMcpOAuthResponse"];
+                };
+            };
+        };
+    };
     revokeAgentMcpConnection: {
         parameters: {
             query?: never;
@@ -11501,32 +11652,6 @@ export interface operations {
             };
         };
     };
-    grantAgentMcpTool: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AgentMcpGrantRequest"];
-            };
-        };
-        responses: {
-            /** @description 成功 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AgentMcpGrantResponse"];
-                };
-            };
-        };
-    };
     revokeAgentMcpGrant: {
         parameters: {
             query?: never;
@@ -11547,36 +11672,6 @@ export interface operations {
                     "application/json": components["schemas"]["AgentNullResponse"];
                 };
             };
-        };
-    };
-    reconcileAgentProposal: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AgentProposalDecision"];
-            };
-        };
-        responses: {
-            /** @description 成功 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AgentProposalResponse"];
-                };
-            };
-            400: components["responses"]["Failure"];
-            401: components["responses"]["Failure"];
-            404: components["responses"]["Failure"];
-            409: components["responses"]["Failure"];
         };
     };
     listAgentSkills: {

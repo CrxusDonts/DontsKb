@@ -95,6 +95,17 @@ backend:
     sandbox:
       state-master-key: ${BACKEND_AGENT_SANDBOX_STATE_MASTER_KEY:}
     allow-loopback-http: ${BACKEND_AGENT_ALLOW_LOOPBACK_HTTP:false}
+    mcp:
+      master-keys:
+        v1: ${BACKEND_AGENT_MCP_MASTER_KEY_V1:${backend.agent.model-settings.master-keys.v1:}}
+      oauth:
+        callback-url: ${BACKEND_AGENT_MCP_OAUTH_CALLBACK_URL:}
+        clients:
+          github:
+            issuer: https://github.com/login/oauth
+            client-id: ${BACKEND_AGENT_MCP_GITHUB_CLIENT_ID:}
+            client-secret: ${BACKEND_AGENT_MCP_GITHUB_CLIENT_SECRET:}
+            scopes: ${BACKEND_AGENT_MCP_GITHUB_OAUTH_SCOPES:public_repo}
     model-settings:
       master-keys:
         v1: ${BACKEND_AGENT_CREDENTIAL_MASTER_KEY:}

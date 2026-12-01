@@ -7,6 +7,7 @@ import com.donts.backend.agent.application.approval.dto.DocumentCreateContent;
 import com.donts.backend.agent.application.approval.dto.DocumentEditContent;
 import com.donts.backend.agent.application.approval.dto.EditProposalContent;
 import com.donts.backend.agent.application.approval.dto.LockedProposalContext;
+import com.donts.backend.agent.application.approval.dto.McpAccessProposalContent;
 import com.donts.backend.agent.application.approval.dto.McpActionProposalContent;
 import com.donts.backend.agent.application.approval.dto.OperationReceipt;
 import com.donts.backend.agent.application.approval.dto.ProposalContent;
@@ -120,7 +121,7 @@ public class ProposalDecisions {
     // 1. 先检查提案类型；MCP 外部操作有独立的异步派发队列与连接锁协议，用户澄清禁止走 confirm。
     ProposalSummary initial = approvals.inspect(session.ownerId(), proposalId);
     ProposalKind initialKind = ProposalKind.fromCode(initial.kind());
-    if (initialKind == ProposalKind.USER_INPUT) {
+    if (initialKind == ProposalKind.USER_INPUT || initialKind == ProposalKind.MCP_ACCESS) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
     if (initialKind == ProposalKind.MCP_ACTION) {
@@ -252,6 +253,10 @@ public class ProposalDecisions {
     String fingerprint = ApprovalAction.REJECT.getCode() + ":" + digest;
     approvals.checkOperation(session.ownerId(), operationId, proposalId, fingerprint);
     ProposalSummary proposal = ctx.proposal();
+    if (ctx.content() instanceof McpAccessProposalContent
+        && !session.digest().equals(ctx.taskSessionDigest())) {
+      throw new BusinessException(ErrorCode.UNAUTHENTICATED);
+    }
     if (digest == null || !digest.equals(proposal.digest())) {
       throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
     }
@@ -267,6 +272,14 @@ public class ProposalDecisions {
     approvals.recordOperation(
         session.ownerId(), operationId, proposalId, ApprovalAction.REJECT, digest);
     approvals.markResolved(proposalId, ProposalStatus.REJECTED, null, null);
+    if (ctx.content() instanceof McpAccessProposalContent) {
+      approvals.requeueIfIdleAndNotify(
+          session.ownerId(),
+          proposal.taskId(),
+          proposal.goalRevision(),
+          ConversationEventKind.APPROVAL);
+      return approvals.inspect(session.ownerId(), proposalId);
+    }
     approvals.invalidatePending(proposal.taskId(), ProposalStatus.CANCELLED);
     approvals.blockTask(
         session.ownerId(),
@@ -358,20 +371,6 @@ public class ProposalDecisions {
     return approvals.inspect(session.ownerId(), proposalId);
   }
 
-  /**
-   * 触发对结果未知外部 MCP 操作的只读核实，绝不重新派发写入。
-   *
-   * @param session 可信设备会话
-   * @param proposalId 提案标识
-   * @param operationId 幂等操作标识
-   * @param digest 必须匹配的提案摘要
-   * @return 更新后的提案摘要
-   */
-  public ProposalSummary reconcile(
-      SessionReference session, String proposalId, String operationId, String digest) {
-    return external.reconcile(session, proposalId, operationId, digest);
-  }
-
   private OperationReceipt executeConfirmWrite(
       SessionReference session, LockedProposalContext ctx, String operationId, String digest) {
     ProposalSummary proposal = ctx.proposal();
@@ -428,6 +427,8 @@ public class ProposalDecisions {
       case CaptureNoteContent captureContent ->
           applyCaptureWrite(session.ownerId(), proposal.id(), captureContent.note());
       case McpActionProposalContent ignored ->
+          throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+      case McpAccessProposalContent ignored ->
           throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
       case UserInputProposalContent ignored ->
           throw new BusinessException(ErrorCode.OPERATION_CONFLICT);

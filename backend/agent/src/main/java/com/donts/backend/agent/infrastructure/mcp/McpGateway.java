@@ -5,6 +5,7 @@ import com.donts.backend.agent.application.mcp.dto.McpConnectionData;
 import com.donts.backend.agent.application.mcp.dto.McpToolView;
 import com.donts.backend.agent.domain.mcp.model.ExternalReceipt;
 import com.donts.backend.agent.infrastructure.mcp.McpProperties.Profile;
+import com.donts.backend.agent.infrastructure.mcp.oauth.McpOAuthAuthorization;
 import com.donts.backend.agent.infrastructure.mcp.transport.BoundedMcpHttpClient;
 import com.donts.backend.agent.infrastructure.mcp.transport.ExplicitCatalogMcpTransport;
 import com.donts.backend.agent.infrastructure.mcp.transport.McpEndpointPolicy;
@@ -30,6 +31,7 @@ import java.net.http.HttpRequest;
 import java.time.Duration;
 import java.util.*;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -67,6 +69,9 @@ public class McpGateway {
    */
   private final boolean allowProxyLoopback;
 
+  /** Renews expired OAuth credentials outside all persistence lease checks. */
+  private final McpOAuthAuthorization oauth;
+
   public McpGateway(McpProperties properties) {
     this(properties, null, false);
   }
@@ -75,17 +80,28 @@ public class McpGateway {
   public McpGateway(
       McpProperties properties,
       ObjectProvider<OutboundProxyResolver> proxyResolverProvider,
-      ObjectProvider<AgentSkillProperties> skillPropertiesProvider) {
+      ObjectProvider<AgentSkillProperties> skillPropertiesProvider,
+      McpOAuthAuthorization oauth) {
     this(
         properties,
         proxyResolverProvider == null ? null : proxyResolverProvider.getIfAvailable(),
         skillPropertiesProvider != null
             && skillPropertiesProvider.getIfAvailable() != null
-            && skillPropertiesProvider.getIfAvailable().isAllowLoopbackHttp());
+            && skillPropertiesProvider.getIfAvailable().isAllowLoopbackHttp(),
+        oauth);
   }
 
   McpGateway(
       McpProperties properties, OutboundProxyResolver proxyResolver, boolean allowProxyLoopback) {
+    this(properties, proxyResolver, allowProxyLoopback, null);
+  }
+
+  private McpGateway(
+      McpProperties properties,
+      OutboundProxyResolver proxyResolver,
+      boolean allowProxyLoopback,
+      McpOAuthAuthorization oauth) {
+    this.oauth = oauth;
     this.properties = properties;
     this.probes = new CatalogProbes(this);
     this.actions = new ActionExecutor(this);
@@ -94,7 +110,42 @@ public class McpGateway {
     this.allowProxyLoopback = allowProxyLoopback;
   }
 
+  /** Stable GitHub profile identifier. */
+  public static final String GITHUB = "github";
+
+  /** Stable custom remote profile identifier. */
+  public static final String CUSTOM = "custom";
+
+  /** Official GitHub MCP endpoint. */
+  public static final String GITHUB_ENDPOINT = "https://api.githubcopilot.com/mcp/";
+
+  public Profile profile(McpConnectionData connection) {
+    if (CUSTOM.equals(connection.profile())) {
+      Profile result = new Profile();
+      result.setUrl(customEndpoint(connection.endpoint()));
+      return result;
+    }
+    Profile configured = profile(connection.profile());
+    if (connection.endpoint() != null && !connection.endpoint().equals(configured.getUrl())) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+    return configured;
+  }
+
+  public static String customEndpoint(String endpoint) {
+    URI parsed = McpEndpointPolicy.validateTargetWithoutDns(endpoint, false);
+    if (parsed.getRawPath() == null || parsed.getRawPath().isBlank()) {
+      throw new BusinessException(ErrorCode.INVALID_INPUT);
+    }
+    return parsed.toASCIIString();
+  }
+
   public McpProperties.Profile profile(String id) {
+    if (GITHUB.equals(id)) {
+      Profile github = new Profile();
+      github.setUrl(GITHUB_ENDPOINT);
+      return github;
+    }
     Profile p = properties.getProfiles().get(id);
     if (p == null) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
@@ -112,15 +163,31 @@ public class McpGateway {
 
   McpClientWrapper open(
       McpConnectionData connection, Runnable authorize, Consumer<byte[]> dispatch) {
-    // 1. 从部署配置选定端点与安全HTTP边界；不接受模型指定的任意URL。
-    Profile p = profile(connection.profile());
+    return open(connection, authorize, dispatch, code -> {});
+  }
+
+  McpClientWrapper open(
+      McpConnectionData connection,
+      Runnable authorize,
+      Consumer<byte[]> dispatch,
+      IntConsumer status) {
+    // The authorization callback uses a short transaction; token exchange follows after its return.
+    authorize.run();
+    McpConnectionData current = oauth == null ? connection : oauth.refreshIfNeeded(connection);
+    Profile p = profile(current);
     URI uri = URI.create(p.getUrl());
-    OutboundProxyConfig outboundProxy = resolveProxy(connection, uri, p.isAllowLoopbackHttp());
+    OutboundProxyConfig outboundProxy = resolveProxy(current, uri, p.isAllowLoopbackHttp());
     HttpClient.Builder httpBuilder =
         BoundedMcpHttpClient.builder(
-            uri, p.isAllowLoopbackHttp(), authorize, dispatch, outboundProxy, allowProxyLoopback);
+            uri,
+            p.isAllowLoopbackHttp(),
+            authorize,
+            dispatch,
+            outboundProxy,
+            allowProxyLoopback,
+            status);
     // 2. SDK customizeRequest在传输构建时执行并保存Bearer头；每次实际发送仍由HTTP边界重新授权。
-    Consumer<HttpRequest.Builder> headers = credentials.headers(connection);
+    Consumer<HttpRequest.Builder> headers = credentials.headers(current);
     String origin = uri.getScheme() + "://" + uri.getRawAuthority();
     McpClientTransport transport =
         switch (McpTransport.fromCode(p.getTransport())) {
@@ -187,22 +254,17 @@ public class McpGateway {
   }
 
   public ExternalReceipt perform(
-      McpConnectionData c,
-      McpActionContent action,
-      String operation,
-      boolean lookup,
-      Runnable authorize) {
-    return perform(c, action, operation, lookup, authorize, () -> {});
+      McpConnectionData c, McpActionContent action, String operation, Runnable authorize) {
+    return perform(c, action, operation, authorize, () -> {});
   }
 
   public ExternalReceipt perform(
       McpConnectionData c,
       McpActionContent action,
       String operation,
-      boolean lookup,
       Runnable authorize,
       Runnable dispatched) {
-    return actions.perform(c, action, operation, lookup, authorize, dispatched);
+    return actions.perform(c, action, operation, authorize, dispatched);
   }
 
   public String query(

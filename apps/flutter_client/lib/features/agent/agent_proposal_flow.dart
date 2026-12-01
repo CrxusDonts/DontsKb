@@ -13,6 +13,7 @@ import 'agent_proposal_review.dart';
 import 'agent_protocol.dart';
 import 'agent_ui_kit.dart';
 import 'agent_user_input_card.dart';
+import 'agent_mcp_access_card.dart';
 
 typedef AgentProposalReviewActions = ({
   Future<bool> Function(String)? beforeDocumentWrite,
@@ -73,7 +74,8 @@ class AgentProposalFlow {
       final candidate = agentMap(detail['proposal']);
       if (candidate['id'] != id) throw StateError('提案已变更');
 
-      if (candidate['kind'] == 'user_input') {
+      if (candidate['kind'] == 'user_input' ||
+          candidate['kind'] == 'mcp_access') {
         await showKbDialog<void>(
           context: context,
           builder: (context) => ensureAgentShadTheme(
@@ -88,11 +90,17 @@ class AgentProposalFlow {
                     Flexible(
                       child: SingleChildScrollView(
                         padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
-                        child: AgentUserInputCard(
-                          controller: _controller,
-                          proposal: candidate,
-                          initialDetail: detail,
-                        ),
+                        child: candidate['kind'] == 'mcp_access'
+                            ? AgentMcpAccessCard(
+                                controller: _controller,
+                                proposal: candidate,
+                                initialDetail: detail,
+                              )
+                            : AgentUserInputCard(
+                                controller: _controller,
+                                proposal: candidate,
+                                initialDetail: detail,
+                              ),
                       ),
                     ),
                     Padding(

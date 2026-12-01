@@ -20,14 +20,11 @@ public enum ApprovalAction {
    */
   REJECT("reject", "拒绝提案"),
   /**
-   * 核实未知外部操作。
-   */
-  RECONCILE("reconcile", "核实未知外部操作"),
-
-  /**
    * 提交确认回复。
    */
-  RESPOND("respond", "提交确认回复");
+  RESPOND("respond", "提交确认回复"),
+  /** 批准连接访问范围。 */
+  AUTHORIZE_MCP("authorize_mcp", "批准连接访问");
 
   /**
    * 持久化审计记录使用的稳定编码。

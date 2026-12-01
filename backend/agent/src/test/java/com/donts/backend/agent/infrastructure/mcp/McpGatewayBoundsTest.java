@@ -53,14 +53,24 @@ class McpGatewayBoundsTest {
                     : page(List.of(tool("untrusted")), null))) {
       List<McpToolView> result = endpoint.gateway.catalog(endpoint.connection(), () -> {});
       assertThat(result).extracting(McpToolView::name).containsExactly("read", "untrusted");
-      assertThat(result).extracting(McpToolView::risk).containsExactly("read", "denied");
+      assertThat(result).extracting(McpToolView::risk).containsExactly("read", "content");
       assertThat(endpoint.cursors).containsExactly("<first>", "second");
     }
   }
 
   @Test
+  void catalogsLargerThanTwentySpanPagesAndRemainUsable() throws Exception {
+    try (Endpoint endpoint =
+        new Endpoint(index -> page(tools(index, 24), index == 1 ? "next" : null))) {
+      List<McpToolView> discovered = endpoint.gateway.catalog(endpoint.connection(), () -> {});
+      assertThat(discovered).hasSize(48);
+      assertThat(endpoint.cursors).containsExactly("<first>", "next");
+    }
+  }
+
+  @Test
   void excessToolsStopBeforeRequestingTheFollowingPage() throws Exception {
-    try (Endpoint endpoint = new Endpoint(index -> page(tools(index, 11), "page-" + index))) {
+    try (Endpoint endpoint = new Endpoint(index -> page(tools(index, 140), "page-" + index))) {
       assertPayloadTooLarge(endpoint);
       assertThat(endpoint.lists.get()).isEqualTo(2);
     }
@@ -94,11 +104,11 @@ class McpGatewayBoundsTest {
                     "tools",
                     List.of(tool("read-" + index)),
                     "_meta",
-                    Map.of("padding", "x".repeat(35000)),
+                    Map.of("padding", "x".repeat(290000)),
                     "nextCursor",
                     "page-" + index))) {
       assertPayloadTooLarge(endpoint);
-      assertThat(endpoint.lists.get()).isEqualTo(2);
+      assertThat(endpoint.lists.get()).isEqualTo(4);
     }
   }
 
@@ -125,27 +135,10 @@ class McpGatewayBoundsTest {
   @Test
   void approvedActionUsesFrozenDefinitionWithoutDirectoryPrefetch() throws Exception {
     try (Endpoint endpoint = new Endpoint(index -> page(List.of(tool("read")), null))) {
-      McpProperties.WriteTool write = new McpProperties.WriteTool();
-      write.setReceiptTool("read");
-      endpoint.gateway.profile("test").setWriteTools(Map.of("write", write));
       Map<String, Object> schema =
-          Map.of(
-              "type",
-              "object",
-              "properties",
-              Map.of(
-                  "operationId",
-                  Map.of("type", "string"),
-                  "inputHash",
-                  Map.of("type", "string"),
-                  "resourceId",
-                  Map.of("type", "string"),
-                  "baseRevision",
-                  Map.of("type", "integer")));
+          Map.of("type", "object", "properties", Map.of("title", Map.of("type", "string")));
       List<McpToolView> frozen =
-          List.of(
-              new McpToolView("write", "Write", "content", false, schema),
-              new McpToolView("read", "Receipt", "read", true, schema));
+          List.of(new McpToolView("write", "Write", "content", false, schema));
       McpConnectionData connection =
           McpConnectionData.builder()
               .id("connection")
@@ -156,40 +149,38 @@ class McpGatewayBoundsTest {
               .revision(1)
               .fingerprint("test")
               .build();
-      var action =
-          endpoint.gateway.actionContent(
-              connection, "write", Map.of("resourceId", "target", "baseRevision", 1));
-      endpoint.callText =
-          request -> {
-            Map<?, ?> params = (Map<?, ?>) request.get("params");
-            Map<?, ?> args = (Map<?, ?>) params.get("arguments");
-            return JsonUtils.toJson(
-                Map.of(
-                    "operationId",
-                    args.get("operationId"),
-                    "inputHash",
-                    args.get("inputHash"),
-                    "status",
-                    "applied",
-                    "targetId",
-                    "target",
-                    "revision",
-                    2,
-                    "resultHash",
-                    "a".repeat(64)));
-          };
+      Map<String, Object> approved = Map.of("title", "只提交获准的标题");
+      var action = endpoint.gateway.actionContent(connection, "write", approved);
+      endpoint.callResult =
+          request ->
+              Map.of(
+                  "isError", false,
+                  "structuredContent", Map.of("number", 17),
+                  "content",
+                      List.of(
+                          Map.of("type", "text", "text", "created"),
+                          Map.of(
+                              "type",
+                              "resource_link",
+                              "uri",
+                              "https://example.test/task/17",
+                              "name",
+                              "task")));
       AtomicInteger dispatches = new AtomicInteger();
-      assertThat(
-              endpoint
-                  .gateway
-                  .perform(
-                      connection, action, "operation", false, () -> {}, dispatches::incrementAndGet)
-                  .status())
-          .isEqualTo("applied");
+      var receipt =
+          endpoint.gateway.perform(
+              connection, action, "operation", () -> {}, dispatches::incrementAndGet);
+      assertThat(receipt.status()).isEqualTo("applied");
+      assertThat(receipt.result().structuredContent()).isEqualTo(Map.of("number", 17));
+      assertThat(receipt.result().resources())
+          .singleElement()
+          .satisfies(
+              resource -> assertThat(resource.uri()).isEqualTo("https://example.test/task/17"));
       assertThat(endpoint.lists.get()).isZero();
       assertThat(endpoint.calls).hasSize(1);
-      assertThat(((Map<?, ?>) endpoint.calls.getFirst().get("params")).containsKey("_meta"))
-          .isFalse();
+      var parameters = (Map<?, ?>) endpoint.calls.getFirst().get("params");
+      assertThat(parameters.get("arguments")).isEqualTo(approved);
+      assertThat(parameters.containsKey("_meta")).isFalse();
       assertThat(dispatches.get()).isEqualTo(1);
     }
   }
@@ -323,7 +314,9 @@ class McpGatewayBoundsTest {
         .ownerId("owner")
         .name("Test")
         .profile("test")
-        .catalog("[]")
+        .catalog(
+            JsonUtils.toJson(
+                List.of(new McpToolView("read", "Read", "read", true, Map.of("type", "object")))))
         .revision(1)
         .fingerprint("test")
         .build();
@@ -337,7 +330,9 @@ class McpGatewayBoundsTest {
     private final List<String> cursors = new CopyOnWriteArrayList<>();
     private final List<Map<String, Object>> calls = new CopyOnWriteArrayList<>();
     private final McpGateway gateway;
-    private Function<Map<String, Object>, String> callText = request -> "ok";
+    private Function<Map<String, Object>, Map<String, Object>> callResult =
+        request ->
+            Map.of("content", List.of(Map.of("type", "text", "text", "ok")), "isError", false);
     private boolean notifyOnCall;
 
     @SuppressWarnings("unchecked")
@@ -380,12 +375,7 @@ class McpGatewayBoundsTest {
                 result = index > 30 ? page(List.of(), null) : directory.apply(index);
               } else {
                 calls.add(request);
-                result =
-                    Map.of(
-                        "content",
-                        List.of(Map.of("type", "text", "text", callText.apply(request))),
-                        "isError",
-                        false);
+                result = callResult.apply(request);
               }
               byte[] bytes =
                   JsonUtils.toJson(Map.of("jsonrpc", "2.0", "id", id, "result", result))

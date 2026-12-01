@@ -26,13 +26,11 @@ class ExternalActionWorkerTest {
           .connectionId("connection")
           .sessionDigest("session")
           .fencing(1)
-          .mode("write")
           .build();
 
   @Test
   void inactiveSessionBeforeGatewayRejectsWithoutInventingAnUnknownWrite() {
-    when(operations.authorize(lease, true))
-        .thenThrow(new BusinessException(ErrorCode.UNAUTHENTICATED));
+    when(operations.authorize(lease)).thenThrow(new BusinessException(ErrorCode.UNAUTHENTICATED));
     var gateway = mock(McpGateway.class);
     execute(gateway);
     verify(operations).rejectBeforeDispatch(eq(lease), anyString());
@@ -47,11 +45,11 @@ class ExternalActionWorkerTest {
             McpGateway.class,
             invocation -> {
               if (invocation.getMethod().getName().equals("perform")) {
-                ((Runnable) invocation.getArguments()[4]).run();
+                ((Runnable) invocation.getArguments()[3]).run();
               }
               return null;
             });
-    when(operations.authorize(lease, true))
+    when(operations.authorize(lease))
         .thenReturn(null)
         .thenThrow(new BusinessException(ErrorCode.OPERATION_CONFLICT));
     execute(gateway);
@@ -81,8 +79,8 @@ class ExternalActionWorkerTest {
             McpGateway.class,
             invocation -> {
               if (invocation.getMethod().getName().equals("perform")) {
-                if (invocation.getArguments().length == 6)
-                  ((Runnable) invocation.getArguments()[5]).run();
+                if (invocation.getArguments().length == 5)
+                  ((Runnable) invocation.getArguments()[4]).run();
                 throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
               }
               return null;
@@ -100,11 +98,8 @@ class ExternalActionWorkerTest {
             .profile("test")
             .tool("write")
             .risk("content")
-            .receiptTool("receipt")
             .catalogHash("catalog")
             .contractHash("contract")
-            .resourceId("resource")
-            .baseRevision(1)
             .arguments(Map.of())
             .inputHash("hash")
             .build();

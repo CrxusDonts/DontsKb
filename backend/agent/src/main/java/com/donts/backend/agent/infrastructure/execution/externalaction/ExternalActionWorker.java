@@ -2,7 +2,6 @@ package com.donts.backend.agent.infrastructure.execution.externalaction;
 
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.mcp.dto.ExternalActionLease;
-import com.donts.backend.agent.application.mcp.dto.ExternalActionMode;
 import com.donts.backend.agent.application.mcp.dto.McpActionContent;
 import com.donts.backend.agent.application.mcp.dto.McpConnectionData;
 import com.donts.backend.agent.application.mcp.port.ExternalActionStore;
@@ -95,8 +94,7 @@ public class ExternalActionWorker implements SmartLifecycle {
     AtomicBoolean dispatched = new AtomicBoolean();
     try {
       // 1. 派发前再次核对持久授权，原提案正文提供稳定操作键与完整输入。
-      boolean write = lease.actionMode() == ExternalActionMode.WRITE;
-      McpConnectionData c = operations.authorize(lease, write);
+      McpConnectionData c = operations.authorize(lease);
       McpActionContent action =
           JsonUtils.fromJson(
               proposals.body(lease.ownerId(), lease.proposalId()), McpActionContent.class);
@@ -106,19 +104,18 @@ public class ExternalActionWorker implements SmartLifecycle {
               c,
               action,
               lease.proposalId(),
-              !write,
               () -> {
                 if (!running) {
                   throw new CancellationException();
                 }
-                operations.authorize(lease, write);
+                operations.authorize(lease);
               },
               () -> dispatched.set(true));
       operations.finish(lease, receipt);
     } catch (Exception e) {
       try {
-        // 3. 已派发写入或失败核实继续保留未知状态；明确未派发才可拒绝。
-        if (dispatched.get() || lease.actionMode() == ExternalActionMode.LOOKUP) {
+        // 3. 已派发写入继续保留未知状态；明确未派发才可拒绝。
+        if (dispatched.get()) {
           operations.unknown(lease);
         } else {
           operations.rejectBeforeDispatch(

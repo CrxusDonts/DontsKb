@@ -40,6 +40,7 @@ WORKSPACE_CREATE_GOAL = '原生验收：基于研究产物起草新文章'
 WORKSPACE_INSERT_GOAL = '原生验收：把研究产物插入原有文章'
 WORKSPACE_DRAFT_TITLE = '基于产物的原生验收文章'
 TASK_UPDATE_FIXTURE_GOAL = '原生验收：任务引导'
+MCP_FIXTURE_GOAL = '原生验收：请用已配置的隔离服务查询资料'
 
 
 def seed_workspace_output(runtime, postgres):
@@ -133,6 +134,8 @@ class WorkspaceModel(SyntheticModel):
             messages = self.task_payload(payload)['messages']
             goal = next((item['content'] for item in reversed(messages)
                          if item['role'] == 'user'), '')
+            if goal == MCP_FIXTURE_GOAL:
+                return self.mcp_read(messages)
             if goal == WORKSPACE_FIXTURE_GOAL and hasattr(self.server, 'seed_workspace_output'):
                 self.server.seed_workspace_output()
                 self.sequence = 0
@@ -160,6 +163,22 @@ class WorkspaceModel(SyntheticModel):
             return super().do_POST()
         finally:
             self.rfile = original
+
+    def mcp_read(self, messages):
+        self.sequence = 0
+        results = {m['tool_call_id']: m['content'] for m in messages if m['role'] == 'tool'}
+        directory = self.mcp_directory(results, 'native-mcp', 'list_connection_tools', 'lookup', 'contract')
+        if directory is None:
+            return
+        tool, = directory
+        assert tool['toolName'] == 'lookup'
+        if 'native-mcp-lookup' not in results:
+            return self.emit(tool=('native-mcp-lookup', 'query_connection', {
+                'connectionId': tool['connectionId'], 'tool': 'lookup', 'args': {'q': '原生验收'},
+            }))
+        evidence = json.loads(results['native-mcp-lookup'])
+        assert '远程合成MCP实际协议响应：原生验收' in evidence['text']
+        return self.emit(text='已通过连接读取隔离资料。\n\n[连接资料](dontskb-material:' + evidence['material']['id'] + ')')
 
     def workspace_article(self, goal, messages):
         self.sequence = 0
@@ -266,6 +285,8 @@ def main():
     parser.add_argument('--jar', required=True, type=Path)
     parser.add_argument('--flutter', required=True, type=Path)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--agent-mcp', action='store_true',
+                      help='Connect, probe and authorize a remote MCP service from the macOS client.')
     mode.add_argument('--agent-input', action='store_true',
                       help='Run the macOS Agent confirmation, memory and workspace test.')
     mode.add_argument('--agent-workspace-output', action='store_true',
@@ -303,6 +324,7 @@ def main():
         model.task_update_release = threading.Event()
         threading.Thread(target=model.serve_forever, daemon=True).start()
         mcp = ThreadingHTTPServer(('127.0.0.1', 0), SyntheticMcp)
+        mcp.query_count = 0
         threading.Thread(target=mcp.serve_forever, daemon=True).start()
         try:
             frozen = directory / 'backend.jar'
@@ -364,6 +386,8 @@ def main():
                 target = 'integration_test/blog_publication_test.dart'
             elif args.agent_input or args.agent_workspace_output:
                 target = 'integration_test/agent_user_input_test.dart'
+            elif args.agent_mcp:
+                target = 'integration_test/agent_mcp_native_test.dart'
             elif args.agent_task_updates:
                 target = 'integration_test/agent_task_updates_test.dart'
             elif args.capture_inbox:
@@ -392,6 +416,10 @@ def main():
                                      '--dart-define=DONTS_TEST_CONFIG=' + str(config), *workspace_defines],
                                     cwd=APP, env=runtime.environment, timeout=420)
             if browser is None:
+                if args.agent_mcp and result.returncode == 0:
+                    if mcp.query_count != 1:
+                        raise RuntimeError('Expected exactly one approved remote MCP call.')
+                    print('Verified one approved MCP query over the local wire fixture.', flush=True)
                 if args.document_export and result.returncode == 0:
                     verify_document_export(Path(settings['exportFile']))
                 return result.returncode

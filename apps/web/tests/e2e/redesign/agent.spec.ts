@@ -70,7 +70,7 @@ test.beforeEach(async ({ page, baseURL }) => {
     if (
       path === '/api/v1/agent/memories' ||
       path === '/api/v1/agent/connections' ||
-      path === '/api/v1/agent/connection-profiles' ||
+      path === '/api/v1/agent/connection-options' ||
       path === '/api/v1/agent/skills'
     )
       return json([]);
@@ -1741,4 +1741,97 @@ test('Agent V2 continuous work: standalone status reply without task card, parti
   await expect(banner).toContainText('沙箱渲染中断');
   await expect(banner).toContainText('下一步：点击继续任务补齐对比表');
   await expect(page.getByText(/工作台/)).toHaveCount(0);
+});
+
+test('GitHub repository access and the subsequent issue approval appear in the same chat', async ({ page }) => {
+  const { task } = await fixture(page);
+  const id = 'task-' + firstId;
+  const proposal = {
+    id: 'p-access',
+    taskId: id,
+    kind: 'mcp_access',
+    status: 'pending',
+    digest: 'a'.repeat(64),
+    summary: '访问仓库',
+    targetId: '',
+    goalRevision: 1,
+    baseRevision: 0,
+    expiresAt: '2099-01-01T00:00:00Z',
+  };
+  const write = { ...proposal, id: 'p-write', kind: 'mcp_action', summary: '创建 Issue' };
+  const connection = {
+    id: 'c',
+    name: 'GitHub',
+    endpoint: 'https://api.githubcopilot.com/mcp/',
+    profile: 'github',
+    authMode: 'bearer',
+    authorizationStatus: 'not_required',
+    testedAt: '2026-12-01T00:00:00Z',
+    tools: [],
+  };
+  const decisions: string[] = [];
+  await page.route('**/api/v1/agent/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    const json = (data: unknown) => route.fulfill({ json: { code: 'success', desc: '', data } });
+    if (path.endsWith('/snapshot'))
+      return json({
+        conversation: { id: firstId, title: '仓库任务', sequence: 0 },
+        messages: [],
+        references: [],
+        sequence: 0,
+        tasks: [
+          {
+            ...task(firstId),
+            id,
+            status: 'waiting_confirmation',
+            goal: '先查询仓库并创建 Issue',
+            proposals: decisions.length ? [{ ...proposal, status: 'applied' }, write] : [proposal],
+          },
+        ],
+      });
+    if (path.endsWith('/events')) return route.fulfill({ contentType: 'text/event-stream', body: ': heartbeat\n\n' });
+    if (path.endsWith('/connection-options')) return json([{ profile: 'github', oauthAvailable: false }]);
+    if (path.endsWith('/connections')) return json([connection]);
+    if (path.endsWith('/authorize-mcp')) {
+      expect(route.request().postDataJSON()).toMatchObject({
+        resource: 'org/test',
+        digest: proposal.digest,
+        connectionId: 'c',
+      });
+      decisions.push('grant');
+      return json({ ...proposal, status: 'applied' });
+    }
+    if (path.endsWith('/p-access'))
+      return json({
+        proposal: { ...proposal, status: decisions.length ? 'applied' : 'pending' },
+        mcpAccess: { service: 'github', reason: '查询仓库并准备 Issue', suggestedResource: 'org/test' },
+        warnings: [],
+        changedBlockIds: [],
+      });
+    if (path.endsWith('/p-write'))
+      return json({
+        proposal: write,
+        beforeTitle: 'GitHub / issue_write',
+        beforeMarkdown: '风险：content',
+        afterTitle: '批准后的完整参数',
+        afterMarkdown: JSON.stringify({ owner: 'org', repo: 'test', title: '验收 Issue', body: '测试正文' }),
+        warnings: [],
+        changedBlockIds: [],
+      });
+    if (path.endsWith('/p-write/confirm')) {
+      decisions.push('write');
+      return json({ ...write, status: 'executing' });
+    }
+    return route.fallback();
+  });
+  await page.goto('/agent?c=' + firstId);
+  const access = page.getByRole('region', { name: '服务访问授权' });
+  await expect(access.getByLabel('允许访问的仓库')).toHaveValue('org/test');
+  expect(decisions).toEqual([]);
+  await access.getByRole('button', { name: '授权并继续' }).click();
+  const action = page.getByRole('region', { name: '服务操作提案' });
+  await expect(action.getByText('验收 Issue', { exact: true })).toBeVisible();
+  expect(decisions).toEqual(['grant']);
+  await action.getByRole('button', { name: '确认执行' }).click();
+  await expect.poll(() => decisions).toEqual(['grant', 'write']);
 });

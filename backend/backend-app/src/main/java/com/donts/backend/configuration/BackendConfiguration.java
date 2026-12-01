@@ -94,7 +94,9 @@ public class BackendConfiguration {
                         HttpMethod.POST.matches(method)
                             && (DEVICE_AUTHORIZE_PATH.equals(path)
                                 || DEVICE_TOKEN_PATH.equals(path));
-                    if (!publicRead && !deviceHandshake) {
+                    if (!publicRead
+                        && !deviceHandshake
+                        && !oauthCallback(request.getMethod(), path)) {
                       actor.requireUserId();
                       if (!LOGOUT_PATH.equals(path)) {
                         identity
@@ -113,6 +115,10 @@ public class BackendConfiguration {
             .excludePathPatterns(LOGIN_PATH);
       }
     };
+  }
+
+  private static boolean oauthCallback(String method, String path) {
+    return "GET".equals(method) && "/api/v1/agent/mcp/oauth/callback".equals(path);
   }
 
   @Bean

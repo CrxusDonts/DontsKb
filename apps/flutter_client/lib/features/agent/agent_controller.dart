@@ -899,10 +899,8 @@ class AgentController extends ChangeNotifier {
   Future<Map<String, dynamic>> retryDecision(Map<String, dynamic> proposal) =>
       _decisions.retry(proposal);
 
-  Future<Map<String, dynamic>> checkDecision(
-    Map<String, dynamic> proposal, {
-    bool reconcile = false,
-  }) => _decisions.check(proposal, reconcile: reconcile);
+  Future<Map<String, dynamic>> checkDecision(Map<String, dynamic> proposal) =>
+      _decisions.check(proposal);
 
   Future<void> cancelTask(Map<String, dynamic> task) async {
     final taskId = task['id'];
@@ -951,7 +949,16 @@ class AgentController extends ChangeNotifier {
     String action, {
     List<Map<String, dynamic>>? answers,
     bool skipped = false,
-  }) => _decisions.decide(proposal, action, answers: answers, skipped: skipped);
+    String? connectionId,
+    String? resource,
+  }) => _decisions.decide(
+    proposal,
+    action,
+    answers: answers,
+    skipped: skipped,
+    connectionId: connectionId,
+    resource: resource,
+  );
 
   Future<void> loadHistory(Map<String, dynamic> task) async {
     final original = snapshot;

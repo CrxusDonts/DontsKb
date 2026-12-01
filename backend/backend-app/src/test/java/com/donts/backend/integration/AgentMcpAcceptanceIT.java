@@ -10,6 +10,10 @@ import com.donts.backend.agent.application.task.dto.EnqueueTaskCommand;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.agent.application.task.port.TaskStore;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
+import com.donts.backend.agent.infrastructure.mcp.McpGateway;
+import com.donts.backend.agent.infrastructure.persistence.mcp.McpOAuthPending;
+import com.donts.backend.agent.infrastructure.persistence.mcp.McpOAuthStates;
+import com.donts.backend.agent.infrastructure.persistence.mcp.McpOAuthTokens;
 import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.common.json.JsonUtils;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
@@ -18,12 +22,12 @@ import io.agentscope.core.message.TextBlock;
 import io.agentscope.core.message.ToolResultBlock;
 import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.tool.ToolCallParam;
-import io.agentscope.core.tool.Toolkit;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.UUID;
@@ -48,7 +52,9 @@ class AgentMcpAcceptanceIT {
   @Autowired ConversationStore conversations;
   @Autowired com.donts.backend.agent.application.model.ModelProfiles modelProfiles;
   @Autowired McpConnectionStore connections;
+  @Autowired McpOAuthStates oauthStates;
   @Autowired McpTools tools;
+  @Autowired com.donts.backend.agent.application.mcp.McpBusinessAccess businessAccess;
   @Autowired IdentityApi identity;
   @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
   String owner;
@@ -125,21 +131,136 @@ class AgentMcpAcceptanceIT {
   }
 
   @Test
+  void remoteConnectionCreationIsIdempotentAndRevokedRowsNoLongerConsumeQuota() {
+    String operation = op();
+    String endpoint = "https://mcp.example.org/public";
+    var created =
+        connections.create(session, operation, "Public", "custom", endpoint, "none", null);
+    assertThat(created.endpoint()).isEqualTo(endpoint);
+    assertThat(connections.create(session, operation, "Public", "custom", endpoint, "none", null))
+        .isEqualTo(created);
+    assertThatThrownBy(
+            () ->
+                connections.create(session, operation, "Changed", "custom", endpoint, "none", null))
+        .isInstanceOf(BusinessException.class);
+    assertThatThrownBy(
+            () ->
+                connections.create(
+                    session, op(), "Local", "custom", "http://127.0.0.1/mcp", "none", null))
+        .isInstanceOf(BusinessException.class);
+    connections.revoke(session, created.id());
+    assertThat(connections.list(owner)).isEmpty();
+    var github =
+        connections.create(
+            session, op(), "GitHub", "github", null, "bearer", "synthetic-only-token");
+    assertThat(github.endpoint()).isEqualTo(McpGateway.GITHUB_ENDPOINT);
+    assertThat(github.credentialConfigured()).isTrue();
+    String stored =
+        jdbc.queryForObject(
+            "SELECT credential FROM agent_mcp_connections WHERE id=?", String.class, github.id());
+    assertThat(stored).startsWith("v1:").doesNotContain("synthetic-only-token");
+  }
+
+  @Test
+  void remoteOauthStateIsOneUseAndNewerAttemptOrRevocationFencesTheCallback() {
+    var connection = connections.create(session, op(), "GitHub", "github", null, "oauth", null);
+    String firstHash = "a".repeat(64);
+    var first = oauthAttempt(connection.id(), firstHash, 2);
+    oauthStates.save(first);
+    assertThat(connections.list(owner).getFirst().authorizationStatus()).isEqualTo("pending");
+    assertThat(oauthStates.consume(firstHash)).isNotNull();
+    assertThat(oauthStates.consume(firstHash)).isNull();
+
+    String secondHash = "b".repeat(64);
+    var second = oauthAttempt(connection.id(), secondHash, 3);
+    oauthStates.save(second);
+    assertThatThrownBy(
+            () -> oauthStates.complete(first, new McpOAuthTokens("superseded", null, null)))
+        .isInstanceOf(BusinessException.class);
+    assertThat(oauthStates.consume(secondHash)).isNotNull();
+    connections.revoke(session, connection.id());
+    assertThatThrownBy(
+            () -> oauthStates.complete(second, new McpOAuthTokens("revoked", null, null)))
+        .isInstanceOf(BusinessException.class);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT credential FROM agent_mcp_connections WHERE id=?",
+                String.class,
+                connection.id()))
+        .isNull();
+  }
+
+  @Test
+  void remoteOauthRefreshIsExclusiveAndCompletedTokensAdvanceTheFence() {
+    var connection = connections.create(session, op(), "GitHub", "github", null, "oauth", null);
+    var pending = oauthAttempt(connection.id(), "c".repeat(64), 2);
+    oauthStates.save(pending);
+    oauthStates.consume(pending.stateHash());
+    oauthStates.complete(
+        pending,
+        new McpOAuthTokens("expired-opaque", "refresh-opaque", Instant.now().minusSeconds(1)));
+    var previous = oauthStates.connection(owner, connection.id());
+    assertThat(previous.refreshCredential()).isEqualTo("refresh-opaque");
+    var reauth = oauthAttempt(connection.id(), "d".repeat(64), previous.revision() + 1);
+    oauthStates.save(reauth);
+    assertThat(oauthStates.consume(reauth.stateHash())).isNotNull();
+    var expired = oauthStates.connection(owner, connection.id());
+    assertThat(oauthStates.claimRefresh(expired, op())).isFalse();
+    oauthStates.release(reauth);
+    assertThat(oauthStates.claimRefresh(expired, op())).isTrue();
+    assertThat(oauthStates.claimRefresh(expired, op())).isFalse();
+    String activeClaim =
+        jdbc.queryForObject(
+            "SELECT oauth_refresh_nonce FROM agent_mcp_connections WHERE id=?",
+            String.class,
+            connection.id());
+    assertThatThrownBy(
+            () ->
+                oauthStates.completeRefresh(
+                    expired, op(), new McpOAuthTokens("invalid", null, null)))
+        .isInstanceOf(BusinessException.class);
+    oauthStates.completeRefresh(
+        expired,
+        activeClaim,
+        new McpOAuthTokens("new-access", "rotated-refresh", Instant.now().plusSeconds(3600)));
+    var updated = oauthStates.connection(owner, connection.id());
+    assertThat(updated.credential()).isEqualTo("new-access");
+    assertThat(updated.refreshCredential()).isEqualTo("rotated-refresh");
+    assertThat(updated.revision()).isEqualTo(expired.revision() + 1);
+    assertThat(oauthStates.claimRefresh(expired, op())).isFalse();
+  }
+
+  private McpOAuthPending oauthAttempt(String id, String state, long revision) {
+    return McpOAuthPending.builder()
+        .stateHash(state)
+        .ownerId(owner)
+        .connectionId(id)
+        .sessionDigest(session.digest())
+        .revision(revision)
+        .issuer("https://github.com/login/oauth")
+        .tokenEndpoint("https://github.com/login/oauth/access_token")
+        .verifierCiphertext("fixture")
+        .expiresAt(Instant.now().plusSeconds(60))
+        .build();
+  }
+
+  @Test
   void hundredHistoricalGrantsDoNotPreventRenewalAndModelDirectoryContainsActualSchema() {
-    var c = connections.create(session, op(), "目录", "contract", "synthetic-mcp-only");
+    var c =
+        connections.create(session, op(), "目录", "contract", null, "bearer", "synthetic-mcp-only");
     connections.probe(session, c.id());
     for (int n = 0; n < 101; n++) {
-      var g = connections.grant(session, c.id(), op(), "lookup", 3600);
-      connections.revokeGrant(session, g.id());
+      String grant = McpBusinessFixtures.authorize(jdbc, owner, c.id(), "lookup");
+      businessAccess.revoke(session, grant);
     }
-    connections.grant(session, c.id(), op(), "lookup", 3600);
+    McpBusinessFixtures.authorize(jdbc, owner, c.id(), "lookup");
     var lease = lease();
-    var toolkit = tools.attach(new Toolkit(), lease);
+    var toolkit = tools.toolkit(lease);
     String directory =
         text(
             toolkit
                 .getTool(McpTools.LIST)
-                .callAsync(param("catalog", McpTools.LIST, Map.of()))
+                .callAsync(param("catalog", McpTools.LIST, Map.of("query", "lookup")))
                 .block(java.time.Duration.ofSeconds(10)));
     assertThat(directory)
         .contains("inputSchema", "required", "description", "lookup")
@@ -148,11 +269,12 @@ class AgentMcpAcceptanceIT {
 
   @Test
   void sameNativeCallReplaysFrozenBodyAndRejectsDifferentInputWithoutAnotherRemoteQuery() {
-    var c = connections.create(session, op(), "重放", "contract", "synthetic-mcp-only");
+    var c =
+        connections.create(session, op(), "重放", "contract", null, "bearer", "synthetic-mcp-only");
     connections.probe(session, c.id());
-    connections.grant(session, c.id(), op(), "lookup", 3600);
+    McpBusinessFixtures.authorize(jdbc, owner, c.id(), "lookup");
     var lease = lease();
-    var toolkit = tools.attach(new Toolkit(), lease);
+    var toolkit = tools.toolkit(lease);
     var tool = toolkit.getTool(McpTools.QUERY);
     var input =
         Map.<String, Object>of(
@@ -173,11 +295,12 @@ class AgentMcpAcceptanceIT {
 
   @Test
   void grantRevokedDuringNativeInitializationPreventsActualToolDispatch() throws Exception {
-    var c = connections.create(session, op(), "撤销竞态", "delayed", "synthetic-mcp-only");
+    var c =
+        connections.create(session, op(), "撤销竞态", "delayed", null, "bearer", "synthetic-mcp-only");
     connections.probe(session, c.id());
-    var grant = connections.grant(session, c.id(), op(), "lookup", 3600);
+    String grant = McpBusinessFixtures.authorize(jdbc, owner, c.id(), "lookup");
     var lease = lease();
-    var tool = tools.attach(new Toolkit(), lease).getTool(McpTools.QUERY);
+    var tool = tools.toolkit(lease).getTool(McpTools.QUERY);
     try (var client = HttpClient.newHttpClient()) {
       control(client, "arm");
       var future =
@@ -200,7 +323,7 @@ class AgentMcpAcceptanceIT {
             .atMost(Duration.ofSeconds(10))
             .pollInterval(Duration.ofMillis(20))
             .untilAsserted(() -> assertThat(control(client, "initializing")).isEqualTo("1"));
-        connections.revokeGrant(session, grant.id());
+        businessAccess.revoke(session, grant);
       } finally {
         control(client, "release");
       }

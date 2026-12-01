@@ -68,7 +68,6 @@ class DtoBuilderContractTest {
         "com.donts.backend.agent.domain.task.model.DeliveryItem",
         "com.donts.backend.agent.application.mcp.dto.McpConnectionData",
         "com.donts.backend.agent.application.mcp.dto.ExternalActionLease",
-        "com.donts.backend.agent.application.mcp.dto.McpGrantView",
         "com.donts.backend.agent.application.mcp.dto.McpActionContent",
         "com.donts.backend.agent.application.mcp.dto.McpConnectionView",
         "com.donts.backend.agent.application.memory.dto.PersonalMemory",

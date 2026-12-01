@@ -5,7 +5,6 @@ import com.donts.backend.agent.application.capability.port.CapabilityStore;
 import com.donts.backend.agent.application.capability.port.TaskCapabilityAdmission;
 import com.donts.backend.agent.application.content.artifact.dto.ArtifactKind;
 import com.donts.backend.agent.application.conversation.dto.DocumentDraftRequest;
-import com.donts.backend.agent.application.mcp.dto.McpGrantScope;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
 import com.donts.backend.agent.application.sandbox.port.SandboxAvailability;
 import com.donts.backend.agent.application.serviceconfig.dto.ToolServiceProvider;
@@ -70,7 +69,7 @@ public class CapabilityAdmission implements TaskCapabilityAdmission {
 
     // 2. 基于统一工具目录裁剪本次允许的工具集合，并锁定须审批的正式写入工具子集。
     Set<String> names =
-        admittedTools(scopes, search.isPresent(), sandboxEnabled, artifactKinds, frozenSkills);
+        admittedTools(search.isPresent(), sandboxEnabled, artifactKinds, frozenSkills);
     Set<String> asks = new HashSet<>(AgentToolNames.WRITES);
     asks.retainAll(names);
 
@@ -115,24 +114,13 @@ public class CapabilityAdmission implements TaskCapabilityAdmission {
   }
 
   private Set<String> admittedTools(
-      List<FrozenMcpScope> scopes,
       boolean searchEnabled,
       boolean sandboxEnabled,
       Set<String> artifactKinds,
       List<FrozenSkill> frozenSkills) {
-    // 核心目录默认包含 open_reference、知识读写、文档读写与候选流转，再按授权维度裁剪外部能力。
-    boolean read =
-        scopes.stream().anyMatch(s -> McpGrantScope.READ_ONLY.getCode().equals(s.resourceScope()));
-    boolean action =
-        scopes.stream()
-            .anyMatch(s -> McpGrantScope.PROPOSAL_ONLY.getCode().equals(s.resourceScope()));
+    // 新任务可申请范围；实际调用每次按已授予的业务范围与工具风险核验。
     Set<String> names = new HashSet<>(AgentToolNames.CORE_NAMES);
-    if (!read) {
-      names.removeAll(AgentToolNames.MCP_READ_NAMES);
-    }
-    if (!action) {
-      names.removeAll(AgentToolNames.MCP_ACTION_NAMES);
-    }
+    names.add(AgentToolNames.REQUEST_MCP_ACCESS);
     if (!searchEnabled) {
       names.removeAll(TavilyOperation.NAMES);
     } else {

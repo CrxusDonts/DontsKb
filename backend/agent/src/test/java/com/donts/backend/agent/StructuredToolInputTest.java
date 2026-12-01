@@ -14,8 +14,27 @@ import org.junit.jupiter.api.Test;
 class StructuredToolInputTest {
   @Test
   void schemasExposeCurrentObjects() throws Exception {
-    McpTools reads = new McpTools(null, null, null, null, null, null);
-    McpActionTools actions = new McpActionTools(null, null, null, null, null);
+    McpTools reads =
+        new McpTools(
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            org.mockito.Mockito.mock(
+                com.donts.backend.agent.application.mcp.McpBusinessAccess.class));
+    McpActionTools actions =
+        new McpActionTools(
+            null,
+            null,
+            null,
+            null,
+            null,
+            org.mockito.Mockito.mock(
+                com.donts.backend.agent.application.mcp.McpBusinessAccess.class),
+            org.mockito.Mockito.mock(
+                com.donts.backend.agent.application.mcp.McpAccessRequests.class));
     RunLease lease = mock(RunLease.class);
     Method read = McpTools.class.getMethod("toolkit", RunLease.class);
     Method action = McpActionTools.class.getMethod("toolkit", RunLease.class);

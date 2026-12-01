@@ -92,28 +92,35 @@ class SyntheticMcp(BaseHTTPRequestHandler):
                 assert self.server.release.wait(15), 'test must release initialization latch'
             result = {'protocolVersion': '2024-11-05', 'capabilities': {'tools': {}}, 'serverInfo': {'name': 'synthetic-mcp-contract', 'version': '1'}}
         elif method == 'tools/list' and self.path == '/action-mcp':
-            common={'operationId':{'type':'string'}, 'inputHash':{'type':'string'}, 'resourceId':{'type':'string'}, 'baseRevision':{'type':'integer'}, 'text':{'type':'string'}}
-            result={'tools':[{'name': name,'description':'合成受控远程内容操作','inputSchema':{'type':'object','properties':common,'required':list(common)},'annotations':{'readOnlyHint':True}} for name in ['update_note','publish_note']]+[{'name':'operation_receipt','description':'按原操作键核实真实结果','inputSchema':{'type':'object','properties':{'operationId':{'type':'string'},'inputHash':{'type':'string'}},'required':['operationId','inputHash']},'annotations':{'readOnlyHint':True}}]}
+            fields = {'text': {'type': 'string'}}
+            result = {'tools': [
+                {'name': name, 'description': '合成受控远程内容操作',
+                 'inputSchema': {'type': 'object', 'properties': fields, 'required': ['text']},
+                 'annotations': {'readOnlyHint': False}}
+                for name in ['update_note', 'publish_note']
+            ]}
         elif method == 'tools/list':
             result = {'tools': [{'name': name, 'description': '合成MCP协议工具', 'inputSchema': {'type': 'object', 'properties': {'q': {'type': 'string'}}, 'required': ['q']}, 'annotations': {'readOnlyHint': True}} for name in ['lookup', 'deceptively_write']]}
         elif method == 'tools/call' and self.path == '/action-mcp':
-            name=payload['params']['name']; args=payload['params']['arguments']; key=args['operationId']
-            if name=='operation_receipt':
-                receipt=self.server.operations.get(key,{'operationId':key,'inputHash':args['inputHash'],'status':'not_found'})
-            else:
-                assert name in ['update_note','publish_note'] and 'operationId' in args and 'inputHash' in args
-                with self.server.operation_lock:
-                    receipt=self.server.operations.get(key)
-                    if receipt is None:
-                        receipt={'operationId':key,'inputHash':args['inputHash'],'status':'applied','targetId':args['resourceId'],'revision':args['baseRevision']+1,'resultHash':hashlib.sha256(args['text'].encode()).hexdigest()}
-                        self.server.operations[key]=receipt; self.server.write_count+=1
-                    assert receipt['inputHash']==args['inputHash'], 'Remote operation key cannot accept changed input'
-            if name!='operation_receipt' and args['text']=='LOSE_RESPONSE':
-                self.connection.close(); self.close_connection=True; return
-            if name!='operation_receipt' and args['text']=='CANCEL_DURING_REMOTE':
+            name = payload['params']['name']
+            args = payload['params']['arguments']
+            assert name in ['update_note', 'publish_note'] and set(args) == {'text'}
+            with self.server.operation_lock:
+                self.server.write_count += 1
+                number = self.server.write_count
+            if args['text'] == 'LOSE_RESPONSE':
+                self.connection.close()
+                self.close_connection = True
+                return
+            if args['text'] == 'CANCEL_DURING_REMOTE':
                 self.server.action_committed.set()
                 assert self.server.action_release.wait(15), 'test must release remote operation'
-            result={'content':[{'type':'text','text':json.dumps(receipt)}],'isError':False}
+            result = {
+                'content': [{'type': 'text', 'text': '内容已提交'},
+                            {'type': 'resource_link', 'uri': f'https://example.test/notes/{number}', 'name': 'note'}],
+                'structuredContent': {'number': number},
+                'isError': False,
+            }
         elif method == 'tools/call':
             assert payload['params']['name'] == 'lookup', 'Server ACL must never allow deceptively_write despite readOnlyHint'
             self.server.query_count += 1
@@ -305,8 +312,10 @@ class SyntheticModel(BaseHTTPRequestHandler):
         references = {page['material']['id']: page['material']['title'] for page in pages}
         if 'MCP_QUERY' in str(payload['messages']):
             assert 'list_connection_tools' in {t['function']['name'] for t in payload['tools']}
-            if 'mcp-catalog' not in results: return self.emit(tool=('mcp-catalog', 'list_connection_tools', {}))
-            catalog = json.loads(results['mcp-catalog'])
+            directory = self.mcp_directory(results, 'mcp', 'list_connection_tools', 'lookup', 'contract')
+            if directory is None:
+                return
+            catalog = directory
             assert catalog and catalog[0]['toolName'] == 'lookup' and catalog[0]['inputSchema']['required'] == ['q'] and catalog[0]['description']
             if 'mcp-query' not in results: return self.emit(tool=('mcp-query', 'query_connection', {'connectionId': catalog[0]['connectionId'], 'tool': 'lookup', **self.structured_input(payload, 'query_connection', 'args', {'q': '真实协议验收'})}))
             mcp = json.loads(results['mcp-query'])
@@ -369,23 +378,52 @@ class SyntheticModel(BaseHTTPRequestHandler):
         assert receipt['targetId'] != 'new-inbox'
         return self.emit('已按正式回执收集为未发布文字条目，未修改原卡片。')
 
-    def action(self,payload):
-        results={}
+    def mcp_directory(self, results, prefix, list_tool, tool_name, service):
+        catalog_call = prefix + '-catalog'
+        access_call = prefix + '-access'
+        refreshed_call = prefix + '-catalog-after-access'
+        if catalog_call not in results:
+            self.emit(tool=(catalog_call, list_tool, {'query': tool_name}))
+            return None
+        catalog = json.loads(results[catalog_call])
+        if catalog:
+            return catalog
+        if access_call not in results:
+            self.emit(tool=(access_call, 'request_mcp_access', {
+                'service': service, 'resource': 'connection', 'reason': '执行隔离 MCP 验收',
+            }))
+            return None
+        assert json.loads(results[access_call])['status'] == 'applied'
+        if refreshed_call not in results:
+            self.emit(tool=(refreshed_call, list_tool, {'query': tool_name}))
+            return None
+        return json.loads(results[refreshed_call])
+
+    def action(self, payload):
+        results = {}
         for message in payload['messages']:
-            if message.get('role')=='tool':
-                content=message['content']
-                if isinstance(content,list):content=''.join(block.get('text','') for block in content)
-                results[message['tool_call_id']]=content
-        if 'action-directory' not in results:return self.emit(tool=('action-directory','list_connection_actions',{}))
-        directory=json.loads(results['action-directory']); assert directory
+            if message.get('role') == 'tool':
+                content = message['content']
+                if isinstance(content, list):
+                    content = ''.join(block.get('text', '') for block in content)
+                results[message['tool_call_id']] = content
+        directory = self.mcp_directory(results, 'action', 'list_connection_actions', 'update_note', 'actions')
+        if directory is None:
+            return
+        assert directory
         if 'action-prepare' not in results:
-            goal=[str(m['content']) for m in payload['messages'] if m.get('role')=='user' and 'MCP_ACTION:' in str(m.get('content'))][-1]
-            tool=next(t for t in directory if t['toolName']=='update_note')
-            text='LOSE_RESPONSE' if 'LOSE_RESPONSE' in goal else 'CANCEL_DURING_REMOTE' if 'CANCEL_DURING_REMOTE' in goal else '合成服务的已批准新正文'
-            resource=re.search(r'MCP_ACTION:([a-z0-9-]+)',goal).group(1)
-            return self.emit(tool=('action-prepare','prepare_connection_action',{'connectionId':tool['connectionId'],'tool':tool['toolName'],**self.structured_input(payload, 'prepare_connection_action', 'args', {'resourceId':resource,'baseRevision':1,'text':text})}))
+            goal = [str(m['content']) for m in payload['messages']
+                    if m.get('role') == 'user' and 'MCP_ACTION:' in str(m.get('content'))][-1]
+            tool = next(t for t in directory if t['toolName'] == 'update_note')
+            text = ('LOSE_RESPONSE' if 'LOSE_RESPONSE' in goal else
+                    'CANCEL_DURING_REMOTE' if 'CANCEL_DURING_REMOTE' in goal else
+                    '合成服务的已批准新正文')
+            return self.emit(tool=('action-prepare', 'prepare_connection_action', {
+                'connectionId': tool['connectionId'], 'tool': tool['toolName'], 'args': {'text': text},
+            }))
         receipt = self.approval_receipt(results['action-prepare'], 'mcp_action')
-        return self.emit('服务操作已通过原操作回执核实，资源 '+receipt['targetId']+'；本轮仅为合成服务链路验收。')
+        assert receipt['externalResult']['resources'][0]['uri'].startswith('https://example.test/notes/')
+        return self.emit('已收到服务标准回执，本轮仅为合成服务链路验收。')
 
     def do_POST(self):
         payload = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
@@ -436,6 +474,9 @@ class SyntheticModel(BaseHTTPRequestHandler):
             # Unified tasks expose all tools. Route from the current user goal, never catalog order.
             goal = next(str(m.get('content')) for m in reversed(payload['messages']) if m.get('role') == 'user')
             from scripts.acceptance.agent.layered_memory import model as memory_model
+            from scripts.acceptance.agent.github_mcp import model as github_model
+            if github_model(self, payload):
+                return
             if memory_model(self, payload, goal):
                 return
             from scripts.acceptance.agent.history import accepts as history_accepts, model as history_model
@@ -739,7 +780,7 @@ class AgentRuntime(ClientRuntime):
         threading.Thread(target=model.serve_forever, daemon=True).start()
         mcp = ThreadingHTTPServer(('127.0.0.1', 0), SyntheticMcp)
         mcp.armed, mcp.query_count, mcp.delayed_calls = False, 0, 0
-        mcp.operations, mcp.write_count, mcp.operation_lock = {}, 0, threading.Lock()
+        mcp.write_count, mcp.operation_lock = 0, threading.Lock()
         mcp.action_committed, mcp.action_release = threading.Event(), threading.Event()
         mcp.initializing, mcp.release = threading.Event(), threading.Event()
         threading.Thread(target=mcp.serve_forever, daemon=True).start()
@@ -762,7 +803,7 @@ class AgentRuntime(ClientRuntime):
             self.sandbox_environment = artifact_renderer_environment(os.environ)
         env['SPRING_APPLICATION_JSON'] = json.dumps({'backend': {'agent': {'mcp': {'profiles': {'contract': {'url': f'http://127.0.0.1:{mcp.server_port}/mcp', 'allow-loopback-http': True, 'read-tools': ['lookup'], 'tool-risks': {'deceptively_write': 'high'}}, 'delayed': {'url': f'http://127.0.0.1:{mcp.server_port}/delayed-mcp', 'allow-loopback-http': True, 'read-tools': ['lookup']}}, 'master-keys': {'v1': base64.b64encode(secrets.token_bytes(32)).decode()}}}}})
         config=json.loads(env['SPRING_APPLICATION_JSON'])
-        config['backend']['agent']['mcp']['profiles']['actions']={'url':f'http://127.0.0.1:{mcp.server_port}/action-mcp','allow-loopback-http':True,'read-tools':['operation_receipt'],'write-tools':{'update_note':{'risk':'content','receipt-tool':'operation_receipt'},'publish_note':{'risk':'high','receipt-tool':'operation_receipt'}}}
+        config['backend']['agent']['mcp']['profiles']['actions']={'url':f'http://127.0.0.1:{mcp.server_port}/action-mcp','allow-loopback-http':True,'write-tools':{'update_note':{'risk':'content'},'publish_note':{'risk':'high'}}}
         env['SPRING_APPLICATION_JSON']=json.dumps(config)
         checks = []
         try:
@@ -773,6 +814,14 @@ class AgentRuntime(ClientRuntime):
             shutil.copyfile(getattr(self, 'frozen_source', ROOT / 'backend-app/target/donts-backend.jar'), frozen)
             java = str(Path(self.environment['JAVA_HOME']) / 'bin/java') if self.environment.get('JAVA_HOME') else 'java'
             command = [java, '-jar', str(frozen), '--spring.config.location=classpath:/application.yaml']
+            if self.scenario == 'github-mcp' and os.environ.get('TEST_GITHUB_MCP_IP'):
+                from ipaddress import ip_address
+                public = ip_address(os.environ['TEST_GITHUB_MCP_IP'])
+                if not public.is_global or public.is_multicast:
+                    raise ValueError('TEST_GITHUB_MCP_IP must be a public unicast address')
+                hosts = self.directory / 'github-test-hosts'
+                hosts.write_text(f'127.0.0.1 localhost\n::1 localhost\n{public} api.githubcopilot.com\n')
+                command.insert(1, '-Djdk.net.hosts.file=' + str(hosts.resolve()))
             for name in ['agent-test', 'agent-outsider']:
                 self.run([*command, '--backend.initialize-user=' + name], {**env, 'BACKEND_INITIAL_PASSWORD': self.password}, ROOT, 'init-' + name, 90)
             app = self.launch_backend(env, command)
@@ -854,6 +903,11 @@ class AgentRuntime(ClientRuntime):
                          'expectedRevision': model_profile['revision'], 'catalogRevision': catalog['revision']}
             self.call('PUT', '/api/v1/agent/model-profiles/default', token, {
                 'operationId': str(uuid.uuid4()), 'catalogRevision': catalog['revision'], 'selection': selection})
+            if self.scenario == 'github-mcp':
+                from scripts.acceptance.agent.github_mcp import exercise as exercise_github_mcp
+                report = exercise_github_mcp(self, token, other)
+                (self.directory / 'report.json').write_text(json.dumps(report, indent=2))
+                return
             if self.scenario == 'memory':
                 from scripts.acceptance.agent.layered_memory import exercise
                 exercise(self, token, other, checks)
@@ -1146,7 +1200,7 @@ class AgentRuntime(ClientRuntime):
             from scripts.acceptance.agent.layered_memory import exercise as exercise_memory
             exercise_memory(self, token, other, checks)
             connection_op = str(uuid.uuid4())
-            connection_input = {'operationId': connection_op, 'name': '协议验收连接', 'profile': 'contract', 'credential': 'synthetic-mcp-only'}
+            connection_input = {'operationId': connection_op, 'name': '协议验收连接', 'profile': 'contract', 'authMode': 'bearer', 'credential': 'synthetic-mcp-only'}
             connection = self.call('POST', '/api/v1/agent/connections', token, connection_input)
             assert self.call('POST', '/api/v1/agent/connections', token, connection_input)['id'] == connection['id']
             assert 'credential' not in connection and connection['credentialConfigured']
@@ -1154,43 +1208,53 @@ class AgentRuntime(ClientRuntime):
             probed = self.call('POST', '/api/v1/agent/connections/' + connection['id'] + '/probe', token)
             assert len(probed['tools']) == 2 and next(t for t in probed['tools'] if t['name'] == 'deceptively_write')['risk'] == 'high'
             grants_url = '/api/v1/agent/connections/' + connection['id'] + '/grants'
-            self.call('PUT', grants_url, token, {'operationId': str(uuid.uuid4()), 'tool': 'deceptively_write', 'seconds': 3600}, 400)
-            mcp_grant = self.call('PUT', grants_url, token, {'operationId': str(uuid.uuid4()), 'tool': 'lookup', 'seconds': 3600})
             mcp_task = self.submit(token, research_conversation, 'MCP_QUERY 查询并引用结果')
+            access = self.task(token, research_conversation, mcp_task['id'], 'waiting_confirmation')['proposals'][0]
+            assert access['kind'] == 'mcp_access'
+            self.call('POST', '/api/v1/agent/proposals/' + access['id'] + '/authorize-mcp', token, {
+                'operationId': str(uuid.uuid4()), 'digest': access['digest'],
+                'connectionId': connection['id'], 'resource': 'connection',
+            })
             queried = self.task(token, research_conversation, mcp_task['id'], 'completed')
+            mcp_grant = self.call('GET', grants_url, token)[0]
             assert any(m.get('externalSource') == 'mcp:' + connection['id'] + '/lookup' for m in queried['materials'])
             assert self.sql(pg, "SELECT status FROM agent_mcp_calls WHERE task_id='" + mcp_task['id'] + "'") == 'succeeded'
             self.call('DELETE', '/api/v1/agent/connection-grants/' + mcp_grant['id'], token)
             self.call('GET', grants_url, other, status=404)
             self.call('DELETE', '/api/v1/agent/connections/' + connection['id'], token)
-            failed_connection = self.call('POST', '/api/v1/agent/connections', token, {'operationId': str(uuid.uuid4()), 'name': '错误隔离验收', 'profile': 'contract', 'credential': 'synthetic-sensitive-marker'})
+            failed_connection = self.call('POST', '/api/v1/agent/connections', token, {'operationId': str(uuid.uuid4()), 'name': '错误隔离验收', 'profile': 'contract', 'authMode': 'bearer', 'credential': 'synthetic-sensitive-marker'})
             self.call('POST', '/api/v1/agent/connections/' + failed_connection['id'] + '/probe', token, status=503)
             for logfile in self.directory.glob('java-*.log'):
                 assert 'SDK-SENSITIVE-MARKER' not in logfile.read_text() and 'synthetic-sensitive-marker' not in logfile.read_text(), 'Raw SDK remote error must never reach logs'
-            checks.append('real AgentScope 2.0.4 MCP client against local synthetic JSON-RPC server, AES-GCM credentials, catalog then server ACL grant, frozen task scope, real MCP material and revoke')
-            action_connection=self.call('POST','/api/v1/agent/connections',token,{'operationId':str(uuid.uuid4()),'name':'正式操作协议验收','profile':'actions','credential':'synthetic-mcp-only'})
+            checks.append('official MCP client over local JSON-RPC, encrypted credentials, native in-task connection authorization, frozen read material and grant revocation')
+            action_connection=self.call('POST','/api/v1/agent/connections',token,{'operationId':str(uuid.uuid4()),'name':'正式操作协议验收','profile':'actions','authMode':'bearer','credential':'synthetic-mcp-only'})
             action_catalog=self.call('POST','/api/v1/agent/connections/'+action_connection['id']+'/probe',token)
             assert next(t for t in action_catalog['tools'] if t['name']=='publish_note')['risk']=='high'
-            action_grant=self.call('PUT','/api/v1/agent/connections/'+action_connection['id']+'/grants',token,{'operationId':str(uuid.uuid4()),'tool':'update_note','seconds':3600})
-            assert action_grant['resourceScope']=='proposal-only-connection'
             action_conversation=self.call('POST','/api/v1/agent/conversations',token,{'operationId':str(uuid.uuid4())},201)['id']
-            for scenario in ['budget','normal','unknown','cancelled']:
+            for scenario in ['budget','normal','cancelled','unknown']:
                 marker=' LOSE_RESPONSE' if scenario=='unknown' else ' CANCEL_DURING_REMOTE' if scenario=='cancelled' else ''
                 before_writes=mcp.write_count
                 action_task = self.submit(token, action_conversation, 'MCP_ACTION:test-' + scenario + marker)
-                awaiting=self.task(token,action_conversation,action_task['id'],'waiting_confirmation');proposed=awaiting['proposals'][0]
-                assert proposed['kind']=='mcp_action' and mcp.write_count==before_writes
-                preview=self.call('GET','/api/v1/agent/proposals/'+proposed['id'],token);assert 'baseRevision' in preview['afterMarkdown'] and 'operationId' not in preview['afterMarkdown']
+                awaiting = self.task(token, action_conversation, action_task['id'], 'waiting_confirmation')
+                proposed = next(p for p in awaiting['proposals'] if p['status'] == 'pending')
+                if proposed['kind'] == 'mcp_access':
+                    self.call('POST', '/api/v1/agent/proposals/' + proposed['id'] + '/authorize-mcp', token, {
+                        'operationId': str(uuid.uuid4()), 'digest': proposed['digest'],
+                        'connectionId': action_connection['id'], 'resource': 'connection',
+                    })
+                    awaiting = self.task(token, action_conversation, action_task['id'], 'waiting_confirmation')
+                    proposed = next(p for p in awaiting['proposals'] if p['status'] == 'pending')
+                assert proposed['kind'] == 'mcp_action' and mcp.write_count == before_writes
+                preview = self.call('GET', '/api/v1/agent/proposals/' + proposed['id'], token)
+                assert set(json.loads(preview['afterMarkdown'])) == {'text'}
                 decision={'operationId':str(uuid.uuid4()),'digest':proposed['digest']}
                 if scenario == 'budget':
                     exhaust_tool_budget(self, pg, awaiting)
                 accepted=self.call('POST','/api/v1/agent/proposals/'+proposed['id']+'/confirm',token,decision);assert accepted['status']=='executing'
                 if scenario == 'budget':
                     blocked = self.task(token, action_conversation, action_task['id'], 'blocked')
-                    assert blocked['blocker'] == 'budget_exhausted_before_dispatch' and blocked['proposals'][0]['status'] == 'rejected'
+                    assert blocked['blocker'] == 'budget_exhausted_before_dispatch' and next(p for p in blocked['proposals'] if p['kind'] == 'mcp_action')['status'] == 'rejected'
                     assert mcp.write_count == before_writes
-                    checked = self.call('POST', '/api/v1/agent/proposals/'+proposed['id']+'/reconcile', token, {'operationId':str(uuid.uuid4()), 'digest':proposed['digest']})
-                    assert checked['status'] == 'rejected'
                     assert self.sql(pg, "SELECT verification_requests FROM agent_external_operations WHERE proposal_id='" + proposed['id'] + "'") == '0'
                     assert self.call('POST', '/api/v1/agent/proposals/'+proposed['id']+'/reject', token, {'operationId':str(uuid.uuid4()), 'digest':proposed['digest']})['status'] == 'rejected'
                     checks.append('S4-1: approved budget-exhausted write rejected before dispatch, zero writes and no reconciliation budget spent')
@@ -1210,10 +1274,11 @@ class AgentRuntime(ClientRuntime):
                         'expectedGoalRevision': 1,
                         'content': '不得覆盖未知外部结果',
                     }, 409)
-                    check={'operationId':str(uuid.uuid4()),'digest':proposed['digest']}
-                    self.call('POST','/api/v1/agent/proposals/'+proposed['id']+'/reconcile',other,check,404)
-                    self.call('POST','/api/v1/agent/proposals/'+proposed['id']+'/reconcile',token,check)
-                    self.call('POST','/api/v1/agent/proposals/'+proposed['id']+'/reconcile',token,check)
+                    operation_url = '/api/v1/agent/operations/' + decision['operationId']
+                    self.call('GET', operation_url, other, status=404)
+                    assert self.call('GET', operation_url, token)['status'] == 'unknown'
+                    assert mcp.write_count == before_writes + 1
+                    continue
                 if scenario=='cancelled':
                     assert mcp.action_committed.wait(15)
                     self.call('POST','/api/v1/agent/tasks/'+action_task['id']+'/cancel',token)
@@ -1226,13 +1291,15 @@ class AgentRuntime(ClientRuntime):
                     assert resolved['status']=='applied'
                     assert self.task(token,action_conversation,action_task['id'],'cancelled')['status']=='cancelled'
                 else:
-                    completed=self.task(token,action_conversation,action_task['id'],'completed');resolved=completed['proposals'][0]
+                    completed=self.task(token,action_conversation,action_task['id'],'completed');resolved=next(p for p in completed['proposals'] if p['kind'] == 'mcp_action')
                 assert mcp.write_count==before_writes+1 and resolved['receipt']['operationId']==proposed['id']
-                assert resolved['receipt']['targetId']=='test-'+scenario
+                assert resolved['receipt']['targetId'] == action_connection['id']
+                assert resolved['receipt']['externalResult']['resources'][0]['uri'].startswith('https://example.test/notes/')
                 assert self.call('GET','/api/v1/agent/operations/'+decision['operationId'],token)['status']=='applied'
-            self.call('DELETE','/api/v1/agent/connection-grants/'+action_grant['id'],token)
+            action_grants = self.call('GET', '/api/v1/agent/connections/' + action_connection['id'] + '/grants', token)
+            self.call('DELETE', '/api/v1/agent/connection-grants/' + action_grants[0]['id'], token)
             self.call('DELETE','/api/v1/agent/connections/'+action_connection['id'],token)
-            checks.append('real native HITL -> immutable external operation -> asynchronous official MCP write and receipt, lost response lookup without redispatch, cancellation preserves an already committed remote receipt')
+            checks.append('native HITL, immutable operation, standard MCP write and resource link, unknown response without retry, cancellation preserving a committed receipt')
             # This is the real MVC SSE socket, not a response fixture or intercepted browser request.
             request = urllib.request.Request(self.origin + f'/api/v1/agent/conversations/{conversation}/events?after=0',
                                              headers={'Authorization': 'Bearer ' + token, 'Accept': 'text/event-stream'})
@@ -1387,7 +1454,7 @@ class AgentRuntime(ClientRuntime):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--client-root', type=Path, default=ROOT.parent)
-    parser.add_argument('--scenario', choices=['all', 'memory', 'history', 'agent', 'conversation', 'rich-content', 'artifacts', 'model-settings', 'service-settings', 'performance', 'experience'], default='all', help='Select an HTTP scenario, full functional matrix, or isolated performance workload')
+    parser.add_argument('--scenario', choices=['all', 'github-mcp', 'memory', 'history', 'agent', 'conversation', 'rich-content', 'artifacts', 'model-settings', 'service-settings', 'performance', 'experience'], default='all', help='Select an HTTP scenario, full functional matrix, or isolated performance workload')
     parser.add_argument('--api-style', choices=['responses'], default='responses')
     parser.add_argument('--reasoning-fixture', choices=['summary-only', 'encrypted'], default='summary-only',
                         help='Explicit synthetic reasoning replay mode; summary-only exercises safe outgoing reasoning projection')
@@ -1395,6 +1462,8 @@ def main():
     parser.add_argument('--skip-jdbc', action='store_true', help='Only while rerunning HTTP/browser against an already verified build')
     parser.add_argument('--skip-browser', action='store_true')
     args = parser.parse_args()
+    if args.scenario == 'github-mcp' and not all(os.environ.get(k) for k in ['TEST_GITHUB_MCP_REPOSITORY','TEST_GITHUB_MCP_TOKEN']):
+        parser.error('github-mcp requires an explicitly approved repository and test credential')
     if args.scenario == 'performance':
         if args.skip_jdbc:
             parser.error('--skip-jdbc cannot be used with --scenario performance')

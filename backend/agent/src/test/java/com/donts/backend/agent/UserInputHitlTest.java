@@ -463,13 +463,19 @@ class UserInputHitlTest {
                 fence,
                 materialStore,
                 materials,
-                Schedulers.immediate()),
+                Schedulers.immediate(),
+                org.mockito.Mockito.mock(
+                    com.donts.backend.agent.application.mcp.McpBusinessAccess.class)),
             new McpActionTools(
                 mock(McpConnectionStore.class),
                 mock(McpGateway.class),
                 fence,
                 approvalService,
-                Schedulers.immediate()),
+                Schedulers.immediate(),
+                org.mockito.Mockito.mock(
+                    com.donts.backend.agent.application.mcp.McpBusinessAccess.class),
+                org.mockito.Mockito.mock(
+                    com.donts.backend.agent.application.mcp.McpAccessRequests.class)),
             candidates.reads(),
             candidates.candidates(),
             artifacts,

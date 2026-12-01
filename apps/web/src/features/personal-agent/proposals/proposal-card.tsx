@@ -179,18 +179,50 @@ export function ProposalCard({
         )}
         {status === 'executing' && <p className="text-kb-fg-muted">操作正在执行或核实，等待正式回执。</p>}
         {status === 'unknown' && (
-          <p className="text-kb-danger">结果未知，原操作已保留。核实结果沿用原操作，不生成新的写入。</p>
+          <p className="text-kb-danger">
+            {service ? '服务可能已经执行。请到目标服务查看记录，再刷新这里的状态。' : '结果未知，原操作已保留。'}
+          </p>
         )}
         {proposal.receipt && (
           <p className="text-xs text-kb-success">
             {proposal.receipt.action === 'mcp_action'
-              ? '服务结果已核实'
+              ? '服务已返回成功回执'
               : proposal.receipt.action === 'capture_note'
                 ? '收集条目已创建'
                 : proposal.receipt.action === 'document_create'
                   ? '已创建新页面'
                   : `已写入第 ${proposal.receipt.revision} 版`}
           </p>
+        )}
+        {proposal.receipt?.externalResult && (
+          <div className="space-y-1 text-xs">
+            {proposal.receipt.externalResult.text?.map((text, index) => (
+              <pre key={index} className="max-h-48 overflow-auto whitespace-pre-wrap break-words">
+                {text}
+              </pre>
+            ))}
+            {proposal.receipt.externalResult.resources?.map((r, index) => {
+              let link: URL;
+              try {
+                link = new URL(r.uri ?? '');
+              } catch {
+                return null;
+              }
+              return link.protocol === 'https:' && !link.password && !link.username ? (
+                <a key={index} className="block underline" href={link.href} target="_blank" rel="noopener noreferrer">
+                  {r.title || r.name || link.hostname}
+                </a>
+              ) : null;
+            })}
+            {proposal.receipt.externalResult.structuredContent != null && (
+              <details>
+                <summary>结构化结果</summary>
+                <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words">
+                  {JSON.stringify(proposal.receipt.externalResult.structuredContent, null, 2)}
+                </pre>
+              </details>
+            )}
+          </div>
         )}
         {(proposal.receipt?.action === 'document_edit' || proposal.receipt?.action === 'document_create') && (
           <Link
@@ -390,7 +422,7 @@ export function ProposalCard({
             )}
             {status === 'unknown' && (
               <Button size="sm" disabled={busy} onClick={onVerify}>
-                核实结果
+                {service ? '刷新状态' : '核实结果'}
               </Button>
             )}
           </footer>

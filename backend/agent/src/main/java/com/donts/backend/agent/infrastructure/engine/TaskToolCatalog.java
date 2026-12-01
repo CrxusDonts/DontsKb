@@ -58,7 +58,7 @@ public final class TaskToolCatalog {
         || !completeGroup(names, ACTION)
         || !completeGroup(names, TavilyOperation.NAMES)
         || !completeGroup(names, AgentToolNames.MEMORY_NAMES)
-        || (snapshot.mcpScopes().isEmpty() && (!disjoint(names, READ) || !disjoint(names, ACTION)))
+        || !connectionToolsValid(snapshot, names)
         || !Set.copyOf(ArtifactKind.CODES).containsAll(snapshot.artifactKinds())
         || (snapshot.artifactKinds().isEmpty()
             ? !disjoint(names, ARTIFACT)
@@ -67,6 +67,13 @@ public final class TaskToolCatalog {
       throw new IllegalStateException("Invalid task tool catalog");
     }
     return names;
+  }
+
+  private static boolean connectionToolsValid(CapabilitySnapshot snapshot, Set<String> names) {
+    if (names.contains(AgentToolNames.REQUEST_MCP_ACCESS)) {
+      return names.containsAll(READ) && names.containsAll(ACTION);
+    }
+    return !snapshot.mcpScopes().isEmpty() || disjoint(names, READ) && disjoint(names, ACTION);
   }
 
   private static void applyCurrentCatalog(

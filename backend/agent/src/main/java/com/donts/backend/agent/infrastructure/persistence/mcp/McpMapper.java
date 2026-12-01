@@ -1,7 +1,6 @@
 package com.donts.backend.agent.infrastructure.persistence.mcp;
 
 import com.donts.backend.agent.application.mcp.dto.McpConnectionData;
-import com.donts.backend.agent.application.mcp.dto.McpGrantView;
 import com.donts.backend.agent.application.mcp.dto.McpScope;
 import com.donts.backend.agent.application.task.dto.RunLease;
 import java.util.List;
@@ -19,9 +18,11 @@ public interface McpMapper {
    * MCP 连接读取投影，凭据仅供受控基础设施解析。
    */
   String SELECT_CONNECTION =
-      "SELECT id,owner_id,name,profile,credential,catalog::text,revision,tested_at,error_code,revoked_at,fingerprint FROM agent_mcp_connections ";
+      "SELECT id,owner_id,name,profile,credential,catalog::text,revision,tested_at,error_code,revoked_at,fingerprint,endpoint,auth_mode,credential_expires_at,refresh_credential,oauth_issuer,oauth_token_endpoint FROM agent_mcp_connections ";
 
-  @Select(SELECT_CONNECTION + "WHERE owner_id=#{owner} ORDER BY created_at,id LIMIT 21")
+  @Select(
+      SELECT_CONNECTION
+          + "WHERE owner_id=#{owner} AND revoked_at IS NULL ORDER BY created_at,id LIMIT 21")
   List<McpConnectionData> list(String owner);
 
   @Select(SELECT_CONNECTION + "WHERE owner_id=#{owner} AND id=#{id}")
@@ -31,7 +32,7 @@ public interface McpMapper {
   McpConnectionData lock(String owner, String id);
 
   @Insert(
-      "INSERT INTO agent_mcp_connections(id,owner_id,name,profile,credential,fingerprint) VALUES(#{id},#{ownerId},#{name},#{profile},#{credential},#{fingerprint})")
+      "INSERT INTO agent_mcp_connections(id,owner_id,name,profile,credential,fingerprint,endpoint,auth_mode) VALUES(#{id},#{ownerId},#{name},#{profile},#{credential},#{fingerprint},#{endpoint},#{authMode})")
   void insert(McpConnectionData data);
 
   @Update(
@@ -39,49 +40,24 @@ public interface McpMapper {
   int catalog(String owner, String id, long revision, String catalog);
 
   @Update(
-      "UPDATE agent_mcp_connections SET error_code='connection_unavailable' WHERE owner_id=#{owner} AND id=#{id}")
-  void failed(String owner, String id);
+      "UPDATE agent_mcp_connections SET error_code=#{errorCode} WHERE owner_id=#{owner} AND id=#{id} AND revision=#{revision} AND revoked_at IS NULL")
+  void failed(String owner, String id, long revision, String errorCode);
 
   @Update(
-      "UPDATE agent_mcp_connections SET revoked_at=COALESCE(revoked_at,clock_timestamp()),credential=NULL WHERE owner_id=#{owner} AND id=#{id}")
+      "UPDATE agent_mcp_connections SET revoked_at=COALESCE(revoked_at,clock_timestamp()),credential=NULL,credential_expires_at=NULL,refresh_credential=NULL,oauth_refresh_nonce=NULL,oauth_refresh_until=NULL WHERE owner_id=#{owner} AND id=#{id}")
   void revoke(String owner, String id);
 
   @Select(
-      "SELECT id,connection_id,tool_name,resource_scope,created_at,expires_at,revoked_at,session_digest=#{session} AS current_device FROM agent_mcp_grants WHERE owner_id=#{owner} AND connection_id=#{id} ORDER BY created_at DESC,id DESC LIMIT 100")
-  List<McpGrantView> grants(String owner, String id, String session);
-
-  @Select(
-      "SELECT id,connection_id,tool_name,resource_scope,created_at,expires_at,revoked_at,session_digest=#{session} AS current_device FROM agent_mcp_grants WHERE owner_id=#{owner} AND connection_id=#{connection} AND id=#{operation}")
-  McpGrantView grantByOperation(String owner, String connection, String operation, String session);
-
-  @Insert(
-      "INSERT INTO agent_mcp_grants(id,owner_id,connection_id,tool_name,session_digest,resource_scope,expires_at) VALUES(#{operation},#{owner},#{id},#{tool},#{session},#{scope},now()+#{seconds}*interval '1 second') ON CONFLICT(id) DO NOTHING")
-  void grant(
-      String owner,
-      String id,
-      String operation,
-      String tool,
-      String session,
-      int seconds,
-      String scope);
-
-  @Select("SELECT connection_id FROM agent_mcp_grants WHERE owner_id=#{owner} AND id=#{id}")
-  String grantConnection(String owner, String id);
-
-  @Update(
-      "UPDATE agent_mcp_grants SET revoked_at=COALESCE(revoked_at,clock_timestamp()) WHERE owner_id=#{owner} AND id=#{id}")
-  void revokeGrant(String owner, String id);
-
-  @Select(
-      "SELECT g.id,g.connection_id,g.tool_name,g.resource_scope,g.created_at,g.expires_at,g.revoked_at,true AS current_device FROM agent_mcp_grants g JOIN agent_mcp_connections c ON c.id=g.connection_id WHERE g.owner_id=#{owner} AND g.session_digest=#{session} AND g.revoked_at IS NULL AND c.revoked_at IS NULL AND g.expires_at>clock_timestamp() ORDER BY g.created_at DESC LIMIT 100")
-  List<McpGrantView> active(String owner, String session);
-
-  @Insert(
-      "INSERT INTO agent_task_mcp_tools(task_id,connection_id,tool_name,catalog_hash,grant_id) VALUES(#{task},#{connection},#{tool},#{hash},#{grant}) ON CONFLICT DO NOTHING")
-  void freeze(String task, String connection, String tool, String hash, String grant);
-
-  @Select(
-      "SELECT s.connection_id,c.name AS connection_name,s.tool_name,s.catalog_hash,s.grant_id FROM agent_task_mcp_tools s JOIN agent_mcp_connections c ON c.id=s.connection_id JOIN agent_mcp_grants g ON g.id=s.grant_id WHERE s.task_id=#{task} AND c.owner_id=#{owner} AND c.revoked_at IS NULL AND g.revoked_at IS NULL AND g.expires_at>clock_timestamp() AND g.session_digest=#{session}")
+      """
+      SELECT s.connection_id,c.name AS connection_name,s.tool_name,s.catalog_hash,g.id AS grant_id
+      FROM agent_task_mcp_business_access s
+      JOIN agent_mcp_business_grants g ON g.id=s.grant_id AND g.catalog_hash=s.catalog_hash
+      JOIN agent_mcp_connections c ON c.id=s.connection_id
+      JOIN agent_tasks t ON t.id=s.task_id AND t.owner_id=s.owner_id AND t.goal_revision=s.goal_revision
+      WHERE s.task_id=#{task} AND s.owner_id=#{owner} AND c.owner_id=#{owner}
+        AND t.session_digest=#{session} AND c.revoked_at IS NULL AND g.revoked_at IS NULL
+        AND c.tested_at IS NOT NULL AND c.error_code IS NULL
+      """)
   List<McpScope> scopes(String owner, String task, String session);
 
   @Insert(
@@ -96,4 +72,91 @@ public interface McpMapper {
       "UPDATE agent_mcp_calls SET status=#{status},result_hash=#{digest},updated_at=clock_timestamp() WHERE owner_id=#{lease.ownerId} AND task_id=#{lease.taskId} AND goal_revision=#{lease.goalRevision} AND call_id=#{call} AND connection_id=#{connection} AND tool_name=#{tool}")
   int audit(
       RunLease lease, String call, String connection, String tool, String status, String digest);
+
+  @org.apache.ibatis.annotations.Delete(
+      "DELETE FROM agent_mcp_oauth_states WHERE owner_id=#{owner} AND connection_id=#{connection}")
+  void clearOAuth(String owner, String connection);
+
+  @Update(
+      """
+      UPDATE agent_mcp_connections SET revision=revision+1,oauth_refresh_nonce=NULL,oauth_refresh_until=NULL
+      WHERE owner_id=#{owner} AND id=#{connection} AND revision=#{revision}
+        AND revoked_at IS NULL AND auth_mode='oauth'
+      """)
+  int advanceOAuth(String owner, String connection, long revision);
+
+  @Insert(
+      """
+      INSERT INTO agent_mcp_oauth_states(state_hash,owner_id,connection_id,session_digest,revision,
+          issuer,token_endpoint,verifier_ciphertext,expires_at)
+      VALUES(#{stateHash},#{ownerId},#{connectionId},#{sessionDigest},#{revision},
+          #{issuer},#{tokenEndpoint},#{verifierCiphertext},#{expiresAt})
+      """)
+  void createOAuth(McpOAuthPending pending);
+
+  @Select(
+      value =
+          """
+      UPDATE agent_mcp_oauth_states SET consumed_at=clock_timestamp()
+      WHERE state_hash=#{stateHash} AND consumed_at IS NULL AND expires_at>clock_timestamp()
+      RETURNING state_hash,owner_id,connection_id,session_digest,revision,issuer,token_endpoint,
+          verifier_ciphertext,expires_at
+      """,
+      affectData = true)
+  McpOAuthPending consumeOAuth(String stateHash);
+
+  @Update(
+      """
+      UPDATE agent_mcp_connections
+      SET credential=#{tokens.accessCiphertext},credential_expires_at=#{tokens.expiresAt},
+          refresh_credential=#{tokens.refreshCiphertext},oauth_issuer=#{pending.issuer},
+          oauth_token_endpoint=#{pending.tokenEndpoint},catalog='[]',tested_at=NULL,
+          oauth_refresh_nonce=NULL,oauth_refresh_until=NULL,error_code=NULL,revision=revision+1
+      WHERE owner_id=#{pending.ownerId} AND id=#{pending.connectionId} AND revision=#{pending.revision}
+          AND auth_mode='oauth' AND revoked_at IS NULL
+      """)
+  int finishOAuth(McpOAuthPending pending, McpOAuthTokens tokens);
+
+  @org.apache.ibatis.annotations.Delete(
+      "DELETE FROM agent_mcp_oauth_states WHERE state_hash=#{stateHash}")
+  void removeOAuthAttempt(String stateHash);
+
+  @Select(
+      """
+      SELECT EXISTS(SELECT 1 FROM agent_mcp_oauth_states WHERE owner_id=#{owner}
+          AND connection_id=#{connection} AND expires_at>clock_timestamp())
+      """)
+  boolean oauthPending(String owner, String connection);
+
+  @Update(
+      """
+      UPDATE agent_mcp_connections SET oauth_refresh_nonce=#{nonce},
+          oauth_refresh_until=clock_timestamp()+interval '15 seconds'
+      WHERE owner_id=#{owner} AND id=#{id} AND revision=#{revision} AND auth_mode='oauth'
+          AND revoked_at IS NULL AND refresh_credential IS NOT NULL
+          AND credential_expires_at<=clock_timestamp()
+          AND NOT EXISTS (SELECT 1 FROM agent_mcp_oauth_states s
+              WHERE s.connection_id=#{id} AND s.expires_at>clock_timestamp())
+          AND (oauth_refresh_until IS NULL OR oauth_refresh_until<=clock_timestamp())
+      """)
+  int claimRefresh(String owner, String id, long revision, String nonce);
+
+  @Update(
+      """
+      UPDATE agent_mcp_connections SET credential=#{tokens.accessCiphertext},
+          credential_expires_at=#{tokens.expiresAt},refresh_credential=#{tokens.refreshCiphertext},
+          oauth_refresh_nonce=NULL,oauth_refresh_until=NULL,revision=revision+1
+      WHERE owner_id=#{owner} AND id=#{id} AND revision=#{revision} AND revoked_at IS NULL
+          AND oauth_refresh_nonce=#{nonce} AND oauth_refresh_until>clock_timestamp()
+      """)
+  int finishRefresh(String owner, String id, long revision, String nonce, McpOAuthTokens tokens);
+
+  @Update(
+      """
+      UPDATE agent_mcp_connections SET refresh_credential=CASE WHEN #{invalid} THEN NULL ELSE refresh_credential END,
+          credential=CASE WHEN #{invalid} THEN NULL ELSE credential END,
+          oauth_refresh_nonce=NULL,oauth_refresh_until=NULL
+      WHERE owner_id=#{owner} AND id=#{id} AND revision=#{revision} AND oauth_refresh_nonce=#{nonce}
+      """)
+  void releaseRefresh(String owner, String id, long revision, String nonce, boolean invalid);
 }

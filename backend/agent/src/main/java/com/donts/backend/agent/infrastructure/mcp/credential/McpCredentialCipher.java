@@ -6,8 +6,10 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.HexFormat;
 import java.util.Map;
 import javax.crypto.Cipher;
+import javax.crypto.Mac;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import lombok.RequiredArgsConstructor;
@@ -47,6 +49,25 @@ public final class McpCredentialCipher {
           + Base64.getEncoder()
               .encodeToString(cipher.doFinal(plain.getBytes(StandardCharsets.UTF_8)));
     } catch (GeneralSecurityException | IllegalArgumentException e) {
+      throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
+    }
+  }
+
+  public String fingerprint(String owner, String payload) {
+    try {
+      byte[] bytes = Base64.getDecoder().decode(masterKeys.get(currentVersion));
+      if (bytes.length != 32) {
+        throw new IllegalArgumentException();
+      }
+      Mac mac = Mac.getInstance("HmacSHA256");
+      mac.init(new SecretKeySpec(bytes, "HmacSHA256"));
+      return HexFormat.of()
+          .formatHex(
+              mac.doFinal(
+                  ("mcp-create:" + owner + ":" + payload).getBytes(StandardCharsets.UTF_8)));
+    } catch (GeneralSecurityException
+        | IllegalArgumentException
+        | NullPointerException unavailable) {
       throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
     }
   }

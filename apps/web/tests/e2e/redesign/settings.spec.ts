@@ -137,16 +137,17 @@ test('Agent, connections and devices use independent settings groups without acc
   await expect(capture).toBeVisible();
   await expect(settings.getByText('正在读取会话…')).toHaveCount(0);
   await expect(connections.getByRole('button', { name: '重新读取连接' })).toBeEnabled();
-  const create = connections.getByRole('button', { name: '新建连接', exact: true });
+  const create = connections.getByRole('button', { name: '添加连接', exact: true });
   if (await create.count()) {
     await create.click();
+    await connections.getByRole('combobox', { name: '服务' }).selectOption('custom');
     const input = connections.getByRole('textbox', { name: '连接名称' });
     await input.fill('redesign-settings-ime');
     await input.dispatchEvent('compositionstart');
     await input.dispatchEvent('keydown', { key: 'Enter', keyCode: 229, isComposing: true });
     await input.dispatchEvent('compositionend');
     await input.fill('');
-    await create.click();
+    await connections.getByRole('button', { name: '取消', exact: true }).click();
   }
   await page.screenshot({ path: `${shots}/settings-connections-1280-light.png` });
   const conversationPicker = capture.getByRole('combobox', { name: '授权会话' });

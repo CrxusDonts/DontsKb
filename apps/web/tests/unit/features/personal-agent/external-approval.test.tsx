@@ -17,7 +17,7 @@ beforeAll(() => {
   };
 });
 beforeEach(() => localStorage.clear());
-it('never offers to submit an unknown remote write again and retains the original lookup operation across reload', async () => {
+it('never offers to submit an unknown remote write again and only reads the proposal across reload', async () => {
   const proposal = {
     id: 'proposal',
     taskId: 'task',
@@ -30,10 +30,6 @@ it('never offers to submit an unknown remote write again and retains the origina
     status: 'unknown' as const,
     expiresAt: new Date(Date.now() + 60000).toISOString(),
   };
-  const reconcile = vi
-    .fn()
-    .mockRejectedValueOnce(new Error('offline'))
-    .mockResolvedValueOnce({ ...proposal, status: 'executing' });
   const api = {
     proposal: vi.fn().mockResolvedValue({
       proposal,
@@ -46,7 +42,7 @@ it('never offers to submit an unknown remote write again and retains the origina
       changedBlockIds: [],
       warnings: [],
     }),
-    reconcile,
+    decide: vi.fn(),
   } as unknown as PersonalAgentApi;
   const props = { proposal, api, scope: 'scope', close: vi.fn(), refresh: vi.fn() };
   const panel = render(
@@ -56,10 +52,9 @@ it('never offers to submit an unknown remote write again and retains the origina
   );
   await screen.findByText('完整参数');
   expect(screen.queryByRole('button', { name: '确认服务操作' })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '核实结果' }));
-  await waitFor(() => expect(reconcile).toHaveBeenCalledTimes(1));
-  await screen.findByRole('alert');
-  const original = reconcile.mock.calls[0];
+  fireEvent.click(screen.getByRole('button', { name: '刷新状态' }));
+  await waitFor(() => expect(api.proposal).toHaveBeenCalledTimes(2));
+  expect(api.decide).not.toHaveBeenCalled();
   panel.unmount();
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -67,9 +62,9 @@ it('never offers to submit an unknown remote write again and retains the origina
     </QueryClientProvider>,
   );
   await screen.findByText('完整参数');
-  fireEvent.click(screen.getByRole('button', { name: '核实结果' }));
-  await waitFor(() => expect(reconcile).toHaveBeenCalledTimes(2));
-  expect(reconcile.mock.calls[1]).toEqual(original);
+  fireEvent.click(screen.getByRole('button', { name: '刷新状态' }));
+  await waitFor(() => expect(api.proposal).toHaveBeenCalledTimes(4));
+  expect(api.decide).not.toHaveBeenCalled();
 });
 
 it('keeps the immutable approval operation when a desktop inline preview becomes a mobile panel', async () => {
@@ -165,7 +160,7 @@ it('reconciles authoritative unknown MCP operation even with an earlier local co
     key,
     JSON.stringify({ action: 'confirm', digest: proposal.digest, operationId: '11111111-1111-4111-8111-111111111111' }),
   );
-  const reconcile = vi.fn().mockResolvedValue({ ...proposal, status: 'executing' });
+  const operation = vi.fn().mockResolvedValue(null);
   const decide = vi.fn();
   const api = {
     proposal: vi.fn().mockResolvedValue({
@@ -179,7 +174,7 @@ it('reconciles authoritative unknown MCP operation even with an earlier local co
       changedBlockIds: [],
       warnings: [],
     }),
-    reconcile,
+    operation,
     decide,
   } as unknown as PersonalAgentApi;
   render(
@@ -188,8 +183,8 @@ it('reconciles authoritative unknown MCP operation even with an earlier local co
     </QueryClientProvider>,
   );
   await screen.findByText('参数');
-  fireEvent.click(screen.getByRole('button', { name: '核实结果' }));
-  await waitFor(() => expect(reconcile).toHaveBeenCalledTimes(1));
+  fireEvent.click(screen.getByRole('button', { name: '刷新状态' }));
+  await waitFor(() => expect(api.proposal).toHaveBeenCalledTimes(2));
   expect(decide).not.toHaveBeenCalled();
   expect(localStorage.getItem(key)).not.toBeNull();
 });
@@ -220,8 +215,17 @@ it('keeps a reconciled receipt when the initial proposal read completes later', 
     changedBlockIds: [],
   };
   const api = {
-    proposal: vi.fn().mockReturnValue(read),
-    reconcile: vi.fn().mockResolvedValue({ ...proposal, status: 'applied', receipt }),
+    proposal: vi
+      .fn()
+      .mockReturnValueOnce(read)
+      .mockResolvedValueOnce({
+        proposal: { ...proposal, status: 'applied', receipt },
+        beforeMarkdown: '',
+        afterMarkdown: '',
+        warnings: [],
+        changedBlockIds: [],
+      })
+      .mockReturnValue(read),
   } as unknown as PersonalAgentApi;
   const client = new QueryClient();
   const view = render(
@@ -229,8 +233,8 @@ it('keeps a reconciled receipt when the initial proposal read completes later', 
       <ProposalViewer proposal={proposal} api={api} scope="scope" close={vi.fn()} refresh={vi.fn()} />
     </QueryClientProvider>,
   );
-  fireEvent.click(screen.getByRole('button', { name: '核实结果' }));
-  await screen.findByText('服务结果已核实');
+  fireEvent.click(screen.getByRole('button', { name: '刷新状态' }));
+  await screen.findByText('服务已返回成功回执');
   await act(async () =>
     finishRead({
       proposal,
@@ -244,11 +248,11 @@ it('keeps a reconciled receipt when the initial proposal read completes later', 
       warnings: [],
     }),
   );
-  expect(screen.getByText('服务结果已核实')).toBeVisible();
+  expect(screen.getByText('服务已返回成功回执')).toBeVisible();
   view.rerender(
     <QueryClientProvider client={client}>
       <ProposalViewer proposal={proposal} api={api} scope="other-owner" close={vi.fn()} refresh={vi.fn()} />
     </QueryClientProvider>,
   );
-  expect(screen.queryByText('服务结果已核实')).not.toBeInTheDocument();
+  expect(screen.queryByText('服务已返回成功回执')).not.toBeInTheDocument();
 });

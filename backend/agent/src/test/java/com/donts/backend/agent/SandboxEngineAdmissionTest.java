@@ -130,6 +130,7 @@ class SandboxEngineAdmissionTest {
             projector,
             mock(SandboxRunArchives.class));
     Set<String> frozenNames = new HashSet<>(UnifiedHarnessTest.EXPECTED);
+    frozenNames.add(com.donts.backend.agent.domain.task.model.AgentToolNames.REQUEST_MCP_ACCESS);
     frozenNames.addAll(AgentToolCatalog.SANDBOX_NAMES);
     frozenNames.remove("load_skill_through_path");
     frozenNames.addAll(
@@ -256,6 +257,7 @@ class SandboxEngineAdmissionTest {
                 }));
     var memory = mock(PersonalMemoryStore.class);
     Set<String> frozenNames = new HashSet<>(UnifiedHarnessTest.EXPECTED);
+    frozenNames.add(com.donts.backend.agent.domain.task.model.AgentToolNames.REQUEST_MCP_ACCESS);
     frozenNames.addAll(AgentToolCatalog.SANDBOX_NAMES);
     frozenNames.addAll(
         Set.of(

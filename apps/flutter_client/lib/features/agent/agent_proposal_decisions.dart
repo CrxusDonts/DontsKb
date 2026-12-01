@@ -45,10 +45,7 @@ class AgentProposalDecisions {
     return check(proposal);
   }
 
-  Future<Map<String, dynamic>> check(
-    Map<String, dynamic> proposal, {
-    bool reconcile = false,
-  }) async {
+  Future<Map<String, dynamic>> check(Map<String, dynamic> proposal) async {
     final id = proposal['id'] as String;
     final entries = _pending.entries
         .where((entry) => entry.key.proposalId == id)
@@ -57,25 +54,6 @@ class AgentProposalDecisions {
       try {
         await api.get('/api/v1/agent/operations/${entry.value.operationId}');
       } catch (_) {}
-    }
-    if (reconcile) {
-      final key = (
-        proposalId: id,
-        action: 'reconcile',
-        digest: proposal['digest'],
-      );
-      final operation = _pending.putIfAbsent(
-        key,
-        () => _PendingDecision(_uuid.v4()),
-      );
-      await api.post(
-        '/api/v1/agent/proposals/$id/reconcile',
-        data: {
-          'operationId': operation.operationId,
-          'digest': proposal['digest'],
-        },
-      );
-      _pending.remove(key);
     }
     final detail = await read(id);
     if (_settled(agentMap(detail['proposal']))) {
@@ -91,11 +69,13 @@ class AgentProposalDecisions {
     String action, {
     List<Map<String, dynamic>>? answers,
     bool skipped = false,
+    String? connectionId,
+    String? resource,
   }) async {
     final id = proposal['id'] as String;
     final digest = proposal['digest'] as String;
     final key = (proposalId: id, action: action, digest: digest);
-    final fingerprint = jsonEncode({'skipped': skipped, 'answers': answers});
+    final fingerprint = jsonEncode([skipped, answers, connectionId, resource]);
     final pending = _pending[key];
     if (pending?.fingerprint != null && pending!.fingerprint != fingerprint) {
       onDecision('上一次操作结果未知，请先核实原操作，不能用不同答案重试。');
@@ -108,6 +88,10 @@ class AgentProposalDecisions {
       payload: {
         'operationId': operationId,
         'digest': digest,
+        if (action == 'authorize-mcp') ...{
+          'connectionId': connectionId,
+          'resource': resource,
+        },
         if (action == 'respond') ...{
           'skipped': skipped,
           'answers': answers ?? [],
@@ -120,6 +104,16 @@ class AgentProposalDecisions {
       if (_settled(result)) _pending.remove(key);
       onDecision(null);
       return _applied(result);
+    } on ApiException catch (failure) {
+      if (action == 'authorize-mcp' &&
+          failure.code != 'invalid_response' &&
+          const {400, 401, 403, 404, 409, 413}.contains(failure.statusCode)) {
+        _pending.remove(key);
+        onDecision(failure.message);
+        return false;
+      }
+      onDecision('操作结果可能未知，请重新打开提案核实后重试：$failure');
+      return false;
     } catch (e) {
       onDecision('操作结果可能未知，请重新打开提案核实后重试：$e');
       return false;

@@ -731,8 +731,12 @@ public class AgentScopeEngine implements AgentEngine {
       AtomicBoolean external) {
     RunLease lease = runInput.lease();
     for (ToolUseBlock call : pending.getToolCalls()) {
-      if (call.getName().equals(McpActionTools.PREPARE)) {
-        ProposalSummary proposal = actionTools.prepare(lease, call);
+      if (call.getName().equals(McpActionTools.PREPARE)
+          || call.getName().equals(McpActionTools.REQUEST_ACCESS)) {
+        ProposalSummary proposal =
+            call.getName().equals(McpActionTools.PREPARE)
+                ? actionTools.prepare(lease, call)
+                : actionTools.requestAccess(lease, call);
         paused.compareAndSet(
             null,
             new EngineRunResult.PausedForDecision(

@@ -10,7 +10,7 @@ import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
 import java.util.Optional;
 
 /**
- * 经用户批准的外部 MCP 写入操作队列、派发租约与结果核实持久化端口。
+ * 经用户批准的外部 MCP 写入操作队列、派发租约与结果持久化端口。
  */
 public interface ExternalActionStore {
   ProposalSummary prepare(RunLease lease, String call, McpActionContent content);
@@ -18,12 +18,9 @@ public interface ExternalActionStore {
   ProposalSummary approve(
       SessionReference session, String proposal, String operation, String digest);
 
-  ProposalSummary reconcile(
-      SessionReference session, String proposal, String operation, String digest);
-
   Optional<ExternalActionLease> claim();
 
-  McpConnectionData authorize(ExternalActionLease lease, boolean write);
+  McpConnectionData authorize(ExternalActionLease lease);
 
   void finish(ExternalActionLease lease, ExternalReceipt receipt);
 

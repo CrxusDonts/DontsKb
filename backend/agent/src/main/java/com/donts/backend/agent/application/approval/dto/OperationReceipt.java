@@ -1,5 +1,7 @@
 package com.donts.backend.agent.application.approval.dto;
 
+import com.donts.backend.agent.domain.mcp.model.McpToolResult;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 import lombok.Builder;
 
@@ -12,6 +14,7 @@ import lombok.Builder;
  * @param revision        操作完成后的权威资源修订号
  * @param resultHash      权威操作结果的 SHA-256 摘要
  * @param changedBlockIds 已变更正文块的稳定标识列表
+ * @param externalResult 通用 MCP 操作的标准返回投影，可为空
  */
 @Builder
 public record OperationReceipt(
@@ -20,7 +23,8 @@ public record OperationReceipt(
     String operationId,
     long revision,
     String resultHash,
-    List<String> changedBlockIds) {
+    List<String> changedBlockIds,
+    @JsonInclude(JsonInclude.Include.NON_NULL) McpToolResult externalResult) {
   public OperationReceipt {
     changedBlockIds = List.copyOf(changedBlockIds);
   }

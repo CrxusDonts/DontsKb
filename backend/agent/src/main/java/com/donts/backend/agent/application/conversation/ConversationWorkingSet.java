@@ -194,6 +194,7 @@ public class ConversationWorkingSet implements TaskContextFreezer {
     if (includeProducts && task.proposals() != null) {
       for (ProposalSummary proposal : task.proposals()) {
         if (ProposalKind.USER_INPUT.getCode().equals(proposal.kind())
+            || ProposalKind.MCP_ACCESS.getCode().equals(proposal.kind())
             || !VISIBLE_PROPOSAL_STATUSES.contains(proposal.status())) {
           continue;
         }

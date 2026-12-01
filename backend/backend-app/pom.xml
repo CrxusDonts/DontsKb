@@ -208,6 +208,7 @@
                 <include>**/AgentExecutionResultsAcceptanceIT.java</include>
                 <include>**/AgentQueueSignalIT.java</include>
                 <include>**/AgentMcpAcceptanceIT.java</include>
+                <include>**/AgentMcpBusinessAccessAcceptanceIT.java</include>
                 <include>**/AgentExternalActionAcceptanceIT.java</include>
                 <include>**/AgentMaterialStorageAcceptanceIT.java</include>
               </includes>

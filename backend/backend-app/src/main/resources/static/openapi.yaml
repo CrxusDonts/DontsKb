@@ -5486,6 +5486,40 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/AgentProposalDecision'
+  /api/v1/agent/proposals/{id}/authorize-mcp:
+    post:
+      operationId: authorizeAgentMcpAccess
+      tags:
+        - agent
+      summary: authorizeAgentMcpAccess
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentProposalResponse'
+        '400':
+          $ref: '#/components/responses/Failure'
+        '401':
+          $ref: '#/components/responses/Failure'
+        '404':
+          $ref: '#/components/responses/Failure'
+        '409':
+          $ref: '#/components/responses/Failure'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentMcpAccessDecision'
   /api/v1/agent/proposals/{id}/reject:
     post:
       operationId: agentRejectProposal
@@ -5780,9 +5814,27 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/AgentMemorySettingsMutation'
-  /api/v1/agent/connection-profiles:
+  /api/v1/agent/mcp/oauth/callback:
     get:
-      operationId: listAgentMcpProfiles
+      operationId: completeAgentMcpOAuth
+      summary: 在浏览器中完成一次性服务授权
+      security: []
+      tags: [Agent]
+      parameters:
+        - { name: state, in: query, required: true, schema: { type: string } }
+        - { name: code, in: query, schema: { type: string } }
+        - { name: iss, in: query, schema: { type: string } }
+        - { name: error, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: 已完成授权，可返回原任务
+          content: { text/html: { schema: { type: string } } }
+        '400':
+          description: 授权未完成
+          content: { text/html: { schema: { type: string } } }
+  /api/v1/agent/connection-options:
+    get:
+      operationId: listAgentMcpOptions
       tags:
         - Agent
       security:
@@ -5793,7 +5845,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AgentMcpProfilesResponse'
+                $ref: '#/components/schemas/AgentMcpOptionsResponse'
   /api/v1/agent/connections:
     get:
       operationId: listAgentMcpConnections
@@ -5848,6 +5900,27 @@ paths:
           schema:
             type: string
             format: uuid
+  /api/v1/agent/connections/{id}/oauth/start:
+    post:
+      operationId: startAgentMcpOAuth
+      tags:
+        - Agent
+      security:
+        - bearerAuth: [ ]
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentMcpOAuthResponse'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
   /api/v1/agent/connections/{id}:
     delete:
       operationId: revokeAgentMcpConnection
@@ -5890,32 +5963,6 @@ paths:
           schema:
             type: string
             format: uuid
-    put:
-      operationId: grantAgentMcpTool
-      tags:
-        - Agent
-      security:
-        - bearerAuth: [ ]
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AgentMcpGrantResponse'
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AgentMcpGrantRequest'
   /api/v1/agent/connection-grants/{id}:
     delete:
       operationId: revokeAgentMcpGrant
@@ -5937,40 +5984,6 @@ paths:
           schema:
             type: string
             format: uuid
-  /api/v1/agent/proposals/{id}/reconcile:
-    post:
-      operationId: reconcileAgentProposal
-      tags:
-        - agent
-      summary: 核实原外部操作的权威回执（不重发写入）
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema:
-            type: string
-            format: uuid
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AgentProposalResponse'
-        '400':
-          $ref: '#/components/responses/Failure'
-        '401':
-          $ref: '#/components/responses/Failure'
-        '404':
-          $ref: '#/components/responses/Failure'
-        '409':
-          $ref: '#/components/responses/Failure'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AgentProposalDecision'
   /api/v1/agent/skills:
     get:
       tags:
@@ -12325,6 +12338,7 @@ components:
             - document_create
             - capture_note
             - mcp_action
+            - mcp_access
         label:
           type: string
         required:
@@ -13233,6 +13247,7 @@ components:
             - document_create
             - capture_note
             - mcp_action
+            - mcp_access
             - user_input
         targetId:
           type: string
@@ -13244,6 +13259,19 @@ components:
           minimum: 0
         resultHash:
           type: string
+        externalResult:
+          type: [object, 'null']
+          properties:
+            text: { type: array, items: { type: string } }
+            resources:
+              type: array
+              items:
+                type: object
+                properties:
+                  uri: { type: string }
+                  name: { type: [string, 'null'] }
+                  title: { type: [string, 'null'] }
+            structuredContent: {}
         changedBlockIds:
           type: array
           items:
@@ -13274,6 +13302,7 @@ components:
             - document_create
             - capture_note
             - mcp_action
+            - mcp_access
             - user_input
         targetId:
           type: string
@@ -13326,6 +13355,10 @@ components:
         - artifacts
         - userInput
       properties:
+        mcpAccess:
+          oneOf:
+            - { $ref: '#/components/schemas/AgentMcpAccess' }
+            - { type: 'null' }
         proposal:
           $ref: '#/components/schemas/AgentProposal'
         beforeTitle:
@@ -13809,6 +13842,36 @@ components:
           const: 成功
         data:
           $ref: '#/components/schemas/AgentMemorySettings'
+    AgentMcpAccessDecision:
+      type: object
+      additionalProperties: false
+      required: [operationId, digest, connectionId, resource]
+      properties:
+        operationId: { type: string, format: uuid }
+        digest: { type: string }
+        connectionId: { type: string, format: uuid }
+        resource: { type: string }
+    AgentMcpAccess:
+      type: object
+      required: [service, reason]
+      properties:
+        service: { type: string }
+        reason: { type: string }
+        suggestedResource: { type: [string, 'null'] }
+    AgentMcpOption:
+      type: object
+      required: [profile, oauthAvailable]
+      properties:
+        profile: { type: string }
+        endpoint: { type: [string, 'null'] }
+        oauthAvailable: { type: boolean }
+        oauthUnavailableReason: { type: [string, 'null'] }
+    AgentMcpOAuth:
+      type: object
+      required: [authorizationUrl, expiresAt]
+      properties:
+        authorizationUrl: { type: string, format: uri }
+        expiresAt: { type: string, format: date-time }
     AgentMcpTool:
       type: object
       additionalProperties: false
@@ -13844,6 +13907,8 @@ components:
         - name
         - profile
         - endpoint
+        - authMode
+        - authorizationStatus
         - credentialConfigured
         - tools
         - testedAt
@@ -13859,6 +13924,8 @@ components:
           type: string
         endpoint:
           type: string
+        authMode: { type: string, enum: [none, bearer, oauth] }
+        authorizationStatus: { type: string, enum: [not_required, pending, authorized, expired, required] }
         credentialConfigured:
           type: boolean
         tools:
@@ -13881,43 +13948,13 @@ components:
           format: date-time
     AgentMcpGrant:
       type: object
-      additionalProperties: false
-      required:
-        - id
-        - connectionId
-        - toolName
-        - resourceScope
-        - createdAt
-        - expiresAt
-        - revokedAt
-        - currentDevice
+      required: [id, connectionId, resource, createdAt]
       properties:
-        id:
-          type: string
-          format: uuid
-        connectionId:
-          type: string
-          format: uuid
-        toolName:
-          type: string
-        resourceScope:
-          type: string
-          enum:
-            - read-only-connection
-            - proposal-only-connection
-        createdAt:
-          type: string
-          format: date-time
-        expiresAt:
-          type: string
-          format: date-time
-        revokedAt:
-          type:
-            - string
-            - 'null'
-          format: date-time
-        currentDevice:
-          type: boolean
+        id: { type: string, format: uuid }
+        connectionId: { type: string, format: uuid }
+        resource: { type: string }
+        createdAt: { type: string, format: date-time }
+        revokedAt: { type: [string, 'null'], format: date-time }
     AgentMcpCreate:
       type: object
       additionalProperties: false
@@ -13925,6 +13962,7 @@ components:
         - operationId
         - name
         - profile
+        - authMode
       properties:
         operationId:
           type: string
@@ -13935,27 +13973,12 @@ components:
           maxLength: 80
         profile:
           type: string
+        endpoint: { type: string, format: uri }
+        authMode: { type: string, enum: [none, bearer, oauth] }
         credential:
           type: string
           maxLength: 4096
           writeOnly: true
-    AgentMcpGrantRequest:
-      type: object
-      additionalProperties: false
-      required:
-        - operationId
-        - tool
-        - seconds
-      properties:
-        operationId:
-          type: string
-          format: uuid
-        tool:
-          type: string
-        seconds:
-          type: integer
-          minimum: 60
-          maximum: 3600
     AgentMcpConnectionResponse:
       type: object
       additionalProperties: false
@@ -13986,7 +14009,7 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AgentMcpConnection'
-    AgentMcpGrantResponse:
+    AgentMcpOAuthResponse:
       type: object
       additionalProperties: false
       required:
@@ -13999,7 +14022,7 @@ components:
         desc:
           const: 成功
         data:
-          $ref: '#/components/schemas/AgentMcpGrant'
+          $ref: '#/components/schemas/AgentMcpOAuth'
     AgentMcpGrantListResponse:
       type: object
       additionalProperties: false
@@ -14016,7 +14039,7 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AgentMcpGrant'
-    AgentMcpProfilesResponse:
+    AgentMcpOptionsResponse:
       type: object
       additionalProperties: false
       required:
@@ -14031,7 +14054,7 @@ components:
         data:
           type: array
           items:
-            type: string
+            $ref: '#/components/schemas/AgentMcpOption'
     AgentNullResponse:
       type: object
       additionalProperties: false

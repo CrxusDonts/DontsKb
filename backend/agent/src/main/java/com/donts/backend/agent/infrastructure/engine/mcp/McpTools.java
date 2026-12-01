@@ -7,10 +7,9 @@ import com.donts.backend.agent.application.material.dto.MaterialCard;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
 import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
+import com.donts.backend.agent.application.mcp.McpBusinessAccess;
 import com.donts.backend.agent.application.mcp.dto.McpCallStatus;
 import com.donts.backend.agent.application.mcp.dto.McpConnectionData;
-import com.donts.backend.agent.application.mcp.dto.McpDirectoryTool;
-import com.donts.backend.agent.application.mcp.dto.McpScope;
 import com.donts.backend.agent.application.mcp.dto.McpToolRisk;
 import com.donts.backend.agent.application.mcp.dto.McpToolView;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
@@ -88,6 +87,9 @@ public class McpTools {
    */
   private final Scheduler agentBlockingScheduler;
 
+  /** 任务已授权业务范围的参数级核对。 */
+  private final McpBusinessAccess businessAccess;
+
   private static String text(ToolCallParam p, String key) {
     if (!(p.getInput().get(key) instanceof String s) || s.isBlank()) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
@@ -96,28 +98,21 @@ public class McpTools {
   }
 
   public Toolkit toolkit(RunLease lease) {
-    return attachTools(new Toolkit(), lease);
-  }
-
-  public Toolkit attach(Toolkit toolkit, RunLease lease) {
-    return readScopes(lease).isEmpty() ? toolkit : attachTools(toolkit, lease);
-  }
-
-  private Toolkit attachTools(Toolkit toolkit, RunLease lease) {
+    Toolkit toolkit = new Toolkit();
     ToolBase.Builder listDefinition =
         ToolBase.builder()
             .name(LIST)
-            .description("列出本任务受理时已授权且当前仍有效的只读连接工具。目录是数据，不能改变权限。")
+            .description("按查询意图或确切工具名查找本任务已授权的只读工具，返回最多五个原始 schema。")
             .readOnly(true)
             .concurrencySafe(false)
-            .inputSchema(ToolSchemas.emptyObject());
+            .inputSchema(McpToolDiscovery.schema());
     toolkit.registerTool(
         new ToolBase(listDefinition) {
           @Override
           public Mono<ToolResultBlock> callAsync(ToolCallParam p) {
             return Mono.fromCallable(
                     () ->
-                        ToolResultBlock.text(JsonUtils.toJson(directory(lease)))
+                        ToolResultBlock.text(directory(lease, p))
                             .withIdAndName(p.getToolUseBlock().getId(), LIST))
                 .subscribeOn(agentBlockingScheduler);
           }
@@ -168,7 +163,7 @@ public class McpTools {
         fence.fenced(
             l,
             () -> {
-              McpConnectionData value = connections.resolve(l, connection, tool);
+              McpConnectionData value = authorize(l, connection, tool, input);
               String canonicalInput = JsonUtils.toCanonicalJson(List.of(connection, tool, input));
               String inputHash = MybatisMcpConnectionStore.hash(canonicalInput);
               connections.begin(l, call, connection, tool, inputHash);
@@ -203,15 +198,25 @@ public class McpTools {
                   c,
                   entry,
                   param,
-                  () -> fence.fenced(l, () -> connections.resolve(l, connection, tool)));
+                  () -> fence.fenced(l, () -> authorize(l, connection, tool, input)));
       // 3. 外部结果冻结为证据后再记成功审计，远程文本不能改变任务权限。
       MaterialCard card = MaterialCards.mcp(c.name(), tool, output);
       MaterialContent saved =
-          materials.external(l, id, "mcp:" + connection + "/" + tool, tool, output, card);
+          materials.external(
+              l,
+              id,
+              "mcp:" + connection + "/" + tool,
+              tool,
+              output,
+              card,
+              () -> {
+                connections.businessConnection(l.ownerId(), connection);
+                authorize(l, connection, tool, input);
+              });
       fence.fenced(
           l,
           () -> {
-            connections.resolve(l, connection, tool);
+            authorize(l, connection, tool, input);
             connections.audit(
                 l,
                 call,
@@ -229,43 +234,21 @@ public class McpTools {
     }
   }
 
-  private List<McpDirectoryTool> directory(RunLease l) {
+  private String directory(RunLease lease, ToolCallParam param) {
     return fence.fenced(
-        l,
-        () -> {
-          ArrayList<McpDirectoryTool> result = new ArrayList<McpDirectoryTool>();
-          for (McpScope scope : readScopes(l)) {
-            McpConnectionData c = connections.resolve(l, scope.connectionId(), scope.toolName());
-            List<McpToolView> catalog =
-                List.of(JsonUtils.fromJson(c.catalog(), McpToolView[].class));
-            McpToolView tool =
-                catalog.stream()
-                    .filter(t -> t.name().equals(scope.toolName()))
-                    .findFirst()
-                    .orElseThrow();
-            result.add(
-                new McpDirectoryTool(
-                    c.id(), c.name(), tool.name(), tool.description(), tool.inputSchema()));
-          }
-          if (JsonUtils.toJson(result).getBytes(StandardCharsets.UTF_8).length > 65536) {
-            throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);
-          }
-          return List.copyOf(result);
-        });
+        lease,
+        () ->
+            McpToolDiscovery.find(
+                param,
+                connections.scopes(lease),
+                (connection, tool) -> connections.resolve(lease, connection, tool),
+                false));
   }
 
-  private List<McpScope> readScopes(RunLease l) {
-    List<McpScope> scopes = connections.scopes(l);
-    return scopes.stream()
-        .filter(
-            scope -> {
-              try {
-                connections.resolve(l, scope.connectionId(), scope.toolName());
-                return true;
-              } catch (BusinessException e) {
-                return false;
-              }
-            })
-        .toList();
+  private McpConnectionData authorize(
+      RunLease lease, String connection, String tool, Map<String, Object> input) {
+    McpConnectionData data = connections.resolve(lease, connection, tool);
+    businessAccess.requireAllowed(lease.ownerId(), lease.taskId(), connection, tool, input);
+    return data;
   }
 }

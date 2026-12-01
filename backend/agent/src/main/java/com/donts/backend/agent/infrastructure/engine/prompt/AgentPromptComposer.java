@@ -33,6 +33,9 @@ public final class AgentPromptComposer {
       }
     }
     sections.add(AgentPrompt.CAPTURE_CAPABILITY.text());
+    if (names.contains(AgentTool.REQUEST_MCP_ACCESS.getCode())) {
+      sections.add(AgentPrompt.CONNECTION_ACCESS.text());
+    }
     if (names.contains(AgentTool.QUERY_CONNECTION.getCode())) {
       sections.add(AgentPrompt.CONNECTION_READ.text());
     }

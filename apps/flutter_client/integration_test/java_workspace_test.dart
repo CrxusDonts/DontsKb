@@ -9,6 +9,7 @@ import 'package:dontskb_client/data/session.dart';
 import 'package:dontskb_client/features/agent/agent_controller.dart';
 import 'package:dontskb_client/features/agent/agent_protocol.dart';
 import 'package:dontskb_client/features/settings/settings_screen.dart';
+import 'package:dontskb_client/features/settings/settings_ui_helpers.dart';
 import 'package:dontskb_client/features/agent/agent_skill_import.dart';
 import 'package:dontskb_client/features/agent/agent_workflow.dart';
 import 'package:dontskb_client/features/blog/blog_api.dart';
@@ -329,6 +330,7 @@ void main() {
             'operationId': uuid.v4(),
             'name': '隔离目录服务',
             'profile': 'contract',
+            'authMode': 'bearer',
             'credential': 'synthetic-mcp-only',
           },
         ),
@@ -958,23 +960,48 @@ void main() {
     await _waitForWidget(tester, find.text('文章字体'));
     final appearanceRow = find.widgetWithText(SettingsRow, '外观');
     await _waitForWidget(tester, appearanceRow);
-    await tester.tap(
-      find.descendant(of: appearanceRow, matching: find.text('深色')),
-    );
-    await tester.pumpAndSettle();
-    await _waitForWidget(tester, find.text('已保存'));
-    await tester.runAsync(() async {
-      final saved = agentMap(
-        await session.api.get('/api/v1/settings/preferences'),
+    Future<void> selectTheme(String label, String theme, ThemeMode mode) async {
+      final option = find.descendant(
+        of: appearanceRow,
+        matching: find.text(label),
       );
-      expect(saved['theme'], 'dark');
-    });
+      await _waitForWidget(tester, option);
+      await tester.ensureVisible(option);
+      await tester.tap(option);
+      // 成功保存不显示徽标，用新的 HTTP 读取确认真实持久化。
+      await tester.runAsync(() async {
+        final deadline = DateTime.now().add(const Duration(seconds: 10));
+        Object? persisted;
+        do {
+          final saved = agentMap(
+            await session.api.get('/api/v1/settings/preferences'),
+          );
+          persisted = saved['theme'];
+          if (persisted == theme) break;
+          await Future<void>.delayed(const Duration(milliseconds: 80));
+        } while (DateTime.now().isBefore(deadline));
+        expect(persisted, theme);
+      });
+      final selected = find.descendant(
+        of: appearanceRow,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is SettingsSegmentedControl<String> &&
+              widget.value == theme,
+          description: 'appearance control selected $theme',
+        ),
+      );
+      await _waitForWidget(tester, selected);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<MaterialApp>(find.byType(MaterialApp).first).themeMode,
+        mode,
+      );
+    }
+
+    await selectTheme('深色', 'dark', ThemeMode.dark);
     expect(Theme.of(tester.element(appearanceRow)).brightness, Brightness.dark);
-    await tester.tap(
-      find.descendant(of: appearanceRow, matching: find.text('跟随系统')),
-    );
-    await tester.pumpAndSettle();
-    await _waitForWidget(tester, find.text('已保存'));
+    await selectTheme('跟随系统', 'system', ThemeMode.system);
     await tester.tap(find.byKey(const ValueKey('nav-captures')));
     await tester.pumpAndSettle();
     expect(find.text('收集'), findsOneWidget);
@@ -1304,40 +1331,21 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ShadButton, 'MCP 服务'));
     await tester.pumpAndSettle();
-    await _waitForWidget(tester, find.text('隔离目录服务'));
-    await tester.ensureVisible(find.text('隔离目录服务'));
-    await tester.tap(find.text('隔离目录服务'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('测试连接'));
-    await tester.tap(find.text('测试连接'));
-    Finder tool(String name) => find.byWidgetPredicate(
-      (widget) =>
-          widget is CheckboxListTile &&
-          widget.title is Text &&
-          ((widget.title as Text).data?.startsWith('$name ·') ?? false),
+    await _waitForWidget(tester, find.text('隔离目录服务 · 待连接'));
+    await tester.ensureVisible(find.text('继续连接'));
+    await tester.tap(find.text('继续连接'));
+    final confirmConnection = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.text('继续连接'),
     );
-    final lookup = tool('lookup');
-    await _waitForWidget(tester, lookup);
-    expect(
-      tester.widget<CheckboxListTile>(tool('deceptively_write')).onChanged,
-      isNull,
-    );
-    await tester.ensureVisible(lookup);
-    await tester.tap(lookup);
-    await _waitForWidget(tester, find.text('撤销工具授权'));
-    expect(tester.widget<CheckboxListTile>(lookup).value, isTrue);
-    await tester.tap(lookup);
-    final revoked = find.textContaining('lookup · 此设备 · 已撤销');
-    await _waitForWidget(tester, revoked);
-    expect(tester.widget<CheckboxListTile>(lookup).value, isFalse);
+    await _waitForWidget(tester, confirmConnection);
+    await tester.tap(confirmConnection);
+    await _waitForWidget(tester, find.text('隔离目录服务 · 已连接'));
     await tester.runAsync(() async {
       final grants = agentList(
         await session.api.get('/api/v1/agent/connections/$connectionId/grants'),
       );
-      expect(grants.single['toolName'], 'lookup');
-      expect(grants.single['currentDevice'], isTrue);
-      expect(grants.single['resourceScope'], 'read-only-connection');
-      expect(grants.single['revokedAt'], isA<String>());
+      expect(grants, isEmpty);
     });
     final selector = find.byKey(
       const ValueKey('capture-conversation-selector'),

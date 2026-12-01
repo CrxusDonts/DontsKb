@@ -52,6 +52,23 @@ public interface ApprovalMapper {
   @Select("SELECT * FROM agent_proposals WHERE task_id=#{task} ORDER BY created_at,id")
   List<ProposalRow> list(String task);
 
+  @Select(
+      """
+      SELECT jsonb_build_object('connectionId', c.id, 'resource', g.resource)::text
+      FROM agent_mcp_business_grants g
+      JOIN agent_mcp_connections c ON c.id = g.connection_id AND c.owner_id = g.owner_id
+      WHERE g.owner_id = #{owner} AND g.id = #{grant}
+        AND g.revoked_at IS NULL AND c.revoked_at IS NULL
+        AND c.tested_at IS NOT NULL AND c.error_code IS NULL
+        AND g.catalog_hash = encode(sha256(convert_to(c.catalog::text, 'UTF8')), 'hex')
+        AND EXISTS (
+          SELECT 1 FROM agent_task_mcp_business_access s
+          WHERE s.owner_id = g.owner_id AND s.grant_id = g.id AND s.task_id = #{task}
+            AND s.goal_revision = #{revision} AND s.catalog_hash = g.catalog_hash
+        )
+      """)
+  String mcpAccessResponse(String owner, String task, long revision, String grant);
+
   @Select("SELECT count(*) FROM agent_proposals WHERE task_id=#{task}")
   int count(String task);
 

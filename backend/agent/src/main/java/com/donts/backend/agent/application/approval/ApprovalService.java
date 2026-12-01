@@ -5,6 +5,7 @@ import com.donts.backend.agent.application.approval.dto.CreateProposalContent;
 import com.donts.backend.agent.application.approval.dto.DocumentCreateContent;
 import com.donts.backend.agent.application.approval.dto.DocumentEditContent;
 import com.donts.backend.agent.application.approval.dto.EditProposalContent;
+import com.donts.backend.agent.application.approval.dto.McpAccessProposalContent;
 import com.donts.backend.agent.application.approval.dto.McpActionProposalContent;
 import com.donts.backend.agent.application.approval.dto.PrepareProposalCommand;
 import com.donts.backend.agent.application.approval.dto.PreparedProposalBody;
@@ -103,6 +104,7 @@ public class ApprovalService {
       case CaptureNoteContent capture -> JsonUtils.toJson(capture.note());
       case McpActionProposalContent mcp -> JsonUtils.toCanonicalJson(mcp.action());
       case UserInputProposalContent userInput -> JsonUtils.toJson(userInput.prompt());
+      case McpAccessProposalContent access -> JsonUtils.toCanonicalJson(access.access());
     };
   }
 
@@ -250,6 +252,7 @@ public class ApprovalService {
           case McpActionProposalContent mcp ->
               "服务操作：" + mcp.action().connectionName() + " / " + mcp.action().tool();
           case UserInputProposalContent userInput -> "向用户确认：" + userInput.prompt().title();
+          case McpAccessProposalContent ignored -> "批准连接访问";
         };
     PrepareProposalCommand command =
         PrepareProposalCommand.builder()
@@ -364,13 +367,7 @@ public class ApprovalService {
         yield ProposalDetail.builder()
             .proposal(proposal)
             .beforeTitle(action.connectionName() + " / " + action.tool())
-            .beforeMarkdown(
-                "资源："
-                    + action.resourceId()
-                    + "\n基准版本："
-                    + action.baseRevision()
-                    + "\n风险："
-                    + action.risk())
+            .beforeMarkdown("风险：" + action.risk())
             .afterTitle("批准后的完整参数")
             .afterMarkdown(arguments)
             .beforeContent(null)
@@ -393,6 +390,13 @@ public class ApprovalService {
             .warnings(List.of())
             .build();
       }
+      case McpAccessProposalContent access ->
+          ProposalDetail.builder()
+              .proposal(proposal)
+              .mcpAccess(access.access())
+              .changedBlockIds(List.of())
+              .warnings(List.of())
+              .build();
       case UserInputProposalContent ignored -> {
         UserInputDetail userInput = approvals.userInput(owner, id);
         yield ProposalDetail.builder()
@@ -452,7 +456,8 @@ public class ApprovalService {
             p ->
                 p.goalRevision() == lease.goalRevision()
                     && p.receipt() != null
-                    && !ProposalKind.USER_INPUT.getCode().equals(p.kind()))
+                    && !ProposalKind.USER_INPUT.getCode().equals(p.kind())
+                    && !ProposalKind.MCP_ACCESS.getCode().equals(p.kind()))
         .map(p -> completionEvidence(lease.ownerId(), p))
         .toList();
   }
@@ -547,20 +552,6 @@ public class ApprovalService {
       boolean skipped,
       List<UserInputAnswer> answers) {
     return decisions.respond(session, id, uuid(operation), digest, skipped, answers);
-  }
-
-  /**
-   * 触发未知结果外部操作的只读核实。
-   *
-   * @param session 可信设备会话
-   * @param id 提案标识
-   * @param operation 幂等操作标识
-   * @param digest 提案摘要
-   * @return 更新后的提案摘要
-   */
-  public ProposalSummary reconcile(
-      SessionReference session, String id, String operation, String digest) {
-    return decisions.reconcile(session, id, uuid(operation), digest);
   }
 
   /**

@@ -55,13 +55,28 @@ class AgentOwnerLockTest {
     ExecutionIdentity identity = mock(ExecutionIdentity.class);
     OwnerLockApi ownerLocks = mock(OwnerLockApi.class);
     MybatisMcpConnectionStore store =
-        new MybatisMcpConnectionStore(mapper, gateway, properties, identity, ownerLocks);
+        new MybatisMcpConnectionStore(
+            mapper,
+            gateway,
+            properties,
+            identity,
+            ownerLocks,
+            mock(com.donts.backend.agent.application.mcp.port.McpBusinessAccessStore.class),
+            mock(com.donts.backend.agent.infrastructure.mcp.oauth.McpOAuthAuthorization.class));
     SessionReference session = new SessionReference("missing", "session-digest");
     when(identity.isActive(any())).thenReturn(true);
     when(ownerLocks.lockOwner("agent.mcp", "missing")).thenReturn(false);
 
     assertThatThrownBy(
-            () -> store.create(session, UUID.randomUUID().toString(), "GitHub", "github", "secret"))
+            () ->
+                store.create(
+                    session,
+                    UUID.randomUUID().toString(),
+                    "GitHub",
+                    "github",
+                    null,
+                    "bearer",
+                    "secret"))
         .isInstanceOfSatisfying(
             BusinessException.class, e -> assertThat(e.getCode()).isEqualTo(ErrorCode.NOT_FOUND));
     verify(ownerLocks).lockOwner("agent.mcp", "missing");

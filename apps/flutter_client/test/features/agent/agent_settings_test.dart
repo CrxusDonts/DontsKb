@@ -99,16 +99,13 @@ class PolicySettingsApi extends SettingsApi {
 }
 
 class ConnectionSettingsApi extends SettingsApi {
-  final operations = <String>[];
   final revoked = <String>[];
-  bool loseResponse = false;
   final grants = <Map<String, dynamic>>[
     {
-      'id': 'another-device',
+      'id': 'approved-scope',
       'connectionId': 'library',
-      'toolName': 'search_books',
-      'currentDevice': false,
-      'expiresAt': '9999-01-01T12:00:00Z',
+      'resource': 'connection',
+      'createdAt': '2026-11-20T12:00:00Z',
       'revokedAt': null,
     },
   ];
@@ -132,6 +129,7 @@ class ConnectionSettingsApi extends SettingsApi {
         'profile': 'library',
         'endpoint': 'https://library.example/mcp',
         'credentialConfigured': false,
+        'authorizationStatus': 'not_required',
         'testedAt': '2026-11-20T12:00:00Z',
         'errorCode': null,
         'revokedAt': null,
@@ -160,35 +158,6 @@ class ConnectionSettingsApi extends SettingsApi {
         ],
       },
     ];
-  }
-
-  @override
-  Future<Object?> put(
-    String path, {
-    Object? data,
-    Map<String, dynamic>? query,
-    CancelToken? cancelToken,
-  }) async {
-    expect(path, '/api/v1/agent/connections/library/grants');
-    final body = data as Map<String, dynamic>;
-    expect(body['seconds'], 3600);
-    final id = body['operationId'] as String;
-    expect(id, matches(RegExp(r'^[0-9a-f-]{36}$')));
-    operations.add(id);
-    final row = {
-      'id': id,
-      'connectionId': 'library',
-      'toolName': body['tool'],
-      'currentDevice': true,
-      'expiresAt': '9999-01-01T12:00:00Z',
-      'revokedAt': null,
-    };
-    if (!grants.any((grant) => grant['id'] == id)) grants.insert(0, row);
-    if (loseResponse) {
-      loseResponse = false;
-      throw const ApiException(message: '提交结果未知');
-    }
-    return row;
   }
 
   @override
@@ -558,7 +527,7 @@ void main() {
     expect(tester.widget<ShadSwitch>(find.byType(ShadSwitch)).value, true);
   });
   testWidgets(
-    'connection tool grants are scoped to a device and can be revoked',
+    'connection displays the approved resource and revokes only that grant',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -573,42 +542,16 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('连接'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('目录'));
+      expect(find.text('目录 · 已连接'), findsOneWidget);
+      expect(find.text('整个连接'), findsOneWidget);
+      expect(find.byType(CheckboxListTile), findsNothing);
+      await tester.tap(find.text('撤销授权'));
       await tester.pumpAndSettle();
-
-      Finder toggle(String tool) => find.byWidgetPredicate(
-        (widget) =>
-            widget is CheckboxListTile &&
-            widget.title is Text &&
-            ((widget.title as Text).data?.contains(tool) ?? false),
-      );
-      CheckboxListTile control(String tool) =>
-          tester.widget<CheckboxListTile>(toggle(tool));
-
-      expect(control('search_books').value, false);
-      expect(control('update_inventory').onChanged, isNotNull);
-      expect(control('restricted_tool').onChanged, isNull);
-      expect(find.textContaining('其他设备'), findsOneWidget);
-
-      api.loseResponse = true;
-      await tester.tap(toggle('search_books'));
+      expect(api.revoked, isEmpty);
+      await tester.tap(find.text('撤销'));
       await tester.pumpAndSettle();
-      expect(control('search_books').value, false);
-      await tester.tap(toggle('search_books'));
-      await tester.pumpAndSettle();
-      expect(api.operations.length, 2);
-      expect(api.operations.toSet(), hasLength(1));
-      expect(control('search_books').value, true);
-
-      await tester.tap(toggle('search_books'));
-      await tester.pumpAndSettle();
-      expect(api.revoked, [api.operations.first]);
-      expect(control('search_books').value, false);
-
-      await tester.tap(toggle('search_books'));
-      await tester.pumpAndSettle();
-      expect(api.operations.last, isNot(api.operations.first));
-      expect(control('search_books').value, true);
+      expect(api.revoked, ['approved-scope']);
+      expect(find.text('整个连接'), findsNothing);
     },
   );
 }

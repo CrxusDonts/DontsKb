@@ -11,7 +11,6 @@ import lombok.Builder;
  * @param connectionId  所属 MCP 连接标识
  * @param sessionDigest 原始授权会话的不可逆摘要，不是会话凭据
  * @param fencing       持久化租约的隔离令牌，拒绝失租执行者写入
- * @param mode          执行或只读核实的工作模式编码
  */
 @Builder
 public record ExternalActionLease(
@@ -20,15 +19,4 @@ public record ExternalActionLease(
     String taskId,
     String connectionId,
     String sessionDigest,
-    long fencing,
-    String mode) {
-
-  /**
-   * 解析外部动作执行模式枚举。
-   *
-   * @return 外部动作执行模式枚举
-   */
-  public ExternalActionMode actionMode() {
-    return ExternalActionMode.fromCode(mode);
-  }
-}
+    long fencing) {}

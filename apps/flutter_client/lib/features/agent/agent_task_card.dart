@@ -13,6 +13,7 @@ import 'agent_task_execution.dart';
 import 'agent_task_proposal_summary.dart';
 import 'agent_ui_kit.dart';
 import 'agent_user_input_card.dart';
+import 'agent_mcp_access_card.dart';
 
 String? agentWorkflowTaskProgress(Map<String, dynamic> task) {
   if (!['queued', 'running'].contains(task['status'])) return null;
@@ -352,7 +353,16 @@ class AgentTaskCard extends StatelessWidget {
           ),
         ),
       for (final proposal in proposals)
-        if (proposal['kind'] == 'user_input')
+        if (proposal['kind'] == 'mcp_access')
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: AgentMcpAccessCard(
+              key: ValueKey(proposal['id']),
+              controller: controller,
+              proposal: proposal,
+            ),
+          )
+        else if (proposal['kind'] == 'user_input')
           Padding(
             padding: const EdgeInsets.only(top: 10),
             child: AgentUserInputCard(

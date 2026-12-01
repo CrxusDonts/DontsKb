@@ -16,6 +16,16 @@ public interface CapabilityMapper {
   String find(String ownerId, String taskId);
 
   @Select(
-      "SELECT s.connection_id,c.name AS connection_name,s.tool_name,s.catalog_hash,s.grant_id,g.resource_scope FROM agent_task_mcp_tools s JOIN agent_tasks t ON t.id=s.task_id JOIN agent_mcp_connections c ON c.id=s.connection_id JOIN agent_mcp_grants g ON g.id=s.grant_id WHERE t.id=#{taskId} AND t.owner_id=#{ownerId} AND t.session_digest=#{session} AND c.owner_id=#{ownerId} AND g.owner_id=#{ownerId} AND g.session_digest=#{session} AND c.revoked_at IS NULL AND g.revoked_at IS NULL AND g.expires_at>clock_timestamp()")
+      """
+      SELECT s.connection_id,c.name AS connection_name,s.tool_name,s.catalog_hash,s.grant_id,
+             g.resource AS resource_scope
+      FROM agent_task_mcp_business_access s
+      JOIN agent_tasks t ON t.id=s.task_id AND t.owner_id=s.owner_id AND t.goal_revision=s.goal_revision
+      JOIN agent_mcp_business_grants g ON g.id=s.grant_id AND g.owner_id=s.owner_id
+      JOIN agent_mcp_connections c ON c.id=s.connection_id AND c.owner_id=s.owner_id
+      WHERE s.task_id=#{taskId} AND s.owner_id=#{ownerId} AND t.session_digest=#{session}
+        AND g.revoked_at IS NULL AND c.revoked_at IS NULL AND s.catalog_hash=g.catalog_hash
+        AND c.tested_at IS NOT NULL AND c.error_code IS NULL
+      """)
   List<AdmissionMcpScope> frozenScopes(String ownerId, String taskId, String session);
 }

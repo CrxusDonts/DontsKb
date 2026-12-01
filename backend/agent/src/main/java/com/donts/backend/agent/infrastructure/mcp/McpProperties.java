@@ -30,6 +30,41 @@ public class McpProperties {
    */
   private String keyVersion = "v1";
 
+  /** OAuth registration and callback configuration. */
+  private OAuth oauth = new OAuth();
+
+  @Getter
+  @Setter
+  public static class OAuth {
+    /** Publicly registered callback URL. */
+    private String callbackUrl;
+
+    /** Registered clients, indexed by deployment name and matched by issuer. */
+    private Map<String, OAuthClient> clients = new LinkedHashMap<>();
+  }
+
+  @Getter
+  @Setter
+  public static class OAuthClient {
+    /** Exact authorization server issuer. */
+    private String issuer;
+
+    /** Exact MCP resource URL this OAuth client may authorize (required for custom servers). */
+    private String resource;
+
+    /** Token authentication: none, client_secret_basic, or client_secret_post. */
+    private String tokenAuthMethod;
+
+    /** Registered OAuth client ID. */
+    private String clientId;
+
+    /** Secret for a confidential registered client. */
+    private String clientSecret;
+
+    /** Scopes configured for this registration. */
+    private String scopes;
+  }
+
   @Getter
   @Setter
   public static class WriteTool {
@@ -37,11 +72,6 @@ public class McpProperties {
      * 远程写入的部署风险分类，缺省为content，不能自动授予执行权限。
      */
     private String risk = McpToolRisk.CONTENT.getCode();
-
-    /**
-     * 使用原operationId查询正式回执的只读工具名称。
-     */
-    private String receiptTool;
   }
 
   @Getter

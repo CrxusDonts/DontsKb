@@ -14,7 +14,8 @@ import org.junit.jupiter.api.Test;
 class McpSecurityTest {
   @Test
   void credentialDiagnosticsAreRedactedWithoutChangingJsonInput() {
-    McpCreateRequest request = new McpCreateRequest("operation", "连接", "profile", "secret-value");
+    McpCreateRequest request =
+        new McpCreateRequest("operation", "连接", "profile", "secret-value", null, "bearer");
     McpConnectionData connection =
         McpConnectionData.builder()
             .id("id")

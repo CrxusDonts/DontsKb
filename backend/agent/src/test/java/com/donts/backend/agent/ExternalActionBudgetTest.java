@@ -35,7 +35,6 @@ class ExternalActionBudgetTest {
             .connectionId("connection")
             .sessionDigest("session")
             .fencing(1)
-            .mode("write")
             .build();
     var row = new ProposalRow();
     row.setId("proposal");
@@ -57,7 +56,6 @@ class ExternalActionBudgetTest {
                 .connectionId("connection")
                 .sessionDigest("session")
                 .fencing(0)
-                .mode("write")
                 .build());
     when(mapper.claim("proposal")).thenReturn(1);
     when(mapper.rejectBeforeDispatch(eq(lease), anyString())).thenReturn(1);
@@ -77,13 +75,14 @@ class ExternalActionBudgetTest {
             mock(TaskFence.class),
             mock(McpConnectionStore.class),
             mock(McpGateway.class),
-            mock(ExecutionIdentity.class));
+            mock(ExecutionIdentity.class),
+            org.mockito.Mockito.mock(
+                com.donts.backend.agent.application.mcp.port.McpBusinessAccessStore.class));
 
     assertThat(store.claim()).isEmpty();
     verify(mapper).proposal("proposal", "rejected", null);
     verify(mapper, never()).proposal("proposal", "unknown", null);
     verify(taskMapper).forceTaskStatus("task", "blocked", null, "budget_exhausted_before_dispatch");
-    verify(mapper, never()).reserveVerification(any());
     verify(mapper, never()).refundWriteReservation(anyString(), anyLong());
   }
 }

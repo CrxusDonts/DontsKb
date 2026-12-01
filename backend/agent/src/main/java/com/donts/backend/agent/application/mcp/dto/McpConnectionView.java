@@ -18,6 +18,8 @@ import lombok.Builder;
  * @param testedAt             最近一次探测时刻，尚未探测时为 null
  * @param errorCode            最近探测失败的稳定错误码，无错误时为 null
  * @param revokedAt            撤销时刻，尚未撤销时为 null
+ * @param authMode none, bearer or oauth
+ * @param authorizationStatus authorization lifecycle status
  */
 @JsonInclude(Include.ALWAYS)
 @Builder
@@ -30,4 +32,6 @@ public record McpConnectionView(
     List<McpToolView> tools,
     Instant testedAt,
     String errorCode,
-    Instant revokedAt) {}
+    Instant revokedAt,
+    String authMode,
+    String authorizationStatus) {}

@@ -96,9 +96,25 @@ class UnifiedHarnessTest {
   final CaptureTools capture =
       new CaptureTools(mock(CaptureAgentApi.class), materials, approvals, Schedulers.immediate());
   final McpTools mcp =
-      new McpTools(connections, gateway, fence, materialStore, materials, Schedulers.immediate());
+      new McpTools(
+          connections,
+          gateway,
+          fence,
+          materialStore,
+          materials,
+          Schedulers.immediate(),
+          org.mockito.Mockito.mock(
+              com.donts.backend.agent.application.mcp.McpBusinessAccess.class));
   final McpActionTools action =
-      new McpActionTools(connections, gateway, fence, approvals, Schedulers.immediate());
+      new McpActionTools(
+          connections,
+          gateway,
+          fence,
+          approvals,
+          Schedulers.immediate(),
+          org.mockito.Mockito.mock(com.donts.backend.agent.application.mcp.McpBusinessAccess.class),
+          org.mockito.Mockito.mock(
+              com.donts.backend.agent.application.mcp.McpAccessRequests.class));
   final RunLease lease =
       RunLease.builder()
           .runId("run")
@@ -302,6 +318,7 @@ class UnifiedHarnessTest {
                 .toolkit(lease))) {
       source.getToolNames().forEach(name -> kit.registerAgentTool(source.getTool(name)));
     }
+    kit.removeTool(McpActionTools.REQUEST_ACCESS);
     return kit;
   }
 

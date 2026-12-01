@@ -12,14 +12,16 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
   @JsonSubTypes.Type(value = DocumentEditContent.class, name = "document_edit"),
   @JsonSubTypes.Type(value = CaptureNoteContent.class, name = "capture_note"),
   @JsonSubTypes.Type(value = McpActionProposalContent.class, name = "mcp_action"),
-  @JsonSubTypes.Type(value = UserInputProposalContent.class, name = "user_input")
+  @JsonSubTypes.Type(value = UserInputProposalContent.class, name = "user_input"),
+  @JsonSubTypes.Type(value = McpAccessProposalContent.class, name = "mcp_access")
 })
 public sealed interface ProposalContent
     permits DocumentCreateContent,
         DocumentEditContent,
         CaptureNoteContent,
         McpActionProposalContent,
-        UserInputProposalContent {
+        UserInputProposalContent,
+        McpAccessProposalContent {
   /**
    * 返回与当前内容变体严格绑定的提案业务类型枚举。
    *

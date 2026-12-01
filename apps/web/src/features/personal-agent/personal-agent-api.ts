@@ -127,25 +127,21 @@ export function createPersonalAgentApi(
         }),
       );
     },
-    async reconcile(id: string, operationId: string, digest: string) {
-      return backendData(
-        await client.POST('/api/v1/agent/proposals/{id}/reconcile', {
-          params: { path: { id } },
-          body: { operationId, digest },
-        }),
-      );
-    },
-    async profiles() {
-      return backendData(await client.GET('/api/v1/agent/connection-profiles'));
+    async connectionOptions() {
+      return backendData(await client.GET('/api/v1/agent/connection-options'));
     },
     async connections() {
       return backendData(await client.GET('/api/v1/agent/connections'));
     },
-    async createConnection(operationId: string, name: string, profile: string, credential?: string) {
+    async createConnection(body: BackendComponents['schemas']['AgentMcpCreate']) {
+      return backendData(await client.POST('/api/v1/agent/connections', { body }));
+    },
+    async startConnectionOAuth(id: string) {
+      return backendData(await client.POST('/api/v1/agent/connections/{id}/oauth/start', { params: { path: { id } } }));
+    },
+    async authorizeMcp(id: string, body: BackendComponents['schemas']['AgentMcpAccessDecision']) {
       return backendData(
-        await client.POST('/api/v1/agent/connections', {
-          body: { operationId, name, profile, ...(credential ? { credential } : {}) },
-        }),
+        await client.POST('/api/v1/agent/proposals/{id}/authorize-mcp', { params: { path: { id } }, body }),
       );
     },
     async probeConnection(id: string) {
@@ -156,14 +152,6 @@ export function createPersonalAgentApi(
     },
     async connectionGrants(id: string) {
       return backendData(await client.GET('/api/v1/agent/connections/{id}/grants', { params: { path: { id } } }));
-    },
-    async grantConnection(id: string, operationId: string, tool: string, seconds: number) {
-      return backendData(
-        await client.PUT('/api/v1/agent/connections/{id}/grants', {
-          params: { path: { id } },
-          body: { operationId, tool, seconds },
-        }),
-      );
     },
     async revokeConnectionGrant(id: string) {
       return backendData(await client.DELETE('/api/v1/agent/connection-grants/{id}', { params: { path: { id } } }));

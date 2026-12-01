@@ -28,6 +28,9 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 public class ApprovalResumption {
+  /** 决断结果中的稳定状态键。 */
+  private static final String STATUS = "status";
+
   /**
    * 读取审批状态；只处理当前目标修订对应的决定。
    */
@@ -109,7 +112,8 @@ public class ApprovalResumption {
               CaptureTools.CREATE,
               McpActionTools.PREPARE,
               DocumentTool.REQUEST.getCode(),
-              AgentToolNames.ASK_USER)
+              AgentToolNames.ASK_USER,
+              AgentToolNames.REQUEST_MCP_ACCESS)
           .contains(call.getName())) {
         throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
       }
@@ -118,14 +122,39 @@ public class ApprovalResumption {
         blocks.add(userInputResultBlock(lease, call, resolution));
         continue;
       }
+      if (AgentToolNames.REQUEST_MCP_ACCESS.equals(call.getName())) {
+        blocks.add(mcpAccessResultBlock(call, resolution));
+        continue;
+      }
       if (resolution == null || resolution.receipt() == null) {
         throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
       }
       String receiptJson =
-          JsonUtils.toJson(Map.of("status", resolution.status(), "receipt", resolution.receipt()));
+          JsonUtils.toJson(Map.of(STATUS, resolution.status(), "receipt", resolution.receipt()));
       blocks.add(ToolResultBlock.text(receiptJson).withIdAndName(call.getId(), call.getName()));
     }
     return blocks;
+  }
+
+  private ContentBlock mcpAccessResultBlock(ToolUseBlock call, ProposalResolution resolution) {
+    if (resolution == null) {
+      throw new BusinessException(ErrorCode.OPERATION_CONFLICT);
+    }
+    ProposalStatus status = ProposalStatus.fromCode(resolution.status());
+    if (status.isUnresolved()) {
+      throw new ApprovalRequiredException();
+    }
+    Map<String, Object> result;
+    if (status != ProposalStatus.APPLIED) {
+      result = Map.of(STATUS, status.getCode());
+    } else if (resolution.response() == null) {
+      result = Map.of(STATUS, "authorization_unavailable");
+    } else {
+      Object approvedScope = JsonUtils.fromJson(resolution.response(), Object.class);
+      result = Map.of(STATUS, status.getCode(), "scope", approvedScope);
+    }
+    return ToolResultBlock.text(JsonUtils.toJson(result))
+        .withIdAndName(call.getId(), call.getName());
   }
 
   private ContentBlock userInputResultBlock(

@@ -91,11 +91,11 @@ class AgentExternalActionAcceptanceIT {
                 .formatHex(
                     java.security.MessageDigest.getInstance("SHA-256")
                         .digest(token.getBytes(java.nio.charset.StandardCharsets.UTF_8))));
-    var c = connections.create(session, op(), "内容服务", "actions", "synthetic-mcp-only");
+    var c =
+        connections.create(session, op(), "内容服务", "actions", null, "bearer", "synthetic-mcp-only");
     connection = c.id();
     connections.probe(session, connection);
-    var grant = connections.grant(session, connection, op(), "publish_note", 3600);
-    assertThat(grant.resourceScope()).isEqualTo("proposal-only-connection");
+    McpBusinessFixtures.authorize(jdbc, owner, connection, "publish_note");
     String conversation = conversations.createConversation(owner, op()).id();
     tasks.enqueue(
         EnqueueTaskCommand.builder()
@@ -109,7 +109,7 @@ class AgentExternalActionAcceptanceIT {
         gateway.actionContent(
             connections.resolveAction(task, connection, "publish_note"),
             "publish_note",
-            Map.of("resourceId", "test-note", "baseRevision", 2, "text", "只供本次隔离测试"));
+            Map.of("text", "只供本次隔离测试"));
     proposal = external.prepare(task, "native-action", content);
     tasks.finish(task, null, "approval_required");
   }
@@ -180,7 +180,6 @@ class AgentExternalActionAcceptanceIT {
         conversations.snapshot(session.ownerId(), task.conversationId()).tasks().getFirst();
     assertThat(blocked.status()).isEqualTo("blocked");
     assertThat(blocked.blocker()).isEqualTo("budget_exhausted_before_dispatch");
-    external.reconcile(session, proposal.id(), op(), proposal.digest());
     assertThat(external.claim()).isEmpty();
     assertThat(
             jdbc.queryForObject(
@@ -214,11 +213,7 @@ class AgentExternalActionAcceptanceIT {
         proposal.id());
     var receipt =
         gateway.perform(
-            external.authorize(lease, true),
-            content(),
-            proposal.id(),
-            false,
-            () -> external.authorize(lease, true));
+            external.authorize(lease), content(), proposal.id(), () -> external.authorize(lease));
     external.finish(lease, receipt);
     long actual =
         jdbc.queryForObject(
@@ -282,11 +277,10 @@ class AgentExternalActionAcceptanceIT {
     var sent = new java.util.concurrent.atomic.AtomicInteger();
     var receipt =
         gateway.perform(
-            external.authorize(lease, true),
+            external.authorize(lease),
             content(),
             proposal.id(),
-            false,
-            () -> external.authorize(lease, true),
+            () -> external.authorize(lease),
             sent::incrementAndGet);
     assertThat(sent.get()).isEqualTo(1);
     external.finish(lease, receipt);
@@ -303,16 +297,12 @@ class AgentExternalActionAcceptanceIT {
   }
 
   @Test
-  void crashAfterExternalCommitOnlyLooksUpOriginalOperationAndNeverRedispatchesWrite() {
+  void crashAfterExternalCommitKeepsTheOperationUnknownAndNeverRedispatchesWrite() {
     external.approve(session, proposal.id(), op(), proposal.digest());
     var lease = external.claim().orElseThrow();
     var committed =
         gateway.perform(
-            external.authorize(lease, true),
-            content(),
-            proposal.id(),
-            false,
-            () -> external.authorize(lease, true));
+            external.authorize(lease), content(), proposal.id(), () -> external.authorize(lease));
     jdbc.update(
         "UPDATE agent_external_operations SET lease_until=clock_timestamp()-interval '1 second' WHERE proposal_id=?",
         proposal.id());
@@ -324,22 +314,7 @@ class AgentExternalActionAcceptanceIT {
     String steeringOperation = op();
     assertThatThrownBy(() -> tasks.steer(session, taskId, steeringOperation, 1, "换一个操作", List.of()))
         .isInstanceOf(BusinessException.class);
-    String check = op();
-    external.reconcile(session, proposal.id(), check, proposal.digest());
-    external.reconcile(session, proposal.id(), check, proposal.digest());
-    var lookup = external.claim().orElseThrow();
-    assertThat(lookup.mode()).isEqualTo("lookup");
-    var verified =
-        gateway.perform(
-            external.authorize(lookup, false),
-            content(),
-            proposal.id(),
-            true,
-            () -> external.authorize(lookup, false));
-    assertThat(verified).isEqualTo(committed);
-    external.finish(lookup, verified);
-    assertThat(proposals.inspect(session.ownerId(), proposal.id()).receipt().operationId())
-        .isEqualTo(proposal.id());
+    assertThat(proposals.inspect(session.ownerId(), proposal.id()).status()).isEqualTo("unknown");
     assertThat(external.claim()).isEmpty();
   }
 
@@ -348,7 +323,7 @@ class AgentExternalActionAcceptanceIT {
     external.approve(session, proposal.id(), op(), proposal.digest());
     var lease = external.claim().orElseThrow();
     tasks.cancel(session.ownerId(), task.taskId());
-    assertThatThrownBy(() -> external.authorize(lease, true)).isInstanceOf(BusinessException.class);
+    assertThatThrownBy(() -> external.authorize(lease)).isInstanceOf(BusinessException.class);
     external.unknown(lease);
     assertThat(
             conversations
@@ -372,8 +347,7 @@ class AgentExternalActionAcceptanceIT {
     var lease = external.claim().orElseThrow();
     var pending =
         whileHoldingConversation(
-            () -> external.authorize(lease, true),
-            () -> tasks.cancel(session.ownerId(), task.taskId()));
+            () -> external.authorize(lease), () -> tasks.cancel(session.ownerId(), task.taskId()));
     assertThatThrownBy(pending::join).hasRootCauseInstanceOf(BusinessException.class);
   }
 
@@ -383,11 +357,7 @@ class AgentExternalActionAcceptanceIT {
     var lease = external.claim().orElseThrow();
     var receipt =
         gateway.perform(
-            external.authorize(lease, true),
-            content(),
-            proposal.id(),
-            false,
-            () -> external.authorize(lease, true));
+            external.authorize(lease), content(), proposal.id(), () -> external.authorize(lease));
     var pending =
         whileHoldingConversation(
             () -> external.finish(lease, receipt),
@@ -409,7 +379,7 @@ class AgentExternalActionAcceptanceIT {
     var lease = external.claim().orElseThrow();
     var pending =
         whileHoldingConversation(
-            () -> external.authorize(lease, true),
+            () -> external.authorize(lease),
             () ->
                 jdbc.update(
                     "UPDATE agent_external_operations SET lease_until=clock_timestamp()-interval '1 second' WHERE proposal_id=?",
@@ -417,52 +387,6 @@ class AgentExternalActionAcceptanceIT {
     assertThatThrownBy(pending::join).hasRootCauseInstanceOf(BusinessException.class);
     external.rejectBeforeDispatch(lease, "lease_expired_before_dispatch");
     assertThat(proposals.inspect(session.ownerId(), proposal.id()).status()).isEqualTo("rejected");
-  }
-
-  @Test
-  void explicitVerificationHasBoundedNewBudgetWithoutResettingExhaustedExecutionUsage() {
-    jdbc.update("UPDATE agent_runs SET active_millis=3540000 WHERE id=?", task.runId());
-    external.approve(session, proposal.id(), op(), proposal.digest());
-    var lease = external.claim().orElseThrow();
-    var receipt =
-        gateway.perform(
-            external.authorize(lease, true),
-            content(),
-            proposal.id(),
-            false,
-            () -> external.authorize(lease, true));
-    external.unknown(lease);
-    external.reconcile(session, proposal.id(), op(), proposal.digest());
-    var lookup = external.claim();
-    assertThat(lookup).isPresent();
-    var verified =
-        gateway.perform(
-            external.authorize(lookup.orElseThrow(), false),
-            content(),
-            proposal.id(),
-            true,
-            () -> external.authorize(lookup.orElseThrow(), false));
-    external.finish(lookup.orElseThrow(), verified);
-    assertThat(verified).isEqualTo(receipt);
-    assertThat(
-            jdbc.queryForObject(
-                "SELECT active_millis FROM agent_runs WHERE id=?", Long.class, task.runId()))
-        .isEqualTo(3600000L);
-    assertThat(
-            conversations
-                .snapshot(session.ownerId(), task.conversationId())
-                .tasks()
-                .getFirst()
-                .activeMillis())
-        .isGreaterThan(3600000);
-    var continuation = tasks.claim().orElseThrow();
-    assertThatThrownBy(
-            () -> budgets.reserveModel(continuation, java.util.UUID.randomUUID().toString(), 1))
-        .isInstanceOf(BusinessException.class);
-    tasks.finish(continuation, null, "budget_exhausted");
-    var resumed = tasks.resume(session, task.taskId(), op(), task.goalRevision());
-    assertThat(resumed.authorization()).isEqualTo(2);
-    assertThat(resumed.activeMillis()).isGreaterThanOrEqualTo(3660000);
   }
 
   private CompletableFuture<Void> whileHoldingConversation(Runnable action, Runnable mutation) {

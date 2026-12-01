@@ -81,6 +81,9 @@ public final class AgentToolNames {
   /** 准备受控连接操作提案工具。 */
   public static final String PREPARE_CONNECTION_ACTION = "prepare_connection_action";
 
+  /** 申请任务所需外部连接业务范围。 */
+  public static final String REQUEST_MCP_ACCESS = "request_mcp_access";
+
   /** 查询文章原生能力工具。 */
   public static final String GET_DOCUMENT_CAPABILITIES = "get_document_capabilities";
 
@@ -147,7 +150,11 @@ public final class AgentToolNames {
 
   /** 需产品审批或授权边界确认的正式写入工具。 */
   public static final Set<String> WRITES =
-      Set.of(APPLY_DOCUMENT_CANDIDATE, CREATE_CAPTURE_NOTE, PREPARE_CONNECTION_ACTION);
+      Set.of(
+          APPLY_DOCUMENT_CANDIDATE,
+          CREATE_CAPTURE_NOTE,
+          PREPARE_CONNECTION_ACTION,
+          REQUEST_MCP_ACCESS);
 
   /** 通用任务的基础必需业务工具集合。 */
   public static final Set<String> CORE_NAMES =

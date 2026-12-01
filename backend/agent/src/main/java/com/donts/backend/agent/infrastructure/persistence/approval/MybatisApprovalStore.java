@@ -7,6 +7,8 @@ import com.donts.backend.agent.application.approval.dto.DocumentCreateContent;
 import com.donts.backend.agent.application.approval.dto.DocumentEditContent;
 import com.donts.backend.agent.application.approval.dto.EditProposalContent;
 import com.donts.backend.agent.application.approval.dto.LockedProposalContext;
+import com.donts.backend.agent.application.approval.dto.McpAccessDetail;
+import com.donts.backend.agent.application.approval.dto.McpAccessProposalContent;
 import com.donts.backend.agent.application.approval.dto.McpActionProposalContent;
 import com.donts.backend.agent.application.approval.dto.OperationReceipt;
 import com.donts.backend.agent.application.approval.dto.PrepareProposalCommand;
@@ -109,6 +111,7 @@ public class MybatisApprovalStore implements ApprovalStore {
       case CaptureNoteContent capture -> JsonUtils.toJson(capture.note());
       case McpActionProposalContent mcp -> JsonUtils.toCanonicalJson(mcp.action());
       case UserInputProposalContent userInput -> JsonUtils.toJson(userInput.prompt());
+      case McpAccessProposalContent access -> JsonUtils.toCanonicalJson(access.access());
     };
   }
 
@@ -121,6 +124,8 @@ public class MybatisApprovalStore implements ApprovalStore {
       case CAPTURE_NOTE -> new CaptureNoteContent(JsonUtils.fromJson(body, Note.class));
       case MCP_ACTION ->
           new McpActionProposalContent(JsonUtils.fromJson(body, McpActionContent.class));
+      case MCP_ACCESS ->
+          new McpAccessProposalContent(JsonUtils.fromJson(body, McpAccessDetail.class));
       case USER_INPUT ->
           new UserInputProposalContent(JsonUtils.fromJson(body, UserInputContent.class));
     };
@@ -185,7 +190,9 @@ public class MybatisApprovalStore implements ApprovalStore {
   private static void verifyMatchingPrevious(
       ProposalRow previous, ProposalKind kind, String targetId, String digest) {
     boolean targetMatches =
-        kind == ProposalKind.USER_INPUT || targetId.equals(previous.getTargetId());
+        kind == ProposalKind.USER_INPUT
+            || kind == ProposalKind.MCP_ACCESS
+            || targetId.equals(previous.getTargetId());
     if (ProposalKind.fromCode(previous.getKind()) != kind
         || !previous.getDigest().equals(digest)
         || !targetMatches) {
@@ -308,15 +315,21 @@ public class MybatisApprovalStore implements ApprovalStore {
       throw new BusinessException(ErrorCode.NOT_FOUND);
     }
     return mapper.list(lease.taskId()).stream()
-        .map(
-            row ->
-                new ProposalResolution(
-                    row.getCallId(),
-                    row.getGoalRevision(),
-                    row.getStatus(),
-                    row.view().receipt(),
-                    row.getResponse()))
+        .filter(row -> row.getGoalRevision() == lease.goalRevision())
+        .map(row -> resolution(lease, row))
         .toList();
+  }
+
+  private ProposalResolution resolution(RunLease lease, ProposalRow row) {
+    OperationReceipt receipt = row.view().receipt();
+    String response = row.getResponse();
+    if (receipt != null && ProposalKind.MCP_ACCESS.getCode().equals(row.getKind())) {
+      response =
+          mapper.mcpAccessResponse(
+              lease.ownerId(), lease.taskId(), lease.goalRevision(), receipt.targetId());
+    }
+    return new ProposalResolution(
+        row.getCallId(), row.getGoalRevision(), row.getStatus(), receipt, response);
   }
 
   @Override

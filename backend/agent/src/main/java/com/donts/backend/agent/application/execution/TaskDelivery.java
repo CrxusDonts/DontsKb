@@ -341,7 +341,8 @@ public class TaskDelivery {
             .filter(
                 p ->
                     p.goalRevision() == lease.goalRevision()
-                        && !ProposalKind.USER_INPUT.getCode().equals(p.kind()))
+                        && !ProposalKind.USER_INPUT.getCode().equals(p.kind())
+                        && !ProposalKind.MCP_ACCESS.getCode().equals(p.kind()))
             .toList();
     List<WorkspaceOutputView> outputs =
         workspaceOutputs.list(lease.ownerId(), lease.taskId(), lease.goalRevision());
@@ -559,7 +560,7 @@ public class TaskDelivery {
                   .label(label)
                   .required(true)
                   .build();
-          case USER_INPUT -> null;
+          case USER_INPUT, MCP_ACCESS -> null;
         };
     if (dynamic != null) {
       requirements.add(dynamic);

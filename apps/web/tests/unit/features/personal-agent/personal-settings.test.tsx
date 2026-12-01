@@ -1,5 +1,5 @@
 import { BackendApiError } from '@dontskb/api-client';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { PersonalAgentApi } from '../../../../src/features/personal-agent/personal-agent-api';
 import { CapturePermissions } from '../../../../src/features/personal-agent/settings/capture-permissions';
@@ -82,28 +82,35 @@ it('keeps an unknown memory decision immutable across remount and retries the or
   await waitFor(() => expect(api.correctMemory).toHaveBeenCalledTimes(2));
   expect(vi.mocked(api.correctMemory).mock.calls[1]).toEqual(call);
 });
-it('never puts a connection credential into durable draft storage while retaining its original creation id', async () => {
+const github = { profile: 'github', oauthAvailable: false };
+const githubConnection = {
+  id: 'c',
+  name: 'GitHub',
+  profile: 'github',
+  endpoint: 'https://api.githubcopilot.com/mcp/',
+  authMode: 'bearer',
+  authorizationStatus: 'authorized',
+  testedAt: '2026-12-01T00:00:00Z',
+  tools: [],
+};
+
+it('reuses the GitHub connection operation on retry without persisting the token', async () => {
   const api = {
-    profiles: vi.fn().mockResolvedValue(['contract']),
+    connectionOptions: vi.fn().mockResolvedValue([github]),
     connections: vi.fn().mockResolvedValue([]),
-    connectionGrants: vi.fn().mockResolvedValue([]),
     createConnection: vi.fn().mockRejectedValue(new TypeError('offline')),
   } as unknown as PersonalAgentApi;
-  render(<ConnectionSettingsPanel api={api} scope="owner-origin" />);
-  fireEvent.click(await screen.findByRole('button', { name: '新建连接' }));
-  await screen.findByRole('textbox', { name: '连接名称' });
-  fireEvent.change(screen.getByRole('textbox', { name: '连接名称' }), { target: { value: '连接' } });
-  fireEvent.click(screen.getByRole('combobox', { name: '部署连接' }));
-  fireEvent.click(await screen.findByRole('option', { name: 'contract' }));
-  fireEvent.change(screen.getByLabelText('连接凭据'), { target: { value: 'private-connection-secret' } });
-  fireEvent.click(screen.getByRole('button', { name: '创建连接' }));
-  await waitFor(() => expect(api.createConnection).toHaveBeenCalledTimes(1));
-  expect(Object.values(localStorage).join('')).not.toContain('private-connection-secret');
-  fireEvent.click(screen.getByRole('button', { name: '按原操作核实连接' }));
+  render(<ConnectionSettingsPanel api={api} scope="scope" />);
+  fireEvent.click(await screen.findByRole('button', { name: '添加连接' }));
+  fireEvent.change(screen.getByLabelText('GitHub 访问令牌'), { target: { value: 'only-for-test' } });
+  const connect = screen.getByRole('button', { name: '连接 GitHub' });
+  fireEvent.click(connect);
+  await screen.findByRole('alert');
+  fireEvent.click(connect);
   await waitFor(() => expect(api.createConnection).toHaveBeenCalledTimes(2));
-  expect(vi.mocked(api.createConnection).mock.calls[1]).toEqual(vi.mocked(api.createConnection).mock.calls[0]);
+  expect(vi.mocked(api.createConnection).mock.calls[0]).toEqual(vi.mocked(api.createConnection).mock.calls[1]);
+  expect(JSON.stringify([sessionStorage, localStorage])).not.toContain('only-for-test');
 });
-
 it('releases a definitively rejected capture authorization id so a new device can authorize again', async () => {
   const api = {
     captureGrants: vi.fn().mockResolvedValue([]),
@@ -154,123 +161,37 @@ it('toggles long-term memory with the current revision and expands correction un
   await waitFor(() => expect(api.correctMemory).toHaveBeenCalledWith('memory', 3, '偏好简体中文', expect.any(String)));
 });
 
-it('expands tool permissions and preserves an unknown grant operation for retry', async () => {
-  const connection = {
-    id: 'connection',
-    name: '测试连接',
-    endpoint: 'https://example.invalid/mcp',
-    credentialConfigured: false,
-    testedAt: null,
-    revokedAt: null,
-    errorCode: null,
-    tools: [{ name: 'lookup', description: '查询', risk: 'read', inputSchema: {} }],
-  };
+it('revokes only the selected account resource grant', async () => {
   const api = {
-    profiles: vi.fn().mockResolvedValue([]),
-    connections: vi.fn().mockResolvedValue([connection]),
-    connectionGrants: vi.fn().mockResolvedValue([]),
-    grantConnection: vi.fn().mockRejectedValue(new TypeError('offline')),
+    connectionOptions: vi.fn().mockResolvedValue([github]),
+    connections: vi.fn().mockResolvedValue([githubConnection]),
+    connectionGrants: vi.fn().mockResolvedValue([{ id: 'g', connectionId: 'c', resource: 'owner/repo' }]),
+    revokeConnectionGrant: vi.fn().mockResolvedValue({}),
   } as unknown as PersonalAgentApi;
   render(<ConnectionSettingsPanel api={api} scope="scope" />);
-  const details = await screen.findByRole('button', { name: '测试连接 工具授权' });
-  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-  fireEvent.click(details);
-  const checkbox = screen.getByRole('checkbox', { name: '授权此设备查询 lookup' });
-  fireEvent.click(checkbox);
-  await waitFor(() => expect(api.grantConnection).toHaveBeenCalledTimes(1));
-  await waitFor(() => expect(checkbox).toBeEnabled());
-  fireEvent.click(checkbox);
-  await waitFor(() => expect(api.grantConnection).toHaveBeenCalledTimes(2));
-  expect(vi.mocked(api.grantConnection).mock.calls[1]).toEqual(vi.mocked(api.grantConnection).mock.calls[0]);
+  fireEvent.click(await screen.findByRole('button', { name: '管理' }));
+  expect(screen.getByText('owner/repo')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '撤销范围' }));
+  await waitFor(() => expect(api.revokeConnectionGrant).toHaveBeenCalledWith('g'));
 });
-
-it('does not create a connection on an IME Enter', async () => {
+it('validates the custom endpoint before sending credentials and waits for a user click', async () => {
   const api = {
-    profiles: vi.fn().mockResolvedValue(['contract']),
+    connectionOptions: vi.fn().mockResolvedValue([{ profile: 'custom', oauthAvailable: false }]),
     connections: vi.fn().mockResolvedValue([]),
     createConnection: vi.fn(),
   } as unknown as PersonalAgentApi;
   render(<ConnectionSettingsPanel api={api} scope="scope" />);
-  fireEvent.click(await screen.findByRole('button', { name: '新建连接' }));
-  const input = screen.getByRole('textbox', { name: '连接名称' });
-  fireEvent.change(input, { target: { value: '测试连接' } });
-  fireEvent.click(screen.getByRole('combobox', { name: '部署连接' }));
-  fireEvent.click(await screen.findByRole('option', { name: 'contract' }));
-  fireEvent.compositionStart(input);
-  fireEvent.keyDown(input, { key: 'Enter', keyCode: 229, isComposing: true });
-  fireEvent.compositionEnd(input);
+  fireEvent.click(await screen.findByRole('button', { name: '添加连接' }));
+  const name = screen.getByLabelText('连接名称');
+  fireEvent.change(name, { target: { value: '目录' } });
+  fireEvent.compositionStart(name);
+  fireEvent.keyDown(name, { key: 'Enter', keyCode: 229, isComposing: true });
+  fireEvent.compositionEnd(name);
+  fireEvent.change(screen.getByLabelText('MCP 服务地址'), { target: { value: 'https://example.org/?token=private' } });
+  fireEvent.click(screen.getByRole('button', { name: '连接服务' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('HTTPS');
   expect(api.createConnection).not.toHaveBeenCalled();
-  expect(
-    within(screen.getByRole('group', { name: '服务连接' })).getByRole('button', { name: '创建连接' }),
-  ).toBeEnabled();
 });
-
-it('revokes an active current-device tool grant when its checkbox is cleared', async () => {
-  const api = {
-    profiles: vi.fn().mockResolvedValue([]),
-    connections: vi.fn().mockResolvedValue([
-      {
-        id: 'c',
-        name: '连接',
-        endpoint: 'https://example.invalid',
-        tools: [{ name: 'lookup', risk: 'read', description: '', inputSchema: {} }],
-      },
-    ]),
-    connectionGrants: vi.fn().mockResolvedValue([
-      {
-        id: 'grant',
-        connectionId: 'c',
-        toolName: 'lookup',
-        currentDevice: true,
-        revokedAt: null,
-        expiresAt: '2099-01-01T00:00:00Z',
-      },
-    ]),
-    revokeConnectionGrant: vi.fn().mockResolvedValue({}),
-  } as unknown as PersonalAgentApi;
-  render(<ConnectionSettingsPanel api={api} scope="scope" />);
-  fireEvent.click(await screen.findByRole('button', { name: '连接 工具授权' }));
-  const checkbox = screen.getByRole('checkbox', { name: '授权此设备查询 lookup' });
-  expect(checkbox).toBeChecked();
-  fireEvent.click(checkbox);
-  await waitFor(() => expect(api.revokeConnectionGrant).toHaveBeenCalledWith('grant'));
-});
-
-it('retains a pending connection on remount and reconciles before resending credentials', async () => {
-  const api = {
-    profiles: vi.fn().mockResolvedValue(['contract']),
-    connections: vi.fn().mockResolvedValue([]),
-    connectionGrants: vi.fn().mockResolvedValue([]),
-    createConnection: vi.fn().mockRejectedValue(new TypeError('offline')),
-  } as unknown as PersonalAgentApi;
-  const props = { api, scope: 'scope' };
-  const first = render(<ConnectionSettingsPanel {...props} />);
-  fireEvent.click(await screen.findByRole('button', { name: '新建连接' }));
-  fireEvent.change(screen.getByRole('textbox', { name: '连接名称' }), { target: { value: '连接' } });
-  fireEvent.click(screen.getByRole('combobox', { name: '部署连接' }));
-  fireEvent.click(await screen.findByRole('option', { name: 'contract' }));
-  fireEvent.change(screen.getByLabelText('连接凭据'), { target: { value: 'test-only-secret' } });
-  fireEvent.click(screen.getByRole('button', { name: '创建连接' }));
-  await screen.findByRole('alert');
-  const operation = vi.mocked(api.createConnection).mock.calls[0]![0];
-  first.unmount();
-  const second = render(<ConnectionSettingsPanel {...props} />);
-  await waitFor(() => expect(screen.getByRole('button', { name: '按原操作核实连接' })).toBeEnabled());
-  expect(screen.getByLabelText('连接凭据')).toHaveValue('');
-  fireEvent.click(screen.getByRole('button', { name: '按原操作核实连接' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('需要重新输入原连接凭据');
-  expect(api.createConnection).toHaveBeenCalledTimes(1);
-  second.unmount();
-  vi.mocked(api.connections).mockResolvedValue([{ id: operation, tools: [] }] as unknown as Awaited<
-    ReturnType<PersonalAgentApi['connections']>
-  >);
-  render(<ConnectionSettingsPanel {...props} />);
-  await waitFor(() => expect(screen.getByRole('button', { name: '按原操作核实连接' })).toBeEnabled());
-  fireEvent.click(screen.getByRole('button', { name: '按原操作核实连接' }));
-  await waitFor(() => expect(screen.queryByRole('button', { name: '按原操作核实连接' })).not.toBeInTheDocument());
-  expect(api.createConnection).toHaveBeenCalledTimes(1);
-});
-
 it('keeps a memory correction inside its own row and cancels without writing', async () => {
   const api = {
     memories: vi

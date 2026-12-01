@@ -71,6 +71,7 @@ class AgentToolPolicyTest {
     expected.add("discard_document_candidate");
     expected.add("discard_document_artifact");
     expected.add("ask_user");
+    expected.add("request_mcp_access");
     expected.addAll(Set.of("memory_save", "memory_correct", "memory_forget", "recall_episodes"));
     expected.addAll(
         List.of(
@@ -217,10 +218,14 @@ class AgentToolPolicyTest {
     v2.add("discard_document_candidate");
     v2.add("discard_document_artifact");
     v2.add("ask_user");
+    v2.add("request_mcp_access");
     v2.addAll(Set.of("memory_save", "memory_correct", "memory_forget", "recall_episodes"));
     assertThat(AgentToolCatalog.ALL_NAMES).containsExactlyInAnyOrderElementsOf(v2);
     assertThat(AgentToolCatalog.WRITES)
         .containsExactlyInAnyOrder(
-            "apply_document_candidate", "create_capture_note", "prepare_connection_action");
+            "apply_document_candidate",
+            "create_capture_note",
+            "prepare_connection_action",
+            "request_mcp_access");
   }
 }

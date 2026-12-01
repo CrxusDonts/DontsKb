@@ -10,6 +10,7 @@ import com.donts.backend.agent.application.task.dto.DocumentWorkflowInput;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowSource;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowView;
 import com.donts.backend.agent.application.task.dto.RunLease;
+import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.domain.task.model.CaptureRef;
 import com.donts.backend.agent.domain.task.model.DocumentRef;
 import com.donts.backend.agent.domain.task.model.MaterialRef;
@@ -85,6 +86,9 @@ public class KnowledgeMaterials {
    * 可选的幂等附件上传入口，用于卸载超过内联预算的正文。
    */
   private final ObjectProvider<AssetUploadApi> uploads;
+
+  /** 在提交外部材料身份时复核当前任务和外部读取权限。 */
+  private final TaskFence fence;
 
   public MaterialContent freeze(String owner, String documentId) {
     // 1. 按来源通过公开 API 校验归属并读取快照；收集条目保留用户备注。
@@ -411,9 +415,21 @@ public class KnowledgeMaterials {
 
   public MaterialContent external(
       RunLease lease, String id, String source, String title, String body, MaterialCard card) {
+    return external(lease, id, source, title, body, card, null);
+  }
+
+  /** 在写入材料与会话事件的同一事务中复核外部读取权限。 */
+  public MaterialContent external(
+      RunLease lease,
+      String id,
+      String source,
+      String title,
+      String body,
+      MaterialCard card,
+      Runnable beforeCommit) {
     ResearchPolicy.materialBytes(body);
     MaterialCard resolved = card != null ? card : MaterialCards.text(null, body);
-    return saveExternal(lease, id, source, title, body, resolved);
+    return saveExternal(lease, id, source, title, body, resolved, beforeCommit);
   }
 
   /** 只供受控网页提取使用，普通知识与连接材料仍为64KiB。 */
@@ -432,11 +448,17 @@ public class KnowledgeMaterials {
     ResearchPolicy.webMaterialBytes(body);
     MaterialCard resolved =
         card != null ? card : MaterialCards.webPage(null, body, null, List.of());
-    return saveExternal(lease, id, source, title, body, resolved);
+    return saveExternal(lease, id, source, title, body, resolved, null);
   }
 
   private MaterialContent saveExternal(
-      RunLease lease, String id, String source, String title, String body, MaterialCard card) {
+      RunLease lease,
+      String id,
+      String source,
+      String title,
+      String body,
+      MaterialCard card,
+      Runnable beforeCommit) {
     // 1. 先保存不可变材料身份，存储端统一检查全任务累计预算。
     try {
       byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
@@ -458,7 +480,15 @@ public class KnowledgeMaterials {
               .card(card)
               .build();
       MaterialContent candidate = new MaterialContent(metadata, body, null);
-      MaterialContent saved = tasks.saveMaterial(lease, candidate);
+      MaterialContent saved =
+          beforeCommit == null
+              ? tasks.saveMaterial(lease, candidate)
+              : fence.fenced(
+                  lease,
+                  () -> {
+                    beforeCommit.run();
+                    return tasks.saveMaterial(lease, candidate);
+                  });
       // 2. 大正文使用该材料身份稳定上传；租约关联成功后才记录读取证据。
       if (bytes.length > 16384) {
         AssetUploadApi api = uploads.getIfAvailable();

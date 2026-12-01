@@ -34,7 +34,12 @@ public final class AgentToolCatalog {
 
   /** 需产品审批或收集授权边界确认的正式写入工具。 */
   public static final Set<String> WRITES =
-      codes(EnumSet.of(APPLY_DOCUMENT_CANDIDATE, CREATE_CAPTURE, PREPARE_CONNECTION_ACTION));
+      codes(
+          EnumSet.of(
+              APPLY_DOCUMENT_CANDIDATE,
+              CREATE_CAPTURE,
+              PREPARE_CONNECTION_ACTION,
+              REQUEST_MCP_ACCESS));
 
   /** 通用任务必需核心能力，使用工具枚举身份而非零散白名单。 */
   private static final Set<AgentTool> CORE =
@@ -84,6 +89,7 @@ public final class AgentToolCatalog {
               DISCARD_DOCUMENT_ARTIFACT,
               LOAD_SKILL,
               ASK_USER,
+              REQUEST_MCP_ACCESS,
               MEMORY_SAVE,
               MEMORY_CORRECT,
               MEMORY_FORGET,

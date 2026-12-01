@@ -99,6 +99,9 @@ public enum AgentTool {
    * 准备外部操作提案。
    */
   PREPARE_CONNECTION_ACTION(McpActionTools.PREPARE, "准备连接操作提案"),
+
+  /** 按需申请当前任务的连接业务授权。 */
+  REQUEST_MCP_ACCESS(AgentToolNames.REQUEST_MCP_ACCESS, "申请连接业务授权"),
   /**
    * 查询当前文章内容规则。
    */

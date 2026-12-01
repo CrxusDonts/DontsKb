@@ -18,6 +18,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Flow;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLParameters;
 import lombok.AccessLevel;
@@ -43,6 +44,9 @@ public final class BoundedMcpHttpClient extends HttpClient {
    */
   private final boolean local;
 
+  /** Reports only numeric upstream status, without response body or headers. */
+  private final IntConsumer status;
+
   public static HttpClient.Builder builder(URI endpoint, boolean local) {
     return builder(endpoint, local, () -> {}, body -> {});
   }
@@ -63,11 +67,25 @@ public final class BoundedMcpHttpClient extends HttpClient {
       Consumer<byte[]> dispatch,
       OutboundProxyConfig proxy,
       boolean allowProxyLoopback) {
-    return new Builder(endpoint, local, authorize, dispatch, proxy, allowProxyLoopback);
+    return builder(endpoint, local, authorize, dispatch, proxy, allowProxyLoopback, code -> {});
   }
 
-  private static <T> HttpResponse.BodyHandler<T> bounded(HttpResponse.BodyHandler<T> target) {
-    return info -> new LimitedSubscriber<>(target.apply(info));
+  public static HttpClient.Builder builder(
+      URI endpoint,
+      boolean local,
+      Runnable authorize,
+      Consumer<byte[]> dispatch,
+      OutboundProxyConfig proxy,
+      boolean allowProxyLoopback,
+      IntConsumer status) {
+    return new Builder(endpoint, local, authorize, dispatch, proxy, allowProxyLoopback, status);
+  }
+
+  private <T> HttpResponse.BodyHandler<T> bounded(HttpResponse.BodyHandler<T> target) {
+    return info -> {
+      status.accept(info.statusCode());
+      return new LimitedSubscriber<>(target.apply(info));
+    };
   }
 
   public static void release(HttpClient.Builder builder) {
@@ -287,6 +305,9 @@ public final class BoundedMcpHttpClient extends HttpClient {
      */
     private HttpClient built;
 
+    /** Caller-provided numeric response status observer. */
+    private final IntConsumer status;
+
     @Override
     public HttpClient.Builder cookieHandler(CookieHandler value) {
       delegate.cookieHandler(value);
@@ -360,7 +381,8 @@ public final class BoundedMcpHttpClient extends HttpClient {
               new PinnedMcpHttpClient(
                   endpoint, local, authorize, dispatch, proxy, allowProxyLoopback),
               endpoint,
-              local);
+              local,
+              status);
       return built;
     }
   }

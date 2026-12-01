@@ -56,7 +56,9 @@ export const TaskRow = memo(function TaskRow({
   onOpenWorkspaceFiles?: ((taskId: string) => void) | undefined;
   onOpenWorkspaceFile?: ((taskId: string, filePath: string) => void) | undefined;
   onOpenWorkRef?: ((ref: WorkRef) => void) | undefined;
-  onModifyOutput?: ((taskId: string, output: BackendComponents['schemas']['AgentWorkspaceOutput'], rework?: boolean) => void) | undefined;
+  onModifyOutput?:
+    | ((taskId: string, output: BackendComponents['schemas']['AgentWorkspaceOutput'], rework?: boolean) => void)
+    | undefined;
   activeWorkspaceOutputId?: string | null | undefined;
   onInsertToDocument?: ((markdown: string, mode: AgentInsertMode) => void | Promise<void>) | undefined;
   onCreatePageFromAnswer?: ((markdown: string) => void | Promise<void>) | undefined;
@@ -433,14 +435,15 @@ export const TaskRow = memo(function TaskRow({
                   <p className="text-kb-fg-faint">这次没有读取页面或收集卡片。</p>
                 )}
               </section>
-              {task.proposals.some(p => p.receipt && p.kind !== 'user_input') && (
+              {task.proposals.some(p => p.receipt && p.kind !== 'user_input' && p.kind !== 'mcp_access') && (
                 <section>
                   <h3>写入回执</h3>
                   {task.proposals
-                    .filter(p => p.receipt && p.kind !== 'user_input')
+                    .filter(p => p.receipt && p.kind !== 'user_input' && p.kind !== 'mcp_access')
                     .map(p => (
                       <p key={p.id} className="break-all text-xs text-kb-fg-muted">
-                        操作 {p.receipt?.operationId} · 结果修订 {p.receipt?.revision}
+                        操作 {p.receipt?.operationId} ·{' '}
+                        {p.kind === 'mcp_action' ? '服务已返回成功回执' : `结果修订 ${p.receipt?.revision}`}
                       </p>
                     ))}
                 </section>

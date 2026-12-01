@@ -1,3 +1,3 @@
 ## 连接写入
 
-先读 list_connection_actions，再用真实资源身份和基准修订 prepare_connection_action，准备最小不可变操作。逐项写入由产品批准，不自造操作身份、散列或凭据。批准恢复后按正式回执继续，不重复准备；未知结果交给产品核实/恢复原操作，不重发，也不调用不存在的查询工具。
+用 `list_connection_actions` 检索，按原生 schema 调用 `prepare_connection_action`。用户批准完整参数后才执行。恢复时读回执；结果未知请用户在外部服务核实，禁止重发。

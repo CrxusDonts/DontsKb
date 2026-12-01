@@ -24,6 +24,8 @@ class MigrationBaselineContractTest {
             "V9__agent_workspace_output_versions.sql",
             "V10__retire_agent_conversation_turn.sql",
             "V11__agent_preference_evidence.sql",
-            "V12__agent_episode_recall.sql");
+            "V12__agent_episode_recall.sql",
+            "V13__agent_mcp_remote_connections.sql",
+            "V14__mcp_business_access.sql");
   }
 }

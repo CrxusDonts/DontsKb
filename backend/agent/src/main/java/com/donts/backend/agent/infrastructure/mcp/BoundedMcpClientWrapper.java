@@ -30,12 +30,12 @@ final class BoundedMcpClientWrapper extends McpAsyncClientWrapper {
   /**
    * 未经筛选的远端目录工具总数上限。
    */
-  private static final int MAX_TOOLS = 20;
+  private static final int MAX_TOOLS = 256;
 
   /**
    * 所有目录页序列化后的累计字节预算，包含cursor和远端元数据。
    */
-  private static final int MAX_DIRECTORY_BYTES = 65536;
+  private static final int MAX_DIRECTORY_BYTES = 1048576;
 
   /**
    * 整次显式发现的期限，不能随翻页重置。
@@ -151,6 +151,9 @@ final class BoundedMcpClientWrapper extends McpAsyncClientWrapper {
      */
     private int bytes;
 
+    /** Tool identifiers must be unique across all pages. */
+    private final Set<String> names = new HashSet<>();
+
     private void accept(ListToolsResult result) {
       if (result.tools() == null) {
         throw new BusinessException(ErrorCode.DEPENDENCY_UNAVAILABLE);
@@ -163,6 +166,8 @@ final class BoundedMcpClientWrapper extends McpAsyncClientWrapper {
       for (Tool tool : result.tools()) {
         if (tool == null
             || tool.name() == null
+            || tool.name().isBlank()
+            || !names.add(tool.name())
             || tool.name().length() > 200
             || tool.description() != null && tool.description().length() > 2000) {
           throw new BusinessException(ErrorCode.PAYLOAD_TOO_LARGE);

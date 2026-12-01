@@ -1,13 +1,19 @@
 package com.donts.backend.agent.interfaces.http.mcp;
 
+import com.donts.backend.agent.application.mcp.McpBusinessAccess;
+import com.donts.backend.agent.application.mcp.dto.McpBusinessGrantView;
+import com.donts.backend.agent.application.mcp.dto.McpConnectionOptions;
 import com.donts.backend.agent.application.mcp.dto.McpConnectionView;
-import com.donts.backend.agent.application.mcp.dto.McpGrantView;
+import com.donts.backend.agent.application.mcp.dto.McpOAuthStart;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
+import com.donts.backend.agent.application.mcp.port.McpOAuth;
 import com.donts.backend.agent.interfaces.http.mcp.dto.McpCreateRequest;
-import com.donts.backend.agent.interfaces.http.mcp.dto.McpGrantRequest;
 import com.donts.backend.common.dto.ApiResponse;
+import com.donts.backend.common.error.BusinessException;
 import com.donts.backend.identity.api.ExecutionIdentity;
 import com.donts.backend.identity.api.ExecutionIdentity.SessionReference;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import lombok.RequiredArgsConstructor;
@@ -34,11 +40,16 @@ public class McpConnectionController {
    */
   private final Scheduler agentBlockingScheduler;
 
-  @GetMapping("/connection-profiles")
-  public ApiResponse<List<String>> profiles() {
+  /** Explicit resource grants, scoped by account. */
+  private final McpBusinessAccess businessAccess;
+
+  /** OAuth authorization code flow. */
+  private final McpOAuth oauth;
+
+  @GetMapping("/connection-options")
+  public ApiResponse<List<McpConnectionOptions>> options() {
     identity.capture();
-    List<String> profiles = connections.profiles();
-    return ApiResponse.success(profiles);
+    return ApiResponse.success(connections.options());
   }
 
   @GetMapping("/connections")
@@ -57,6 +68,8 @@ public class McpConnectionController {
             request.operationId(),
             request.name(),
             request.profile(),
+            request.endpoint(),
+            request.authMode(),
             request.credential());
     return ApiResponse.success(connection);
   }
@@ -81,26 +94,50 @@ public class McpConnectionController {
     return ApiResponse.success(null);
   }
 
-  @GetMapping("/connections/{id}/grants")
-  public ApiResponse<List<McpGrantView>> grants(@PathVariable String id) {
+  @PostMapping("/connections/{id}/oauth/start")
+  public CompletableFuture<ApiResponse<McpOAuthStart>> oauthStart(@PathVariable String id) {
     SessionReference session = identity.capture();
-    List<McpGrantView> connectionGrants = connections.grants(session, id);
-    return ApiResponse.success(connectionGrants);
+    return Mono.fromCallable(() -> ApiResponse.success(oauth.start(session, id)))
+        .subscribeOn(agentBlockingScheduler)
+        .toFuture();
   }
 
-  @PutMapping("/connections/{id}/grants")
-  public ApiResponse<McpGrantView> grant(
-      @PathVariable String id, @RequestBody McpGrantRequest request) {
-    SessionReference session = identity.capture();
-    McpGrantView grant =
-        connections.grant(session, id, request.operationId(), request.tool(), request.seconds());
-    return ApiResponse.success(grant);
+  @GetMapping("/mcp/oauth/callback")
+  public void oauthCallback(
+      @RequestParam(required = false) String state,
+      @RequestParam(required = false) String code,
+      @RequestParam(required = false) String iss,
+      @RequestParam(required = false) String error,
+      HttpServletResponse response)
+      throws IOException {
+    response.setHeader("Cache-Control", "no-store");
+    response.setHeader("Referrer-Policy", "no-referrer");
+    response.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
+    response.setContentType("text/html;charset=UTF-8");
+    String message;
+    try {
+      oauth.callback(state, code, iss, error);
+      message = "授权完成。可以关闭此窗口并返回应用。";
+    } catch (BusinessException failure) {
+      message = "授权未完成。可以关闭此窗口并返回应用后重试。";
+      response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+    }
+    response
+        .getWriter()
+        .write(
+            "<!doctype html><html lang=zh><meta charset=utf-8><title>连接授权</title><p>"
+                + message
+                + "</p></html>");
+  }
+
+  @GetMapping("/connections/{id}/grants")
+  public ApiResponse<List<McpBusinessGrantView>> grants(@PathVariable String id) {
+    return ApiResponse.success(businessAccess.grants(identity.capture(), id));
   }
 
   @DeleteMapping("/connection-grants/{id}")
   public ApiResponse<Void> revokeGrant(@PathVariable String id) {
-    SessionReference session = identity.capture();
-    connections.revokeGrant(session, id);
+    businessAccess.revoke(identity.capture(), id);
     return ApiResponse.success(null);
   }
 }

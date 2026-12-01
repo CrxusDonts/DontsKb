@@ -1,6 +1,7 @@
 package com.donts.backend.agent;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
@@ -28,6 +29,34 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 
 class MaterialCardsTest {
+  @Test
+  void externalResultIsDiscardedWhenAuthorizationIsLostBeforeMaterialCommit() {
+    var store = mock(TaskMaterialStore.class);
+    var fence = mock(com.donts.backend.agent.application.task.port.TaskFence.class);
+    var lease =
+        com.donts.backend.agent.application.task.dto.RunLease.builder()
+            .runId("run")
+            .taskId("task")
+            .ownerId("owner")
+            .goalRevision(1)
+            .build();
+    org.mockito.Mockito.when(fence.fenced(org.mockito.Mockito.eq(lease), org.mockito.Mockito.any()))
+        .thenAnswer(inv -> ((java.util.function.Supplier<?>) inv.getArgument(1)).get());
+    var materials = new KnowledgeMaterials(null, null, null, store, null, fence);
+    Runnable revoked =
+        () -> {
+          throw new com.donts.backend.common.error.BusinessException(
+              com.donts.backend.common.error.ErrorCode.OPERATION_CONFLICT);
+        };
+
+    assertThatThrownBy(
+            () ->
+                materials.external(
+                    lease, "source", "mcp:connection/tool", "result", "fixture", null, revoked))
+        .isInstanceOf(com.donts.backend.common.error.BusinessException.class);
+    org.mockito.Mockito.verifyNoInteractions(store);
+  }
+
   @Test
   void cardKindRoundTripsThroughStableProtocolCodes() {
     for (MaterialCardKind kind : MaterialCardKind.values()) {
@@ -160,7 +189,8 @@ class MaterialCardsTest {
             captures,
             new MaterialContentReader(assets),
             mock(TaskMaterialStore.class),
-            uploads);
+            uploads,
+            null);
 
     MaterialContent frozen = materials.freeze("owner-1", "capture:cap-rich-1");
     assertThat(frozen.metadata().byteSize()).isLessThanOrEqualTo(65_536);

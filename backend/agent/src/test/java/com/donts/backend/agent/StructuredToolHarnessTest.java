@@ -104,10 +104,23 @@ class StructuredToolHarnessTest {
                         && card.kind()
                             == com.donts.backend.agent.application.material.dto.MaterialCardKind.MCP
                         && "GitHub MCP · read".equals(card.subtitle())
-                        && "result".equals(card.summary()))))
-        .thenReturn(saved);
+                        && "result".equals(card.summary())),
+            any(Runnable.class)))
+        .thenAnswer(
+            inv -> {
+              inv.getArgument(6, Runnable.class).run();
+              return saved;
+            });
     McpTools tools =
-        new McpTools(connections, gateway, fence, materialStore, materials, Schedulers.immediate());
+        new McpTools(
+            connections,
+            gateway,
+            fence,
+            materialStore,
+            materials,
+            Schedulers.immediate(),
+            org.mockito.Mockito.mock(
+                com.donts.backend.agent.application.mcp.McpBusinessAccess.class));
     Map<String, Object> args = Map.of("nested", Map.of("flag", true));
     Toolkit toolkit = tools.toolkit(lease);
     Map<String, Object> input = Map.of("connectionId", "c", "tool", "read", "args", args);
@@ -122,7 +135,7 @@ class StructuredToolHarnessTest {
   }
 
   @Test
-  void nativeActionObjectSurvivesAskAndLegacyProposalReplays() {
+  void nativeActionObjectSurvivesAskAndProposalReplays() {
     McpConnectionStore connections = mock(McpConnectionStore.class);
     McpGateway gateway = mock(McpGateway.class);
     TaskFence fence = mock(TaskFence.class);
@@ -133,10 +146,19 @@ class StructuredToolHarnessTest {
     McpActionContent content = mock(McpActionContent.class);
     when(connections.resolveAction(lease, "c", "write")).thenReturn(connection);
     Map<String, Object> args =
-        Map.of("resourceId", "r", "baseRevision", 2, "nested", Map.of("flag", true));
+        Map.of("owner", "org", "repository", "fixture", "nested", Map.of("flag", true));
     when(gateway.actionContent(connection, "write", args)).thenReturn(content);
     McpActionTools tools =
-        new McpActionTools(connections, gateway, fence, approvals, Schedulers.immediate());
+        new McpActionTools(
+            connections,
+            gateway,
+            fence,
+            approvals,
+            Schedulers.immediate(),
+            org.mockito.Mockito.mock(
+                com.donts.backend.agent.application.mcp.McpBusinessAccess.class),
+            org.mockito.Mockito.mock(
+                com.donts.backend.agent.application.mcp.McpAccessRequests.class));
     Toolkit toolkit = tools.toolkit(lease);
     Map<String, Object> input = Map.of("connectionId", "c", "tool", "write", "args", args);
     List<?> events = run(toolkit, call(McpActionTools.PREPARE, input));
@@ -162,7 +184,9 @@ class StructuredToolHarnessTest {
             mock(TaskFence.class),
             mock(TaskMaterialStore.class),
             mock(KnowledgeMaterials.class),
-            Schedulers.immediate());
+            Schedulers.immediate(),
+            org.mockito.Mockito.mock(
+                com.donts.backend.agent.application.mcp.McpBusinessAccess.class));
     assertThat(tools.toolkit(lease).getTool(McpTools.QUERY).getParameters().toString())
         .doesNotContain("argsJson");
   }
@@ -175,7 +199,11 @@ class StructuredToolHarnessTest {
             mock(McpGateway.class),
             mock(TaskFence.class),
             mock(ApprovalService.class),
-            Schedulers.immediate());
+            Schedulers.immediate(),
+            org.mockito.Mockito.mock(
+                com.donts.backend.agent.application.mcp.McpBusinessAccess.class),
+            org.mockito.Mockito.mock(
+                com.donts.backend.agent.application.mcp.McpAccessRequests.class));
     assertThat(tools.toolkit(lease).getTool(McpActionTools.PREPARE).getParameters().toString())
         .doesNotContain("argsJson");
   }
@@ -192,10 +220,20 @@ class StructuredToolHarnessTest {
             mock(TaskFence.class),
             mock(TaskMaterialStore.class),
             mock(KnowledgeMaterials.class),
-            Schedulers.immediate());
+            Schedulers.immediate(),
+            org.mockito.Mockito.mock(
+                com.donts.backend.agent.application.mcp.McpBusinessAccess.class));
     var actions =
         new McpActionTools(
-            connections, gateway, mock(TaskFence.class), approvals, Schedulers.immediate());
+            connections,
+            gateway,
+            mock(TaskFence.class),
+            approvals,
+            Schedulers.immediate(),
+            org.mockito.Mockito.mock(
+                com.donts.backend.agent.application.mcp.McpBusinessAccess.class),
+            org.mockito.Mockito.mock(
+                com.donts.backend.agent.application.mcp.McpAccessRequests.class));
     var query =
         Map.<String, Object>of(
             "connectionId", "c", "tool", "read", "args", Map.of(), "argsJson", "{}");
@@ -251,6 +289,9 @@ class StructuredToolHarnessTest {
     CapabilitySnapshot base = CurrentEngineFixtures.snapshot(lease, false, false);
     Set<String> names = new HashSet<>(base.toolNames());
     names.addAll(toolkit.getToolNames());
+    if (names.contains(McpActionTools.REQUEST_ACCESS)) {
+      names.addAll(Set.of(McpTools.LIST, McpTools.QUERY));
+    }
     Set<String> asks = new HashSet<>(names);
     asks.retainAll(AgentToolCatalog.WRITES);
     CapabilitySnapshot snapshot =
