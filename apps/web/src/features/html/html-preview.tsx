@@ -25,7 +25,7 @@ export function HtmlPreview({
   const frame = useRef<HTMLIFrameElement>(null);
   const titleRef = useRef(title);
   titleRef.current = title;
-  const [visible, setVisible] = useState(typeof IntersectionObserver === 'undefined');
+  const [activated, setActivated] = useState(typeof IntersectionObserver === 'undefined');
   const [attempt, setAttempt] = useState(0);
   const [ended, setEnded] = useState(false);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error' | 'blocked' | 'timeout'>('loading');
@@ -41,7 +41,7 @@ export function HtmlPreview({
       }),
     [source, externalResources, instanceId, originsKey],
   );
-  const running = active && visible && !ended;
+  const running = active && activated && !ended;
   useEffect(
     () =>
       client.subscribe(event => {
@@ -52,9 +52,14 @@ export function HtmlPreview({
   useEffect(() => {
     const element = container.current;
     if (!element || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(entries => setVisible(entries.some(entry => entry.isIntersecting)), {
-      rootMargin: '100px',
-    });
+    const observer = new IntersectionObserver(
+      entries => {
+        if (!entries.some(entry => entry.isIntersecting)) return;
+        observer.disconnect();
+        setActivated(true);
+      },
+      { rootMargin: '100px' },
+    );
     observer.observe(element);
     return () => observer.disconnect();
   }, []);

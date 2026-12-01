@@ -24,7 +24,7 @@ export class InlineHtmlPreviews {
   }
 
   attach(container: HTMLElement, attributes: () => Attributes) {
-    let visible = false;
+    let activated = false;
     let destroyed = false;
     let requestId: number | undefined;
     let frame: HTMLIFrameElement | undefined;
@@ -66,7 +66,7 @@ export class InlineHtmlPreviews {
 
     const load = () => {
       cancel();
-      if (!visible || destroyed) return;
+      if (!activated || destroyed) return;
       if (!this.enabled) {
         feedback('登录原账号后可查看此 HTML。');
         return;
@@ -133,9 +133,10 @@ export class InlineHtmlPreviews {
     this.views.add(load);
     const observer = new IntersectionObserver(
       entries => {
-        const nearby = entries[entries.length - 1].isIntersecting;
-        if (nearby === visible) return;
-        visible = nearby;
+        if (destroyed || activated || !entries[entries.length - 1].isIntersecting) return;
+        // 视口只决定何时首次加载。已经挂载的作品跟随正文会话，保留图内状态。
+        activated = true;
+        observer.disconnect();
         load();
       },
       { rootMargin: '200px' },
@@ -144,7 +145,7 @@ export class InlineHtmlPreviews {
     return {
       refresh() {
         const attrs = attributes();
-        if (visible && (attrs.assetId !== assetId || attrs.externalResources !== external)) load();
+        if (activated && (attrs.assetId !== assetId || attrs.externalResources !== external)) load();
         else if (frame) frame.title = attrs.title;
       },
       destroy: () => {

@@ -197,9 +197,20 @@ test('nearby HTML runs inline, keeps edits local to its sandbox and drops obsole
   await page.keyboard.press('End');
   await page.keyboard.type('!');
   await expect(page.locator('[data-blockid="after"]')).toHaveText('后续正文!');
-  await page.locator('[data-blockid="before-0"]').scrollIntoViewIfNeeded();
-  await expect(wrapper).toHaveCount(0);
-  await block.scrollIntoViewIfNeeded();
+  const mountedSource = await wrapper.getAttribute('src');
+  for (let scroll = 0; scroll < 2; scroll++) {
+    await page.locator('[data-blockid="before-0"]').scrollIntoViewIfNeeded();
+    await expect(block).not.toBeInViewport();
+    await expect(wrapper).toHaveAttribute('src', mountedSource!);
+    await block.scrollIntoViewIfNeeded();
+    await expect(guest.getByRole('button', { name: '2' })).toBeVisible();
+  }
+  expect(reads()).toHaveLength(1);
+
+  await page.evaluate(() => {
+    window.dontskbReceive({ type: 'invalidateInlineHtml', session: 'inline' });
+    window.dontskbReceive({ type: 'resumeInlineHtml', session: 'inline' });
+  });
   await expect.poll(reads).toHaveLength(2);
   await page.evaluate(() => window.dontskbReceive({ type: 'invalidateInlineHtml', session: 'inline' }));
   await expect

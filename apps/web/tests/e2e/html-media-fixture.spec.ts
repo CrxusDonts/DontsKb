@@ -2,6 +2,25 @@ import { expect, test } from '@playwright/test';
 
 test.skip(process.env.E2E_LAYOUT_FIXTURE !== 'true', 'Requires isolated Vite fixture');
 
+test('an article keeps the same interactive HTML across viewport exits', async ({ page }) => {
+  await page.goto('/tests/e2e/fixtures/html-media.html?article');
+  const work = page.locator('[data-blockid="fixture-article-work"]');
+  const frame = work.locator('iframe');
+  await expect(work).not.toBeInViewport();
+  await expect(work.getByText('滚动到此处加载预览')).toBeAttached();
+  await expect(frame).toHaveCount(0);
+  await work.scrollIntoViewIfNeeded();
+  const guest = frame.contentFrame().frameLocator('iframe');
+  await guest.getByRole('button', { name: '1' }).click();
+  const changed = guest.getByRole('button', { name: '2' });
+  await expect(changed).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(work).not.toBeInViewport();
+  await expect(frame).toHaveCount(1);
+  await work.scrollIntoViewIfNeeded();
+  await expect(changed).toBeVisible({ timeout: 3000 });
+});
+
 for (const [width, theme] of [
   [1280, 'light'],
   [1280, 'dark'],

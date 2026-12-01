@@ -62,7 +62,6 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
   const previewPolicy = useHtmlPreviewPolicy();
   const [paused, setPaused] = useState(previewPolicy === 'manual');
   const [expanded, setExpanded] = useState(false);
-  const [inView, setInView] = useState(true);
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
   const [actionError, setActionError] = useState('');
   const [signedOut, setSignedOut] = useState(false);
@@ -121,14 +120,6 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
   }, [assets, attrs.assetId, attrs.filename, owner, attempt, signedOut]);
 
   useEffect(() => setEditTarget(null), [owner]);
-  useEffect(() => {
-    if (!container.current || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(entries => setInView(entries.some(entry => entry.isIntersecting)), {
-      rootMargin: '200px',
-    });
-    observer.observe(container.current);
-    return () => observer.disconnect();
-  }, []);
   useEffect(() => {
     if (!expanded) return;
     const previous = document.activeElement;
@@ -384,7 +375,7 @@ export function HtmlNodeView({ node, editor, getPos }: NodeViewProps) {
           source={current.source}
           title={attrs.title}
           externalResources={attrs.externalResources}
-          active={!paused && !editTarget && (inView || expanded)}
+          active={!paused && !editTarget}
           height={
             expanded
               ? 720
