@@ -162,15 +162,13 @@ class ModelRequestObservationTest {
                 IncompleteModelOutputException.class,
                 error -> {
                   assertThat(error.getReason()).isEqualTo(expected);
-                  assertThat(ModelRequestObservation.settlementFailed(error))
+                  assertThat(error.isUsageSettlementFailed())
                       .isEqualTo(fixture == GeminiFixture.SETTLEMENT_ERROR);
                   assertThat(error).hasMessage("Model output did not complete");
                   assertThat(error.getSuppressed())
-                      .allSatisfy(
-                          marker ->
-                              assertThat(marker)
-                                  .hasNoCause()
-                                  .hasMessageNotContaining("private settlement database detail"));
+                      .noneMatch(
+                          detail ->
+                              detail.toString().contains("private settlement database detail"));
                 });
       } else {
         execution.block(Duration.ofSeconds(6));

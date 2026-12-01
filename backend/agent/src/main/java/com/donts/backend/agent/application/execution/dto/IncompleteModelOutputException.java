@@ -29,6 +29,26 @@ public final class IncompleteModelOutputException extends IllegalStateException 
   /** 提供方流在结束前已发出工具调用片段。 */
   private final boolean toolOutput;
 
+  /** 用量结算未完成时，当前请求不能触发下一次模型派发。 */
+  private boolean usageSettlementFailed;
+
+  public void markUsageSettlementFailed() {
+    usageSettlementFailed = true;
+  }
+
+  public boolean canReplanAfterTruncation() {
+    return reason == Reason.MAX_TOKENS && !usageSettlementFailed;
+  }
+
+  public static IncompleteModelOutputException findIn(Throwable failure) {
+    for (int depth = 0; failure != null && depth < 8; depth++, failure = failure.getCause()) {
+      if (failure instanceof IncompleteModelOutputException incomplete) {
+        return incomplete;
+      }
+    }
+    return null;
+  }
+
   public IncompleteModelOutputException(Reason reason) {
     this(reason, false);
   }

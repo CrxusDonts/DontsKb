@@ -50,7 +50,6 @@ import com.donts.backend.agent.infrastructure.engine.delegation.DelegateTasksToo
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
-import com.donts.backend.agent.infrastructure.engine.model.ModelRequestObservation;
 import com.donts.backend.agent.infrastructure.engine.model.SelectedTaskModel;
 import com.donts.backend.agent.infrastructure.engine.prompt.AgentPrompt;
 import com.donts.backend.agent.infrastructure.engine.prompt.PromptContextData;
@@ -371,17 +370,24 @@ public class AgentScopeEngine implements AgentEngine {
                 .blockLast(phaseDeadline(lease));
             phases++;
           } catch (RuntimeException failure) {
+            if (!control.keepRunning()) {
+              throw failure;
+            }
+            IncompleteModelOutputException incomplete =
+                IncompleteModelOutputException.findIn(failure);
             EngineRunResult stopped =
                 stoppedAfterFailure(
-                    failure,
-                    control,
+                    incomplete != null,
                     deliveryCheck,
                     stoppedForToolOutcome(
                         pausedRef.get(), bridgedPending.get(), bridgedUnknown.get()));
             if (stopped != null) {
               return stopped;
             }
-            AgentPrompt instruction = recovery.replanInstructionOrThrow(failure, external.get());
+            AgentPrompt instruction = recovery.replanInstruction(incomplete, external.get());
+            if (instruction == null) {
+              throw failure;
+            }
             // AgentScope 已保存安全上下文。另开一次框架调用，丢弃截断回合的累积器。
             recovery.disable();
             replan = true;
@@ -438,20 +444,15 @@ public class AgentScopeEngine implements AgentEngine {
   }
 
   private static EngineRunResult stoppedAfterFailure(
-      RuntimeException failure,
-      RunControl control,
+      boolean modelInterrupted,
       Supplier<DeliveryAssessment> deliveryCheck,
       EngineRunResult toolOutcome) {
-    if (!control.keepRunning()) {
-      throw failure;
-    }
-    if (toolOutcome instanceof EngineRunResult.OutcomeUnknown) {
+    if (toolOutcome instanceof EngineRunResult.OutcomeUnknown
+        || !modelInterrupted
+        || deliveryCheck == null) {
       return toolOutcome;
     }
-    EngineRunResult committed =
-        deliveryCheck != null && modelTermination(failure) != null
-            ? stoppedForDeliveryOutcome(deliveryCheck.get())
-            : null;
+    EngineRunResult committed = stoppedForDeliveryOutcome(deliveryCheck.get());
     return toolOutcome != null && !(committed instanceof EngineRunResult.Failed)
         ? toolOutcome
         : committed;
@@ -467,15 +468,6 @@ public class AgentScopeEngine implements AgentEngine {
     }
     if (assessment.isAwaitingDecision()) {
       return new EngineRunResult.PausedForDecision(null, null, "存在待用户确认的正式提案。");
-    }
-    return null;
-  }
-
-  private static IncompleteModelOutputException modelTermination(Throwable failure) {
-    for (int depth = 0; failure != null && depth < 8; depth++, failure = failure.getCause()) {
-      if (failure instanceof IncompleteModelOutputException incomplete) {
-        return incomplete;
-      }
     }
     return null;
   }
@@ -536,24 +528,15 @@ public class AgentScopeEngine implements AgentEngine {
       }
     }
 
-    private AgentPrompt replanInstructionOrThrow(RuntimeException failure, boolean external) {
-      AgentPrompt instruction = external ? null : replanInstruction(failure);
-      if (instruction == null) {
-        throw failure;
+    private AgentPrompt replanInstruction(
+        IncompleteModelOutputException incomplete, boolean awaitingExternalResult) {
+      if (awaitingExternalResult
+          || disabled
+          || incomplete == null
+          || !incomplete.canReplanAfterTruncation()) {
+        return null;
       }
-      return instruction;
-    }
-
-    private AgentPrompt replanInstruction(Throwable failure) {
       String completedToolId = completedTool.get();
-      if (disabled || ModelRequestObservation.settlementFailed(failure)) {
-        return null;
-      }
-      IncompleteModelOutputException incomplete = modelTermination(failure);
-      if (incomplete == null
-          || incomplete.getReason() != IncompleteModelOutputException.Reason.MAX_TOKENS) {
-        return null;
-      }
       AgentPrompt instruction = null;
       if (incomplete.isToolOutput()) {
         if (completedToolId != null) {

@@ -61,24 +61,9 @@ public final class StructuredModelOutput {
 
   static ChatResponse geminiResponse(ChatResponse response, boolean toolOutput) {
     String finish = response.getFinishReason();
-    if (finish != null && !"STOP".equals(finish)) {
-      throw switch (finish) {
-        case "MAX_TOKENS" -> new IncompleteModelOutputException(Reason.MAX_TOKENS, toolOutput);
-        case "MALFORMED_FUNCTION_CALL" ->
-            new IncompleteModelOutputException(Reason.MALFORMED_FUNCTION_CALL);
-        case "UNEXPECTED_TOOL_CALL" ->
-            new IncompleteModelOutputException(Reason.UNEXPECTED_TOOL_CALL);
-        case "SAFETY",
-            "RECITATION",
-            "BLOCKLIST",
-            "PROHIBITED_CONTENT",
-            "SPII",
-            "IMAGE_SAFETY",
-            "IMAGE_PROHIBITED_CONTENT",
-            "IMAGE_RECITATION" ->
-            new IncompleteModelOutputException(Reason.CONTENT_FILTERED);
-        default -> new IncompleteModelOutputException(Reason.PROVIDER_INCOMPLETE);
-      };
+    Reason failure = geminiFailure(finish);
+    if (failure != null) {
+      throw new IncompleteModelOutputException(failure, toolOutput);
     }
     java.util.Map<String, Object> metadata =
         response.getMetadata() == null
@@ -89,15 +74,42 @@ public final class StructuredModelOutput {
         response.getId(), response.getContent(), response.getUsage(), metadata, finish);
   }
 
+  /** STOP 和无结束码的中间包都没有终止错误，未知结束码一律拒绝派发。 */
+  static Reason geminiFailure(String finish) {
+    return switch (finish) {
+      case null -> null;
+      case "STOP" -> null;
+      case "MAX_TOKENS" -> Reason.MAX_TOKENS;
+      case "MALFORMED_FUNCTION_CALL" -> Reason.MALFORMED_FUNCTION_CALL;
+      case "UNEXPECTED_TOOL_CALL" -> Reason.UNEXPECTED_TOOL_CALL;
+      case "SAFETY",
+          "RECITATION",
+          "BLOCKLIST",
+          "PROHIBITED_CONTENT",
+          "SPII",
+          "IMAGE_SAFETY",
+          "IMAGE_PROHIBITED_CONTENT",
+          "IMAGE_RECITATION" ->
+          Reason.CONTENT_FILTERED;
+      default -> Reason.PROVIDER_INCOMPLETE;
+    };
+  }
+
+  static String responsesIncompleteReason(ChatResponse response) {
+    if (response.getMetadata() == null) {
+      return null;
+    }
+    return response.getMetadata().get(RESPONSES_INCOMPLETE_REASON) instanceof String reason
+        ? reason
+        : null;
+  }
+
   static void validateResponsesFinish(ChatResponse response, boolean toolOutput) {
     String finish = response.getFinishReason();
     if (finish == null || "completed".equals(finish)) {
       return;
     }
-    Object details =
-        response.getMetadata() == null
-            ? null
-            : response.getMetadata().get(RESPONSES_INCOMPLETE_REASON);
+    String details = responsesIncompleteReason(response);
     if ("incomplete".equals(finish) && "max_output_tokens".equals(details)) {
       throw new IncompleteModelOutputException(Reason.MAX_TOKENS, toolOutput);
     }

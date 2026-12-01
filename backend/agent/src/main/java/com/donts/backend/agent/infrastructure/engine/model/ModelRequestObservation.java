@@ -1,10 +1,8 @@
 package com.donts.backend.agent.infrastructure.engine.model;
 
 import com.donts.backend.agent.application.execution.dto.IncompleteModelOutputException;
-import com.donts.backend.agent.application.model.TaskModelSelections;
 import com.donts.backend.agent.application.model.dto.ModelRequestBinding;
 import com.donts.backend.agent.application.model.dto.ModelTokenUsage;
-import com.donts.backend.agent.application.task.dto.RunLease;
 import com.donts.backend.common.json.JsonUtils;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.google.genai.types.FinishReason;
@@ -15,12 +13,15 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Arrays;
 import java.util.HexFormat;
-import java.util.Map;
-import java.util.Optional;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import okhttp3.Interceptor;
+import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
 import okio.Buffer;
@@ -32,8 +33,17 @@ public final class ModelRequestObservation {
   /** 请求体复核的内存上限，含大图片的请求只记录绑定值。 */
   private static final int MAX_SNAPSHOT_BYTES = 2 * 1024 * 1024;
 
+  /** 日志只接受当前官方 SDK 定义的结束码。 */
+  private static final Set<String> GEMINI_FINISH_CODES =
+      Arrays.stream(FinishReason.Known.values())
+          .map(Enum::name)
+          .collect(Collectors.toUnmodifiableSet());
+
   /** 关联派发与预算预留的不可变绑定。 */
   private final ModelRequestBinding binding;
+
+  /** 将可信用量结算到该请求的原预留。 */
+  private final Consumer<ModelTokenUsage> settleUsage;
 
   /** 单调计时用于记录本次派发耗时。 */
   private final long startNanos = System.nanoTime();
@@ -93,14 +103,9 @@ public final class ModelRequestObservation {
     relayed = useProxy;
   }
 
-  int boundCap() {
-    return binding.options().maxOutputTokens();
-  }
-
-  /** 观察 Google SDK 已经生成的 JSON；大请求仍由原生 formatter 设置额度。 */
+  /** 只派发已核验的同一份字节。大型、单次写入和双工请求沿原 SDK 路径发送。 */
   Response observeGeminiRequest(Interceptor.Chain chain) throws IOException {
-    recordSerializedCap(chain.request().body());
-    Response response = chain.proceed(chain.request());
+    Response response = chain.proceed(verifyGeminiCap(chain.request()));
     synchronized (this) {
       httpStatus = response.code();
       String id = response.header("x-request-id");
@@ -109,48 +114,40 @@ public final class ModelRequestObservation {
     return response;
   }
 
-  private void recordSerializedCap(RequestBody body) {
-    WireRequest json;
-    try {
+  private Request verifyGeminiCap(Request request) {
+    RequestBody body = request.body();
+    try (Buffer bytes = new Buffer()) {
       long length = body == null ? -1 : body.contentLength();
       if (length < 0 || length > MAX_SNAPSHOT_BYTES || body.isOneShot() || body.isDuplex()) {
-        return;
+        return request;
       }
-      try (Buffer snapshot = new Buffer()) {
-        body.writeTo(snapshot);
-        json = JsonUtils.fromJson(snapshot.readUtf8(), WireRequest.class);
+      body.writeTo(bytes);
+      WireRequest wire = JsonUtils.fromJson(bytes.peek().inputStream(), WireRequest.class);
+      Integer cap =
+          wire == null || wire.generationConfig() == null
+              ? null
+              : wire.generationConfig().maxOutputTokens();
+      if (!Integer.valueOf(binding.options().maxOutputTokens()).equals(cap)) {
+        throw new WireCapVerificationException();
       }
+      synchronized (this) {
+        serializedCap = cap;
+      }
+      RequestBody verified = RequestBody.create(bytes.readByteString(), body.contentType());
+      return request.newBuilder().method(request.method(), verified).build();
     } catch (IOException | RuntimeException invalid) {
       throw new WireCapVerificationException();
     }
-    synchronized (this) {
-      serializedCap =
-          json != null && json.generationConfig() != null
-              ? json.generationConfig().maxOutputTokens()
-              : null;
-      if (!Integer.valueOf(boundCap()).equals(serializedCap)) {
-        throw new WireCapVerificationException();
-      }
-    }
   }
 
-  synchronized void acceptGemini(GenerateContentResponse response) {
+  synchronized void acceptGemini(GenerateContentResponse response, String end) {
     response.responseId().ifPresent(id -> responseId = fingerprint(id));
     response.modelVersion().ifPresent(model -> responseModel = fingerprint(model));
-    Optional<FinishReason> finish =
-        response
-            .candidates()
-            .filter(candidates -> !candidates.isEmpty())
-            .flatMap(candidates -> candidates.getFirst().finishReason());
-    String end =
-        finish
-            .map(Object::toString)
-            .orElseGet(() -> GeminiVisualFormatter.promptBlockReason(response));
     if (end != null) {
       if (terminal != null) {
         return;
       }
-      terminal = safeCode(end);
+      terminal = GEMINI_FINISH_CODES.contains(end) ? end : "other";
     }
     if (terminal != null && response.usageMetadata().isPresent()) {
       geminiUsage = GeminiTokenUsage.from(response.usageMetadata().get());
@@ -164,11 +161,9 @@ public final class ModelRequestObservation {
     }
     terminal = safeCode(response.getFinishReason());
     responseId = fingerprint(response.getId());
-    Map<String, Object> metadata = response.getMetadata();
-    if (metadata != null) {
-      if (metadata.get("openai.response.incomplete_reason") instanceof String reason) {
-        incompleteReason = safeCode(reason);
-      }
+    String reason = StructuredModelOutput.responsesIncompleteReason(response);
+    if (reason != null) {
+      incompleteReason = safeCode(reason);
     }
     if (response.getUsage() != null) {
       responsesInputTokens = response.getUsage().getInputTokens();
@@ -176,55 +171,29 @@ public final class ModelRequestObservation {
     }
   }
 
-  public synchronized void finish(TaskModelSelections selections, RunLease lease) {
-    finish(selections, lease, null, "complete", "STOP".equals(terminal));
+  public synchronized void complete() {
+    finish(null, "complete", "STOP".equals(terminal));
   }
 
-  public synchronized void fail(
-      TaskModelSelections selections, RunLease lease, Throwable providerFailure) {
-    boolean trustworthyTerminal = usageOnGeminiTerminal && matchesProviderFailure(providerFailure);
-    String outcome =
-        providerFailure instanceof IncompleteModelOutputException incomplete
-            ? incomplete.getReason().name()
-            : providerFailure.getClass().getSimpleName();
-    finish(selections, lease, providerFailure, outcome, trustworthyTerminal);
+  public synchronized void fail(Throwable failure) {
+    if (failure instanceof IncompleteModelOutputException incomplete) {
+      IncompleteModelOutputException.Reason reason = incomplete.getReason();
+      boolean trusted =
+          usageOnGeminiTerminal
+              && reason != IncompleteModelOutputException.Reason.PROVIDER_INCOMPLETE
+              && reason == StructuredModelOutput.geminiFailure(terminal);
+      finish(incomplete, reason.name(), trusted);
+    } else {
+      finish(null, failure.getClass().getSimpleName(), false);
+    }
   }
 
   public synchronized void cancel() {
-    finish(null, null, null, "cancelled", false);
-  }
-
-  private boolean matchesProviderFailure(Throwable failure) {
-    if (!(failure instanceof IncompleteModelOutputException incomplete) || terminal == null) {
-      return false;
-    }
-    return switch (incomplete.getReason()) {
-      case MAX_TOKENS -> "MAX_TOKENS".equals(terminal);
-      case MALFORMED_FUNCTION_CALL -> "MALFORMED_FUNCTION_CALL".equals(terminal);
-      case UNEXPECTED_TOOL_CALL -> "UNEXPECTED_TOOL_CALL".equals(terminal);
-      case CONTENT_FILTERED ->
-          switch (terminal) {
-            case "SAFETY",
-                "RECITATION",
-                "BLOCKLIST",
-                "PROHIBITED_CONTENT",
-                "SPII",
-                "IMAGE_SAFETY",
-                "IMAGE_PROHIBITED_CONTENT",
-                "IMAGE_RECITATION" ->
-                true;
-            default -> false;
-          };
-      default -> false;
-    };
+    finish(null, "cancelled", false);
   }
 
   private void finish(
-      TaskModelSelections selections,
-      RunLease lease,
-      Throwable providerFailure,
-      String outcome,
-      boolean terminalUsage) {
+      IncompleteModelOutputException providerFailure, String outcome, boolean terminalUsage) {
     if (finished || transport == null) {
       return;
     }
@@ -234,17 +203,15 @@ public final class ModelRequestObservation {
     String state = settlement == null ? "reserved" : "pending_settlement";
     try {
       if (settlement != null) {
-        selections.settle(lease, binding.requestId(), settlement);
+        settleUsage.accept(settlement);
         state = "settled";
       }
     } catch (RuntimeException settlementFailure) {
       state = "settlement_failed";
       if (providerFailure == null) {
-        settlementFailure.addSuppressed(new SettlementFailure());
         throw settlementFailure;
       }
-      // 保留提供方主异常。只附加无正文的标记以阻止自动恢复。
-      providerFailure.addSuppressed(new SettlementFailure());
+      providerFailure.markUsageSettlementFailed();
     } finally {
       log.info(
           "Agent model request summary taskId={} runId={} requestId={} transport={} endpointId={}"
@@ -284,18 +251,6 @@ public final class ModelRequestObservation {
     }
   }
 
-  /** 可信结算失败后保持停机，禁止本轮再发起模型请求。 */
-  public static boolean settlementFailed(Throwable failure) {
-    for (int depth = 0; failure != null && depth < 8; depth++, failure = failure.getCause()) {
-      for (Throwable marker : failure.getSuppressed()) {
-        if (marker instanceof SettlementFailure) {
-          return true;
-        }
-      }
-    }
-    return false;
-  }
-
   /** 本地额度核验失败，发生在网络出站之前且不携带请求体。 */
   static final class WireCapVerificationException extends IllegalStateException {
     WireCapVerificationException() {
@@ -303,33 +258,10 @@ public final class ModelRequestObservation {
     }
   }
 
-  /** 仅用于阻断自动恢复的安全标记，不附带数据库或提供方内容。 */
-  private static final class SettlementFailure extends RuntimeException {
-    SettlementFailure() {
-      super("Model usage settlement failed", null, false, false);
-    }
-  }
-
   // 采用有限白名单，避免把端点自定义的错误文本当作结束码写入日志。
   private static String safeCode(String value) {
     return switch (value) {
-      case "STOP",
-          "MAX_TOKENS",
-          "SAFETY",
-          "RECITATION",
-          "LANGUAGE",
-          "OTHER",
-          "BLOCKLIST",
-          "PROHIBITED_CONTENT",
-          "SPII",
-          "MALFORMED_FUNCTION_CALL",
-          "UNEXPECTED_TOOL_CALL",
-          "NO_IMAGE",
-          "IMAGE_SAFETY",
-          "IMAGE_PROHIBITED_CONTENT",
-          "IMAGE_RECITATION",
-          "IMAGE_OTHER",
-          "completed",
+      case "completed",
           "incomplete",
           "failed",
           "cancelled",

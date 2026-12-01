@@ -1,7 +1,6 @@
 package com.donts.backend.agent.infrastructure.engine.model;
 
 import com.google.genai.types.Content;
-import com.google.genai.types.GenerateContentConfig;
 import com.google.genai.types.GenerateContentResponse;
 import io.agentscope.core.message.ContentBlock;
 import io.agentscope.core.message.ImageBlock;
@@ -10,7 +9,6 @@ import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.message.TextBlock;
 import io.agentscope.core.message.ToolResultBlock;
 import io.agentscope.core.model.ChatResponse;
-import io.agentscope.core.model.GenerateOptions;
 import io.agentscope.extensions.model.gemini.formatter.GeminiChatFormatter;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -24,36 +22,33 @@ final class GeminiVisualFormatter extends GeminiChatFormatter {
   private final ModelRequestObservation observation;
 
   @Override
-  public void applyOptions(
-      GenerateContentConfig.Builder builder, GenerateOptions options, GenerateOptions defaults) {
-    super.applyOptions(builder, options, defaults);
-    if (observation != null) {
-      builder.maxOutputTokens(observation.boundCap());
-    }
-  }
-
-  @Override
   public ChatResponse parseResponse(GenerateContentResponse response, Instant startTime) {
+    String finish =
+        response
+            .candidates()
+            .filter(candidates -> !candidates.isEmpty())
+            .flatMap(candidates -> candidates.getFirst().finishReason())
+            .map(Object::toString)
+            .orElseGet(() -> promptBlockReason(response));
     if (observation != null) {
-      observation.acceptGemini(response);
+      observation.acceptGemini(response, finish);
     }
     ChatResponse parsed = super.parseResponse(response, startTime);
-    if (parsed.getFinishReason() != null) {
-      return parsed;
-    }
-    String blocked = promptBlockReason(response);
-    return blocked == null
+    return parsed.getFinishReason() != null || finish == null
         ? parsed
         : new ChatResponse(
-            parsed.getId(), parsed.getContent(), parsed.getUsage(), parsed.getMetadata(), blocked);
+            parsed.getId(), parsed.getContent(), parsed.getUsage(), parsed.getMetadata(), finish);
   }
 
-  static String promptBlockReason(GenerateContentResponse response) {
+  private static String promptBlockReason(GenerateContentResponse response) {
     return response
         .promptFeedback()
         .flatMap(feedback -> feedback.blockReason())
         .map(Object::toString)
-        .filter(reason -> !"BLOCK_REASON_UNSPECIFIED".equals(reason))
+        .filter(
+            reason ->
+                !"BLOCKED_REASON_UNSPECIFIED".equals(reason)
+                    && !"BLOCK_REASON_UNSPECIFIED".equals(reason))
         .orElse(null);
   }
 

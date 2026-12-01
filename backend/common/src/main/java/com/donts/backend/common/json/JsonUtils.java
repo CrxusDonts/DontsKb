@@ -1,6 +1,7 @@
 package com.donts.backend.common.json;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import java.io.InputStream;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import tools.jackson.databind.DeserializationFeature;
@@ -51,6 +52,11 @@ public final class JsonUtils {
         .writer()
         .with(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
         .writeValueAsString(value);
+  }
+
+  /** 从 UTF-8 字节流读取 JSON，避免为整个请求分配中间字符串。 */
+  public static <T> T fromJson(InputStream json, Class<T> type) {
+    return MAPPER.readValue(json, type);
   }
 
   public static <T> T fromJson(String json, Class<T> type) {

@@ -199,22 +199,17 @@ public class TaskRunner {
     if (isInterruptedFailure(error)) {
       return TaskBlockerCode.EXECUTION_STOPPED.getCode();
     }
-    Throwable cause = error;
-    for (int depth = 0; cause != null && depth < 8; depth++, cause = cause.getCause()) {
-      if (cause instanceof IncompleteModelOutputException incomplete) {
-        return switch (incomplete.getReason()) {
-          case MAX_TOKENS -> TaskBlockerCode.MODEL_OUTPUT_LIMIT.getCode();
-          case MISSING_TERMINAL, TRANSPORT_INTERRUPTED ->
-              TaskBlockerCode.MODEL_STREAM_INTERRUPTED.getCode();
-          case CONTENT_FILTERED, PROVIDER_INCOMPLETE ->
-              TaskBlockerCode.MODEL_EXECUTION_FAILED.getCode();
-          case MALFORMED_FUNCTION_CALL, UNEXPECTED_TOOL_CALL ->
-              TaskBlockerCode.MODEL_OUTPUT_INCOMPLETE.getCode();
-        };
-      }
-      if (cause.getCause() == cause) {
-        break;
-      }
+    IncompleteModelOutputException incomplete = IncompleteModelOutputException.findIn(error);
+    if (incomplete != null) {
+      return switch (incomplete.getReason()) {
+        case MAX_TOKENS -> TaskBlockerCode.MODEL_OUTPUT_LIMIT.getCode();
+        case MISSING_TERMINAL, TRANSPORT_INTERRUPTED ->
+            TaskBlockerCode.MODEL_STREAM_INTERRUPTED.getCode();
+        case CONTENT_FILTERED, PROVIDER_INCOMPLETE ->
+            TaskBlockerCode.MODEL_EXECUTION_FAILED.getCode();
+        case MALFORMED_FUNCTION_CALL, UNEXPECTED_TOOL_CALL ->
+            TaskBlockerCode.MODEL_OUTPUT_INCOMPLETE.getCode();
+      };
     }
     return TaskBlockerCode.MODEL_EXECUTION_FAILED.getCode();
   }
