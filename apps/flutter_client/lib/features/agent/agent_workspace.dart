@@ -316,42 +316,48 @@ class _AgentWorkspaceState extends State<AgentWorkspace> {
               margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
             ),
           Expanded(
-            child: view == null
-                ? Center(
-                    child: loading
-                        ? const Padding(
-                            padding: EdgeInsets.all(24),
-                            child: AgentLoadingPlaceholder(lines: 3),
-                          )
-                        : const KbEmptyState(
-                            icon: LucideIcons.circleAlert,
-                            title: '无法读取当前内容',
-                          ),
-                  )
-                : switch (resolvedTab) {
-                    AgentWorkspaceTab.outputs => _buildOutputsCanvas(
-                      context,
-                      view: view,
-                      docProposals: docProposals,
-                      selected: active.item,
-                      review: active.proposal,
-                    ),
-                    AgentWorkspaceTab.files => AgentWorkspaceFiles(
-                      view: view,
-                      selected: active.item,
-                      selectedPath: active.filePath,
-                      requestedPath: _selection.filePath,
-                      iconForItem: agentWorkspaceAssetIcon,
-                      buildAssetPreview: (_, item) =>
-                          AgentWorkspaceAssetPreview(asset: _asset, item: item),
-                      onSelectFile: _selectFile,
-                      onOpenMaterial: (material) =>
-                          _openMaterial(context, material),
-                    ),
-                    AgentWorkspaceTab.terminal => AgentWorkspaceTerminal(
-                      view: view,
-                    ),
-                  },
+            child: KbViewTransition(
+              destination: _selection,
+              child: view == null
+                  ? Center(
+                      child: loading
+                          ? const Padding(
+                              padding: EdgeInsets.all(24),
+                              child: AgentLoadingPlaceholder(lines: 3),
+                            )
+                          : const KbEmptyState(
+                              icon: LucideIcons.circleAlert,
+                              title: '无法读取当前内容',
+                            ),
+                    )
+                  : switch (resolvedTab) {
+                      AgentWorkspaceTab.outputs => _buildOutputsCanvas(
+                        context,
+                        view: view,
+                        docProposals: docProposals,
+                        selected: active.item,
+                        review: active.proposal,
+                      ),
+                      AgentWorkspaceTab.files => AgentWorkspaceFiles(
+                        view: view,
+                        selected: active.item,
+                        selectedPath: active.filePath,
+                        requestedPath: _selection.filePath,
+                        iconForItem: agentWorkspaceAssetIcon,
+                        buildAssetPreview: (_, item) =>
+                            AgentWorkspaceAssetPreview(
+                              asset: _asset,
+                              item: item,
+                            ),
+                        onSelectFile: _selectFile,
+                        onOpenMaterial: (material) =>
+                            _openMaterial(context, material),
+                      ),
+                      AgentWorkspaceTab.terminal => AgentWorkspaceTerminal(
+                        view: view,
+                      ),
+                    },
+            ),
           ),
         ],
       ),

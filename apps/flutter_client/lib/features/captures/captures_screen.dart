@@ -20,6 +20,7 @@ import 'capture_batch_bar.dart';
 import 'capture_card_tile.dart';
 import 'capture_composer_controller.dart';
 import 'capture_detail_editor.dart';
+import 'capture_detail_layout.dart';
 import 'capture_detail_pane.dart';
 import 'capture_detail_requests.dart';
 import 'capture_inbox_controller.dart';
@@ -182,8 +183,9 @@ class CapturesScreenState extends State<CapturesScreen> {
     _inbox.startPolling();
   }
 
-  String? _neighbour(int offset) =>
-      _inbox.neighbour(detail?['id'] as String?, offset);
+  String? get _selectedId => _detailEditor.selectedId;
+
+  String? _neighbour(int offset) => _inbox.neighbour(_selectedId, offset);
 
   KeyEventResult _captureKeys(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent ||
@@ -238,12 +240,12 @@ class CapturesScreenState extends State<CapturesScreen> {
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.escape &&
-        current == null &&
+        _selectedId == null &&
         _inbox.selectedIds.isNotEmpty) {
       _inbox.clearSelection();
       return KeyEventResult.handled;
     }
-    if (current == null || busy || widget.agentOpen?.call() == true) {
+    if (_selectedId == null || busy || widget.agentOpen?.call() == true) {
       return KeyEventResult.ignored;
     }
     if (key == LogicalKeyboardKey.escape) {
@@ -432,7 +434,7 @@ class CapturesScreenState extends State<CapturesScreen> {
       }
       setState(() {
         _inbox.removeCard(id);
-        if (detail?['id'] == id) {
+        if (_selectedId == id) {
           _detailEditor.clear();
           _detailEditor.clearInputDraft();
         }
@@ -551,7 +553,7 @@ class CapturesScreenState extends State<CapturesScreen> {
     try {
       if (detail != null && !await _detailEditor.allowDeparture()) return;
       if (!mounted || widget.authenticatedScope?.call() != scope) return;
-      if (detail != null) _clearDetail();
+      if (_selectedId != null) _clearDetail();
       widget.onCloseAgent?.call();
       _inbox.setFilters(
         view: nextView,
@@ -685,7 +687,7 @@ class CapturesScreenState extends State<CapturesScreen> {
           (id) => repo.mutate('POST', id, '/trash'),
           captureId: id,
           onSuccess: (id, result) {
-            if (detail?['id'] == id) {
+            if (_selectedId == id) {
               _detailEditor.clearInputDraft();
               _clearDetail();
             }
@@ -726,7 +728,7 @@ class CapturesScreenState extends State<CapturesScreen> {
             });
           case CaptureCardAction.trash:
             await repo.mutate('POST', id, '/trash');
-            if (detail?['id'] == id) {
+            if (_selectedId == id) {
               _detailEditor.clearInputDraft();
               _clearDetail();
             }
@@ -1124,8 +1126,7 @@ class CapturesScreenState extends State<CapturesScreen> {
   }
 
   Widget _workbench(bool sidebar) {
-    final kb = context.kb;
-    Widget mainColumn() => Column(
+    Widget mainColumn({required bool visible}) => Column(
       children: [
         _topbar(context),
         Padding(
@@ -1143,7 +1144,8 @@ class CapturesScreenState extends State<CapturesScreen> {
                 saving: quickSaving,
                 reading: quickReading,
                 dragging: _composer.dragging,
-                dropEnabled: ModalRoute.of(context)?.isCurrent ?? true,
+                dropEnabled:
+                    visible && (ModalRoute.of(context)?.isCurrent ?? true),
                 error: _composer.error,
                 confirmationMessage: _composer.confirmation,
                 onDragChanged: _composer.setDragging,
@@ -1186,29 +1188,19 @@ class CapturesScreenState extends State<CapturesScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final narrow = constraints.maxWidth < 720;
-        if (narrow) {
-          if (detail == null) return mainColumn();
-          return _buildDetailPane(showBackButton: true);
-        }
-        final detailWidth = constraints.maxWidth >= 1024
+        final detailWidth = narrow
+            ? constraints.maxWidth
+            : constraints.maxWidth >= 1024
             ? (constraints.maxWidth * 0.40).clamp(420.0, 640.0)
             : (constraints.maxWidth * 0.45).clamp(360.0, 440.0);
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(child: mainColumn()),
-            if (detail != null) ...[
-              VerticalDivider(
-                width: 1,
-                thickness: 1,
-                color: kb.line.withValues(alpha: 0.75),
-              ),
-              SizedBox(
-                width: detailWidth,
-                child: _buildDetailPane(showBackButton: false),
-              ),
-            ],
-          ],
+        return CaptureDetailLayout(
+          key: ValueKey((widget.api, _currentScope())),
+          narrow: narrow,
+          detailWidth: detailWidth,
+          inbox: mainColumn(visible: !narrow || _selectedId == null),
+          detail: _selectedId == null
+              ? null
+              : _buildDetailPane(showBackButton: narrow),
         );
       },
     );
@@ -1437,7 +1429,7 @@ class CapturesScreenState extends State<CapturesScreen> {
     final selected = _inbox.selectedIds;
     return CaptureCardTile(
       item: card,
-      opened: detail?['id'] == id,
+      opened: _selectedId == id,
       multiSelected: selected.contains(id),
       selectionMode: selected.isNotEmpty,
       busy: busy,
@@ -1453,17 +1445,68 @@ class CapturesScreenState extends State<CapturesScreen> {
   }
 
   Widget _buildDetailPane({required bool showBackButton}) {
-    final card = detail!;
+    final id = _selectedId!;
+    final card = detail;
+    final summary =
+        card ??
+        _inbox.items
+            .whereType<CaptureCard>()
+            .where((item) => item['id'] == id)
+            .firstOrNull;
     final previous = _neighbour(-1);
     final next = _neighbour(1);
+    final failure = _detailEditor.readError;
+    return ensureKbShadTheme(
+      context,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          CaptureDetailHeader(
+            card: summary ?? const {},
+            showBackButton: showBackButton,
+            onClose: _closeDetail,
+            onPrevious: busy || previous == null
+                ? null
+                : () => select(previous),
+            onNext: busy || next == null ? null : () => select(next),
+            onCopyMarkdown: card == null ? null : () => _copyMarkdown(card),
+          ),
+          Expanded(
+            child: CaptureCardTransition(
+              id: id,
+              index: _inbox.items.indexWhere((item) => item['id'] == id),
+              child: card != null
+                  ? _detailContent(card)
+                  : failure != null
+                  ? KbEmptyState(
+                      title: '无法打开卡片',
+                      description: failure,
+                      action: ShadButton.outline(
+                        onPressed: () => select(id),
+                        child: const Text('重试'),
+                      ),
+                    )
+                  : SingleChildScrollView(
+                      child: KbDetailLoading(
+                        label: '正在读取卡片…',
+                        title: summary == null
+                            ? null
+                            : captureDisplayTitle(summary),
+                      ),
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _detailContent(CaptureCard card) {
     return CaptureDetailPane(
       card: card,
       busy: busy,
       entrySaving: entrySaving,
       linkReader: _detailEditor.linkReader,
-      showBackButton: showBackButton,
-      hasPrevious: previous != null,
-      hasNext: next != null,
       activeImageId: _detailEditor.activeImageId,
       titleController: _detailEditor.title,
       titleFocus: _detailEditor.titleFocus,
@@ -1479,10 +1522,6 @@ class CapturesScreenState extends State<CapturesScreen> {
       loadAsset: _readAsset,
       onRetryAsset: (id) => setState(() => assetReads.remove(id)),
       onSelectImage: _detailEditor.selectImage,
-      onClose: _closeDetail,
-      onPrevious: previous == null ? null : () => select(previous),
-      onNext: next == null ? null : () => select(next),
-      onCopyMarkdown: () => _copyMarkdown(card),
       onToggleLinkReader: _detailEditor.toggleLinkReader,
       onTitleChanged: _detailEditor.titleChanged,
       onCommitTitle: _detailEditor.commitTitle,

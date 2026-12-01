@@ -17,6 +17,8 @@ for (const viewport of [
     await expect(dialog).toBeInViewport();
     await page.screenshot({ path: test.info().outputPath(`search-${viewport.width}.png`) });
     await dialog.getByRole('radio', { name: '卡片', exact: true }).click();
+    await expect(dialog.getByRole('status')).toHaveText('正在搜索');
+    await expect(dialog.getByRole('option')).toHaveCount(0);
     await expect(dialog.getByRole('option')).toHaveCount(1);
     await expect(dialog.getByRole('option')).toHaveAttribute('aria-disabled', 'false');
     const input = dialog.getByRole('combobox', { name: '搜索页面、卡片或命令' });

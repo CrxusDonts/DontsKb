@@ -1,5 +1,6 @@
 import { Button } from '@dontskb/ui/kit/button';
 import { FilePenLine, FolderOpen, Layers } from 'lucide-react';
+import { useContentArrival } from '../../../ui/use-content-arrival';
 import { supportsPreviewSourceToggle } from './previewers/file-loader';
 import { type PreviewLoadedPayload, PreviewRouter } from './previewers/preview-router';
 import type { ArtifactViewMode, WorkspaceOutputItem, WorkspaceProposalItem } from './workspace-types';
@@ -29,6 +30,9 @@ export function OutputsTab({
   workspaceFileCount?: number | undefined;
   sourceFileCount?: number | undefined;
 }) {
+  const output = useContentArrival(
+    !showingReview && selectedOutput ? JSON.stringify([selectedOutput.id, viewMode]) : null,
+  );
   const fallbackFileCount = sourceFileCount > 0 ? sourceFileCount : workspaceFileCount;
   const firstProposal = docProposals.find(item => item.status === 'pending') ?? docProposals[0];
 
@@ -42,7 +46,10 @@ export function OutputsTab({
 
       {!showingReview &&
         (selectedOutput ? (
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto bg-kb-paper p-3.5 @[520px]:p-4">
+          <div
+            ref={output}
+            className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto bg-kb-paper p-3.5 @[520px]:p-4"
+          >
             <PreviewRouter
               key={selectedOutput.assetId}
               asset={{

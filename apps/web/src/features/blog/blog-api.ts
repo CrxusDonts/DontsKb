@@ -150,10 +150,12 @@ export function createBlogApi(api: ReturnType<typeof createBackendClient>, optio
     },
     async posts(
       query: { q?: string; status?: BlogPostRecord['status']; tag?: string; cursor?: string; limit?: number } = {},
+      signal?: AbortSignal,
     ) {
       const { cursor, limit = 20, ...filters } = query;
       const page = await read(
         api.GET('/api/v1/publishing/posts', {
+          ...(signal ? { signal } : {}),
           params: { query: { ...filters, page: pageNumber(cursor), pageSize: limit } },
         }),
       );

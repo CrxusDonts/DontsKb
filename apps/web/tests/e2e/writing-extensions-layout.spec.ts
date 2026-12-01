@@ -89,6 +89,41 @@ for (const width of [1600, 375]) {
     await expect(editor.locator('[data-blockid="hidden-text"]')).toHaveText('beta inside');
   });
 }
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`long document search keeps focus and marks explicit navigation with ${reducedMotion} motion`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 720 });
+    await page.emulateMedia({ reducedMotion });
+    await page.goto('/tests/e2e/fixtures/editor-controls.html?outline');
+    const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });
+    await editor.locator('p').first().click();
+    await editor.press('ControlOrMeta+f');
+    const panel = page.getByRole('region', { name: '查找与替换' });
+    const query = panel.getByRole('textbox', { name: '查找', exact: true });
+    const hit = editor.locator('.find-and-replace-result-current');
+    await query.fill('章节正文');
+    expect(await hit.evaluate(el => el.getAnimations().some(a => a.id === 'kb-find-arrival'))).toBe(false);
+    await query.press('Shift+Enter');
+    expect(await hit.evaluate(el => el.getAnimations().some(a => a.id === 'kb-find-arrival'))).toBe(
+      reducedMotion === 'no-preference',
+    );
+    await expect(query).toBeFocused();
+    await panel.getByRole('textbox', { name: '替换为' }).press('ControlOrMeta+f');
+    await expect(query).toBeFocused();
+    await query.press('Enter');
+    await expect(panel.getByLabel('查找结果')).toHaveText('1 / 20');
+    await expect(query).toBeInViewport();
+    await expect(hit).toBeInViewport();
+    const controls = (await panel.boundingBox())!;
+    expect((await hit.boundingBox())!.y).toBeGreaterThan(controls.y + controls.height);
+    await panel.getByRole('button', { name: '上一处' }).press('Enter');
+    await expect(panel.getByLabel('查找结果')).toHaveText('20 / 20');
+    await panel.getByRole('button', { name: '关闭查找替换' }).press('Enter');
+    await expect(editor).toBeFocused();
+  });
+}
+
 test('header table tools merge and split selected cells without losing text', async ({ page }) => {
   await page.goto('/tests/e2e/fixtures/editor-controls.html?table');
   const editor = page.getByRole('textbox', { name: '正文编辑器', exact: true });

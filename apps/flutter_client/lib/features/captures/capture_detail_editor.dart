@@ -47,6 +47,7 @@ class CaptureDetailEditor extends ChangeNotifier {
   final tagFocus = FocusNode();
 
   CaptureCard? _card;
+  ({String id, String message})? _readFailure;
   String _confirmedTitle = '';
   String? _titleProblem;
   bool _titleConflict = false, _titleSaved = false;
@@ -57,6 +58,9 @@ class CaptureDetailEditor extends ChangeNotifier {
 
   CaptureCard? get card => _card;
   String? get openingId => _requests.openingId;
+  String? get selectedId =>
+      _card?['id'] as String? ?? openingId ?? _readFailure?.id;
+  String? get readError => _readFailure?.message;
   bool get busy => _saving || _isInboxBusy();
   bool get linkReader => _linkReader;
   String? get activeImageId => _activeImageId;
@@ -99,6 +103,7 @@ class CaptureDetailEditor extends ChangeNotifier {
 
   void clear() => _change(() {
     _requests.invalidate();
+    _readFailure = null;
     _card = null;
     _activeImageId = null;
     _resetTitle('');
@@ -278,6 +283,7 @@ class CaptureDetailEditor extends ChangeNotifier {
   }
 
   Future<void> open(String id) async {
+    if (openingId == id) return;
     if (_card?['id'] == id && (hasInput || busy)) return;
     if (_card != null && _card?['id'] != id && !await allowDeparture()) {
       return;
@@ -289,6 +295,7 @@ class CaptureDetailEditor extends ChangeNotifier {
         if (_card?['id'] != id) _activeImageId = null;
         _change(() {
           _card = null;
+          _readFailure = null;
           _resetTitle('');
           _reportError(null);
         });
@@ -302,8 +309,11 @@ class CaptureDetailEditor extends ChangeNotifier {
         startPolling();
         _onOpened(value);
       },
-      onError: (failure) => _reportError('读取失败：$failure'),
-      onSettled: _onSettled,
+      onError: (failure) => _readFailure = (id: id, message: '读取卡片失败：$failure'),
+      onSettled: () {
+        _notify();
+        _onSettled();
+      },
     );
   }
 

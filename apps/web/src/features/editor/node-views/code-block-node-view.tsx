@@ -51,6 +51,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
   const showDiagram = isVisualBlock && view === 'diagram';
   const [svgUrl, setSvgUrl] = useState<string | null>(null);
   const [sourceDrawer, setSourceDrawer] = useState(false);
+  const [viewInteracted, setViewInteracted] = useState(false);
   const focusSource = useRef(false);
 
   useLayoutEffect(() => {
@@ -89,6 +90,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
   }, [editor, getPos, isVisualBlock, node.nodeSize, sourceDrawer]);
 
   const changeView = (next: 'source' | 'diagram') => {
+    setViewInteracted(true);
     focusSource.current = next === 'source';
     if (next === 'source') setCollapsed(false);
     setSourceDrawer(false);
@@ -107,7 +109,15 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
     return () => clearTimeout(timer);
   }, [copyStatus]);
 
+  const toggleSourceDrawer = () => {
+    setViewInteracted(true);
+    const position = getPos();
+    if (sourceDrawer && editor.isEditable && typeof position === 'number') editor.commands.setNodeSelection(position);
+    setSourceDrawer(value => !value);
+  };
+
   const toggleCollapsed = () => {
+    setViewInteracted(true);
     const position = getPos();
     if (!isCollapsed && editor.isEditable && typeof position === 'number') {
       editor.commands.setNodeSelection(position);
@@ -161,6 +171,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
       >
         <div
           className={`code-block overflow-hidden rounded-kb-card border border-solid ${isVisualBlock ? 'mermaid-block border-kb-line bg-kb-surface text-kb-fg' : 'border-kb-line-strong bg-kb-code-bg text-kb-code-fg'}`}
+          data-view-interacted={viewInteracted || undefined}
           data-collapsed={isCollapsed}
           data-wrap={wrap}
           data-language={language || undefined}
@@ -308,15 +319,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                 </MenuItem>
               )}
               {isVisualBlock && showDiagram ? (
-                <MenuItem
-                  aria-expanded={sourceDrawer}
-                  onSelect={() => {
-                    const position = getPos();
-                    if (sourceDrawer && editor.isEditable && typeof position === 'number')
-                      editor.commands.setNodeSelection(position);
-                    setSourceDrawer(value => !value);
-                  }}
-                >
+                <MenuItem aria-expanded={sourceDrawer} onSelect={toggleSourceDrawer}>
                   <CodeIcon size={16} aria-hidden="true" />
                   {isMermaid
                     ? sourceDrawer
@@ -410,16 +413,7 @@ export function CodeBlockNodeView({ node, updateAttributes, editor, getPos }: No
                 size="sm"
                 type="button"
                 aria-expanded={showDiagram ? sourceDrawer : true}
-                onClick={() => {
-                  if (!showDiagram) {
-                    changeView('diagram');
-                    return;
-                  }
-                  const position = getPos();
-                  if (sourceDrawer && editor.isEditable && typeof position === 'number')
-                    editor.commands.setNodeSelection(position);
-                  setSourceDrawer(value => !value);
-                }}
+                onClick={() => (showDiagram ? toggleSourceDrawer() : changeView('diagram'))}
               >
                 <CaretRightIcon
                   size={14}

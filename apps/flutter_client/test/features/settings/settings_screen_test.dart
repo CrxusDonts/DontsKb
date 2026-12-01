@@ -267,7 +267,14 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('settings-nav-models')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 45));
+    final modelPanel = find.byKey(
+      const PageStorageKey(SettingsCategory.models),
+    );
+    final enteringY = tester.getTopLeft(modelPanel).dy;
     await tester.pumpAndSettle();
+    expect(enteringY, greaterThan(tester.getTopLeft(modelPanel).dy));
     expect(find.text('添加服务商'), findsOneWidget);
     expect(find.byType(Dialog), findsNothing);
     await tester.tap(find.byKey(const ValueKey('settings-nav-agent')));
@@ -452,6 +459,18 @@ void main() {
       expect(find.text('DontsKb macOS'), findsOneWidget);
       expect(find.textContaining('2026-11-24T01:30:00Z'), findsNothing);
       expect(find.textContaining('年'), findsWidgets);
+      await tester.tap(find.text('下一页'));
+      await tester.pump();
+      expect(find.text('正在加载第 2 页设备…'), findsOneWidget);
+      expect(find.text('DontsKb macOS'), findsNothing);
+      api.secondPage.complete({
+        'items': [
+          {'id': 'dev-2', 'clientName': '第二页设备'},
+        ],
+        'total': 21,
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('第二页设备'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('settings-nav-shortcuts')));
       await tester.pumpAndSettle();
       expect(find.byType(KbKbd), findsWidgets);
@@ -635,6 +654,7 @@ Future<void> _waitForImportFile(WidgetTester tester, Finder file) async {
 }
 
 class _DevicesFixtureApi extends FakeSettingsApi {
+  final secondPage = Completer<Object?>();
   @override
   Future<Object?> get(
     String path, {
@@ -642,6 +662,7 @@ class _DevicesFixtureApi extends FakeSettingsApi {
     CancelToken? cancelToken,
   }) async {
     if (path == '/api/v1/auth/devices') {
+      if (query?['page'] == 2) return secondPage.future;
       return {
         'items': [
           {
@@ -652,7 +673,7 @@ class _DevicesFixtureApi extends FakeSettingsApi {
             'revokedAt': null,
           },
         ],
-        'total': 1,
+        'total': 21,
         'page': 1,
         'pageSize': 20,
       };

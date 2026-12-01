@@ -337,6 +337,7 @@ function makeCodeView(initial: ProseMirrorNode, editor: Editor, getPos: () => nu
   });
   viewToggle.addEventListener('click', () => {
     if (editor.view.composing) return;
+    dom.dataset.viewInteracted = 'true';
     if (previewMode) {
       showSource();
     } else {
@@ -352,6 +353,7 @@ function makeCodeView(initial: ProseMirrorNode, editor: Editor, getPos: () => nu
   });
   collapse.addEventListener('click', () => {
     if (editor.view.composing) return;
+    dom.dataset.viewInteracted = 'true';
     if (!collapsed) selectNode();
     collapsed = !collapsed;
     refresh();

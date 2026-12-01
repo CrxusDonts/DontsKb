@@ -5,6 +5,7 @@ import { History, Info, PanelRight, Sparkles, X } from 'lucide-react';
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { EmptyState } from '../../../ui/empty-state';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
+import { LoadingPlaceholder } from '../../../ui/loading-placeholder';
 import { BacklinksPanel } from '../../documents/references/backlinks-panel';
 import type { ReferenceTargets } from '../../documents/references/document-references';
 import { ReferencesPanel } from '../../documents/references/references-panel';
@@ -23,6 +24,7 @@ interface ContextPanelProps {
   editorRoot?: RefObject<HTMLElement | null> | undefined;
   activeBlockId?: string | undefined;
   documentId?: string | undefined;
+  documentLoading?: boolean | undefined;
   documentRevision?: number | undefined;
   backlinks?: BacklinksState | undefined;
   referenceTargets?: ReferenceTargets | undefined;
@@ -56,6 +58,7 @@ export function ContextPanel({
   open = true,
   onCollapse,
   editorRoot,
+  documentLoading,
   documentId,
   documentRevision,
   content,
@@ -139,50 +142,60 @@ export function ContextPanel({
             </TabsTrigger>
           ))}
         </TabsList>
-        {contextTabs.map(tab => (
-          <TabsContent
-            key={tab}
-            value={tab}
-            className={`min-h-0 overflow-y-auto overscroll-contain text-[13px] leading-6 text-kb-fg-muted ${tab === 'Outline' ? 'flex flex-col px-3 pb-3 data-[state=inactive]:hidden' : 'px-4 pb-6'}`}
-          >
-            {tab === 'Outline' && editorRoot && (
-              <DocumentOutlinePanel
-                documentId={documentId}
-                content={content}
-                editorRoot={editorRoot}
-                onOpen={onOpenDocument}
-              />
-            )}
-            {tab === 'References' && (
-              <ReferencesPanel
-                key={documentId ?? 'no-document'}
-                documentId={documentId}
-                content={content}
-                targets={referenceTargets}
-                onOpenDocument={onOpenDocument}
-              />
-            )}
-            {tab === 'Backlinks' && (
-              <BacklinksPanel key={documentId ?? 'no-document'} backlinks={backlinks} onOpenDocument={onOpenDocument} />
-            )}
-            {tab === 'Properties' &&
-              (documentId === undefined ? (
-                <EmptyState icon={<Info size={24} />}>选择页面后查看属性与整理信息。</EmptyState>
-              ) : (
-                <>
-                  {documentRevision !== undefined && (
-                    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 text-xs">
-                      <dt className="text-kb-fg-muted">当前版本</dt>
-                      <dd className="m-0 text-kb-fg">第 {documentRevision} 版</dd>
-                    </dl>
-                  )}
-                  <TagEditor key={documentId} documentId={documentId} api={tagsApi} />
-                </>
-              ))}
-            {tab === 'History' &&
-              (history ?? <EmptyState icon={<History size={24} />}>选择页面后查看并恢复历史版本。</EmptyState>)}
+        {documentLoading ? (
+          <TabsContent value={activeTab} className="px-4 pb-6">
+            <LoadingPlaceholder compact label={`正在加载${tabLabels[activeTab]}…`} />
           </TabsContent>
-        ))}
+        ) : (
+          contextTabs.map(tab => (
+            <TabsContent
+              key={tab}
+              value={tab}
+              className={`min-h-0 overflow-y-auto overscroll-contain text-[13px] leading-6 text-kb-fg-muted ${tab === 'Outline' ? 'flex flex-col px-3 pb-3 data-[state=inactive]:hidden' : 'px-4 pb-6'}`}
+            >
+              {tab === 'Outline' && editorRoot && (
+                <DocumentOutlinePanel
+                  documentId={documentId}
+                  content={content}
+                  editorRoot={editorRoot}
+                  onOpen={onOpenDocument}
+                />
+              )}
+              {tab === 'References' && (
+                <ReferencesPanel
+                  key={documentId ?? 'no-document'}
+                  documentId={documentId}
+                  content={content}
+                  targets={referenceTargets}
+                  onOpenDocument={onOpenDocument}
+                />
+              )}
+              {tab === 'Backlinks' && (
+                <BacklinksPanel
+                  key={documentId ?? 'no-document'}
+                  backlinks={backlinks}
+                  onOpenDocument={onOpenDocument}
+                />
+              )}
+              {tab === 'Properties' &&
+                (documentId === undefined ? (
+                  <EmptyState icon={<Info size={24} />}>选择页面后查看属性与整理信息。</EmptyState>
+                ) : (
+                  <>
+                    {documentRevision !== undefined && (
+                      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 text-xs">
+                        <dt className="text-kb-fg-muted">当前版本</dt>
+                        <dd className="m-0 text-kb-fg">第 {documentRevision} 版</dd>
+                      </dl>
+                    )}
+                    <TagEditor key={documentId} documentId={documentId} api={tagsApi} />
+                  </>
+                ))}
+              {tab === 'History' &&
+                (history ?? <EmptyState icon={<History size={24} />}>选择页面后查看并恢复历史版本。</EmptyState>)}
+            </TabsContent>
+          ))
+        )}
       </Tabs>
     </Container>
   );

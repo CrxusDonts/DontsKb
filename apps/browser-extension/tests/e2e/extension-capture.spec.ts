@@ -280,21 +280,37 @@ test('no metadata fallback, keyboard order, light/dark and reduced-motion layout
   const before = await button.boundingBox();
   expect(before!.height).toBeGreaterThanOrEqual(44);
   expect(await entry.evaluate(el => getComputedStyle(el).fontSize)).toBe('16px');
-  await expect(popup.locator('main')).toHaveCSS('background-color', 'rgb(250, 248, 245)');
-  await expect(button).toHaveCSS('background-color', 'rgb(184, 74, 57)');
+  const tokenColor = (token: string) =>
+    popup.evaluate(token => {
+      const probe = document.createElement('span');
+      probe.style.color = `var(--kb-${token})`;
+      document.body.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    }, token);
+  const connection = popup.getByRole('button', { name: '连接设置' });
+  await connection.click();
+  const body = popup.locator('[data-slot="disclosure-body"]');
+  await expect(body).toHaveAttribute('data-state', 'open');
+  await expect(body.getByRole('button', { name: '退出连接' })).toBeVisible();
+  await connection.click();
+  await expect(body).toBeHidden();
+  await expect(popup.locator('main')).toHaveCSS('background-color', await tokenColor('paper'));
+  await expect(button).toHaveCSS('background-color', await tokenColor('primary'));
   await popup.screenshot({
     path: resolve('test-results/redesign/extension-380-light.png'),
     animations: 'disabled',
   });
   await popup.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   await expect(popup.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(popup.locator('main')).toHaveCSS('background-color', 'rgb(25, 23, 21)');
-  await expect(popup.getByRole('heading', { name: 'DontsKb', exact: true })).toHaveCSS('color', 'rgb(234, 228, 220)');
+  await expect(popup.locator('main')).toHaveCSS('background-color', await tokenColor('paper'));
+  await expect(popup.getByRole('heading', { name: 'DontsKb', exact: true })).toHaveCSS('color', await tokenColor('fg'));
   await expect(popup.getByRole('heading', { name: '没有元数据', exact: true }).locator('..')).toHaveCSS(
     'background-color',
-    'rgb(34, 31, 28)',
+    await tokenColor('surface'),
   );
-  await expect(button).toHaveCSS('background-color', 'rgb(212, 106, 85)');
+  await expect(button).toHaveCSS('background-color', await tokenColor('primary'));
   expect(await button.evaluate(el => parseFloat(getComputedStyle(el).transitionDuration))).toBeLessThanOrEqual(0.00001);
   await popup.screenshot({
     path: resolve('test-results/redesign/extension-380-dark.png'),

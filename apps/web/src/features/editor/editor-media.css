@@ -157,6 +157,15 @@
     pointer-events: auto;
   }
 
+  @media (prefers-reduced-motion: no-preference) {
+    .code-block[data-view-interacted] > .state-switch-panel:not([hidden]) {
+      transition: opacity var(--kb-dur-overlay) var(--kb-ease-out);
+      @starting-style {
+        opacity: 0.55;
+      }
+    }
+  }
+
   /* Diagram & HTML Embeds */
   .diagram-block .image-presentation-frame {
     border: 1px solid var(--kb-line);

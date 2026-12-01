@@ -131,7 +131,24 @@ class CaptureInboxList extends StatelessWidget {
     if (items.isEmpty) {
       if (controller.loading) {
         return SliverToBoxAdapter(
-          child: CaptureLoadingSkeleton(masonry: masonry, width: width),
+          child: Semantics(
+            label: '正在加载收集卡片',
+            liveRegion: true,
+            excludeSemantics: true,
+            child: CaptureLoadingSkeleton(masonry: masonry, width: width),
+          ),
+        );
+      }
+      if (controller.listError case final error?) {
+        return SliverToBoxAdapter(
+          child: KbEmptyState(
+            title: '加载收集卡片失败',
+            description: error,
+            action: CaptureEditorialButton(
+              label: '重试',
+              onPressed: controller.load,
+            ),
+          ),
         );
       }
       final filtered = controller.hasActiveFilter;

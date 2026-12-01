@@ -524,8 +524,13 @@ void main() {
       );
 
       await tester.tap(find.byKey(const ValueKey('agent-canvas-tab-terminal')));
+      await tester.pump();
+      final command = find.text('echo ok');
+      final firstY = tester.getTopLeft(command).dy;
+      await tester.pump(const Duration(milliseconds: 45));
+      final middleY = tester.getTopLeft(command).dy;
       await tester.pumpAndSettle();
-      expect(find.text('echo ok'), findsOneWidget);
+      expect(middleY, inExclusiveRange(tester.getTopLeft(command).dy, firstY));
       expect(find.text('ok'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('agent-canvas-tab-files')));

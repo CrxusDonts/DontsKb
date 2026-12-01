@@ -154,6 +154,7 @@ export function DocumentEditor({
   const onOpenInternalLinkRef = useRef(onOpenInternalLink);
   const onBlockTargetMissingRef = useRef(onBlockTargetMissing);
   const lastNormalizationNotificationRef = useRef<EditorDocument | null>(null);
+  const findInput = useRef<HTMLInputElement>(null);
   const imagePickerRef = useRef<HTMLInputElement | null>(null);
   const attachmentPickerRef = useRef<HTMLInputElement | null>(null);
   const pendingMedia = useRef(new Set<string>());
@@ -542,7 +543,13 @@ export function DocumentEditor({
   }, [editor, documentId]);
 
   const openFind = useCallback(() => {
-    if (editor?.isEditable && !editor.isDestroyed && !isComposing()) setFindOpen(true);
+    if (!editor?.isEditable || editor.isDestroyed || isComposing()) return;
+    if (findInput.current) {
+      findInput.current.focus({ preventScroll: true });
+      findInput.current.select();
+    } else {
+      setFindOpen(true);
+    }
   }, [editor, isComposing]);
   useLayoutEffect(() => {
     if (!publishToolbar || !editor || !editable) return;
@@ -556,12 +563,11 @@ export function DocumentEditor({
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
       if (!editor?.isEditable || editor.isDestroyed || isImeComposing(event) || isComposing()) return;
-      const inPanel = document.activeElement?.closest('[data-find-replace]');
       if (
         (event.metaKey || event.ctrlKey) &&
         !event.altKey &&
         event.key.toLowerCase() === 'f' &&
-        (editor.view.hasFocus() || editor.view.dom.parentElement?.contains(inPanel ?? null))
+        editor.view.hasFocus()
       ) {
         event.preventDefault();
         openFind();
@@ -609,7 +615,12 @@ export function DocumentEditor({
           </>
         ) : null}
         {findOpen && editable ? (
-          <FindReplacePanel editor={editor} isComposing={isComposing} onClose={() => setFindOpen(false)} />
+          <FindReplacePanel
+            editor={editor}
+            input={findInput}
+            isComposing={isComposing}
+            onClose={() => setFindOpen(false)}
+          />
         ) : null}
         <DiagramServicesProvider value={diagramServices}>
           <ImageReplacementServicesProvider value={diagramServices}>

@@ -22,6 +22,7 @@ void main() {
   ) async {
     late final SessionController session;
     late final CaptureRepository captures;
+    late final String firstId, secondId;
     await tester.runAsync(() async {
       final config = jsonDecode(await File(configPath).readAsString()) as Map;
       final origin = Uri.parse(config['origin'] as String);
@@ -41,10 +42,11 @@ void main() {
         },
       );
       final first = await captures.create(rawText: '验收漫步第一张', tags: ['原生侧栏标签']);
-      final firstId = first['id'] as String;
+      firstId = first['id'] as String;
       await captures.mutate('POST', firstId, '/entries', {'body': '较早的验收追记'});
       await captures.mutate('POST', firstId, '/entries', {'body': '最新的验收追记'});
-      await captures.create(rawText: '其他收集内容');
+      final second = await captures.create(rawText: '其他收集内容');
+      secondId = second['id'] as String;
     });
 
     await tester.pumpWidget(DontsKbApp(session: session));
@@ -53,6 +55,19 @@ void main() {
     await _wait(tester, find.text('其他收集内容'));
     await _wait(tester, find.text('最新的验收追记'));
     expect(find.text('较早的验收追记'), findsNothing);
+    final inbox = find.byKey(const ValueKey('capture-list'));
+    final initialWidth = tester.getSize(inbox).width;
+    Finder reader(String id) =>
+        find.byKey(ValueKey('capture-detail-scroll-$id'));
+    await tester.tap(find.text('其他收集内容'));
+    await _wait(tester, reader(secondId));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('下一张卡片 (J)'));
+    await _wait(tester, reader(firstId));
+    expect(reader(secondId), findsNothing);
+    await tester.tap(find.byTooltip('关闭详情'));
+    await _waitUntil(tester, () => reader(firstId).evaluate().isEmpty);
+    expect(tester.getSize(inbox).width, initialWidth);
     final allView = find.byKey(const ValueKey('capture-filter-view-all'));
     await _wait(tester, find.descendant(of: allView, matching: find.text('2')));
     await tester.runAsync(() async {
@@ -71,7 +86,12 @@ void main() {
     await tester.ensureVisible(sidebarTag);
     await tester.tap(sidebarTag);
     final unrelated = find.text('其他收集内容');
-    await _waitUntil(tester, () => unrelated.evaluate().isEmpty);
+    Future<void> waitForFilteredCard() async {
+      await _waitUntil(tester, () => unrelated.evaluate().isEmpty);
+      await _wait(tester, find.text('验收漫步第一张'));
+    }
+
+    await waitForFilteredCard();
     final clearTag = find.byTooltip('清除标签筛选');
     await tester.ensureVisible(clearTag);
     await tester.tap(clearTag);
@@ -85,12 +105,11 @@ void main() {
     );
     await _wait(tester, search.hitTestable());
     await tester.enterText(search, '验收漫步');
-    await _waitUntil(tester, () => unrelated.evaluate().isEmpty);
-    expect(find.text('验收漫步第一张'), findsOneWidget);
+    await waitForFilteredCard();
     await tester.tap(find.byTooltip('清空搜索'));
     await _wait(tester, unrelated);
     await tester.enterText(search, '验收漫步');
-    await _waitUntil(tester, () => unrelated.evaluate().isEmpty);
+    await waitForFilteredCard();
     final randomView = find.byKey(const ValueKey('capture-filter-view-random'));
     await Scrollable.ensureVisible(tester.element(randomView), alignment: .5);
     await tester.pumpAndSettle();

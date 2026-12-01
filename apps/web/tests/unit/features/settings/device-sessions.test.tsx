@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { deferred } from '../../../support/deferred';
 import { DeviceSessionsSection } from '../../../../src/features/settings/device-sessions';
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn() }));
@@ -138,6 +139,8 @@ it('reports a failed revoke and restores the button', async () => {
 });
 it('reads actual device pages so authorizations beyond the first twenty remain manageable', async () => {
   api.GET.mockResolvedValueOnce(reply({ data: { items: [session()], total: 21, page: 1, pageSize: 20 } }));
+  const more = deferred<ReturnType<typeof reply>>();
+  api.GET.mockReturnValueOnce(more.promise);
   api.GET.mockResolvedValueOnce(
     reply({
       data: { items: [session({ id: 'second', clientName: 'second-page-device' })], total: 21, page: 2, pageSize: 20 },
@@ -145,6 +148,11 @@ it('reads actual device pages so authorizations beyond the first twenty remain m
   );
   renderSection();
   fireEvent.click(await screen.findByRole('button', { name: '加载更多' }));
+  expect(await screen.findByRole('button', { name: '正在加载更多设备…' })).toBeDisabled();
+  expect(screen.getByText('dontskb CLI on dev-box')).toBeVisible();
+  more.resolve(reply({ error: true }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('无法加载更多设备');
+  fireEvent.click(screen.getByRole('button', { name: '重试加载更多设备' }));
   expect(await screen.findByText('second-page-device')).toBeInTheDocument();
   expect(api.GET).toHaveBeenLastCalledWith('/api/v1/auth/devices', { params: { query: { page: 2, pageSize: 20 } } });
   expect(screen.queryByRole('button', { name: '加载更多' })).not.toBeInTheDocument();

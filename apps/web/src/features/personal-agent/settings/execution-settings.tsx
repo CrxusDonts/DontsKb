@@ -1,4 +1,5 @@
 import { BackendApiError } from '@dontskb/api-client';
+import { DisclosureBody } from '@dontskb/ui/kit/disclosure-body';
 import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
 import { useEffect, useRef, useState } from 'react';
@@ -149,7 +150,7 @@ function ScopedExecutionSettings({ api, scope }: { api: ExecutionSettingsApi; sc
           </Button>
         }
       >
-        {open && (
+        <DisclosureBody open={open}>
           <div className="space-y-3">
             {!data && !message && <SettingsListSkeleton label="正在读取执行限制" />}
             {message && (
@@ -219,7 +220,7 @@ function ScopedExecutionSettings({ api, scope }: { api: ExecutionSettingsApi; sc
               </>
             )}
           </div>
-        )}
+        </DisclosureBody>
       </SettingsRow>
     </SettingsGroup>
   );

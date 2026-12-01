@@ -176,12 +176,14 @@ class SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _loadDevices([int? targetPage]) async {
     if (loadingDevices) return;
+    final requestedPage = targetPage ?? page;
     setState(() {
       loadingDevices = true;
       deviceError = null;
+      if (page != requestedPage) devices = [];
+      page = requestedPage;
     });
     try {
-      final requestedPage = targetPage ?? page;
       final raw = await widget.api.get(
         '/api/v1/auth/devices',
         query: {'page': requestedPage, 'pageSize': 20},
@@ -192,7 +194,6 @@ class SettingsScreenState extends State<SettingsScreen> {
           .toList();
       if (!mounted) return;
       setState(() {
-        page = requestedPage;
         devices = items;
         total = data['total'] as int;
       });
@@ -532,7 +533,7 @@ class SettingsScreenState extends State<SettingsScreen> {
       Row(
         children: <Widget>[
           Text(
-            '第 $page 页 · 共 $total 台',
+            loadingDevices ? '正在加载第 $page 页设备…' : '第 $page 页 · 共 $total 台',
             style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
           ),
           const Spacer(),
@@ -862,30 +863,38 @@ class SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _panels() => IndexedStack(
-    index: _category.index,
-    children: <Widget>[
-      for (final entry in SettingsCategory.values)
-        if (_visited.contains(entry))
-          ExcludeFocus(
-            excluding: _category != entry,
-            child: SingleChildScrollView(
-              key: PageStorageKey(entry),
-              padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 28),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: _contentMaxWidth),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: _contents(entry),
+  Widget _panels() => KbViewTransition(
+    destination: _category,
+    child: IndexedStack(
+      index: _category.index,
+      children: <Widget>[
+        for (final entry in SettingsCategory.values)
+          if (_visited.contains(entry))
+            ExcludeFocus(
+              excluding: _category != entry,
+              child: SingleChildScrollView(
+                key: PageStorageKey(entry),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 36,
+                  vertical: 28,
+                ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: _contentMaxWidth,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: _contents(entry),
+                    ),
                   ),
                 ),
               ),
-            ),
-          )
-        else
-          const SizedBox.shrink(),
-    ],
+            )
+          else
+            const SizedBox.shrink(),
+      ],
+    ),
   );
 
   @override
@@ -967,7 +976,9 @@ class _SettingsNavItemState extends State<_SettingsNavItem> {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: widget.onTap,
-            child: Container(
+            child: AnimatedContainer(
+              duration: KbMotion.fastOf(context),
+              curve: KbMotion.curve,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               decoration: BoxDecoration(
                 color: bg,

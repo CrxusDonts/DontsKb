@@ -323,7 +323,8 @@ it('retains a newer withdrawal receipt when the refreshed page returns its older
   fireEvent.click(screen.getByRole('button', { name: '撤回' }));
   await screen.findByText('文章已撤回。');
   await waitFor(() => expect(api.GET.mock.calls.length).toBeGreaterThan(previousReads));
-  await waitFor(() => expect(screen.queryByText(/正在读取/)).not.toBeInTheDocument());
+  const articles = within(screen.getByRole('tabpanel', { name: '文章管理' }));
+  await waitFor(() => expect(articles.queryByText(/正在读取/)).not.toBeInTheDocument());
   expect(screen.getByText('已撤回', { selector: 'span' })).toBeVisible();
   expect(screen.queryByRole('button', { name: '撤回' })).not.toBeInTheDocument();
 });
@@ -393,7 +394,7 @@ it('filters article drafts by search and status while retaining source and publi
     `${location.origin}/blog/alice/published`,
   );
   fireEvent.change(screen.getByLabelText('搜索博客文章'), { target: { value: '新的' } });
-  expect(screen.getByText('新的发布草稿')).toBeVisible();
+  expect(await screen.findByText('新的发布草稿')).toBeVisible();
   await waitFor(() => expect(screen.queryByText('已发布文章')).not.toBeInTheDocument());
   fireEvent.change(screen.getByLabelText('搜索博客文章'), { target: { value: '' } });
   fireEvent.click(screen.getByRole('combobox', { name: '文章状态' }));
@@ -446,8 +447,10 @@ it('locks management tabs during tag refresh and restores them after the read fi
   const pending = new Promise<TagResult>(resolve => {
     finish = resolve;
   });
+  const reload = screen.getByRole('button', { name: '重新读取标签' });
+  await waitFor(() => expect(reload).toBeEnabled());
   api.GET.mockImplementationOnce(() => pending);
-  fireEvent.click(screen.getByRole('button', { name: '重新读取标签' }));
+  fireEvent.click(reload);
   try {
     expect(screen.getByRole('tab', { name: '文章管理' })).toBeDisabled();
     expect(screen.getByRole('tab', { name: '站点资料' })).toBeDisabled();
@@ -687,4 +690,25 @@ it('shows server totals regardless of the current article page and keeps site ed
   expect(stats).toHaveTextContent('标签7');
   fireEvent.change(screen.getByLabelText('站点名称'), { target: { value: '仍能编辑' } });
   expect(screen.getByRole('button', { name: '保存草稿' })).toBeEnabled();
+});
+
+it('replaces old search results during a slow read and retries the failed filter in place', async () => {
+  render(<BlogSettings initialTab="posts" />);
+  await screen.findByRole('heading', { name: '已发布文章' });
+  await screen.findByDisplayValue('我的博客');
+  let fail!: (reason: Error) => void;
+  api.GET.mockImplementationOnce(
+    () =>
+      new Promise((_resolve, reject) => {
+        fail = reject;
+      }),
+  );
+  fireEvent.change(screen.getByLabelText('搜索博客文章'), { target: { value: '新文章' } });
+  expect(screen.getByText('正在读取博客文章…')).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: '已发布文章' })).not.toBeInTheDocument();
+  await act(async () => fail(new Error('暂时离线')));
+  expect(screen.getByRole('alert')).toHaveTextContent('暂时离线');
+  api.GET.mockResolvedValueOnce(success({ items: [], total: 0, page: 1, pageSize: 20 }));
+  fireEvent.click(screen.getByRole('button', { name: '重试读取文章' }));
+  expect(await screen.findByText('没有符合筛选条件的文章。')).toBeVisible();
 });

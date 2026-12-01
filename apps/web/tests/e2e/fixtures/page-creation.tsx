@@ -178,6 +178,11 @@ const api: DocumentApi = {
     });
   },
   updateDocument: async input => {
+    if (new URLSearchParams(location.search).has('hold-save')) {
+      await new Promise<void>(resolve =>
+        window.addEventListener('fixture:release-save', () => resolve(), { once: true }),
+      );
+    }
     const document = documents.get(input.documentId)!;
     documents.set(document.id, {
       ...document,

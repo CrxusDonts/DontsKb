@@ -1,3 +1,4 @@
+import { DisclosureBody } from '@dontskb/ui/kit/disclosure-body';
 import type { CaptureInput } from '@dontskb/sdk';
 import { Button } from '@dontskb/ui/kit/button';
 import { Input } from '@dontskb/ui/kit/input';
@@ -686,22 +687,24 @@ export function App() {
           </section>
         )}
 
-        {available && settingsOpen && (
-          <section className="ext-settings-card" aria-label="连接设置">
-            <p className="ext-settings-meta">
-              已连接 · <span className="ext-settings-server">{status.server}</span>
-              {status.identity?.username ? ` (${status.identity.username})` : ''}
-            </p>
-            <Button
-              className="ext-secondary-btn"
-              variant="secondary"
-              type="button"
-              onClick={() => void logout()}
-              disabled={busy}
-            >
-              退出连接
-            </Button>
-          </section>
+        {available && (
+          <DisclosureBody open={settingsOpen}>
+            <section className="ext-settings-card" aria-label="连接设置">
+              <p className="ext-settings-meta">
+                已连接 · <span className="ext-settings-server">{status.server}</span>
+                {status.identity?.username ? ` (${status.identity.username})` : ''}
+              </p>
+              <Button
+                className="ext-secondary-btn"
+                variant="secondary"
+                type="button"
+                onClick={() => void logout()}
+                disabled={busy}
+              >
+                退出连接
+              </Button>
+            </section>
+          </DisclosureBody>
         )}
       </div>
     </main>

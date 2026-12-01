@@ -85,23 +85,77 @@ for (const width of [1280, 360]) {
         : testInfo.outputPath('blog.png'),
     });
     await nameInput.fill('已保存草稿');
-    await page
-      .getByRole('link', { name: /^(?:首页|知识库)$/ })
-      .first()
-      .click();
+    const goToKnowledge = async () => {
+      const link = page.getByRole('link', { name: /^(?:首页|知识库)$/ }).first();
+      if (width === 360 && !(await link.isVisible())) await page.getByRole('button', { name: '打开侧栏' }).click();
+      await link.click();
+    };
+    await goToKnowledge();
     await expect(page.getByRole('dialog', { name: '站点资料尚未保存' })).toBeVisible();
     await page.getByRole('button', { name: '继续编辑' }).click();
     await expect(nameInput).toHaveValue('已保存草稿');
-    await page
-      .getByRole('link', { name: /^(?:首页|知识库)$/ })
-      .first()
-      .click();
+    await goToKnowledge();
     await page.getByRole('button', { name: '保存草稿并离开' }).click();
     await expect(page.getByRole('dialog', { name: '站点资料尚未保存' })).toHaveCount(0);
     await page.evaluate(() => (window as any).fixtureRouter.history.back());
     await expect(page.getByLabel('站点名称')).toHaveValue('已保存草稿');
   });
 }
+
+test('a pending tag directory and its slow associations yield to the latest tag selection', async ({ page }) => {
+  let releaseCatalog!: () => void;
+  const catalogWait = new Promise<void>(resolve => {
+    releaseCatalog = resolve;
+  });
+  let releaseFirstTag!: () => void;
+  const firstTagWait = new Promise<void>(resolve => {
+    releaseFirstTag = resolve;
+  });
+  await page.route('**/api/**', async route => {
+    const url = new URL(route.request().url());
+    let items: unknown[] = [];
+    if (url.pathname.endsWith('/publishing/tags')) {
+      await catalogWait;
+      items = ['AI', '写作'].map(name => ({ name, slug: name === 'AI' ? 'ai' : 'writing', names: [name], count: 1 }));
+    }
+    if (url.pathname.endsWith('/publishing/posts') && url.searchParams.has('tag')) {
+      const slug = url.searchParams.get('tag')!;
+      if (slug === 'ai') await firstTagWait;
+      items = [
+        {
+          id: slug,
+          sourceDocumentId: slug,
+          revision: 1,
+          metadata: { title: slug === 'ai' ? '旧标签文章' : '写作文章', tags: [] },
+        },
+      ];
+    }
+    const data = url.pathname.endsWith('/publishing/site')
+      ? null
+      : { items, total: items.length, page: 1, pageSize: 50 };
+    await route.fulfill({ json: { code: 'success', desc: '', data } });
+  });
+  try {
+    await page.goto('/tests/e2e/fixtures/blog-management.html');
+    await page.getByRole('tab', { name: '标签管理' }).click();
+    const directory = page.getByRole('tabpanel', { name: '标签管理' });
+    await expect(directory.getByRole('status')).toContainText('正在读取标签');
+    await expect(directory.getByText(/在这里统一管理/)).toHaveCount(0);
+    releaseCatalog();
+    await directory.getByRole('button', { name: '关联文章 AI' }).click();
+    const firstDialog = page.getByRole('dialog', { name: '关联文章 · AI' });
+    await expect(firstDialog.getByRole('status')).toContainText('正在读取关联文章');
+    await firstDialog.getByRole('button', { name: '关闭标签管理' }).click();
+    await directory.getByRole('button', { name: '关联文章 写作' }).click();
+    const latest = page.getByRole('dialog', { name: '关联文章 · 写作' });
+    await expect(latest.getByRole('link', { name: '写作文章' })).toBeVisible();
+    releaseFirstTag();
+    await expect(latest.getByRole('link', { name: '旧标签文章' })).toHaveCount(0);
+  } finally {
+    releaseCatalog();
+    releaseFirstTag();
+  }
+});
 
 for (const width of [1280, 390]) {
   test(`publishes the current document directly with editable AI suggestions and a private preview at ${width}px`, async ({

@@ -2,10 +2,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
+import { AssetContentProvider, createAssetContent } from '../../../../src/features/assets/asset-content';
 import { queryKeys } from '../../../../src/app/query-keys';
 import { CaptureDetailDialog } from '../../../../src/features/captures/detail/capture-detail-dialog';
 import { buildCaptureExportMarkdown } from '../../../../src/features/captures/detail/capture-markdown-reader';
 import { CaptureInlineTitleField } from '../../../../src/features/captures/detail/capture-detail-sections';
+import { deferred } from '../../../support/deferred';
 import { captureApiMock, captureDetailFixture, captureFixture } from './capture-fixture';
 
 it('renders link readable markdown reader, inline auto-save title, tags, AI card and flomo entries CRUD', async () => {
@@ -529,6 +531,68 @@ it('clears edited title without echoing old title as placeholder while preservin
   fireEvent.blur(compactInput);
   expect(compactInput).toHaveAttribute('placeholder', 'github.com');
   expect(compactInput.className).toContain('placeholder:text-kb-fg');
+});
+
+it('lets the reader retry a failed image without reopening the card', async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(new Response('image'));
+  const content = createAssetContent({
+    fetch,
+    subscribe: () => () => {},
+    createObjectURL: () => 'blob:recovered-image',
+    revokeObjectURL: vi.fn(),
+  });
+  const detail = captureDetailFixture({
+    kind: 'image',
+    title: '照片',
+    displayTitle: '照片',
+    assets: [{ assetId: 'photo', position: 0, width: 800, height: 600 }],
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AssetContentProvider value={content}>
+        <CaptureDetailDialog
+          api={captureApiMock({ get: async () => detail })}
+          captureId={detail.id}
+          onClose={vi.fn()}
+        />
+      </AssetContentProvider>
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText('无法加载图片，请重试。')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '重试' }));
+  expect(await screen.findByRole('img', { name: '照片' })).toHaveAttribute('src', 'blob:recovered-image');
+});
+
+it('honors the last close or switch while saving a card title', async () => {
+  const first = captureDetailFixture({ id: 'first', title: '改前', revision: 1 });
+  const second = captureFixture({ id: 'second' });
+  const saved = deferred<typeof first>();
+  const patch = vi.fn(() => saved.promise);
+  const onSelectId = vi.fn();
+  const onClose = vi.fn();
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <CaptureDetailDialog
+        api={captureApiMock({ get: async () => first, patch })}
+        captureId={first.id}
+        items={[captureFixture({ id: first.id }), second]}
+        onClose={onClose}
+        onSelectId={onSelectId}
+      />
+    </QueryClientProvider>,
+  );
+  const title = await screen.findByRole('textbox', { name: '卡片标题' });
+  fireEvent.change(title, { target: { value: '改后' } });
+  fireEvent.click(screen.getByRole('button', { name: '下一张卡片 (J)' }));
+  await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
+  fireEvent.click(screen.getByRole('button', { name: /^关闭$/ }));
+  await act(async () => saved.resolve({ ...first, title: '改后', revision: 2 }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(onSelectId).not.toHaveBeenCalled();
+  expect(patch).toHaveBeenCalledTimes(1);
 });
 
 it('opens a directory as a bookmark and keeps the extracted snapshot and URL out of its default text', async () => {

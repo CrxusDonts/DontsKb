@@ -907,6 +907,24 @@ textarea {
   border-radius: 6px;
   animation: block-target-flash 1550ms var(--kb-ease-out) both;
 }
+.tiptap .block-move-target {
+  --block-move-outline: color-mix(in srgb, var(--kb-primary) 45%, transparent);
+  outline: 2px solid var(--block-move-outline);
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tiptap .block-move-target {
+    animation: block-move-arrival 650ms var(--kb-ease-out) both;
+  }
+}
+@keyframes block-move-arrival {
+  45% {
+    outline-color: var(--block-move-outline);
+  }
+  to {
+    outline-color: transparent;
+  }
+}
 
 /* Images, captions, fallback downloads & upload placeholders */
 .tiptap img {
@@ -1278,17 +1296,17 @@ textarea {
 
 /* Find & Replace floating card */
 #find-replace:not([hidden]) {
-  position: fixed;
-  top: 10px;
-  right: 16px;
+  position: sticky;
+  top: 8px;
+  margin: 8px 16px 8px auto;
   z-index: 35;
   display: grid;
   gap: 8px;
   box-sizing: border-box;
-  width: min(332px, calc(100% - 32px));
-  max-height: calc(100vh - 20px);
+  width: min(416px, calc(100% - 32px));
+  max-height: 46dvh;
   overflow: auto;
-  padding: 14px;
+  padding: 10px;
   border: 1px solid var(--kb-line-strong);
   border-radius: var(--kb-radius-dialog);
   background: var(--kb-surface);
@@ -1297,14 +1315,10 @@ textarea {
   font-family: var(--kb-font-ui);
   font-size: 12.5px;
   line-height: 1.4;
-  animation: kb-overlay-in var(--kb-dur-overlay) var(--kb-ease-out) both;
-}
-#find-replace > label {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--kb-fg-muted);
+  animation: kb-fade-in var(--kb-dur-overlay) var(--kb-ease-out) both;
 }
 #find-replace input:not([type="checkbox"]) {
+  flex: 1 1 0;
   min-width: 0;
   height: 32px;
   padding: 0 10px;
@@ -1327,6 +1341,7 @@ textarea {
 }
 #find-replace button {
   min-width: 0;
+  flex: none;
   height: 30px;
   padding: 0 10px;
   border: 1px solid var(--kb-line);
@@ -1369,11 +1384,15 @@ textarea {
   color: var(--kb-fg-muted);
   font-variant-numeric: tabular-nums;
 }
-.find-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.find-actions,
+.find-options {
+  display: flex;
   gap: 6px;
   align-items: center;
+}
+.find-options {
+  justify-content: space-between;
+  flex-wrap: wrap;
 }
 .find-case {
   display: flex;
@@ -1395,6 +1414,7 @@ textarea {
   color: var(--kb-fg);
 }
 .find-and-replace-result-current {
+  scroll-margin-block: var(--kb-find-inset, 0px) 1rem;
   border-radius: 3px;
   background: var(--kb-warning-tint);
   outline: 2px solid var(--kb-primary);
@@ -1439,7 +1459,6 @@ textarea {
   font-family: var(--kb-font-ui);
   font-size: 13px;
   line-height: 1.4;
-  animation: kb-overlay-in var(--kb-dur-overlay) var(--kb-ease-out) both;
 }
 .table-toolbar-more {
   position: absolute;
@@ -1450,6 +1469,7 @@ textarea {
   min-width: 146px;
   max-height: min(270px, 45vh);
   overflow: auto;
+  animation: kb-overlay-in var(--kb-dur-overlay) var(--kb-ease-out) both;
 }
 .table-toolbar > button,
 .table-toolbar > details > summary {
@@ -1520,13 +1540,31 @@ textarea {
   outline: none;
   box-shadow: inset 0 0 0 2px var(--kb-primary);
 }
-#block-menu:not([hidden]) {
+#block-menu {
   position: fixed;
   display: grid;
   gap: 1px;
   min-width: 172px;
   max-height: min(440px, calc(100vh - 16px));
   overflow: auto;
+}
+#block-menu[inert] {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #block-menu {
+    transition:
+      opacity var(--kb-dur-overlay) var(--kb-ease-out),
+      transform var(--kb-dur-overlay) var(--kb-ease-out),
+      visibility 0s;
+  }
+  #block-menu[inert] {
+    transform: translateY(3px);
+    transition-delay: 0s, 0s, var(--kb-dur-overlay);
+  }
 }
 
 /* Link hover card & Internal reference preview card */

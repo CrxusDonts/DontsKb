@@ -1,29 +1,67 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 
-const entry = process.env.DONTSKB_EDITOR_FIXTURE ?? new URL('../../flutter_client/assets/editor/index.html', import.meta.url).href;
+const entry =
+  process.env.DONTSKB_EDITOR_FIXTURE ?? new URL('../../flutter_client/assets/editor/index.html', import.meta.url).href;
 const blockId = '7c41b335-ff82-488b-b3cc-58aae63ba225';
 async function open(page: Page, language: string | null, source: string, readOnly = false) {
   await page.addInitScript(() => {
-    Object.defineProperty(window, 'webkit', { configurable: true, value: { messageHandlers: { editor: { postMessage: (value: string) => {
-      document.dispatchEvent(new CustomEvent('test-editor-message', { detail: value }));
-    } } } } });
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (value: string) => { document.documentElement.dataset.copied = value; } } });
+    Object.defineProperty(window, 'webkit', {
+      configurable: true,
+      value: {
+        messageHandlers: {
+          editor: {
+            postMessage: (value: string) => {
+              document.dispatchEvent(new CustomEvent('test-editor-message', { detail: value }));
+            },
+          },
+        },
+      },
+    });
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async (value: string) => {
+          document.documentElement.dataset.copied = value;
+        },
+      },
+    });
   });
   await page.goto(entry);
-  await page.evaluate(({ language, source, readOnly, blockId }) => {
-    document.addEventListener('test-editor-message', event => {
-      document.documentElement.dataset.lastMessage = (event as CustomEvent<string>).detail;
-    });
-    window.dontskbReceive({ type: 'open', session: 'test', readOnly, content: { type: 'doc', content: [
-      { type: 'codeBlock', attrs: { blockId, language, widthPercent: 80, alignment: 'center', blockHeight: null }, content: [{ type: 'text', text: source }] },
-    ] } });
-  }, { language, source, readOnly, blockId });
+  await page.evaluate(
+    ({ language, source, readOnly, blockId }) => {
+      document.addEventListener('test-editor-message', event => {
+        document.documentElement.dataset.lastMessage = (event as CustomEvent<string>).detail;
+      });
+      window.dontskbReceive({
+        type: 'open',
+        session: 'test',
+        readOnly,
+        content: {
+          type: 'doc',
+          content: [
+            {
+              type: 'codeBlock',
+              attrs: { blockId, language, widthPercent: 80, alignment: 'center', blockHeight: null },
+              content: [{ type: 'text', text: source }],
+            },
+          ],
+        },
+      });
+    },
+    { language, source, readOnly, blockId },
+  );
 }
 
 test('ordinary documents do not load either optional engine', async ({ page }) => {
   await page.goto(entry);
-  await page.evaluate(() => window.dontskbReceive({ type: 'open', session: 'test', content: { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'p1' } }] } }));
+  await page.evaluate(() =>
+    window.dontskbReceive({
+      type: 'open',
+      session: 'test',
+      content: { type: 'doc', content: [{ type: 'paragraph', attrs: { blockId: 'p1' } }] },
+    }),
+  );
   await expect(page.locator('script[src$="syntax.js"]')).toHaveCount(0);
   await expect(page.locator('script[src$="mermaid.js"]')).toHaveCount(0);
 });
@@ -33,11 +71,13 @@ test('artifact highlighting shares language aliases and preserves UTF-16 source 
   await expect(page.locator('.hljs-keyword')).toHaveText('const');
   const source = 'const title = "中文 📝";\r\n\tconst next = 42;';
   const result = await page.evaluate(value => {
-    const preview = (globalThis as typeof globalThis & {
-      dontskbCodeSyntax: {
-        highlightPreview: (text: string, fileName: string) => { label: string; spans: [number, string][] };
-      };
-    }).dontskbCodeSyntax.highlightPreview;
+    const preview = (
+      globalThis as typeof globalThis & {
+        dontskbCodeSyntax: {
+          highlightPreview: (text: string, fileName: string) => { label: string; spans: [number, string][] };
+        };
+      }
+    ).dontskbCodeSyntax.highlightPreview;
     return {
       code: preview(value, 'outputs/REPORT.TS'),
       docker: preview('FROM scratch', 'Dockerfile'),
@@ -63,7 +103,12 @@ test('language and highlighter preserve block identity and code, with undo', asy
   await block.getByLabel('代码语言').selectOption('python');
   await page.evaluate(() => window.dontskbReceive({ type: 'snapshot', session: 'test', requestId: 3 }));
   const snapshot = await page.evaluate(() => JSON.parse(document.documentElement.dataset.lastMessage!));
-  expect(snapshot.content.content[0].attrs).toMatchObject({ blockId, language: 'python', widthPercent: 80, alignment: 'center' });
+  expect(snapshot.content.content[0].attrs).toMatchObject({
+    blockId,
+    language: 'python',
+    widthPercent: 80,
+    alignment: 'center',
+  });
   expect(snapshot.content.content[0].content[0].text).toBe('const hello = 42;');
   await block.locator('code').click();
   await page.keyboard.press('ControlOrMeta+z');
@@ -86,7 +131,9 @@ test('long code can collapse, wrap, copy and expand without mutation', async ({ 
 
 test('Mermaid uses an isolated image and readonly retains source toggle', async ({ page }) => {
   const remote: string[] = [];
-  page.on('request', request => { if (/^https?:/.test(request.url())) remote.push(request.url()); });
+  page.on('request', request => {
+    if (/^https?:/.test(request.url())) remote.push(request.url());
+  });
   await open(page, 'mermaid', 'flowchart LR\n A[Start] --> B[End]\n click A "https://example.invalid/track"', true);
   const block = page.getByRole('group', { name: '代码块' });
   await expect(block.locator('.native-mermaid-preview img')).toBeVisible({ timeout: 15000 });
@@ -102,10 +149,19 @@ test('Mermaid uses an isolated image and readonly retains source toggle', async 
 
 test('Mermaid directives cannot enable external images or execute page script', async ({ page }) => {
   const remote: string[] = [];
-  page.on('request', request => { if (/^https?:/.test(request.url())) remote.push(request.url()); });
-  await open(page, 'mermaid', `%%{init: {"securityLevel":"loose", "htmlLabels":true}}%%\nflowchart LR\n A["<img src='https://example.invalid/tracker' onerror='window.pwned=1'>"] --> B[Done]`, true);
+  page.on('request', request => {
+    if (/^https?:/.test(request.url())) remote.push(request.url());
+  });
+  await open(
+    page,
+    'mermaid',
+    `%%{init: {"securityLevel":"loose", "htmlLabels":true}}%%\nflowchart LR\n A["<img src='https://example.invalid/tracker' onerror='window.pwned=1'>"] --> B[Done]`,
+    true,
+  );
   const preview = page.locator('.native-mermaid-preview');
-  await expect.poll(async () => (await preview.locator('img').count()) > 0 || (await preview.textContent())?.includes('无法渲染')).toBeTruthy();
+  await expect
+    .poll(async () => (await preview.locator('img').count()) > 0 || (await preview.textContent())?.includes('无法渲染'))
+    .toBeTruthy();
   await page.waitForTimeout(200);
   expect(remote).toEqual([]);
   expect(await page.evaluate(() => Object.hasOwn(window, 'pwned'))).toBe(false);
@@ -126,7 +182,9 @@ test('code body remains editable and undoable without losing its node identity',
 
 test('dontskb-chart renders interactive SVG/table preview without mermaid or external requests', async ({ page }) => {
   const remote: string[] = [];
-  page.on('request', request => { if (/^https?:/.test(request.url())) remote.push(request.url()); });
+  page.on('request', request => {
+    if (/^https?:/.test(request.url())) remote.push(request.url());
+  });
   const payload = JSON.stringify({
     type: 'bar',
     title: '月度留存对比',
@@ -171,10 +229,13 @@ test('dontskb-tabs switches panels inside native editor without blocking pointer
   await expect(block.locator('.rich-tab-body')).toHaveText('通过 Playwright 端到端检验。');
 });
 
-test('mermaid-render.html rasterizes Chinese multiline flowchart to PNG without external requests', async ({ page }) => {
+test('mermaid-render.html rasterizes Chinese multiline flowchart to PNG without external requests', async ({
+  page,
+}) => {
   const remote: string[] = [];
   const baseUrl = 'https://appassets.androidplatform.net/assets/flutter_assets/assets/editor/';
-  await page.route('**/*', async route => {
+  // The image decoder reads a local blob URL. Only intercept network requests.
+  await page.route(/^https?:\/\//, async route => {
     const url = route.request().url();
     if (url === `${baseUrl}mermaid-render.html`) {
       const body = await readFile(new URL('../../flutter_client/assets/editor/mermaid-render.html', import.meta.url));
@@ -199,13 +260,15 @@ test('mermaid-render.html rasterizes Chinese multiline flowchart to PNG without 
   ].join('\n');
 
   const rendered = await page.evaluate(async src => {
-    const fn = (window as unknown as {
-      dontskbMermaidRenderPng: (
-        source: string,
-        theme?: 'light' | 'dark',
-        pixelRatio?: number,
-      ) => Promise<{ pngBase64: string; width: number; height: number }>;
-    }).dontskbMermaidRenderPng;
+    const fn = (
+      window as unknown as {
+        dontskbMermaidRenderPng: (
+          source: string,
+          theme?: 'light' | 'dark',
+          pixelRatio?: number,
+        ) => Promise<{ pngBase64: string; width: number; height: number }>;
+      }
+    ).dontskbMermaidRenderPng;
     return fn(src, 'dark', 2);
   }, source);
 

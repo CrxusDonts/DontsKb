@@ -5,12 +5,13 @@ import { Input } from '@dontskb/ui/kit/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dontskb/ui/kit/select';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { Hash, Merge, Pencil, RefreshCw, Search, Tag, Trash2, X } from 'lucide-react';
-import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { EmptyState } from '../../ui/empty-state';
 import { Field } from '../../ui/field';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { InlineNotice } from '../../ui/inline-notice';
+import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { BlogApiError, type BlogPostRecord, type BlogTagPage, createBlogApi } from './blog-api';
 
 type TagAction = { slug: string; kind: 'rename' | 'merge' | 'remove' | 'inspect' };
@@ -33,6 +34,8 @@ export function BlogTagManager({
     total: 0,
     nextCursor: null,
   });
+  const [readingCatalog, setReadingCatalog] = useState(true);
+  const [catalogError, setCatalogError] = useState('');
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
   const [association, setAssociation] = useState<{ items: BlogPostRecord[]; total: number; nextCursor: string | null }>(
     {
@@ -49,26 +52,34 @@ export function BlogTagManager({
     posts: association.items,
   }));
   const [query, setQuery] = useState('');
+  const [requestedCursor, setRequestedCursor] = useState<string | undefined>();
+  const [batchAttempt, setBatchAttempt] = useState(0);
+  const [readingBatch, setReadingBatch] = useState(false);
+  const [batchError, setBatchError] = useState('');
   const [action, setAction] = useState<TagAction | null>(null);
   const [name, setName] = useState('');
   const [target, setTarget] = useState('');
   const [targetQuery, setTargetQuery] = useState('');
-  const [targetTags, setTargetTags] = useState<BlogTagPage['items']>([]);
+  const [targetTags, setTargetTags] = useState<BlogTagPage['items'] | null>(null);
+  const [targetError, setTargetError] = useState('');
+  const [targetAttempt, setTargetAttempt] = useState(0);
   useEffect(() => {
     if (action?.kind !== 'merge') return;
-    let current = true;
+    const controller = new AbortController();
+    setTargetTags(null);
+    setTargetError('');
     void api
-      .tags({ q: targetQuery })
+      .tags({ q: targetQuery }, controller.signal)
       .then(page => {
-        if (current) setTargetTags(page.items);
+        if (!controller.signal.aborted) setTargetTags(page.items);
       })
       .catch(error => {
-        if (current) setNotice({ tone: 'error', text: String(error) });
+        if (!controller.signal.aborted) setTargetError(error instanceof Error ? error.message : '无法查找目标标签');
       });
     return () => {
-      current = false;
+      controller.abort();
     };
-  }, [api, action?.kind, targetQuery]);
+  }, [api, action?.kind, targetQuery, targetAttempt]);
   const [busy, setBusy] = useState(false);
   const [needsRefresh, setNeedsRefresh] = useState(false);
   const [notice, setNotice] = useState<{ text: string; tone: 'error' | 'success' } | null>(null);
@@ -88,35 +99,70 @@ export function BlogTagManager({
   const [selectedTag, setSelectedTag] = useState<(typeof tags)[number] | undefined>();
   const selected = selectedTag ? { ...selectedTag, posts: association.items } : undefined;
   const directoryCursor = cursors.at(-1);
-  useEffect(() => {
-    if (directoryCursor && !catalog.items.length) setCursors(current => current.slice(0, -1));
-  }, [directoryCursor, catalog]);
+  const readCatalog = useCallback(
+    async (signal?: AbortSignal) => {
+      const page = await api.tags(
+        {
+          ...(query.trim() ? { q: query.trim() } : {}),
+          ...(directoryCursor ? { cursor: directoryCursor } : {}),
+        },
+        signal,
+      );
+      if (signal?.aborted) return;
+      if (!page.items.length && directoryCursor) setCursors(old => old.slice(0, -1));
+      else setCatalog(page);
+      setCatalogError('');
+    },
+    [api, query, directoryCursor],
+  );
   useEffect(() => {
     if (!enabled) return;
-    let current = true;
-    void api
-      .tags({ ...(query.trim() ? { q: query.trim() } : {}), ...(directoryCursor ? { cursor: directoryCursor } : {}) })
-      .then(page => {
-        if (current) setCatalog(page);
-      })
+    const controller = new AbortController();
+    setReadingCatalog(true);
+    setCatalogError('');
+    void readCatalog(controller.signal)
       .catch(error => {
-        if (current) setNotice({ tone: 'error', text: error instanceof Error ? error.message : '无法读取标签' });
+        if (!controller.signal.aborted) setCatalogError(error instanceof Error ? error.message : '无法读取标签');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setReadingCatalog(false);
       });
     return () => {
-      current = false;
+      controller.abort();
     };
-  }, [api, query, directoryCursor, enabled]);
-  const readBatch = async (slug: string, cursor?: string) => {
-    const page = await api.posts({ tag: slug, limit: 100, ...(cursor ? { cursor } : {}) });
-    setAssociation(page);
-    setBatchCursor(cursor);
-  };
+  }, [readCatalog, enabled]);
+  const readBatch = useCallback(
+    async (slug: string, cursor?: string, signal?: AbortSignal) => {
+      const page = await api.posts({ tag: slug, limit: 100, ...(cursor ? { cursor } : {}) }, signal);
+      if (signal?.aborted) return;
+      setAssociation(page);
+      setBatchCursor(cursor);
+      setBatchError('');
+    },
+    [api],
+  );
+  useEffect(() => {
+    if (!action) return;
+    const controller = new AbortController();
+    setReadingBatch(true);
+    setBatchError('');
+    void readBatch(action.slug, requestedCursor, controller.signal)
+      .catch(error => {
+        if (!controller.signal.aborted) setBatchError(error instanceof Error ? error.message : '无法读取关联文章');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setReadingBatch(false);
+      });
+    return () => controller.abort();
+  }, [action, requestedCursor, readBatch, batchAttempt]);
   const replacement =
     action?.kind === 'rename'
       ? { name: name.trim(), slug: action.slug }
-      : (targetTags.find(value => value.slug === target) ?? null);
+      : (targetTags?.find(value => value.slug === target) ?? null);
   const canSubmit = Boolean(
     !needsRefresh &&
+      !readingBatch &&
+      !batchError &&
       selected &&
       selected.posts.length > 0 &&
       action?.kind !== 'inspect' &&
@@ -134,17 +180,9 @@ export function BlogTagManager({
     setTargetQuery('');
     setSelectedTag(tags.find(value => value.tag.slug === slug));
     setAssociation({ items: [], total: 0, nextCursor: null });
+    setRequestedCursor(undefined);
+    setBatchCursor(undefined);
     setAction({ kind, slug });
-    active.current = true;
-    setBusy(true);
-    onBusyChange?.(true);
-    void readBatch(slug)
-      .catch(error => setNotice({ tone: 'error', text: error instanceof Error ? error.message : '无法读取关联文章' }))
-      .finally(() => {
-        active.current = false;
-        setBusy(false);
-        onBusyChange?.(false);
-      });
   };
   const refresh = async () => {
     if (active.current) return;
@@ -153,12 +191,8 @@ export function BlogTagManager({
     onBusyChange?.(true);
     setNotice(null);
     try {
-      const catalogPage = await api.tags({
-        ...(query.trim() ? { q: query.trim() } : {}),
-        ...(directoryCursor ? { cursor: directoryCursor } : {}),
-      });
-      if (action) await readBatch(action.slug, batchCursor);
-      setCatalog(catalogPage);
+      await readCatalog();
+      if (action) await readBatch(action.slug, batchError ? requestedCursor : batchCursor);
       setNeedsRefresh(false);
       setNotice({ tone: 'success', text: '已重新读取标签，请核对当前文章后继续。' });
     } catch (error) {
@@ -184,12 +218,7 @@ export function BlogTagManager({
       });
       onPostsChange(changed);
       setNeedsRefresh(false);
-      setCatalog(
-        await api.tags({
-          ...(query.trim() ? { q: query.trim() } : {}),
-          ...(directoryCursor ? { cursor: directoryCursor } : {}),
-        }),
-      );
+      await readCatalog();
       if (association.nextCursor) await readBatch(action.slug, association.nextCursor);
       else setAction(null);
       setNotice({
@@ -234,7 +263,7 @@ export function BlogTagManager({
             size="sm"
             variant="ghost"
             aria-busy={busy && !action}
-            disabled={blocked || (busy && !action)}
+            disabled={blocked || readingCatalog || busy}
             onClick={() => void refresh()}
           >
             <RefreshCw size={15} aria-hidden="true" />
@@ -263,6 +292,7 @@ export function BlogTagManager({
                     spellCheck={false}
                     className="pl-8"
                     value={query}
+                    disabled={busy}
                     placeholder="名称或标签网址"
                     onChange={event => {
                       setQuery(event.target.value);
@@ -273,11 +303,15 @@ export function BlogTagManager({
               )}
             </Field>
             <span className="inline-flex h-[34px] items-center rounded-full border-0 bg-kb-subtle px-3 text-[12px] text-kb-fg-muted">
-              {catalog.total} 个标签
+              {readingCatalog || (busy && !action) ? '正在读取' : catalogError ? '读取失败' : `${catalog.total} 个标签`}
             </span>
           </search>
         </div>
-        {filtered.length ? (
+        {readingCatalog || (busy && !action) ? (
+          <LoadingPlaceholder list compact label="正在读取标签…" />
+        ) : catalogError ? (
+          <InlineNotice tone="error">{catalogError}</InlineNotice>
+        ) : filtered.length ? (
           <ul
             className="m-0 mb-4 list-none overflow-hidden rounded-[16px] border-0 bg-kb-surface p-0 shadow-kb-card"
             aria-label="文章标签"
@@ -347,7 +381,7 @@ export function BlogTagManager({
         ) : (
           <div className="mb-4 rounded-[16px] border-0 bg-kb-surface p-4 shadow-kb-card">
             <EmptyState icon={<Tag size={24} />}>
-              {tags.length ? '没有匹配的标签。' : '发布文章时添加标签，会在这里统一管理。'}
+              {query.trim() ? '没有匹配的标签。' : '发布文章时添加标签，会在这里统一管理。'}
             </EmptyState>
           </div>
         )}
@@ -355,7 +389,7 @@ export function BlogTagManager({
           <Button
             variant="ghost"
             size="sm"
-            disabled={busy || blocked || cursors.length === 1}
+            disabled={readingCatalog || busy || blocked || cursors.length === 1}
             onClick={() => setCursors(value => value.slice(0, -1))}
           >
             上一页标签
@@ -363,7 +397,7 @@ export function BlogTagManager({
           <Button
             variant="ghost"
             size="sm"
-            disabled={busy || blocked || !catalog.nextCursor}
+            disabled={readingCatalog || busy || blocked || !!catalogError || !catalog.nextCursor}
             onClick={() => setCursors(value => [...value, catalog.nextCursor!])}
           >
             下一页标签
@@ -452,16 +486,30 @@ export function BlogTagManager({
                         }}
                         placeholder="名称或标签网址"
                       />
+                      {targetError && (
+                        <InlineNotice
+                          tone="error"
+                          action={
+                            <Button size="sm" variant="ghost" onClick={() => setTargetAttempt(value => value + 1)}>
+                              重试查找目标标签
+                            </Button>
+                          }
+                        >
+                          {targetError}
+                        </InlineNotice>
+                      )}
                       <Field label="合并到" description="文章中已有目标标签会自动去重。">
                         {props => (
-                          <Select value={target} disabled={busy} onValueChange={setTarget}>
+                          <Select value={target} disabled={busy || !targetTags} onValueChange={setTarget}>
                             <SelectTrigger
                               {...props}
                               aria-label="合并到"
                               className="w-full"
                               onKeyDownCapture={guardComposition}
                             >
-                              <SelectValue placeholder="选择已有标签" />
+                              <SelectValue
+                                placeholder={targetTags || targetError ? '选择已有标签' : '正在查找目标标签…'}
+                              />
                             </SelectTrigger>
                             <SelectContent
                               onKeyDownCapture={guardComposition}
@@ -470,7 +518,7 @@ export function BlogTagManager({
                               }}
                             >
                               {targetTags
-                                .filter(value => value.slug !== action.slug)
+                                ?.filter(value => value.slug !== action.slug)
                                 .map(value => (
                                   <SelectItem key={value.slug} value={value.slug}>
                                     {value.name}
@@ -482,7 +530,7 @@ export function BlogTagManager({
                       </Field>
                     </div>
                   )}
-                  {action?.kind !== 'inspect' && (
+                  {action?.kind !== 'inspect' && !readingBatch && !batchError && (
                     <p className="m-0 text-sm leading-7 text-kb-fg-muted">
                       将修改本批 {selected.posts.length} 篇文章的发布草稿（共 {association.total}{' '}
                       篇关联）。已公开的版本保持原样，重新发布文章后才会生效。
@@ -492,24 +540,32 @@ export function BlogTagManager({
                     <h3 className="m-0 mb-2 text-sm font-medium">
                       {action?.kind === 'inspect' ? '使用这个标签的文章' : '本次涉及的文章'}
                     </h3>
-                    <ul className="m-0 list-none divide-y divide-kb-line p-0">
-                      {selected.posts.map(post => (
-                        <li key={post.id} className="py-2 text-sm">
-                          {post.sourceDocumentId ? (
-                            <a
-                              href={`/documents/${post.sourceDocumentId}`}
-                              className="break-words text-kb-primary hover:underline"
-                            >
-                              {post.metadata.title}
-                            </a>
-                          ) : (
-                            <span className="break-words">
-                              {post.metadata.title} <span className="text-xs text-kb-fg-muted">· 来源已删除</span>
-                            </span>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
+                    {readingBatch ? (
+                      <LoadingPlaceholder list compact label="正在读取关联文章…" />
+                    ) : batchError ? (
+                      <InlineNotice tone="error">{batchError}</InlineNotice>
+                    ) : !selected.posts.length ? (
+                      <p className="text-sm text-kb-fg-muted">暂无关联文章。</p>
+                    ) : (
+                      <ul className="m-0 list-none divide-y divide-kb-line p-0">
+                        {selected.posts.map(post => (
+                          <li key={post.id} className="py-2 text-sm">
+                            {post.sourceDocumentId ? (
+                              <a
+                                href={`/documents/${post.sourceDocumentId}`}
+                                className="break-words text-kb-primary hover:underline"
+                              >
+                                {post.metadata.title}
+                              </a>
+                            ) : (
+                              <span className="break-words">
+                                {post.metadata.title} <span className="text-xs text-kb-fg-muted">· 来源已删除</span>
+                              </span>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -520,27 +576,20 @@ export function BlogTagManager({
               <Button variant="ghost" disabled={busy} onClick={() => setAction(null)}>
                 取消
               </Button>
+              {batchError && !needsRefresh && (
+                <Button size="sm" disabled={busy || blocked} onClick={() => setBatchAttempt(value => value + 1)}>
+                  重试读取关联文章
+                </Button>
+              )}
               {notice?.tone === 'error' && (
-                <Button size="sm" disabled={busy || blocked} onClick={() => void refresh()}>
+                <Button size="sm" disabled={busy || blocked || readingBatch} onClick={() => void refresh()}>
                   重新读取标签
                 </Button>
               )}
-              {action?.kind === 'inspect' && association.nextCursor && (
+              {action?.kind === 'inspect' && association.nextCursor && !batchError && (
                 <Button
-                  disabled={busy || blocked}
-                  onClick={() => {
-                    if (!action || active.current) return;
-                    active.current = true;
-                    setBusy(true);
-                    onBusyChange?.(true);
-                    void readBatch(action.slug, association.nextCursor!)
-                      .catch(error => setNotice({ tone: 'error', text: String(error) }))
-                      .finally(() => {
-                        active.current = false;
-                        setBusy(false);
-                        onBusyChange?.(false);
-                      });
-                  }}
+                  disabled={busy || blocked || readingBatch}
+                  onClick={() => setRequestedCursor(association.nextCursor!)}
                 >
                   下一批关联文章
                 </Button>

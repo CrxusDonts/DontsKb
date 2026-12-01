@@ -205,6 +205,8 @@ class _WorkspaceSidebarFrameState extends State<WorkspaceSidebarFrame> {
   late final MultiSplitViewController _splitController;
   late ValueNotifier<double> _sharedWidth;
   late double _sidebarWidth;
+  // The outer frame gains or loses its own sidebar as routes change.
+  final _contentSlotKey = GlobalKey();
   bool _userDragged = false;
   bool _mobileDrawerOpen = false;
 
@@ -312,6 +314,7 @@ class _WorkspaceSidebarFrameState extends State<WorkspaceSidebarFrame> {
     final effectiveCollapsed =
         collapsed || WorkspaceSidebarChromeScope.isCollapsedOf(context);
     final content = WorkspaceSidebarChromeScope(
+      key: _contentSlotKey,
       isCollapsed: effectiveCollapsed,
       child: KeyedSubtree(key: widget.contentKey, child: widget.content),
     );
@@ -360,21 +363,52 @@ class _WorkspaceSidebarFrameState extends State<WorkspaceSidebarFrame> {
           ? Stack(
               fit: StackFit.expand,
               children: <Widget>[
-                slot,
-                if (_mobileDrawerOpen) ...<Widget>[
-                  Positioned.fill(
-                    child: GestureDetector(
-                      key: const ValueKey('mobile-sidebar-scrim'),
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _closeMobileDrawer,
-                      child: ColoredBox(color: kb.scrim),
-                    ),
+                ExcludeSemantics(
+                  excluding: _mobileDrawerOpen,
+                  child: ExcludeFocus(
+                    excluding: _mobileDrawerOpen,
+                    child: slot,
                   ),
-                  Positioned(
-                    top: 0,
-                    bottom: 0,
-                    left: 0,
-                    width: drawerWidth,
+                ),
+                Positioned.fill(
+                  child: KbPanelTransition(
+                    open: _mobileDrawerOpen,
+                    builder: (context, progress, child) {
+                      if (progress == 0 && !_mobileDrawerOpen) {
+                        return const SizedBox.shrink();
+                      }
+                      return IgnorePointer(
+                        ignoring: !_mobileDrawerOpen,
+                        child: ExcludeSemantics(
+                          excluding: !_mobileDrawerOpen,
+                          child: ExcludeFocus(
+                            excluding: !_mobileDrawerOpen,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                GestureDetector(
+                                  key: const ValueKey('mobile-sidebar-scrim'),
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: _closeMobileDrawer,
+                                  child: ColoredBox(
+                                    color: kb.scrim.withValues(
+                                      alpha: kb.scrim.a * progress,
+                                    ),
+                                  ),
+                                ),
+                                Positioned(
+                                  top: 0,
+                                  bottom: 0,
+                                  left: drawerWidth * (progress - 1),
+                                  width: drawerWidth,
+                                  child: child!,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
                     child: CallbackShortcuts(
                       bindings: <ShortcutActivator, VoidCallback>{
                         const SingleActivator(LogicalKeyboardKey.escape):
@@ -388,16 +422,12 @@ class _WorkspaceSidebarFrameState extends State<WorkspaceSidebarFrame> {
                             color: kb.sidebar,
                             boxShadow: kb.shadowOverlay,
                           ),
-                          child: SafeArea(
-                            top: false,
-                            bottom: true,
-                            child: widget.sidebar!,
-                          ),
+                          child: SafeArea(top: false, child: widget.sidebar!),
                         ),
                       ),
                     ),
                   ),
-                ],
+                ),
               ],
             )
           : slot;
@@ -427,45 +457,86 @@ class _WorkspaceSidebarFrameState extends State<WorkspaceSidebarFrame> {
       _splitController.areas.first.size = maxSidebarForHinge;
     }
 
-    final Widget desktopBody;
-    if (showSidebar) {
-      desktopBody = MultiSplitViewTheme(
-        data: MultiSplitViewThemeData(
-          dividerThickness: 1,
-          dividerHandleBuffer: 4,
-        ),
-        child: MultiSplitView(
-          controller: _splitController,
-          antiAliasingWorkaround: true,
-          onDividerDragUpdate: (_) => _syncWidthFromController(persist: false),
-          onDividerDragEnd: (_) => _syncWidthFromController(persist: true),
-          dividerBuilder:
-              (axis, index, resizable, dragging, highlighted, themeData) =>
-                  AnimatedContainer(
-                    duration: KbMotion.fastOf(context),
-                    curve: KbMotion.curve,
-                    color: dragging
-                        ? kb.primary
-                        : highlighted
-                        ? kb.lineStrong
-                        : Colors.transparent,
+    final content = _buildContentSlot(
+      providesExpandHost: handlesExpandHere,
+      collapsed: widget.hidden,
+    );
+    final desktopBody = Stack(
+      fit: StackFit.expand,
+      clipBehavior: Clip.none,
+      children: [
+        if (!hasSidebar)
+          content
+        else
+          KbPanelTransition(
+            open: showSidebar,
+            builder: (context, progress, _) {
+              final width = _splitController.areas.first.size ?? _sidebarWidth;
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned(
+                    top: 0,
+                    bottom: 0,
+                    left: (progress - 1) * (width + 1),
+                    right: 0,
+                    child: MultiSplitViewTheme(
+                      data: MultiSplitViewThemeData(
+                        dividerThickness: 1,
+                        dividerHandleBuffer: showSidebar ? 4 : 0,
+                      ),
+                      child: MultiSplitView(
+                        controller: _splitController,
+                        resizable: showSidebar,
+                        antiAliasingWorkaround: true,
+                        onDividerDragUpdate: (_) =>
+                            _syncWidthFromController(persist: false),
+                        onDividerDragEnd: (_) =>
+                            _syncWidthFromController(persist: true),
+                        dividerBuilder:
+                            (
+                              axis,
+                              index,
+                              resizable,
+                              dragging,
+                              highlighted,
+                              themeData,
+                            ) => AnimatedContainer(
+                              duration: KbMotion.fastOf(context),
+                              curve: KbMotion.curve,
+                              color: dragging
+                                  ? kb.primary
+                                  : highlighted
+                                  ? kb.lineStrong
+                                  : Colors.transparent,
+                            ),
+                        builder: (context, area) {
+                          if (area.id != _sidebarAreaId) return content;
+                          return Offstage(
+                            offstage: progress == 0,
+                            child: ExcludeFocus(
+                              excluding: !showSidebar,
+                              child: ExcludeSemantics(
+                                excluding: !showSidebar,
+                                child: IgnorePointer(
+                                  ignoring: !showSidebar,
+                                  child: ColoredBox(
+                                    color: kb.sidebar,
+                                    child: widget.sidebar!,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
                   ),
-          builder: (context, area) {
-            if (area.id == _sidebarAreaId) {
-              return ColoredBox(color: kb.sidebar, child: widget.sidebar!);
-            }
-            return _buildContentSlot(
-              providesExpandHost: handlesExpandHere,
-              collapsed: widget.hidden,
-            );
-          },
-        ),
-      );
-    } else if (widget.hidden && handlesExpandHere) {
-      desktopBody = Stack(
-        fit: StackFit.expand,
-        children: <Widget>[
-          _buildContentSlot(providesExpandHost: true, collapsed: true),
+                ],
+              );
+            },
+          ),
+        if (widget.hidden && handlesExpandHere)
           Positioned(
             top: 0,
             left: 0,
@@ -475,14 +546,8 @@ class _WorkspaceSidebarFrameState extends State<WorkspaceSidebarFrame> {
               chromeController: widget.chromeController,
             ),
           ),
-        ],
-      );
-    } else {
-      desktopBody = _buildContentSlot(
-        providesExpandHost: handlesExpandHere,
-        collapsed: widget.hidden,
-      );
-    }
+      ],
+    );
 
     return WorkspaceMobileDrawerScope(
       isCompact: false,
@@ -778,6 +843,10 @@ class WorkspaceContextPanelHost extends StatefulWidget {
     this.narrowBreakpoint = 760,
     this.wideWidth = 390,
     this.narrowWidth = 360,
+    this.layout,
+    this.divider,
+    this.panelScope,
+    this.dismissLabel,
   });
 
   final bool open;
@@ -787,167 +856,148 @@ class WorkspaceContextPanelHost extends StatefulWidget {
   final double narrowBreakpoint;
   final double wideWidth;
   final double narrowWidth;
+  final ({bool docked, double width})? layout;
+  final Widget? divider;
+  final Object? panelScope;
+  final String? dismissLabel;
 
   @override
   State<WorkspaceContextPanelHost> createState() =>
       _WorkspaceContextPanelHostState();
 }
 
-class _WorkspaceContextPanelHostState extends State<WorkspaceContextPanelHost>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    value: widget.open ? 1.0 : 0.0,
-  );
-  late final CurvedAnimation _curve = CurvedAnimation(
-    parent: _controller,
-    curve: KbMotion.curve,
-    reverseCurve: KbMotion.curve,
-  );
-  Widget? _cachedPanel;
+class _WorkspaceContextPanelHostState extends State<WorkspaceContextPanelHost> {
+  Widget? _exitingPanel;
 
   @override
-  void initState() {
-    super.initState();
-    _cachedPanel = widget.panel;
-    _controller.addStatusListener(_handleStatus);
-  }
-
-  void _handleStatus(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed && !widget.open && mounted) {
-      setState(() => _cachedPanel = null);
-    }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final duration = KbMotion.panelOf(context);
-    _controller.duration = duration;
-    _controller.reverseDuration = duration;
-  }
-
-  @override
-  void didUpdateWidget(covariant WorkspaceContextPanelHost oldWidget) {
+  void didUpdateWidget(WorkspaceContextPanelHost oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final duration = KbMotion.panelOf(context);
-    _controller.duration = duration;
-    _controller.reverseDuration = duration;
-
-    if (widget.panel != null) {
-      _cachedPanel = widget.panel;
+    if (widget.panelScope != oldWidget.panelScope || widget.open) {
+      _exitingPanel = null;
+    } else if (oldWidget.open) {
+      _exitingPanel = oldWidget.panel;
     }
-
-    if (widget.open && !oldWidget.open) {
-      if (duration == Duration.zero) {
-        _controller.value = 1.0;
-      } else {
-        unawaited(_controller.forward());
-      }
-    } else if (!widget.open && oldWidget.open) {
-      if (duration == Duration.zero) {
-        _controller.value = 0.0;
-        _cachedPanel = null;
-      } else {
-        unawaited(_controller.reverse());
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.removeStatusListener(_handleStatus);
-    _curve.dispose();
-    _controller.dispose();
-    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    final activePanel = widget.open ? widget.panel : _cachedPanel;
+    final activePanel = widget.open ? widget.panel : _exitingPanel;
     final viewportWidth = MediaQuery.sizeOf(context).width;
-    final narrow = viewportWidth < widget.narrowBreakpoint;
-
-    if (!narrow) {
-      final dockedWidth = viewportWidth < 1040
-          ? (viewportWidth * 0.37).clamp(300.0, widget.wideWidth)
-          : widget.wideWidth;
-      return Row(
-        children: <Widget>[
-          Expanded(child: widget.content),
-          if (widget.open && widget.panel != null) ...<Widget>[
-            Container(width: 1, color: kb.line),
-            SizedBox(
-              width: dockedWidth,
-              child: ColoredBox(color: kb.panel, child: widget.panel!),
-            ),
-          ],
-        ],
-      );
-    }
-
-    final showOverlay =
-        activePanel != null &&
-        (widget.open || _controller.status != AnimationStatus.dismissed);
-    final drawerWidth = widget.narrowWidth.clamp(
-      280.0,
-      (viewportWidth - 32.0).clamp(280.0, widget.narrowWidth),
+    final docked =
+        widget.layout?.docked ?? viewportWidth >= widget.narrowBreakpoint;
+    final width =
+        widget.layout?.width ??
+        (docked
+            ? (viewportWidth < 1040
+                  ? (viewportWidth * 0.37).clamp(
+                      widget.wideWidth.clamp(0.0, 300.0),
+                      widget.wideWidth,
+                    )
+                  : widget.wideWidth)
+            : widget.narrowWidth.clamp(
+                0.0,
+                (viewportWidth - 32).clamp(0.0, widget.narrowWidth),
+              ));
+    final modal = !docked && widget.open;
+    final content = ExcludeSemantics(
+      excluding: modal,
+      child: ExcludeFocus(excluding: modal, child: widget.content),
     );
-
-    return Stack(
-      fit: StackFit.expand,
-      children: <Widget>[
-        widget.content,
-        if (showOverlay) ...<Widget>[
-          Positioned.fill(
-            child: FadeTransition(
-              opacity: _curve,
-              child: IgnorePointer(
-                ignoring: !widget.open,
-                child: GestureDetector(
-                  key: const ValueKey('context-panel-scrim'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: widget.onDismiss,
-                  child: ColoredBox(color: kb.scrim),
-                ),
+    final panel = activePanel == null
+        ? null
+        : IgnorePointer(
+            ignoring: !widget.open,
+            child: ExcludeSemantics(
+              excluding: !widget.open,
+              child: ExcludeFocus(
+                excluding: !widget.open,
+                child: docked
+                    ? ColoredBox(color: kb.panel, child: activePanel)
+                    : CallbackShortcuts(
+                        bindings: {
+                          const SingleActivator(LogicalKeyboardKey.escape):
+                              widget.onDismiss,
+                        },
+                        child: FocusScope(
+                          autofocus: modal,
+                          child: Focus(
+                            autofocus: modal,
+                            child: DecoratedBox(
+                              key: const ValueKey('context-panel-drawer'),
+                              decoration: BoxDecoration(
+                                color: kb.panel,
+                                boxShadow: kb.shadowOverlay,
+                              ),
+                              child: activePanel,
+                            ),
+                          ),
+                        ),
+                      ),
               ),
             ),
-          ),
-          Positioned(
-            top: 0,
-            bottom: 0,
-            right: 0,
-            width: drawerWidth,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(1, 0),
-                end: Offset.zero,
-              ).animate(_curve),
-              child: CallbackShortcuts(
-                bindings: <ShortcutActivator, VoidCallback>{
-                  const SingleActivator(LogicalKeyboardKey.escape):
-                      widget.onDismiss,
-                },
-                child: FocusScope(
-                  autofocus: widget.open,
-                  child: Focus(
-                    autofocus: widget.open,
-                    child: DecoratedBox(
-                      key: const ValueKey('context-panel-drawer'),
-                      decoration: BoxDecoration(
-                        color: kb.panel,
-                        boxShadow: kb.shadowOverlay,
-                      ),
-                      child: activePanel,
+          );
+    return KbPanelTransition(
+      open: widget.open,
+      child: content,
+      onHidden: () {
+        if (mounted && !widget.open && _exitingPanel != null) {
+          setState(() => _exitingPanel = null);
+        }
+      },
+      builder: (context, progress, main) {
+        final showPanel = panel != null && (widget.open || progress > 0);
+        final visibleWidth = progress * (width + (docked ? 1 : 0));
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned.fill(
+              right: docked && showPanel ? visibleWidth : 0,
+              child: main!,
+            ),
+            if (showPanel) ...[
+              if (!docked)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    ignoring: !widget.open,
+                    child: ModalBarrier(
+                      key: const ValueKey('context-panel-scrim'),
+                      color: kb.scrim.withValues(alpha: kb.scrim.a * progress),
+                      onDismiss: widget.onDismiss,
+                      semanticsLabel:
+                          widget.dismissLabel ??
+                          MaterialLocalizations.of(context)
+                              .modalBarrierDismissLabel,
                     ),
                   ),
                 ),
+              Positioned(
+                top: 0,
+                bottom: 0,
+                right: visibleWidth - width - (docked ? 1 : 0),
+                width: width,
+                child: panel,
               ),
-            ),
-          ),
-        ],
-      ],
+              if (docked)
+                Positioned(
+                  top: 0,
+                  bottom: 0,
+                  right: visibleWidth - 1,
+                  width: 1,
+                  child: ColoredBox(color: kb.line),
+                ),
+              if (docked && widget.open && widget.divider != null)
+                Positioned(
+                  top: 0,
+                  bottom: 0,
+                  right: visibleWidth - 4,
+                  width: 8,
+                  child: widget.divider!,
+                ),
+            ],
+          ],
+        );
+      },
     );
   }
 }

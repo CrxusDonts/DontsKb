@@ -23,6 +23,7 @@ class BlogFixtureApi extends ApiClient {
   final suggestionRequests = <Map>[];
   final suggestion = Completer<Map<String, dynamic>>();
   final previews = <Map>[];
+  final preview = Completer<Map<String, dynamic>>();
   @override
   Future<Object?> get(
     String path, {
@@ -196,18 +197,7 @@ class BlogFixtureApi extends ApiClient {
     }
     if (path == '/api/v1/publishing/previews') {
       previews.add(data as Map);
-      return {
-        'preview': {
-          'id': 'a0000000-0000-4000-8000-000000000001',
-          'kind': 'post',
-          'resources': [],
-          'postId': 'post',
-          'baseRevision': savedRevision,
-          'metadata': saved!['metadata'],
-          'projection': {'warnings': [], 'text': '正文'},
-        },
-        'html': '<p>正文</p>',
-      };
+      return preview.future;
     }
     if (path == '/api/v1/publishing/posts/drafts') {
       saved = Map<String, dynamic>.from(data as Map);
@@ -573,7 +563,6 @@ void main() {
       );
       expect(tester.getBottomRight(preview).dy, lessThan(480));
       await tester.tap(preview);
-      tester.view.resetViewInsets();
       await tester.pump();
       expect(api.saved!['metadata']['title'], '手机编辑标题');
       expect(api.previews, hasLength(1));

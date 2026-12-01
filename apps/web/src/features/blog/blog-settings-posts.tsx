@@ -9,6 +9,7 @@ import { EmptyState } from '../../ui/empty-state';
 import { Field } from '../../ui/field';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { InlineNotice } from '../../ui/inline-notice';
+import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { type BlogPostRecord, createBlogApi } from './blog-api';
 
 export function BlogSettingsPosts({
@@ -42,34 +43,44 @@ export function BlogSettingsPosts({
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
   const [page, setPage] = useState<Awaited<ReturnType<typeof api.posts>>>({ items: [], total: 0, nextCursor: null });
   const [loading, setLoading] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [error, setError] = useState('');
   const cursor = cursors.at(-1);
+  const pageKey = JSON.stringify([query.trim(), status, cursor]);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const currentPage = pageKey === loadedKey;
   useEffect(() => {
     if (!enabled) return;
-    let current = true;
+    const controller = new AbortController();
     setLoading(true);
     setError('');
     void api
-      .posts({
-        ...(cursor ? { cursor } : {}),
-        ...(query.trim() ? { q: query.trim() } : {}),
-        ...(status !== 'all' ? { status: status as BlogPostRecord['status'] } : {}),
-      })
+      .posts(
+        {
+          ...(cursor ? { cursor } : {}),
+          ...(query.trim() ? { q: query.trim() } : {}),
+          ...(status !== 'all' ? { status: status as BlogPostRecord['status'] } : {}),
+        },
+        controller.signal,
+      )
       .then(value => {
-        if (!current) return;
+        if (controller.signal.aborted) return;
         if (!value.items.length && cursor) setCursors(old => old.slice(0, -1));
-        else setPage(value);
+        else {
+          setPage(value);
+          setLoadedKey(pageKey);
+        }
       })
       .catch(error => {
-        if (current) setError(error instanceof Error ? error.message : '无法读取文章');
+        if (!controller.signal.aborted) setError(error instanceof Error ? error.message : '无法读取文章');
       })
       .finally(() => {
-        if (current) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       });
     return () => {
-      current = false;
+      controller.abort();
     };
-  }, [api, cursor, query, status, receipts, enabled]);
+  }, [api, cursor, query, status, receipts, enabled, retry, pageKey]);
   const visible = page.items.map(post => {
     const updated = receipts.get(post.id);
     return updated && updated.revision > post.revision ? updated : post;
@@ -145,15 +156,21 @@ export function BlogSettingsPosts({
           </Select>
         </div>
         <p className="m-0 flex h-[34px] items-center rounded-full border-0 bg-kb-subtle px-3 text-[12px] text-kb-fg-muted">
-          共 {page.total} 篇 · 第 {cursors.length} 页{loading && ' · 正在读取…'}
+          {!loading && !error && `共 ${page.total} 篇 · `}第 {cursors.length} 页
+          {loading && currentPage && ' · 正在读取…'}
         </p>
       </search>
       {error && (
         <div className="mb-3.5">
           <InlineNotice tone="error">{error}</InlineNotice>
+          <Button size="sm" variant="ghost" onClick={() => setRetry(value => value + 1)}>
+            重试读取文章
+          </Button>
         </div>
       )}
-      {visible.length ? (
+      {!currentPage && !error ? (
+        <LoadingPlaceholder list compact label="正在读取博客文章…" />
+      ) : !currentPage ? null : visible.length ? (
         <div className="mb-4 overflow-hidden rounded-[16px] border-0 bg-kb-surface shadow-kb-card">
           <ul className="m-0 list-none p-0" aria-label="博客文章">
             {visible.map(post => (
@@ -244,7 +261,9 @@ export function BlogSettingsPosts({
       ) : (
         <div className="mb-4 rounded-[16px] border-0 bg-kb-surface p-4 shadow-kb-card">
           <EmptyState icon={<FileText size={24} />}>
-            {page.total ? '没有符合筛选条件的文章。' : '打开文章，点击右上角的“发布”；窄屏下从页面操作菜单进入。'}
+            {query.trim() || status !== 'all'
+              ? '没有符合筛选条件的文章。'
+              : '打开文章，点击右上角的“发布”；窄屏下从页面操作菜单进入。'}
           </EmptyState>
         </div>
       )}
@@ -269,7 +288,7 @@ export function BlogSettingsPosts({
         <Button
           variant="ghost"
           size="sm"
-          disabled={loading || busy || unknown || !page.nextCursor}
+          disabled={loading || busy || unknown || !!error || !page.nextCursor}
           onClick={() => setCursors(value => [...value, page.nextCursor!])}
         >
           下一页

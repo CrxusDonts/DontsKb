@@ -7,7 +7,6 @@ import {
   DropdownMenuTrigger,
 } from '@dontskb/ui/kit/dropdown-menu';
 import { Kbd } from '@dontskb/ui/kit/kbd';
-import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import {
   Archive,
@@ -29,10 +28,11 @@ import {
   X,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { useContentArrival } from '../../../ui/use-content-arrival';
 import { InlineNotice } from '../../../ui/inline-notice';
 import { type CaptureApi, type CaptureCard, type CaptureDetail, useCaptureApi } from '../capture-api';
 import { captureKindLabels, formatCaptureShortTime } from '../listing/capture-copy';
-import { CaptureDetailReader } from './capture-detail-reader';
+import { CaptureDetailPending, CaptureDetailReader } from './capture-detail-reader';
 import {
   CaptureAiSummaryCard,
   CaptureDeleteConfirmDialog,
@@ -91,6 +91,7 @@ export function CaptureSplitPane({
     hostname,
     trashed,
     currentIndex,
+    selectedCard,
     prevItem,
     nextItem,
     linkViewMode,
@@ -144,8 +145,12 @@ export function CaptureSplitPane({
   } = mutations;
 
   const showAgentView = Boolean(agentOpen && agentPanel);
-  const statusToneClass =
-    detail?.snapshot?.status === 'pending' || detail?.enrichment?.status === 'pending'
+  const readingSurface = useContentArrival(detail ? JSON.stringify([detail.id, showAgentView]) : null);
+  const statusToneClass = !detail
+    ? detailQuery.isError
+      ? 'bg-kb-danger'
+      : 'bg-kb-fg-faint'
+    : detail.snapshot?.status === 'pending' || detail?.enrichment?.status === 'pending'
       ? 'bg-kb-warning'
       : detail?.snapshot?.status === 'failed'
         ? 'bg-kb-danger'
@@ -161,14 +166,16 @@ export function CaptureSplitPane({
               : '书签'
           : '原始记录'
       }`
-    : '正在读取…';
+    : detailQuery.isError
+      ? '读取失败'
+      : '收集详情';
 
   return (
     <>
       <section
         aria-label="收集卡片阅读与整理"
         data-capture-split-pane
-        className="kb-content-enter flex h-full w-[440px] shrink-0 flex-col border-l border-kb-line/70 bg-kb-paper"
+        className="flex h-full min-w-0 flex-1 flex-col bg-kb-paper"
       >
         <TooltipProvider delayDuration={300}>
           <header className="flex h-[46px] shrink-0 items-center justify-between gap-2 border-b border-kb-line/70 bg-kb-paper pr-3 pl-4">
@@ -308,14 +315,11 @@ export function CaptureSplitPane({
           )}
 
           {showAgentView ? (
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-kb-surface">{agentPanel}</div>
-          ) : detailQuery.isPending ? (
-            <div className="flex-1 space-y-4 overflow-y-auto bg-kb-paper p-5">
-              <Skeleton className="h-7 w-4/5 rounded-kb-control" />
-              <Skeleton className="h-4 w-1/2 rounded-kb-menu-item" />
-              <Skeleton className="h-24 w-full rounded-kb-card" />
-              <Skeleton className="h-48 w-full rounded-kb-card" />
+            <div ref={readingSurface} className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-kb-surface">
+              {agentPanel}
             </div>
+          ) : detailQuery.isPending ? (
+            <CaptureDetailPending card={selectedCard} />
           ) : detailQuery.isError || !detail ? (
             <div className="flex flex-1 items-center justify-center bg-kb-paper p-5">
               <InlineNotice
@@ -331,7 +335,11 @@ export function CaptureSplitPane({
             </div>
           ) : (
             <>
-              <div className="flex-1 overflow-y-auto bg-kb-paper px-5 py-5">
+              <div
+                ref={readingSurface}
+                data-capture-reader
+                className="relative flex-1 overflow-y-auto bg-kb-paper px-5 py-5"
+              >
                 <div className="flex flex-col gap-4">
                   <div className="flex flex-col gap-1.5">
                     <CaptureInlineTitleField

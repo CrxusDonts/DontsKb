@@ -106,6 +106,7 @@ export function CaptureComposer(props: CaptureComposerProps) {
     >
       <DialogContent
         ref={dialog}
+        data-motion="custom"
         aria-describedby={undefined}
         onCloseAutoFocus={event => {
           event.preventDefault();

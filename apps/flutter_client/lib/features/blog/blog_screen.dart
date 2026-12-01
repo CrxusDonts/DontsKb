@@ -613,20 +613,25 @@ class BlogScreenState extends State<BlogScreen> {
       _busy = true;
       _error = null;
     });
+    final service = _service;
+    final sourceId = _sourceId;
+    bool current() => mounted && _service == service && _sourceId == sourceId;
     try {
-      final tags = await _service.tags('');
-      if (!mounted) return;
-      final available = tags
-          .whereType<Map>()
-          .where(
-            (tag) =>
-                tag['name'] is String &&
-                tag['slug'] is String &&
-                !_postDraft.tags.any((item) => item['slug'] == tag['slug']),
-          )
-          .toList();
-      final selected = await showExistingBlogTagDialog(context, available);
-      if (selected != null && mounted) {
+      final selected = await showExistingBlogTagDialog(context, () async {
+        if (!current()) throw StateError('当前文章已变化。');
+        final tags = await service.tags('');
+        if (!current()) throw StateError('当前文章已变化。');
+        return tags
+            .whereType<Map>()
+            .where(
+              (tag) =>
+                  tag['name'] is String &&
+                  tag['slug'] is String &&
+                  !_postDraft.tags.any((item) => item['slug'] == tag['slug']),
+            )
+            .toList();
+      });
+      if (selected != null && current()) {
         setState(() {
           _postDraft.tags.add(selected);
           _postDraft.dirty = true;
@@ -644,45 +649,40 @@ class BlogScreenState extends State<BlogScreen> {
       setState(() => _error = '最多添加 20 个标签。');
       return;
     }
-    final input = await showNewBlogTagDialog(context);
-    if (input == null || !mounted) return;
-    final name = input['name']!;
-    if (name.isEmpty || name.runes.length > 50) {
-      setState(() => _error = '标签名称须为 1 至 50 个字符。');
-      return;
-    }
-    try {
-      final known = await _service.tags(name);
-      final matches = known
+    final service = _service;
+    final sourceId = _sourceId;
+    bool current() => mounted && _service == service && _sourceId == sourceId;
+    final selected = await showNewBlogTagDialog(context, (name, slug) async {
+      if (!current()) throw const FormatException('当前文章已变化。');
+      if (name.isEmpty || name.runes.length > 50) {
+        throw const FormatException('标签名称须为 1 至 50 个字符。');
+      }
+      final known = await service.tags(name);
+      if (!current()) throw const FormatException('当前文章已变化。');
+      final match = known
           .whereType<Map>()
           .where((tag) => '${tag['name']}'.toLowerCase() == name.toLowerCase())
-          .toList();
-      final item = matches.isNotEmpty
-          ? {
-              'name': '${matches.first['name']}',
-              'slug': '${matches.first['slug']}',
-            }
-          : input;
+          .firstOrNull;
+      final item = match == null
+          ? {'name': name, 'slug': slug}
+          : {'name': '${match['name']}', 'slug': '${match['slug']}'};
       if (!validBlogSlug(item['slug']!)) {
-        if (mounted) setState(() => _error = '新标签需要有效的网址标识。');
-        return;
+        throw const FormatException('新标签需要有效的网址标识。');
       }
       if (_postDraft.tags.any(
         (tag) =>
             tag['slug'] == item['slug'] ||
             '${tag['name']}'.toLowerCase() == item['name']!.toLowerCase(),
       )) {
-        if (mounted) setState(() => _error = '这个标签已添加。');
-        return;
+        throw const FormatException('这个标签已添加。');
       }
-      if (mounted) {
-        setState(() {
-          _postDraft.tags.add(item);
-          _postDraft.dirty = true;
-        });
-      }
-    } catch (e) {
-      if (mounted) setState(() => _error = '无法查询已有标签，请重试：$e');
+      return item;
+    });
+    if (selected != null && current()) {
+      setState(() {
+        _postDraft.tags.add(selected);
+        _postDraft.dirty = true;
+      });
     }
   }
 
@@ -704,34 +704,57 @@ class BlogScreenState extends State<BlogScreen> {
       }
       final currentSite = _site;
       final currentPost = _post;
-      final preview = isSite
-          ? await request.previewSite(currentSite!['revision'] as int)
-          : await request.previewPost(
-              currentPost!['id'] as String,
-              currentPost['revision'] as int,
-              _source!['sourceRevision'] as int,
-            );
-      if (!mounted || _service != request) return;
-
-      final prepared = await prepareBlogPublicationPreview(
-        request,
-        preview,
-        isSite: isSite,
-        site: currentSite,
-        post: currentPost,
-      );
-      if (!mounted || _service != request) return;
-      final kb = context.kb;
-      final publish = await showDialog<bool>(
+      final sourceRevision = _source?['sourceRevision'] as int?;
+      final prepared = await showDialog<BlogPublicationPreview>(
         context: context,
-        barrierColor: kb.scrim,
-        builder: (context) => BlogPreviewDialog(
-          preview: prepared.rendered,
-          warnings: prepared.warnings,
-          isSite: isSite,
+        barrierColor: context.kb.scrim,
+        builder: (dialogContext) => wrapBlogShad(
+          dialogContext,
+          KbAsyncView<BlogPublicationPreview>(
+            loadingLabel: '正在准备发布预览…',
+            errorLabel: '无法准备发布预览',
+            load: () async {
+              final preview = isSite
+                  ? await request.previewSite(currentSite!['revision'] as int)
+                  : await request.previewPost(
+                      currentPost!['id'] as String,
+                      currentPost['revision'] as int,
+                      sourceRevision!,
+                    );
+              if (!dialogContext.mounted ||
+                  !mounted ||
+                  _service != request ||
+                  ModalRoute.of(dialogContext)?.isActive != true) {
+                throw StateError('预览已关闭');
+              }
+              return prepareBlogPublicationPreview(
+                request,
+                preview,
+                isSite: isSite,
+                site: currentSite,
+                post: currentPost,
+              );
+            },
+            pendingFrame: (context, body) => ShadDialog(
+              title: Text(isSite ? '站点发布预览' : '文章发布预览'),
+              actions: [
+                ShadButton.outline(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('取消'),
+                ),
+              ],
+              child: body,
+            ),
+            builder: (context, result) => BlogPreviewDialog(
+              preview: result.rendered,
+              warnings: result.warnings,
+              isSite: isSite,
+              onConfirm: () => Navigator.pop(context, result),
+            ),
+          ),
         ),
       );
-      if (publish != true || !mounted || _service != request) return;
+      if (prepared == null || !mounted || _service != request) return;
       await _publication.submit(
         BlogPublish(previewId: prepared.id, isSite: prepared.isSite),
       );
@@ -1103,7 +1126,7 @@ class BlogScreenState extends State<BlogScreen> {
       );
     }
     if (_source == null || _loading) {
-      return const Center(child: Text('正在读取文章资料…'));
+      return const KbDetailLoading(label: '正在读取文章资料…');
     }
     final published = _publishedPostPath(_post);
     return BlogPostEditor(
@@ -1177,59 +1200,67 @@ class BlogScreenState extends State<BlogScreen> {
             if (_sourceId == null) _buildUnderlineTabs(context),
             if (_error != null) _buildErrorBanner(context),
             if (_sourceId case final id?)
-              Expanded(child: _buildPostEditor(id))
+              Expanded(
+                child: KbViewTransition(
+                  destination: id,
+                  child: _buildPostEditor(id),
+                ),
+              )
             else if (_loading)
               Expanded(child: _buildLoadingSkeleton())
             else
               Expanded(
-                child: IndexedStack(
-                  index: _activeTab,
-                  children: <Widget>[
-                    BlogSitePane(
-                      site: _site,
-                      draft: _siteDraft,
-                      editable: _editable,
-                      publicActions: publishedSite == null
-                          ? null
-                          : _publicActions(publishedSite, isSite: true),
-                      onDraftChanged: () => _mark(true),
-                      onEditAbout: _editAbout,
-                      onPickImage: () => _importImage(
-                        isSite: true,
-                        read: () => BlogImageUpload.pick(
+                child: KbViewTransition(
+                  destination: _activeTab,
+                  child: IndexedStack(
+                    index: _activeTab,
+                    children: <Widget>[
+                      BlogSitePane(
+                        site: _site,
+                        draft: _siteDraft,
+                        editable: _editable,
+                        publicActions: publishedSite == null
+                            ? null
+                            : _publicActions(publishedSite, isSite: true),
+                        onDraftChanged: () => _mark(true),
+                        onEditAbout: _editAbout,
+                        onPickImage: () => _importImage(
                           isSite: true,
-                          isCurrent: () => mounted,
+                          read: () => BlogImageUpload.pick(
+                            isSite: true,
+                            isCurrent: () => mounted,
+                          ),
                         ),
+                        onAddLink: _addSiteLink,
+                        onWithdraw: _withdraw,
+                        onPreview: () => _preview(true),
+                        onSave: _saveSite,
                       ),
-                      onAddLink: _addSiteLink,
-                      onWithdraw: _withdraw,
-                      onPreview: () => _preview(true),
-                      onSave: _saveSite,
-                    ),
-                    BlogPostPane(
-                      catalog: _catalog,
-                      editable: _editable,
-                      publicPath: _publishedPostPath,
-                      onOpenPublicPage: (path) =>
-                          _usePublicLink(path, copy: false),
-                      onOpenDocument: widget.onOpenDocument == null
-                          ? null
-                          : _openDocument,
-                      onSelectSource: _loadSource,
-                      onWithdraw: (article) => _withdraw(article: article),
-                    ),
-                    BlogTagManager(
-                      api: _service,
-                      blocked: _dirty || _hasPending,
-                      onBusyChanged: (value) {
-                        if (mounted) setState(() => _busy = value);
-                      },
-                      onNeedsRefreshChanged: (value) {
-                        if (mounted) setState(() => _tagNeedsRefresh = value);
-                      },
-                      onChanged: _catalog.reload,
-                    ),
-                  ],
+                      BlogPostPane(
+                        catalog: _catalog,
+                        editable: _editable,
+                        publicPath: _publishedPostPath,
+                        onOpenPublicPage: (path) =>
+                            _usePublicLink(path, copy: false),
+                        onOpenDocument: widget.onOpenDocument == null
+                            ? null
+                            : _openDocument,
+                        onSelectSource: _loadSource,
+                        onWithdraw: (article) => _withdraw(article: article),
+                      ),
+                      BlogTagManager(
+                        api: _service,
+                        blocked: _dirty || _hasPending,
+                        onBusyChanged: (value) {
+                          if (mounted) setState(() => _busy = value);
+                        },
+                        onNeedsRefreshChanged: (value) {
+                          if (mounted) setState(() => _tagNeedsRefresh = value);
+                        },
+                        onChanged: _catalog.reload,
+                      ),
+                    ],
+                  ),
                 ),
               ),
           ],
@@ -1277,7 +1308,9 @@ class _UnderlineTabState extends State<_UnderlineTab> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
-          child: Container(
+          child: AnimatedContainer(
+            duration: KbMotion.fastOf(context),
+            curve: KbMotion.curve,
             padding: const EdgeInsets.fromLTRB(2, 10, 2, 9),
             margin: const EdgeInsets.only(right: 22),
             decoration: BoxDecoration(

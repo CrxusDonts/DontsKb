@@ -69,8 +69,8 @@ export function bindBlockToolbar(
   if (!toggle || !menu) throw new Error('Missing block controls.');
 
   function close(restoreFocus = false) {
-    if (!menu || !toggle || menu.hidden) return;
-    menu.hidden = true;
+    if (!menu || !toggle || menu.inert) return;
+    menu.inert = true;
     toggle.setAttribute('aria-expanded', 'false');
     if (restoreFocus) toggle.focus();
   }
@@ -137,7 +137,7 @@ export function bindBlockToolbar(
   const orderedButtons = [...menu.querySelectorAll('button')];
 
   function place() {
-    if (!menu || !toggle || menu.hidden) return;
+    if (!menu || !toggle || menu.inert) return;
     const { left, bottom } = toggle.getBoundingClientRect();
     menu.style.left = `${Math.max(8, Math.min(left, window.innerWidth - menu.offsetWidth - 8))}px`;
     menu.style.top = `${Math.max(8, Math.min(bottom + 6, window.innerHeight - menu.offsetHeight - 8))}px`;
@@ -146,7 +146,7 @@ export function bindBlockToolbar(
   toggle.addEventListener('click', () => {
     const current = editor();
     if (!current?.isEditable || isComposing()) return;
-    if (!menu.hidden) {
+    if (!menu.inert) {
       close();
       return;
     }
@@ -157,7 +157,7 @@ export function bindBlockToolbar(
     link.hidden = !canCopyLink() || typeof id !== 'string' || !id.trim();
     for (const button of agentButtons) button.hidden = !hasText;
     draw.hidden = !agentEnabled() || !diagramBlockId(current);
-    menu.hidden = false;
+    menu.inert = false;
     toggle.setAttribute('aria-expanded', 'true');
     place();
     orderedButtons.find(button => !button.disabled && !button.hidden)?.focus({ preventScroll: true });

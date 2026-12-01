@@ -11,6 +11,7 @@ import {
   NodeRangeSelection,
   selectedBlockRange,
 } from './block-range-selection';
+import { blockMoveTargetKey } from './block-target';
 
 export type BlockDirection = 'up' | 'down';
 export type BlockOperation =
@@ -104,7 +105,7 @@ export function moveSelectedBlocksTo(state: EditorState, destination: number): T
       tr.doc.resolve(at).depth,
     ),
   );
-  return finish(tr);
+  return finish(tr).setMeta(blockMoveTargetKey, content);
 }
 
 export function transformSelectedBlocks(state: EditorState, operation: BlockOperation): Transaction | null {
@@ -160,7 +161,7 @@ export function transformSelectedBlocks(state: EditorState, operation: BlockOper
         first.firstChild?.attrs.blockId,
         last.lastChild?.attrs.blockId,
       );
-    return finish(tr);
+    return finish(tr).setMeta(blockMoveTargetKey, selected);
   }
   if (!['listItem', 'taskItem'].includes(first.type.name)) return null;
   // schema-list 需要列表项里的文本选区。整组列表项被选中时，固定偏移可能落在嵌套列表外层；
@@ -240,7 +241,11 @@ function transformCommand(operation: BlockOperation): Command {
     const next = transformSelectedBlocks(transformState, operation);
     if (!next) return false;
     if (dispatch) {
-      if (next !== tr) for (const step of next.steps) tr.step(step);
+      if (next !== tr) {
+        for (const step of next.steps) tr.step(step);
+        const moved = next.getMeta(blockMoveTargetKey);
+        if (moved) tr.setMeta(blockMoveTargetKey, moved);
+      }
       tr.setSelection(next.selection);
       closeHistory(tr).setMeta('blockTransform', true).scrollIntoView();
     }

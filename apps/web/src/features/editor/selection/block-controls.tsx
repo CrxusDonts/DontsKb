@@ -156,9 +156,11 @@ export function BlockActionsMenu({
           middleware: [offset(4), flip({ padding: 8 }), shift({ padding: 8, crossAxis: true })],
         }).then(({ x, y }) => {
           if (!active) return;
-          const firstPosition = menu.style.visibility !== 'visible';
-          Object.assign(menu.style, { left: `${x}px`, top: `${y}px`, visibility: 'visible' });
-          if (firstPosition) menu.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus({ preventScroll: true });
+          Object.assign(menu.style, { left: `${x}px`, top: `${y}px` });
+          if (!menu.hasAttribute('data-positioned')) {
+            menu.setAttribute('data-positioned', '');
+            menu.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus({ preventScroll: true });
+          }
         });
       },
       { animationFrame: true },
@@ -193,8 +195,8 @@ export function BlockActionsMenu({
   return (
     <div
       ref={ref}
-      className="block-menu fixed inset-[0_auto_auto_0] z-40 box-border w-52 max-w-[calc(100vw-1rem)] max-h-[min(26rem,calc(100dvh-1rem))] overflow-y-auto overscroll-contain rounded-kb-card border-0 bg-kb-surface p-1.5 font-kb-ui text-kb-fg shadow-kb-overlay [&>button]:h-auto [&>button]:min-h-9 max-md:[&>button]:min-h-11 [&>button]:w-full [&>button]:justify-start [&>button]:rounded-kb-menu-item [&>button]:bg-transparent [&>button]:px-2.5 [&>button]:py-1.5 [&>button]:text-left [&>button]:text-[13px] [&>button:hover]:bg-kb-hover [&>button:focus-visible]:bg-kb-subtle"
-      style={anchorRef ? { visibility: 'hidden' } : undefined}
+      className="block-menu invisible fixed transition-none data-[positioned]:visible data-[positioned]:kb-content-enter inset-[0_auto_auto_0] z-40 box-border w-52 max-w-[calc(100vw-1rem)] max-h-[min(26rem,calc(100dvh-1rem))] overflow-y-auto overscroll-contain rounded-kb-card border-0 bg-kb-surface p-1.5 font-kb-ui text-kb-fg shadow-kb-overlay [&>button]:h-auto [&>button]:min-h-9 max-md:[&>button]:min-h-11 [&>button]:w-full [&>button]:justify-start [&>button]:rounded-kb-menu-item [&>button]:bg-transparent [&>button]:px-2.5 [&>button]:py-1.5 [&>button]:text-left [&>button]:text-[13px] [&>button:hover]:bg-kb-hover [&>button:focus-visible]:bg-kb-subtle"
+      data-positioned={anchorRef ? undefined : ''}
       role="menu"
       aria-label="块操作菜单"
       onKeyDown={event => {

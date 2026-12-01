@@ -1,13 +1,14 @@
 import { Button } from '@dontskb/ui/kit/button';
 import { Dialog, DialogContent, DialogTitle } from '@dontskb/ui/kit/dialog';
 import { Segmented } from '@dontskb/ui/kit/segmented';
-import { Skeleton } from '@dontskb/ui/kit/skeleton';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
+import { cn } from '@dontskb/ui/kit/cn';
+import { useContentArrival } from '../../../ui/use-content-arrival';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { InlineNotice } from '../../../ui/inline-notice';
 import { type CaptureApi, type CaptureCard, type CaptureDetail, useCaptureApi } from '../capture-api';
 import { CaptureDetailHeader } from './capture-detail-header';
-import { CaptureDetailReader } from './capture-detail-reader';
+import { CaptureDetailPending, CaptureDetailReader } from './capture-detail-reader';
 import { CaptureDeleteConfirmDialog, CaptureInlineTitleField } from './capture-detail-sections';
 import { CaptureDetailTimeline } from './capture-detail-timeline';
 import { useCaptureDetailController } from './use-capture-detail-controller';
@@ -40,9 +41,13 @@ export function CaptureDetailDialog({
   onTrashed?: (capture: CaptureDetail) => void | Promise<void>;
 }) {
   const api = useCaptureApi(override);
+  const open = captureId !== null;
+  const [lastCaptureId, setLastCaptureId] = useState(captureId);
+  if (captureId && captureId !== lastCaptureId) setLastCaptureId(captureId);
   const controller = useCaptureDetailController({
     api,
-    captureId,
+    captureId: captureId ?? lastCaptureId,
+    paused: !open,
     items,
     agentOpen,
     onClose,
@@ -53,16 +58,14 @@ export function CaptureDetailDialog({
     onTrashed,
   });
 
-  if (!captureId) return null;
-
   const {
-    open,
     detailQuery,
     detail,
     copy,
     hostname,
     trashed,
     currentIndex,
+    selectedCard,
     prevItem,
     nextItem,
     linkViewMode,
@@ -119,7 +122,9 @@ export function CaptureDetailDialog({
 
   const showAgentPane = Boolean(agentOpen && agentPanel);
   const hideDetailOnNarrowAgent = showAgentPane && narrowAgentTab === 'agent';
+  const readingSurface = useContentArrival(detail ? JSON.stringify([detail.id, hideDetailOnNarrowAgent]) : null);
 
+  if (!lastCaptureId) return null;
   return (
     <>
       <Dialog
@@ -130,6 +135,9 @@ export function CaptureDetailDialog({
       >
         <DialogContent
           size="xl"
+          inert={!open}
+          aria-hidden={!open || undefined}
+          onCloseAutoFocus={() => setLastCaptureId(null)}
           showCloseButton={false}
           aria-describedby={undefined}
           onEscapeKeyDown={event => {
@@ -191,14 +199,7 @@ export function CaptureDetailDialog({
           )}
 
           {detailQuery.isPending ? (
-            <div className="grid flex-1 gap-6 overflow-auto p-6 md:grid-cols-[1.35fr_1fr]">
-              <Skeleton className="h-72 rounded-kb-card" />
-              <div className="grid content-start gap-4">
-                <Skeleton className="h-9 w-3/4" />
-                <Skeleton className="h-28" />
-                <Skeleton className="h-44" />
-              </div>
-            </div>
+            <CaptureDetailPending card={selectedCard} />
           ) : detailQuery.isError || !detail ? (
             <div className="flex flex-1 items-center justify-center p-6">
               <InlineNotice
@@ -214,13 +215,16 @@ export function CaptureDetailDialog({
             </div>
           ) : (
             <div
-              className={
+              ref={readingSurface}
+              data-capture-reader
+              className={cn(
+                'relative',
                 showAgentPane
                   ? hideDetailOnNarrowAgent
                     ? 'flex min-h-0 flex-1 flex-col overflow-hidden lg:grid lg:grid-cols-[minmax(0,1.25fr)_minmax(290px,0.9fr)_minmax(320px,380px)]'
                     : 'flex min-h-0 flex-1 flex-col overflow-y-auto md:grid md:grid-cols-[minmax(0,1.4fr)_minmax(320px,1fr)] md:overflow-hidden lg:grid-cols-[minmax(0,1.25fr)_minmax(290px,0.9fr)_minmax(320px,380px)]'
-                  : 'flex min-h-0 flex-1 flex-col overflow-y-auto md:grid md:grid-cols-[minmax(0,1.4fr)_minmax(320px,1fr)] md:overflow-hidden'
-              }
+                  : 'flex min-h-0 flex-1 flex-col overflow-y-auto md:grid md:grid-cols-[minmax(0,1.4fr)_minmax(320px,1fr)] md:overflow-hidden',
+              )}
             >
               <CaptureDetailReader
                 detail={detail}

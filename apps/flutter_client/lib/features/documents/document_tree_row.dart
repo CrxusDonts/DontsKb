@@ -122,12 +122,15 @@ class _DocumentTreeRowState extends State<DocumentTreeRow>
                               behavior: HitTestBehavior.opaque,
                               onTap: widget.onToggle,
                               child: Center(
-                                child: Icon(
-                                  widget.expanded
-                                      ? LucideIcons.chevronDown
-                                      : LucideIcons.chevronRight,
-                                  size: 13,
-                                  color: iconColor,
+                                child: AnimatedRotation(
+                                  turns: widget.expanded ? 0.25 : 0,
+                                  duration: KbMotion.fastOf(context),
+                                  curve: KbMotion.curve,
+                                  child: Icon(
+                                    LucideIcons.chevronRight,
+                                    size: 13,
+                                    color: iconColor,
+                                  ),
                                 ),
                               ),
                             ),

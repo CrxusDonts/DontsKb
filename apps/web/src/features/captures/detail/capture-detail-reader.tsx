@@ -1,13 +1,15 @@
 import { Button, IconButton } from '@dontskb/ui/kit/button';
+import { Skeleton } from '@dontskb/ui/kit/skeleton';
 import { Segmented } from '@dontskb/ui/kit/segmented';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { ExternalLink, LoaderCircle, RefreshCw } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useProtectedImage } from '../../assets/asset-content';
 import { ZoomableImage } from '../../media/image-viewer';
-import type { CaptureDetail } from '../capture-api';
+import type { CaptureCard, CaptureDetail } from '../capture-api';
 import { CaptureImage, clampedAspectRatio } from '../listing/capture-card';
 import {
+  captureCardCopy,
   captureHostname,
   captureLinkInput,
   captureSnapshotDescription,
@@ -16,11 +18,39 @@ import {
 } from '../listing/capture-copy';
 import { CaptureMarkdownReader } from './capture-markdown-reader';
 
+export function CaptureDetailPending({ card }: { card: CaptureCard | undefined }) {
+  return (
+    <div role="status" className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-5">
+      {card && <h2 className="m-0 font-kb-serif text-lg font-semibold">{captureCardCopy(card).title}</h2>}
+      <span className="text-xs text-kb-fg-muted">正在读取卡片…</span>
+      <Skeleton className="h-4 w-4/5" />
+      <Skeleton className="h-4 w-3/5" />
+      <Skeleton className="h-28 w-full rounded-kb-card" />
+    </div>
+  );
+}
+
 function ProtectedDetailImage({ assetId, alt }: { assetId: string; alt: string }) {
   const image = useProtectedImage(assetId);
+  if (image.error) {
+    return (
+      <div
+        role="alert"
+        className="flex min-h-[220px] items-center justify-center gap-3 rounded-kb-card bg-kb-subtle text-sm text-kb-fg-muted"
+      >
+        {image.error}
+        <Button size="sm" variant="secondary" onClick={image.retry}>
+          重试
+        </Button>
+      </div>
+    );
+  }
   if (!image.url) {
     return (
-      <div className="flex min-h-[220px] w-full items-center justify-center rounded-kb-card bg-kb-subtle text-sm text-kb-fg-faint">
+      <div
+        role="status"
+        className="flex min-h-[220px] w-full items-center justify-center rounded-kb-card bg-kb-subtle text-sm text-kb-fg-faint"
+      >
         正在加载图片…
       </div>
     );

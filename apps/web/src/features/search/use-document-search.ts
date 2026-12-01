@@ -180,25 +180,23 @@ export function useDocumentSearch(
 
   const requestMatchesInput = normalizedInput.length > 0 && inputKey === debouncedKey;
   const resultsCurrent = requestMatchesInput && collection.query === inputKey;
-  const visibleCollection = normalizedInput.length > 0 ? collection : { query: '', items: [], nextCursor: null };
   const isUpdating = normalizedInput.length > 0 && !resultsCurrent;
-  const initialPending =
-    isUpdating && visibleCollection.items.length === 0 && (!requestMatchesInput || query.error === null);
+  const initialPending = isUpdating && (!requestMatchesInput || query.error === null);
   const loadingMore = requestMatchesInput && cursor !== null && query.isFetching;
 
   return {
     normalizedQuery: normalizedInput,
-    items: visibleCollection.items,
+    items: resultsCurrent ? collection.items : [],
     isPending: initialPending,
     isUpdating,
     isLoadingMore: loadingMore,
     error: requestMatchesInput ? query.error : null,
-    hasMore: resultsCurrent && visibleCollection.nextCursor !== null,
+    hasMore: resultsCurrent && collection.nextCursor !== null,
     loadMore: () => {
-      if (query.isFetching || visibleCollection.nextCursor === null || !resultsCurrent) {
+      if (query.isFetching || collection.nextCursor === null || !resultsCurrent) {
         return;
       }
-      setCursorRequest({ query: debouncedKey, cursor: visibleCollection.nextCursor });
+      setCursorRequest({ query: debouncedKey, cursor: collection.nextCursor });
     },
     retry: () => {
       void query.refetch();

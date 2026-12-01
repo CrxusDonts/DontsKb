@@ -504,7 +504,8 @@ function updateMenu(): void {
     const requestId = ++linkRequest;
     emit('searchDocuments', { requestId, query: next.query });
   }
-  renderMenu();
+  if (changed) renderMenu();
+  else placeMenu();
 }
 
 function renderMenu(): void {
@@ -558,6 +559,13 @@ function renderMenu(): void {
     }
   });
   menu.hidden = false;
+  placeMenu();
+  menu.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+}
+
+function placeMenu(): void {
+  const state = menuState;
+  if (!state || !editor) return;
   const caret = editor.view.coordsAtPos(state.from);
   const left = Math.max(8, Math.min(caret.left, window.innerWidth - 310));
   const below = window.innerHeight - caret.bottom >= 220;
@@ -565,7 +573,6 @@ function renderMenu(): void {
   menu.style.top = below
     ? `${caret.bottom + 6}px`
     : `${Math.max(8, caret.top - Math.min(menu.offsetHeight, 320) - 6)}px`;
-  menu.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
 }
 
 function chooseMenu(index: number, intent?: EditorAiIntent): void {
@@ -612,16 +619,19 @@ element.addEventListener(
   'keydown',
   event => {
     if (!menuState || menu.hidden || isComposing || isImeComposing(event)) return;
-    const count = menuState.kind === 'slash' ? currentSlashItems(menuState).length : linkResults.length;
+    const options = menu.querySelectorAll<HTMLButtonElement>('[role="option"]');
     if (event.key === 'Escape') {
       event.preventDefault();
       suppressedMenu = `${menuState.kind}:${menuState.from}:${menuState.to}:${menuState.query}`;
       closeMenu();
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
-      if (count) selectedIndex = (selectedIndex + (event.key === 'ArrowDown' ? 1 : -1) + count) % count;
-      renderMenu();
-    } else if (event.key === 'Enter' && count) {
+      if (!options.length) return;
+      options[selectedIndex].setAttribute('aria-selected', 'false');
+      selectedIndex = (selectedIndex + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length;
+      options[selectedIndex].setAttribute('aria-selected', 'true');
+      options[selectedIndex].scrollIntoView({ block: 'nearest' });
+    } else if (event.key === 'Enter' && options.length) {
       event.preventDefault();
       chooseMenu(selectedIndex);
     }
@@ -633,15 +643,9 @@ if (typeof ResizeObserver !== 'undefined') {
 }
 window.addEventListener('resize', () => {
   resizeTitle();
-  if (menuState) renderMenu();
+  placeMenu();
 });
-window.addEventListener(
-  'scroll',
-  () => {
-    if (menuState) renderMenu();
-  },
-  true,
-);
+window.addEventListener('scroll', placeMenu, true);
 
 const nativeAssets = createNativeAssets(assetPreview.renderImage, emit, imagePaste);
 
@@ -652,22 +656,21 @@ format?.addEventListener('mousedown', event => event.preventDefault());
 format?.addEventListener('click', event => {
   const button = event.target instanceof Element ? event.target.closest('button') : null;
   if (!editor?.isEditable || !button) return;
-  const chain = editor.chain().focus();
   switch (button.dataset.action) {
     case 'bold':
-      chain.toggleBold().run();
+      editor.chain().focus().toggleBold().run();
       break;
     case 'italic':
-      chain.toggleItalic().run();
+      editor.chain().focus().toggleItalic().run();
       break;
     case 'list':
-      chain.toggleBulletList().run();
+      editor.chain().focus().toggleBulletList().run();
       break;
     case 'task':
-      chain.toggleTaskList().run();
+      editor.chain().focus().toggleTaskList().run();
       break;
     case 'table':
-      chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
+      editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
       break;
     case 'image':
       imagePaste.startPicker(editor, 'image');

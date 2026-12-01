@@ -1,7 +1,9 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { MaterialViewer } from '../../../../../src/features/personal-agent/messages/material-viewer';
 import type { PersonalAgentApi } from '../../../../../src/features/personal-agent/personal-agent-api';
+
+import { InlineMaterialPreview } from '../../../../../src/features/personal-agent/workspace/inputs-tab';
 
 const material = {
   id: 'a',
@@ -185,4 +187,31 @@ it('renders structured card items with safe external links and expandable raw te
   fireEvent.click(rawSummary);
   expect(rawSummary.closest('details')).toHaveAttribute('open');
   expect(screen.getByLabelText('冻结原文')).toHaveTextContent('{"raw":"unparsed-text"}');
+});
+
+it('keeps a late continuation out of a different workspace material', async () => {
+  let finish!: (value: Page) => void;
+  const other = { ...material, id: 'b', title: '文章乙' };
+  const read: PersonalAgentApi['material'] = async (_task, id, offset) => {
+    if (id === 'b') return { ...page('乙正文'), material: other };
+    if (offset === 0) return page('甲正文', 5);
+    return new Promise(resolve => {
+      finish = resolve;
+    });
+  };
+  const view = render(<InlineMaterialPreview taskId="t" material={material} readMaterial={read} />);
+  fireEvent.click(await screen.findByRole('button', { name: '加载更多内容' }));
+  view.rerender(<InlineMaterialPreview taskId="t" material={other} readMaterial={read} />);
+  expect(await screen.findByText('乙正文')).toBeVisible();
+  await act(async () => finish({ ...page('迟到正文'), offset: 5 }));
+  expect(screen.getByText('乙正文')).toBeVisible();
+  expect(screen.queryByText(/迟到正文/)).not.toBeInTheDocument();
+});
+
+it('retries a failed workspace material without changing the selected file', async () => {
+  const read = vi.fn<PersonalAgentApi['material']>().mockRejectedValueOnce(Error()).mockResolvedValueOnce(page('正文'));
+  render(<InlineMaterialPreview taskId="t" material={material} readMaterial={read} />);
+  expect(await screen.findByRole('alert')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '重试' }));
+  expect(await screen.findByText('正文')).toBeVisible();
 });

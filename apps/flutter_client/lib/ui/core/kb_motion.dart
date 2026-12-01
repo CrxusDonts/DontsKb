@@ -97,3 +97,127 @@ abstract final class KbMotion {
     ];
   }
 }
+
+/// Moves the current view into place when the user changes destination.
+/// Keeps a single live child so editors, platform views and focused controls
+/// keep their identity on rebuilds and there is no outgoing hit target.
+class KbViewTransition extends StatefulWidget {
+  const KbViewTransition({
+    super.key,
+    required this.destination,
+    required this.child,
+  });
+
+  final Object? destination;
+  final Widget child;
+
+  @override
+  State<KbViewTransition> createState() => _KbViewTransitionState();
+}
+
+class _KbViewTransitionState extends State<KbViewTransition>
+    with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    duration: KbMotion.crossFade,
+    value: 1,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (KbMotion.isReduced(context)) {
+      _controller.value = 1;
+    }
+  }
+
+  @override
+  void didUpdateWidget(KbViewTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.destination != widget.destination &&
+        !KbMotion.isReduced(context)) {
+      _controller.forward(from: 0);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _controller,
+    child: widget.child,
+    builder: (context, child) => Transform.translate(
+      offset: Offset(0, 12 * (1 - KbMotion.curve.transform(_controller.value))),
+      child: child,
+    ),
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+}
+
+/// Drives the visible fraction of a drawer, including reversals in flight.
+class KbPanelTransition extends StatefulWidget {
+  const KbPanelTransition({
+    super.key,
+    required this.open,
+    required this.builder,
+    this.child,
+    this.onHidden,
+  });
+
+  final bool open;
+  final ValueWidgetBuilder<double> builder;
+  final Widget? child;
+  final VoidCallback? onHidden;
+
+  @override
+  State<KbPanelTransition> createState() => _KbPanelTransitionState();
+}
+
+class _KbPanelTransitionState extends State<KbPanelTransition>
+    with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    value: widget.open ? 1 : 0,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (KbMotion.isReduced(context)) _controller.value = widget.open ? 1 : 0;
+  }
+
+  @override
+  void didUpdateWidget(KbPanelTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.open == oldWidget.open) return;
+    final target = widget.open ? 1.0 : 0.0;
+    _controller
+        .animateTo(
+          target,
+          duration: KbMotion.panelOf(context),
+          curve: KbMotion.curve,
+        )
+        .whenCompleteOrCancel(() {
+          if (mounted && !widget.open && _controller.value == 0) {
+            widget.onHidden?.call();
+          }
+        });
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _controller,
+    child: widget.child,
+    builder: (context, child) =>
+        widget.builder(context, _controller.value, child),
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+}

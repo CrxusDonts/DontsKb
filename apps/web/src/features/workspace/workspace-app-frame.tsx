@@ -3,10 +3,11 @@ import { cn } from '@dontskb/ui/kit/cn';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useRouter } from '@tanstack/react-router';
 import { Sparkles } from 'lucide-react';
-import { createContext, lazy, type ReactNode, Suspense, useContext, useState } from 'react';
+import { createContext, type ReactNode, useContext, useState } from 'react';
 import { documentNavigationTarget } from '../../app/document-navigation';
 import { useThemePreference } from '../../app/theme';
 import { useAccountId } from '../auth/account-scope';
+import { CommandPalette } from '../shell/command-palette';
 import { AppShell } from '../shell/app-shell';
 import { MobileNav } from '../shell/mobile-nav';
 import { ShellAccountMenu, ShellAgentPanel, useWorkspaceShortcuts } from '../shell/shared-shell';
@@ -14,8 +15,6 @@ import { shellCommands } from '../shell/shell-commands';
 import { useShellLayout } from '../shell/shell-layout-state';
 import { Sidebar } from '../shell/sidebar';
 import { TopBar } from '../shell/top-bar';
-
-const CommandPalette = lazy(() => import('../shell/command-palette').then(m => ({ default: m.CommandPalette })));
 
 const WorkspaceAgentToggleContext = createContext<{ open: boolean; toggle: () => void } | null>(null);
 
@@ -96,29 +95,27 @@ export function WorkspaceAppFrame({
     openShortcuts: () => navigate(utilityHref('shortcuts')),
   });
   const overlays = searchMounted ? (
-    <Suspense fallback={null}>
-      <CommandPalette
-        open={searchOpen}
-        workspaceId={workspaceId}
-        commands={commands}
-        query={searchQuery}
-        onQueryChange={setSearchQuery}
-        onOpenChange={open => {
-          setSearchOpen(open);
-          if (!open) setSearchQuery('');
-        }}
-        onOpenDocument={(id, blockId) => {
-          if (navigationDisabled) return;
-          if (!onNavigate && router) {
-            void router.navigate(documentNavigationTarget(id, blockId));
-            dispatch({ type: 'setDrawer', open: false });
-          } else {
-            navigate('/documents/' + encodeURIComponent(id) + (blockId ? '?block=' + encodeURIComponent(blockId) : ''));
-          }
-        }}
-        onOpenCapture={id => navigate('/captures/' + id)}
-      />
-    </Suspense>
+    <CommandPalette
+      open={searchOpen}
+      workspaceId={workspaceId}
+      commands={commands}
+      query={searchQuery}
+      onQueryChange={setSearchQuery}
+      onOpenChange={open => {
+        setSearchOpen(open);
+        if (!open) setSearchQuery('');
+      }}
+      onOpenDocument={(id, blockId) => {
+        if (navigationDisabled) return;
+        if (!onNavigate && router) {
+          void router.navigate(documentNavigationTarget(id, blockId));
+          dispatch({ type: 'setDrawer', open: false });
+        } else {
+          navigate('/documents/' + encodeURIComponent(id) + (blockId ? '?block=' + encodeURIComponent(blockId) : ''));
+        }
+      }}
+      onOpenCapture={id => navigate('/captures/' + id)}
+    />
   ) : null;
   return (
     <WorkspaceAgentToggleContext.Provider
@@ -132,6 +129,7 @@ export function WorkspaceAppFrame({
       }
     >
       <AppShell
+        contentIdentity={active}
         rightPanel={
           active !== 'settings' && layout.rightPanel === 'agent' ? (
             <ShellAgentPanel visible onClose={() => dispatch({ type: 'closePanel' })} />

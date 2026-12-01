@@ -118,7 +118,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
           builder: (context, state, content) =>
               _workspace(state.uri.path, content),
           routes: [
-            GoRoute(
+            _workspaceRoute(
               path: '/documents',
               builder: (context, state) {
                 if (_documentCommandOnOpen case final pending?) {
@@ -181,7 +181,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
                 );
               },
             ),
-            GoRoute(
+            _workspaceRoute(
               path: '/captures',
               builder: (context, state) {
                 if (_captureOnOpen) {
@@ -220,7 +220,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
                 );
               },
             ),
-            GoRoute(
+            _workspaceRoute(
               path: '/blog',
               builder: (context, state) => BlogScreen(
                 key: _blog,
@@ -229,7 +229,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
                 onOpenDocument: _openDocument,
               ),
             ),
-            GoRoute(
+            _workspaceRoute(
               path: '/settings',
               builder: (context, state) => SettingsScreen(
                 key: _settings,
@@ -248,7 +248,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
                 androidUpdateVersion: state.uri.queryParameters['update'],
               ),
             ),
-            GoRoute(
+            _workspaceRoute(
               path: '/agent',
               builder: (context, state) => ValueListenableBuilder<bool>(
                 valueListenable: _sidebarHidden,
@@ -944,6 +944,7 @@ class _DontsKbAppState extends State<DontsKbApp> {
 
       return WorkspaceContextPanelHost(
         open: isOpen,
+        panelScope: (path, widget.session.account),
         content: content!,
         panel: panel,
         onDismiss: () => _agentContext.value = null,
@@ -968,6 +969,22 @@ class _DontsKbAppState extends State<DontsKbApp> {
       await SystemNavigator.pop();
     }
   }
+
+  // The shell animates the active destination in one live Navigator. Settling
+  // the route immediately keeps rapid navigation and reduced motion synchronous.
+  GoRoute _workspaceRoute({
+    required String path,
+    required GoRouterWidgetBuilder builder,
+  }) => GoRoute(
+    path: path,
+    pageBuilder: (context, state) => NoTransitionPage<void>(
+      key: state.pageKey,
+      name: state.name ?? state.path,
+      restorationId: state.pageKey.value,
+      arguments: {...state.pathParameters, ...state.uri.queryParameters},
+      child: Builder(builder: (context) => builder(context, state)),
+    ),
+  );
 
   Widget _workspace(String path, Widget content) {
     final sidebarInsideContent =
@@ -996,7 +1013,10 @@ class _DontsKbAppState extends State<DontsKbApp> {
                     child: _sessionGate(
                       ValueListenableBuilder<bool>(
                         valueListenable: _sidebarHidden,
-                        child: _contextPanel(path, content),
+                        child: _contextPanel(
+                          path,
+                          KbViewTransition(destination: path, child: content),
+                        ),
                         builder: (context, hidden, panelContent) =>
                             WorkspaceSidebarFrame(
                               hidden: hidden,

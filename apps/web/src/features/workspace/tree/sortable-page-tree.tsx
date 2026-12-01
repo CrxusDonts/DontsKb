@@ -715,7 +715,11 @@ export function SortablePageTree({
         <SortableContext items={flattened.map(item => item.id)} strategy={verticalListSortingStrategy}>
           <ul {...tree.getContainerProps('工作区页面')} className="page-list w-max min-w-full mt-1 mb-0 list-none p-0">
             {tree.getItems().map(treeItem => {
-              const item = { ...treeItem.getItemData(), depth: treeItem.getItemMeta().level };
+              // Headless Tree rebuilds in the layout effect. Deleted rows can
+              // still be in its previous ordering during this render.
+              const page = byId.get(treeItem.getId());
+              if (!page) return null;
+              const item = { ...page, depth: treeItem.getItemMeta().level };
               return (
                 <SortablePageRow
                   key={item.id}

@@ -305,7 +305,7 @@ class BlogPostPane extends StatelessWidget {
                           ],
                         ),
                       )
-                    else if (catalog.loading && catalog.posts.isEmpty)
+                    else if (catalog.loading)
                       KbSkeleton(
                         enabled: true,
                         child: SettingsGroup(

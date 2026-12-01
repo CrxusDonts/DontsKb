@@ -127,27 +127,30 @@ class _AgentWorkspaceHtmlState extends State<AgentWorkspaceHtml> {
             ),
           ),
         Expanded(
-          child: _isShowingSource
-              ? AgentWorkspaceSource(
-                  source: widget.source,
-                  languageHint: 'html',
-                  framed: widget.framed,
-                )
-              : _loadingOrigins
-              ? Center(
-                  child: Text(
-                    '正在准备隔离预览…',
-                    style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
+          child: KbViewTransition(
+            destination: _isShowingSource,
+            child: _isShowingSource
+                ? AgentWorkspaceSource(
+                    source: widget.source,
+                    languageHint: 'html',
+                    framed: widget.framed,
+                  )
+                : _loadingOrigins
+                ? Center(
+                    child: Text(
+                      '正在准备隔离预览…',
+                      style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
+                    ),
+                  )
+                : HtmlRuntimePreview(
+                    html: widget.source,
+                    externalResources: _originsVerified && _allowExternal,
+                    excludedOrigins: _excluded,
+                    onExternalOriginCount: (count) => setState(() {
+                      _externalOriginCount = count;
+                    }),
                   ),
-                )
-              : HtmlRuntimePreview(
-                  html: widget.source,
-                  externalResources: _originsVerified && _allowExternal,
-                  excludedOrigins: _excluded,
-                  onExternalOriginCount: (count) => setState(() {
-                    _externalOriginCount = count;
-                  }),
-                ),
+          ),
         ),
       ],
     );

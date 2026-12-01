@@ -17,6 +17,7 @@ import { AskAgentContext } from '../selection/ask-agent-context';
 import { InlineAiPopover } from './inline-ai-popover';
 import { LinkPopover } from './link-popover';
 import { SelectionToolbarMore } from './selection-toolbar-more';
+import { restoreEditorFocusOnClose } from './restore-editor-focus';
 
 interface SelectionToolbarProps {
   editor: Editor;
@@ -222,7 +223,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
         editor={editor}
         pluginKey={selectionToolbarPluginKey}
         {...(workspaceMain === null ? {} : { appendTo: workspaceMain })}
-        className="selection-toolbar fixed! z-[26] flex w-max max-w-[min(var(--selection-toolbar-available-width,calc(100vw-1rem)),calc(100vw-1rem))] flex-wrap items-center justify-center gap-0.5 rounded-kb-control border border-kb-line-strong/35 bg-kb-float-bg p-1 font-kb-ui text-kb-float-fg shadow-kb-overlay motion-safe:animate-[kb-overlay-in_var(--kb-dur-overlay)_var(--kb-ease-out)]"
+        className="selection-toolbar fixed! z-[26] flex w-max max-w-[min(var(--selection-toolbar-available-width,calc(100vw-1rem)),calc(100vw-1rem))] flex-wrap items-center justify-center gap-0.5 rounded-kb-control border border-kb-line-strong/35 bg-kb-float-bg p-1 font-kb-ui text-kb-float-fg shadow-kb-overlay kb-content-enter transition-none"
         role="toolbar"
         aria-label={editor.isEditable ? '文字格式' : '引用选区'}
         updateDelay={120}
@@ -261,10 +262,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
               <DropdownMenuContent
                 aria-label="段落类型"
                 collisionPadding={8}
-                onCloseAutoFocus={event => {
-                  event.preventDefault();
-                  if (!editor.isDestroyed && !isComposing()) editor.view.focus();
-                }}
+                onCloseAutoFocus={event => restoreEditorFocusOnClose(event, editor, isComposing)}
                 onKeyDownCapture={event => {
                   if (isImeComposing(event) || isComposing()) event.stopPropagation();
                 }}
@@ -356,10 +354,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
                 onFocusOutside={event => {
                   if (editor.view.dom.contains(event.target as Node | null)) event.preventDefault();
                 }}
-                onCloseAutoFocus={event => {
-                  event.preventDefault();
-                  if (!editor.isDestroyed && !isComposing()) editor.view.focus();
-                }}
+                onCloseAutoFocus={event => restoreEditorFocusOnClose(event, editor, isComposing)}
                 onKeyDownCapture={event => {
                   if (isImeComposing(event) || isComposing()) event.stopPropagation();
                 }}
@@ -373,7 +368,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
                         aria-label="默认文字色"
                         aria-pressed={state.textColor === null}
                         title="默认文字色"
-                        className={`grid size-6 cursor-pointer place-items-center rounded-full border text-[11px] font-semibold text-kb-fg transition-transform duration-(--kb-dur-fast) hover:scale-110 ${
+                        className={`grid size-6 cursor-pointer place-items-center rounded-full border text-[11px] font-semibold text-kb-fg transition-transform duration-(--kb-dur-fast) motion-safe:hover:scale-110 ${
                           state.textColor === null
                             ? 'border-kb-primary ring-2 ring-kb-ring'
                             : 'border-kb-control bg-kb-surface'
@@ -393,7 +388,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
                             aria-label={`文字色：${color.name}`}
                             aria-pressed={active}
                             title={`文字色：${color.name}`}
-                            className={`grid size-6 cursor-pointer place-items-center rounded-full border text-[11px] font-semibold transition-transform duration-(--kb-dur-fast) hover:scale-110 ${
+                            className={`grid size-6 cursor-pointer place-items-center rounded-full border text-[11px] font-semibold transition-transform duration-(--kb-dur-fast) motion-safe:hover:scale-110 ${
                               active ? 'border-kb-primary ring-2 ring-kb-ring' : 'border-kb-line bg-kb-surface'
                             }`}
                             style={{ color: color.text }}
@@ -434,7 +429,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
                         aria-label="无背景高亮"
                         aria-pressed={!state.highlight}
                         title="无背景高亮"
-                        className={`relative grid size-6 cursor-pointer place-items-center rounded-full border text-[10px] text-kb-fg-muted transition-transform duration-(--kb-dur-fast) hover:scale-110 ${
+                        className={`relative grid size-6 cursor-pointer place-items-center rounded-full border text-[10px] text-kb-fg-muted transition-transform duration-(--kb-dur-fast) motion-safe:hover:scale-110 ${
                           !state.highlight ? 'border-kb-primary ring-2 ring-kb-ring' : 'border-kb-control bg-kb-surface'
                         }`}
                         onMouseDown={event => event.preventDefault()}
@@ -452,7 +447,7 @@ export function SelectionToolbar({ editor, isComposing }: SelectionToolbarProps)
                             aria-label={`高亮：${color.name}`}
                             aria-pressed={active}
                             title={`高亮：${color.name}`}
-                            className={`size-6 cursor-pointer rounded-full border transition-transform duration-(--kb-dur-fast) hover:scale-110 ${
+                            className={`size-6 cursor-pointer rounded-full border transition-transform duration-(--kb-dur-fast) motion-safe:hover:scale-110 ${
                               active ? 'border-kb-primary ring-2 ring-kb-ring' : 'border-black/10 dark:border-white/15'
                             }`}
                             style={{ backgroundColor: color.background }}

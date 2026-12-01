@@ -111,7 +111,7 @@ Future<Map<String, String>?> showBlogSiteLinkDialog(
 
 Future<Map<String, String>?> showExistingBlogTagDialog(
   BuildContext context,
-  List<Map> available,
+  Future<List<Map>> Function() load,
 ) {
   final kb = context.kb;
   return showDialog<Map<String, String>>(
@@ -131,93 +131,133 @@ Future<Map<String, String>?> showExistingBlogTagDialog(
         ],
         child: Padding(
           padding: const EdgeInsets.only(top: 10),
-          child: available.isEmpty
-              ? const KbEmptyState(
-                  icon: LucideIcons.tag,
-                  title: '暂无已有标签',
-                  padding: EdgeInsets.symmetric(vertical: 20),
-                )
-              : ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 280),
-                  child: SingleChildScrollView(
-                    child: SettingsGroup(
-                      margin: EdgeInsets.zero,
-                      children: <Widget>[
-                        for (final tag in available)
-                          SettingsRow(
-                            leading: Icon(
-                              LucideIcons.hash,
-                              size: 14,
-                              color: kb.fgMuted,
+          child: KbAsyncView<List<Map>>(
+            load: load,
+            loadingLabel: '正在加载标签…',
+            errorLabel: '无法查询已有标签',
+            builder: (context, available) => available.isEmpty
+                ? const KbEmptyState(
+                    icon: LucideIcons.tag,
+                    title: '暂无已有标签',
+                    padding: EdgeInsets.symmetric(vertical: 20),
+                  )
+                : ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 280),
+                    child: SingleChildScrollView(
+                      child: SettingsGroup(
+                        margin: EdgeInsets.zero,
+                        children: <Widget>[
+                          for (final tag in available)
+                            SettingsRow(
+                              leading: Icon(
+                                LucideIcons.hash,
+                                size: 14,
+                                color: kb.fgMuted,
+                              ),
+                              title: '#${tag['name']}',
+                              description: '${tag['slug']}',
+                              onTap: () => Navigator.pop(dialogContext, {
+                                'name': tag['name'] as String,
+                                'slug': tag['slug'] as String,
+                              }),
                             ),
-                            title: '#${tag['name']}',
-                            description: '${tag['slug']}',
-                            onTap: () => Navigator.pop(dialogContext, {
-                              'name': tag['name'] as String,
-                              'slug': tag['slug'] as String,
-                            }),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
+          ),
         ),
       ),
     ),
   );
 }
 
-Future<Map<String, String>?> showNewBlogTagDialog(BuildContext context) async {
-  final nameInput = TextEditingController();
-  final slugInput = TextEditingController();
-  final kb = context.kb;
-  final input = await showDialog<Map<String, String>>(
+Future<Map<String, String>?> showNewBlogTagDialog(
+  BuildContext context,
+  Future<Map<String, String>> Function(String name, String slug) resolve,
+) {
+  var name = '', slug = '', checking = false;
+  String? error;
+  return showKbDialog<Map<String, String>>(
     context: context,
-    barrierColor: kb.scrim,
-    builder: (dialogContext) => wrapBlogShad(
-      dialogContext,
-      ShadDialog(
-        constraints: const BoxConstraints(maxWidth: 420),
-        title: const Text('添加文章标签'),
-        actions: <Widget>[
-          ShadButton.outline(
-            size: ShadButtonSize.sm,
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('取消'),
-          ),
-          ShadButton(
-            size: ShadButtonSize.sm,
-            onPressed: () => Navigator.pop(dialogContext, {
-              'name': nameInput.text.trim(),
-              'slug': slugInput.text.trim(),
-            }),
-            child: const Text('添加'),
-          ),
-        ],
-        child: Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              BlogFieldLabel('标签名称'),
-              ShadInput(
-                controller: nameInput,
-                placeholder: const Text('例如 写作'),
+    builder: (dialogContext) => StatefulBuilder(
+      builder: (dialogContext, update) {
+        Future<void> submit() async {
+          if (checking) return;
+          update(() {
+            checking = true;
+            error = null;
+          });
+          try {
+            final tag = await resolve(name.trim(), slug.trim());
+            if (dialogContext.mounted &&
+                ModalRoute.of(dialogContext)?.isCurrent == true) {
+              Navigator.pop(dialogContext, tag);
+            }
+          } catch (failure) {
+            if (!dialogContext.mounted ||
+                ModalRoute.of(dialogContext)?.isCurrent != true) {
+              return;
+            }
+            update(() {
+              checking = false;
+              error = failure is FormatException
+                  ? failure.message
+                  : '无法查询已有标签，请重试：$failure';
+            });
+          }
+        }
+
+        return wrapBlogShad(
+          dialogContext,
+          ShadDialog(
+            constraints: const BoxConstraints(maxWidth: 420),
+            title: const Text('添加文章标签'),
+            actions: <Widget>[
+              ShadButton.outline(
+                size: ShadButtonSize.sm,
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('取消'),
               ),
-              const SizedBox(height: 12),
-              BlogFieldLabel('新标签网址标识', helper: '小写字母、数字、连字符'),
-              ShadInput(
-                controller: slugInput,
-                placeholder: const Text('例如 writing'),
+              ShadButton(
+                size: ShadButtonSize.sm,
+                enabled: !checking,
+                onPressed: checking ? null : submit,
+                child: Text(checking ? '正在核对标签…' : '添加'),
               ),
             ],
+            child: Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  BlogFieldLabel('标签名称'),
+                  ShadInput(
+                    enabled: !checking,
+                    onChanged: (value) => name = value,
+                    placeholder: const Text('例如 写作'),
+                  ),
+                  const SizedBox(height: 12),
+                  BlogFieldLabel('新标签网址标识', helper: '小写字母、数字、连字符'),
+                  ShadInput(
+                    enabled: !checking,
+                    onChanged: (value) => slug = value,
+                    placeholder: const Text('例如 writing'),
+                  ),
+                  if (error case final message?)
+                    Text(
+                      message,
+                      style: dialogContext.kb.uiTextStyle(
+                        color: dialogContext.kb.danger,
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     ),
   );
-  nameInput.dispose();
-  slugInput.dispose();
-  return input;
 }

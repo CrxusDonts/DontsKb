@@ -109,3 +109,99 @@ test('changing reduced motion cancels the current tree and details animations', 
   await expect(open).toBeFocused();
   expect(await page.locator('.workspace-main').evaluate(el => (el as HTMLElement).inert)).toBe(false);
 });
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`cached document navigation moves the live canvas with ${reducedMotion}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion });
+    await page.goto('/tests/e2e/fixtures/page-creation.html?breadcrumbs');
+    const title = page.getByRole('textbox', { name: '页面标题', includeHidden: true });
+    await expect(title).toHaveValue('原页面');
+    await expect(title).toBeEditable();
+    const sidebar = page.getByRole('region', { name: '页面', exact: true });
+    await sidebar.getByRole('button', { name: '上级页面 3', exact: true }).click();
+    await expect(title).toHaveValue('上级页面 3');
+    await expect(title).toBeEditable();
+    await sidebar.evaluate(el => {
+      el.dataset.mountMarker = 'original';
+    });
+    const frames = await sidebar.getByRole('button', { name: '原页面', exact: true }).evaluate(async trigger => {
+      const canvas = document.querySelector('.workspace-main main')!;
+      const samples: number[] = [];
+      (trigger as HTMLElement).click();
+      const start = performance.now();
+      do {
+        await new Promise(requestAnimationFrame);
+        if (canvas.querySelector('[data-document-id="fixture-parent"]'))
+          samples.push(Number(getComputedStyle(canvas).opacity));
+      } while (performance.now() - start < 650);
+      return samples;
+    });
+    await expect(title).toHaveValue('原页面');
+    await expect(sidebar).toHaveAttribute('data-mount-marker', 'original');
+    expect(frames.at(-1)).toBe(1);
+    expect(frames.some(value => value > 0 && value < 1)).toBe(reducedMotion === 'no-preference');
+
+    const editor = page.getByRole('textbox', { name: '正文编辑器' });
+    await expect(editor).toBeEditable();
+    await editor.click();
+    await page.keyboard.insertText('保持选区');
+    await editor.press('Shift+ArrowLeft');
+    const selection = await page.evaluate(() => getSelection()?.toString());
+    expect(selection).toBe('区');
+    await editor.evaluate(el => {
+      el.dataset.mountMarker = 'original';
+    });
+    await editor.press('Control+Shift+i');
+    await expect(page.getByRole('complementary', { name: '页面详情' })).toBeVisible();
+    await expect(editor).toHaveAttribute('data-mount-marker', 'original');
+    await expect(editor).toBeFocused();
+    expect(await page.evaluate(() => getSelection()?.toString())).toBe(selection);
+  });
+}
+
+test('folding the desktop sidebar carries its contents out with the edge', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/tests/e2e/fixtures/page-creation.html?sidebar');
+  const collapse = page.getByRole('button', { name: '折叠侧栏', exact: true });
+  const frames = await collapse.evaluate(async trigger => {
+    const rail = trigger.closest('[data-shell-layout-transition]')!;
+    const label = trigger.getBoundingClientRect().x;
+    const samples: { width: number; offset: number; inert: boolean }[] = [];
+    (trigger as HTMLElement).click();
+    const start = performance.now();
+    do {
+      await new Promise(requestAnimationFrame);
+      samples.push({
+        width: rail.getBoundingClientRect().width,
+        offset: trigger.getBoundingClientRect().x - label,
+        inert: (rail as HTMLElement).inert,
+      });
+    } while (performance.now() - start < 400);
+    return samples;
+  });
+  expect(frames.some(({ width, offset, inert }) => width > 0 && width < 244 && offset < -2 && inert)).toBe(true);
+  await page.getByRole('button', { name: '展开侧栏', exact: true }).click();
+  await expect(collapse).toBeInViewport();
+});
+
+test('settings replaces the section immediately and animates its content below the navigation', async ({ page }) => {
+  await page.goto('/tests/e2e/fixtures/page-creation.html?home');
+  await page.getByRole('link', { name: '全部文档', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '全部文档', exact: true }).first()).toBeVisible();
+  await page.getByRole('link', { name: '设置', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '通用', exact: true })).toBeVisible();
+  const frames = await page.getByRole('button', { name: '快捷键', exact: true }).evaluate(async trigger => {
+    const samples: number[] = [];
+    (trigger as HTMLElement).click();
+    const start = performance.now();
+    do {
+      await new Promise(requestAnimationFrame);
+      const section = document.querySelector('[data-settings-section="快捷键"] h1')?.closest('section');
+      if (section) samples.push(Number(getComputedStyle(section).opacity));
+    } while (performance.now() - start < 450);
+    return samples;
+  });
+  await expect(page.getByRole('heading', { name: '快捷键', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '通用', exact: true })).toHaveCount(0);
+  expect(frames.some(value => value > 0 && value < 1)).toBe(true);
+});

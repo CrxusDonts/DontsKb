@@ -8,6 +8,7 @@ const { navigate, hook, state, conversationProps } = vi.hoisted(() => ({
   hook: vi.fn(),
   conversationProps: { current: null as Record<string, any> | null },
   state: {
+    workspaceApi: undefined as undefined | ((id: string, signal: AbortSignal) => Promise<unknown>),
     conversationId: 'url-id',
     conversation: { id: 'url-id', title: '当前会话' },
     snapshot: {
@@ -23,6 +24,13 @@ const { navigate, hook, state, conversationProps } = vi.hoisted(() => ({
     select: vi.fn(),
     create: vi.fn(),
   },
+}));
+const contextReads = vi.hoisted(() => ({ capture: vi.fn(), document: vi.fn() }));
+vi.mock('../../../../src/features/captures/capture-api', () => ({
+  createCaptureApi: () => ({ get: contextReads.capture }),
+}));
+vi.mock('../../../../src/features/documents/use-document', () => ({
+  createDocumentApi: () => ({ getDocument: contextReads.document }),
 }));
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate }));
 vi.mock('../../../../src/features/personal-agent/runtime/use-personal-agent', () => ({
@@ -48,6 +56,7 @@ vi.mock('../../../../src/features/workspace/workspace-shell', () => ({
 }));
 beforeEach(() => {
   vi.clearAllMocks();
+  state.workspaceApi = undefined;
   state.snapshot.tasks = [
     { id: 'task-1', modelRequests: 2, toolCalls: 3, activeMillis: 61000 },
     { id: 'task-2', modelRequests: 1, toolCalls: 2, activeMillis: 2000 },
@@ -233,4 +242,55 @@ it('resets OutputActionBar status when switching output and clears status after 
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('retries a failed task workspace read without presenting an empty file list', async () => {
+  let fail!: () => void;
+  const workspace = vi
+    .fn()
+    .mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          fail = () => reject(new Error('offline'));
+        }),
+    )
+    .mockResolvedValueOnce({ files: [], commands: [] });
+  state.workspaceApi = workspace;
+  state.snapshot.tasks = [
+    { id: 'task-files', modelRequests: 1, toolCalls: 1, activeMillis: 100, sandbox: { status: 'idle' } },
+  ];
+  render(<AgentPage c="url-id" />);
+  fireEvent.click(screen.getByRole('button', { name: '打开文件与终端' }));
+  expect(screen.getByText('正在同步文件列表…')).toBeVisible();
+  await act(async () => fail());
+  expect(screen.getByRole('alert')).toHaveTextContent('无法读取任务工作区');
+  expect(screen.queryByText('尚无文件记录')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '重新读取工作区' }));
+  expect(await screen.findByText('尚无文件记录')).toBeVisible();
+});
+
+it.each(['capture', 'document'] as const)('opens a %s deep link only after its context is available', async kind => {
+  let fail!: () => void;
+  const read = contextReads[kind];
+  read
+    .mockReset()
+    .mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          fail = () => reject(Error('offline'));
+        }),
+    )
+    .mockResolvedValueOnce({ id: 'linked', displayTitle: '关联内容', title: '关联内容', revision: 7 });
+  render(<AgentPage {...(kind === 'capture' ? { captureId: 'linked' } : { docId: 'linked' })} />);
+  expect(screen.getByText('正在读取关联内容…')).toBeInTheDocument();
+  expect(screen.queryByText('共享对话')).not.toBeInTheDocument();
+  await act(async () => fail());
+  expect(screen.getByRole('alert')).toHaveTextContent('无法读取关联内容');
+  fireEvent.click(screen.getByRole('button', { name: '重试读取关联内容' }));
+  expect(await screen.findByText('共享对话')).toBeVisible();
+  expect(conversationProps.current?.[kind === 'capture' ? 'currentCapture' : 'currentDocument']).toEqual({
+    id: 'linked',
+    title: '关联内容',
+    revision: 7,
+  });
 });

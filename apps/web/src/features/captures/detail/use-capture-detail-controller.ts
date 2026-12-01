@@ -218,6 +218,7 @@ export function useCaptureDetailController({
     hostname,
     trashed,
     currentIndex,
+    selectedCard: items[currentIndex],
     prevItem,
     nextItem,
     linkViewMode,

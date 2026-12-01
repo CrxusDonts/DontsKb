@@ -6,6 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover
 import { Tooltip } from '@dontskb/ui/kit/tooltip';
 import type { Editor } from '@tiptap/react';
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { restoreEditorFocusOnClose } from './restore-editor-focus';
 
 interface LinkPopoverProps {
   editor: Editor;
@@ -118,10 +119,7 @@ export function LinkPopover({ editor, open, onOpenChange, children, isComposing 
           inputRef.current?.focus();
           inputRef.current?.select();
         }}
-        onCloseAutoFocus={event => {
-          event.preventDefault();
-          if (!editor.isDestroyed && !isComposing()) editor.view.focus();
-        }}
+        onCloseAutoFocus={event => restoreEditorFocusOnClose(event, editor, isComposing)}
         onEscapeKeyDown={event => {
           if (isImeComposing(event) || composing()) {
             event.preventDefault();

@@ -22,7 +22,7 @@ for (const width of [1440, 375]) {
     await link.hover({ trial: true });
     const before = await name.boundingBox();
     await link.hover();
-    const tooltip = page.getByRole('tooltip');
+    const tooltip = page.getByRole('tooltip', { name: await name.innerText() });
     await expect(tooltip.locator('strong')).toHaveText(await name.innerText());
     await expect(tooltip).toBeVisible();
     expect(await name.boundingBox()).toEqual(before);
@@ -33,6 +33,10 @@ for (const width of [1440, 375]) {
     await expect(tooltip).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(tooltip).toHaveCount(0);
+    if (width < 720) {
+      await expect(page.getByRole('dialog', { name: '侧栏导航' })).toHaveCount(0);
+      await page.getByRole('button', { name: '打开侧栏' }).click();
+    }
     await expect(row).toBeVisible();
     await page.keyboard.press('Tab');
     await link.focus();

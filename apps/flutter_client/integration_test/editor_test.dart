@@ -8,6 +8,7 @@ import 'package:dontskb_client/features/agent/agent_excerpt.dart';
 import 'package:dontskb_client/features/agent/agent_workspace_image.dart';
 import 'package:dontskb_client/features/documents/documents_screen.dart';
 import 'package:dontskb_client/platform/editor_messages.g.dart';
+import 'package:dontskb_client/platform/editor_view.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -120,7 +121,7 @@ void main() {
           body: DocumentsScreen(
             api: _EditorDocumentApi(content),
             documentId: 'native-integration',
-            hideSidebar: true,
+            sidebarHeader: const SizedBox.shrink(),
             onOpenDocument: (_) {},
             onOpenAgent: (_) {},
             onAskAgentSelection: (_, _) {},
@@ -225,6 +226,20 @@ void main() {
       ),
       AgentInsertResult.inserted,
     );
+    final editorState = tester.state(find.byType(EditorView));
+    final documentScreen = tester.state<DocumentsScreenState>(
+      find.byType(DocumentsScreen),
+    );
+    documentScreen.toggleFocusMode();
+    await tester.pumpAndSettle();
+    expect(tester.state(find.byType(EditorView)), same(editorState));
+    documentScreen.toggleFocusMode();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('页面目录'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('收起页面详情'));
+    await tester.pumpAndSettle();
+    expect(tester.state(find.byType(EditorView)), same(editorState));
     final updated =
         (await tester.runAsync(controller.requestSnapshot))!['content'] as List;
     expect(updated.first, paragraph);

@@ -91,7 +91,7 @@ export function DeviceSessionsSection() {
             <LoadingPlaceholder list compact label="正在读取已授权设备…" />
           </div>
         )}
-        {query.isError && (
+        {query.isError && !query.isFetchNextPageError && (
           <div role="alert" className="px-4 py-3.5 text-[12px] text-kb-danger">
             {query.error instanceof Error ? query.error.message : '无法读取已授权设备。'}
             <Button size="sm" variant="ghost" onClick={() => void query.refetch()}>
@@ -99,7 +99,7 @@ export function DeviceSessionsSection() {
             </Button>
           </div>
         )}
-        {query.data && !items.length && <SettingsRow label="还没有登录过的 CLI 或浏览器扩展。" />}
+        {query.isSuccess && !items.length && <SettingsRow label="还没有登录过的 CLI 或浏览器扩展。" />}
         {items.map(item => {
           const status = sessionStatus(item);
           const DeviceIcon = deviceIcon(item.clientName);
@@ -144,9 +144,26 @@ export function DeviceSessionsSection() {
         })}
       </SettingsGroup>
       {query.hasNextPage && (
-        <Button size="sm" variant="ghost" disabled={query.isFetching} onClick={() => void query.fetchNextPage()}>
-          加载更多
-        </Button>
+        <div className="flex items-center gap-2">
+          {query.isFetchNextPageError && (
+            <span role="alert" className="text-xs text-kb-danger">
+              无法加载更多设备。
+            </span>
+          )}
+          <Button
+            size="sm"
+            variant="ghost"
+            busy={query.isFetchingNextPage}
+            disabled={query.isFetching}
+            onClick={() => void query.fetchNextPage()}
+          >
+            {query.isFetchingNextPage
+              ? '正在加载更多设备…'
+              : query.isFetchNextPageError
+                ? '重试加载更多设备'
+                : '加载更多'}
+          </Button>
+        </div>
       )}
       {notice && (
         <p className="my-3 text-[12px] text-kb-fg-muted" role="status">

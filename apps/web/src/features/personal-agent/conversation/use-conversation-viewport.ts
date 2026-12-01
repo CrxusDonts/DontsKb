@@ -1,10 +1,12 @@
 import { type ComponentPropsWithRef, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useContentArrival } from '../../../ui/use-content-arrival';
 import type { TaskSnapshot } from '../runtime/task-stream';
 import type { ConversationFocusTarget } from './conversation-location';
 
 const BOTTOM_FOLLOW_TOLERANCE_PX = 2;
 
 interface ViewportOptions {
+  contentIdentity: string | null;
   conversationId: string | null | undefined;
   snapshot: TaskSnapshot | null | undefined;
   loadingFailed: boolean;
@@ -14,6 +16,7 @@ interface ViewportOptions {
 }
 
 export function useConversationViewport({
+  contentIdentity,
   conversationId,
   snapshot,
   loadingFailed,
@@ -22,7 +25,7 @@ export function useConversationViewport({
   timelineSize,
 }: ViewportOptions) {
   const hasTimelineContent = timelineSize > 0;
-  const scroll = useRef<HTMLDivElement>(null);
+  const scroll = useContentArrival(contentIdentity);
   const follow = useRef(true);
   const returning = useRef(false);
   const content = useRef<HTMLDivElement>(null);

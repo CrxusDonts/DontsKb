@@ -22,22 +22,22 @@
     <button id="block-menu-toggle" type="button" aria-expanded="false" aria-controls="block-menu">块操作</button>
     <button data-action="find" title="查找与替换 (⌘F)">查找与替换</button>
   </nav>
-  <div id="block-menu" role="group" aria-label="当前块操作" hidden></div>
+  <div id="block-menu" role="group" aria-label="当前块操作" inert></div>
   <section id="find-replace" aria-label="查找与替换" hidden>
-    <label for="find-query">查找</label>
-    <input id="find-query" placeholder="查找当前文档" maxlength="500">
-    <output id="find-results" aria-label="查找结果" aria-live="polite"></output>
     <div class="find-actions">
+      <input id="find-query" aria-label="查找" placeholder="查找当前文档" maxlength="500">
       <button id="find-previous" type="button" data-requires-match>上一处</button>
       <button id="find-next" type="button" data-requires-match>下一处</button>
-      <label class="find-case"><input id="find-case" type="checkbox">区分大小写</label>
       <button id="find-close" type="button" aria-label="关闭查找替换">关闭</button>
     </div>
-    <label for="replace-text">替换为</label>
-    <input id="replace-text" placeholder="留空则删除匹配文字">
     <div class="find-actions">
+      <input id="replace-text" aria-label="替换为" placeholder="替换为（留空则删除）">
       <button id="replace-current" type="button" data-requires-match>替换当前</button>
       <button id="replace-all" type="button" data-requires-match>全部替换</button>
+    </div>
+    <div class="find-options">
+      <output id="find-results" aria-label="查找结果" aria-live="polite"></output>
+      <label class="find-case"><input id="find-case" type="checkbox">区分大小写</label>
     </div>
     <span id="find-notice" role="status"></span>
   </section>

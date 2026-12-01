@@ -252,6 +252,7 @@ function AgentConversationContent({
   );
   const { viewportProps, contentRef, queueRef, findTaskRow, locationNotice, away, returnToLatest } =
     useConversationViewport({
+      contentIdentity: !agent.conversationId || agent.snapshot ? composerScope : null,
       conversationId: agent.conversationId,
       snapshot: agent.snapshot,
       loadingFailed: Boolean(agent.error),
@@ -738,7 +739,7 @@ function AgentConversationContent({
           {...viewportProps}
           role="log"
           aria-label="Agent 对话"
-          className={cn('min-h-0 flex-1 overflow-y-auto px-4', isHeroLayout ? 'py-4 sm:px-6' : 'pt-5 pb-16')}
+          className={cn('relative min-h-0 flex-1 overflow-y-auto px-4', isHeroLayout ? 'py-4 sm:px-6' : 'pt-5 pb-16')}
         >
           <div
             ref={contentRef}

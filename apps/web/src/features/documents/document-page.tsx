@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
 import { LoadingPlaceholder } from '../../ui/loading-placeholder';
+import { ToastNotice } from '../../ui/toast-notice';
 import type { AssetApi } from '../assets/asset-api';
 import { PublishAction } from '../blog/publish-dialog';
 import { DocumentEditor } from '../editor/document-editor';
@@ -227,6 +228,14 @@ function LoadedDocumentPage({
   const [missingBlockTarget, setMissingBlockTarget] = useState(false);
   const [preparingCreation, setPreparingCreation] = useState(false);
   const creationInProgress = useRef(false);
+  const pendingOpen = useRef<{ departure: Promise<boolean> } | null>(null);
+  const [openingPage, setOpeningPage] = useState<string | null>(null);
+  useLayoutEffect(
+    () => () => {
+      pendingOpen.current = null;
+    },
+    [],
+  );
   useLayoutEffect(() => {
     onDepartureGuardChange?.(guardDeparture);
     return () => onDepartureGuardChange?.(undefined);
@@ -236,10 +245,23 @@ function LoadedDocumentPage({
     // Outline/search jumps within this editor do not leave the document. Keep
     // them usable while autosave, uploads or checkpoint requests are pending.
     if (nextDocumentId === document.id && blockId !== undefined) {
-      onOpenDocument?.(nextDocumentId, blockId);
-      return;
+      pendingOpen.current = null;
+      setOpeningPage(null);
+      return onOpenDocument?.(nextDocumentId, blockId);
     }
-    if (await guardDeparture()) await onOpenDocument?.(nextDocumentId, blockId);
+    const request = { departure: pendingOpen.current?.departure ?? guardDeparture() };
+    pendingOpen.current = request;
+    const target = documentTree.items.find(item => item.id === nextDocumentId);
+    setOpeningPage(target?.title ? `正在打开「${target.title}」…` : '正在打开页面…');
+    try {
+      if ((await request.departure) && pendingOpen.current === request)
+        return onOpenDocument?.(nextDocumentId, blockId);
+    } finally {
+      if (pendingOpen.current === request) {
+        pendingOpen.current = null;
+        setOpeningPage(null);
+      }
+    }
   };
 
   const createPage = async (parentId: string | null) => {
@@ -367,6 +389,7 @@ function LoadedDocumentPage({
 
   return (
     <>
+      {openingPage && <ToastNotice>{openingPage}</ToastNotice>}
       <WorkspaceContent
         editor={editor}
         api={api}

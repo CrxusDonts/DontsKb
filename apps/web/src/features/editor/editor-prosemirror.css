@@ -647,6 +647,7 @@
     color: var(--kb-fg);
   }
   .find-and-replace-result-current {
+    scroll-margin-block: var(--kb-find-inset, 0px) 1rem;
     border-radius: 3px;
     background: var(--kb-warning-tint);
     outline: 2px solid var(--kb-accent);
@@ -760,6 +761,24 @@
   }
   .version-preview-content .document-editor-content h3 {
     font-size: 0.9375rem;
+  }
+  .document-editor-content .block-move-target {
+    --block-move-outline: color-mix(in srgb, var(--kb-primary) 45%, transparent);
+    outline: 2px solid var(--block-move-outline);
+    outline-offset: -2px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .document-editor-content .block-move-target {
+      animation: block-move-arrival 650ms var(--kb-ease-out) both;
+    }
+  }
+  @keyframes block-move-arrival {
+    45% {
+      outline-color: var(--block-move-outline);
+    }
+    to {
+      outline-color: transparent;
+    }
   }
   .document-restored-flash,
   .block-target-flash {

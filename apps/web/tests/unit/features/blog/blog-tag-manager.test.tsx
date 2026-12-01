@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { BlogPostRecord } from '../../../../src/features/blog/blog-api';
@@ -204,4 +204,68 @@ it('focuses rename after loading, ignores composing Escape, then restores the ed
   await user.keyboard('{Escape}');
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   expect(trigger).toHaveFocus();
+});
+
+it('shows pending tag reads and lets another tag open while the previous associations are pending', async () => {
+  let finishCatalog!: () => void;
+  let finishFirstTag!: () => void;
+  client.GET.mockImplementation((path, options) => {
+    if (path.endsWith('/tags'))
+      return new Promise(resolve => {
+        finishCatalog = () => resolve(readFixture(path, options));
+      });
+    if (options.params.query.tag === 'ai')
+      return new Promise(resolve => {
+        finishFirstTag = () => resolve(readFixture(path, options));
+      });
+    return readFixture(path, options);
+  });
+  render(<BlogTagManager onPostsChange={vi.fn()} />);
+  expect(screen.getByText('正在读取标签…')).toBeInTheDocument();
+  expect(screen.queryByText(/在这里统一管理/)).not.toBeInTheDocument();
+  await act(async () => finishCatalog());
+  fireEvent.click(screen.getByRole('button', { name: '关联文章 AI' }));
+  expect(screen.getByText('正在读取关联文章…')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '关闭标签管理' }));
+  fireEvent.click(screen.getByRole('button', { name: '关联文章 写作' }));
+  expect(await screen.findByRole('link', { name: '文章three' })).toBeVisible();
+  await act(async () => finishFirstTag());
+  expect(screen.queryByRole('link', { name: '文章two' })).not.toBeInTheDocument();
+});
+
+it('disables the previous merge targets until the active search settles and retries a failed target search', async () => {
+  render(<BlogTagManager onPostsChange={vi.fn()} />);
+  fireEvent.click(await screen.findByRole('button', { name: '合并 AI' }));
+  await screen.findByRole('link', { name: '文章one' });
+  const target = screen.getByRole('combobox', { name: '合并到' });
+  await waitFor(() => expect(target).toBeEnabled());
+  let fail!: () => void;
+  client.GET.mockImplementationOnce(
+    () =>
+      new Promise((_resolve, reject) => {
+        fail = () => reject(Error('搜索失败'));
+      }),
+  );
+  fireEvent.change(screen.getByLabelText('搜索目标标签'), { target: { value: '写作' } });
+  expect(target).toBeDisabled();
+  expect(screen.getByText('正在查找目标标签…')).toBeVisible();
+  await act(async () => fail());
+  expect(screen.getByRole('alert')).toHaveTextContent('搜索失败');
+  fireEvent.click(screen.getByRole('button', { name: '重试查找目标标签' }));
+  await waitFor(() => expect(target).toBeEnabled());
+  fireEvent.click(target);
+  expect(await screen.findByRole('option', { name: '写作' })).toBeVisible();
+});
+
+it('retries a failed association read without locking the tag dialog on a slow retry', async () => {
+  render(<BlogTagManager onPostsChange={vi.fn()} />);
+  const trigger = await screen.findByRole('button', { name: '关联文章 AI' });
+  client.GET.mockRejectedValueOnce(Error('读取关联失败'));
+  fireEvent.click(trigger);
+  expect(await screen.findByRole('alert')).toHaveTextContent('读取关联失败');
+  client.GET.mockImplementationOnce(() => new Promise(() => {}));
+  fireEvent.click(screen.getByRole('button', { name: '重试读取关联文章' }));
+  expect(screen.getByText('正在读取关联文章…')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '关闭标签管理' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });

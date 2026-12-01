@@ -2,7 +2,8 @@ import { Button } from '@dontskb/ui/kit/button';
 import { Tooltip, TooltipProvider } from '@dontskb/ui/kit/tooltip';
 import { useNavigate } from '@tanstack/react-router';
 import { X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
+import { useContentArrival } from '../../ui/use-content-arrival';
 import { PersonalAgentSettings } from '../personal-agent/settings/agent-settings-page';
 import { TrashBrowser } from '../trash/trash-browser';
 import { WorkspaceAppFrame } from '../workspace/workspace-app-frame';
@@ -34,7 +35,7 @@ export function SettingsPage({
     settingsCategories.some(category => category.label === value) ? value : '通用';
   const [section, setSection] = useState<SettingsSection>(available(initialSection));
   useEffect(() => setSection(available(initialSection)), [initialSection]);
-  const content = useRef<HTMLElement>(null);
+  const content = useContentArrival<HTMLElement>(section);
   useLayoutEffect(() => {
     if (content.current) content.current.scrollTop = 0;
   }, [section]);
@@ -86,7 +87,7 @@ export function SettingsPage({
           />
           <section
             ref={content}
-            className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-kb-paper px-8 py-6 max-[840px]:px-4 max-[840px]:py-4"
+            className="relative min-h-0 min-w-0 flex-1 overflow-y-auto bg-kb-paper px-8 py-6 max-[840px]:px-4 max-[840px]:py-4"
           >
             <div className="@container mx-auto w-full max-w-[720px]">
               <SettingsSectionHeader title={category.label} description={category.description} />

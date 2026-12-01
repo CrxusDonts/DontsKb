@@ -1,6 +1,7 @@
 import { Tabs as TabsPrimitive } from 'radix-ui';
 import type * as React from 'react';
 import { cn } from './cn';
+import { SelectionIndicator } from './selection-indicator';
 
 export function Tabs({
   className,
@@ -23,6 +24,7 @@ export function Tabs({
 export function TabsList({
   className,
   variant = 'pill',
+  children,
   ...props
 }: React.ComponentProps<typeof TabsPrimitive.List> & { variant?: 'pill' | 'underline' }) {
   return (
@@ -30,14 +32,23 @@ export function TabsList({
       data-slot="tabs-list"
       data-variant={variant}
       className={cn(
-        'group/tabs-list inline-flex w-fit items-center text-kb-fg-muted group-data-[orientation=vertical]/tabs:flex-col',
+        'group/tabs-list relative isolate inline-flex w-fit items-center text-kb-fg-muted group-data-[orientation=vertical]/tabs:flex-col',
         variant === 'pill'
           ? 'rounded-kb-control border border-kb-line/60 bg-kb-sidebar p-[3px]'
           : 'border-b border-kb-line/70 bg-transparent',
         className,
       )}
       {...props}
-    />
+    >
+      {props.asChild ? (
+        children
+      ) : (
+        <>
+          <SelectionIndicator />
+          {children}
+        </>
+      )}
+    </TabsPrimitive.List>
   );
 }
 

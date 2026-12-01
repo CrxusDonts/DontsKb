@@ -1,5 +1,5 @@
 import type { BackendComponents } from '@dontskb/api-client';
-import { IconButton } from '@dontskb/ui/kit/button';
+import { Button, IconButton } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
 import { Popover, PopoverContent, PopoverTrigger } from '@dontskb/ui/kit/popover';
 import { Sheet, SheetContent, SheetTitle } from '@dontskb/ui/kit/sheet';
@@ -8,6 +8,9 @@ import { useNavigate } from '@tanstack/react-router';
 import { Clock, Cpu, FilePenLine, FolderOpen, History, Info, Layers, Wrench } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBackendClient } from '../../app/providers';
+import { InlineSidePanel } from '../../ui/inline-side-panel';
+import { InlineNotice } from '../../ui/inline-notice';
+import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
 import { notify } from '../../ui/notifications';
 import { createCaptureApi } from '../captures/capture-api';
@@ -66,51 +69,39 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
     if (!c && agent.conversationId) void navigate({ to: '/agent', search: { c: agent.conversationId }, replace: true });
   }, [c, agent.conversationId, navigate]);
 
-  const [routeCapture, setRouteCapture] = useState<{ id: string; title: string; revision: number } | undefined>();
+  const [contextAttempt, setContextAttempt] = useState(0);
+  const contextKey =
+    !c && (captureId || docId) ? JSON.stringify([agent.origin, agent.owner, captureId, docId, contextAttempt]) : null;
+  type ContextItem = { id: string; title: string; revision: number };
+  const [routeContext, setRouteContext] = useState<{
+    key: string;
+    capture?: ContextItem;
+    document?: ContextItem;
+    error?: boolean;
+  } | null>(null);
   useEffect(() => {
-    if (c || !captureId) {
-      setRouteCapture(undefined);
-      return;
-    }
-    let cancelled = false;
-    setRouteCapture(undefined);
-    void createCaptureApi(backend)
-      .get?.(captureId)
-      .then(item => {
-        if (!cancelled && item) {
-          setRouteCapture({ id: item.id, title: item.displayTitle, revision: item.revision });
-        }
+    setRouteContext(null);
+    if (!contextKey) return;
+    const controller = new AbortController();
+    void Promise.all([
+      captureId ? createCaptureApi(backend).get(captureId, controller.signal) : undefined,
+      docId ? createDocumentApi(backend).getDocument(docId, controller.signal) : undefined,
+    ])
+      .then(([capture, document]) => {
+        if (controller.signal.aborted) return;
+        setRouteContext({
+          key: contextKey,
+          ...(capture ? { capture: { id: capture.id, title: capture.displayTitle, revision: capture.revision } } : {}),
+          ...(document
+            ? { document: { id: document.id, title: document.title || '未命名页面', revision: document.revision } }
+            : {}),
+        });
       })
       .catch(() => {
-        if (!cancelled) setRouteCapture({ id: captureId, title: '收集卡片', revision: 0 });
+        if (!controller.signal.aborted) setRouteContext({ key: contextKey, error: true });
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [backend, c, captureId]);
-
-  const [routeDocument, setRouteDocument] = useState<{ id: string; title: string; revision: number } | undefined>();
-  useEffect(() => {
-    if (c || !docId) {
-      setRouteDocument(undefined);
-      return;
-    }
-    let cancelled = false;
-    setRouteDocument(undefined);
-    void createDocumentApi(backend)
-      .getDocument(docId)
-      .then(item => {
-        if (!cancelled && item) {
-          setRouteDocument({ id: item.id, title: item.title || '未命名页面', revision: item.revision });
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setRouteDocument({ id: docId, title: '当前页面', revision: 0 });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [backend, c, docId]);
+    return () => controller.abort();
+  }, [backend, contextKey, captureId, docId]);
 
   const tasks = agent.snapshot?.tasks ?? [];
   const messages = agent.snapshot?.messages ?? [];
@@ -144,7 +135,8 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
   const [workspaceDetails, setWorkspaceDetails] = useState<
     Record<string, BackendComponents['schemas']['AgentTaskWorkspace']>
   >({});
-  const [loadingWorkspaceTaskId, setLoadingWorkspaceTaskId] = useState<string | null>(null);
+  const [workspaceRead, setWorkspaceRead] = useState<{ key: string; failed: boolean } | null>(null);
+  const [workspaceAttempt, setWorkspaceAttempt] = useState(0);
   const dismissedSignature = useRef<string | null>(null);
   const lastConversationRef = useRef<string | null>(agent.conversationId);
 
@@ -203,25 +195,21 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
     ((currentRawTask.sandbox !== undefined && currentRawTask.sandbox.status !== 'not_started') ||
       (currentRawTask.workspaceOutputs?.length ?? 0) > 0 ||
       (currentRawTask.inputAssets?.length ?? 0) > 0);
-  const workspaceRefreshKey = `${currentRawTask?.id ?? ''}:${currentRawTask?.goalRevision ?? ''}:${currentRawTask?.status ?? ''}:${currentRawTask?.workspaceOutputs?.length ?? 0}:${currentRawTask?.sandboxCommands?.length ?? 0}:${activeTab}`;
+  const workspaceRefreshKey = `${currentRawTask?.id ?? ''}:${currentRawTask?.goalRevision ?? ''}:${currentRawTask?.status ?? ''}:${currentRawTask?.workspaceOutputs?.length ?? 0}:${currentRawTask?.sandboxCommands?.length ?? 0}:${activeTab}:${workspaceAttempt}`;
 
   useEffect(() => {
     if (!shouldFetchWorkspace || !currentRawTask || !agent.workspaceApi) return;
     const controller = new AbortController();
-    setLoadingWorkspaceTaskId(currentRawTask.id);
+    setWorkspaceRead(null);
     void agent
       .workspaceApi(currentRawTask.id, controller.signal)
       .then(detail => {
         if (controller.signal.aborted) return;
         setWorkspaceDetails(prev => ({ ...prev, [currentRawTask.id]: detail }));
+        setWorkspaceRead({ key: workspaceRefreshKey, failed: false });
       })
       .catch(() => {
-        /* Fallback to snapshot projection if detail fetch fails. */
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setLoadingWorkspaceTaskId(prev => (prev === currentRawTask.id ? null : prev));
-        }
+        if (!controller.signal.aborted) setWorkspaceRead({ key: workspaceRefreshKey, failed: true });
       });
     return () => controller.abort();
   }, [shouldFetchWorkspace, workspaceRefreshKey, agent.workspaceApi]);
@@ -444,7 +432,12 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
       reviewPortalRef={setReviewPortalTarget}
       onOpenProposalReview={handleOpenProposalFromWorkspace}
       onClose={closeWorkspace}
-      loadingWorkspace={loadingWorkspaceTaskId !== null && loadingWorkspaceTaskId === currentWorkspaceTask?.taskId}
+      loadingWorkspace={shouldFetchWorkspace && workspaceRead?.key !== workspaceRefreshKey}
+      retryWorkspace={
+        shouldFetchWorkspace && workspaceRead?.key === workspaceRefreshKey && workspaceRead.failed
+          ? () => setWorkspaceAttempt(value => value + 1)
+          : undefined
+      }
       readMaterial={agent.material}
       onArticleAction={handleArticleAction}
       onModifyOutput={handleModifyWorkspaceOutput}
@@ -598,52 +591,65 @@ export default function AgentPage({ c, task, proposal, captureId, docId }: Agent
             )}
           >
             <div className="mx-auto flex min-h-0 w-full max-w-[740px] flex-1 flex-col">
-              <Suspense fallback={<AgentRouteLoading mode={c ? 'conversation' : 'hero'} />}>
-                <AgentConversation
-                  layout="page"
-                  agent={agent}
-                  currentCapture={routeCapture}
-                  currentDocument={routeDocument}
-                  externalReviewHost={externalReviewHost}
-                  onOpenWorkspaceOutput={openWorkspaceOutput}
-                  onOpenWorkspaceFiles={openWorkspaceFiles}
-                  onOpenWorkspaceFile={openWorkspaceFile}
-                  onOpenProposalReview={handleOpenProposalFromWorkspace}
-                  activeWorkspaceOutputId={activeWorkspaceOutputId}
-                  scrollToTaskRequest={scrollToTaskReq}
-                  externalStarter={externalStarter}
-                  onExternalStarterConsumed={() => setExternalStarter(undefined)}
-                  focusTarget={
-                    c && task
-                      ? {
-                          conversationId: c,
-                          taskId: task,
-                          proposalId: proposal,
-                          requestKey: JSON.stringify([c, task, proposal, locationRequest]),
-                        }
-                      : undefined
+              {contextKey && routeContext?.key !== contextKey ? (
+                <LoadingPlaceholder compact label="正在读取关联内容…" />
+              ) : contextKey && routeContext?.error ? (
+                <InlineNotice
+                  tone="error"
+                  action={
+                    <Button size="sm" variant="ghost" onClick={() => setContextAttempt(value => value + 1)}>
+                      重试读取关联内容
+                    </Button>
                   }
-                  onClearFocus={() =>
-                    void navigate({ to: '/agent', search: agent.conversationId ? { c: agent.conversationId } : {} })
-                  }
-                />
-              </Suspense>
+                >
+                  无法读取关联内容。
+                </InlineNotice>
+              ) : (
+                <Suspense fallback={<AgentRouteLoading mode={c ? 'conversation' : 'hero'} />}>
+                  <AgentConversation
+                    layout="page"
+                    agent={agent}
+                    currentCapture={contextKey ? routeContext?.capture : undefined}
+                    currentDocument={contextKey ? routeContext?.document : undefined}
+                    externalReviewHost={externalReviewHost}
+                    onOpenWorkspaceOutput={openWorkspaceOutput}
+                    onOpenWorkspaceFiles={openWorkspaceFiles}
+                    onOpenWorkspaceFile={openWorkspaceFile}
+                    onOpenProposalReview={handleOpenProposalFromWorkspace}
+                    activeWorkspaceOutputId={activeWorkspaceOutputId}
+                    scrollToTaskRequest={scrollToTaskReq}
+                    externalStarter={externalStarter}
+                    onExternalStarterConsumed={() => setExternalStarter(undefined)}
+                    focusTarget={
+                      c && task
+                        ? {
+                            conversationId: c,
+                            taskId: task,
+                            proposalId: proposal,
+                            requestKey: JSON.stringify([c, task, proposal, locationRequest]),
+                          }
+                        : undefined
+                    }
+                    onClearFocus={() =>
+                      void navigate({ to: '/agent', search: agent.conversationId ? { c: agent.conversationId } : {} })
+                    }
+                  />
+                </Suspense>
+              )}
             </div>
           </div>
 
-          {splitViewport && workspaceOpen && (
+          {splitViewport && (
             <>
               {resize.handle}
-              <div
-                style={{ width: resize.width }}
-                className={cn(
-                  'flex min-h-0 min-w-0 max-w-full shrink-0 flex-col overflow-hidden border-l border-kb-line/70 bg-kb-paper',
-                  !resize.resizing &&
-                    'transition-[width] duration-(--kb-dur-panel) ease-(--kb-ease-out) motion-reduce:transition-none',
-                )}
+              <InlineSidePanel
+                open={workspaceOpen}
+                width={resize.width}
+                resizing={resize.resizing}
+                className="bg-kb-paper"
               >
                 {paneElement}
-              </div>
+              </InlineSidePanel>
             </>
           )}
 

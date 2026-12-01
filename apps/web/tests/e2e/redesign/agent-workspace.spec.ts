@@ -1,3 +1,4 @@
+import type { BackendComponents } from '@dontskb/api-client';
 import { expect, type Page, test } from '@playwright/test';
 
 const convId = '11200000-0000-4000-8000-000000000001';
@@ -32,7 +33,15 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
 async function setupWorkspaceFixture(
   page: Page,
   baseURL: string,
-  { loseFirstMessage, staleArticle }: { loseFirstMessage?: boolean; staleArticle?: boolean } = {},
+  {
+    loseFirstMessage,
+    staleArticle,
+    materials = [],
+  }: {
+    loseFirstMessage?: boolean;
+    staleArticle?: boolean;
+    materials?: BackendComponents['schemas']['AgentTask']['materials'];
+  } = {},
 ) {
   const origin = new URL(baseURL).origin;
   const htmlSha = await sha256Hex(htmlBytes);
@@ -147,7 +156,7 @@ async function setupWorkspaceFixture(
     modelRequests: 1,
     activeMillis: 4500,
     authorization: 1,
-    materials: [],
+    materials,
     proposals: [proposal],
     deliveries: [],
     sandbox: {
@@ -707,5 +716,102 @@ for (const route of ['/agent', '/captures'] as const) {
     await expect(page).toHaveURL(new RegExp(`/documents/${docId}\\?block=quarterly-report$`));
     await expect(page.locator('[data-blockid="quarterly-report"]').first()).toBeVisible();
     expect(await page.evaluate(() => history.state.blockNavigationToken)).toBeTruthy();
+  });
+}
+
+test('switches workspace material while a continuation from the previous material is pending', async ({
+  page,
+  baseURL,
+}) => {
+  const materials = ['甲', '乙'].map((name, i) => ({
+    id: `material-${i}`,
+    title: `参考材料${name}`,
+    documentId: null,
+    captureId: null,
+    externalSource: null,
+    revision: 1,
+    characters: 6,
+    readCharacters: 6,
+    byteSize: 12,
+    sha256: 'a'.repeat(64),
+  }));
+  await setupWorkspaceFixture(page, baseURL!, { materials });
+  let releasePage!: () => void;
+  const heldPage = new Promise<void>(resolve => {
+    releasePage = resolve;
+  });
+  await page.route('**/api/v1/agent/tasks/*/materials/*?*', async route => {
+    const url = new URL(route.request().url());
+    const material = materials.find(item => url.pathname.endsWith(item.id))!;
+    const offset = Number(url.searchParams.get('offset'));
+    if (offset > 0) await heldPage;
+    const first = material === materials[0];
+    await route.fulfill({
+      json: {
+        code: 'success',
+        desc: '',
+        data: {
+          material,
+          offset,
+          text: first ? (offset ? '迟到的甲续页' : '甲正文') : '乙正文',
+          ...(first && !offset ? { nextOffset: 3 } : {}),
+        },
+      },
+    });
+  });
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/agent?c=${convId}`);
+    await page.getByRole('region', { name: '产物预览' }).getByRole('tab', { name: /^文件/ }).click();
+    const files = page.getByRole('region', { name: '文件与终端' });
+    const pick = files.getByRole('combobox', { name: '选择文件' });
+    await pick.click();
+    await page.getByRole('option', { name: '参考材料甲' }).click();
+    await expect(files.getByText('甲正文')).toBeVisible();
+    const requestedMore = page.waitForRequest(request => request.url().includes('/materials/material-0?offset=3'));
+    await files.getByRole('button', { name: '加载更多内容' }).click();
+    await requestedMore;
+    await expect(files.getByRole('button', { name: '正在加载…' })).toBeDisabled();
+    await pick.click();
+    await page.getByRole('option', { name: '参考材料乙' }).click();
+    await expect(files.getByText('乙正文')).toBeVisible();
+    releasePage();
+    await expect(files.getByText(/迟到的甲续页/)).toHaveCount(0);
+  } finally {
+    releasePage();
+  }
+});
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`closing the workspace releases actions while the conversation expands with ${reducedMotion}`, async ({
+    page,
+    baseURL,
+  }) => {
+    await page.emulateMedia({ reducedMotion });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await setupWorkspaceFixture(page, baseURL!);
+    await page.goto(`/agent?c=${convId}`);
+    const pane = page.getByRole('region', { name: '产物预览' });
+    const toggle = page.getByRole('button', { name: '收起产物预览', exact: true });
+    await expect(pane.getByRole('tab', { name: /report\.html/ })).toBeVisible();
+    await expect(pane.locator('iframe')).toBeVisible();
+    const frames = await toggle.evaluate(async trigger => {
+      const conversation = document.querySelector('[aria-label="Agent 完整页"]')!.firstElementChild!;
+      const widths = [conversation.getBoundingClientRect().width];
+      const start = performance.now();
+      (trigger as HTMLElement).click();
+      do {
+        await new Promise(requestAnimationFrame);
+        widths.push(conversation.getBoundingClientRect().width);
+      } while (performance.now() - start < 450);
+      return widths;
+    });
+    expect(frames.at(-1)! - frames[0]!).toBeGreaterThan(300);
+    expect(frames.some(value => value > frames[0]! + 1 && value < frames.at(-1)! - 1)).toBe(
+      reducedMotion === 'no-preference',
+    );
+    await expect(pane).toHaveCount(0);
+    await page.getByRole('button', { name: '打开产物预览', exact: true }).click();
+    await expect(pane.getByRole('tab', { name: /report\.html/ })).toBeVisible();
   });
 }

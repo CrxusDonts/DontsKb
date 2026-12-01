@@ -104,3 +104,51 @@ class KbSkeleton extends StatelessWidget {
 }
 
 enum _KbSkeletonMode { standard, zone, sliver }
+
+/// Read-only preview for a selected item while its detail request is pending.
+class KbDetailLoading extends StatelessWidget {
+  const KbDetailLoading({super.key, required this.label, this.title});
+
+  final String label;
+  final String? title;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    return Semantics(
+      liveRegion: true,
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (title case final value?) ...[
+              Text(
+                value,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: kb.serifTextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+            Text(
+              label,
+              style: kb.uiTextStyle(fontSize: 12.5, color: kb.fgMuted),
+            ),
+            const SizedBox(height: 20),
+            const ExcludeSemantics(
+              child: KbSkeleton.zone(
+                enabled: true,
+                child: Bone.multiText(lines: 3, fontSize: 14),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

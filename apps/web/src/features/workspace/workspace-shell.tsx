@@ -25,6 +25,7 @@ import {
 import { useBackendClient } from '../../app/providers';
 import { useThemePreference } from '../../app/theme';
 import { isImeComposing } from '@dontskb/editor/browser/ime';
+import { LoadingPlaceholder } from '../../ui/loading-placeholder';
 import { useAccountId } from '../auth/account-scope';
 import type { SaveStatus } from '../documents/editing/save-controller';
 import { PeekDocumentContext, type PeekDocumentController } from '../documents/peek-document-context';
@@ -565,6 +566,9 @@ export function WorkspaceShell({
         {contentLayout === 'collection' && <title>收集箱</title>}
         <div ref={shellRef} className="min-h-0 text-kb-fg" data-content-layout={contentLayout}>
           <AppShell
+            contentIdentity={
+              contentLayout === 'pending' || documentLoading ? null : (currentDocumentId ?? contentLayout)
+            }
             mobileNav={
               <MobileNav
                 active={
@@ -695,7 +699,7 @@ export function WorkspaceShell({
                                 event.preventDefault();
                             }}
                           >
-                            <Suspense fallback={null}>
+                            <Suspense fallback={<LoadingPlaceholder compact label="正在打开页面操作…" />}>
                               <PopoverLazyFocus>
                                 <DocumentPageMoreMenu
                                   documentId={currentDocumentId}
@@ -790,6 +794,7 @@ export function WorkspaceShell({
                     onCollapse={closePanel}
                     onSwitchToAgent={() => dispatch({ type: 'togglePanel', panel: 'agent' })}
                     editorRoot={shellRef}
+                    documentLoading={documentLoading}
                     documentId={documentLoading ? undefined : currentDocumentId}
                     documentRevision={documentLoading ? undefined : documentRevision}
                     backlinks={backlinks}

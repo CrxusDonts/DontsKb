@@ -16,10 +16,12 @@ class BlogPreviewDialog extends StatefulWidget {
     required this.preview,
     required this.warnings,
     required this.isSite,
+    required this.onConfirm,
   });
   final PreparedBlogPreview preview;
   final String warnings;
   final bool isSite;
+  final VoidCallback onConfirm;
   @override
   State<BlogPreviewDialog> createState() => _BlogPreviewDialogState();
 }
@@ -130,13 +132,13 @@ class _BlogPreviewDialogState extends State<BlogPreviewDialog> {
         actions: <Widget>[
           ShadButton.outline(
             size: ShadButtonSize.sm,
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: () => Navigator.pop(context),
             child: const Text('取消'),
           ),
           ShadButton(
             size: ShadButtonSize.sm,
             enabled: canConfirm,
-            onPressed: canConfirm ? () => Navigator.pop(context, true) : null,
+            onPressed: canConfirm ? widget.onConfirm : null,
             child: const Text('确认发布'),
           ),
         ],

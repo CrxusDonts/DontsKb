@@ -1,3 +1,4 @@
+import { DisclosureBody } from '@dontskb/ui/kit/disclosure-body';
 import type { BackendComponents } from '@dontskb/api-client';
 import { Button } from '@dontskb/ui/kit/button';
 import { cn } from '@dontskb/ui/kit/cn';
@@ -160,39 +161,41 @@ export function AgentHistory({
                 {entries.length}
               </span>
             </Button>
-            <div id={`${contentId}-${i}`} hidden={!expanded} className="space-y-0.5">
-              {entries.map(c => (
-                <div
-                  key={c.id}
-                  className={cn(
-                    'flex min-w-0 items-center gap-1 rounded-kb-menu-item pr-1 transition-colors duration-(--kb-dur-fast)',
-                    selectedId === c.id ? 'bg-kb-subtle' : 'hover:bg-kb-hover',
-                  )}
-                >
-                  <Button
-                    variant="ghost"
+            <DisclosureBody id={`${contentId}-${i}`} open={expanded}>
+              <div className="space-y-0.5">
+                {entries.map(c => (
+                  <div
+                    key={c.id}
                     className={cn(
-                      'h-8 min-w-0 flex-1 justify-start rounded-kb-menu-item px-2.5 text-[13px] hover:bg-transparent',
-                      fullHistory && 'min-h-11',
-                      selectedId === c.id ? 'font-medium text-kb-fg' : 'font-normal text-kb-fg/90',
+                      'flex min-w-0 items-center gap-1 rounded-kb-menu-item pr-1 transition-colors duration-(--kb-dur-fast)',
+                      selectedId === c.id ? 'bg-kb-subtle' : 'hover:bg-kb-hover',
                     )}
-                    aria-current={selectedId === c.id ? 'page' : undefined}
-                    onClick={() => onSelect(c.id)}
                   >
-                    <span className="min-w-0 flex-1 truncate text-left">{c.title}</span>
-                  </Button>
-                  {onLocate &&
-                    (['task', 'approval'] as const).map(kind => (
-                      <AttentionHint
-                        key={kind}
-                        targets={c.attention.filter(a => a.kind === kind)}
-                        kind={kind}
-                        onLocate={target => onLocate(c.id, target)}
-                      />
-                    ))}
-                </div>
-              ))}
-            </div>
+                    <Button
+                      variant="ghost"
+                      className={cn(
+                        'h-8 min-w-0 flex-1 justify-start rounded-kb-menu-item px-2.5 text-[13px] hover:bg-transparent',
+                        fullHistory && 'min-h-11',
+                        selectedId === c.id ? 'font-medium text-kb-fg' : 'font-normal text-kb-fg/90',
+                      )}
+                      aria-current={selectedId === c.id ? 'page' : undefined}
+                      onClick={() => onSelect(c.id)}
+                    >
+                      <span className="min-w-0 flex-1 truncate text-left">{c.title}</span>
+                    </Button>
+                    {onLocate &&
+                      (['task', 'approval'] as const).map(kind => (
+                        <AttentionHint
+                          key={kind}
+                          targets={c.attention.filter(a => a.kind === kind)}
+                          kind={kind}
+                          onLocate={target => onLocate(c.id, target)}
+                        />
+                      ))}
+                  </div>
+                ))}
+              </div>
+            </DisclosureBody>
           </section>
         ) : null;
       })}

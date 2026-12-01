@@ -6,7 +6,8 @@ import type { DocumentApi } from '../documents/use-document';
 import type { WorkspaceExportApi } from '../exports/export-api';
 import type { WorkspaceImportApi } from '../imports/import-api';
 import type { DocumentSearchApi } from '../search/use-document-search';
-import type { PaletteCommand } from '../shell/command-palette';
+import { CommandPalette, type PaletteCommand } from '../shell/command-palette';
+import { PendingDialog } from '../../ui/pending-dialog';
 import { DocumentUndoNotice } from '../trash/document-undo-notice';
 import type { TrashApi } from '../trash/trash-api';
 
@@ -16,7 +17,6 @@ const PeekDocumentDialog = lazy(() =>
 const ExportDialog = lazy(() => import('../exports/export-dialog').then(m => ({ default: m.ExportDialog })));
 const HtmlPageDialog = lazy(() => import('../html/html-page-dialog').then(m => ({ default: m.HtmlPageDialog })));
 const ImportDialog = lazy(() => import('../imports/import-dialog').then(m => ({ default: m.ImportDialog })));
-const CommandPalette = lazy(() => import('../shell/command-palette').then(m => ({ default: m.CommandPalette })));
 
 export interface WorkspaceOverlaysProps {
   exportDocumentId: string | null;
@@ -94,7 +94,7 @@ export function WorkspaceOverlays({
   return (
     <>
       {exportDocumentId && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<PendingDialog title="正在打开导出窗口" onClose={onCloseExport} />}>
           <ExportDialog
             key={exportDocumentId}
             treeApi={htmlDocumentApi}
@@ -108,7 +108,7 @@ export function WorkspaceOverlays({
         </Suspense>
       )}
       {htmlWorkspace && queryClient && router && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<PendingDialog title="正在打开 HTML 页面" onClose={onCloseHtml} />}>
           <HtmlPageDialog
             workspaceId={htmlWorkspace}
             api={htmlDocumentApi}
@@ -120,41 +120,39 @@ export function WorkspaceOverlays({
         </Suspense>
       )}
       {searchMounted && (
-        <Suspense fallback={null}>
-          <CommandPalette
-            open={searchOpen}
-            query={searchInput}
-            workspaceId={accountScope}
-            documentApi={api}
-            tagsApi={tagsApi}
-            searchApi={searchApi}
-            commands={paletteCommands}
-            onCreatePageWithTitle={createPageWithTitle}
-            onPeekDocument={onPeekDocument}
-            onQueryChange={query => {
-              onSearchInputChange(query);
-              onSearchQueryChange?.(query.length ? query : undefined);
-            }}
-            onOpenChange={open => {
-              onSearchOpenChange(open);
-              if (!open) {
-                onSearchInputChange('');
-                if (!onResetSearchSelection()) onSearchQueryChange?.(undefined);
-              }
-            }}
-            onOpenCapture={async id => {
-              onMarkSearchSelection();
-              await onNavigate('/captures/' + id);
-            }}
-            onOpenDocument={async (id, blockId) => {
-              onMarkSearchSelection();
-              await onOpenDocument?.(id, blockId);
-            }}
-          />
-        </Suspense>
+        <CommandPalette
+          open={searchOpen}
+          query={searchInput}
+          workspaceId={accountScope}
+          documentApi={api}
+          tagsApi={tagsApi}
+          searchApi={searchApi}
+          commands={paletteCommands}
+          onCreatePageWithTitle={createPageWithTitle}
+          onPeekDocument={onPeekDocument}
+          onQueryChange={query => {
+            onSearchInputChange(query);
+            onSearchQueryChange?.(query.length ? query : undefined);
+          }}
+          onOpenChange={open => {
+            onSearchOpenChange(open);
+            if (!open) {
+              onSearchInputChange('');
+              if (!onResetSearchSelection()) onSearchQueryChange?.(undefined);
+            }
+          }}
+          onOpenCapture={async id => {
+            onMarkSearchSelection();
+            await onNavigate('/captures/' + id);
+          }}
+          onOpenDocument={async (id, blockId) => {
+            onMarkSearchSelection();
+            await onOpenDocument?.(id, blockId);
+          }}
+        />
       )}
       {peekTarget && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<PendingDialog title="正在打开页面预览" onClose={onClosePeek} />}>
           <PeekDocumentDialog
             documentId={peekTarget.documentId}
             targetBlockId={peekTarget.blockId}
@@ -167,7 +165,7 @@ export function WorkspaceOverlays({
         </Suspense>
       )}
       {importOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<PendingDialog title="正在打开导入窗口" onClose={onCloseImport} />}>
           <ImportDialog open {...(importApi === undefined ? {} : { api: importApi })} onClose={onCloseImport} />
         </Suspense>
       )}

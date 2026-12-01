@@ -67,6 +67,7 @@ export function CaptureInbox({
   layout,
   activeId,
   randomNonce = 0,
+  waitingForSearch = false,
   actions,
   onOpen,
   onFiltersChange,
@@ -78,6 +79,7 @@ export function CaptureInbox({
   layout: 'masonry' | 'list';
   activeId?: string | undefined;
   randomNonce?: number;
+  waitingForSearch?: boolean;
   actions?: CaptureCardActions | undefined;
   onOpen: (capture: CaptureCard) => void;
   onFiltersChange: (next: CaptureFilters) => void;
@@ -107,7 +109,10 @@ export function CaptureInbox({
     refetchOnWindowFocus: false,
   });
 
-  const items = useMemo(() => listQuery.data?.pages.flatMap(page => page.items) ?? [], [listQuery.data]);
+  const items = useMemo(
+    () => (waitingForSearch ? [] : (listQuery.data?.pages.flatMap(page => page.items) ?? [])),
+    [listQuery.data, waitingForSearch],
+  );
 
   useEffect(() => {
     onItemsChange?.(items);
@@ -195,9 +200,13 @@ export function CaptureInbox({
     };
   }, [api, client, pendingKey]);
 
-  if (listQuery.isPending) {
+  if (waitingForSearch || listQuery.isPending) {
     return (
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3" aria-label="正在加载收集内容">
+      <div
+        className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3"
+        role="status"
+        aria-label="正在加载收集内容"
+      >
         <Skeleton className="h-44 rounded-kb-card" />
         <Skeleton className="h-32 rounded-kb-card" />
         <Skeleton className="h-52 rounded-kb-card" />
@@ -205,7 +214,7 @@ export function CaptureInbox({
     );
   }
 
-  if (listQuery.isError) {
+  if (listQuery.isError && !listQuery.isFetchNextPageError) {
     return (
       <InlineNotice
         tone="error"
@@ -256,14 +265,19 @@ export function CaptureInbox({
       <CaptureMasonryWall items={items} layout={layout} activeId={activeId} actions={actions} onOpen={onOpen} />
 
       {listQuery.hasNextPage && filters.view !== 'random' && (
-        <div className="flex justify-center pt-2">
+        <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+          {listQuery.isFetchNextPageError && (
+            <span role="alert" className="text-xs text-kb-danger">
+              加载更多收藏失败：{listQuery.error?.message || '请稍后重试。'}
+            </span>
+          )}
           <Button
             variant="secondary"
             size="sm"
-            disabled={listQuery.isFetchingNextPage}
+            busy={listQuery.isFetchingNextPage}
             onClick={() => void listQuery.fetchNextPage()}
           >
-            {listQuery.isFetchingNextPage ? '加载中…' : '加载更多'}
+            {listQuery.isFetchingNextPage ? '加载中…' : listQuery.isFetchNextPageError ? '重试加载更多' : '加载更多'}
           </Button>
         </div>
       )}

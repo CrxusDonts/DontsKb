@@ -26,6 +26,8 @@ class DocumentTreeController extends ChangeNotifier {
   List<dynamic> _nodes = [];
   int _generation = 0;
   String? _loadedQuery;
+  bool _loadingRows = false;
+  bool get loadingRows => _loadingRows;
   bool _moving = false;
   bool _disposed = false;
 
@@ -53,12 +55,21 @@ class DocumentTreeController extends ChangeNotifier {
   Future<void> refresh({String? expandParent}) async {
     final request = ++_generation;
     bool isCurrent() => !_disposed && request == _generation;
+    final query = search.text.trim();
+    final api = _api;
+    final account = this.account;
+    if (_loadedQuery != query) {
+      _nodes = [];
+      _dropPlans.clear();
+      _loadedQuery = null;
+      _loadingRows = true;
+      notifyListeners();
+    }
     try {
-      final query = search.text.trim();
       final result = query.isEmpty
           ? await api.get('/api/v1/document-tree')
           : await api.get('/api/v1/documents/search', query: {'q': query});
-      if (!isCurrent()) return;
+      if (!isCurrent() || !_isCurrent(api, account)) return;
       _nodes = result as List<dynamic>;
       _loadedQuery = query;
       if (query.isEmpty) {
@@ -70,9 +81,13 @@ class DocumentTreeController extends ChangeNotifier {
       }
       _dropPlans.clear();
       onError(null);
-      notifyListeners();
     } catch (error) {
-      if (isCurrent()) onError('加载页面列表失败：$error');
+      if (isCurrent() && _isCurrent(api, account)) onError('加载页面列表失败：$error');
+    } finally {
+      if (isCurrent()) {
+        _loadingRows = false;
+        notifyListeners();
+      }
     }
   }
 
