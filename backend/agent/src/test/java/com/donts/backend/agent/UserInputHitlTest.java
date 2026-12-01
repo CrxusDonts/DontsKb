@@ -34,6 +34,7 @@ import com.donts.backend.agent.application.execution.dto.ExecutionItemKind;
 import com.donts.backend.agent.application.execution.dto.ExecutionItemStatus;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
 import com.donts.backend.agent.application.execution.tool.OpenReferenceToolHandler;
+import com.donts.backend.agent.application.execution.tool.SearchReferencesToolHandler;
 import com.donts.backend.agent.application.material.ExecutionResults;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.MaterialContentReader;
@@ -447,10 +448,14 @@ class UserInputHitlTest {
             mock(CorrectionProgress.class),
             ModelToolCallFixtures.memory());
 
-    var openRef =
-        new OpenReferenceToolHandler(
-            mock(com.donts.backend.agent.application.conversation.OpenReference.class));
-    var dispatcher = candidates.dispatcher(budgets, history, approvalStore, openRef);
+    var references = mock(com.donts.backend.agent.application.conversation.OpenReference.class);
+    var dispatcher =
+        candidates.dispatcher(
+            budgets,
+            history,
+            approvalStore,
+            new OpenReferenceToolHandler(references),
+            new SearchReferencesToolHandler(references));
     var bridge = new AgentScopeToolBridge(dispatcher, Schedulers.immediate());
 
     AgentScopeEngine engine =

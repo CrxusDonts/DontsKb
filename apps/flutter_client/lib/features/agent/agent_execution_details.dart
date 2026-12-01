@@ -226,6 +226,7 @@ String agentExecutionToolLabel(String toolName) {
       ? toolName.substring('preparing:'.length)
       : toolName;
   return switch (name) {
+    'search_references' => '检索会话引用',
     'open_reference' => '打开引用对象',
     'read_execution_result' => '读取历史结果',
     'load_skill_through_path' => '加载技能说明',

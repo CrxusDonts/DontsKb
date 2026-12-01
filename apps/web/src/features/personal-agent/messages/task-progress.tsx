@@ -23,6 +23,7 @@ const tools: Record<string, string> = {
   inspect_document_artifact: '检查图表作品',
   discard_document_artifact: '放弃图表作品',
   read_block_source: '读取图表源码',
+  search_references: '检索会话引用',
   open_reference: '打开引用对象',
   read_execution_result: '读取执行结果',
   execute: '运行代码',
@@ -80,7 +81,9 @@ type ActivityGroup = keyof typeof activityGroups;
 const activityGroupOrder = Object.keys(activityGroups) as ActivityGroup[];
 
 function activityGroup(tool: string): ActivityGroup {
-  if (/^(tavily_|search_knowledge$|glob_files$|grep_files$|list_files$|query_connection$)/.test(tool))
+  if (
+    /^(tavily_|search_knowledge$|search_references$|glob_files$|grep_files$|list_files$|query_connection$)/.test(tool)
+  )
     return 'searching';
   if (tool === 'execute') return 'commands';
   if (

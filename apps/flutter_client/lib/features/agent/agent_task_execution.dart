@@ -409,6 +409,7 @@ class _AgentTaskExecutionState extends State<AgentTaskExecution> {
       final category = switch (name) {
         'execute' => '运行命令',
         'search_knowledge' ||
+        'search_references' ||
         'glob_files' ||
         'grep_files' ||
         'list_files' ||
@@ -805,6 +806,7 @@ IconData _toolIcon(String toolName, {required bool hasPath}) {
       : toolName;
   if (name == 'tavily_search' ||
       name == 'search_knowledge' ||
+      name == 'search_references' ||
       name == 'grep_files' ||
       name == 'glob_files') {
     return LucideIcons.search;

@@ -48,6 +48,7 @@ function fileStore(file: string): SessionStore {
 export async function main(argv: string[], deps: Dependencies = {}): Promise<number> {
   let uploadRecovery: { assetId: string; nextAction: string } | undefined;
   let unknownNextAction: string | undefined;
+  let recoveryOperationId: string | undefined;
   const stdout =
     deps.stdout ??
     (text => {
@@ -64,7 +65,7 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
       stdout(parsed.output);
       return 0;
     }
-    const { key, args, values, text, required, optionalText, optionalTrimmed, integer, nullable, ids, single } = parsed;
+    const { key, args, values, text, required, optionalText, optionalTrimmed, integer, nullable, ids } = parsed;
     const id = args[0]!;
     const defaultPaths = profilePaths(text('config-dir'), 'default');
     const saved = await readJsonFile<Config>(defaultPaths.config);
@@ -164,10 +165,9 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
         let plan;
         if (key === 'media.prepare') {
           required('out');
-          const selected = ids('asset-id');
-          if (selected.length > 1) throw new Error('只能提供一个 --asset-id。');
+          const assetId = optionalTrimmed('asset-id');
           plan = await prepareMedia(client, id, required('block-id'), {
-            ...(selected[0] ? { assetId: selected[0] } : {}),
+            ...(assetId ? { assetId } : {}),
             ...(text('source-asset-id') ? { sourceAssetId: required('source-asset-id') } : {}),
             ...(text('preview-asset-id') ? { previewAssetId: required('preview-asset-id') } : {}),
           });
@@ -217,6 +217,7 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
             throw new Error('预览已变化；请重新读取并 prepare，不能自动重基。');
           return result(preview);
         }
+        recoveryOperationId = prepared.plan.operationId;
         unknownNextAction =
           '保留原prepared文件，使用changes commit --file <同一原文件>重试；不要修改计划或更换operationId。';
         const cancellation = new AbortController();
@@ -248,6 +249,7 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
                 )
               ).content;
         const operationId = optionalText('operation-id') ?? crypto.randomUUID();
+        recoveryOperationId = operationId;
         unknownNextAction = `保留原输入内容，使用同一 --operation-id ${operationId} 重试 docs create；不要更换 operationId。`;
         return result(
           await client.documents.create({
@@ -302,12 +304,11 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
         return result(await client.documents.attachments(id));
       case 'docs.attach':
       case 'docs.detach': {
-        const selected = ids('asset-id');
-        if (selected.length !== 1) throw new Error('需要且只能提供一个--asset-id。');
+        const assetId = required('asset-id');
         return result(
           key === 'docs.attach'
-            ? await client.documents.attach(id, selected[0]!)
-            : await client.documents.detach(id, selected[0]!),
+            ? await client.documents.attach(id, assetId)
+            : await client.documents.detach(id, assetId),
         );
       }
       case 'docs.backlinks':
@@ -316,12 +317,17 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
         return result(await client.documents.outboundLinks(id));
       case 'docs.tags':
         return result(await client.call(api => api.GET('/api/v1/documents/{id}/tags', { params: { path: { id } } })));
-      case 'docs.set-tags':
+      case 'docs.set-tags': {
+        const tags = ids('tag-id');
+        if (tags.length > 0 === (values.clear === true) || tags.some(tag => !tag.trim())) {
+          throw new Error('提供一个或多个 --tag-id，或用 --clear 明确清空全部标签。');
+        }
         return result(
           await client.call(api =>
-            api.PUT('/api/v1/documents/{id}/tags', { params: { path: { id } }, body: { tagIds: ids('tag-id') } }),
+            api.PUT('/api/v1/documents/{id}/tags', { params: { path: { id } }, body: { tagIds: tags } }),
           ),
         );
+      }
       case 'docs.preview-markdown':
         return result(await client.documents.previewMarkdown(await readTextInput(required('file'), 'file')));
       case 'docs.export': {
@@ -348,7 +354,7 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
         const scope = optionalText('scope');
         if (scope !== undefined && !['documents', 'captures', 'all'].includes(scope))
           throw new Error('--scope需documents、captures或all。');
-        const searchTag = single('tag');
+        const searchTag = optionalTrimmed('tag');
         const rootDocumentId = optionalTrimmed('root');
         const cursor = optionalText('cursor');
         return result(
@@ -378,6 +384,7 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
         if (!(rawText && rawText.trim()) && !sourceUrl && assetIds.length === 0)
           throw new Error('请至少提供 --text-file、--url 或 --asset-id。');
         const operationId = optionalText('operation-id') ?? crypto.randomUUID();
+        recoveryOperationId = operationId;
         unknownNextAction = `保留原输入内容与附件ID，使用同一 --operation-id ${operationId} 重试 captures create；不要更换 operationId。`;
         return result(
           await client.captures.create({
@@ -400,7 +407,7 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
           throw new Error('--kind需要note、link、quote或image。');
         const limit = text('limit') !== undefined ? integer('limit', undefined, 1) : undefined;
         if (limit !== undefined && limit > 50) throw new Error('--limit最多50。');
-        const listTag = single('tag');
+        const listTag = optionalTrimmed('tag');
         const q = optionalTrimmed('q');
         const cursor = optionalText('cursor');
         return result(
@@ -431,6 +438,7 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
         } else {
           const digest = required('digest');
           const operationId = required('operation-id');
+          recoveryOperationId = operationId;
           unknownNextAction = `保留原导入文件，使用同一 --digest ${digest} 与 --operation-id ${operationId} 重试 exchange confirm，或用 exchange operation ${operationId} 查询导入状态。`;
           data = await client.exchange.confirm(files, digest, operationId);
         }
@@ -475,25 +483,9 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
           }),
         );
       }
-      case 'captures.pin':
-      case 'captures.unpin':
-        return result(
-          await client.captures.patch(id, {
-            pinned: key === 'captures.pin',
-            ...(text('base-revision') !== undefined ? revision() : {}),
-          }),
-        );
-      case 'captures.archive':
-      case 'captures.unarchive':
-        return result(
-          await client.captures.patch(id, {
-            archived: key === 'captures.archive',
-            ...(text('base-revision') !== undefined ? revision() : {}),
-          }),
-        );
       case 'captures.tag.add':
       case 'captures.tag.remove': {
-        const tagName = text('name') !== undefined ? required('name') : args[1]!;
+        const tagName = args[1]!;
         if (!tagName.trim()) throw new Error('标签名不能为空。');
         return result(
           key === 'captures.tag.add'
@@ -532,17 +524,16 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
       case 'captures.promote': {
         const position = text('position') !== undefined ? integer('position', undefined, 0) : undefined;
         if (position !== undefined && position > 10000) throw new Error('--position最多10000。');
-        const operationId = optionalText('operation-id');
-        unknownNextAction = operationId
-          ? `使用同一 --operation-id ${operationId} 与相同参数重试 captures promote ${id}；不要更换 operationId，或先用 captures get ${id} 确认卡片是否已转正。`
-          : `先用 captures get ${id} 或 docs tree 确认卡片是否已转正，再决定是否重新执行 captures promote ${id}（建议补充 --operation-id <uuid> 保持幂等）。`;
+        const operationId = optionalText('operation-id') ?? crypto.randomUUID();
+        recoveryOperationId = operationId;
+        unknownNextAction = `使用同一 --operation-id ${operationId} 与相同参数重试 captures promote ${id}，或用 captures get ${id} 查询结果。`;
         const body: ApiSchemas['CapturePromoteRequest'] = {
-          ...(operationId !== undefined ? { clientOperationId: operationId } : {}),
+          clientOperationId: operationId,
           ...(text('title') !== undefined ? { title: required('title') } : {}),
           ...(text('parent-id') !== undefined ? { parentId: required('parent-id') } : {}),
           ...(position !== undefined ? { position } : {}),
         };
-        return result(await client.captures.promoteToDocument(id, Object.keys(body).length > 0 ? body : undefined));
+        return result(await client.captures.promoteToDocument(id, body));
       }
       case 'captures.tags':
         return result(await client.captures.listTags());
@@ -627,27 +618,24 @@ export async function main(argv: string[], deps: Dependencies = {}): Promise<num
         return result(await client.call(api => api.POST('/api/v1/documents/{id}/visit', { params: { path: { id } } })));
       case 'settings.get':
         return result(await client.call(api => api.GET('/api/v1/settings/preferences')));
-      case 'settings.patch':
-        return result(
-          await client.call(api =>
-            api.PATCH('/api/v1/settings/preferences', {
-              body: {
-                ...(text('theme') ? { theme: required('theme') as ApiSchemas['Preferences']['theme'] } : {}),
-                ...(text('document-font')
-                  ? { documentFont: required('document-font') as ApiSchemas['Preferences']['documentFont'] }
-                  : {}),
-                ...(text('document-width')
-                  ? { documentWidth: required('document-width') as ApiSchemas['Preferences']['documentWidth'] }
-                  : {}),
-              },
-            }),
-          ),
-        );
+      case 'settings.patch': {
+        const theme = parsed.preference('theme');
+        const documentFont = parsed.preference('document-font');
+        const documentWidth = parsed.preference('document-width');
+        const body = {
+          ...(theme && { theme }),
+          ...(documentFont && { documentFont }),
+          ...(documentWidth && { documentWidth }),
+        };
+        if (!Object.keys(body).length)
+          throw new CliError('usage', '至少指定 --theme、--document-font 或 --document-width。');
+        return result(await client.call(api => api.PATCH('/api/v1/settings/preferences', { body })));
+      }
       default:
         throw new Error('该命令暂未迁移。');
     }
   } catch (error) {
-    const failure = resolveCliFailure(error, uploadRecovery, unknownNextAction);
+    const failure = resolveCliFailure(error, uploadRecovery, unknownNextAction, recoveryOperationId);
     stderr(`${JSON.stringify({ schemaVersion: 1, protocol: 'java-opaque-v1', ok: false, error: failure.payload })}\n`);
     return failure.exitCode;
   }
@@ -657,6 +645,7 @@ export function resolveCliFailure(
   error: unknown,
   uploadRecovery?: { assetId: string; nextAction: string },
   unknownNextAction?: string,
+  operationId?: string,
 ): { exitCode: number; payload: Record<string, unknown> } {
   if (error instanceof CliError) {
     return {
@@ -683,7 +672,7 @@ export function resolveCliFailure(
       uploadRecovery?.nextAction ??
       unknownNextAction ??
       error.recovery?.nextAction ??
-      '请求已发送，结果未知；请使用相同参数与 operationId 重试或先查询当前状态。';
+      '请求已发送，结果未知。先查询目标的当前状态，核实原操作是否生效。';
     const exitCode = unknown
       ? 7
       : status === 401 || error.kind === 'session_required'
@@ -692,16 +681,29 @@ export function resolveCliFailure(
           ? 4
           : status === 404
             ? 5
-            : status === 409
-              ? 6
-              : error.kind === 'abort'
-                ? 130
-                : 8;
+            : status === 400 || status === 422 || error.kind === 'invalid_input'
+              ? 2
+              : status === 409 || error.kind === 'revision_conflict' || error.kind === 'idempotency_conflict'
+                ? 6
+                : error.kind === 'abort'
+                  ? 130
+                  : 8;
     return {
       exitCode,
       payload: {
         code: unknown ? 'outcome_unknown' : (error.code ?? error.kind),
-        ...(unknown ? { outcome: 'unknown', retryable: error.recovery?.retryable ?? false, nextAction } : {}),
+        ...(unknown
+          ? {
+              outcome: 'unknown',
+              retryable: (error.recovery?.retryable ?? false) && !!(uploadRecovery || operationId),
+              nextAction,
+              ...(operationId ? { operationId } : {}),
+            }
+          : {}),
+        ...(error.kind === 'revision_conflict' ? { nextAction: '读取目标的当前修订，核对变更后重新准备操作。' } : {}),
+        ...(error.kind === 'idempotency_conflict'
+          ? { nextAction: '核对原操作号对应的输入。重试原操作时保持输入完全一致。' }
+          : {}),
         ...(uploadRecovery ?? {}),
         message: error.message,
       },

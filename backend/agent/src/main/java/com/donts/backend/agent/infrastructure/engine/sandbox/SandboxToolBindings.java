@@ -4,6 +4,7 @@ import static com.donts.backend.agent.infrastructure.engine.AgentTool.EDIT_FILE;
 import static com.donts.backend.agent.infrastructure.engine.AgentTool.EXECUTE;
 import static com.donts.backend.agent.infrastructure.engine.AgentTool.WRITE_FILE;
 
+import com.donts.backend.agent.application.execution.tool.ToolInputSchema;
 import com.donts.backend.agent.application.sandbox.dto.SandboxFailureCode;
 import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.infrastructure.sandbox.*;
@@ -88,10 +89,17 @@ public final class SandboxToolBindings {
                         new IllegalArgumentException(
                             SandboxFailureCode.WORKSPACE_READ_ONLY_INPUT.getCode()));
                   }
+                  ToolCallParam call;
+                  try {
+                    call = buildTrustedCallParam(name, mutation, parameter);
+                  } catch (IllegalArgumentException invalid) {
+                    return Mono.just(
+                        ToolResultBlock.error("invalid_tool_arguments: " + invalid.getMessage())
+                            .withIdAndName(parameter.getToolUseBlock().getId(), name));
+                  }
                   if (EXECUTE.getCode().equals(name)) {
                     beforeMutation.accept(parameter);
                   }
-                  ToolCallParam call = buildTrustedCallParam(name, mutation, parameter);
                   return original
                       .callAsync(call)
                       .handle(
@@ -146,12 +154,16 @@ public final class SandboxToolBindings {
 
   private static void applyDefaultExecuteTimeout(
       Map<String, Object> input, ToolCallParam.Builder callBuilder) {
-    Object rawTimeout = input == null ? null : input.get(FIELD_TIMEOUT);
-    if (!(rawTimeout instanceof Number number) || number.intValue() <= 0) {
-      Map<String, Object> updated = new LinkedHashMap<>(input == null ? Map.of() : input);
-      updated.put(FIELD_TIMEOUT, FencedSandbox.DEFAULT_COMMAND_TIMEOUT_SECONDS);
-      callBuilder.input(Collections.unmodifiableMap(updated));
-    }
+    Map<String, Object> updated = new LinkedHashMap<>(input == null ? Map.of() : input);
+    int seconds =
+        ToolInputSchema.integer(
+            updated,
+            FIELD_TIMEOUT,
+            FencedSandbox.DEFAULT_COMMAND_TIMEOUT_SECONDS,
+            1,
+            FencedSandbox.MAX_COMMAND_TIMEOUT_SECONDS);
+    updated.put(FIELD_TIMEOUT, seconds);
+    callBuilder.input(Collections.unmodifiableMap(updated));
   }
 
   private static boolean succeededOrRunning(ToolResultBlock result) {
@@ -170,6 +182,10 @@ public final class SandboxToolBindings {
       return originalSchema;
     }
     Map<String, Object> updatedTimeout = new LinkedHashMap<>((Map<String, Object>) timeoutProp);
+    updatedTimeout.put("type", "integer");
+    updatedTimeout.put("minimum", 1);
+    updatedTimeout.put("maximum", FencedSandbox.MAX_COMMAND_TIMEOUT_SECONDS);
+    updatedTimeout.put("default", FencedSandbox.DEFAULT_COMMAND_TIMEOUT_SECONDS);
     updatedTimeout.put(
         FIELD_DESCRIPTION,
         "Timeout in seconds (default: "
@@ -180,6 +196,10 @@ public final class SandboxToolBindings {
     Map<String, Object> updatedProps = new LinkedHashMap<>((Map<String, Object>) props);
     updatedProps.put(FIELD_TIMEOUT, Collections.unmodifiableMap(updatedTimeout));
     Map<String, Object> updatedSchema = new LinkedHashMap<>(originalSchema);
+    if (updatedSchema.get("required") instanceof List<?> required) {
+      updatedSchema.put(
+          "required", required.stream().filter(key -> !FIELD_TIMEOUT.equals(key)).toList());
+    }
     updatedSchema.put(FIELD_PROPERTIES, Collections.unmodifiableMap(updatedProps));
     return Collections.unmodifiableMap(updatedSchema);
   }

@@ -69,6 +69,7 @@ export function resolveToolIcon(toolName: string): ToolIconMeta {
   if (
     normalized === 'tavily_search' ||
     normalized === 'search_knowledge' ||
+    normalized === 'search_references' ||
     normalized === 'grep_files' ||
     normalized === 'glob_files'
   ) {

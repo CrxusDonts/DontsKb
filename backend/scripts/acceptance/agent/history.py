@@ -82,6 +82,19 @@ def model(handler, payload):
     rejected = [entry for entry in data if (entry.get('ref') or {}).get('refType') == 'proposal' and entry.get('status') == 'rejected']
     assert len(documents) == 1 and len(rejected) == 1 and rejected[0]['ref']['targetId'] == documents[0]['ref']['documentId']
     assert documents[0].get('handle') and rejected[0].get('handle')
+    if 'follow-find' not in results:
+        return handler.emit(tool=('follow-find', 'search_references', {'refType': 'document', 'limit': 1}))
+    match, = results['follow-find']['data']
+    assert {'handle', 'refType', 'title'} <= set(match) <= {'handle', 'refType', 'title', 'versionLabel', 'status'}, match
+    assert match['refType'] == 'document' and match['title'] == documents[0]['title'], match
+    if 'follow-open' not in results:
+        return handler.emit(tool=('follow-open', 'open_reference', {'handle': match['handle'], 'limit': 2}))
+    first = results['follow-open']['data']
+    assert first['hasMore'] and first['nextOffset'] > first['offset'] and len(first['content']) == 2, first
+    if 'follow-next' not in results:
+        return handler.emit(tool=('follow-next', 'open_reference', {'handle': match['handle'], 'offset': first['nextOffset']}))
+    rest = results['follow-next']['data']
+    assert rest['offset'] == first['nextOffset'] and not rest['hasMore'] and '第三段' in first['content'] + rest['content']
     assert 'workset-follow-read' not in results or results['workset-follow-read']['documentId'] == documents[0]['ref']['documentId']
     if 'workset-follow-read' not in results:
         return handler.emit(tool=('workset-follow-read', 'read_document_blocks', {'documentId': documents[0]['ref']['documentId'], 'view': 'native'}))
@@ -144,5 +157,5 @@ def exercise(runtime, token, other, checks):
     assert runtime.call('GET', '/api/v1/documents/' + document['id'], token)['revision'] == changed['revision']
     runtime.call('GET', '/api/v1/agent/conversations/' + workset_conversation + '/snapshot', other, status=404)
     runtime.call('GET', '/api/v1/documents/' + document['id'], other, status=404)
-    checks.append('working set: actual read, rejected immutable proposal, updated revision, follow-up reread and cross-owner denial')
+    checks.append('working set: actual read, rejected immutable proposal, search returned a compact handle, two open_reference pages, updated revision, follow-up reread and cross-owner denial')
     return {'conversation': target, 'ordinary': ordinary, 'task': pending['id'], 'firstTask': first['id'], 'proposals': [p['id'] for p in sorted(waiting['proposals'], key=lambda p: p['summary'])]}

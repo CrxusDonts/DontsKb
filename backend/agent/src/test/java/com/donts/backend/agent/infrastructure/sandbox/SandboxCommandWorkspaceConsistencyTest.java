@@ -510,6 +510,18 @@ class SandboxCommandWorkspaceConsistencyTest {
     assertThat(ok.isSuspended()).isFalse();
     assertThat(seenTimeout.get()).isEqualTo(60);
 
+    for (Object invalid : List.of(0, -1, 1.5, 181, "30")) {
+      seenTimeout.set(null);
+      ToolCallParam bad =
+          ToolCallParam.builder(callWithoutTimeout)
+              .input(Map.of("command", "echo ok", "timeout", invalid))
+              .build();
+      assertThat(bound.callAsync(bad).block().getState())
+          .isEqualTo(io.agentscope.core.message.ToolResultState.ERROR);
+      assertThat(seenTimeout.get()).isNull();
+      assertThat(recordedFatals).isEmpty();
+    }
+
     fatalState.set(new SandboxFailure(SandboxFailureCode.SANDBOX_COMMAND_UNKNOWN));
     assertThatThrownBy(() -> bound.callAsync(callWithoutTimeout).block())
         .isInstanceOf(SandboxFailure.class);

@@ -55,11 +55,14 @@ public class OpenReference {
   /** 单页读取默认与最大 UTF-16 字符数。 */
   private static final int MAX_LIMIT = MaterialContentReader.MAX_PAGE_CHARS;
 
+  /** UTF-16 页至少容纳一个完整的补充平面字符。 */
+  public static final int MIN_PAGE_CHARS = 2;
+
   /** 会话历史引用搜索默认条目上限。 */
-  private static final int DEFAULT_SEARCH_LIMIT = 10;
+  public static final int DEFAULT_SEARCH_LIMIT = 10;
 
   /** 会话历史引用搜索最大条目上限。 */
-  private static final int MAX_SEARCH_LIMIT = 20;
+  public static final int MAX_SEARCH_LIMIT = 20;
 
   /** 修订号前缀。 */
   private static final String REVISION_PREFIX = "r";
@@ -120,7 +123,7 @@ public class OpenReference {
     }
     int resolvedOffset = offset == null ? 0 : offset;
     int resolvedLimit = limit == null ? MAX_LIMIT : Math.min(limit, MAX_LIMIT);
-    if (resolvedOffset < 0 || resolvedLimit < 1) {
+    if (resolvedOffset < 0 || resolvedLimit < MIN_PAGE_CHARS) {
       throw new BusinessException(ErrorCode.INVALID_INPUT);
     }
     // 2. 仅在当前任务冻结可见集或本会话已登记历史引用中解析句柄，裸 UUID 直接拒绝。
@@ -196,7 +199,8 @@ public class OpenReference {
           .diagnostic(null)
           .build();
     } catch (BusinessException failure) {
-      return unavailableResult(visible, offset, "冻结材料已不可访问或内容摘要已变化：" + failure.getCode().getDesc());
+      return unavailableResult(
+          failure, visible, offset, "冻结材料已不可访问或内容摘要已变化：" + failure.getCode().getDesc());
     }
   }
 
@@ -222,7 +226,7 @@ public class OpenReference {
           .stale(false)
           .build();
     } catch (BusinessException failure) {
-      return unavailableResult(visible, offset, "知识文档的指定修订不存在或当前账号无权访问。");
+      return unavailableResult(failure, visible, offset, "知识文档的指定修订不存在或当前账号无权访问。");
     }
   }
 
@@ -250,7 +254,7 @@ public class OpenReference {
           failure.getCode() == ErrorCode.REVISION_CONFLICT
               ? "收集卡片已更新，无法读取原引用修订。"
               : "收集卡片已删除或当前账号无权访问。";
-      return unavailableResult(visible, offset, diagnostic);
+      return unavailableResult(failure, visible, offset, diagnostic);
     }
   }
 
@@ -276,7 +280,8 @@ public class OpenReference {
           .diagnostic(page.diagnostic())
           .build();
     } catch (BusinessException failure) {
-      return unavailableResult(visible, offset, "工作区产物不可访问或摘要校验失败：" + failure.getCode().getDesc());
+      return unavailableResult(
+          failure, visible, offset, "工作区产物不可访问或摘要校验失败：" + failure.getCode().getDesc());
     }
   }
 
@@ -306,7 +311,7 @@ public class OpenReference {
           .diagnostic(stale ? "该提案已失效或存在冲突，不能直接确认。" : null)
           .build();
     } catch (BusinessException failure) {
-      return unavailableResult(visible, offset, "审批提案不存在或当前账号无权访问。");
+      return unavailableResult(failure, visible, offset, "审批提案不存在或当前账号无权访问。");
     }
   }
 
@@ -374,6 +379,15 @@ public class OpenReference {
 
   private static String refIdentityKey(WorkRef ref) {
     return ref.refType() + "|" + ref.objectKey();
+  }
+
+  private static OpenReferenceResult unavailableResult(
+      BusinessException failure, VisibleWorkRef visible, int offset, String diagnostic) {
+    if (failure.getCode() == ErrorCode.INVALID_INPUT
+        || failure.getCode() == ErrorCode.AGENT_LEASE_LOST) {
+      throw failure;
+    }
+    return unavailableResult(visible, offset, diagnostic);
   }
 
   private static OpenReferenceResult unavailableResult(

@@ -41,5 +41,5 @@ printf '%s' "$CAPTURE_TEXT" | dontskb captures create --text-file - --entry "$CA
 
 ## 后续整理与正式页面
 
-- 后续追加追记使用 `dontskb captures entry add <id> --body-file -`（或 `--body`），置顶/归档/标签使用 `captures pin|unpin|archive|unarchive` 与 `captures tag add|remove`。
+- 后续追加追记使用 `dontskb captures entry add <id> --body-file -`（或 `--body`），置顶/归档/标签使用 `captures patch <id> --pinned true --archived false` 与 `captures tag add|remove <id> <tag>`。
 - 用户明确要求沉淀为正式知识库页面时，先展示拟转正的卡片内容、标题和目标位置并征得用户确认，再运行 `dontskb captures promote <id> [--title ...] [--parent-id ...]`（`--operation-id` 保持幂等）；修改已有页面使用 `changes prepare` → `changes preview` → 用户确认 → `changes commit`。普通收藏不能自动升级为创建或修改正式页面；修改计划结构先查 `dontskb schema edits`，其他命令先查 `dontskb --help`，不臆造转换接口。

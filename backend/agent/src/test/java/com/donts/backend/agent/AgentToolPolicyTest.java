@@ -75,6 +75,7 @@ class AgentToolPolicyTest {
     expected.add("ask_user");
     expected.add("request_mcp_access");
     expected.add("delegate_tasks");
+    expected.add("search_references");
     expected.addAll(Set.of("memory_save", "memory_correct", "memory_forget", "recall_episodes"));
     expected.addAll(
         List.of(
@@ -221,6 +222,7 @@ class AgentToolPolicyTest {
     v2.add("ask_user");
     v2.add("request_mcp_access");
     v2.add("delegate_tasks");
+    v2.add("search_references");
     v2.addAll(Set.of("memory_save", "memory_correct", "memory_forget", "recall_episodes"));
     assertThat(TaskToolCatalog.NON_SANDBOX_TOOLS).containsExactlyInAnyOrderElementsOf(v2);
     Set<String> implemented = new HashSet<>(v2);

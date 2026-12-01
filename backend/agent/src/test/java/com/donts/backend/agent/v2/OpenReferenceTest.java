@@ -28,6 +28,8 @@ import com.donts.backend.agent.application.conversation.dto.VisibleWorkRef;
 import com.donts.backend.agent.application.conversation.dto.WorkRefSummary;
 import com.donts.backend.agent.application.conversation.port.ConversationStore;
 import com.donts.backend.agent.application.conversation.port.ConversationWorkingSetStore;
+import com.donts.backend.agent.application.execution.tool.OpenReferenceToolHandler;
+import com.donts.backend.agent.application.execution.tool.SearchReferencesToolHandler;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.MaterialContentReader;
 import com.donts.backend.agent.application.material.dto.MaterialContent;
@@ -65,6 +67,7 @@ import com.donts.backend.knowledge.domain.content.model.DocumentContent;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -227,6 +230,24 @@ class OpenReferenceTest {
   }
 
   @Test
+  void searchAndReadRejectMixedModesAndInvalidPageSizesBeforeDispatch() {
+    var search = new SearchReferencesToolHandler(openReference).schema(false);
+    var open = new OpenReferenceToolHandler(openReference).schema(false);
+    assertThat(search.decode(Map.of()).limit()).isEqualTo(10);
+    assertThat(open.decode(Map.of("handle", HANDLE_M1)).offset()).isZero();
+    assertThatThrownBy(() -> search.decode(Map.of("offset", 1)))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> search.decode(Map.of("limit", 21)))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> open.decode(Map.of("query", "文章")))
+        .isInstanceOf(IllegalArgumentException.class);
+    for (Object invalidSize : List.of(1, 1.5, Long.MAX_VALUE, "2")) {
+      assertThatThrownBy(() -> open.decode(Map.of("handle", HANDLE_M1, "limit", invalidSize)))
+          .isInstanceOf(IllegalArgumentException.class);
+    }
+  }
+
+  @Test
   void openMaterialRefDispatchesAndRecordsCrossTaskAndSameTaskProvenance() {
     String body = "跨任务冻结调研正文内容";
     String sha = ContentDigests.sha256(body);
@@ -251,6 +272,10 @@ class OpenReferenceTest {
     when(taskMaterials.readMaterialByRef(OWNER_ID, crossTaskRef)).thenReturn(stored);
     when(taskMaterials.readMaterialByRef(OWNER_ID, sameTaskRef)).thenReturn(stored);
 
+    assertThatThrownBy(() -> openReference.open(lease, HANDLE_M1, 0, 1))
+        .isInstanceOf(BusinessException.class);
+    assertThatThrownBy(() -> openReference.open(lease, HANDLE_M1, Integer.MAX_VALUE, 2))
+        .isInstanceOf(BusinessException.class);
     OpenReferenceResult crossResult = openReference.open(lease, HANDLE_M1, 0, 5);
     assertThat(crossResult.handle()).isEqualTo(HANDLE_M1);
     assertThat(crossResult.ref()).isEqualTo(crossTaskRef);

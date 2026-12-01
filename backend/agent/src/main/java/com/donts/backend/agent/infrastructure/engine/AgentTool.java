@@ -172,7 +172,9 @@ public enum AgentTool {
   /**
    * 按服务端签发的短句柄统一只读打开或检索本会话中的工作对象。
    */
-  OPEN_REFERENCE(AgentToolNames.OPEN_REFERENCE, "打开或检索本会话引用"),
+  OPEN_REFERENCE(AgentToolNames.OPEN_REFERENCE, "打开本会话引用"),
+  /** 按标题和类型检索会话引用。 */
+  SEARCH_REFERENCES(AgentToolNames.SEARCH_REFERENCES, "检索本会话引用"),
   /**
    * 向用户发起结构化确认或补充信息请求。
    */

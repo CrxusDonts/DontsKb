@@ -112,7 +112,7 @@ it('prints self-explanatory v2 captures help and rejects retired v1 capture comm
     '--tag',
     '--title',
     '--view all|pinned|archived|trashed|random',
-    'captures pin|unpin|archive|unarchive',
+    'captures patch',
     'captures entry add',
     'captures promote',
     'captures trash',
@@ -212,12 +212,12 @@ it('supports the full v2 captures command family against the v2 HTTP contract', 
     ]),
   ).toBe(0);
   expect(await run(['captures', 'get', 'cap-1'])).toBe(0);
-  expect(await run(['captures', 'pin', 'cap-1'])).toBe(0);
-  expect(await run(['captures', 'unpin', 'cap-1', '--base-revision', '2'])).toBe(0);
-  expect(await run(['captures', 'archive', 'cap-1'])).toBe(0);
-  expect(await run(['captures', 'unarchive', 'cap-1'])).toBe(0);
+  expect(await run(['captures', 'patch', 'cap-1', '--pinned', 'true'])).toBe(0);
+  expect(await run(['captures', 'patch', 'cap-1', '--pinned', 'false', '--base-revision', '2'])).toBe(0);
+  expect(await run(['captures', 'patch', 'cap-1', '--archived', 'true'])).toBe(0);
+  expect(await run(['captures', 'patch', 'cap-1', '--archived', 'false'])).toBe(0);
   expect(await run(['captures', 'patch', 'cap-1', '--clear-title', '--pinned', 'true'])).toBe(0);
-  expect(await run(['captures', 'tag', 'add', 'cap-1', '--name', '架构'])).toBe(0);
+  expect(await run(['captures', 'tag', 'add', 'cap-1', '架构'])).toBe(0);
   expect(await run(['captures', 'tag', 'remove', 'cap-1', 'AI'])).toBe(0);
   expect(await run(['captures', 'entry', 'add', 'cap-1', '--body', '补充想法'])).toBe(0);
   expect(await run(['captures', 'entry', 'update', 'cap-1', 'entry-1', '--body', '更新想法'])).toBe(0);
@@ -289,7 +289,7 @@ it('supports the full v2 captures command family against the v2 HTTP contract', 
   expect(requests[15]).toEqual({
     method: 'POST',
     url: 'https://java.example/api/v1/captures/cap-1/promote-document',
-    body: { title: '正式页面', position: 0 },
+    body: { title: '正式页面', position: 0, clientOperationId: expect.any(String) },
   });
   expect(requests[16]?.url).toBe('https://java.example/api/v1/captures/tags');
   expect(requests[17]?.url).toBe('https://java.example/api/v1/captures/stats');

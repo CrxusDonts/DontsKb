@@ -1,6 +1,10 @@
 # CLI 使用指南
 
+逐项设计取舍见[CLI 与 Agent 工具契约审计](designs/agent-tool-contract-audit.md)。
+
 `dontskb` 是面向外部 Agent 与脚本的 Java 后端公开 API 客户端。它提供设备授权、检索、原生内容读取、局部编辑、卡片整理和资源传输；不嵌入模型，也不提供内部 Agent 运行入口。
+
+用 `dontskb --help` 查看命令组，`dontskb captures --help` 浏览卡片操作，`dontskb captures patch --help` 查看这一个操作的参数。帮助中的 `…` 表示该选项可重复传入。
 
 ## 下载已发布版本
 
@@ -134,6 +138,7 @@ dontskb docs restore-version <id> <revision> --base-revision <n>
 dontskb docs attachments|backlinks|outbound-links|tags <id>
 dontskb docs attach|detach <id> --asset-id <id>
 dontskb docs set-tags <id> --tag-id <id>
+dontskb docs set-tags <id> --clear
 dontskb docs export <id> --out note.md
 dontskb docs preview-markdown --file note.md
 
@@ -143,8 +148,8 @@ dontskb captures get <id>
 dontskb captures tags
 dontskb captures stats
 dontskb captures patch <id> [--title <text> | --clear-title --pinned true|false --archived true|false --base-revision <n>]
-dontskb captures pin|unpin|archive|unarchive <id> [--base-revision <n>]
-dontskb captures tag add|remove <id> (--name '标签' | '标签')
+dontskb captures patch <id> --pinned true --archived false [--base-revision <n>]
+dontskb captures tag add|remove <id> '标签'
 dontskb captures entry add <id> (--body '追记' | --body-file entry.txt)
 dontskb captures entry update <id> <entryId> (--body '追记' | --body-file entry.txt)
 dontskb captures entry delete <id> <entryId>
@@ -181,8 +186,8 @@ node apps/cli/scripts/generate-content-schema.mjs
 | 4 | 拒绝访问 |
 | 5 | 未找到 |
 | 6 | 修订、操作号或 preview 冲突 |
-| 7 | edits 提交结果未知（`outcome_unknown`），用原 prepared 重试 |
+| 7 | 写入结果未知（`outcome_unknown`），按 `retryable` 和 `nextAction` 恢复 |
 | 8 | 网络或服务器错误，适用于未发出的提交以及读取、预览等请求 |
 | 130 | 非提交请求被取消 |
 
-错误在 stderr 输出 JSON，含稳定 code 和 message；提交未知结果另含 `outcome: unknown`、`retryable: true` 与下一步说明。不要记录 Authorization 头、会话文件或私有资源字节。
+错误在 stderr 输出 JSON，含稳定 code 和 message；提交未知结果另含 `outcome: unknown`、`retryable` 与下一步说明。有已知的幂等操作或可恢复上传时才能原样重试；其余写入先查询目标核对结果。已生成的幂等操作号随错误一并返回。不要记录 Authorization 头、会话文件或私有资源字节。

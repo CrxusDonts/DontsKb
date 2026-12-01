@@ -118,6 +118,9 @@ public final class AgentToolNames {
   /** 按服务端签发的可见短引用统一只读打开材料、文档、收集、产物、提案或任务。 */
   public static final String OPEN_REFERENCE = "open_reference";
 
+  /** 检索会话已登记的工作对象。 */
+  public static final String SEARCH_REFERENCES = "search_references";
+
   /** 从本轮用户原话观察稳定偏好。 */
   public static final String MEMORY_SAVE = "memory_save";
 
@@ -204,7 +207,9 @@ public final class AgentToolNames {
   public static final Set<String> STANDARD_NAMES =
       union(
           union(CORE_NAMES, REFINEMENT_NAMES),
-          union(MEMORY_NAMES, Set.of(ASK_USER, REQUEST_MCP_ACCESS, DELEGATE_TASKS)));
+          union(
+              MEMORY_NAMES,
+              Set.of(ASK_USER, REQUEST_MCP_ACCESS, DELEGATE_TASKS, SEARCH_REFERENCES)));
 
   private AgentToolNames() {}
 

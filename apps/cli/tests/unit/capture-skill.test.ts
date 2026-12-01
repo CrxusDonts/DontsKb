@@ -59,7 +59,7 @@ describe('portable capture Skill contract', () => {
     const source = await skill();
     let help = '';
     expect(
-      await main(['--help'], {
+      await main(['captures', 'create', '--help'], {
         stdout: text => {
           help += text;
         },

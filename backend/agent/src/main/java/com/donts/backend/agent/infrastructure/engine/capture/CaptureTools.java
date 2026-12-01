@@ -2,6 +2,7 @@ package com.donts.backend.agent.infrastructure.engine.capture;
 
 import com.donts.backend.agent.application.approval.ApprovalService;
 import com.donts.backend.agent.application.approval.dto.ProposalSummary;
+import com.donts.backend.agent.application.execution.tool.ToolInputSchema;
 import com.donts.backend.agent.application.execution.tool.ToolSchemas;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
 import com.donts.backend.agent.application.material.dto.MaterialPage;
@@ -87,33 +88,42 @@ public class CaptureTools {
 
   public Toolkit toolkit(RunLease lease) {
     Toolkit toolkit = new Toolkit();
+    ToolInputSchema<Map<String, Object>> schema =
+        ToolInputSchema.object(
+            Map.of(
+                CAPTURE_ID,
+                ToolSchemas.string(),
+                OFFSET,
+                ToolSchemas.integerRange(0, Integer.MAX_VALUE)),
+            List.of(CAPTURE_ID),
+            java.util.function.Function.identity());
     ToolBase.Builder readDefinition =
         ToolBase.builder()
             .name(READ)
             .description(
-                "读取本人已保存收集卡片（含原始内容、AI摘要、图片OCR说明、网页正文快照、标签与追记）并冻结为材料；不能修改现有卡片。offset从0开始，每页最多12000字符。")
+                "读取本人已保存收集卡片（含原始内容、AI摘要、图片OCR说明、网页正文快照、标签与追记）并冻结为材料；不能修改现有卡片。首次省略 offset，有下一页时传回 nextOffset（UTF-16 单元），每页最多12000。")
             .readOnly(true)
             .concurrencySafe(false)
-            .inputSchema(
-                ToolSchemas.object(
-                    Map.of(CAPTURE_ID, ToolSchemas.string(), OFFSET, ToolSchemas.integerMin(0)),
-                    List.of(CAPTURE_ID, OFFSET)));
+            .inputSchema(schema.jsonSchema());
     toolkit.registerTool(
         new ToolBase(readDefinition) {
           @Override
           public Mono<ToolResultBlock> callAsync(ToolCallParam p) {
             return Mono.fromCallable(
                     () -> {
-                      // 校验分页参数后，以可信owner冻结本人收集卡片材料。
-                      Object offset = p.getInput().get(OFFSET);
-                      if (!(offset instanceof Number n) || n.doubleValue() != n.intValue()) {
-                        throw new BusinessException(ErrorCode.INVALID_INPUT);
+                      String captureId;
+                      int offset;
+                      try {
+                        Map<String, Object> input = schema.decode(p.getInput());
+                        captureId = ToolInputSchema.text(input, CAPTURE_ID);
+                        offset = ToolInputSchema.integer(input, OFFSET, 0, 0, Integer.MAX_VALUE);
+                      } catch (IllegalArgumentException invalid) {
+                        return ToolResultBlock.error(
+                                "invalid_tool_arguments: " + invalid.getMessage())
+                            .withIdAndName(p.getToolUseBlock().getId(), READ);
                       }
                       MaterialPage material =
-                          materials.read(
-                              lease,
-                              MaterialView.CAPTURE_PREFIX + text(p.getInput(), CAPTURE_ID),
-                              n.intValue());
+                          materials.read(lease, MaterialView.CAPTURE_PREFIX + captureId, offset);
                       return ToolResultBlock.text(JsonUtils.toJson(material))
                           .withIdAndName(p.getToolUseBlock().getId(), READ);
                     })

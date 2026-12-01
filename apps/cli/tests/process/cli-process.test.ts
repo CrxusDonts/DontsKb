@@ -92,10 +92,11 @@ it('ships CLI help/version and leaves old config unclaimed', async () => {
   });
   expect((await run(['--version'])).stdout.trim()).toBe('0.4.1-java');
   const help = await run(['--help']);
-  expect(help.stdout).toContain('DontsKb CLI (独立 java-v1 配置与凭据)');
-  expect(help.stdout).toContain('原生v4');
-  expect(help.stdout).toContain('changes preview|commit');
-  expect(help.stdout).toContain('schema edits');
+  expect(help.stdout).toContain('DontsKb CLI');
+  for (const group of ['docs', 'changes', 'schema', 'captures']) expect(help.stdout).toContain(group);
+  const commitHelp = await run(['changes', 'commit', '--help']);
+  expect(commitHelp.stdout).toContain('dontskb changes commit --file <file>');
+  expect(commitHelp.stdout).not.toContain('dontskb docs read');
   const status = await run(['auth', 'status']);
   expect(JSON.parse(status.stdout).data.state).toBe('logged_out');
   expect(await readFile(join(dir, 'config.json'), 'utf8')).toContain('legacy.example');
@@ -291,4 +292,40 @@ it('SIGINT after a sent commit reports unknown and identical prepared retries re
     { plan, digest: preview.digest },
   ]);
   expect(await readFile(prepared, 'utf8')).toBe(original);
+});
+
+it('sends one atomic update and distinguishes unknown append from replayable create', async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const origin = await start(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(Buffer.from(chunk));
+    bodies.push(JSON.parse(Buffer.concat(chunks).toString()));
+    if (req.method === 'PATCH') return reply(res, { id: 'cap', revision: 3 });
+    req.socket.destroy();
+  });
+  await session(origin);
+  expect(
+    (await run(['captures', 'patch', 'cap', '--pinned', 'true', '--archived', 'false', '--base-revision', '2'])).code,
+  ).toBe(0);
+  expect(bodies[0]).toEqual({ pinned: true, archived: false, baseRevision: 2 });
+  const unknown = await run(['captures', 'entry', 'add', 'cap', '--body', '测试']);
+  expect(unknown.code).toBe(7);
+  expect(JSON.parse(unknown.stderr).error).toMatchObject({ outcome: 'unknown', retryable: false });
+  const create = await run(['captures', 'create', '--url', 'https://example.com']);
+  expect(create.code).toBe(7);
+  expect(JSON.parse(create.stderr).error).toMatchObject({
+    outcome: 'unknown',
+    retryable: true,
+    operationId: bodies[2]?.clientOperationId,
+  });
+  for (const args of [
+    ['captures', 'pin', 'cap'],
+    ['docs', 'set-tags', 'doc'],
+    ['docs', 'set-tags', 'doc', '--tag-id', 'tag', '--clear'],
+    ['captures', 'patch', 'cap', '--pinned', 'true', '--pinned', 'false'],
+    ['settings', 'patch'],
+    ['settings', 'patch', '--theme', 'random'],
+  ])
+    expect((await run(args)).code).toBe(2);
+  expect(bodies).toHaveLength(3);
 });

@@ -1,5 +1,7 @@
 # 通用个人 Agent：任务、业务审批与个人设置
 
+逐项设计取舍见[CLI 与 Agent 工具契约审计](designs/agent-tool-contract-audit.md)。
+
 [文档导航](README.md)
 
 当前实现位于`backend/agent`，采用 AgentScope Java **2.0.5**、Java 25、Spring MVC。用户已于2026-11-15允许升级官方正式版，未保留SDK补丁或响应改写层。已有文字问答、本人知识研究及文章审批的任务链路；真实模型兼容性仍需按具体构建单独验收，当前不再保留阶段门禁或开发预览开关。旧 Pi Provider 已删除，不双写、不自动回退。阶段3接入文章和收集业务结果；阶段4接入只读 MCP、逐项审批的受控服务写入、确认记忆及共享客户端，其他边界见下文。
@@ -119,7 +121,7 @@ Web `features/personal-agent` 只消费 Java 生成协议。完整页 `/agent?c=
 
 除设置页外，外壳支持 ⌘J 开关 340px Agent 面板；窄屏沿用外壳 Sheet。原生壳报告的底部安全区与键盘重叠高度用于对话容器底部避让，不把浏览器模拟当成真机验收。面板与完整页使用同一 `AgentConversation`，展开携带相同 `c`，文章页展开仍经过离开保护。输入法组合期间忽略快捷键与 Escape。选区工具条通过 `AskAgentContext` 打开面板，将选区保存为芯片并绑定原页面；不自动发送、不覆盖已有草稿，结果未知时等待原操作核实后再插入。发送时每行选区加 `> `，空一行后接用户输入，所在页面作为上下文；页面与收集卡片合计最多 5 个。
 
-统一助手消息经 `POST /conversations/{id}/messages` 受理，不再使用旧 `POST /conversations/{id}/tasks`、`POST /tasks/{id}/steer`、`POST /tasks/{id}/resume` 与 `task.kind` / `task.outcome`；前端不推断类型，也不显示类型菜单或“已判断为…”提示。`linkedTaskId = null` 的会话消息（如 `status_reply` 状态答复）直接与任务按时间交错呈现，不挂载任务进度条或横幅；工具 `open_reference` 支持按精确 `WorkRef`（文章、收集卡片、跨任务材料、带版本号的产物、提案或消息）读取引用内容。SSE `kind_resolved` 已退役，收到时要求重同步；`thinking_delta` 仅按事件顺序追加至该任务的活动记录，不覆盖回答或任务快照。处理记录中的“思考过程”可展开回放，默认保持收起；只展示实际收到的摘要事件，没有摘要则不展示摘要正文。
+统一助手消息经 `POST /conversations/{id}/messages` 受理，不再使用旧 `POST /conversations/{id}/tasks`、`POST /tasks/{id}/steer`、`POST /tasks/{id}/resume` 与 `task.kind` / `task.outcome`；前端不推断类型，也不显示类型菜单或“已判断为…”提示。`linkedTaskId = null` 的会话消息（如 `status_reply` 状态答复）直接与任务按时间交错呈现，不挂载任务进度条或横幅；`search_references` 返回当前会话匹配对象的句柄、标题及可用的版本和状态。`open_reference` 按工作集或搜索签发的句柄分页读取，收到 `hasMore` 时传回 `nextOffset`。SSE `kind_resolved` 已退役，收到时要求重同步；`thinking_delta` 仅按事件顺序追加至该任务的活动记录，不覆盖回答或任务快照。处理记录中的“思考过程”可展开回放，默认保持收起；只展示实际收到的摘要事件，没有摘要则不展示摘要正文。
 
 完整页与面板共用消息、四种内嵌提案卡片与任务横幅。文章修改提供最多 12 行的增删预览、基准版本、有效期和独立全文对比；新建页面复用文章差异卡片，显示“新建《标题》”，不显示基准版本，对比左侧为“（新页面）”；只有正式回执到达后才显示“已创建新页面”和指向回执 `targetId` 的“打开文章”，同时刷新文档与侧栏树。新建提案自身的 `targetId` 为创建操作号，不作为已有文章做草稿检查或加写入锁。服务操作展示连接与操作名、风险标签及全部参数，长值可展开；收集提案展示标题和正文前三行，并可展开完整正文后确认。当前公开提案接口不返回收集标签，服务风险由 `beforeMarkdown` 的风险行读取，完整参数来自 `afterMarkdown` 的 JSON；未知风险明确显示“风险未提供”，不从操作名称推断。
 

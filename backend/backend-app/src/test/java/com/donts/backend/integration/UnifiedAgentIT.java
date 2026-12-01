@@ -698,6 +698,7 @@ class UnifiedAgentIT extends BackendTestSupport {
       assertThat(names)
           .containsExactlyInAnyOrder(
               "open_reference",
+              "search_references",
               "search_knowledge",
               "read_document",
               "read_capture",

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.*;
 import com.donts.backend.agent.application.approval.port.ApprovalStore;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.execution.tool.OpenReferenceToolHandler;
+import com.donts.backend.agent.application.execution.tool.SearchReferencesToolHandler;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
 import com.donts.backend.agent.application.sandbox.*;
 import com.donts.backend.agent.application.sandbox.dto.ExecutionInputs;
@@ -56,12 +57,15 @@ class SandboxEngineAdmissionTest {
       SandboxExecution sandbox,
       CandidateToolFixtures candidateTools,
       com.donts.backend.agent.infrastructure.engine.contentedit.ArtifactTools artifactTools) {
-    var openRef =
-        new OpenReferenceToolHandler(
-            mock(com.donts.backend.agent.application.conversation.OpenReference.class));
+    var references = mock(com.donts.backend.agent.application.conversation.OpenReference.class);
     var approvals = mock(ApprovalStore.class);
     var dispatcher =
-        candidateTools.dispatcher(fixture.budgets, fixture.history, approvals, openRef);
+        candidateTools.dispatcher(
+            fixture.budgets,
+            fixture.history,
+            approvals,
+            new OpenReferenceToolHandler(references),
+            new SearchReferencesToolHandler(references));
     var bridge = new AgentScopeToolBridge(dispatcher, Schedulers.immediate());
     return new AgentScopeEngine(
         memory,

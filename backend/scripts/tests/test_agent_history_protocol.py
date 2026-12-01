@@ -28,6 +28,14 @@ class HistoryProtocolTest(unittest.TestCase):
                     {'handle': 'p2', 'ref': {'refType': 'proposal', 'proposalId': 'proposal-1', 'proposalKind': 'document_edit', 'targetId': 'doc-1'}, 'title': '删除第三段', 'status': 'rejected', 'goalRevision': 1}],
             }, ensure_ascii=False)},
             {'role': 'user', 'content': 'WORKSET_FOLLOWUP 精简刚才那篇'}]}
+        def record(call, data):
+            payload['messages'].append({'role': 'tool', 'tool_call_id': call, 'content': json.dumps({'data': data})})
+        self.assertEqual(history.model(handler, payload)[1]['tool'][1], 'search_references')
+        record('follow-find', [{'handle': 'd1', 'refType': 'document', 'title': '工作集真实文章', 'versionLabel': 'r7'}])
+        self.assertEqual(history.model(handler, payload)[1]['tool'][2], {'handle': 'd1', 'limit': 2})
+        record('follow-open', {'content': '第一', 'offset': 0, 'hasMore': True, 'nextOffset': 2})
+        self.assertEqual(history.model(handler, payload)[1]['tool'][2], {'handle': 'd1', 'offset': 2})
+        record('follow-next', {'content': '段、第三段', 'offset': 2, 'hasMore': False})
         _, arguments = history.model(handler, payload)
         self.assertEqual(arguments['tool'][1:], ('read_document_blocks', {'documentId': 'doc-1', 'view': 'native'}))
         payload['messages'].append({'role': 'tool', 'tool_call_id': 'workset-follow-read',

@@ -10,7 +10,11 @@ import com.donts.backend.agent.application.capability.TaskToolCatalog;
 import com.donts.backend.agent.application.content.DocumentCandidates;
 import com.donts.backend.agent.application.execution.dto.EngineRunResult;
 import com.donts.backend.agent.application.execution.port.ExecutionHistoryStore;
+import com.donts.backend.agent.application.execution.tool.OpenReferenceToolHandler;
+import com.donts.backend.agent.application.execution.tool.SearchReferencesToolHandler;
 import com.donts.backend.agent.application.material.KnowledgeMaterials;
+import com.donts.backend.agent.application.material.dto.MaterialPage;
+import com.donts.backend.agent.application.material.dto.MaterialView;
 import com.donts.backend.agent.application.material.port.TaskMaterialStore;
 import com.donts.backend.agent.application.mcp.port.McpConnectionStore;
 import com.donts.backend.agent.application.memory.port.PersonalMemoryStore;
@@ -45,6 +49,7 @@ import io.agentscope.core.middleware.ActingInput;
 import io.agentscope.core.model.*;
 import io.agentscope.core.state.InMemoryAgentStateStore;
 import io.agentscope.core.tool.SchemaOnlyTool;
+import io.agentscope.core.tool.ToolCallParam;
 import io.agentscope.core.tool.Toolkit;
 import java.time.Duration;
 import java.util.*;
@@ -58,6 +63,7 @@ class UnifiedHarnessTest {
   static final Set<String> EXPECTED =
       Set.of(
           "open_reference",
+          "search_references",
           "search_knowledge",
           "read_document",
           "read_document_blocks",
@@ -265,11 +271,15 @@ class UnifiedHarnessTest {
                     .remaining(new ExecutionBudgetRemaining(600000, 128))
                     .dispatchAllowed(true)
                     .build());
-    var openRef =
-        new com.donts.backend.agent.application.execution.tool.OpenReferenceToolHandler(
-            mock(com.donts.backend.agent.application.conversation.OpenReference.class));
+    var references = mock(com.donts.backend.agent.application.conversation.OpenReference.class);
     var approvals = mock(ApprovalStore.class);
-    var dispatcher = candidates.dispatcher(budgets, history, approvals, openRef);
+    var dispatcher =
+        candidates.dispatcher(
+            budgets,
+            history,
+            approvals,
+            new OpenReferenceToolHandler(references),
+            new SearchReferencesToolHandler(references));
     var bridge = new AgentScopeToolBridge(dispatcher, Schedulers.immediate());
     return new AgentScopeEngine(
         memory,
@@ -308,9 +318,10 @@ class UnifiedHarnessTest {
 
   Toolkit toolkit() {
     Toolkit kit = knowledge.toolkit(lease);
-    kit.registerTool(
-        new SchemaOnlyTool(
-            "open_reference", "fixture", Map.of("type", "object", "properties", Map.of())));
+    for (String name : List.of("open_reference", "search_references")) {
+      kit.registerTool(
+          new SchemaOnlyTool(name, "fixture", Map.of("type", "object", "properties", Map.of())));
+    }
     for (Toolkit source :
         List.of(
             currentCandidateTools().toolkit(lease, () -> true),
@@ -690,6 +701,25 @@ class UnifiedHarnessTest {
       }
     }
     verifyNoInteractions(approvals);
+  }
+
+  @Test
+  void captureReadUsesTheFirstPageByDefaultAndRejectsInvalidOffsetsBeforeReading() {
+    String captureId = UUID.randomUUID().toString();
+    String key = MaterialView.CAPTURE_PREFIX + captureId;
+    when(materials.read(lease, key, 0)).thenReturn(new MaterialPage(null, 0, "正文", null));
+    var tool = capture.toolkit(lease).getTool("read_capture");
+    Map<String, Object> first = Map.of("captureId", captureId);
+    var call = ToolUseBlock.builder().id("first-page").name("read_capture").input(first).build();
+    var param = ToolCallParam.builder().toolUseBlock(call).input(first).build();
+    assertThat(tool.callAsync(param).block().getOutput().toString()).contains("正文");
+    var invalid =
+        ToolCallParam.builder(param).input(Map.of("captureId", captureId, "offset", -1)).build();
+    var error = tool.callAsync(invalid).block();
+    assertThat(error.getState()).isEqualTo(ToolResultState.ERROR);
+    assertThat(error.getOutput().toString()).contains("offset");
+    verify(materials).read(lease, key, 0);
+    verifyNoMoreInteractions(materials);
   }
 
   @Test
