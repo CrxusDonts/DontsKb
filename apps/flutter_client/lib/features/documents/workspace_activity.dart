@@ -48,7 +48,7 @@ class _WorkspaceActivityState extends State<WorkspaceActivity>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     if (widget.authorized()) {
-      _loading = _load();
+      _startLoad();
       _scheduleMidnight();
     }
   }
@@ -74,7 +74,7 @@ class _WorkspaceActivityState extends State<WorkspaceActivity>
     final today = DateUtils.dateOnly(DateTime.now());
     setState(() {
       if (_loadedOn != today) _resetWindow();
-      _loading = _load();
+      _startLoad();
     });
     _scheduleMidnight();
   }
@@ -83,6 +83,14 @@ class _WorkspaceActivityState extends State<WorkspaceActivity>
     _skippedDays = 0;
     _selected = null;
     _showDay = false;
+  }
+
+  void _startLoad() {
+    final loading = _load();
+    // Two refreshes can replace a future before FutureBuilder subscribes.
+    // The current future still delivers its result or error to the widget.
+    loading.ignore();
+    _loading = loading;
   }
 
   Future<_ActivityResult> _load() async {
@@ -119,7 +127,7 @@ class _WorkspaceActivityState extends State<WorkspaceActivity>
     setState(() {
       _range = range;
       _resetWindow();
-      _loading = _load();
+      _startLoad();
     });
   }
 

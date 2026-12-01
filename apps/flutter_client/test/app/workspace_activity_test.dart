@@ -190,6 +190,26 @@ void main() {
     expect(find.text('12 月 3 日 · 编辑 2 篇 · 收集 3 条 · 会话 1 个'), findsOneWidget);
   });
 
+  testWidgets('two refreshes before the next frame keep the latest activity', (
+    tester,
+  ) async {
+    final fake = _ActivityApi();
+    await tester.pumpWidget(_home(fake));
+    await tester.pumpAndSettle();
+    final zone = Completer<String>();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_zoneChannel, (_) => zone.future);
+    fake.responses['30d'] = Future.value(_summary(editedPages: 87));
+    for (var i = 0; i < 2; i++) {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    }
+    zone.complete('Asia/Shanghai');
+    await tester.pumpAndSettle();
+    expect(find.text('87'), findsOneWidget);
+    expect(fake.ranges, ['30d', '30d']);
+  });
+
   testWidgets('an open home refreshes at local midnight', (tester) async {
     final fake = _ActivityApi();
     await tester.pumpWidget(_home(fake));

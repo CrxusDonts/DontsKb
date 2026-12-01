@@ -38,7 +38,14 @@ class _ActivityDayState extends State<WorkspaceActivityDayDetails> {
   @override
   void initState() {
     super.initState();
-    _loading = _load();
+    _startLoad();
+  }
+
+  void _startLoad() {
+    final loading = _load();
+    // A second page change can cancel this request before the next frame.
+    loading.ignore();
+    _loading = loading;
   }
 
   Future<WorkspaceActivityPage> _load() async {
@@ -63,7 +70,7 @@ class _ActivityDayState extends State<WorkspaceActivityDayDetails> {
   void _goTo(int page) {
     setState(() {
       _page = page;
-      _loading = _load();
+      _startLoad();
     });
   }
 
