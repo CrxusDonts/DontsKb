@@ -1,9 +1,10 @@
-import { createEditorExtensions, type HtmlEmbedAttributes } from '@dontskb/editor';
+import { createEditorExtensions, type EditorDocument, type HtmlEmbedAttributes } from '@dontskb/editor';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Editor, EditorContent } from '@tiptap/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AssetContentProvider, createAssetContent } from '../../../../src/features/assets/asset-content';
+import { nativeContent, toDocumentSnapshot } from '../../../../src/features/documents/document-contract';
 import { createHtmlNodeViewExtension } from '../../../../src/features/html/html-node-view';
 import { HtmlPreviewPolicyProvider } from '../../../../src/features/html/html-preview-policy';
 import { HtmlServicesProvider } from '../../../../src/features/html/html-services';
@@ -77,14 +78,18 @@ const services = {
   assetApi: { upload: vi.fn() },
   onPending: vi.fn(),
 };
-function mount(editable = true, manualPreview = false) {
+function mount(
+  editable = true,
+  manualPreview = false,
+  content: EditorDocument = { type: 'doc', content: [{ type: 'htmlEmbed', attrs: original }] },
+) {
   editor = new Editor({
     extensions: [
       ...createEditorExtensions().filter(extension => extension.name !== 'htmlEmbed'),
       createHtmlNodeViewExtension(),
     ],
     editable,
-    content: { type: 'doc', content: [{ type: 'htmlEmbed', attrs: original }] },
+    content,
   });
   return render(
     <AssetContentProvider value={assets}>
@@ -113,6 +118,22 @@ afterEach(() => {
 });
 
 describe('HTML node view', () => {
+  it('loads a document whose HTML block has no caption', async () => {
+    const { caption: _caption, ...withoutCaption } = original;
+    const { content } = toDocumentSnapshot({
+      id: 'document',
+      ownerId: 'workspace',
+      title: '旧图',
+      revision: 1,
+      createdAt: '2025-01-01T00:00:00Z',
+      updatedAt: '2025-01-01T00:00:00Z',
+      content: nativeContent({ type: 'doc', content: [{ type: 'htmlEmbed', attrs: withoutCaption }] }),
+    });
+    mount(true, false, content);
+    await screen.findByTitle('HTML 预览夹具');
+    expect(editor?.getJSON().content?.[0]?.attrs?.caption).toBeNull();
+  });
+
   it('reads private bytes, releases temporary URL, switches source and pauses runtime', async () => {
     mount();
     expect(await screen.findByTitle('HTML 预览夹具')).toHaveAttribute('data-source', '<h1>原始 HTML</h1>');

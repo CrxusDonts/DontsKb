@@ -90,11 +90,15 @@ class AssetService {
   Future<Uint8List> read(String assetId) =>
       readWithLimit(assetId, maxDownloadBytes);
 
-  Future<Uint8List> readWithLimit(String assetId, int maxBytes) =>
-      api.getBytesBounded(
-        '/api/v1/assets/${Uri.encodeComponent(assetId)}/content',
-        maxBytes.clamp(0, maxDownloadBytes),
-      );
+  Future<Uint8List> readWithLimit(
+    String assetId,
+    int maxBytes, {
+    CancelToken? cancelToken,
+  }) => api.getBytesBounded(
+    '/api/v1/assets/${Uri.encodeComponent(assetId)}/content',
+    maxBytes.clamp(0, maxDownloadBytes),
+    cancelToken: cancelToken,
+  );
 
   static bool _safeUploadUri(Uri uri) =>
       uri.userInfo.isEmpty &&

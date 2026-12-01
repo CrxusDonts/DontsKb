@@ -615,7 +615,7 @@ class BlogPreviewHost(messenger: BinaryMessenger) : PlatformViewFactory(Standard
         }
 
         val policy = """
-            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src dontskb-blog-media: blob:; form-action 'none'; base-uri 'none'">
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src dontskb-blog-media: blob:; frame-src dontskb-blog-artwork:; form-action 'none'; base-uri 'none'">
             <meta name="referrer" content="no-referrer">
         """.trimIndent()
         val assembled = buildString {
@@ -634,6 +634,7 @@ class BlogPreviewHost(messenger: BinaryMessenger) : PlatformViewFactory(Standard
             content = content,
             html = html,
             media = media,
+            artworks = (payload["artworks"] as? Map<*, *>).orEmpty(),
             mainHandler = mainHandler,
             events = events,
         )
@@ -648,6 +649,7 @@ private class BlogPreviewPlatformView(
     content: Map<*, *>,
     private val html: String,
     private val media: Map<String, Pair<ByteArray, String>>,
+    private val artworks: Map<*, *>,
     private val mainHandler: Handler,
     private val events: MethodChannel,
 ) : PlatformView {
@@ -663,6 +665,9 @@ private class BlogPreviewPlatformView(
         private const val ENTRY_URL = "${EDITOR_ASSET_ORIGIN}/blog-preview/index.html"
         private const val RENDERER_URL = "${EDITOR_ASSET_ORIGIN}/blog-preview/preview.js"
         private const val BRIDGE_NAME = "dontskbBlogBridge"
+        private const val ARTWORK_CSP = "sandbox allow-scripts; default-src 'none'; " +
+            "script-src 'unsafe-inline' data:; style-src 'unsafe-inline' data:; img-src data: blob:; " +
+            "font-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'"
     }
 
     init {
@@ -738,13 +743,24 @@ private class BlogPreviewPlatformView(
             override fun shouldInterceptRequest(
                 view: WebView,
                 request: WebResourceRequest,
-            ): WebResourceResponse {
+            ): WebResourceResponse? {
                 val url = request.url
+                // Let WebView decode embedded bytes after the document's own CSP check.
+                if (!request.isForMainFrame && url.scheme == "data") return null
                 if (url.toString() == ENTRY_URL && request.isForMainFrame) {
                     return WebResourceResponse("text/html", "utf-8", ByteArrayInputStream(documentHtml))
                 }
                 if (url.toString() == RENDERER_URL && !request.isForMainFrame) {
                     return WebResourceResponse("application/javascript", "utf-8", ByteArrayInputStream(rendererJs))
+                }
+                if (!request.isForMainFrame && url.scheme == "dontskb-blog-artwork") {
+                    val source = artworks[url.toString()] as? String ?: return forbiddenWebResourceResponse()
+                    return WebResourceResponse(
+                        "text/html", "utf-8", 200, "OK",
+                        mapOf("Content-Security-Policy" to ARTWORK_CSP, "Referrer-Policy" to "no-referrer",
+                            "Cache-Control" to "no-store"),
+                        ByteArrayInputStream(source.toByteArray(Charsets.UTF_8)),
+                    )
                 }
                 if (url.scheme == "dontskb-blog-media" && url.host == "preview" &&
                     url.query == null && url.fragment == null
@@ -772,7 +788,10 @@ private class BlogPreviewPlatformView(
             override fun shouldOverrideUrlLoading(
                 view: WebView,
                 request: WebResourceRequest,
-            ): Boolean = !(request.isForMainFrame && request.url?.toString() == ENTRY_URL && view.url == null)
+            ): Boolean {
+                if (request.isForMainFrame) return request.url.toString() != ENTRY_URL || view.url != null
+                return request.url.scheme != "dontskb-blog-artwork" || request.url.toString() !in artworks
+            }
 
             override fun onPageFinished(view: WebView, url: String?) {
                 if (disposed || failed || rendered || url != ENTRY_URL) return

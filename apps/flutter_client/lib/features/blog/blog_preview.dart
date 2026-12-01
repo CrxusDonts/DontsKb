@@ -2,6 +2,10 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:html/dom.dart' as dom;
+import 'package:html/parser.dart' show parseFragment;
+import 'package:uuid/uuid.dart';
+
 import '../../data/api_client.dart';
 import 'blog_api.dart';
 
@@ -26,15 +30,18 @@ class PreparedBlogPreview {
     required this.html,
     required this.content,
     required this.media,
+    this.artworks = const {},
   });
   final String html;
   final Map<String, Object> content;
   final List<BlogPreviewMedia> media;
+  final Map<String, String> artworks;
 
   Map<String, Object> toMessage() => {
     'html': html,
     'content': content,
     'media': media.map((item) => item.toMessage()).toList(),
+    'artworks': artworks,
   };
 
   PreparedBlogPreview withPublicContext({
@@ -61,6 +68,7 @@ class PreparedBlogPreview {
         ],
     },
     media: media,
+    artworks: artworks,
   );
 }
 
@@ -156,11 +164,40 @@ Future<PreparedBlogPreview> prepareBlogPreview(
     if (role == 'cover') cover = key.toLowerCase();
     if (role == 'avatar') avatar = key.toLowerCase();
   }
-  var body = html;
+  final fragment = parseFragment(html);
+  final artworks = <String, String>{};
+  for (final frame in fragment.querySelectorAll('iframe')) {
+    final attrs = frame.attributes;
+    final source = attrs['srcdoc'];
+    if (frame.parent?.localName != 'figure' ||
+        attrs['sandbox'] != 'allow-scripts' ||
+        attrs['referrerpolicy'] != 'no-referrer' ||
+        attrs.containsKey('src') ||
+        source == null) {
+      throw const FormatException('预览作品的隔离配置无效');
+    }
+    // srcdoc inherits the shell CSP. Serve only this preview's works from a
+    // local child origin, keeping the shell's script policy intact.
+    final url = 'dontskb-blog-artwork://preview/${const Uuid().v4()}';
+    artworks[url] = source;
+    frame.replaceWith(
+      dom.Element.tag('iframe')
+        ..attributes.addAll({
+          'sandbox': 'allow-scripts',
+          'referrerpolicy': 'no-referrer',
+          'title': attrs['title'] ?? 'HTML 作品',
+          'height': ?attrs['height'],
+          'width': '100%',
+          'style': ?attrs['style'],
+          'src': url,
+        }),
+    );
+  }
+  var body = artworks.isEmpty ? html : fragment.outerHtml;
   final references = RegExp(
     r'/api/v1/publishing/previews/([a-fA-F0-9-]+)/media/([a-fA-F0-9-]+)',
   );
-  for (final match in references.allMatches(html)) {
+  for (final match in references.allMatches(body)) {
     final key = match.group(2)!.toLowerCase();
     if (match.group(1)!.toLowerCase() != id.toLowerCase() ||
         !allowedReferences.contains(key)) {
@@ -264,5 +301,10 @@ Future<PreparedBlogPreview> prepareBlogPreview(
   } else {
     throw const FormatException('预览类型无效');
   }
-  return PreparedBlogPreview(html: body, content: content, media: resources);
+  return PreparedBlogPreview(
+    html: body,
+    content: content,
+    media: resources,
+    artworks: artworks,
+  );
 }

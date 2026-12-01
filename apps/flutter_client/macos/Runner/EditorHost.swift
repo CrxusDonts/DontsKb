@@ -242,8 +242,18 @@ private final class EditorMessageReceiver: NSObject, WKScriptMessageHandler, WKN
     decidePolicyFor navigationAction: WKNavigationAction,
     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
   ) {
-    let allowed = navigationAction.targetFrame?.isMainFrame == true
-      && isTrusted(navigationAction.request.url)
+    guard let frame = navigationAction.targetFrame, let url = navigationAction.request.url else {
+      decisionHandler(.cancel)
+      return
+    }
+    if frame.isMainFrame {
+      decisionHandler(isTrusted(url) ? .allow : .cancel)
+      return
+    }
+    let host = trustedEntry.deletingLastPathComponent().appendingPathComponent("html-runtime-host.html")
+    let allowedHost = navigationAction.sourceFrame.isMainFrame && url.isFileURL &&
+      url.resolvingSymlinksInPath().standardizedFileURL.path == host.path
+    let allowed = allowedHost || url.absoluteString == "about:srcdoc" || url.absoluteString == "about:blank"
     decisionHandler(allowed ? .allow : .cancel)
   }
 }
@@ -690,11 +700,14 @@ final class BlogPreviewHost: NSObject, FlutterPlatformViewFactory {
       BlogPreviewClipboard(), contentWorld: world, name: "copyBlogPreviewCode"
     )
     let state = BlogPreviewLoadState(viewId: viewId, events: events)
-    config.setURLSchemeHandler(BlogPreviewSchemeHandler(media: media, state: state), forURLScheme: "dontskb-blog-media")
-    let view = BlogPreviewWebView(configuration: config, state: state, world: world,
+    let artworks = payload["artworks"] as? [String: String] ?? [:]
+    let resources = BlogPreviewSchemeHandler(media: media, artworks: artworks, state: state)
+    config.setURLSchemeHandler(resources, forURLScheme: "dontskb-blog-media")
+    config.setURLSchemeHandler(resources, forURLScheme: "dontskb-blog-artwork")
+    let view = BlogPreviewWebView(configuration: config, state: state, world: world, artworkURLs: Set(artworks.keys),
       input: ["content": content, "html": html])
     let policy = """
-      <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src dontskb-blog-media: blob:; form-action 'none'; base-uri 'none'">
+      <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src dontskb-blog-media: blob:; frame-src dontskb-blog-artwork:; form-action 'none'; base-uri 'none'">
       <meta name="referrer" content="no-referrer">
       """
     var document = shell
@@ -736,10 +749,28 @@ private final class BlogPreviewLoadState {
 private final class BlogPreviewSchemeHandler: NSObject, WKURLSchemeHandler {
   struct Resource { let data: Data; let mime: String }
   private let media: [String: Resource]
+  private let artworks: [String: String]
   private let state: BlogPreviewLoadState
-  init(media: [String: Resource], state: BlogPreviewLoadState) { self.media = media; self.state = state }
+  init(media: [String: Resource], artworks: [String: String], state: BlogPreviewLoadState) {
+    self.media = media
+    self.artworks = artworks
+    self.state = state
+  }
 
   func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
+    if let url = urlSchemeTask.request.url, url.scheme == "dontskb-blog-artwork", let source = artworks[url.absoluteString] {
+      let policy = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline' data:; "
+        + "img-src data: blob:; font-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'"
+      if let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: [
+        "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": policy,
+        "Referrer-Policy": "no-referrer", "Cache-Control": "no-store",
+      ]) {
+        urlSchemeTask.didReceive(response)
+        urlSchemeTask.didReceive(Data(source.utf8))
+        urlSchemeTask.didFinish()
+        return
+      }
+    }
     guard let url = urlSchemeTask.request.url, url.scheme == "dontskb-blog-media",
       url.host == "preview", url.query == nil, url.fragment == nil,
       let uuid = UUID(uuidString: String(url.path.dropFirst())),
@@ -761,16 +792,24 @@ private final class BlogPreviewWebView: WKWebView, WKNavigationDelegate {
   private let state: BlogPreviewLoadState
   private let world: WKContentWorld
   private var input: [String: Any]?
+  private let artworkURLs: Set<String>
   init(configuration: WKWebViewConfiguration, state: BlogPreviewLoadState,
-       world: WKContentWorld, input: [String: Any]) {
+       world: WKContentWorld, artworkURLs: Set<String>, input: [String: Any]) {
     self.state = state
     self.world = world
     self.input = input
+    self.artworkURLs = artworkURLs
     super.init(frame: .zero, configuration: configuration)
     navigationDelegate = self
   }
   @available(*, unavailable) required init?(coder: NSCoder) { return nil }
   func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+    if let url = navigationAction.request.url, url.scheme == "dontskb-blog-artwork",
+      navigationAction.targetFrame?.isMainFrame == false, navigationAction.sourceFrame.isMainFrame,
+      navigationAction.navigationType == .other, artworkURLs.contains(url.absoluteString) {
+      decisionHandler(.allow)
+      return
+    }
     guard let url = navigationAction.request.url, navigationAction.targetFrame?.isMainFrame == true,
       input != nil, url.absoluteString == "about:blank", navigationAction.navigationType == .other
     else { decisionHandler(.cancel); return }

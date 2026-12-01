@@ -544,7 +544,11 @@ class OutputActionApi extends QuickApi {
   }
 
   @override
-  Future<Uint8List> getBytesBounded(String path, int maxBytes) async {
+  Future<Uint8List> getBytesBounded(
+    String path,
+    int maxBytes, {
+    CancelToken? cancelToken,
+  }) async {
     assetReads.add(path);
     final content = path.endsWith('/source-asset/content')
         ? sourceText

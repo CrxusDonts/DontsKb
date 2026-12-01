@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart' show CancelToken;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dontskb_client/data/api_client.dart';
 import 'package:dontskb_client/features/blog/blog_api.dart';
@@ -14,7 +16,11 @@ class PreviewApi extends ApiClient {
   final Uint8List bytes;
   int calls = 0;
   @override
-  Future<Uint8List> getBytesBounded(String path, int maxBytes) async {
+  Future<Uint8List> getBytesBounded(
+    String path,
+    int maxBytes, {
+    CancelToken? cancelToken,
+  }) async {
     calls++;
     expect(path, '/api/v1/publishing/previews/$previewId/media/$imageId');
     expect(maxBytes, 8);
@@ -189,6 +195,60 @@ void main() {
       throwsFormatException,
     );
   });
+  test(
+    'embedded works get private per-preview URLs and retain their source',
+    () async {
+      final api = PreviewApi(Uint8List(0));
+      const source =
+          '<!doctype html><style>svg{color:blue}</style>'
+          '<svg><text>图</text></svg><script>const path = '
+          '"/api/v1/publishing/previews/$previewId/media/$imageId";</script>';
+      final response = {
+        'html':
+            '<figure><iframe sandbox="allow-scripts" height="375" width="100%" style="flex:1 1 0;min-height:0" '
+            'title="图表" referrerpolicy="no-referrer" '
+            'srcdoc="${htmlEscape.convert(source)}"></iframe></figure>',
+        'preview': {
+          'id': previewId,
+          'kind': 'post',
+          'metadata': {'title': '图表'},
+          'resources': [],
+        },
+      };
+      final preview = await prepareBlogPreview(api, response);
+      final works = preview.toMessage()['artworks'] as Map;
+      final url = works.keys.single as String;
+      expect(url, startsWith('dontskb-blog-artwork://preview/'));
+      expect(works[url], source);
+      expect(preview.html, contains('src="$url"'));
+      expect(preview.html, contains('height="375"'));
+      expect(preview.html, contains('style="flex:1 1 0;min-height:0"'));
+      expect(preview.html, contains('sandbox="allow-scripts"'));
+      expect(preview.html, isNot(contains('srcdoc=')));
+      expect(preview.withPublicContext().toMessage()['artworks'], works);
+      final next = await prepareBlogPreview(api, response);
+      expect((next.toMessage()['artworks'] as Map).containsKey(url), isFalse);
+      expect(api.calls, 0);
+    },
+  );
+  test(
+    'frames outside the publishing contract cannot enter the native preview',
+    () async {
+      final api = PreviewApi(Uint8List(0));
+      for (final frame in [
+        '<iframe sandbox="allow-scripts" referrerpolicy="no-referrer" srcdoc="text" src="https://example.test"></iframe>',
+        '<iframe sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" srcdoc="text"></iframe>',
+      ]) {
+        await expectLater(
+          prepareBlogPreview(
+            api,
+            preview(html: '<figure>$frame</figure>', role: 'download'),
+          ),
+          throwsFormatException,
+        );
+      }
+    },
+  );
   test('HTML cannot refer to a preview asset not in the snapshot', () async {
     final api = PreviewApi(
       Uint8List.fromList([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),

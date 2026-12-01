@@ -47,7 +47,7 @@
 
 ## HTML 内容（版本 8）
 
-`htmlEmbed` 是原子块，包含 `blockId`、`assetId`、`filename`、`mimeType: "text/html"`、`size`、`title`、`caption`、`height` 和 `externalResources`。HTML 为有效非空 UTF-8，最大 5 MiB；标题 1–200 字、说明最多 2000 字、高度 280–960（默认 420），默认加载声明的外部资源。资产原字节不可变，编辑替换会产生新的引用；仅标题、说明、高度与资源开关修改不改变原文件。
+`htmlEmbed` 是原子块，包含 `blockId`、`assetId`、`filename`、`mimeType: "text/html"`、`size`、`title`、`caption`、`height` 和 `externalResources`。HTML 为有效非空 UTF-8，最大 5 MiB；标题 1–200 字、说明最多 2000 字（省略或 null 表示没有说明）、高度 280–960（默认 420），默认加载声明的外部资源。资产原字节不可变，编辑替换会产生新的引用；仅标题、说明、高度与资源开关修改不改变原文件。
 
 资源投影引用 `assetId`，服务器事务校验资产 active、工作区归属及 filename/MIME/size 一致性；历史和成功回执继续保护旧资产。全文/搜索只索引标题、说明、文件名，不执行或索引 HTML 脚本。
 
@@ -64,7 +64,7 @@ Markdown 以 `dontskb-html` fenced JSON 指令交换，字段为 `source`（资�
 
 Mermaid 在固定高度块中按可用内容区的宽高等比缩放，完整显示图表；调整外框尺寸会同步调整图表，编辑与浏览视图一致。自动高度仍采用有界预览，放大查看可单独切换缩放比例。
 
-HTML 原有 `height` 仍表示自动布局中的预览高度（280–960，默认 420）；固定外框不改写该值。资源替换只更新资源元数据，保留宽度、对齐和 `blockHeight`。HTML 的 `dontskb-html` 指令往返可选 `blockHeight`；普通代码/Mermaid、图片与 Draw.io 交换表示保留源码或资源引用，并对无法保留的固定高度返回 `LOSSY_FORMAT` 告警。公开博客保留图片、Draw.io 和代码/Mermaid 的外框尺寸；图片完整适配，源码在内容区滚动，HTML 仍不能直接公开。
+HTML 原有 `height` 仍表示自动布局中的预览高度（280–960，默认 420）；固定外框不改写该值。资源替换只更新资源元数据，保留宽度、对齐和 `blockHeight`。HTML 的 `dontskb-html` 指令往返可选 `blockHeight`；普通代码/Mermaid、图片与 Draw.io 交换表示保留源码或资源引用，并对无法保留的固定高度返回 `LOSSY_FORMAT` 告警。公开博客保留图片、Draw.io 和代码/Mermaid 的外框尺寸；图片完整适配，源码在内容区滚动，HTML 作品随快照嵌在原块位置，保留标题、说明和尺寸。作品在隔离框架中运行。公开快照支持内嵌资源，原文件下载需由作者单独选择。
 
 ## 页面链接投影
 

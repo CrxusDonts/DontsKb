@@ -11,6 +11,8 @@ import {
 } from '@dontskb/editor';
 import { MAX_HTML_SIZE_BYTES } from '@dontskb/editor/browser/html-input';
 
+import { InlineHtmlPreviews } from './inline-html-preview';
+
 type Emit = (type: string, fields?: Record<string, unknown>) => void;
 type Pending =
   | { mode: 'insert'; requestId: number; target: EditorInsertionTarget }
@@ -21,10 +23,14 @@ export class HtmlEmbedBridge {
   private pending: Pending | undefined;
   private completed: number | undefined;
 
+  readonly inline: InlineHtmlPreviews;
+
   constructor(
     private readonly emit: Emit,
     private readonly isComposing: () => boolean,
-  ) {}
+  ) {
+    this.inline = new InlineHtmlPreviews(emit);
+  }
 
   reset() {
     this.pending = undefined;
@@ -162,7 +168,7 @@ export class HtmlEmbedBridge {
             actions.append(element);
             return element;
           };
-          const preview = button('运行预览', () =>
+          const preview = button('放大预览', () =>
             bridge.emit('previewHtml', {
               assetId: node.attrs.assetId,
               title: node.attrs.title,
@@ -186,7 +192,14 @@ export class HtmlEmbedBridge {
             bridge.emit('assetDownload', { assetId: node.attrs.assetId, filename: node.attrs.filename }),
           );
           header.append(label, actions);
-          dom.append(header, detail);
+          const viewport = document.createElement('div');
+          viewport.className = 'html-card-viewport';
+          dom.append(header, viewport, detail);
+          const inline = bridge.inline.attach(viewport, () => ({
+            assetId: node.attrs.assetId,
+            title: node.attrs.title,
+            externalResources: node.attrs.externalResources,
+          }));
 
           function refresh() {
             const { blockId, title, filename, caption, widthPercent, alignment, assetId, externalResources } =
@@ -201,6 +214,8 @@ export class HtmlEmbedBridge {
               .join(' · ');
             preview.disabled = !assetId;
             edit.hidden = !editor.isEditable;
+            viewport.style.height = `${node.attrs.blockHeight ?? node.attrs.height}px`;
+            inline.refresh();
           }
           refresh();
           editor.on('update', refresh);
@@ -216,6 +231,7 @@ export class HtmlEmbedBridge {
             ignoreMutation: () => true,
             destroy: () => {
               editor.off('update', refresh);
+              inline.destroy();
             },
           };
         };

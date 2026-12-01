@@ -2,7 +2,7 @@ import { Node } from '@tiptap/core';
 import { z } from 'zod';
 import { blockHeightSchema } from './image-presentation';
 
-/** 持久化内容必须包含完整属性；默认值只用于创建新节点。 */
+/** 旧文档可以省略说明，编辑器统一读取为 null。 */
 export const htmlEmbedAttributesSchema = z
   .object({
     blockHeight: blockHeightSchema,
@@ -20,7 +20,7 @@ export const htmlEmbedAttributesSchema = z
       .min(1)
       .max(200)
       .refine(value => value.trim().length > 0, 'title must not be blank'),
-    caption: z.string().max(2000).nullable(),
+    caption: z.string().max(2000).nullable().default(null),
     height: z.number().int().min(280).max(960),
     externalResources: z.boolean(),
     widthPercent: z.number().int().min(20).max(100).optional(),

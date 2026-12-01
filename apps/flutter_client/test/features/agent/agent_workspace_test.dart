@@ -94,7 +94,11 @@ class WorkspaceApi extends ApiClient {
   }
 
   @override
-  Future<Uint8List> getBytesBounded(String path, int maxBytes) async {
+  Future<Uint8List> getBytesBounded(
+    String path,
+    int maxBytes, {
+    CancelToken? cancelToken,
+  }) async {
     requested.add(path);
     return Uint8List.fromList(utf8.encode(content));
   }
@@ -182,7 +186,11 @@ class LargeWorkspaceApi extends ApiClient {
   String? path;
   int? limit;
   @override
-  Future<Uint8List> getBytesBounded(String path, int maxBytes) async {
+  Future<Uint8List> getBytesBounded(
+    String path,
+    int maxBytes, {
+    CancelToken? cancelToken,
+  }) async {
     this.path = path;
     limit = maxBytes;
     return bytes;

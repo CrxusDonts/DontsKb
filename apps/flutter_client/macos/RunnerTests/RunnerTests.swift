@@ -1,5 +1,6 @@
 import Cocoa
 import FlutterMacOS
+import WebKit
 import XCTest
 @testable import DontsKb_Flutter
 
@@ -61,6 +62,57 @@ final class RunnerTests: XCTestCase {
     for input in ["https://example.test/photo.jpg", "file://remote/tmp/image.png", "../relative.png", "/tmp/\0abc"] {
       XCTAssertThrowsError(try CoverImageInput.fileURL(for: input))
     }
+  }
+
+  @MainActor
+  func testBlogArtworkRunsInsideAnOfflineSandbox() async throws {
+    let controller = try XCTUnwrap(NSApp.windows.compactMap { $0.contentViewController as? FlutterViewController }.first)
+    let host = BlogPreviewHost(messenger: controller.engine.binaryMessenger)
+    let url = "dontskb-blog-artwork://preview/\(UUID().uuidString.lowercased())"
+    let source = """
+      <!doctype html><link rel="stylesheet" href="data:text/css,svg%7Bcolor%3A%23112233%7D">
+      <svg><text>作品</text></svg><script src="data:text/javascript,window.workLoaded%3Dtrue"></script>
+      <script>
+        let blocked = false;
+        document.addEventListener('securitypolicyviolation', event => {
+          if (event.effectiveDirective === 'connect-src') blocked = true;
+        });
+        fetch('https://network.invalid/preview').then(() => false, () => true).then(offline =>
+          setInterval(() => parent.postMessage({color:getComputedStyle(document.querySelector('svg')).color,
+            title:document.querySelector('text').textContent, offline: offline && blocked, workLoaded: !!window.workLoaded,
+            bridge:!!globalThis.webkit?.messageHandlers?.copyBlogPreviewCode}, '*'), 50))
+      </script>
+      """
+    let result = host.create(withViewIdentifier: 420, arguments: [
+      "content": ["kind": "post", "title": "发布预览", "summary": ""],
+      "html": "<figure><iframe title=\"作品\" height=\"375\" sandbox=\"allow-scripts\" src=\"\(url)\"></iframe></figure>",
+      "artworks": [url: source], "media": [],
+    ])
+    let webView = try XCTUnwrap(result as? WKWebView)
+    // The page world observes the opaque child's report without a native bridge.
+    for _ in 0..<100 {
+      if (try? await webView.evaluateJavaScript("document.querySelector('iframe') !== null")) as? Bool == true { break }
+      try await Task.sleep(nanoseconds: 50_000_000)
+    }
+    let report = try await webView.callAsyncJavaScript("""
+      return await new Promise(resolve => {
+        setTimeout(() => resolve(null), 3000);
+        window.addEventListener('message', event => {
+          const frame = document.querySelector('iframe');
+          if (event.source === frame?.contentWindow) resolve({...event.data, origin:event.origin,
+            isolated:frame.contentDocument === null, height:frame.height});
+        });
+      });
+      """, arguments: [:], in: nil, contentWorld: .page)
+    let data = try XCTUnwrap(report as? [String: Any])
+    XCTAssertEqual(data["color"] as? String, "rgb(17, 34, 51)")
+    XCTAssertEqual(data["workLoaded"] as? Bool, true)
+    XCTAssertEqual(data["title"] as? String, "作品")
+    XCTAssertEqual(data["bridge"] as? Bool, false)
+    XCTAssertEqual(data["isolated"] as? Bool, true)
+    XCTAssertEqual(data["offline"] as? Bool, true)
+    XCTAssertEqual(data["origin"] as? String, "null")
+    XCTAssertEqual(data["height"] as? String, "375")
   }
 
   func testOversizeFileIsRejected() throws {

@@ -178,6 +178,9 @@ class _EditorViewState extends State<EditorView> {
   final _answerRequests = <int, Completer<AgentInsertResult>>{};
   ({int id, CancelToken token})? _referenceRead;
   Object? _referenceOwner;
+  ({String origin, String? accountId})? _inlineHtmlOwner;
+  bool _inlineHtmlEnabled = false;
+  final _inlineHtmlReads = <int, CancelToken>{};
   ({int id, Completer<bool> completion})? _diagramAcknowledgement;
   ({int id, Completer<String?> completion})? _htmlAcknowledgement;
   late final Future<EditorSnapshot?> Function({required bool freeze})
@@ -279,6 +282,16 @@ class _EditorViewState extends State<EditorView> {
     if (owner != _referenceOwner) {
       _referenceOwner = owner;
       _cancelReferenceRead();
+      final enabled = _canReadInlineHtml;
+      if ((_opened || _opening) && _inlineHtmlEnabled != enabled) {
+        _inlineHtmlEnabled = enabled;
+        if (!enabled) _cancelInlineHtmlReads();
+        unawaited(
+          _send({
+            'type': enabled ? 'resumeInlineHtml' : 'invalidateInlineHtml',
+          }, reportFailure: false),
+        );
+      }
       if (_opened && widget.referencePreviewApi != null) {
         unawaited(
           _send({'type': 'closeDocumentPreview'}, reportFailure: false),
@@ -320,6 +333,7 @@ class _EditorViewState extends State<EditorView> {
       _modalInFlight = false;
       _transfers.clear();
       _cancelReferenceRead();
+      _cancelInlineHtmlReads();
       _session = const Uuid().v4();
       _referenceOwner = _transferScope();
       _sequence = 0;
@@ -432,6 +446,8 @@ class _EditorViewState extends State<EditorView> {
   void _open() {
     if (_opening || _opened) return;
     _opening = true;
+    _inlineHtmlOwner = _currentHtmlOwner();
+    _inlineHtmlEnabled = _canReadInlineHtml;
     final initialTitle = widget.title ?? '';
     _lastKnownTitle = initialTitle;
     unawaited(
@@ -442,6 +458,7 @@ class _EditorViewState extends State<EditorView> {
         'showTitle': _effectiveShowTitle,
         'readOnly': widget.readOnly,
         'agentEnabled': widget.onAskAgent != null,
+        'inlineHtmlEnabled': _inlineHtmlEnabled,
         'blockLinksEnabled': widget.onCopyBlockLink != null,
         'documentLinksEnabled': widget.onInternalLink != null,
         'referencePreviewEnabled':
@@ -651,6 +668,10 @@ class _EditorViewState extends State<EditorView> {
         }
       case 'searchDocuments':
         unawaited(_findDocuments(decoded));
+      case 'cancelInlineHtmlRead':
+        _inlineHtmlReads.remove(decoded['requestId'])?.cancel();
+      case 'readInlineHtml':
+        unawaited(_readInlineHtml(decoded));
       case 'assetRead':
         unawaited(_readAsset(decoded));
       case 'previewHtml':
@@ -779,6 +800,69 @@ class _EditorViewState extends State<EditorView> {
         }, reportFailure: false);
       }
     }
+  }
+
+  ({String origin, String? accountId})? _currentHtmlOwner() {
+    final authentication = context.read<SessionController?>();
+    if (authentication != null) {
+      final account = authentication.account;
+      if (account == null) return null;
+      return (origin: authentication.api.origin, accountId: account.id);
+    }
+    final assets = context.read<AssetService?>();
+    return assets == null ? null : (origin: assets.api.origin, accountId: null);
+  }
+
+  bool get _canReadInlineHtml =>
+      _inlineHtmlOwner != null &&
+      _inlineHtmlOwner == _currentHtmlOwner() &&
+      _transferScope() != null;
+
+  void _cancelInlineHtmlReads() {
+    for (final read in _inlineHtmlReads.values) {
+      read.cancel();
+    }
+    _inlineHtmlReads.clear();
+  }
+
+  Future<void> _readInlineHtml(Map<String, dynamic> request) async {
+    final id = request['assetId'];
+    final requestId = request['requestId'];
+    if (requestId is! int || id is! String || !_uuid.hasMatch(id)) return;
+    final assets = context.read<AssetService?>();
+    if (!_canReadInlineHtml ||
+        assets == null ||
+        assets.api.origin != _inlineHtmlOwner?.origin) {
+      await _send({
+        'type': 'inlineHtml',
+        'requestId': requestId,
+      }, reportFailure: false);
+      return;
+    }
+    if (_inlineHtmlReads.containsKey(requestId)) return;
+    final token = CancelToken();
+    _inlineHtmlReads[requestId] = token;
+    String? source;
+    try {
+      source = utf8.decode(
+        await assets.readWithLimit(id, 5 * 1024 * 1024, cancelToken: token),
+      );
+    } on Exception {
+      // The block displays a retry control for a failed or invalid attachment.
+    }
+    if (!identical(_inlineHtmlReads[requestId], token)) return;
+    _inlineHtmlReads.remove(requestId);
+    if (!mounted ||
+        !_canReadInlineHtml ||
+        !identical(context.read<AssetService?>(), assets)) {
+      return;
+    }
+    await _send({
+      'type': 'inlineHtml',
+      'requestId': requestId,
+      'source': ?source,
+      'origin': assets.api.origin,
+    }, reportFailure: false);
   }
 
   Future<void> _previewHtml(
@@ -1167,6 +1251,7 @@ class _EditorViewState extends State<EditorView> {
 
   @override
   void dispose() {
+    _cancelInlineHtmlReads();
     _transfers.clear();
     _cancelReferenceRead();
     if (widget.controller?._snapshot == _snapshot) {

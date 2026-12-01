@@ -9,6 +9,7 @@ import {
   fromMarkdown,
   getContentCapabilities,
   parseVersionedDocument,
+  parseHtmlEmbedAttributes,
   repairMissingBlockIds,
   toMarkdown,
   validateContentAttributes,
@@ -55,6 +56,13 @@ describe('HTML content contract', () => {
       expect(() => parseVersionedDocument(doc, version)).toThrow(/Unsupported/);
   });
 
+  it('opens persisted HTML without the optional caption', () => {
+    const { caption: _caption, ...withoutCaption } = attrs;
+    const legacy = { type: 'doc', content: [{ type: 'htmlEmbed', attrs: withoutCaption }] };
+    expect(parseVersionedDocument(legacy, 10)).toEqual(legacy);
+    expect(parseHtmlEmbedAttributes(withoutCaption).caption).toBeNull();
+  });
+
   it('accepts complete boundary values without defaulting persisted attributes', () => {
     expect(validateContentAttributes('htmlEmbed', attrs)).toEqual([]);
     expect(
@@ -77,7 +85,7 @@ describe('HTML content contract', () => {
     { title: '   ' },
     { title: '标'.repeat(201) },
     { caption: '说'.repeat(2001) },
-    { caption: undefined },
+    { caption: 0 },
     { height: undefined },
     { height: 279 },
     { height: 961 },

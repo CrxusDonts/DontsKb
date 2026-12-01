@@ -47,7 +47,11 @@ class _CoverApi extends BlogFixtureApi {
   }
 
   @override
-  Future<Uint8List> getBytesBounded(String path, int maxBytes) async {
+  Future<Uint8List> getBytesBounded(
+    String path,
+    int maxBytes, {
+    CancelToken? cancelToken,
+  }) async {
     expect(maxBytes, AssetService.maxDownloadBytes);
     reads.add(path);
     return _png;

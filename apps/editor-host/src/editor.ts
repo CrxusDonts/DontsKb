@@ -41,6 +41,7 @@ interface Message {
   attributes?: unknown;
   readOnly?: boolean;
   agentEnabled?: boolean;
+  inlineHtmlEnabled?: boolean;
   blockLinksEnabled?: boolean;
   documentLinksEnabled?: boolean;
   referencePreviewEnabled?: boolean;
@@ -54,6 +55,7 @@ interface Message {
   serif?: boolean;
   wide?: boolean;
   bytes?: string;
+  source?: string;
   assetId?: string;
   blockId?: string;
   sourceAssetId?: string | null;
@@ -747,6 +749,7 @@ window.dontskbReceive = message => {
       assetPreview.reset();
       const openedSession = message.session;
       session = openedSession;
+      htmlBridge.inline.setEnabled(message.inlineHtmlEnabled !== false);
       imagePaste.setScope(message.workspaceId, message.origin);
       sequence = 0;
       baselineDoc = undefined;
@@ -879,6 +882,14 @@ window.dontskbReceive = message => {
   }
   if (message.type === 'diagramCancel') {
     diagramBridge.cancel(message.requestId);
+    return;
+  }
+  if (message.type === 'inlineHtml' && typeof message.requestId === 'number') {
+    htmlBridge.inline.receive(message.requestId, message);
+    return;
+  }
+  if (message.type === 'invalidateInlineHtml' || message.type === 'resumeInlineHtml') {
+    htmlBridge.inline.setEnabled(message.type === 'resumeInlineHtml');
     return;
   }
   if (message.type === 'clipboardScope') {

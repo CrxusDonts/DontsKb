@@ -155,10 +155,14 @@ class ApiClient {
 
   Future<Uint8List> getBytes(String path) => _bytes('GET', path);
 
-  Future<Uint8List> getBytesBounded(String path, int maxBytes) async {
+  Future<Uint8List> getBytesBounded(
+    String path,
+    int maxBytes, {
+    CancelToken? cancelToken,
+  }) async {
     if (maxBytes < 0) throw ArgumentError.value(maxBytes, 'maxBytes');
     final bearer = _bearer?.call();
-    final request = CancelToken();
+    final request = cancelToken ?? CancelToken();
     final response = await _request<ResponseBody>(
       'GET',
       path,
@@ -183,8 +187,9 @@ class ApiClient {
         collected.add(chunk);
       }
       return collected.takeBytes();
-    } finally {
+    } catch (_) {
       request.cancel();
+      rethrow;
     }
   }
 

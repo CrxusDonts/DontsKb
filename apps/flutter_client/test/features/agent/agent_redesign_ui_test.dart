@@ -167,7 +167,11 @@ class _HeroRedesignApi extends ApiClient {
   }
 
   @override
-  Future<Uint8List> getBytesBounded(String path, int maxBytes) async {
+  Future<Uint8List> getBytesBounded(
+    String path,
+    int maxBytes, {
+    CancelToken? cancelToken,
+  }) async {
     return Uint8List.fromList(utf8.encode('# 示例产物正文'));
   }
 
@@ -1359,7 +1363,8 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       const zoneChannel = MethodChannel('dontskb/device_time');
-      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       var deviceZone = 'Asia/Shanghai';
       messenger.setMockMethodCallHandler(zoneChannel, (call) async {
         expect(call.method, 'timeZone');
@@ -1451,7 +1456,9 @@ void main() {
             .single['id'],
         'pending:$operation',
       );
-      expect(api.submittedMessages.single['executionInputs'], {'timeZone': 'Asia/Shanghai'});
+      expect(api.submittedMessages.single['executionInputs'], {
+        'timeZone': 'Asia/Shanghai',
+      });
       expect(api.submittedMessages.single['operationId'], operation);
       expect(api.submittedMessages.single['content'], '首条待发送消息');
       expect(find.byTooltip('排队发送'), findsNothing);

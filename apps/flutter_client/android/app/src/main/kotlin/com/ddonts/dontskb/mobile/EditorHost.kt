@@ -174,6 +174,8 @@ private class EditorPlatformView(
     private val assetLoader = WebViewAssetLoader.Builder()
         .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
         .build()
+    // Written by the trusted editor UI thread; resource interception runs on WebView workers.
+    private val inlineOrigins = ConcurrentHashMap<String, Set<String>>()
     private var revealed = false
     private var disposed = false
 
@@ -216,12 +218,21 @@ private class EditorPlatformView(
                 if (json.toByteArray(Charsets.UTF_8).size > MAX_MESSAGE_BYTES) {
                     return@addWebMessageListener
                 }
-                onReceive(viewId, json)
-                val type = try {
-                    JSONObject(json).optString("type")
+                val payload = try {
+                    JSONObject(json)
                 } catch (_: Exception) {
-                    ""
+                    return@addWebMessageListener
                 }
+                val type = payload.optString("type")
+                if (type == "inlineHtmlOrigins") {
+                    val id = payload.optString("instanceId")
+                    val raw = payload.optJSONArray("origins") ?: return@addWebMessageListener
+                    if (!id.matches(Regex("[a-f0-9]{32}"))) return@addWebMessageListener
+                    val origins = (0 until raw.length()).map { raw.optString(it) }.toSet()
+                    if (origins.isEmpty()) inlineOrigins.remove(id) else inlineOrigins[id] = origins
+                    return@addWebMessageListener
+                }
+                onReceive(viewId, json)
                 if (type == "opened" || type == "error") {
                     reveal()
                 }
@@ -232,7 +243,13 @@ private class EditorPlatformView(
             override fun shouldInterceptRequest(
                 view: WebView,
                 request: WebResourceRequest,
-            ): WebResourceResponse {
+            ): WebResourceResponse? {
+                val url = request.url
+                if (!request.isForMainFrame && url.scheme == "https" && url.userInfo == null &&
+                    request.method == "GET" && inlineOrigins.values.any { "https://${url.encodedAuthority}" in it }
+                ) {
+                    return null
+                }
                 if (!isTrustedAssetPath(request.url, EDITOR_ASSET_PREFIX)) {
                     return forbiddenWebResourceResponse()
                 }
@@ -249,7 +266,9 @@ private class EditorPlatformView(
                 request: WebResourceRequest,
             ): Boolean {
                 val target = request.url?.toString()
-                return !(request.isForMainFrame && target == EDITOR_ENTRY_URL && view.url == null)
+                if (request.isForMainFrame) return !(target == EDITOR_ENTRY_URL && view.url == null)
+                val host = "${EDITOR_ASSET_ORIGIN}${EDITOR_ASSET_PREFIX}html-runtime-host.html"
+                return target?.substringBefore('#') != host && target != "about:srcdoc" && target != "about:blank"
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
@@ -338,6 +357,7 @@ private class EditorPlatformView(
         if (disposed) return
         disposed = true
         onDispose(viewId)
+        inlineOrigins.clear()
         mainHandler.removeCallbacksAndMessages(null)
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.removeWebMessageListener(webView, BRIDGE_NAME)
