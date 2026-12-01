@@ -106,6 +106,15 @@ public final class PreferenceEvidencePolicy {
               + ".{0,12}(?:记住|记录|保存|写入|长期)|"
               + "(?:don't|do not|never) (?!ask me to ).{0,12}(?:remember|save|store))");
 
+  /** 只在拒绝明确指向本人某一事物时按主题处理，其余拒绝覆盖整条消息。 */
+  private static final Pattern PERSONAL_SUBJECT =
+      Pattern.compile("(?i)^(?:我的|my\\s+)([\\p{L}\\p{N}][\\p{L}\\p{N} -]{0,60})$");
+
+  /** 泛指本次沟通或全部资料时无法安全缩小拒绝范围。 */
+  private static final Pattern BROAD_SUBJECT =
+      Pattern.compile(
+          "(?i)任何|一切|所有|全部|对话|消息|这些|这段|^(?:信息|数据|资料|隐私|个人信息|偏好|everything|data|information|preferences|messages?|conversations?)$");
+
   /** 操作前半句用于定位待更正或待撤回的记忆，后续比较对象不能成为目标。 */
   private static final Pattern TARGET_END = Pattern.compile("(?i)改成|改为|更正为|换成|[,，]|\\bto\\b");
 
@@ -176,9 +185,29 @@ public final class PreferenceEvidencePolicy {
         start = i + 1;
       }
     }
-    if (sentences.stream().anyMatch(s -> NEGATED_AUTHORIZATION.matcher(outsideQuotes(s)).find())) {
-      // 写入授权适用于整条用户消息，抽取句子不能丢失同条消息中的拒绝。
-      sentences.removeIf(sentence -> !forget(sentence));
+    return permittedSentences(sentences);
+  }
+
+  private static List<String> permittedSentences(List<String> sentences) {
+    List<String> deniedSubjects = new ArrayList<>();
+    for (String sentence : sentences) {
+      String plain = outsideQuotes(sentence);
+      Matcher refusal = NEGATED_AUTHORIZATION.matcher(plain);
+      if (refusal.find()) {
+        Matcher subject = PERSONAL_SUBJECT.matcher(plain.substring(refusal.end()).strip());
+        if (!subject.matches() || BROAD_SUBJECT.matcher(subject.group(1)).find()) {
+          return sentences.stream().filter(PreferenceEvidencePolicy::forget).toList();
+        }
+        deniedSubjects.add(subject.group(1));
+      }
+    }
+    if (!deniedSubjects.isEmpty()) {
+      // 拒绝某项资料时只保留独立的长期指令或撤回，不把相邻的个人事实当作新证据。
+      sentences.removeIf(
+          sentence ->
+              !forget(sentence)
+                  && (observation(sentence, null) != Observation.EXPLICIT
+                      || deniedSubjects.stream().anyMatch(subject -> mentions(sentence, subject))));
     }
     return sentences;
   }

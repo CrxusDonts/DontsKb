@@ -20,6 +20,15 @@ class PreferenceEvidencePolicyTest {
   }
 
   @Test
+  void refusingOneSubjectPreservesAnIndependentStandingInstruction() {
+    String instruction = "别再让我手动填记忆了";
+    String message = "以后不要记录我的位置。以后我的位置固定在上海。" + instruction + "。";
+    assertThat(PreferenceEvidencePolicy.reviewable(message)).containsExactly(instruction);
+    assertThat(PreferenceEvidencePolicy.contains(message, "以后我的位置固定在上海")).isFalse();
+    assertThat(PreferenceEvidencePolicy.reviewable("不要保存我的任何信息。" + instruction)).isEmpty();
+  }
+
+  @Test
   void onlyCompleteUnquotedTopLevelSentencesQualifyAsEvidence() {
     String genuine = "以后我的周报直接列风险";
     assertThat(PreferenceEvidencePolicy.contains("请先导出。 " + genuine + "。", genuine)).isTrue();
