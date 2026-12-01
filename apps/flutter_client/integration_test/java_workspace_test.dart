@@ -1488,7 +1488,7 @@ void main() {
     await _waitForWidget(tester, paletteResult('隔离测试已保存'));
     await tester.tap(paletteResult('隔离测试已保存').first);
     await tester.pumpAndSettle();
-    expect(find.text('已保存'), findsOneWidget);
+    await _waitForWidget(tester, find.byTooltip('修改已保存到服务器'));
     final page = tester.state<DocumentsScreenState>(
       find.byType(DocumentsScreen),
     );
