@@ -86,6 +86,17 @@ public class MybatisTaskBudgetStore implements TaskBudgetStore {
   @Override
   @Transactional
   public void reserveModel(RunLease lease, String operationId, int maxOutput) {
+    reserveModel(lease, operationId, maxOutput, true);
+  }
+
+  @Override
+  @Transactional
+  public void reserveDelegatedModel(RunLease lease, String operationId, int maxOutput) {
+    reserveModel(lease, operationId, maxOutput, false);
+  }
+
+  private void reserveModel(
+      RunLease lease, String operationId, int maxOutput, boolean parentModel) {
     // 1. 锁定会话并校验租约，验证幂等操作键与正整数输出预留上限。
     fence.assertActive(lease);
     validateUuid(operationId);
@@ -117,9 +128,11 @@ public class MybatisTaskBudgetStore implements TaskBudgetStore {
       throw new BusinessException(ErrorCode.AGENT_BUDGET_EXHAUSTED);
     }
     // 4. 闭合先前模型流消息、登记模型活动与预留记录，并同事务追加 activity 事件。
-    StreamMessageSupport streamSupport = new StreamMessageSupport(streams, events);
-    streamSupport.close(lease);
-    budgets.setActivity(lease.taskId(), MODEL_ACTIVITY);
+    if (parentModel) {
+      StreamMessageSupport streamSupport = new StreamMessageSupport(streams, events);
+      streamSupport.close(lease);
+      budgets.setActivity(lease.taskId(), MODEL_ACTIVITY);
+    }
     budgets.insertModelReservation(lease, operationId, epoch, maxOutput);
     TaskRow saved = requireTask(lease.ownerId(), lease.taskId());
     TaskView view = TaskRow.resolveView(saved, temporaryAssets, ownedAssets);

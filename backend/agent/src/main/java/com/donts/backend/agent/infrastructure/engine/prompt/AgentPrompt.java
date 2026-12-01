@@ -21,6 +21,10 @@ public enum AgentPrompt {
   DOCUMENT_ARTIFACT_VISUAL("capabilities/document-artifact-visual.md", "graphic_kinds"),
   /** capabilities/capture.md。 */
   CAPTURE_CAPABILITY("capabilities/capture.md"),
+  /** capabilities/delegation.md。 */
+  DELEGATION("capabilities/delegation.md"),
+  /** capabilities/delegated-task.md。 */
+  DELEGATED_TASK("capabilities/delegated-task.md"),
   /** capabilities/connection-access.md。 */
   CONNECTION_ACCESS("capabilities/connection-access.md"),
   /** capabilities/connection-read.md。 */

@@ -139,10 +139,14 @@ public class ConversationEvents {
    * @param kind 会话事件类别
    */
   public void appendTask(TaskRow task, ConversationEventKind kind) {
-    TaskRow saved = tasks.task(task.getOwnerId(), task.getId());
+    appendTask(task.getOwnerId(), task.getId(), kind);
+  }
+
+  public void appendTask(String ownerId, String taskId, ConversationEventKind kind) {
+    TaskRow saved = tasks.task(ownerId, taskId);
     TaskView resolved = TaskRow.resolveView(saved, temporaryAssets, ownedAssets);
     EventPayload payload = new EventPayload(resolved, null, null);
-    append(task, kind, payload);
+    append(saved, kind, payload);
   }
 
   private long appendInternal(

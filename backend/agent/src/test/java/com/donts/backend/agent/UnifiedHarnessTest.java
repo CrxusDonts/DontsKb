@@ -288,7 +288,8 @@ class UnifiedHarnessTest {
             mock(ApprovalService.class), mock(ApprovalStore.class), Schedulers.immediate()),
         dispatcher,
         bridge,
-        mock(com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages.class));
+        mock(com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages.class),
+        null);
   }
 
   Toolkit toolkit() {
@@ -453,7 +454,8 @@ class UnifiedHarnessTest {
                 (messages, tools) -> {
                   assertThat(tools)
                       .extracting(ToolSchema::getName)
-                      .containsExactlyInAnyOrderElementsOf(frozen);
+                      .containsExactlyInAnyOrderElementsOf(frozen)
+                      .doesNotContain("delegate_tasks");
                   assertThat(messages.getFirst().getTextContent()).doesNotContain("只有远端工作区");
                   return text();
                 }));

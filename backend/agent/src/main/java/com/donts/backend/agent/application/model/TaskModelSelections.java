@@ -57,6 +57,17 @@ public class TaskModelSelections implements SessionModelAdmission {
   /** 仅显式支持图片的选择可处理包含图片的上下文。 */
   @Transactional
   public ModelRequestBinding beginRequest(RunLease lease, String requestId, boolean hasImages) {
+    return beginRequest(lease, requestId, hasImages, false);
+  }
+
+  /** 绑定父会话模型并使用同一预算，不改写父模型在途投影。 */
+  @Transactional
+  public ModelRequestBinding beginDelegatedRequest(RunLease lease, String requestId) {
+    return beginRequest(lease, requestId, false, true);
+  }
+
+  private ModelRequestBinding beginRequest(
+      RunLease lease, String requestId, boolean hasImages, boolean delegated) {
     try {
       UUID.fromString(requestId);
     } catch (RuntimeException invalid) {
@@ -107,6 +118,10 @@ public class TaskModelSelections implements SessionModelAdmission {
             .dispatchAllowed(true)
             .build();
     store.insertBinding(binding);
+    if (delegated) {
+      budgets.reserveDelegatedModel(lease, requestId, options.maxOutputTokens());
+      return binding;
+    }
     com.donts.backend.agent.application.task.dto.SafeModelIdentity safeModel =
         new com.donts.backend.agent.application.task.dto.SafeModelIdentity(
             model.id(), model.name(), model.version());

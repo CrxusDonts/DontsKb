@@ -4909,6 +4909,15 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        AgentDelegatedTask: {
+            /** Format: uuid */
+            id: string;
+            goal: string;
+            /** @enum {string} */
+            status: "running" | "succeeded" | "failed" | "cancelled";
+            /** @description 子 Agent 返回的结果或本次未完成的原因 */
+            summary?: string | null;
+        };
         AgentTask: {
             workflow?: components["schemas"]["AgentDocumentWorkflowView"] | null;
             id: string;
@@ -4951,6 +4960,8 @@ export interface components {
             proposals: components["schemas"]["AgentProposal"][];
             /** @description 本轮目标修订的逐项交付核验清单，独立说明已交付项与仍待完成项 */
             deliveries: components["schemas"]["AgentDeliveryItem"][];
+            /** @description 当前目标修订的子任务，按分派顺序列出；空数组表示尚无子任务 */
+            delegatedTasks?: components["schemas"]["AgentDelegatedTask"][];
             sandbox?: components["schemas"]["AgentSandboxTask"];
             /** @description 任务挂载的本地上传资产元数据，供历史刷新后工作台「输入」视图展示 */
             inputAssets?: components["schemas"]["AgentWorkspaceInputAsset"][];

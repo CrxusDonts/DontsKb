@@ -102,6 +102,9 @@ public enum AgentTool {
 
   /** 按需申请当前任务的连接业务授权。 */
   REQUEST_MCP_ACCESS(AgentToolNames.REQUEST_MCP_ACCESS, "申请连接业务授权"),
+
+  /** 按独立任务分工的单层子 Agent。 */
+  DELEGATE_TASKS(AgentToolNames.DELEGATE_TASKS, "委派并行子任务"),
   /**
    * 查询当前文章内容规则。
    */

@@ -500,7 +500,8 @@ class UserInputHitlTest {
             userInputTools,
             dispatcher,
             bridge,
-            mock(com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages.class));
+            mock(com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages.class),
+            null);
 
     // Run 1: suspends cleanly with PausedForDecision and records waiting_confirmation trace
     EngineRunResult first =

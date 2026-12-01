@@ -55,6 +55,8 @@ python3 backend/scripts/test_agent_sandbox.py --client-root "$PWD" \
 
 可重复指定 `--workflow-case`，只运行 `note`、`link`、`mermaid`、`drawio` 或 `chat` 中相关用例。链接和 Mermaid 使用 `--runs` 的轮数，其余各一次。同一运行目录的 `document-workflows-report.json` 对比真实提案、正式回执和保存内容，`screenshots/` 留存浏览器审阅与最终文章。第二轮链接模拟丢失确认响应，核对任务刷新后的状态及唯一写入。临时数据库、浏览器账号和 E2B 操作限定于本次运行。
 
+派生子 Agent 专项运行 `python3 backend/scripts/test_agent.py --scenario delegation`。它使用两个账号、专用数据库和可控模型响应，检查并行阅读、上下文隔离、父任务汇总及计费、取消和刷新后的 Web 任务详情。 macOS 原生专项运行 `python3 apps/flutter_client/scripts/test_java_workspace.py --agent-delegation --jar backend/backend-app/target/donts-backend.jar --flutter <Flutter可执行文件>`，从聊天界面发起分工，再重新进入原会话核对结果。
+
 ## 浏览器与原生边界
 
 现有纯 UI fixture 测试保留在 apps/web/tests/e2e；旧 JWT/Node 服务 fixture 与旧 Agent fixture 已退役。启动本地 Web 后，可运行 corepack pnpm test:e2e:fixtures，默认地址 http://localhost:5173；E2E_BASE_URL 可覆盖，E2E_BROWSER 选择 chromium/webkit/all。fixture 不替代真实 Java 验收。认证 trace/HAR 保持关闭；失败时的文本诊断快照同样可能包含输入字段值，凭据必须在生成诊断前清空，不能只依赖超时后才执行的清理逻辑。

@@ -586,3 +586,41 @@ it('merges task_created receipt with linked user message without advancing seque
   expect(merged.tasks.map(item => item.id)).toEqual(['t-new']);
   expect(merged.sequence).toBe(4);
 });
+
+it('retains the current delegated tasks across partial events and replaces them on authoritative updates', () => {
+  const initial = [{ id: 'child', goal: '读取材料', status: 'running' as const, summary: null }];
+  const withChildren = applyTaskEvent(snapshot, {
+    ...event,
+    kind: 'task',
+    payload: { task: { ...task, delegatedTasks: initial } },
+  });
+  const partial = applyTaskEvent(withChildren, {
+    ...event,
+    sequence: 4,
+    kind: 'task',
+    payload: { task },
+  });
+  expect(partial.tasks[0]?.delegatedTasks).toEqual(initial);
+  const finished = [{ ...initial[0]!, status: 'succeeded' as const, summary: '已核实' }];
+  const complete = applyTaskEvent(partial, {
+    ...event,
+    sequence: 5,
+    kind: 'result',
+    payload: { task: { ...task, delegatedTasks: finished } },
+  });
+  expect(complete.tasks[0]?.delegatedTasks).toEqual(finished);
+  const cleared = applyTaskEvent(complete, {
+    ...event,
+    sequence: 6,
+    kind: 'task',
+    payload: { task: { ...task, delegatedTasks: [] } },
+  });
+  expect(cleared.tasks[0]?.delegatedTasks).toEqual([]);
+  const revised = applyTaskEvent(complete, {
+    ...event,
+    sequence: 6,
+    kind: 'task',
+    payload: { task: { ...task, goalRevision: 2 } },
+  });
+  expect(revised.tasks[0]?.delegatedTasks).toBeUndefined();
+});

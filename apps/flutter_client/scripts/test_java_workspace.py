@@ -17,6 +17,7 @@ import tempfile
 import threading
 from http.server import ThreadingHTTPServer
 import time
+import uuid
 from zipfile import ZipFile
 
 REPO = Path(__file__).resolve().parents[3]
@@ -26,7 +27,8 @@ sys.path.insert(0, str(REPO / 'backend/scripts'))
 spec = importlib.util.spec_from_file_location('dontskb_client_runtime', REPO / 'backend/scripts/test_client.py')
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
-from test_agent import SyntheticMcp, SyntheticModel
+from test_agent import AgentRuntime, SyntheticMcp, SyntheticModel
+from scripts.acceptance.agent.delegation import GOALS as DELEGATED_GOALS, PARENT as DELEGATION_GOAL, seed_fixture
 
 
 WORKSPACE_FIXTURE_GOAL = '原生产物验收：生成研究产物'
@@ -108,9 +110,14 @@ def seed_workspace_output(runtime, postgres):
 
 class WorkspaceModel(SyntheticModel):
     def do_GET(self):
-        if self.path != '/__test/task-update-release':
+        releases = {'/__test/task-update-release': self.server.task_update_release}
+        delegation = getattr(self.server, 'delegation_fixture', None)
+        if delegation is not None:
+            releases['/__test/delegation-release'] = delegation.release
+        release = releases.get(self.path)
+        if release is None:
             return super().do_GET()
-        self.server.task_update_release.set()
+        release.set()
         self.send_response(204)
         self.end_headers()
 
@@ -261,6 +268,29 @@ class WorkspaceModel(SyntheticModel):
         return self.emit(text='已按用户选择继续。')
 
 
+def seed_native_delegation(runtime, model, origin, password):
+    runtime.origin, runtime.password = origin, password
+    token = runtime.login('client-test')
+    provider = runtime.create_responses_provider(
+        token, '隔离原生协作端点', f'http://127.0.0.1:{model.server_port}/v1', 'synthetic-contract-only')
+    profile = runtime.call('POST', '/api/v1/agent/model-profiles', token, {
+        'operationId': str(uuid.uuid4()), 'baseRevision': 0, 'name': '隔离原生协作',
+        'providerId': provider, 'modelName': 'contract-only', 'enabled': True,
+    })
+    catalog = runtime.call('GET', '/api/v1/agent/model-profiles', token)
+    runtime.call('PUT', '/api/v1/agent/model-profiles/default', token, {
+        'operationId': str(uuid.uuid4()), 'catalogRevision': catalog['revision'],
+        'selection': {'source': 'personal', 'profileId': profile['id'],
+                      'expectedModelVersion': profile['configurationVersionId'],
+                      'expectedRevision': profile['revision'],
+                      'catalogRevision': catalog['revision']},
+    })
+    fixture = seed_fixture(runtime, token)
+    model.delegation_fixture = fixture
+    return {'goal': DELEGATION_GOAL,
+            'tasks': [{'goal': goal, 'summary': fixture.values[goal]} for goal in DELEGATED_GOALS]}
+
+
 def verify_document_export(path):
     with ZipFile(path) as archive:
         manifest = json.loads(archive.read('manifest.json'))
@@ -285,6 +315,8 @@ def main():
     parser.add_argument('--jar', required=True, type=Path)
     parser.add_argument('--flutter', required=True, type=Path)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--agent-delegation', action='store_true',
+                      help='Verify delegated tasks and summaries through the macOS Agent UI.')
     mode.add_argument('--agent-mcp', action='store_true',
                       help='Connect, probe and authorize a remote MCP service from the macOS client.')
     mode.add_argument('--agent-input', action='store_true',
@@ -312,7 +344,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix='dontskb-flutter-java-') as temp:
         directory = Path(temp)
         directory.chmod(0o700)
-        runtime = module.ClientRuntime(directory, REPO, run_id)
+        runtime_type = AgentRuntime if args.agent_delegation else module.ClientRuntime
+        runtime = runtime_type(directory, REPO, run_id)
         # The sandboxed test process can access its own container; the file contains
         # only the temporary account and is created exclusively with mode 0600.
         config_dir = Path.home() / 'Library/Containers/com.ddonts.dontskb.flutter/Data/tmp'
@@ -373,6 +406,8 @@ def main():
             runtime.wait_http(origin + '/health/ready', backend)
             settings = {'origin': origin, 'username': 'client-test', 'password': password,
                         'modelOrigin': f'http://127.0.0.1:{model.server_port}/v1'}
+            if args.agent_delegation:
+                settings['delegation'] = seed_native_delegation(runtime, model, origin, password)
             if args.cross_client:
                 exchange = Path(tempfile.mkdtemp(prefix='dontskb-cross-client-', dir=config_dir))
                 settings.update(webOrigin=web_origin, exchange=str(exchange),
@@ -386,6 +421,8 @@ def main():
                 target = 'integration_test/blog_publication_test.dart'
             elif args.agent_input or args.agent_workspace_output:
                 target = 'integration_test/agent_user_input_test.dart'
+            elif args.agent_delegation:
+                target = 'integration_test/agent_delegation_test.dart'
             elif args.agent_mcp:
                 target = 'integration_test/agent_mcp_native_test.dart'
             elif args.agent_task_updates:
@@ -435,6 +472,10 @@ def main():
             return 130
         finally:
             model.task_update_release.set()
+            delegation = getattr(model, 'delegation_fixture', None)
+            if delegation is not None:
+                delegation.release.set()
+                delegation.release_slow.set()
             runtime.close()
             config.unlink(missing_ok=True)
             if exchange is not None:

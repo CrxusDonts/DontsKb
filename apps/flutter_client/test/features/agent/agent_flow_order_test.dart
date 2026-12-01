@@ -233,6 +233,73 @@ void main() {
     },
   );
 
+  testWidgets('parent card shows delegated goals and refreshes their results', (
+    tester,
+  ) async {
+    final api = _FlowTestApi();
+    final controller = AgentController(api);
+    addTearDown(controller.dispose);
+    final parent = {
+      'id': 'parent',
+      'goal': '整理调查',
+      'goalRevision': 1,
+      'status': 'completed',
+    };
+    await tester.pumpWidget(_buildCard(api, controller, parent));
+    expect(find.text('子任务'), findsNothing);
+
+    final children = [
+      {'id': 'one', 'goal': '核对韩文来源', 'status': 'running'},
+      {
+        'id': 'two',
+        'goal': '汇总四月数据',
+        'status': 'succeeded',
+        'summary': '共核对三份报表。',
+      },
+      {'id': 'three', 'goal': '读取旧记录', 'status': 'failed'},
+      {'id': 'four', 'goal': '分析备用来源', 'status': 'cancelled'},
+    ];
+    await tester.pumpWidget(
+      _buildCard(api, controller, {...parent, 'delegatedTasks': children}),
+    );
+    expect(find.text('子任务'), findsOneWidget);
+    for (final (id, goal, status) in [
+      ('one', '核对韩文来源', '运行中'),
+      ('two', '汇总四月数据', '已完成'),
+      ('three', '读取旧记录', '失败'),
+      ('four', '分析备用来源', '已取消'),
+    ]) {
+      final row = find.byKey(ValueKey(id));
+      expect(
+        find.descendant(of: row, matching: find.text(goal)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: row, matching: find.text(status)),
+        findsOneWidget,
+      );
+    }
+    expect(find.text('共核对三份报表。'), findsOneWidget);
+
+    await tester.pumpWidget(
+      _buildCard(api, controller, {
+        ...parent,
+        'delegatedTasks': [
+          {...children.first, 'status': 'succeeded', 'summary': '已确认原始出处。'},
+          ...children.skip(1),
+        ],
+      }),
+    );
+    expect(find.text('已确认原始出处。'), findsOneWidget);
+    expect(find.text('运行中'), findsNothing);
+    expect(find.text('已完成'), findsNWidgets(2));
+    await tester.pumpWidget(
+      _buildCard(api, controller, {...parent, 'delegatedTasks': []}),
+    );
+    expect(find.text('子任务'), findsNothing);
+    await api.events.close();
+  });
+
   testWidgets(
     'running AgentTaskCard with trace omits duplicate status bar and stop button while keeping queued & resume controls',
     (tester) async {
@@ -241,33 +308,7 @@ void main() {
       addTearDown(controller.dispose);
 
       Widget buildCard(Map<String, dynamic> task, {bool canEdit = false}) =>
-          MaterialApp(
-            theme: workspaceTheme(Brightness.light),
-            home: Scaffold(
-              body: SingleChildScrollView(
-                child: AgentTaskCard(
-                  api: api,
-                  controller: controller,
-                  task: task,
-                  canEditQueuedGoal: canEdit,
-                  canChooseSendMode: true,
-                  standaloneMode: true,
-                  workflowProgress: null,
-                  workflowRecovery: const <Widget>[],
-                  completedAnswerActions: null,
-                  onOpenWorkspace: () {},
-                  onOpenWorkspaceFile: (_) {},
-                  onOpenWorkspaceOutput: (_) {},
-                  onLoadHistory: () {},
-                  onEditQueuedGoal: () {},
-                  onCancelTask: () {},
-                  onResumeTask: () {},
-                  onShowProposal: (_) {},
-                  onShowMaterial: (_) {},
-                ),
-              ),
-            ),
-          );
+          _buildCard(api, controller, task, canEdit: canEdit);
 
       // 1. Running with trace: zero duplicate Stop button or top running row.
       await tester.pumpWidget(
@@ -544,3 +585,36 @@ void main() {
     },
   );
 }
+
+Widget _buildCard(
+  _FlowTestApi api,
+  AgentController controller,
+  Map<String, dynamic> task, {
+  bool canEdit = false,
+}) => MaterialApp(
+  theme: workspaceTheme(Brightness.light),
+  home: Scaffold(
+    body: SingleChildScrollView(
+      child: AgentTaskCard(
+        api: api,
+        controller: controller,
+        task: task,
+        canEditQueuedGoal: canEdit,
+        canChooseSendMode: true,
+        standaloneMode: true,
+        workflowProgress: null,
+        workflowRecovery: const <Widget>[],
+        completedAnswerActions: null,
+        onOpenWorkspace: () {},
+        onOpenWorkspaceFile: (_) {},
+        onOpenWorkspaceOutput: (_) {},
+        onLoadHistory: () {},
+        onEditQueuedGoal: () {},
+        onCancelTask: () {},
+        onResumeTask: () {},
+        onShowProposal: (_) {},
+        onShowMaterial: (_) {},
+      ),
+    ),
+  ),
+);

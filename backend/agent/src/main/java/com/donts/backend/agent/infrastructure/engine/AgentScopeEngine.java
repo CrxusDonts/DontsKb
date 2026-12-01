@@ -24,6 +24,7 @@ import com.donts.backend.agent.application.task.port.StreamSink;
 import com.donts.backend.agent.application.task.port.TaskBudgetStore;
 import com.donts.backend.agent.application.task.port.TaskFence;
 import com.donts.backend.agent.application.task.port.TaskStreamStore;
+import com.donts.backend.agent.domain.task.model.AgentToolNames;
 import com.donts.backend.agent.domain.task.model.ConversationExchange;
 import com.donts.backend.agent.domain.task.model.DeliveryAssessment;
 import com.donts.backend.agent.domain.task.model.DeliveryRequirement;
@@ -40,6 +41,7 @@ import com.donts.backend.agent.infrastructure.engine.contentedit.DocumentTool;
 import com.donts.backend.agent.infrastructure.engine.context.OutputInputMessages;
 import com.donts.backend.agent.infrastructure.engine.context.ResultReadTool;
 import com.donts.backend.agent.infrastructure.engine.context.ToolResultProjection;
+import com.donts.backend.agent.infrastructure.engine.delegation.DelegateTasksTool;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpActionTools;
 import com.donts.backend.agent.infrastructure.engine.mcp.McpTools;
 import com.donts.backend.agent.infrastructure.engine.model.AgentModelFactory;
@@ -70,7 +72,6 @@ import io.agentscope.core.event.ToolCallStartEvent;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.message.ToolUseBlock;
-import io.agentscope.core.model.Model;
 import io.agentscope.core.skill.repository.AgentSkillRepository;
 import io.agentscope.core.state.AgentStateStore;
 import io.agentscope.core.tool.Toolkit;
@@ -190,6 +191,9 @@ public class AgentScopeEngine implements AgentEngine {
   /** 首轮由用户明确选定的产物资料。 */
   private final OutputInputMessages outputInputs;
 
+  /** 按父运行权限与预算装配原生子 Agent。 */
+  private final DelegateTasksTool delegateTasks;
+
   @Override
   public EngineRunResult execute(
       RunInput input,
@@ -270,7 +274,6 @@ public class AgentScopeEngine implements AgentEngine {
             resultProjection,
             snapshot.toolNames().contains(ResultReadTool.NAME));
     selected.setModelGate(modelGate);
-    Model model = selected;
 
     // 1. 构造首次输入消息与租约隔离状态存储；断点恢复时跳过历史注入避免重复。
     ArrayList<Msg> messages = initialInput(runInput, session);
@@ -283,7 +286,7 @@ public class AgentScopeEngine implements AgentEngine {
 
     // 2. 仅装配能力快照授权的工具与权限，并把应用层 ToolDispatcher 通过桥接器注册进 Toolkit。
     try (HarnessAgent harness =
-        harness(model, runInput, control, guarded, session, bridgedPending, bridgedUnknown)) {
+        harness(selected, runInput, control, guarded, session, bridgedPending, bridgedUnknown)) {
       RuntimeContext ctx =
           RuntimeContext.builder().userId(lease.ownerId()).sessionId(lease.runId()).build();
       SettlementFeedback.Signal settlementFeedback = new SettlementFeedback.Signal();
@@ -552,7 +555,7 @@ public class AgentScopeEngine implements AgentEngine {
   }
 
   private HarnessAgent harness(
-      Model model,
+      SelectedTaskModel model,
       RunInput runInput,
       RunControl control,
       FencedAgentStateStore guarded,
@@ -580,6 +583,10 @@ public class AgentScopeEngine implements AgentEngine {
     List<AgentSkillRepository> skillRepositories = skillRepositories(lease, snapshot, session);
     Toolkit toolkit =
         unifiedToolkit(lease, control, snapshot, session, bridgedPending, bridgedUnknown);
+    if (snapshot.toolNames().contains(AgentToolNames.DELEGATE_TASKS)) {
+      toolkit.registerAgentTool(
+          delegateTasks.tool(lease, snapshot, control, model.forDelegation()));
+    }
     if (session != null) {
       return sandboxExecution.harness(
           model,

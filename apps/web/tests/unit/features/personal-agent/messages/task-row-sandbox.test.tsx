@@ -159,3 +159,67 @@ it('shows retained output allowance and unknown requests without presenting zero
   expect(within(usage).queryByText('已核对输出')).not.toBeInTheDocument();
   expect(within(usage).queryByText('0 tokens')).not.toBeInTheDocument();
 });
+
+it('shows delegated goals and authoritative results on the parent card and its open details', () => {
+  const base = {
+    id: 'parent',
+    goal: '整理调查',
+    status: 'running',
+    goalRevision: 1,
+    materials: [],
+    proposals: [],
+    deliveries: [],
+    modelRequests: 1,
+    toolCalls: 1,
+    activeMillis: 1,
+  } as unknown as PersonalTask;
+  const delegatedTasks = [
+    { id: 'a', goal: '核对韩文来源', status: 'running', summary: null },
+    { id: 'b', goal: '汇总四月数据', status: 'succeeded', summary: '共核对三份报表。' },
+    { id: 'c', goal: '读取旧记录', status: 'failed', summary: null },
+    { id: 'd', goal: '分析备用来源', status: 'cancelled', summary: null },
+  ] as const;
+  const row = (task: PersonalTask) => (
+    <TaskRow
+      task={task}
+      busy={false}
+      cancel={vi.fn()}
+      action={vi.fn()}
+      material={vi.fn()}
+      pendingEdit={() => null}
+      proposalApi={{} as never}
+      approvalScope="scope"
+      refreshAfterWrite={vi.fn()}
+    />
+  );
+
+  const { rerender } = render(row(base));
+  expect(screen.queryByRole('region', { name: '子任务' })).not.toBeInTheDocument();
+  const active = { ...base, delegatedTasks: [...delegatedTasks] };
+  rerender(row(active));
+  const list = within(screen.getByRole('region', { name: '子任务' }));
+  expect(list.getByRole('list').children).toHaveLength(4);
+  for (const [goal, label] of [
+    ['核对韩文来源', '运行中'],
+    ['汇总四月数据', '已完成'],
+    ['读取旧记录', '失败'],
+    ['分析备用来源', '已取消'],
+  ] as const) {
+    expect(list.getByText(goal).closest('li')).toHaveTextContent(label);
+  }
+  expect(list.getByText('共核对三份报表。')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: '执行详情' }));
+  const details = within(screen.getByRole('dialog', { name: '任务详情' }));
+  expect(details.getByText('核对韩文来源')).toBeVisible();
+  rerender(
+    row({
+      ...active,
+      delegatedTasks: [
+        { ...delegatedTasks[0], status: 'succeeded', summary: '已确认原始出处。' },
+        ...delegatedTasks.slice(1),
+      ],
+    }),
+  );
+  expect(details.getByText('已确认原始出处。')).toBeVisible();
+  expect(details.getByText('核对韩文来源').closest('li')).toHaveTextContent('已完成');
+});

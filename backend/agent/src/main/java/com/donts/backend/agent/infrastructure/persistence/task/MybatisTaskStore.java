@@ -400,6 +400,12 @@ public class MybatisTaskStore implements TaskStore {
               : ErrorCode.OPERATION_CONFLICT;
       throw new BusinessException(conflict);
     }
+    if ((previous.status() == TaskStatus.RUNNING || previous.status() == TaskStatus.STOPPING)
+        && (next.status() != TaskStatus.RUNNING
+            || previous.goalRevision() != next.goalRevision()
+            || previous.fence() != next.fence())) {
+      tasks.cancelRunningDelegations(previous.ownerId(), previous.id());
+    }
     // 2. 在同一事务内执行迁移要求附带的提案作废、流闭合与新目标修订初始交付项初始化。
     if (transition.invalidatePendingProposals()) {
       approvals.invalidate(previous.id(), TaskStatus.CANCELLED.getCode());
@@ -524,6 +530,7 @@ public class MybatisTaskStore implements TaskStore {
     if (updated != 1) {
       return Optional.empty();
     }
+    tasks.cancelRunningDelegations(row.getOwnerId(), row.getId());
     // 3. 在领取时刻冻结历史与可见工作引用，登记本次运行并发布 TASK 事件。
     HistoryWindow history = freezeContextOnClaim(row, conversationId);
     String previousOutput =
@@ -665,6 +672,7 @@ public class MybatisTaskStore implements TaskStore {
           next.answer(),
           JsonUtils.toJson(completionEvidence));
     }
+    tasks.cancelRunningDelegations(lease.ownerId(), lease.taskId());
     tasks.finishRun(lease.runId(), toRunTerminalStatus(next.status()));
     upsertTaskReference(
         lease.ownerId(),
@@ -722,6 +730,7 @@ public class MybatisTaskStore implements TaskStore {
       approvals.invalidate(taskId, TaskStatus.CANCELLED.getCode());
       String blocker =
           nextStatus == TaskStatus.BLOCKED ? TaskBlockerCode.EXECUTION_INTERRUPTED.getCode() : null;
+      tasks.cancelRunningDelegations(locked.getOwnerId(), taskId);
       tasks.forceTaskStatus(taskId, nextStatus.getCode(), null, blocker);
       TaskRow saved = requireTask(locked.getOwnerId(), taskId);
       EventPayload payload = new EventPayload(resolveView(saved), null, saved.getBlocker());

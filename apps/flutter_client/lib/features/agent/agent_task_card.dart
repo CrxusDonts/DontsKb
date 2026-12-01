@@ -6,6 +6,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../../data/api_client.dart';
 import '../../ui/core/ui_core.dart';
 import 'agent_controller.dart';
+import 'agent_delegated_tasks.dart';
 import 'agent_protocol.dart';
 import 'agent_task_answer_footer.dart';
 import 'agent_task_deliveries.dart';
@@ -175,6 +176,7 @@ class AgentTaskCard extends StatelessWidget {
     final status = task['status'];
     final statusMeta = agentTaskStatusMeta(status);
     final proposals = agentList(task['proposals']);
+    final delegatedTasks = agentList(task['delegatedTasks']);
     final materials = agentList(task['materials']);
     final hasEarlierMessages =
         agentMap(task['messageHistory'])['nextCursor'] is String;
@@ -352,6 +354,7 @@ class AgentTaskCard extends StatelessWidget {
             onOpenFile: onOpenWorkspaceFile,
           ),
         ),
+      if (delegatedTasks.isNotEmpty) AgentDelegatedTasks(tasks: delegatedTasks),
       for (final proposal in proposals)
         if (proposal['kind'] == 'mcp_access')
           Padding(

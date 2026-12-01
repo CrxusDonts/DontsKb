@@ -175,6 +175,11 @@ function mergeTaskUpdate(
   return {
     ...update,
     deliveries: deliveriesOverride ?? update.deliveries ?? current?.deliveries ?? [],
+    ...(current?.goalRevision === update.goalRevision &&
+    current.delegatedTasks !== undefined &&
+    update.delegatedTasks === undefined
+      ? { delegatedTasks: current.delegatedTasks }
+      : {}),
     ...(current?.messageHistory && !update.messageHistory ? { messageHistory: current.messageHistory } : {}),
     ...(current?.closedMessages ? { closedMessages: current.closedMessages } : {}),
     ...(current?.sandboxCommands ? { sandboxCommands: current.sandboxCommands } : {}),

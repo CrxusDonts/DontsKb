@@ -90,6 +90,7 @@ public final class AgentToolCatalog {
               LOAD_SKILL,
               ASK_USER,
               REQUEST_MCP_ACCESS,
+              DELEGATE_TASKS,
               MEMORY_SAVE,
               MEMORY_CORRECT,
               MEMORY_FORGET,

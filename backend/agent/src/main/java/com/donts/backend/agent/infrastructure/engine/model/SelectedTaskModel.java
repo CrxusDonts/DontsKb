@@ -49,6 +49,9 @@ public class SelectedTaskModel implements Model {
   /** 此次任务受理快照是否包含结果读取工具。 */
   private final boolean readerAuthorized;
 
+  /** 子模型仅计费，不改写父模型在途状态。 */
+  private final boolean delegated;
+
   /** 应用共享的模型请求准入。 */
   private com.donts.backend.agent.infrastructure.execution.task.AgentModelGate modelGate;
 
@@ -60,6 +63,21 @@ public class SelectedTaskModel implements Model {
   public SelectedTaskModel(
       TaskModelSelections selections, AgentModelFactory factory, RunLease lease) {
     this(selections, factory, lease, null, false);
+  }
+
+  public SelectedTaskModel(
+      TaskModelSelections selections,
+      AgentModelFactory factory,
+      RunLease lease,
+      com.donts.backend.agent.infrastructure.engine.context.ToolResultProjection projection,
+      boolean readerAuthorized) {
+    this(selections, factory, lease, projection, readerAuthorized, false);
+  }
+
+  public SelectedTaskModel forDelegation() {
+    SelectedTaskModel child = new SelectedTaskModel(selections, factory, lease, null, false, true);
+    child.setModelGate(modelGate);
+    return child;
   }
 
   @Override
@@ -83,14 +101,20 @@ public class SelectedTaskModel implements Model {
                   projected.stream()
                       .flatMap(message -> message.getContent().stream())
                       .anyMatch(this::containsImage);
+              String requestId = UUID.randomUUID().toString();
               ModelRequestBinding binding =
-                  selections.beginRequest(lease, UUID.randomUUID().toString(), images);
+                  delegated
+                      ? selections.beginDelegatedRequest(lease, requestId)
+                      : selections.beginRequest(lease, requestId, images);
               if (!binding.dispatchAllowed()) {
                 return Flux.error(new IllegalStateException("Model request already dispatched"));
               }
-              return Flux.defer(() -> dispatch(binding, projected, tools, options))
-                  .onErrorMap(this::classifyContextError)
-                  .doFinally(signal -> finishRequest(binding.requestId()));
+              Flux<ChatResponse> execution =
+                  Flux.defer(() -> dispatch(binding, projected, tools, options))
+                      .onErrorMap(this::classifyContextError);
+              return delegated
+                  ? execution
+                  : execution.doFinally(signal -> finishRequest(binding.requestId()));
             });
     if (modelGate == null) {
       return Flux.error(new IllegalStateException("Shared model gate is required"));

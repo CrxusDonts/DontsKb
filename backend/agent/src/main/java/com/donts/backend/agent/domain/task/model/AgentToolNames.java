@@ -84,6 +84,9 @@ public final class AgentToolNames {
   /** 申请任务所需外部连接业务范围。 */
   public static final String REQUEST_MCP_ACCESS = "request_mcp_access";
 
+  /** 一层并行子任务工具。 */
+  public static final String DELEGATE_TASKS = "delegate_tasks";
+
   /** 查询文章原生能力工具。 */
   public static final String GET_DOCUMENT_CAPABILITIES = "get_document_capabilities";
 

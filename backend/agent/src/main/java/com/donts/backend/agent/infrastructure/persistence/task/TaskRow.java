@@ -7,6 +7,7 @@ import com.donts.backend.agent.application.sandbox.dto.SandboxTaskView;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceInputAssetView;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceInputNaming;
 import com.donts.backend.agent.application.sandbox.dto.WorkspaceOutputView;
+import com.donts.backend.agent.application.task.dto.DelegatedTaskView;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowSource;
 import com.donts.backend.agent.application.task.dto.DocumentWorkflowView;
 import com.donts.backend.agent.application.task.dto.ExecutionPolicySnapshot;
@@ -123,6 +124,9 @@ public class TaskRow {
 
   /** 当前目标修订下逐项交付状态的 JSON 投影。 */
   private String deliveriesJson;
+
+  /** 当前目标修订聚合出的安全派生投影。 */
+  private String delegatedTasksJson;
 
   /** 记录创建时刻。 */
   private Instant createdAt;
@@ -282,6 +286,11 @@ public class TaskRow {
             JsonUtils.fromJson(
                 workspaceOutputsJson == null ? EMPTY_JSON_ARRAY : workspaceOutputsJson,
                 WorkspaceOutputView[].class));
+    List<DelegatedTaskView> delegatedTasks =
+        List.of(
+            JsonUtils.fromJson(
+                delegatedTasksJson == null ? EMPTY_JSON_ARRAY : delegatedTasksJson,
+                DelegatedTaskView[].class));
     return TaskView.builder()
         .id(id)
         .conversationId(conversationId)
@@ -307,6 +316,7 @@ public class TaskRow {
         .materials(materials)
         .proposals(proposals)
         .deliveries(deliveries)
+        .delegatedTasks(delegatedTasks)
         .sandbox(sandbox)
         .inputAssets(List.of())
         .workspaceOutputs(outputs)

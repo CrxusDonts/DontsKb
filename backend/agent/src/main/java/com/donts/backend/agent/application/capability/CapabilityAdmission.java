@@ -121,6 +121,7 @@ public class CapabilityAdmission implements TaskCapabilityAdmission {
     // 新任务可申请范围；实际调用每次按已授予的业务范围与工具风险核验。
     Set<String> names = new HashSet<>(AgentToolNames.CORE_NAMES);
     names.add(AgentToolNames.REQUEST_MCP_ACCESS);
+    names.add(AgentToolNames.DELEGATE_TASKS);
     if (!searchEnabled) {
       names.removeAll(TavilyOperation.NAMES);
     } else {

@@ -24,6 +24,9 @@ public interface TaskBudgetStore {
    */
   void reserveModel(RunLease lease, String operationId, int maxOutput);
 
+  /** 子模型使用同一父预算，但不切换父模型流消息或当前动作。 */
+  void reserveDelegatedModel(RunLease lease, String operationId, int maxOutput);
+
   /**
    * 使用模型实际返回的完整用量结算原预留记录；未知或非法用量不得调用覆盖。
    *

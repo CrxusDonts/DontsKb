@@ -47,6 +47,7 @@ import lombok.Builder;
  * @param parentTaskId 关联修改的父任务标识，独立任务为 null
  * @param sourceRef 正在修改的来源产物或文档引用摘要，驱动界面来源徽章
  * @param reworkOfTaskId 用户明确要求返工的原任务标识，非返工任务为 null
+ * @param delegatedTasks 当前目标修订的派生工作，按发起顺序排列
  * @param createdAt 创建时刻，对外采用 ISO 8601 UTC 字符串
  * @param updatedAt 最近更新时刻，对外采用 ISO 8601 UTC 字符串
  */
@@ -85,6 +86,7 @@ public record TaskView(
     String parentTaskId,
     WorkRefSummary sourceRef,
     String reworkOfTaskId,
+    List<DelegatedTaskView> delegatedTasks,
     Instant createdAt,
     Instant updatedAt) {
   public TaskView {
@@ -92,6 +94,7 @@ public record TaskView(
     proposals = proposals == null ? List.of() : List.copyOf(proposals);
     deliveries = deliveries == null ? List.of() : List.copyOf(deliveries);
     inputAssets = inputAssets == null ? List.of() : List.copyOf(inputAssets);
+    delegatedTasks = delegatedTasks == null ? List.of() : List.copyOf(delegatedTasks);
     workspaceOutputs = workspaceOutputs == null ? List.of() : List.copyOf(workspaceOutputs);
   }
 }

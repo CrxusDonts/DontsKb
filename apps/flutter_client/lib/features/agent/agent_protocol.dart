@@ -361,6 +361,10 @@ class AgentSnapshot {
         }
       }
       if (old['goalRevision'] == incoming['goalRevision']) {
+        if (!incoming.containsKey('delegatedTasks') &&
+            old.containsKey('delegatedTasks')) {
+          incoming['delegatedTasks'] = old['delegatedTasks'];
+        }
         for (final key in _liveActivityKeys) {
           if (old.containsKey(key)) incoming[key] = old[key];
         }

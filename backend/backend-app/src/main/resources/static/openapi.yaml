@@ -12422,6 +12422,22 @@ components:
         createdAt:
           type: string
           format: date-time
+    AgentDelegatedTask:
+      type: object
+      additionalProperties: false
+      required: [id, goal, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        goal:
+          type: string
+        status:
+          type: string
+          enum: [running, succeeded, failed, cancelled]
+        summary:
+          type: [string, 'null']
+          description: 子 Agent 返回的结果或本次未完成的原因
     AgentTask:
       type: object
       additionalProperties: false
@@ -12532,6 +12548,11 @@ components:
           description: 本轮目标修订的逐项交付核验清单，独立说明已交付项与仍待完成项
           items:
             $ref: '#/components/schemas/AgentDeliveryItem'
+        delegatedTasks:
+          type: array
+          description: 当前目标修订的子任务，按分派顺序列出；空数组表示尚无子任务
+          items:
+            $ref: '#/components/schemas/AgentDelegatedTask'
         sandbox:
           $ref: '#/components/schemas/AgentSandboxTask'
         inputAssets:

@@ -10,6 +10,7 @@ import type { PersonalAgentApi } from '../personal-agent-api';
 import { ProposalViewer } from '../proposals/proposal-controller';
 import type { ActionOutcome } from '../runtime/operation-outcome';
 import type { PersonalTask, WorkRef } from '../runtime/task-stream';
+import { DelegatedTaskList } from './delegated-task-list';
 import { MaterialViewer } from './material-viewer';
 import { TaskMessage } from './task-message';
 
@@ -264,6 +265,7 @@ export const TaskRow = memo(function TaskRow({
         }
         executionActions={executionActions}
       />
+      <DelegatedTaskList tasks={task.delegatedTasks} />
       {task.proposals?.map(item => (
         <ProposalViewer
           key={item.id}
@@ -309,6 +311,7 @@ export const TaskRow = memo(function TaskRow({
               <p className="mt-1 line-clamp-2 text-[13px] text-kb-fg-muted">{task.goal}</p>
             </header>
             <div className="max-h-[65dvh] space-y-5 overflow-y-auto text-[13px] leading-relaxed [&_h3]:mb-2 [&_h3]:text-xs [&_h3]:font-medium [&_h3]:text-kb-fg-muted">
+              <DelegatedTaskList tasks={task.delegatedTasks} />
               <section>
                 <h3>{task.executionUsage ? '本次处理用量' : '用量'}</h3>
                 <dl

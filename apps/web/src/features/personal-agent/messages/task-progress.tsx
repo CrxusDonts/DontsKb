@@ -40,6 +40,7 @@ const tools: Record<string, string> = {
   tavily_research: '发起网络研究',
   tavily_research_result: '查询研究结果',
   search_knowledge: '搜索知识库',
+  delegate_tasks: '分派子任务',
   read_document: '读取材料',
   read_document_blocks: '读取文章结构',
   get_document_capabilities: '了解文章格式',

@@ -239,6 +239,7 @@ String agentExecutionToolLabel(String toolName) {
     'sync_materials_to_sandbox' => '同步参考材料',
     'execute' => '执行命令',
     'search_knowledge' => '检索知识库',
+    'delegate_tasks' => '分派子任务',
     'read_document' || 'read_document_blocks' => '阅读文章',
     'get_document_capabilities' => '检查文章结构',
     'read_capture' => '读取收集卡片',

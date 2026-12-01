@@ -4,6 +4,51 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dontskb_client/features/agent/agent_protocol.dart';
 
 void main() {
+  test('delegated tasks retain partial updates and clear on a new goal', () {
+    final task = {
+      'id': 't',
+      'conversationId': 'c',
+      'goalRevision': 1,
+      'status': 'running',
+    };
+    final child = {'id': 'child', 'goal': '读取材料', 'status': 'running'};
+    final initial = AgentSnapshot({'id': 'c'}, [task], 1);
+    final started = initial.apply(
+      AgentEvent('c', 't', 2, 'task', {
+        'task': {
+          ...task,
+          'delegatedTasks': [child],
+        },
+      }),
+    );
+    final partial = started.apply(
+      AgentEvent('c', 't', 3, 'task', {'task': task}),
+    );
+    expect(partial.tasks.single['delegatedTasks'], [child]);
+    final finished = {...child, 'status': 'succeeded', 'summary': '已核实'};
+    final complete = partial.apply(
+      AgentEvent('c', 't', 4, 'result', {
+        'task': {
+          ...task,
+          'delegatedTasks': [finished],
+        },
+      }),
+    );
+    expect(complete.tasks.single['delegatedTasks'], [finished]);
+    final cleared = complete.apply(
+      AgentEvent('c', 't', 5, 'task', {
+        'task': {...task, 'delegatedTasks': []},
+      }),
+    );
+    expect(cleared.tasks.single['delegatedTasks'], isEmpty);
+    final revised = complete.apply(
+      AgentEvent('c', 't', 5, 'task', {
+        'task': {...task, 'goalRevision': 2},
+      }),
+    );
+    expect(revised.tasks.single['delegatedTasks'], isNull);
+  });
+
   for (final (first, second) in [
     (
       {'refType': 'document', 'documentId': 'doc', 'revision': 1},

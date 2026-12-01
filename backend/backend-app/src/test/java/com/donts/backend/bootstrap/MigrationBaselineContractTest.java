@@ -26,6 +26,7 @@ class MigrationBaselineContractTest {
             "V11__agent_preference_evidence.sql",
             "V12__agent_episode_recall.sql",
             "V13__agent_mcp_remote_connections.sql",
-            "V14__mcp_business_access.sql");
+            "V14__mcp_business_access.sql",
+            "V15__agent_delegated_tasks.sql");
   }
 }

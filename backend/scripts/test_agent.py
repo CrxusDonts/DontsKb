@@ -470,6 +470,9 @@ class SyntheticModel(BaseHTTPRequestHandler):
             gap = 'SELF_GAP' in str(payload['messages'][-1].get('content'))
             return self.emit(json.dumps({'covered': not gap, 'grounded': True, 'limitations': True, 'missing': ['合成验收缺口'] if gap else []}, ensure_ascii=False))
         catalog = {tool['function']['name'] for tool in payload.get('tools', [])}
+        from scripts.acceptance.agent.delegation import model as delegation_model
+        if delegation_model(self, payload):
+            return
         if 'prepare_document_create' in catalog:
             # Unified tasks expose all tools. Route from the current user goal, never catalog order.
             goal = next(str(m.get('content')) for m in reversed(payload['messages']) if m.get('role') == 'user')
@@ -903,6 +906,14 @@ class AgentRuntime(ClientRuntime):
                          'expectedRevision': model_profile['revision'], 'catalogRevision': catalog['revision']}
             self.call('PUT', '/api/v1/agent/model-profiles/default', token, {
                 'operationId': str(uuid.uuid4()), 'catalogRevision': catalog['revision'], 'selection': selection})
+            if self.scenario == 'delegation':
+                from scripts.acceptance.agent.delegation import exercise
+                conversation = exercise(self, token, other, checks, model)
+                if browser:
+                    self.rich_browser(web_origin, web_port, conversation)
+                    checks.append('browser opened and reloaded both child outcomes in the original conversation')
+                (self.directory / 'report.json').write_text(json.dumps({'checks': checks, 'syntheticModel': True}, indent=2))
+                return
             if self.scenario == 'github-mcp':
                 from scripts.acceptance.agent.github_mcp import exercise as exercise_github_mcp
                 report = exercise_github_mcp(self, token, other)
@@ -1199,6 +1210,8 @@ class AgentRuntime(ClientRuntime):
             checks.append('real capture context freezing, native HITL and receipt, device-scoped admission-time grant, auto create and revoke')
             from scripts.acceptance.agent.layered_memory import exercise as exercise_memory
             exercise_memory(self, token, other, checks)
+            from scripts.acceptance.agent.delegation import exercise as exercise_delegation
+            exercise_delegation(self, token, other, checks, model)
             connection_op = str(uuid.uuid4())
             connection_input = {'operationId': connection_op, 'name': '协议验收连接', 'profile': 'contract', 'authMode': 'bearer', 'credential': 'synthetic-mcp-only'}
             connection = self.call('POST', '/api/v1/agent/connections', token, connection_input)
@@ -1441,6 +1454,7 @@ class AgentRuntime(ClientRuntime):
             'conversation': 'agent-conversation-acceptance.mjs',
             'service-settings': 'agent-service-settings-acceptance.mjs',
             'history': 'agent-history-acceptance.mjs',
+            'delegation': 'agent-delegation-acceptance.mjs',
             'model-settings': 'agent-model-settings-acceptance.mjs',
             'artifacts': 'agent-artifact-acceptance.mjs',
         }.get(self.scenario, 'agent-rich-content-acceptance.mjs')
@@ -1454,7 +1468,7 @@ class AgentRuntime(ClientRuntime):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--client-root', type=Path, default=ROOT.parent)
-    parser.add_argument('--scenario', choices=['all', 'github-mcp', 'memory', 'history', 'agent', 'conversation', 'rich-content', 'artifacts', 'model-settings', 'service-settings', 'performance', 'experience'], default='all', help='Select an HTTP scenario, full functional matrix, or isolated performance workload')
+    parser.add_argument('--scenario', choices=['all', 'delegation', 'github-mcp', 'memory', 'history', 'agent', 'conversation', 'rich-content', 'artifacts', 'model-settings', 'service-settings', 'performance', 'experience'], default='all', help='Select an HTTP scenario, full functional matrix, or isolated performance workload')
     parser.add_argument('--api-style', choices=['responses'], default='responses')
     parser.add_argument('--reasoning-fixture', choices=['summary-only', 'encrypted'], default='summary-only',
                         help='Explicit synthetic reasoning replay mode; summary-only exercises safe outgoing reasoning projection')

@@ -133,6 +133,40 @@ class TaskModelSelectionsTest {
   }
 
   @Test
+  void delegationReservesParentBudgetWithoutChangingParentProgress() {
+    var store = mock(TaskModelSelectionStore.class);
+    var profiles = mock(ModelProfiles.class);
+    var budgets = mock(TaskBudgetStore.class);
+    var history = mock(ExecutionHistoryStore.class);
+    var lease =
+        RunLease.builder()
+            .ownerId("owner")
+            .conversationId("conversation")
+            .taskId("task")
+            .runId("run")
+            .build();
+    var selected = new ModelSelection("personal", "b", "vb", 1L, 4);
+    var model = new ModelView("b", "B", "vb", true, "responses");
+    when(store.current("owner", "conversation"))
+        .thenReturn(Optional.of(new ConversationModelSelection(2, selected)));
+    when(profiles.resolveForDispatch("owner", selected)).thenReturn(model);
+    when(profiles.optionsForDispatch("owner", selected))
+        .thenReturn(ModelExecutionOptions.defaults());
+    var service = new TaskModelSelections(store, profiles, budgets, history, activeIdentity());
+    String request = "00000000-0000-4000-8000-000000000002";
+
+    var binding = service.beginDelegatedRequest(lease, request);
+
+    assertThat(binding.model()).isEqualTo(model);
+    assertThat(binding.dispatchAllowed()).isTrue();
+    verify(budgets)
+        .reserveDelegatedModel(lease, request, ModelExecutionOptions.defaults().maxOutputTokens());
+    verify(budgets, never()).reserveModel(any(), anyString(), anyInt());
+    verify(store).insertBinding(binding);
+    verifyNoInteractions(history);
+  }
+
+  @Test
   void requestWithImagesStopsBeforeReservationWhenCapabilityIsUnknown() throws Exception {
     var store = mock(TaskModelSelectionStore.class);
     var profiles = mock(ModelProfiles.class);
