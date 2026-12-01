@@ -16,7 +16,10 @@ const summary = {
   days: [{ date: today, editedPages: 2, newCaptures: 3, activeConversations: 1 }],
 };
 
-async function openHome(page: Page, { failFirst = false }: { failFirst?: boolean } = {}) {
+async function openHome(
+  page: Page,
+  { failFirst = false, longTitles = false }: { failFirst?: boolean; longTitles?: boolean } = {},
+) {
   await page.clock.setFixedTime(new Date(`${today}T12:00:00Z`));
   await page.addInitScript(() => {
     localStorage.setItem(
@@ -34,6 +37,10 @@ async function openHome(page: Page, { failFirst = false }: { failFirst?: boolean
   let summaryRequests = 0;
   let currentDate = today;
   const dayPages: number[] = [];
+  const documentTitle = 'Workspace activity and model usage '.repeat(5).trim();
+  const parentTitle = 'ArchitectureDesignNotes'.repeat(8);
+  const captureTitle = 'A reference with a long title for later '.repeat(4).trim();
+  const timestamp = '2026-10-14T10:00:00Z';
   await page.route('**/api/v1/**', async route => {
     const url = new URL(route.request().url());
     const reply = (data: unknown) => route.fulfill({ json: { code: 'success', desc: '', data } });
@@ -92,11 +99,28 @@ async function openHome(page: Page, { failFirst = false }: { failFirst?: boolean
       case '/api/v1/settings/preferences':
         return reply({ theme: 'light', documentFont: 'sans', documentWidth: 'standard' });
       case '/api/v1/document-tree':
-        return reply([]);
+        return reply(
+          longTitles
+            ? [
+                { id: 'parent', title: parentTitle, parentId: null, position: 0 },
+                { id: 'long-page', title: documentTitle, parentId: 'parent', position: 0 },
+              ]
+            : [],
+        );
       case '/api/v1/navigation':
-        return reply({ recent: [], favorites: [] });
+        return reply({
+          recent: longTitles ? [{ id: 'long-page', title: documentTitle, updatedAt: timestamp }] : [],
+          favorites: [],
+        });
+      case '/api/v1/captures':
+        return reply({
+          items: longTitles
+            ? [{ id: 'long-capture', kind: 'link', title: captureTitle, createdAt: timestamp, tags: [] }]
+            : [],
+          nextCursor: null,
+        });
       case '/api/v1/captures/stats':
-        return reply({ total: 0, pinned: 0, archived: 0, trashed: 0 });
+        return reply({ total: longTitles ? 1 : 0, pinned: 0, archived: 0, trashed: 0 });
       default:
         return reply({ items: [] });
     }
@@ -181,6 +205,35 @@ test('returning after midnight updates the overview, greeting and default select
 
   await expect(dates.getByRole('button', { name: /^2026 年 12 月 3 日/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByText('12 月 3 日 · 星期四')).toBeVisible();
+});
+
+test('long recent titles and ancestor paths stay within the writing column', async ({ page }) => {
+  await openHome(page, { longTitles: true });
+  const writing = page.getByRole('region', { name: '继续写作' });
+  const captures = page.getByRole('region', { name: '待整理收集' });
+  const card = writing.getByRole('button', { name: /Workspace activity and model usage/ });
+  const capture = captures.getByRole('link', { name: /A reference with a long title/ });
+  await expect(card).toBeVisible();
+  await expect(capture).toBeVisible();
+
+  for (const width of [1440, 1024, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const sectionBox = (await writing.boundingBox())!;
+    const cardBox = (await card.boundingBox())!;
+    const captureBox = (await capture.boundingBox())!;
+    expect(cardBox.x + cardBox.width, `writing card edge at ${width}px`).toBeCloseTo(
+      sectionBox.x + sectionBox.width,
+      0,
+    );
+    if (width >= 1024) {
+      expect(cardBox.x + cardBox.width).toBeLessThan(captureBox.x);
+    } else {
+      expect(cardBox.y + cardBox.height).toBeLessThan(captureBox.y);
+      expect(captureBox.x + captureBox.width).toBeLessThanOrEqual(width);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+    await expect(card.locator('time')).toBeInViewport();
+  }
 });
 
 test('a late response for an earlier range cannot replace the active calendar', async ({ page }) => {

@@ -233,7 +233,7 @@ export function WorkspaceHome({
                 )}
               </div>
             ) : (
-              <ul aria-label="继续写作" className="m-0 mt-3 grid list-none gap-2 p-0">
+              <ul aria-label="继续写作" className="m-0 mt-3 grid list-none grid-cols-1 gap-2 p-0">
                 {recent.map(item => (
                   <li key={item.documentId}>
                     <button
