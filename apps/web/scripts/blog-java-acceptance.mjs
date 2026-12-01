@@ -155,6 +155,25 @@ async function inspectWorkViewer(host, name) {
   const stage = dialog.locator('.media-stage');
   const bounds = await stage.boundingBox();
   assert.ok(bounds);
+  if (name.endsWith('webkit')) {
+    // WebKit exposes trackpad magnification as GestureEvents.
+    await stage.evaluate(element => {
+      const { left, top, width, height } = element.getBoundingClientRect();
+      for (const [type, scale] of [['gesturestart', 1], ['gesturechange', 1.5], ['gestureend', 1.5]]) {
+        const event = new Event(type, { bubbles: true, cancelable: true });
+        Object.assign(event, { scale, clientX: left + width / 2, clientY: top + height / 2 });
+        assertHandled(element, event);
+      }
+      function assertHandled(target, event) {
+        const allowed = target.dispatchEvent(event);
+        if (event.type !== 'gestureend' && allowed) throw new Error('Trackpad pinch escaped the viewer');
+      }
+    });
+    await expect.poll(async () => (await frame.boundingBox()).width).toBeGreaterThan(fitted.width * 3);
+    await dialog.getByRole('button', { name: '适应窗口', exact: true }).click();
+    await zoom.click();
+    await zoom.click();
+  }
   await host.mouse.move(bounds.x + bounds.width * 0.65, bounds.y + bounds.height * 0.65);
   await host.mouse.down();
   await host.mouse.move(bounds.x + bounds.width * 0.35, bounds.y + bounds.height * 0.35, { steps: 6 });
@@ -171,6 +190,53 @@ async function inspectWorkViewer(host, name) {
   await expect(trigger).toBeFocused();
   assert.ok(Math.abs((await host.evaluate(() => scrollY)) - articleScroll) < 2);
   await expect(articleFrame.contentFrame().locator('svg text')).toHaveText('已切换 & 已保存');
+}
+async function inspectTouchZoom(url) {
+  const mobile = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  try {
+    const host = await mobile.newPage();
+    await host.goto(url);
+    await host.getByRole('button', { name: `放大图表：${workTitle}`, exact: true }).tap();
+    const dialog = host.getByRole('dialog', { name: workTitle, exact: true });
+    const stage = dialog.locator('.media-stage');
+    const frame = dialog.locator('iframe');
+    await expect(frame.contentFrame().locator('svg')).toBeVisible();
+    const bounds = await stage.boundingBox();
+    const fitted = await frame.boundingBox();
+    const session = await mobile.newCDPSession(host);
+    const x = Math.round(bounds.x + bounds.width / 2);
+    const y = Math.round(bounds.y + bounds.height / 2);
+    const pinch = async (from, to) => {
+      const points = offset => [{ x: x - offset, y, id: 1 }, { x: x + offset, y, id: 2 }];
+      await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(from) });
+      for (let step = 1; step <= 10; step++) {
+        const offset = from + (to - from) * step / 10;
+        await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(offset) });
+      }
+      await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    await pinch(45, 105);
+    await expect.poll(async () => (await frame.boundingBox()).width, { timeout: 4500 }).toBeGreaterThan(fitted.width * 2);
+    const enlarged = await frame.boundingBox();
+    assert.ok(Math.abs((x - enlarged.x) / enlarged.width - (x - fitted.x) / fitted.width) < 0.03);
+    assert.ok(Math.abs((y - enlarged.y) / enlarged.height - (y - fitted.y) / fitted.height) < 0.03);
+    assert.equal(await host.evaluate(() => visualViewport.scale), 1);
+    await pinch(105, 50);
+    await expect.poll(async () => (await frame.boundingBox()).width).toBeLessThan(fitted.width * 1.25);
+    await host.mouse.move(x, y);
+    await host.keyboard.down('Control');
+    await host.mouse.wheel(0, -150);
+    await host.keyboard.up('Control');
+    await expect.poll(async () => (await frame.boundingBox()).width).toBeGreaterThan(fitted.width * 1.4);
+    await dialog.getByRole('button', { name: '关闭大图', exact: true }).tap();
+    await expect(dialog).toHaveCount(0);
+  } finally {
+    await mobile.close();
+  }
 }
 async function screenshot(name, target = reader, prepare = true) {
   // Enter lazy reading sections before a full-page capture; finish transient reveal animations.
@@ -468,6 +534,7 @@ try {
   await reader.goto(origin + base + '/static-article');
   await inspectInlineWork(reader);
   await inspectWorkViewer(reader, 'article-html-viewer-chromium');
+  await inspectTouchZoom(origin + base + '/static-article');
   const webkitReader = await webkit.launch();
   try {
     const mobile = await webkitReader.newPage({ viewport: { width: 390, height: 844 } });

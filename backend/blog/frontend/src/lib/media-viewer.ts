@@ -1,3 +1,5 @@
+import { connectMediaGestures } from './media-gestures';
+
 let viewer: HTMLDialogElement | undefined;
 let activeImage: HTMLImageElement | undefined;
 let updateImage: (() => void) | undefined;
@@ -42,27 +44,6 @@ export function makeWorkZoomable(frame: HTMLIFrameElement) {
   connectMediaViewer(button, frame);
 }
 
-function connectDrag(stage: HTMLElement, canvas: HTMLElement) {
-  let pointer: { id: number; x: number; y: number; left: number; top: number } | undefined;
-  stage.addEventListener('pointerdown', event => {
-    if (event.pointerType !== 'mouse' || event.button !== 0 || !canvas.contains(event.target as Node)) return;
-    if (stage.scrollWidth <= stage.clientWidth && stage.scrollHeight <= stage.clientHeight) return;
-    event.preventDefault();
-    stage.focus({ preventScroll: true });
-    pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, left: stage.scrollLeft, top: stage.scrollTop };
-    stage.setPointerCapture(pointer.id);
-    stage.dataset.dragging = 'true';
-  });
-  stage.addEventListener('pointermove', event => {
-    if (pointer?.id !== event.pointerId) return;
-    stage.scrollTo(pointer.left + pointer.x - event.clientX, pointer.top + pointer.y - event.clientY);
-  });
-  stage.addEventListener('lostpointercapture', () => {
-    pointer = undefined;
-    delete stage.dataset.dragging;
-  });
-}
-
 function connectMediaViewer(button: HTMLButtonElement, source: HTMLImageElement | HTMLIFrameElement) {
   button.addEventListener('click', () => {
     closeMediaViewer();
@@ -84,7 +65,7 @@ function connectMediaViewer(button: HTMLButtonElement, source: HTMLImageElement 
     const stage = document.createElement('div');
     stage.className = 'media-stage';
     stage.tabIndex = 0;
-    stage.setAttribute('aria-label', '大图阅读区域，可滚动查看');
+    stage.setAttribute('aria-label', '大图阅读区域，可拖动和双指缩放');
     const canvas = document.createElement('div');
     canvas.className = 'media-canvas';
     const large = embedded ? document.createElement('iframe') : document.createElement('img');
@@ -105,7 +86,6 @@ function connectMediaViewer(button: HTMLButtonElement, source: HTMLImageElement 
     }
     canvas.append(content);
     stage.append(canvas);
-    connectDrag(stage, canvas);
     let zoom = 1;
     let disposed = false;
     let closing = false;
@@ -150,6 +130,20 @@ function connectMediaViewer(button: HTMLButtonElement, source: HTMLImageElement 
         large.style.height = 'auto';
       }
     };
+    connectMediaGestures(stage, canvas, (factor, from, to) => {
+      if (disposed || closing || (!work && !image?.naturalWidth) || !Number.isFinite(factor)) return;
+      opened = true;
+      finishOpening();
+      const before = content.getBoundingClientRect();
+      if (before.width <= 0 || before.height <= 0) return;
+      const x = (from.x - before.left) / before.width;
+      const y = (from.y - before.top) / before.height;
+      zoom = Math.min(8, Math.max(0.5, zoom * factor));
+      fit();
+      const after = content.getBoundingClientRect();
+      // 保持两指中点下的内容，同时跟随中点移动。
+      stage.scrollBy(after.left + x * after.width - to.x, after.top + y * after.height - to.y);
+    });
     const runMotion = (element: HTMLElement, frames: Keyframe[], complete: () => void) => {
       if (preference.matches || typeof element.animate !== 'function') {
         complete();
