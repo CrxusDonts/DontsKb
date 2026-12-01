@@ -73,6 +73,9 @@ class DocumentsScreen extends StatefulWidget {
     this.showAllDocuments = false,
     this.onShowAllDocuments,
     this.authenticatedScope,
+    this.workspaceUsername,
+    this.onSearchWorkspace,
+    this.onOpenAgentConversation,
   });
   final ApiClient api;
   final String? documentId;
@@ -92,6 +95,9 @@ class DocumentsScreen extends StatefulWidget {
   final VoidCallback? onShowAllDocuments;
   final ValueChanged<String>? onOpenCapture;
   final Object? Function()? authenticatedScope;
+  final String? workspaceUsername;
+  final VoidCallback? onSearchWorkspace;
+  final ValueChanged<String>? onOpenAgentConversation;
   @override
   DocumentsScreenState createState() => DocumentsScreenState();
 }
@@ -709,7 +715,11 @@ class DocumentsScreenState extends State<DocumentsScreen> {
       }
       return;
     }
-    if (!await canLeave(keepLocked: true) || !mounted) return;
+    final api = widget.api;
+    final account = widget.authenticatedScope?.call();
+    if (!await canLeave(keepLocked: true) || !_isWorkspaceScope(api, account)) {
+      return;
+    }
     if (blockId != null && widget.onOpenDocumentBlock != null) {
       widget.onOpenDocumentBlock!(id, blockId);
     } else {
@@ -1263,7 +1273,12 @@ class DocumentsScreenState extends State<DocumentsScreen> {
           else if (s == null)
             Expanded(
               child: WorkspaceHome(
+                key: ValueKey((widget.api, _currentAccount())),
                 api: widget.api,
+                authenticatedScope: widget.authenticatedScope,
+                username: widget.workspaceUsername,
+                onSearch: widget.onSearchWorkspace,
+                onOpenAgentConversation: widget.onOpenAgentConversation,
                 onCreate: _create,
                 onImport: _importMarkdown,
                 onImportHtml: _importHtml,

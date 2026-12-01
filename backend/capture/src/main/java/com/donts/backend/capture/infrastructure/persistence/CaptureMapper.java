@@ -16,6 +16,17 @@ import org.apache.ibatis.annotations.Update;
 public interface CaptureMapper {
   @Select(
       """
+      <script>
+      SELECT c.id,c.kind,c.title,c.raw_text,c.source_url,s.title AS snapshot_title
+      FROM captures c LEFT JOIN capture_snapshots s ON s.owner_id=c.owner_id AND s.capture_id=c.id
+      WHERE c.owner_id=#{owner} AND c.trashed_at IS NULL AND c.id IN
+      <foreach item="id" collection="ids" open="(" separator="," close=")">#{id}</foreach>
+      </script>
+      """)
+  List<CaptureTitleRow> displayTitles(String owner, List<String> ids);
+
+  @Select(
+      """
       SELECT client_operation_id, request_hash, capture_id, created_at
       FROM public.capture_creation_receipts
       WHERE owner_id = #{ownerId} AND client_operation_id = #{clientOperationId}

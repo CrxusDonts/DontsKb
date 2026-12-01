@@ -120,6 +120,8 @@ class ArchitectureTest {
                         targetModule.equals(originModule)
                             || (isSearchComposition(origin.getName())
                                 && isSearchComposition(target))
+                            || (origin.getName().startsWith(BASE_PACKAGE + "http.activity.")
+                                && target.startsWith(BASE_PACKAGE + "application.activity."))
                             || targetModule.equals("common")
                             || (BUSINESS_MODULES.contains(targetModule)
                                 && target.startsWith(BASE_PACKAGE + targetModule + ".api."));

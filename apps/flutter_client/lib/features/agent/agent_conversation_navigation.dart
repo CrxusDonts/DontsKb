@@ -177,6 +177,7 @@ class AgentConversationNavigation extends ChangeNotifier {
     _loadingId = null;
     _draft.restore(null, owner);
     _controller.clearSelection();
+    unawaited(_controller.restoreFirstSubmission());
     unawaited(_model.loadHeroCatalog());
   }
 

@@ -65,6 +65,15 @@ Agent 排队交互运行 `python3 backend/scripts/test_agent.py --scenario queue
 
 单次输出截断验收运行 `python3 backend/scripts/test_agent.py --scenario gemini-stream`。本机模拟 Gemini，Java、隔离数据库和 Chromium 走实际入口，覆盖同一响应的多工具截断、无终态断流、检查点复用、仅一次自动改策、先问新问题再继续。额度对照仅改变出站 `maxOutputTokens`。写法对照固定同一模型、出站额度、目标和 AgentScope 工具目录，改变写法指令。合成端点返回确定的工具参数，在本机重放整写、局部编辑和短脚本，用 13 份输入生成三个文件。Chromium 离线校验各写法的文件内容。记录调用次数、总参数字节与单次最大参数字节。真实模型是否会自主选对写法、E2B 发布和实际费用需要另外验收。另用 Flutter 运行 `flutter test -d macos integration_test/agent_progress_test.dart`，在原生界面核对两类暂停、确认、继续和新问题，HTTP 为合成数据。
 
+工作区首页的跨端验收使用下面的命令。运行器创建专用 PostgreSQL、Redis、对象存储和测试账号，为同一账号准备今天、两周前和两个月前的文档、当天收集和一次使用本地合成模型的 Agent 任务。Chromium 和 macOS 从正常首页读取同一 Java 服务。
+
+```sh
+python3 apps/flutter_client/scripts/test_java_workspace.py --workspace-activity \
+  --jar backend/backend-app/target/donts-backend.jar --flutter "$(command -v flutter)"
+```
+
+使用 `apps/flutter_client/.flutter-version` 指定的 Flutter 可执行文件。Web 桌面与窄屏截图保存在 `backend/.local/workspace-activity-tests/<run-id>/`。
+
 ## 浏览器与原生边界
 
 现有纯 UI fixture 测试保留在 apps/web/tests/e2e；旧 JWT/Node 服务 fixture 与旧 Agent fixture 已退役。启动本地 Web 后，可运行 corepack pnpm test:e2e:fixtures，默认地址 http://localhost:5173；E2E_BASE_URL 可覆盖，E2E_BROWSER 选择 chromium/webkit/all。fixture 不替代真实 Java 验收。认证 trace/HAR 保持关闭；失败时的文本诊断快照同样可能包含输入字段值，凭据必须在生成诊断前清空，不能只依赖超时后才执行的清理逻辑。

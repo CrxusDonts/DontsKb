@@ -7,6 +7,8 @@ import '../../data/api_client.dart';
 import '../../platform/window_chrome.dart';
 import '../../ui/core/ui_core.dart';
 import 'document_ui_helpers.dart';
+import 'workspace_activity.dart';
+import 'workspace_activity_data.dart';
 
 class WorkspaceHome extends StatefulWidget {
   const WorkspaceHome({
@@ -20,7 +22,12 @@ class WorkspaceHome extends StatefulWidget {
     this.onOpenCaptures,
     this.onOpenCapture,
     this.onShowAllDocuments,
+    this.onOpenAgentConversation,
+    this.onSearch,
+    this.username,
+    this.authenticatedScope,
   });
+
   final ApiClient api;
   final VoidCallback onCreate;
   final VoidCallback onImport;
@@ -30,72 +37,62 @@ class WorkspaceHome extends StatefulWidget {
   final VoidCallback? onOpenCaptures;
   final VoidCallback? onShowAllDocuments;
   final ValueChanged<String>? onOpenCapture;
+  final ValueChanged<String>? onOpenAgentConversation;
+  final VoidCallback? onSearch;
+  final String? username;
+  final Object? Function()? authenticatedScope;
+
   @override
   State<WorkspaceHome> createState() => _WorkspaceHomeState();
 }
 
+typedef _CapturePreviews = ({List<Map> items, int count});
+
 class _WorkspaceHomeState extends State<WorkspaceHome> {
-  List<dynamic> recent = [];
-  List<dynamic> captures = [];
-  int? captureCount;
-  bool navigationLoading = true;
-  bool capturesLoading = true;
-  bool navigationError = false;
-  bool capturesError = false;
+  late final Object? _owner = widget.authenticatedScope?.call();
+  Future<List<Map>>? _navigation;
+  Future<_CapturePreviews>? _captures;
+
+  bool _authorized() =>
+      widget.authenticatedScope == null ||
+      (_owner != null && _owner == widget.authenticatedScope?.call());
 
   @override
   void initState() {
     super.initState();
-    _loadNavigation();
-    _loadCaptures();
-  }
-
-  Future<void> _loadNavigation() async {
-    if (mounted) {
-      setState(() {
-        navigationLoading = true;
-        navigationError = false;
-      });
-    }
-    try {
-      final data = await widget.api.get('/api/v1/navigation') as Map;
-      if (mounted) {
-        setState(() => recent = (data['recent'] as List).take(8).toList());
-      }
-    } catch (_) {
-      if (mounted) setState(() => navigationError = true);
-    } finally {
-      if (mounted) setState(() => navigationLoading = false);
+    if (_authorized()) {
+      _navigation = _loadNavigation();
+      if (widget.onOpenCaptures != null) _captures = _loadCaptures();
     }
   }
 
-  Future<void> _loadCaptures() async {
-    if (widget.onOpenCaptures == null) {
-      setState(() => capturesLoading = false);
-      return;
-    }
-    if (mounted) {
-      setState(() {
-        capturesLoading = true;
-        capturesError = false;
-      });
-    }
-    try {
-      final result = await Future.wait([
-        widget.api.get('/api/v1/captures', query: {'view': 'all', 'limit': 3}),
-        widget.api.get('/api/v1/captures/stats'),
-      ]);
-      if (mounted) {
-        setState(() {
-          captures = (result[0] as Map)['items'] as List;
-          captureCount = (result[1] as Map)['total'] as int;
-        });
-      }
-    } catch (_) {
-      if (mounted) setState(() => capturesError = true);
-    } finally {
-      if (mounted) setState(() => capturesLoading = false);
-    }
+  Future<List<Map>> _loadNavigation() async {
+    final data = await widget.api.get('/api/v1/navigation') as Map;
+    return (data['recent'] as List).cast<Map>().take(8).toList();
+  }
+
+  Future<_CapturePreviews> _loadCaptures() async {
+    final result = await Future.wait([
+      widget.api.get('/api/v1/captures', query: {'view': 'all', 'limit': 3}),
+      widget.api.get('/api/v1/captures/stats'),
+    ]);
+    return (
+      items: ((result[0] as Map)['items'] as List).cast<Map>(),
+      count: (result[1] as Map)['total'] as int,
+    );
+  }
+
+  VoidCallback? _openActivityItem(WorkspaceActivityItem item) {
+    final open = switch (item.kind) {
+      WorkspaceActivityKind.document => widget.onOpenDocument,
+      WorkspaceActivityKind.capture => widget.onOpenCapture,
+      WorkspaceActivityKind.conversation => widget.onOpenAgentConversation,
+    };
+    return open == null
+        ? null
+        : () {
+            if (_authorized()) open(item.id);
+          };
   }
 
   String _relative(Object? value, DateTime now) {
@@ -109,114 +106,10 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
     return '${date.month} 月 ${date.day} 日';
   }
 
-  Widget _captureSkeletonCards(KbTokens kb) => KbSkeleton(
-    enabled: true,
-    child: LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth >= 540
-            ? (constraints.maxWidth - 24) / 3
-            : constraints.maxWidth;
-        return Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            for (var i = 0; i < 3; i++)
-              SizedBox(
-                width: width,
-                child: Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: kb.surface,
-                    borderRadius: kb.borderRadiusCard,
-                    boxShadow: kb.shadowCard,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '收集来源 · 刚刚',
-                        style: kb.uiTextStyle(fontSize: 11, color: kb.fgMuted),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        '待整理的随手记与网页摘录内容占位文本',
-                        maxLines: 2,
-                        style: kb.uiTextStyle(fontSize: 13, height: 1.55),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-          ],
-        );
-      },
-    ),
-  );
-
-  Widget _recentSkeletonRows(KbTokens kb) => KbSkeleton(
-    enabled: true,
-    child: Container(
-      decoration: BoxDecoration(
-        color: kb.surface,
-        borderRadius: kb.borderRadiusCard,
-        boxShadow: kb.shadowCard,
-      ),
-      child: Column(
-        children: [
-          for (var i = 0; i < 4; i++)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: i < 3
-                  ? BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(
-                          color: kb.line.withValues(alpha: 0.55),
-                        ),
-                      ),
-                    )
-                  : null,
-              child: Row(
-                children: [
-                  Icon(LucideIcons.fileText, size: 15, color: kb.fgMuted),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      '最近访问的文档标题占位',
-                      style: kb.uiTextStyle(fontSize: 13),
-                    ),
-                  ),
-                  Text(
-                    '10 分钟前',
-                    style: kb.uiTextStyle(fontSize: 11.5, color: kb.fgMuted),
-                  ),
-                ],
-              ),
-            ),
-        ],
-      ),
-    ),
-  );
-
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
     final now = DateTime.now();
-    final greeting = now.hour < 12
-        ? '早上好'
-        : now.hour < 18
-        ? '下午好'
-        : '晚上好';
-    final weekday = ['一', '二', '三', '四', '五', '六', '日'][now.weekday - 1];
-    final heading = kb.serifTextStyle(
-      fontSize: 17,
-      fontWeight: FontWeight.w600,
-      color: kb.fg,
-    );
-
-    final floatingPillDecoration = ShadDecoration(
-      shadows: kb.shadowCard,
-      border: ShadBorder.all(radius: kb.borderRadiusControl, width: 0),
-    );
     final sidebarCollapsed = WorkspaceSidebarChromeScope.isCollapsedOf(context);
     final drawer = WorkspaceMobileDrawerScope.maybeOf(context);
     final compactDrawerAvailable =
@@ -225,11 +118,35 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
       child: Column(
         children: [
           if (compactDrawerAvailable)
-            Container(
-              height: kMacTitlebarHeight,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              alignment: Alignment.centerLeft,
-              child: const WorkspaceMobileDrawerButton(),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: kb.line)),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(
+                  children: [
+                    const WorkspaceMobileDrawerButton(),
+                    Icon(LucideIcons.bookOpen, size: 16, color: kb.accent),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'DontsKb',
+                        style: kb.uiTextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    if (widget.onSearch != null)
+                      IconButton(
+                        tooltip: '搜索工作区',
+                        icon: const Icon(LucideIcons.search, size: 17),
+                        onPressed: widget.onSearch,
+                      ),
+                  ],
+                ),
+              ),
             )
           else
             WindowDragArea(
@@ -243,276 +160,54 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
             child: SingleChildScrollView(
               child: Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 720),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(28, 28, 28, 56),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          greeting,
-                          style: kb.serifTextStyle(
-                            fontSize: 32,
-                            height: 1.2,
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: -0.3,
-                          ),
+                  constraints: const BoxConstraints(maxWidth: 1120),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final compact = constraints.maxWidth < 690;
+                      final previews = [
+                        _recentSection(now),
+                        if (widget.onOpenCaptures != null)
+                          _capturesSection(now),
+                      ];
+                      return Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          compact ? 15 : 28,
+                          compact ? 13 : 18,
+                          compact ? 15 : 28,
+                          44,
                         ),
-                        const SizedBox(height: 6),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Container(
-                              width: 6,
-                              height: 6,
-                              decoration: BoxDecoration(
-                                color: kb.accent,
-                                shape: BoxShape.circle,
-                              ),
+                            _buildHeader(context, now, compact: compact),
+                            SizedBox(height: compact ? 15 : 20),
+                            WorkspaceActivity(
+                              api: widget.api,
+                              authorized: _authorized,
+                              openItem: _openActivityItem,
                             ),
-                            const SizedBox(width: 7),
-                            Text(
-                              '${now.month} 月 ${now.day} 日 · 星期$weekday',
-                              style: kb.uiTextStyle(
-                                fontSize: 13,
-                                color: kb.fgMuted,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 22),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            ShadButton(
-                              onPressed: widget.onCreate,
-                              leading: const Icon(LucideIcons.plus, size: 15),
-                              child: const Text('新建页面'),
-                            ),
-                            if (widget.onQuickCapture != null)
-                              ShadButton.secondary(
-                                decoration: floatingPillDecoration,
-                                onPressed: widget.onQuickCapture,
-                                leading: Icon(
-                                  LucideIcons.penLine,
-                                  size: 14,
-                                  color: kb.fgMuted,
-                                ),
-                                child: const Text('随手记'),
-                              ),
-                            if (widget.onImportHtml != null)
-                              ShadButton.secondary(
-                                decoration: floatingPillDecoration,
-                                onPressed: widget.onImportHtml,
-                                leading: Icon(
-                                  LucideIcons.code,
-                                  size: 14,
-                                  color: kb.fgMuted,
-                                ),
-                                child: const Text('导入 HTML'),
-                              ),
-                            Tooltip(
-                              message: '导入 Markdown',
-                              child: ShadButton.secondary(
-                                decoration: floatingPillDecoration,
-                                width: 34,
-                                height: 34,
-                                padding: EdgeInsets.zero,
-                                onPressed: widget.onImport,
-                                child: Icon(
-                                  LucideIcons.fileUp,
-                                  size: 15,
-                                  color: kb.fgMuted,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (widget.onOpenCaptures != null) ...[
-                          const SizedBox(height: 38),
-                          Row(
-                            children: [
-                              Text('待整理收集', style: heading),
-                              if (captureCount != null &&
-                                  captureCount! > 0) ...[
-                                const SizedBox(width: 8),
-                                KbStatusPill(
-                                  label: '$captureCount 条',
-                                  tone: KbStatusTone.neutral,
-                                ),
-                              ],
-                              const Spacer(),
-                              ShadButton.ghost(
-                                size: ShadButtonSize.sm,
-                                onPressed: widget.onOpenCaptures,
-                                trailing: Icon(
-                                  LucideIcons.arrowRight,
-                                  size: 13,
-                                  color: kb.fgMuted,
-                                ),
-                                child: Text(
-                                  '进入收集箱',
-                                  style: kb.uiTextStyle(
-                                    fontSize: 12.5,
-                                    color: kb.fgMuted,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          if (capturesLoading)
-                            _captureSkeletonCards(kb)
-                          else if (capturesError)
-                            ShadButton.ghost(
-                              size: ShadButtonSize.sm,
-                              onPressed: _loadCaptures,
-                              child: const Text('收集暂时无法加载，点击重试'),
-                            )
-                          else if (captures.isEmpty)
-                            Container(
-                              width: double.infinity,
-                              decoration: BoxDecoration(
-                                color: kb.surface,
-                                borderRadius: kb.borderRadiusCard,
-                                boxShadow: kb.shadowCard,
-                              ),
-                              child: const KbEmptyState(
-                                icon: LucideIcons.inbox,
-                                title: '暂无收集卡片',
-                                description: '可随时记录随手记、摘录或网页链接。',
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: 20,
-                                  vertical: 22,
-                                ),
-                              ),
-                            )
-                          else
-                            LayoutBuilder(
-                              builder: (context, constraints) {
-                                final width = constraints.maxWidth >= 540
-                                    ? (constraints.maxWidth - 24) / 3
-                                    : constraints.maxWidth;
-                                return Wrap(
-                                  spacing: 12,
-                                  runSpacing: 12,
+                            if (_authorized()) ...[
+                              SizedBox(height: compact ? 14 : 20),
+                              if (compact || previews.length == 1)
+                                for (final (index, section)
+                                    in previews.indexed) ...[
+                                  if (index > 0) const SizedBox(height: 16),
+                                  section,
+                                ]
+                              else
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    for (final raw in captures)
-                                      _CapturePreviewCard(
-                                        width: width,
-                                        meta:
-                                            '${raw['sourceHostname'] ?? '收集'} · ${_relative(raw['createdAt'], now)}',
-                                        body:
-                                            (raw['displayTitle'] as String?)
-                                                    ?.trim()
-                                                    .isNotEmpty ==
-                                                true
-                                            ? raw['displayTitle'] as String
-                                            : (raw['rawText'] as String?)
-                                                      ?.trim()
-                                                      .isNotEmpty ==
-                                                  true
-                                            ? raw['rawText'] as String
-                                            : '未命名收集',
-                                        onTap: () {
-                                          final id = raw['id'];
-                                          final open = widget.onOpenCapture;
-                                          if (id is String && open != null) {
-                                            open(id);
-                                          } else {
-                                            widget.onOpenCaptures?.call();
-                                          }
-                                        },
-                                      ),
+                                    Expanded(child: previews[0]),
+                                    const SizedBox(width: 18),
+                                    Expanded(child: previews[1]),
                                   ],
-                                );
-                              },
-                            ),
-                        ],
-                        const SizedBox(height: 38),
-                        Row(
-                          children: [
-                            Text('继续写作', style: heading),
-                            const Spacer(),
-                            if (widget.onShowAllDocuments != null)
-                              ShadButton.ghost(
-                                size: ShadButtonSize.sm,
-                                onPressed: widget.onShowAllDocuments,
-                                trailing: Icon(
-                                  LucideIcons.arrowRight,
-                                  size: 13,
-                                  color: kb.fgMuted,
                                 ),
-                                child: Text(
-                                  '全部页面',
-                                  style: kb.uiTextStyle(
-                                    fontSize: 12.5,
-                                    color: kb.fgMuted,
-                                  ),
-                                ),
-                              ),
+                            ],
                           ],
                         ),
-                        const SizedBox(height: 12),
-                        if (navigationLoading)
-                          _recentSkeletonRows(kb)
-                        else if (navigationError)
-                          ShadButton.ghost(
-                            size: ShadButtonSize.sm,
-                            onPressed: _loadNavigation,
-                            child: const Text('最近访问暂时无法加载，点击重试'),
-                          )
-                        else if (recent.isEmpty)
-                          Container(
-                            width: double.infinity,
-                            decoration: BoxDecoration(
-                              color: kb.surface,
-                              borderRadius: kb.borderRadiusCard,
-                              boxShadow: kb.shadowCard,
-                            ),
-                            child: const KbEmptyState(
-                              icon: LucideIcons.fileText,
-                              title: '还没有最近访问的页面',
-                              description: '新建第一篇文档开始写作，或导入现有 Markdown。',
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 20,
-                                vertical: 24,
-                              ),
-                            ),
-                          )
-                        else
-                          Container(
-                            clipBehavior: Clip.antiAlias,
-                            decoration: BoxDecoration(
-                              color: kb.surface,
-                              borderRadius: kb.borderRadiusCard,
-                              boxShadow: kb.shadowCard,
-                            ),
-                            child: Column(
-                              children: [
-                                for (var i = 0; i < recent.length; i++)
-                                  _RecentDocumentRow(
-                                    title:
-                                        (recent[i]['title'] as String).isEmpty
-                                        ? '无标题'
-                                        : recent[i]['title'] as String,
-                                    timestamp: _relative(
-                                      recent[i]['visitedAt'] ??
-                                          recent[i]['updatedAt'],
-                                      now,
-                                    ),
-                                    showDivider: i < recent.length - 1,
-                                    onTap: () => widget.onOpenDocument(
-                                      recent[i]['id'] as String,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ),
+                      );
+                    },
                   ),
                 ),
               ),
@@ -522,84 +217,317 @@ class _WorkspaceHomeState extends State<WorkspaceHome> {
       ),
     );
   }
+
+  Widget _buildHeader(
+    BuildContext context,
+    DateTime now, {
+    required bool compact,
+  }) {
+    final kb = context.kb;
+    final greeting = now.hour < 12
+        ? '早上好'
+        : now.hour < 18
+        ? '下午好'
+        : '晚上好';
+    final weekday = ['一', '二', '三', '四', '五', '六', '日'][now.weekday - 1];
+    final username = widget.username;
+    final heading = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Text(
+            username == null || username.isEmpty
+                ? greeting
+                : '$greeting，$username',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: kb.serifTextStyle(
+              fontSize: compact ? 23 : 27,
+              height: 1.2,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        const SizedBox(width: 9),
+        Flexible(
+          child: Text(
+            '${activityDateLabel(now)} · 星期$weekday',
+            textAlign: compact ? TextAlign.end : TextAlign.start,
+            style: kb.uiTextStyle(fontSize: 11, color: kb.fgMuted),
+          ),
+        ),
+      ],
+    );
+    final create = ShadButton(
+      size: compact ? ShadButtonSize.sm : ShadButtonSize.regular,
+      onPressed: widget.onCreate,
+      leading: const Icon(LucideIcons.plus, size: 15),
+      child: const Text('新建页面'),
+    );
+    final capture = widget.onQuickCapture == null
+        ? null
+        : ShadButton.secondary(
+            size: compact ? ShadButtonSize.sm : ShadButtonSize.regular,
+            onPressed: widget.onQuickCapture,
+            leading: const Icon(LucideIcons.penLine, size: 14),
+            child: const Text('随手记'),
+          );
+    final import = DecoratedBox(
+      decoration: BoxDecoration(
+        color: kb.subtle,
+        border: Border.all(color: kb.line),
+        borderRadius: kb.borderRadiusControl,
+      ),
+      child: PopupMenuButton<bool>(
+        tooltip: '导入',
+        padding: EdgeInsets.zero,
+        iconSize: 16,
+        constraints: const BoxConstraints(minWidth: 140),
+        icon: Icon(LucideIcons.upload, color: kb.fg),
+        onSelected: (html) {
+          if (!_authorized()) return;
+          if (html) {
+            widget.onImportHtml?.call();
+          } else {
+            widget.onImport();
+          }
+        },
+        itemBuilder: (_) => [
+          const PopupMenuItem(value: false, child: Text('导入 Markdown')),
+          if (widget.onImportHtml != null)
+            const PopupMenuItem(value: true, child: Text('导入 HTML')),
+        ],
+      ),
+    );
+    if (compact && MediaQuery.textScalerOf(context).scale(13) <= 17) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          heading,
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(child: create),
+              if (capture != null) ...[
+                const SizedBox(width: 8),
+                Expanded(child: capture),
+              ],
+              const SizedBox(width: 8),
+              import,
+            ],
+          ),
+        ],
+      );
+    }
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        heading,
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [create, ?capture, import],
+        ),
+      ],
+    );
+  }
+
+  Widget _recentSection(DateTime now) => FutureBuilder<List<Map>>(
+    future: _navigation,
+    builder: (context, snapshot) => _HomePreviewSection(
+      title: '继续写作',
+      link: '全部页面',
+      onOpenList: widget.onShowAllDocuments,
+      children: [
+        if (snapshot.connectionState != ConnectionState.done)
+          const _HomePreviewStatus('正在加载最近的页面…')
+        else if (snapshot.hasError)
+          _HomePreviewStatus(
+            '最近的页面暂时无法加载',
+            onRetry: () => setState(() => _navigation = _loadNavigation()),
+          )
+        else if (snapshot.requireData.isEmpty)
+          const _HomePreviewStatus('还没有最近访问的页面'),
+        for (final page in snapshot.data ?? const <Map>[])
+          _HomePreviewRow(
+            title: (page['title'] as String?)?.trim().isNotEmpty == true
+                ? page['title'] as String
+                : '无标题',
+            meta: _relative(page['visitedAt'] ?? page['updatedAt'], now),
+            onTap: () {
+              if (_authorized()) widget.onOpenDocument(page['id'] as String);
+            },
+          ),
+      ],
+    ),
+  );
+
+  Widget _capturesSection(DateTime now) => FutureBuilder<_CapturePreviews>(
+    future: _captures,
+    builder: (context, snapshot) => _HomePreviewSection(
+      title: '待整理收集',
+      link: '进入收集箱',
+      onOpenList: widget.onOpenCaptures,
+      count: snapshot.data?.count,
+      children: [
+        if (snapshot.connectionState != ConnectionState.done)
+          const _HomePreviewStatus('正在加载收集…')
+        else if (snapshot.hasError)
+          _HomePreviewStatus(
+            '收集暂时无法加载',
+            onRetry: () => setState(() => _captures = _loadCaptures()),
+          )
+        else if (snapshot.requireData.items.isEmpty)
+          const _HomePreviewStatus('暂无收集卡片'),
+        for (final capture in snapshot.data?.items ?? const <Map>[])
+          _HomePreviewRow(
+            title:
+                (capture['displayTitle'] as String?)?.trim().isNotEmpty == true
+                ? capture['displayTitle'] as String
+                : (capture['rawText'] as String?)?.trim().isNotEmpty == true
+                ? capture['rawText'] as String
+                : '未命名收集',
+            meta: [
+              _relative(capture['createdAt'], now),
+              capture['sourceHostname'] as String? ?? '收集',
+            ].where((part) => part.isNotEmpty).join(' · '),
+            onTap: () {
+              if (!_authorized()) return;
+              final id = capture['id'];
+              final open = widget.onOpenCapture;
+              if (id is String && open != null) {
+                open(id);
+              } else {
+                widget.onOpenCaptures?.call();
+              }
+            },
+          ),
+      ],
+    ),
+  );
 }
 
-class _CapturePreviewCard extends StatefulWidget {
-  const _CapturePreviewCard({
-    required this.width,
-    required this.meta,
-    required this.body,
-    required this.onTap,
+class _HomePreviewSection extends StatelessWidget {
+  const _HomePreviewSection({
+    required this.title,
+    required this.link,
+    required this.children,
+    this.onOpenList,
+    this.count,
   });
 
-  final double width;
-  final String meta;
-  final String body;
-  final VoidCallback onTap;
-
-  @override
-  State<_CapturePreviewCard> createState() => _CapturePreviewCardState();
-}
-
-class _CapturePreviewCardState extends State<_CapturePreviewCard> {
-  bool _hovered = false;
+  final String title;
+  final String link;
+  final VoidCallback? onOpenList;
+  final int? count;
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    return SizedBox(
-      width: widget.width,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: GestureDetector(
-          onTap: widget.onTap,
-          child: AnimatedContainer(
-            duration: KbMotion.fastOf(context),
-            curve: KbMotion.curve,
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: kb.surface,
-              borderRadius: kb.borderRadiusCard,
-              boxShadow: _hovered ? kb.shadowSurface : kb.shadowCard,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Flexible(
+              child: Text(
+                title,
+                style: kb.serifTextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+            if ((count ?? 0) > 0) ...[
+              const SizedBox(width: 7),
+              KbStatusPill(label: '$count', tone: KbStatusTone.neutral),
+            ],
+            const Spacer(),
+            if (onOpenList != null)
+              TextButton.icon(
+                iconAlignment: IconAlignment.end,
+                icon: const Icon(LucideIcons.chevronRight, size: 13),
+                style: TextButton.styleFrom(
+                  foregroundColor: kb.fgMuted,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                ),
+                onPressed: onOpenList,
+                label: Text(
+                  link,
+                  style: kb.uiTextStyle(fontSize: 11, color: kb.fgMuted),
+                ),
+              ),
+          ],
+        ),
+        for (final (index, child) in children.indexed) ...[
+          if (index > 0) const SizedBox(height: 7),
+          child,
+        ],
+      ],
+    );
+  }
+}
+
+class _HomePreviewRow extends StatelessWidget {
+  const _HomePreviewRow({
+    required this.title,
+    required this.meta,
+    required this.onTap,
+  });
+
+  final String title;
+  final String meta;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    return Material(
+      color: kb.surface,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        side: BorderSide(color: kb.line),
+        borderRadius: kb.borderRadiusCard,
+      ),
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      width: 5,
-                      height: 5,
-                      decoration: BoxDecoration(
-                        color: kb.accent,
-                        shape: BoxShape.circle,
+                    Text(
+                      title,
+                      style: kb.uiTextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
                       ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        widget.meta,
+                    if (meta.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        meta,
+                        style: kb.uiTextStyle(fontSize: 11, color: kb.fgMuted),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: kb.uiTextStyle(
-                          fontSize: 11.5,
-                          color: kb.fgFaint,
-                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  widget.body,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: kb.uiTextStyle(fontSize: 13, height: 1.55),
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 8),
+              Icon(LucideIcons.chevronRight, size: 14, color: kb.fgMuted),
+            ],
           ),
         ),
       ),
@@ -607,79 +535,25 @@ class _CapturePreviewCardState extends State<_CapturePreviewCard> {
   }
 }
 
-class _RecentDocumentRow extends StatefulWidget {
-  const _RecentDocumentRow({
-    required this.title,
-    required this.timestamp,
-    required this.showDivider,
-    required this.onTap,
-  });
+class _HomePreviewStatus extends StatelessWidget {
+  const _HomePreviewStatus(this.label, {this.onRetry});
 
-  final String title;
-  final String timestamp;
-  final bool showDivider;
-  final VoidCallback onTap;
-
-  @override
-  State<_RecentDocumentRow> createState() => _RecentDocumentRowState();
-}
-
-class _RecentDocumentRowState extends State<_RecentDocumentRow> {
-  bool _hovered = false;
+  final String label;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
     final kb = context.kb;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: KbMotion.fastOf(context),
-          curve: KbMotion.curve,
-          decoration: BoxDecoration(
-            color: _hovered ? kb.hover : Colors.transparent,
-            border: widget.showDivider
-                ? Border(
-                    bottom: BorderSide(color: kb.line.withValues(alpha: 0.55)),
-                  )
-                : null,
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-          child: Row(
-            children: [
-              Icon(LucideIcons.fileText, size: 15, color: kb.fgMuted),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Text(
-                  widget.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: kb.uiTextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-              if (widget.timestamp.isNotEmpty) ...[
-                const SizedBox(width: 12),
-                Text(
-                  widget.timestamp,
-                  style: kb.uiTextStyle(fontSize: 11.5, color: kb.fgFaint),
-                ),
-              ],
-              const SizedBox(width: 6),
-              Icon(
-                LucideIcons.chevronRight,
-                size: 14,
-                color: _hovered ? kb.fg : kb.fgFaint,
-              ),
-            ],
-          ),
-        ),
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 6,
+        children: [
+          Text(label, style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted)),
+          if (onRetry != null)
+            TextButton(onPressed: onRetry, child: const Text('重试')),
+        ],
       ),
     );
   }

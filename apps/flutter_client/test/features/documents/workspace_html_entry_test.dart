@@ -18,6 +18,21 @@ class _Api extends ApiClient {
     CancelToken? cancelToken,
   }) async {
     if (path == '/api/v1/navigation') return {'recent': []};
+    if (path == '/api/v1/workspace/activity') {
+      return {
+        'from': '2026-11-03',
+        'to': '2026-12-02',
+        'editedPages': 0,
+        'newCaptures': 0,
+        'activeDays': 0,
+        'activeConversations': 0,
+        'modelRequests': 0,
+        'knownTokens': 0,
+        'unknownRequests': 0,
+        'topModel': null,
+        'days': [],
+      };
+    }
     expect(path, '/api/v1/document-tree');
     treeReads++;
     return [
@@ -63,7 +78,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('导入'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('导入 HTML'));
+    await tester.pumpAndSettle();
     expect(called, isTrue);
   });
 
@@ -87,7 +105,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('导入'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('导入 HTML'));
+    await tester.pumpAndSettle();
     await tester.pumpAndSettle();
     await tester.tap(find.byType(DropdownButton<String>));
     await tester.pumpAndSettle();

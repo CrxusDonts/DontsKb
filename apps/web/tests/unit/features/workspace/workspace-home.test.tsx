@@ -87,7 +87,22 @@ describe('workspace home', () => {
     expect(screen.getByRole('heading', { name: '继续写作' })).toBeVisible();
   });
 
-  it('renders 3-column pending capture cards with quote accent and click routing', async () => {
+  it('distinguishes an existing workspace without recent visits from one without pages', async () => {
+    mount({
+      items: [root],
+      navigationApi: {
+        list: async () => ({ favorites: [], recent: [] }),
+        favorite: vi.fn(),
+        visit: vi.fn(),
+      },
+    });
+    const recent = screen.getByRole('region', { name: '继续写作' });
+    expect(await within(recent).findByText('还没有最近访问的页面')).toBeVisible();
+    expect(within(recent).getByRole('link', { name: '全部页面' })).toHaveAttribute('href', '/all-docs');
+    expect(within(recent).queryByRole('button', { name: '新建页面' })).not.toBeInTheDocument();
+  });
+
+  it('renders pending capture cards with quote accent and click routing', async () => {
     const onOpenCapture = vi.fn();
     const captureApi = {
       getStats: vi.fn(async () => ({ total: 3, pinned: 1, archived: 0, trashed: 0 })),

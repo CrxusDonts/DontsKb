@@ -317,6 +317,35 @@ def set_test_agent_model(runtime, model, origin, password):
     return token
 
 
+def seed_workspace_activity(runtime, postgres, token):
+    # Only the harness-owned database is dated backwards so all three ranges differ.
+    titles = ['今日写作验收', '两周前的写作验收', '两个月前的写作验收']
+    documents = []
+    for title, days in zip(titles, [0, 14, 60], strict=True):
+        document = runtime.call('POST', '/api/v1/documents', token, {
+            'operationId': str(uuid.uuid4()), 'title': title,
+            'content': {'schemaVersion': 4, 'editor': {'type': 'doc', 'content': [
+                {'type': 'paragraph', 'attrs': {'blockId': str(uuid.uuid4())}},
+            ]}},
+        }, 201)
+        document_id = str(uuid.UUID(document['id']))
+        documents.append(document_id)
+        if days:
+            instant = f"now() - interval '{days} days'"
+            runtime.capture(['docker', 'exec', postgres, 'psql', '-U', 'client_test', '-d', 'client_test',
+                             '-v', 'ON_ERROR_STOP=1', '-c',
+                             f"UPDATE knowledge_document_versions SET saved_at={instant} WHERE document_id='{document_id}';"
+                             f"UPDATE knowledge_documents SET created_at={instant}, updated_at={instant} WHERE id='{document_id}';"])
+    runtime.call('POST', f'/api/v1/documents/{documents[0]}/visit', token)
+    capture = runtime.call('POST', '/api/v1/captures', token, {
+        'clientOperationId': str(uuid.uuid4()), 'title': '今日收集验收', 'rawText': '隔离验收笔记',
+    }, 201)
+    conversation = runtime.call('POST', '/api/v1/agent/conversations', token, {'operationId': str(uuid.uuid4())}, 201)
+    task = runtime.submit(token, conversation['id'], '跨端验收：读书会笔记')
+    runtime.task(token, conversation['id'], task['id'], 'completed')
+    return {'documentId': documents[0], 'captureId': capture['id'], 'conversationId': conversation['id']}
+
+
 def seed_native_delegation(runtime, model, token):
     fixture = seed_fixture(runtime, token)
     model.delegation_fixture = fixture
@@ -368,6 +397,8 @@ def main():
                       help='Run the macOS random capture inbox test.')
     mode.add_argument('--document-export', action='store_true',
                       help='Export the current macOS document, subpage and attachment to an isolated ZIP.')
+    mode.add_argument('--workspace-activity', action='store_true',
+                      help='Check workspace activity against the same real Java data on Web and macOS.')
     mode.add_argument('--workspace-search', action='store_true',
                       help='Preview a matched block and create a page from macOS global search.')
     mode.add_argument('--cross-client', action='store_true',
@@ -381,7 +412,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix='dontskb-flutter-java-') as temp:
         directory = Path(temp)
         directory.chmod(0o700)
-        needs_model_profile = args.blog or args.agent_delegation or args.agent_rename
+        needs_model_profile = args.blog or args.agent_delegation or args.agent_rename or args.workspace_activity
         runtime_type = AgentRuntime if needs_model_profile else module.ClientRuntime
         runtime = runtime_type(directory, REPO, run_id)
         # The sandboxed test process can access its own container; the file contains
@@ -409,7 +440,8 @@ def main():
             _, redis_port = runtime.start_container('redis', 'redis:7.4.2-alpine', 6379, {}, [])
             port = module.free_port()
             origin = f'http://127.0.0.1:{port}'
-            web_port = module.free_port() if args.cross_client or args.agent_rename else None
+            needs_web = args.cross_client or args.agent_rename or args.workspace_activity
+            web_port = module.free_port() if needs_web else None
             web_origin = f'http://127.0.0.1:{web_port}' if web_port else origin
             access, secret = 'client-' + secrets.token_hex(12), secrets.token_hex(24)
             _, s3_port = runtime.start_container('s3', 'chrislusf/seaweedfs:4.52', 8333, {'AWS_ACCESS_KEY_ID': access, 'AWS_SECRET_ACCESS_KEY': secret, 'S3_BUCKET': 'client-test'}, ['mini', '-dir=/data', '-s3.port=8333', '-s3.allowedOrigins=' + web_origin, '-webdav=false', '-admin.ui=false', '-s3.port.iceberg=0', '-s3.port.lance=0'])
@@ -449,9 +481,16 @@ def main():
                 token = set_test_agent_model(runtime, model, origin, password)
                 if args.agent_delegation:
                     settings['delegation'] = seed_native_delegation(runtime, model, token)
+            if needs_web:
+                settings['webOrigin'] = web_origin
+            if args.workspace_activity:
+                settings['activity'] = seed_workspace_activity(runtime, postgres, token)
+                evidence = REPO / 'backend/.local/workspace-activity-tests' / run_id
+                evidence.mkdir(mode=0o700, parents=True)
+                settings['evidenceDirectory'] = str(evidence)
             if args.cross_client or args.agent_rename:
                 exchange = Path(tempfile.mkdtemp(prefix='dontskb-cross-client-', dir=config_dir))
-                settings.update(webOrigin=web_origin, exchange=str(exchange))
+                settings['exchange'] = str(exchange)
             if args.cross_client:
                 settings.update(otherUsername='client-other', otherPassword=other_password)
             if args.document_export:
@@ -478,16 +517,21 @@ def main():
             elif args.workspace_search:
                 target = 'integration_test/workspace_search_test.dart'
             browser = None
-            if args.cross_client or args.agent_rename:
+            if needs_web:
                 client_env = {**runtime.environment, 'DONTS_BACKEND_ORIGIN': origin}
                 web = runtime.launch(['corepack', 'pnpm', '--filter', '@dontskb/web', 'exec', 'vite',
                                       '--host', '127.0.0.1', '--port', str(web_port), '--strictPort'],
                                      client_env, REPO, 'web')
                 runtime.wait_http(web_origin, web)
-                target = ('integration_test/agent_rename_test.dart' if args.agent_rename
-                          else 'integration_test/cross_client_document_test.dart')
-                script = ('scripts/agent-rename-acceptance.mjs' if args.agent_rename
-                          else 'scripts/macos-document-acceptance.mjs')
+                if args.workspace_activity:
+                    target = 'integration_test/workspace_activity_test.dart'
+                    script = 'scripts/workspace-activity-acceptance.mjs'
+                elif args.agent_rename:
+                    target = 'integration_test/agent_rename_test.dart'
+                    script = 'scripts/agent-rename-acceptance.mjs'
+                else:
+                    target = 'integration_test/cross_client_document_test.dart'
+                    script = 'scripts/macos-document-acceptance.mjs'
                 browser = runtime.launch(['corepack', 'pnpm', '--filter', '@dontskb/web', 'exec', 'node',
                                           script, str(config)],
                                          client_env, REPO, 'browser')

@@ -1,5 +1,39 @@
 /** Generated from backend-openapi.yaml. Run backend:generate; do not edit. */
 export interface paths {
+    "/api/v1/workspace/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 汇总登录账号在指定自然日范围内的写作、收集和 Agent 活动 */
+        get: operations["getWorkspaceActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspace/activity/day": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 分页读取指定自然日有活动且当前可访问的页面、收集与会话 */
+        get: operations["getWorkspaceActivityDay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/{id}/content-assets": {
         parameters: {
             query?: never;
@@ -3646,6 +3680,86 @@ export interface components {
             kind: "note" | "link" | "quote" | "image";
             sourceUrl?: string;
         };
+        WorkspaceActivityDay: {
+            /** Format: date */
+            date: string;
+            /** Format: int64 */
+            editedPages: number;
+            /** Format: int64 */
+            newCaptures: number;
+            /** Format: int64 */
+            activeConversations: number;
+        };
+        WorkspaceActivitySummary: {
+            /**
+             * Format: date
+             * @description 起始自然日，含当日
+             */
+            from: string;
+            /**
+             * Format: date
+             * @description 截止自然日，含当日
+             */
+            to: string;
+            /**
+             * Format: int64
+             * @description 区间内保存过的不同页面数
+             */
+            editedPages: number;
+            /** Format: int64 */
+            newCaptures: number;
+            /** @description 有页面保存或新增收集的自然日数 */
+            activeDays: number;
+            /**
+             * Format: int64
+             * @description 区间内有活动的不同会话数
+             */
+            activeConversations: number;
+            /**
+             * Format: int64
+             * @description 已绑定模型并预留预算的请求尝试总数，包含随后在本地预检结束的尝试
+             */
+            modelRequests: number;
+            /**
+             * Format: int64
+             * @description 已结算的输入和输出 Token 之和。有请求但全部未知时为 null，无请求时为 0
+             */
+            knownTokens: number | null;
+            /** Format: int64 */
+            unknownRequests: number;
+            /** @description 区间内按请求次数使用最多的模型名称 */
+            topModel: string | null;
+            /** @description 按日期升序返回有活动的日期，范围内省略的日期计为零 */
+            days: components["schemas"]["WorkspaceActivityDay"][];
+        };
+        WorkspaceActivityItem: {
+            /** @enum {string} */
+            kind: "document" | "capture" | "conversation";
+            id: string;
+            title: string;
+        };
+        WorkspaceActivityDayPage: {
+            items: components["schemas"]["WorkspaceActivityItem"][];
+            /** Format: int64 */
+            total: number;
+            page: number;
+            /** @constant */
+            pageSize: 50;
+        };
+        WorkspaceActivitySummaryResponse: {
+            /** @constant */
+            code: "success";
+            /** @constant */
+            desc: "成功";
+            data: components["schemas"]["WorkspaceActivitySummary"];
+        };
+        WorkspaceActivityDayResponse: {
+            /** @constant */
+            code: "success";
+            /** @constant */
+            desc: "成功";
+            data: components["schemas"]["WorkspaceActivityDayPage"];
+        };
         GlobalSearchPage: {
             items: (components["schemas"]["DocumentSearchItem"] | components["schemas"]["CaptureSearchItem"])[];
             nextCursor: string | null;
@@ -6102,7 +6216,10 @@ export interface components {
             };
         };
     };
-    parameters: never;
+    parameters: {
+        /** @description 用于划分自然日的 IANA 时区，例如 Asia/Shanghai 或 UTC */
+        ActivityTimeZone: string;
+    };
     requestBodies: never;
     headers: {
         /** @description 敏感业务响应禁止缓存 */
@@ -6114,6 +6231,63 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getWorkspaceActivity: {
+        parameters: {
+            query: {
+                range: "7d" | "30d" | "all";
+                /** @description 用于划分自然日的 IANA 时区，例如 Asia/Shanghai 或 UTC */
+                timeZone: components["parameters"]["ActivityTimeZone"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 区间汇总与按日期升序排列的活动日 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceActivitySummaryResponse"];
+                };
+            };
+            400: components["responses"]["InvalidInput"];
+            401: components["responses"]["Unauthenticated"];
+            default: components["responses"]["Failure"];
+        };
+    };
+    getWorkspaceActivityDay: {
+        parameters: {
+            query: {
+                date: string;
+                /** @description 用于划分自然日的 IANA 时区，例如 Asia/Shanghai 或 UTC */
+                timeZone: components["parameters"]["ActivityTimeZone"];
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 按最近活动排序，每个对象只出现一次，每页 50 项 */
+            200: {
+                headers: {
+                    "Cache-Control": components["headers"]["NoStore"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceActivityDayResponse"];
+                };
+            };
+            400: components["responses"]["InvalidInput"];
+            401: components["responses"]["Unauthenticated"];
+            default: components["responses"]["Failure"];
+        };
+    };
     listContentAssets: {
         parameters: {
             query?: never;

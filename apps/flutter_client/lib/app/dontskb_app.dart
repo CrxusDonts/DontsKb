@@ -136,13 +136,22 @@ class _DontsKbAppState extends State<DontsKbApp> {
                     }
                   });
                 }
-                return ValueListenableBuilder<bool>(
-                  valueListenable: _sidebarHidden,
-                  builder: (context, sidebarHidden, _) => DocumentsScreen(
+                return ListenableBuilder(
+                  listenable: Listenable.merge([
+                    _sidebarHidden,
+                    widget.session,
+                  ]),
+                  builder: (context, _) => DocumentsScreen(
                     key: _documents,
-                    hideSidebar: sidebarHidden,
+                    hideSidebar: _sidebarHidden.value,
                     api: widget.session.api,
                     authenticatedScope: _authenticatedAccount,
+                    workspaceUsername: widget.session.account?.username,
+                    onSearchWorkspace: _search,
+                    onOpenAgentConversation: (id) => _navigate(
+                      _location('/agent', {'conversation': id}),
+                      requestedBy: _authenticatedAccount(),
+                    ),
                     documentId: state.uri.queryParameters['id'],
                     initialBlockId: state.uri.queryParameters['block'],
                     showAllDocuments:
@@ -262,6 +271,8 @@ class _DontsKbAppState extends State<DontsKbApp> {
                   onOpenSettings: _openAgentSettings,
                   documentId: state.uri.queryParameters['document'],
                   captureId: state.uri.queryParameters['capture'],
+                  initialConversationId:
+                      state.uri.queryParameters['conversation'],
                   onReviewWorkflowDocument: _reviewWorkflowDocument,
                   onOpenDocument: (id) =>
                       _navigate(_location('/documents', {'id': id})),
@@ -310,9 +321,11 @@ class _DontsKbAppState extends State<DontsKbApp> {
     }
   }
 
-  Future<void> _navigate(String target) async {
+  Future<void> _navigate(String target, {String? requestedBy}) async {
     if (_router.routeInformationProvider.value.uri.toString() == target) return;
-    if (await _canLeave(keepLocked: true) && mounted) {
+    if (await _canLeave(keepLocked: true) &&
+        mounted &&
+        (requestedBy == null || requestedBy == _authenticatedAccount())) {
       _agentContext.value = null;
       _router.go(target);
     }
@@ -584,7 +597,10 @@ class _DontsKbAppState extends State<DontsKbApp> {
     if (_captures.currentState case final captures?) {
       await captures.select(id);
     } else {
-      await _navigate(_location('/captures', {'id': id}));
+      await _navigate(
+        _location('/captures', {'id': id}),
+        requestedBy: _authenticatedAccount(),
+      );
     }
   }
 

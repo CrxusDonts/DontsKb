@@ -166,6 +166,12 @@ public record Capture(
   }
 
   public String displayTitle(String snapshotTitle) {
+    return displayTitle(kind, title, rawText, sourceUrl, snapshotTitle);
+  }
+
+  /** 卡片与只读导航投影共用的显示规则。 */
+  public static String displayTitle(
+      CaptureKind kind, String title, String rawText, String sourceUrl, String snapshotTitle) {
     if (title != null && !title.isBlank()) {
       return title;
     }

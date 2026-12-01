@@ -49,6 +49,7 @@ class AgentScreen extends StatefulWidget {
     required this.api,
     this.documentId,
     this.captureId,
+    this.initialConversationId,
     this.onOpenDocument,
     this.onReviewWorkflowDocument,
     this.beforeDocumentWrite,
@@ -70,6 +71,7 @@ class AgentScreen extends StatefulWidget {
 
   final ApiClient api;
   final String? documentId, captureId;
+  final String? initialConversationId;
   final void Function(String)? onOpenDocument;
   final Future<void> Function(String documentId, String? blockId)?
   onReviewWorkflowDocument;
@@ -243,10 +245,21 @@ class _AgentScreenState extends State<AgentScreen> {
     )..addListener(_refresh);
     vm.addListener(_changed);
     vm.loadList();
-    unawaited(vm.restoreFirstSubmission());
-    unawaited(_model.loadHeroCatalog());
+    if (widget.initialConversationId case final id? when id.isNotEmpty) {
+      unawaited(_openInitialConversation(id));
+    } else {
+      unawaited(vm.restoreFirstSubmission());
+      unawaited(_model.loadHeroCatalog());
+    }
     _scheduleExcerpt();
     _scheduleWorkflow();
+  }
+
+  Future<void> _openInitialConversation(String id) async {
+    if (!await _navigation.select(id) && mounted && vm.id == null) {
+      unawaited(vm.restoreFirstSubmission());
+      unawaited(_model.loadHeroCatalog());
+    }
   }
 
   @override

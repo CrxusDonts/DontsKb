@@ -42,6 +42,12 @@ export const queryKeys = {
     root: ['workspace-tags'] as const,
     matching: (prefix: string) => ['workspace-tags', prefix] as const,
   },
+  workspaceActivity: {
+    summary: (origin: string, accountId: string, timeZone: string, today: string, range: string) =>
+      ['workspace-activity', origin, accountId, 'summary', timeZone, today, range] as const,
+    day: (origin: string, accountId: string, timeZone: string, date: string, page: number) =>
+      ['workspace-activity', origin, accountId, 'day', timeZone, date, page] as const,
+  },
   captures: {
     root: ['captures'] as const,
     tags: ['captures', 'tags'] as const,

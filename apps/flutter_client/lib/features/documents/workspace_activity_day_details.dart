@@ -1,0 +1,195 @@
+import 'package:dio/dio.dart' show CancelToken;
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:shadcn_ui/shadcn_ui.dart' show LucideIcons;
+
+import '../../ui/core/ui_core.dart';
+import '../../data/api_client.dart';
+import 'workspace_activity_controls.dart';
+import 'workspace_activity_data.dart';
+
+class WorkspaceActivityDayDetails extends StatefulWidget {
+  const WorkspaceActivityDayDetails({
+    super.key,
+    required this.api,
+    required this.date,
+    required this.dateLabel,
+    required this.timeZone,
+    required this.authorized,
+    required this.openItem,
+  });
+
+  final ApiClient api;
+  final DateTime date;
+  final String dateLabel;
+  final String timeZone;
+  final bool Function() authorized;
+  final VoidCallback? Function(WorkspaceActivityItem) openItem;
+
+  @override
+  State<WorkspaceActivityDayDetails> createState() => _ActivityDayState();
+}
+
+class _ActivityDayState extends State<WorkspaceActivityDayDetails> {
+  int _page = 1;
+  late Future<WorkspaceActivityPage> _loading;
+  CancelToken? _request;
+
+  @override
+  void initState() {
+    super.initState();
+    _loading = _load();
+  }
+
+  Future<WorkspaceActivityPage> _load() async {
+    _request?.cancel();
+    final request = _request = CancelToken();
+    if (!widget.authorized()) {
+      throw const ApiException(message: '当前工作区不可用。');
+    }
+    return WorkspaceActivityPage.fromJson(
+      await widget.api.get(
+        '/api/v1/workspace/activity/day',
+        query: {
+          'date': activityDateKey(widget.date),
+          'timeZone': widget.timeZone,
+          'page': _page,
+        },
+        cancelToken: request,
+      ),
+    );
+  }
+
+  void _goTo(int page) {
+    setState(() {
+      _page = page;
+      _loading = _load();
+    });
+  }
+
+  @override
+  void dispose() {
+    _request?.cancel();
+    super.dispose();
+  }
+
+  Widget _item(WorkspaceActivityItem item) {
+    final kb = context.kb;
+    return ListTile(
+      key: ValueKey('workspace-activity-item-${item.kind.name}-${item.id}'),
+      onTap: widget.authorized() ? widget.openItem(item) : null,
+      contentPadding: EdgeInsets.zero,
+      dense: true,
+      leading: Icon(
+        switch (item.kind) {
+          WorkspaceActivityKind.document => LucideIcons.fileText,
+          WorkspaceActivityKind.capture => LucideIcons.inbox,
+          WorkspaceActivityKind.conversation => LucideIcons.messagesSquare,
+        },
+        size: 16,
+        color: kb.fgMuted,
+      ),
+      title: Text(
+        item.title.trim().isEmpty ? '未命名${item.kind.label}' : item.title,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: kb.uiTextStyle(fontSize: 13),
+      ),
+      subtitle: Text(
+        item.kind.label,
+        style: kb.uiTextStyle(fontSize: 11, color: kb.fgMuted),
+      ),
+      trailing: Icon(LucideIcons.chevronRight, size: 14, color: kb.fgMuted),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final kb = context.kb;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Divider(color: kb.line, height: 1),
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Semantics(
+            header: true,
+            child: Text(
+              '${widget.dateLabel}活动明细',
+              style: kb.uiTextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ),
+        FutureBuilder<WorkspaceActivityPage>(
+          future: _loading,
+          builder: (context, snapshot) {
+            if (!widget.authorized()) return const SizedBox.shrink();
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const WorkspaceActivityLoading('正在加载当天活动');
+            }
+            if (snapshot.hasError) {
+              return WorkspaceActivityRetry(
+                label: '暂时无法加载当天活动',
+                onRetry: () => _goTo(_page),
+              );
+            }
+            final data = snapshot.requireData;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (data.items.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Text(
+                      '当天暂无活动。',
+                      style: kb.uiTextStyle(fontSize: 12, color: kb.fgMuted),
+                    ),
+                  ),
+                if (data.items.isNotEmpty)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 264),
+                    child: ListView.builder(
+                      key: ValueKey(data.page),
+                      shrinkWrap: true,
+                      primary: false,
+                      padding: EdgeInsets.zero,
+                      itemCount: data.items.length,
+                      itemBuilder: (context, index) => _item(data.items[index]),
+                    ),
+                  ),
+                if (data.page > 1 || data.hasNext)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '第 ${data.page} / ${data.totalPages} 页 · 共 ${data.total} 项',
+                          style: kb.uiTextStyle(
+                            fontSize: 11,
+                            color: kb.fgMuted,
+                          ),
+                        ),
+                      ),
+                      WorkspaceActivityArrow(
+                        label: '上一页',
+                        icon: LucideIcons.chevronLeft,
+                        onPressed: data.page > 1
+                            ? () => _goTo(data.page - 1)
+                            : null,
+                      ),
+                      WorkspaceActivityArrow(
+                        label: '下一页',
+                        icon: LucideIcons.chevronRight,
+                        onPressed: data.hasNext
+                            ? () => _goTo(data.page + 1)
+                            : null,
+                      ),
+                    ],
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}

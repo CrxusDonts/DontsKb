@@ -20,6 +20,8 @@ tags:
     description: 当前账号文档标题与正文投影的字面子串搜索
   - name: History
     description: 不可变历史查询与恢复为新修订
+  - name: Workspace
+    description: 当前账号工作区的写作、收集和 Agent 活动
   - name: Navigation
     description: 页面树读取、父子移动与同级排序
   - name: Trash
@@ -39,6 +41,53 @@ tags:
   - name: ContentOperations
     description: 对外结构化内容读取、语义计划预览与原子提交；不兼容旧compile/changes协议
 paths:
+  "/api/v1/workspace/activity":
+    get:
+      tags: [Workspace]
+      operationId: getWorkspaceActivity
+      summary: 汇总登录账号在指定自然日范围内的写作、收集和 Agent 活动
+      parameters:
+        - name: range
+          in: query
+          required: true
+          schema: {type: string, enum: [7d, 30d, all]}
+        - $ref: '#/components/parameters/ActivityTimeZone'
+      responses:
+        '200':
+          description: 区间汇总与按日期升序排列的活动日
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkspaceActivitySummaryResponse'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        default: {$ref: '#/components/responses/Failure'}
+  "/api/v1/workspace/activity/day":
+    get:
+      tags: [Workspace]
+      operationId: getWorkspaceActivityDay
+      summary: 分页读取指定自然日有活动且当前可访问的页面、收集与会话
+      parameters:
+        - name: date
+          in: query
+          required: true
+          schema: {type: string, format: date}
+        - $ref: '#/components/parameters/ActivityTimeZone'
+        - name: page
+          in: query
+          schema: {type: integer, minimum: 1, default: 1}
+      responses:
+        '200':
+          description: 按最近活动排序，每个对象只出现一次，每页 50 项
+          headers:
+            Cache-Control: {$ref: '#/components/headers/NoStore'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WorkspaceActivityDayResponse'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        default: {$ref: '#/components/responses/Failure'}
   "/api/v1/documents/{id}/content-assets":
     get:
       tags:
@@ -6453,6 +6502,13 @@ paths:
         default:
           $ref: '#/components/responses/Failure'
 components:
+  parameters:
+    ActivityTimeZone:
+      name: timeZone
+      in: query
+      required: true
+      description: 用于划分自然日的 IANA 时区，例如 Asia/Shanghai 或 UTC
+      schema: {type: string, minLength: 1}
   securitySchemes:
     bearerAuth:
       type: http
@@ -9156,6 +9212,70 @@ components:
         - matchedBy
         - score
         - updatedAt
+    WorkspaceActivityDay:
+      type: object
+      additionalProperties: false
+      required: [date, editedPages, newCaptures, activeConversations]
+      properties:
+        date: {type: string, format: date}
+        editedPages: {type: integer, format: int64, minimum: 0}
+        newCaptures: {type: integer, format: int64, minimum: 0}
+        activeConversations: {type: integer, format: int64, minimum: 0}
+    WorkspaceActivitySummary:
+      type: object
+      additionalProperties: false
+      required: [from, to, editedPages, newCaptures, activeDays, activeConversations, modelRequests, knownTokens, unknownRequests, topModel, days]
+      properties:
+        from: {type: string, format: date, description: 起始自然日，含当日}
+        to: {type: string, format: date, description: 截止自然日，含当日}
+        editedPages: {type: integer, format: int64, minimum: 0, description: 区间内保存过的不同页面数}
+        newCaptures: {type: integer, format: int64, minimum: 0}
+        activeDays: {type: integer, minimum: 0, description: 有页面保存或新增收集的自然日数}
+        activeConversations: {type: integer, format: int64, minimum: 0, description: 区间内有活动的不同会话数}
+        modelRequests: {type: integer, format: int64, minimum: 0, description: 已绑定模型并预留预算的请求尝试总数，包含随后在本地预检结束的尝试}
+        knownTokens: {type: [integer, 'null'], format: int64, minimum: 0, description: 已结算的输入和输出 Token 之和。有请求但全部未知时为 null，无请求时为 0}
+        unknownRequests: {type: integer, format: int64, minimum: 0}
+        topModel: {type: [string, 'null'], description: 区间内按请求次数使用最多的模型名称}
+        days:
+          type: array
+          description: 按日期升序返回有活动的日期，范围内省略的日期计为零
+          items: {$ref: '#/components/schemas/WorkspaceActivityDay'}
+    WorkspaceActivityItem:
+      type: object
+      additionalProperties: false
+      required: [kind, id, title]
+      properties:
+        kind: {type: string, enum: [document, capture, conversation]}
+        id: {type: string}
+        title: {type: string}
+    WorkspaceActivityDayPage:
+      type: object
+      additionalProperties: false
+      required: [items, total, page, pageSize]
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/WorkspaceActivityItem'}
+        total: {type: integer, format: int64, minimum: 0}
+        page: {type: integer, minimum: 1}
+        pageSize: {type: integer, const: 50}
+    WorkspaceActivitySummaryResponse:
+      type: object
+      additionalProperties: false
+      required: [code, desc, data]
+      properties:
+        code: {const: success}
+        desc: {const: 成功}
+        data: {$ref: '#/components/schemas/WorkspaceActivitySummary'}
+    WorkspaceActivityDayResponse:
+      type: object
+      additionalProperties: false
+      required: [code, desc, data]
+      properties:
+        code: {const: success}
+        desc: {const: 成功}
+        data: {$ref: '#/components/schemas/WorkspaceActivityDayPage'}
     GlobalSearchPage:
       type: object
       additionalProperties: false
